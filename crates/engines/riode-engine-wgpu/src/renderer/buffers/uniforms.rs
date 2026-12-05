@@ -3,13 +3,13 @@
 use super::*;
 
 impl StagingBuffers {
+    /// Slot 0 of the ring is written per frame by [`Self::reset_material_cursors`], which
+    /// is where the window size belongs — so this takes no dimensions at all instead of
+    /// accepting two it would silently ignore.
     pub(super) fn create_ortho(
         device: &wgpu::Device,
         layout: &wgpu::BindGroupLayout,
-        w: u32,
-        h: u32,
     ) -> (wgpu::Buffer, wgpu::BindGroup) {
-        let _ = (w, h);
         let buf = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("riode-wgpu-ortho-ring"),
             size: 256 * 1024,

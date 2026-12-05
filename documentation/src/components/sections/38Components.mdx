@@ -3,8 +3,8 @@ import SectionShell from "../layout/SectionShell"
 export const code = `#[component]
 pub fn Button(label: String, on_press: impl Fn() + 'static) -> impl IntoElement {
     view! {
-        <g p={10} rounded={8} fill="#2563eb" on:click={move |_| on_press()}>
-            <text fs={13} color="#FFFFFF">{label}</text>
+        <g p={10} rounded={8} fill="#2563eb" on:click={move |_| on_press()} text:fs={13} text:color="#FFFFFF">
+            {label}
         </g>
     }
 }
@@ -23,8 +23,8 @@ pub fn Button(label: String, on_press: impl Fn() + 'static) -> impl IntoElement 
 #[component]
 pub fn Button(label: String, on_press: impl Fn() + 'static) -> impl IntoElement {
     view! {
-        <g p={10} rounded={8} fill="#2563eb" on:click={move |_| on_press()}>
-            <text fs={13} color="#FFFFFF">{label}</text>
+        <g p={10} rounded={8} fill="#2563eb" on:click={move |_| on_press()} text:fs={13} text:color="#FFFFFF">
+            {label}
         </g>
     }
 }
@@ -48,7 +48,7 @@ pub fn Card(children: Vec<Element>) -> impl IntoElement {
     }
 }
 
-// <Card><text>"inside"</text></Card>
+// <Card>"inside"</Card>
 ```
 
 ## State lives inside, identity outside
@@ -61,8 +61,8 @@ pub fn Row(id: u32, title: String) -> impl IntoElement {
     let done = use_signal(false);       // fresh per mounted row
     view! {
         <row gap={8} on:click={done.toggle}>
-            <text>{done.map(|d| if d { "☑" } else { "☐" })}</text>
-            <text>{title}</text>
+            {done.map(|d| if d { "☑" } else { "☐" })}
+            {title}
         </row>
     }
 }
@@ -101,4 +101,23 @@ reads a signal that changed. A component does not need to "re-render" to show ne
 data — its props' signals simply change under it. That is why a component argument is
 a `Signal<T>` (live) rather than a plain value (frozen at mount) when the value can
 change later.
+
+## Fields, not a browser control suite
+
+`riode-widgets` currently provides two editable fields: `Input` (single-line)
+and `TextArea` (multi-line). Their `value` is the initial text; the editable run
+owns subsequent edits and reports them through `on_input`, whose argument is
+`&str`. Copy it when storing into an owned `Signal<String>`:
+
+```rust
+let name = use_signal(String::new);
+view! { <Input value={name.get()} on_input={move |value| name.set(value.to_owned())} /> }
+```
+
+`TextArea` has the same value/callback contract and wraps multiline text; Enter
+inserts a newline. Neither field is a controlled input after mount: changing
+the signal does not replace the text run's owned edit buffer.
+
+These are field components, not a browser-compatible input API: the props and
+edit behavior above are the contract they expose.
 </SectionShell>

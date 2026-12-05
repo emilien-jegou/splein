@@ -600,7 +600,9 @@ impl ReactiveRuntime {
     ///
     /// Needs the ambient component scope: engine-level registrations (no scope) stay
     /// untracked even inside a build window, so the engine can never sweep its own.
-    fn current_build_tag(&self) -> Option<BuildTag> {
+    /// The build running now, if any — what `tag_effect` attaches a subscription to,
+    /// and how a caller can tell whether anything will ever sweep it.
+    pub(crate) fn current_build_tag(&self) -> Option<BuildTag> {
         let gen = self.build_tag?;
         let scope = crate::reactive::hooks::current_scope()?;
         Some(BuildTag {

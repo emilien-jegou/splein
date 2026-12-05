@@ -32,8 +32,19 @@ impl DevConsole {
     }
 }
 
+/// Whether stderr is a terminal a human is looking at.
+///
+/// The single definition for this module: `NO_COLOR` set *and non-empty* opts out,
+/// per the spec — an exported-but-blank `NO_COLOR=` keeps colour, which is what
+/// the panic reporter already does.
+fn terminal_ui() -> bool {
+    std::env::var_os("NO_COLOR").is_none_or(|value| value.is_empty())
+        && io::stderr().is_terminal()
+        && std::env::var("TERM").map_or(true, |term| term != "dumb")
+}
+
 fn styled(code: &str, text: &str) -> String {
-    if std::env::var_os("NO_COLOR").is_none() && io::stderr().is_terminal() {
+    if terminal_ui() {
         format!("\x1b[{code}m{text}\x1b[0m")
     } else {
         text.to_owned()
@@ -60,9 +71,7 @@ fn line(mark: &str, heading: &str, detail: Option<String>) {
 }
 
 fn erase_build_display(state: &mut SpinnerState, stderr: &mut io::StderrLock<'_>) {
-    let terminal_ui =
-        io::stderr().is_terminal() && std::env::var("TERM").map_or(true, |term| term != "dumb");
-    if terminal_ui {
+    if terminal_ui() {
         if state.active && state.interactive {
             if state.diagnostic_rows > 0 {
                 drop(write!(stderr, "\x1b[{}A", state.diagnostic_rows));
@@ -377,7 +386,7 @@ pub(crate) fn toggle_summary_mode() {
         return;
     }
     let mut stderr = io::stderr().lock();
-    if io::stderr().is_terminal() && std::env::var("TERM").map_or(true, |term| term != "dumb") {
+    if terminal_ui() {
         drop(write!(stderr, "\x1b[{old_rows}A\r\x1b[{old_rows}M"));
     }
     state.diagnostic_rows = render_error_diagnostics(&mut stderr, &diagnostics, compact_errors);
@@ -393,8 +402,7 @@ pub(crate) fn build_started(
     if !mode.enabled() {
         return;
     }
-    let interactive =
-        io::stderr().is_terminal() && std::env::var("TERM").map_or(true, |term| term != "dumb");
+    let interactive = terminal_ui();
     let mut state = spinner_state()
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());

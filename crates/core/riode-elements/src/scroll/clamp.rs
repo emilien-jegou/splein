@@ -101,6 +101,10 @@ pub(crate) struct ScrollClamp {
     pub idle: Cell<f32>,
     pub hovered: Rc<Cell<bool>>,
     pub thumbs: bool,
+    /// `scrollbar={Scrollbar::Visible}`: the thumb keeps its full opacity instead of
+    /// fading when the viewport goes idle. The variant used to be indistinguishable
+    /// from `Auto`, so asking to *force* the bar visible changed nothing.
+    pub always_visible: bool,
     /// The pair reporter, shared with the viewport's other channel.
     pub report: Rc<ScrollReport>,
     pub last_emitted: Cell<f32>,
@@ -229,7 +233,7 @@ impl ScrollClamp {
 
         let target = if max <= 0.0 {
             0.0
-        } else if self.hovered.get() {
+        } else if self.always_visible || self.hovered.get() {
             THUMB_ALPHA
         } else {
             let idle = self.idle.get();

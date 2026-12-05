@@ -262,7 +262,7 @@ impl ElementNode for SurfaceElement {
             arena.get_mut(id).state.input.typed = element_ref.listeners().clone();
         }
         if let Some(portal_ref) = &p.portal_ref {
-            portal_ref.bind(id);
+            portal_ref.bind(arena, id);
         }
 
         // Static pose folds into the declared transform exactly like the

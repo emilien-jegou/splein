@@ -50,9 +50,10 @@ impl WgpuRenderer {
         base_color: Color,
     ) -> FrameSetup {
         // Reference mode repaints everything: a probe comparing two schedules should not also be
-        // comparing two damage plans. Taken here because it is the same decision as the clear.
+        // comparing two damage plans. Taken here because it is the same decision as the clear, and
+        // read from this renderer's arm rather than a process-wide switch.
         let full;
-        let damage = if crate::context::reference_mode() {
+        let damage = if self.reference {
             full = {
                 let mut full = DamageRegion::new();
                 full.push(ResolvedRect::new(
@@ -67,7 +68,7 @@ impl WgpuRenderer {
         } else {
             damage
         };
-        let clear = if crate::context::reference_mode() {
+        let clear = if self.reference {
             // Every frame starts from a known value: a reference arm that loaded would be
             // reporting on the previous frame's pixels.
             self.clear_next = false;
@@ -76,7 +77,7 @@ impl WgpuRenderer {
             self.clear_next = false;
             true
         } else {
-            damage.is_empty() || std::env::var("RIODE_TEMP_FULL_CLEAR").is_ok()
+            damage.is_empty() || temp_full_clear()
         };
         riode::runtime::frame_trace::event(
             "raster.begin",
@@ -128,4 +129,13 @@ impl WgpuRenderer {
         }
     }
 
+}
+
+/// Whether the frame forces a full clear, read once per process.
+///
+/// This sat inline in the clear decision, so it allocated a `String` from the
+/// environment on every frame to answer a debug question that cannot change.
+fn temp_full_clear() -> bool {
+    static FLAG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *FLAG.get_or_init(|| std::env::var_os("RIODE_TEMP_FULL_CLEAR").is_some())
 }

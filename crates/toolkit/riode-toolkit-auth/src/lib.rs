@@ -1,6 +1,7 @@
 // Responsibility: Facade of riode-toolkit-auth — PAM conversations and greetd sessions.
 
 mod greetd;
+mod helper;
 mod pam;
 mod pam_child;
 mod pam_fork;
@@ -11,6 +12,9 @@ pub use greetd::{
 };
 pub use pam::{apply_event, PamConversation};
 pub use wire::{PamEvent, PamMessage, PamResponse, PamResult};
+
+#[doc(hidden)]
+pub use helper::run_helper;
 
 use riode_core::reactive::ReactiveRuntime;
 use std::cell::RefCell;

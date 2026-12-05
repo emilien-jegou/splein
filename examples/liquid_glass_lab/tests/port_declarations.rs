@@ -23,6 +23,7 @@
 use liquid_glass_lab::labs::{LabAndroid, LabKit, LabMac26, LabMac27};
 use riode::foundation::{Chain, Geo, LayerPaint, Pass, Space};
 use riode_primitives::{group_count, GroupPhase};
+use riode_primitives::Fusion;
 
 /// A card-sized geometry, so a port that fits its reach to the shape reports what it means.
 fn geo() -> Geo {
@@ -91,7 +92,7 @@ fn each_shipped_port_fuses_into_one_draw() {
         ("rn27", paint(Box::new(LabMac27::new()))),
     ] {
         assert_eq!(
-            group_count(&paint, GroupPhase::Composite),
+            group_count(&paint, GroupPhase::Composite, Fusion::Fused),
             1,
             "{name}: one composite pass is one draw; a second group means a boundary nothing \
              asked for"

@@ -25,7 +25,7 @@ pub fn Dialog(on_close: Rc<dyn Fn()>) -> impl IntoElement {
             <FocusScope input={input.clone()} scope={DIALOG}
                         trap={true} restore={true} on_dismiss={Rc::clone(&on_close)}>
                 <Focusable input={input.clone()} name="ok" scope={DIALOG} on_activate={on_ok}>
-                    <text fs={13}>"OK"</text>
+                    <text fs={13}>"OK"</text>   // a component owns no typography: the run states it
                 </Focusable>
             </FocusScope>
         </g>
@@ -44,7 +44,7 @@ pub fn Dialog(on_close: Rc<dyn Fn()>) -> impl IntoElement {
 ```rust
 let on_activate = Rc::new(move || save()) as Rc<dyn Fn()>;
 <Focusable input={input.clone()} name="save" on_activate={on_activate}>
-    <text>"Save"</text>
+    "Save"
 </Focusable>
 ```
 
@@ -53,7 +53,19 @@ Its props: `input` (the controller, threaded explicitly), `name` (a stable
 `on_activate` (an `Rc<dyn Fn()>`, not a bare closure), `scrollers` (scroll views
 wrapping the control, nearest first, so Tab reveals it), `ring_radius` so the
 ring follows a rounded box, and `scope` — declared rather than inherited,
-because a component builds before its parent.
+because a component builds before its parent. Two more make the walk order match
+what the user sees:
+
+```rust
+// Disabled: skipped by the walk, and it keeps its slot, so re-enabling does not
+// move it. The predicate is read per walk, so it can answer from live state.
+<Focusable input={input.clone()} name="apply"
+          enabled={Some(Rc::new(move || form.dirty()))}>…</Focusable>
+
+// Out-of-mount-order containers: an explicit position inside the tabindex=0 tier,
+// for an absolutely positioned toolbar or a reordered list.
+<Focusable input={input.clone()} name="close" order={Some(-1)}>…</Focusable>
+```
 
 ## Where the keys are handled
 
@@ -138,4 +150,21 @@ before anything else sees the key.
 
 The one that bites: **bindings match by scope stack, not by focus** — a binding
 fires even when no element is focused, unless your scope policy says otherwise.
+
+## Accessibility declarations are separate
+
+Write a group's visible text directly: `<g>"Save"</g>`. Do not wrap a simple
+text child in another `<text>` element. A clickable/focusable composition is
+still a composition, though: the click handler and `Focusable` supply input
+behavior, not a native button role.
+
+The group API currently accepts explicit `role`, `label`, and `tab_index`
+declarations. Roles include `button`, `text_input`, `checkbox`, `radio`, `link`,
+`image`, `static_text`, and `toggle`; these are projected into the accessibility
+tree (AT-SPI on Linux). The tree currently includes only explicitly declared
+accessibility data—it does not infer a button role or accessible name from a
+group's visible text. Avoid repeating a visible label as a separate `label`
+prop as routine button markup; the missing text-to-accessibility inference is a
+framework limitation, not something `Focusable` fills in. The current model
+also has no checked or disabled accessibility state.
 </SectionShell>

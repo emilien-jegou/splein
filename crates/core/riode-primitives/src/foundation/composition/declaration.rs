@@ -52,6 +52,7 @@ mod tests {
     use super::super::test_support::{composite, Probe};
     use super::super::{compose_group, GroupPhase};
     use riode::foundation::{Approximation, Pass};
+    use super::super::Fusion;
 
     /// The group's declaration is a fact about the group, and the trace prints it verbatim.
     ///
@@ -60,7 +61,7 @@ mod tests {
     #[test]
     fn a_group_declares_its_space_and_its_approximations() {
         let encoded = composite(vec![Probe::plain(), Probe::encoding(), Probe::encoding()]);
-        let group = compose_group(&encoded, GroupPhase::Composite, 0);
+        let group = compose_group(&encoded, GroupPhase::Composite, 0, Fusion::Fused);
         assert_eq!(
             group.declaration(),
             "space=linear approximations=encoded-body",
@@ -68,7 +69,7 @@ mod tests {
         );
 
         let gamma = composite(vec![Probe::gamma()]);
-        let group = compose_group(&gamma, GroupPhase::Composite, 0);
+        let group = compose_group(&gamma, GroupPhase::Composite, 0, Fusion::Fused);
         assert_eq!(group.declaration(), "space=gamma approximations=exact");
     }
 

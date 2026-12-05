@@ -11,6 +11,35 @@ pub use process::SubprocessHandle;
 pub use project::ProjectLayout;
 
 use std::path::{Path, PathBuf};
+use std::process::Command;
+
+/// The separator cargo uses inside `CARGO_ENCODED_RUSTFLAGS`.
+const ENCODED_SEPARATOR: char = '\u{1f}';
+
+/// Makes a build produce code the host can `dlopen`.
+///
+/// Cargo prefers `CARGO_ENCODED_RUSTFLAGS` and *ignores* `RUSTFLAGS` when it is
+/// set — so writing only `RUSTFLAGS` (the old behaviour) silently dropped
+/// `prefer-dynamic` in any shell that exports the encoded form, and the built
+/// library then failed to load with an error that named nothing. Both inputs are
+/// folded into the encoded form, the one cargo actually reads.
+pub fn set_prefer_dynamic(command: &mut Command) {
+    let mut flags: Vec<String> = match std::env::var("CARGO_ENCODED_RUSTFLAGS") {
+        Ok(encoded) => encoded.split(ENCODED_SEPARATOR).map(str::to_owned).collect(),
+        Err(_) => std::env::var("RUSTFLAGS")
+            .unwrap_or_default()
+            .split_whitespace()
+            .map(str::to_owned)
+            .collect(),
+    };
+    flags.retain(|flag| !flag.is_empty());
+    if !flags.iter().any(|flag| flag == "-Cprefer-dynamic") {
+        flags.push("-C".into());
+        flags.push("prefer-dynamic".into());
+    }
+    command.env("CARGO_ENCODED_RUSTFLAGS", flags.join(&ENCODED_SEPARATOR.to_string()));
+    command.env_remove("RUSTFLAGS");
+}
 
 /// Outcome of polling an ongoing compilation task.
 #[derive(Debug)]

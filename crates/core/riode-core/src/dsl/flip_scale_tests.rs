@@ -13,6 +13,7 @@ mod flip_scale_tests {
     fn row(key: &'static str, w: f32, h: f32, target: Option<ElementRef>) -> Element {
         Element::new(GroupDef {
             key: Some(Key::from(key)),
+            providers: Vec::new(),
             core: Default::default(),
             width: Some(Sizing::of(Size::Fixed(w))),
             height: Some(Sizing::of(Size::Fixed(h))),
@@ -56,6 +57,7 @@ mod flip_scale_tests {
     };
         Element::new(GroupDef {
             key: None,
+            providers: Vec::new(),
             core: Default::default(),
             width: Some(Sizing::of(Size::Fixed(400.0))),
             height: Some(Sizing::of(Size::Fixed(300.0))),

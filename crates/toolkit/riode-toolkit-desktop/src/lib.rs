@@ -20,13 +20,28 @@ use std::time::Duration;
 /// How often the XDG data dirs are rescanned.
 pub const POLL_INTERVAL: Duration = Duration::from_secs(2);
 
-/// The default icon theme root.
+/// The system icon-theme root: the last entry in the freedesktop search order.
+///
+/// Kept for callers that want one directory explicitly; [`use_icon_theme`] searches
+/// every `$XDG_DATA_DIRS` entry first, which is where a user's own themes live.
 pub const ICONS_ROOT: &str = "/usr/share/icons";
+
+/// Every `icons/` directory the freedesktop icon spec searches, in priority order.
+pub fn xdg_icon_dirs() -> Vec<PathBuf> {
+    xdg_data_dirs()
+        .into_iter()
+        .map(|dir| dir.join("icons"))
+        .collect()
+}
 
 /// A fresh desktop-entries head, live over the XDG data dirs. Events feed
 /// through [`DesktopEntries::handle`] — tests drive it directly.
 pub fn use_desktop_entries(runtime: Rc<RefCell<ReactiveRuntime>>) -> DesktopEntries {
-    use_desktop_entries_at(runtime, xdg_data_dirs(), "C")
+    // The locale the toolkit already detects, not `"C"`: with the hardcoded `C` the
+    // menu read `Name=` and never `Name[fr]=`, so a localised desktop showed an
+    // English menu while `riode-toolkit-intl` sat next door unused.
+    let locale = riode_toolkit_intl::Locale::detect().tag();
+    use_desktop_entries_at(runtime, xdg_data_dirs(), &locale)
 }
 
 /// [`use_desktop_entries`] with explicit dirs and locale (tests, sandboxes).
@@ -93,7 +108,7 @@ pub fn use_desktop_entries_at(
 /// icons.path("firefox");             // Option<PathBuf> for <img>
 /// ```
 pub fn use_icon_theme(name: &str) -> IconTheme {
-    use_icon_theme_at(PathBuf::from(ICONS_ROOT), name)
+    IconTheme::load_over(&xdg_icon_dirs(), name)
 }
 
 /// [`use_icon_theme`] with an explicit icons root (tests).

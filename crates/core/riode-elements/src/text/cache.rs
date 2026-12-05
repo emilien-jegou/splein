@@ -6,8 +6,9 @@ use crate::text::fonts::{FontId, FontStyle};
 use crate::text::layout::TextLayout;
 use crate::text::overflow::TextOverflow;
 use crate::text::wrap::TextWrap;
+use parking_lot::Mutex;
 use rustc_hash::FxHashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 const MAX_CACHE_ENTRIES: usize = 2048;
 
@@ -177,7 +178,7 @@ impl ShapedTextCache {
     /// Looks up a pre-computed layout, marking it most-recently-used.
     pub fn get(&self, params: &TextShapeParams) -> Option<Arc<TextLayout>> {
         let key = StyleKey::from_params(params);
-        let mut inner = self.inner.lock().unwrap();
+        let mut inner = self.inner.lock();
         inner.clock += 1;
         let clock = inner.clock;
         let entry = inner.styles.get_mut(&key)?.get_mut(params.text)?;
@@ -205,7 +206,7 @@ impl ShapedTextCache {
         if target.max_width_bits == u32::MAX {
             return None;
         }
-        let mut inner = self.inner.lock().unwrap();
+        let mut inner = self.inner.lock();
         let mut best: Option<(f32, StyleKey, Arc<TextLayout>)> = None;
         let mut scanned = 0u32;
         // Stored widths are quantum counts as floats (round(v*16)), so the
@@ -252,7 +253,7 @@ impl ShapedTextCache {
     /// Stores a shaped layout, evicting the least-recently-used entry at capacity.
     pub fn store(&self, params: &TextShapeParams, layout: Arc<TextLayout>) {
         let key = StyleKey::from_params(params);
-        let mut inner = self.inner.lock().unwrap();
+        let mut inner = self.inner.lock();
         while inner.entries >= MAX_CACHE_ENTRIES || inner.bytes >= MAX_CACHE_BYTES {
             let before = inner.entries;
             inner.evict_lru();

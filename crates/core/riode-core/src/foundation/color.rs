@@ -179,6 +179,12 @@ impl FromStr for Color {
             return Err("empty".into());
         }
         if let Some(hex) = s.strip_prefix('#') {
+            if hex.len() == 3 || hex.len() == 4 {
+                // `#abc` is `#aabbcc`, the shorthand every stylesheet accepts and the
+                // first spelling anyone writes. It used to be a hard error.
+                let expanded: String = hex.chars().flat_map(|c| [c, c]).collect();
+                return Self::from_str(&format!("#{expanded}"));
+            }
             if hex.len() == 6 {
                 if let Ok(v) = u32::from_str_radix(hex, 16) {
                     return Ok(Color::hex(v));
@@ -208,12 +214,13 @@ impl FromStr for Color {
 
 impl From<&str> for Color {
     fn from(s: &str) -> Self {
-        Self::from_str(s).unwrap_or_else(|_| {
-            if cfg!(debug_assertions) {
-                Color::rgb(1.0, 0.0, 1.0)
-            } else {
-                Color::TRANSPARENT
-            }
+        Self::from_str(s).unwrap_or_else(|error| {
+            // Logged in both profiles. A release build used to turn the same typo into
+            // a *transparent* element — the defect that only appears when you ship —
+            // so the fallback is now one visible answer (magenta, the authoring
+            // convention) and a line saying which string was wrong.
+            tracing::error!("riode: {error}; drawing magenta");
+            Color::rgb(1.0, 0.0, 1.0)
         })
     }
 }

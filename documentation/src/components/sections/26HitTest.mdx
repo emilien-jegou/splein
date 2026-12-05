@@ -7,9 +7,7 @@ pub fn Page() -> impl IntoElement {
     view! {
         // the innermost handler wins; unhandled events bubble
         <g on:click={|_| log("outer")}>
-            <g on:click={|_| log("inner")}>
-                <text>"click me"</text>
-            </g>
+            <g on:click={|_| log("inner")}>"click me"</g>
         </g>
     }
 }`
@@ -28,7 +26,7 @@ closures stored on the box, not listeners added at runtime:
 ```rust
 <g on:click={|_| log("outer")}>
     <g on:click={|_| log("inner")}>   // this one fires first
-        <text>"click me"</text>
+        "click me"
     </g>
 </g>
 ```

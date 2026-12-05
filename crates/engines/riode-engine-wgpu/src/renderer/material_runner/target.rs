@@ -15,6 +15,7 @@ impl<'a> MaterialRunner<'a> {
             // device pixels normalises exactly like a 1:1 one (II.7.4).
             sw: target.device_width.round() as u32,
             sh: target.device_height.round() as u32,
+            fusion: self.fusion,
             origin: target.origin,
         }
     }

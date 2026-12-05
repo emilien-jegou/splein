@@ -3,6 +3,7 @@
 #![cfg(test)]
 
 use riode::foundation::{Approximation, BlendMode, Chain, Geo, LayerPaint, Needs, Pass, Space};
+use super::Fusion;
 
 /// A pass whose whole body is its inputs: the scheduler's decisions, without a shader.
 ///
@@ -117,8 +118,8 @@ pub(super) fn composite(passes: Vec<Probe>) -> LayerPaint {
 
 /// Every group's module for one phase, in draw order.
 pub(super) fn compose_all(paint: &LayerPaint, phase: super::GroupPhase) -> Vec<String> {
-    (0..super::group_count(paint, phase))
-        .map(|group| super::compose_group(paint, phase, group).wgsl)
+    (0..super::group_count(paint, phase, Fusion::Fused))
+        .map(|group| super::compose_group(paint, phase, group, Fusion::Fused).wgsl)
         .collect()
 }
 

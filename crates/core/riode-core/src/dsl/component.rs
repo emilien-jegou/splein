@@ -26,28 +26,6 @@ pub fn component<C: Component>(comp: C) -> Element {
     comp.render()
 }
 
-pub trait IntoSplice {
-    fn splice_into(self, out: &mut Vec<Element>);
-}
-
-impl<T: IntoElement> IntoSplice for T {
-    fn splice_into(self, out: &mut Vec<Element>) {
-        out.push(self.into_element());
-    }
-}
-
-impl IntoSplice for Vec<Element> {
-    fn splice_into(self, out: &mut Vec<Element>) {
-        out.extend(self);
-    }
-}
-
-pub fn view_child(expr: impl IntoSplice) -> Vec<Element> {
-    let mut out = Vec::new();
-    expr.splice_into(&mut out);
-    out
-}
-
 #[component]
 pub fn Provider(
     grant: crate::reactive::context::Provided,
@@ -87,14 +65,16 @@ impl ElementNode for ProviderElement {
 
 pub fn component_scope<T: IntoElement>(body: impl FnOnce() -> T) -> Element {
     let cx = Cx::expect_current();
-    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| cx.enter(body))) {
+    // A component panic costs the component and its children, never the app: the
+    // built element is dropped with the unwind, so nothing below it mounts.
+    match crate::runtime::panic::boundary("component", || cx.enter(body)) {
         Ok(built) => built.into_element(),
-        Err(payload) => {
+        Err(incident) => {
             tracing::error!(
-                "riode: component body panicked ({}); mounting blank element",
-                panic_message(&payload)
+                "riode: component body panicked ({}); mounting a panic surface",
+                incident.headline()
             );
-            Element::empty()
+            crate::runtime::panic::placeholder(&incident)
         }
     }
 }
@@ -123,9 +103,9 @@ pub fn component_scope_named<T: IntoElement>(
         None
     };
     let started = measure.then(std::time::Instant::now);
-    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        cx.enter_named(path, scoped)
-    }));
+    // The path is the label, so an incident names the component rather than
+    // "a component": `component "Card"` in the chain.
+    let result = crate::runtime::panic::boundary(path, || cx.enter_named(path, scoped));
     if let Some(started) = started {
         crate::runtime::component_metrics::record(path, started.elapsed());
     }
@@ -135,12 +115,12 @@ pub fn component_scope_named<T: IntoElement>(
             instance: instance.borrow().clone(),
             inner: built.into_element(),
         }),
-        Err(payload) => {
+        Err(incident) => {
             tracing::error!(
-                "riode: component `{path}` panicked ({}); mounting blank element",
-                panic_message(&payload)
+                "riode: component `{path}` panicked ({}); mounting a panic surface",
+                incident.headline()
             );
-            Element::empty()
+            crate::runtime::panic::placeholder(&incident)
         }
     }
 }

@@ -34,6 +34,10 @@ pub struct Engine {
     damage: DamageRegion,
     pending_damage: DamageRegion,
     frame_counter: u64,
+    /// This engine's identity in the incident registry. Every boundary this engine
+    /// runs tags its incident with it, so [`Self::incidents`] answers about *this*
+    /// engine instead of the process.
+    run: u64,
     /// Device pixel ratio of the presentation window. Layout runs in logical
     /// pixels; backends scale by this. Damage decisions that must match a
     /// device-space blit (scroll shifts) need it too.
@@ -80,6 +84,28 @@ struct FrameContext {
     pending_report: Option<ReloadReport>,
 }
 
+/// The engine's own teardown, behind a boundary.
+///
+/// Destroying the tree runs code the framework does not own: handler drops,
+/// per-node cleanups, cancel-token hooks, and the hot-reload watcher thread. A
+/// panic there would abort the process on the way out — after a whole session of
+/// surviving panics — so the destruction happens inside a boundary, which files
+/// the incident and lets the rest of the drop finish.
+///
+/// Limit worth knowing: if a *second* cleanup panics while the first is
+/// unwinding, Rust aborts by definition. One bad cleanup survives; two at once
+/// cannot.
+impl Drop for Engine {
+    fn drop(&mut self) {
+        let arena = std::mem::take(&mut self.scheduler.arena);
+        let router = std::mem::take(&mut self.scheduler.router);
+        let reload = std::mem::take(&mut self.hot_reload);
+        drop(super::panic::boundary("teardown", move || {
+            drop((arena, router, reload));
+        }));
+    }
+}
+
 impl Engine {
     /// Creates an engine instance configured with an existing reactive runtime.
     pub fn with_runtime(
@@ -115,6 +141,11 @@ impl Engine {
             damage: DamageRegion::new(),
             pending_damage: DamageRegion::new(),
             frame_counter: 0,
+            run: {
+                static NEXT_RUN: std::sync::atomic::AtomicU64 =
+                    std::sync::atomic::AtomicU64::new(1);
+                NEXT_RUN.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+            },
             scale_factor: 1.0,
             overlay_base: 0,
             pending_preserved_canvas_rect: None,
@@ -129,6 +160,9 @@ impl Engine {
         };
         // The window exists before the first frame, so a view's first build already reads it.
         engine.publish_viewport();
+        // Every boundary from here on can attribute what it catches: the hook
+        // supplies the panic's own location and stack, once per distinct failure.
+        super::panic::install();
         engine
     }
 
@@ -217,6 +251,9 @@ impl Engine {
         };
         if (next - self.scale_factor).abs() > f32::EPSILON {
             self.scale_factor = next;
+            // Publish it: element builders size intrinsic assets from it, and they run
+            // with no engine handle in scope.
+            crate::foundation::set_scale_factor(next);
             self.publish_viewport();
             // Cached device-space geometry and the retained canvas are stale
             // at the new ratio.
@@ -327,7 +364,7 @@ impl Engine {
         if !joined {
             self.scheduler.runtime.borrow_mut().begin_build_window();
         }
-        let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let outcome = super::panic::boundary("set_root", || {
             crate::runtime::frame_trace::event(
                 "reload.reconcile",
                 format_args!("stage=begin key={key:?}"),
@@ -339,7 +376,7 @@ impl Engine {
                 Some(self.scheduler.root),
                 element,
             )
-        }));
+        });
         crate::runtime::frame_trace::event(
             "reload.reconcile",
             format_args!("stage=end ok={}", outcome.is_ok()),
@@ -354,11 +391,11 @@ impl Engine {
                 self.scheduler.arena.mark_dirty(root, DirtyFlags::LAYOUT);
                 self.scheduler.dirty_nodes_this_frame.push(root);
             }
-            Err(payload) => {
+            Err(incident) => {
                 if !joined {
                     self.scheduler.runtime.borrow_mut().end_build_window(false);
                 }
-                let msg = crate::dsl::panic_message(&payload);
+                let msg = incident.message;
                 tracing::error!("riode: set_root panicked ({msg}); keeping previous root");
                 self.last_frame_error = Some(msg);
                 let (w, h) = self.logical_size;
@@ -463,7 +500,7 @@ impl Engine {
         if !joined {
             self.scheduler.runtime.borrow_mut().begin_build_window();
         }
-        let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let outcome = super::panic::boundary("set_root_at", || {
             replace_child(
                 &self.scheduler.runtime,
                 &mut self.scheduler.arena,
@@ -471,7 +508,7 @@ impl Engine {
                 ChildSlot { parent, slot },
                 element,
             )
-        }));
+        });
         match outcome {
             Ok(_) => {
                 if !joined {
@@ -479,11 +516,11 @@ impl Engine {
                 }
                 self.scheduler.dirty_nodes_this_frame.push(parent);
             }
-            Err(payload) => {
+            Err(incident) => {
                 if !joined {
                     self.scheduler.runtime.borrow_mut().end_build_window(false);
                 }
-                let msg = crate::dsl::panic_message(&payload);
+                let msg = incident.message;
                 tracing::error!("riode: set_root_at panicked ({msg}); keeping previous subtree");
                 self.last_frame_error = Some(msg);
                 let (w, h) = self.logical_size;
@@ -501,7 +538,11 @@ impl Engine {
     /// describes what the reload frame actually did.
     fn drain_hot_reload(&mut self) -> Option<ReloadReport> {
         self.hot_reload.drain_build_notes();
-        let _watched_changed = self.hot_reload.drain_watcher();
+        let watched_changed = self.hot_reload.drain_watcher();
+        if !watched_changed.is_empty() {
+            // The paths are the only explanation of *why* this frame rebuilds.
+            tracing::debug!("riode: hot reload queued by {watched_changed:?}");
+        }
         let targets = self.hot_reload.take_collapsed_pending()?;
         let t0 = std::time::Instant::now();
         let mut report = ReloadReport {
@@ -532,7 +573,7 @@ impl Engine {
             "reload.build",
             format_args!("stage=begin generation={build_gen}"),
         );
-        let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let outcome = super::panic::boundary("hot_reload", || {
             let cx = Cx::new(self.scheduler.runtime.clone());
             crate::runtime::frame_trace::event(
                 "reload.factory",
@@ -544,7 +585,7 @@ impl Engine {
                 format_args!("stage=end generation={build_gen}"),
             );
             element
-        }));
+        });
         match outcome {
             Ok(element) => {
                 // Before/after IR for human diffing: the previous reload's tree
@@ -580,9 +621,9 @@ impl Engine {
                 );
                 Some(report)
             }
-            Err(payload) => {
+            Err(incident) => {
                 self.scheduler.runtime.borrow_mut().end_build_window(false);
-                let msg = crate::dsl::panic_message(&payload);
+                let msg = incident.message;
                 tracing::error!(
                     "riode: hot-reload rebuild panicked ({msg}); keeping previous tree"
                 );
@@ -622,17 +663,19 @@ impl Engine {
         // callbacks, scheduler rebuilds, and component bodies. Nested guards
         // (dispatch pushes its own below) resolve to the same runtime.
         let _ambient = crate::reactive::ambient_guard(&self.runtime());
+        let _run = super::incident::RunScope::new(self.run);
         self.frame_counter = self.frame_counter.wrapping_add(1);
         let _frame_trace = crate::runtime::frame_trace::enter(self.frame_counter);
         let _frame_profile = crate::runtime::frame_profile::enter(self.frame_counter);
 
         self.drain_clipboard_queue();
         let context = self.begin_frame();
-        if let Err(payload) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        // The hook narrates the panic and files the incident; this arm only
+        // decides what the frame does next.
+        if let Err(incident) = super::panic::boundary("input", || {
             self.pump_input_and_damage();
-        })) {
-            let msg = crate::dsl::panic_message(&payload);
-            eprintln!("riode: frame {} input panicked ({msg})", self.frame_counter);
+        }) {
+            let msg = incident.message;
             tracing::error!(
                 "riode: frame {} input panicked ({msg})",
                 self.frame_counter
@@ -696,7 +739,7 @@ impl Engine {
     fn run_passes(&mut self, context: &FrameContext) -> (FrameStats, FrameDiagnostics) {
         let root = self.scheduler.root;
         let resize_window = self.scheduler.arena.resize_window_active();
-        let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let outcome = super::panic::boundary("frame", || {
             run_frame_passes(FramePass {
                 scheduler: &mut self.scheduler,
                 root,
@@ -709,24 +752,17 @@ impl Engine {
                 resize_window,
                 scale_factor: self.scale_factor,
             })
-        }));
+        });
         match outcome {
             Ok(ok) => {
                 self.last_frame_error = None;
                 ok
             }
-            Err(payload) => {
-                let msg = crate::dsl::panic_message(&payload);
-                // Caught panics keep the app alive; that is only defensible if they are *visible*.
-                // A release app that installs no tracing subscriber reported nothing at all: the
-                // window froze, the process stayed up, and stderr was empty, which is
-                // indistinguishable from a hang. Print the first one of a run of failures.
-                if self.last_frame_error.is_none() {
-                    eprintln!(
-                        "riode: frame {} panicked ({msg}); keeping last good scene",
-                        self.frame_counter
-                    );
-                }
+            Err(incident) => {
+                // Visibility is the hook's job: it narrates the first occurrence of
+                // every distinct failure, with its location and stack, and the
+                // registry counts the repeats. This arm only decides the aftermath.
+                let msg = incident.message;
                 tracing::error!(
                     "riode: frame {} panicked ({msg}); keeping last good scene",
                     self.frame_counter
@@ -813,6 +849,26 @@ impl Engine {
     /// it). Cleared by the next clean frame.
     pub fn last_frame_error(&self) -> Option<&str> {
         self.last_frame_error.as_deref()
+    }
+
+    /// Every failure the engine swallowed this run, oldest first.
+    ///
+    /// One entry per distinct failure, with the component or boundary that
+    /// caught it, the panic's own location, a stack for the first occurrence,
+    /// and a repeat count. A dev overlay renders this; nothing else needs to.
+    pub fn incidents(&self) -> Vec<super::incident::Incident> {
+        let run = self.run;
+        super::incident::incidents()
+            .into_iter()
+            .filter(|incident| incident.run == run)
+            .collect()
+    }
+
+    /// This engine's incident run id: what [`Self::incidents`] filters on, and what a
+    /// host driving the engine off-thread passes to
+    /// [`crate::runtime::incident::with_run`] so its work stays attributed here.
+    pub fn run_id(&self) -> u64 {
+        self.run
     }
 
     /// Queues a key press for dispatch at the start of the next frame.

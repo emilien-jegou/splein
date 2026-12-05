@@ -37,6 +37,11 @@ pub(crate) struct ScrollBindings {
     /// Track-click paging reads the leading channel's thumb, which the clamp publishes.
     pub(super) thumb_pos: Signal<f32>,
     pub(super) thumb_size: Signal<f32>,
+    /// Whether the viewport builds a thumb track at all (`scrollbar != Hidden`).
+    ///
+    /// The pager needs it: with no track there is nothing to page toward, and the
+    /// thumb metrics are never published, so every click in the band stepped forward.
+    pub(super) track: bool,
 }
 
 impl ScrollBindings {
@@ -57,14 +62,29 @@ impl ScrollBindings {
             .chain(self.axes.y.then_some(&self.y))
     }
 
-    /// The viewport extent along one channel, for the caps that are a fraction of it.
-    pub(super) fn extent(&self, horizontal: bool) -> f32 {
-        let rect = self.key_view.rect();
-        match horizontal {
-            true => rect.map(|r| r.width).unwrap_or(800.0),
-            false => rect.map(|r| r.height).unwrap_or(600.0),
+    /// The viewport extent along one channel, or `None` before it is measured.
+    ///
+    /// No fabricated viewport: an unmeasured pane used to report 800×600, so a
+    /// `PageDown` in the first frame moved 0.9 × 600 logical px whatever the real
+    /// height was, and one felt notch of a session was capped to the wrong distance.
+    pub(super) fn extent(&self, horizontal: bool) -> Option<f32> {
+        let measured = self
+            .key_view
+            .rect()
+            .map(|rect| if horizontal { rect.width } else { rect.height });
+        measured.filter(|extent| *extent > 0.0)
+    }
+
+    /// How far ahead of the offset a wheel or a key may buffer its aim.
+    ///
+    /// Unmeasured means "no cap": the aim is bounded only to keep a burst from
+    /// queueing seconds of travel, which is meaningless before the viewport has a
+    /// size — and a fabricated one would silently truncate the first gesture.
+    pub(super) fn aim_span(&self, horizontal: bool) -> f32 {
+        match self.extent(horizontal) {
+            Some(extent) => AIM_SPAN * extent,
+            None => f32::INFINITY,
         }
-        .max(1.0)
     }
 
     /// The banded offset for this motion, published to the channel's signal.
@@ -135,7 +155,7 @@ impl ScrollBindings {
         if pinned && !self.bounce {
             return false;
         }
-        let span = AIM_SPAN * self.extent(channel.is_horizontal());
+        let span = self.aim_span(channel.is_horizontal());
         let mut motion = channel.motion.borrow_mut();
         if phase == ScrollPhase::Started && motion.regime == Regime::Smooth {
             // A fresh streak is a fresh intent: rebase the aim on the live offset, so a target left
@@ -150,15 +170,28 @@ impl ScrollBindings {
     /// page keys move the leading channel.
     pub(super) fn key(&self, key: &KeyEvent) -> Propagation {
         let lead = self.lead();
-        let page = PAGE_FRACTION * self.extent(lead.is_horizontal());
+        // A page is a fraction of a viewport, so before one is measured there is
+        // nothing to page: `None` makes the page keys bubble instead of travelling a
+        // fabricated 0.9 × 600 px. Arrows do not depend on it and still work.
+        let page = self
+            .extent(lead.is_horizontal())
+            .map(|extent| PAGE_FRACTION * extent);
+        let page_up = page.map(|page| self.step(lead, -page)).unwrap_or(false);
+        let page_down = page.map(|page| self.step(lead, page)).unwrap_or(false);
         let handled = match (&key.code, self.axes) {
             (KeyCode::Up, axes) if axes.y => self.step(&self.y, -SCROLL_LINE),
             (KeyCode::Down, axes) if axes.y => self.step(&self.y, SCROLL_LINE),
             (KeyCode::Left, axes) if axes.x => self.step(&self.x, -SCROLL_LINE),
             (KeyCode::Right, axes) if axes.x => self.step(&self.x, SCROLL_LINE),
-            (KeyCode::PageUp, _) => self.step(lead, -page),
-            (KeyCode::PageDown, _) => self.step(lead, page),
-            (KeyCode::Char(' '), _) => self.step(lead, if key.shift { -page } else { page }),
+            (KeyCode::PageUp, _) => page_up,
+            (KeyCode::PageDown, _) => page_down,
+            (KeyCode::Char(' '), _) => {
+                if key.shift {
+                    page_up
+                } else {
+                    page_down
+                }
+            }
             (KeyCode::Home, _) => self.aim(lead, 0.0),
             (KeyCode::End, _) => self.aim(lead, lead.motion.borrow().max),
             _ => false,
@@ -174,7 +207,7 @@ impl ScrollBindings {
         if channel.motion.borrow().max <= 0.0 {
             return false;
         }
-        let span = AIM_SPAN * self.extent(channel.is_horizontal());
+        let span = self.aim_span(channel.is_horizontal());
         channel
             .motion
             .borrow_mut()
@@ -193,6 +226,12 @@ impl ScrollBindings {
     /// A click in the thumb track pages toward the pointer, which is the browser's behaviour and the
     /// only gesture the track has.
     pub(super) fn click(&self, info: &ClickInfo) {
+        // No track, no pager: with `scrollbar={Scrollbar::Hidden}` there is no thumb
+        // to aim at, and `thumb_size` stays 0 — which made every click in the
+        // (invisible) track band page forward, right where an app puts its buttons.
+        if !self.track {
+            return;
+        }
         let lead = self.lead();
         let motion = lead.motion.borrow();
         let max = motion.max;
@@ -225,7 +264,7 @@ impl ScrollBindings {
         } else {
             page
         };
-        let span = AIM_SPAN * self.extent(lead.is_horizontal());
+        let span = self.aim_span(lead.is_horizontal());
         lead.motion.borrow_mut().nudge(step, LAMBDA_KEYS, span);
     }
 }

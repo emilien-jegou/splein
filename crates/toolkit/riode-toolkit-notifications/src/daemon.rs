@@ -1,8 +1,9 @@
 // Responsibility: The zbus side of org.freedesktop.Notifications — the wire iface and its glue to the head.
 
+use parking_lot::RwLock;
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
-use std::sync::{Arc, RwLock};
+use std::sync::Arc;
 
 use zbus::zvariant::OwnedValue;
 
@@ -127,7 +128,6 @@ impl NotificationsIface {
         // Read per call: `set_capabilities` after registration still applies.
         self.capabilities
             .read()
-            .expect("capabilities lock")
             .wire()
     }
 

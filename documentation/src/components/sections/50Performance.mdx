@@ -52,6 +52,21 @@ a layer per row — frost the container instead.
 | paint-only animation | `transform`/`opacity` compositing — the same reasoning |
 | `fit` re-solve | layout thrashing from interleaved reads/writes |
 
+## Measuring the shape of a frame
+
+The renderer has one conservative arm you can compare against. `RIODE_REFERENCE=1`
+boots it from the environment; `WgpuRenderer::set_reference_mode` flips it on a
+single renderer, so both arms can be drawn in one process. On that arm nothing is
+reused and nothing is fused: every pass is a draw of its own, no layer is
+retained, no chunk is replayed from the compile cache, and every frame repaints
+in full.
+
+That is the arm probes compare against, and the reason the fusion partition is a
+value (`Fusion`) rather than a switch: the composer and the draw loop must read
+the same one, or a chain draws a module it did not build. `fused_equals_split`
+and `reference_optimized_equivalence` in the engine's test suite are the two
+probes built on it.
+
 The one that bites: **the re-layout is per frame, not per write.** A signal that
 changes every frame under a layout prop re-measures every frame; move that
 frequency into paint-side props or out of the animated path entirely.

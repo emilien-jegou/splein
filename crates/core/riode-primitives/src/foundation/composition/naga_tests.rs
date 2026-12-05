@@ -4,6 +4,7 @@ use super::imports::*;
 use super::test_support::{self, compose_all, Probe};
 use super::{compose_group, group_count, GroupPhase};
 use riode::foundation::{BlendMode, Chain, LayerPaint, Pass};
+use super::super::Fusion;
 
 fn surface_of(passes: Vec<Probe>) -> LayerPaint {
     LayerPaint {
@@ -29,7 +30,7 @@ pub(super) fn card() -> LayerPaint {
 
 #[test]
 fn a_fused_surface_card_validates() {
-    test_support::validate("card surface", &compose_group(&card(), GroupPhase::Surface, 0).wgsl);
+    test_support::validate("card surface", &compose_group(&card(), GroupPhase::Surface, 0, Fusion::Fused).wgsl);
 }
 
 #[test]
@@ -41,7 +42,7 @@ fn a_composite_with_a_shadow_validates() {
     };
     test_support::validate(
         "shadow composite",
-        &compose_group(&paint, GroupPhase::Composite, 0).wgsl,
+        &compose_group(&paint, GroupPhase::Composite, 0, Fusion::Fused).wgsl,
     );
 }
 
@@ -57,7 +58,7 @@ fn a_composite_landing_a_blend_validates() {
     };
     test_support::validate(
         "multiply composite",
-        &compose_group(&paint, GroupPhase::Composite, 0).wgsl,
+        &compose_group(&paint, GroupPhase::Composite, 0, Fusion::Fused).wgsl,
     );
 }
 
@@ -99,19 +100,19 @@ fn a_gamma_space_group_validates_and_wraps_once() {
         ])),
         ..LayerPaint::default()
     };
-    assert_eq!(group_count(&paint, GroupPhase::Surface), 1);
-    let surface = compose_group(&paint, GroupPhase::Surface, 0);
+    assert_eq!(group_count(&paint, GroupPhase::Surface, Fusion::Fused), 1);
+    let surface = compose_group(&paint, GroupPhase::Surface, 0, Fusion::Fused);
     assert_eq!(surface.wgsl.matches("= to_gamma_space(payload.color)").count(), 1);
     assert_eq!(surface.wgsl.matches("= to_linear_space(payload.color)").count(), 1);
     test_support::validate("gamma surface", &surface.wgsl);
-    let composite = compose_group(&paint, GroupPhase::Composite, 0);
+    let composite = compose_group(&paint, GroupPhase::Composite, 0, Fusion::Fused);
     test_support::validate("gamma composite", &composite.wgsl);
 }
 
 #[test]
 fn a_linear_group_carries_no_space_adaptation() {
     let paint = surface_of(vec![Probe::plain(), Probe::plain()]);
-    let composed = compose_group(&paint, GroupPhase::Surface, 0);
+    let composed = compose_group(&paint, GroupPhase::Surface, 0, Fusion::Fused);
     assert!(!composed.wgsl.contains("to_gamma_space"));
 }
 
@@ -128,7 +129,7 @@ fn a_shape_only_paint_validates_in_all_three_phases() {
     ] {
         test_support::validate(
             &format!("shape-only {phase:?}"),
-            &compose_group(&paint, phase, 0).wgsl,
+            &compose_group(&paint, phase, 0, Fusion::Fused).wgsl,
         );
     }
 }
@@ -153,7 +154,7 @@ fn a_glass_card_validates_in_every_phase() {
     ] {
         test_support::validate(
             &format!("glass {phase:?}"),
-            &compose_group(&paint, phase, 0).wgsl,
+            &compose_group(&paint, phase, 0, Fusion::Fused).wgsl,
         );
     }
 }
@@ -180,7 +181,7 @@ fn a_verbatim_glass_card_validates_in_every_phase() {
     ] {
         test_support::validate(
             &format!("verbatim glass {phase:?}"),
-            &compose_group(&paint, phase, 0).wgsl,
+            &compose_group(&paint, phase, 0, Fusion::Fused).wgsl,
         );
     }
 }
@@ -237,7 +238,7 @@ fn no_paint_ships_its_own_anti_aliasing_ramp() {
             GroupPhase::Overlay,
             GroupPhase::Composite,
         ] {
-            let wgsl = compose_group(&paint, phase, 0).wgsl;
+            let wgsl = compose_group(&paint, phase, 0, Fusion::Fused).wgsl;
             assert!(
                 wgsl.contains("fn sdf_coverage("),
                 "{name} {phase:?} must get the shared coverage facility"

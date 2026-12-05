@@ -1,8 +1,13 @@
 # Proposed: portal in the DSL — a user-level showcase
 
-Status: proposal, not implemented. Companion to `html-gap.md` ("Portals /
-teleport — absent"). This document is about *using* portals, not building
-them; the implementation notes live at the bottom.
+Status: **implemented** — `<portal on={…}>`, `PortalRef`, `use_portal()` and
+the imperative `mount`/`replace`/`unmount` ship in `riode-core`. The user-level
+examples below are pinned as a compile test
+(`crates/core/riode-facade/tests/portal_page_snippets.rs`) and driven by
+`examples/portal_demo`. Companion to `html-gap.md` ("Portals / teleport —
+done"). Two corrections to the sketches as first written are called out where
+they appear: `use_signal` takes a value, not a lazy initialiser, and a
+component that receives a context read declares `Prop<T>` and evaluates it.
 
 Every example follows the idioms of `examples/`: ambient hooks
 (`use_signal`, `use_effect` — no context threading), `#[component]`
@@ -488,16 +493,17 @@ instead of inside the conditional.
 
 One writer per anchor. Two `<portal>`s mounting into the same anchor means
 two reconcilers driving one child list; whichever diffs second sees the
-first's nodes as unkeyed strays and tears them down. V0 rejects it loudly
-(through the engine's standard panic capture: the rival's reconcile turns
-into a placeholder plus a console error) rather than picking a winner:
+first's nodes as unkeyed strays and tears them down. V0 refuses the claim
+rather than picking a winner, and it refuses it *without a panic*: the rival
+`<portal>` renders nothing of its own, so the first owner's content simply
+stands and the console names the mistake once:
 
 ```rust
 let shared = use_portal();
 
-// rejected: "portal anchor already claimed by another <portal>" — the
-// engine's standard panic capture turns it into a placeholder + console
-// error, and the rival's content never mounts
+// refused with one console error: "a portal anchor is claimed by two
+// <portal>s; the first one keeps it" — the rival's content never mounts, and
+// nothing around it is disturbed
 view! {
     <portal on={shared}><text>"A"</text></portal>
     <portal on={shared}><text>"B"</text></portal>
@@ -550,7 +556,7 @@ view! {
 Chaining through a *different* anchor is fine and is the intended way to
 nest layers (§4's modal portal is exactly this, one level deep).
 
-## Implementation sketch (for the implementer, not the user)
+## Implementation (landed — the sketch below is corrected where it was wrong)
 
 `ElementRef` stays read-only by design (`element_ref.rs`: geometry pull
 handle, `bind()`/`node_id()` are `pub(crate)`); portals need a sibling
@@ -559,6 +565,32 @@ handle, `bind()`/`node_id()` are `pub(crate)`); portals need a sibling
 go *through* `reconcile_children` (`reconcile_children.rs:74`) at drain time
 — never raw `TreeArena::set_children` (`tree/arena.rs:384`), or the next
 keyed diff of the anchor's declared children will reuse or delete the
-portaled nodes. `<portal>` lowers to an ident (`component_arms.rs:131`), so
-it is a plain component with a parent override, no macro changes. V0
-constraint: anchors declare no children of their own (assert in the drain).
+portaled nodes. `<portal>` **does** need a macro change, contrary to what this
+sketch first claimed. A lowercase tag is handled by `engine/generic.rs` as an
+*element*: it lowers to `tag::build()` plus attribute setters and child
+wiring, never to a component. So `portal` joined `is_builtin_element`, its tag
+resolves to `#runtime::dsl::portal` (a core element, not an elements widget),
+and the tag has its own `append_children` arm that keeps its children as
+`ChildSegment`s — `<if>`, `<for>` and `{}` inside a portal stay control flow
+and are flattened in the authoring scope, where their hooks belong. The
+builder (`PortalBuilder::on` / `child_segments`) exists only for that
+lowering; `portal(on, children)` remains the Rust-side constructor.
+
+Three things the sketch did not anticipate, all now implemented:
+
+- **Teardown.** `ElementNode` has no unmount hook, and `Drop` fires on every
+  rebuild (elements are recreated each reconcile), so ownership is tracked by
+  the marker node id. The drain drops a portal's content when its owner node
+  is no longer valid — `NodeId` is generational, so a recycled slot cannot
+  pass for a live owner.
+- **Cycle.** A content group binding the same handle moves the anchor into its
+  own subtree. `PortalRef::bind` refuses a rebind to a descendant
+  (`arena.parent`), and the drain re-checks after reconciling, because a
+  parent link is written *after* the child that mounts it reconciles.
+- **Bounded drain.** The scheduler alternates portal drain and reactive drain;
+  that loop is now capped at four rounds like the typed-event loop, and logs
+  when a mount keeps writing signals.
+
+V0 constraint, enforced at `GroupDef::bind_handles`: an anchor that declares
+children of its own binds no portal (one owner per child list, and a loud
+log).

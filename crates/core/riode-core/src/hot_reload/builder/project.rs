@@ -14,6 +14,7 @@ pub struct ProjectLayout {
 }
 
 impl ProjectLayout {
+    /// The profile this host builds: `dev` for a debug host, else [`HOT_PROFILE`].
     pub fn current_profile() -> &'static str {
         if cfg!(debug_assertions) {
             "dev"
@@ -22,12 +23,9 @@ impl ProjectLayout {
         }
     }
 
+    /// The target subdirectory [`Self::current_profile`] writes into.
     pub fn profile_dir() -> &'static str {
-        if cfg!(debug_assertions) {
-            "debug"
-        } else {
-            crate::hot_reload::HOT_PROFILE
-        }
+        crate::hot_reload::profile_dir(Self::current_profile())
     }
 
     pub fn auto_detect() -> Self {
@@ -53,11 +51,11 @@ impl ProjectLayout {
             .position(|a| a == "--example")
             .and_then(|idx| std::env::args().nth(idx + 1));
 
-        let workspace_root = find_workspace_root(&manifest_dir);
+        let workspace_root = discover_workspace_root(&manifest_dir);
         let lib_path = workspace_root
             .join("target")
             .join(Self::profile_dir())
-            .join(format!("lib{}.so", package.replace('-', "_")));
+            .join(crate::hot_reload::dylib_file_name(&package));
 
         Self {
             package,
@@ -70,16 +68,35 @@ impl ProjectLayout {
     }
 }
 
-fn find_workspace_root(start: &Path) -> PathBuf {
-    let mut current = start;
-    loop {
-        if current.join("Cargo.lock").exists() || current.join("target").exists() {
-            return current.to_path_buf();
-        }
-        match current.parent() {
-            Some(parent) => current = parent,
-            None => break,
-        }
+/// The workspace holding `start`, asked of cargo rather than guessed.
+///
+/// Cargo knows its own workspace root; walking ancestors for `Cargo.lock` or a
+/// `target` directory guessed it, and guessed wrong whenever the target directory
+/// lived elsewhere (`CARGO_TARGET_DIR`), the workspace committed no lock file, or
+/// a nested crate carried its own `target/`. The ancestor walk stays as the
+/// fallback for a machine where cargo cannot answer.
+pub fn discover_workspace_root(start: &Path) -> PathBuf {
+    locate_project(start).unwrap_or_else(|| ancestor_with_workspace_marker(start))
+}
+
+fn locate_project(start: &Path) -> Option<PathBuf> {
+    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+    let output = std::process::Command::new(cargo)
+        .args(["locate-project", "--workspace", "--message-format", "plain"])
+        .current_dir(start)
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
     }
-    start.to_path_buf()
+    let manifest = String::from_utf8(output.stdout).ok()?;
+    Path::new(manifest.trim()).parent().map(Path::to_path_buf)
+}
+
+fn ancestor_with_workspace_marker(start: &Path) -> PathBuf {
+    start
+        .ancestors()
+        .find(|dir| dir.join("Cargo.lock").exists() || dir.join("Cargo.toml").exists())
+        .unwrap_or(start)
+        .to_path_buf()
 }

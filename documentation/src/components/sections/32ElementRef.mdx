@@ -112,9 +112,9 @@ pub fn Board() -> impl IntoElement {
     let last = done.latest();                   // a signal: the last payload
 
     view! {
-        <col bind_ref={board}>
+        <col bind_ref={board} text:fs={13}>
             <TaskCard id={1} />
-            <text fs={13}>{format!("{label} done")}</text>
+            {format!("{label} done")}
         </col>
     }
 }

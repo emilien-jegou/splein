@@ -27,6 +27,7 @@ fn clamp_on(runtime: &Rc<RefCell<ReactiveRuntime>>) -> ScrollClamp {
         idle: Cell::new(f32::INFINITY),
         hovered: Rc::new(Cell::new(false)),
         thumbs: true,
+        always_visible: false,
         report: Rc::new(ScrollReport::new(None)),
         last_emitted: Cell::new(f32::NAN),
         primed: Cell::new(false),

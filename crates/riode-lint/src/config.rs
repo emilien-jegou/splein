@@ -25,6 +25,21 @@ pub struct Config {
     pub clippy_baseline: String,
     #[serde(default)]
     pub forbidden_manifest_dependencies: Vec<ForbiddenManifestDependency>,
+    /// Paths (or directory prefixes) allowed to contain panic macros.
+    ///
+    /// This is the repository's panic policy as configuration: a file appears
+    /// here only with a reason, and every other scanned file must not panic.
+    /// See `never-crash.md`.
+    #[serde(default)]
+    pub panic_allow: Vec<String>,
+    /// Paths (or directory prefixes) the panic rule does not scan at all.
+    ///
+    /// Demos and dev tools belong here rather than in a hardcoded directory
+    /// name: a panic in `examples/` is the developer's own terminal, not a
+    /// user's window. Empty means "every scanned file is shipped code", which
+    /// is the right default for a project whose `roots` already say so.
+    #[serde(default)]
+    pub panic_skip: Vec<String>,
 }
 
 /// A direct dependency that must not appear in a package's normal dependencies.
@@ -47,6 +62,8 @@ impl Default for Config {
             baseline: baseline(),
             clippy_baseline: clippy_baseline(),
             forbidden_manifest_dependencies: Vec::new(),
+            panic_allow: Vec::new(),
+            panic_skip: Vec::new(),
         }
     }
 }
@@ -72,6 +89,10 @@ struct Patch {
     clippy_baseline: Option<String>,
     #[serde(default, deserialize_with = "some")]
     forbidden_manifest_dependencies: Option<Vec<ForbiddenManifestDependency>>,
+    #[serde(default, deserialize_with = "some")]
+    panic_allow: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "some")]
+    panic_skip: Option<Vec<String>>,
 }
 
 /// Accept a plain RON value for an optional field (`max_code_lines: 300`),
@@ -122,6 +143,12 @@ impl Config {
         }
         if let Some(rules) = patch.forbidden_manifest_dependencies {
             base.forbidden_manifest_dependencies = rules;
+        }
+        if let Some(allow) = patch.panic_allow {
+            base.panic_allow = allow;
+        }
+        if let Some(skip) = patch.panic_skip {
+            base.panic_skip = skip;
         }
         Ok(base)
     }

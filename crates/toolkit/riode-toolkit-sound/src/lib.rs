@@ -123,18 +123,16 @@ pub fn set_node_mute(node_id: u32, mute: bool) {
 
 /// Makes a node the default sink or source (`wpctl set-default`); requires
 /// WirePlumber, which owns the default-routing decision.
-pub fn set_default(node_id: u32, kind: DefaultKind) {
+///
+/// There is no direction argument because the call has none: `wpctl set-default`
+/// moves whichever default the node *is*, decided from the node's media class.
+/// The old `kind` parameter was discarded — a mixer could ask for a `Source` on a
+/// sink, get `Ok`, and have moved the sink default — so it is gone rather than
+/// ignored.
+pub fn set_default(node_id: u32) {
     thread::spawn(move || {
-        let _ = kind;
         run_pw_cli(&["set-default", &node_id.to_string()], "set default");
     });
-}
-
-/// What [`set_default`] switches.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DefaultKind {
-    Sink,
-    Source,
 }
 
 /// Runs `pw-cli` (SPA-JSON param writes; `wpctl` has no `set-param`).

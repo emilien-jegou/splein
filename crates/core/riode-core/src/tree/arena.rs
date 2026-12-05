@@ -79,6 +79,13 @@ pub struct TreeArena {
     /// layout pass from the root constraints; `Position::Fixed` placement
     /// resolves its anchor against this instead of the parent's content box.
     pub window: (f32, f32),
+    /// Process-unique identity, assigned once at construction.
+    ///
+    /// Node ids are only unique *within* an arena, so anything that outlives one
+    /// arena and holds an id — a portal handle, for one — has to be able to tell
+    /// "this id belongs to the arena in front of me" from "this id happens to
+    /// carry the same index and generation in a different arena".
+    id: u64,
 }
 
 impl TreeArena {
@@ -96,7 +103,14 @@ impl TreeArena {
             has_unsettled_content: false,
             resize_window: 0,
             window: (0.0, 0.0),
+            id: next_arena_id(),
         }
+    }
+
+    /// This arena's process-unique identity.
+    #[inline(always)]
+    pub fn arena_id(&self) -> u64 {
+        self.id
     }
 
     /// Opens (or refreshes) the viewport-resize window: content reshapes
@@ -550,6 +564,19 @@ impl Default for TreeArena {
     fn default() -> Self {
         Self::new()
     }
+}
+
+/// Hands out arena identities. Single-threaded by construction, like the rest of
+/// the engine, so one counter is the whole authority.
+fn next_arena_id() -> u64 {
+    thread_local! {
+        static LAST: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    }
+    LAST.with(|last| {
+        let next = last.get() + 1;
+        last.set(next);
+        next
+    })
 }
 
 #[cfg(test)]

@@ -9,9 +9,9 @@ pub fn Page() -> impl IntoElement {
 
     view! {
         // a closure prop re-evaluates when the values it reads change
-        <g fill={computed(move || if dark.get() { 0x101014 } else { 0xFFFFFF })}>
+        <g fill={computed(move || if dark.get() { 0x101014 } else { 0xFFFFFF })} text:fs={13} text:color="#E4E4E7">
             // text children interpolate: the binding re-runs on change
-            <text fs={13} color="#E4E4E7">"radius: {radius}"</text>
+            "radius: {radius}"
         </g>
         // two signals, one prop
         <g fill={dark.combine(accent, |d, a| blend(d, a))} />
@@ -41,14 +41,15 @@ read when a prop depends on more than one signal.
 | Written as | Live? |
 | :--- | :--- |
 | any prop = signal / computed | yes, per prop |
-| `<text>{count.map(…)}</text>` | yes — content is a prop |
-| `<g>{count.get()}</g>` | **no — frozen at build** |
+| a child that is a signal, a computed, or a holed literal | yes — the run's content is a prop |
+| `{count.get()}` as a child | **no — a plain value, frozen at build** |
 | a local variable in the body | no — bodies run once per mount |
 
-The impostor is the spliced child: `{count.get()}` between two boxes is
-evaluated once because it produces an `Element`, not a binding. The same
-expression inside `<text>` is the content **prop** and stays live. Keep the
-value on a prop, or branch with `<if>`/`<for>`.
+The impostor is `.get()`. `{count.get()}` produces a `String`, and a `String`
+child is a constant run — the run renders what it was handed at build. Drop the
+`.get()` and the same child is a binding: `{count}`, `{label}` and
+`"{count} of {limit}"` all re-fill. Keep the value on a prop, or branch with
+`<if>`/`<for>`.
 
 ## In React terms
 
@@ -71,7 +72,7 @@ expression is evaluated per binding and can read signals.
 <g fill="#336699" />                 // a static colour, stated once
 <g fill={computed(move || if dark.get() { 0x101014 } else { 0xFFFFFF })} />
                                      // a live colour that follows a signal
-<text>"radius: {radius}"</text>      // interpolation: live text children
+"radius: {radius}"                   // interpolation: a live run
 ```
 
 - **Strings are for statics** pasted from a design or spec — the compiler checks

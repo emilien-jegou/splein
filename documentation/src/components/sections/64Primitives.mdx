@@ -12,8 +12,9 @@ pub fn Page() -> impl IntoElement {
             transform="rotate 12 scale 1.2"
             glass="frost 20"
             blend="multiply"
-            opacity={0.9}>
-            <text fs={14} color="#FFFFFF">"Painted"</text>
+            opacity={0.9}
+            text:fs={14} text:color="#FFFFFF">
+            "Painted"
         </g>
     }
 }
@@ -96,4 +97,20 @@ result is the same. This table is the order, from `riode-primitives/src/props.rs
 
 So a fill sits under a mask, and a stroke hugs the box edge *above* the children.
 Document the order wherever a prop table appears, or it becomes folklore.
+
+## When a component is not enough
+
+Use a `#[component]` to compose existing elements. Implement a leaf
+`Primitive` only when the element needs its own intrinsic measurement or paint
+behavior. A minimal leaf supplies `measure`, `paint`, and `as_any`; the other
+trait methods have defaults. The `examples/primitive` crate shows the public
+route: define the leaf and its builder, use `LeafElement` to generate the
+builder plumbing and tag's zero-argument `build()` entry point, then use that
+tag in `view!`.
+
+The leaf owns only its content behavior. Layout, retained-tree reconciliation,
+input routing, and painting order still belong to the engine. Add optional
+trait methods only for capabilities the leaf actually supports; custom
+selection or input behavior is not supplied merely by implementing `measure`
+and `paint`.
 </SectionShell>

@@ -52,3 +52,38 @@ fn watch_callback_reads_do_not_widen_the_dependency() {
     // The watch did not fire for `other`'s write.
     assert_eq!(*seen.borrow(), 1.0);
 }
+
+#[test]
+fn a_disposed_watch_stops_receiving_writes() {
+    // The handle is the only way to stop a subscription registered outside a build:
+    // no rebuild sweeps it, so without `dispose` the callback outlives its owner.
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    let _ambient = ambient_guard(&runtime);
+    let x = Signal::new(Rc::clone(&runtime), 0.0f32);
+
+    let seen = Rc::new(RefCell::new(Vec::<f32>::new()));
+    let sink = Rc::clone(&seen);
+    let mut watch = x.watch(move |v| sink.borrow_mut().push(*v));
+
+    x.set(1.0);
+    watch.dispose();
+    x.set(2.0);
+    assert_eq!(*seen.borrow(), vec![1.0], "a disposed watch hears nothing");
+}
+
+#[test]
+fn dropping_the_handle_does_not_unhook_a_build_scoped_watch() {
+    // Dropping is not disposal on purpose: most watches are made inside a build and
+    // live as long as it, and unhooking them at the end of the registering statement
+    // would silently kill a subscription the author expected to persist.
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    let _ambient = ambient_guard(&runtime);
+    let x = Signal::new(Rc::clone(&runtime), 0.0f32);
+
+    let seen = Rc::new(RefCell::new(0usize));
+    let sink = Rc::clone(&seen);
+    drop(x.watch(move |_| *sink.borrow_mut() += 1));
+
+    x.set(1.0);
+    assert_eq!(*seen.borrow(), 1, "the subscription outlives its handle");
+}

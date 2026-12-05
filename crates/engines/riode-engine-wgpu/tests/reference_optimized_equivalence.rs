@@ -19,6 +19,7 @@ use riode::scene::command::{LayerId, SceneCommand};
 use riode::scene::scene::Scene;
 use riode_engine_wgpu::force_reference_mode;
 use riode_primitives::{Fill, GroupPhase};
+use riode_primitives::Fusion;
 
 /// Halves the accumulated colour; the pair below is order-dependent on purpose.
 struct Halve;
@@ -113,12 +114,15 @@ fn the_reference_arm_and_the_optimized_one_draw_the_same_frame() {
     force_reference_mode(false);
     let optimized = render();
     let optimized_groups =
-        riode_primitives::group_count(&paint_of_card(), GroupPhase::Composite);
+        riode_primitives::group_count(&paint_of_card(), GroupPhase::Composite, Fusion::Fused);
 
     force_reference_mode(true);
     let reference = render();
-    let reference_groups =
-        riode_primitives::group_count(&paint_of_card(), GroupPhase::Composite);
+    let reference_groups = riode_primitives::group_count(
+        &paint_of_card(),
+        GroupPhase::Composite,
+        Fusion::OnePerPass,
+    );
 
     // Back to the default so anything else in this process sees the ordinary path.
     force_reference_mode(false);

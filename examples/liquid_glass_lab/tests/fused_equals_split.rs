@@ -1,9 +1,10 @@
 // Responsibility: Proves fusion does not change the picture, by rendering the same chain both ways.
 
 //! Fusion is an optimization, and the only honest way to claim it changes nothing is to turn it
-//! off. `riode_primitives::force_one_group_per_pass` is that switch: with it on, every pass of a
-//! chain materialises through the scratch pair, exactly as a reference renderer would, and the
-//! two frames can be compared pixel by pixel.
+//! off. `WgpuRenderer::set_reference_mode` is that switch: with it on, every pass of a chain
+//! materialises through the scratch pair, and the two frames can be compared pixel by pixel. The
+//! arm belongs to the renderer, so the two frames can even be rendered in one process without a
+//! lock — nothing else in it can be flipped by this test.
 //!
 //! The chain used here is deliberately one that fuses today: two linear tints, no `Needs::isolate`
 //! and no space change, so the scheduler has no reason to split them. The comparison therefore
@@ -15,18 +16,7 @@ use riode::foundation::{Chain, Color, DamageRegion, Geo, LayerPaint, Pass, Point
 use riode::scene::command::{LayerId, SceneCommand};
 use riode::scene::scene::Scene;
 use riode_engine_wgpu::{PlanCensus, ReadbackBuffer, WgpuContext, WgpuRenderer};
-use riode_primitives::{force_one_group_per_pass, Fill};
-use std::sync::{Mutex, MutexGuard, OnceLock};
-
-/// The partition switch is process-wide, so these two tests must not interleave: one enabling it
-/// while the other renders would compare two frames of the same mode and pass for the wrong
-/// reason.
-fn switch_guard() -> MutexGuard<'static, ()> {
-    static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
-    LOCK.get_or_init(|| Mutex::new(()))
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-}
+use riode_primitives::Fill;
 
 const W: u32 = 240;
 const H: u32 = 160;
@@ -104,9 +94,10 @@ fn scene() -> Scene {
 }
 
 /// Renders the card and returns its pixels with the schedule that produced them.
-fn render() -> (Vec<u8>, PlanCensus) {
+fn render(reference: bool) -> (Vec<u8>, PlanCensus) {
     let gpu = pollster::block_on(WgpuContext::init_headless(W, H)).expect("headless gpu");
     let mut renderer = WgpuRenderer::new(gpu);
+    renderer.set_reference_mode(reference);
     renderer.set_plan_recording(true);
     let mut readback = ReadbackBuffer::new();
     renderer
@@ -119,11 +110,8 @@ fn render() -> (Vec<u8>, PlanCensus) {
 
 #[test]
 fn a_split_chain_draws_the_same_frame_as_a_fused_one() {
-    let _guard = switch_guard();
-    let (fused, fused_census) = render();
-    force_one_group_per_pass(true);
-    let (split, split_census) = render();
-    force_one_group_per_pass(false);
+    let (fused, fused_census) = render(false);
+    let (split, split_census) = render(true);
 
     // The comparison is only worth anything if the two frames were scheduled differently, so the
     // schedules are part of the assertion rather than an assumption about them.
@@ -167,9 +155,8 @@ fn a_split_chain_draws_the_same_frame_as_a_fused_one() {
 /// one draw has to report two groups with it on.
 #[test]
 fn the_switch_really_splits_the_chain() {
-    let _guard = switch_guard();
     use riode::foundation::LayerPaint;
-    use riode_primitives::{group_count, GroupPhase};
+    use riode_primitives::{group_count, Fusion, GroupPhase};
 
     let paint = LayerPaint {
         composite: Some(Chain::from_boxes(vec![
@@ -178,14 +165,12 @@ fn the_switch_really_splits_the_chain() {
         ])),
         ..LayerPaint::default()
     };
-    assert_eq!(group_count(&paint, GroupPhase::Composite), 1);
-    force_one_group_per_pass(true);
-    let split = group_count(&paint, GroupPhase::Composite);
-    force_one_group_per_pass(false);
+    assert_eq!(group_count(&paint, GroupPhase::Composite, Fusion::Fused), 1);
+    let split = group_count(&paint, GroupPhase::Composite, Fusion::OnePerPass);
     assert_eq!(split, 2, "reference mode materialises every pass");
     assert_eq!(
-        group_count(&paint, GroupPhase::Composite),
+        group_count(&paint, GroupPhase::Composite, Fusion::Fused),
         1,
-        "and the switch has to restore the fused partition"
+        "and asking for one arm must not change the other"
     );
 }

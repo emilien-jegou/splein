@@ -16,6 +16,7 @@ use riode_core::foundation::Size;
 use riode_core::input::{
     ClickInfo, DragInfo, HoverInfo, KeyEvent, PointerEvent, WheelInfo,
 };
+use riode_core::reactive::context::Provided;
 use riode_core::reactive::Signal;
 use std::cell::Cell;
 use std::rc::Rc;
@@ -38,6 +39,8 @@ pub(crate) fn scroll_viewport_group(
     snap: ScrollSnap,
     snap_offset: f32,
     children: Vec<Element>,
+    grant: Option<Provided>,
+    scrollbar: Scrollbar,
 ) -> Element {
     let axis = ScrollAxis::from(axes);
     let bindings = Rc::new(ScrollBindings {
@@ -53,6 +56,7 @@ pub(crate) fn scroll_viewport_group(
         snap_offset,
         thumb_pos,
         thumb_size,
+        track: scrollbar != Scrollbar::Hidden,
     });
     let hover_enter = Rc::clone(&bindings);
     let hover_move = Rc::clone(&bindings);
@@ -63,7 +67,7 @@ pub(crate) fn scroll_viewport_group(
     let wheel = Rc::clone(&bindings);
     let key = Rc::clone(&bindings);
     let click = Rc::clone(&bindings);
-    view! {
+    let viewport = view! {
         <scroll
             axis={axis}
             w={width}
@@ -82,6 +86,11 @@ pub(crate) fn scroll_viewport_group(
         >
             {children}
         </scroll>
+    };
+    // The area rides the viewport box itself: everything it contains resolves it, nothing outside
+    // does, and no wrapper node re-parents the absolutely positioned content group.
+    match grant {
+        Some(grant) => viewport.provider(grant).into_element(),
+        None => viewport.into_element(),
     }
-    .into_element()
 }

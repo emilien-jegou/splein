@@ -219,9 +219,10 @@ passes down. Every raw run a container holds becomes an anonymous text leaf laid
 its other children, carrying *that container's* `text:` typography:
 
 ```rust
-<row gap=8 on:click={count.increment}>
-    <g text:fs=14 text:color="#ffffff" text:fw=700>"+1"</g>
-    "plain run, default type"          // 14 px, the text element's defaults
+<row gap=8 text:fs=14 text:color="#ffffff" text:fw=700 on:click={count.increment}>
+    "+1"                               // this row's run, at this row's type
+    "again"                            // same type: one `text:` set, every run it owns
+    <g text:fs=11 text:color="#888888">"a nested box styles its own"</g>
     {icon}                             // element children keep their own order
 </row>
 ```
@@ -242,6 +243,13 @@ Three rules, all of them checkable:
    typography from its own defaults.
 3. **Runs keep source order.** Text children and element children interleave in the order they
    are written, so `"Hello" <g>"Why"</g> "World"` lays out as three siblings.
+4. **A `{…}` child is decided by its type.** A `String`, `&'static str`, `Prop<String>`,
+   `Signal<String>`, `Computed<String>` or a number becomes one of *that container's* runs —
+   the same run the literal beside it would produce — and an element tree or `Vec<Element>` is
+   spliced in unchanged. `{message}` and `"message"` therefore cannot diverge, and the
+   container supplies the typography because only it knows what it declared. A run inside
+   an `<if>`/`<for>` body is written in the control node, not directly in the container, so
+   it starts from the text element's defaults — the same rule as a nested box.
 
 ### `<col>` and `<row>`: the flow tags
 
@@ -300,11 +308,58 @@ and did not, and a *static* `scroll=` never finalized anything at all.
 `scroll_offset_x`/`scroll_offset_y` stay general: they are a paint translation (`-x`, `-y`) that
 the viewport's content wrapper uses, and `transform` is the general form.
 
+A viewport also **publishes where it is looking**, so windowed content can be an ordinary child
+instead of a sibling holding the viewport's handle:
+
+```rust
+// Inside <ScrollView>, any descendant:
+let area = scroll_area().evaluate();          // ScrollArea: visible, viewport, offset, max, reveal, scroll_to
+let window = ScrollWindow::rows(area, ScrollTrack::uniform(36.0)).span(0..len);
+view! { <g w="fill" h={window.height()} /> }
+    .child_segments(vec![window.segment(|row, _| view! { <Row index={row} /> })])
+```
+
+Rules that keep it sound: `ScrollTrack` is one axis of geometry (a default size plus sparse
+overrides — never a dense `Vec`); the box a `ScrollWindow` sizes **is** the scroll extent, because the
+viewport measures the content and derives `max` from it; and `window.segment(…)` is the only way to
+turn a window into children — reading the window in a component body makes the cells a rebuild
+dependency, a frame late (the II.18.24 defect). Fully worked in
+`examples/scroll_demo/windowed.rs`.
+
+### `<portal>`: content that lands elsewhere
+
+`<portal on={handle}>` routes its children into the element bound to the same `PortalRef` with
+`ref={…}`. The portal is the *authoring* site for reactivity and the anchor is the *tree* site for
+layout, paint, hits and inherited style — that split is the whole feature.
+
+```rust
+let layer = use_portal();
+view! {
+    <col w="fill" h="fill">
+        // …a card declaring <portal on={layer.clone()}>…</portal>…
+        <g absolute x={0.0} y={0.0} ref={layer} />   // childless: the anchor
+    </col>
+}
+```
+
+Rules, all enforced at runtime with a log rather than a silent miss: an anchor declares **no**
+children (the portal owns that child list); **one** `<portal>` per anchor, and an anchor inside its
+own content is refused; a `<portal>` unmounted by `<if>`/`<for>` **takes its content with it** on the
+next drain, through the anchor's child diff, so `exit=` on the portaled box runs (declare it there — the
+marker has none); a `<portal>` claims **no layout slot** (absolute, zero-size), so it never adds a gap.
+`handle.mount(view! { … })` takes anything `IntoElement` and composes with a declared portal on the same
+handle, buffering until the first bind. Carry the
+handle with `Context<PortalRef>` over a `Signal<PortalRef>`; a reader whose prop is the anchor
+declares `Prop<PortalRef>` and calls `.evaluate()` — a `Ctx<T>` converts into `Prop<T>`, never into
+`T`. Worked in `examples/portal_demo/`.
+
 ### The text element
 
-`<text>` still exists for what a container's runs cannot express: a dynamic `{expr}` body, the
-styled paragraph grammar (`append`/`<span fw=600>`), and a leaf that is *only* text. Its
-typography props are the bare names — `fs` (size), `fw` (weight), `color`, `lh`, `ls`,
+`<text>` is still the element for what a container's runs cannot express: the styled paragraph
+grammar (`append`/`<span fw=600>`), a run that must be an element in its own right (a `ref=`,
+`selectable`, `editable`, `split`), and a run whose typography differs from every other run in
+its container. A dynamic body is *not* a reason to reach for it — `{message}` is a run like any
+other. Its typography props are the bare names — `fs` (size), `fw` (weight), `color`, `lh`, `ls`,
 `align`, `wrap`, `overflow`, `decoration`, `font_family`, `variations`, `features`,
 `italic`, `selectable`, `editable`, `max_lines`, `text_shadow`, `blend`.
 

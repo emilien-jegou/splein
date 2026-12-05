@@ -3,7 +3,7 @@
 use super::super::imports::*;
 use super::super::naga_tests::card;
 use super::super::test_support;
-use super::super::{GroupPhase, compose_group, write_group_uniforms};
+use super::super::{compose_group, write_group_uniforms, Fusion, GroupPhase};
 use riode::foundation::{Chain, LayerPaint, Mask, Pass};
 
 /// A paint cut four ways at once: every operator, and a feather on two stages.
@@ -34,16 +34,16 @@ fn a_masked_paint_validates_in_the_phase_it_lands_in() {
     // No composite chain: the mask cuts the surface.
     test_support::validate(
         "masked surface",
-        &compose_group(&masked(false), GroupPhase::Surface, 0).wgsl,
+        &compose_group(&masked(false), GroupPhase::Surface, 0, Fusion::Fused).wgsl,
     );
     // A composite chain moves it to the composite, where the whole layer content is cut.
     test_support::validate(
         "masked composite",
-        &compose_group(&masked(true), GroupPhase::Composite, 0).wgsl,
+        &compose_group(&masked(true), GroupPhase::Composite, 0, Fusion::Fused).wgsl,
     );
     // And it must not leak into a phase it does not belong to.
     assert!(
-        !compose_group(&masked(true), GroupPhase::Surface, 0)
+        !compose_group(&masked(true), GroupPhase::Surface, 0, Fusion::Fused)
             .wgsl
             .contains("mask_cov"),
         "the mask was emitted in the surface phase of a paint whose composite owns it"
@@ -61,13 +61,13 @@ fn a_mask_numbers_its_lanes_after_the_passes() {
     use riode::foundation::Geo;
 
     let paint = masked(false);
-    let group = compose_group(&paint, GroupPhase::Surface, 0);
+    let group = compose_group(&paint, GroupPhase::Surface, 0, Fusion::Fused);
     let mask = paint.mask.as_ref().expect("the paint carries a mask");
 
     // The lane the shader reads its first stage from is the byte offset the host writes it to.
     let lane = super::super::masks::lane_offset(group.total_uniform_size, mask);
     let mut buffer = vec![0u8; group.total_uniform_size];
-    let written = write_group_uniforms(&paint, GroupPhase::Surface, 0, &Geo::default(), &mut buffer);
+    let written = write_group_uniforms(&paint, GroupPhase::Surface, 0, &Geo::default(), &mut buffer, Fusion::Fused);
     assert_eq!(
         written,
         group.total_uniform_size,

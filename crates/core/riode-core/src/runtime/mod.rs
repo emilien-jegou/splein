@@ -59,9 +59,9 @@
 //!   commit that breaks it has a performance bug, not a test bug.
 //! - `Engine::headless` builds without any UI attached; `Engine::new` takes one.
 //!   tests that skip `headless` shape tofu.
-//! - `with_arena` hands out the *whole* arena including `get_mut` — it exists for
-//!   diagnostics and tests, not for passes. Passes that need writes should grow narrow
-//!   `TreeArena` methods instead of reaching through it.
+//! - `with_arena` hands out a read-only `&TreeArena` plus one `NodeId` — it is for
+//!   diagnostics and tests, and it cannot mutate. A pass that needs writes grows a narrow
+//!   `TreeArena` method instead of reaching through it.
 
 pub use clock::now_secs;
 pub use component_metrics::{set_component_build_metrics_enabled, ComponentBuildMetric};
@@ -71,6 +71,7 @@ pub use diagnostics::{
     RendererCounters, SpatialDiagnostics,
 };
 pub use engine::Engine;
+pub use incident::{Incident, IncidentKind, Site};
 pub use report::FrameReport;
 pub use scheduler::{FrameScheduler, FrameStats};
 pub use semantic_markers::{
@@ -90,10 +91,15 @@ pub mod clock;
 pub(crate) mod component_metrics;
 pub mod diagnostics;
 pub mod engine;
+#[cfg(test)]
+#[path = "engine_teardown_tests.rs"]
+mod engine_teardown_tests;
 pub mod frame;
 pub mod frame_profile;
 pub mod frame_trace;
+pub mod incident;
 pub mod node_query;
+pub mod panic;
 pub mod pointer_input;
 pub mod presence_step;
 pub mod report;

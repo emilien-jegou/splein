@@ -95,7 +95,7 @@ impl ScrollBindings {
         let points = SnapGeometry {
             child_rects: &rects,
             content_lead,
-            view_extent: self.extent(horizontal),
+            view_extent: self.extent(horizontal).unwrap_or(0.0),
             max: motion.max,
             direction: channel.direction,
             snap_offset: self.snap_offset,

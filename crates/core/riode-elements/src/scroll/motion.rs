@@ -111,7 +111,9 @@ impl ScrollMotion {
             viewport: viewport.max(1.0),
             max: 0.0,
             rubber_bound: 0.0,
-            reduced_motion: false,
+            // Read once here and re-read by `step`: the preference is a platform fact
+            // that can change while a glide is in flight.
+            reduced_motion: riode_core::foundation::reduced_motion(),
             held: false,
         }
     }
@@ -214,9 +216,18 @@ impl ScrollMotion {
         self.regime = Regime::Idle;
     }
 
+    /// Whether motion should jump: the per-motion override, or the platform preference.
+    ///
+    /// The field stays an override so a caller (and a test) can force it for one
+    /// scroller; the platform half is the process-wide preference, read at the moment
+    /// the decision is made rather than cached at construction.
+    pub fn reduced(&self) -> bool {
+        self.reduced_motion || riode_core::foundation::reduced_motion()
+    }
+
     /// Whether a glide would be invisible: reduced motion resolves in the frame it is asked for.
     fn glide(&self, regime: Regime) -> Regime {
-        if self.reduced_motion {
+        if self.reduced() {
             Regime::Idle
         } else {
             regime
@@ -246,7 +257,7 @@ impl ScrollMotion {
         if dt == 0.0 {
             return self.is_active();
         }
-        if self.reduced_motion {
+        if self.reduced() {
             let goal = if self.regime == Regime::Drive {
                 self.x
             } else {

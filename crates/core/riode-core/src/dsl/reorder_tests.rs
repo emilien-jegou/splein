@@ -15,6 +15,7 @@ mod reorder_tests {
     fn list_element(state: &Rc<ReorderState>, rows: Vec<Element>) -> Element {
         Element::new(GroupDef {
             key: Some(Key::from("list")),
+            providers: Vec::new(),
             core: Default::default(),
             width: Some(Sizing::of(Size::Fixed(300.0))),
             height: Some(Sizing::of(Size::Fixed(300.0))),
@@ -58,6 +59,7 @@ mod reorder_tests {
     fn row_element(label: &'static str) -> Element {
         Element::new(GroupDef {
             key: Some(Key::from(label)),
+            providers: Vec::new(),
             core: Default::default(),
             width: Some(Sizing::of(Size::Fixed(300.0))),
             height: Some(Sizing::of(Size::Fixed(100.0))),

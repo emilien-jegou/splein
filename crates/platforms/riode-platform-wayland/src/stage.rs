@@ -27,7 +27,7 @@
 
 use riode_shared::prelude::{Geo, LayerPaint};
 use riode_shared::riode_primitives::{
-    compose_group, group_count, write_group_uniforms, ElementGeoFrame, GroupPhase,
+    compose_group, group_count, write_group_uniforms, ElementGeoFrame, Fusion, GroupPhase,
     ELEMENT_GEO_LANES,
 };
 
@@ -95,11 +95,18 @@ pub fn stages_for(paint: &LayerPaint, device: (f32, f32), scale: f32) -> Vec<Com
     }
     .lanes();
 
-    (0..group_count(paint, GroupPhase::Composite))
+    (0..group_count(paint, GroupPhase::Composite, Fusion::Fused))
         .map(|group| {
-            let composed = compose_group(paint, GroupPhase::Composite, group);
+            let composed = compose_group(paint, GroupPhase::Composite, group, Fusion::Fused);
             let mut uniforms = vec![0u8; composed.total_uniform_size.max(16)];
-            write_group_uniforms(paint, GroupPhase::Composite, group, &geo, &mut uniforms);
+            write_group_uniforms(
+                paint,
+                GroupPhase::Composite,
+                group,
+                &geo,
+                &mut uniforms,
+                Fusion::Fused,
+            );
             ComposedStage {
                 wgsl: composed.wgsl,
                 uniforms,

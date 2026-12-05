@@ -4,8 +4,9 @@
 // inside a socket read never notices. The token therefore travels *into* the
 // work, and completion hooks let a transport be interrupted rather than polled.
 
+use parking_lot::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 #[derive(Default)]
 struct Inner {
@@ -56,14 +57,14 @@ impl Cancel {
             hook();
             return;
         }
-        let mut hooks = self.inner.hooks.lock().expect("cancel hooks poisoned");
+        let mut hooks = self.inner.hooks.lock();
         hooks.push(Box::new(hook));
         drop(hooks);
         // The race with `cancel()`: it may have fired between the check and the
         // push, so re-check and drain rather than leave the hook parked.
         if self.is_cancelled() {
             let hooks = std::mem::take(
-                &mut *self.inner.hooks.lock().expect("cancel hooks poisoned"),
+                &mut *self.inner.hooks.lock(),
             );
             for hook in hooks {
                 hook();
@@ -87,7 +88,7 @@ impl Canceller {
         if self.inner.cancelled.swap(true, Ordering::AcqRel) {
             return;
         }
-        let hooks = std::mem::take(&mut *self.inner.hooks.lock().expect("cancel hooks poisoned"));
+        let hooks = std::mem::take(&mut *self.inner.hooks.lock());
         for hook in hooks {
             hook();
         }

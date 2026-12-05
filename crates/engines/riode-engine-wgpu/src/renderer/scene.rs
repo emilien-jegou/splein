@@ -225,6 +225,7 @@ impl WgpuRenderer {
         };
         let mut plan = crate::renderer::graph::FramePlan::new(self.gpu.target.0.max(1), self.gpu.target.1.max(1));
         plan.set_recording(self.plan_recording);
+        plan.set_fusion(self.fusion());
         let mut capture_share = crate::renderer::scene_pass::CaptureShare::new();
         // What the frame wrote, as the retains read it: the damage rects *and* the clips a scroll
         // shift moved. A shift is a write with no rect — the retained-pixel blit moves every pixel
@@ -245,6 +246,7 @@ impl WgpuRenderer {
             materials: &mut self.materials,
             atlas: &self.atlas,
             scale: self.scale,
+            reference: self.reference,
             sw: self.gpu.target.0.max(1),
             sh: self.gpu.target.1.max(1),
             plan: &mut plan,

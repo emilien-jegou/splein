@@ -129,7 +129,7 @@ Status: **absent** = no API · **partial** = an API covers part of it · **diffe
 
 | HTML/CSS | Status | Today | Proposed |
 | :--- | :--- | :--- | :--- |
-| Portals / teleport | absent | `is_overlay` raises paint order only | `layer="overlay"` on a fixed box |
+| Portals / teleport | done | `<portal on={anchor}>` routes children into a `ref=`-bound element; `PortalRef::mount/replace/unmount` is the imperative half, and `<Provider>` carries the handle across the tree | — (see `proposed-dsl-portal.md`) |
 | Named slots | absent | `children: Vec<Element>` is the only slot | `slot="header"` on a component child |
 | Routing / URL state | absent | app-level signal | a `Router` component over a signal; URLs per platform |
 | Design tokens / CSS variables | absent | constants, or `Context` + `Provider` (a `Theme` context recipe is in dsl.md §6.4). The only engine-level theming is the focus ring: `input.set_theme(FocusTheme { accent, contrast, width })` | document the `Theme` context recipe; no engine feature for the rest |

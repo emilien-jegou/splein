@@ -23,6 +23,7 @@ mod imports {
         Capture, CaptureRect, MaterialRunner, SurfaceDraw,
     };
     pub(super) use riode::foundation::{Geo, LayerPaint, Outsets, Point, Resample, ResolvedRect};
+    pub(super) use riode_primitives::Fusion;
 }
 
 use self::imports::*;
@@ -263,10 +264,17 @@ impl<'a> ScenePassExecutor<'a> {
             // cached texture.
             return true;
         }
-        let layer_view = self
+        let Some(layer_view) = self
             .layers
-            .layer_view(self.layers.stack.last().unwrap())
-            .expect("layer content target");
+            .stack
+            .last()
+            .and_then(|open| self.layers.layer_view(open))
+        else {
+            // No content target for the layer this op opened: skip its body
+            // rather than abort the frame; its EndLayer composites an empty one.
+            tracing::debug!("riode-wgpu: layer opened without a content target; body skipped");
+            return true;
+        };
         let ortho = self
             .buffers
             .alloc_ortho(target.device_width, target.device_height, target.origin)
@@ -299,11 +307,7 @@ impl<'a> ScenePassExecutor<'a> {
         // clear here left last frame's content under this frame's, and the
         // composite accumulated it (text darkening, backdrop-reading layers turning opaque).
         if clear_count > 0 {
-            p.set_scissor_rect(0, 0, target.width, target.height);
-            p.set_pipeline(&self.pipes.rect_replace_pipeline);
-            p.set_bind_group(0, &self.buffers.ortho_bg, &[ortho]);
-            p.set_vertex_buffer(0, self.buffers.vert_buf.slice(..));
-            p.draw(clear_start..clear_start + clear_count, 0..1);
+            self.clear_layer(&mut p, &target, ortho, (clear_start, clear_count));
         }
         state.pass = Some(erase_pass(p));
         state.closing = Some(encode_census::layer_open_sink);
@@ -323,6 +327,22 @@ impl<'a> ScenePassExecutor<'a> {
             );
         }
         false
+    }
+
+    /// Clears an open layer target over its full extent, before its body draws.
+    fn clear_layer(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        target: &LayerTarget,
+        ortho: u32,
+        range: (u32, u32),
+    ) {
+        let (start, count) = range;
+        pass.set_scissor_rect(0, 0, target.width, target.height);
+        pass.set_pipeline(&self.pipes.rect_replace_pipeline);
+        pass.set_bind_group(0, &self.buffers.ortho_bg, &[ortho]);
+        pass.set_vertex_buffer(0, self.buffers.vert_buf.slice(..));
+        pass.draw(start..start + count, 0..1);
     }
 
     /// Either retained path for a layer: its content, or its finished composite.
@@ -381,6 +401,7 @@ impl<'a> ScenePassExecutor<'a> {
             scale_q16,
             target.width,
             target.height,
+            self.reference,
         ) {
             return false;
         }
@@ -509,15 +530,26 @@ impl<'a> ScenePassExecutor<'a> {
                 .buffers
                 .alloc_ortho(self.sw as f32, self.sh as f32, Point::new(0.0, 0.0))
                 .unwrap_or(0);
-            state.pass = Some(begin_scene_pass(
+            match begin_scene_pass(
                 enc_ptr,
                 &self.gpu.persistent_view,
                 wgpu::LoadOp::Load,
                 ortho,
                 self.gpu.timing.marks(GpuPhase::Scene),
-            ).pass.expect("scene pass"));
-            state.closing = Some(encode_census::composite_sink);
-            state.ortho_offset = ortho;
+            )
+            .pass
+            {
+                Some(pass) => {
+                    state.pass = Some(pass);
+                    state.closing = Some(encode_census::composite_sink);
+                    state.ortho_offset = ortho;
+                }
+                None => {
+                    // The reopen failed: leave no pass open, so every later op
+                    // skips its draw instead of panicking on the missing pass.
+                    tracing::debug!("riode-wgpu: scene pass did not reopen; ops will skip");
+                }
+            }
         }
         state.reset_caches();
     }
@@ -595,7 +627,11 @@ impl<'a> ScenePassExecutor<'a> {
         let pipes = self.pipes;
         let buffers = self.buffers;
         let target = self.current_target();
-        let p = state.pass.as_mut().unwrap();
+        let Some(p) = state.pass.as_mut() else {
+            // No pass is open for this op: there is nothing to draw into, so
+            // skip it instead of taking the frame down.
+            return;
+        };
         let full = (0, 0, target.width, target.height);
         if state.scissor != Some(full) {
             p.set_scissor_rect(full.0, full.1, full.2, full.3);
@@ -655,7 +691,11 @@ impl<'a> ScenePassExecutor<'a> {
         let buffers = self.buffers;
         let target = self.current_target();
         let previous = &mut state.scissor;
-        let p = state.pass.as_mut().unwrap();
+        let Some(p) = state.pass.as_mut() else {
+            // No pass is open for this op: there is nothing to draw into, so
+            // skip it instead of taking the frame down.
+            return;
+        };
         if apply_scissor_cached(
             p,
             scissor,
@@ -697,7 +737,11 @@ impl<'a> ScenePassExecutor<'a> {
         let buffers = self.buffers;
         let target = self.current_target();
         let previous = &mut state.scissor;
-        let p = state.pass.as_mut().unwrap();
+        let Some(p) = state.pass.as_mut() else {
+            // No pass is open for this op: there is nothing to draw into, so
+            // skip it instead of taking the frame down.
+            return;
+        };
         if apply_scissor_cached(
             p,
             scissor,
@@ -733,7 +777,11 @@ impl<'a> ScenePassExecutor<'a> {
         let buffers = self.buffers;
         let target = self.current_target();
         let previous = &mut state.scissor;
-        let p = state.pass.as_mut().unwrap();
+        let Some(p) = state.pass.as_mut() else {
+            // No pass is open for this op: there is nothing to draw into, so
+            // skip it instead of taking the frame down.
+            return;
+        };
         if apply_scissor_cached(
             p,
             scissor,
@@ -856,6 +904,9 @@ pub(crate) struct ScenePassExecutor<'a> {
     pub(super) materials: &'a mut MaterialPipelineCache,
     pub(super) atlas: &'a GlyphAtlas,
     pub(super) scale: f32,
+    /// This renderer's reference arm: no layer is cached or retained, and every pass materialises
+    /// in a group of its own.
+    pub(super) reference: bool,
     pub(super) sw: u32,
     pub(super) sh: u32,
     /// The frame's plan, recorded as it executes.
@@ -912,6 +963,7 @@ impl<'a> ScenePassExecutor<'a> {
             scale: self.scale,
             sw: self.sw,
             sh: self.sh,
+            fusion: Fusion::of(self.reference),
             origin: Point::new(0.0, 0.0),
         };
         let enc_ptr: *mut wgpu::CommandEncoder = enc;

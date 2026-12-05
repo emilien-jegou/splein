@@ -47,6 +47,7 @@ backend thread and its result lands in the view's state.
 | `Pending` | first fetch, nothing cached |
 | `Success` | the data landed — fresh or stale |
 | `Error` | the attempt errored — the previous data survives beside it |
+| `Idle` | no fetch has been started |
 
 ## Retries and invalidation
 
@@ -67,6 +68,17 @@ let save = use_mutation().run(move |user: &User| {
     client.invalidate(&Exact("user"));   // every query over this key refetches
     Ok::<_, HookError>(())
 });
+```
+
+For an optimistic cache write, `QueryClient::set_data` seeds an existing entry
+and timestamps it as fresh, so it is not immediately overwritten by a refetch.
+It returns `false` if that typed key has no cached entry; it does not create an
+entry or provide automatic rollback. Keep the prior value if the caller needs
+to restore it after a failed mutation.
+
+```rust
+let client = use_query_client();
+let had_cached_entry = client.set_data(&key, optimistic_value);
 ```
 
 ## Persistence (use_stored)

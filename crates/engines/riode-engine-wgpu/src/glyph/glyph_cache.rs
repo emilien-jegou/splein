@@ -7,8 +7,9 @@
 // churn cannot grow memory without bound.
 
 use super::raster::GlyphKey;
+use parking_lot::Mutex;
 use rustc_hash::FxHashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 /// Floor of the adaptive cap: steady-state text is never evicted below this.
 pub(crate) const MIN_BUDGET_BYTES: usize = 4 << 20;
@@ -137,7 +138,7 @@ impl GlyphBitmapCache {
     /// holds it across compositing instead of the cache lock.
     pub(crate) fn get(&self, key: &GlyphKey, phase: u8) -> Option<Arc<CachedBitmap>> {
         let id = (*key, phase);
-        let mut inner = self.inner.lock().unwrap();
+        let mut inner = self.inner.lock();
         let handle = Arc::clone(inner.entries.get(&id)?);
         inner.clock += 1;
         let clock = inner.clock;
@@ -153,7 +154,7 @@ impl GlyphBitmapCache {
 
     /// Records a miss for controller accounting when shaping yields no raster.
     pub(crate) fn note_miss(&self) {
-        let mut inner = self.inner.lock().unwrap();
+        let mut inner = self.inner.lock();
         inner.misses += 1;
         inner.window_ops += 1;
         Self::settle_locked(&mut inner, &self.budget);
@@ -163,7 +164,7 @@ impl GlyphBitmapCache {
     /// entries while over the cap.
     pub(crate) fn store(&self, key: GlyphKey, phase: u8, bitmap: CachedBitmap) {
         let id = (key, phase);
-        let mut inner = self.inner.lock().unwrap();
+        let mut inner = self.inner.lock();
         let bytes = bitmap.bytes();
         // Oversized single entries (huge display type) bypass the cache
         // rather than evicting the working set for one glyph.
@@ -267,7 +268,7 @@ impl Inner {
 impl GlyphBitmapCache {
     /// `(hits, misses, entries, bytes, evictions)` for test assertions.
     fn stats(&self) -> (u64, u64, usize, usize, u64) {
-        let i = self.inner.lock().unwrap();
+        let i = self.inner.lock();
         (i.hits, i.misses, i.entries.len(), i.bytes, i.evictions)
     }
 }

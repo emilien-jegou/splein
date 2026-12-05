@@ -1,7 +1,7 @@
 // Responsibility: Caches compiled WGSL shaders, pipelines, and permanent dynamic uniform bind groups.
 
 use riode::foundation::{BlendMode, Chain, LayerPaint};
-use riode_primitives::GroupPhase;
+use riode_primitives::{Fusion, GroupPhase};
 use rustc_hash::FxHashMap;
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
@@ -69,9 +69,19 @@ fn hash_mask(mask: Option<&riode::foundation::Mask>, hasher: &mut rustc_hash::Fx
 /// Signature of the generated module: pass code, layout sizes, and blend/backdrop behaviour.
 /// Paint *values* live in uniforms, so two bundles with the same pass sequence share one
 /// composition and one pipeline.
-fn composition_signature(paint: &LayerPaint, phase: GroupPhase, group: usize) -> u64 {
+///
+/// The fusion partition is part of it: group 0 of a two-pass composite chain is the whole chain
+/// when fused and the first pass alone under `OnePerPass`, and the two modules are different
+/// code for the same paint. Leaving it out of the key served one arm's module to the other.
+fn composition_signature(
+    paint: &LayerPaint,
+    phase: GroupPhase,
+    group: usize,
+    fusion: Fusion,
+) -> u64 {
     let mut hasher = rustc_hash::FxHasher::default();
     (phase as u8).hash(&mut hasher);
+    (fusion == Fusion::OnePerPass).hash(&mut hasher);
     // Every pass of the phase, plus which group this is: two groups of one chain share
     // nothing but their paint, and the group's input and blend are part of its module.
     group.hash(&mut hasher);
@@ -203,13 +213,14 @@ impl MaterialPipelineCache {
         paint: &LayerPaint,
         phase: GroupPhase,
         group: usize,
+        fusion: Fusion,
     ) -> (u64, GroupComposition) {
-        let signature = composition_signature(paint, phase, group);
+        let signature = composition_signature(paint, phase, group, fusion);
         if let Some(cached) = self.compositions.get(&(phase, signature)) {
             return (signature, cached);
         }
         let started = crate::renderer::encode_census::enabled().then(std::time::Instant::now);
-        let composed = Arc::new(riode_primitives::compose_group(paint, phase, group));
+        let composed = Arc::new(riode_primitives::compose_group(paint, phase, group, fusion));
         if let Some(started) = started {
             crate::renderer::encode_census::composition(started.elapsed());
         }
@@ -220,7 +231,7 @@ impl MaterialPipelineCache {
                 "compose",
                 format_args!(
                     "signature={signature:x} phase={phase:?} group={group} groups={} cached={} {}",
-                    riode_primitives::group_count(paint, phase),
+                    riode_primitives::group_count(paint, phase, fusion),
                     self.compositions.len(),
                     composed.declaration(),
                 ),
@@ -295,8 +306,8 @@ mod tests {
     #[test]
     fn equal_stage_code_shares_one_composition_across_allocations() {
         let mut cache = MaterialPipelineCache::default();
-        let (sig_a, shader_a) = cache.compose(&paint("%shared%"), GroupPhase::Surface, 0);
-        let (sig_b, shader_b) = cache.compose(&paint("%shared%"), GroupPhase::Surface, 0);
+        let (sig_a, shader_a) = cache.compose(&paint("%shared%"), GroupPhase::Surface, 0, Fusion::Fused);
+        let (sig_b, shader_b) = cache.compose(&paint("%shared%"), GroupPhase::Surface, 0, Fusion::Fused);
         assert_eq!(sig_a, sig_b);
         assert!(
             Arc::ptr_eq(&shader_a, &shader_b),
@@ -309,8 +320,8 @@ mod tests {
         let first = paint("%one%");
         let second = paint("%two%");
         assert_ne!(
-            composition_signature(&first, GroupPhase::Surface, 0),
-            composition_signature(&second, GroupPhase::Surface, 0)
+            composition_signature(&first, GroupPhase::Surface, 0, Fusion::Fused),
+            composition_signature(&second, GroupPhase::Surface, 0, Fusion::Fused)
         );
     }
 }

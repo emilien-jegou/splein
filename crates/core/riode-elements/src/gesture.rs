@@ -34,9 +34,21 @@ impl Drag {
         }
     }
 
+    /// The pointer-down callback, named apart from the grab *position* accessor.
     pub fn grab(mut self, f: impl Fn(&PointerEvent) + 'static) -> Self {
         self.on_grab = Some(Rc::new(f));
         self
+    }
+
+    /// Whether a drag is in flight. Written by the gesture handlers; readable, because
+    /// a drag helper that keeps the answer to itself makes the caller re-derive it.
+    pub fn held(&self) -> Signal<bool> {
+        self.held
+    }
+
+    /// Where the pointer went down for the current drag, in window coordinates.
+    pub fn grab_at(&self) -> Signal<Point> {
+        self.grab
     }
 
     pub fn step(mut self, f: impl Fn(&DragInfo) + 'static) -> Self {

@@ -53,7 +53,7 @@ cargo run -p my_app -- --width 800 --fps 30
 | `RIODE_TRACE_FRAME=1` | per-frame trace events on stderr |
 | `RIODE_SHOW_DAMAGE=1` | tints what each frame repainted |
 | `RIODE_CALLBACK_BUDGET_MS` | the per-frame callback time budget |
-| `RIODE_REFERENCE=1` | every reuse off: retention, caches, repaint-all |
+| `RIODE_REFERENCE=1` | the reference arm: every reuse off (retention, caches), every pass its own draw, repaint-all |
 
 ## Hot reload
 

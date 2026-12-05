@@ -15,7 +15,7 @@ pub fn Page() -> impl IntoElement {
 
     view! {
         <col gap={8}>
-            <text>"cpu {monitor.cpu_usage().map(|c| format!("{:.0}", c * 100.0))}"</text>
+            "cpu {monitor.cpu_usage().map(|c| format!("{:.0}", c * 100.0))}"
         </col>
     }
 }

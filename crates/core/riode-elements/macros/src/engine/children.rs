@@ -32,10 +32,17 @@ pub(crate) fn children_vec(children: &[ViewNode], flow: &FlowTables) -> syn::Res
     for c in children {
         items.push(child_expr(c, flow)?);
     }
+    // A container that owns no typography of its own lends `text::run`: the child
+    // value decides whether that run is ever built.
+    let elements = crate::runtime_paths::elements_path();
     Ok(quote! {
         {
             let mut __riode_kids: ::std::vec::Vec<::riode::internal::Element> = ::std::vec::Vec::new();
-            #(::riode::internal::IntoSplice::splice_into(#items, &mut __riode_kids);)*
+            #(::riode::internal::IntoSplice::splice_into(
+                #items,
+                &mut __riode_kids,
+                &mut #elements::text::run,
+            );)*
             __riode_kids
         }
     })
@@ -82,17 +89,26 @@ pub(crate) fn child_expr(node: &ViewNode, flow: &FlowTables) -> syn::Result<Toke
             )
         }
         Node::Block(b) => {
+            // The value's type decides element-or-text, so the run factory travels with
+            // it: this container owns no typography, and `text::run` is the unstyled
+            // answer. A `<col>` is asked instead — see `GroupElement::content`.
             let inner = match b {
                 rstml::node::NodeBlock::ValidBlock(block) => {
                     crate::primitives::attr::strip_braces(block)
                 }
                 other => quote! { #other },
             };
-            Ok(quote! { ::riode::internal::view_child(#inner) })
+            let elements = crate::runtime_paths::elements_path();
+            Ok(quote! {
+                ::riode::internal::view_child(#inner, &mut #elements::text::run)
+            })
         }
         Node::Fragment(f) => {
             let kids = children_vec(&f.children, flow)?;
-            Ok(quote! { ::riode::internal::view_child(#kids) })
+            let elements = crate::runtime_paths::elements_path();
+            Ok(quote! {
+                ::riode::internal::view_child(#kids, &mut #elements::text::run)
+            })
         }
         _ => Err(syn::Error::new_spanned(
             node,

@@ -1,7 +1,8 @@
 // Responsibility: The notification server head — capabilities, incoming/tracked models, the shell verbs.
 
+use parking_lot::{Mutex, RwLock};
 use std::rc::Rc;
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::Arc;
 
 use riode_core::reactive::{ReactiveRuntime, Signal};
 use riode_toolkit_common::{pump, use_runtime, Availability, Bridge};
@@ -20,6 +21,11 @@ pub struct NotificationServer {
     availability: Availability,
     /// Shellward commands, consumed by the daemon thread.
     commands: Arc<Mutex<Option<std::sync::mpsc::Sender<DaemonCommand>>>>,
+    /// The live subscription mirroring `capabilities` into the daemon's snapshot.
+    ///
+    /// Held rather than dropped: nothing sweeps an out-of-build watch, so the handle
+    /// is the only thing that can stop the mirror when the server goes away.
+    capability_watch: Rc<std::cell::RefCell<Option<riode_core::reactive::watch::Watch>>>,
 }
 
 impl NotificationServer {
@@ -32,6 +38,7 @@ impl NotificationServer {
             tracked: Signal::new(Rc::clone(&runtime), Vec::new()),
             availability: Availability::new(Rc::clone(&runtime)),
             commands: Arc::new(Mutex::new(None)),
+            capability_watch: Rc::new(std::cell::RefCell::new(None)),
         }
     }
 
@@ -137,12 +144,16 @@ impl NotificationServer {
         // thread, mirrored into the snapshot the iface reads per call.
         let capabilities = Arc::new(RwLock::new(self.capabilities.get()));
         let watch = Arc::clone(&capabilities);
-        self.capabilities.watch(move |value| {
-            *watch.write().expect("capabilities lock") = *value;
+        let subscription = self.capabilities.watch(move |value| {
+            *watch.write() = *value;
         });
+        // A second `serve` replaces the first mirror instead of adding a second one.
+        if let Some(mut previous) = self.capability_watch.borrow_mut().replace(subscription) {
+            previous.dispose();
+        }
 
         let (command_sender, receiver) = std::sync::mpsc::channel();
-        *self.commands.lock().expect("commands lock") = Some(command_sender);
+        *self.commands.lock() = Some(command_sender);
         let iface = NotificationsIface { capabilities, sender };
         let path = zbus::zvariant::ObjectPath::try_from("/org/freedesktop/Notifications")?;
         conn.object_server().at(path, iface)?;
@@ -172,7 +183,7 @@ impl NotificationServer {
             crate::types::CloseReason::Dismissed => 2,
             crate::types::CloseReason::ClosedByCall => 3,
         };
-        if let Some(sender) = self.commands.lock().expect("commands lock").as_ref() {
+        if let Some(sender) = self.commands.lock().as_ref() {
             sender.send(DaemonCommand::EmitClosed { id, reason }).ok();
         }
     }
@@ -244,13 +255,12 @@ mod tests {
             let served = Arc::new(RwLock::new(server.capabilities.get()));
             let mirror = Arc::clone(&served);
             server.capabilities.watch(move |value| {
-                *mirror.write().expect("lock") = *value;
+                *mirror.write() = *value;
             });
 
             server.set_capabilities(ServerCapabilities { body_markup: true, ..Default::default() });
             assert!(served
                 .read()
-                .expect("lock")
                 .wire()
                 .contains(&"body-markup".to_string()));
         })
@@ -288,7 +298,7 @@ mod tests {
     fn unknown_close_does_not_emit_closed_signal() {
         with_head(|server| {
             let (sender, receiver) = std::sync::mpsc::channel();
-            *server.commands.lock().expect("commands lock") = Some(sender);
+            *server.commands.lock() = Some(sender);
             server.apply(&ServerEvent::Closed { id: 99 });
             assert!(receiver.try_recv().is_err());
         })

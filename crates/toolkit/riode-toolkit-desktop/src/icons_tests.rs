@@ -67,7 +67,15 @@ fn inherited_themes_extend_the_search() {
 fn a_path_icon_passes_through_and_missing_icons_are_none() {
     let root = temp_root("passthrough");
     let theme = IconTheme::load(&root, "breeze");
-    assert!(theme.path("/etc/hostname").is_some());
+    // A path-shaped name resolves to the file itself — asserted against a file this
+    // test owns, not against `/etc/hostname`, which does not exist on macOS or in a
+    // minimal container.
+    let marker = root.join("passthrough-marker.svg");
+    fs::write(&marker, b"<svg/>").unwrap();
+    assert_eq!(
+        theme.path(&marker.to_string_lossy()),
+        marker.canonicalize().ok()
+    );
     assert!(theme.path("nonexistent-icon").is_none());
     assert!(!theme.has("nonexistent-icon"));
     fs::remove_dir_all(&root).ok();

@@ -62,7 +62,7 @@ impl DylibReloader {
         }
 
         let gen = self.generation;
-        let dest = self.staging_dir.join(format!("libhot_{gen}.so"));
+        let dest = self.staging_dir.join(staged_name(gen));
         if let Err(e) = std::fs::copy(self.path_ref(), &dest) {
             tracing::warn!(
                 "riode: failed to snapshot {}: {e}",
@@ -80,7 +80,7 @@ impl DylibReloader {
                 }
                 if gen >= 2 {
                     drop(std::fs::remove_file(
-                        self.staging_dir.join(format!("libhot_{}.so", gen - 2)),
+                        self.staging_dir.join(staged_name(gen - 2)),
                     ));
                 }
                 self.generation += 1;
@@ -129,6 +129,15 @@ impl Drop for DylibReloader {
 pub enum DylibSymbolError {
     NotLoaded,
     Missing(libloading::Error),
+}
+
+/// The staged copy's file name, in the platform's dynamic-library form.
+fn staged_name(generation: u64) -> String {
+    format!(
+        "{}riode_hot_{generation}{}",
+        std::env::consts::DLL_PREFIX,
+        std::env::consts::DLL_SUFFIX
+    )
 }
 
 #[cfg(test)]

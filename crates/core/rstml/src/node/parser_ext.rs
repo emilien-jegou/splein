@@ -36,9 +36,11 @@ impl RecoverableContext {
                 break None;
             }
 
-            let next: TokenTree = self
-                .parse_simple(input)
-                .expect("TokenTree should always be parsable");
+            let Some(next): Option<TokenTree> = self.parse_simple(input) else {
+                // Unreachable in practice (the loop checked for input above), but a
+                // proc-macro assert here would abort the compiler rather than this token.
+                break None;
+            };
             tokens.extend([next]);
         };
         res.and_then(|res| {
@@ -155,7 +157,20 @@ impl RecoverableContext {
                 let eated_tokens = input.parse::<TokenStream>()?;
                 Ok((collection, eated_tokens))
             };
-            let (collection, eaten_tokens) = parse.parse2(tokens).expect("No errors allowed");
+            // A `parse2` failure is a token stream this crate could not re-read as nodes —
+            // a proc-macro panic here is a compiler error pointing at rstml, which the
+            // author cannot act on. Diagnose it and keep whatever parsed.
+            let (collection, eaten_tokens) = match parse.parse2(tokens) {
+                Ok(pair) => pair,
+                Err(error) => {
+                    parser.push_diagnostic(Diagnostic::spanned(
+                        error.span(),
+                        Level::Error,
+                        format!("could not reparse the collected tokens: {error}"),
+                    ));
+                    (Vec::new(), TokenStream::new())
+                }
+            };
             if !eaten_tokens.is_empty() {
                 parser.push_diagnostic(Diagnostic::spanned(
                     eaten_tokens.span(),
@@ -183,9 +198,9 @@ impl RecoverableContext {
                 break None;
             }
 
-            let next: TokenTree = self
-                .parse_simple(input)
-                .expect("TokenTree should always be parsable");
+            let Some(next): Option<TokenTree> = self.parse_simple(input) else {
+                break None;
+            };
             match &next {
                 TokenTree::Ident(ident) if ident == "if" => inside_conditional = true,
                 TokenTree::Group(group)
@@ -225,9 +240,11 @@ impl RecoverableContext {
                 break None;
             }
 
-            let next: TokenTree = self
-                .parse_simple(input)
-                .expect("TokenTree should always be parsable");
+            let Some(next): Option<TokenTree> = self.parse_simple(input) else {
+                // Unreachable in practice (the loop checked for input above), but a
+                // proc-macro assert here would abort the compiler rather than this token.
+                break None;
+            };
             tokens.extend([next]);
         };
         (parser(self, tokens), res)

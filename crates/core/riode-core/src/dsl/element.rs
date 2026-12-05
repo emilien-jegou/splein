@@ -89,14 +89,13 @@ impl Element {
     }
 }
 
+/// Reading a finished element's props stays available; configuring them does not.
+/// See [`HasCorePropsMut`]: without an implementation here, a fluent modifier on an
+/// `Element` cannot compile.
 impl HasCoreProps for Element {
     #[inline(always)]
     fn core_props(&self) -> &CoreProps {
         self.0.core_props()
-    }
-    #[inline(always)]
-    fn core_props_mut(&mut self) -> &mut CoreProps {
-        panic!("riode: core_props_mut cannot be called on erased Element; configure builders before into_element");
     }
 }
 

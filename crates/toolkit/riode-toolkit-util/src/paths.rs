@@ -13,6 +13,7 @@ pub struct ShellPaths {
     data_home_env: Option<String>,
     state_home_env: Option<String>,
     cache_home_env: Option<String>,
+    config_home_env: Option<String>,
 }
 
 impl ShellPaths {
@@ -25,6 +26,7 @@ impl ShellPaths {
             data_home_env: env("XDG_DATA_HOME"),
             state_home_env: env("XDG_STATE_HOME"),
             cache_home_env: env("XDG_CACHE_HOME"),
+            config_home_env: env("XDG_CONFIG_HOME"),
         }
     }
 
@@ -42,7 +44,15 @@ impl ShellPaths {
             data_home_env: data_home_env.filter(|v| !v.is_empty()),
             state_home_env: state_home_env.filter(|v| !v.is_empty()),
             cache_home_env: cache_home_env.filter(|v| !v.is_empty()),
+            config_home_env: None,
         }
+    }
+
+    /// Overrides `$XDG_CONFIG_HOME` for this instance, since [`Self::from_homes`]
+    /// cannot see it.
+    pub fn with_config_home(mut self, config_home_env: Option<String>) -> Self {
+        self.config_home_env = config_home_env.filter(|v| !v.is_empty());
+        self
     }
 
     /// `~/.local/share/<shell-id>` (or `$XDG_DATA_HOME/<shell-id>`).
@@ -62,7 +72,7 @@ impl ShellPaths {
 
     /// `~/.config/<shell-id>` (or `$XDG_CONFIG_HOME/<shell-id>`).
     pub fn config(&self) -> Option<std::path::PathBuf> {
-        self.under(std::env::var("XDG_CONFIG_HOME").ok().filter(|v| !v.is_empty()), ".config")
+        self.under(self.config_home_env.clone(), ".config")
     }
 
     fn under(&self, xdg_home: Option<String>, default: &str) -> Option<std::path::PathBuf> {

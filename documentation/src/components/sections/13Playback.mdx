@@ -17,9 +17,7 @@ pub fn Spinner() -> impl IntoElement {
     });
 
     view! {
-        <g transform={Transform::from_rotation_degrees(angle.get())}>
-            <text>"⟳"</text>
-        </g>
+        <g transform={Transform::from_rotation_degrees(angle.get())}>"⟳"</g>
     }
 }`
 

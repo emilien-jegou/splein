@@ -240,10 +240,10 @@ impl ChunkCache {
         self.frame += 1;
     }
 
-    pub(crate) fn get(&mut self, key: u64, atlas_gen: u64) -> Option<&CachedChunk> {
-        if crate::context::reference_mode() {
-            // A replayed chunk is the compile cache's opinion about a frame; reference mode has
-            // no opinions.
+    /// A hit, unless `reference` says this renderer makes no opinions: a replayed chunk is the
+    /// compile cache's guess about a frame, and the reference arm does not guess.
+    pub(crate) fn get(&mut self, key: u64, atlas_gen: u64, reference: bool) -> Option<&CachedChunk> {
+        if reference {
             self.misses += 1;
             return None;
         }

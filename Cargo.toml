@@ -68,6 +68,10 @@ ron = "0.8"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
+# Synchronisation: mutex/rwlock that cannot poison, so a caught panic never
+# freezes every later frame (never-crash.md §3.1).
+parking_lot = "0.12"
+
 # Toolkit plumbing (crates/toolkit/*)
 notify = "8"
 

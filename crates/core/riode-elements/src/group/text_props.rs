@@ -2,8 +2,8 @@
 
 use super::imports::*;
 use super::GroupElement;
-use riode_core::dsl::element::IntoElement;
-use riode_core::dsl::prop::{IntoProp, Px};
+use riode_core::dsl::element::{Element, IntoElement};
+use riode_core::dsl::prop::{IntoProp, Prop, Px};
 use riode_core::foundation::{BlendMode, Chain, Color};
 use riode_core::scene::glyph_shadow::GlyphShadow;
 
@@ -26,9 +26,41 @@ impl GroupElement {
     /// child, never an inherited style — a nested element resolves its typography from its own
     /// defaults, so `<g text:fs=9><g>"x"</g></g>` leaves the inner run at its own size.
     pub fn text<P: IntoProp<String>>(self, content: P) -> Self {
-        let template = self.text.clone().unwrap_or_else(text::build);
-        let run = template.text(content).into_leaf().into_element();
+        let run = self.text_run(content.into_prop());
         self.child(run)
+    }
+
+    /// Appends one raw child value — an element tree, or text this element owns.
+    ///
+    /// The `view!` macro sends every `{…}` child through here, because only the type knows
+    /// which of the two it is: `<col>{message}</col>` and `<col>{some_element}</col>` are the
+    /// same spelling. Text lands exactly where a literal child lands — one run carrying this
+    /// element's `text:` typography — so `{message}` and `"message"` cannot drift apart, and
+    /// neither inherits into a nested element.
+    ///
+    /// Named for the trait it drives: a splice is a value flattened into the child list, the
+    /// same word [`flatten_segments`](riode_core::dsl::flatten_segments) already uses.
+    pub fn splice<C: IntoSplice>(self, c: C) -> Self {
+        let mut out = Vec::new();
+        {
+            let mut run = |content: Prop<String>| self.text_run(content);
+            c.splice_into(&mut out, &mut run);
+        }
+        self.children(out)
+    }
+
+    /// One content string → one leaf, carrying this element's `text:` typography.
+    ///
+    /// The single place a container's typography becomes a run: [`text`](Self::text) and
+    /// [`splice`](Self::splice) both go through it, so a literal child and a computed child
+    /// can never disagree about which template they spent.
+    fn text_run(&self, content: Prop<String>) -> Element {
+        self.text
+            .clone()
+            .unwrap_or_else(text::build)
+            .text(content)
+            .into_leaf()
+            .into_element()
     }
 }
 

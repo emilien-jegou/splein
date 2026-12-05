@@ -29,7 +29,10 @@ pub(crate) fn check(root: &Path, config: &Config) -> u8 {
 
 pub(crate) fn update(root: &Path, config: &Config) -> u8 {
     let violations = collect(root, config);
-    baseline::write(&config.baseline_path(root), &violations);
+    if let Err(message) = baseline::write(&config.baseline_path(root), &violations) {
+        eprintln!("riode-lint: {message}");
+        return 2;
+    }
     print_counts("baseline updated", &violations);
     0
 }
@@ -58,6 +61,7 @@ fn print_counts(label: &str, violations: &Violations) {
 fn collect(root: &Path, config: &Config) -> Violations {
     let mut violations = Violations::new();
     violations.extend(crate::dependency::inspect(root, config));
+    violations.extend(crate::panics::inspect(root, config));
     for path in files::rust_files(root, config) {
         let relative = files::relative(root, &path);
         inspect_module(&path, &relative, &mut violations);

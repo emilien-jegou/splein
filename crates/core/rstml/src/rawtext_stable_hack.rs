@@ -36,11 +36,13 @@ pub fn inject_raw_text<C: CustomNode + std::fmt::Debug>(
     source: &mut [Node<C>],
     hacked: &[Node<C>],
 ) {
-    assert_eq!(
-        source.len(),
-        hacked.len(),
-        "Second parsing return different result in recover_space_hack"
-    );
+    // The two parses are of the same input, so a length difference means they
+    // disagreed (a cfg, a truncated stream, an unserialisable token). That is not a
+    // reason to abort the compiler: keep the default spacing for everything, which
+    // is what the no-hack path produces anyway.
+    if source.len() != hacked.len() {
+        return;
+    }
     for (source, hacked) in source.into_iter().zip(hacked) {
         replace_node(source, hacked)
     }
@@ -77,12 +79,9 @@ pub fn replace_node<C: CustomNode + std::fmt::Debug>(source: &mut Node<C>, hacke
         | (Node::Comment(_), Node::Comment(_))
         | (Node::Custom(_), Node::Custom(_))
         | (Node::Text(_), Node::Text(_)) => {}
-        (source, hacked) => {
-            panic!(
-                "Mismatched node type in recover_space_hack {:?}, {:?}",
-                source, hacked
-            )
-        }
+        // Different node kinds at the same position: leave this node's raw text at
+        // its default. The tree is still valid; only its spacing is not recovered.
+        _ => {}
     }
 }
 

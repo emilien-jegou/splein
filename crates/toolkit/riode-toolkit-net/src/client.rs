@@ -1,6 +1,7 @@
 // Responsibility: The shared client, its configuration, and the hook that installs it.
 
-use std::sync::{Arc, RwLock};
+use parking_lot::RwLock;
+use std::sync::Arc;
 use std::time::Duration;
 
 use riode_toolkit_common::{use_runtime, Shared};
@@ -28,7 +29,6 @@ impl ClientInner {
         let layers = self
             .middleware
             .read()
-            .expect("http middleware poisoned")
             .clone();
         for layer in layers {
             request = layer(request);
@@ -89,7 +89,6 @@ impl Http {
         self.0
             .middleware
             .write()
-            .expect("http middleware poisoned")
             .push(Arc::new(layer));
     }
 

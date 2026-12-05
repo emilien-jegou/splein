@@ -8,12 +8,13 @@ pub use agent::authentication_response;
 pub use flow::AuthFlow;
 pub use types::{AuthRequest, PolkitEvent, PolkitIdentity};
 
+use parking_lot::Mutex;
 use riode_core::reactive::ReactiveRuntime;
 use riode_toolkit_common::{pump, Availability, Bridge, BridgeSender};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::mpsc;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 /// The unique object path this agent serves.
 pub const AGENT_PATH: &str = "/org/freedesktop/PolicyKit1/AuthenticationAgent/riode";

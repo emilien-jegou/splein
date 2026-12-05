@@ -6,7 +6,7 @@ use riode::hot_reload::contract::LoadedUiContract;
 use riode::hot_reload::{DylibReloader, HotWindowInfo};
 use riode::prelude::*;
 use std::ffi::{c_char, CStr};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 fn parse_c_str(ptr: *const c_char) -> Option<String> {
@@ -30,6 +30,25 @@ fn read_boot_chrome(runner: &dyn BuildRunner) -> (HotWindowInfo, String) {
             eprintln!("riode: boot image contract invalid ({err}); using fallback chrome");
             (HotWindowInfo::fallback(), "Aurora Hot Reload".to_string())
         }
+    }
+}
+
+/// The directory to watch for one example, from its cargo name.
+///
+/// Cargo accepts `examples/<name>.rs`, `examples/<name>/main.rs`, or any `path =`
+/// in `[[example]]`. Falling back to `src/` watched the library instead of the
+/// example, so editing the file on screen never triggered a reload; the package
+/// root is the honest fallback, because it contains whichever shape cargo chose.
+fn watch_root(root: &Path, name: &str) -> PathBuf {
+    let examples = root.join("examples");
+    let nested = examples.join(name);
+    let flat = examples.join(format!("{name}.rs"));
+    if nested.exists() {
+        nested
+    } else if flat.exists() {
+        flat
+    } else {
+        root.to_path_buf()
     }
 }
 
@@ -68,14 +87,9 @@ pub extern "Rust" fn devkit_run(
     let example = (!example_raw.is_empty()).then_some(example_raw);
     let root = PathBuf::from(root);
 
-    let watch_dir = example.as_deref().map(|name| {
-        let ex_path = root.join("examples").join(name);
-        if ex_path.exists() {
-            ex_path
-        } else {
-            root.join("src")
-        }
-    });
+    let watch_dir = example
+        .as_deref()
+        .map(|name| watch_root(&root, name));
 
     let runner = CargoRunner::builder()
         .package(package)

@@ -18,7 +18,7 @@ use common::{full_damage, paint, pixel, renderer, HEIGHT, WIDTH};
 use riode::foundation::{Chain, Geo, LayerPaint, Needs, Pass, Point, ResolvedRect};
 use riode::scene::command::{LayerId, SceneCommand};
 use riode::scene::scene::Scene;
-use riode_primitives::{force_one_group_per_pass, group_count, Fill, GroupPhase};
+use riode_primitives::{group_count, Fill, Fusion, GroupPhase};
 
 /// Halves the accumulated colour: `0.5 * in`.
 struct Halve;
@@ -108,10 +108,12 @@ fn card(composite: Chain, colour: u32) -> Scene {
     scene
 }
 
-fn render(composite: Chain) -> Vec<u8> {
+fn render(composite: Chain, reference: bool) -> Vec<u8> {
     // A renderer per arm: the composed module is cached per renderer, and a shared one would hand
-    // the second arm the first arm's partition.
+    // the second arm the first arm's partition. The arm is stated on the renderer itself, so this
+    // process's other renderers — if any — keep their own.
     let (mut painted, mut readback) = renderer();
+    painted.set_reference_mode(reference);
     paint(&mut painted, &mut readback, &card(composite, 0x3366CC), &full_damage())
 }
 
@@ -136,8 +138,8 @@ fn the_image_does_not_depend_on_the_fusion_partition() {
 
     // The fixture has to be able to fail: the same two passes in the other order must not match,
     // or "identical" would be measuring two passes that commute.
-    let ordered = render(chain(&[true, false]));
-    let reversed = render(chain(&[false, true]));
+    let ordered = render(chain(&[true, false]), false);
+    let reversed = render(chain(&[false, true]), false);
     assert!(
         differing(&ordered, &reversed) > 1000,
         "halving then adding is commutative enough that a lost or reordered pass would be \
@@ -146,17 +148,12 @@ fn the_image_does_not_depend_on_the_fusion_partition() {
     );
 
     // Fused: two passes, one draw.
-    force_one_group_per_pass(false);
-    let fused_groups = group_count(&paint_, GroupPhase::Composite);
-    let fused = render(chain(&[true, false]));
+    let fused_groups = group_count(&paint_, GroupPhase::Composite, Fusion::Fused);
+    let fused = render(chain(&[true, false]), false);
 
     // Split: the same partitioner with every pass materialised.
-    force_one_group_per_pass(true);
-    let split_groups = group_count(&paint_, GroupPhase::Composite);
-    let split = render(chain(&[true, false]));
-
-    // The toggle is restored for whatever runs next in this process.
-    force_one_group_per_pass(false);
+    let split_groups = group_count(&paint_, GroupPhase::Composite, Fusion::OnePerPass);
+    let split = render(chain(&[true, false]), true);
 
     assert_eq!(fused_groups, 1, "two plain passes did not fuse");
     assert_eq!(split_groups, 2, "the reference partition did not split them");

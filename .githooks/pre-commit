@@ -2,8 +2,14 @@
 # Responsibility: Blocks commits when `cargo lint` reports policy or Clippy regressions.
 #
 # `direnv exec .` activates the devenv toolchain for exactly one command, so
-# the gate runs the same toolchain and the same CARGO_HOME as every other
-# build in this tree — from any shell, without a sourced .envrc. Running bare
-# `cargo` here is what poisoned `target/` with a second unit universe.
+# the gate runs the same toolchain as every other build in this tree — from any
+# shell, without a sourced .envrc. Running bare `cargo` here is what poisoned
+# `target/` with a second unit universe.
+#
+# The registry source path is part of every unit's identity, and devenv exports
+# its own `CARGO_HOME`, so the toolchain alone is not enough: without the pin
+# below, every commit would re-resolve the whole graph against
+# `$HOME/.local/share/cargo` and force a 455-crate rebuild on the next `cargo
+# run`. The pin keeps the developer's warm tree warm. See AGENTS.md.
 set -eu
-exec direnv exec . cargo lint
+exec direnv exec . env CARGO_HOME="$HOME/.cargo" cargo lint

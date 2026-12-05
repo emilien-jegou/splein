@@ -9,6 +9,7 @@
 
 use riode::foundation::{BlendMode, Chain, Geo, LayerPaint, Needs, Outsets, Pass, Reach, Space};
 use riode_primitives::{compose_group, group_count, GroupPhase};
+use riode_primitives::Fusion;
 
 /// One pass of §3, with the whole contract a reference imposes on it.
 #[derive(Clone, Copy)]
@@ -181,12 +182,12 @@ fn each_port_fuses_into_the_groups_its_list_implies() {
         assert_eq!(specs.len(), passes, "{name}: §3's pass count");
         let paint = port(&specs);
         assert_eq!(
-            group_count(&paint, GroupPhase::Composite),
+            group_count(&paint, GroupPhase::Composite, Fusion::Fused),
             groups,
             "{name}: {passes} passes are {groups} draw(s)"
         );
         assert!(
-            compose_group(&paint, GroupPhase::Composite, 0).needs_capture,
+            compose_group(&paint, GroupPhase::Composite, 0, Fusion::Fused).needs_capture,
             "{name}: the chain samples its capture"
         );
     }
@@ -199,14 +200,14 @@ fn android_splits_only_because_the_highlight_is_linear() {
     for pass in &mut specs {
         pass.space = Space::Gamma;
     }
-    assert_eq!(group_count(&port(&specs), GroupPhase::Composite), 1);
+    assert_eq!(group_count(&port(&specs), GroupPhase::Composite, Fusion::Fused), 1);
     assert_eq!(
-        group_count(&port(&android()), GroupPhase::Composite),
+        group_count(&port(&android()), GroupPhase::Composite, Fusion::Fused),
         2,
         "the additive highlight is written in linear light"
     );
     // ... and the two groups are what makes the second one read the first one's output.
-    let composed = compose_group(&port(&android()), GroupPhase::Composite, 1);
+    let composed = compose_group(&port(&android()), GroupPhase::Composite, 1, Fusion::Fused);
     assert!(composed.wgsl.contains("accumulated_tex"));
 }
 

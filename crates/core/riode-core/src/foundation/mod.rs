@@ -7,6 +7,7 @@
 //! types. The DSL and runtime modules own tree and frame behavior.
 
 pub mod alignment;
+pub mod platform;
 pub mod blend;
 pub mod chain;
 pub mod clip_axes;
@@ -58,6 +59,7 @@ pub use outsets::*;
 pub mod path;
 pub use pass::*;
 pub use display::*;
+pub use platform::{reduced_motion, scale_factor, set_reduced_motion, set_scale_factor};
 pub use positioning::*;
 pub use presence::*;
 pub use resample::*;

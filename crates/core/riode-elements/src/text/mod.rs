@@ -233,6 +233,19 @@ pub fn build() -> TextElement {
     text("")
 }
 
+/// Builds one unstyled run — the factory a container hands to a text child when it
+/// has no typography of its own to lend.
+///
+/// This is the shape [`IntoSplice`] wants for its `run` argument, so a `String` child
+/// of a component (which owns no `text:` template) still becomes a visible run instead
+/// of needing a `<text>` wrapper at every call site.
+///
+/// [`IntoSplice`]: riode_core::dsl::IntoSplice
+pub fn run(content: Prop<String>) -> riode_core::dsl::Element {
+    use riode_core::dsl::IntoElement as _;
+    build().child(content).into_leaf().into_element()
+}
+
 impl TextElement {
     /// The content so far, when it is a static string.
     fn is_static_text(&self) -> bool {
@@ -306,11 +319,22 @@ impl TextElement {
     ///
     /// Static content only: a span's range is a byte range of the
     /// concatenated string, and a dynamic piece inside styled runs would
-    /// shift every range after it (T5.3).
+    /// shift every range after it (T5.3). Mixing the two **panics in debug
+    /// builds** and drops the run with a log in release — the same no-crash
+    /// contract as the foundation literals, because ranges are byte offsets
+    /// and no fallback can keep them consistent.
     pub fn append(mut self, content: impl Into<String>) -> Self {
         let content = content.into();
         if !self.is_static_text() {
-            panic!("riode: `append` needs the content to stay static; interpolate outside the paragraph");
+            let msg =
+                "riode: `append` needs the content to stay static; interpolate outside the paragraph";
+            #[cfg(debug_assertions)]
+            panic!("{msg}");
+            #[cfg(not(debug_assertions))]
+            {
+                tracing::error!("{msg}; the run is dropped");
+                return self;
+            }
         }
         self.content = Prop::Static(self.static_text() + &content);
         self
@@ -318,6 +342,9 @@ impl TextElement {
 
     /// Appends one styled run: the text joins the paragraph and the style
     /// applies to exactly the bytes this call adds.
+    ///
+    /// Like [`Text::append`], static content only: a dynamic piece inside
+    /// styled runs would shift every span range after it.
     pub fn append_span(
         mut self,
         content: impl Into<String>,
@@ -325,7 +352,14 @@ impl TextElement {
     ) -> Self {
         let content = content.into();
         if !self.is_static_text() {
-            panic!("riode: `append_span` needs the content to stay static; interpolate outside the paragraph");
+            let msg = "riode: `append_span` needs the content to stay static; interpolate outside the paragraph";
+            #[cfg(debug_assertions)]
+            panic!("{msg}");
+            #[cfg(not(debug_assertions))]
+            {
+                tracing::error!("{msg}; the run is dropped");
+                return self;
+            }
         }
         let start = self.static_text().len();
         self.content = Prop::Static(self.static_text() + &content);

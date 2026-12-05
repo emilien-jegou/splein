@@ -1,0 +1,96 @@
+// Single responsibility: Proof of the component contract — a panicking body costs the
+// component and its children, never the app.
+
+#[cfg(test)]
+mod component_boundary_tests {
+    use super::super::component::{component_scope, component_scope_named};
+    use super::super::element::Element;
+    use super::super::imports::{
+        ambient_guard, default_registry, incidents, serial, Cx, IncidentKind, ReactiveRuntime,
+    };
+    use std::rc::Rc;
+
+    /// Clears the process-wide registry, serialised against the other tests that
+    /// read it.
+    fn fresh_registry() -> parking_lot::MutexGuard<'static, ()> {
+        let guard = serial();
+        default_registry().clear();
+        guard
+    }
+
+    #[test]
+    fn a_panicking_component_body_mounts_a_blank_element() {
+        let _serial = fresh_registry();
+        let runtime = Rc::new(std::cell::RefCell::new(ReactiveRuntime::new()));
+        let _ambient = ambient_guard(&runtime);
+        let cx = Cx::new(Rc::clone(&runtime));
+
+        let element: Element = cx.enter_keyed("boom", || component_scope(|| -> Element {
+            panic!("component boundary boom")
+        }));
+
+        assert_eq!(
+            element.summarize(),
+            Element::empty().summarize(),
+            "the component and everything under it must not mount"
+        );
+        let incident = incidents()
+            .into_iter()
+            .find(|incident| incident.message.contains("component boundary boom"))
+            .expect("the panic is filed, not swallowed");
+        assert_eq!(incident.kind, IncidentKind::Panic);
+        assert_eq!(incident.site.boundary, "component");
+        assert!(
+            incident.site.location.contains("component_boundary_tests.rs"),
+            "the incident names the panicking line, got {}",
+            incident.site.location
+        );
+    }
+
+    #[test]
+    fn a_named_component_names_itself_in_the_chain() {
+        let _serial = fresh_registry();
+        let runtime = Rc::new(std::cell::RefCell::new(ReactiveRuntime::new()));
+        let _ambient = ambient_guard(&runtime);
+        let cx = Cx::new(Rc::clone(&runtime));
+
+        let element: Element = cx.enter_keyed("card", || {
+            component_scope_named("Card", "component_boundary_tests.rs", || -> Element {
+                panic!("named component boom")
+            })
+        });
+
+        assert_eq!(element.summarize(), Element::empty().summarize());
+        let incident = incidents()
+            .into_iter()
+            .find(|incident| incident.message.contains("named component boom"))
+            .expect("filed");
+        assert_eq!(
+            incident.site.boundary, "Card",
+            "the label is the component's own name"
+        );
+        assert!(
+            incident.site.chain.contains("Card"),
+            "chain: {}",
+            incident.site.chain
+        );
+    }
+
+    #[test]
+    fn a_clean_component_is_untouched_by_the_boundary() {
+        let _serial = fresh_registry();
+        let runtime = Rc::new(std::cell::RefCell::new(ReactiveRuntime::new()));
+        let _ambient = ambient_guard(&runtime);
+        let cx = Cx::new(Rc::clone(&runtime));
+
+        let element: Element = cx.enter_keyed("fine", || {
+            component_scope_named("Fine", "component_boundary_tests.rs", Element::empty)
+        });
+        assert_eq!(element.summarize(), Element::empty().summarize());
+        assert!(
+            incidents().is_empty(),
+            "a clean build files nothing: {:?}",
+            incidents()
+        );
+    }
+}

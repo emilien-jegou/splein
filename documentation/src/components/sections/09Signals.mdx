@@ -8,14 +8,10 @@ pub fn Counter() -> impl IntoElement {
 
     view! {
         <col gap={8}>
-            <text>"{count} items"</text>
+            "{count} items"
             <row gap={8}>
-                <g on:click={count.increment}>
-                    <text>"+1"</text>
-                </g>
-                <g on:click={count.decrement}>
-                    <text>"-1"</text>
-                </g>
+                <g on:click={count.increment}>"+1"</g>
+                <g on:click={count.decrement}>"-1"</g>
             </row>
         </col>
     }
@@ -46,7 +42,7 @@ pub fn Reading() -> impl IntoElement {
 
     view! {
         <col gap={4}>
-            <text>"{count} of {limit}"</text>
+            "{count} of {limit}"
         </col>
     }
 }
@@ -69,18 +65,12 @@ pub fn Writing() -> impl IntoElement {
 
     view! {
         <col gap={8}>
-            <g on:click={move |_| count.set(0)}>
-                <text>"reset"</text>
-            </g>
-            <g on:click={move |_| count.update(|n| *n += 10)}>
-                <text>"+10"</text>
-            </g>
+            <g on:click={move |_| count.set(0)}>"reset"</g>
+            <g on:click={move |_| count.update(|n| *n += 10)}>"+10"</g>
             <g on:click={move |_| name.set(name.get().to_uppercase())}>
-                <text>{name.map(|n| n.to_uppercase())}</text>
+                {name.map(|n| n.to_uppercase())}
             </g>
-            <g on:click={open.toggle}>
-                <text>"{open}"</text>
-            </g>
+            <g on:click={open.toggle}>"{open}"</g>
         </col>
     }
 }
@@ -107,10 +97,8 @@ pub fn Derived() -> impl IntoElement {
 
     view! {
         <col gap={8}>
-            <text>"{label}"</text>
-            <g on:click={count.increment}>
-                <text>"add"</text>
-            </g>
+            "{label}"
+            <g on:click={count.increment}>"add"</g>
         </col>
     }
 }
@@ -135,14 +123,10 @@ pub fn Copied() -> impl IntoElement {
 
     view! {
         <col gap={8}>
-            <text>"{count}"</text>
+            "{count}"
             <row gap={8}>
-                <g on:click={move |_| bump(1, count)}>
-                    <text>"+1"</text>
-                </g>
-                <g on:click={move |_| bump(10, count)}>
-                    <text>"+10"</text>
-                </g>
+                <g on:click={move |_| bump(1, count)}>"+1"</g>
+                <g on:click={move |_| bump(10, count)}>"+10"</g>
             </row>
         </col>
     }
@@ -167,12 +151,8 @@ pub fn InProps() -> impl IntoElement {
         <col gap={8}>
             <g w={size} h={size} />
             <row gap={8}>
-                <g on:click={size.increment}>
-                    <text>"bigger"</text>
-                </g>
-                <g on:click={size.decrement}>
-                    <text>"smaller"</text>
-                </g>
+                <g on:click={size.increment}>"bigger"</g>
+                <g on:click={size.decrement}>"smaller"</g>
             </row>
         </col>
     }
@@ -196,10 +176,8 @@ pub fn Combined() -> impl IntoElement {
 
     view! {
         <col gap={8}>
-            <text>"{width} by {height} is {area}"</text>
-            <g on:click={width.increment}>
-                <text>"wider"</text>
-            </g>
+            "{width} by {height} is {area}"
+            <g on:click={width.increment}>"wider"</g>
         </col>
     }
 }
@@ -224,7 +202,7 @@ pub fn Ticking() -> impl IntoElement {
     let seconds = use_signal(0);
     use_interval(1.0, move || seconds.increment());
 
-    view! { <text>"{seconds} seconds"</text> }
+    view! { "{seconds} seconds" }
 }
 ```
 
@@ -243,10 +221,8 @@ pub fn Effected() -> impl IntoElement {
 
     view! {
         <col gap={8}>
-            <text>"{count} doubled is {doubled}"</text>
-            <g on:click={count.increment}>
-                <text>"+1"</text>
-            </g>
+            "{count} doubled is {doubled}"
+            <g on:click={count.increment}>"+1"</g>
         </col>
     }
 }
@@ -266,9 +242,7 @@ pub fn Gliding() -> impl IntoElement {
     view! {
         <col gap={8}>
             <g transform={Transform::from_translation(glide.get(), 0.0)} />
-            <g on:click={x.increment}>
-                <text>"nudge"</text>
-            </g>
+            <g on:click={x.increment}>"nudge"</g>
         </col>
     }
 }
@@ -300,11 +274,9 @@ pub fn Trap() -> impl IntoElement {
 
     view! {
         <col gap={8}>
-            <text>"{count}"</text>
-            <text>{snapshot}</text>
-            <g on:click={count.increment}>
-                <text>"+1"</text>
-            </g>
+            "{count}"
+            {snapshot}
+            <g on:click={count.increment}>"+1"</g>
         </col>
     }
 }
@@ -333,19 +305,15 @@ pub fn Basket() -> impl IntoElement {
 
     view! {
         <col gap={8}>
-            <text>"{label}"</text>
+            "{label}"
             <row gap={8}>
-                <g on:click={apples.increment}>
-                    <text>"apple"</text>
-                </g>
-                <g on:click={pears.increment}>
-                    <text>"pear"</text>
-                </g>
+                <g on:click={apples.increment}>"apple"</g>
+                <g on:click={pears.increment}>"pear"</g>
                 <g on:click={move |_| {
                     apples.set(0);
                     pears.set(0);
                 }}>
-                    <text>"clear"</text>
+                    "clear"
                 </g>
             </row>
         </col>
@@ -359,5 +327,23 @@ pub fn Basket() -> impl IntoElement {
 - [Hooks](/docs/hooks) — the whole `use_*` family and the recall rules.
 - [Keyed lists](/docs/keyed-for) — signals inside a list, and why identity matters.
 - [Context](/docs/context) — a value many components read without threading it.
+
+## Batch related writes
+
+When several writes to the same runtime must be observed as one coherent
+update, use `riode_core::reactive::batch::batch` around them. Subscribers are
+flushed when the outer batch ends, including when its closure exits by
+unwinding. Batching groups notifications; it does not make the writes
+transactional or roll them back if the closure fails.
+
+```rust
+riode_core::reactive::batch::batch(&runtime, || {
+    first.set(next_first);
+    second.set(next_second);
+});
+```
+
+The function takes the `Rc<RefCell<ReactiveRuntime>>` that owns both signals.
+Do not batch signals from different runtimes together.
 
 </SectionShell>

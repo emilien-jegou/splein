@@ -57,10 +57,15 @@ macro_rules! initContext {
 }
 
 /// A declared context channel over values of type `T`.
+///
+/// The marker is `PhantomData<fn() -> T>`, not `PhantomData<T>`: a channel is
+/// declared in a `static`, and a handle is an identity, not a value. A payload
+/// type that is not `Sync` — a [`PortalRef`](crate::dsl::PortalRef), which is
+/// an `Rc` inside — must not make the channel itself unusable from a `static`.
 #[derive(Clone, Copy, Debug)]
 pub struct Context<T> {
     id: CtxId,
-    _marker: PhantomData<T>,
+    _marker: PhantomData<fn() -> T>,
 }
 
 impl<T> Context<T> {

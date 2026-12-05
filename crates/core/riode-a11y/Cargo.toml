@@ -12,6 +12,7 @@ atspi = ["dep:zbus", "dep:zvariant", "dep:serde"]
 
 [dependencies]
 riode-core = { path = "../riode-core", version = "0.2.0" }
+parking_lot = { workspace = true }
 tracing = { workspace = true }
 zbus = { version = "5", features = ["p2p"], optional = true }
 zvariant = { version = "5", optional = true }

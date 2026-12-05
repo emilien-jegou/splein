@@ -98,6 +98,28 @@ the same prop names `<text>` uses, so the two can never drift:
 </row>
 ```
 
+A `{…}` child is decided by its type, not by its spelling: text becomes the same run a
+literal would, and an element tree is spliced in where it stands. So `{message}` with an
+owned `String`, a signal, or a holed literal all mean "this box's own run" — the container
+supplies the typography, because only it knows what it declared:
+
+```rust
+<col gap={6} p={10} text:fs={12} text:color="#FFD9D6">{message}</col>   // one run
+<col gap={6} p={10} text:fs={12}>"Your message: {message}"</col>        // also one run
+<col gap={6}>{rows}</col>                                            // a Vec<Element>, as-is
+```
+
+**"Directly inside" excludes control flow.** An `<if>` or `<for>` body is written inside the
+control node, and it is built there — a closure re-evaluated in the authoring scope — so the
+runs it makes start from the text element's defaults. A `<for>` in a 40 px column still paints
+at 14 px, for the same reason a `<g>` inside it would. Style the run where you wrote it:
+
+```rust
+<col text:fs={40}>
+    <for i in 0..40><text fs={13}>{format!("row {i}")}</text></for>
+</col>
+```
+
 **Nothing is inherited.** The `text:` props style the runs written *directly* inside
 that container, and stop there — a nested container resolves its own typography:
 

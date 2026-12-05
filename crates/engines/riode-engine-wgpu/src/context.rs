@@ -43,6 +43,10 @@ pub struct WgpuContext {
     persistent_gpu: GpuAllocation,
     /// Samples per device pixel. `RIODE_RENDER_SCALE`, clamped to `[0.25, 4]`.
     pub(crate) render_scale: f32,
+    /// The reference arm this context booted in, decided once from `RIODE_REFERENCE` and the
+    /// override. A *renderer* copies it and may override it per instance (see
+    /// `WgpuRenderer::set_reference_mode`); nothing reads a process-wide switch per frame.
+    pub(crate) reference: bool,
     /// Size of the persistent target: the window size times `render_scale`.
     pub(crate) target: (u32, u32),
     pub(crate) startup_phases: Vec<riode::app::runner::backend::BackendStartupPhaseTiming>,
@@ -325,10 +329,10 @@ fn gpu_time_enabled() -> bool {
     )
 }
 
-fn render_scale_from_env() -> f32 {
+fn render_scale_from_env(reference: bool) -> f32 {
     // Reference mode is native resolution by definition: a probe comparing two schedules must not
     // also be comparing two sample counts.
-    if reference_mode() {
+    if reference {
         return 1.0;
     }
     std::env::var("RIODE_RENDER_SCALE")
@@ -357,16 +361,16 @@ pub(crate) fn reference_mode() -> bool {
 /// -1 until something forces an arm, then 0 or 1.
 static REFERENCE_OVERRIDE: std::sync::atomic::AtomicI8 = std::sync::atomic::AtomicI8::new(-1);
 
-/// Forces the reference arm on or off, ahead of the environment.
+/// Forces the reference arm on or off for contexts created from now on, ahead of the environment.
 ///
 /// The environment is read once per process, which is the right answer for a *frame* — a picture
 /// must not depend on when the variable was consulted — and the wrong one for a probe that has to
 /// render both arms. This is the same shape as `WgpuRenderer::set_damage_overlay`, and for the same
-/// reason. It carries the partition rule too: reference mode is every pass materialised, so the
-/// flag and `force_one_group_per_pass` are one decision, not two.
+/// reason. It sets the *boot* arm only: a renderer copies it and can be flipped on its own with
+/// [`WgpuRenderer::set_reference_mode`](crate::WgpuRenderer::set_reference_mode), which is what
+/// keeps two renderers in one process from changing each other's mind.
 pub fn force_reference_mode(on: bool) {
     REFERENCE_OVERRIDE.store(if on { 1 } else { 0 }, std::sync::atomic::Ordering::Relaxed);
-    riode_primitives::force_one_group_per_pass(on);
 }
 
 /// Whether the damage overlay is on: every region this frame repaints is tinted after the
@@ -487,7 +491,8 @@ impl WgpuContext {
         if !needs_configure {
             surface.configure(&device, &config);
         }
-        let render_scale = render_scale_from_env();
+        let reference = reference_mode();
+        let render_scale = render_scale_from_env(reference);
         let target = scaled_target(config.width, config.height, render_scale);
         let (persistent, persistent_view, persistent_gpu) =
             create_targets(&device, &config, render_scale);
@@ -518,6 +523,7 @@ impl WgpuContext {
             _capture_dummy_gpu: capture_dummy_gpu,
             persistent_gpu,
             render_scale,
+            reference,
             target,
             startup_phases,
             needs_configure,
@@ -528,7 +534,7 @@ impl WgpuContext {
 
     /// Initializes a headless GPU context: adapter + device with no window surface.
     pub async fn init_headless(width: u32, height: u32) -> Result<Self, String> {
-        Self::init_headless_with_scale(width, height, render_scale_from_env()).await
+        Self::init_headless_with_scale(width, height, render_scale_from_env(reference_mode())).await
     }
 
     /// The same, with the supersampling factor stated rather than read from the environment.
@@ -577,6 +583,7 @@ impl WgpuContext {
             _capture_dummy_gpu: capture_dummy_gpu,
             persistent_gpu,
             render_scale,
+            reference: reference_mode(),
             target,
             startup_phases: Vec::new(),
             needs_configure: false,

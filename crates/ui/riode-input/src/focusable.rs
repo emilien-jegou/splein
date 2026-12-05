@@ -42,6 +42,12 @@ pub fn Focusable(
     // The focus scope this control belongs to, if any. Declared rather than inherited, because a
     // riode component builds before its parent, so there is no ambient scope to inherit.
     scope: Option<ScopeId>,
+    // Whether the control can take focus right now. Omitted = always. A disabled control keeps
+    // its slot in the order (`Registry` tombstones it) so re-enabling does not move it.
+    enabled: Option<Rc<dyn Fn() -> bool>>,
+    // Explicit position within the `Auto` tier, for a container whose mount order is not its
+    // visual order (an absolutely positioned toolbar, a reordered list). Omitted = mount order.
+    order: Option<i32>,
     children: Vec<Element>,
 ) -> impl IntoElement {
     let node = use_ref();
@@ -54,9 +60,9 @@ pub fn Focusable(
             key: key.clone(),
             index: tab_index,
             node: node.clone(),
-            enabled: None,
+            enabled,
             on_activate,
-            order: None,
+            order,
             scrollers,
             scope,
         };

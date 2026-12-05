@@ -293,7 +293,6 @@ fn place_single_line(
             min_sizes: &prep.min_mains,
         },
     );
-    eprintln!("DBG place_single_line avail={avail_main} sizes={:?} shrinks={:?}", plan.sizes, prep.shrinks);
     let mut cross_content = prep.cross_content.clone();
     let mut cross_offset = prep.cross_offset.clone();
     if dir == Direction::Horizontal {

@@ -1,8 +1,9 @@
 // Single responsibility: Parley shaper construction, font loading, and shaping entry.
 
 #![cfg_attr(not(feature = "text-runtime"), allow(dead_code))]
+use parking_lot::Mutex;
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 #[cfg(feature = "text-runtime")]
 use parley::fontique::{Blob, Collection, CollectionOptions};
@@ -139,7 +140,7 @@ impl ParleyEngine {
         let blob = Blob::new(bytes);
         let blob_id = blob.id();
         let families = {
-            let mut fcx = self.font_ctx.lock().unwrap();
+            let mut fcx = self.font_ctx.lock();
             let infos = fcx.collection.register_fonts(blob, None);
             let mut names = Vec::new();
             for (family_id, _) in &infos {
@@ -149,12 +150,12 @@ impl ParleyEngine {
             }
             names
         };
-        let mut map = self.blob_families.lock().unwrap();
+        let mut map = self.blob_families.lock();
         while map.len() <= blob_index {
             map.push(Vec::new());
         }
         map[blob_index] = families;
-        self.blob_ids.lock().unwrap().insert(blob_id, blob_index);
+        self.blob_ids.lock().insert(blob_id, blob_index);
     }
 
     /// Resolves the requested family name, preferring an explicit family, then
@@ -178,13 +179,13 @@ impl ParleyEngine {
             font: font.map(|f| f.0),
             family: family.map(str::to_string),
         };
-        if let Some(hit) = self.resolved_styles.lock().unwrap().get(&style_key) {
+        if let Some(hit) = self.resolved_styles.lock().get(&style_key) {
             return hit.clone();
         }
         let resolved = Self::resolve_family_uncached(self, fcx, font, family);
         // Styles in flight are bounded (fonts x families actually used); skip
         // caching past the cap rather than thrashing it.
-        let mut cache = self.resolved_styles.lock().unwrap();
+        let mut cache = self.resolved_styles.lock();
         if cache.len() < 256 {
             cache.insert(style_key, resolved.clone());
         } else {
@@ -215,7 +216,7 @@ impl ParleyEngine {
             }
         }
         if let Some(crate::text::fonts::FontId(id)) = font {
-            if let Some(names) = self.blob_families.lock().unwrap().get(id as usize) {
+            if let Some(names) = self.blob_families.lock().get(id as usize) {
                 if let Some(first) = names.first() {
                     return Some(first.clone());
                 }
@@ -241,7 +242,7 @@ impl ParleyEngine {
         family: Option<&str>,
     ) -> Option<(f32, f32)> {
         let name = family?;
-        if let Some(hit) = self.opsz_ranges.lock().unwrap().get(name) {
+        if let Some(hit) = self.opsz_ranges.lock().get(name) {
             return *hit;
         }
         let range = fcx
@@ -257,7 +258,6 @@ impl ParleyEngine {
             });
         self.opsz_ranges
             .lock()
-            .unwrap()
             .insert(name.to_string(), range);
         range
     }
@@ -274,7 +274,7 @@ impl Default for ParleyEngine {
 impl ParleyEngine {
     /// Shapes against the shared font context (single-shape callers).
     pub fn shape(&self, params: TextShapeParams) -> TextLayout {
-        let mut fcx = self.font_ctx.lock().unwrap();
+        let mut fcx = self.font_ctx.lock();
         self.shape_with(&mut fcx, params)
     }
 }
@@ -351,7 +351,7 @@ impl ParleyEngine {
 
     /// Stub counterpart: retain the buffer slot without Parley collection state.
     pub fn load_font_blob(&self, bytes: Arc<Vec<u8>>, blob_index: usize) {
-        let mut map = self.blob_families.lock().unwrap();
+        let mut map = self.blob_families.lock();
         while map.len() <= blob_index {
             map.push(Vec::new());
         }
@@ -363,8 +363,8 @@ impl ParleyEngine {
             bytes.get(..64).hash(&mut h);
             h.finish()
         };
-        self.blob_ids.lock().unwrap().insert(id, blob_index);
-        self.font_blobs.lock().unwrap().push(bytes);
+        self.blob_ids.lock().insert(id, blob_index);
+        self.font_blobs.lock().push(bytes);
     }
 
     pub(crate) fn resolve_family(

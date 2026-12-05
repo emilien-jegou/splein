@@ -43,6 +43,7 @@ fn bindings(axes: ScrollAxes) -> (ScrollBindings, ScrollAxisChannel, ScrollAxisC
         snap_offset: 0.0,
         thumb_pos: Signal::new(Rc::clone(&rt), 0.0),
         thumb_size: Signal::new(Rc::clone(&rt), 0.0),
+        track: true,
     };
     (b, x, y)
 }
@@ -154,10 +155,15 @@ fn an_arrow_with_no_channel_bubbles() {
 }
 
 #[test]
-fn page_keys_move_the_leading_channel() {
-    let (b, _, y) = bindings(ScrollAxes::BOTH);
-    assert_eq!(b.key(&press(KeyCode::PageDown)), Propagation::Stop);
-    assert!(y.motion.borrow().target > 0.0, "a page key acts on the page axis");
+fn a_page_key_with_no_measured_viewport_pages_nothing() {
+    // A page is a fraction of a viewport. Before layout has published one, there is
+    // no page to move by: the key bubbles instead of travelling a fabricated
+    // 0.9 × 600 px that ignores the pane's real height. `page_keys_move_the_leading_channel`
+    // covers the measured case, which is the only one input dispatch can reach.
+    let (b, x, y) = bindings(ScrollAxes::BOTH);
+    let before = (x.motion.borrow().target, y.motion.borrow().target);
+    assert_eq!(b.key(&press(KeyCode::PageDown)), Propagation::Bubble);
+    assert_eq!((x.motion.borrow().target, y.motion.borrow().target), before);
 }
 
 #[test]

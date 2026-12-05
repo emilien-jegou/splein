@@ -1,6 +1,7 @@
 // Responsibility: The StatusNotifierWatcher fallback — we ARE the tray watcher when no one else is.
 
-use std::sync::{Arc, Mutex};
+use parking_lot::Mutex;
+use std::sync::Arc;
 
 /// The watcher's bookkeeping: registered items (qualified `bus/path`
 /// addresses) and hosts. Pure logic, so the spec's edge cases are testable
@@ -79,19 +80,25 @@ pub fn serve_fallback_watcher(conn: &riode_toolkit_dbus::DBusConnection) -> bool
         return false;
     }
     let state = Arc::new(Mutex::new(WatcherState::default()));
-    conn.object_server()
-        .at(
-            crate::WATCHER_PATH,
-            WatcherIface {
-                state: Arc::clone(&state),
-            },
-        )
-        .expect("serve watcher object");
+    if let Err(error) = conn.object_server().at(
+        crate::WATCHER_PATH,
+        WatcherIface {
+            state: Arc::clone(&state),
+        },
+    ) {
+        // The name is already taken; a tray daemon that cannot register its object
+        // has nothing to serve, and that is a `false`, not a crash.
+        tracing::warn!(target: "riode::toolkit", "tray: cannot serve the watcher object: {error}");
+        return false;
+    }
     let owned = conn.clone();
-    std::thread::Builder::new()
+    if let Err(error) = std::thread::Builder::new()
         .name("riode-tray-watcher-reaper".into())
         .spawn(move || watch_name_owner_changes(owned, state))
-        .expect("spawn tray reaper");
+    {
+        tracing::warn!(target: "riode::toolkit", "tray: cannot spawn the watcher reaper: {error}");
+        return false;
+    }
     true
 }
 
@@ -127,7 +134,7 @@ fn watch_name_owner_changes(
 }
 
 fn reap(conn: &zbus::blocking::Connection, state: &Mutex<WatcherState>, owner: &str) {
-    let (items, was_host) = state.lock().expect("watcher state").remove_for_owner(owner);
+    let (items, was_host) = state.lock().remove_for_owner(owner);
     for item in items {
         tracing::debug!(target: "riode::toolkit", "tray: reaped item {item}");
         emit_watcher_signal(conn, "StatusNotifierItemUnregistered", &item);
@@ -171,7 +178,7 @@ impl WatcherIface {
 
     #[zbus(property)]
     fn registered_status_notifier_items(&self) -> Vec<String> {
-        self.state.lock().expect("watcher state").items.clone()
+        self.state.lock().items.clone()
     }
 
     async fn register_status_notifier_host(
@@ -182,7 +189,6 @@ impl WatcherIface {
         if self
             .state
             .lock()
-            .expect("watcher state")
             .register_host(host)
         {
             Self::status_notifier_host_registered(ctx).await?;
@@ -204,7 +210,6 @@ impl WatcherIface {
         if self
             .state
             .lock()
-            .expect("watcher state")
             .register_item(address.clone())
         {
             Self::status_notifier_item_registered(ctx, address).await?;

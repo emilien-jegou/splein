@@ -80,12 +80,7 @@ impl WgpuRenderer {
         };
         let phase_started = Instant::now();
         let gpu_bytes_before = crate::report::process_gpu_bytes();
-        let buffers = StagingBuffers::new(
-            &gpu.device,
-            &pipes.ortho_layout,
-            gpu.config.width,
-            gpu.config.height,
-        );
+        let buffers = StagingBuffers::new(&gpu.device, &pipes.ortho_layout);
         let blit_bg =
             Self::create_blit_bind_group(
                 &gpu.device,
@@ -108,13 +103,6 @@ impl WgpuRenderer {
                 crate::formats::INTERMEDIATE,
             ))),
         };
-        // Reference mode: every pass materialises through its own group. Only ever turned *on*
-        // here -- a constructor that also turned it off would silently undo a caller that set the
-        // switch itself, which is exactly how the probe that motivated it first passed for the
-        // wrong reason.
-        if std::env::var_os("RIODE_REFERENCE").is_some() {
-            riode_primitives::force_one_group_per_pass(true);
-        }
         let renderer = Self {
             buffers,
             rect_upload_shadow: Vec::new(),
@@ -137,6 +125,7 @@ impl WgpuRenderer {
             last_census: None,
             last_coverage: SourceCoverage::default(),
             last_encode: None,
+            reference: gpu.reference,
             damage_overlay: crate::context::damage_overlay_from_env(),
             damage_tint: None,
             materials: MaterialPipelineCache::default().with_cache(gpu.pipeline_cache.handle()),

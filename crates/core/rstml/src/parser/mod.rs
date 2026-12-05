@@ -94,9 +94,19 @@ impl<C: CustomNode + std::fmt::Debug> Parser<C> {
         if self.config.macro_pattern.is_empty() {
             return source;
         }
-        let text = Span::call_site()
-            .source_text()
-            .expect("Source text should be available");
+        // Every step below can fail on input this crate does not control — a nested
+        // macro whose span has no source text, a token stream that reparses
+        // differently, a pattern that is not where it was expected. A `proc_macro`
+        // panic is a compile error pointing at this file with no way for the author
+        // to act on it, so each failure degrades to the unspaced raw text plus a
+        // warning diagnostic on the code the author actually wrote.
+        let Some(text) = Span::call_site().source_text() else {
+            source.push_diagnostic(Diagnostic::new(
+                proc_macro2_diagnostics::Level::Warning,
+                "Source text of the macro call is not available; raw text keeps its default spacing",
+            ));
+            return source;
+        };
 
         struct FallbackGuard;
         impl Drop for FallbackGuard {
@@ -106,16 +116,33 @@ impl<C: CustomNode + std::fmt::Debug> Parser<C> {
         }
         proc_macro2::fallback::force();
         let _fallback = FallbackGuard;
-        let stream = TokenStream::from_str(&text).unwrap();
-        let stream = self
-            .config
-            .macro_pattern
-            .match_content(stream)
-            .expect("Cannot find macro pattern inside Span::call_site");
-        let hacked = parser.parse2(stream).expect("No errors from parser");
-
-        let mut source = source.into_result().expect("was checked");
-        let hacked = hacked.into_result().expect("was checked");
+        let Ok(reparsed) = TokenStream::from_str(&text) else {
+            source.push_diagnostic(Diagnostic::new(
+                proc_macro2_diagnostics::Level::Warning,
+                "Could not reparse the macro call; raw text keeps its default spacing",
+            ));
+            return source;
+        };
+        let Some(stream) = self.config.macro_pattern.match_content(reparsed) else {
+            source.push_diagnostic(Diagnostic::new(
+                proc_macro2_diagnostics::Level::Warning,
+                "Could not find the macro pattern inside the call site; raw text keeps its default spacing",
+            ));
+            return source;
+        };
+        let Ok(hacked) = parser.parse2(stream) else {
+            source.push_diagnostic(Diagnostic::new(
+                proc_macro2_diagnostics::Level::Warning,
+                "The reparsed macro call did not parse; raw text keeps its default spacing",
+            ));
+            return source;
+        };
+        let (Ok(mut source), Ok(hacked)) = (source.into_result(), hacked.into_result()) else {
+            return ParsingResult::Failed(vec![Diagnostic::new(
+                proc_macro2_diagnostics::Level::Error,
+                "The macro call could not be parsed twice",
+            )]);
+        };
         drop(_fallback);
         rawtext_stable_hack::inject_raw_text(&mut source, &hacked);
 

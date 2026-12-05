@@ -41,10 +41,27 @@ pub fn present_one(
     // A pass panic leaves a suspect (possibly half-rebuilt) tree; presenting
     // this frame would show it for one frame. The engine already scheduled a
     // full repaint for the next clean frame.
+    // The present is the one frame stage outside `Engine::frame`, so it needs its
+    // own boundary: a panic inside the GPU path (validation, device loss, a bad
+    // encode) skips this present and leaves the loop alive for the next frame.
     if engine.last_frame_error().is_none() {
-        match present_frame(engine, backend, extensions, diag.frame_index) {
-            Ok(report) => record_present(backend, &mut diag, report),
-            Err(error) => tracing::error!(%error, "frame presentation failed"),
+        match crate::runtime::panic::boundary("present", || {
+            present_frame(engine, backend, extensions, diag.frame_index)
+        }) {
+            Ok(Ok(report)) => record_present(backend, &mut diag, report),
+            Ok(Err(error)) => {
+                // A backend error is not a panic, but it belongs in the same
+                // place: one registry, one overlay row, one list to check.
+                crate::runtime::incident::note(
+                    crate::runtime::incident::IncidentKind::Gpu,
+                    "present",
+                    error.to_string(),
+                );
+                tracing::error!(%error, "frame presentation failed");
+            }
+            Err(incident) => {
+                tracing::error!("riode: present skipped ({})", incident.headline())
+            }
         }
     }
 

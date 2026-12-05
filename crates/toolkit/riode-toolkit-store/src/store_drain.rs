@@ -1,8 +1,9 @@
 // Responsibility: The write-behind drain — one atomic publish per key.
 
+use parking_lot::Mutex;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use crate::storage::{drain_stamp, file_name};
 
@@ -20,9 +21,7 @@ pub(super) fn drain(
     id: u64,
 ) -> usize {
     let queued = {
-        let Ok(mut pending) = pending.lock() else {
-            return 0;
-        };
+        let mut pending = pending.lock();
         if pending.is_empty() {
             return 0;
         }
@@ -42,9 +41,7 @@ pub(super) fn drain(
             continue;
         }
         let deleted = {
-            let Ok(mut removed) = removed.lock() else {
-                continue;
-            };
+            let mut removed = removed.lock();
             // Under the lock: publish or drop, atomically against `remove`.
             if removed.contains(&key) {
                 removed.remove(&key);

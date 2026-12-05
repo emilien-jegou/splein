@@ -8,11 +8,9 @@ pub fn Page() -> impl IntoElement {
 
     view! {
         // opacity applies to the whole subtree
-        <g opacity={0.5}>
-            <text>"half-faded"</text>
-        </g>
+        <g opacity={0.5}>"half-faded"</g>
         // interpolation lives in text children: the binding re-runs on change
-        <text>"alpha: {alpha}"</text>
+        "alpha: {alpha}"
     }
 }`
 
@@ -27,9 +25,7 @@ pub fn Page() -> impl IntoElement {
 and no child can escape it:
 
 ```rust
-<g opacity={0.5} rounded={12} fill="#1C1C22">
-    <text>"half-faded"</text>
-</g>
+<g opacity={0.5} rounded={12} fill="#1C1C22">"half-faded"</g>
 
 // a live fade: the prop is a signal, so a transition drives it
 <g opacity={fade} />            // fade = use_playback(...).0

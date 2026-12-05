@@ -11,9 +11,7 @@ use crate::runtime::{
 use crate::scene::Scene;
 use crate::tree::NodeId;
 
-/// Runs the frame passes over arena state, emitting the compiled scene and telemetry.
-#[tracing::instrument(name = "Engine::frame", skip_all)]
-#[allow(clippy::too_many_arguments)]
+/// Advances the animation clock and runs one reactive tick per elapsed step.
 fn advance_clock(scheduler: &mut FrameScheduler) -> f32 {
     if !scheduler.runtime.borrow().has_active_tickers() {
         scheduler.clock.discard_banked();
@@ -268,6 +266,8 @@ fn compile_pass(input: CompileInput<'_>) -> (bool, CompileResult, std::time::Dur
     (idle, comp, t2.elapsed())
 }
 
+/// Runs the frame passes over arena state, emitting the compiled scene and telemetry.
+#[tracing::instrument(name = "Engine::frame", skip_all)]
 pub fn run_frame_passes(pass: FramePass<'_>) -> (crate::runtime::FrameStats, FrameDiagnostics) {
     let FramePass {
         scheduler,
@@ -307,7 +307,7 @@ pub fn run_frame_passes(pass: FramePass<'_>) -> (crate::runtime::FrameStats, Fra
     // in the other order would leave a stale entry readable for the whole layout pass.
     scheduler.runtime.borrow_mut().begin_geometry_frame();
 
-    let (stats, t_react) = {
+    let (mut stats, t_react) = {
         let _span = tracing::info_span!("Pass::Layout").entered();
         let t_react = t_react0.elapsed();
         (
@@ -349,7 +349,11 @@ pub fn run_frame_passes(pass: FramePass<'_>) -> (crate::runtime::FrameStats, Fra
     // destination for one frame before jumping back to animate.
     let (paint_flags, paint_passes) = scheduler.drain_paint_after_layout();
     crate::runtime::frame_trace::event("post_layout", format_args!("paint_passes={paint_passes}"));
-    let _ = paint_flags;
+    // Post-layout callbacks (a FLIP handler, a follow-up write) dirtied paint in this
+    // frame; reporting it keeps `FrameStats` honest, so a benchmark explaining a
+    // repaint sees the cause instead of a frame that claims nothing changed.
+    stats.flags |= paint_flags;
+    stats.paint_passes = paint_passes;
     // Marks recorded while the commit ran (drain, reconcile, layout, and the
     // paint drain above) are already represented through explicit pushes; only
     // between-frame writes may accumulate from here on. See

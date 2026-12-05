@@ -7,7 +7,7 @@ mod imports {
         CaptureGroupSpec, EffectGroupSpec, EffectPipelineSpec, MaterialPipelineCache,
         MaterialPipelineSpec,
     };
-    pub(super) use riode_primitives::GroupPhase;
+    pub(super) use riode_primitives::{Fusion, GroupPhase};
     pub(super) use crate::renderer::buffers::StagingBuffers;
     pub(super) use crate::renderer::layers::LayerTarget;
     pub(super) use super::{CaptureRect, MaterialRunner};
@@ -74,6 +74,9 @@ pub(crate) struct MaterialRunner<'a> {
     pub scale: f32,
     pub sw: u32,
     pub sh: u32,
+    /// The fusion partition this renderer's arm asks for: the runner draws one pass per group
+    /// under `OnePerPass`, and asks the composer for the same partition it draws.
+    pub fusion: Fusion,
     /// Device-space origin of the active render target.
     pub origin: Point,
 }

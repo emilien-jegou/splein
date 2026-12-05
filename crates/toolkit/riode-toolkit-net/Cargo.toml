@@ -12,6 +12,7 @@ riode-toolkit-common = { path = "../riode-toolkit-common", version = "0.1.0" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
+parking_lot = { workspace = true }
 tracing = { workspace = true }
 ureq = { version = "2", optional = true, default-features = false, features = ["tls"] }
 

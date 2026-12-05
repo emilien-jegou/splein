@@ -2,10 +2,11 @@
 // counts submitted-but-unfinished work (queued *or* running), a panicking job
 // costs the worker nothing, and a closed pool refuses work.
 
+use parking_lot::Mutex;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{sync_channel, Receiver, SyncSender, TrySendError};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use thiserror::Error;
 
@@ -43,7 +44,7 @@ impl Shared {
         }
         self.pending.fetch_add(1, Ordering::SeqCst);
         let refused = {
-            let sender = self.sender.lock().expect("pool sender poisoned");
+            let sender = self.sender.lock();
             match sender.as_ref() {
                 Some(sender) => match sender.try_send(job) {
                     Ok(()) => None,
@@ -108,15 +109,15 @@ impl Pool {
         *self.sender_guard() = None;
     }
 
-    fn sender_guard(&self) -> std::sync::MutexGuard<'_, Option<SyncSender<Job>>> {
-        self.shared.sender.lock().expect("pool sender poisoned")
+    fn sender_guard(&self) -> parking_lot::MutexGuard<'_, Option<SyncSender<Job>>> {
+        self.shared.sender.lock()
     }
 }
 
 fn worker_loop(shared: Arc<Shared>, receiver: Arc<Mutex<Receiver<Job>>>) {
     loop {
         let job = {
-            let guard = receiver.lock().expect("pool receiver poisoned");
+            let guard = receiver.lock();
             guard.recv()
         };
         match job {

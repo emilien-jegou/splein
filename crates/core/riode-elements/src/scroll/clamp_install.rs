@@ -86,6 +86,7 @@ pub(super) fn install_clamp(scope: &HookScope, args: ClampArgs<'_>) {
         thumb_op: signals.thumb_op,
         idle: Cell::new(f32::INFINITY),
         thumbs: scrollbar != Scrollbar::Hidden,
+        always_visible: scrollbar == Scrollbar::Visible,
         report,
         last_emitted: Cell::new(f32::NAN),
         last_max: Cell::new(0.0),

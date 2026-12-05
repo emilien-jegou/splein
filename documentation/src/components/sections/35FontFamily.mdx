@@ -19,7 +19,8 @@ pub fn Page() -> impl IntoElement {
 
 One typeface ships with the engine: an **Inter variable** font, embedded and
 loaded at bootstrap, so text renders before you register anything. Other faces
-are loaded as bytes at startup and selected per `<text>` by family name:
+are loaded as bytes at startup and selected by family name — on a `<text>`, or on
+a container as `text:font_family` for the runs it owns:
 
 ```rust
 let font = include_bytes!("assets/commit-mono.ttf");

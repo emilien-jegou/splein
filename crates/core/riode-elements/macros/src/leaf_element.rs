@@ -132,6 +132,9 @@ pub(crate) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
             fn core_props(&self) -> &#core_path::dsl::core_props::CoreProps {
                 &self.#props_ident.core
             }
+        }
+
+        impl #core_path::dsl::core_props::CoreElement for #name {
             fn core_props_mut(&mut self) -> &mut #core_path::dsl::core_props::CoreProps {
                 &mut self.#props_ident.core
             }

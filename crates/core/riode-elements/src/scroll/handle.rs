@@ -3,7 +3,6 @@
 
 use super::axes::ScrollAxes;
 use super::channel::{use_scroll_channel, ScrollAxisChannel};
-use riode_core::dsl::element::Element;
 use riode_core::dsl::element_ref::ElementRef;
 use riode_core::foundation::{Direction, ResolvedRect};
 use riode_core::reactive::Signal;
@@ -224,15 +223,6 @@ pub fn use_scroll(initial: f32) -> ScrollHandle {
         y: use_scroll_channel(Direction::Vertical, initial),
         axes: Rc::new(Cell::new(ScrollAxes::Y)),
         viewport: Rc::new(RefCell::new(None)),
-    }
-}
-
-#[derive(Clone)]
-pub struct RowFn(pub Rc<dyn Fn(usize) -> Element>);
-
-impl<F: Fn(usize) -> Element + 'static> From<F> for RowFn {
-    fn from(f: F) -> Self {
-        Self(Rc::new(f))
     }
 }
 

@@ -97,8 +97,9 @@ impl LayerPool {
         scale_q16: u16,
         width: u32,
         height: u32,
+        reference: bool,
     ) -> bool {
-        if crate::context::reference_mode() {
+        if reference {
             return false;
         }
         let frame = self.frame;

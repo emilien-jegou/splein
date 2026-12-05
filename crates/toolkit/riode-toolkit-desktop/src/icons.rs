@@ -17,6 +17,15 @@ const ICON_EXTENSIONS: [&str; 3] = ["svg", "png", "xpm"];
 impl IconTheme {
     /// Builds a lookup over `icons_root` (`/usr/share/icons`-style).
     pub fn load(icons_root: &Path, name: &str) -> Self {
+        Self::load_over(&[icons_root.to_path_buf()], name)
+    }
+
+    /// Builds a lookup over several icon roots, in priority order.
+    ///
+    /// The freedesktop spec puts icon themes under every `$XDG_DATA_DIRS` entry
+    /// (`~/.local/share/icons`, `/usr/local/share/icons`, `/usr/share/icons`), so a
+    /// theme a user installed in their home was invisible to a single hardcoded root.
+    pub fn load_over(roots_in: &[PathBuf], name: &str) -> Self {
         let mut roots = Vec::new();
         let mut queue = std::collections::VecDeque::from(vec![name.to_string()]);
         let mut seen = std::collections::HashSet::new();
@@ -24,22 +33,30 @@ impl IconTheme {
             if !seen.insert(theme.clone()) {
                 continue;
             }
-            let dir = icons_root.join(&theme);
-            if !dir.is_dir() {
+            let dirs: Vec<PathBuf> = roots_in
+                .iter()
+                .map(|root| root.join(&theme))
+                .filter(|dir| dir.is_dir())
+                .collect();
+            if dirs.is_empty() {
                 continue;
             }
-            roots.push(dir.clone());
-            if let Ok(text) = std::fs::read_to_string(dir.join("index.theme")) {
-                for inherits in inherits_of(&text) {
-                    queue.push_back(inherits);
+            for dir in &dirs {
+                if let Ok(text) = std::fs::read_to_string(dir.join("index.theme")) {
+                    for inherits in inherits_of(&text) {
+                        queue.push_back(inherits);
+                    }
                 }
             }
+            roots.extend(dirs);
         }
-        roots.push(icons_root.join("hicolor"));
-        roots.push(icons_root.to_path_buf());
-        // /usr/share/pixmaps is the legacy last resort
-        if let Some(pixmaps) = icons_root.parent().map(|p| p.join("pixmaps")) {
-            roots.push(pixmaps);
+        for root in roots_in {
+            roots.push(root.join("hicolor"));
+            roots.push(root.to_path_buf());
+            // /usr/share/pixmaps is the legacy last resort
+            if let Some(pixmaps) = root.parent().map(|parent| parent.join("pixmaps")) {
+                roots.push(pixmaps);
+            }
         }
         Self {
             name: name.to_string(),

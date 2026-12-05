@@ -67,9 +67,23 @@ fn release_target(
             .expect("snap checked non-empty")
     };
     match bounds {
-        Some((lo, hi)) => target.clamp(lo, hi),
+        Some((lo, hi)) => clamp(target, lo, hi),
         None => target,
     }
+}
+
+/// `value` held inside `lo..=hi`, tolerating the two ways a caller's bounds go bad.
+///
+/// `f32::clamp` asserts `min <= max`, so a range built from live data before it is
+/// known — a scrubber with `Some((duration, 0.0))` while the duration loads, a page
+/// range assembled `(last, first)` — panics mid-drag and takes the frame with it.
+/// Inverted bounds are ordered here, and a non-finite bound is ignored.
+fn clamp(value: f32, lo: f32, hi: f32) -> f32 {
+    let (lo, hi) = if lo <= hi { (lo, hi) } else { (hi, lo) };
+    if !lo.is_finite() || !hi.is_finite() || !value.is_finite() {
+        return value;
+    }
+    value.clamp(lo, hi)
 }
 
 /// A draggable one-axis value with release inertia and snap points.
@@ -131,7 +145,7 @@ impl Behavior for DragValue {
                 let (pointer, base) = *grab_cell.borrow();
                 let v = base + (axis_of(axis, info.position) - pointer);
                 let v = match bounds {
-                    Some((lo, hi)) => v.clamp(lo, hi),
+                    Some((lo, hi)) => clamp(v, lo, hi),
                     None => v,
                 };
                 raw.set(v);

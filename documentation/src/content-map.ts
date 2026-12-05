@@ -56,6 +56,7 @@ export const CONTENT: Record<string, string> = {
   "margin-padding": "../../components/sections/04MarginPadding.mdx",
   "opacity": "../../components/sections/12Opacity.mdx",
   "overlay": "../../components/sections/24Overlay.mdx",
+  "panic-boundaries": "../../components/sections/52PanicBoundaries.mdx",
   "performance": "../../components/sections/50Performance.mdx",
   "playback": "../../components/sections/13Playback.mdx",
   "portal": "../../components/sections/51Portal.mdx",

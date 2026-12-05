@@ -1,21 +1,51 @@
 // Responsibility: Runs the configured riode-lint policy for the Riode workspace.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use riode_lint::{Config, ForbiddenManifestDependency};
 
 fn main() -> ExitCode {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .ancestors()
-        .nth(2)
-        .expect("riode-project-lint lives at <repo>/crates/riode-project-lint")
-        .to_path_buf();
+    let Some(root) = project_root() else {
+        eprintln!("riode-project-lint: cannot determine the tree to lint");
+        eprintln!("riode-project-lint: run it from inside the workspace, or set RIODE_LINT_ROOT");
+        return ExitCode::from(2);
+    };
     ExitCode::from(riode_lint::cli::run_with_base(
         root,
         "riode-project-lint.ron",
         riode_preset(),
     ))
+}
+
+/// The tree to lint: `RIODE_LINT_ROOT`, else the nearest ancestor of the working
+/// directory that declares a Cargo workspace, else the working directory.
+///
+/// Deliberately not `env!("CARGO_MANIFEST_DIR")`: that is the build machine's
+/// source path baked in at compile time, so an installed binary would lint the
+/// developer's checkout — or a registry cache — instead of the tree it runs in.
+fn project_root() -> Option<PathBuf> {
+    if let Some(explicit) = std::env::var_os("RIODE_LINT_ROOT") {
+        return Some(PathBuf::from(explicit));
+    }
+    let start = std::env::current_dir().ok()?;
+    Some(
+        start
+            .ancestors()
+            .find(|dir| declares_workspace(dir))
+            .unwrap_or(&start)
+            .to_path_buf(),
+    )
+}
+
+/// Whether `dir` holds a manifest whose `[workspace]` table is not just a comment.
+fn declares_workspace(dir: &Path) -> bool {
+    std::fs::read_to_string(dir.join("Cargo.toml")).is_ok_and(|text| {
+        text.lines().any(|line| {
+            let line = line.trim();
+            line == "[workspace]" || line.starts_with("[workspace.")
+        })
+    })
 }
 
 /// The Riode workspace policy. The TOML file only carries deliberate overrides.
@@ -57,6 +87,12 @@ fn riode_preset() -> Config {
             dependency: dependency.into(),
         })
         .collect(),
+        // Empty here: the panic allow-list is policy, so it lives in the RON file
+        // next to the reason for each entry.
+        panic_allow: Vec::new(),
+        // Demos and dev tools: a panic there is the developer's own terminal.
+        // The rule's scope, expressed where the layout is — not inside riode-lint.
+        panic_skip: vec!["examples".into(), "bench".into(), "plugins".into()],
     }
 }
 

@@ -14,7 +14,7 @@ pub fn Page() -> impl IntoElement {
     view! {
         <col gap={8}>
             <for player in media.players()>
-                <text>"{player.name()}"</text>
+                "{player.name()}"
             </for>
         </col>
     }

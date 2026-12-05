@@ -33,13 +33,40 @@ impl CoreProps {
 }
 
 /// Capability trait for elements carrying core layout and depth properties.
+///
+/// Read-only. An erased [`crate::dsl::element::Element`] is a finished element: it
+/// can be inspected, but its props are already decided — a fluent modifier on one
+/// is a compile error rather than the panic it used to be, because
+/// [`CoreElement::core_props_mut`] is not part of this trait.
+///
+/// ```compile_fail
+/// use riode_core::dsl::core_props::CoreElement;
+/// use riode_core::dsl::element::Element;
+///
+/// fn card() -> Element {
+///     unimplemented!()
+/// }
+///
+/// fn main() {
+///     let _ = card().m(8.0);
+/// }
+/// ```
 pub trait HasCoreProps {
     fn core_props(&self) -> &CoreProps;
-    fn core_props_mut(&mut self) -> &mut CoreProps;
 }
 
-/// Uniform fluent builder interface auto-implemented for every engine element.
+
+/// Uniform fluent builder interface for every element a builder owns.
+///
+/// `core_props_mut` is a required method here, not on [`HasCoreProps`], and that is
+/// what makes the mistake unrepresentable: an erased
+/// [`crate::dsl::element::Element`] implements the read half only, so `card().m(8)`
+/// — a fluent modifier on a finished element — fails to compile, naming `Element`,
+/// instead of panicking at frame time from inside the modifier.
 pub trait CoreElement: HasCoreProps + Sized {
+    /// Mutable access to the props this element is configuring.
+    fn core_props_mut(&mut self) -> &mut CoreProps;
+
     #[inline(always)]
     fn z(mut self, z: i32) -> Self {
         self.core_props_mut().z = z;
@@ -107,4 +134,3 @@ pub trait CoreElement: HasCoreProps + Sized {
     }
 }
 
-impl<T: HasCoreProps> CoreElement for T {}

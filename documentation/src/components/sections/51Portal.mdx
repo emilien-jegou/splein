@@ -4,18 +4,20 @@ export const code = `#[component]
 pub fn Page() -> impl IntoElement {
     // The anchor: a plain, childless element with a portal ref.
     let anchor = use_portal();
-    view! {
-        <g ref={anchor} />
-}
-
-    // Declarative: render here, land there.
-    <portal on={anchor}>
-        <text>"Consumed the ref"</text>
-    </portal>
 
     // Imperative: mount from code — an effect, a gesture, a task.
-    anchor.mount(view! { <text>"hello"</text> });
-    anchor.unmount();
+    anchor.mount(view! { "hello" });
+
+    view! {
+        <col>
+            <g ref={anchor.clone()} />
+
+            // Declarative: declare here, land there.
+            <portal on={anchor}>
+                "Consumed the ref"
+            </portal>
+        </col>
+    }
 }`
 
 <SectionShell
@@ -45,14 +47,16 @@ fn SaveButton(label: Signal<String>) -> impl IntoElement {
 
     view! {
         <col
- 
- w="fill"
- h=40
- place="center"
- on_pointer_enter={move |_: &HoverInfo| hovered.set(true)}
- on_pointer_leave={move |_: &HoverInfo| hovered.set(false)}
->
-            <text fs=14 lh=18 color={INK}>{label}</text>
+            w="fill"
+            h=40
+            place="center"
+            text:fs=14
+            text:lh=18
+            text:color={INK}
+            on_pointer_enter={move |_: &HoverInfo| hovered.set(true)}
+            on_pointer_leave={move |_: &HoverInfo| hovered.set(false)}
+        >
+            {label}
             <if hovered.get()>
                 <portal on={tip}>
                     <text fs=12 lh=16 color={MUTED} y=26.0>"Click to save"</text>
@@ -75,7 +79,7 @@ gesture, a network callback — mount it through the handle:
 ```rust
 #[component]
 pub fn Page() -> impl IntoElement {
-    anchor.mount(view! { <text>"hello"</text> });   // append
+    anchor.mount(view! { "hello" });   // append
     anchor.unmount();                               // remove everything
 }
 ```
@@ -96,7 +100,7 @@ static TOASTS: Context<PortalRef> = initContext!();
 #[component]
 fn ToastProvider() -> impl IntoElement {
     let anchor = use_portal();
-    let channel = use_signal(move || anchor);
+    let channel = use_signal(anchor.clone());
 
     view! {
         <Provider grant={TOASTS.provide(channel)}>
@@ -108,18 +112,21 @@ fn ToastProvider() -> impl IntoElement {
     }
 }
 
+// A context read is a prop: the argument is `Prop<PortalRef>`, evaluated in
+// the body against the nearest provider below it.
 #[component]
-fn ToastHost(toasts: PortalRef) -> impl IntoElement {
+fn ToastHost(toasts: Prop<PortalRef>) -> impl IntoElement {
+    let anchor = toasts.evaluate();
     view! {
-        <col ref={toasts} x={24.0} y={900.0} gap={8} />
+        <col ref={anchor} x={24.0} y={900.0} gap={8} />
     }
 }
 
 // Anywhere under the provider — no prop threading through intermediates:
 fn push_toast(toasts: &PortalRef, message: String) {
     toasts.mount(view! {
-        <col w={280.0} h={48.0} p={10.0} fill={SURFACE} exit="opacity 0 ease 0.15">
-            <text fs={13.0} color={INK}>{message}</text>
+        <col w={280.0} h={48.0} p={10.0} fill={SURFACE} exit="opacity 0 ease 0.15" text:fs={13.0} text:color={INK}>
+            {message}
         </col>
     });
 }
@@ -131,10 +138,10 @@ fn push_toast(toasts: &PortalRef, message: String) {
 | :--- | :--- |
 | Layout | Portaled children are the anchor's children: they position in the anchor's space and size the anchor. Give the anchor an explicit size if it must not grow. |
 | Painting | Portaled content paints with the anchor's layer/z-order — above clipped ancestors of the authoring site. |
-| Events | Hits follow the real tree: they bubble through the anchor's ancestors, not the authoring site's. |
+| Events | Hits are resolved by walking the real tree from the root, so a portaled box is hit first, then its ancestors *are the anchor's*. A click rises through the anchor's ancestors and never through the group that wrote the markup; the handler closures themselves are the authoring scope's, so a click there writes the authoring signals. Paint order decides overlaps: an anchor declared after the content wins the hit, which is why overlays sit last. |
 | Inherited style | Flows from the anchor's ancestors, not the authoring site's. A portal inside an `opacity={0.5}` container does not dim its content. |
 | Reactivity | Unchanged: props, signals, effects run in the scope where the content is written. |
-| Lifetime | The anchor dying removes portaled content; `<if>` around a `<portal>` unmounts with `exit=` animations like any conditional. |
+| Lifetime | The portal owns its content: the anchor dying removes it, and a `<portal>` unmounted by `<if>`/`<for>` takes its content with it — the drain detaches it on the next frame, through the anchor's ordinary child diff, so an `exit=` declared on the portaled box runs and is purged when it lands. The `<portal>` marker itself declares nothing, so `presence=` on the `<if>` around it has nothing of its own to animate: put the exit on the content. |
 
 ## Rules of thumb
 
@@ -152,7 +159,7 @@ pub fn Page() -> impl IntoElement {
 
     view! {
         <col w="fill" gap={8}>
-            <text>"Card title"</text>
+            "Card title"
             <rows/>
             <g ref={layer} w="fill" h={120.0} />
         </col>
@@ -161,11 +168,16 @@ pub fn Page() -> impl IntoElement {
 ```
 
 - One `<portal>` per anchor. A second live `<portal>` on the same handle is
-  rejected (the engine's usual loud failure: the rival's content never
-  mounts). To share one screen region between features, chain: the anchor
+  refused with one console error rather than a panic: the rival renders nothing
+  of its own, the first owner's content stands, and the tree around it is
+  untouched. An anchor nested inside its own portaled content is refused the
+  same way. Every refusal is logged once per handle, not per frame. To share one screen region between features, chain: the anchor
   holds one portal whose content contains a second anchor.
 - Mounts before the anchor exists are buffered and applied on the first
   frame the anchor is bound — producer-first ordering just works.
+- The mounted portal keeps its own handle alive, so `on={anchor}` may be the
+  last reference you hold: let the variable go and the content still renders.
+  The handle is released when the portal goes away.
 - Click-through is `hit_test="passthrough"` on the portaled root; a modal
   scrim is the opposite, `hit_test="opaque"`.
 

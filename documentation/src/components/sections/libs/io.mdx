@@ -42,9 +42,12 @@ use riode_toolkit_io::{Precision, use_wall_clock};
 pub fn Page() -> impl IntoElement {
     let (clock, tick) = use_wall_clock(Rc::clone(&runtime), Precision::Second);
     // tick.stop() ends the ticker thread when the view unmounts
+    // One view, one root: a wall clock reads as one row of runs.
     view! {
-        <text>{clock.get().minute.to_string()}</text>
-        <text>{clock.get().second.to_string()}</text>
+        <row gap={4}>
+            {clock.get().minute.to_string()}
+            {clock.get().second.to_string()}
+        </row>
     }
 }
 ```

@@ -11,7 +11,7 @@ pub fn Card(@hovered: bool) -> impl IntoElement {
                 fill="#dddddd"
             }
         >
-            <text>"hello"</text>
+            "hello"
         </g>
     }
 }`
@@ -123,19 +123,19 @@ view! {
         }
     >
         <if cond={open}>
-            <text>"hello"</text>
+            "hello"
         </if>
 
         <for (index, row) in rows key={|r| r.id}>
-            <text>{row.name}</text>
+            {row.name}
         </for>
 
         <match value={state.get()}>
             <case Some(id)>
-                <text>{id}</text>
+                {id}
             </case>
             <case _>
-                <text>"nothing selected"</text>
+                "nothing selected"
         </match>
     </g>
 }
@@ -175,9 +175,7 @@ let x = use_transition(
 );
 
 view! {
-    <g transform={Transform::from_translation(x.get(), 0.0)}>
-        <text>"panel"</text>
-    </g>
+    <g transform={Transform::from_translation(x.get(), 0.0)}>"panel"</g>
 }
 ```
 

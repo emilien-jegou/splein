@@ -86,16 +86,28 @@ const FALLBACK_SIZE: (u32, u32) = (900, 220);
 
 /// Boots an overlay and runs its loop until the connection drops.
 pub fn overlay_run(cfg: &OverlayConfig) -> Result<(), Box<dyn std::error::Error>> {
-    // The plugin path renders the glass itself; the engine must not also draw it.
+    // The overlay's glass is the compositor plugin's job, so a demo view must drop
+    // its own fake window background or the two double-draw. The readers are the
+    // overlay demo views (`prism_only`, `dock`), which is why this is a process
+    // variable and not a config field: the value has to be visible to code that
+    // runs before this runner returns. Set before any thread starts, so the
+    // `set_var` stays on the single-threaded side of the boot.
     std::env::set_var("RIODE_COMPOSITOR_GLASS", "1");
     riode_shared::hot_reload::init_dev_logging(DevConsole::Normal);
 
-    let workspace = std::env::var("RIODE_WORKSPACE_ROOT")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|_| {
-            std::env::current_dir()
-                .expect("overlay: cannot determine working directory (set RIODE_WORKSPACE_ROOT)")
-        });
+    // The workspace is a build input, not a guess: an overlay launched from a
+    // desktop entry or a systemd unit has `/` as its working directory, and
+    // `cargo build` there fails before a pixel is drawn. Ask, and say what to set.
+    let workspace = match std::env::var_os("RIODE_WORKSPACE_ROOT") {
+        Some(root) => std::path::PathBuf::from(root),
+        None => std::env::current_dir().map_err(|error| {
+            std::io::Error::other(format!(
+                "{}: cannot determine the working directory ({error}); \
+                 set RIODE_WORKSPACE_ROOT to the cargo workspace",
+                cfg.namespace
+            ))
+        })?,
+    };
 
     let runner = CargoRunner::builder()
         .package(cfg.hot.package.to_string())
@@ -118,7 +130,15 @@ pub fn overlay_run(cfg: &OverlayConfig) -> Result<(), Box<dyn std::error::Error>
         for line in &tail {
             eprintln!("{}: hot build | {line}", cfg.namespace);
         }
-        std::process::exit(1);
+        // The log is kept: the error below names it, and a caller that reports the
+        // failure must not point at a file this function already deleted.
+        // A library does not end the process: the caller decides what a failed dev
+        // build means (a hot-reload-enabled binary may fall back to its own frame).
+        return Err(Box::new(std::io::Error::other(format!(
+            "{}: hot-reload boot build failed; log: {}",
+            cfg.namespace,
+            build_log.display()
+        ))));
     }
     let (width, height) = boot_size(&runner);
 

@@ -30,7 +30,9 @@ pub(crate) fn is_group_builtin(key: &str) -> bool {
 /// presets. They share one element, one prop table and one lowering — only the main axis
 /// baked into `<col>`/`<row>` differs.
 pub(crate) fn is_group_tag(tag: &str) -> bool {
-    matches!(tag, "g" | "group" | "col" | "row" | "scroll")
+    // One list, in `schema`: a tag that gained the container surface here and not there
+    // would lower its children as elements but type-check its props as a container.
+    crate::schema::is_group_tag(tag)
 }
 
 fn is_text_named_prop(key: &str) -> bool {
@@ -40,7 +42,7 @@ fn is_text_named_prop(key: &str) -> bool {
 fn is_builtin_element(tag: &str) -> bool {
     matches!(
         tag,
-        "g" | "group" | "col" | "row" | "scroll" | "text" | "img" | "image" | "svg" | "vec"
+        "g" | "group" | "col" | "row" | "scroll" | "text" | "img" | "image" | "svg" | "vec" | "portal"
     )
 }
 
@@ -608,6 +610,11 @@ fn append_children(
     // A container tag owns the text it contains: every raw run becomes an anonymous text
     // child carrying the tag's `text:` typography, interleaved with the element children in
     // source order. Nothing is inherited — a nested element styles its own runs.
+    //
+    // A `{…}` child goes through `splice` rather than the child-segment path: its type
+    // alone knows whether it is an element tree or text (`{items}` and `{message}` are one
+    // spelling), and only this container holds the `text:` typography the run must carry.
+    // Control flow stays a segment — it re-evaluates, so it cannot be resolved here.
     if is_group_tag(tag) {
         let mut chain = out;
         for child in &el.children {
@@ -616,6 +623,13 @@ fn append_children(
                     let content = super::interpolate::text_child(&t.value_string());
                     chain = quote! { #chain.text(#content) };
                 }
+                Node::Block(b) if !super::children::is_control_child(child) => {
+                    let inner = match b {
+                        rstml::node::NodeBlock::ValidBlock(block) => strip_braces(block),
+                        other => quote! { #other },
+                    };
+                    chain = quote! { #chain.splice(#inner) };
+                }
                 other => {
                     let segment = super::children::child_segment(other, flow)?;
                     chain = quote! { #chain.push_segment(#segment) };
@@ -623,6 +637,13 @@ fn append_children(
             }
         }
         return Ok(chain);
+    }
+    // A portal does not own its children: they are routed through a handle, so
+    // they stay segments (control flow included) and are flattened in the
+    // authoring scope, where their hooks and signal reads belong.
+    if tag == "portal" {
+        let kids = children_segments_vec(&el.children, flow)?;
+        return Ok(quote! { #out.child_segments(#kids) });
     }
     let has_control = el.children.iter().any(super::children::is_control_child);
     let all_text = el
@@ -667,6 +688,13 @@ pub(crate) fn expand(cx: EngineContext) -> syn::Result<TokenStream2> {
             // viewport preset of the group element, which lives with the other presets.
             "image" => quote! { #elements::img },
             "scroll" => quote! { #elements::group::viewport },
+            // `<portal>` is a core element, not an elements widget: it routes
+            // children through a handle and owns no props of the element
+            // domain, so it addresses the runtime crate directly.
+            "portal" => {
+                let runtime = crate::runtime_paths::facade_path();
+                quote! { #runtime::dsl::portal }
+            }
             other => {
                 let module = format_ident!("{}", other);
                 quote! { #elements::#module }

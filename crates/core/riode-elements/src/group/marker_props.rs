@@ -1,5 +1,6 @@
 // Responsibility: The paint-marker passthrough bundle a component spreads onto its box —
-// named GroupViewProp values applied in marker order, duplicates rejected loudly.
+// named GroupViewProp values applied in marker order; a duplicate is a debug panic and a
+// release last-wins.
 
 use riode_core::reactive::prop::IntoPropValue;
 use riode_core::dsl::GroupViewProp;
@@ -21,7 +22,8 @@ use super::GroupElement;
 /// Deliberately separate from [`GroupPositionProps`](super::GroupPositionProps):
 /// position is layout, paint is stage order, and the two do not mix.
 /// One recorded marker: its name (for the duplicate check) and the op that
-/// applies it to a group builder.
+/// applies it to a group builder. Slot-addressed by name, so a duplicate replaces
+/// in place.
 type MarkerOp = ( &'static str, Rc<dyn Fn(GroupElement) -> GroupElement>);
 
 #[derive(Clone, Default)]
@@ -36,22 +38,35 @@ impl GroupMarkerProps {
 
     /// Adds one marker prop: the arguments are evaluated now (a signal stays
     /// a live binding), the application runs at the spread site.
+    ///
+    /// Naming a marker twice **panics in debug builds** and, in release, keeps
+    /// the later value in the earlier slot with a log — the same no-crash
+    /// contract as the foundation literals. Keeping the slot means the
+    /// application order stays the one the caller wrote.
     pub fn prop<M: GroupViewProp>(self, args: impl IntoPropValue<M::Args>) -> Self
     where
         M::Args: Clone,
     {
         if self.ops.iter().any(|(name, _)| *name == M::NAME) {
-            panic!(
+            let msg = format!(
                 "duplicate paint prop `{}`: a marker may ride one bundle only once",
                 M::NAME
             );
+            #[cfg(debug_assertions)]
+            panic!("{msg}");
+            #[cfg(not(debug_assertions))]
+            tracing::warn!("{msg}; the later value wins");
         }
         let value = args.into_prop_value();
         let mut out = self;
-        out.ops.push((
+        let op: MarkerOp = (
             M::NAME,
             Rc::new(move |builder: GroupElement| builder.prop_with::<M>(value.clone())),
-        ));
+        );
+        match out.ops.iter_mut().find(|(name, _)| *name == M::NAME) {
+            Some(slot) => *slot = op,
+            None => out.ops.push(op),
+        }
         out
     }
 

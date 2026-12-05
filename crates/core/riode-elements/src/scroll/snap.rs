@@ -27,17 +27,31 @@ pub enum ScrollSnap {
 }
 
 impl ScrollSnap {
-    /// Parses the CSS name. Unknown names are a programming error, named as such — a value
-    /// accepted and quietly ignored is this DSL's worst failure mode.
+    /// Parses the CSS name.
+    ///
+    /// An unknown name **panics in debug builds**, naming it, and degrades to
+    /// [`ScrollSnap::None`] with a log in release — the same no-crash contract
+    /// as the foundation literals. No snapping is the safe fallback: the
+    /// release keeps its momentum's own landing, which is what a viewport with
+    /// no snap does anyway.
     pub fn parse(name: &str) -> Self {
         match name {
             "none" => Self::None,
             "start" => Self::Start,
             "end" => Self::End,
             "center" => Self::Center,
-            other => panic!(
-                "riode: unknown scroll snap `{other}`; the vocabulary is none, start, end, center"
-            ),
+            other => {
+                let msg = format!(
+                    "riode: unknown scroll snap `{other}`; the vocabulary is none, start, end, center"
+                );
+                #[cfg(debug_assertions)]
+                panic!("{msg}");
+                #[cfg(not(debug_assertions))]
+                {
+                    tracing::error!("{msg}; snapping is off");
+                    Self::None
+                }
+            }
         }
     }
 }

@@ -23,14 +23,28 @@ pub struct TrashEntry {
 
 impl Trash {
     /// The home trash root.
-    pub fn home() -> Self {
-        let data_home = std::env::var("XDG_DATA_HOME")
+    ///
+    /// `$XDG_DATA_HOME`, else `$HOME/.local/share`. A session with neither — a
+    /// systemd unit, a container, `sudo -u`, a greeter — used to resolve to
+    /// `/.local/share/Trash` because `HOME` defaulted to the empty string, so a
+    /// privileged call would have littered the filesystem root. That is an error,
+    /// not a location.
+    pub fn home() -> std::io::Result<Self> {
+        let explicit = std::env::var("XDG_DATA_HOME")
             .ok()
-            .filter(|d| !d.is_empty())
-            .unwrap_or_else(|| {
-                format!("{}/.local/share", std::env::var("HOME").unwrap_or_default())
-            });
-        Self::at(Path::new(&data_home).join("Trash"))
+            .filter(|dir| !dir.is_empty());
+        if let Some(data_home) = explicit {
+            return Ok(Self::at(Path::new(&data_home).join("Trash")));
+        }
+        let Some(home) = std::env::var_os("HOME").filter(|home| !home.is_empty()) else {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                "neither XDG_DATA_HOME nor HOME is set: no home trash to use",
+            ));
+        };
+        Ok(Self::at(
+            Path::new(&home).join(".local/share").join("Trash"),
+        ))
     }
 
     /// A trash at an explicit root (tests).

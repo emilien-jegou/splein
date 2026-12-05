@@ -153,8 +153,9 @@ impl LayerPool {
         &mut self,
         key: &RetainedKey,
         writes: &[ResolvedRect],
+        reference: bool,
     ) -> bool {
-        if crate::context::reference_mode() {
+        if reference {
             return false;
         }
         let frame = self.frame;

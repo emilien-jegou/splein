@@ -5,6 +5,7 @@ use super::super::test_support;
 use super::super::{compose_group, GroupPhase};
 use riode::dsl::ApplyGroupProp;
 use riode::foundation::{Color, LayerPaint};
+use super::super::Fusion;
 
 /// `blur=8` and `outline=2` are the RSX names of two stages that already existed. What they add is a
 /// *slot*, and a prop landing in the wrong slot is a shader that still composes and paints nothing —
@@ -26,7 +27,7 @@ fn the_named_props_reach_their_slots() {
     ] {
         test_support::validate(
             &format!("named props {phase:?}"),
-            &compose_group(&paint, phase, 0).wgsl,
+            &compose_group(&paint, phase, 0, Fusion::Fused).wgsl,
         );
     }
 }
@@ -40,5 +41,5 @@ fn the_same_prop_twice_appends_rather_than_replacing() {
     BlurProp::new(2.0).apply_group(&mut paint);
     let chain = paint.composite.as_ref().expect("a composite chain");
     assert_eq!(chain.passes().len(), 2, "the second blur is appended");
-    test_support::validate("double blur", &compose_group(&paint, GroupPhase::Composite, 0).wgsl);
+    test_support::validate("double blur", &compose_group(&paint, GroupPhase::Composite, 0, Fusion::Fused).wgsl);
 }

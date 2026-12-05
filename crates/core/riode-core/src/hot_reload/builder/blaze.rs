@@ -40,12 +40,7 @@ impl BlazeRunner {
             cmd.arg(arg);
         }
 
-        let mut rustflags = std::env::var("RUSTFLAGS").unwrap_or_default();
-        if !rustflags.is_empty() {
-            rustflags.push(' ');
-        }
-        rustflags.push_str("-C prefer-dynamic");
-        cmd.env("RUSTFLAGS", rustflags);
+        super::set_prefer_dynamic(&mut cmd);
 
         for (k, v) in &self.extra_env {
             cmd.env(k, v);

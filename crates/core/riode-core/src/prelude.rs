@@ -7,9 +7,12 @@ pub use crate::app::{App, AppConfig, AppExtension, FpsLimit, OverlayCaps, Overla
 pub use crate::computed;
 pub use crate::dsl::{
     ApplyGroupProp, Component, Element, ExposedAttribute, FlipHandle, GroupViewProp, IntoElement,
-    LeafBuilder, LeafProps, PortalRef, Provider, use_flip, use_layout, use_portal, use_ref,
-    portal,
+    LeafBuilder, LeafProps, PortalRef, Provider, ProviderProps, use_flip, use_layout, use_portal,
+    use_ref, portal,
 };
+// The channel a `<Provider grant={…}>` carries is declared with
+// `initContext!()`: the call site names the macro, so the prelude does too.
+pub use crate::initContext;
 pub use crate::dsl::prop::clamp;
 pub use crate::dsl::{use_motion_config, use_observer, MotionConfig, MOTION_CONFIG};
 pub use crate::event::EventStream;

@@ -68,41 +68,82 @@ used to look like it scrolled without being one:
 viewport's content wrapper uses, and any box may use it — `transform` is the general
 form of the same thing.
 
-## The two widgets
+## The viewport, and what it publishes
 
-Both are components in `riode::prelude`; both own the same clamp, snap, thumb
-and gestural machinery, and differ only in whether they materialise every child.
+`ScrollView` (a component in `riode::prelude`) is `<scroll axis=…>` plus the clamping,
+fling, thumb and snap machinery. It owns one thing nobody else can know: **where it is
+looking**. It publishes that to its whole subtree as a `ScrollArea`.
 
 ```rust
-let handle = use_scroll(0.0);
-
 view! {
-    <VirtualScrollView
-        width="fill" height="fill"
-        len={100_000} row_height={36.0}
-        handle={handle}
-        row={|i| view! { <text fs={13}>{format!("row {i}")}</text> }}
-    />
+    <ScrollView width="fill" height="fill" handle={handle}>
+        <VirtualList len={100_000} cell={|i, _| view! { <text fs={13}>{format!("row {i}")}</text> }} />
+    </ScrollView>
 }
 ```
 
-| Prop (both widgets) | Meaning |
+| Prop | Meaning |
 | :--- | :--- |
-| `width`, `height` | the viewport's size — a `Size`, so `"fill"` and `clamp(...)` work |
+| `width`, `height` | the viewport's size — a `Size`, so `"fill"` works |
 | `axis` | `ScrollAxes::Y` (the default), `X`, `BOTH` or `NONE`: one settling clamp and one thumb per enabled channel |
 | `offset` | a `Signal<f32>` to bind instead of letting the view own its scroll position |
 | `handle` | a `ScrollHandle` from `use_scroll(initial)` to drive it imperatively |
-| `on_scroll` | an `OnScroll` over `ScrollOffsets { x, y }` — anything `Fn(ScrollOffsets)` converts. One callback carries the pair, so a two-axis viewport does not need two |
+| `on_scroll` | an `OnScroll` over `ScrollOffsets { x, y }` — one callback carries the pair, so a two-axis viewport does not need two |
 | `scrollbar` | `Scrollbar::Auto` (default, fades), `Visible`, `Hidden` |
 | `thumb_fill`, `overscroll`, `bounce`, `sticky` | the thumb's paint, the preload band, whether the release coasts past the end, and an `Element` pinned over the content |
-| `snap`, `snap_offset` | `ScrollSnap::{None, Start, End, Center}` — `ScrollView` only, and applied per channel: a two-axis viewport settles both |
-| `len`, `row_height`, `row` | the row count, its fixed height, and an `Fn(usize) -> Element` — `VirtualScrollView` only |
+| `snap`, `snap_offset` | `ScrollSnap::{None, Start, End, Center}`, applied per channel: a two-axis viewport settles both |
+| `children` | the content. There is no `len`: virtualisation is not the viewport's business |
 
-`ScrollView` takes `children: Vec<Element>` instead of rows. The choice between
-them follows from one constraint: a virtual view needs a **fixed** row size,
-because the scrollbar's geometry is computed from `len * row_height` before a
-single row exists — variable heights are `ScrollView`'s job, where every child
-is measured.
+```rust
+pub struct ScrollArea {
+    pub axes: ScrollAxes,
+    pub visible: Signal<ResolvedRect>,   // content-space rect in view: origin = offset, size = viewport
+    pub viewport: Signal<ResolvedRect>,  // the clipped box, in window space
+    pub offset: Signal<ScrollOffsets>,
+    pub max: Signal<ScrollOffsets>,
+    pub reveal: Rc<dyn Fn(ResolvedRect, f32) -> bool>,
+    pub scroll_to: Rc<dyn Fn(ScrollOffsets)>,
+}
+```
+
+Any descendant reads it with `scroll_area()`, which is a **prop marker**: bind it and it
+resolves against the nearest enclosing viewport during node evaluation. A status line
+that shows `visible`, a header that follows `offset.map(|o| -o.x)`, a minimap over
+`max` — all of them are ordinary children now, and none of them had a handle threaded
+through a component to get here.
+
+## The window is app code
+
+Nothing in `riode-elements` windows anything. The two pieces an app composes are:
+
+- **`ScrollTrack`** — one axis of geometry: a default size plus sparse overrides, so
+  "16 384 columns of 100 px, except three" is a default and three entries. `start(i)`
+  and `index_at(px)` are `O(log k)`, and `insert`/`remove` keep an edit log a container
+  replays to hold its anchor still.
+- **`ScrollWindow`** — the index range an area is showing over one or two tracks, plus
+  the extent a content box must state. `segment(|row, col| …)` turns it into children at
+  drain time, which is what keeps the mounted cells in the frame that scrolled.
+
+```rust
+#[component]
+fn VirtualList(cell: CellFn, track: Option<ScrollTrack>, len: Option<usize>) -> impl IntoElement {
+    let window = ScrollWindow::rows(scroll_area().evaluate(), track.unwrap_or_else(|| ScrollTrack::uniform(36.0)))
+        .span(0..len.unwrap_or(usize::MAX));
+    let height = window.height();                 // the ratcheted extent, on an open axis
+    let cells = window.segment(move |row, _| (cell.0)(row, 0));
+    view! { <g w="fill" h={height} /> }.child_segments(vec![cells])
+}
+```
+
+The box's stated height **is** the extent: the viewport measures the content and derives
+`max` from it, so the window never talks to the scroll engine. That is why the split
+works — and why the components are examples (`examples/scroll_demo/windowed.rs`), not
+elements.
+
+**Fixed sizes are the window's assumption, not the viewport's.** An axis needs a stated
+track size to map a pixel to an index, which is why a virtual axis takes a `ScrollTrack`
+and a plain `ScrollView` takes measured children. `ScrollTrack` is f64, so a million rows
+of 24 px resolves exactly.
 
 ## One gesture, every axis it touches
 
@@ -157,12 +198,12 @@ recomputing the arithmetic, and never resets when a wheel retargets mid-fling.
 | riode | web |
 | :--- | :--- |
 | `<scroll>` | `overflow: auto` on the box |
+| `ScrollArea` | `scrollTop`/`scrollLeft` + a resize observer + a context |
 | the scroll policy props | `overscroll-behavior`, custom scrollbar styling |
 | scroll-into-view | `scrollIntoView({ block: 'nearest' })` |
 | nested scrollers | the same, but the chain is explicit in the tree |
 
 The one that bites: **the viewport is the box, not the content.** A `<scroll>` clips and
-scrolls whatever is inside it — there is no separate scroll-container element, and the
-`ScrollView` widget below is that same tag plus the clamping, fling, thumb and snap
-machinery.
+scrolls whatever is inside it — there is no separate scroll-container element, and
+`ScrollView` is that same tag plus the clamping, fling, thumb and snap machinery.
 </SectionShell>

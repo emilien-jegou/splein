@@ -36,6 +36,7 @@ mod imports {
     pub(super) use crate::renderer::layers::LayerPool;
     pub(super) use crate::renderer::scene_pass::ScenePassExecutor;
     pub(super) use crate::report::{chain_levels_bytes, texture_bytes, GpuAllocation, GpuMemoryReport};
+    pub(super) use riode_primitives::Fusion;
     pub(super) use crate::{PlanCensus, SourceCoverage};
     pub(super) use riode::foundation::{
         Color, DamageRegion, Geo, Outsets, Point, ResolvedRect,
@@ -81,6 +82,11 @@ pub struct WgpuRenderer {
     pub(crate) last_coverage: SourceCoverage,
     /// What the last frame's encoding did, when collection was on (see `encode_census.rs`).
     pub(crate) last_encode: Option<EncodeCensus>,
+    /// The reference arm: every pass materialises in a group of its own, no layer is retained,
+    /// no chunk is replayed and every frame repaints. Booted from the context's arm
+    /// (`RIODE_REFERENCE`) and owned per renderer, so two renderers in one process cannot change
+    /// each other's mind — see [`Self::set_reference_mode`].
+    pub(crate) reference: bool,
     /// Tint every repainted region after the frame (`RIODE_SHOW_DAMAGE`).
     pub(crate) damage_overlay: bool,
     /// The tint rects this frame appended to the rect batch, as a vertex range.
@@ -110,6 +116,30 @@ impl WgpuRenderer {
     #[must_use]
     pub fn scale(&self) -> f32 {
         self.scale
+    }
+
+    /// Whether the renderer is on the reference arm.
+    #[must_use]
+    pub fn reference_mode(&self) -> bool {
+        self.reference
+    }
+
+    /// Turns the reference arm on or off for this renderer alone.
+    ///
+    /// The arm is the conservative one every equivalence probe compares against: every pass
+    /// materialises in a group of its own (`fusion`), no layer is retained, no chunk is replayed
+    /// from the compile cache, and every frame is a full repaint. Each of those reads this field,
+    /// not a process-wide switch, so a probe can render both arms side by side.
+    ///
+    /// The composed-pipeline cache is keyed by the partition too, so flipping the arm cannot serve
+    /// one arm's module to the other.
+    pub fn set_reference_mode(&mut self, on: bool) {
+        self.reference = on;
+    }
+
+    /// The fusion partition this renderer's arm asks for.
+    pub(crate) fn fusion(&self) -> Fusion {
+        Fusion::of(self.reference)
     }
 
     /// Turns the damage overlay on or off.

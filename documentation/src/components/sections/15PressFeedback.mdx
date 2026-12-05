@@ -8,7 +8,7 @@ pub fn Page() -> impl IntoElement {
         <g p={8} rounded={8} fill="#2563eb"
            if @pressed { p={6} }
            on:click={do_thing}>
-            <text>"press me"</text>
+            "press me"
         </g>
     }
 }
@@ -36,7 +36,7 @@ on them:
 <g p={8} rounded={8} fill="#2563eb"
    if @pressed { p={6} }
    if @hovered { fill="#3b82f6" }>
-    <text>"press me"</text>
+    "press me"
 </g>
 ```
 

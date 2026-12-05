@@ -71,6 +71,7 @@ mod viewport_tests {
                 progress.watch(move |v| read_mirror.set(*v));
                 vec![Element::new(crate::dsl::GroupDef {
                 key: Some(Key::from("box")),
+                providers: Vec::new(),
                 core: Default::default(),
                 width: Some(Sizing::of(Size::Fixed(100.0))),
                 height: Some(Sizing::of(Size::Fixed(100.0))),
@@ -113,6 +114,7 @@ mod viewport_tests {
         };
         let root = Element::new(crate::dsl::GroupDef {
             key: None,
+            providers: Vec::new(),
             core: Default::default(),
             width: Some(Sizing::of(Size::Fixed(400.0))),
             height: Some(Sizing::of(Size::Fixed(300.0))),

@@ -31,7 +31,7 @@ fn flush_keys(engine: &ParleyEngine, pending: Vec<PendingKey>) {
     if pending.is_empty() {
         return;
     }
-    let mut key_map = engine.key_map.lock().unwrap();
+    let mut key_map = engine.key_map.lock();
     for p in pending {
         key_map.entry(p.key).or_insert_with(|| RasterKey {
             font: p.font,
@@ -298,7 +298,7 @@ fn blob_for_font(
     // O(1) registration lookup first. The byte comparison fallback runs with
     // no other map held: holding `blob_ids` across the `font_blobs` lock
     // would invert the order `load_font` uses and risk deadlock.
-    if let Some(blob) = engine.blob_ids.lock().unwrap().get(&key.id).copied() {
+    if let Some(blob) = engine.blob_ids.lock().get(&key.id).copied() {
         cache.insert(key, blob);
         return blob;
     }
@@ -306,7 +306,6 @@ fn blob_for_font(
     let blob = engine
         .font_blobs
         .lock()
-        .unwrap()
         .iter()
         .position(|b| b.as_slice() == bytes)
         .unwrap_or(0);
@@ -371,12 +370,11 @@ pub(crate) fn build_glyph_run_if(
             // Resolve this glyph's (blob, coords) once, reusing a font entry
             // when a previous glyph already grouped the same identity.
             let resolved = {
-                let blobs = engine.font_blobs.lock().unwrap();
+                let blobs = engine.font_blobs.lock();
                 let bytes = blobs.get(g.font_blob).cloned();
                 let coords = engine
                     .key_map
                     .lock()
-                    .unwrap()
                     .get(&g.cache_key)
                     .map(|rk| (rk.font.index, rk.coords.clone()));
                 bytes.zip(coords)

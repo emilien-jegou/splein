@@ -39,19 +39,29 @@ impl Paths {
     /// directory by accident — the failure mode being one shell reading
     /// another's settings.
     pub fn detect() -> Self {
-        let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+        // An empty `PathBuf` here is not "no home": `PathBuf::new().join(".local/share")`
+        // is *relative*, so a session without HOME — a systemd unit, a container, a
+        // greeter — resolved `Persistent` against the working directory, wrote there,
+        // and read it back as empty on the next launch. Without a home the absolute
+        // temp fallback at least survives the process.
+        let home = std::env::var_os("HOME")
+            .filter(|home| !home.is_empty())
+            .map(PathBuf::from);
         let shell = shell_id();
 
         let data_root = std::env::var_os("XDG_DATA_HOME")
+            .filter(|dir| !dir.is_empty())
             .map(PathBuf::from)
-            .unwrap_or_else(|| home.join(".local/share"));
+            .or_else(|| home.as_ref().map(|home| home.join(".local/share")))
+            .unwrap_or_else(|| std::env::temp_dir().join(".local/share"));
         let cache_root = std::env::var_os("XDG_CACHE_HOME")
+            .filter(|dir| !dir.is_empty())
             .map(PathBuf::from)
-            .unwrap_or_else(|| home.join(".cache"));
+            .or_else(|| home.as_ref().map(|home| home.join(".cache")))
+            .unwrap_or_else(std::env::temp_dir);
         let runtime_root = std::env::var_os("XDG_RUNTIME_DIR")
             .map(PathBuf::from)
             .unwrap_or_else(std::env::temp_dir);
-
         Self {
             data: data_root.join(&shell),
             cache: cache_root.join(&shell),

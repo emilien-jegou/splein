@@ -39,13 +39,13 @@ fn items_of(tree: &AtspiTree) -> Vec<Item> {
 /// one `org.a11y.atspi.Accessible` method (`GetItems`) over the current
 /// snapshot. Re-sampling swaps the snapshot, the object stays.
 struct Root {
-    tree: std::sync::Mutex<AtspiTree>,
+    tree: parking_lot::Mutex<AtspiTree>,
 }
 
 #[zbus::interface(name = "org.a11y.atspi.Accessible")]
 impl Root {
     fn get_items(&self) -> Vec<Item> {
-        items_of(&self.tree.lock().expect("a11y snapshot lock").clone())
+        items_of(&self.tree.lock().clone())
     }
 }
 
@@ -98,7 +98,7 @@ impl AtspiSocket {
             .build()
             .ok()?;
         let root = Root {
-            tree: std::sync::Mutex::new(to_atspi(tree)),
+            tree: parking_lot::Mutex::new(to_atspi(tree)),
         };
         conn.object_server().at(ROOT_PATH, root).ok()?;
         let root = conn
@@ -128,7 +128,7 @@ impl AtspiSocket {
     pub fn publish(&self, tree: &AccessibilityTree) {
         let snapshot = to_atspi(tree);
         let deref = self.root.get();
-        let mut guard = deref.tree.lock().expect("a11y snapshot lock");
+        let mut guard = deref.tree.lock();
         *guard = snapshot;
     }
 }
@@ -163,7 +163,7 @@ mod tests {
     #[test]
     fn get_items_serves_the_mapped_tree_depth_first() {
         let root = Root {
-            tree: std::sync::Mutex::new(snapshot()),
+            tree: parking_lot::Mutex::new(snapshot()),
         };
         let items = root.get_items();
         assert_eq!(items.len(), 2);
@@ -189,7 +189,7 @@ mod tests {
         let mut tree = snapshot();
         tree.objects[0].path = "not a path".into();
         let root = Root {
-            tree: std::sync::Mutex::new(tree),
+            tree: parking_lot::Mutex::new(tree),
         };
         let items = root.get_items();
         assert_eq!(items.len(), 1, "the valid record still serves");

@@ -4,9 +4,7 @@ export const code = `#[component]
 pub fn Page() -> impl IntoElement {
     view! {
         // visible: not painted, but the slot stays — siblings do not move
-        <g visible={open.get()}>
-            <text>"only painted while open"</text>
-        </g>
+        <g visible={open.get()}>"only painted while open"</g>
     }
 }
 `

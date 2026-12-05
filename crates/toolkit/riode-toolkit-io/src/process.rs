@@ -1,5 +1,6 @@
 // Responsibility: Child-process hooks — spawn, line streams, exit events, kill.
 
+use parking_lot::Mutex;
 use riode_core::reactive::ReactiveRuntime;
 use riode_core::reactive::signal::Signal;
 use riode_toolkit_common::{Availability, Bridge, BridgeSender};
@@ -7,7 +8,7 @@ use std::cell::RefCell;
 use std::io::{BufRead, BufReader};
 use std::process::{Child, Command, Stdio};
 use std::rc::Rc;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
@@ -76,7 +77,7 @@ impl Process {
 
         match spawn {
             Ok(spawned) => {
-                *child.lock().expect("child lock") = Some(spawned);
+                *child.lock() = Some(spawned);
                 let apply = {
                     let (running, stdout, stderr, exit) = (running, stdout, stderr, exit);
                     move |event: &ProcessEvent| match event {
@@ -149,7 +150,7 @@ impl Process {
 
     /// Kills the process (SIGKILL semantics; signal choices come later).
     pub fn kill(&self) {
-        if let Some(child) = self.child.lock().expect("child lock").as_mut() {
+        if let Some(child) = self.child.lock().as_mut() {
             child.kill().ok();
         }
     }
@@ -174,7 +175,7 @@ fn stream_pipes(bridge: &Bridge<ProcessEvent>, child: &Arc<Mutex<Option<Child>>>
 }
 
 fn take_pipes(child: &Arc<Mutex<Option<Child>>>) -> Vec<(bool, Box<dyn std::io::Read + Send>)> {
-    let mut guard = child.lock().expect("child lock");
+    let mut guard = child.lock();
     let child = guard.as_mut().expect("spawned before pipes");
     let stdout = child.stdout.take().map(|r| (false, Box::new(r) as _));
     let stderr = child.stderr.take().map(|r| (true, Box::new(r) as _));
@@ -188,7 +189,7 @@ fn take_pipes(child: &Arc<Mutex<Option<Child>>>) -> Vec<(bool, Box<dyn std::io::
 fn reap(sender: BridgeSender<ProcessEvent>, child: Arc<Mutex<Option<Child>>>) {
     thread::spawn(move || loop {
         thread::sleep(Duration::from_millis(20));
-        let mut guard = child.lock().expect("child lock");
+        let mut guard = child.lock();
         let status = match guard.as_mut().map(Child::try_wait) {
             Some(Ok(Some(status))) => ProcessExit { code: status.code() },
             Some(Ok(None)) | None => continue,

@@ -33,6 +33,16 @@ pub use self::capture::{accumulated_group, assert_band_limited, capture_group, l
 mod assembly;
 mod capture;
 
+#[path = "composition/partition.rs"]
+mod partition;
+
+use self::partition::{group_bounds, passes_of};
+
+#[path = "composition/fusion.rs"]
+mod fusion;
+
+pub use self::fusion::Fusion;
+
 #[path = "composition/lowering.rs"]
 mod lowering;
 
@@ -67,26 +77,6 @@ pub enum GroupInput {
     Accumulated,
 }
 
-/// Forces every pass of a phase into a group of its own, for reference-mode rendering.
-///
-/// A global rather than a parameter because the partition has two readers -- the composer, which
-/// builds one module per group, and the runner, which draws one pass per group -- and the two must
-/// agree or a chain draws the wrong module. Fusion is an optimization, so the way to prove it does
-/// not change the picture is to be able to turn it off: with this on, every pass materialises, and
-/// a probe can compare the result against the fused frame.
-///
-/// Off unless something asks. Costs one atomic load per partition.
-pub fn force_one_group_per_pass(on: bool) {
-    ONE_GROUP_PER_PASS.store(on, std::sync::atomic::Ordering::Relaxed);
-}
-
-/// The reference-mode partition: one group per authored pass, so nothing fuses.
-fn one_group_per_pass() -> bool {
-    ONE_GROUP_PER_PASS.load(std::sync::atomic::Ordering::Relaxed)
-}
-
-static ONE_GROUP_PER_PASS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
 /// How many draws a phase fuses into.
 ///
 /// A chain of N passes is not N draws. Consecutive passes share one draw until one of them
@@ -95,8 +85,8 @@ static ONE_GROUP_PER_PASS: std::sync::atomic::AtomicBool = std::sync::atomic::At
 /// (`Needs::content` in surface and overlay), or a different colour space, whose wrapper is a
 /// property of the whole group. The boundary is the *only* place a group closes.
 #[must_use]
-pub fn group_count(paint: &LayerPaint, phase: GroupPhase) -> usize {
-    group_bounds(paint, phase).len()
+pub fn group_count(paint: &LayerPaint, phase: GroupPhase, fusion: Fusion) -> usize {
+    group_bounds(paint, phase, fusion).len()
 }
 
 /// One module for one group: what the pipeline cache builds and the runner draws.
@@ -129,9 +119,14 @@ pub struct ComposedGroup {
 /// Panics if `group` is out of range: the runner iterates `0..group_count`, so an out-of-range
 /// index is a scheduler bug rather than user input.
 #[must_use]
-pub fn compose_group(paint: &LayerPaint, phase: GroupPhase, group: usize) -> ComposedGroup {
+pub fn compose_group(
+    paint: &LayerPaint,
+    phase: GroupPhase,
+    group: usize,
+    fusion: Fusion,
+) -> ComposedGroup {
     let all = passes_of(paint, phase);
-    let bounds = group_bounds(paint, phase);
+    let bounds = group_bounds(paint, phase, fusion);
     let range = bounds[group].clone();
     let passes = &all[range];
     let input = if group == 0 {
@@ -233,9 +228,10 @@ pub fn write_group_uniforms(
     group: usize,
     geo: &Geo,
     buffer: &mut [u8],
+    fusion: Fusion,
 ) -> usize {
     let all = passes_of(paint, phase);
-    let bounds = group_bounds(paint, phase);
+    let bounds = group_bounds(paint, phase, fusion);
     let written = lowering::write_uniforms(&all[bounds[group].clone()], geo, buffer);
     let last = group + 1 == bounds.len();
     if let (Some(mask), true) = (masks::phase(paint, phase), last) {
@@ -249,82 +245,11 @@ pub fn write_group_uniforms(
 /// The runner asks this only when tracing: it is the one place that can say how many authored
 /// passes a single draw carries, and a census without it cannot tell a fused chain from a lost
 /// pass. `group_count` is this, summed by length.
-pub fn group_pass_counts(paint: &LayerPaint, phase: GroupPhase) -> Vec<u32> {
-    group_bounds(paint, phase)
+pub fn group_pass_counts(paint: &LayerPaint, phase: GroupPhase, fusion: Fusion) -> Vec<u32> {
+    group_bounds(paint, phase, fusion)
         .into_iter()
         .map(|range| range.len() as u32)
         .collect()
-}
-
-/// The fusion partition of a phase: half-open ranges into [`passes_of`].
-///
-/// One group until a pass needs what the open draw cannot give it. `Space` is compared against
-/// the group's *first* pass, because the wrapper belongs to the group: two passes in different
-/// spaces cannot share one body.
-fn group_bounds(paint: &LayerPaint, phase: GroupPhase) -> Vec<std::ops::Range<usize>> {
-    let all = passes_of(paint, phase);
-    if one_group_per_pass() {
-        // Reference mode: every pass materialises, so a probe can compare this frame against the
-        // fused one and prove the partition changed nothing.
-        return (0..all.len()).map(|index| index..index + 1).collect();
-    }
-    if all.is_empty() {
-        // A phase with no passes is still one (empty) group: the runner iterates
-        // `0..group_count` and a zero count would mean a draw that never happens.
-        return vec![0..0];
-    }
-    let mut bounds = Vec::new();
-    let mut start = 0usize;
-    for index in 1..all.len() {
-        let needs = all[index].needs();
-        let space_changed = all[index].space() != all[start].space();
-        // The composite phase binds the layer's content for every group, so a content read
-        // never forces a boundary there; in the other phases the content texture only exists
-        // outside the group being drawn.
-        let content_splits = needs.content && phase != GroupPhase::Composite;
-        if needs.isolate || content_splits || space_changed {
-            bounds.push(start..index);
-            start = index;
-        }
-    }
-    if start < all.len() {
-        bounds.push(start..all.len());
-    }
-    bounds
-}
-
-/// The passes of one phase, in paint order. Shape passes come first: their `resolve_geo`
-/// output is the geometry every later pass reads.
-fn passes_of<'a>(paint: &'a LayerPaint, phase: GroupPhase) -> Vec<&'a dyn Pass> {
-    let shape = |shape: &'a ShapeContainer| {
-        shape
-            .passes()
-            .iter()
-            .map(|pass| &**pass as &'a dyn Pass)
-            .collect::<Vec<_>>()
-    };
-    match phase {
-        GroupPhase::Surface => {
-            let mut passes = paint.shape.as_ref().map_or_else(Vec::new, shape);
-            if let Some(chain) = paint.surface.as_ref() {
-                passes.extend(chain.passes().iter().map(|pass| &**pass as &dyn Pass));
-            }
-            passes
-        }
-        GroupPhase::Overlay => {
-            let mut passes = paint.shape.as_ref().map_or_else(Vec::new, shape);
-            if let Some(chain) = paint.after_children.as_ref() {
-                passes.extend(chain.passes().iter().map(|pass| &**pass as &dyn Pass));
-            }
-            passes
-        }
-        GroupPhase::Composite => paint
-            .composite
-            .as_ref()
-            .map_or_else(Vec::new, |chain| {
-                chain.passes().iter().map(|pass| &**pass as &dyn Pass).collect()
-            }),
-    }
 }
 
 #[path = "composition/geo_frame.rs"]

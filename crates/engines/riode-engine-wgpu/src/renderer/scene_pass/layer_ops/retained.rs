@@ -63,7 +63,7 @@ impl<'a> ScenePassExecutor<'a> {
         }) else {
             return false;
         };
-        if !self.layers.retained_composite_hit(&key, self.damage) {
+        if !self.layers.retained_composite_hit(&key, self.damage, self.reference) {
             return false;
         }
         if fresh && self.layers.stack.is_empty() {

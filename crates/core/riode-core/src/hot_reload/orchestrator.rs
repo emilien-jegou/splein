@@ -116,7 +116,15 @@ impl HotReload {
     }
 
     pub fn drain_watcher(&mut self) -> Vec<PathBuf> {
-        let changed = self.watcher.poll_changed();
+        // The same filter the supervisor applies: an editor lock file or a `~`
+        // backup inside the watched tree must not queue a full cargo rebuild, and
+        // two hot-reload paths with two policies is how a rebuild loop starts.
+        let changed: Vec<PathBuf> = self
+            .watcher
+            .poll_changed()
+            .into_iter()
+            .filter(|path| !super::noise::is_temp_noise(path))
+            .collect();
         if changed.is_empty() {
             return Vec::new();
         }

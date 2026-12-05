@@ -7,7 +7,7 @@ pub fn Page() -> impl IntoElement {
         let drag = use_drag_value(Transition::spring(Spring::snappy()), DragAxis::X, vec![], None, true);
         view! {
             <g attach={drag} w={220} h={36} rounded={8} fill="#1C1C22">
-                <text>{format!("{:.1}", drag.value.get())}</text>
+                {format!("{:.1}", drag.value.get())}
             </g>
     }
     }
@@ -27,9 +27,7 @@ composed primitive — a value dragged 1:1, released with inertia:
 ```rust
 let drag = use_drag_value(Transition::spring(Spring::snappy()),
                           DragAxis::X, snap_points, Some((0.0, 300.0)), true);
-<g attach={drag.clone()} w={80} h={36}>
-    <text>{format!("{:.1}", drag.value.get())}</text>
-</g>
+<g attach={drag.clone()} w={80} h={36}>{format!("{:.1}", drag.value.get())}</g>
 ```
 
 During the drag, `value` tracks the pointer exactly. On release the gesture

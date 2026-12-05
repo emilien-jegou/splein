@@ -1,6 +1,7 @@
 // Responsibility: Executes Cargo compilation for target dynamic libraries with automatic project discovery.
 
 use super::process::SubprocessHandle;
+use super::project::ProjectLayout;
 use super::{read_tail, BuildProcess, BuildRunner};
 use bon::Builder;
 use std::path::{Path, PathBuf};
@@ -25,55 +26,22 @@ pub struct CargoRunner {
 impl CargoRunner {
     /// Detects whether the host process is running in debug or release mode.
     fn current_profile() -> &'static str {
-        if cfg!(debug_assertions) {
-            "dev"
-        } else {
-            crate::hot_reload::HOT_PROFILE
-        }
+        ProjectLayout::current_profile()
     }
 
     /// Automatically discovers package, manifest, watch directory, and target directory.
+    ///
+    /// A thin projection of [`ProjectLayout::auto_detect`], so the layout logic —
+    /// and the paths it derives — exist once.
     pub fn auto_detect() -> Self {
-        let manifest_dir = std::env::var("CARGO_MANIFEST_DIR")
-            .map(PathBuf::from)
-            .unwrap_or_else(|_| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
-
-        let manifest_path = manifest_dir.join("Cargo.toml");
-        let watch_dir = if manifest_dir.join("src").exists() {
-            manifest_dir.join("src")
-        } else {
-            manifest_dir.clone()
-        };
-
-        let package = std::env::var("CARGO_PKG_NAME").unwrap_or_else(|_| {
-            manifest_dir
-                .file_name()
-                .map(|s| s.to_string_lossy().into_owned())
-                .unwrap_or_else(|| "app".into())
-        });
-
-        let example = std::env::args()
-            .position(|a| a == "--example")
-            .and_then(|idx| std::env::args().nth(idx + 1));
-
-        let workspace_root = find_workspace_root(&manifest_dir);
-        let profile_dir = if cfg!(debug_assertions) {
-            "debug"
-        } else {
-            crate::hot_reload::HOT_PROFILE
-        };
-        let lib_path = workspace_root
-            .join("target")
-            .join(profile_dir)
-            .join(format!("lib{}.so", package.replace('-', "_")));
-
+        let layout = ProjectLayout::auto_detect();
         Self {
-            package,
-            example,
-            manifest_path: Some(manifest_path),
-            workspace_root,
-            watch_dir: Some(watch_dir),
-            lib_path: Some(lib_path),
+            package: layout.package,
+            example: layout.example,
+            manifest_path: Some(layout.manifest_path),
+            workspace_root: layout.workspace_root,
+            watch_dir: Some(layout.watch_dir),
+            lib_path: Some(layout.lib_path),
             extra_args: Vec::new(),
             extra_env: Vec::new(),
         }
@@ -95,15 +63,9 @@ impl CargoRunner {
             cmd.arg(arg);
         }
 
-        let mut rustflags = std::env::var("RUSTFLAGS").unwrap_or_default();
-        if !rustflags.is_empty() {
-            rustflags.push(' ');
-        }
-        rustflags.push_str("-C prefer-dynamic");
-        cmd.env("RUSTFLAGS", rustflags);
+        super::set_prefer_dynamic(&mut cmd);
 
         if let Some(example) = &self.example {
-            cmd.env_remove("AURORA_HOT_EXAMPLE");
             cmd.env("RIODE_HOT_EXAMPLE", example);
         }
 
@@ -115,19 +77,6 @@ impl CargoRunner {
     }
 }
 
-fn find_workspace_root(start: &Path) -> PathBuf {
-    let mut current = start;
-    loop {
-        if current.join("Cargo.lock").exists() || current.join("target").exists() {
-            return current.to_path_buf();
-        }
-        match current.parent() {
-            Some(parent) => current = parent,
-            None => break,
-        }
-    }
-    start.to_path_buf()
-}
 
 impl BuildRunner for CargoRunner {
     #[instrument(skip_all, fields(pkg = %self.package, %reason))]
@@ -158,17 +107,9 @@ impl BuildRunner for CargoRunner {
     }
 
     fn lib_path(&self) -> PathBuf {
-        self.lib_path.clone().unwrap_or_else(|| {
-            let profile_dir = if cfg!(debug_assertions) {
-                "debug"
-            } else {
-                crate::hot_reload::HOT_PROFILE
-            };
-            self.workspace_root
-                .join("target")
-                .join(profile_dir)
-                .join(format!("lib{}.so", self.package.replace('-', "_")))
-        })
+        self.lib_path
+            .clone()
+            .unwrap_or_else(|| ProjectLayout::auto_detect().lib_path)
     }
 
     fn watch_dir(&self) -> PathBuf {

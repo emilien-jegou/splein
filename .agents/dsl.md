@@ -2,6 +2,10 @@
 
 > **Surface change (this revision).** A container owns its text: `<g text:fs=14 text:color="#fff">"run"</g>`
 > lays the run out as an anonymous text child, with no inheritance into nested containers.
+> A `{…}` child is decided by its *type*, not its spelling: a `String`, `&str`, `Prop<String>`,
+> signal or number becomes that same run (`IntoSplice` in `riode_core::dsl::splice`, with the
+> container supplying the run through `GroupElement::splice`), and an element tree or
+> `Vec<Element>` is spliced in unchanged.
 > Typography on a container is always namespaced (`text:fs`, `text:fw`, `text:color`, …); the
 > text element speaks the bare names (`fs`, `fw`, …). The child-flow vocabulary (`gap`,
 > `justify`, `items`, `place`, `cols`, `content`, `flow_wrap`, and the static `col`/`row` flags)
@@ -966,10 +970,16 @@ view! {
 | `bounce` | rubber band on/off (default on) |
 | `overscroll` | preload band in px (default 512) |
 
-`VirtualScrollView` takes the same `axis`: rows window along the main axis whatever else moves
-(`index * row_size` is one-dimensional), so an `axis="both"` list is **rows windowed, columns panned**
-— a wide table. Each row then states no cross extent, and its intrinsic width is what the horizontal
-channel pans across. `snap` settles every enabled channel, and `on_scroll` reports the pair.
+`ScrollView` **publishes where it is looking** to its whole subtree as a `ScrollArea`
+(`visible`, `viewport`, `offset`, `max`, `reveal`, `scroll_to`). A descendant reads it with
+`scroll_area()`, which is a prop marker resolved against the nearest enclosing viewport — no handle is
+threaded through components any more. Windowed lists and sheets are *app code* on top of it:
+`ScrollTrack` (a default size plus sparse overrides, `O(log k)` both directions, f64) plus
+`ScrollWindow` (`rows` / `columns` / `cells`, `.span(..)` / `.overscan(n)` / `.grow(Grow::Page)`, and
+`segment(|row, col| …)` which materialises cells at drain time). The box a window sizes *is* the
+extent: the viewport measures it and derives `max`. Worked example:
+`examples/scroll_demo/windowed.rs`. `snap` settles every enabled channel, and `on_scroll` reports the
+pair.
 
 Wheel gestures carry a phase (`Started`, `Moved`, `Ended`, `Cancelled`): the bridge no longer drops
 either the phase or a zero-delta `Ended`, so a viewport can tell a fresh two-finger streak from the
@@ -1017,8 +1027,10 @@ For a reveal that is *not* a focus change (a filter re-ran, a search jumped), ca
 reduced-motion decision are then yours to repeat, which is why
 `use_input().reveal(&ref)` is planned.
 
-`VirtualScrollView` takes `len`, `row_height` and `row: |index| -> Element` and
-only builds the visible window plus the preload band — the answer for long lists.
+For a long list, build a `ScrollWindow::rows(scroll_area().evaluate(), ScrollTrack::uniform(h))`,
+bind its `height()` onto the content box, and hand its `segment(|i, _| …)` to
+`child_segments`. Only the visible window plus `overscan` is ever built, and the extent is whatever
+the box states.
 
 There is **no scroll snapping**. `animate_to` and the reveal spring are the smooth scrolls.
 
@@ -1214,6 +1226,59 @@ let t = use_transition(Transition::spring(Spring::snappy()), target_signal);
 `x`/`y` are the cheap translate channel; `transform` is the full matrix; `w`/`h`/
 `fill` are animatable but re-layout — animate transform or paint unless you
 actually need to resize.
+
+---
+
+## 11.5 Portals: content that lands elsewhere
+
+`<portal on={handle}>` renders its children into an element bound to the same
+`PortalRef` with `ref={…}`, instead of where they are written. The anchor is
+an ordinary, **childless** group; the portaled children become *its* children
+for layout, paint and hits, while their signals, effects and hooks stay in the
+scope that wrote them.
+
+```rust
+let layer = use_portal();
+
+view! {
+    <col w="fill" h="fill">
+        <card_with_a_clipped_row />        // declares <portal on={layer.clone()}>
+        <g absolute x={0.0} y={0.0} ref={layer} />   // where it lands
+    </col>
+}
+```
+
+Five rules, all enforced:
+
+1. **The anchor owns the child list.** A group that declares `ref={portal}`
+   *and* children binds no portal: the log says so and the content never
+   mounts. Give the portal a dedicated childless `<g>`.
+2. **One `<portal>` per anchor.** A second live portal on the same handle, or
+   an anchor that ends up inside its own content, is refused with one console
+   error (no panic): the rival renders nothing, the first owner keeps the
+   anchor, and the surrounding tree is untouched.
+3. **A portal's content dies with the portal.** `<if>`/`<for>` unmounting the
+   `<portal>` detaches its content on the next drain, through the anchor's
+   child diff — so `exit=` on the portaled box still runs and is purged when it
+   lands; the marker itself has no exit, so `presence=` on the surrounding
+   `<if>` animates nothing. The registry
+   keeps a mounted portal's handle alive, so the last `on={handle}` may be the
+   last reference you hold — but *nothing* else keeps an unmounted handle, so
+   `use_portal()` remains the way to make one that outlives a single frame.
+4. **`mount` is the imperative half.** `handle.mount(view! { … })` takes
+   anything `IntoElement`, and composes with a declared `<portal>` on the same
+   handle (one owner, two writers). `mount` before the anchor exists buffers
+   until the first bind — and if nothing binds for ~120 drains the engine says
+   so once, instead of buffering forever in silence. `replace(vec)` diffs by
+   key; `unmount()` clears.
+5. **Move the handle with context, not props.** `Context<PortalRef>` is a
+   normal context; the carrier is `Signal<PortalRef>`, and the reader declares
+   `Prop<PortalRef>` and calls `.evaluate()` in its body — a `Ctx<T>` is not a
+   `T`, and a component argument's setter takes `From<Ctx<T>>` only into
+   `Prop<T>`.
+
+Positioning: content is authored in the *anchor's* coordinate space, so an
+absolute `x`/`y` inside the portal is relative to the anchor, not the trigger.
 
 ---
 

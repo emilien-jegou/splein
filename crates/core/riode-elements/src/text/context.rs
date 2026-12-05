@@ -3,7 +3,8 @@
 // (`riode-engine-wgpu::glyph`); this side produces [`TextLayout`]s whose
 // embedded [`GlyphRun`] is what the scene command carries.
 
-use std::sync::{Arc, Mutex};
+use parking_lot::Mutex;
+use std::sync::Arc;
 
 use riode_core::foundation::Constraints;
 
@@ -42,7 +43,7 @@ impl TextContext {
     pub fn load_font(&self, bytes: &[u8]) {
         let blob = Arc::new(bytes.to_vec());
         let index = {
-            let mut blobs = self.font_blobs.lock().unwrap();
+            let mut blobs = self.font_blobs.lock();
             let index = blobs.len();
             blobs.push(Arc::clone(&blob));
             index
@@ -59,7 +60,7 @@ impl TextContext {
 
     /// Accesses retained raw font binary data by registration index.
     pub fn font_data(&self, index: usize) -> Option<Arc<Vec<u8>>> {
-        self.font_blobs.lock().unwrap().get(index).cloned()
+        self.font_blobs.lock().get(index).cloned()
     }
 
     /// Shapes a text string into a multi-line layout under given constraints.

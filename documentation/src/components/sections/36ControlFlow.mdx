@@ -10,9 +10,7 @@ pub fn Page() -> impl IntoElement {
         <col gap={12} fill="#101014">
             // if is a real branch: the branch's children mount and unmount with it
             <if {*open}>
-                <g p={12} rounded={8} fill="#1C1C22">
-                    <text>"now you see me"</text>
-                </g>
+                <g p={12} rounded={8} fill="#1C1C22">"now you see me"</g>
             </if>
             <else>
                 <text fs={13} color="#9CA3AF">"hidden"</text>

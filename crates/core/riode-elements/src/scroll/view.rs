@@ -1,6 +1,7 @@
 // Responsibility: High-level ScrollView component assembly — props in, one viewport out.
 #![allow(clippy::too_many_arguments)] // Component props intentionally expose the scroll configuration directly.
 
+use super::area::install_scroll_area;
 use super::axes::ScrollAxes;
 use super::clamp::ScrollGesture;
 use super::clamp_install::{install_channel_clamps, ChannelClamps, ChannelSignals};
@@ -29,6 +30,9 @@ pub fn ScrollView(
     axis: Option<ScrollAxes>,
     overscroll: Option<f32>,
     offset: Option<Signal<f32>>,
+    // Both channels' offsets, for `axis="both"`: `offset=` binds the single moving channel and is
+    // refused when it is ambiguous, rather than silently binding y.
+    offsets: Option<(Signal<f32>, Signal<f32>)>,
     handle: Option<ScrollHandle>,
     on_scroll: Option<OnScroll>,
     sticky: Option<Element>,
@@ -48,12 +52,21 @@ pub fn ScrollView(
     // Always taken, so the hook order never depends on whether the app supplied a handle.
     let owned = use_scroll(0.0);
     let mut handle = handle.unwrap_or(owned);
-    if let Some(supplied) = offset {
-        // The app owns the leading channel's offset signal; the slot was still taken above.
-        if axes.y {
-            handle.y.offset = supplied;
-        } else {
-            handle.x.offset = supplied;
+    if let Some((x, y)) = offsets {
+        // Both channels are the app's; the slots above were still taken.
+        handle.x.offset = x;
+        handle.y.offset = y;
+    } else if let Some(supplied) = offset {
+        // `offset=` names one signal, so it needs one moving channel. With both or
+        // neither, binding one of them was a silent half-wiring: the app's signal read
+        // as the other axis's and the third channel was unreachable.
+        match (axes.x, axes.y) {
+            (false, true) => handle.y.offset = supplied,
+            (true, false) => handle.x.offset = supplied,
+            _ => tracing::warn!(
+                "riode: `offset=` binds one axis; `axis=\"{:?}\"` needs `offsets=(x, y)` instead",
+                axes
+            ),
         }
     }
     let x_signals = ChannelSignals::use_signals();
@@ -84,6 +97,7 @@ pub fn ScrollView(
         },
     );
 
+    let (_, grant) = install_scroll_area(&handle, &viewport_ref, axes);
     let thumbs = build_thumbs(
         axes,
         &handle,
@@ -123,6 +137,8 @@ pub fn ScrollView(
         snap,
         snap_offset,
         viewport_children,
+        Some(grant),
+        scrollbar,
     )
 }
 

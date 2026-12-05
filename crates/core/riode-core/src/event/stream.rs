@@ -54,13 +54,15 @@ impl<T: Clone + 'static> EventStream<T> {
     /// Runs `on_event` for each event from now on.
     ///
     /// The callback fires on the write, in the frame that delivered the event, so a handler that
-    /// mutates state from it does so before the next layout.
-    pub fn on(&self, on_event: impl Fn(&T) + 'static) {
+    /// mutates state from it does so before the next layout. Returns the subscription: a stream
+    /// owned by a long-lived object is not swept by any rebuild, so the handle is how its owner
+    /// stops it.
+    pub fn on(&self, on_event: impl Fn(&T) + 'static) -> crate::reactive::watch::Watch {
         self.latest.watch(move |value| {
             if let Some(event) = value.as_ref() {
                 on_event(event.as_ref());
             }
-        });
+        })
     }
 }
 

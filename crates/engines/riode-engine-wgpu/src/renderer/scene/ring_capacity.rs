@@ -16,6 +16,7 @@ impl WgpuRenderer {
     pub(super) fn reserve_material_rings(&mut self) {
         let mut slots = 0u64;
         let mut bytes = 0u64;
+        let fusion = self.fusion();
         for op in &self.batch.ops {
             let (paint, phase) = match op {
                 crate::command::Op::SurfaceDirect { paint, .. } => {
@@ -27,8 +28,8 @@ impl WgpuRenderer {
                 _ => continue,
             };
             slots += 1;
-            for group in 0..riode_primitives::group_count(paint, phase) {
-                let (_, composed) = self.materials.compose(paint, phase, group);
+            for group in 0..riode_primitives::group_count(paint, phase, fusion) {
+                let (_, composed) = self.materials.compose(paint, phase, group, fusion);
                 bytes += (composed.total_uniform_size.max(16) as u64).div_ceil(256) * 256;
             }
         }

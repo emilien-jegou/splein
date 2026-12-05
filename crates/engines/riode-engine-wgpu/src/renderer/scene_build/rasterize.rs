@@ -61,8 +61,14 @@ impl WgpuRenderer {
                     )
                 })
                 .collect();
-            let damage_tiles = TileMask::from_rects(repaint.rects().iter().copied());
-            let stale_tiles = TileMask::from_rects(stale_logical.iter().copied());
+            // Clipped to the window: damage outside it cannot be drawn, and feeding a
+            // 200 000 px scroll item's rect to the mask is what produced an
+            // unenumerable one. The mask's overflow flag is the backstop, not the rule.
+            let damage_tiles =
+                TileMask::from_rects(repaint.rects().iter().filter_map(|r| clip(*r, viewport)));
+            let stale_tiles = TileMask::from_rects(
+                stale_logical.iter().filter_map(|r| clip(*r, viewport)),
+            );
             let mut candidates = Vec::new();
             tile_index.query_into(&damage_tiles, &mut candidates);
             for &chunk in &candidates {
@@ -158,7 +164,7 @@ impl WgpuRenderer {
             return;
         }
 
-        if self.chunks.get(key, self.atlas.generation()).is_some() {
+        if self.chunks.get(key, self.atlas.generation(), self.reference).is_some() {
             for clip in device_clips {
                 self.replay_cached(key, translation, clip);
             }
@@ -199,7 +205,7 @@ impl WgpuRenderer {
         let scale_q16 = (crate::glyph::quantize_raster_scale(self.scale) * 16.0).round() as u16;
         let key = chunk_key(chunk, scale_q16, self.scale, repaint_clip.as_ref());
         let translation = chunk_translation(chunk);
-        let cached = self.chunks.get(key, self.atlas.generation());
+        let cached = self.chunks.get(key, self.atlas.generation(), self.reference);
         if let Some(cached) = cached {
             replay_cached_chunk(
                 &mut self.batch,
@@ -241,7 +247,7 @@ impl WgpuRenderer {
     }
 
     fn replay_cached(&mut self, key: u64, translation: Option<Point>, clip: Option<ResolvedRect>) {
-        if let Some(cached) = self.chunks.get(key, self.atlas.generation()) {
+        if let Some(cached) = self.chunks.get(key, self.atlas.generation(), self.reference) {
             replay_cached_chunk(
                 &mut self.batch,
                 cached,
@@ -262,4 +268,13 @@ impl WgpuRenderer {
             rect.height * self.scale,
         )
     }
+}
+
+/// The part of `rect` inside `viewport`, or `None` when it lies entirely outside.
+fn clip(rect: ResolvedRect, viewport: ResolvedRect) -> Option<ResolvedRect> {
+    let x = rect.x.max(viewport.x);
+    let y = rect.y.max(viewport.y);
+    let right = (rect.x + rect.width).min(viewport.x + viewport.width);
+    let bottom = (rect.y + rect.height).min(viewport.y + viewport.height);
+    (right > x && bottom > y).then(|| ResolvedRect::new(x, y, right - x, bottom - y))
 }

@@ -1,4 +1,4 @@
-// Responsibility: Scroll-demo row compositions — clock-driven drift, ScrollView, VirtualScrollView, and selection card.
+// Responsibility: Scroll-demo row compositions — clock-driven drift, ScrollView, the virtual list/table, and the selection card.
 
 use riode::prelude::*;
 use riode_primitives::props::fill;
@@ -6,6 +6,7 @@ use riode::riode_input::FocusableProps;
 use std::rc::Rc;
 
 use super::chrome::*;
+use super::windowed::*;
 
 pub const TRAVEL: f32 = 160.0;
 pub const SCROLL_VIEW_ROW_COUNT: usize = 24;
@@ -24,7 +25,7 @@ pub const WIDE_ROW_COLS: usize = 8;
 #[component]
 pub fn ScrollRow(label: &'static str, children: Vec<Element>) -> GroupElement {
     view! {
-        <row w="fill" h=110 place="center" gap=16>
+        <row key="virtual-band" w="fill" h=110 place="center" gap=16>
             <row w=96 h="fill" place="center">
                 <Eyebrow label={label} />
             </row>
@@ -68,15 +69,13 @@ pub fn VirtualScrollRow(
                 <Eyebrow label={label} />
             </row>
             <g w="fill" h="fill" clip>
-                <VirtualScrollView
-                    width="fill"
-                    height="fill"
-                    len={logical_rows}
-                    row_height={VIRTUAL_ROW_HEIGHT}
-                    handle={handle}
-                    thumb_fill={thumb_ink()}
-                    row={|i| view! { <VRow index={i} /> }}
-                />
+                <ScrollView width="fill" height="fill" handle={handle} thumb_fill={thumb_ink()}>
+                    <VirtualList
+                        len={logical_rows}
+                        track={ScrollTrack::uniform(VIRTUAL_ROW_HEIGHT)}
+                        cell={|i, _| view! { <VRow index={i} /> }}
+                    />
+                </ScrollView>
             </g>
         </row>
     }
@@ -109,37 +108,38 @@ pub fn VirtualTableRow(label: &'static str, handle: ScrollHandle, logical_rows: 
                 <Eyebrow label={label} />
             </row>
             <g w="fill" h="fill" clip>
-                <VirtualScrollView
+                <ScrollView
                     width="fill"
                     height="fill"
                     axis={ScrollAxes::BOTH}
-                    len={logical_rows}
-                    row_height={VIRTUAL_ROW_HEIGHT}
                     handle={handle}
                     thumb_fill={thumb_ink()}
-                    row={|i| view! { <VTableRow index={i} /> }}
-                />
+                >
+                    <VirtualTable
+                        len_rows={logical_rows}
+                        len_cols={WIDE_ROW_COLS}
+                        rows={ScrollTrack::uniform(VIRTUAL_ROW_HEIGHT)}
+                        cols={ScrollTrack::uniform(WIDE_ROW_W / WIDE_ROW_COLS as f32)}
+                        cell={|r, c| view! { <VTableCell row={r} col={c} /> }}
+                    />
+                </ScrollView>
             </g>
         </row>
     }
 }
 
-/// One wide row: eight fixed cells, so the content is wider than any pane it is put in.
+/// One sheet cell: the grid asks for a position, so no row has to enumerate the columns.
 #[component]
-pub fn VTableRow(index: usize) -> impl IntoElement {
-    let bg = if index.is_multiple_of(2) {
+pub fn VTableCell(row: usize, col: usize) -> impl IntoElement {
+    let bg = if row.is_multiple_of(2) {
         0xEDEFF3
     } else {
         0xE2E5EC
     };
     view! {
-        <row w={WIDE_ROW_W} h={VIRTUAL_ROW_HEIGHT} fill={bg}>
-            <for c in 0..WIDE_ROW_COLS>
-                <col w={WIDE_ROW_W / WIDE_ROW_COLS as f32} place="center">
-                    <text fs=12 color={INK}>{format!("row {index:05} · col {c}")}</text>
-                </col>
-            </for>
-        </row>
+        <col w="fill" h="fill" fill={bg} place="center">
+            <text fs=12 color={INK}>{format!("row {row:05} · col {col}")}</text>
+        </col>
     }
 }
 

@@ -254,6 +254,16 @@ impl<T: Clone + 'static> IntoPropValue<T> for Ctx<T> {
     }
 }
 
+/// A context read is a prop: a component argument typed `Prop<T>` accepts
+/// `CONTEXT.get()` directly, and resolves it against the nearest enclosing
+/// provider when the prop is evaluated — never in the caller's body, which has
+/// no node yet.
+impl<T: Clone + 'static> From<Ctx<T>> for Prop<T> {
+    fn from(ctx: Ctx<T>) -> Self {
+        Prop::Context(ctx)
+    }
+}
+
 impl<T: Clone + 'static> IntoPropValue<Option<T>> for Option<T> {
     fn into_prop_value(self) -> Prop<Option<T>> {
         Prop::Static(self)

@@ -4,8 +4,7 @@ pub use axis::{AxisKind, AxisMask, AxisSpec, Axes, HasAxes};
 pub use children::{flatten_segments, ChildSegment};
 pub use children_list::{index_keyed_list, keyed_list};
 pub use component::{
-    component_scope, component_scope_named, panic_message, view_child, Component, IntoSplice,
-    Provider,
+    component_scope, component_scope_named, panic_message, Component, Provider, ProviderProps,
 };
 pub use core_props::{CoreElement, CoreProps, HasCoreProps};
 pub use diff::ChildOp;
@@ -23,6 +22,7 @@ pub use presence::ExitDeclaration;
 pub use presence_exit::ExitRun;
 pub use reconciler::{reconcile, replace_child};
 pub use ref_target::RefTarget;
+pub use splice::{view_child, IntoSplice, Run};
 pub use surface::SurfaceProps;
 
 mod imports {
@@ -32,16 +32,17 @@ mod imports {
         transition::{Mode, Transition},
         variant::{VariantFactory, VariantMachine, bind_variants},
     };
-    pub(super) use crate::reactive::prop::IntoPropValue;
-    pub(super) use crate::foundation::{Chain, Geo, Key, LayerPaint, Pass, ResolvedRect};
+    pub(super) use crate::dsl::element::{Element, IntoElement};
+    pub(super) use crate::reactive::Computed;
+    pub(super) use crate::reactive::prop::{IntoProp, IntoPropValue, Prop};
+    pub(super) use crate::foundation::{Chain, Geo, Key, LayerPaint, Pass, Position, ResolvedRect};
     #[cfg(test)]
     pub(super) use crate::anim::Spring;
     #[cfg(test)]
     pub(super) use crate::dsl::ChildSegment;
     #[cfg(test)]
-    pub(super) use crate::foundation::Position;
-    #[cfg(test)]
-    pub(super) use crate::foundation::{Sizing, Size, Transform};
+    pub(super) use crate::foundation::{Direction, Gap, LayoutConfig, Sizing, Size, Transform};
+    pub(super) use crate::input::HitTest;
     pub(super) use crate::input::event::{
         GlobalObserver, ObsEvent, PointerPhase, WHEEL_KIND, POINTER_KIND, WheelInfo,
     };
@@ -53,7 +54,15 @@ mod imports {
     #[cfg(test)]
     pub(super) use crate::anim::timeline_seq::timeline;
     #[cfg(test)]
+    pub(super) use crate::a11y::Accessibility;
+    #[cfg(test)]
+    pub(super) use crate::input::ClickInfo;
+    #[cfg(test)]
+    pub(super) use crate::input::handlers::{HandlerSet, Propagation};
+    #[cfg(test)]
     pub(super) use crate::reactive::{Cx, ambient_guard, tick, use_signal};
+    #[cfg(test)]
+    pub(super) use crate::runtime::incident::{default_registry, incidents, serial, IncidentKind};
     #[cfg(test)]
     pub(super) use crate::runtime::{Engine, FrameReport};
     pub(super) use crate::tree::{
@@ -99,12 +108,18 @@ pub mod props_when;
 pub mod reconcile_children;
 pub mod reconciler;
 pub mod reorder;
+pub mod splice;
+#[cfg(test)]
+#[path = "splice_tests.rs"]
+mod splice_tests;
 pub mod surface;
 pub mod variant;
 pub mod view_prop;
 pub use props_when::{PropsWhen, WhenEntry};
 pub use view_prop::{ApplyGroupProp, ExposedAttribute, GroupViewProp};
 mod axis_tests;
+#[cfg(test)]
+mod component_boundary_tests;
 mod observer_tests;
 
 #[cfg(test)]
@@ -114,3 +129,12 @@ mod leaf_ref_tests;
 #[cfg(test)]
 #[path = "portal_ref_tests.rs"]
 mod portal_ref_tests;
+#[cfg(test)]
+#[path = "portal_teardown_tests.rs"]
+mod portal_teardown_tests;
+#[cfg(test)]
+#[path = "portal_events_tests.rs"]
+mod portal_events_tests;
+#[cfg(test)]
+#[path = "portal_registry_tests.rs"]
+mod portal_registry_tests;

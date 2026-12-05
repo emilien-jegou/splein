@@ -5,10 +5,8 @@ pub fn Page() -> impl IntoElement {
     view! {
         // an overlay box draws above everything else in its layer
         <g>
-            <text>"underneath"</text>
-            <g layer="overlay" anchor="top-right" m={8}>
-                <text>"always on top"</text>
-            </g>
+            "underneath"
+            <g layer="overlay" anchor="top-right" m={8}>"always on top"</g>
         </g>
     }
 }

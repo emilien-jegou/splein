@@ -1,6 +1,7 @@
 // Responsibility: Recording one frame as a plan: the resources it needs and the nodes it runs.
 
 use super::*;
+use riode_primitives::Fusion;
 
 /// What one fusion group contributes to the plan.
 #[derive(Clone, Copy, Debug)]
@@ -50,6 +51,9 @@ pub(crate) struct FramePlan {
     /// exists when a probe asks for it can describe a frame but cannot drive one — while the
     /// per-node detail is the part worth paying for only under the trace.
     recording: bool,
+    /// The fusion partition the plan schedules: it decides how many groups a phase's pass list
+    /// splits into, so it must be the renderer's arm and not a default.
+    fusion: Fusion,
 }
 
 impl FramePlan {
@@ -64,6 +68,7 @@ impl FramePlan {
             layers: Vec::new(),
             captures: Vec::new(),
             recording: false,
+            fusion: Fusion::Fused,
         };
         let spec = |role| ResourceSpec {
             role,
@@ -82,6 +87,11 @@ impl FramePlan {
         self.recording = recording;
     }
 
+    /// The fusion partition this frame schedules.
+    pub(crate) fn set_fusion(&mut self, fusion: Fusion) {
+        self.fusion = fusion;
+    }
+
     /// Plans one phase's chain and returns the schedule the executor follows.
     ///
     /// The plan makes the decision: how many groups the phase's pass list splits into, and which
@@ -95,9 +105,10 @@ impl FramePlan {
         region: ResolvedRect,
         backdrop: Option<BackdropRead>,
     ) -> ChainPlan {
-        let groups = u16::try_from(riode_primitives::group_count(paint, phase)).unwrap_or(u16::MAX);
+        let groups = u16::try_from(riode_primitives::group_count(paint, phase, self.fusion))
+            .unwrap_or(u16::MAX);
         if self.recording {
-            let passes = riode_primitives::group_pass_counts(paint, phase);
+            let passes = riode_primitives::group_pass_counts(paint, phase, self.fusion);
             self.record_chain(ChainRecord {
                 phase,
                 passes: &passes,

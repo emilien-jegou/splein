@@ -41,10 +41,17 @@ pub fn use_debounced<T: Clone + 'static>(source: &Signal<T>, window: Duration) -
     use_effect(move || {
         let pending = Rc::clone(&watch_pending);
         let clock = watch_clock.clone();
-        source.watch(move |value| {
+        let mut watch = Some(source.watch(move |value| {
             *pending.borrow_mut() = Some((value.clone(), clock.now()));
-        });
-        Box::new(|| {}) as Teardown
+        }));
+        // The watch is this effect's, so the effect's teardown disposes it: an effect
+        // that re-runs (its dependencies changed) used to stack a second subscriber
+        // on the source and leave the first one live.
+        Box::new(move || {
+            if let Some(mut watch) = watch.take() {
+                watch.dispose();
+            }
+        }) as Teardown
     });
 
     use_interval_once(tick_of(window), move || {
@@ -79,7 +86,7 @@ pub fn use_throttled<T: Clone + 'static>(source: &Signal<T>, window: Duration) -
     use_effect(move || {
         let state = Rc::clone(&watch_state);
         let clock = watch_clock.clone();
-        source.watch(move |value| {
+        let mut watch = Some(source.watch(move |value| {
             let ready = match state.borrow().0 {
                 Some(last) => clock.elapsed_since(last) >= window,
                 None => true,
@@ -90,8 +97,12 @@ pub fn use_throttled<T: Clone + 'static>(source: &Signal<T>, window: Duration) -
             } else {
                 state.borrow_mut().1 = Some(value.clone());
             }
-        });
-        Box::new(|| {}) as Teardown
+        }));
+        Box::new(move || {
+            if let Some(mut watch) = watch.take() {
+                watch.dispose();
+            }
+        }) as Teardown
     });
 
     use_interval_once(tick_of(window), move || {

@@ -1,6 +1,6 @@
 // Responsibility: Shared layout and positioning property block for leaf elements.
 
-use crate::dsl::core_props::{CoreProps, HasCoreProps};
+use crate::dsl::core_props::{CoreElement, CoreProps, HasCoreProps};
 use crate::foundation::{
     Anchor, AspectRatio, Key, LayerPaint, Mask, Padding, Position, Size, Sizing,
 };
@@ -91,6 +91,9 @@ impl HasCoreProps for LeafProps {
     fn core_props(&self) -> &CoreProps {
         &self.core
     }
+}
+
+impl CoreElement for LeafProps {
     #[inline(always)]
     fn core_props_mut(&mut self) -> &mut CoreProps {
         &mut self.core
@@ -98,7 +101,7 @@ impl HasCoreProps for LeafProps {
 }
 
 /// Fluent leaf property setters shared by leaf element builders.
-pub trait LeafBuilder: HasCoreProps + Sized {
+pub trait LeafBuilder: CoreElement + Sized {
     fn leaf(&mut self) -> &mut LeafProps;
 
     fn key<K: Into<Key>>(mut self, k: K) -> Self {

@@ -71,13 +71,8 @@ pub(crate) struct StagingBuffers {
 }
 
 impl StagingBuffers {
-    pub(crate) fn new(
-        device: &wgpu::Device,
-        ortho_layout: &wgpu::BindGroupLayout,
-        w: u32,
-        h: u32,
-    ) -> Self {
-        let (ortho_buf, ortho_bg) = Self::create_ortho(device, ortho_layout, w, h);
+    pub(crate) fn new(device: &wgpu::Device, ortho_layout: &wgpu::BindGroupLayout) -> Self {
+        let (ortho_buf, ortho_bg) = Self::create_ortho(device, ortho_layout);
         let vert_cap = 4096u64;
         let glyph_cap = 4096u64;
         let path_cap = 512u64;

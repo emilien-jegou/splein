@@ -38,6 +38,11 @@ cargo lint --update   # rewrite both baselines; requires explicit user approval
   gather outside dependencies in `mod.rs`'s `mod imports`, use
   `super::imports::*` and `super::sibling` elsewhere.
 - `responsibility` — missing `// Responsibility:` header.
+- `panic-site` — a `panic!` / `unreachable!` / `todo!` / `unimplemented!` in
+  shipped code whose file is not allow-listed. The allow-list lives in
+  `riode-project-lint.ron` (`panic_allow`), one line per file with the reason;
+  tests, benches, examples, comments and `#[cfg(test)]` modules are out of scope.
+  Policy rationale: `never-crash.md`.
 - Clippy ratchet — a lint code got noisier than `scripts/riode-project-lint-clippy-baseline.json`.
 
 See `.agents/coding-style.md` for the underlying engineering rules.

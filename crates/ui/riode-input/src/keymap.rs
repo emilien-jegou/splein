@@ -138,8 +138,11 @@ impl Keymap {
     /// Binds a sequence spelling — `"Primary+A"`, `"Ctrl+K Ctrl+C"` — to an action label.
     ///
     /// The label is a `&'static str` because it is an identity, not a caption: introspection,
-    /// remapping and conflict reports all key off it. Panics on an unreadable chord, since the
-    /// spelling is a constant in the caller's source and a typo there is a bug, not user input.
+    /// remapping and conflict reports all key off it. An unreadable chord **panics in debug
+    /// builds** (naming the typo) and degrades to an inert binding in release, with a log: the
+    /// same no-crash contract as the foundation literals, because keymaps can also be built from
+    /// a user's own remapping file. An inert binding keeps an empty chord sequence, which no press
+    /// can ever match, so the chained `when`/`in_scope`/`capture` calls still apply to it.
     #[track_caller]
     pub fn bind(
         &mut self,
@@ -147,8 +150,19 @@ impl Keymap {
         action: &'static str,
         handler: impl Fn() + 'static,
     ) -> &mut Binding {
-        let chords = parse_sequence(sequence)
-            .unwrap_or_else(|why| panic!("keymap: cannot read `{sequence}` for `{action}`: {why}"));
+        let chords = match parse_sequence(sequence) {
+            Ok(chords) => chords,
+            Err(why) => {
+                let msg = format!("keymap: cannot read `{sequence}` for `{action}`: {why}");
+                #[cfg(debug_assertions)]
+                panic!("{msg}");
+                #[cfg(not(debug_assertions))]
+                {
+                    tracing::error!("{msg}; the binding is inert");
+                    Vec::new()
+                }
+            }
+        };
         self.bind_chords(chords, action, handler)
     }
 

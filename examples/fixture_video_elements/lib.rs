@@ -12,7 +12,7 @@
 // is under test is the open leaf path, not the codec.
 
 pub mod video {
-    use riode::dsl::core_props::{CoreProps, HasCoreProps};
+    use riode::dsl::core_props::{CoreElement, CoreProps, HasCoreProps};
     use riode::dsl::{Element, IntoElement, LeafBuilder, LeafDef, LeafProps};
     use riode::foundation::{IntrinsicSize, ResolvedRect};
     use riode::prelude::Primitive;
@@ -110,6 +110,9 @@ pub mod video {
         fn core_props(&self) -> &CoreProps {
             &self.props.core
         }
+    }
+
+    impl CoreElement for VideoElement {
         fn core_props_mut(&mut self) -> &mut CoreProps {
             &mut self.props.core
         }

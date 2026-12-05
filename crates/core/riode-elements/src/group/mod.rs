@@ -140,6 +140,8 @@ pub struct GroupElement {
     pub handlers: HandlerSet,
     pub hit_test: HitTest,
     pub child_segments: Vec<ChildSegment>,
+    /// The context grant this box publishes to everything inside it, if any.
+    provider: Option<riode_core::reactive::context::Provided>,
     /// The typography this element's own text runs are built from, or `None` while it has
     /// none. `text:` attributes fill it; a raw text child spends it on one run.
     pub text: Option<crate::text::TextElement>,
@@ -184,6 +186,7 @@ mod imports {
         CaretTheme, LetterSpacing, LineHeight, SplitGranularity, TextAlign, TextDecoration,
         TextElement, TextOverflow, TextWrap, Variations,
     };
+    pub(super) use riode_core::dsl::IntoSplice;
     #[cfg(test)]
     pub(super) use crate::g;
 }
@@ -192,6 +195,10 @@ pub use imports::{flow_props, props};
 #[cfg(test)]
 #[path = "props_tests.rs"]
 mod props_tests;
+
+#[cfg(test)]
+#[path = "splice_tests.rs"]
+mod splice_tests;
 
 #[cfg(test)]
 #[path = "flow_props_tests.rs"]
@@ -257,6 +264,16 @@ impl GroupElement {
     /// condition to, so the closure and the node share one mask.
     pub fn axes(mut self, handle: riode_core::dsl::axis::Axes) -> Self {
         self.axes = Some(handle);
+        self
+    }
+
+    /// Publishes a context grant to everything inside this box.
+    ///
+    /// A viewport uses it to hand its subtree the `ScrollArea`, which is why the grant rides the box
+    /// instead of a `Provider` wrapper: a wrapper node would re-parent an absolutely positioned child
+    /// and a `w={Percent(1.0)}` content group would resolve against nothing.
+    pub fn provider(mut self, grant: riode_core::reactive::context::Provided) -> Self {
+        self.provider = Some(grant);
         self
     }
 }
@@ -1018,6 +1035,7 @@ impl GroupElement {
         };
         GroupDef {
             key: self.key,
+            providers: self.provider.into_iter().collect(),
             core: CoreProps {
                 z: visuals.z,
                 margin: self.margin,

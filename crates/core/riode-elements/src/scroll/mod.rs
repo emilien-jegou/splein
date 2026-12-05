@@ -1,4 +1,5 @@
-// Architectural goal: Cohesive client-side scroll engine, viewports, hooks, and virtualized scrollers.
+// Architectural goal: Cohesive client-side scroll engine — viewports, the published area, track
+// geometry, and the window that turns it into cells.
 
 /// Reads a per-component value out of the hook slot, building it once per stable scope.
 ///
@@ -26,6 +27,7 @@ mod imports {
     pub(super) use crate::view;
 }
 
+pub mod area;
 pub mod axes;
 pub mod axis;
 pub mod autoscroll;
@@ -42,19 +44,22 @@ pub mod motion;
 pub mod report;
 pub mod snap;
 pub mod thumb;
+pub mod tracks;
 pub mod view;
-pub mod virtual_view;
+pub mod window;
 
 pub use axes::ScrollAxes;
 pub use channel::ScrollAxisChannel;
 pub use axis::{finalize_scroll, AxisSettlement, ScrollAxis};
-pub use handle::{use_scroll, RowFn, ScrollHandle, ScrollViewport, Scrollbar};
+pub use handle::{use_scroll, ScrollHandle, ScrollViewport, Scrollbar};
+pub use area::{scroll_area, ScrollArea, SCROLL_AREA};
+pub use tracks::{use_scroll_tracks, ScrollTrack, TrackEdit};
+pub use window::{Coord, CoordRange, Edge, Grow, Reach, ScrollWindow, Span};
 pub use report::{OnScroll, ScrollOffsets};
 pub use info::{use_scroll_info, ScrollInfo};
 pub use motion::{Regime, ScrollMotion};
 pub use snap::{ScrollSnap, SnapGeometry};
 pub use view::{ScrollView, ScrollViewProps, ScrollViewPropsBuilder};
-pub use virtual_view::{VirtualScrollView, VirtualScrollViewProps, VirtualScrollViewPropsBuilder};
 
 /// How far past its content a viewport may be dragged when it does not bounce.
 pub const DEFAULT_OVERSCROLL: f32 = 512.0;
@@ -68,4 +73,8 @@ pub(crate) const THUMB_ALPHA: f32 = 0.5;
 pub(crate) const FADE_DELAY: f32 = 1.0;
 pub(crate) const FADE_IN: f32 = 0.2;
 pub(crate) const FADE_TIME: f32 = 0.3;
-pub(crate) const TRACK_ZONE: f32 = 24.0;
+/// The strip along the track edge that pages on click: exactly the thumb's own
+/// geometry, so the band and the bar cannot drift apart. It used to be a separate
+/// literal 2.5× the thumb, which is how an invisible pager appeared where the eye
+/// saw no track.
+pub(crate) const TRACK_ZONE: f32 = THUMB_INSET + THUMB_WIDTH;

@@ -20,6 +20,13 @@ pub(crate) fn check(root: &Path, config: &Config) -> u8 {
         }
     };
     let baseline_path = config.clippy_baseline_path(root);
+    if !counts.is_empty() && !baseline_path.exists() {
+        eprintln!(
+            "riode-lint: no clippy baseline at {} — every warning counts as new; \
+             run `cargo lint --update` once to ratchet",
+            baseline_path.display()
+        );
+    }
     let baseline = read_baseline(&baseline_path);
     let mut regressions = Vec::new();
     for (code, count) in &counts {
@@ -52,7 +59,10 @@ pub(crate) fn update(root: &Path, config: &Config) -> u8 {
     };
     let total: u64 = counts.values().sum();
     let path = config.clippy_baseline_path(root);
-    write_baseline(&path, &counts, total);
+    if let Err(message) = write_baseline(&path, &counts, total) {
+        eprintln!("riode-lint: {message}");
+        return 2;
+    }
     println!(
         "clippy baseline updated: {total} warnings across {} lints",
         counts.len()
@@ -138,7 +148,7 @@ fn read_baseline(path: &Path) -> Counts {
         .unwrap_or_default()
 }
 
-fn write_baseline(path: &Path, counts: &Counts, total: u64) {
+fn write_baseline(path: &Path, counts: &Counts, total: u64) -> Result<(), String> {
     let mut object = Map::new();
     for (code, count) in counts {
         object.insert(code.clone(), json!(count));
@@ -148,12 +158,7 @@ fn write_baseline(path: &Path, counts: &Counts, total: u64) {
         "total": total,
         "counts": object,
     });
-    fs::write(
-        path,
-        format!(
-            "{}\n",
-            serde_json::to_string_pretty(&value).expect("serialize baseline")
-        ),
-    )
-    .expect("write clippy baseline");
+    let text = serde_json::to_string_pretty(&value)
+        .map_err(|error| format!("cannot serialize the clippy baseline: {error}"))?;
+    crate::baseline::write_atomic(path, &format!("{text}\n"))
 }

@@ -18,8 +18,13 @@ pub fn prefers_reduced_motion() -> bool {
 }
 
 /// Records the platform's preference. The app calls this once, from its window setup.
+///
+/// Forwarded to the engine's process-wide copy, which is what the motion
+/// primitives in `riode-elements` read: keeping two globals meant a preference set
+/// here silenced reveals but not wheel, fling, keys or snap.
 pub fn set_prefers_reduced_motion(reduced: bool) {
     PREFERS_REDUCED_MOTION.store(reduced, Ordering::Relaxed);
+    riode_core::foundation::set_reduced_motion(reduced);
 }
 
 /// The view-facing alias: whether this view should jump rather than glide.

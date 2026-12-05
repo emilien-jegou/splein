@@ -5,7 +5,7 @@ pub fn Page() -> impl IntoElement {
     view! {
         // key is a stable identity: a reorder keeps each row's state
         <for row in rows key={|row| row.id}>
-            <text>{row.title}</text>
+            {row.title}
         </for>
     }
 }

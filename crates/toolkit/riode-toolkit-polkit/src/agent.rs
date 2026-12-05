@@ -1,9 +1,10 @@
 // Responsibility: The polkit DBus agent — served interface plus authority calls.
 
 use crate::types::{AuthRequest, PolkitEvent, PolkitIdentity};
+use parking_lot::Mutex;
 use std::ffi::CString;
 use std::sync::mpsc::Sender;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use zbus::zvariant::{ObjectPath, OwnedValue, Value};
 
 pub(crate) const AUTHORITY_DEST: &str = "org.freedesktop.PolicyKit1.Authority";
@@ -83,14 +84,14 @@ impl AgentIface {
             cookie,
             identities: parse_identities(identities),
         };
-        if let Some(sink) = self.sink.lock().expect("agent sink").as_ref() {
+        if let Some(sink) = self.sink.lock().as_ref() {
             sink.send(PolkitEvent::Begin(request)).ok();
         }
         Ok(())
     }
 
     async fn cancel_authentication(&self, cookie: String) -> zbus::fdo::Result<()> {
-        if let Some(sink) = self.sink.lock().expect("agent sink").as_ref() {
+        if let Some(sink) = self.sink.lock().as_ref() {
             sink.send(PolkitEvent::Cancel(cookie)).ok();
         }
         Ok(())

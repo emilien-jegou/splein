@@ -12,6 +12,7 @@ mod portal_ref_tests {
     fn group(key: &'static str, w: f32, h: f32) -> GroupDef {
         GroupDef {
             key: Some(Key::from(key)),
+            providers: Vec::new(),
             core: Default::default(),
             width: Some(Sizing::of(Size::Fixed(w))),
             height: Some(Sizing::of(Size::Fixed(h))),
@@ -193,4 +194,5 @@ mod portal_ref_tests {
         engine.frame();
         assert!(engine.rect(Key::from("portaled")).is_some());
     }
+
 }

@@ -1,5 +1,9 @@
 // Responsibility: Application facade joining core runtime, built-in elements, and client integrations.
 
+// The `view!` macro emits absolute `::riode::…` paths; this crate *is* `riode`, so it
+// needs the name to resolve to itself when it expands its own elements.
+extern crate self as riode;
+
 pub use riode_core::*;
 // The one text module at last: `riode::text` IS the elements module (builder
 // + shaping stack + selection math). The engine core holds no text at all.
@@ -9,6 +13,8 @@ pub use riode_elements::{g, group, svg};
 // part of it — re-exported here so a demo reaches it through the one name it already uses.
 pub use riode_input;
 pub use riode_elements_macros::bake_src;
+pub mod dev;
+
 pub use crate::bundle_props::GroupPaintProps;
 // T5.6: the positional passthrough bundle a component takes and spreads onto
 // its own box.

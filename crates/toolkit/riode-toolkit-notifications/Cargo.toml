@@ -10,6 +10,7 @@ license = "OSL-3.0"
 riode-core = { path = "../../core/riode-core", version = "0.2.0" }
 riode-toolkit-common = { path = "../riode-toolkit-common", version = "0.1.0" }
 zbus = { version = "5", features = ["p2p"] }
+parking_lot = { workspace = true }
 tracing = { workspace = true }
 thiserror = { workspace = true }
 

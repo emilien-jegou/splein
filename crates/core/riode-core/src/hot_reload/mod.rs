@@ -38,6 +38,33 @@ pub use window::{ComponentRootFn, ComponentVersionFn, HotTitleFn, HotWindowFn};
 
 pub const HOT_PROFILE: &str = "release";
 
+/// The target subdirectory cargo writes `profile`'s artifacts into.
+///
+/// `dev` is stored as `debug`, and every other profile keeps its own name. One
+/// definition: the builder asks for an artifact, the loader reads it back, and
+/// neither may assume the profile they want is called `debug` or `release`.
+pub fn profile_dir(profile: &str) -> &str {
+    if profile == "dev" {
+        "debug"
+    } else {
+        profile
+    }
+}
+
+/// The file name cargo gives a cdylib built from `package`.
+///
+/// `libfoo_bar.so` on Linux, `libfoo_bar.dylib` on macOS, `foo_bar.dll` on
+/// Windows — `std::env::consts` is the only source of truth for that, so a host
+/// on another platform looks for the file cargo actually produced.
+pub fn dylib_file_name(package: &str) -> String {
+    format!(
+        "{}{}{}",
+        std::env::consts::DLL_PREFIX,
+        package.replace('-', "_"),
+        std::env::consts::DLL_SUFFIX
+    )
+}
+
 /// Initializes tracing defaults for the selected development-console mode.
 pub fn init_dev_logging(mode: DevConsole) {
     use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt, Layer};
@@ -63,5 +90,15 @@ pub fn init_dev_logging(mode: DevConsole) {
     let subscriber = tracing_subscriber::registry()
         .with(crate::runtime::frame_profile::layer())
         .with(formatting);
-    drop(subscriber.try_init());
+    if subscriber.try_init().is_err() {
+        // Somebody already installed a subscriber: our filter and the frame profiler
+        // are not in it, which is exactly the kind of absence that reads as "the dev
+        // console is broken". Say it once, on stderr, so it is not silent.
+        use std::io::Write;
+        drop(writeln!(
+            std::io::stderr(),
+            "riode: a tracing subscriber was already installed, so dev logging keeps \
+             its own configuration; call init_dev_logging before installing one"
+        ));
+    }
 }

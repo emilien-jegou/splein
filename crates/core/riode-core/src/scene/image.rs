@@ -15,9 +15,23 @@ pub struct ImageSource {
 
 impl ImageSource {
     /// Builds an image source from bytes in the shared premultiplied RGBA8 sRGB convention.
+    ///
+    /// A buffer whose length does not match its dimensions is a loader bug, not
+    /// a reason to abort the frame: it logs and yields a transparent 1×1 image,
+    /// which lays out and draws harmlessly. Use [`ImageSource::try_from_rgba8`]
+    /// when the caller wants to know.
     #[must_use]
     pub fn from_rgba8(width: u32, height: u32, bytes: Vec<u8>) -> Self {
-        Self::try_from_rgba8(width, height, bytes).expect("Image buffer size mismatch")
+        match Self::try_from_rgba8(width, height, bytes) {
+            Some(image) => image,
+            None => {
+                tracing::error!(
+                    "riode: ImageSource {width}x{height} does not match its buffer; \
+                     drawing a transparent pixel instead"
+                );
+                Self::one_pixel()
+            }
+        }
     }
 
     /// Builds an image source if the byte length matches its RGBA8 dimensions.
@@ -36,25 +50,51 @@ impl ImageSource {
         Self::from_rgba8(width, height, bytes.to_vec())
     }
 
+    /// A transparent 1×1 image: the payload every degraded path falls back to.
     #[must_use]
     pub fn empty() -> Self {
-        Self::from_static_rgba8(1, 1, b"\0\0\0\0")
+        Self::one_pixel()
     }
 
+    /// A fully transparent placeholder of the requested size, for layout
+    /// stability while the real bytes load.
+    ///
+    /// A size that cannot be allocated — dimensions past `usize`, or a
+    /// reservation the allocator refuses — degrades to the transparent pixel
+    /// with a log, so a placeholder can never take the process down.
     #[must_use]
     pub fn empty_placeholder(width: u32, height: u32) -> Self {
         let (w, h) = (width.max(1), height.max(1));
-        let len = rgba_len(w, h).expect("image dimensions exceed addressable memory");
+        let Some(len) = rgba_len(w, h) else {
+            tracing::error!("riode: placeholder {w}x{h} exceeds addressable memory; using 1x1");
+            return Self::one_pixel();
+        };
+        let mut data = Vec::new();
+        if data.try_reserve_exact(len).is_err() {
+            tracing::error!("riode: placeholder {w}x{h} cannot be allocated; using 1x1");
+            return Self::one_pixel();
+        }
+        data.resize(len, 0u8);
         Self {
             width: w,
             height: h,
-            data: Arc::new(vec![0u8; len]),
+            data: Arc::new(data),
         }
     }
 
     #[must_use]
     pub fn aspect_ratio(&self) -> Option<f32> {
         (self.width > 0 && self.height > 0).then(|| self.width as f32 / self.height as f32)
+    }
+
+    /// The transparent pixel every degraded path returns. Infallible by
+    /// construction: one pixel always fits in memory.
+    fn one_pixel() -> Self {
+        Self {
+            width: 1,
+            height: 1,
+            data: Arc::new(vec![0u8; 4]),
+        }
     }
 }
 
@@ -76,5 +116,19 @@ mod tests {
     fn rgba_size_calculation_does_not_wrap_at_u32() {
         assert_eq!(rgba_len(40_000, 40_000), Some(6_400_000_000));
         assert_eq!(rgba_len(u32::MAX, u32::MAX), None);
+    }
+
+    #[test]
+    fn a_mismatched_buffer_degrades_to_a_transparent_pixel() {
+        let image = ImageSource::from_rgba8(4, 4, vec![7; 3]);
+        assert_eq!((image.width, image.height), (1, 1));
+        assert_eq!(*image.data, vec![0u8; 4]);
+    }
+
+    #[test]
+    fn an_unaddressable_placeholder_degrades_to_a_transparent_pixel() {
+        let image = ImageSource::empty_placeholder(u32::MAX, u32::MAX);
+        assert_eq!((image.width, image.height), (1, 1));
+        assert_eq!(*image.data, vec![0u8; 4]);
     }
 }

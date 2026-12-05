@@ -4,7 +4,7 @@
 // `view!` lowers to *this* crate's element, not the built-in. No fork, no
 // registration: plain name resolution at the call site.
 
-use riode::dsl::core_props::{CoreProps, HasCoreProps};
+use riode::dsl::core_props::{CoreElement, CoreProps, HasCoreProps};
 use riode::dsl::{Element, IntoElement, LeafBuilder, LeafDef, LeafProps};
 use riode::foundation::{IntrinsicSize, ResolvedRect};
 use riode::prelude::Primitive;
@@ -102,6 +102,9 @@ impl HasCoreProps for ImgElement {
     fn core_props(&self) -> &CoreProps {
         &self.props.core
     }
+}
+
+impl CoreElement for ImgElement {
     fn core_props_mut(&mut self) -> &mut CoreProps {
         &mut self.props.core
     }

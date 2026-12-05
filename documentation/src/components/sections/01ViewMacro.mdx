@@ -8,10 +8,8 @@ pub fn Page() -> impl IntoElement {
 
     view! {
         <col gap={8}>
-            <text>"{count} clicks"</text>
-            <g on:click={count.increment}>
-                <text>"Click me"</text>
-            </g>
+            "{count} clicks"
+            <g on:click={count.increment}>"Click me"</g>
         </col>
     }
 }`

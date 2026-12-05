@@ -4,6 +4,7 @@ use super::super::imports::*;
 use super::super::test_support;
 use super::super::{compose_group, GroupPhase};
 use riode::foundation::{Chain, LayerPaint, Pass};
+use super::super::Fusion;
 
 /// A focus ring is an edge hairline plus an outline floating a gap outside the box. It is also the
 /// one pass that resolves its own silhouette against `geo.content_*` instead of the coverage
@@ -25,7 +26,7 @@ fn an_outset_ring_validates_in_every_phase() {
     ] {
         test_support::validate(
             &format!("outset ring {phase:?}"),
-            &compose_group(&paint, phase, 0).wgsl,
+            &compose_group(&paint, phase, 0, Fusion::Fused).wgsl,
         );
     }
 }
@@ -44,7 +45,7 @@ fn two_floating_rings_in_one_chain_validate() {
     for phase in [GroupPhase::Surface, GroupPhase::Overlay] {
         test_support::validate(
             &format!("double ring {phase:?}"),
-            &compose_group(&paint, phase, 0).wgsl,
+            &compose_group(&paint, phase, 0, Fusion::Fused).wgsl,
         );
     }
 }

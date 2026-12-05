@@ -1,7 +1,7 @@
 // Responsibility: Erased container definition, child segment lifecycle, and self-contained group reconciliation.
 
 use crate::dsl::children::{flatten_segments, ChildSegment};
-use crate::dsl::core_props::{CoreProps, HasCoreProps};
+use crate::dsl::core_props::{CoreElement, CoreProps, HasCoreProps};
 use crate::dsl::element::{Element, ElementNode, IntoElement};
 use crate::dsl::element_ref::ElementRef;
 use crate::dsl::reconcile_children::reconcile_children;
@@ -11,6 +11,7 @@ use crate::dsl::ExposedAttribute;
 use crate::foundation::*;
 use crate::input::handlers::NodeHandlers;
 use crate::input::{HandlerSet, HitTest};
+use crate::reactive::context::{CtxId, Provided, ProviderValue};
 use crate::reactive::Observer;
 use crate::reactive::ReactiveRuntime;
 use crate::tree::binding::{DynamicBindings, GroupLayoutTarget, NodeBindings};
@@ -23,6 +24,9 @@ use std::rc::Rc;
 pub struct GroupDef {
     pub key: Option<Key>,
     pub core: CoreProps,
+    /// Contexts this box publishes to its subtree. Empty for almost every group; a viewport fills
+    /// it so the content it scrolled can read where it is looking without being handed a handle.
+    pub providers: Vec<Provided>,
     pub width: Option<Sizing>,
     pub height: Option<Sizing>,
     pub transform: Transform,
@@ -80,6 +84,9 @@ impl HasCoreProps for GroupDef {
     fn core_props(&self) -> &CoreProps {
         &self.core
     }
+}
+
+impl CoreElement for GroupDef {
     #[inline(always)]
     fn core_props_mut(&mut self) -> &mut CoreProps {
         &mut self.core
@@ -91,13 +98,22 @@ impl GroupDef {
     ///
     /// The element handle also hands its typed listener registry to the node: a subscription is a
     /// statement about where an element is, so it travels with the bind that says where that is.
+    ///
+    /// A portal anchor must declare no children of its own: the anchor's child list belongs to the
+    /// portal that claims it, and a group writing that same list would erase the portaled nodes on
+    /// every rebuild (and be erased by them in turn). The bind is refused rather than silently
+    /// letting the two owners alternate.
     fn bind_handles(&self, arena: &mut TreeArena, id: NodeId) {
         if let Some(handle) = &self.element_ref {
             handle.bind(id);
             arena.get_mut(id).state.input.typed = handle.listeners().clone();
         }
         if let Some(handle) = &self.portal_ref {
-            handle.bind(id);
+            if self.child_segments.is_empty() {
+                handle.bind(arena, id);
+            } else {
+                handle.note_childless_anchor();
+            }
         }
     }
 
@@ -156,6 +172,7 @@ impl GroupDef {
         // meant re-shaping, re-laying-out, re-compiling, and mount/unmount
         // damage for every row on every frame (the virtual list's
         // flash-then-vanish). Zero-baggage: the diff IS the cleanup.
+        let provided = self.publish_providers(id, arena);
         let _eval_node = crate::reactive::context::enter_node(id, arena);
 
         // ── Reactive registration ────────────────────────────────────────
@@ -305,8 +322,32 @@ impl GroupDef {
         } else {
             flatten_segments(&self.child_segments)
         };
+        let _descent = (!provided.is_empty()).then(|| crate::reactive::context::enter_descent(&provided));
         reconcile_children(runtime, arena, router, id, children);
         id
+    }
+}
+
+impl GroupDef {
+    /// Publishes this box's contexts to its subtree — the viewport's `ScrollArea`.
+    ///
+    /// The same three moves `ProviderElement` makes, on the node that already exists, so publishing
+    /// costs no wrapper node and cannot re-parent an absolutely positioned child. Returns the entries
+    /// for the caller to hold as a descent guard while the children reconcile.
+    fn publish_providers(
+        &self,
+        id: NodeId,
+        arena: &mut TreeArena,
+    ) -> Vec<(CtxId, ProviderValue)> {
+        let provided: Vec<(CtxId, ProviderValue)> = self
+            .providers
+            .iter()
+            .map(|grant| (grant.id(), grant.reader()))
+            .collect();
+        if !provided.is_empty() {
+            arena.get_mut(id).state.core.provided = Some(provided.clone());
+        }
+        provided
     }
 }
 
@@ -373,6 +414,7 @@ mod tests {
             enter: None,
             layout_id: None,
                 core: Default::default(),
+                providers: Vec::new(),
                 width: None,
                 height: None,
                 transform: Transform::IDENTITY,
@@ -455,6 +497,7 @@ mod tests {
             enter: None,
             layout_id: None,
                 core: Default::default(),
+                providers: Vec::new(),
                 width: None,
                 height: None,
                 transform: Transform::IDENTITY,
@@ -528,6 +571,7 @@ mod tests {
             enter: None,
             layout_id: None,
                 core: Default::default(),
+                providers: Vec::new(),
                 width: None,
                 height: None,
                 transform: Transform::IDENTITY,

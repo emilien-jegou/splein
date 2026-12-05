@@ -12,6 +12,7 @@ riode-toolkit-common = { path = "../riode-toolkit-common", version = "0.1.0" }
 riode-toolkit-dbus = { path = "../riode-toolkit-dbus", version = "0.1.0" }
 zbus = { version = "5", features = ["p2p"] }
 serde = "1"
+parking_lot = { workspace = true }
 tracing = { workspace = true }
 thiserror = { workspace = true }
 

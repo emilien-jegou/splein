@@ -124,6 +124,7 @@ thread_local! {
 fn leaver_element() -> Element {
     Element::new(crate::dsl::GroupDef {
         key: Some(Key::from("leaver")),
+        providers: Vec::new(),
         core: Default::default(),
         width: Some(crate::foundation::Sizing::of(crate::foundation::Size::Fixed(100.0))),
         height: Some(crate::foundation::Sizing::of(crate::foundation::Size::Fixed(100.0))),
@@ -180,6 +181,7 @@ fn leaver_engine() -> (Engine, Signal<bool>) {
     };
     let root = Element::new(crate::dsl::GroupDef {
         key: None,
+        providers: Vec::new(),
         core: Default::default(),
         width: Some(crate::foundation::Sizing::of(crate::foundation::Size::Fixed(400.0))),
         height: Some(crate::foundation::Sizing::of(crate::foundation::Size::Fixed(300.0))),

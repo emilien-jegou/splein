@@ -30,7 +30,7 @@ impl<'a> MaterialRunner<'a> {
     ) {
         let started = encode_census::timer();
         encode_census::material();
-        let (signature, composed) = materials.compose(paint, GroupPhase::Composite, group);
+        let (signature, composed) = materials.compose(paint, GroupPhase::Composite, group, self.fusion);
         let entry = materials.get_or_create_effect(EffectPipelineSpec {
             device: &self.gpu.device,
             ortho_buf: &self.buffers.ortho_buf,
@@ -152,6 +152,7 @@ impl<'a> MaterialRunner<'a> {
             group,
             &paint.resolve_shape_geo(geo),
             &mut uniform_bytes,
+            self.fusion,
         );
         self.buffers.stage_uniform(u_offset, &uniform_bytes);
         Some((geo_offset, u_offset))

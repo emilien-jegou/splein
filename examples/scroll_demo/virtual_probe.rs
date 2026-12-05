@@ -6,10 +6,12 @@
 // It does not exercise surface acquisition, presentation, or extra damage.
 //
 // Knobs (env, read once):
-// - RIODE_VIRTUAL_WHEEL_PX=<f32>  drive the virtual list like a wheel
-//   (elements knob; 0/off = parked list).
 // - RIODE_PROBE_SCALE=<f32>       device scale (default 1.0; use 2 to match
 //   the user's HiDPI path).
+//
+// The wheel driver this probe used (`RIODE_VIRTUAL_WHEEL_PX`) went with
+// `VirtualScrollView`: the window is now app code in `windowed.rs`, so drive it by
+// calling `ScrollWindow` — the probe only measures the parked page.
 //
 // This isolates offscreen rendering from compositor and window pacing; it
 // does not establish that every pipeline stage is sound.
@@ -28,10 +30,6 @@ fn main() {
         .ok()
         .and_then(|v| v.parse::<f32>().ok())
         .unwrap_or(1.0);
-    let wheel = std::env::var("RIODE_VIRTUAL_WHEEL_PX")
-        .ok()
-        .and_then(|v| v.parse::<f32>().ok())
-        .unwrap_or(0.0);
 
     let (w, h) = (
         (960.0 * scale).round() as u32,
@@ -50,11 +48,14 @@ fn main() {
         engine.frame();
     }
 
-    // The virtual row's band in the REAL page layout (fixed heights stack
-    // from the top): 5 blocks of 110 + 16 gaps under the header — measured
-    // from the demo's own row compositions (VirtualScrollRow).
-    let vsc_top: f32 = 28.0 + 96.0 + 20.0 + 8.0 + 24.0 + 110.0 * 4.0 + 16.0 * 4.0;
-    let vsc_h: f32 = 110.0;
+    // The band the probe samples, read from the layout the demo actually produced
+    // instead of hand-summed from its row heights: the sum was a second source of
+    // truth that reported a clean probe wherever it happened to land.
+    let band = engine
+        .nodes()
+        .absolute_rect("virtual-band")
+        .expect("the demo's virtual band is keyed `virtual-band` and laid out");
+    let (vsc_top, vsc_h) = (band.y, band.height);
 
     let mut renderer = riode_engine_wgpu::WgpuRenderer::new(
         pollster::block_on(riode_engine_wgpu::WgpuContext::init_headless(w, h))
@@ -101,7 +102,7 @@ fn main() {
                 total += 1;
             }
         }
-        if step % 4 == 0 || wheel != 0.0 {
+        if step % 4 == 0 {
             println!(
                 "step={step:>2} laid={} chunks={} fresh={} layers={} mat_draws={} vsc_ink={}%",
                 report.diagnostics.layout.laid_out,
@@ -114,6 +115,6 @@ fn main() {
         }
     }
     println!(
-        "probe done (scale={scale}, wheel={wheel}): the virtual band's ink share above is the raster-level verdict"
+        "probe done (scale={scale}): the virtual band's ink share above is the raster-level verdict"
     );
 }

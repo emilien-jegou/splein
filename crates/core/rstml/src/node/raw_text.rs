@@ -163,11 +163,12 @@ impl<C> RawText<C> {
 
     #[cfg(feature = "rawtext-stable-hack-module")]
     pub(crate) fn recover_space(&mut self, other: &Self) {
-        self.recovered_text = Some(
-            other
-                .to_source_text(self.context_span.is_some())
-                .expect("Cannot recover space in this context"),
-        )
+        // A span that cannot be rendered as source text is not fatal: the node keeps
+        // whatever spacing it already had, which is the documented fallback of this
+        // whole feature.
+        if let Some(text) = other.to_source_text(self.context_span.is_some()) {
+            self.recovered_text = Some(text);
+        }
     }
     #[cfg(feature = "rawtext-stable-hack-module")]
     pub(crate) fn init_recover_space(&mut self, init: String) {

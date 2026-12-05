@@ -42,7 +42,7 @@ pub(super) fn run<'p>(
     first: wgpu::RenderPass<'p>,
     draw: CompositeChain<'_>,
 ) -> Option<(wgpu::RenderPass<'p>, u32)> {
-    let groups = riode_primitives::group_count(draw.paint, GroupPhase::Composite);
+    let groups = riode_primitives::group_count(draw.paint, GroupPhase::Composite, runner.fusion);
     let depth = layers.stack.len();
     let mut slot: Option<wgpu::RenderPass<'p>> = Some(first);
     let mut ortho = draw.parent_ortho;

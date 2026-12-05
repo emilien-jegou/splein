@@ -6,6 +6,10 @@ publish = true
 description = "Auth toolkit hooks for riode: PAM conversations, greetd sessions"
 license = "OSL-3.0"
 
+[[bin]]
+name = "riode-pam-helper"
+path = "src/bin/riode_pam_helper.rs"
+
 [dependencies]
 riode-core = { path = "../../core/riode-core", version = "0.2.0" }
 riode-toolkit-common = { path = "../riode-toolkit-common", version = "0.1.0" }

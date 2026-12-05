@@ -60,4 +60,9 @@ The one that bites: **the default is explicit.** `get_or(default)` replaces the
 whole chain when nothing provides, in the same way an unprovided read would
 have; and because the chain is checked at compile time, a
 `Context<Theme>` can never be provided with a `Signal<Color>`.
+
+Context shares values down a view subtree. For state shared outside that
+provider relationship but still within one reactive runtime, see
+[runtime-scoped `shared`](/docs/libs-common). It is keyed by runtime identity:
+separately constructed runtimes do not get the same shared value.
 </SectionShell>

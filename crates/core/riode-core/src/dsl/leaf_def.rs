@@ -1,7 +1,7 @@
 // Responsibility: Erased leaf element definition, constructors, dirty tracking, and reconciliation.
 
 use crate::dsl::cleanup::clean_orphaned_children;
-use crate::dsl::core_props::{CoreProps, HasCoreProps};
+use crate::dsl::core_props::{CoreElement, CoreProps, HasCoreProps};
 use crate::dsl::element::IntoElement;
 use crate::dsl::element::{Element, ElementNode};
 use crate::dsl::leaf::{LeafBuilder, LeafProps};
@@ -56,6 +56,9 @@ impl HasCoreProps for LeafDef {
     fn core_props(&self) -> &CoreProps {
         &self.props.core
     }
+}
+
+impl CoreElement for LeafDef {
     #[inline(always)]
     fn core_props_mut(&mut self) -> &mut CoreProps {
         &mut self.props.core

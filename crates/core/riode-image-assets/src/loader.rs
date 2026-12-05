@@ -1,8 +1,8 @@
 // Responsibility: On-demand resolution, dev fast-path loading, and background JIT asset compilation.
 
+use parking_lot::Mutex;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 
 use super::raster::ImageProcessor;
 use super::pixels::premultiply_rgba8;
@@ -93,7 +93,7 @@ fn dev_load_source(base_dir: &Path, asset_id: AssetId) -> Option<ImageSource> {
 
 #[cfg(debug_assertions)]
 fn spawn_jit_bake(asset_id: AssetId, asset_dir: PathBuf, base_dir: PathBuf) {
-    let mut guard = IN_FLIGHT.lock().unwrap();
+    let mut guard = IN_FLIGHT.lock();
     let set = guard.get_or_insert_with(HashSet::new);
     if !set.insert(asset_id) {
         return;
@@ -145,10 +145,8 @@ fn spawn_jit_bake(asset_id: AssetId, asset_dir: PathBuf, base_dir: PathBuf) {
             tracing::error!(?panic, "JIT bake thread panicked");
         }
 
-        if let Ok(mut guard) = IN_FLIGHT.lock() {
-            if let Some(set) = guard.as_mut() {
-                set.remove(&asset_id);
-            }
+        if let Some(set) = IN_FLIGHT.lock().as_mut() {
+            set.remove(&asset_id);
         }
     });
 }

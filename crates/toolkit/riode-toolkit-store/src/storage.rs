@@ -1,10 +1,11 @@
 // Responsibility: One scope's files — atomic reads, coalesced writes, and a flush.
 
+use parking_lot::Mutex;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
@@ -93,12 +94,8 @@ impl Storage {
     /// A write after a [`Storage::remove`] is a fresh value: it clears the
     /// removal so the flusher publishes it.
     pub fn write(&self, key: &str, bytes: Vec<u8>) {
-        if let Ok(mut pending) = self.pending.lock() {
-            pending.insert(key.to_string(), bytes);
-        }
-        if let Ok(mut removed) = self.removed.lock() {
-            removed.remove(key);
-        }
+        self.pending.lock().insert(key.to_string(), bytes);
+        self.removed.lock().remove(key);
     }
 
     /// Writes everything queued, now. Returns how many keys landed.
@@ -127,12 +124,8 @@ impl Storage {
     /// drain renames under: a drain that already took the key learns it was
     /// deleted and drops its copy, instead of renaming a deleted key back.
     pub fn remove(&self, key: &str) -> bool {
-        if let Ok(mut removed) = self.removed.lock() {
-            removed.insert(key.to_string());
-        }
-        if let Ok(mut pending) = self.pending.lock() {
-            pending.remove(key);
-        }
+        self.removed.lock().insert(key.to_string());
+        self.pending.lock().remove(key);
         std::fs::remove_file(self.path_for(key)).is_ok()
     }
 
@@ -260,10 +253,10 @@ mod tests {
 
         // The half of a concurrent drain that runs before `remove`: the take.
         let taken = {
-            let mut pending = storage.pending.lock().expect("lock");
+            let mut pending = storage.pending.lock();
             Arc::new(Mutex::new(std::mem::take(&mut *pending)))
         };
-        assert_eq!(taken.lock().expect("lock").len(), 1);
+        assert_eq!(taken.lock().len(), 1);
 
         storage.remove("gone");
 

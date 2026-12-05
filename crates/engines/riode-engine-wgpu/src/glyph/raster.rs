@@ -15,8 +15,9 @@
 // - CFF stem darkening is opt-in (see `analytic`).
 
 use std::hash::{Hash, Hasher};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
+use parking_lot::Mutex;
 use rustc_hash::FxHasher;
 use swash::scale::{Render, ScaleContext, Source, StrikeWith};
 
@@ -158,10 +159,7 @@ impl GlyphRasterizer {
     /// so pointer-based cache keys can never be reused by another font.
     fn retain_font(&self, font: &FontRef) {
         let bytes = Arc::as_ptr(&font.data.bytes) as usize;
-        let mut fonts = self
-            .retained_fonts
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut fonts = self.retained_fonts.lock();
         if !fonts
             .iter()
             .any(|retained| Arc::as_ptr(&retained.bytes) as usize == bytes)
@@ -341,7 +339,7 @@ impl GlyphRasterizer {
         size_mul: f32,
     ) -> Option<Outline> {
         let _span = tracing::info_span!("Raster::GlyphOutline", size = size * size_mul).entered();
-        let mut scaler = self.scaler.lock().unwrap();
+        let mut scaler = self.scaler.lock();
         let Some(sfont) = swash::FontRef::from_index(&font.data.bytes, font.data.index as usize)
         else {
             drop(scaler);
@@ -490,7 +488,7 @@ impl GlyphRasterizer {
         py: u8,
         sources: &[Source],
     ) -> Option<swash::scale::image::Image> {
-        let mut scaler = self.scaler.lock().unwrap();
+        let mut scaler = self.scaler.lock();
         let sfont = swash::FontRef::from_index(&font.data.bytes, font.data.index as usize)?;
         let mut context = scaler
             .builder(sfont)

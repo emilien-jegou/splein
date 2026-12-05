@@ -49,9 +49,25 @@ a container already owns the runs written inside it, styled by its `text:` props
 
 That row lays `"Sidebar"` out as an anonymous text leaf beside its other children, at
 the row's own typography. It is the same thing as wrapping it in a `<text>` — one node
-less to write. Reach for `<text>` when you need the run *as an element*: a dynamic body
-(`{message}`), the styled paragraph grammar, or a leaf that is nothing but text. See
-[Group](/docs/group) for the full `text:` vocabulary.
+less to write.
+
+A computed body is not a reason to reach for `<text>` either. A `{…}` child is decided by
+its *type*: text (a `String`, `&'static str`, `Prop<String>`, a signal, a number) becomes
+the container's run, and an element tree is spliced in unchanged.
+
+```rust
+<col gap={6} p={10} text:fs={12} text:color="#FFD9D6">{message}</col>
+<col gap={6} p={10} text:fs={12}>"Your message: {message}"</col>
+```
+
+Both rows paint one run at the column's own type. Reach for `<text>` when you need the
+run *as an element*: the styled paragraph grammar, a leaf that is nothing but text, or a
+run whose own props differ from the container it sits in. See [Group](/docs/group) for
+the full `text:` vocabulary.
+
+A **view root** is one element, not a child list, so a view that is nothing but a run
+spells it out — `view! { <text fs={13}>{label}</text> }`. There is no container above it to
+own the run, which is also why nothing can lend it typography.
 
 ## Two ways to write it
 

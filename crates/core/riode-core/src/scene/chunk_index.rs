@@ -14,6 +14,9 @@ use smallvec::SmallVec;
 /// area rather than to a background chunk's window coverage.
 #[derive(Clone, Debug, Default)]
 pub struct TileChunkIndex {
+    /// Every chunk in the index, for the "all tiles" mask: a damage rect too large
+    /// to enumerate must still repaint everything, not nothing.
+    all: Vec<u32>,
     tiles: FxHashMap<Tile, SmallVec<[u32; 4]>>,
     large: SmallVec<[u32; 8]>,
     chunk_count: usize,
@@ -25,6 +28,7 @@ impl TileChunkIndex {
         let mut index = Self::default();
         for (chunk, bounds) in chunks {
             index.chunk_count += 1;
+            index.all.push(chunk);
             let Some(span) = Tile::span(bounds) else {
                 continue;
             };
@@ -58,6 +62,12 @@ impl TileChunkIndex {
     }
 
     pub fn query_into(&self, mask: &TileMask, out: &mut Vec<u32>) {
+        if mask.overflow() {
+            // An unenumerable damage rect covers everything: every chunk is a
+            // candidate, which is what the mask means (see `TileMask::overflow`).
+            out.extend(self.all.iter().copied());
+            return;
+        }
         out.extend(self.large.iter().copied());
         for tile in mask.iter() {
             if let Some(bucket) = self.tiles.get(tile) {

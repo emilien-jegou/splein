@@ -132,7 +132,10 @@ impl ImageElement {
     pub fn into_leaf(mut self) -> riode_core::dsl::leaf_def::LeafDef {
         if let Some(source) = &self.source {
             if self.props.width.is_none() && self.props.height.is_none() {
-                let (w, h) = (source.width as f32, source.height as f32);
+                // Bitmap pixels are *device* px: on a 2× display a 3000 px photo is
+                // 1500 logical px, and stating 3000 asked the layout for ten screens.
+                let scale = riode_core::foundation::scale_factor().max(1.0e-3);
+                let (w, h) = (source.width as f32 / scale, source.height as f32 / scale);
                 self.props.width =
                     Some(riode_core::foundation::Sizing::of(riode_core::foundation::Size::fixed(w)));
                 self.props.height =

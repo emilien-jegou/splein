@@ -26,7 +26,8 @@ pub fn use_portal_settings(runtime: Rc<RefCell<ReactiveRuntime>>) -> PortalSetti
     // Keep the bridge alive and register its drain, or the portal's events
     // would queue into a dropped receiver and the head would never see them.
     pump::register(&runtime, Rc::new(move || bridge.pump()));
-    std::thread::Builder::new()
+    let fallback = head.clone();
+    let spawned = std::thread::Builder::new()
         .name("riode-xdg-portal".into())
         .spawn(move || {
             let Ok(conn) = riode_toolkit_dbus::DBusConnection::connect(
@@ -44,8 +45,14 @@ pub fn use_portal_settings(runtime: Rc<RefCell<ReactiveRuntime>>) -> PortalSetti
                 }
             }
             watch_settings(&conn, sender);
-        })
-        .expect("spawn xdg portal backend");
+        });
+    // A thread the process refuses to start is an environment condition, not a
+    // bug: report the portal as gone, and the head degrades like it does when
+    // no portal service is on the bus.
+    if spawned.is_err() {
+        tracing::warn!("xdg: cannot start the portal thread; appearance is unavailable");
+        fallback.handle(&XdgEvent::Gone);
+    }
     head
 }
 
@@ -60,7 +67,7 @@ pub fn use_portal_settings(runtime: Rc<RefCell<ReactiveRuntime>>) -> PortalSetti
 /// let portal = use_portal_settings(runtime);
 /// portal.color_scheme().get();       // the user's dark/light preference
 ///
-/// let trash = Trash::home();
+/// let Ok(trash) = Trash::home() else { return }; // no HOME, no home trash
 /// trash.list();                      // Vec<TrashEntry>, oldest-last filename order
 /// trash.empty();                     // or restore(entry), trash(path)
 /// ```

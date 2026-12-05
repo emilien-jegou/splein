@@ -12,10 +12,10 @@ pub fn Page() -> impl IntoElement {
     let clock = use_frame_clock();              // Signal<f64>, monotonic seconds
 
     view! {
-        <col w="fill" h="fill" gap={12} p={24} fill="#101014">
-            <text fs={13} color="#FFFFFF">{count.map(|n| format!("{n} clicks"))}</text>
-            <g rounded={8} p={10} fill="#1C1C22" on:click={count.increment}>
-                <text fs={13} color="#E4E4E7">"Increment"</text>
+        <col w="fill" h="fill" gap={12} p={24} fill="#101014" text:fs={13} text:color="#FFFFFF">
+            {count.map(|n| format!("{n} clicks"))}
+            <g rounded={8} p={10} fill="#1C1C22" on:click={count.increment} text:fs={13} text:color="#E4E4E7">
+                "Increment"
             </g>
         </col>
     }
@@ -86,6 +86,12 @@ Effects re-run on every rebuild of a *stable* scope — that is how a body that
 started reading a different signal re-subscribes. In an anonymous scope there is
 nothing to recall, so state is not filed at all: put hooks in a `#[component]`
 or a keyed scope.
+
+`use_async(work)` runs `work` on a worker thread and returns its result through
+`AsyncValue`. Rebuilding the owning component cancels the previous task and
+starts the new one; unmounting cancels its task. The worker closure must be
+`Send + 'static` and must not access signals or tree state—the result is applied
+on the UI thread when the runtime pumps tasks.
 
 ## The closure-capture gotcha
 

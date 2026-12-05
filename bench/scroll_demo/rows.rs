@@ -62,17 +62,20 @@ pub fn LinearScrollWorkload(handle: ScrollHandle, row_count: usize) -> impl Into
 #[component]
 pub fn VirtualListWorkload(handle: ScrollHandle, row_count: usize) -> impl IntoElement {
     view! {
-        <VirtualScrollView
-            w="fill"
-            h="fill"
-            len={row_count}
-            row_height={VIRTUAL_ROW_HEIGHT}
-            handle={handle}
-            row={|index| {
-                view! { <VirtualScrollRow index={index} /> }.into_element()
-            }}
-        />
+        <ScrollView w="fill" h="fill" handle={handle}>
+            <WindowedRows row_count={row_count} />
+        </ScrollView>
     }
+}
+
+/// The same three lines an app writes: a track table, a window over the published area, a segment.
+#[component]
+fn WindowedRows(row_count: usize) -> impl IntoElement {
+    let area = scroll_area().evaluate();
+    let window = ScrollWindow::rows(area, ScrollTrack::uniform(VIRTUAL_ROW_HEIGHT)).span(0..row_count);
+    let height = window.height();
+    let cells = window.segment(|index, _| view! { <VirtualScrollRow index={index} /> }.into_element());
+    view! { <g w="fill" h={height} /> }.child_segments(vec![cells])
 }
 
 #[component(name = "scroll_bench::LinearScrollRow")]

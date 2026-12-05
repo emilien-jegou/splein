@@ -6,16 +6,12 @@ pub fn Page() -> impl IntoElement {
         // main-axis distribution + cross-axis alignment
         <col gap={8}>
             <row justify="between" items="center" h={48}>
-                <text>"left"</text>
-                <text>"right"</text>
+                "left"
+                "right"
             </row>
-            <row justify="center" items="center" w="fill">
-                <text>"centered both ways"</text>
-            </row>
+            <row justify="center" items="center" w="fill">"centered both ways"</row>
             // a one-box placement shorthand
-            <row place="center" w="fill" h={80}>
-                <text>"the only child, centered"</text>
-            </row>
+            <row place="center" w="fill" h={80}>"the only child, centered"</row>
         </col>
     }
 }

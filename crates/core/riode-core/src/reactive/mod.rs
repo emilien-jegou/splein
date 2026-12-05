@@ -96,6 +96,7 @@ pub mod viewport;
 pub mod watch;
 
 mod imports {
+    pub(super) use crate::runtime::panic::boundary;
     pub(super) use crate::anim::{Spring, transition::Transition};
     pub(super) use crate::dsl::element_ref::ElementRef;
     #[cfg(test)]

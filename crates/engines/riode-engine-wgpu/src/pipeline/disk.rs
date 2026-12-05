@@ -136,15 +136,30 @@ fn cache_disabled() -> bool {
 fn cache_path(info: &wgpu::AdapterInfo) -> Option<PathBuf> {
     let dir = match std::env::var_os("RIODE_PIPELINE_CACHE_DIR") {
         Some(dir) => PathBuf::from(dir),
-        None => PathBuf::from(std::env::var_os("XDG_CACHE_HOME")?)
-            .join("riode")
-            .join("pipeline-cache"),
+        None => cache_dir()?.join("riode").join("pipeline-cache"),
     };
     let adapter = sanitize(&info.name);
     let driver = sanitize(info.driver_info.split(['(', ' ']).next().unwrap_or("driver"));
     // The wgpu major is in the name because `get_data` is explicitly an implementation detail:
     // the next upgrade invalidates every file, and this keeps them from piling up.
     Some(dir.join(format!("{adapter}-{driver}-wgpu30.bin")))
+}
+
+/// `$XDG_CACHE_HOME`, else the platform's per-user cache directory.
+///
+/// Requiring `XDG_CACHE_HOME` silently disabled the cache on every session that
+/// does not set it — most non-desktop logins, macOS and Windows — so each launch
+/// recompiled every WGSL pipeline, the cost the cache exists to remove.
+fn cache_dir() -> Option<PathBuf> {
+    if let Some(explicit) = std::env::var_os("XDG_CACHE_HOME").filter(|dir| !dir.is_empty()) {
+        return Some(PathBuf::from(explicit));
+    }
+    if let Some(local) = std::env::var_os("LOCALAPPDATA").filter(|dir| !dir.is_empty()) {
+        return Some(PathBuf::from(local));
+    }
+    std::env::var_os("HOME")
+        .filter(|home| !home.is_empty())
+        .map(|home| PathBuf::from(home).join(".cache"))
 }
 
 /// The file name has to survive being a file name on every platform the engine builds for.

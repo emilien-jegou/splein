@@ -12,6 +12,31 @@ pub(crate) fn relative(root: &Path, path: &Path) -> String {
         .replace('\\', "/")
 }
 
+/// Fails when a configured root is missing or is not a directory.
+///
+/// Discovery treats an unreadable directory as empty, which is right for a
+/// single subtree and catastrophic for a root: the gate would report "no policy
+/// findings" and exit 0 while checking nothing. Every root must exist.
+pub(crate) fn validate_roots(root: &Path, config: &Config) -> Result<(), String> {
+    if config.roots.is_empty() {
+        return Err("no `roots` configured: the policy would scan nothing".into());
+    }
+    for name in &config.roots {
+        let dir = root.join(name);
+        match fs::metadata(&dir) {
+            Ok(meta) if meta.is_dir() => {}
+            Ok(_) => return Err(format!("root `{name}` is not a directory: {}", dir.display())),
+            Err(error) => {
+                return Err(format!(
+                    "root `{name}` cannot be read ({}): {error}",
+                    dir.display()
+                ))
+            }
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn rust_files(root: &Path, config: &Config) -> Vec<PathBuf> {
     let mut out = Vec::new();
     for name in &config.roots {
@@ -48,9 +73,14 @@ fn walk(dir: &Path, config: &Config, out: &mut Vec<PathBuf>) {
 mod tests;
 
 pub(crate) fn lines(path: &Path) -> Vec<String> {
-    fs::read_to_string(path)
-        .map(|text| text.lines().map(str::to_owned).collect())
-        .unwrap_or_default()
+    // Lossy rather than `read_to_string`: a single latin-1 byte in a comment must
+    // not turn the file into an empty one, which would silence every rule on it
+    // (`panic-site` finds nothing, `responsibility` fires, `file-length` counts 0).
+    let bytes = fs::read(path).unwrap_or_default();
+    String::from_utf8_lossy(&bytes)
+        .lines()
+        .map(str::to_owned)
+        .collect()
 }
 
 /// Code lines only: blank lines, `//` comments, and `///`/`//!` docs excluded.

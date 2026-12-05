@@ -106,21 +106,48 @@ mod snippets {
         }
     }
 
+    /// "A `{…}` child is decided by its type" — the Group and Text pages' promise, compiled.
+    ///
+    /// An owned `String`, a signal, a `Prop<String>` and a holed literal each become one run
+    /// carrying the container's own typography; an element tree is spliced in unchanged.
+    #[component]
+    pub fn TypedChild(message: String, name: Signal<String>, bound: Prop<String>) -> impl IntoElement {
+        let rows = vec![Element::empty()];
+        view! {
+            <col gap={6} p={10} text:fs={12} text:color="#FFD9D6">
+                {message}
+                {name}
+                {bound}
+                "{name}"
+                <g>{rows}</g>
+            </col>
+        }
+    }
+
+    /// The `Components` page: children cross the seam like any other child position, so a
+    /// component called with a run needs no text element wrapped round it.
+    #[component]
+    pub fn Card(children: Vec<Element>) -> impl IntoElement {
+        view! { <col gap={8} p={16} rounded={12} fill="#1C1C22">{children}</col> }
+    }
+
+    #[component]
+    pub fn CardWithRun() -> impl IntoElement {
+        let label = String::from("inside");
+        view! { <Card>{label}</Card> }
+    }
+
     /// The `Alignment` page: justify on the main axis, items on the cross axis, place for both.
     #[component]
     pub fn Alignment() -> impl IntoElement {
         view! {
             <col gap={8}>
                 <row justify="between" items="center" h={48}>
-                    <text>"left"</text>
-                    <text>"right"</text>
+                    "left"
+                    "right"
                 </row>
-                <row justify="center" items="center" w="fill">
-                    <text>"centered both ways"</text>
-                </row>
-                <row place="center" w="fill" h={80}>
-                    <text>"the only child, centered"</text>
-                </row>
+                <row justify="center" items="center" w="fill">"centered both ways"</row>
+                <row place="center" w="fill" h={80}>"the only child, centered"</row>
             </col>
         }
     }

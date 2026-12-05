@@ -40,7 +40,7 @@ impl<'a> MaterialRunner<'a> {
             return;
         }
 
-        let (signature, composed) = materials.compose(paint, phase, group);
+        let (signature, composed) = materials.compose(paint, phase, group, self.fusion);
         let entry = materials.get_or_create(MaterialPipelineSpec {
             device: &self.gpu.device,
             material_geo_buf: &self.buffers.material_geo_buf,
@@ -130,7 +130,14 @@ impl<'a> MaterialRunner<'a> {
             let content = draw.content_region.copied().unwrap_or(*draw.region);
             riode::foundation::Geo::new(content.width / dpr, content.height / dpr, [0.0; 4], 0.0)
         });
-        riode_primitives::write_group_uniforms(draw.paint, draw.phase, draw.group, &geo, &mut bytes);
+        riode_primitives::write_group_uniforms(
+            draw.paint,
+            draw.phase,
+            draw.group,
+            &geo,
+            &mut bytes,
+            self.fusion,
+        );
         self.buffers.stage_uniform(offset, &bytes);
         Some(offset)
     }

@@ -29,14 +29,12 @@ file-length	crates/core/riode-elements/macros/src/engine/for_node.rs
 file-length	crates/core/riode-elements/macros/src/engine/generic.rs
 file-length	crates/core/riode-elements/src/group/mod.rs
 file-length	crates/core/riode-elements/src/group/shorthands.rs
-file-length	crates/core/riode-elements/src/scroll/virtual_view.rs
 file-length	crates/core/riode-elements/src/text/cache.rs
 file-length	crates/core/riode-elements/src/text/engine.rs
 file-length	crates/core/riode-elements/src/text/leaf.rs
 file-length	crates/core/riode-elements/src/text/mod.rs
 file-length	crates/core/riode-elements/src/text/runs.rs
 file-length	crates/core/riode-elements/src/text/selection.rs
-file-length	crates/core/riode-elements/tests/virtual_scroll_probe.rs
 file-length	crates/core/riode-primitives/src/primitives/shadow/types.rs
 file-length	crates/engines/riode-engine-wgpu/src/context.rs
 file-length	crates/engines/riode-engine-wgpu/src/glyph/analytic.rs
@@ -179,11 +177,9 @@ module-import	crates/core/riode-elements/macros/src/engine/generic.rs
 module-import	crates/core/riode-elements/macros/src/engine/prop_value.rs
 module-import	crates/core/riode-elements/src/scroll/axis.rs
 module-import	crates/core/riode-elements/src/scroll/gesture.rs
-module-import	crates/core/riode-elements/src/scroll/view.rs
-module-import	crates/core/riode-elements/src/scroll/virtual_view.rs
 module-import	crates/core/riode-elements/src/text/syntax.rs
-module-import	crates/core/riode-primitives/src/primitives/shadow/types.rs
 module-import	crates/core/riode-primitives/src/foundation/composition.rs
+module-import	crates/core/riode-primitives/src/primitives/shadow/types.rs
 module-import	crates/engines/riode-engine-wgpu/src/renderer/material_runner.rs
 responsibility	bench/startup/main.rs
 responsibility	bench/startup/view.rs
@@ -196,7 +192,6 @@ responsibility	crates/core/riode-core/src/tree/id.rs
 responsibility	crates/core/riode-elements/src/scroll/mod.rs
 responsibility	crates/core/riode-elements/src/text/layout.rs
 responsibility	crates/core/riode-elements/tests/scroll_scene_probe.rs
-responsibility	crates/core/riode-elements/tests/virtual_scroll_probe.rs
 responsibility	crates/core/riode-primitives/src/foundation/mod.rs
 responsibility	crates/core/riode-primitives/src/primitives/blur/mod.rs
 responsibility	crates/core/riode-primitives/src/primitives/shadow/types.rs

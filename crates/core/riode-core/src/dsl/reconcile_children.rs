@@ -197,16 +197,15 @@ fn reconcile_guarded(
     elem: Element,
 ) -> NodeId {
     let depth = runtime.borrow().observer_depth();
-    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+    match crate::runtime::panic::boundary("reconcile", || {
         elem.reconcile(runtime, arena, router, existing)
-    }));
-    match result {
+    }) {
         Ok(id) => id,
-        Err(payload) => {
+        Err(incident) => {
             runtime.borrow_mut().truncate_observer_stack(depth);
             tracing::error!(
                 "riode: child reconcile failed ({}); mounting blank node",
-                crate::dsl::component::panic_message(&payload)
+                incident.headline()
             );
             existing.unwrap_or_else(|| arena.insert(LayoutNode::default()))
         }

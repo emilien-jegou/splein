@@ -1,0 +1,83 @@
+// Responsibility: Turning a resolved window into a drain-time child segment — one keyed, absolutely
+// placed box per cell, at the track position the geometry says it occupies.
+
+use super::super::imports::*;
+use super::Spec;
+use riode_core::dsl::element::Element;
+use riode_core::dsl::{ChildSegment, IntoElement};
+use riode_core::foundation::Size;
+use riode_core::reactive::computed::Computed;
+use riode_core::reactive::Cx;
+use std::cell::RefCell;
+use std::rc::Rc;
+
+/// Builds the segment.
+///
+/// The closure is re-run by the scheduler in the commit that drained the area's offset write, which is
+/// what keeps the mounted cells in the frame that scrolled: the II.18.24 defect is exactly a window
+/// read from a component body instead of from here. The spec borrow is released before any cell is
+/// built, because a cell body may read the same window back.
+pub(super) fn segment(
+    spec: Rc<RefCell<Spec>>,
+    window: Computed<super::CoordRange>,
+    build: impl Fn(usize, usize) -> Element + 'static,
+) -> ChildSegment {
+    ChildSegment::Dynamic(Rc::new(move || {
+        let range = window.get();
+        let slots = {
+            let spec = spec.borrow();
+            let mut slots = Vec::with_capacity(range.rows.len().saturating_mul(range.cols.len()));
+            for row in range.rows.clone() {
+                let y = spec.rows.start(row);
+                let h = spec.rows.size(row);
+                for col in range.cols.clone() {
+                    slots.push(Slot {
+                        row,
+                        col,
+                        x: spec.cols.as_ref().map(|cols| cols.start(col)),
+                        w: spec.cols.as_ref().map(|cols| cols.size(col)),
+                        y,
+                        h,
+                    });
+                }
+            }
+            slots
+        };
+        slots
+            .into_iter()
+            .map(|slot| place(slot, &build))
+            .collect()
+    }))
+}
+
+/// Where one cell sits: absolute in content pixels, so a cell never has to state its own geometry.
+struct Slot {
+    row: usize,
+    col: usize,
+    x: Option<f64>,
+    y: f64,
+    w: Option<f32>,
+    h: f32,
+}
+
+fn place(slot: Slot, build: &impl Fn(usize, usize) -> Element) -> Element {
+    let key = format!("cell-{}-{}", slot.row, slot.col);
+    let child = build(slot.row, slot.col);
+    let ty = slot.y as f32;
+    let element = match (slot.x, slot.w) {
+        // Two axes: the slot is the column's width, positioned in content space.
+        (Some(x), Some(w)) => view! {
+            <g key={key.clone()} absolute=true ml={x as f32} mt={ty} w={w} h={slot.h} clip>{child}</g>
+        }
+        .into_element(),
+        // One axis: the row fills the viewport's width.
+        _ => view! {
+            <g key={key.clone()} absolute=true mt={ty} w={Size::Percent(1.0)} h={slot.h}>{child}</g>
+        }
+        .into_element(),
+    };
+    match Cx::current() {
+        Some(cx) => cx.enter_keyed(key, || element),
+        None => element,
+    }
+}

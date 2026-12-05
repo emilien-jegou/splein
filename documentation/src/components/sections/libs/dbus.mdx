@@ -36,9 +36,12 @@ pub fn Battery(runtime: Rc<RefCell<ReactiveRuntime>>) -> impl IntoElement {
     // A whole BlueZ-style tree: objects appear and vanish as devices do.
     let bluez = ObjectManager::subscribe(runtime, BusKind::System, "org.bluez", "/");
 
+    // One view, one root: the two readings share the box's type.
     view! {
-        <text fs={13}>{format!("{:.0}%", percent.unwrap_or(0.0))}</text>
-        <text fs={13}>{bluez.objects().get().len().to_string()}</text>
+        <col gap={4} text:fs={13}>
+            {format!("{:.0}%", percent.unwrap_or(0.0))}
+            {bluez.objects().get().len().to_string()}
+        </col>
     }
 }
 ```
