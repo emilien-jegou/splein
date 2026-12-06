@@ -2,14 +2,14 @@
 
 use crate::types::{device_state, AdapterState, DeviceState};
 use riode_core::reactive::Computed;
-use riode_toolkit_common::Availability;
+use riode_toolkit_common::{executor_of, Availability, Runtime};
 use riode_toolkit_dbus::ManagedObject;
 use tracing::instrument;
 
 /// A BlueZ device (remote peripheral) as typed reactive state. Every accessor
 /// is a `Computed` over the object tree; misses read as their documented
-/// fallback. Device ops (connect/pair/forget) run on one-shot threads — the
-/// confirmed state arrives through the property updates.
+/// fallback. Device ops (connect/pair/forget) are jobs on the runtime's
+/// executor — the confirmed state arrives through the property updates.
 #[derive(Clone)]
 pub struct BtDevice {
     object: ManagedObject,
@@ -113,7 +113,7 @@ impl BtDevice {
     #[instrument(skip_all, fields(device = self.object.path))]
     pub fn forget(&self) {
         let path = self.object.path.clone();
-        std::thread::spawn(move || {
+        run_command(&self.object.runtime(), move || {
             // BlueZ device paths are always `<adapter>/dev_XX:…`; the owning
             // adapter is the prefix — hardcoding `hci0` breaks multi-adapter
             // machines and renamed radios.
@@ -146,7 +146,7 @@ impl BtDevice {
 
     fn device_call(&self, method: &'static str) {
         let path = self.object.path.clone();
-        std::thread::spawn(move || {
+        run_command(&self.object.runtime(), move || {
             with_proxy("org.bluez", &path, "org.bluez.Device1", |proxy| {
                 if let Err(error) = proxy.call::<&str, _, ()>(method, &()) {
                     tracing::warn!(target: "riode::toolkit", "{method}: {error}");
@@ -157,7 +157,7 @@ impl BtDevice {
 
     fn set_device_property(&self, name: &'static str, value: bool) {
         let path = self.object.path.clone();
-        std::thread::spawn(move || {
+        run_command(&self.object.runtime(), move || {
             with_proxy("org.bluez", &path, "org.freedesktop.DBus.Properties", |proxy| {
                 let call: zbus::Result<()> =
                     proxy.call("Set", &("org.bluez.Device1", name, zbus::zvariant::Value::from(value)));
@@ -231,7 +231,7 @@ impl BtAdapter {
     #[instrument(skip_all, fields(adapter = self.object.path))]
     pub fn set_enabled(&self, enabled: bool) {
         let path = self.object.path.clone();
-        std::thread::spawn(move || {
+        run_command(&self.object.runtime(), move || {
             with_proxy("org.bluez", &path, "org.freedesktop.DBus.Properties", |proxy| {
                 let call: zbus::Result<()> = proxy.call(
                     "Set",
@@ -249,13 +249,24 @@ impl BtAdapter {
     pub fn set_discovering(&self, discovering: bool) {
         let method = if discovering { "StartDiscovery" } else { "StopDiscovery" };
         let path = self.object.path.clone();
-        std::thread::spawn(move || {
+        run_command(&self.object.runtime(), move || {
             with_proxy("org.bluez", &path, "org.bluez.Adapter1", |proxy| {
                 if let Err(error) = proxy.call::<&str, _, ()>(method, &()) {
                     tracing::warn!(target: "riode::toolkit", "discovery: {error}");
                 }
             });
         });
+    }
+}
+
+/// Submits one BlueZ command to the runtime's executor.
+///
+/// A command is one job on a shared, bounded queue — not a thread of its own.
+/// The bound is the queue's capacity, so a burst is a logged refusal the caller
+/// can observe rather than a thread count nobody watches.
+fn run_command(runtime: &Runtime, job: impl FnOnce() + Send + 'static) {
+    if let Err(error) = executor_of(runtime).submit(job) {
+        tracing::warn!(target: "riode::toolkit", "bluez: command refused: {error}");
     }
 }
 

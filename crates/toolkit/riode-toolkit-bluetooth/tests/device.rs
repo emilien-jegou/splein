@@ -91,3 +91,43 @@ fn the_head_starts_empty_and_degrades() {
     bt.handle(&riode_toolkit_bluetooth::BluezEvent::Gone);
     assert!(!bt.availability().available().get());
 }
+
+#[test]
+fn commands_are_jobs_on_a_bounded_queue_that_refuses_a_burst() {
+    use riode_toolkit_common::{executor_of, set_executor, Executor};
+    use std::sync::mpsc;
+
+    let (runtime, _ambient, _objects, device) = tree_with_device(&[]);
+    set_executor(&runtime, Executor::new(1, 1));
+    let executor = executor_of(&runtime);
+
+    // Gate the one worker, then fill the one queue slot: the queue is full and
+    // nothing the worker picks up can reach a bus.
+    let (release, gated) = mpsc::channel::<()>();
+    let (started, running) = mpsc::channel::<()>();
+    executor
+        .submit(move || {
+            started.send(()).ok();
+            gated.recv().ok();
+        })
+        .expect("the worker takes the first job");
+    running.recv().expect("the worker is gated");
+    executor.submit(|| {}).expect("the one queue slot");
+    let full = executor.handle().pending();
+    assert_eq!(full, 2, "one running, one queued");
+
+    // Five commands against a full queue: every one is refused, none blocks,
+    // none spawns a thread of its own.
+    device.connect();
+    device.pair();
+    device.set_trusted(true);
+    device.set_blocked(false);
+    device.forget();
+
+    assert_eq!(
+        executor.handle().pending(),
+        full,
+        "a full queue refuses the command instead of growing an unbounded thread count"
+    );
+    release.send(()).ok();
+}

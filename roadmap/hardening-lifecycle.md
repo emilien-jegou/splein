@@ -20,10 +20,6 @@ half is `hardening-state.md`.
 
 ## The primitives
 
-- [ ] 🐛 **BlueZ routes its commands through the executor.** Five call sites spawn a one-shot thread with no queue, cap, cancellation or retained handle, each opening a fresh blocking bus connection. The fix is the primitive above plus five submissions — and a full pool is a logged refusal, which is a state the reactive side can show rather than a thread count nobody watches.
-  - Where: `crates/toolkit/riode-toolkit-bluetooth/src/device.rs:116,149,160,234,252`
-  - Gate: `tests/device.rs::commands_are_bounded_and_refused_jobs_log`
-
 - [ ] 🐛 **Acquiring a sleep inhibitor cannot block the caller, because the blocking call is not on the reactive path.** `Inhibitor::take` connects to the system bus and calls `Inhibit` synchronously inside what reads like view construction, while the neighbouring `power()` verb hops to a thread. Return a `Signal<Option<Inhibitor>>` handed back through the bridge, so the reactive side only ever holds the *result*; `take` stays as the documented escape hatch, and the four silent `?` drops become logs.
   - Where: `crates/toolkit/riode-toolkit-system/src/power.rs:35,61-80`
   - Gate: `tests/power.rs::taking_an_inhibitor_returns_before_the_bus_call_completes`
