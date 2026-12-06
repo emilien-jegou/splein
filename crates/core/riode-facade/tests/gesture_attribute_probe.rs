@@ -1,10 +1,12 @@
-// Responsibility: Proof that `on:pinch` reaches the box — the namespace member
-// the element vocabulary gained, spelled in `view!` and stored on the handlers.
+// Responsibility: Proof that `on:pinch` and `on:swipe` reach the box — the two
+// namespace members the vocabulary gained, spelled in `view!` and stored as
+// handlers.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use riode::prelude::*;
+use riode::input::SwipeDirection;
 use riode::reactive::{ambient_guard, Cx, ReactiveRuntime};
 
 /// Builds `f` inside a component scope, since a handler claims nothing but a
@@ -54,9 +56,35 @@ fn a_pinch_payload_is_a_typed_event() {
         scale: 1.5,
         rotation: 0.25,
         delta: Point::new(2.0, 0.0),
+        velocity: Point::new(40.0, 0.0),
         phase: GesturePhase::Moved,
         contacts: 2,
     };
     assert_eq!(info.phase, GesturePhase::Moved);
     assert_eq!(info.contacts, 2);
+}
+
+/// The swipe member, same shape: one word per event, the return type deciding.
+#[test]
+fn the_swipe_member_is_spelled_on_the_box() {
+    let def = built(|| {
+        let thrown = Rc::new(Cell::new(None::<SwipeDirection>));
+        let sink = Rc::clone(&thrown);
+        let element = view! {
+            <g on:swipe={move |info: &SwipeInfo| sink.set(Some(info.direction))} />
+        };
+        element.into_def()
+    });
+    assert!(def.handlers.swipe.is_some(), "`on:swipe` declares the slot");
+}
+
+/// A box that wants a swipe must be allowed to drag, or the flick never happens.
+#[test]
+fn a_swipe_makes_the_box_a_drag_target() {
+    let def = built(|| {
+        let element = view! { <g on:swipe={move |_: &SwipeInfo| {}} /> };
+        element.into_def()
+    });
+    assert!(def.handlers.handles_swipe(), "the handler asks for the drag path");
+    assert!(!def.handlers.handles_drag(), "and declares no drag handler of its own");
 }

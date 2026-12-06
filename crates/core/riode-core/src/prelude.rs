@@ -21,7 +21,8 @@ pub use crate::foundation::*;
 pub use crate::hot_reload::*;
 pub use crate::input::{
     ClickInfo, CursorIcon, DragInfo, GesturePhase, HitTest, HoverInfo, KeyCode, KeyEvent,
-    PinchInfo, PointerButton, PointerEvent, PointerPhase, Propagation, WheelInfo,
+    PinchInfo, PointerButton, PointerEvent, PointerPhase, Propagation, SwipeDirection,
+    SwipeInfo, WheelInfo,
 };
 pub use crate::reactive::{
     ambient_guard, batch, computed, pump_tasks, spawn_task, use_async, use_effect,

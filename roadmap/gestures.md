@@ -36,38 +36,6 @@ what decides which items are engine work and which are platform work):
 
 ## The gestures
 
-- [ ] 🧭 **`swipe`: the two-finger flick, and the one-finger one — the commitment at the end of a pan.**
-  Fired **once**, at `GesturePhase::Ended`,
-  when the gesture's speed passed a threshold — carrying `SwipeInfo { direction, distance, velocity,
-  contacts }`. `direction` is one of four (not eight: a diagonal flick is a sloppy flick, and the
-  web's `scroll-snap` reasoning applies), normalised so that a two-finger swipe and a one-finger
-  flick are the same word — which is what lets one handler serve a timestamped list on a trackpad
-  and a photo strip on a phone.
-  - Not a per-frame stream: that is `drag-step` and `pinch`. A swipe is the *decision*, and the
-    engine is the only layer that can make it once instead of per handler.
-  - *(The foundation landed 2026-12-07: `GestureTracker` recognises two contacts and reports
-    `contacts`, so what is left here is the release-velocity decision and the payload — the same
-    `drag_end` velocity the tracker already measures, read once at `Ended`.)*
-  - Platform caveat, recorded so nobody expects magic: a **two-finger trackpad swipe usually arrives
-    as a wheel streak**, because the compositor owns the gesture and forwards axis deltas. `on:wheel`
-    already reports that (with phases, and the snap landing now built on it). `swipe` covers touch
-    screens and any platform that forwards gesture deltas.
-  - Why: "flick left for the next page" is the most-written gesture in a shell app, and today every
-    one of them re-derives it from `DragInfo::velocity`.
-  - Where: `input/event.rs`, `input/gesture.rs`, `input/tracker.rs` (release velocity already
-    exists), `input/router.rs`, the `on:` member list.
-  - Gate: a fast drag released leftwards fires one `swipe` with `direction: Left`; a slow one fires
-    none; a two-contact flick fires one with `contacts: 2`; a swipe that ends in `Cancelled` fires
-    none.
-
-  ```rust
-  // before — every card re-derives the same threshold from the release velocity
-  <g on:drag-end={move |e: &DragInfo| if e.velocity.x < -800.0 { next() }} />
-
-  // after — the decision is the engine's, the handler names what it means
-  <g on:swipe={move |s: &SwipeInfo| if s.direction == Direction::Left { next() }} />
-  ```
-
 - [ ] 🐛 **`pointer-cancel`: an abandoned gesture says so.** `PointerTracker::cancel_gesture()` runs
   when the window loses focus or a compositor grabs the pointer, and it fires **nothing** — so a row
   that follows the pointer keeps a capture it can never learn to drop, and a pressed view stays

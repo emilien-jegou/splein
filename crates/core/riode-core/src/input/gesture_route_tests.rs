@@ -1,8 +1,10 @@
-// Responsibility: Proof that a two-contact gesture is routed to the common
-// ancestor of its contacts — and is never also a click.
+// Responsibility: Proof that a gesture is routed where it belongs — a pinch to the
+// common ancestor of its contacts, a swipe to whoever started it — and is never
+// also a click.
 
 use super::event::{
     ClickInfo, GesturePhase, PinchInfo, PointerButton, PointerEvent, PointerId, PointerPhase,
+    SwipeInfo,
 };
 use super::handler::Handler;
 use super::handlers::{HandlerSet, NodeHandlers};
@@ -130,4 +132,49 @@ fn a_gesture_belongs_to_where_it_started_and_bubbles_from_there() {
 
     assert_eq!(row_pinches.borrow().len(), 0, "a split gesture is nobody's row");
     assert_eq!(root_pinches.borrow().len(), 1, "it belongs to the ancestor");
+}
+
+fn install_swipe(arena: &mut TreeArena, id: NodeId, hits: Rc<RefCell<Vec<SwipeInfo>>>) {
+    let handler = move |info: &SwipeInfo| {
+        hits.borrow_mut().push(*info);
+    };
+    arena.get_mut(id).state.input.handlers = NodeHandlers::from_store(HandlerSet {
+        pointer_down: Handler::new(move |_: &PointerEvent| {}),
+        swipe: Handler::new(handler),
+        ..Default::default()
+    });
+}
+
+#[test]
+fn a_flick_fires_one_swipe_and_a_slow_drag_fires_none() {
+    let (mut arena, root, _left, _right) = two_rows();
+    let swipes: Rc<RefCell<Vec<SwipeInfo>>> = Rc::new(RefCell::new(Vec::new()));
+    install_swipe(&mut arena, root, Rc::clone(&swipes));
+
+    let mut router = PointerRouter::new();
+    router.dispatch(&mut arena, root, &press_event(0, PointerPhase::Down, 20.0, 100.0));
+    // 200 px in 0.02 s, in steps: 10 000 px/s, unmistakably thrown.
+    router.advance_clock(0.02);
+    router.dispatch(&mut arena, root, &press_event(0, PointerPhase::Drag, 120.0, 100.0));
+    router.advance_clock(0.02);
+    router.dispatch(&mut arena, root, &press_event(0, PointerPhase::Drag, 220.0, 100.0));
+    router.advance_clock(0.02);
+    router.dispatch(&mut arena, root, &press_event(0, PointerPhase::Up, 220.0, 100.0));
+
+    let seen = swipes.borrow().clone();
+    assert_eq!(seen.len(), 1, "one throw, one swipe: {seen:?}");
+    assert_eq!(seen[0].direction, super::event::SwipeDirection::Right);
+    assert_eq!(seen[0].contacts, 1);
+
+    // The same travel, slowly, is a drag that lands where it was put.
+    swipes.borrow_mut().clear();
+    let mut router = PointerRouter::new();
+    router.dispatch(&mut arena, root, &press_event(0, PointerPhase::Down, 20.0, 100.0));
+    for _ in 0..20 {
+        router.advance_clock(0.1);
+        router.dispatch(&mut arena, root, &press_event(0, PointerPhase::Drag, 40.0, 100.0));
+    }
+    router.advance_clock(0.1);
+    router.dispatch(&mut arena, root, &press_event(0, PointerPhase::Up, 40.0, 100.0));
+    assert!(swipes.borrow().is_empty(), "a slow drag is not a swipe");
 }

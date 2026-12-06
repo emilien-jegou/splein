@@ -33,6 +33,7 @@ pub(crate) const ON_MEMBERS: &[&str] = &[
     "pointer-leave",
     "pointer-move",
     "pointer-up",
+    "swipe",
     "wheel",
 ];
 

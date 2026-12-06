@@ -97,10 +97,56 @@ pub struct PinchInfo {
     pub rotation: f32,
     /// Centroid movement since the previous sample, in window pixels.
     pub delta: Point,
+    /// Centroid velocity in window pixels per second, averaged over the recent
+    /// history — what a released gesture hands to a spring, and what a swipe is
+    /// decided from.
+    pub velocity: Point,
     /// Where this gesture is in its life.
     pub phase: GesturePhase,
     /// How many pointers were down — `2` for a pinch, less once one has lifted.
     pub contacts: u8,
+}
+
+/// Which way a flick went.
+///
+/// Four, not eight: a diagonal flick is a sloppy flick, and a handler that has to
+/// decide what "up-left" means will decide it differently from its neighbour.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]
+pub enum SwipeDirection {
+    #[default]
+    Left,
+    Right,
+    Up,
+    Down,
+}
+
+/// Data handed to a swipe callback.
+///
+/// A swipe is a **decision**, not a sample stream: it fires once, when the
+/// gesture ends fast enough to have meant something. That is the whole reason it
+/// is an event — `drag-end` already carries the velocity, so every card in every
+/// list was re-deriving the same threshold from it.
+///
+/// One finger or two, same word: `contacts` says which, so one handler can serve
+/// a flick on a trackpad and a flick on a phone.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct SwipeInfo {
+    /// Which way the gesture was thrown.
+    pub direction: SwipeDirection,
+    /// How far it travelled, in window pixels.
+    pub distance: f32,
+    /// The velocity it was thrown with, in window pixels per second.
+    pub velocity: Point,
+    /// How many pointers made the gesture.
+    pub contacts: u8,
+}
+
+impl SwipeInfo {
+    /// The speed, in pixels per second.
+    #[inline]
+    pub fn speed(&self) -> f32 {
+        self.velocity.x.hypot(self.velocity.y)
+    }
 }
 
 /// Data handed to a click callback.

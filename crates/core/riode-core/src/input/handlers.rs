@@ -2,7 +2,9 @@
 
 use std::rc::Rc;
 
-use crate::input::event::{ClickInfo, DragInfo, HoverInfo, PinchInfo, PointerEvent, WheelInfo};
+use crate::input::event::{
+    ClickInfo, DragInfo, HoverInfo, PinchInfo, PointerEvent, SwipeInfo, WheelInfo,
+};
 use crate::input::handler::Handler;
 use crate::input::keyboard::KeyEvent;
 
@@ -61,6 +63,12 @@ pub struct HandlerSet {
     /// gesture whose fingers land on two sibling rows belongs to the list, not to
     /// either row.
     pub pinch: Handler<PinchInfo>,
+    /// Fired **once**, when a gesture is thrown fast enough to mean something.
+    ///
+    /// One slot for a one-finger flick and a two-finger one; `SwipeInfo.contacts`
+    /// says which. Unlike every other member this one is a decision rather than a
+    /// sample: the engine makes it, so no handler re-derives the threshold.
+    pub swipe: Handler<SwipeInfo>,
     /// Fired for a wheel/touchpad scroll at the pointer position.
     ///
     /// Routed by hit position (no press needed): the walk starts at the topmost node with a wheel
@@ -99,6 +107,7 @@ impl HandlerSet {
             self.drag_step.is_some(),
             self.drag_end.is_some(),
             self.pinch.is_some(),
+            self.swipe.is_some(),
             self.wheel.is_some(),
             self.key.is_some(),
         ]
@@ -109,6 +118,16 @@ impl HandlerSet {
     #[inline]
     pub fn handles_drag(&self) -> bool {
         self.drag_start.is_some() || self.drag_step.is_some() || self.drag_end.is_some()
+    }
+
+    /// Whether this node listens for a swipe.
+    ///
+    /// A swipe *is* a drag that ended fast, so a box that wants one has to be
+    /// allowed to drag: without this, `<g on:swipe>` would be a box whose press
+    /// never becomes the gesture that could produce one.
+    #[inline]
+    pub fn handles_swipe(&self) -> bool {
+        self.swipe.is_some()
     }
 }
 
@@ -146,6 +165,12 @@ impl NodeHandlers {
     #[inline(always)]
     pub fn handles_drag(&self) -> bool {
         self.inner.as_deref().is_some_and(HandlerSet::handles_drag)
+    }
+
+    /// Whether this node listens for a swipe, which also needs the drag path.
+    #[inline(always)]
+    pub fn handles_swipe(&self) -> bool {
+        self.inner.as_deref().is_some_and(HandlerSet::handles_swipe)
     }
 }
 
@@ -196,6 +221,12 @@ impl HandlerSet {
     #[inline]
     pub fn fire_pinch(&self, event: &PinchInfo) -> Propagation {
         self.pinch.invoke(event)
+    }
+
+    /// Invokes the `swipe` handler, or bubbles when this node declared none.
+    #[inline]
+    pub fn fire_swipe(&self, event: &SwipeInfo) -> Propagation {
+        self.swipe.invoke(event)
     }
 
     /// Invokes the `wheel` handler, or bubbles when this node declared none.

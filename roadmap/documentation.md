@@ -17,6 +17,20 @@ three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path
 
 ## Queued from features
 
+- [ ] 🧭 **A swipe is a decision, and the page has to say so before a reader re-derives it.**
+  *(from `roadmap/gestures.md`, whose `swipe` item landed)* `on:swipe` takes
+  `SwipeInfo { direction, distance, velocity, contacts }` and fires **once**, when the gesture ends
+  past two thresholds — `SWIPE_SPEED` (500 px/s) and `SWIPE_DISTANCE` (12 px) — with
+  `direction` the dominant axis of the throw. Three things a page must state, because each is a
+  wrong guess waiting to happen: it is a decision, not a stream (`drag-step` and `pinch` are the
+  streams); a box that declares `on:swipe` becomes a drag target, because a swipe *is* a drag that
+  ended fast; and one handler serves one finger and two, with `contacts` saying which.
+  - Why: the whole point of the event is that the threshold lives in one place; a page that shows
+    only `on:drag-end` plus a hand-rolled velocity check undoes it.
+  - Where: the same interactions/gesture page as `pinch` (queued above), beside it.
+  - Gate: the page shows `on:swipe` firing once with a `direction` match, and says the threshold is
+    the engine's; the site builds.
+
 - [ ] 🧭 **A pinch is three behaviours, and no page can teach that yet.** *(from
   `roadmap/gestures.md`, whose `pinch` item landed)* `on:pinch` takes `PinchInfo { position, scale,
   rotation, delta, phase, contacts }`. The claim that needs a page is the one the payload makes by

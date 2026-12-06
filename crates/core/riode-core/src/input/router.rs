@@ -269,7 +269,7 @@ impl PointerRouter {
                 self.extend_active_selection(arena, event.position);
             }
             TrackerChange::Pinched(info) => {
-                handled |= self.pinch_event(arena, &info);
+                handled |= self.dispatch_gesture(arena, &info);
             }
             TrackerChange::GestureHeld => {}
             TrackerChange::Released { click } => {
@@ -277,6 +277,7 @@ impl PointerRouter {
             }
             TrackerChange::DragEnded => {
                 let position = event.position;
+                handled |= self.swipe_from_drag(arena, position);
                 handled |= self.drag_event(
                     &*arena,
                     captured,
@@ -463,7 +464,8 @@ impl PointerRouter {
         }
         self.press_chain = press_chain;
         let draggable = self.press_chain.iter().any(|id| {
-            arena.get(*id).state.input.handlers.handles_drag() || selectable(&*arena, *id)
+            let handlers = &arena.get(*id).state.input.handlers;
+            handlers.handles_drag() || handlers.handles_swipe() || selectable(&*arena, *id)
         });
         self.tracker.set_drag_enabled(draggable);
         let has_pointer_down = self.press_chain.iter().any(|id| {
@@ -580,6 +582,29 @@ impl PointerRouter {
         false
     }
 
+    /// Dispatches one multi-contact sample: the geometry, and the swipe the
+    /// gesture's end may have earned.
+    ///
+    /// Two events from one sample on purpose — a pinch reports where the contacts
+    /// are, a swipe reports that the gesture was thrown — and the order is the one
+    /// a handler wants: commit the zoom, then react to the throw.
+    fn dispatch_gesture(&mut self, arena: &mut TreeArena, info: &PinchInfo) -> bool {
+        let mut handled = self.pinch_event(arena, info);
+        if info.phase.is_end() {
+            let distance = self.tracker.gesture_distance();
+            handled |= self.swipe_event(arena, &info.velocity, distance, info.contacts);
+        }
+        handled
+    }
+
+    /// The one-finger half of the swipe decision, read from the drag the primary
+    /// tracker already measured.
+    fn swipe_from_drag(&mut self, arena: &mut TreeArena, position: Point) -> bool {
+        let drag = self.tracker.drag_info(position, false);
+        let distance = drag.delta.x.hypot(drag.delta.y);
+        self.swipe_event(arena, &drag.velocity, distance, 1)
+    }
+
     /// Offers a pinch on the typed channel, then to the `pinch` slot above the
     /// gesture's target.
     ///
@@ -622,6 +647,56 @@ impl PointerRouter {
         }
         if info.phase.is_end() {
             self.gesture_target = None;
+        }
+        handled
+    }
+
+    /// Offers a swipe to the chain that owns the gesture it closed.
+    ///
+    /// The decision itself is [`crate::input::gesture::swipe`] — one rule, so a
+    /// one-finger flick and a two-finger one cannot disagree. What is local is
+    /// *where* it lands: a two-contact gesture's target (the common ancestor it
+    /// started on), or, for a single finger, the press that threw it.
+    fn swipe_event(
+        &mut self,
+        arena: &mut TreeArena,
+        velocity: &Point,
+        distance: f32,
+        contacts: u8,
+    ) -> bool {
+        let Some(info) = crate::input::gesture::swipe(*velocity, distance, contacts) else {
+            return false;
+        };
+        let origin = self
+            .gesture_target
+            .or_else(|| self.press_chain.first().copied())
+            .or_else(|| self.chain.first().map(|hit| hit.id));
+        let Some(target) = origin.filter(|id| arena.is_valid(*id)) else {
+            return false;
+        };
+        let mut handled = self.typed_claims(&*arena, Some(target), &info);
+        if !handled {
+            let mut id = Some(target);
+            while let Some(node) = id {
+                let slot = arena
+                    .get(node)
+                    .state
+                    .input
+                    .handlers
+                    .get()
+                    .map_or_else(Handler::default, |handlers| handlers.swipe.clone());
+                if slot.is_some() {
+                    let _eval_node = crate::reactive::context::enter_node(node, &*arena);
+                    let propagation = crate::runtime::callback_budget::measure("input:swipe", || {
+                        slot.invoke(&info)
+                    });
+                    handled = true;
+                    if propagation == Propagation::Stop {
+                        break;
+                    }
+                }
+                id = arena.parent(node);
+            }
         }
         handled
     }

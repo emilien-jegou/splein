@@ -186,7 +186,7 @@ impl PointerTracker {
         // neither a click nor a drag. Everything about the primary state — the
         // press, the capture, the burst — survives the gesture and is disarmed
         // while it lasts.
-        if let Some(info) = self.gestures.feed(event) {
+        if let Some(info) = self.gestures.feed(event, at) {
             self.hold_for_gesture();
             return TrackerChange::Pinched(info);
         }
@@ -279,6 +279,15 @@ impl PointerTracker {
                 }
             }
         }
+    }
+
+    /// How far the gesture's centroid has travelled, in window pixels — the
+    /// distance half of the swipe decision.
+    ///
+    /// Read at the gesture's end, when the reading that closed it is dispatched.
+    #[inline]
+    pub fn gesture_distance(&self) -> f32 {
+        self.gestures.distance()
     }
 
     /// Disarms the primary gesture because two fingers replaced it.

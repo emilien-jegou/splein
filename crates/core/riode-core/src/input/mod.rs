@@ -119,14 +119,14 @@ mod focus_within_tests;
 #[path = "router_propagation_tests.rs"]
 mod router_propagation_tests;
 #[cfg(test)]
-#[path = "pinch_route_tests.rs"]
-mod pinch_route_tests;
+#[path = "gesture_route_tests.rs"]
+mod gesture_route_tests;
 pub mod tracker;
 
 pub use clipboard::{join_parts, CutPayload};
 pub use event::{
     ClickInfo, CursorIcon, DragInfo, GesturePhase, HoverInfo, PinchInfo, PointerButton,
-    PointerEvent, PointerId, PointerPhase, WheelInfo,
+    PointerEvent, PointerId, PointerPhase, SwipeDirection, SwipeInfo, WheelInfo,
 };
 pub use gesture::GestureTracker;
 pub use focus_request::request_content_focus;

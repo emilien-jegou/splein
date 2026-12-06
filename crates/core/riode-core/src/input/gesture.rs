@@ -1,7 +1,9 @@
 // Responsibility: The two-contact recogniser — turning pointer samples into the
 // geometry of a pinch, a two-finger pan and a twist, which are one gesture.
 
-use super::event::{GesturePhase, PinchInfo, PointerEvent, PointerId, PointerPhase};
+use super::event::{
+    GesturePhase, PinchInfo, PointerEvent, PointerId, PointerPhase, SwipeDirection, SwipeInfo,
+};
 use super::super::foundation::Point;
 
 /// How many contacts own a gesture.
@@ -14,6 +16,53 @@ const MAX_CONTACTS: usize = 2;
 /// Below this distance, in logical pixels, the contacts are treated as one point
 /// and the scale is held at `1.0` rather than exploding on a divide.
 const MIN_SPAN: f32 = 1.0;
+
+/// The speed a gesture must be thrown at to count as a swipe, in logical pixels
+/// per second.
+///
+/// A slow drag is a drag: it ends where it was put, and nothing "flicks". The
+/// threshold sits above ordinary dragging speed and below a deliberate throw —
+/// the same neighbourhood every platform uses, and the reason a swipe is a
+/// decision rather than a distance.
+pub const SWIPE_SPEED: f32 = 500.0;
+
+/// The shortest throw a swipe can be, in logical pixels.
+///
+/// Speed alone would call a 2 px jitter a flick on a high-resolution pointer;
+/// two thresholds, one on each, is the shape every gesture recogniser settled on.
+pub const SWIPE_DISTANCE: f32 = 12.0;
+
+/// Reads a released gesture's speed and travel as a swipe, or `None`.
+///
+/// The one place the decision is made, so a one-finger flick and a two-finger one
+/// cannot disagree: the caller says how fast and how far, this says which way. A
+/// diagonal is resolved by the dominant axis, which is the only reading that does
+/// not need a fifth name.
+pub fn swipe(velocity: Point, distance: f32, contacts: u8) -> Option<SwipeInfo> {
+    if !velocity.x.is_finite() || !velocity.y.is_finite() || !distance.is_finite() {
+        return None;
+    }
+    if velocity.x.hypot(velocity.y) < SWIPE_SPEED || distance < SWIPE_DISTANCE {
+        return None;
+    }
+    let direction = if velocity.x.abs() >= velocity.y.abs() {
+        if velocity.x < 0.0 {
+            SwipeDirection::Left
+        } else {
+            SwipeDirection::Right
+        }
+    } else if velocity.y < 0.0 {
+        SwipeDirection::Up
+    } else {
+        SwipeDirection::Down
+    };
+    Some(SwipeInfo {
+        direction,
+        distance,
+        velocity,
+        contacts,
+    })
+}
 
 /// One finger on the surface.
 #[derive(Copy, Clone, Debug)]
@@ -55,6 +104,12 @@ pub struct GestureTracker {
     /// The most recent reading, so the gesture's `Ended` can report where it
     /// finished rather than falling back to the origin.
     last: Option<PinchInfo>,
+    /// Where the centroid was when the gesture began, and the recent centroid
+    /// samples the release velocity is measured over.
+    start: Point,
+    trail: [Option<(Point, f32)>; 2],
+    /// How far the centroid has travelled, for the swipe decision.
+    distance: f32,
     /// Whether a two-contact gesture is in flight.
     active: bool,
 }
@@ -86,12 +141,12 @@ impl GestureTracker {
     /// `None` means "this sample is not the second contact's business": a first
     /// finger (the primary tracker owns it), a third finger (ignored), a move that
     /// belongs to no live contact, or the last contact's release.
-    pub fn feed(&mut self, event: &PointerEvent) -> Option<PinchInfo> {
+    pub fn feed(&mut self, event: &PointerEvent, at: f32) -> Option<PinchInfo> {
         match event.phase {
             PointerPhase::Down => {
                 if let Some(contact) = self.contacts.iter_mut().find(|c| c.id == event.id) {
                     contact.position = event.position;
-                    return self.sample(GesturePhase::Moved);
+                    return self.sample(GesturePhase::Moved, at);
                 }
                 if self.contacts.len() >= MAX_CONTACTS {
                     return None;
@@ -103,6 +158,9 @@ impl GestureTracker {
                 if self.contacts.len() == MAX_CONTACTS {
                     self.origin = Some(self.geometry());
                     self.active = true;
+                    self.start = self.centroid();
+                    self.trail = [Some((self.start, at)), None];
+                    self.distance = 0.0;
                     // The gesture starts at scale 1 and rotation 0 by definition,
                     // so the first reading is a reading of nothing and `delta` is
                     // the centroid's *movement*, not its position.
@@ -111,6 +169,7 @@ impl GestureTracker {
                         scale: 1.0,
                         rotation: 0.0,
                         delta: Point::ZERO,
+                        velocity: Point::ZERO,
                         phase: GesturePhase::Started,
                         contacts: self.contacts(),
                     });
@@ -121,7 +180,7 @@ impl GestureTracker {
             PointerPhase::Move | PointerPhase::Drag => {
                 let contact = self.contacts.iter_mut().find(|c| c.id == event.id)?;
                 contact.position = event.position;
-                self.sample(GesturePhase::Moved)
+                self.sample(GesturePhase::Moved, at)
             }
             PointerPhase::Up => {
                 let had_two = self.contacts.len() == MAX_CONTACTS;
@@ -161,7 +220,7 @@ impl GestureTracker {
     }
 
     /// Reads the two contacts against the origin.
-    fn sample(&mut self, phase: GesturePhase) -> Option<PinchInfo> {
+    fn sample(&mut self, phase: GesturePhase, at: f32) -> Option<PinchInfo> {
         if self.contacts.len() != MAX_CONTACTS {
             return None;
         }
@@ -169,6 +228,8 @@ impl GestureTracker {
         let (origin_distance, origin_angle) = self.origin?;
         let position = self.centroid();
         let previous = self.last.map(|last| last.position).unwrap_or(position);
+        self.trail = [Some((previous, at)), self.trail[0]];
+        self.distance = (position.x - self.start.x).hypot(position.y - self.start.y);
         let info = PinchInfo {
             position,
             scale: if origin_distance > MIN_SPAN {
@@ -178,11 +239,39 @@ impl GestureTracker {
             },
             rotation: wrap(angle - origin_angle),
             delta: Point::new(position.x - previous.x, position.y - previous.y),
+            velocity: self.velocity(at),
             phase,
             contacts: self.contacts.len() as u8,
         };
         self.last = Some(info);
         Some(info)
+    }
+
+    /// The centroid's speed over the recent trail, in pixels per second.
+    ///
+    /// Two samples 5 ms apart say nothing about intent, and a stop-then-lift must
+    /// not fling — the same honesty the primary tracker's velocity has, kept
+    /// separate because it measures a different point.
+    fn velocity(&self, at: f32) -> Point {
+        let Some((newest, newest_at)) = self.trail[0] else {
+            return Point::ZERO;
+        };
+        let Some((oldest, oldest_at)) = self.trail[1] else {
+            return Point::ZERO;
+        };
+        let dt = newest_at - oldest_at;
+        if !(0.016..=0.1).contains(&dt) || newest_at < at - 0.1 {
+            // Either too short to mean anything, too old to still be moving, or
+            // the same sample twice.
+            return Point::ZERO;
+        }
+        Point::new((newest.x - oldest.x) / dt, (newest.y - oldest.y) / dt)
+    }
+
+    /// How far the centroid has travelled since the gesture began, in pixels.
+    #[inline]
+    pub fn distance(&self) -> f32 {
+        self.distance
     }
 
     /// Distance and angle between the two contacts.

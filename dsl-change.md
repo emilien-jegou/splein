@@ -175,7 +175,8 @@ layout::transaction(|| {                   // the ordinary case the hook never h
 // LANDED — scale, rotation and a two-finger pan (scale == 1.0) are one event, aimed at the
 // centroid, routed to the common ancestor of both contacts, and cumulative since the start.
 <g on:pinch={move |p: &PinchInfo| zoom.set(p.scale)}>
-<g on:swipe={move |s: &SwipeInfo| if s.direction == Direction::Left { next() }} />  // fired once, at the end
+// LANDED — fired once, when the throw passes SWIPE_SPEED and SWIPE_DISTANCE; one finger or two.
+<g on:swipe={move |s: &SwipeInfo| if s.direction == SwipeDirection::Left { next() }} />
 <g on:pointer-cancel={move |c: &CancelInfo| row.home()} />   // the gesture was taken away
 <g on:context-menu={move |c: &ContextInfo| menu.open_at(c.position)} />
 <g on:long-press={move |p: &LongPressInfo| peek.begin(p.position)} />   // held, not dragged
