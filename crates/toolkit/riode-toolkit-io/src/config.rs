@@ -1,9 +1,10 @@
 // Responsibility: A typed JSON config file — reactive reads, atomic write-back.
 
+use crate::file_text::read_text;
 use crate::file_view::FileView;
 use riode_core::reactive::ReactiveRuntime;
 use riode_core::reactive::signal::Signal;
-use riode_toolkit_common::Bridge;
+use riode_toolkit_common::{Bridge, BridgeSender, Latest};
 use std::cell::RefCell;
 use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
@@ -29,8 +30,19 @@ pub struct JsonConfig<T: DeserializeOwned + Serialize + Clone + 'static> {
     bridge: Bridge<WatchEvent>,
 }
 
+/// A wake-up for the reactive side; the text itself travels through the slot.
 enum WatchEvent {
-    Parsed(String),
+    /// Something was offered and nothing is draining yet.
+    Changed,
+}
+
+/// Offers `text` for the next drain, emitting the wake-up only when this offer
+/// is the one that starts one — so N edits before a pump cost one event and one
+/// held copy, not N of each.
+fn announce(pending: &Latest<String>, sender: &BridgeSender<WatchEvent>, text: String) {
+    if pending.offer(text) {
+        sender.emit(WatchEvent::Changed);
+    }
 }
 
 impl<T: DeserializeOwned + Serialize + Clone + 'static> JsonConfig<T> {
@@ -45,19 +57,29 @@ impl<T: DeserializeOwned + Serialize + Clone + 'static> JsonConfig<T> {
         let value = Signal::new(Rc::clone(&runtime), initial);
         let error = file.error();
         let (bridge, sender) = Bridge::channel();
+        // The watcher offers text into one slot and emits one `Changed` per
+        // drain, so a burst of edits is superseded in place: the queue never
+        // holds a copy per edit, and the thread can never build a backlog the
+        // host has to catch up on.
+        let pending: Latest<String> = Latest::new();
         let apply = {
-            let (value, error) = (value, error);
-            move |event: &WatchEvent| match event {
-                WatchEvent::Parsed(text) => match serde_json::from_str::<T>(text) {
-                    Ok(parsed) => {
-                        value.set(parsed);
-                        error.set(None);
+            let (value, error, pending) = (value, error, pending.clone());
+            move |_: &WatchEvent| {
+                // Draining to empty is what clears the in-flight flag, so this
+                // loop is both how a parse happens and how the next edit is
+                // allowed to announce itself.
+                while let Some(text) = pending.take() {
+                    match serde_json::from_str::<T>(&text) {
+                        Ok(parsed) => {
+                            value.set(parsed);
+                            error.set(None);
+                        }
+                        Err(e) => {
+                            tracing::warn!(target: "riode::toolkit", "config parse: {e}");
+                            error.set(Some(format!("parse: {e}")));
+                        }
                     }
-                    Err(e) => {
-                        tracing::warn!(target: "riode::toolkit", "config parse: {e}");
-                        error.set(Some(format!("parse: {e}")));
-                    }
-                },
+                }
             }
         };
         bridge.on_event(apply);
@@ -67,18 +89,19 @@ impl<T: DeserializeOwned + Serialize + Clone + 'static> JsonConfig<T> {
         // tick must still be seen as a change (a baseline taken inside the
         // thread would race the very edit it is meant to catch).
         let mut state = WatchState::initial(&path);
+        let offered = pending.clone();
         thread::spawn(move || {
             // Initial load: the file's content at open time. `FileView::read`
             // lands on a different bridge, and the mtime watcher fires only on
             // a change — without this read a config that exists on disk would
             // never be parsed and `value` would stay `default` forever.
-            if let Ok(text) = std::fs::read_to_string(&watch_path) {
-                sender.emit(WatchEvent::Parsed(text));
+            if let Ok(text) = read_text(&watch_path) {
+                announce(&offered, &sender, text);
             }
             loop {
                 thread::sleep(Duration::from_millis(500));
                 if let Some(text) = state.reload_if_changed(&watch_path) {
-                    sender.emit(WatchEvent::Parsed(text));
+                    announce(&offered, &sender, text);
                 }
             }
         });

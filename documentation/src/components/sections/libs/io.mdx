@@ -14,12 +14,16 @@ IO on a backend thread and marshals state through a
   or a failed spawn degrades the hook (unavailable) and logs `tracing::warn!` —
   it never panics.
 - `FileView::read(runtime, path)`: a small file as reactive text —
-  `contents()`, `error()`, `availability()`, and an atomic `write()`. A
-  failed read degrades silently (the error surfaces on `error()`); a failed
-  write logs.
+  `contents()`, `error()`, `availability()`, and an atomic `write()`. The read
+  goes through one door (`file_text::read_text`): a metadata check first, then
+  the capped reader, so a path that names a disk image is an `error()` rather
+  than a gigabyte of `contents()`. A failed read degrades silently (the error
+  surfaces on `error()`); a failed write logs.
 - `JsonConfig::open(runtime, path, default)`: a typed JSON config file —
-  reactive reads, atomic write-back. A parse failure falls back to the
-  default and logs `tracing::warn!`.
+  reactive reads, atomic write-back. The mtime watcher offers each edit into a
+  `Latest` slot and emits one wake-up per drain, so a burst of edits is
+  superseded in place instead of queueing a parse per edit. A parse failure
+  falls back to the default and logs `tracing::warn!`.
 - `Socket::connect(runtime, path)` / `SocketServer::bind(runtime, path)`:
   unix stream client and listener, both with `availability()` and `lines()`.
   Connect and bind failures log; `send()` while unavailable silently drops.

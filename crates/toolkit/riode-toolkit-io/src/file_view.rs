@@ -1,5 +1,6 @@
 // Responsibility: A small file as reactive text — async read, change watching, atomic writes.
 
+use crate::file_text::read_text;
 use riode_core::reactive::ReactiveRuntime;
 use riode_core::reactive::signal::Signal;
 use riode_toolkit_common::{Availability, Bridge};
@@ -61,9 +62,12 @@ impl FileView {
         let sender_for_reader = bridge.sender();
         let read_path = path.clone();
         thread::spawn(move || {
-            sender_for_reader.emit(match std::fs::read_to_string(&read_path) {
+            // `read_text` is the crate's only door to a caller-selected file: a
+            // metadata check first, then the capped reader, so neither an
+            // enormous file nor a growing one is materialised.
+            sender_for_reader.emit(match read_text(&read_path) {
                 Ok(text) => FileEvent::Loaded(text),
-                Err(e) => FileEvent::Failed(format!("read {}: {e}", read_path.display())),
+                Err(reason) => FileEvent::Failed(reason),
             });
         });
         Self {

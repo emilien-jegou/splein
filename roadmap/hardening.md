@@ -83,10 +83,6 @@ per commit.
 
 ## High — the wire: untrusted bytes and fields
 
-- [ ] 🔒 **A file read cannot materialise an unbounded file, because the read goes through the bounded path.** `FileView::read` and the config watcher `read_to_string` the entire caller-selected file and queue the whole text; neither checks metadata, and a burst of edits queues superseded copies until the host pumps. `read_capped_to_string` (metadata pre-check, then `take(max + 1)`) is the only door, and the watcher records the mtime it last *emitted* so a second tick replaces rather than appends.
-  - Where: `crates/toolkit/riode-toolkit-io/src/file_view.rs:64`, `config.rs:75,153`
-  - Gate: `tests/files.rs::an_oversized_file_reports_an_error_not_memory`, `a_superseded_config_edit_queues_once`
-
 - [ ] 🔒 **A notification model cannot grow without a bound, because both collections are the same bounded type.** `incoming` is capped at 128; `tracked` is appended per fresh id and only emptied by a client-initiated close, so a local peer retains strings, actions and arbitrary hints forever. Both become the one bounded collection from `bounded`, so the second cannot be forgotten, and the payload fields are truncated at the wire decoder rather than at each accessor.
   - Where: `crates/toolkit/riode-toolkit-notifications/src/server.rs:77,84-86`, `daemon.rs:88-98`
   - Gate: `server.rs::tracked_is_bounded_and_evicts_oldest`, `daemon.rs::an_oversized_payload_is_truncated`

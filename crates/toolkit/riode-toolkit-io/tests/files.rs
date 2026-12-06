@@ -86,6 +86,58 @@ fn an_atomic_write_round_trips() {
 }
 
 #[test]
+fn an_oversized_file_reports_an_error_not_memory() {
+    // A caller-selected path is untrusted: a gigabyte of log must be a message
+    // on `error()`, not a gigabyte of `contents()`. The metadata check refuses it
+    // before the allocation, which is why the read never starts.
+    let (_runtime, _guard) = runtime();
+    let dir = unique_dir("oversized");
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("huge.txt");
+    std::fs::write(&path, vec![b'x'; 2 * 1024 * 1024]).unwrap();
+
+    let file = FileView::read(_runtime.clone(), &path);
+    assert!(wait_for(|| file.pump(), Duration::from_secs(5), || file.error().get().is_some()));
+    let reason = file.error().get().expect("an error, not a panic");
+    assert!(reason.contains("over the"), "{reason}");
+    assert_eq!(file.contents().get(), None, "nothing was materialised");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn a_superseded_config_edit_queues_once() {
+    // Two edits land between pumps. The watcher's slot holds the newest text and
+    // one wake-up, so the host drains once and parses the last edit — it does not
+    // walk a queue of superseded copies.
+    let (_runtime, _guard) = runtime();
+    let dir = unique_dir("superseded");
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("config.json");
+    std::fs::write(&path, r#"{"height": 10.0, "label": "first"}"#).unwrap();
+
+    let config: JsonConfig<BarConfig> =
+        JsonConfig::open(_runtime.clone(), &path, BarConfig { height: 48.0, label: String::new() });
+    assert!(wait_for(
+        || config.pump(),
+        Duration::from_secs(5),
+        || config.value().get().height == 10.0
+    ));
+
+    std::fs::write(&path, r#"{"height": 20.0, "label": "second"}"#).unwrap();
+    // Long enough for one watcher tick to see the first edit and announce it.
+    std::thread::sleep(Duration::from_millis(700));
+    std::fs::write(&path, r#"{"height": 30.0, "label": "third"}"#).unwrap();
+    // And long enough for the second tick, which replaces the pending text
+    // instead of queueing another wake-up.
+    std::thread::sleep(Duration::from_millis(700));
+
+    assert_eq!(config.pump(), 1, "one drained wake-up, not one per edit");
+    assert_eq!(config.value().get().height, 30.0, "the newest edit wins");
+    assert_eq!(config.value().get().label, "third");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
 fn an_external_edit_lands_live() {
     let (_runtime, _guard) = runtime();
     let dir = unique_dir("ext-live");

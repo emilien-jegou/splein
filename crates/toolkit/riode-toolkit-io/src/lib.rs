@@ -19,6 +19,7 @@
 
 mod clock;
 mod config;
+mod file_text;
 mod file_view;
 mod process;
 mod socket;
