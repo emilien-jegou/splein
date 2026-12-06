@@ -64,6 +64,7 @@ pub(super) const GROUP_PROPERTIES: &[GroupProperty] = &[
     property!("role", BUILTIN | LITERAL),
     property!("tab_index", BUILTIN | LITERAL),
     property!("display", BUILTIN | LITERAL),
+    property!("drag", BUILTIN | LITERAL),
     property!("disabled", BUILTIN),
     property!("selected", BUILTIN),
     property!("fill", LITERAL),

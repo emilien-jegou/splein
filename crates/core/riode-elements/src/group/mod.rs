@@ -970,6 +970,18 @@ impl GroupElement {
     pub fn attach<B: Behavior>(self, behavior: B) -> Self {
         behavior.attach(self)
     }
+
+    /// `drag="x snap=0,110,220 elastic=0.15 momentum"` — the gesture the box
+    /// owns, declared where the box is.
+    ///
+    /// The literal is parsed while compiling by `riode_grammar::drag`, the same
+    /// parser `drag!(…)` calls, and lowered to the spec's own chain; this setter
+    /// is the other half of one idea — it binds the spec to the node, exactly as
+    /// `attach={use_drag(…)}` did. A spec built from live data passes through
+    /// unchanged: `drag={spec}`.
+    pub fn drag(self, spec: crate::drag_spec::DragSpec) -> Self {
+        self.attach(spec.bind())
+    }
     pub fn child_segments(mut self, segments: Vec<ChildSegment>) -> Self {
         self.child_segments = segments;
         self

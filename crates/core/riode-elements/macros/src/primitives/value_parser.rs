@@ -2,6 +2,7 @@
 
 mod color;
 mod composite;
+mod drag;
 mod expand;
 mod filter;
 mod gap;

@@ -88,6 +88,7 @@ pub(super) fn expand(input: TokenStream2) -> syn::Result<TokenStream2> {
             &value,
         ),
         Grammar::Transition { prop, value } => super::transition::parse_transition(&prop, &value),
+        Grammar::Drag { prop, value } => super::drag::parse_drag(&prop, &value),
         Grammar::Phases { prop, value } => super::phases::parse_phases(&prop, &value),
         Grammar::Place { prop, value } => parse_place_pair(prop, value),
         Grammar::Passthrough(value) => Ok(value),

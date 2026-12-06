@@ -25,6 +25,12 @@ crate::__riode_define_literal_prop!(
     transition { "transition", }
 );
 
+// `drag="x snap=0,110,220 elastic=0.15 momentum"` — the words on the box. The
+// literal lowers through `riode_grammar::drag`, the same parser `drag!(…)` calls,
+// so the attribute and the macro cannot disagree. The prop stays `BUILTIN`, so a
+// spec assembled from live data (`drag={spec}`) still reaches the setter.
+crate::__riode_define_literal_prop!(drag, __riode_group_drag_prop, drag { "drag", });
+
 px_props!(
     x => __riode_group_x_prop: "x",
     y => __riode_group_y_prop: "y",

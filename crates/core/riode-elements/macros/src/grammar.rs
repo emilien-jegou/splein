@@ -124,7 +124,7 @@ fn render_ease(ease: Ease) -> TokenStream2 {
 /// A parsed drag as the spec's own chain, one call per decision the author made
 /// — so the expansion reads back like the code a caller would write, and a field
 /// added to `DragSpec` later cannot break this macro.
-fn render_drag(spec: drag::Spec) -> TokenStream2 {
+pub(crate) fn render_drag(spec: drag::Spec) -> TokenStream2 {
     let axis = match spec.axis {
         drag::Axis::X => quote! { ::riode::DragAxis::X },
         drag::Axis::Y => quote! { ::riode::DragAxis::Y },

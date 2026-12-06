@@ -38,6 +38,7 @@ impl Parse for Grammar {
             }
             "paint" => super::paint_syntax::parse_paint(&content)?,
             "transition" => super::paint_syntax::parse_transition(&content)?,
+            "drag" => super::drag::parse_drag_decl(&content)?,
             // One grammar, two props: `exit=` and `enter=` read the same words.
             "phases" | "enter" | "exit" => super::paint_syntax::parse_phases(&content)?,
             "passthrough" => Grammar::Passthrough(content.parse()?),

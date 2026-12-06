@@ -145,6 +145,18 @@ pub(super) enum Grammar {
         prop: LitStr,
         value: LitStr,
     },
+    /// The `drag=` grammar: `x snap=0,110,220 elastic=0.15 momentum`. Lowered to
+    /// a `DragSpec` chain while expanding, through the same parser `drag!(…)`
+    /// uses — so `drag="…"` on the box and `drag!("…").bind()` are one
+    /// vocabulary, one spec and one wiring.
+    ///
+    /// The prop is registered `BUILTIN | LITERAL`: a spec built from live data
+    /// (`drag={spec}`) still reaches the setter, which is what the literal form
+    /// cannot say.
+    Drag {
+        prop: LitStr,
+        value: LitStr,
+    },
     Passthrough(TokenStream2),
     /// The `place=` pair: `<cross>` or `<cross> <main>`, CSS `place-content`.
     Place {
