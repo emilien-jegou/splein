@@ -1,15 +1,26 @@
 // Responsibility: Proof that a scroll-driven timeline paints the pose its crossing asks for, and
 // that a still box asks for nothing.
 
-use super::super::imports::Transform;
+use super::super::imports::{ResolvedRect, Transform};
 use super::ScrollTimeline;
+
+/// A box 50 wide and `height` tall: narrow enough that a centre offset is an
+/// exact number in an assertion.
+fn box_of(height: f32) -> ResolvedRect {
+    ResolvedRect {
+        x: 0.0,
+        y: 0.0,
+        width: 50.0,
+        height,
+    }
+}
 
 fn timeline(from: &str, band: &str) -> ScrollTimeline {
     ScrollTimeline::parse(from, band).expect("the pair is a declaration")
 }
 
 fn pose_at(timeline: &mut ScrollTimeline, progress: f32) -> (Option<Transform>, bool) {
-    match timeline.pose(progress, 100.0, 300.0, Transform::IDENTITY) {
+    match timeline.pose(progress, box_of(100.0), 300.0, Transform::IDENTITY) {
         Some((_, transform)) => (Some(transform), true),
         None => (None, false),
     }
@@ -38,7 +49,7 @@ fn a_declared_transform_is_multiplied_not_replaced() {
     let mut animated = timeline("y 10", "view");
     let declared = Transform::from_translation(100.0, 0.0);
     let (_, transform) = animated
-        .pose(0.5, 100.0, 300.0, declared)
+        .pose(0.5, box_of(100.0), 300.0, declared)
         .expect("progress changed");
     // Half the declared offset on top of where the box already sits.
     assert!((transform.tx - 100.0).abs() < 1e-4, "tx = {}", transform.tx);
@@ -67,7 +78,7 @@ fn capturing_the_base_forgets_the_last_fraction() {
 fn alpha_is_the_other_axis_and_only_when_declared() {
     assert!(
         timeline("opacity 0", "view")
-            .pose(0.5, 100.0, 300.0, Transform::IDENTITY)
+            .pose(0.5, box_of(100.0), 300.0, Transform::IDENTITY)
             .expect("first seek")
             .0
             .is_some(),
@@ -75,12 +86,30 @@ fn alpha_is_the_other_axis_and_only_when_declared() {
     );
     assert!(
         timeline("x 20", "view")
-            .pose(0.5, 100.0, 300.0, Transform::IDENTITY)
+            .pose(0.5, box_of(100.0), 300.0, Transform::IDENTITY)
             .expect("first seek")
             .0
             .is_none(),
         "a motion with no opacity leaves the composite alone"
     );
+}
+
+#[test]
+fn a_declared_scale_grows_the_box_about_its_own_centre() {
+    let mut animated = timeline("scale 0.5", "view");
+    let transform = animated
+        .pose(0.0, box_of(100.0), 300.0, Transform::IDENTITY)
+        .expect("the first seek paints")
+        .1;
+    // Half size about the centre of a 50-wide box: the left edge moves in by a
+    // quarter of the width, and nothing grows from the corner.
+    assert!((transform.tx - 12.5).abs() < 1e-4, "tx = {}", transform.tx);
+    assert!((transform.a - 0.5).abs() < 1e-4, "a = {}", transform.a);
+    let landed = animated
+        .pose(1.0, box_of(100.0), 300.0, Transform::IDENTITY)
+        .expect("the crossing moved")
+        .1;
+    assert_eq!(landed, Transform::IDENTITY, "the far end is the box's own size");
 }
 
 #[test]

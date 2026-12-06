@@ -2,7 +2,7 @@
 // each frame while a leaving node finishes its exit.
 
 use super::imports::{Chain, Ease, Mode, Transition};
-use super::presence::{ExitAxisKind, faded_composite};
+use super::presence::{ExitAxisKind, faded_composite, scaled_about_centre};
 use super::presence::ExitTargets;
 
 /// at to its exit target.
@@ -19,6 +19,42 @@ impl ExitAxis {
     pub(super) fn value_at(&self, elapsed: f32) -> f32 {
         let t = self.ease.sample((elapsed / self.duration).clamp(0.0, 1.0));
         self.from + (self.to - self.from) * t
+    }
+}
+
+/// One end of a phase's trajectory: where every axis stands.
+///
+/// A struct rather than four parallel `f32` parameters because the two ends
+/// differ only in which side of the glide they are — `start` puts the sit here
+/// and the targets there, `start_entered` swaps them — and a swapped axis is
+/// the kind of bug the type can refuse. `sit` is also what an axis with no
+/// declared target holds: alpha `1.0`, offsets `0.0`, scale `1.0`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Pose {
+    alpha: f32,
+    x: f32,
+    y: f32,
+    scale: f32,
+}
+
+impl Pose {
+    /// The pose a node sits at when it is just drawn: opaque, unmoved, full size.
+    const SIT: Self = Self {
+        alpha: 1.0,
+        x: 0.0,
+        y: 0.0,
+        scale: 1.0,
+    };
+
+    /// The declared targets as a pose — an axis the declaration omits keeps its
+    /// sit value, so it does not animate at all.
+    fn declared(targets: ExitTargets) -> Self {
+        Self {
+            alpha: targets.opacity.unwrap_or(Self::SIT.alpha),
+            x: targets.x.unwrap_or(Self::SIT.x),
+            y: targets.y.unwrap_or(Self::SIT.y),
+            scale: targets.scale.unwrap_or(Self::SIT.scale),
+        }
     }
 }
 
@@ -40,7 +76,7 @@ impl ExitRun {
     /// Starts the exit: alpha glides from `1.0` (a node that was on screen was
     /// painted at alpha 1 — an element's own `opacity=` is a chain value the
     /// leaver cannot read back today, so that case fades from 1; documented),
-    /// x and y from `0.0`.
+    /// x and y from `0.0`, scale from `1.0`.
     ///
     /// The transition's mode decides the shape: a timed mode gives each axis
     /// its duration and curve. A spring has no duration of its own, so it
@@ -53,23 +89,19 @@ impl ExitRun {
         base_composite: Option<Chain>,
         base_transform: crate::foundation::Transform,
     ) -> Self {
-        Self::from_bases(
+        Self::between(
             transition,
             base_composite,
             base_transform,
-            1.0,
-            0.0,
-            0.0,
-            targets.opacity.unwrap_or(1.0),
-            targets.x.unwrap_or(0.0),
-            targets.y.unwrap_or(0.0),
+            Pose::SIT,
+            Pose::declared(targets),
         )
     }
 
     /// Starts the enter: the inverse of [`ExitRun::start`] — the axes glide
-    /// FROM the declared targets TO the bases the node sits at (alpha 1,
-    /// offsets 0), with `stagger_secs` delaying the start (the engine passes
-    /// the child index times the declaration's stagger).
+    /// FROM the declared targets TO the bases the node sits at, with
+    /// `stagger_secs` delaying the start (the engine passes the child index
+    /// times the declaration's stagger).
     pub fn start_entered(
         transition: Transition,
         targets: ExitTargets,
@@ -77,48 +109,39 @@ impl ExitRun {
         base_transform: crate::foundation::Transform,
         stagger_secs: f32,
     ) -> Self {
-        Self::from_bases(
+        Self::between(
             transition,
             base_composite,
             base_transform,
-            targets.opacity.unwrap_or(1.0),
-            targets.x.unwrap_or(0.0),
-            targets.y.unwrap_or(0.0),
-            1.0,
-            0.0,
-            0.0,
+            Pose::declared(targets),
+            Pose::SIT,
         )
         .with_delay(stagger_secs)
     }
 
-    /// Shared trajectory builder: axes glide `from_* → to_*` for each declared
-    /// target (an axis with no target in the declaration does not run).
-    #[allow(clippy::too_many_arguments)]
-    fn from_bases(
+    /// Shared trajectory builder: one axis per value that actually changes, so
+    /// a declaration that names one axis costs one segment, not four.
+    fn between(
         transition: Transition,
         base_composite: Option<Chain>,
         base_transform: crate::foundation::Transform,
-        from_alpha: f32,
-        from_x: f32,
-        from_y: f32,
-        to_alpha: f32,
-        to_x: f32,
-        to_y: f32,
+        from: Pose,
+        to: Pose,
     ) -> Self {
         let (duration, ease) = match transition.mode() {
             Mode::Timed(tween) => (tween.duration.max(f32::EPSILON), tween.ease),
             Mode::Spring(_) => (0.2, Ease::OutCubic),
         };
         let mut axes = Vec::new();
-        if from_alpha != to_alpha {
-            axes.push(ExitAxis { kind: ExitAxisKind::Alpha, from: from_alpha, to: to_alpha, duration, ease });
-        }
-        if from_x != to_x {
-            axes.push(ExitAxis { kind: ExitAxisKind::OffsetX, from: from_x, to: to_x, duration, ease });
-        }
-        if from_y != to_y {
-            axes.push(ExitAxis { kind: ExitAxisKind::OffsetY, from: from_y, to: to_y, duration, ease });
-        }
+        let mut add = |kind, from, to| {
+            if from != to {
+                axes.push(ExitAxis { kind, from, to, duration, ease });
+            }
+        };
+        add(ExitAxisKind::Alpha, from.alpha, to.alpha);
+        add(ExitAxisKind::OffsetX, from.x, to.x);
+        add(ExitAxisKind::OffsetY, from.y, to.y);
+        add(ExitAxisKind::Scale, from.scale, to.scale);
         Self {
             elapsed: 0.0,
             axes,
@@ -141,18 +164,28 @@ impl ExitRun {
     }
 
     /// The paint state the run prescribes right now: the faded composite to
-    /// install (if alpha animates) and the offset transform to multiply the
-    /// declared transform by (if offsets animate). Shared by the engine's
-    /// presence step and the mount-time start — both write the same state.
-    pub fn paint(&self) -> (Option<Chain>, Option<crate::foundation::Transform>) {
-        let alpha = self.alpha();
-        let composite = alpha.map(|a| faded_composite(&self.base_composite, a));
+    /// install (if alpha animates) and the transform to multiply the declared
+    /// one by (if offsets or scale animate). Shared by the engine's presence
+    /// step and the mount-time start — both write the same state.
+    ///
+    /// `rect` is the node's own box, needed to place the scale about its
+    /// centre; the offsets are translations and do not read it.
+    pub fn paint(
+        &self,
+        rect: crate::foundation::ResolvedRect,
+    ) -> (Option<Chain>, Option<crate::foundation::Transform>) {
+        let composite = self.alpha().map(|a| faded_composite(&self.base_composite, a));
         let (dx, dy) = self.offset();
-        let transform = if dx.is_some() || dy.is_some() {
-            Some(crate::foundation::Transform::from_translation(
+        let scale = self.scale();
+        let transform = if dx.is_some() || dy.is_some() || scale.is_some() {
+            let mut transform = crate::foundation::Transform::from_translation(
                 dx.unwrap_or(0.0),
                 dy.unwrap_or(0.0),
-            ))
+            );
+            if let Some(scale) = scale {
+                transform = transform.multiply(&scaled_about_centre(scale, rect));
+            }
+            Some(transform)
         } else {
             None
         };
@@ -161,24 +194,26 @@ impl ExitRun {
 
     /// The alpha to paint the leaver at, if the exit animates alpha.
     pub fn alpha(&self) -> Option<f32> {
-        self.axes
-            .iter()
-            .find(|a| a.kind == ExitAxisKind::Alpha)
-            .map(|a| a.value_at(self.elapsed))
+        self.value(ExitAxisKind::Alpha)
+    }
+
+    /// The scale to draw the node at, if the phase animates size.
+    pub fn scale(&self) -> Option<f32> {
+        self.value(ExitAxisKind::Scale)
     }
 
     /// The x/y offsets to translate the leaver by, if the exit animates them.
     pub fn offset(&self) -> (Option<f32>, Option<f32>) {
-        let mut x = None;
-        let mut y = None;
-        for axis in &self.axes {
-            let value = axis.value_at(self.elapsed);
-            match axis.kind {
-                ExitAxisKind::OffsetX => x = Some(value),
-                ExitAxisKind::OffsetY => y = Some(value),
-                ExitAxisKind::Alpha => {}
-            }
-        }
+        let x = self.value(ExitAxisKind::OffsetX);
+        let y = self.value(ExitAxisKind::OffsetY);
         (x, y)
+    }
+
+    /// One axis' value right now, or `None` when the phase does not drive it.
+    fn value(&self, kind: ExitAxisKind) -> Option<f32> {
+        self.axes
+            .iter()
+            .find(|axis| axis.kind == kind)
+            .map(|axis| axis.value_at(self.elapsed))
     }
 }

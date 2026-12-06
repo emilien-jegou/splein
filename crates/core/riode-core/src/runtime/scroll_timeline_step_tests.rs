@@ -53,6 +53,7 @@ fn boxed(key: &str, width: f32, height: f32, timeline: Option<ScrollTimeline>) -
 
 fn offsets(x: f32, y: f32) -> ExitTargets {
     ExitTargets {
+        scale: None,
         opacity: None,
         x: Some(x),
         y: Some(y),

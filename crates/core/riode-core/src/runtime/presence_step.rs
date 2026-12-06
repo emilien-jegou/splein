@@ -72,7 +72,10 @@ pub fn run_presence_step(scheduler: &mut FrameScheduler, dt: f32) {
 
 /// Applies a run's current paint state to its node.
 fn apply_run(scheduler: &mut FrameScheduler, id: crate::tree::NodeId, run: &ExitRun) {
-    let (composite, offset) = run.paint();
+    // The node's own box, read before the mutable borrow: a scale is placed
+    // about the centre of the box being drawn.
+    let rect = scheduler.arena.get(id).resolved_rect;
+    let (composite, offset) = run.paint(rect);
     scheduler.arena.mark_dirty(id, DirtyFlags::PAINT | DirtyFlags::INTERACTION);
     let node = scheduler.arena.get_mut(id);
     if let Some(composite) = composite {

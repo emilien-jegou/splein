@@ -54,6 +54,23 @@ three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path
   - Gate: the page shows the four arities side by side, the rank order in one line, and the
     `p="10 20"` + `px={4}` pair resolving to `(10, 4)`; the site builds.
 
+- [ ] 🧭 **A phase drives four axes, and a scale grows from the centre.** *(from
+  `roadmap/grammars.md`, the audit's phase row — where the third axis turned out to be missing)*
+  `enter="opacity 0 scale 0.9"` is the entrance an app author writes after a plain fade: the box is
+  drawn at 90%, about its own centre, and grows to its own size. `exit=` and `from=` read the same
+  four axes (`opacity`, `x`, `y`, `scale`). The page owes three rules that are not guessable:
+  the scale is centred, never cornered (a corner origin reads as a bug); a factor of zero or below
+  is a compile error, because a box drawn at nothing is not a state anyone means; and the timing
+  precedence is one line — a phase with no `ease` rides the element's `transition=`, `ease` overrides
+  it, and `from=` refuses the timing words outright because the scroll position is the timing.
+  - Why: the page must teach the axis an author will reach for *second*, and the three refusals are
+    what a copied CSS snippet hits first.
+  - Where: the presence section of the motion pages — beside `52PanicBoundaries.mdx`'s sibling
+    section on motion (the item above already claims the slot), plus the `enter`/`exit`/`from` rows
+    of `40PropReference.mdx`.
+  - Gate: the page shows the scaled entrance, the centred rule stated in one sentence, and the
+    `scale 0` refusal quoted from the grammar; the site builds.
+
 - [ ] 🧭 **A card reveals itself as you scroll, with no Rust at the call site.** *(from
   `roadmap/animation-triggers.md`, whose declared scroll-driven timeline landed — the last item of
   the file)* `from=` is the pose the motion starts from and `timeline=` is the band of the reader's

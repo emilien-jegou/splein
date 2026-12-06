@@ -35,7 +35,8 @@ fn enter_mounted_child(
         base_transform,
         declaration.stagger.unwrap_or(0.0) * new_idx as f32,
     );
-    let (composite, transform) = run.paint();
+    let rect = arena.get(child_id).resolved_rect;
+    let (composite, transform) = run.paint(rect);
     let node = arena.get_mut(child_id);
     node.state.core.entering = Some(run);
     if let Some(composite) = composite {

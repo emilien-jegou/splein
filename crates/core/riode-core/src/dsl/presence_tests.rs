@@ -103,6 +103,7 @@ fn the_run_glides_from_the_sit_value_and_lands_on_the_target() {
             opacity: Some(0.0),
             x: None,
             y: Some(-40.0),
+            scale: None,
         },
         None,
         Transform::IDENTITY,

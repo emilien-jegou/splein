@@ -9,7 +9,10 @@
 //! exit="opacity 0 y -20 ease 0.15 out stagger 0.04"
 //! ```
 //!
-//! - `opacity <0..1>`, `x <px>`, `y <px>` — the final value of one axis.
+//! - `opacity <0..1>`, `x <px>`, `y <px>`, `scale <factor>` — the final value
+//!   of one axis. `scale` is the factor the box is drawn at, about its own
+//!   centre; `0.9` is a card that pops in slightly small, `1.04` one that
+//!   settles from a touch too big.
 //! - `ease <secs> [curve]` — this phase's own duration, overriding the
 //!   element's `transition=`; the curve is `linear`, `in`, `out` or `inout`
 //!   and defaults to `linear`.
@@ -78,12 +81,15 @@ pub struct Targets {
     pub x: Option<f32>,
     /// Final y offset in logical px, relative to where the node sat.
     pub y: Option<f32>,
+    /// Final draw scale about the box's own centre. `None` — or `Some(1.0)` —
+    /// leaves the size alone.
+    pub scale: Option<f32>,
 }
 
 impl Targets {
     /// Whether the declaration targets anything at all.
     pub fn is_empty(&self) -> bool {
-        self.opacity.is_none() && self.x.is_none() && self.y.is_none()
+        self.opacity.is_none() && self.x.is_none() && self.y.is_none() && self.scale.is_none()
     }
 }
 
@@ -104,6 +110,9 @@ pub struct Spec {
 
 /// The words that are not axes.
 const TIMING: [&str; 2] = ["ease", "stagger"];
+
+/// The axis words, for an error message.
+const AXES: [&str; 4] = ["`opacity`", "`x`", "`y`", "`scale`"];
 
 /// Parses one phase declaration.
 ///
@@ -172,12 +181,25 @@ pub fn parse(input: &str) -> Result<Spec> {
                     "opacity" => spec.targets.opacity = Some(value.clamp(0.0, 1.0)),
                     "x" => spec.targets.x = Some(value),
                     "y" => spec.targets.y = Some(value),
+                    "scale" => {
+                        // A factor of zero or less collapses the box to nothing
+                        // and then through itself: no author means that, and the
+                        // renderer would draw a degenerate quad instead of
+                        // saying so.
+                        if value <= 0.0 {
+                            return Err(Error::new(
+                                arg_offset,
+                                format!("`scale {value}` is not a draw size: expected a factor above 0, e.g. `scale 0.9`"),
+                            ));
+                        }
+                        spec.targets.scale = Some(value);
+                    }
                     _ => {
                         return Err(Error::new(
                             offset,
                             format!(
-                                "`{word}` is not a phase axis: expected `opacity`, `x` or `y`, \
-                                 or the timing words `ease` and `stagger` ({})",
+                                "`{word}` is not a phase axis: expected {} or a timing word ({})",
+                                AXES.join(", "),
                                 TIMING.join(", ")
                             ),
                         ))
@@ -189,7 +211,7 @@ pub fn parse(input: &str) -> Result<Spec> {
     if spec.targets.is_empty() {
         return Err(Error::new(
             0,
-            "the declaration targets nothing: write at least one of `opacity`, `x`, `y`",
+            "the declaration targets nothing: write at least one of `opacity`, `x`, `y`, `scale`",
         ));
     }
     Ok(spec)

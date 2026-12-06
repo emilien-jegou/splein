@@ -2,7 +2,7 @@
 // and the seek that turns a crossing fraction into the pose to paint.
 
 use super::imports::Chain;
-use super::presence::{faded_composite, ExitTargets};
+use super::presence::{faded_composite, scaled_about_centre, ExitTargets};
 
 /// A `from=` + `timeline=` pair, resolved: a motion whose playhead is the box's own travel
 /// through the viewport.
@@ -20,7 +20,7 @@ use super::presence::{faded_composite, ExitTargets};
 pub struct ScrollTimeline {
     /// Which slice of the crossing drives the motion.
     pub range: crate::anim::scroll_range::TimelineRange,
-    /// The three axes as they are at the *start* of the band; the box's own pose is the end.
+    /// The axes as they are at the *start* of the band; the box's own pose is the end.
     pub from: ExitTargets,
     /// The composite the fade is applied over, captured where the element's own paint is known.
     ///
@@ -66,6 +66,7 @@ impl ScrollTimeline {
                 opacity: phases.opacity,
                 x: phases.x,
                 y: phases.y,
+                scale: phases.scale,
             },
         ))
     }
@@ -80,28 +81,35 @@ impl ScrollTimeline {
     /// The pose this box should paint at a crossing of `progress`, or `None` when it already
     /// painted it.
     ///
-    /// `rect_h` and `viewport_h` size the band; `base_transform` is the box's declared transform,
-    /// which the offsets multiply rather than replace.
+    /// `rect` sizes the band and places a scale about its centre; `viewport_h` sets the extent a
+    /// `cover` band is measured against; `base_transform` is the box's declared transform, which
+    /// the pose multiplies rather than replaces.
     pub fn pose(
         &mut self,
         progress: f32,
-        rect_h: f32,
+        rect: crate::foundation::ResolvedRect,
         viewport_h: f32,
         base_transform: crate::foundation::Transform,
     ) -> Option<(Option<Chain>, crate::foundation::Transform)> {
-        let seek = self.range.at(progress, rect_h, viewport_h);
+        let seek = self.range.at(progress, rect.height, viewport_h);
         if seek == self.last {
             return None;
         }
         self.last = seek;
         // At the end of the band the box sits at its own pose; at the start it sits `rest` of the
-        // way back from it. One number drives all three axes so they cannot drift apart.
+        // way back from it. One number drives every axis so they cannot drift apart.
         let rest = 1.0 - seek;
         let alpha = self.from.opacity.map(|from| from + (1.0 - from) * seek);
         let composite = alpha.map(|alpha| faded_composite(&self.base_composite, alpha));
         let dx = self.from.x.map(|from| from * rest).unwrap_or(0.0);
         let dy = self.from.y.map(|from| from * rest).unwrap_or(0.0);
-        let transform = base_transform.multiply(&crate::foundation::Transform::from_translation(dx, dy));
+        let mut transform =
+            base_transform.multiply(&crate::foundation::Transform::from_translation(dx, dy));
+        if let Some(from) = self.from.scale {
+            // The same rule as the clocked phase: `from` of the way back from full size, so the
+            // box is drawn small at the top of the band and lands at its own size.
+            transform = transform.multiply(&scaled_about_centre(from + (1.0 - from) * seek, rect));
+        }
         Some((composite, transform))
     }
 }

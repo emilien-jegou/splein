@@ -898,7 +898,7 @@ impl GroupElement {
         self
     }
     /// How this group animates IN on first mount — the enter grammar
-    /// (`enter="opacity 0 y 20"`), the inverse of the exit: the axes glide
+    /// (`enter="opacity 0 scale 0.9"`), the inverse of the exit: the axes glide
     /// from the declared values to where the element sits. Timing words:
     /// `ease <secs> <in|out|inout|linear?>` overrides this phase's
     /// transition; `stagger <secs>` delays each child by index × secs.
@@ -909,8 +909,8 @@ impl GroupElement {
     /// The pose a scroll-driven motion starts from — the phase grammar, read the other way
     /// round: `enter="opacity 0"` glides *from* that pose over a clock, and
     /// `from="opacity 0" timeline="view entry"` glides from it over the reader's scroll. Takes the
-    /// same three axes (`opacity`, `x`, `y`); its timing words are refused, because a scrub has no
-    /// clock to time.
+    /// same four axes (`opacity`, `x`, `y`, `scale`); its timing words are refused, because a
+    /// scrub has no clock to time.
     ///
     /// Only meaningful with [`Group::timeline`], which says which slice of the crossing drives it.
     pub fn from(mut self, s: impl Into<String>) -> Self {

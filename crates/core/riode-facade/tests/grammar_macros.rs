@@ -205,6 +205,12 @@ fn the_phase_grammar_is_checked_while_compiling() {
     let entering = ExitDeclaration::parse(entering, Transition::smooth()).expect("the same words");
     assert_eq!(entering.stagger, Some(0.04));
     assert_eq!(entering.targets.y, Some(20.0));
+
+    // `scale` is a fourth axis and reads in both phases and in a scrub.
+    let scaled: &str = riode::group::syntax::enter::__prop!("opacity 0 scale 0.9");
+    let scaled = ExitDeclaration::parse(scaled, Transition::snappy()).expect("a scaled entrance");
+    assert_eq!(scaled.targets.scale, Some(0.9), "the box is drawn at 90%");
+    assert_eq!(scaled.targets.opacity, Some(0.0));
 }
 
 /// The short hex form: `Color::from("#abc")` always accepted it, `fill="#abc"`

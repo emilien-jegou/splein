@@ -152,6 +152,7 @@ pub enum ExitAxisKind {
     Alpha,
     OffsetX,
     OffsetY,
+    Scale,
 }
 
 /// Where each exitable axis lands when the node leaves.
@@ -163,6 +164,9 @@ pub struct ExitTargets {
     pub x: Option<f32>,
     /// Final y offset, in logical px, relative to where the node sat.
     pub y: Option<f32>,
+    /// Final draw scale about the box's own centre. `None` leaves the size
+    /// alone — the same meaning as `Some(1.0)`, spelled either way.
+    pub scale: Option<f32>,
 }
 
 /// The parsed `exit=` / `enter=` declaration: where to go and how.
@@ -219,6 +223,7 @@ impl ExitDeclaration {
                 opacity: spec.targets.opacity,
                 x: spec.targets.x,
                 y: spec.targets.y,
+                scale: spec.targets.scale,
             },
             stagger: spec.stagger,
         }
@@ -269,6 +274,19 @@ fn pass_apply(payload: ptr<function, FragmentPayload>, uniforms: vec4<f32>) {
     }
 }
 
+/// The transform that draws a box of `rect` at `scale`, about its own centre.
+///
+/// Centred, not top-left: an entrance that grows from the corner reads as a
+/// bug, and every CSS `transform: scale()` on a box with a centre origin does
+/// what this does. The rect is the node's *own* box in its own space, so the
+/// caller passes geometry it already has — no ancestors, no viewport.
+pub fn scaled_about_centre(scale: f32, rect: crate::foundation::ResolvedRect) -> crate::foundation::Transform {
+    let (cx, cy) = (rect.width * 0.5, rect.height * 0.5);
+    crate::foundation::Transform::from_translation(cx, cy)
+        .multiply(&crate::foundation::Transform::from_scale(scale, scale))
+        .multiply(&crate::foundation::Transform::from_translation(-cx, -cy))
+}
+
 /// Appends the exit fade to a paint bundle's composite chain, preserving every
 /// pass already there.
 pub fn faded_composite(base: &Option<Chain>, alpha: f32) -> Chain {
@@ -286,6 +304,9 @@ pub fn faded_composite(base: &Option<Chain>, alpha: f32) -> Chain {
     }
 }
 
+#[cfg(test)]
+#[path = "presence_scale_tests.rs"]
+mod presence_scale_tests;
 #[cfg(test)]
 #[path = "presence_stagger_tests.rs"]
 mod presence_stagger_tests;

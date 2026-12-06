@@ -28,7 +28,7 @@ pub fn run_scroll_timeline_step(scheduler: &mut FrameScheduler, viewport_h: f32)
                 continue;
             };
             let progress = crate::anim::scroll_range::crossing(rect.y, rect.height, viewport_h);
-            timeline.pose(progress, rect.height, viewport_h, base_transform)
+            timeline.pose(progress, rect, viewport_h, base_transform)
         };
         // `None` — this box already paints the pose its crossing asks for. A still page costs
         // one rect and one comparison per declaring node, and no repaint.

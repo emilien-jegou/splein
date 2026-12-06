@@ -4,7 +4,12 @@
 use super::{parse, Curve, Targets};
 
 fn targets(opacity: Option<f32>, x: Option<f32>, y: Option<f32>) -> Targets {
-    Targets { opacity, x, y }
+    Targets {
+        opacity,
+        x,
+        y,
+        scale: None,
+    }
 }
 
 #[test]
@@ -54,6 +59,31 @@ fn every_curve_word() {
 fn opacity_is_clamped() {
     assert_eq!(parse("opacity 100").unwrap().targets.opacity, Some(1.0));
     assert_eq!(parse("opacity -3").unwrap().targets.opacity, Some(0.0));
+}
+
+/// The scale word is an axis like the others, and it is the one an author
+/// reaches for first after opacity: a card that pops in slightly small.
+#[test]
+fn the_scale_word_sizes_the_box() {
+    let spec = parse("opacity 0 scale 0.9").expect("a scaled entrance");
+    assert_eq!(spec.targets.scale, Some(0.9));
+    assert_eq!(spec.targets.opacity, Some(0.0));
+    // It reads from a scroll timeline too — same word, no clock involved.
+    let scrubbed = super::parse_scrubbed("scale 1.04").expect("a scrubbed scale");
+    assert_eq!(scrubbed.scale, Some(1.04));
+}
+
+/// A factor of zero collapses the box through itself — refused, with the word
+/// the author wanted.
+#[test]
+fn a_collapsing_scale_is_refused() {
+    for declaration in ["scale 0", "scale -1"] {
+        let error = parse(declaration).expect_err(declaration);
+        assert!(
+            error.to_string().contains("a factor above 0"),
+            "says how to fix it: {error}"
+        );
+    }
 }
 
 /// The declaration that targets nothing is not a declaration.
