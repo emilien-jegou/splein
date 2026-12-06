@@ -9,6 +9,8 @@ use syn::LitStr;
 pub(super) fn parse_color(syntax: ColorSyntax, input: &LitStr) -> syn::Result<TokenStream2> {
     let raw = input.value();
     let normalized = raw.trim().to_ascii_lowercase();
+    // A prop may declare extra words of its own; the six the grammar knows are the floor, and they
+    // live in `riode-grammar` so the macro and `Color::from_str` cannot hold different lists.
     if let Some((_, color)) = syntax
         .named
         .iter()
@@ -16,79 +18,51 @@ pub(super) fn parse_color(syntax: ColorSyntax, input: &LitStr) -> syn::Result<To
     {
         return Ok(quote! { #color });
     }
-    // The colour words come before the hex form, and they are the same six for
-    // every prop: a colour is one value whichever attribute carries it, so the
-    // vocabulary cannot depend on which macro expanded. A prop may still declare
-    // extra words of its own — this is the floor, not the ceiling.
-    if let Some(named) = named_color(&normalized) {
-        return Ok(named);
-    }
-    let Some(hex) = normalized.strip_prefix('#') else {
-        return Err(invalid_color(&syntax.prop, input));
-    };
     let hex_constructor = &syntax.hex;
     let rgba_constructor = &syntax.rgba;
-    // `#abc` is `#aabbcc` — the shorthand every stylesheet accepts and the first
-    // spelling anyone writes. `Color::from` learned it and this path did not, so
-    // the same value was a compile error here and a fine colour there; the
-    // literal grammar is the authority, so it learns the runtime's spelling
-    // rather than the runtime losing it.
-    let expanded = if matches!(hex.len(), 3 | 4) {
-        hex.chars().flat_map(|c| [c, c]).collect::<String>()
-    } else {
-        hex.to_string()
-    };
-    let hex = expanded.as_str();
-    let parsed = u32::from_str_radix(hex, 16)
-        .ok()
-        .filter(|_| matches!(hex.len(), 6 | 8))
-        .ok_or_else(|| invalid_color(&syntax.prop, input))?;
-    if hex.len() == 6 {
-        return Ok(quote! { #hex_constructor(#parsed) });
+    let spec = riode_grammar::colour::parse(&raw).map_err(|error| {
+        syn::Error::new(
+            input.span(),
+            format!("invalid value for `{}`: `{raw}`: {error}", syntax.prop.value()),
+        )
+    })?;
+    match spec {
+        riode_grammar::colour::Spec::Named(named) => {
+            let path = named_path(named);
+            Ok(quote! { #path })
+        }
+        riode_grammar::colour::Spec::Hex(hex) if !hex.has_alpha => {
+            let value = hex.value;
+            Ok(quote! { #hex_constructor(#value) })
+        }
+        riode_grammar::colour::Spec::Hex(hex) => {
+            // The eight-digit form carries its alpha as four f32 lanes, which is the shape the
+            // `rgba` constructor takes — the same conversion the runtime reader does.
+            let (r, g, b, a) = hex.channels();
+            let lane = |byte: u8| byte as f32 / 255.0;
+            let (r, g, b, a) = (lane(r), lane(g), lane(b), lane(a));
+            let (r, g, b, a) = (
+                finite_number(r, input.span(), &syntax.prop, input)?,
+                finite_number(g, input.span(), &syntax.prop, input)?,
+                finite_number(b, input.span(), &syntax.prop, input)?,
+                finite_number(a, input.span(), &syntax.prop, input)?,
+            );
+            Ok(quote! { #rgba_constructor(#r, #g, #b, #a) })
+        }
     }
-    let (r, g, b, a) = (
-        ((parsed >> 24) & 255) as f32 / 255.0,
-        ((parsed >> 16) & 255) as f32 / 255.0,
-        ((parsed >> 8) & 255) as f32 / 255.0,
-        (parsed & 255) as f32 / 255.0,
-    );
-    let (r, g, b, a) = (
-        finite_number(r, input.span(), &syntax.prop, input)?,
-        finite_number(g, input.span(), &syntax.prop, input)?,
-        finite_number(b, input.span(), &syntax.prop, input)?,
-        finite_number(a, input.span(), &syntax.prop, input)?,
-    );
-    Ok(quote! { #rgba_constructor(#r, #g, #b, #a) })
 }
 
-/// The colour words every grammar reads: `transparent`, `black`, `white`, `red`,
-/// `green`, `blue`.
-///
-/// One table for the whole crate, because `<g stroke="1 white">` and
-/// `<g fill="white">` name one value — the words used to be declared per prop, so
-/// the same word worked in `fill` and failed in `stroke` and `outline`. Emitted as
-/// a path rather than an expression so a lookup stays a lookup.
-pub(super) fn named_color(token: &str) -> Option<TokenStream2> {
-    let constant = match token.trim().to_ascii_lowercase().as_str() {
-        "transparent" => "TRANSPARENT",
-        "black" => "BLACK",
-        "white" => "WHITE",
-        "red" => "RED",
-        "green" => "GREEN",
-        "blue" => "BLUE",
-        _ => return None,
+/// The constructor a named colour renders to.
+fn named_path(named: riode_grammar::colour::Named) -> syn::Path {
+    use riode_grammar::colour::Named;
+    let constant = match named {
+        Named::Transparent => "TRANSPARENT",
+        Named::Black => "BLACK",
+        Named::White => "WHITE",
+        Named::Red => "RED",
+        Named::Green => "GREEN",
+        Named::Blue => "BLUE",
     };
-    let path: syn::Path = syn::parse_str(&format!("::riode::foundation::Color::{constant}")).ok()?;
-    Some(quote! { #path })
-}
-
-fn invalid_color(prop: &LitStr, input: &LitStr) -> syn::Error {
-    syn::Error::new(
-        input.span(),
-        format!(
-            "invalid value for `{}`: `{}`. Use a named color or a hex color like `#RRGGBB` or `#RRGGBBAA`.",
-            prop.value(),
-            input.value()
-        ),
-    )
+    syn::parse_str(&format!("::riode::foundation::Color::{constant}"))
+        .expect("the colour constant path is valid")
 }

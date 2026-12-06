@@ -174,40 +174,39 @@ impl From<i32> for Color {
 impl FromStr for Color {
     type Err = String;
     fn from_str(s: &str) -> Result<Self, String> {
-        let s = s.trim();
-        if s.is_empty() {
-            return Err("empty".into());
-        }
-        if let Some(hex) = s.strip_prefix('#') {
-            if hex.len() == 3 || hex.len() == 4 {
-                // `#abc` is `#aabbcc`, the shorthand every stylesheet accepts and the
-                // first spelling anyone writes. It used to be a hard error.
-                let expanded: String = hex.chars().flat_map(|c| [c, c]).collect();
-                return Self::from_str(&format!("#{expanded}"));
+        // One parser, in `riode-grammar`: the same one the `fill=`/`text:color=` literal goes
+        // through while compiling. It was written twice — this reader and the macro's — and two
+        // readers of one vocabulary is how `#abc` came to compile in one and fail in the other.
+        let spec = riode_grammar::colour::parse(s)
+            .map_err(|error| format!("{} (at byte {})", error.message(), error.at()))?;
+        Ok(Self::from_spec(spec))
+    }
+}
+
+impl Color {
+    /// The colour a parsed [`Spec`](riode_grammar::colour::Spec) means.
+    pub fn from_spec(spec: riode_grammar::colour::Spec) -> Self {
+        use riode_grammar::colour::{Named, Spec};
+        let (red, green, blue, alpha) = match spec {
+            Spec::Named(named) => match named {
+                Named::Transparent => (0, 0, 0, 0),
+                Named::Black => (0, 0, 0, 0xff),
+                Named::White => (0xff, 0xff, 0xff, 0xff),
+                Named::Red => (0xff, 0, 0, 0xff),
+                Named::Green => (0, 0xff, 0, 0xff),
+                Named::Blue => (0, 0, 0xff, 0xff),
+            },
+            Spec::Hex(hex) => hex.channels(),
+        };
+        if alpha == 0xff {
+            Self::hex((u32::from(red) << 16) | (u32::from(green) << 8) | u32::from(blue))
+        } else {
+            Self {
+                r: f32::from(red) / 255.0,
+                g: f32::from(green) / 255.0,
+                b: f32::from(blue) / 255.0,
+                a: f32::from(alpha) / 255.0,
             }
-            if hex.len() == 6 {
-                if let Ok(v) = u32::from_str_radix(hex, 16) {
-                    return Ok(Color::hex(v));
-                }
-            } else if hex.len() == 8 {
-                if let Ok(v) = u32::from_str_radix(hex, 16) {
-                    let r = ((v >> 24) & 0xff) as f32 / 255.0;
-                    let g = ((v >> 16) & 0xff) as f32 / 255.0;
-                    let b = ((v >> 8) & 0xff) as f32 / 255.0;
-                    let a = (v & 0xff) as f32 / 255.0;
-                    return Ok(Color { r, g, b, a });
-                }
-            }
-            return Err(format!("bad hex {s}"));
-        }
-        match s.to_lowercase().as_str() {
-            "transparent" => Ok(Color::TRANSPARENT),
-            "black" => Ok(Color::BLACK),
-            "white" => Ok(Color::WHITE),
-            "red" => Ok(Color::RED),
-            "green" => Ok(Color::GREEN),
-            "blue" => Ok(Color::BLUE),
-            _ => Err(format!("bad color {s}")),
         }
     }
 }

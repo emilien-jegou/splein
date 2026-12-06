@@ -70,28 +70,22 @@ family is audited before it is published. The asymmetries that remain are decisi
 `p` takes a box and `px` does not; `transition` cannot state `repeat`/`from`/`to`, which are playback
 modifiers; `shadow` carries one colour while `fill` layers freely.
 
-- [ ] 🧱 **The rest of the grammars move onto `riode-grammar`.** The layer exists: `crates/core/riode-grammar`
-  has the kit (`text`: tokens with byte offsets, finite numbers, `300ms`/`0.3s`/bare durations,
-  `key=value`, comma lists, keyword normalization) and two grammars written in it — `transition` and
-  `drag`. Both consumers are wired: `Transition::parse`, `Spring::parse`, `Ease::parse` and
-  `DragSpec::from_str` are now delegations, and `transition!`/`drag!` render the same `Spec` as
-  tokens. What is left is the other grammars, which still carry two implementations each — the
-  whitespace split appears **8 times** in `value_parser/` (`composite.rs:17`, `expand.rs:138`,
-  `filter.rs:41`, `gap.rs:23`, `gradient.rs:47`, `layout.rs:59`, `shadow.rs:59,129`) and the
-  `px`-or-bare-number stanza **6 times**.
-  - Why: every grammar still written twice is a grammar that can drift, and the next item is the
-    proof that they did.
-  - Where: move the text half of each `value_parser/*.rs` into `riode-grammar`, leaving the
-    token-emitting half and its `syn::Error`/`Span` in the macro crate; core's `FromStr` twins become
-    `From<Spec>` impls plus the same specs. The order that pays first is `shadow`, `gap`, `paint`
-    (the three the docs already quote).
-  - Gate: `gap`, `shadow`, `size` and `place` each have exactly one implementation, a `cargo lint`
-    boundary still keeps `riode-elements-macros` free of a core dependency, and each grammar's tests
-    run from the grammar crate alone (`rustc --test crates/core/riode-grammar/src/lib.rs`, no cargo).
+- [ ] 🧱 **The rest of the grammars move onto `riode-grammar`.** *(Mostly landed: `transition`,
+  `drag`, `shadow`, `gap`, `box_spacing`, `phases`, `timeline` and now `colour` are written there
+  once, with the macro rendering a `Spec` and core rendering the same `Spec`.)* What is left is the
+  five grammars that have **one** implementation each and no twin to diverge from — `outline`,
+  `stroke`, `filter`, `mask`, `grid`, `place`, `shape`, `transform` — so moving them buys the
+  tokenizer's byte offsets and nothing else. They are listed here rather than done because the
+  move is a rewrite of a working parser with no defect behind it.
+  - Why it was worth doing: three of the eight turned out to be real (#the per-prop colour copies,
+    the `translate` panic, the `text:` holes), which is the argument for the layer — but the
+    argument has now been made, and the residue is mechanical.
+  - Where: `macros/src/primitives/value_parser/{paint,geometry,mask_expr,filter,grid}.rs`.
+  - Gate: each grammar's tests run from `riode-grammar` alone, and the macro crate keeps only the
+    token-emitting half with its `syn::Error`/`Span`.
   - Needs: the position question the hole feature forces — a parser that only returns a value cannot
-    splice `{blur}` mid-grammar, so the text layer has to report *where* each piece came from, not
-    just what it parsed. `text::tokens` already returns `(offset, token)`, which is the shape that
-    answer needs.
+    splice `{blur}` mid-grammar, so the text layer has to report *where* each piece came from.
+    `text::tokens` already returns `(offset, token)`, which is the shape that answer needs.
 
 - [ ] 🧱 **The property→grammar inventory leaves the macro crate.** `GROUP_PROPERTIES` and
   `group_literal_property` (`macros/src/schema/group.rs:4,246`), `text_literal_prop` (`:179`) and
