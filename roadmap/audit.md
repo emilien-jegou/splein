@@ -78,9 +78,6 @@ real gate.
 - [ ] 🧱 **M14 — every `shims/*` crate is a one-line glob of a parked platform crate** — the old name forwards whatever the new crate exports tomorrow, with no gate and no way to evolve independently.
   - Where: `crates/shims/riode-{wayland,macos,windows,android,ios,wgpu}/src/lib.rs:1` (all verified as bare `pub use …::*`).
   - Fix: delete them (none is a build input), or enumerate + `#[deprecated]`.
-- [ ] 🧱 **M16 — `riode-input` re-exports the element DSL and the `view!` macro** — `pub use riode_core::input;`, `riode_elements::{g, group, GroupElement}`, `riode_elements_macros::view`, so consumers who wanted focus handling get three upstream surfaces and no version pin.
-  - Where: `crates/ui/riode-input/src/lib.rs:14-16`.
-  - Fix: re-export the input contract only (`Focusable`, `FocusScope`, `Roving`, `Keymap`, `use_input`); `#[doc(hidden)] #[deprecated]` for one release if compatibility is needed.
 
 ## Low
 

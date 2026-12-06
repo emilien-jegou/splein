@@ -6,14 +6,16 @@
 //
 // ```ignore
 // let input = riode_input::use_input();
-// g()
+// riode::g()
 //     .on_key_handled(input.key_handler())
-//     .children(view! { <Focusable input={input.clone()} name="save">{"Save"}</Focusable> })
+//     .children(riode::view! { <Focusable input={input.clone()} name="save">{"Save"}</Focusable> })
 // ```
-
-pub use riode_core::input;
-pub use riode_elements::{g, group, GroupElement};
-pub use riode_elements_macros::view;
+//
+// The DSL is *named*, not re-exported: an app that wants `g`, `GroupElement` or `view!` gets them
+// from `riode`, so it has one version pin and one place where the surface is defined. Re-exporting
+// them here made every consumer of focus handling depend on two upstream crates it never chose, and
+// a crate whose surface is "the focus layer" has no business also being a second door to the DSL.
+// What this crate names is its own: `Focusable`, `FocusScope`, `use_input`, the keymap, the ring.
 
 mod autoscroll;
 mod binding_edit;

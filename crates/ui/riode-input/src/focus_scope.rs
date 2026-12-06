@@ -3,7 +3,7 @@
 use crate::controller::InputController;
 use crate::keymap::ScopeId;
 use crate::scope::ScopePolicy;
-use crate::view;
+use riode_elements_macros::view;
 use riode_core::dsl::{Element, IntoElement};
 use riode_core::reactive::hooks::use_effect;
 use riode_macros::component;

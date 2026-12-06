@@ -4,7 +4,7 @@ use crate::controller::InputController;
 use crate::focus::{Entry, FocusMode, TabIndex};
 use crate::keymap::ScopeId;
 use crate::ring::ring_material;
-use crate::view;
+use riode_elements_macros::view;
 use riode_core::dsl::flip::use_ref;
 use riode_core::dsl::{Element, IntoElement};
 use riode_core::foundation::Key;
