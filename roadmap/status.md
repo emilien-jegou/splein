@@ -135,12 +135,11 @@ type. Gate: `crates/core/riode-elements/tests/namespace_probe.rs`. Page work: th
    left is mechanical: the grammars still written with hand-rolled splitting move onto
    `riode-grammar`, the property→grammar inventory leaves the macro crate, and the `riode_grammar!`
    kit lets a third-party prop own a grammar.
-5. **`signatures.md` — what a call site may look like.** *(Owner's call, 2026-12-07: a constructor
-   takes the minimum argument, so `Transition::ease(1.0)` replaces `Transition::ease(1.0,
-   Ease::Linear)`. It is the same rule as the audit, one level down: a default spelled out is a
-   decision the reader has to un-read.)* The hook half of that call is now its own feature and leads
-   this list; what remains here is the constructor sweep and the arity baseline: 84 public functions
-   over the arity rule, 114 carrying a bare flag, `ScrollView` at 17 arguments.
+5. **`signatures.md` — what a call site may look like.** *(Owner's call, 2026-12-07. The constructor
+   minimum landed 2026-12-09 — `Transition::ease(1.0)` is linear and the curve is a chain, which
+   retired `Ease::Linear` from 59 call sites.)* What remains is the arity baseline: 84 public
+   functions over the arity rule, 114 carrying a bare flag, `ScrollView` at 17 arguments, and the
+   record argument where the arguments are already a record.
 
 Then the existing list, in this order and for these reasons:
 
@@ -174,13 +173,13 @@ Then the existing list, in this order and for these reasons:
 | `dsl-deferred.md` | parked DSL surface, each with its reason | 2026-11-23 | 0 | 1 | 28 | deferred |
 | `dsl-control-flow.md` | Rust-style control flow (`if`/`match`/`for` as expressions) | 2026-11-23 | 15 | 0 | 0 | open |
 | `grammars.md` | one grammar, one parser, callable from `view!` and from Rust | 2026-12-05 | 4 | 0 | 0 | open — every grammar is build-time, all seven divergences are closed, and the spelling audit is **closed**: every shorthand family has a verdict, and five rows found real defects, all fixed |
-| `signatures.md` | what a call site may look like — arity, flags, chains | 2026-12-05 | 6 | 0 | 0 | open — the constructor minimum leads |
+| `signatures.md` | what a call site may look like — arity, flags, chains | 2026-12-05 | 5 | 0 | 0 | open — the constructor minimum landed; the arity baseline is next |
 | `toolkit.md` | `crates/toolkit/` — the platform and service crates | 2026-12-01 | 25 | 0 | 0 | open |
 | `toolkit-system.md` | desktop/system integration — tray, notifications, polkit, store | 2026-12-02 | 5 | 0 | 10 | open, mostly deferred |
 | `animation.md` | the motion API — springs, transitions, the declared phases, presence | 2026-12-03 | 11 | 0 | 2 | open |
 | `gestures.md` | the named gesture — pinch, swipe, cancel, the press-and-hold family | 2026-12-07 | 0 | 0 | 1 | closed — every gesture landed; three/four-finger is the compositor's |
 | `animation-engine.md` | the animation execution model — tracks, sampling, scheduling | 2026-12-03 | 5 | 0 | 1 | open |
-| `documentation.md` | the end-user documentation site, and the queue features feed page work into | 2026-12-03 | 30 | 0 | 0 | open — the gesture pages, the scroll timeline, shadow layers, box spacing, the phase axes |
+| `documentation.md` | the end-user documentation site, and the queue features feed page work into | 2026-12-03 | 31 | 0 | 0 | open — the gesture pages, the scroll timeline, shadow layers, box spacing, the phase axes |
 | `scroll.md` | the viewport: publication, windowing, the components that leave | 2026-12-04 | 4 | 1 | 1 | open, Stage 4 half-built |
 | `never-crash.md` | the panic policy — what may panic and what must not | 2026-12-05 | 3 | 0 | 0 | policy + 3 open |
 | `seams.md` | the child-value boundary, doc pins, verification debt | 2026-12-05 | 9 | 1 | 0 | open |

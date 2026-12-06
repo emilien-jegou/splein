@@ -67,6 +67,21 @@ three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path
   - Gate: the six words appear once on the site, and each paint prop's row links to that table; the
     site builds.
 
+- [ ] 🧭 **`Transition::ease(d)` is linear, and the curve is a chain.** *(from
+  `roadmap/signatures.md`, whose constructor-minimum item landed)* Three pages still teach the
+  retired two-argument form — `10Transitions.mdx` (`Transition::ease(0.25, Ease::OutCubic)`),
+  `13Playback.mdx` twice, and `40PropReference.mdx`'s `Transition` row — and those snippets no longer
+  compile. The pages owe the shape: `ease(d)` *is* linear, `.out_cubic()` / `.in_cubic()` /
+  `.in_out_cubic()` / `.out_quint()` / `.in_out_quint()` / `.out_expo()` / `.linear()` name a curve,
+  `.curve(Ease::curve(0.4, 0.0, 0.2, 1.0))` is a custom bezier, and a curve on a spring is ignored
+  because a spring has no curve to bend. `ease_with(d, ease)` is documented as the inner form a macro
+  emits, not a spelling an author reaches for.
+  - Why: a page whose code does not compile is worse than a missing page, and this sweep removed the
+    argument from every call site an author will copy.
+  - Where: `10Transitions.mdx`, `13Playback.mdx`, `40PropReference.mdx`.
+  - Gate: no page shows `Transition::ease(` with two arguments; `40PropReference`'s row lists the
+    chain methods; the site builds.
+
 - [ ] 🧭 **A phase drives four axes, and a scale grows from the centre.** *(from
   `roadmap/grammars.md`, the audit's phase row — where the third axis turned out to be missing)*
   `enter="opacity 0 scale 0.9"` is the entrance an app author writes after a plain fade: the box is

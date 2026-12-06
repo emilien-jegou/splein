@@ -23,6 +23,10 @@ over the current three. **The gate is not here** — rule 1 and rule 2 are enfor
 `roadmap/lint.md`'s practices rule, which baselines the 84 and refuses new ones; this file is the
 redesign that makes the baseline reachable.
 
+The constructor minimum landed 2026-12-09: `Transition::ease(d)` is linear, the curve is a chain
+(`.out_cubic()`, `.in_out_quint()`, …), and `ease_with(d, ease)` is the inner form the macro emits —
+59 call sites stopped naming `Ease::Linear`. The hook half of that call is `roadmap/hooks.md`.
+
 The census, from the tree: **84** public functions took more than three positional arguments, **114**
 take a bare `bool`/`Option`/`&[T]`/`Vec<T>` at three arguments or fewer, and **34** of those have a
 parameter whose meaning cannot be recovered from the call site. None of this is hidden — one file
@@ -48,44 +52,6 @@ which is the shape every item below repeats, and the reason it went first.
     is why these survive.
   - Gate: no public function has a parameter it never reads; no builder method takes a `bool` whose
     name is the method's name; `use_layout_id` loses its fourth argument or honours it.
-
-- [ ] 🧭 **A constructor takes the minimum, and the hook is a method on the value.** *(Owner's call,
-  2026-12-07; highest-priority item in this file.)* Two rules, one shape:
-
-  1. **A constructor takes the argument without which it means nothing, and nothing else.** A curve
-     that defaults is not an argument: `Transition::ease(1.0, Ease::Linear)` names the default, so
-     every call site reads as if the default were a decision. `Transition::ease(1.0)` *is* linear;
-     `.linear()` exists for the case where saying it is the point.
-  2. **A hook that takes a value is a method on that value** — and that half is now its own feature,
-     with its own file: **`roadmap/hooks.md`** (owner's call, 2026-12-07: the verb is `bind`, because
-     `use` is a Rust keyword; `use_` survives only for the hooks that claim a slot and have no
-     subject). Nothing about hook spelling is planned here; read that file.
-
-  - Why: the sweep is not cosmetic. `use_transition(Transition::ease(1.0, Ease::Linear), target)`
-    is three decisions on one line, two of them not decisions; the chained form reads
-    `Transition::ease(1.0).bind(target)` and says exactly one thing. The house already prefers a
-    chain off a value (rule 3 above) — this applies it to the constructors that never got swept, and
-    it removes `Ease::Linear` from most of the codebase as a side effect.
-  - Where, as one sweep: `anim/transition.rs` (`ease(f32, Ease)` → `ease(f32)` plus curve methods;
-    `playback`), then every call site the compiler names. Curve methods on `Transition` mirror the
-    `Ease` variants one for one, so nothing is lost: `.linear()`, `.in_cubic()`, `.out_cubic()`,
-    `.in_out_cubic()`, `.out_quint()`, `.in_out_quint()`, `.out_expo()`, `.curve(x1, y1, x2, y2)`.
-    The `transition!` macro keeps rendering `Transition::ease(#secs, #ease)` — the two-argument
-    constructor stays as the *inner* form the macro emits, documented as such, because a macro already
-    carries both values.
-  - Gate: `cargo lint`'s `shorthand-arity` and `flag-argument` counts do not grow; no call site reads
-    `Ease::Linear`; `Transition::ease(0.25)` is `Transition::ease(0.25, Ease::Linear)` (one test pins
-    that the default is what the old two-argument form meant).
-
-  ```rust
-  // before — the default is spelled out, and the verb comes before its subject
-  let ticks = use_transition(Transition::ease(1.0, Ease::Linear), target);
-  let lift = use_transition(Transition::ease(0.25, Ease::OutCubic), target);
-
-  // after — a curve is a decision only when it is not the default
-  let ticks = Transition::ease(1.0).bind(target);
-  let lift = Transition::ease(0.25).out_cubic().bind(target);
-  ```
 
 - [ ] 🧭 **Chain after the value instead of piling arguments onto it.** The precedent works and the
   exceptions are the page-of-arguments calls: `ExitRun::start(transition, targets, base_composite,

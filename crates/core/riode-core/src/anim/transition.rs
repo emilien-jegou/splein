@@ -109,6 +109,11 @@ impl Transition {
     ///
     /// A spring has no curve to bend — it is physics, and a shape applied to one would
     /// have to be ignored — so this leaves a spring alone rather than pretending.
+    ///
+    /// The custom-bezier spelling goes through the existing constructor rather than a
+    /// chain method of its own: `ease(0.25).curve(Ease::curve(0.4, 0.0, 0.2, 1.0))`. Four
+    /// bare coordinates at a call site are exactly what the arity rule refuses, and
+    /// `Ease::curve` clamps `x` to the spec while a raw `Curve` would not.
     pub const fn curve(mut self, ease: Ease) -> Self {
         if let Mode::Timed(tween) = self.mode {
             self.mode = Mode::Timed(Tween::new(tween.duration, ease));
@@ -149,11 +154,6 @@ impl Transition {
     /// Almost all of the distance immediately, then a glide to rest.
     pub const fn out_expo(self) -> Self {
         self.curve(Ease::OutExpo)
-    }
-
-    /// A cubic-bezier of the author's own — CSS's `cubic-bezier(x1, y1, x2, y2)`.
-    pub const fn cubic_bezier(self, x1: f32, y1: f32, x2: f32, y2: f32) -> Self {
-        self.curve(Ease::Curve(crate::anim::ease::Curve { x1, y1, x2, y2 }))
     }
 
     /// Declares a physics-based transition that keeps velocity when interrupted.

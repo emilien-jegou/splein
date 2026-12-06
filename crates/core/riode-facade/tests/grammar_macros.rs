@@ -24,7 +24,7 @@ fn the_transition_macro_is_the_from_str_twin() {
     );
     assert_eq!(
         transition!("cubic-bezier(0.4, 0, 0.2, 1) 250ms"),
-        Transition::ease(0.25).cubic_bezier(0.4, 0.0, 0.2, 1.0)
+        Transition::ease(0.25).curve(Ease::curve(0.4, 0.0, 0.2, 1.0))
     );
 }
 
