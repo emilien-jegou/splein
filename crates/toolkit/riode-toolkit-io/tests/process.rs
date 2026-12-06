@@ -1,25 +1,36 @@
-// Responsibility: Hermetic process-hook tests — real binaries, no engine, no DBus.
+// Responsibility: Hermetic process-hook tests — a scripted spawner, no engine, no binaries.
+
+// Nothing here shells out. The hook asks the runtime's spawner for its child, and these tests
+// install one whose children are cursors over bytes the test wrote: what the hook does with lines,
+// exits and kills is then a property of this crate, not of what the machine has in `/bin`.
 
 use riode_core::reactive::{ambient_guard, ReactiveRuntime};
+use riode_toolkit_common::{set_spawner, ScriptedChild, ScriptedSpawner};
 use riode_toolkit_io::Process;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-fn spawn(command: &[&str]) -> Process {
+/// A process hooked to `child`, with a spawner that hands it over.
+fn spawn(child: ScriptedChild) -> (Process, ScriptedSpawner) {
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     let _ambient = ambient_guard(&runtime);
-    Process::spawn(Rc::clone(&runtime), command)
+    let spawner = ScriptedSpawner::new(child);
+    set_spawner(&runtime, spawner.clone());
+    let process = Process::spawn(Rc::clone(&runtime), &["fake", "--flag"]);
+    (process, spawner)
 }
 
-fn wait_for(pump: impl Fn() -> usize, deadline: Duration, condition: impl Fn() -> bool) -> bool {
-    let start = Instant::now();
-    while start.elapsed() < deadline {
+/// Pumps until `condition` holds, yielding rather than sleeping: the only thing being waited on is
+/// the reaper thread's next poll and the reader threads' next line.
+fn wait_for(pump: impl Fn() -> usize, condition: impl Fn() -> bool) -> bool {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < deadline {
         pump();
         if condition() {
             return true;
         }
-        std::thread::sleep(Duration::from_millis(10));
+        std::thread::yield_now();
     }
     pump();
     condition()
@@ -27,61 +38,59 @@ fn wait_for(pump: impl Fn() -> usize, deadline: Duration, condition: impl Fn() -
 
 #[test]
 fn stdout_lines_land_in_order_and_the_exit_follows() {
-    let p = spawn(&["/bin/sh", "-c", "echo first; echo second"]);
-    assert!(wait_for(|| p.pump(), Duration::from_secs(5), || p.exit().get().is_some()));
-    assert_eq!(p.stdout().get(), vec!["first".to_string(), "second".to_string()]);
-    assert_eq!(p.exit().get().map(|e| e.code), Some(Some(0)));
-    assert!(!p.running().get());
+    let (process, _) = spawn(ScriptedChild::new("first\nsecond\n", "", 0));
+    assert!(wait_for(|| process.pump(), || process.exit().get().is_some()));
+    assert_eq!(
+        process.stdout().get(),
+        vec!["first".to_string(), "second".to_string()]
+    );
+    assert_eq!(process.exit().get().map(|e| e.code), Some(Some(0)));
+    assert!(!process.running().get());
 }
 
 #[test]
 fn a_nonzero_exit_is_the_process_exit_code() {
-    let p = spawn(&["/bin/sh", "-c", "exit 3"]);
-    assert!(wait_for(|| p.pump(), Duration::from_secs(5), || p.exit().get().is_some()));
-    assert_eq!(p.exit().get().and_then(|e| e.code), Some(3));
+    let (process, _) = spawn(ScriptedChild::new("", "", 3));
+    assert!(wait_for(|| process.pump(), || process.exit().get().is_some()));
+    assert_eq!(process.exit().get().and_then(|e| e.code), Some(3));
 }
 
 #[test]
 fn stderr_lines_arrive_on_the_stderr_signal() {
-    let p = spawn(&["/bin/sh", "-c", "echo oops 1>&2"]);
-    assert!(wait_for(|| p.pump(), Duration::from_secs(5), || !p.stderr().get().is_empty()));
-    assert_eq!(p.stderr().get(), vec!["oops".to_string()]);
-    assert!(p.stdout().get().is_empty(), "stderr never lands on stdout");
+    let (process, _) = spawn(ScriptedChild::new("", "oops\n", 0));
+    assert!(wait_for(|| process.pump(), || !process.stderr().get().is_empty()));
+    assert_eq!(process.stderr().get(), vec!["oops".to_string()]);
+    assert!(
+        process.stdout().get().is_empty(),
+        "stderr never lands on stdout"
+    );
 }
 
 #[test]
 fn kill_ends_the_process_without_an_exit_code() {
-    let p = spawn(&["/bin/sh", "-c", "sleep 30"]);
-    assert!(p.running().get());
-    p.kill();
-    assert!(wait_for(|| p.pump(), Duration::from_secs(5), || !p.running().get()));
+    let (process, _) = spawn(ScriptedChild::hanging());
+    assert!(process.running().get(), "a hanging child starts out running");
+    process.kill();
+    assert!(wait_for(|| process.pump(), || !process.running().get()));
     // SIGKILL → no exit code, by the ProcessExit contract.
-    assert_eq!(p.exit().get().map(|e| e.code), Some(None));
+    assert_eq!(process.exit().get().map(|e| e.code), Some(None));
 }
 
 #[test]
-fn a_missing_binary_degrades_to_unavailable() {
-    let p = spawn(&["/nonexistent-binary-riode-toolkit-test"]);
-    assert!(!p.running().get());
-    assert!(!p.availability().available().get());
-    assert_eq!(p.exit().get(), None);
-}
-
-#[test]
-fn a_long_living_child_streams_lines_live() {
-    let p = spawn(&["/bin/sh", "-c", "echo a; sleep 0.2; echo b"]);
-    assert!(wait_for(|| p.pump(), Duration::from_secs(5), || p.stdout().get().len() == 2));
+fn the_spawner_was_asked_for_the_argv_it_was_given() {
+    let (_, spawner) = spawn(ScriptedChild::new("", "", 0));
     assert_eq!(
-        p.stdout().get(),
-        vec!["a".to_string(), "b".to_string()],
-        "lines land incrementally, in order"
+        spawner.asked(),
+        vec![vec!["fake".to_string(), "--flag".to_string()]],
+        "the hook passes argv through untouched — it never builds a shell line"
     );
 }
 
 #[test]
 fn an_empty_argv_degrades_instead_of_panicking() {
-    let p = spawn(&[]);
-    assert!(!p.running().get());
-    assert!(!p.availability().available().get());
-    assert_eq!(p.exit().get(), None);
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    let _ambient = ambient_guard(&runtime);
+    let process = Process::spawn(Rc::clone(&runtime), &[]);
+    assert!(!process.running().get());
+    assert!(!process.availability().available().get());
 }

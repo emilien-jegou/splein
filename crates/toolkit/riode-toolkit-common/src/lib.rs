@@ -50,6 +50,8 @@ pub mod poll;
 pub mod pump;
 /// The `shared` module.
 pub mod shared;
+/// The `spawn` module.
+pub mod spawn;
 /// The `watch` module.
 pub mod watch;
 
@@ -57,6 +59,10 @@ pub use availability::Availability;
 pub use bridge::{Bridge, BridgeSender, WatcherId};
 pub use cancel::{Cancel, Canceller};
 pub use clock::{clock_of, set_clock, Clock, ClockSlot, ManualClock, SystemClock};
+pub use spawn::{
+    set_spawner, spawner_of, ChildProcess, ScriptedChild, ScriptedSpawner, SpawnSlot, Spawner,
+    SystemSpawner,
+};
 pub use equality::{set_eq, Equality, Same};
 pub use hook_state::{use_cell, use_interval_once, use_runtime};
 pub use error::{HookError, HookResult};

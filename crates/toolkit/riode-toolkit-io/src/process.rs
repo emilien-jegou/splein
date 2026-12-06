@@ -3,10 +3,9 @@
 use parking_lot::Mutex;
 use riode_core::reactive::ReactiveRuntime;
 use riode_core::reactive::signal::Signal;
-use riode_toolkit_common::{Availability, Bridge, BridgeSender};
+use riode_toolkit_common::{spawner_of, Availability, Bridge, BridgeSender, ChildProcess};
 use std::cell::RefCell;
 use std::io::{BufRead, BufReader};
-use std::process::{Child, Command, Stdio};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::thread;
@@ -28,7 +27,7 @@ pub struct Process {
     /// Completed stderr lines, in order.
     stderr: Signal<Vec<String>>,
     exit: Signal<Option<ProcessExit>>,
-    child: Arc<Mutex<Option<Child>>>,
+    child: Arc<Mutex<Option<Box<dyn ChildProcess>>>>,
     availability: Availability,
     /// Kept alive: the bridge is the pipe between backend threads and these signals.
     bridge: Bridge<ProcessEvent>,
@@ -49,31 +48,23 @@ impl Process {
     /// empty argv degrades the hook (unavailable), it never panics. The
     /// quickshell contract carries over: the child dies with the shell unless
     /// detached spawning is used (not yet exposed).
+    ///
+    /// The process comes from the runtime's [`Spawner`](riode_toolkit_common::Spawner) — the
+    /// system's by default, a scripted one in a test that installed it with
+    /// [`set_spawner`](riode_toolkit_common::set_spawner). Without that seam this hook could only
+    /// be tested against binaries the machine happens to have.
     pub fn spawn(runtime: Rc<RefCell<ReactiveRuntime>>, command: &[&str]) -> Self {
         let availability = Availability::new(Rc::clone(&runtime));
         let running = Signal::new(Rc::clone(&runtime), true);
         let stdout = Signal::new(Rc::clone(&runtime), Vec::new());
         let stderr = Signal::new(Rc::clone(&runtime), Vec::new());
         let exit = Signal::new(Rc::clone(&runtime), None);
-        let child: Arc<Mutex<Option<Child>>> = Arc::new(Mutex::new(None));
+        let child: Arc<Mutex<Option<Box<dyn ChildProcess>>>> = Arc::new(Mutex::new(None));
 
         let (bridge, sender) = Bridge::channel();
-        // An empty argv is malformed input, not a panic: it takes the same
-        // degraded path as any other spawn failure.
-        let spawn = command.split_first().map_or(
-            Err(std::io::Error::new(
-                std::io::ErrorKind::InvalidInput,
-                "empty command",
-            )),
-            |(program, args)| {
-                Command::new(program)
-                    .args(args)
-                    .stdout(Stdio::piped())
-                    .stderr(Stdio::piped())
-                    .stdin(Stdio::null())
-                    .spawn()
-            },
-        );
+        // An empty argv is malformed input, not a panic: the spawner takes the
+        // same degraded path as any other spawn failure.
+        let spawn = spawner_of(&runtime).spawn(command);
 
         match spawn {
             Ok(spawned) => {
@@ -151,12 +142,15 @@ impl Process {
     /// Kills the process (SIGKILL semantics; signal choices come later).
     pub fn kill(&self) {
         if let Some(child) = self.child.lock().as_mut() {
-            child.kill().ok();
+            child.kill();
         }
     }
 }
 
-fn stream_pipes(bridge: &Bridge<ProcessEvent>, child: &Arc<Mutex<Option<Child>>>) {
+fn stream_pipes(
+    bridge: &Bridge<ProcessEvent>,
+    child: &Arc<Mutex<Option<Box<dyn ChildProcess>>>>,
+) {
     // Stdout and stderr each get a reader thread; lines post through the bridge.
     for (err, reader) in take_pipes(child) {
         let sender = bridge.sender();
@@ -174,11 +168,13 @@ fn stream_pipes(bridge: &Bridge<ProcessEvent>, child: &Arc<Mutex<Option<Child>>>
     }
 }
 
-fn take_pipes(child: &Arc<Mutex<Option<Child>>>) -> Vec<(bool, Box<dyn std::io::Read + Send>)> {
+fn take_pipes(
+    child: &Arc<Mutex<Option<Box<dyn ChildProcess>>>>,
+) -> Vec<(bool, Box<dyn std::io::Read + Send>)> {
     let mut guard = child.lock();
     let child = guard.as_mut().expect("spawned before pipes");
-    let stdout = child.stdout.take().map(|r| (false, Box::new(r) as _));
-    let stderr = child.stderr.take().map(|r| (true, Box::new(r) as _));
+    let stdout = child.take_stdout().map(|r| (false, r));
+    let stderr = child.take_stderr().map(|r| (true, r));
     [stdout, stderr].into_iter().flatten().collect()
 }
 
@@ -186,12 +182,12 @@ fn take_pipes(child: &Arc<Mutex<Option<Child>>>) -> Vec<(bool, Box<dyn std::io::
 ///
 /// Polling (20 ms) instead of blocking `wait()`: the child sits behind a mutex
 /// shared with `kill()` and the pipe takers, and a blocked `wait` would hold it.
-fn reap(sender: BridgeSender<ProcessEvent>, child: Arc<Mutex<Option<Child>>>) {
+fn reap(sender: BridgeSender<ProcessEvent>, child: Arc<Mutex<Option<Box<dyn ChildProcess>>>>) {
     thread::spawn(move || loop {
         thread::sleep(Duration::from_millis(20));
         let mut guard = child.lock();
-        let status = match guard.as_mut().map(Child::try_wait) {
-            Some(Ok(Some(status))) => ProcessExit { code: status.code() },
+        let status = match guard.as_mut().map(|child| child.try_wait()) {
+            Some(Ok(Some(code))) => ProcessExit { code },
             Some(Ok(None)) | None => continue,
             Some(Err(error)) => {
                 tracing::warn!(target: "riode::toolkit", "wait: {error}");
