@@ -102,9 +102,12 @@ constrains it (see the position rule below). Signatures are `roadmap/signatures.
   | `shadow` | splits layers on top-level commas (`shadow.rs:32`) | splits on commas *and* whitespace then expects 3/4/5 tokens (`primitives/shadow/parse.rs:50`) — a layered shadow cannot survive both |
   | ~~colour~~ | **resolved 2026-12-07** — the literal grammar learned `#abc`/`#abcd`, so `fill="#f80"` compiles and equals `Color::from("#f80")`; pinned in `riode-facade/tests/grammar_macros.rs` | — |
   | ~~`w`/`h`~~ | **resolved 2026-12-07** — the grammar learned `vw`/`vh`/`vmin`/`vmax` and `fill-min`, and both paths are now pinned against each other in `riode-facade/tests/grammar_macros.rs` | — |
-  | `items` | 11 aliases including `middle`/`before` (`group/syntax/flow.rs:75`) | `start`/`center`/`end`/`stretch` and a silent `Start` fallback (`foundation/alignment.rs:211,292`) |
-  | `justify`/`content` | 10 words (`flow.rs:59`) | three tables of 14, 5 and 4 words (`alignment.rs:221,277`) |
+  | ~~`items`~~ | **resolved 2026-12-08** — `parse_alignment` learned `left`/`top`/`before`, `middle`, `right`/`bottom`/`after`, so the Rust path accepts the eleven words the attribute does; pinned word by word in `riode-elements/tests/flow_vocabulary_probe.rs` | — |
+  | ~~`justify`/`content`~~ | **resolved 2026-12-08** — one distribution parser: `Distribution::from_str` is wired to `parse_justify` directly, so the four-word table is gone; same fixture | — |
   | box spacing (`p`) | 1–4 values (`value_parser/layout.rs:52`) | one value only (`foundation/spacing.rs:287`) |
+
+  The three flow properties are closed; `shadow` is the last row, and it is the one that needs the
+  text layer (its two parsers disagree about what a *layer* is, not about a word).
 
   - Why: a grammar with two authorities is a grammar with no contract. The `grid` fork is the one
     documented as deliberate (`model.rs:56` names the reason: a compile error beats a startup panic)

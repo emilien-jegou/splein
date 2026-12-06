@@ -207,22 +207,20 @@ fn parse_direction(s: &str) -> Option<Direction> {
     }
 }
 
+/// The `items=` vocabulary: the four alignments, each with the axis word that
+/// names it.
+///
+/// One list, and the widest one: `items="middle"`, `"top"` and `"before"` are the
+/// same words `<col items="middle">` accepts, because a grammar with two
+/// vocabularies is a grammar with no contract — the `view!` attribute is checked
+/// while compiling and this function is what a Rust caller reaches, and the two
+/// must accept the same words.
 fn parse_alignment(s: &str) -> Option<Alignment> {
     match s.trim().to_lowercase().as_str() {
-        "start" => Some(Alignment::Start),
-        "center" => Some(Alignment::Center),
-        "end" => Some(Alignment::End),
+        "start" | "left" | "top" | "before" => Some(Alignment::Start),
+        "center" | "middle" => Some(Alignment::Center),
+        "end" | "right" | "bottom" | "after" => Some(Alignment::End),
         "stretch" => Some(Alignment::Stretch),
-        _ => None,
-    }
-}
-
-fn parse_distribution(s: &str) -> Option<Distribution> {
-    match s.trim().to_lowercase().as_str() {
-        "start" => Some(Distribution::Start),
-        "center" => Some(Distribution::Center),
-        "end" => Some(Distribution::End),
-        "space-between" | "spacebetween" => Some(Distribution::SpaceBetween),
         _ => None,
     }
 }
@@ -273,6 +271,10 @@ impl From<&str> for Place {
     }
 }
 
+/// The `justify=` / `content=` vocabulary.
+///
+/// This is the one distribution parser — `Distribution::from_str` is wired to it
+/// directly, so a word `view!` accepts cannot be one a Rust caller is refused.
 fn parse_justify(s: &str) -> Option<Distribution> {
     match s.trim().to_lowercase().as_str() {
         "start" | "left" | "top" | "before" => Some(Distribution::Start),
@@ -292,7 +294,7 @@ crate::parse_string_enum!(Direction, parse_direction, Direction::Horizontal, "ba
 crate::parse_string_enum!(Alignment, parse_alignment, Alignment::Start, "bad alignment");
 crate::parse_string_enum!(
     Distribution,
-    parse_distribution,
+    parse_justify,
     Distribution::Start,
     "bad distribution"
 );
