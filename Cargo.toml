@@ -151,3 +151,9 @@ let_underscore_must_use = "warn"
 # for `pub(crate)` on the same items.
 large_enum_variant = "warn"
 needless_collect = "warn"
+# Numeric hygiene: a cast that changes sign or width is the compiler's job.
+# `arithmetic_side_effects` is deliberately absent — it fires on every `+`, which
+# is why the increment and the `Instant` add are a `Counter` type instead.
+cast_sign_loss = "warn"
+cast_possible_wrap = "warn"
+cast_possible_truncation = "warn"

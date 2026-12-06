@@ -35,13 +35,22 @@ rule that has to wait for every site to be clean never lands.
 
 ## Items
 
-- [ ] 🧱 **A cast that changes sign or width is the compiler's job.** Two findings are a
-  `magnitude as i64` and a `count as i64`; `clippy::cast_sign_loss`, `cast_possible_wrap` and
-  `cast_possible_truncation` name both, need no configuration per package, and belong in
-  `[workspace.lints.clippy]`, inherited by every crate that already says `workspace = true`. The
-  existing ratchet (`scripts/riode-project-lint-clippy-baseline.json`, empty today) holds the count
-  from there. `arithmetic_side_effects` is deliberately not in: it fires on every `+`, which is why
-  the increment and the `Instant` add are a `Counter` type rather than a lint.
-  - Where: `Cargo.toml` `[workspace.lints.clippy]`; findings it would have named: `intl/src/datetime.rs:176,183`
-  - Gate: the three codes appear in the clippy baseline and drain to zero; `cargo lint` exits 0 with the counts recorded
+- [ ] 🧱 **The sign-changing and width-changing casts are counted, and now they drain.** The rule
+  landed: `cast_sign_loss`, `cast_possible_wrap` and `cast_possible_truncation` are in
+  `[workspace.lints.clippy]`, inherited by every crate that says `workspace = true`, and the ratchet
+  records what the tree already owes — **533 warnings: 331 truncation, 34 wrap, 168 sign loss**
+  (`scripts/riode-project-lint-clippy-baseline.json`). A new one fails `cargo lint`; that part is
+  done. What is left is the debt itself, and it is type work, not `#[allow]` work: each site is
+  narrowed where the value is produced (`u32::try_from(width).unwrap_or(u32::MAX)`,
+  `Even`-flavoured arithmetic, or a `usize` that never came from a float), so the cast stops being
+  a promise about a range nobody checked.
+  - Why: `magnitude as i64` and `count as i64` are the two findings the audit named, and 533 is how
+    many more of that shape the tree holds. The lint is what stops the figure growing while it drains.
+  - Where: the whole workspace; the baseline's three counts are the measure. Dense in
+    `crates/engines/`, `crates/core/riode-core/src/anim/`, and the geometry in `riode-facade`.
+  - Gate: the three counts in `scripts/riode-project-lint-clippy-baseline.json` reach zero, and
+    `cargo lint` still exits 0 at each step down — the ratchet is only worth running if the number
+    moves.
+  - `arithmetic_side_effects` stays out: it fires on every `+`, which is why the increment and the
+    `Instant` add are a `Counter` type rather than a lint.
   - Needs: one `cargo lint --update` with the owner's nod — enabling a lint over an existing tree is the flag's approved use, and the alternative (a red gate until the baseline is written) is worse
