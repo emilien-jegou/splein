@@ -86,8 +86,10 @@ modifiers; `shadow` carries one colour while `fill` layers freely.
   - Why: `fill` is the most-written paint prop and its grammar is the only one whose literal and
     run-time forms can still disagree about a whole material.
   - Where: a `riode-grammar::paint` holding the stop list, the angle, the two gradient forms and the
-    top-level material split; consumers `value_parser/{paint,gradient}.rs` and
-    `foundation/color.rs`'s `FromStr`.
+    top-level material split; consumers `value_parser/{paint,gradient}.rs`, and — the part that makes
+    this the last item rather than a mechanical one — a **new** `Paint::from_str` in
+    `riode-primitives`, because `paint` is the only grammar with no run-time door to unify. `Color`
+    has one; a gradient, a stop list and a material list have nothing.
   - Gate: `fill!("linear-gradient(90deg, red, blue)")` and a run-time string of the same build one
     `Paint`, asserted by one test that no longer has two parsers to keep in step.
   - Needs: nothing new — `sizing` proved the shape; the gradient's arithmetic is the only work.
