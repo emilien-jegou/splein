@@ -1,6 +1,6 @@
 // Responsibility: The documentation pages' `path:line` citations resolve, and the line is real.
 
-// The pages argue from the source: "this is the arm that does it, `component.rs:92`". A
+// The pages argue from the source: "this is the arm that does it, `component.rs:77`". A
 // refactor moves the line, and nothing catches it — the `.mdx` snippets are prose, not
 // doc-tests, so a page can cite a line that now holds something else and every build stays
 // green (`roadmap/documentation.md`). Two citations drifted exactly that way when the
@@ -11,28 +11,18 @@
 // could — but a citation that points past the end of a file, or at a file that is gone, is
 // the shape the drift actually takes when a module is split or a block is deleted.
 //
-// It only enforces citations that name this workspace. A page also prints *sample* output —
-// a panic backtrace from an app the reader writes (`crates/app/src/view.rs:88:9`) — and
-// those paths are deliberately not files here. A citation is a claim about this tree when
-// it starts with one of the workspace's own crate roots, listed below.
+// Which citations are claims about *this* tree is decided from the filesystem, never from a
+// list of crate names, so adding a crate does not silently widen the hole:
+//
+// | The page writes | It means |
+// | :--- | :--- |
+// | `crates/core/riode-core/src/dsl/component.rs:77` | this file, from the workspace root |
+// | `riode-core/src/dsl/component.rs:77` | this file, spelled from its crate root |
+// | `crates/app/src/view.rs:88` | a *sample*: the first two segments are not a crate here |
+// | `view.rs:88` | **not checked** — a bare name cannot be told from one in the app the page teaches (`examples/demo1/view.rs` is a real file with that name) |
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-
-/// The path prefixes that name this workspace rather than a reader's app.
-const WORKSPACE_PREFIXES: &[&str] = &[
-    "crates/core/",
-    "crates/ui/",
-    "crates/toolkit/",
-    "crates/engines/",
-    "crates/platforms/",
-    "crates/shims/",
-    "crates/riode-bench/",
-    "crates/riode-lint/",
-    "crates/riode-project-lint/",
-    "documentation/",
-    "examples/",
-];
 
 /// The workspace root, from this crate's manifest directory.
 fn workspace_root() -> PathBuf {
@@ -60,63 +50,12 @@ fn pages(root: &Path) -> Vec<PathBuf> {
             }
         }
     }
+    out.sort();
     out
 }
 
-/// One `file.rs:12` or `file.rs:12-20` citation: the name written, and the last line it
-/// claims.
-fn citations(text: &str) -> Vec<(String, usize)> {
-    let mut out = Vec::new();
-    let bytes = text.as_bytes();
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] != b':' {
-            i += 1;
-            continue;
-        }
-        // Walk back over the path that precedes the colon.
-        let mut start = i;
-        while start > 0 {
-            let byte = bytes[start - 1];
-            let part = byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'.' | b'/' | b'-');
-            if !part {
-                break;
-            }
-            start -= 1;
-        }
-        let name = &text[start..i];
-        // Walk forward over the line number, and over a `-NN` range.
-        let mut j = i + 1;
-        let digits_start = j;
-        while j < bytes.len() && bytes[j].is_ascii_digit() {
-            j += 1;
-        }
-        let first = &text[digits_start..j];
-        let mut last = first.to_string();
-        if j < bytes.len() && bytes[j] == b'-' {
-            let mut k = j + 1;
-            while k < bytes.len() && bytes[k].is_ascii_digit() {
-                k += 1;
-            }
-            if k > j + 1 {
-                last = text[j + 1..k].to_string();
-            }
-        }
-        if !first.is_empty() && name.ends_with(".rs") {
-            if let Ok(line) = last.parse::<usize>() {
-                out.push((name.to_string(), line));
-            }
-        }
-        i = i.max(j);
-        if i == start {
-            i += 1;
-        }
-    }
-    out
-}
-
-/// Every `.rs` file under `crates/` and `examples/`, by file name.
-fn sources(root: &Path) -> Vec<(String, PathBuf)> {
+/// Every `.rs` file under `crates/` and `examples/`.
+fn sources(root: &Path) -> Vec<PathBuf> {
     let mut out = Vec::new();
     let mut stack = vec![root.join("crates"), root.join("examples")];
     while let Some(dir) = stack.pop() {
@@ -125,18 +64,100 @@ fn sources(root: &Path) -> Vec<(String, PathBuf)> {
         };
         for entry in entries.flatten() {
             let path = entry.path();
-            let name = entry.file_name().to_string_lossy().into_owned();
             if path.is_dir() {
-                if matches!(name.as_str(), "target" | ".git") {
+                if entry.file_name() == "target" {
                     continue;
                 }
                 stack.push(path);
-            } else if name.ends_with(".rs") {
-                out.push((name, path));
+            } else if path.extension().and_then(|e| e.to_str()) == Some("rs") {
+                out.push(path);
             }
         }
     }
+    out.sort();
     out
+}
+
+/// A character a path token may contain.
+fn is_path_char(c: char) -> bool {
+    c.is_alphanumeric() || matches!(c, '_' | '.' | '/' | '-')
+}
+
+/// The line number a `:NN`, `:NN-MM`, `:NN–MM` or `:NN:CC` tail names — the *last* line it
+/// claims, so a range is checked at its end.
+fn leading_line(rest: &str) -> Option<usize> {
+    let rest = rest.strip_prefix(':')?;
+    let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
+    let first: usize = digits.parse().ok()?;
+    let after = &rest[digits.len()..];
+    let mut tail = after.chars();
+    match tail.next() {
+        // A range: `102-107`, `102–107` (the pages use an en dash).
+        Some('-') | Some('–') => {
+            let mut high = tail.as_str();
+            let digits: String = high.chars().take_while(char::is_ascii_digit).collect();
+            high = &high[digits.len()..];
+            digits.parse().ok().or(Some(first))
+        }
+        // A rust span: `:88:9` names line 88, column 9.
+        Some(':') => Some(first),
+        _ => Some(first),
+    }
+}
+
+/// Every `file.rs:NN` citation in `text`, as the path as written and the last line claimed.
+fn citations(text: &str) -> Vec<(String, usize)> {
+    let mut out = Vec::new();
+    let mut token = String::new();
+    for (i, c) in text.char_indices() {
+        if is_path_char(c) {
+            token.push(c);
+            continue;
+        }
+        if c == ':' && token.ends_with(".rs") {
+            if let Some(line) = leading_line(&text[i..]) {
+                out.push((std::mem::take(&mut token), line));
+            }
+        }
+        token.clear();
+    }
+    out
+}
+
+/// The files a citation could mean, or `None` when it is not a claim about this tree.
+///
+/// `Some(vec![])` means "this tree should have it, and does not" — the case a deleted or
+/// renamed file produces, which must fail.
+fn resolve(root: &Path, cited: &str, sources: &[PathBuf]) -> Option<Vec<PathBuf>> {
+    if !cited.contains('/') {
+        // A bare file name is not checkable: a page printing a sample backtrace writes
+        // `view.rs:88`, and `examples/demo1/view.rs` is a real file of that name, so
+        // matching by name would bind a sample to a source file and check the wrong
+        // thing. The pages spell their citations from a root; a bare name is not one.
+        return None;
+    }
+    let direct = root.join(cited);
+    if direct.is_file() {
+        return Some(vec![direct]);
+    }
+    let suffix = format!("/{cited}");
+    let spelled_from_a_crate_root: Vec<PathBuf> = sources
+        .iter()
+        .filter(|path| path.to_string_lossy().ends_with(&suffix))
+        .cloned()
+        .collect();
+    if !spelled_from_a_crate_root.is_empty() {
+        return Some(spelled_from_a_crate_root);
+    }
+    // Neither spelling resolves. Is the *crate* here? Then the page meant a file this tree
+    // used to have, which is stale rather than illustrative.
+    let mut segments = cited.split('/');
+    let (Some(area), Some(name)) = (segments.next(), segments.next()) else {
+        return None;
+    };
+    let claimed = matches!(area, "crates" | "examples" | "documentation");
+    let crate_is_here = root.join(area).join(name).is_dir();
+    (claimed && crate_is_here).then_some(Vec::new())
 }
 
 fn line_count(path: &Path) -> usize {
@@ -150,50 +171,22 @@ fn every_cited_source_line_exists() {
     let root = workspace_root();
     let sources = sources(&root);
     let mut failures = BTreeSet::new();
+    let mut checked = 0;
 
     for page in pages(&root) {
         let Ok(text) = std::fs::read_to_string(&page) else {
             continue;
         };
+        let page_name = page
+            .strip_prefix(&root)
+            .unwrap_or(&page)
+            .to_string_lossy()
+            .into_owned();
         for (cited, line) in citations(&text) {
-            // A citation with a directory is resolved from the root; a bare file name is
-            // matched by name, which is how the pages write a leaf module.
-            // A page may spell the path from the crate root (`riode-elements/src/…`)
-            // instead of from the workspace root, so a citation also counts as this
-            // workspace's when some source file's path ends with it.
-            let suffix_matches: Vec<&PathBuf> = sources
-                .iter()
-                .filter(|(_, path)| path.to_string_lossy().ends_with(&cited))
-                .map(|(_, path)| path)
-                .collect();
-            let in_workspace = WORKSPACE_PREFIXES
-                .iter()
-                .any(|prefix| cited.starts_with(prefix))
-                || !suffix_matches.is_empty();
-            let candidates: Vec<&PathBuf> = if cited.contains('/') && !in_workspace {
-                // A sample path from a reader's app: not a claim about this tree.
+            let Some(candidates) = resolve(&root, &cited, &sources) else {
                 continue;
-            } else if cited.contains('/') {
-                suffix_matches
-            } else {
-                // A bare file name is how the pages write a leaf module; it is a claim
-                // about this tree only when exactly one file carries that name, since a
-                // page cannot mean a specific one otherwise.
-                sources
-                    .iter()
-                    .filter(|(name, _)| *name == cited)
-                    .map(|(_, path)| path)
-                    .collect()
             };
-            if candidates.is_empty() && !cited.contains('/') {
-                continue;
-            }
-
-            let page_name = page
-                .strip_prefix(&root)
-                .unwrap_or(&page)
-                .to_string_lossy()
-                .into_owned();
+            checked += 1;
             if candidates.is_empty() {
                 failures.insert(format!("{page_name}: cites {cited}, which does not exist"));
                 continue;
@@ -201,9 +194,9 @@ fn every_cited_source_line_exists() {
             // One candidate must be long enough: a split can keep the name and move the
             // line into a shorter sibling.
             if !candidates.iter().any(|path| line_count(path) >= line) {
-                let shortest = candidates.iter().map(|p| line_count(p)).max().unwrap_or(0);
+                let longest = candidates.iter().map(|path| line_count(path)).max().unwrap_or(0);
                 failures.insert(format!(
-                    "{page_name}: cites {cited}:{line}, but the longest candidate has {shortest} lines"
+                    "{page_name}: cites {cited}:{line}, but the longest candidate has {longest} lines"
                 ));
             }
         }
@@ -213,5 +206,49 @@ fn every_cited_source_line_exists() {
         failures.is_empty(),
         "documentation cites lines that are not there:\n{}",
         failures.into_iter().collect::<Vec<_>>().join("\n")
+    );
+    // A probe that silently checks nothing is worse than none: the pages do cite source, so
+    // a run that resolves zero citations means the extractor stopped matching.
+    assert!(
+        checked >= 2,
+        "the pages cite source, so a run that resolves fewer than the two citations the \
+         argument pages carry means the extractor stopped matching; found {checked}"
+    );
+}
+
+#[test]
+fn a_citation_is_a_path_then_a_line() {
+    let cases = [
+        ("`component.rs:77`", vec![("component.rs", 77)]),
+        ("`src/view.rs:88:9`", vec![("src/view.rs", 88)]),
+        ("text_props.rs:102-107", vec![("text_props.rs", 107)]),
+        ("text_props.rs:102–107", vec![("text_props.rs", 107)]),
+        ("no citation here", vec![]),
+        ("component.rs: not a line", vec![]),
+    ];
+    for (text, expected) in cases {
+        let found: Vec<(String, usize)> = citations(text);
+        let expected: Vec<(String, usize)> = expected
+            .into_iter()
+            .map(|(name, line)| (name.to_string(), line))
+            .collect();
+        assert_eq!(found, expected, "parsing {text:?}");
+    }
+}
+
+#[test]
+fn a_sample_path_is_not_a_claim_about_this_tree() {
+    let root = workspace_root();
+    let sources = sources(&root);
+    // The panic backtrace a page prints comes from an app the reader writes.
+    assert_eq!(resolve(&root, "crates/app/src/view.rs", &sources), None);
+    // A bare name is not a claim: it could be the page's own sample.
+    assert_eq!(resolve(&root, "view.rs", &sources), None);
+    // A path spelled from a crate root is a claim, and resolves.
+    assert!(resolve(&root, "riode-core/src/dsl/component.rs", &sources).is_some_and(|c| !c.is_empty()));
+    // A crate that exists but a file that does not is stale, not illustrative.
+    assert_eq!(
+        resolve(&root, "crates/core/riode-core/src/gone.rs", &sources),
+        Some(Vec::new())
     );
 }

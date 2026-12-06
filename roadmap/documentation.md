@@ -52,7 +52,9 @@ three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path
 - [ ] 🐛 **The pages quote source lines, and the lines move** — the *existence* half is gated
   2026-12-09 by `crates/core/riode-facade/tests/documentation_citations_probe.rs`: every
   `file.rs:NN` (and `NN-MM`) citation in the pages must name a file that exists and a line inside
-  it, resolved from the workspace root when the path is spelled out and by file name otherwise.
+  it, resolved from the workspace root when the path is spelled out (for a crate-relative
+  spelling, by suffix). A bare file name is deliberately not checked: a page printing a sample
+  backtrace writes `view.rs:88`, and `examples/demo1/view.rs` is a real file of that name.
   Sample output — a panic backtrace from an app the reader writes, `crates/app/src/view.rs:88:9` —
   is skipped, because a citation is a claim about this tree only when it starts with one of the
   workspace's crate roots; that list is the probe's one assumption. Proven to bite: a citation
