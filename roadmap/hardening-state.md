@@ -38,10 +38,6 @@ surgery on `Entry`.
   - Where: `crates/toolkit/riode-toolkit-router/src/router.rs:218-257`
   - Gate: `tests/navigation/main.rs::a_navigating_to_where_you_are_starts_no_loader_and_retires_no_warm`, `a_pending_confirmation_starts_no_loader`
 
-- [ ] 🐛 **A duration in the grammar cannot be NaN, because the grammar has a `Finite` type.** `ease` re-checks with `text::finite`; `stagger` only tests `< 0.0`, which `NaN` passes, and the delay then never satisfies `elapsed >= duration`, so the node stays registered as an enterer forever. The root is `text::seconds`, whose `ms` and `s` arms bypass the `text::number` filter every other grammar uses. A `Finite` newtype with `TryFrom<&str>`/`new(f32) -> Option` becomes the type of every duration, ease, spring and axis value, so the hole closes in one place and cannot reopen in the next grammar.
-  - Where: `crates/core/riode-grammar/src/text.rs:39,52-61`, `phases.rs:165-170`, `transition_timed.rs:81`, `riode-core/src/dsl/presence_exit.rs:152-161`
-  - Gate: `text_tests::seconds_refuses_non_finite`, `phases_tests.rs::a_non_finite_stagger_is_refused`, `presence_stagger_tests.rs::a_nan_stagger_never_strands_an_enterer`
-
 - [ ] 🐛 **A spring cannot start non-finite, and there is only one spring parser.** The grammar's `check` only tests inequalities, which non-finite values pass, so the integrator produces non-finite position and velocity and never settles — and `riode-core`'s `Spring::parse` is a second, unguarded implementation of the same vocabulary. `check` takes `Finite` values, and `Spring::parse` is deleted in favour of the grammar's `transition::spring`, exactly as `Ease::from_str` already delegates: one parser, and the second door cannot drift.
   - Where: `crates/core/riode-core/src/anim/spring.rs:187-205`, `riode-grammar/src/transition_spring.rs:156-162`
   - Gate: `transition_tests.rs::a_non_finite_spring_parameter_is_refused`, `spring_tests::spring_parse_refuses_non_finite_physics`

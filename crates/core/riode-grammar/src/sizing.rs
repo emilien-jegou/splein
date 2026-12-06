@@ -23,6 +23,7 @@
 
 use super::error::{Error, Result};
 use super::text;
+use super::Finite;
 
 /// A parsed size declaration.
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -91,7 +92,7 @@ pub fn parse(input: &str) -> Result<Spec> {
     }
     // A bare number, with the `px` suffix every other length in the DSL takes.
     let number = raw.strip_suffix("px").unwrap_or(raw).trim();
-    match text::number(number) {
+    match text::number(number).map(Finite::get) {
         Some(px) => Ok(Spec::Fixed(px)),
         None => Err(Error::new(
             0,
@@ -105,7 +106,7 @@ pub fn parse(input: &str) -> Result<Spec> {
 
 /// A unit's number, as the ratio the variant stores.
 fn ratio(number: &str, constructor: fn(f32) -> Spec) -> Result<Spec> {
-    match text::number(number.trim()) {
+    match text::number(number.trim()).map(Finite::get) {
         Some(value) => Ok(constructor(value / 100.0)),
         None => Err(Error::new(
             0,

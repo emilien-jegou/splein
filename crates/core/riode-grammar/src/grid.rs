@@ -22,6 +22,7 @@
 
 use super::error::{Error, Result};
 use super::text;
+use super::Finite;
 
 /// A parsed `cols=` declaration.
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -57,7 +58,7 @@ pub fn parse(input: &str) -> Result<Spec> {
             )
         })?;
         let min_at = raw.find(min.trim()).unwrap_or(0);
-        let min = text::number(min.trim()).ok_or_else(|| {
+        let min = text::number(min.trim()).map(Finite::get).ok_or_else(|| {
             Error::new(min_at, format!("`{}` is not a width in px", min.trim()))
         })?;
         let mode_at = raw.find('(').map_or(0, |at| at + 1);

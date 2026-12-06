@@ -26,6 +26,7 @@
 
 use super::error::{Error, Result};
 use super::text;
+use super::Finite;
 
 /// One layer of a shadow stack, as written.
 #[derive(Clone, Debug, PartialEq)]
@@ -72,7 +73,7 @@ pub fn parse(input: &str) -> Result<Spec> {
     }
     // The elevation form is one number and nothing else; a comma means a stack.
     if !raw.contains(',') {
-        if let Some(elevation) = text::number(raw) {
+        if let Some(elevation) = text::number(raw).map(Finite::get) {
             return Ok(Spec::Elevation(elevation));
         }
     }
@@ -177,13 +178,12 @@ fn parse_layer(tokens: &[(usize, &str)], at: usize, index: usize) -> Result<Laye
 /// A length token: a number, `px` optional.
 fn length((offset, token): (usize, &str)) -> Result<f32> {
     let bare = token.strip_suffix("px").unwrap_or(token).trim();
-    let value = text::number(bare).ok_or_else(|| {
+    text::number(bare).map(Finite::get).ok_or_else(|| {
         Error::new(
             offset,
             format!("`{token}` is not a length: write pixels, e.g. `8` or `8px`"),
         )
-    })?;
-    text::finite(value, offset, "a length")
+    })
 }
 
 /// A colour token, validated by the colour grammar in this same crate and carried verbatim.

@@ -1,7 +1,7 @@
 // Responsibility: The easing-curve vocabulary — the named curves and the custom cubic-bezier
 // spelling — as words this grammar and the value type both read.
 
-use super::super::text;
+use super::super::{text, Finite};
 
 /// The named easing curves, plus a custom cubic-bezier.
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -24,13 +24,13 @@ pub enum Ease {
     /// to `0..=1`; `y` is free, so a `y` outside it overshoots.
     Curve {
         /// First control point, progress axis.
-        x1: f32,
+        x1: Finite,
         /// First control point, value axis.
-        y1: f32,
+        y1: Finite,
         /// Second control point, progress axis.
-        x2: f32,
+        x2: Finite,
         /// Second control point, value axis.
-        y2: f32,
+        y2: Finite,
     },
 }
 
@@ -63,7 +63,7 @@ fn curve(word: &str) -> Option<Ease> {
     let numbers = text::list(inner)
         .iter()
         .map(|item| text::number(item))
-        .collect::<Option<Vec<f32>>>()?;
+        .collect::<Option<Vec<Finite>>>()?;
     match numbers.as_slice() {
         [x1, y1, x2, y2] => Some(Ease::Curve {
             x1: *x1,

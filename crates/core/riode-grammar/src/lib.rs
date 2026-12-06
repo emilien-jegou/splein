@@ -34,6 +34,7 @@ pub mod colour;
 pub mod drag;
 pub mod error;
 pub mod filter;
+pub mod finite;
 pub mod gap;
 pub mod geometry;
 pub mod grid;
@@ -50,3 +51,4 @@ pub mod timeline;
 pub mod transition;
 
 pub use error::{Error, Result};
+pub use finite::Finite;

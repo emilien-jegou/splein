@@ -30,6 +30,7 @@
 
 use super::colour::{self, Spec as Colour};
 use super::error::{Error, Result};
+use super::Finite;
 
 /// One stop: where on the axis, and what colour.
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -187,7 +188,7 @@ fn radial_header(header: &str) -> Option<(f32, (f32, f32))> {
 fn angle(token: &str) -> Option<f32> {
     let token = token.trim();
     if let Some(deg) = token.strip_suffix("deg") {
-        return super::text::number(deg.trim());
+        return super::text::number(deg.trim()).map(Finite::get);
     }
     match token {
         "to top" => Some(0.0),
@@ -265,16 +266,19 @@ fn fraction(token: &str) -> Option<f32> {
     let token = token.trim();
     if let Some(percent) = token.strip_suffix('%') {
         return super::text::number(percent.trim())
+            .map(Finite::get)
             .map(|value| value / 100.0)
             .filter(|value| (0.0..=1.0).contains(value));
     }
-    super::text::number(token).filter(|value| (0.0..=1.0).contains(value))
+    super::text::number(token)
+        .map(Finite::get)
+        .filter(|value| (0.0..=1.0).contains(value))
 }
 
 /// A radius in logical px, `px` optional.
 fn length(token: &str) -> Option<f32> {
     let token = token.trim();
-    super::text::number(token.strip_suffix("px").unwrap_or(token).trim())
+    super::text::number(token.strip_suffix("px").unwrap_or(token).trim()).map(Finite::get)
 }
 
 /// Splits on commas that sit outside any parenthesis, so `rgba(…, …, …, …)` stays one segment.

@@ -27,6 +27,7 @@
 
 use super::error::{Error, Result};
 use super::text;
+use super::Finite;
 
 /// One member of a filter list, as written.
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -108,7 +109,7 @@ fn member_function(member: &str, at: usize) -> Result<Function> {
             Some((offset, token)) => {
                 let lowered = token.to_ascii_lowercase();
                 let stripped = lowered.strip_suffix("deg").unwrap_or(&lowered).trim();
-                text::number(stripped).map(Function::HueRotate).ok_or_else(|| {
+                text::number(stripped).map(Finite::get).map(Function::HueRotate).ok_or_else(|| {
                     Error::new(offset, format!("`{token}` is not an angle — `hue-rotate ndeg`"))
                 })
             }
@@ -127,8 +128,9 @@ fn member_function(member: &str, at: usize) -> Result<Function> {
 /// The member's number, or the message naming the word it belongs to.
 fn number(argument: Option<(usize, &str)>, word: &str, at: usize) -> Result<f32> {
     match argument {
-        Some((offset, token)) => text::number(token)
-            .ok_or_else(|| Error::new(offset, format!("`{token}` is not a number — `{word} n`"))),
+        Some((offset, token)) => text::number(token).map(Finite::get).ok_or_else(|| {
+            Error::new(offset, format!("`{token}` is not a number — `{word} n`"))
+        }),
         None => Err(Error::new(at, format!("`{word}` needs a number"))),
     }
 }

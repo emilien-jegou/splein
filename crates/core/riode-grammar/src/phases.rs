@@ -25,7 +25,7 @@
 //! remove.
 
 use super::error::{Error, Result};
-use super::text;
+use super::{text, Finite};
 use super::transition::Ease;
 
 /// The curves the `ease` word accepts, and the CSS ease each one means.
@@ -76,14 +76,14 @@ impl Curve {
 #[derive(Copy, Clone, Debug, Default, PartialEq)]
 pub struct Targets {
     /// Final alpha, clamped to `0.0..=1.0`.
-    pub opacity: Option<f32>,
+    pub opacity: Option<Finite>,
     /// Final x offset in logical px, relative to where the node sat.
-    pub x: Option<f32>,
+    pub x: Option<Finite>,
     /// Final y offset in logical px, relative to where the node sat.
-    pub y: Option<f32>,
+    pub y: Option<Finite>,
     /// Final draw scale about the box's own centre. `None` — or `Some(1.0)` —
     /// leaves the size alone.
-    pub scale: Option<f32>,
+    pub scale: Option<Finite>,
 }
 
 impl Targets {
@@ -103,9 +103,9 @@ pub struct Spec {
     /// The axes the phase drives.
     pub targets: Targets,
     /// The phase's own duration and curve, from `ease <secs> [curve]`.
-    pub ease: Option<(f32, Curve)>,
+    pub ease: Option<(Finite, Curve)>,
     /// Per-child delay in seconds, from `stagger <secs>`.
-    pub stagger: Option<f32>,
+    pub stagger: Option<Finite>,
 }
 
 /// The words that are not axes.
@@ -141,11 +141,10 @@ pub fn parse(input: &str) -> Result<Spec> {
                 let secs = text::seconds(arg).ok_or_else(|| {
                     Error::new(arg_offset, format!("`{arg}` is not a duration"))
                 })?;
-                let secs = text::finite(secs, arg_offset, "a duration")?;
                 // A zero-length phase is not a glide, and the engine's own
                 // builder refuses nothing — so the grammar is where `ease 0`
                 // becomes the smallest real duration.
-                let secs = secs.max(f32::EPSILON);
+                let secs = secs.at_least(f32::EPSILON);
                 // An optional curve follows, but only if it *is* a curve: a
                 // bare `ease 0.2 out y 20` must not eat the axis word.
                 let mut curve = Curve::Linear;
@@ -162,6 +161,9 @@ pub fn parse(input: &str) -> Result<Spec> {
                     Error::new(offset, "`stagger` needs a duration, e.g. `stagger 0.04`")
                 })?;
                 at += 1;
+                // A duration, not a bare number: `nan` and `inf` are refused by
+                // the type, and a negative delay is refused here because it is
+                // the one order the engine cannot apply by child index.
                 let secs = text::seconds(arg)
                     .ok_or_else(|| Error::new(arg_offset, format!("`{arg}` is not a duration")))?;
                 if secs < 0.0 {
@@ -176,7 +178,6 @@ pub fn parse(input: &str) -> Result<Spec> {
                 at += 1;
                 let value = text::number(arg)
                     .ok_or_else(|| Error::new(arg_offset, format!("`{arg}` is not a number")))?;
-                let value = text::finite(value, arg_offset, "a number")?;
                 match axis {
                     "opacity" => spec.targets.opacity = Some(value.clamp(0.0, 1.0)),
                     "x" => spec.targets.x = Some(value),

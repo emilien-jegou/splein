@@ -1,7 +1,7 @@
 // Responsibility: The text kit every grammar is written in — tokens with their byte offsets,
 // numbers, durations, key=value pairs, comma lists and keyword normalization.
 
-use super::error::{Error, Result};
+use super::finite::Finite;
 
 /// Every token of `input`, each with the byte offset it starts at.
 ///
@@ -30,18 +30,9 @@ pub fn tokens<'a>(input: &'a str, separators: &[char]) -> Vec<(usize, &'a str)> 
 }
 
 /// A finite number, or `None` — `inf` and `NaN` parse as numbers but are not
-/// grammar values.
-pub fn number(token: &str) -> Option<f32> {
-    token.trim().parse::<f32>().ok().filter(|value| value.is_finite())
-}
-
-/// `value` if it is finite, else the error naming what `expected` was.
-pub fn finite(value: f32, at: usize, expected: &str) -> Result<f32> {
-    if value.is_finite() {
-        Ok(value)
-    } else {
-        Err(Error::new(at, format!("expected a finite {expected}")))
-    }
+/// grammar values, and [`Finite`] is the type that says so.
+pub fn number(token: &str) -> Option<Finite> {
+    Finite::new(token.trim().parse::<f32>().ok()?)
 }
 
 /// A duration in seconds: `300ms`, `0.3s`, or a bare number of seconds.
@@ -49,12 +40,12 @@ pub fn finite(value: f32, at: usize, expected: &str) -> Result<f32> {
 /// Three spellings rather than one because every source of durations in the
 /// ecosystem uses a different one, and refusing two of them is how a grammar
 /// gains a second implementation.
-pub fn seconds(token: &str) -> Option<f32> {
+pub fn seconds(token: &str) -> Option<Finite> {
     let token = token.trim();
     if let Some(ms) = token.strip_suffix("ms") {
-        ms.trim().parse::<f32>().ok().map(|value| value / 1000.0)
+        Finite::new(ms.trim().parse::<f32>().ok()? / 1000.0)
     } else if let Some(whole) = token.strip_suffix('s') {
-        whole.trim().parse::<f32>().ok()
+        number(whole)
     } else {
         number(token)
     }
@@ -108,10 +99,10 @@ mod text_tests {
 
     #[test]
     fn a_duration_reads_in_three_spellings() {
-        assert_eq!(seconds("300ms"), Some(0.3));
-        assert_eq!(seconds("0.3s"), Some(0.3));
-        assert_eq!(seconds("0.3"), Some(0.3));
-        assert_eq!(seconds("300ms "), Some(0.3));
+        assert_eq!(seconds("300ms").map(Finite::get), Some(0.3));
+        assert_eq!(seconds("0.3s").map(Finite::get), Some(0.3));
+        assert_eq!(seconds("0.3").map(Finite::get), Some(0.3));
+        assert_eq!(seconds("300ms ").map(Finite::get), Some(0.3));
         assert_eq!(seconds("fast"), None);
     }
 
@@ -119,11 +110,20 @@ mod text_tests {
     fn a_non_finite_number_is_not_a_number() {
         assert_eq!(number("inf"), None);
         assert_eq!(number("NaN"), None);
-        assert_eq!(number("1.5"), Some(1.5));
-        assert!(finite(f32::INFINITY, 4, "duration")
-            .unwrap_err()
-            .to_string()
-            .contains("byte 4"));
+        assert_eq!(number("1.5").map(Finite::get), Some(1.5));
+    }
+
+    /// Every spelling of a duration goes through the same filter, including the
+    /// two that used to parse their own `f32` — `300ms` and `0.3s` are the
+    /// spellings an author uses most, and the ones that used to let `inf`
+    /// through to a node's enter timer.
+    #[test]
+    fn seconds_refuses_non_finite() {
+        for word in ["infms", "NaNs", "inf", "nan", "1e40s", "1e40ms"] {
+            assert_eq!(seconds(word), None, "`{word}` is not a duration");
+        }
+        let huge = seconds("1e38ms").expect("a large but finite delay").get();
+        assert!((huge - 1e35).abs() / 1e35 < 1e-6, "300ms-style arithmetic");
     }
 
     #[test]

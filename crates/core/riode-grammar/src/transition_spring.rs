@@ -1,9 +1,9 @@
 // Responsibility: The `spring` branch of the transition grammar — a preset, physics by name, physics
 // in order, or the `bounce`/`duration` design pair, and the rule that says which.
 
-use super::super::text;
+use super::super::{text, Finite};
 use super::super::{Error, Result};
-use super::{Physics, Preset, Spring, DEFAULT_SPRING_PERIOD};
+use super::{Physics, Preset, Spring, DEFAULT_SPRING_MASS, DEFAULT_SPRING_PERIOD};
 use std::f32::consts::TAU;
 
 /// A spring from the parameters after a leading `spring`. `base` is where those
@@ -77,36 +77,22 @@ pub(super) fn spring(parameters: &str, base: usize) -> Result<Spring> {
 }
 
 fn named_physics(
-    stiffness: Option<f32>,
-    damping: Option<f32>,
-    mass: Option<f32>,
+    stiffness: Option<Finite>,
+    damping: Option<Finite>,
+    mass: Option<Finite>,
     at: usize,
 ) -> Result<Physics> {
     let (Some(stiffness), Some(damping)) = (stiffness, damping) else {
         return Err(Error::new(at, "a spring by name needs `stiffness=` and `damping=` (optionally `mass=`), or `bounce=`/`duration=` instead"));
     };
-    check(
-        Physics {
-            stiffness,
-            damping,
-            mass: mass.unwrap_or(1.0),
-        },
-        at,
-    )
+    let mass = mass.unwrap_or(DEFAULT_SPRING_MASS);
+    check(stiffness.get(), damping.get(), mass.get(), at)
 }
 
-fn ordered_physics(numbers: &[f32], at: usize) -> Result<Physics> {
-    let physics = match numbers {
-        [stiffness, damping] => Physics {
-            stiffness: *stiffness,
-            damping: *damping,
-            mass: 1.0,
-        },
-        [stiffness, damping, weight] => Physics {
-            stiffness: *stiffness,
-            damping: *damping,
-            mass: *weight,
-        },
+fn ordered_physics(numbers: &[Finite], at: usize) -> Result<Physics> {
+    let (stiffness, damping, mass) = match numbers {
+        [stiffness, damping] => (*stiffness, *damping, DEFAULT_SPRING_MASS),
+        [stiffness, damping, weight] => (*stiffness, *damping, *weight),
         other => {
             return Err(Error::new(
                 at,
@@ -117,34 +103,39 @@ fn ordered_physics(numbers: &[f32], at: usize) -> Result<Physics> {
             ))
         }
     };
-    check(physics, at)
+    check(stiffness.get(), damping.get(), mass.get(), at)
 }
 
 /// The design pair. `bounce` is the overshoot allowed, `duration` the natural
 /// period; critical damping is `bounce = 0`, and `damping = 2ζ√stiffness` with
 /// `ζ = 1 - bounce` for mass `1`.
-fn designed_physics(duration: Option<f32>, bounce: Option<f32>, at: usize) -> Result<Physics> {
+fn designed_physics(
+    duration: Option<Finite>,
+    bounce: Option<Finite>,
+    at: usize,
+) -> Result<Physics> {
     let period = duration.unwrap_or(DEFAULT_SPRING_PERIOD);
-    let bounce = bounce.unwrap_or(0.0);
+    let bounce = bounce.unwrap_or(Finite::constant(0.0));
     if period <= 0.0 {
         return Err(Error::new(
             at,
             "`duration=` must be greater than zero — it is the spring's natural period",
         ));
     }
-    if !(0.0..=1.0).contains(&bounce) {
+    if !(0.0..=1.0).contains(&bounce.get()) {
         return Err(Error::new(
             at,
             "`bounce=` is the overshoot allowed, from 0 (none) to 1 (undamped)",
         ));
     }
-    let omega = TAU / period;
+    // The design pair is arithmetic, so a period near zero overflows to `inf`
+    // here rather than in the integrator — and `check` refuses it, because a
+    // non-finite result has no `Physics` to become.
+    let omega = TAU / period.get();
     check(
-        Physics {
-            stiffness: omega * omega,
-            damping: 2.0 * (1.0 - bounce) * omega,
-            mass: 1.0,
-        },
+        omega * omega,
+        2.0 * (1.0 - bounce.get()) * omega,
+        DEFAULT_SPRING_MASS.get(),
         at,
     )
 }
@@ -153,7 +144,13 @@ fn designed_physics(duration: Option<f32>, bounce: Option<f32>, at: usize) -> Re
 /// Everything downstream (a negative stiffness, a zero mass) returns NaN from
 /// the integrator, which is a permanently repainting frame rather than a bad
 /// number.
-fn check(physics: Physics, at: usize) -> Result<Physics> {
+fn check(stiffness: f32, damping: f32, mass: f32, at: usize) -> Result<Physics> {
+    let Some(physics) = Physics::new(stiffness, damping, mass) else {
+        return Err(Error::new(
+            at,
+            "a spring's parameters must be finite numbers — `inf` and `NaN` never settle",
+        ));
+    };
     if physics.stiffness > 0.0 && physics.damping >= 0.0 && physics.mass > 0.0 {
         Ok(physics)
     } else {

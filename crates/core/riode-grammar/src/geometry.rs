@@ -33,6 +33,7 @@
 
 use super::error::{Error, Result};
 use super::text;
+use super::Finite;
 
 /// A parsed clip shape.
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -215,7 +216,7 @@ fn length(token: (usize, &str), expected: &str) -> Result<f32> {
 /// A finite number, or `None`. The `px` suffix is allowed — see [`length`].
 fn number(token: &str) -> Option<f32> {
     let bare = token.strip_suffix("px").unwrap_or(token).trim();
-    text::number(bare)
+    text::number(bare).map(Finite::get)
 }
 
 #[cfg(test)]

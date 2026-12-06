@@ -92,11 +92,15 @@ pub(crate) fn render_transition(spec: transition::Spec) -> TokenStream2 {
             damping,
             mass,
         })) => {
-            let (stiffness, damping, mass) = (number(stiffness), number(damping), number(mass));
+            let (stiffness, damping, mass) = (
+                number(stiffness.get()),
+                number(damping.get()),
+                number(mass.get()),
+            );
             quote! { ::riode::anim::Transition::spring(::riode::anim::Spring::new(#stiffness, #damping, #mass)) }
         }
         Mode::Timed { duration, ease } => {
-            let duration = number(duration);
+            let duration = number(duration.get());
             let ease = render_ease(ease);
             quote! { ::riode::anim::Transition::ease_with(#duration, #ease) }
         }
@@ -115,7 +119,12 @@ fn render_ease(ease: Ease) -> TokenStream2 {
         Ease::InOutQuint => quote! { ::riode::anim::Ease::InOutQuint },
         Ease::OutExpo => quote! { ::riode::anim::Ease::OutExpo },
         Ease::Curve { x1, y1, x2, y2 } => {
-            let (x1, y1, x2, y2) = (number(x1), number(y1), number(x2), number(y2));
+            let (x1, y1, x2, y2) = (
+                number(x1.get()),
+                number(y1.get()),
+                number(x2.get()),
+                number(y2.get()),
+            );
             quote! { ::riode::anim::Ease::curve(#x1, #y1, #x2, #y2) }
         }
     }

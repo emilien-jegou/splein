@@ -4,6 +4,7 @@
 use super::error::{Error, Result};
 use super::text;
 use super::transition;
+use super::Finite;
 
 /// Which axis a drag reads.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -152,6 +153,7 @@ fn numbers(value: &str, at: usize) -> Result<Vec<f32>> {
         let item_at = at + consumed + (item.len() - item.trim_start().len());
         numbers.push(
             text::number(item)
+                .map(Finite::get)
                 .ok_or_else(|| Error::new(item_at, format!("expected a number, found `{item}`")))?,
         );
         consumed += item.len() + 1;
@@ -170,15 +172,18 @@ fn bounds(value: &str, at: usize) -> Result<(f32, f32)> {
             )
         })?;
     let low = text::number(pair.0)
+        .map(Finite::get)
         .ok_or_else(|| Error::new(at, format!("expected a number, found `{}`", pair.0)))?;
     let high_at = at + value.find(pair.1).unwrap_or(0);
     let high = text::number(pair.1)
+        .map(Finite::get)
         .ok_or_else(|| Error::new(high_at, format!("expected a number, found `{}`", pair.1)))?;
     Ok(if low <= high { (low, high) } else { (high, low) })
 }
 
 fn elastic(value: &str, at: usize) -> Result<f32> {
     let elastic = text::number(value)
+        .map(Finite::get)
         .ok_or_else(|| Error::new(at, format!("expected a number, found `{value}`")))?;
     if (0.0..=1.0).contains(&elastic) {
         Ok(elastic)

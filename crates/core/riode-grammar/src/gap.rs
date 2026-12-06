@@ -12,6 +12,7 @@
 
 use super::error::{Error, Result};
 use super::text;
+use super::Finite;
 
 /// A parsed gap: one value for both axes, or CSS's pair.
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -30,10 +31,9 @@ pub fn parse(input: &str) -> Result<Spec> {
     let tokens = text::tokens(input, &[]);
     let number = |at: usize, token: &str| -> Result<f32> {
         let bare = token.strip_suffix("px").unwrap_or(token);
-        let value = text::number(bare).ok_or_else(|| {
-            Error::new(at, format!("`{token}` is not a number of pixels"))
-        })?;
-        text::finite(value, at, "a number of pixels")
+        text::number(bare)
+            .map(Finite::get)
+            .ok_or_else(|| Error::new(at, format!("`{token}` is not a number of pixels")))
     };
     let Some((first_at, first)) = tokens.first().copied() else {
         return Err(Error::new(

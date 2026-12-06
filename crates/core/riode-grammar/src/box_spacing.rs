@@ -16,6 +16,7 @@
 
 use super::error::{Error, Result};
 use super::text;
+use super::Finite;
 
 /// Which spellings the declaration used — the precedence rank it carries.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -61,10 +62,9 @@ pub fn parse(input: &str) -> Result<Spec> {
     let mut values = [0.0f32; 4];
     for (at, (offset, token)) in tokens.iter().enumerate() {
         let bare = token.strip_suffix("px").unwrap_or(token);
-        let value = text::number(bare).ok_or_else(|| {
+        values[at] = text::number(bare).map(Finite::get).ok_or_else(|| {
             Error::new(*offset, format!("`{token}` is not a number of pixels"))
         })?;
-        values[at] = text::finite(value, *offset, "a number of pixels")?;
     }
     Ok(match tokens.len() {
         1 => Spec {

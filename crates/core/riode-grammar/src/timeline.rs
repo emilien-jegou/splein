@@ -29,6 +29,7 @@
 
 use super::error::{Error, Result};
 use super::text;
+use super::Finite;
 
 /// The phases of a box's travel through the viewport, in the order they happen.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -193,9 +194,9 @@ fn parse_edge(tokens: &[(usize, &str)], at: &mut usize) -> Result<Option<Edge>> 
     let mut percent = None;
     if let Some((percent_offset, token)) = tokens.get(*at).copied() {
         if let Some(bare) = token.strip_suffix('%') {
-            let value = text::number(bare)
-                .ok_or_else(|| Error::new(percent_offset, format!("`{token}` is not a percentage")))?;
-            let value = text::finite(value, percent_offset, "a percentage")?;
+            let value = text::number(bare).map(Finite::get).ok_or_else(|| {
+                Error::new(percent_offset, format!("`{token}` is not a percentage"))
+            })?;
             if !(0.0..=100.0).contains(&value) {
                 return Err(Error::new(
                     percent_offset,

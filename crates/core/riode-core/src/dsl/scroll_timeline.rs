@@ -2,6 +2,7 @@
 // and the seek that turns a crossing fraction into the pose to paint.
 
 use super::imports::Chain;
+use riode_grammar::Finite;
 use super::presence::{faded_composite, scaled_about_centre, ExitTargets};
 
 /// A `from=` + `timeline=` pair, resolved: a motion whose playhead is the box's own travel
@@ -63,10 +64,10 @@ impl ScrollTimeline {
         Some(Self::new(
             crate::anim::scroll_range::TimelineRange::new(range),
             ExitTargets {
-                opacity: phases.opacity,
-                x: phases.x,
-                y: phases.y,
-                scale: phases.scale,
+                opacity: phases.opacity.map(Finite::get),
+                x: phases.x.map(Finite::get),
+                y: phases.y.map(Finite::get),
+                scale: phases.scale.map(Finite::get),
             },
         ))
     }

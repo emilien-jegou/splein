@@ -21,6 +21,7 @@
 use super::colour::{self, Spec as Colour};
 use super::error::{Error, Result};
 use super::text;
+use super::Finite;
 
 /// A stroke or an outset ring, as written.
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -108,7 +109,9 @@ fn words<'a>(input: &'a str, grammar: &str) -> Result<Tokens<'a>> {
 fn length(token: Option<(usize, &str)>, expected: &str) -> Result<f32> {
     let (at, token) = token.ok_or_else(|| Error::new(0, format!("expected {expected}")))?;
     let bare = token.strip_suffix("px").unwrap_or(token).trim();
-    text::number(bare).ok_or_else(|| Error::new(at, format!("`{token}` is not {expected}")))
+    text::number(bare)
+        .map(Finite::get)
+        .ok_or_else(|| Error::new(at, format!("`{token}` is not {expected}")))
 }
 
 /// The colour token, through the one colour grammar. `None` is black.

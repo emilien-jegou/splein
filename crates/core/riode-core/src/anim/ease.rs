@@ -177,7 +177,9 @@ impl From<riode_grammar::transition::Ease> for Ease {
             Parsed::OutQuint => Self::OutQuint,
             Parsed::InOutQuint => Self::InOutQuint,
             Parsed::OutExpo => Self::OutExpo,
-            Parsed::Curve { x1, y1, x2, y2 } => Self::curve(x1, y1, x2, y2),
+            Parsed::Curve { x1, y1, x2, y2 } => {
+                Self::curve(x1.get(), y1.get(), x2.get(), y2.get())
+            }
         }
     }
 }

@@ -12,9 +12,28 @@ fn spring_of(input: &str) -> Spring {
 
 fn timed_of(input: &str) -> (f32, Ease) {
     match parse(input).expect("parses").mode {
-        Mode::Timed { duration, ease } => (duration, ease),
+        Mode::Timed { duration, ease } => (duration.get(), ease),
         Mode::Spring(_) => panic!("expected a timed transition: {input}"),
     }
+}
+
+/// Physics built the way the grammar builds it — the test supplies the numbers
+/// an author wrote, `Physics::new` is what says they are numbers.
+fn physics(stiffness: f32, damping: f32, mass: f32) -> Physics {
+    Physics::new(stiffness, damping, mass).expect("finite physics")
+}
+
+/// A custom curve, as the four numbers an author writes.
+fn curve(x1: f32, y1: f32, x2: f32, y2: f32) -> Ease {
+    let (Some(x1), Some(y1), Some(x2), Some(y2)) = (
+        Finite::new(x1),
+        Finite::new(y1),
+        Finite::new(x2),
+        Finite::new(y2),
+    ) else {
+        panic!("a curve's control points are numbers");
+    };
+    Ease::Curve { x1, y1, x2, y2 }
 }
 
 fn physics_of(input: &str) -> Physics {
@@ -34,28 +53,21 @@ fn the_presets_survive_as_presets() {
 
 #[test]
 fn physics_reads_in_order_or_by_name() {
-    let ordered = Physics {
-        stiffness: 400.0,
-        damping: 34.0,
-        mass: 1.0,
-    };
+    let ordered = physics(400.0, 34.0, 1.0);
     assert_eq!(physics_of("spring:400 34"), ordered);
     assert_eq!(physics_of("spring:stiffness=400:damping=34"), ordered);
-    assert_eq!(
-        physics_of("spring:400 34 2"),
-        Physics { mass: 2.0, ..ordered }
-    );
+    assert_eq!(physics_of("spring:400 34 2"), physics(400.0, 34.0, 2.0));
     assert_eq!(
         physics_of("spring:stiffness=400 damping=34 mass=2"),
-        Physics { mass: 2.0, ..ordered }
+        physics(400.0, 34.0, 2.0)
     );
 }
 
 #[test]
 fn the_design_pair_resolves_to_critical_damping_at_bounce_zero() {
     let physics = physics_of("spring:duration=1");
-    assert!((physics.stiffness - TAU * TAU).abs() < 1e-3);
-    assert!((physics.damping - 2.0 * TAU).abs() < 1e-3);
+    assert!((physics.stiffness.get() - TAU * TAU).abs() < 1e-3);
+    assert!((physics.damping.get() - 2.0 * TAU).abs() < 1e-3);
     assert_eq!(physics.mass, 1.0);
 }
 
@@ -63,7 +75,10 @@ fn the_design_pair_resolves_to_critical_damping_at_bounce_zero() {
 fn a_full_bounce_is_undamped_and_a_half_bounce_is_half_damped() {
     assert_eq!(physics_of("spring:bounce=1:duration=0.5").damping, 0.0);
     let half = physics_of("spring:bounce=0.5:duration=0.5");
-    assert!((half.damping - TAU / 0.5).abs() < 1e-3, "damping = 2·0.5·ω");
+    assert!(
+        (half.damping.get() - TAU / 0.5).abs() < 1e-3,
+        "damping = 2·0.5·ω"
+    );
 }
 
 #[test]
@@ -71,22 +86,17 @@ fn timed_reads_a_curve_and_a_duration_in_either_order() {
     assert_eq!(timed_of("ease-out 300ms"), (0.3, Ease::OutCubic));
     assert_eq!(timed_of("0.3s linear"), (0.3, Ease::Linear));
     assert_eq!(timed_of("250ms"), (0.25, Ease::OutCubic));
-    assert_eq!(timed_of("linear"), (DEFAULT_DURATION, Ease::Linear));
+    assert_eq!(timed_of("linear"), (DEFAULT_DURATION.get(), Ease::Linear));
     assert_eq!(timed_of("in-out-quint 0.2s"), (0.2, Ease::InOutQuint));
 }
 
 #[test]
 fn a_cubic_bezier_is_one_token_whatever_the_spaces_inside() {
-    let curve = Ease::Curve {
-        x1: 0.4,
-        y1: 0.0,
-        x2: 0.2,
-        y2: 1.0,
-    };
+    let curve = curve(0.4, 0.0, 0.2, 1.0);
     assert_eq!(timed_of("cubic-bezier(0.4, 0, 0.2, 1) 250ms"), (0.25, curve));
     assert_eq!(
         timed_of("cubic-bezier(0.4,0,0.2,1)"),
-        (DEFAULT_DURATION, curve)
+        (DEFAULT_DURATION.get(), curve)
     );
 }
 
@@ -130,4 +140,42 @@ fn ease_aliases_are_the_same_curve() {
         None,
         "three numbers is not a curve"
     );
+}
+
+/// A spring is an integrator, and a non-finite parameter is a frame that never
+/// settles: the position goes to `NaN` on the first step and the node repaints
+/// forever. `check` used to test inequalities only, which `NaN` passes — the
+/// parameters are now numbers by type, and a period small enough to overflow the
+/// arithmetic is refused rather than producing `inf` stiffness.
+#[test]
+fn a_non_finite_spring_parameter_is_refused() {
+    for declaration in [
+        "spring:stiffness=inf:damping=34",
+        "spring:stiffness=400:damping=nan",
+        "spring:400 34 inf",
+        "spring:bounce=nan",
+        "spring:duration=nan",
+        "spring:duration=inf",
+        "spring:bounce=0.4:duration=1e-45",
+    ] {
+        assert!(parse(declaration).is_err(), "`{declaration}` is no spring");
+    }
+    // The two doors a non-finite number arrives by: named and in order.
+    let named = parse("spring:stiffness=inf:damping=34").expect_err("inf stiffness");
+    assert!(named.message().contains("needs a number"), "{named}");
+    let ordered = parse("spring:400 34 inf").expect_err("inf mass");
+    assert!(ordered.message().contains("not a spring parameter"), "{ordered}");
+    // A period small enough to overflow the design pair's arithmetic is refused
+    // by the same door, rather than producing an `inf` stiffness.
+    let overflow = parse("spring:bounce=0.4:duration=1e-45").expect_err("an overflowing period");
+    assert!(overflow.message().contains("finite"), "{overflow}");
+}
+
+/// A duration that is not a number never elapses, so the timed branch refuses it
+/// instead of handing a `NaN` to the clock.
+#[test]
+fn a_non_finite_duration_is_refused() {
+    for declaration in ["infms", "NaNs", "nan", "1e40ms"] {
+        assert!(parse(declaration).is_err(), "`{declaration}`");
+    }
 }

@@ -2,6 +2,7 @@
 // spring physics, or an eased duration, parsed into a `Spec` both consumers render.
 
 use super::error::{Error, Result};
+use super::Finite;
 
 #[path = "transition_ease.rs"]
 mod ease_branch;
@@ -13,10 +14,13 @@ mod timed_branch;
 pub use ease_branch::Ease;
 
 /// The duration a timed transition uses when only a curve is named.
-pub const DEFAULT_DURATION: f32 = 0.3;
+pub const DEFAULT_DURATION: Finite = Finite::constant(0.3);
 
 /// The natural period a spring is built for when only `bounce=` is given.
-pub const DEFAULT_SPRING_PERIOD: f32 = 0.6;
+pub const DEFAULT_SPRING_PERIOD: Finite = Finite::constant(0.6);
+
+/// The mass a spring has when none is stated.
+pub const DEFAULT_SPRING_MASS: Finite = Finite::constant(1.0);
 
 /// The named spring shapes.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -48,11 +52,27 @@ impl Preset {
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct Physics {
     /// Restoring force per unit displacement.
-    pub stiffness: f32,
+    pub stiffness: Finite,
     /// Velocity damping coefficient.
-    pub damping: f32,
+    pub damping: Finite,
     /// Inertial mass.
-    pub mass: f32,
+    pub mass: Finite,
+}
+
+impl Physics {
+    /// Physics from three numbers, or `None` when one of them is not finite.
+    ///
+    /// The integrator divides by the mass and multiplies by the stiffness, so a
+    /// non-finite parameter is a frame that never settles rather than a wrong
+    /// value; the numbers are refused here, where they enter, and every field
+    /// downstream is a `Finite` that cannot be.
+    pub fn new(stiffness: f32, damping: f32, mass: f32) -> Option<Self> {
+        Some(Self {
+            stiffness: Finite::new(stiffness)?,
+            damping: Finite::new(damping)?,
+            mass: Finite::new(mass)?,
+        })
+    }
 }
 
 /// Where a spring came from: a named shape, or physics the author stated.
@@ -77,7 +97,7 @@ pub enum Mode {
     /// Timed: reaches its target in exactly `duration` seconds along `ease`.
     Timed {
         /// Seconds from start to target.
-        duration: f32,
+        duration: Finite,
         /// The curve progress is bent along.
         ease: Ease,
     },

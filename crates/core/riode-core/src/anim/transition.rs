@@ -265,11 +265,11 @@ impl Transition {
                 Preset::Smooth => Self::smooth(),
             },
             Parsed::Spring(ParsedSpring::Physics(physics)) => Self::spring(Spring::new(
-                physics.stiffness,
-                physics.damping,
-                physics.mass,
+                physics.stiffness.get(),
+                physics.damping.get(),
+                physics.mass.get(),
             )),
-            Parsed::Timed { duration, ease } => Self::ease_with(duration, Ease::from(ease)),
+            Parsed::Timed { duration, ease } => Self::ease_with(duration.get(), Ease::from(ease)),
         }
     }
 

@@ -12,6 +12,7 @@ use super::imports::Context;
 use super::core_props::{CoreProps, HasCoreProps};
 use super::element::{Element, ElementNode};
 use super::reconcile_ctx::ReconcileCtx;
+use riode_grammar::Finite;
 use std::any::Any;
 use std::rc::Rc;
 
@@ -213,18 +214,20 @@ impl ExitDeclaration {
     /// `ease <secs> [curve]` overrides it; nothing else touches the timing.
     fn from_spec(spec: &riode_grammar::phases::Spec, transition: Transition) -> Self {
         let transition = match spec.ease {
-            Some((seconds, curve)) => Transition::ease_with(seconds, Ease::from(curve.ease())),
+            Some((seconds, curve)) => {
+                Transition::ease_with(seconds.get(), Ease::from(curve.ease()))
+            }
             None => transition,
         };
         Self {
             transition,
             targets: ExitTargets {
-                opacity: spec.targets.opacity,
-                x: spec.targets.x,
-                y: spec.targets.y,
-                scale: spec.targets.scale,
+                opacity: spec.targets.opacity.map(Finite::get),
+                x: spec.targets.x.map(Finite::get),
+                y: spec.targets.y.map(Finite::get),
+                scale: spec.targets.scale.map(Finite::get),
             },
-            stagger: spec.stagger,
+            stagger: spec.stagger.map(Finite::get),
         }
     }
 }

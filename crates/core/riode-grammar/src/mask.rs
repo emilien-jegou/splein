@@ -25,6 +25,7 @@
 
 use super::error::{Error, Result};
 use super::text;
+use super::Finite;
 
 /// One mask shape, as written.
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -246,6 +247,7 @@ fn numbers(args: &[(usize, &str)], at: usize, shape: &str, min: usize, max: usiz
     args.iter()
         .map(|(token_at, token)| {
             text::number(token)
+                .map(Finite::get)
                 .ok_or_else(|| Error::new(*token_at, format!("`{token}` is not a number")))
         })
         .collect()

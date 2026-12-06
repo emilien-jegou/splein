@@ -1,7 +1,7 @@
 // Responsibility: The timed branch of the transition grammar — an easing curve and a duration in
 // either order, or a duration alone on the default curve.
 
-use super::super::text;
+use super::super::{text, Finite};
 use super::super::{Error, Result};
 use super::{Ease, Mode, Spec, DEFAULT_DURATION};
 
@@ -77,7 +77,7 @@ fn custom_curve(input: &str) -> Result<Spec> {
     spec(duration, ease, close + 1)
 }
 
-fn spec(duration: f32, ease: Ease, at: usize) -> Result<Spec> {
+fn spec(duration: Finite, ease: Ease, at: usize) -> Result<Spec> {
     if duration > 0.0 {
         Ok(Spec {
             mode: Mode::Timed { duration, ease },
