@@ -1,0 +1,63 @@
+// Responsibility: The namespace arms a bundle's attribute dispatcher carries — `#[props(default_namespace
+// = "…")]` on the record, and the two doors a namespaced call site comes through.
+
+//! A record declares the namespace it serves (`on`), and its dispatcher answers three shapes:
+//!
+//! - `on : click = …` — the call site wrote the namespace, and the record says whether it is its
+//!   own. This is what a `view!` produces for `<Chip on:click={…}>`.
+//! - `: click = …` — a component serves this record under another name (`#[expand(ns = "onv2")]`),
+//!   so the namespace was resolved upstream. The leading colon is that statement: nothing left to
+//!   check, one member list to match.
+//! - `other : click = …` — a namespace this record does not serve, refused with the one it does.
+//!
+//! The member list is never repeated here: every door delegates to the member arms the derive
+//! already emits for the fields, so a member added to the struct is a member of every door at once.
+
+use proc_macro2::TokenStream as TokenStream2;
+use quote::quote;
+
+/// The namespace a record declares, as a macro matcher token.
+///
+/// A namespace is written before a colon at the call site, so it is an identifier and nothing else;
+/// the derive refuses anything that would not be one rather than emitting an arm that can never
+/// match.
+pub(crate) fn namespace_ident(namespace: &str) -> syn::Result<syn::Ident> {
+    syn::parse_str::<syn::Ident>(namespace).map_err(|_| {
+        syn::Error::new(
+            proc_macro2::Span::call_site(),
+            format!("`default_namespace = \"{namespace}\"` is not an identifier: a namespace is written before a colon (`on:click`), so it must be one word"),
+        )
+    })
+}
+
+/// The arms a namespaced record's dispatcher carries, ahead of the member arms they delegate to.
+pub(crate) fn arms(name: &syn::Ident, namespace: Option<&str>) -> syn::Result<TokenStream2> {
+    let name_str = name.to_string();
+    let Some(namespace) = namespace else {
+        return Ok(quote! {
+            ($ns:ident : $member:ident = $v:expr, syntax = $syntax:path, core = $core:path) => {
+                ::core::compile_error!(::core::concat!(
+                    "`", ::core::stringify!($ns), ":` is a namespace, and `", #name_str,
+                    "` declares none — add #[props(default_namespace = \"...\")] to `", #name_str, "`"
+                ))
+            };
+        });
+    };
+    let declared = namespace_ident(namespace)?;
+    let declared_str = namespace;
+    let dispatch = quote::format_ident!("{}_attrs", name);
+    Ok(quote! {
+        (#declared : $member:ident = $v:expr, syntax = $syntax:path, core = $core:path) => {
+            #dispatch!($member = $v, syntax = $syntax, core = $core)
+        };
+        (: $member:ident = $v:expr, syntax = $syntax:path, core = $core:path) => {
+            #dispatch!($member = $v, syntax = $syntax, core = $core)
+        };
+        ($ns:ident : $member:ident = $v:expr, syntax = $syntax:path, core = $core:path) => {
+            ::core::compile_error!(::core::concat!(
+                "`", ::core::stringify!($ns), ":` is not a namespace `", #name_str,
+                "` serves — it serves `", #declared_str, "`"
+            ))
+        };
+    })
+}

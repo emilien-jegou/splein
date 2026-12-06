@@ -2,6 +2,7 @@
 // viewport with nothing to scroll, and a key keeps rising past a viewport on the focus path.
 
 use super::event::WheelInfo;
+use super::handler::Handler;
 use super::handlers::{HandlerSet, NodeHandlers, Propagation};
 use super::imports::*;
 use super::event::{PointerButton, PointerEvent, PointerPhase, ScrollPhase};
@@ -31,7 +32,7 @@ fn install_wheel(arena: &mut TreeArena, id: NodeId, verdict: Propagation, hits: 
         verdict
     };
     arena.get_mut(id).state.input.handlers = NodeHandlers::from_store(HandlerSet {
-        wheel: Some(Rc::new(handler)),
+        wheel: Handler::new(handler),
         ..Default::default()
     });
 }
@@ -42,7 +43,7 @@ fn install_key(arena: &mut TreeArena, id: NodeId, verdict: Propagation, hits: Rc
         verdict
     };
     arena.get_mut(id).state.input.handlers = NodeHandlers::from_store(HandlerSet {
-        key: Some(Rc::new(handler)),
+        key: Handler::new(handler),
         ..Default::default()
     });
 }
@@ -233,7 +234,7 @@ fn a_typed_pointer_listener_claims_the_press() {
         }
     };
     arena.get_mut(inner).state.input.handlers = NodeHandlers::from_store(HandlerSet {
-        pointer_down: Some(Rc::new(handler)),
+        pointer_down: Handler::new(handler),
         ..Default::default()
     });
     let typed = install_typed::<PointerEvent>(&mut arena, root, Propagation::Stop);
@@ -261,7 +262,7 @@ fn a_bubbling_typed_pointer_listener_leaves_the_press_to_the_slot() {
         }
     };
     arena.get_mut(inner).state.input.handlers = NodeHandlers::from_store(HandlerSet {
-        pointer_down: Some(Rc::new(handler)),
+        pointer_down: Handler::new(handler),
         ..Default::default()
     });
     install_typed::<PointerEvent>(&mut arena, root, Propagation::Bubble);

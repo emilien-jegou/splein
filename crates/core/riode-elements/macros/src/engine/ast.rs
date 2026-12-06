@@ -10,6 +10,7 @@ use rstml::node::{
     NodeElement, NodeName,
 };
 use std::collections::HashMap;
+use syn::spanned::Spanned;
 
 pub(crate) type Element = NodeElement<Infallible>;
 pub(crate) type ViewNode = Node<Infallible>;
@@ -98,6 +99,34 @@ pub(crate) fn condition_expression(
         .into_iter()
         .reduce(|left, right| quote! { (#left) || (#right) })
         .expect("conditional expression always has its first predicate"))
+}
+
+/// The key a component's attribute dispatch matches on: `gap`, or `on : click`.
+///
+/// A namespaced attribute keeps its two halves as separate tokens — the component's `*_attr!` has one
+/// arm per namespace it serves, and the member is a token the record's own dispatcher matches. The
+/// member is normalized here (`on:pointer-down` becomes `on : pointer_down`) because the record's arms
+/// are its Rust field names, and this is the one place a call site's spelling becomes one.
+fn attribute_key(key: &str, attr: &rstml::node::KeyedAttribute) -> syn::Result<TokenStream2> {
+    let span = attr.key.span();
+    let Some((namespace, member)) = riode_grammar::namespace::split(key) else {
+        return ident_at(key, span);
+    };
+    let namespace = ident_at(namespace, span)?;
+    let member = ident_at(&riode_grammar::namespace::normalize(member), span)?;
+    Ok(quote! { #namespace : #member })
+}
+
+/// One word of an attribute key as an identifier, or the refusal that says why it is not one.
+fn ident_at(word: &str, span: proc_macro2::Span) -> syn::Result<TokenStream2> {
+    syn::parse_str::<syn::Ident>(word)
+        .map(|ident| quote! { #ident })
+        .map_err(|_| {
+            syn::Error::new(
+                span,
+                format!("view!: `{word}` is not a Rust name, so no attribute can be spelled with it"),
+            )
+        })
 }
 
 pub(crate) fn element_expr(el: &Element, flow: &FlowTables) -> syn::Result<TokenStream2> {
@@ -190,8 +219,8 @@ pub(crate) fn element_expr(el: &Element, flow: &FlowTables) -> syn::Result<Token
                 }
                 crate::primitives::attr::refuse_unbraced_struct_literal(&key, attr)?;
                 let val = crate::primitives::attr::attr_value(&key, attr);
-                let key_ident = ::proc_macro2::Ident::new(&key, ::proc_macro2::Span::call_site());
-                chain = quote! { #chain.__attr(#attr_macro!(#key_ident = #val, syntax = #syntax_base, core = #core)) };
+                let key_tokens = attribute_key(&key, attr)?;
+                chain = quote! { #chain.__attr(#attr_macro!(#key_tokens = #val, syntax = #syntax_base, core = #core)) };
             }
             NodeAttribute::Block(block) => {
                 // `{..bundle}`: one bundle's `Some` fields gather into the

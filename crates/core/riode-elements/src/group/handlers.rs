@@ -3,9 +3,8 @@
 
 use crate::group::GroupElement;
 use riode_core::input::{
-    ClickInfo, DragInfo, HoverInfo, KeyEvent, PointerEvent, Propagation, WheelInfo,
+    ClickInfo, DragInfo, Handler, HoverInfo, KeyEvent, PointerEvent, Propagation, WheelInfo,
 };
-use std::rc::Rc;
 
 pub trait Behavior {
     fn attach(self, row: GroupElement) -> GroupElement;
@@ -26,7 +25,7 @@ macro_rules! handlers {
                     mut self,
                     f: impl Fn(&$event) -> R + 'static,
                 ) -> Self {
-                    self.handlers.$field = Some(Rc::new(move |e| f(e).into()));
+                    self.handlers.$field = Handler::new(f);
                     self
                 }
             )*

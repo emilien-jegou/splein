@@ -7,6 +7,7 @@ use crate::input::event::{
     ClickInfo, CursorIcon, HoverInfo, PointerEvent, PointerPhase, WheelInfo,
 };
 use crate::input::handlers::Propagation;
+use crate::input::handler::Handler;
 use crate::input::hit::{hit_chain, HitNode, HitTest};
 use crate::input::keyboard::{KeyCode, KeyEvent};
 use crate::input::tracker::{PointerTracker, TrackerChange};
@@ -231,7 +232,7 @@ impl PointerRouter {
                             position: event.position,
                             held: true,
                         },
-                        |h, info| h.drag_step.as_ref().map(|f| f(info)),
+                        |h, info| h.drag_step.is_some().then(|| h.drag_step.invoke(info)),
                     );
                     self.extend_active_selection(arena, event.position);
                 }
@@ -245,7 +246,7 @@ impl PointerRouter {
                         position: event.position,
                         held: true,
                     },
-                    |h, drag| h.drag_start.as_ref().map(|f| f(drag)),
+                    |h, drag| h.drag_start.is_some().then(|| h.drag_start.invoke(drag)),
                 );
                 // A selected editable band becomes a text drag only after the tracker
                 // crosses its threshold; a plain click leaves collapse pending for release.
@@ -259,7 +260,7 @@ impl PointerRouter {
                         position: event.position,
                         held: true,
                     },
-                    |h, drag| h.drag_step.as_ref().map(|f| f(drag)),
+                    |h, drag| h.drag_step.is_some().then(|| h.drag_step.invoke(drag)),
                 );
                 self.extend_active_selection(arena, event.position);
             }
@@ -275,7 +276,7 @@ impl PointerRouter {
                         position,
                         held: false,
                     },
-                    |h, drag| h.drag_end.as_ref().map(|f| f(drag)),
+                    |h, drag| h.drag_end.is_some().then(|| h.drag_end.invoke(drag)),
                 );
                 self.press_chain.clear();
                 self.pending_collapse = None;
@@ -319,16 +320,19 @@ impl PointerRouter {
             if !arena.is_valid(hit.id) {
                 continue;
             }
-            let slot = match arena.get(hit.id).state.input.handlers.get() {
-                Some(handlers) => handlers.wheel.clone(),
-                None => None,
-            };
-            let Some(f) = slot else {
+            let slot = arena
+                .get(hit.id)
+                .state
+                .input
+                .handlers
+                .get()
+                .map_or_else(Handler::default, |handlers| handlers.wheel.clone());
+            if !slot.is_some() {
                 continue;
-            };
+            }
             let _eval_node = crate::reactive::context::enter_node(hit.id, &*arena);
             let propagation =
-                crate::runtime::callback_budget::measure("input:wheel", || f(info));
+                crate::runtime::callback_budget::measure("input:wheel", || slot.invoke(info));
             if propagation == Propagation::Stop {
                 return true;
             }
@@ -346,14 +350,17 @@ impl PointerRouter {
         };
         let mut id = start;
         while let Some(n) = id {
-            let slot = match arena.get(n).state.input.handlers.get() {
-                Some(handlers) => handlers.key.clone(),
-                None => None,
-            };
-            if let Some(f) = slot {
+            let slot = arena
+                .get(n)
+                .state
+                .input
+                .handlers
+                .get()
+                .map_or_else(Handler::default, |handlers| handlers.key.clone());
+            if slot.is_some() {
                 let _eval_node = crate::reactive::context::enter_node(n, &*arena);
                 let propagation =
-                    crate::runtime::callback_budget::measure("input:key", || f(key));
+                    crate::runtime::callback_budget::measure("input:key", || slot.invoke(key));
                 // A handler that bubbles is not a handler that consumed: a scroll viewport on the
                 // focus path used to swallow every key — Ctrl+C included — by virtue of merely
                 // having a key slot, so the walk now continues and the key can still be typed,

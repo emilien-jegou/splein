@@ -58,10 +58,9 @@ mod portal_events_tests {
     fn clicking(mut def: GroupDef, log: &Log, who: &'static str) -> GroupDef {
         let log = Rc::clone(log);
         def.handlers = HandlerSet {
-            click: Some(Rc::new(move |_: &ClickInfo| {
+            click: Handler::new(move |_: &ClickInfo| {
                 log.borrow_mut().push(who);
-                Propagation::Bubble
-            })),
+            }),
             ..Default::default()
         };
         def

@@ -86,20 +86,10 @@ pub(super) const GROUP_PROPERTIES: &[GroupProperty] = &[
     property!("mt", BUILTIN | LITERAL | CONDITIONAL),
     property!("mx", BUILTIN | LITERAL | CONDITIONAL),
     property!("my", BUILTIN | LITERAL | CONDITIONAL),
-    // The `on:` namespace, one property per event: the handler's return type says whether the
-    // event continues, so there is no `_handled` twin. The member list lives in
-    // `schema/namespace.rs` and a test keeps the two in step.
-    property!("on_click", BUILTIN),
-    property!("on_drag_end", BUILTIN),
-    property!("on_drag_start", BUILTIN),
-    property!("on_drag_step", BUILTIN),
-    property!("on_key", BUILTIN),
-    property!("on_pointer_down", BUILTIN),
-    property!("on_pointer_enter", BUILTIN),
-    property!("on_pointer_leave", BUILTIN),
-    property!("on_pointer_move", BUILTIN),
-    property!("on_pointer_up", BUILTIN),
-    property!("on_wheel", BUILTIN),
+    // The `on:` namespace has no rows here: it is not a flat property with a namespaced spelling,
+    // it is a namespace whose members `schema/namespace.rs` states once. A row per event would be
+    // that list a second time, and the element path resolves `on:pointer-down` through the
+    // namespace rather than through this table.
     property!("opacity", LITERAL),
     property!("filter", LITERAL),
     property!("outline", LITERAL),
@@ -207,6 +197,24 @@ fn property(name: &str) -> Option<&'static GroupProperty> {
     GROUP_PROPERTIES
         .iter()
         .find(|property| property.name == name)
+}
+
+/// Whether the property table carries a row with exactly this name.
+///
+/// This is the membership oracle for a namespace derived from the table (`text`): its members are
+/// the rows with its prefix, so asking whether a row exists is asking whether the namespace owns the
+/// member — one list, read two ways.
+pub(crate) fn declares(name: &str) -> bool {
+    property(name).is_some()
+}
+
+/// The members of a table-derived namespace: every row's name after `{namespace}_`.
+pub(crate) fn names_with_prefix(namespace: &str) -> Vec<&'static str> {
+    let prefix = format!("{namespace}_");
+    GROUP_PROPERTIES
+        .iter()
+        .filter_map(|property| property.name.strip_prefix(&prefix))
+        .collect()
 }
 
 pub(crate) fn group_builtin(name: &str) -> bool {

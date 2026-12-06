@@ -94,6 +94,7 @@ mod imports {
 
 pub mod clipboard;
 pub mod event;
+pub mod handler;
 pub mod handlers;
 pub mod hit;
 pub mod focus_request;
@@ -125,6 +126,7 @@ pub use event::{
     WheelInfo,
 };
 pub use focus_request::request_content_focus;
+pub use handler::Handler;
 pub use handlers::{HandlerSet, NodeHandlers, Propagation};
 pub use hit::{hit_chain, HitNode, HitTest};
 pub use text_input::Composition;

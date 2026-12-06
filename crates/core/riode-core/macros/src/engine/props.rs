@@ -4,18 +4,49 @@ use proc_macro2::TokenStream as TokenStream2;
 use quote::{format_ident, quote};
 use syn::{FnArg, ItemFn, Pat, Type};
 
+use super::namespace;
+
 struct Field {
     name: syn::Ident,
     ty: Type,
     optional: bool,
     default: Option<TokenStream2>,
     is_children: bool,
-    /// T6.2: `#[expand]` — the call site's flat attributes gather into this
-    /// argument's bundle.
+    /// T6.2: `#[expand]` — the call site's attributes gather into this
+    /// argument's bundle. It is a *record* the component takes whole: flat keys
+    /// for the first one, `namespace:member` for each one that serves a
+    /// namespace.
     expand: bool,
+    /// `#[expand(ns = "onv2")]` — the namespace this component serves the
+    /// record under, when it is not the record's own declaration.
+    expand_ns: Option<String>,
     /// T6.3: `#[grammar(...)]` — the string form's grammar for this
     /// argument; a single ident names a framework grammar module.
     grammar: Option<syn::Path>,
+}
+
+/// `#[expand]` takes nothing; `#[expand(ns = "onv2")]` serves the record under another name.
+///
+/// The rename is the component's business, not the record's: one `Listener` can be served under
+/// `on` on one component and `onv2` on another, and the record's own declaration stays the default
+/// it says it is.
+fn parse_expand_ns(attr: &syn::Attribute) -> syn::Result<Option<String>> {
+    if matches!(attr.meta, syn::Meta::Path(_)) {
+        return Ok(None);
+    }
+    let mut namespace = None;
+    attr.parse_nested_meta(|meta| {
+        if !meta.path.is_ident("ns") {
+            return Err(meta.error("unsupported `#[expand(...)]` option; expected `ns = \"…\"`"));
+        }
+        let value: syn::LitStr = meta.value()?.parse()?;
+        syn::parse_str::<syn::Ident>(&value.value()).map_err(|_| {
+            meta.error("a namespace is written before a colon (`onv2:click`), so it must be one identifier")
+        })?;
+        namespace = Some(value.value());
+        Ok(())
+    })?;
+    Ok(namespace)
 }
 
 fn parse_fields(input: &ItemFn) -> syn::Result<Vec<Field>> {
@@ -50,10 +81,12 @@ fn parse_fields(input: &ItemFn) -> syn::Result<Vec<Field>> {
 
         let mut default = None;
         let mut expand = false;
+        let mut expand_ns = None;
         let mut grammar = None;
         for attr in &pt.attrs {
             if attr.path().is_ident("expand") {
                 expand = true;
+                expand_ns = parse_expand_ns(attr)?;
             } else if attr.path().is_ident("grammar") {
                 if grammar.is_some() {
                     return Err(syn::Error::new_spanned(
@@ -92,6 +125,7 @@ fn parse_fields(input: &ItemFn) -> syn::Result<Vec<Field>> {
             default,
             is_children,
             expand,
+            expand_ns,
             grammar,
         });
     }
@@ -304,19 +338,15 @@ pub(crate) fn expand_props(
     // T5.6: an argument named `props` typed as a positional passthrough bundle
     // (`*PositionProps`) is not a plain field — the builder fills it with
     // positional setters, and the component spreads it onto its own box.
-    // T6.2: `#[expand]` marks the bundle argument the call site's flat
-    // attributes gather into. One per component: two bundles would share
-    // one attribute namespace.
-    let mut expand_bundles = fields.iter().filter(|f| f.expand);
-    let expand_bundle = expand_bundles.next();
-    if expand_bundles.next().is_some() {
-        return Err(syn::Error::new_spanned(
-            &input.sig.ident,
-            "#[component]: at most one #[expand] bundle per component — two would share one attribute namespace",
-        ));
-    }
+    // T6.2: `#[expand]` marks a record the component takes whole. The **first** one owns the flat
+    // surface — `{..bundle}` and a bare `key = value` — because a flat key names no namespace and
+    // there is nothing to choose between two owners; every one of them answers its own namespace
+    // (`on:click`), which is what lets a component take a paint bundle and an event record in one
+    // breath.
+    let expand_bundle = fields.iter().find(|f| f.expand);
     let expand_field = expand_bundle.map(|f| f.name.clone());
     let expand_ty = expand_bundle.map(|f| f.ty.clone());
+    let served = served_namespaces(&fields)?;
     let passthrough = passthrough_field(&fields);
 
     let generics = lifted_generics(input, &mut fields);
@@ -363,7 +393,15 @@ pub(crate) fn expand_props(
     let surface_setters = surface_setters(&skip, runtime);
 
     let wholesale_setters = wholesale_setters(passthrough.as_ref(), expand_field.as_ref(), &fields);
-    let dispatch = attr_dispatch(name, &fields, expand_field.as_ref(), expand_ty.as_ref(), &input.vis, runtime);
+    let dispatch = attr_dispatch(
+        name,
+        &fields,
+        expand_field.as_ref(),
+        expand_ty.as_ref(),
+        &served,
+        &input.vis,
+        runtime,
+    );
 
     Ok(Some(quote! {
         pub struct #public_props #ty_g #where_c {
@@ -479,6 +517,7 @@ fn attr_dispatch(
     fields: &[Field],
     expand_field: Option<&syn::Ident>,
     expand_ty: Option<&Type>,
+    served: &[namespace::Served],
     _use_vis: &syn::Visibility,
     runtime: &TokenStream2,
 ) -> TokenStream2 {
@@ -535,7 +574,7 @@ fn attr_dispatch(
     }
     if let (Some(field), Some(ty)) = (expand_field, expand_ty) {
         let _ = field;
-        let bundle_macro = bundle_attrs_ident(ty);
+        let bundle_macro = namespace::bundle_attrs_ident(ty);
         arms.push(quote! {
             (__spread = $v:expr, syntax = $syntax:path, core = $core:path) => {
                 |__b| __b.__bundle(|__p| $v.gather_into(__p))
@@ -545,6 +584,9 @@ fn attr_dispatch(
             };
         });
     }
+    // The namespace arms: `on:click` reaches the record that serves `on`, and a namespace no
+    // argument serves is refused by name.
+    arms.push(namespace::arms(name, served));
     // Unknown attributes are a compile error, not a runtime panic: a paint
     // marker (or any other name) on a component that carries no bundle for
     // it is an authoring mistake the call site can see (T5.6's rejection).
@@ -568,14 +610,34 @@ fn attr_dispatch(
     }
 }
 
-/// The `#[expand]` bundle's dispatch macro name: `{Type}_attrs`, the
-/// derive-emitted macro, imported alongside the bundle type.
-fn bundle_attrs_ident(ty: &Type) -> syn::Ident {
-    let Type::Path(p) = ty else {
-        return syn::Ident::new("__riode_no_bundle", proc_macro2::Span::call_site());
-    };
-    let seg = p.path.segments.last().expect("type path segment");
-    format_ident!("{}_attrs", seg.ident)
+/// The namespaces this component answers, one per `#[expand]` argument.
+///
+/// An argument serves its own name (`#[expand] on: Listener` serves `on`) unless the component
+/// renames it (`#[expand(ns = "onv2")]`), and two arguments serving one namespace is refused here:
+/// a call site could not say which record it meant, and the dispatch macro would silently pick the
+/// first.
+fn served_namespaces(fields: &[Field]) -> syn::Result<Vec<namespace::Served>> {
+    let mut served: Vec<namespace::Served> = Vec::new();
+    for field in fields.iter().filter(|field| field.expand) {
+        let namespace = field
+            .expand_ns
+            .clone()
+            .unwrap_or_else(|| field.name.to_string());
+        if served.iter().any(|entry| entry.namespace == namespace) {
+            return Err(syn::Error::new_spanned(
+                &field.name,
+                format!(
+                    "#[component]: `{namespace}:` is served by two #[expand] arguments — one namespace, one record"
+                ),
+            ));
+        }
+        served.push(namespace::Served {
+            namespace,
+            renamed: field.expand_ns.is_some(),
+            ty: field.ty.clone(),
+        });
+    }
+    Ok(served)
 }
 
 /// The fixed surface-setter table every component builder shares. `skip`

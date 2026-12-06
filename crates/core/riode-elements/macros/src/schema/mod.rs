@@ -1,13 +1,14 @@
 // Responsibility: Element attribute classification — the `<g>` property
 // table, the size literal props, and the lookup fns the `view!` engine's
 // name resolution reads. The vocabulary is this layer's own: no other macro
-// crate consults it.
+// crate consults it, and the namespaced half of a name is
+// `schema::namespace`'s to answer.
 
 mod group;
 pub(super) mod namespace;
 mod sizes;
 
-pub(super) use namespace::{flattened, resolve};
+pub(super) use namespace::{is_flat_member, is_namespaced, resolve};
 pub(super) use group::{
     axis_property, conditional_group_property, flow_property, group_builtin,
     group_literal_property, text_literal_prop, viewport_property,

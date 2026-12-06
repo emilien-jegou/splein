@@ -14,6 +14,7 @@ mod preshape;
 mod runtime_paths;
 mod props_bundle;
 mod bundle_apply;
+mod bundle_namespace;
 mod view_props;
 mod primitives {
     pub(crate) mod attr;
@@ -95,7 +96,11 @@ pub fn view_props(input: TokenStream) -> TokenStream {
 /// T6.1: a bundle struct owns its attribute surface — one field per
 /// attribute, `#[grammar(...)]` naming the string form per field. Generates
 /// the bundle's dispatch macro, `gather_into`, and `apply_to`.
-#[proc_macro_derive(Props, attributes(grammar, set))]
+///
+/// `#[props(default_namespace = "on")]` on the struct adds the namespace the
+/// record serves: a component taking it with `#[expand]` is then called as
+/// `<Chip on:click={…}>`, resolved against that record's own member list.
+#[proc_macro_derive(Props, attributes(grammar, set, props))]
 pub fn props_bundle(input: TokenStream) -> TokenStream {
     props_bundle::expand(input)
 }

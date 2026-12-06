@@ -3,9 +3,8 @@
 use std::rc::Rc;
 
 use crate::input::event::{ClickInfo, DragInfo, HoverInfo, PointerEvent, WheelInfo};
+use crate::input::handler::Handler;
 use crate::input::keyboard::KeyEvent;
-
-type Handler<T> = Option<Rc<dyn Fn(&T) -> Propagation>>;
 
 /// Whether an event continues past the handler that saw it.
 ///
@@ -77,17 +76,25 @@ impl HandlerSet {
     /// keeps pointer cost proportional to interactive subtrees rather than tree size.
     #[inline]
     pub fn is_empty(&self) -> bool {
-        self.click.is_none()
-            && self.pointer_down.is_none()
-            && self.pointer_up.is_none()
-            && self.pointer_move.is_none()
-            && self.pointer_enter.is_none()
-            && self.pointer_leave.is_none()
-            && self.drag_start.is_none()
-            && self.drag_step.is_none()
-            && self.drag_end.is_none()
-            && self.wheel.is_none()
-            && self.key.is_none()
+        self.slots().all(|declared| !declared)
+    }
+
+    /// One bool per member, in declaration order — the list `is_empty` reads.
+    fn slots(&self) -> impl Iterator<Item = bool> + '_ {
+        [
+            self.click.is_some(),
+            self.pointer_down.is_some(),
+            self.pointer_up.is_some(),
+            self.pointer_move.is_some(),
+            self.pointer_enter.is_some(),
+            self.pointer_leave.is_some(),
+            self.drag_start.is_some(),
+            self.drag_step.is_some(),
+            self.drag_end.is_some(),
+            self.wheel.is_some(),
+            self.key.is_some(),
+        ]
+        .into_iter()
     }
 
     /// Whether this node declared drag handlers, which is what makes it a drag target.
@@ -135,113 +142,70 @@ impl NodeHandlers {
 }
 
 impl HandlerSet {
-    /// Invokes the drag-start handler, if present.
+    /// Invokes the `drag-start` handler, or bubbles when this node declared none.
     #[inline]
-    pub fn fire_drag_start(&self, info: &DragInfo) -> Propagation {
-        if let Some(h) = self.drag_start.as_ref() {
-            h(info)
-        } else {
-            Propagation::Bubble
-        }
+    pub fn fire_drag_start(&self, event: &DragInfo) -> Propagation {
+        self.drag_start.invoke(event)
     }
 
-    /// Invokes the drag-step handler, if present.
+    /// Invokes the `drag-step` handler, or bubbles when this node declared none.
     #[inline]
-    pub fn fire_drag_step(&self, info: &DragInfo) -> Propagation {
-        if let Some(h) = self.drag_step.as_ref() {
-            h(info)
-        } else {
-            Propagation::Bubble
-        }
+    pub fn fire_drag_step(&self, event: &DragInfo) -> Propagation {
+        self.drag_step.invoke(event)
     }
 
-    /// Invokes the drag-end handler, if present.
+    /// Invokes the `drag-end` handler, or bubbles when this node declared none.
     #[inline]
-    pub fn fire_drag_end(&self, info: &DragInfo) -> Propagation {
-        if let Some(h) = self.drag_end.as_ref() {
-            h(info)
-        } else {
-            Propagation::Bubble
-        }
+    pub fn fire_drag_end(&self, event: &DragInfo) -> Propagation {
+        self.drag_end.invoke(event)
     }
 
-    /// Invokes the click handler, if present.
+    /// Invokes the `click` handler, or bubbles when this node declared none.
     #[inline]
-    pub fn fire_click(&self, info: &ClickInfo) -> Propagation {
-        if let Some(h) = self.click.as_ref() {
-            h(info)
-        } else {
-            Propagation::Bubble
-        }
+    pub fn fire_click(&self, event: &ClickInfo) -> Propagation {
+        self.click.invoke(event)
     }
 
-    /// Invokes the pointer-down handler, if present.
+    /// Invokes the `pointer-down` handler, or bubbles when this node declared none.
     #[inline]
     pub fn fire_pointer_down(&self, event: &PointerEvent) -> Propagation {
-        if let Some(h) = self.pointer_down.as_ref() {
-            h(event)
-        } else {
-            Propagation::Bubble
-        }
+        self.pointer_down.invoke(event)
     }
 
-    /// Invokes the pointer-up handler, if present.
+    /// Invokes the `pointer-up` handler, or bubbles when this node declared none.
     #[inline]
     pub fn fire_pointer_up(&self, event: &PointerEvent) -> Propagation {
-        if let Some(h) = self.pointer_up.as_ref() {
-            h(event)
-        } else {
-            Propagation::Bubble
-        }
+        self.pointer_up.invoke(event)
     }
 
-    /// Invokes the pointer-move handler, if present.
+    /// Invokes the `pointer-move` handler, or bubbles when this node declared none.
     #[inline]
     pub fn fire_pointer_move(&self, event: &PointerEvent) -> Propagation {
-        if let Some(h) = self.pointer_move.as_ref() {
-            h(event)
-        } else {
-            Propagation::Bubble
-        }
+        self.pointer_move.invoke(event)
     }
 
-    /// Invokes the wheel handler, if present.
+    /// Invokes the `wheel` handler, or bubbles when this node declared none.
     #[inline]
-    pub fn fire_wheel(&self, info: &WheelInfo) -> Propagation {
-        if let Some(h) = self.wheel.as_ref() {
-            h(info)
-        } else {
-            Propagation::Bubble
-        }
+    pub fn fire_wheel(&self, event: &WheelInfo) -> Propagation {
+        self.wheel.invoke(event)
     }
 
-    /// Invokes the key handler, if present.
+    /// Invokes the `key` handler, or bubbles when this node declared none.
     #[inline]
     pub fn fire_key(&self, event: &KeyEvent) -> Propagation {
-        if let Some(h) = self.key.as_ref() {
-            h(event)
-        } else {
-            Propagation::Bubble
-        }
+        self.key.invoke(event)
     }
 
-    /// Invokes the pointer-enter handler, if present.
+    /// Invokes the `pointer-enter` handler, or bubbles when this node declared none.
     #[inline]
-    pub fn fire_pointer_enter(&self, info: &HoverInfo) -> Propagation {
-        if let Some(h) = self.pointer_enter.as_ref() {
-            h(info)
-        } else {
-            Propagation::Bubble
-        }
+    pub fn fire_pointer_enter(&self, event: &HoverInfo) -> Propagation {
+        self.pointer_enter.invoke(event)
     }
 
-    /// Invokes the pointer-leave handler, if present.
+    /// Invokes the `pointer-leave` handler, or bubbles when this node declared none.
     #[inline]
-    pub fn fire_pointer_leave(&self, info: &HoverInfo) -> Propagation {
-        if let Some(h) = self.pointer_leave.as_ref() {
-            h(info)
-        } else {
-            Propagation::Bubble
-        }
+    pub fn fire_pointer_leave(&self, event: &HoverInfo) -> Propagation {
+        self.pointer_leave.invoke(event)
     }
+
 }

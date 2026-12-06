@@ -20,11 +20,16 @@
 //! `key=value` pairs, comma lists and keyword normalization. A grammar adds its
 //! vocabulary and its resolution rules; it never re-does the splitting.
 //!
+//! [`namespace`] rides the same reason without being a grammar: an attribute's
+//! `namespace:member` split is one rule the element path and the component path
+//! both need, so it lives where both can link it.
+//!
 //! [`Spec`]: transition::Spec
 
 pub mod drag;
 pub mod error;
 pub mod gap;
+pub mod namespace;
 pub mod phases;
 pub mod text;
 pub mod transition;

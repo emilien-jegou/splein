@@ -200,10 +200,7 @@ impl TextElement {
     /// that span first, then bubbles to this; a click on plain bytes fires
     /// only this.
     pub fn on_click(mut self, f: impl Fn(&riode_core::input::ClickInfo) + 'static) -> Self {
-        self.props.handlers.click = Some(std::rc::Rc::new(move |info| {
-            f(info);
-            riode_core::input::handlers::Propagation::Bubble
-        }));
+        self.props.handlers.click = riode_core::input::Handler::new(f);
         self
     }
 }

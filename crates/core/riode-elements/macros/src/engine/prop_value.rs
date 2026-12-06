@@ -1,18 +1,23 @@
 // Responsibility: Routes property values through their owning literal parser.
 
-use crate::primitives::attr::{attr_method, attr_value};
+use crate::primitives::attr::{attr_method_at, attr_value, plain_method};
 use crate::runtime_paths::elements_path;
 use proc_macro2::TokenStream as TokenStream2;
 use quote::{format_ident, quote};
 use rstml::node::KeyedAttribute;
 
-fn property_call(path: TokenStream2, key: &str, value: TokenStream2) -> TokenStream2 {
-    let property = format_ident!("{}", attr_method(key));
-    if super::super::schema::size_property(key).is_some() {
+fn property_call(
+    path: TokenStream2,
+    key: &str,
+    property: &str,
+    value: TokenStream2,
+) -> syn::Result<TokenStream2> {
+    let property = format_ident!("{}", property);
+    Ok(if super::super::schema::size_property(key).is_some() {
         quote! { #path::#property::__prop!(#property, #value) }
     } else {
         quote! { #path::#property::__prop!(#value) }
-    }
+    })
 }
 
 /// Refuses an integer colour that carries alpha it cannot carry.
@@ -49,6 +54,7 @@ fn refuse_alpha_digit_color(key: &str, attr: &KeyedAttribute) -> syn::Result<()>
 
 pub(super) fn lower(target: &str, key: &str, attr: &KeyedAttribute) -> syn::Result<TokenStream2> {
     refuse_alpha_digit_color(key, attr)?;
+    let method = attr_method_at(attr)?;
     crate::primitives::attr::refuse_unbraced_struct_literal(key, attr)?;
     if super::super::schema::is_group_tag(target) {
         let is_string_literal = matches!(
@@ -63,15 +69,14 @@ pub(super) fn lower(target: &str, key: &str, attr: &KeyedAttribute) -> syn::Resu
         // two tags — a container cannot drift from its own text element.
         if let Some(name) = key.strip_prefix("text:") {
             if is_string_literal && super::super::schema::text_literal_prop(name) {
-                let property = format_ident!("{}", attr_method(name));
+                let property = format_ident!("{}", plain_method(name));
                 let value = attr_value(key, attr);
                 let elements = elements_path();
                 return Ok(quote! { #elements::text::syntax::#property::__prop!(#value) });
             }
         }
-        let method_name = attr_method(key);
         let has_group_syntax = super::super::schema::group_literal_property(key)
-            || super::super::schema::group_literal_property(&method_name);
+            || super::super::schema::group_literal_property(&method);
         let is_stage_array = matches!(key, "material" | "overlay" | "effect")
             && matches!(
                 crate::primitives::attr::attr_expr(attr),
@@ -85,11 +90,7 @@ pub(super) fn lower(target: &str, key: &str, attr: &KeyedAttribute) -> syn::Resu
         if has_group_syntax && (is_string_literal || is_stage_array || is_material_closure) {
             let value = attr_value(key, attr);
             let elements = elements_path();
-            return Ok(property_call(
-                quote! { #elements::group::syntax },
-                key,
-                value,
-            ));
+            return property_call(quote! { #elements::group::syntax }, key, &method, value);
         }
     }
     if target == "text" {
@@ -103,11 +104,7 @@ pub(super) fn lower(target: &str, key: &str, attr: &KeyedAttribute) -> syn::Resu
         if is_literal || key == "selection_fill" || key == "caret_fill" {
             let value = attr_value(key, attr);
             let elements = elements_path();
-            return Ok(property_call(
-                quote! { #elements::text::syntax },
-                key,
-                value,
-            ));
+            return property_call(quote! { #elements::text::syntax }, key, &method, value);
         }
     }
     if matches!(target, "img" | "image") {
@@ -117,7 +114,7 @@ pub(super) fn lower(target: &str, key: &str, attr: &KeyedAttribute) -> syn::Resu
         })) = crate::primitives::attr::attr_expr(attr)
         {
             let target = format_ident!("{target}");
-            return Ok(property_call(quote! { #target }, key, quote! { #value }));
+            return property_call(quote! { #target }, key, &method, quote! { #value });
         }
     }
     Ok(attr_value(key, attr))

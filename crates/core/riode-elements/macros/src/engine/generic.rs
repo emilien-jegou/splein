@@ -4,7 +4,7 @@ use super::ast::{condition_expression, node_name_string, Element, EngineContext}
 use super::children::children_segments_vec;
 use super::flow::FlowTables;
 use super::prop_value::lower as lower_prop_value;
-use crate::primitives::attr::{attr_method, attr_value, strip_braces};
+use crate::primitives::attr::{attr_method, attr_method_at, attr_value, strip_braces};
 use proc_macro2::TokenStream as TokenStream2;
 use quote::{format_ident, quote};
 use rstml::node::{KeyedAttributeValue, Node, NodeAttribute};
@@ -24,6 +24,24 @@ fn extract_literal_str(attr: &rstml::node::KeyedAttribute) -> Option<String> {
 
 pub(crate) fn is_group_builtin(key: &str) -> bool {
     super::super::schema::group_builtin(key)
+}
+
+/// Whether an attribute name is the engine's own vocabulary rather than a named prop: a flat
+/// builtin, or a member of a namespace (`on:pointer-down`, and the flat `on_pointer_down` every
+/// handler written before the namespace says).
+///
+/// The namespace decides a namespaced name — the property table carries no `on_*` row — so this is
+/// the one place the two vocabularies are joined, and an unknown member has already been refused by
+/// [`crate::primitives::attr::attr_method`] before this is asked.
+pub(crate) fn is_engine_owned(key: &str) -> bool {
+    let method = match attr_method(key) {
+        Ok(method) => method,
+        Err(_) => crate::primitives::attr::plain_method(key),
+    };
+    is_group_builtin(key)
+        || is_group_builtin(&method)
+        || crate::schema::is_namespaced(key)
+        || crate::schema::is_flat_member(key)
 }
 
 /// Whether a tag is one of the container tags: `<g>`, its long spelling, and the two flow
@@ -171,7 +189,7 @@ fn lower_conditional_attributes(
                 let is_conditional_layout = is_group_tag(target)
                     && super::super::schema::conditional_group_property(&key).is_some();
                 if (is_group_tag(target)
-                    && is_group_builtin(&key)
+                    && is_engine_owned(&key)
                     && !is_conditional_layout)
                     || (target == "text" && !is_text_named_prop(&key))
                 {
@@ -312,8 +330,8 @@ fn scan_attributes(tag: &str, el: &Element) -> syn::Result<AttributeScan> {
             }
             continue;
         }
-        let method_name = attr_method(&key);
-        let is_builtin = is_group_builtin(&key) || is_group_builtin(&method_name);
+        attr_method_at(attr)?;
+        let is_builtin = is_engine_owned(&key);
         let is_named_prop = (is_group_tag(tag) && !is_builtin)
             || (tag == "text" && is_text_named_prop(&key));
         if is_named_prop {
@@ -489,8 +507,8 @@ fn apply_attributes(
             out = quote! { #out.expose(#name_lit, #value) };
             continue;
         }
-        let method_name = attr_method(&key);
-        let is_builtin = is_group_builtin(&key) || is_group_builtin(&method_name);
+        let method_name = attr_method_at(attr)?;
+        let is_builtin = is_engine_owned(&key);
         if is_group_tag(tag) && !is_builtin {
             if !is_prop_name(&key) {
                 return Err(syn::Error::new_spanned(
@@ -509,7 +527,7 @@ fn apply_attributes(
             out = quote! { #out.prop::<#prop>(#value) };
             continue;
         }
-        let method = format_ident!("{}", attr_method(&key));
+        let method = format_ident!("{}", method_name);
         let val = attribute_value(tag, tag_ident, attr, scan.src_lit.as_ref())?;
         if matches!(attr.possible_value, KeyedAttributeValue::None)
             && matches!(key.as_str(), "col" | "row")
@@ -559,7 +577,7 @@ fn attribute_value(
             }))
         )
     {
-        let parser = format_ident!("__parse_{}", attr_method(key));
+        let parser = format_ident!("__parse_{}", attr_method_at(attr)?);
         let value = attr_value(key, attr);
         return Ok(quote! { const { #tag_ident::Element::#parser(#value) } });
     }
@@ -742,7 +760,8 @@ mod builtin_tests {
     #[test]
     fn builtin_and_custom_properties_remain_distinct() {
         assert!(is_group_builtin(SizeProperty::W.name()));
-        assert!(is_group_builtin("on_click"));
+        assert!(!is_group_builtin("on_click"), "the namespace owns the event names now");
+        assert!(crate::schema::is_flat_member("on_click"));
         assert!(!is_group_builtin("fill"));
         assert!(!is_group_builtin("custom_property"));
     }

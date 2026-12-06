@@ -4,22 +4,34 @@ use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
 use rstml::node::{KVAttributeValue, KeyedAttribute, KeyedAttributeValue};
 
-/// The setter an attribute name reaches.
-///
-/// A name is either plain (`gap`, `bind-ref`) or namespaced (`on:pointer-down`). A namespaced name is
-/// resolved against its namespace (`schema::namespace`) — the namespace owns its members, so a
-/// component can own one later without this function changing — and falls back to the flattened
-/// name when the namespace does not know the member, which lets the element's own property lookup
-/// report the typo at the site it was written.
-pub(crate) fn attr_method(key: &str) -> String {
+/// The setter a plain attribute name reaches: `bind-ref` → `bind_ref`, `ref` → `bind_ref`.
+pub(crate) fn plain_method(key: &str) -> String {
     if key == "ref" {
         return "bind_ref".to_string();
     }
-    if let Some((namespace, member)) = key.split_once(':') {
-        return crate::schema::resolve(namespace, member)
-            .unwrap_or_else(|| crate::schema::flattened(namespace, member));
-    }
     key.replace('-', "_")
+}
+
+/// The setter an attribute name reaches, or the sentence saying why it reaches nothing.
+///
+/// A name is either plain (`gap`, `bind-ref`) or namespaced (`on:pointer-down`). A namespaced name is
+/// resolved against its namespace, which owns its members — so a typo is refused here, naming the
+/// members, instead of flattening into a property lookup that reports a name the author never wrote.
+/// This is the one resolution point: `<g on:click>` and a component's own namespace reach a typo the
+/// same way.
+pub(crate) fn attr_method(key: &str) -> Result<String, String> {
+    match riode_grammar::namespace::split(key) {
+        Some((namespace, member)) => crate::schema::resolve(namespace, member),
+        None => Ok(plain_method(key)),
+    }
+}
+
+/// [`attr_method`] for the attribute that carries the name, with the sentence placed on it.
+///
+/// The message is the schema's; the span is this layer's, because the schema never sees a view.
+pub(crate) fn attr_method_at(attr: &KeyedAttribute) -> syn::Result<String> {
+    let key = crate::engine::ast::node_name_string(&attr.key);
+    attr_method(&key).map_err(|message| syn::Error::new_spanned(&attr.key, message))
 }
 
 pub(crate) fn attr_value_tokens(attr: &KeyedAttribute) -> TokenStream2 {

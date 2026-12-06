@@ -91,7 +91,8 @@ fn expand_impl(input: DeriveInput) -> syn::Result<TokenStream2> {
         ));
     }
 
-    let dispatch = dispatch_macro(name, &fields);
+    let namespace = default_namespace(&input)?;
+    let dispatch = dispatch_macro(name, &fields, namespace.as_deref())?;
     let helpers = helpers(name, vis, &fields);
 
     // The helpers are plain code: their paths resolve in THIS crate, so the
@@ -114,7 +115,11 @@ fn expand_impl(input: DeriveInput) -> syn::Result<TokenStream2> {
 /// The `syntax` parameter carries the grammar-macro base the CALLER
 /// resolved for its own crate context (view! passes the elements syntax
 /// module), so this body names no grammar path of its own.
-fn dispatch_macro(name: &syn::Ident, fields: &[BundleField]) -> TokenStream2 {
+fn dispatch_macro(
+    name: &syn::Ident,
+    fields: &[BundleField],
+    namespace: Option<&str>,
+) -> syn::Result<TokenStream2> {
     let macro_name = format_ident!("{}_attrs", name);
     let doc = format!(
         "The attribute surface of [`{name}`] (T6.1): `key = value` arms \
@@ -122,7 +127,10 @@ fn dispatch_macro(name: &syn::Ident, fields: &[BundleField]) -> TokenStream2 {
          through the field's declared grammar; the syntax base comes from \
          the caller (`syntax = <path>`)."
     );
+    // The namespace doors come first: they delegate to the member arms below, so a member is one
+    // word in one place whether the call site wrote `on:click` or the component resolved it.
     let mut arms = Vec::new();
+    arms.push(super::bundle_namespace::arms(name, namespace)?);
     for field in fields {
         let f = &field.name;
         let store = |value: &TokenStream2| -> TokenStream2 {
@@ -174,7 +182,7 @@ fn dispatch_macro(name: &syn::Ident, fields: &[BundleField]) -> TokenStream2 {
             ))
         };
     });
-    quote! {
+    Ok(quote! {
         #[doc = #doc]
         #[doc(hidden)]
         #[macro_export]
@@ -184,7 +192,34 @@ fn dispatch_macro(name: &syn::Ident, fields: &[BundleField]) -> TokenStream2 {
         #[doc = "Scoped beside the bundle (module path), so one `use` reaches it across modules."]
         #[allow(unused_imports)]
         pub use #macro_name;
+    })
+}
+
+/// The namespace a record declares: `#[props(default_namespace = "on")]`.
+///
+/// The declaration is a *default*, not a switch: it says which namespace this record's members
+/// belong to, and it stays inert until an `#[expand]` argument of this type exists. A component
+/// serves the record under that namespace, or under another name with `#[expand(ns = "…")]` — one
+/// type, two names, one member list.
+fn default_namespace(input: &DeriveInput) -> syn::Result<Option<String>> {
+    let mut namespace = None;
+    for attr in &input.attrs {
+        if !attr.path().is_ident("props") {
+            continue;
+        }
+        attr.parse_nested_meta(|meta| {
+            if !meta.path.is_ident("default_namespace") {
+                return Err(meta.error(
+                    "unsupported `#[props(...)]` option; expected `default_namespace = \"…\"`",
+                ));
+            }
+            let value: syn::LitStr = meta.value()?.parse()?;
+            super::bundle_namespace::namespace_ident(&value.value())?;
+            namespace = Some(value.value());
+            Ok(())
+        })?;
     }
+    Ok(namespace)
 }
 
 /// The stored-value expression for an expression-form arm: a `#[set]`

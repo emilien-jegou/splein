@@ -58,6 +58,8 @@ mod imports {
     #[cfg(test)]
     pub(super) use crate::input::ClickInfo;
     #[cfg(test)]
+    pub(super) use crate::input::handler::Handler;
+    #[cfg(test)]
     pub(super) use crate::input::handlers::{HandlerSet, Propagation};
     #[cfg(test)]
     pub(super) use crate::reactive::{Cx, ambient_guard, tick, use_signal};
