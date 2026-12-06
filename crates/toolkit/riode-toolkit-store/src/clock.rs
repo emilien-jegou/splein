@@ -1,52 +1,12 @@
 // Responsibility: Clocks — real and manual — for the write-behind debounce.
 
-use std::cell::Cell;
+// The store used to define its own pair, and the second copy drifted: one used
+// `checked_add` and the other `+`. One clock crate now, re-exported, so a test
+// that drives the debouncer by hand and a toolkit that drives a TTL by hand are
+// the same clock.
+pub use riode_toolkit_common::{Clock, ManualClock, SystemClock};
+
 use std::time::{Duration, Instant};
-
-/// Where time comes from. The coalescer in [`crate::write`] reads time only
-/// through this trait, so tests can advance a [`ManualClock`] instead of
-/// sleeping.
-pub trait Clock {
-    /// The current instant.
-    fn now(&self) -> Instant;
-}
-
-/// The real clock: every [`Clock::now`] call reads the wall clock.
-#[derive(Default)]
-pub struct SystemClock;
-
-impl Clock for SystemClock {
-    fn now(&self) -> Instant {
-        Instant::now()
-    }
-}
-
-/// A clock a test drives by hand: call [`ManualClock::advance`] to move time
-/// forward and observe the debouncer's decisions without ever sleeping.
-pub struct ManualClock {
-    current: Cell<Instant>,
-}
-
-impl ManualClock {
-    /// A manual clock anchored at `start`; time does not move until
-    /// [`ManualClock::advance`] is called.
-    pub fn at(start: Instant) -> Self {
-        Self {
-            current: Cell::new(start),
-        }
-    }
-
-    /// Move the clock forward by `step`.
-    pub fn advance(&self, step: Duration) {
-        self.current.set(self.current.get() + step);
-    }
-}
-
-impl Clock for ManualClock {
-    fn now(&self) -> Instant {
-        self.current.get()
-    }
-}
 
 /// The default quiet window after the last enqueue before a key is due.
 pub const DEFAULT_WINDOW: Duration = Duration::from_millis(40);
@@ -73,7 +33,7 @@ mod tests {
     #[test]
     fn a_manual_clock_stands_still_until_advanced() {
         let start = Instant::now();
-        let clock = ManualClock::at(start);
+        let clock = ManualClock::new(start);
         assert_eq!(clock.now(), start);
         clock.advance(Duration::from_secs(1));
         assert_eq!(clock.now(), start + Duration::from_secs(1));

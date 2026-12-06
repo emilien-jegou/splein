@@ -38,18 +38,6 @@ surgery on `Entry`.
   - Where: `crates/toolkit/riode-toolkit-query/src/mutation.rs:40,71-80,138-149`
   - Gate: `tests/mutation.rs::a_reset_voids_the_run_already_in_flight` (the crate has no test module today)
 
-- [ ] 🐛 **The bridge stops keeping a tally of its own queue.** `emit` publishes before it increments and `deliver` subtracts unconditionally, so a concurrent pump dequeues first and the `usize` wraps — then `has_pending()` reports work forever. Incrementing before publication makes it merely unlikely; the fix is to delete `pending` and answer `has_pending()` from the queue itself, because two representations of one queue length is the defect, not the arithmetic.
-  - Where: `crates/toolkit/riode-toolkit-common/src/bridge.rs:40,123-125,142-148`
-  - Gate: `tests/bridge.rs::a_concurrent_emit_and_pump_never_reports_pending_when_empty`, `has_pending_agrees_with_the_queue_after_a_flood`
-
-- [ ] 🐛 **There is one manual clock, and advancing it cannot panic.** `advance` uses unchecked `Instant + Duration` while `from_offset` deliberately uses `checked_add`; the store has a second `ManualClock` with the identical defect. `try_advance -> Option<Instant>` is the operation and `advance` saturates through it, so the arithmetic exists once — and `riode_toolkit_store::ManualClock` is deleted in favour of a re-export, because two clocks is how the second one drifted.
-  - Where: `crates/toolkit/riode-toolkit-common/src/clock.rs:52-64`, `store/src/clock.rs:26-49`
-  - Gate: `clock.rs::advancing_past_the_instant_boundary_freezes_instead_of_panicking`, `store::a_manual_clock_stands_still_until_advanced` (unchanged, proving the re-export)
-
-- [ ] 🐛 **A poll lease cannot overflow, because observation is a reference count that already exists.** `lease` increments a `usize` unchecked; at the limit a debug build panics and a release build wraps to zero, so live leases read as unobserved and the loop stops — and the release side cannot simply refuse, or a drop decrements someone else's lease. The warden holds a `Weak` and each lease an `Rc`: `observed()` is `strong_count() > 0`, there is no counter to wrap, and neither side can get it wrong.
-  - Where: `crates/toolkit/riode-toolkit-common/src/poll.rs:47-58,66-72`
-  - Gate: `poll.rs::a_lease_at_the_count_limit_never_wraps_to_unobserved`
-
 - [ ] 🐛 **A loader cannot run for a navigation that did not commit, because warming requires the committed value.** Half the finding is already false — `Deny` and `Ask` never reach `commit` — but inside `commit` every loader runs before `stack.update` reports whether the stack moved, and `retire()` runs first, so pushing the current route starts loaders and cancels the previous navigation's warm for a navigation that does nothing. `commit` returns `Option<Committed<R>>` and only `Committed` has `warm()`, so the order is the type's rather than a line's; `resolve` and `restore` take the same pair.
   - Where: `crates/toolkit/riode-toolkit-router/src/router.rs:218-257`
   - Gate: `tests/navigation/main.rs::a_navigating_to_where_you_are_starts_no_loader_and_retires_no_warm`, `a_pending_confirmation_starts_no_loader`
@@ -57,10 +45,6 @@ surgery on `Entry`.
 - [ ] 🐛 **A relative age cannot be negative, because its count is unsigned.** `age_of` takes `unsigned_abs()` and later casts the magnitude or quotient back to `i64`; the cast is unreachable today only because the ladder always matches a coarser unit first, and the invariant "count is always positive" is prose. `Age { unit, count: u64 }` and one `age_from_magnitude(magnitude: u128, ahead: bool)` behind both the bucket ladder and the new `age_between`, so a sign-wrapped count has no type to live in.
   - Where: `crates/toolkit/riode-toolkit-intl/src/datetime.rs:153-186`
   - Gate: `datetime.rs::both_extremes_bucket_without_wrapping` — `i64::MIN` and `i64::MAX`, direction preserved, count never negative
-
-- [ ] 🐛 **Relative time cannot overflow before it buckets, because the difference is computed once, widened.** `relative_at` computes `now_unix() - at` in `i64`; a valid extreme timestamp panics in debug and wraps in release, so the render reports a timestamp in the future. `age_between(now: i64, at: i64) -> Age` does the subtraction in `i128` and is the only door `relative_at` can use; out-of-range renders as the clamped year bucket rather than a new key or a blank.
-  - Where: `crates/toolkit/riode-toolkit-intl/src/i18n.rs:122`
-  - Gate: `tests/hooks.rs::an_out_of_range_timestamp_renders_instead_of_panicking`
 
 - [ ] 🐛 **A duplicate locale cannot be shadowed, because the catalog is keyed by locale.** Every `add` appends a slot while lookup takes the first match, so a later catalog for the same locale is accepted, dead and unreported, and `locales()` lists it twice. The slots become a map keyed by `Locale` — insert replaces, duplicates are unrepresentable — and the builder counts the replacements it made (`conflicts()`, mirroring `failed`) so the override is visible rather than silent.
   - Where: `crates/toolkit/riode-toolkit-intl/src/catalog.rs:139-145,163-192`

@@ -56,13 +56,24 @@ impl ManualClock {
         Self::new(start)
     }
 
-    /// Moves the clock forward, returning the new reading.
-    pub fn advance(&self, by: Duration) -> Instant {
-        // Clamped, not `+`: an advance past the last representable `Instant`
-        // keeps the reading the clock already had instead of panicking the frame.
-        let next = crate::counter::instant_after(self.base.get(), by);
+    /// Moves the clock forward, returning the new reading — and `None` when the
+    /// result is not representable, in which case the clock stands still.
+    ///
+    /// The checked form is the operation; `advance` is it plus a clamp. An
+    /// advance past the last representable `Instant` is a nonsense reading, so
+    /// the clock keeps the one it had rather than panicking the frame that asked.
+    pub fn try_advance(&self, by: Duration) -> Option<Instant> {
+        let next = self.base.get().checked_add(by)?;
         self.base.set(next);
-        next
+        Some(next)
+    }
+
+    /// Moves the clock forward, returning the new reading.
+    ///
+    /// Saturates through [`ManualClock::try_advance`]: it is the same arithmetic,
+    /// so the two cannot drift the way the store's second clock did.
+    pub fn advance(&self, by: Duration) -> Instant {
+        self.try_advance(by).unwrap_or_else(|| self.base.get())
     }
 
     /// Jumps to an absolute reading.
@@ -155,6 +166,20 @@ mod tests {
 
     fn runtime() -> Runtime {
         Rc::new(RefCell::new(riode_core::reactive::ReactiveRuntime::new()))
+    }
+
+    #[test]
+    fn advancing_past_the_instant_boundary_freezes_instead_of_panicking() {
+        // `Instant::now()` is as close to the boundary as a test can get without
+        // inventing one: any addition that overflows keeps the reading.
+        let clock = ManualClock::new(Instant::now());
+        assert_eq!(clock.try_advance(Duration::MAX), None, "not representable");
+        assert_eq!(clock.now(), clock.advance(Duration::MAX), "the clock stood still");
+        assert_eq!(
+            clock.try_advance(Duration::from_secs(1)),
+            Some(clock.now()),
+            "and a representable advance still moves it"
+        );
     }
 
     #[test]

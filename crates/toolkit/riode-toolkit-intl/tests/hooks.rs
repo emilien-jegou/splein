@@ -243,3 +243,19 @@ fn the_zone_signal_answers_dst_correctly_for_the_date_asked() {
     assert_eq!(summer.offset_at(1_768_478_400), 3_600);
     assert!(!summer.is_dst_at(1_768_478_400));
 }
+
+#[test]
+fn an_out_of_range_timestamp_renders_instead_of_panicking() {
+    let (runtime, _ambient) = harness();
+    let cx = Cx::new(Rc::clone(&runtime));
+    let i18n = cx.enter_keyed("status", || use_i18n().detect().call());
+    i18n.set_locale(Locale::en());
+
+    // `now - i64::MIN` overflows an `i64`: a bare subtraction panics in debug and
+    // wraps to a negative number in release, which reads as a future timestamp.
+    let ancient = i18n.relative_at(i64::MIN);
+    assert!(ancient.contains("ago"), "{ancient}");
+    // And a timestamp past the end of the range is a long way off, not a crash.
+    let distant = i18n.relative_at(i64::MAX);
+    assert!(distant.contains("in "), "{distant}");
+}

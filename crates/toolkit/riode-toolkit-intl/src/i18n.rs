@@ -3,10 +3,10 @@
 use fluent_bundle::FluentArgs;
 use riode_core::reactive::computed::Computed;
 use riode_core::reactive::signal::Signal;
-use riode_toolkit_common::{saturating_between, Shared};
+use riode_toolkit_common::Shared;
 
 use crate::catalog::Catalog;
-use crate::datetime::{age_of, now_unix, Age};
+use crate::datetime::{age_between, now_unix, Age};
 use crate::defaults;
 use crate::formats::Formats;
 use crate::locale::{Direction, Locale};
@@ -119,7 +119,7 @@ impl I18n {
 
     /// A relative time, once.
     pub fn relative_at(&self, at: i64) -> String {
-        let age = age_of(saturating_between(now_unix(), at));
+        let age = age_between(now_unix(), at);
         self.age_text(age)
     }
 

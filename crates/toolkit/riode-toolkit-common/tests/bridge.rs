@@ -97,3 +97,55 @@ fn pump_is_bounded_so_a_flooding_backend_yields() {
     let applied = bridge.pump();
     assert_eq!(applied, 256);
 }
+
+#[test]
+fn has_pending_agrees_with_the_queue_after_a_flood() {
+    let (_runtime, _guard) = runtime();
+    let (bridge, sender) = Bridge::<u32>::channel();
+    for event in 0..10_000 {
+        sender.emit(event);
+    }
+    assert!(bridge.has_pending(), "ten thousand queued events are pending work");
+    // The queue is the length, so draining it is the whole answer — there is no
+    // tally that a missed decrement could leave stuck at one.
+    while bridge.pump() > 0 {}
+    assert!(
+        !bridge.has_pending(),
+        "a drained queue never reports work forever"
+    );
+}
+
+#[test]
+fn a_concurrent_emit_and_pump_never_reports_pending_when_empty() {
+    let (_runtime, _guard) = runtime();
+    let (bridge, sender) = Bridge::<u32>::channel();
+    let seen = Rc::new(std::cell::Cell::new(0u32));
+    let counter = Rc::clone(&seen);
+    bridge.on_event(move |_| counter.set(counter.get() + 1));
+
+    // The interleaving that broke the old tally: the pump dequeues while the
+    // emitter is still raising its count, so a `usize` written by one side and
+    // read by the other ends up one off and never right again.
+    let emitter = sender.clone();
+    let handle = std::thread::spawn(move || {
+        for value in 0..2_000u32 {
+            emitter.emit(value);
+        }
+    });
+    for _ in 0..400 {
+        bridge.pump();
+        std::thread::yield_now();
+    }
+    handle.join().expect("the emitter finished");
+    while bridge.pump() > 0 {}
+
+    assert!(
+        !bridge.has_pending(),
+        "the queue is empty, so nothing is pending"
+    );
+    assert_eq!(
+        seen.get(),
+        2_000,
+        "every event was delivered exactly once, across two threads"
+    );
+}

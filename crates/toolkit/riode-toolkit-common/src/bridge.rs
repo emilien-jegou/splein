@@ -9,11 +9,12 @@
 // standalone daemon in its own wait loop).
 
 use std::cell::{Cell, RefCell};
+use std::collections::VecDeque;
 use std::panic::AssertUnwindSafe;
 use std::rc::Rc;
-use std::sync::mpsc::{Receiver, Sender, TryRecvError};
+use std::sync::Arc;
 
-use crate::counter::Counter;
+use parking_lot::Mutex;
 
 /// Cap per pump, so a flooding backend yields to the frame loop.
 const PUMP_CAP: usize = 256;
@@ -24,21 +25,25 @@ type HandlerRegistry<E> = Rc<RefCell<Vec<(WatcherId, Handler<E>)>>>;
 /// The reactive-thread handle of an event bridge. Not `Send`: handlers capture
 /// signal handles, which resolve only on the reactive thread.
 pub struct Bridge<E: Send + 'static> {
-    receiver: Rc<RefCell<Receiver<E>>>,
-    /// A live sender clone, kept so [`Bridge::sender`] works for the bridge's
-    /// whole life and so a dropped `BridgeSender` never closes the channel.
-    sender: Sender<E>,
     handlers: HandlerRegistry<E>,
     /// Shared across clones, so two clones never issue the same `WatcherId`.
     watchers: Rc<Cell<u64>>,
-    pending: Counter,
+    queue: Queue<E>,
 }
+
+/// The event queue itself, behind one lock and shared by both ends.
+///
+/// The queue *is* the length: a separate tally was a second representation of
+/// the same fact, and a second representation is what can disagree — a pump that
+/// dequeued before the emit's tally was raised left the count one too high
+/// forever, or one too low, depending on the interleaving. Here there is nothing
+/// to keep in step.
+type Queue<E> = Arc<Mutex<VecDeque<E>>>;
 
 /// The backend-thread end of a [`Bridge`]. `Send` + `Clone`: it only emits events.
 #[derive(Clone)]
 pub struct BridgeSender<E: Send + 'static> {
-    sender: Sender<E>,
-    pending: Counter,
+    queue: Queue<E>,
 }
 
 /// Identifies one registered event handler, for removal.
@@ -48,11 +53,9 @@ pub struct WatcherId(u64);
 impl<E: Send + 'static> Clone for Bridge<E> {
     fn clone(&self) -> Self {
         Self {
-            receiver: Rc::clone(&self.receiver),
-            sender: self.sender.clone(),
             handlers: Rc::clone(&self.handlers),
             watchers: Rc::clone(&self.watchers),
-            pending: self.pending.clone(),
+            queue: Arc::clone(&self.queue),
         }
     }
 }
@@ -60,24 +63,20 @@ impl<E: Send + 'static> Clone for Bridge<E> {
 impl<E: Send + 'static> Bridge<E> {
     /// Opens a bridge: the reactive-thread handle plus the thread-safe sender.
     pub fn channel() -> (Self, BridgeSender<E>) {
-        let (sender, receiver) = std::sync::mpsc::channel();
-        let pending = Counter::new();
+        let queue: Queue<E> = Arc::new(Mutex::new(VecDeque::new()));
         let bridge = Self {
-            receiver: Rc::new(RefCell::new(receiver)),
-            sender: sender.clone(),
             handlers: Rc::new(RefCell::new(Vec::new())),
             watchers: Rc::new(Cell::new(0)),
-            pending: pending.clone(),
+            queue: Arc::clone(&queue),
         };
-        (bridge, BridgeSender { sender, pending })
+        (bridge, BridgeSender { queue })
     }
 
     /// A fresh backend-thread sender for this bridge. Backends that spawn
     /// their own threads take one sender each; emit order is per-sender.
     pub fn sender(&self) -> BridgeSender<E> {
         BridgeSender {
-            sender: self.sender.clone(),
-            pending: self.pending.clone(),
+            queue: Arc::clone(&self.queue),
         }
     }
 
@@ -105,14 +104,12 @@ impl<E: Send + 'static> Bridge<E> {
     /// it never takes the pump or the remaining queue down.
     pub fn pump(&self) -> usize {
         let mut applied = 0;
-        loop {
-            if applied >= PUMP_CAP {
-                break;
-            }
-            let event = match self.receiver.borrow_mut().try_recv() {
-                Ok(event) => event,
-                Err(TryRecvError::Empty | TryRecvError::Disconnected) => break,
-            };
+        while applied < PUMP_CAP {
+            // One event at a time, dequeued under the lock and delivered outside
+            // it: a handler may emit, and a handler that held the queue while
+            // emitting would deadlock against itself.
+            let event = self.queue.lock().pop_front();
+            let Some(event) = event else { break };
             self.deliver(&event);
             applied += 1;
         }
@@ -121,11 +118,10 @@ impl<E: Send + 'static> Bridge<E> {
 
     /// Whether at least one event is queued (a hint for work sizing).
     pub fn has_pending(&self) -> bool {
-        self.pending.count() > 0
+        !self.queue.lock().is_empty()
     }
 
     fn deliver(&self, event: &E) {
-        self.pending.release_floored();
         let handlers = self.handlers.borrow().clone();
         for (_, handler) in handlers {
             let outcome = std::panic::catch_unwind(AssertUnwindSafe(|| handler(event)));
@@ -140,13 +136,11 @@ impl<E: Send + 'static> BridgeSender<E> {
     /// Emits an event to the reactive thread. Never blocks; a bridge whose
     /// reactive side is gone drops the event silently (the shell is gone).
     pub fn emit(&self, event: E) {
-        // A closed bridge means the shell is gone; the event dies with it, by
-        // the same graceful-degradation contract as every toolkit command.
-        // The depth is raised only when the event is really queued, and the
-        // counter refuses past its ceiling instead of wrapping.
-        if self.sender.send(event).is_ok() {
-            self.pending.increment();
-        }
+        // A gone reactive side is a `Bridge` nobody pumps: the event waits in the
+        // queue and dies with the bridge, which is the same graceful degradation
+        // every toolkit command has. The lock is held for a push only — never
+        // across a handler — so emitting from a handler is safe.
+        self.queue.lock().push_back(event);
     }
 }
 

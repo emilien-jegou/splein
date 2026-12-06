@@ -166,7 +166,7 @@ mod tests {
     }
 
     fn manual_clock() -> Rc<ManualClock> {
-        Rc::new(ManualClock::at(Instant::now()))
+        Rc::new(ManualClock::new(Instant::now()))
     }
 
     #[test]

@@ -162,3 +162,24 @@ fn a_counter_at_its_limit_does_not_wrap() {
     );
     assert_eq!(saturating_between(0, i64::MIN), i64::MAX);
 }
+
+#[test]
+fn a_poll_lease_at_the_count_limit_never_wraps_to_unobserved() {
+    let warden = PollWarden::with_limit(1);
+    let held = warden.lease();
+    assert!(warden.observed(), "one lease means observed");
+
+    // Past the ceiling the lease is inert: it holds no permit, so it cannot make
+    // the count wrap to zero (a debug panic, a release build's "nobody is
+    // watching") and cannot release a unit it never took.
+    let inert = warden.lease();
+    drop(held);
+    assert!(!warden.observed(), "the inert lease released nothing of its own");
+    drop(inert);
+    assert!(!warden.observed(), "and dropping it twice over is still nothing");
+
+    // A fresh lease past the freed ceiling works again: the refusal is not sticky.
+    let again = warden.lease();
+    assert!(warden.observed());
+    drop(again);
+}

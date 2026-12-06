@@ -50,6 +50,18 @@ pub struct PollLease {
 }
 
 impl PollWarden {
+    /// A warden whose ceiling a test can set.
+    ///
+    /// The real warden's ceiling is the machine's, so every lease succeeds; this
+    /// exists to show that the limit is a refusal rather than a wrap. A lease
+    /// taken past the ceiling is inert — it holds no permit, so its drop cannot
+    /// release a unit someone else holds.
+    pub fn with_limit(limit: usize) -> Self {
+        Self {
+            observers: Counter::with_limit(limit),
+        }
+    }
+
     /// Acquires one observation lease; the poll loop runs while any lease lives.
     ///
     /// At the counter's ceiling the lease is inert rather than a wrap: the loop

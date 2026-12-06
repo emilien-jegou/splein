@@ -144,6 +144,17 @@ impl Age {
     }
 }
 
+/// A relative age between two Unix timestamps.
+///
+/// The subtraction is the clamped one, so a timestamp at `i64::MIN` — or a clock
+/// that jumped — renders as a very long while instead of panicking in a text
+/// formatter. This is the only door [`crate::I18n::relative_at`] can use: the
+/// difference is computed once, here, where the writer of a `- ` expression is
+/// not invited to get it wrong.
+pub fn age_between(now: i64, at: i64) -> Age {
+    age_of(riode_toolkit_common::saturating_between(now, at))
+}
+
 /// Buckets `seconds` (now minus the timestamp; negative means the future) into
 /// the unit a person would use.
 ///
