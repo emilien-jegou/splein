@@ -5,18 +5,27 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use riode_core::reactive::{ReactiveRuntime, Signal};
-use riode_toolkit_common::{use_runtime, Availability, Bridge, Subscription};
+use riode_toolkit_common::{use_runtime, Availability, Bridge, Feed, ReadLimits, Subscription};
 use tracing::instrument;
 
 use crate::daemon::{DaemonCommand, NotificationsIface};
 use crate::types::{ServerCapabilities, ServerEvent};
 
+/// What the two models may retain: one window size for both, so the second
+/// cannot be forgotten, and it is the same `ReadLimits` every bounded feed in
+/// the toolkit runs under.
+const SERVER_LIMITS: ReadLimits = ReadLimits {
+    max_record: 4 * 1024,
+    max_total: 8 * 1024 * 1024,
+    max_records: 128,
+};
+
 /// The daemon-side server: capabilities, incoming notifications, the tracked
 /// model, and the verbs the shell uses to close/expire/answer.
 #[derive(Clone)]
 pub struct NotificationServer {
-    incoming: Signal<Vec<crate::notification::Notification>>,
-    tracked: Signal<Vec<crate::notification::Notification>>,
+    incoming: Signal<Feed<crate::notification::Notification>>,
+    tracked: Signal<Feed<crate::notification::Notification>>,
     capabilities: Signal<ServerCapabilities>,
     availability: Availability,
     /// Shellward commands, consumed by the daemon thread.
@@ -39,8 +48,8 @@ impl NotificationServer {
     pub fn new(runtime: Rc<std::cell::RefCell<ReactiveRuntime>>) -> Self {
         Self {
             capabilities: Signal::new(Rc::clone(&runtime), ServerCapabilities::default()),
-            incoming: Signal::new(Rc::clone(&runtime), Vec::new()),
-            tracked: Signal::new(Rc::clone(&runtime), Vec::new()),
+            incoming: Signal::new(Rc::clone(&runtime), Feed::with_limits(SERVER_LIMITS)),
+            tracked: Signal::new(Rc::clone(&runtime), Feed::with_limits(SERVER_LIMITS)),
             availability: Availability::new(Rc::clone(&runtime)),
             commands: Arc::new(Mutex::new(None)),
             capability_watch: Rc::new(std::cell::RefCell::new(None)),
@@ -60,15 +69,21 @@ impl NotificationServer {
         self.capabilities
     }
 
-    /// Recent incoming notifications, untracked, capped at 128 entries — the
-    /// banner/OSD history. The shell reacts; nothing here re-renders until it
-    /// reads a signal.
-    pub fn incoming(&self) -> Signal<Vec<crate::notification::Notification>> {
+    /// Recent incoming notifications, untracked — the banner/OSD history.
+    ///
+    /// A `Feed`: the history is a window by type, so neither a chatty client nor
+    /// a forgotten call can grow what this process retains. The shell reacts;
+    /// nothing here re-renders until it reads a signal.
+    pub fn incoming(&self) -> Signal<Feed<crate::notification::Notification>> {
         self.incoming
     }
 
     /// Notifications the shell keeps alive (banners on screen, history).
-    pub fn tracked(&self) -> Signal<Vec<crate::notification::Notification>> {
+    ///
+    /// The same bounded type as [`incoming`](Self::incoming), so a client that
+    /// never closes anything cannot retain an unbounded model: the oldest
+    /// tracked entry is evicted instead.
+    pub fn tracked(&self) -> Signal<Feed<crate::notification::Notification>> {
         self.tracked
     }
 
@@ -80,13 +95,8 @@ impl NotificationServer {
     /// A notification arrived: append to both models, replacing any tracked
     /// notification with the same id (the spec's `replaces_id` semantics).
     pub fn incoming_notification(&self, notification: crate::notification::Notification) {
-        const INCOMING_LIMIT: usize = 128;
-        self.incoming.update(|incoming| {
-            incoming.push(notification.clone());
-            if incoming.len() > INCOMING_LIMIT {
-                incoming.drain(..incoming.len() - INCOMING_LIMIT);
-            }
-        });
+        self.incoming
+            .update(|incoming| incoming.push(notification.clone()));
         self.tracked
             .update(|tracked| tracked.retain(|n| n.id() != notification.id()));
         self.tracked.update(|tracked| tracked.push(notification));
@@ -246,7 +256,7 @@ mod tests {
             server.close_notification(1, CloseReason::Dismissed);
             let left = server.tracked().get();
             assert_eq!(left.len(), 1);
-            assert_eq!(left[0].id(), 2);
+            assert_eq!(left.items()[0].id(), 2);
         })
     }
 
@@ -291,7 +301,23 @@ mod tests {
                 server.incoming_notification(sample(id));
             }
             assert_eq!(server.incoming().get().len(), 128);
-            assert_eq!(server.incoming().get()[0].id(), 128);
+            assert_eq!(server.incoming().get().items()[0].id(), 128);
+        })
+    }
+
+    #[test]
+    fn tracked_is_bounded_and_evicts_oldest() {
+        // Nothing closes anything: without a bound the model would retain every
+        // notification a client ever sent. It is the same collection as
+        // `incoming`, so the second model cannot be the unbounded one.
+        with_head(|server| {
+            for id in 0..256 {
+                server.incoming_notification(sample(id));
+            }
+            let tracked = server.tracked().get();
+            assert_eq!(tracked.len(), 128, "the window, not the whole stream");
+            assert_eq!(tracked.items()[0].id(), 128, "oldest evicted first");
+            assert_eq!(tracked.last().map(|n| n.id()), Some(255));
         })
     }
 

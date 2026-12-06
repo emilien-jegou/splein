@@ -49,7 +49,7 @@ fn an_incoming_notification_lands_on_both_models() {
     server.incoming_notification(notification(1, Urgency::Normal));
     assert_eq!(server.incoming().get().len(), 1);
     assert_eq!(server.tracked().get().len(), 1);
-    assert_eq!(server.incoming().get()[0].urgency(), Urgency::Normal);
+    assert_eq!(server.incoming().get().items()[0].urgency(), Urgency::Normal);
 }
 
 #[test]
@@ -60,7 +60,7 @@ fn a_close_removes_the_tracked_instance() {
     server.close_notification(1, CloseReason::Dismissed);
     let tracked = server.tracked().get();
     assert_eq!(tracked.len(), 1);
-    assert_eq!(tracked[0].id(), 2);
+    assert_eq!(tracked.items()[0].id(), 2);
 }
 
 #[test]
@@ -107,5 +107,5 @@ fn a_wire_notify_flows_through_the_pump() {
 
     assert_eq!(server.tracked().get().len(), 1);
     assert_eq!(server.incoming().get().len(), 1);
-    assert_eq!(server.tracked().get()[0].id(), 7);
+    assert_eq!(server.tracked().get().items()[0].id(), 7);
 }

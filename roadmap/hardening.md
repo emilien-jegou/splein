@@ -83,10 +83,6 @@ per commit.
 
 ## High — the wire: untrusted bytes and fields
 
-- [ ] 🔒 **A notification model cannot grow without a bound, because both collections are the same bounded type.** `incoming` is capped at 128; `tracked` is appended per fresh id and only emptied by a client-initiated close, so a local peer retains strings, actions and arbitrary hints forever. Both become the one bounded collection from `bounded`, so the second cannot be forgotten, and the payload fields are truncated at the wire decoder rather than at each accessor.
-  - Where: `crates/toolkit/riode-toolkit-notifications/src/server.rs:77,84-86`, `daemon.rs:88-98`
-  - Gate: `server.rs::tracked_is_bounded_and_evicts_oldest`, `daemon.rs::an_oversized_payload_is_truncated`
-
 - [ ] 🔒 **A menu tree cannot exhaust the stack, because the recursion is required to carry a budget.** `parse_layout` descends every child array with no depth or node limit, copies each node into a new tree, and the result is recursed again by `find`/`visible_items` during rendering. A `Budget { depth, nodes, properties, string }` is a `&mut` parameter of the descent, so no recursive call exists without accounting, and the walkers take the same shape — a peer picks the *content*, never the cost.
   - Where: `crates/toolkit/riode-toolkit-tray/src/menu_wire.rs:7-14,61`, `menu.rs:260-265`
   - Gate: `tests/menu.rs::a_layout_deeper_than_the_limit_is_rejected`, `a_layout_wider_than_the_node_limit_is_rejected`

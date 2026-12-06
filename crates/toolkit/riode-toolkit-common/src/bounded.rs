@@ -175,6 +175,15 @@ impl<T> Feed<T> {
         push_capped(&mut self.items, item, self.limits);
     }
 
+    /// Drops the records `keep` refuses.
+    ///
+    /// Removing can never break the bound, so this is the one mutation a caller
+    /// gets beyond [`Feed::push`]: a model that evicts by identity still cannot
+    /// grow past its window.
+    pub fn retain(&mut self, mut keep: impl FnMut(&T) -> bool) {
+        self.items.retain(|item| keep(item));
+    }
+
     /// The records still in the window, oldest first.
     pub fn items(&self) -> &[T] {
         &self.items
