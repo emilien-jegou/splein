@@ -7,47 +7,10 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::thread;
 
+use crate::menu_entry::MenuEntry;
+
 /// The DBusMenu interface name (spec: libdbusmenu's dbus-menu.xml).
 pub const MENU_INTERFACE: &str = "com.canonical.dbusmenu";
-
-/// One menu entry, recursively. The wire's properties we care about are the
-/// ones every real tray menu actually sets (quickshell's set, minus their
-/// image plumbing): label/enabled/visible/icon/toggle/separator/submenu.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct MenuEntry {
-    pub id: i32,
-    pub label: String,
-    pub enabled: bool,
-    pub visible: bool,
-    pub is_separator: bool,
-    pub icon_name: String,
-    /// `Some(state)` for checkmark/radio entries: true checked, false
-    /// unchecked, `None` indeterminate (the wire's -1).
-    pub toggle: Option<Option<bool>>,
-    pub submenu: Vec<MenuEntry>,
-}
-
-impl MenuEntry {
-    /// Depth-first search by id (ids are unique per menu).
-    pub fn find(&self, id: i32) -> Option<&MenuEntry> {
-        if self.id == id {
-            return Some(self);
-        }
-        self.submenu.iter().find_map(|child| child.find(id))
-    }
-
-    /// Flattened visible entries, for simple row renderers.
-    pub fn visible_items(&self) -> Vec<&MenuEntry> {
-        let mut items = Vec::new();
-        for child in &self.submenu {
-            if child.visible {
-                items.push(child);
-                items.extend(child.visible_items());
-            }
-        }
-        items
-    }
-}
 
 /// Menu backend events, marshalled to the reactive thread through a `Bridge`.
 #[derive(Clone, Debug)]

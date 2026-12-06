@@ -3,13 +3,15 @@
 mod host;
 mod item;
 mod menu;
+mod menu_entry;
 mod menu_wire;
 mod types;
 mod watcher;
 
 pub use host::{Tray, TrayEvent};
 pub use item::{parse_address, TrayItem, DEFAULT_PATH, ITEM_INTERFACE};
-pub use menu::{DBusMenu, MenuEntry, MenuEvent, MENU_INTERFACE};
+pub use menu::{DBusMenu, MenuEvent, MENU_INTERFACE};
+pub use menu_entry::MenuEntry;
 pub use menu_wire::parse_layout;
 pub use types::{TrayCategory, TrayPixmap, TrayStatus, TrayToolTip};
 pub use watcher::{serve_fallback_watcher, WatcherState};

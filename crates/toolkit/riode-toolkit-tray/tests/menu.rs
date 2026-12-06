@@ -109,6 +109,38 @@ fn find_walks_the_tree() {
 }
 
 #[test]
+fn a_layout_deeper_than_the_limit_is_rejected() {
+    // A peer picks the content of its menu, never the cost of reading it: a chain
+    // of nodes past the depth budget is refused whole, not parsed as deep as the
+    // stack happens to go.
+    let mut node = wire_node(1, &[], Vec::new());
+    for id in 2..64 {
+        node = wire_node(id, &[], vec![node]);
+    }
+    let owned: OwnedValue = node.try_to_owned().expect("owned");
+    assert!(
+        riode_toolkit_tray::parse_layout(&owned).is_none(),
+        "deeper than the budget"
+    );
+}
+
+#[test]
+fn a_layout_wider_than_the_node_limit_is_rejected() {
+    let children = (1..2048).map(|id| wire_node(id, &[], Vec::new())).collect();
+    let owned: OwnedValue = wire_node(0, &[], children).try_to_owned().expect("owned");
+    assert!(
+        riode_toolkit_tray::parse_layout(&owned).is_none(),
+        "more nodes than the budget"
+    );
+
+    // And a menu that fits still parses: the budget is a ceiling, not a filter.
+    let fits: OwnedValue = wire_node(0, &[], vec![wire_node(1, &[], Vec::new())])
+        .try_to_owned()
+        .expect("owned");
+    assert_eq!(riode_toolkit_tray::parse_layout(&fits).expect("layout").len(), 1);
+}
+
+#[test]
 fn the_head_lands_a_layout_and_degrades() {
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     let _ambient = ambient_guard(&runtime);

@@ -83,10 +83,6 @@ per commit.
 
 ## High — the wire: untrusted bytes and fields
 
-- [ ] 🔒 **A menu tree cannot exhaust the stack, because the recursion is required to carry a budget.** `parse_layout` descends every child array with no depth or node limit, copies each node into a new tree, and the result is recursed again by `find`/`visible_items` during rendering. A `Budget { depth, nodes, properties, string }` is a `&mut` parameter of the descent, so no recursive call exists without accounting, and the walkers take the same shape — a peer picks the *content*, never the cost.
-  - Where: `crates/toolkit/riode-toolkit-tray/src/menu_wire.rs:7-14,61`, `menu.rs:260-265`
-  - Gate: `tests/menu.rs::a_layout_deeper_than_the_limit_is_rejected`, `a_layout_wider_than_the_node_limit_is_rejected`
-
 - [ ] 🔒 **A trash entry cannot name a path outside the trash, because the caller never holds one.** `restore` takes `original_path` and `file_name` off a public, `Deserialize`-able struct and renames from the trash root to that path — a forged or deserialised entry traverses, or restores to any absolute path it likes, then deletes the matching record. An opaque `TrashId` issued by `list()`/`trash()`, a `restore(&TrashId)` that re-reads its own `.trashinfo` for the target, private fields, and a rewritten entry whose `file_name` must be one normal component.
   - Where: `crates/toolkit/riode-toolkit-xdg/src/trash.rs:15-22,104,114`
   - Gate: `trash_tests.rs::restore_rejects_a_traversing_file_name`, `restore_refuses_a_relative_original_path`
