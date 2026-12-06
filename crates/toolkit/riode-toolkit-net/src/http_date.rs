@@ -67,7 +67,7 @@ impl HttpDate {
             .at
             .duration_since(UNIX_EPOCH)
             .map_or(0, |since| since.as_secs());
-        let days = (secs / 86_400) as i64;
+        let days = i64::try_from(secs / 86_400).unwrap_or(i64::MAX);
         let rem = secs % 86_400;
         let (year, month, day) = civil_from_days(days);
         format!(
@@ -159,10 +159,11 @@ impl std::str::FromStr for HttpDate {
             return Err(BadDate::expected("a date in the IMF-fixdate spelling"));
         }
         let secs = days * 86_400 + hour * 3_600 + minute * 60 + second;
-        let at = if secs >= 0 {
-            UNIX_EPOCH.checked_add(Duration::from_secs(secs as u64))
-        } else {
-            UNIX_EPOCH.checked_sub(Duration::from_secs(secs.unsigned_abs()))
+        // The sign is the cast: `try_from` succeeds for an instant after 1970 and
+        // fails for one before it, so there is no range left to promise.
+        let at = match u64::try_from(secs) {
+            Ok(after) => UNIX_EPOCH.checked_add(Duration::from_secs(after)),
+            Err(_) => UNIX_EPOCH.checked_sub(Duration::from_secs(secs.unsigned_abs())),
         }
         .ok_or_else(|| BadDate::expected("an instant this platform can hold"))?;
         Ok(Self { at })

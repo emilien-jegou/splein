@@ -4306,6 +4306,7 @@ dependencies = [
  "parking_lot",
  "pollster",
  "riode-core",
+ "riode-engine-wgpu",
  "riode-primitives",
  "rustc-hash 2.1.3",
  "swash",

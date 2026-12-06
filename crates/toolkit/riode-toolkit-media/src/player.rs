@@ -89,7 +89,9 @@ fn track_meta(map: &HashMap<String, zbus::zvariant::OwnedValue>) -> TrackMeta {
         title: text("xesam:title"),
         artist,
         album: text("xesam:album"),
-        length: length.map(|micros| Duration::from_micros(micros.max(0) as u64)),
+        length: length
+            .and_then(|micros| u64::try_from(micros).ok())
+            .map(Duration::from_micros),
         art_url: text("mpris:artUrl"),
         track_id,
     }
@@ -142,11 +144,8 @@ impl MprisPlayer {
             loop_status: mapped(&runtime, &group, "LoopStatus", |wire: String| LoopStatus::from_wire(&wire)),
             metadata,
             position: mapped(&runtime, &group, "Position", |micros: i64| {
-                if micros >= 0 {
-                    Some(Duration::from_micros(micros as u64))
-                } else {
-                    None
-                }
+                // A negative position is not one: `try_from` says both things.
+                u64::try_from(micros).ok().map(Duration::from_micros)
             }),
             availability: group.availability(),
             drag: Latest::new(),

@@ -167,7 +167,9 @@ impl From<u32> for Color {
 
 impl From<i32> for Color {
     fn from(hex: i32) -> Self {
-        Color::hex(hex as u32)
+        // The bit pattern is the colour: a hex literal past `0x7FFF_FFFF` is a
+        // negative `i32`, and `0xFF0000` with its alpha is what it means.
+        Color::hex(hex.cast_unsigned())
     }
 }
 

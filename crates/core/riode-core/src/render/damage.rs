@@ -46,10 +46,13 @@ pub fn damage_tiles(
 ) -> Vec<DamageTile> {
     let mut tiles = Vec::new();
     let mut push = |rect: &ResolvedRect| {
-        let x = (rect.x.floor() as i32).max(0) as u32;
-        let y = (rect.y.floor() as i32).max(0) as u32;
-        let r = (rect.right().ceil() as i32).max(0).min(w as i32) as u32;
-        let b = (rect.bottom().ceil() as i32).max(0).min(h as i32) as u32;
+        // Clamped in `f32` and converted once: the round trip through `i32` was
+        // there to saturate at zero, and it wrapped instead for anything past
+        // `i32::MAX` — a coordinate the box cannot hold either way.
+        let x = rect.x.floor().max(0.0) as u32;
+        let y = rect.y.floor().max(0.0) as u32;
+        let r = rect.right().ceil().max(0.0).min(w as f32) as u32;
+        let b = rect.bottom().ceil().max(0.0).min(h as f32) as u32;
         if r > x && b > y {
             tiles.push(DamageTile {
                 x,

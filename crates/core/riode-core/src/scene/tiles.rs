@@ -64,8 +64,10 @@ pub struct TileSpan {
 impl TileSpan {
     #[must_use]
     pub fn tiles(self) -> u32 {
-        let width = (i64::from(self.x1) - i64::from(self.x0) + 1).max(0) as u64;
-        let height = (i64::from(self.y1) - i64::from(self.y0) + 1).max(0) as u64;
+        // Signed on purpose (a reversed span is empty), and the `max(0)` is what
+        // makes the sign drop safe — `cast_unsigned` says so explicitly.
+        let width = (i64::from(self.x1) - i64::from(self.x0) + 1).max(0).cast_unsigned();
+        let height = (i64::from(self.y1) - i64::from(self.y0) + 1).max(0).cast_unsigned();
         width.saturating_mul(height).min(u64::from(u32::MAX)) as u32
     }
 

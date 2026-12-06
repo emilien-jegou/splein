@@ -134,8 +134,11 @@ impl ReorderState {
     /// slot it already occupies.
     pub fn nudge(&self, label: &str, delta: isize) -> Option<ReorderMove> {
         let from = self.order.get().iter().position(|l| l == label)?;
-        let last = self.order.get().len().saturating_sub(1) as isize;
-        let to = (from as isize + delta).clamp(0, last) as usize;
+        // `cast_signed`/`cast_unsigned` and not `as`: the index arithmetic is
+        // signed on purpose (a row can be nudged either way), and the clamp is
+        // what puts it back in range before the sign goes away again.
+        let last = self.order.get().len().saturating_sub(1).cast_signed();
+        let to = (from.cast_signed() + delta).clamp(0, last).cast_unsigned();
         self.move_row(from, to)
     }
 

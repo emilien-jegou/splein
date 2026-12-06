@@ -130,9 +130,9 @@ impl Degradation {
 /// UPower's time estimates are seconds; `0` means "not applicable" (quickshell
 /// maps that to no estimate — the property is 0 while charging and vice versa).
 pub(crate) fn seconds_to_duration(seconds: i64) -> Option<Duration> {
-    if seconds > 0 {
-        Some(Duration::from_secs(seconds as u64))
-    } else {
-        None
-    }
+    // `try_from` is the whole check: a negative or zero estimate is not one.
+    u64::try_from(seconds)
+        .ok()
+        .filter(|seconds| *seconds > 0)
+        .map(Duration::from_secs)
 }

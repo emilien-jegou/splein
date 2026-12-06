@@ -100,7 +100,7 @@ pub(super) fn age_at(spec: BirthDateSpec) -> Option<u32> {
                 .ok()?
                 .as_secs();
             let (current_year, current_month, current_day) =
-                civil_from_days((seconds / 86_400) as i64);
+                civil_from_days(i64::try_from(seconds / 86_400).unwrap_or(i64::MAX));
             if year > current_year {
                 return None;
             }

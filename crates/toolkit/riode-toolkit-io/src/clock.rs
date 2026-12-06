@@ -87,8 +87,11 @@ pub fn use_wall_clock(
                 Precision::Second => Duration::from_secs(1),
                 Precision::Minute => Duration::from_secs(60),
             };
-            let elapsed_ms = unix_seconds(now).rem_euclid(tick.as_secs() as i64) * 1000;
-            let into_tick = Duration::from_millis(elapsed_ms as u64);
+            // A tick is 1 or 60 seconds, so the conversion cannot fail; `try_from`
+            // is what says so, instead of `as` promising a range nobody checked.
+            let tick_secs = i64::try_from(tick.as_secs()).unwrap_or(1);
+            let elapsed_ms = unix_seconds(now).rem_euclid(tick_secs) * 1000;
+            let into_tick = Duration::from_millis(u64::try_from(elapsed_ms).unwrap_or_default());
             let next = tick - into_tick.min(tick);
             thread::sleep(next.max(Duration::from_millis(1)));
             if stopped.load(Ordering::Acquire) {
@@ -123,7 +126,7 @@ impl WallClock {
 
 fn unix_seconds(time: SystemTime) -> i64 {
     time.duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
+        .map(|d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
         .unwrap_or(0)
 }
 
