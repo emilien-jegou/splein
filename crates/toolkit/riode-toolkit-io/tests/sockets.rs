@@ -148,6 +148,38 @@ fn a_client_connects_from_a_backend_thread() {
 }
 
 #[test]
+fn an_oversized_record_is_dropped_and_the_peer_closed() {
+    // A peer that never sends a newline is not a peer streaming a long line: the
+    // record reader cuts it at the cap and ends that one connection, so the
+    // server's feed does not grow with what the peer chose to send.
+    let (_runtime, _guard) = runtime();
+    let path = socket_path("overrun");
+    let _server = SocketServer::bind(_runtime.clone(), &path);
+
+    let mut client = UnixStream::connect(&path).unwrap();
+    // One record of 64 KiB + 1 with no terminator: past the record cap.
+    let flood = vec![b'x'; 64 * 1024 + 1];
+    client.write_all(&flood).ok();
+    client.flush().ok();
+
+    let settled = wait_for(|| _server.pump(), Duration::from_secs(5), || {
+        !_server.lines().get().is_empty()
+    });
+    assert!(!settled, "an overrun is not a record: nothing reaches the feed");
+    // And the server is still listening for the next client.
+    assert!(_server.availability().available().get());
+    let mut second = UnixStream::connect(&path).unwrap();
+    writeln!(second, "ping").unwrap();
+    assert!(wait_for(
+        || _server.pump(),
+        Duration::from_secs(5),
+        || !_server.lines().get().is_empty()
+    ));
+    assert_eq!(_server.lines().get()[0].1, "ping");
+    std::fs::remove_file(&path).ok();
+}
+
+#[test]
 fn a_client_disconnect_does_not_take_the_server_down() {
     // One connection closing is a per-connection event: the server's
     // availability tracks the listener, not any client's lifecycle.

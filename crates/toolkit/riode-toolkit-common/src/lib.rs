@@ -30,6 +30,8 @@
 
 /// Whether the backing service is present and synced.
 pub mod availability;
+/// The one door for text whose size a peer chose.
+pub mod bounded;
 /// The `bridge` module.
 pub mod bridge;
 /// The `cancel` module.
@@ -56,6 +58,7 @@ pub mod spawn;
 pub mod watch;
 
 pub use availability::Availability;
+pub use bounded::{push_capped, read_capped_to_string, read_record, ReadError, ReadLimits, Record};
 pub use bridge::{Bridge, BridgeSender, WatcherId};
 pub use cancel::{Cancel, Canceller};
 pub use clock::{clock_of, set_clock, Clock, ClockSlot, ManualClock, SystemClock};

@@ -1,12 +1,12 @@
 // Responsibility: Unix stream listener hook — bind, accept, and one line feed per connection.
 
-use super::push_capped;
+use super::SOCKET_LIMITS;
 use parking_lot::Mutex;
 use riode_core::reactive::ReactiveRuntime;
 use riode_core::reactive::signal::Signal;
-use riode_toolkit_common::{Availability, Bridge, BridgeSender};
+use riode_toolkit_common::{push_capped, read_record, Availability, Bridge, BridgeSender};
 use std::cell::RefCell;
-use std::io::{BufRead, BufReader};
+use std::io::BufReader;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -50,7 +50,7 @@ impl SocketServer {
                 // whole vector per line (O(n²) on the reactive thread). The feed is a
                 // window on recent traffic, and the cap is the contract.
                 let mut received = lines.get();
-                push_capped(&mut received, (*conn, line.clone()));
+                push_capped(&mut received, (*conn, line.clone()), SOCKET_LIMITS);
                 lines.set(received);
             }
             // A `Closed` is one connection ending, never the server: the
@@ -166,11 +166,14 @@ fn accept_loop(sender: BridgeSender<ServerEvent>, listener: Arc<Mutex<Option<Uni
                 let sender = sender.clone();
                 let conn_id = NEXT_CONN.fetch_add(1, Ordering::Relaxed);
                 thread::spawn(move || {
-                    for line in BufReader::new(stream).lines() { // riode-lint: allow(unbounded-read): roadmap/hardening.md — the bounded reader replaces this
-                        match line {
-                            Ok(line) => sender.emit(ServerEvent::Line { conn: conn_id, line }),
-                            Err(_) => break,
-                        }
+                    // Same bound as the client feed: an overrun closes this one
+                    // connection, never the listener.
+                    let mut reader = BufReader::new(stream);
+                    while let Ok(record) = read_record(&mut reader, SOCKET_LIMITS) {
+                        sender.emit(ServerEvent::Line {
+                            conn: conn_id,
+                            line: record.into_string(),
+                        });
                     }
                     sender.emit(ServerEvent::Closed);
                 });

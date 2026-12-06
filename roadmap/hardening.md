@@ -52,7 +52,7 @@ the order carries more of the work than the effort does.
 
 | Primitive | Home | File | Closes |
 | :-- | :-- | :-- | :-- |
-| `bounded` — `ReadLimits`, `read_capped_line`, `read_capped_to_string`, `push_capped` | `riode-toolkit-common` | here | 5 dimensions: bytes per record, records retained, bytes per file |
+| `bounded` — `ReadLimits`, `read_record`, `read_capped_to_string`, `push_capped` | `riode-toolkit-common` | here | landed 2026-12-09; the readers left are the process pipes, the file reads, the notification feed and the PAM frames |
 | `Subscription` — a guard owning a `PumpId` and a `Cancel`, released on last drop | `riode-toolkit-common` | lifecycle | 8 |
 | executor — hoist `net`'s `Pool` into `common`, add an `executor_of(&Runtime)` slot | `riode-toolkit-common` | lifecycle | 3 |
 | checked arithmetic — a non-wrapping `Counter`, saturating `Instant`/`i64`/`i128` | `riode-toolkit-common` | state | 4 |
@@ -84,10 +84,6 @@ an external interface.
 
 ## High — the wire: untrusted bytes and fields
 
-- [ ] 🧱 **One bounded reader, as a type.** Three fragments exist and none is reusable: `net`'s private `read_capped` (TCP-specific), `net`'s `Limits` (three fields, crate-local), `io`'s private `push_capped` (count only). `common::bounded` is where they collapse: `ReadLimits { max_record, max_total, max_records }`, and readers that *produce* the value — `read_capped_line`, `read_capped_to_string`, `push_capped`. Not a predicate called after the fact: nothing outside this module may hold a `String` that came from a peer, and the `riode-lint` row on `BufRead::lines()` is what makes that stick.
-  - Where: `crates/toolkit/riode-toolkit-common/src/` (new `bounded.rs`), consumers `net/src/transport.rs:139`, `io/src/socket/mod.rs:25`
-  - Gate: `tests/plumbing.rs::a_record_over_the_limit_is_cut_and_reported`
-
 - [ ] 🔒 **Routing input is a parsed type, not a `String`.** The `rsplit_once(':')` fallback stores arbitrary authority text as the host; `user:pass@host` and `host:8080abc` are caught incidentally by the bracket check, but `user@host`, `host#frag` and any control byte are not, and `resolve` re-enters `parse` on a server-supplied `Location`. `Authority` and `RequestTarget` become parse-only types that the transport takes, so a `String` that reached `Url` without going through the grammar cannot reach a socket; `#`, `@`, `?`, whitespace and CTL have no representation in the authority.
   - Where: `crates/toolkit/riode-toolkit-net/src/url.rs:34-45,54-64,107`
   - Gate: `tests/client.rs::an_authority_with_user_info_is_rejected`, `an_authority_with_a_fragment_is_rejected`, `an_authority_with_a_control_byte_is_rejected`
@@ -95,10 +91,6 @@ an external interface.
 - [ ] 🐛 **A `Retry-After` date cannot name an impossible day, because a date is a type.** `parse_http_date` checks a month token and parses `day`/`hour`/`minute`/`second` with no bounds, `days_from_civil` always succeeds, and trailing fields are ignored — so a malformed header imposes an arbitrary delay. `HttpDate` with `TryFrom<&str>` owns the whole IMF-fixdate grammar (field bounds, a round-trip against the month, exhausted fields) and is the only thing `Retry-After` can hold; the inverse renderer that the tests already have moves next to it.
   - Where: `crates/toolkit/riode-toolkit-net/src/middleware.rs:110-126,143`
   - Gate: `middleware_tests.rs::an_impossible_day_of_month_is_rejected`, `a_clock_field_out_of_range_is_rejected`, `a_trailing_field_is_rejected`
-
-- [ ] 🔒 **A socket cannot read an oversized record, because the reader is the boundary.** Both readers use `BufRead::lines()`; `MAX_RECEIVED_LINES` bounds how many records are kept, never how big one is, so a newline-free stream forces unbounded allocation in a handler thread. The socket's reader becomes `bounded`'s record reader, so the handler is handed `Record` values and has no `String` to grow; a peer that overruns is closed, and the `unbounded-line-read` lint row keeps the next reader from bypassing it.
-  - Where: `crates/toolkit/riode-toolkit-io/src/socket/server.rs:169`, `socket/mod.rs:153`, and the same read in `crates/toolkit/riode-toolkit-auth/src/greetd.rs:77` (found by `unbounded-read` once it existed — the review had missed it)
-  - Gate: `tests/sockets.rs::an_oversized_record_is_dropped_and_the_peer_closed`
 
 - [ ] 🔒 **Child-process output cannot accumulate without limit, because the pipe is a bounded feed.** The readers use unbounded `lines()`, and pumping pushes into a `Signal<Vec<String>>` that is never capped — one unterminated record or a chatty child grows both the bridge and the retained state. The same record reader on the pipes, and one bounded `Vec` type (from `bounded::push_capped`) as the *type of the signal*, so the history cannot be uncapped by construction.
   - Where: `crates/toolkit/riode-toolkit-io/src/process.rs:77,158`

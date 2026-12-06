@@ -19,6 +19,10 @@ IO on a backend thread and marshals state through a
 - `Socket::connect(runtime, path)` / `SocketServer::bind(runtime, path)`:
   unix stream client and listener, both with `availability()` and `lines()`.
   Connect and bind failures log; `send()` while unavailable silently drops.
+  Both readers take `riode_toolkit_common::bounded`'s record reader, so a peer
+  that never sends a newline — or sends one record past 64 KiB — ends that one
+  connection instead of deciding how much this process allocates; the feed keeps
+  the most recent 256 lines.
 - `use_wall_clock(runtime, Precision)`: wall time at a precision, UTC for
   now, ticking on boundaries. Returns `(Signal<WallTime>, WallClock)` — call
   `stop()` on the handle when the view unmounts, or the ticker thread leaks.

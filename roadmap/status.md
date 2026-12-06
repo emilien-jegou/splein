@@ -201,7 +201,7 @@ stopped competing with the spelling work an app author pays for today.
 
 | File | Feature | Created | Open | `[?]` | `[!]` | Status |
 | :--- | :--- | :--- | --: | --: | --: | :--- |
-| `hardening.md` | the boundary — untrusted bytes and fields | 2026-12-09 | 17 | 0 | 0 | open — highest priority; carries the shared path (five primitives, four commit constraints). No critical is open: the store pair landed 2026-12-06 (one queue, one `published`/`deleted`/`retained` report) and the wire pair 2026-12-09 (`header.rs` — a name and a value that cannot hold a CRLF; `body.rs` — one `Framing`/`decode` that no truncation can pass) |
+| `hardening.md` | the boundary — untrusted bytes and fields | 2026-12-09 | 15 | 0 | 0 | open — highest priority; carries the shared path (five primitives, four commit constraints). No critical is open: the store pair landed 2026-12-06 (one queue, one `published`/`deleted`/`retained` report) and the wire pair 2026-12-09 (`header.rs` — a name and a value that cannot hold a CRLF; `body.rs` — one `Framing`/`decode` that no truncation can pass) |
 | `hardening-lifecycle.md` | one owner per thread, collector and pump | 2026-12-06 | 16 | 0 | 0 | open — highest priority; the `Subscription` guard and the executor come before the eight removal paths. `Storage::open` landed with the store queue: a directory that cannot be created says so (`is_persisted`), and a flusher that cannot start writes inline |
 | `hardening-state.md` | state machines and arithmetic that must not lie | 2026-12-06 | 21 | 0 | 0 | open — highest priority; four items are one surgery on the cache `Entry`, and two (counter, single-flight) are prerequisites |
 | `lint-guidelines.md` | the general rules the audit earned — five shapes, no package names | 2026-12-06 | 1 | 0 | 0 | open — highest priority; the escape, `vacuous-assertion`, `unbounded-read` and `display-as-identity` landed 2026-12-06 (docs/riode-lint.md R18-R20), six findings now fail the build; only the workspace `cast_*` lints remain, and they need one `--update` |
@@ -226,7 +226,7 @@ stopped competing with the spelling work an app author pays for today.
 | `never-crash.md` | the panic policy — what may panic and what must not | 2026-12-05 | 3 | 0 | 0 | policy + 3 open |
 | `seams.md` | the child-value boundary, doc pins, verification debt | 2026-12-05 | 4 | 1 | 2 | open |
 
-Totals: **254 open, 4 unverified, 54 deferred**. Twenty-five features; seven closed.
+Totals: **252 open, 4 unverified, 54 deferred**. Twenty-five features; seven closed.
 
 ## Reading these numbers
 

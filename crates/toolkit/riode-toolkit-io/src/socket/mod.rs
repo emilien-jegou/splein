@@ -3,9 +3,11 @@
 use parking_lot::Mutex;
 use riode_core::reactive::ReactiveRuntime;
 use riode_core::reactive::signal::Signal;
-use riode_toolkit_common::{Availability, Bridge, BridgeSender};
+use riode_toolkit_common::{
+    push_capped, read_record, Availability, Bridge, BridgeSender, ReadLimits,
+};
 use std::cell::RefCell;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufReader, Write};
 use std::os::unix::net::UnixStream;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -15,20 +17,16 @@ mod server;
 
 pub use server::SocketServer;
 
-/// How many received lines a feed keeps. Older lines are dropped, because a peer
-/// streaming for hours must not grow a signal — and re-cloning that vector per line
-/// was quadratic work on the reactive thread.
-const MAX_RECEIVED_LINES: usize = 256;
-
-/// Appends to the feed, dropping the oldest lines past the cap. The cap is the
-/// contract for every line feed in this module, so neither one states it twice.
-fn push_capped<T>(feed: &mut Vec<T>, item: T) {
-    feed.push(item);
-    let excess = feed.len().saturating_sub(MAX_RECEIVED_LINES);
-    if excess > 0 {
-        feed.drain(..excess);
-    }
-}
+/// What one connection may cost: a record cap, a payload cap, and how many
+/// received lines a feed keeps.
+///
+/// Both reader threads take it, so the two feeds cannot drift apart, and the
+/// record cap is the one that a newline-free stream used to defeat.
+const SOCKET_LIMITS: ReadLimits = ReadLimits {
+    max_record: 64 * 1024,
+    max_total: 8 * 1024 * 1024,
+    max_records: 256,
+};
 
 /// A connected unix stream client as reactive state.
 #[derive(Clone)]
@@ -69,7 +67,7 @@ impl Socket {
             move |event: &SocketEvent| match event {
                 SocketEvent::Line(line) => {
                     let mut received = lines.get();
-                    push_capped(&mut received, line.clone());
+                    push_capped(&mut received, line.clone(), SOCKET_LIMITS);
                     lines.set(received);
                 }
                 SocketEvent::Connected => {
@@ -150,11 +148,11 @@ impl Socket {
 
 fn spawn_reader(sender: BridgeSender<SocketEvent>, stream: UnixStream) {
     thread::spawn(move || {
-        for line in BufReader::new(stream).lines() { // riode-lint: allow(unbounded-read): roadmap/hardening.md — the bounded reader replaces this
-            match line {
-                Ok(line) => sender.emit(SocketEvent::Line(line)),
-                Err(_) => break,
-            }
+        let mut reader = BufReader::new(stream);
+        // `read_record` is the bound: a peer that sends more than one record's
+        // worth without a terminator ends the connection instead of growing it.
+        while let Ok(record) = read_record(&mut reader, SOCKET_LIMITS) {
+            sender.emit(SocketEvent::Line(record.into_string()));
         }
         sender.emit(SocketEvent::Closed);
     });

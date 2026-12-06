@@ -1,5 +1,6 @@
 // Responsibility: The greetd client — the unix-socket JSON IPC of a greeter session.
 
+use riode_toolkit_common::{read_record, ReadLimits};
 use serde::{Deserialize, Serialize};
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
@@ -71,14 +72,24 @@ pub fn exchange(
     read_response(&mut reader)
 }
 
-/// Reads one line-delimited JSON response from a buffered reader. EOF maps to an error.
+/// The most one greetd frame may cost — a session's JSON, generously.
+const FRAME_LIMITS: ReadLimits = ReadLimits {
+    max_record: 64 * 1024,
+    max_total: 64 * 1024,
+    max_records: 1,
+};
+
+/// Reads one line-delimited JSON response from a buffered reader.
+///
+/// Through [`read_record`], so a peer that never sends a newline is a closed
+/// connection rather than a growing buffer; EOF stays an error, because a closed
+/// greetd socket is not a refusal and must not be read as one.
 pub fn read_response(reader: &mut impl BufRead) -> std::io::Result<GreetdResponse> {
-    let mut line = String::new();
-    let read = reader.read_line(&mut line)?; // riode-lint: allow(unbounded-read): roadmap/hardening.md — same greeting-socket record, same fix
-    if read == 0 {
-        return Err(std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "greetd closed"));
-    }
-    serde_json::from_str(&line)
+    let record = read_record(reader, FRAME_LIMITS).map_err(|error| match error {
+        riode_toolkit_common::ReadError::Io(io) => io,
+        other => std::io::Error::new(std::io::ErrorKind::InvalidData, other.to_string()),
+    })?;
+    serde_json::from_str(record.as_str())
         .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))
 }
 
