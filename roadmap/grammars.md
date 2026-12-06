@@ -22,8 +22,10 @@ another crate and its stages to this one, an inherent `parse`). The last three e
 themselves: `mask`'s tokenizer is the only hand-written one in the crate (parentheses are tokens and
 the kit drops separators), `sizing`'s two implementations disagreed about `w="100px"`, and `paint`
 had no run-time door at all — `Paint::from_str` is new surface, not a duplicate removed. What is
-left is what the layer was *for*: the doc block each grammar item owes its reader, and the kit a
-third-party prop would need to own a grammar of its own.
+left is what the layer was *for*: the kit a third-party prop would need to own a grammar of its own.
+Each grammar item's doc block landed on the way out — every `grammar::` re-export now states its
+vocabulary, value, parser path, error policy, run-time twin and Rust equivalent, gated by
+`riode-facade/tests/grammar_docs_probe.rs` so a block that loses a section fails the build.
 
 The parser kit and the compile-time grammar authoring surface are `roadmap/dsl.md`'s
 `riode-macro-grammar` item, moved here because this file is what it exists for. `format!`-style
@@ -75,19 +77,6 @@ family is audited before it is published. The asymmetries that remain are decisi
 modifiers; `shadow` carries one colour while `fill` layers freely.
 
 ## The call sites
-
-- [ ] 🧱 **Every grammar-bearing item says how it is built.** The wrappers carry one line of doc, if
-  that; the parsers carry the vocabulary and the error policy in a module comment nobody can reach
-  from the call site. For the next reader — human or agent — the doc block on each public macro has
-  to state: the grammar name, the exact accepted vocabulary, the error policy (span error at compile
-  time, debug panic plus fallback at run time), the value type, where the parser lives, and what the
-  Rust-side equivalent is.
-  - Why: "which of these five functions is the real parser" is the question every change to a grammar
-    starts with, and today it costs a grep across two crates.
-  - Where: each wrapper in `riode-elements/src/{group,text}/syntax/`, each `pub` grammar item in
-    `riode-facade/src/lib.rs:72`, and the new call-site macros.
-  - Gate: `cargo doc` shows the vocabulary and the parser path on every grammar item, and a test
-    walks the registry asserting none of them is undocumented.
 
 - [ ] 🧭 **A user-authored grammar is a kit call, not a fork.** The public authoring surface behind
   all of this: `riode_grammar! { accent { coral | teal | slate } }` emits a dispatch macro that a

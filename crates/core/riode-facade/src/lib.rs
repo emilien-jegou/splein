@@ -12,7 +12,11 @@ pub use riode_elements::{g, group, svg};
 // The call-site grammar macros. Every one of them parses its literal with the
 // same `riode-grammar` parser the matching `view!` attribute uses at startup, so
 // a typo is a build error here rather than a panic in the app.
-pub use riode_elements_macros::{drag, filter, text_shadow, transition};
+pub use riode_elements_macros::{drag, text_shadow, transition};
+/// `filter!("saturate 0.5, grayscale")` — a `ColorMatrix`, parsed while compiling.
+///
+/// Documented in full at [`grammar::filter`].
+pub use riode_elements_macros::filter;
 // The drag spec and the node it binds to: `drag!("…")` builds the value,
 // `.bind()` claims this node's slots for it. The spec is also `FromStr`, for
 // data that only exists at run time.
@@ -85,38 +89,108 @@ impl App {
 /// reaches the process. They lower to the same value, so a theme, a test
 /// fixture and a view can share one spelling.
 ///
-/// The grammar each one reads is stated in its own doc; the runtime twins
-/// (`FromStr` on the value type) exist for strings that only arrive at run time.
+/// Each item's doc states six things, because they are the six questions a
+/// change to a grammar starts with: **the vocabulary** it accepts, **the value**
+/// it lowers to, **where the parser lives**, **its error policy**, **its run-time
+/// twin** for a string that only exists at process start, and **the Rust
+/// equivalent** for a value built by hand. The parser is always in
+/// `riode-grammar`; the macro crate owns only the span.
 pub mod grammar {
-    /// The `fill` grammar: a named colour, a hex colour (`#RGB`, `#RGBA`,
-    /// `#RRGGBB`, `#RRGGBBAA` — the same list `Color::from` reads), or a gradient
-    /// such as `linear-gradient(90deg, #ff0000, #0000ff)`. Lowers to a `Color`
-    /// (flat) or a `Gradient`.
+    /// The `fill` grammar — `paint`.
+    ///
+    /// - Vocabulary: a colour word (`transparent`, `black`, `white`, `red`, `green`, `blue`) or a
+    ///   hex value (`#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`), `linear-gradient(<angle>, <stop>, …)`
+    ///   (`<angle>` is `<n>deg` or `to top`/`right`/`bottom`/`left`; a stop is a colour, or a
+    ///   position and a colour in either order), `radial-gradient([circle] <radius> at <x> <y>,
+    ///   <stop>, …)`, or a top-level-comma list of those materials.
+    /// - Value: a `Color` for one flat material, a `Gradient` for one gradient, a `Paint::List` for
+    ///   a list — all three convert into `Paint`.
+    /// - Parser: `riode_grammar::paint`, rendered by `riode-elements-macros`' `value_parser::paint`.
+    /// - Errors: a span error at the literal, naming the prop and the token.
+    /// - Run-time twin: `Paint::from_str` (the whole grammar) and `Color::from_str` (a flat colour).
+    /// - Rust equivalent: `Paint::Solid(color)`, `Gradient::linear(deg, [(t, color), …])`.
     pub use riode_elements::group::syntax::fill::__prop as paint;
-    /// The `shadow` grammar: `[inset] <x> <y> <blur> [<spread>] [<colour>]`, a
-    /// one-number Material elevation, `none`, or layers separated by top-level
-    /// commas. Lowers to a `Shadow`.
+    /// The `shadow` grammar.
+    ///
+    /// - Vocabulary: `[inset] <x> <y> <blur> [<spread>] [<colour>]`, Material's one-number
+    ///   elevation, `none`, or layers separated by top-level commas (lengths only after the first).
+    /// - Value: `Shadow`.
+    /// - Parser: `riode_grammar::shadow`, rendered by `value_parser::shadow`.
+    /// - Errors: a span error naming the prop and the layer.
+    /// - Run-time twin: `Shadow::from_str`.
+    /// - Rust equivalent: `Shadow::web_like(x, y, blur, spread, color).add_layer(…)`.
     pub use riode_elements::group::syntax::shadow::__prop as shadow;
-    /// The `stroke` grammar: `<width> <colour>`. Lowers to a `(f32, Color)` pair.
+    /// The `filter` grammar.
+    ///
+    /// - Vocabulary: `saturate n`, `grayscale`, `brightness n`, `contrast n`, `invert n`,
+    ///   `hue-rotate ndeg`, `none` — comma-chained, applied left to right.
+    /// - Value: `ColorMatrix`, one composed matrix per member.
+    /// - Parser: `riode_grammar::filter`, rendered by `value_parser::filter`.
+    /// - Errors: a span error naming the function and the argument it wanted.
+    /// - Run-time twin: `ColorMatrix::from_str`.
+    /// - Rust equivalent: `ColorMatrix::saturate(0.5).compose(&ColorMatrix::grayscale())`.
+    pub use ::riode_elements_macros::filter;
+    /// The `stroke` grammar.
+    ///
+    /// - Vocabulary: `<width> [<colour>]` — the width takes a `px` suffix, the colour is any colour
+    ///   spelling, and no colour means black.
+    /// - Value: a `(f32, Color)` pair.
+    /// - Parser: `riode_grammar::stroke`, rendered by `value_parser::paint::parse_stroke`.
+    /// - Errors: a span error naming the prop, and pointing a third token at `outline`.
+    /// - Run-time twin: `Stroke::from_str`.
+    /// - Rust equivalent: `Stroke::new(1.0, color)` — the same stage, built by hand.
     pub use riode_elements::group::syntax::stroke::__prop as stroke;
-    /// The `outline` grammar: `<width> <colour> [<offset>]`. Lowers to a
-    /// `(f32, Color, f32)` triple.
+    /// The `outline` grammar.
+    ///
+    /// - Vocabulary: `<width> <colour> [<gap>]` — the colour is required, the gap defaults to `0`
+    ///   so the ring sits on the box's edge.
+    /// - Value: a `(f32, Color, f32)` triple.
+    /// - Parser: `riode_grammar::stroke`'s outset half, rendered by `value_parser::paint::parse_outline`.
+    /// - Errors: a span error naming the prop and the missing colour.
+    /// - Run-time twin: `OutsetStroke::from_str`.
+    /// - Rust equivalent: `OutsetStroke::new(2.0, accent, 2.0)`.
     pub use riode_elements::group::syntax::outline::__prop as outline;
-    /// The `shape` grammar: a named corner family and its parameters —
-    /// `squircle 12 2.4`, `round 8`, `bevel 4`. Lowers to a `ShapeContainer`.
+    /// The `shape` grammar.
+    ///
+    /// - Vocabulary: `rect`, `rounded r`, `rounded tl tr br bl`, `squircle r [exponent]`.
+    /// - Value: a `ShapeContainer`.
+    /// - Parser: `riode_grammar::geometry`, rendered by `value_parser::geometry::parse_shape`.
+    /// - Errors: a span error naming the word it wanted; `skew` and any unknown word are refused by
+    ///   name rather than parsed as something else.
+    /// - Run-time twin: `primitives::shapes::Shape::parse`.
+    /// - Rust equivalent: `Shape::rounded(r)`, `Shape::corners(tl, tr, br, bl)`,
+    ///   `Shape::superellipse(r, e)`.
     pub use riode_elements::group::syntax::shape::__prop as shape;
-    /// The `mask` grammar: terms over `box(r[, feather])`, `ellipse([feather])`
-    /// and `band(angle, width[, feather])`, combined with `plus`, `minus` or
-    /// `and` — `box(24) minus band(45, 40)`. Lowers to a `Mask`.
+    /// The `mask` grammar.
+    ///
+    /// - Vocabulary: terms over `box(r[, feather])`, `ellipse([feather])` and
+    ///   `band(angle, width[, feather])`, combined left to right with `plus` (`union`), `and`
+    ///   (`intersect`) or `minus` (`subtract`).
+    /// - Value: `Mask`.
+    /// - Parser: `riode_grammar::mask`, rendered by `value_parser::mask_expr`.
+    /// - Errors: a span error naming the shape and its arity.
+    /// - Run-time twin: `primitives::parse_mask`.
+    /// - Rust equivalent: `Mask::new(MaskBox::new(24.0)).subtract(MaskBand::new(45.0, 40.0))`.
     pub use riode_elements::group::syntax::mask::__prop as mask;
-    /// The `transform` grammar: terms over `translate <x> <y>`, `rotate
-    /// <degrees>`, `scale <factor>`, composed left to right. Lowers to a
-    /// `Transform`.
+    /// The `transform` grammar.
+    ///
+    /// - Vocabulary: `translate x [y]`, `scale s [sy]`, `rotate deg` — ops applied left to right,
+    ///   so the last one is the outer matrix. Every length takes a `px` suffix.
+    /// - Value: `Transform`.
+    /// - Parser: `riode_grammar::geometry`, rendered by `value_parser::geometry::parse_transform_list`.
+    /// - Errors: a span error naming the op; `skew` is refused because the matrix has none.
+    /// - Run-time twin: `Transform::from_str`.
+    /// - Rust equivalent: `Transform::from_scale(1.2, 1.2).multiply(&Transform::from_translation(4.0, 8.0))`.
     pub use riode_elements::group::syntax::transform::__prop as transform;
-    /// The `size` grammar: `fill`/`stretch`, `fit`, `fold`/`fill-min`, a pixel
-    /// value, a percentage, or a viewport unit (`vw`, `vh`, `vmin`, `vmax`).
-    /// Lowers to a `Size` — the same vocabulary `Size::from` accepts, so
-    /// `w="100vw"` compiles.
+    /// The `size` grammar — `w` and `h`.
+    ///
+    /// - Vocabulary: `fill` (`stretch`), `fit`, `fold` (`fill-min`), a pixel value with an optional
+    ///   `px`, a percentage, or `vw`/`vh`/`vmin`/`vmax`. Every unit stores a ratio.
+    /// - Value: `Size`.
+    /// - Parser: `riode_grammar::sizing`, rendered by `value_parser::layout::parse_size`.
+    /// - Errors: a span error naming the prop and the vocabulary.
+    /// - Run-time twin: `Size::from_str`.
+    /// - Rust equivalent: `Size::Fixed(240.0)`, `Size::Vmin(0.8)`, `Size::fill()`.
     pub use riode_elements::group::syntax::sizing::__prop as sizing;
 }
 
@@ -136,6 +210,10 @@ pub mod grammar {
 /// re-exports of a `syntax` wrapper, because neither prop has a string setter to
 /// wrap: their literals lower straight to a value (`ColorMatrix`,
 /// `GlyphShadow`) that the typed prop accepts.
+///
+/// Each macro's vocabulary, value, parser path, error policy, run-time twin and
+/// hand-built equivalent are stated once, on its item inside [`grammar`]; these
+/// re-exports keep the same docs so a call site reads the same six lines.
 pub use grammar::paint as fill;
 /// `shadow!("0 8 24 #00000066")` — a `Shadow`, parsed while compiling.
 pub use grammar::shadow;
@@ -143,16 +221,14 @@ pub use grammar::shadow;
 pub use grammar::stroke;
 /// `outline!("2 #00000066")` — a `(width, colour, offset)` triple.
 pub use grammar::outline;
-/// `shape!("squircle 12 2.4")` — a `ShapeContainer`.
+/// `shape!("squircle 12 2.4")` — a `ShapeContainer`, parsed while compiling.
 pub use grammar::shape;
-/// `mask!("box(24) minus band(45, 40)")` — a `Mask`.
+/// `mask!("box(24) minus band(45, 40)")` — a `Mask`, parsed while compiling.
 pub use grammar::mask;
-/// `sizing!("100vw")` — a `Size`, parsed while compiling. The run-time twin is
-/// `Size::from`, which accepts the same words.
+/// `sizing!("100vw")` — a `Size`, parsed while compiling.
 pub use grammar::sizing;
-/// `transform!("translate 0 4 rotate 2")` — a `Transform`.
+/// `transform!("translate 0 4 rotate 2")` — a `Transform`, parsed while compiling.
 pub use grammar::transform;
-
 pub mod dsl {
     pub use riode_core::dsl::*;
     pub use riode_elements::group::GroupElement;
