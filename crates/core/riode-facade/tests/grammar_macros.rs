@@ -248,6 +248,34 @@ fn the_paint_grammars_lower_to_their_values() {
     let _ = (flat, gradient, shadow, transform, mask, shape);
 }
 
+/// A colour word means one thing, whichever paint prop it sits in.
+///
+/// `fill="white"` always worked; `stroke="1 white"` and `outline="2 white"`
+/// did not, because those two grammars gated the colour on a leading `#`. The
+/// same word in the same box cannot have two answers, so all three read one
+/// table — and `shadow` gets it for free, since a shadow's colour token goes
+/// through the same function.
+#[test]
+fn every_paint_prop_reads_the_same_colour_words() {
+    let filled: Color = fill!("white");
+    assert_eq!(filled, Color::WHITE);
+
+    let stroked: (f32, Color) = stroke!("1 white");
+    assert_eq!(stroked, (1.0, Color::WHITE));
+
+    let outlined: (f32, Color, f32) = outline!("2 white");
+    assert_eq!(outlined, (2.0, Color::WHITE, 0.0));
+
+    let shadowed: riode::__primitives::primitives::Shadow = shadow!("0 2 4 white");
+    let same_shadow: riode::__primitives::primitives::Shadow = shadow!("0 2 4 #ffffff");
+    assert_eq!(shadowed, same_shadow, "the word and the hex name one colour");
+
+    // The case-insensitive spelling, because a stylesheet-trained author writes
+    // `White` as often as `white`.
+    let upper: (f32, Color) = stroke!("1.5 White");
+    assert_eq!(upper, (1.5, Color::WHITE));
+}
+
 /// The shadow grammar's two entry points, on one input list. `shadow=` and
 /// `Shadow::from_str` disagreed for a year about what a *layer* is — the Rust side
 /// split on commas *and* whitespace, so a stack could not survive both. One parser

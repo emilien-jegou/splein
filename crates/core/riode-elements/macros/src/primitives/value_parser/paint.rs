@@ -10,7 +10,8 @@ use syn::LitStr;
 /// `outline="2 #6366F1 2"` → `<ctor>(2.0, <color>, 2.0)`.
 ///
 /// Width, colour, optional offset gap — the CSS `outline`/`outline-offset`
-/// pair in one string; the gap defaults to `0`.
+/// pair in one string; the gap defaults to `0`. The colour is read by the same
+/// function `fill` uses, so a word that works in one prop works in all of them.
 pub(super) fn parse_outline(prop: &LitStr, input: &LitStr) -> syn::Result<TokenStream2> {
     let raw = input.value();
     let tokens: Vec<&str> = raw
@@ -24,14 +25,6 @@ pub(super) fn parse_outline(prop: &LitStr, input: &LitStr) -> syn::Result<TokenS
     let Some(color_token) = tokens.get(1).copied() else {
         return Err(outline_error(prop, input));
     };
-    if !color_token.starts_with('#') {
-        return Err(outline_error(prop, input));
-    }
-    if let Some(gap_token) = tokens.get(2) {
-        if gap_token.starts_with('#') {
-            return Err(outline_error(prop, input));
-        }
-    }
     let width = parse_length(width_token).ok_or_else(|| outline_error(prop, input))?;
     let width = finite_number(width, input.span(), prop, input)?;
     let color = parse_single_color(prop, input, color_token)?;
@@ -50,7 +43,8 @@ pub(super) fn parse_outline(prop: &LitStr, input: &LitStr) -> syn::Result<TokenS
 /// `stroke="1 #FFFFFF14"` → `<ctor>(1.0, <color>)`.
 ///
 /// Width, optional colour — the inset border. A missing colour is black, the
-/// same default the shadow grammar applies.
+/// same default the shadow grammar applies. The colour is any colour word the
+/// other paint props take: a divider is `stroke="1 white"`.
 pub(super) fn parse_stroke(prop: &LitStr, input: &LitStr) -> syn::Result<TokenStream2> {
     let raw = input.value();
     let tokens: Vec<&str> = raw
@@ -63,10 +57,7 @@ pub(super) fn parse_stroke(prop: &LitStr, input: &LitStr) -> syn::Result<TokenSt
     let width = parse_length(tokens[0]).ok_or_else(|| stroke_error(prop, input))?;
     let width = finite_number(width, input.span(), prop, input)?;
     let color = match tokens.get(1) {
-        Some(color_token) if color_token.starts_with('#') => {
-            parse_single_color(prop, input, color_token)?
-        }
-        Some(_) => return Err(stroke_error(prop, input)),
+        Some(color_token) => parse_single_color(prop, input, color_token)?,
         None => quote! { ::riode::foundation::Color::BLACK },
     };
     // The args tuple: width, colour — the stage ctor takes it expanded.
@@ -77,8 +68,9 @@ fn stroke_error(prop: &LitStr, input: &LitStr) -> syn::Error {
     syn::Error::new(
         input.span(),
         format!(
-            "`{}=\"{}\"` is not a stroke: write width and an optional \"#RRGGBBAA\" colour — \
-             e.g. {}=\"1 #FFFFFF14\".",
+            "`{}=\"{}\"` is not a stroke: write a width and an optional colour — either \
+             \"#RRGGBBAA\" or one of `transparent`, `black`, `white`, `red`, `green`, `blue` — \
+             e.g. {}=\"1 white\".",
             prop.value(),
             input.value(),
             prop.value()
@@ -202,8 +194,9 @@ fn outline_error(prop: &LitStr, input: &LitStr) -> syn::Error {
     syn::Error::new(
         input.span(),
         format!(
-            "invalid value for `{}`: `{}`. Write `\"<width> <#color> [gap]\"`, \
-             e.g. `\"2 #6366F1 2\"`.",
+            "invalid value for `{}`: `{}`. Write `\"<width> <color> [gap]\"`, \
+             e.g. `\"2 #6366F1 2\"` — the colour is a hex value or one of \
+             `transparent`, `black`, `white`, `red`, `green`, `blue`.",
             prop.value(),
             input.value()
         ),

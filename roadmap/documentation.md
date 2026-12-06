@@ -54,6 +54,19 @@ three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path
   - Gate: the page shows the four arities side by side, the rank order in one line, and the
     `p="10 20"` + `px={4}` pair resolving to `(10, 4)`; the site builds.
 
+- [ ] 🧭 **A colour word means one thing in every paint prop.** *(from `roadmap/grammars.md`, the
+  audit's paint row)* `transparent`, `black`, `white`, `red`, `green`, `blue` now work in `stroke=`,
+  `outline=` and `shadow=` as they always did in `fill=` — before, the same word in the same box
+  was a compile error three props over. The pages owe one table of those six words beside the hex
+  and `rgb` forms, stated once and referenced from every prop that takes a colour, so a reader does
+  not learn the vocabulary four times.
+  - Why: a reader who knows `fill="white"` will write `stroke="1 white"` and needs an answer the
+    page already gave.
+  - Where: `40PropReference.mdx`'s colour section, with the `stroke`/`outline`/`shadow` rows
+    pointing at it; `18Shadows.mdx` links rather than repeats.
+  - Gate: the six words appear once on the site, and each paint prop's row links to that table; the
+    site builds.
+
 - [ ] 🧭 **A phase drives four axes, and a scale grows from the centre.** *(from
   `roadmap/grammars.md`, the audit's phase row — where the third axis turned out to be missing)*
   `enter="opacity 0 scale 0.9"` is the entrance an app author writes after a plain fade: the box is

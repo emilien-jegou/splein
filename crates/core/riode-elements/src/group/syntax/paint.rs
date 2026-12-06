@@ -2,6 +2,9 @@
 
 // `fill` takes the paint grammar: every colour spelling, plus
 // `linear-gradient(...)` — lowered at macro expansion, no runtime parser.
+// The colour words (`transparent`, `black`, `white`, `red`, `green`, `blue`) are
+// the parser's, not this prop's: they mean one thing in every paint prop, so the
+// list is not repeated here.
 // The gradient constructor is an absolute path into `riode-primitives`;
 // token emission only, resolved in the downstream crate.
 #[doc(hidden)]
@@ -14,12 +17,6 @@ macro_rules! __riode_group_fill_prop {
                 ::riode::foundation::Color::hex,
                 ::riode::foundation::Color::rgba,
                 ::riode_primitives::primitives::fill::Gradient::linear,
-                "transparent" => ::riode::foundation::Color::TRANSPARENT,
-                "black" => ::riode::foundation::Color::BLACK,
-                "white" => ::riode::foundation::Color::WHITE,
-                "red" => ::riode::foundation::Color::RED,
-                "green" => ::riode::foundation::Color::GREEN,
-                "blue" => ::riode::foundation::Color::BLUE,
                 ;
                 $value
             }

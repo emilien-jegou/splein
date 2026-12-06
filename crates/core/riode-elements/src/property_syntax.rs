@@ -121,12 +121,6 @@ macro_rules! __riode_define_color_prop {
                         $name,
                         ::riode::foundation::Color::hex,
                         ::riode::foundation::Color::rgba,
-                        "transparent" => ::riode::foundation::Color::TRANSPARENT,
-                        "black" => ::riode::foundation::Color::BLACK,
-                        "white" => ::riode::foundation::Color::WHITE,
-                        "red" => ::riode::foundation::Color::RED,
-                        "green" => ::riode::foundation::Color::GREEN,
-                        "blue" => ::riode::foundation::Color::BLUE,
                         ;
                         $value
                     }

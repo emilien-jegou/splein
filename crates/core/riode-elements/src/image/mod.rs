@@ -50,9 +50,6 @@ macro_rules! __riode_img_tint_prop {
                 "tint",
                 ::riode::foundation::Color::hex,
                 ::riode::foundation::Color::rgba,
-                "transparent" => ::riode::foundation::Color::TRANSPARENT,
-                "black" => ::riode::foundation::Color::BLACK,
-                "white" => ::riode::foundation::Color::WHITE,
                 ; $value
             }
         }

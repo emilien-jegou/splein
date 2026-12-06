@@ -16,6 +16,13 @@ pub(super) fn parse_color(syntax: ColorSyntax, input: &LitStr) -> syn::Result<To
     {
         return Ok(quote! { #color });
     }
+    // The colour words come before the hex form, and they are the same six for
+    // every prop: a colour is one value whichever attribute carries it, so the
+    // vocabulary cannot depend on which macro expanded. A prop may still declare
+    // extra words of its own — this is the floor, not the ceiling.
+    if let Some(named) = named_color(&normalized) {
+        return Ok(named);
+    }
     let Some(hex) = normalized.strip_prefix('#') else {
         return Err(invalid_color(&syntax.prop, input));
     };
@@ -52,6 +59,27 @@ pub(super) fn parse_color(syntax: ColorSyntax, input: &LitStr) -> syn::Result<To
         finite_number(a, input.span(), &syntax.prop, input)?,
     );
     Ok(quote! { #rgba_constructor(#r, #g, #b, #a) })
+}
+
+/// The colour words every grammar reads: `transparent`, `black`, `white`, `red`,
+/// `green`, `blue`.
+///
+/// One table for the whole crate, because `<g stroke="1 white">` and
+/// `<g fill="white">` name one value — the words used to be declared per prop, so
+/// the same word worked in `fill` and failed in `stroke` and `outline`. Emitted as
+/// a path rather than an expression so a lookup stays a lookup.
+pub(super) fn named_color(token: &str) -> Option<TokenStream2> {
+    let constant = match token.trim().to_ascii_lowercase().as_str() {
+        "transparent" => "TRANSPARENT",
+        "black" => "BLACK",
+        "white" => "WHITE",
+        "red" => "RED",
+        "green" => "GREEN",
+        "blue" => "BLUE",
+        _ => return None,
+    };
+    let path: syn::Path = syn::parse_str(&format!("::riode::foundation::Color::{constant}")).ok()?;
+    Some(quote! { #path })
 }
 
 fn invalid_color(prop: &LitStr, input: &LitStr) -> syn::Error {
