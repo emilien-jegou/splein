@@ -5,6 +5,7 @@ use riode_core::reactive::{Computed, ReactiveRuntime, Signal};
 use riode_toolkit_common::Availability;
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::time::Duration;
 
 /// Monitor backend events, marshalled to the reactive thread.
 #[derive(Clone, Debug)]
@@ -141,8 +142,18 @@ pub struct NetRate {
     pub tx_per_sec: f64,
 }
 
-/// Computes rates between two net samples of the same tick interval.
-pub fn net_rates(earlier: &[NetSample], later: &[NetSample], interval_secs: f64) -> Vec<NetRate> {
+/// Computes rates between two net samples taken one `interval` apart.
+///
+/// The interval is a `Duration`, not a seconds `f64`, because it is a length of
+/// time: a float accepted zero, negatives, `NaN` and infinity, and each of those
+/// divided the byte delta into a rate nobody can use — `inf`, `NaN`, or a
+/// negative one. A `Duration` can only be zero, and zero is checked once here:
+/// no interval, no rates.
+pub fn net_rates(earlier: &[NetSample], later: &[NetSample], interval: Duration) -> Vec<NetRate> {
+    let interval_secs = interval.as_secs_f64();
+    if interval_secs <= 0.0 {
+        return Vec::new();
+    }
     later
         .iter()
         .filter_map(|later| {
@@ -170,6 +181,21 @@ mod tests {
 
     fn runtime() -> Rc<RefCell<ReactiveRuntime>> {
         Rc::new(RefCell::new(ReactiveRuntime::new()))
+    }
+
+    #[test]
+    fn a_zero_interval_yields_no_rates() {
+        let earlier = parse_net_dev("h\nh\n eth0: 1000 0 0 0 0 0 0 0 500 0 0 0 0 0 0 0\n");
+        let later = parse_net_dev("h\nh\n eth0: 2000 0 0 0 0 0 0 0 900 0 0 0 0 0 0 0\n");
+        assert!(
+            net_rates(&earlier, &later, Duration::ZERO).is_empty(),
+            "no interval is not an infinite rate"
+        );
+        // A real interval still answers, and the rate is the delta over it.
+        let rates = net_rates(&earlier, &later, Duration::from_secs(2));
+        assert_eq!(rates.len(), 1);
+        assert_eq!(rates[0].rx_per_sec, 500.0);
+        assert_eq!(rates[0].tx_per_sec, 200.0);
     }
 
     /// One sample, so the tests below read as events rather than struct literals.
@@ -256,7 +282,7 @@ mod tests {
     fn net_rates_delta_over_the_interval() {
         let earlier = parse_net_dev("h\nh\n eth0: 100 0 0 0 0 0 0 0 10 0 0 0 0 0 0 0\n");
         let later = parse_net_dev("h\nh\n eth0: 300 0 0 0 0 0 0 0 60 0 0 0 0 0 0 0\n");
-        let rates = net_rates(&earlier, &later, 2.0);
+        let rates = net_rates(&earlier, &later, Duration::from_secs(2));
         assert_eq!(rates.len(), 1);
         assert_eq!(rates[0].rx_per_sec, 100.0);
         assert_eq!(rates[0].tx_per_sec, 25.0);

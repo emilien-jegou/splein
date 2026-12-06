@@ -54,10 +54,6 @@ surgery on `Entry`.
   - Where: `crates/toolkit/riode-toolkit-monitor/src/proc.rs:24,27,67,108,124`
   - Gate: `proc.rs::a_short_cpu_line_is_not_a_sample`, `a_missing_memavailable_is_not_a_sample`, `net_dev_with_a_malformed_counter_drops_the_interface`
 
-- [ ] 🐛 **A rate cannot be computed over an interval that is not one, because the interval is a `Duration`.** `net_rates` accepts any `f64` and divides, so a zero, negative, NaN or infinite interval hands public callers `inf`/`NaN`/negative rates. `Duration` is the parameter (zero is the only bad value left, and it is checked once), and a non-positive interval yields no rates rather than a number nobody can use.
-  - Where: `crates/toolkit/riode-toolkit-monitor/src/head.rs:123-135`
-  - Gate: `head.rs::a_zero_interval_yields_no_rates`
-
 - [ ] 🐛 **A duration in the grammar cannot be NaN, because the grammar has a `Finite` type.** `ease` re-checks with `text::finite`; `stagger` only tests `< 0.0`, which `NaN` passes, and the delay then never satisfies `elapsed >= duration`, so the node stays registered as an enterer forever. The root is `text::seconds`, whose `ms` and `s` arms bypass the `text::number` filter every other grammar uses. A `Finite` newtype with `TryFrom<&str>`/`new(f32) -> Option` becomes the type of every duration, ease, spring and axis value, so the hole closes in one place and cannot reopen in the next grammar.
   - Where: `crates/core/riode-grammar/src/text.rs:39,52-61`, `phases.rs:165-170`, `transition_timed.rs:81`, `riode-core/src/dsl/presence_exit.rs:152-161`
   - Gate: `text_tests::seconds_refuses_non_finite`, `phases_tests.rs::a_non_finite_stagger_is_refused`, `presence_stagger_tests.rs::a_nan_stagger_never_strands_an_enterer`
