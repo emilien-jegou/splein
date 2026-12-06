@@ -19,12 +19,18 @@ pub fn Page() -> impl IntoElement {
 ## Three presets, one constructor
 
 ```rust
-Spring::snappy()                     // the default feel
-Spring::bouncy()                     // overshoots on arrival
-Spring::smooth()                     // no overshoot, long tail
+Spring::snappy()                     // 400 / 34 / 1 — the default feel, a slight overshoot
+Spring::bouncy()                     // 250 / 14 / 1 — a pronounced one
+Spring::smooth()                     // 180 / 30 / 1 — overdamped: never crosses its target
 Spring::new(400.0, 34.0, 1.0)        // stiffness, damping, mass
 Spring::snappy().with_velocity(v)    // seed the launch velocity
+Spring::snappy().damping_ratio()     // 0.85 — how you read a spring you were handed
 ```
+
+`damping_ratio()` is the one number worth memorising: below `1` the spring
+overshoots, `1` is critically damped, above `1` it never crosses. That is why
+`snappy` (0.85) still ticks past its target by a pixel or two, `bouncy` (0.44)
+visibly bounces, and `smooth` (1.12) arrives without ever passing it.
 
 They are consumed through a transition, and the verb is a method on it — `bind`
 claims a hook slot, `track` does not:
@@ -48,8 +54,11 @@ touches: a hover that ends early lands gracefully.
 | retargeting | no re-mount, no `key` bump |
 | `t.bind(x)` / `x.tracked(t)` | `useSpring` / `useMotionValue` |
 
-The one that bites: **springs integrate on a fixed 120 Hz quantum**, banked per
-frame — so motion is a function of elapsed time, not frame count. A 30 fps
-window lands in the same place as a 144 fps one, which is why headless tests can
-step time and assert on the trajectory.
+The one that bites: **the spring advances by elapsed time, not by frames.** It
+integrates in substeps sized from its own frequency — a quarter radian of
+oscillation each, so a stiff spring stays numerically stable — and the frame delta
+is clamped at 100 ms so a stalled frame advances the motion by at most that
+instead of teleporting it to the target. A 30 fps window therefore lands in the
+same place as a 144 fps one, which is why a headless test can step time and assert
+the trajectory.
 </SectionShell>

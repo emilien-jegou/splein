@@ -3,35 +3,47 @@ import SectionShell from "../layout/SectionShell"
 export const code = `#[component]
 pub fn Page() -> impl IntoElement {
     view! {
-        // '*_when' conditionals animate: the value changes and the layout
-        // follows the transition the box declares.
-        <g w_when={move || if hovered { 240.0 } else { 160.0 }}
+        // a gated paint prop rides the box's transition: the value changes
+        // and the follower glides, instead of the box jumping there.
+        <g x_when={move || if open { 240.0 } else { 0.0 }}
            transition={Transition::spring(Spring::snappy())}>
     }
 }
 `
 
 <SectionShell
-  description="A prop that changes animates instead of jumping. Declare the transition once; every change to that box rides it."
+  description="A box declares its transition once: the gated paint props follow it, and so do its enter and exit phases."
   code={code}
 >
 
 ## The `transition` prop
 
-A box declares its transition once, and every change to its animatable props
-rides it:
+A box declares its transition once, and the motion it owns rides it:
 
 ```rust
-<g w={w.get()} h={h.get()} transition={Transition::spring(Spring::snappy())} />
+<g transition={Transition::spring(Spring::snappy())} />
 <g transition={Transition::ease(0.25)} />                  // 250 ms, linear
 <g transition={Transition::ease(0.25).out_cubic()} />      // the same, bent
 ```
 
 The value is either a spring (`Transition::spring(...)`, or the presets
-`Transition::snappy()` / `::bouncy()` / `::smooth()`) or a timed ease. Layout
-props animate too — `w`, `h`, `gap` — but each frame re-measures and re-lays-out,
-so prefer the paint channel (`x`, `y`, `transform`, `opacity`) when resizing is
-not the point.
+`Transition::snappy()` / `::bouncy()` / `::smooth()`) or a timed ease.
+
+**What it animates is narrow, and worth knowing before you reach for it.** The
+declared transition serves two consumers:
+
+1. **the gated paint props** — `x_when` and `y_when`. Those are the two props that
+   route through the follower today, so `x_when={…}` glides to its new value and
+   everything else snaps;
+2. **`enter=` and `exit=`**, which ride it when the phase names no timing of its
+   own (see the phase grammar below).
+
+Everything else lands at once: `w`, `h` and `gap` are re-measured, and a plain
+`x={…}` is not routed through the follower either. The follower is built on a
+scalar track, and width and transform followers are not written yet — so a size
+that has to move smoothly is animated on the paint channel (`x`, `y`, `transform`,
+`opacity`) or left to the builtin layout motion below, which is what a relayout
+wants anyway.
 
 ### A timed ease is linear until you name a curve
 
@@ -204,17 +216,21 @@ normal case — a hover ending before the hover-in finished still lands smoothly
 
 ## The boundary
 
-`transition` animates prop changes on a **mounted** node. Unmounting is not a
-transition: an element removed by `<if>` or `<for>` is gone, so a leave
-animation needs the subtree to stay mounted while it fades.
+The follower is a **mounted** node's: it lives for as long as the box does, and it
+is recalled across a rebuild so a row that keeps its slot keeps its motion.
+Unmounting is not a transition — an element removed by `<if>` or `<for>` is gone —
+so a leave animation needs the subtree to stay mounted while it fades, which is
+exactly what `exit=` under a presence container is for.
+
 ## In React terms
 
 | riode | web |
 | :--- | :--- |
-| `*_when` changing a value | a style/className switch |
+| `x_when` / `y_when` changing a value | a style/className switch |
 | `Transition::spring(...)` | framer-motion's `transition` prop |
 | interruption | retargeting is automatic — no exit/re-enter dance |
-| no `<AnimatePresence>` | presence is declared where the element is mounted |
+| `enter=` / `exit=` under presence | `<AnimatePresence>`'s enter/exit variants |
+| a box with no `transition=` | `transition: none` |
 
 The one that bites: **there is no exit animation by default.** An unmounted element
 is gone; the presence machinery (and its exit half) is the tool for the leave

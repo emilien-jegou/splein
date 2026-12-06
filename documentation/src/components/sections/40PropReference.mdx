@@ -130,15 +130,17 @@ namespace exists because `color` and `fill` on a box already mean paint. See [Gr
 
 | Prop | Takes | Page |
 | :--- | :--- | :--- |
-| `transition` | `Transition::…`, or the string grammar `"spring:snappy"`, `"ease-out 250ms"` | Transitions |
-| `transition="…"` | a spring preset, a curve, a duration — parsed while compiling | Transitions |
+| `transition` | `Transition::…`, or the string grammar `"spring:snappy"`, `"ease-out 250ms"` — parsed while compiling | Transitions |
+| `x_when` / `y_when` | the two props that ride it: a gate plus a value, glided instead of snapped | Transitions |
 | `enter` | a phase — `"opacity 0 y 20"`, `"scale 0.94"` | Transitions |
 | `exit` | a phase, same vocabulary, plus `ease <secs> [curve]` and `stagger <secs>` | Transitions |
 | `from` + `timeline` | a scroll-driven pair: a phase pose (`from="opacity 0 y 24"`) and the band that drives it (`timeline="view entry 0% cover 40%"`). One without the other is a compile error | Scroll |
 | `layout_motion` | `"none"` opts one box out of the builtin FLIP | Transitions |
 
-`_when` exists for every animatable prop: `<g w_when={…}>` swaps the value and
-the box's `transition` animates the change.
+A `_when` suffix exists on several props (`w_when`, `h_when`, `z_when`,
+`transform_when`, and the generic `prop_when`), and they all mean one thing: a
+condition plus a value, last active wins. Only `x_when` and `y_when` are routed
+through the box's `transition` today; the rest swap immediately.
 
 ## Handlers & identity (every element)
 

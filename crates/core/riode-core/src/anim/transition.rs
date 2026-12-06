@@ -166,7 +166,8 @@ impl Transition {
         }
     }
 
-    /// The obvious spring: snappy, no overshoot. `Transition::spring(Spring::snappy())`.
+    /// The obvious spring: snappy, the engine default — fast, with a slight overshoot (damping
+    /// ratio 0.85). `Transition::spring(Spring::snappy())`.
     pub const fn snappy() -> Self {
         Self::spring(Spring::snappy())
     }
@@ -176,7 +177,7 @@ impl Transition {
         Self::spring(Spring::bouncy())
     }
 
-    /// The obvious spring: critically-damped glide. `Transition::spring(Spring::smooth())`.
+    /// The obvious spring: overdamped glide, settling without crossing. `Transition::spring(Spring::smooth())`.
     pub const fn smooth() -> Self {
         Self::spring(Spring::smooth())
     }

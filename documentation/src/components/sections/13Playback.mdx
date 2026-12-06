@@ -13,9 +13,9 @@ pub fn Spinner() -> impl IntoElement {
             .to(6.283)
             .transition(Transition::ease(1.2))
             .write(move |radians| angle.set(radians))
-            .call()
-            .repeat_forever()
-            .play();
+            .call()                       // the builder ends, and the handle begins
+            .play()                       // one pass, on the ambient runtime
+            .repeat_forever();            // and it never stops
         let binding = scrub_with(handle.clone(), progress, Scrub::Direct);
         (handle, progress, binding)
     });
@@ -43,9 +43,9 @@ let handle = timeline()
     .to(6.283)
     .transition(Transition::ease(1.2))
     .write(move |radians| rotation.set(radians))
-    .call()                                     // the builder becomes a handle
-    .repeat_forever()
-    .play();
+    .call()                                     // the builder ends
+    .play()                                     // the handle starts the clock
+    .repeat_forever();
 ```
 
 Each step is a builder call, because a step is five values and four positional
@@ -54,8 +54,13 @@ arguments is a call site nobody can read: `position`, `from`, `to`, `transition`
 
 Positions are seconds or the position grammar — `"<"` starts where the
 previous entry started, `">"` where it ended, `"+="`/`"-="` offset from there,
-and `.label("name")` names a time. `.repeat(n)` bounds the run and
-`.repeat_forever()` does not stop; both live on the handle, after `.call()`.
+and `.label("name")` names a time.
+
+`.call()` ends the builder and `.play()` starts the clock — those two are the
+boundary between declaring a timeline and running one. Everything about the run
+lives on the handle that comes back: `.repeat(n)` bounds it, `.repeat_forever()`
+does not, `pause`/`resume`/`reverse` steer it, and `seek(fraction)` moves the
+cursor. A manual `seek` to the end is terminal and never spends a repeat.
 
 ## A run of entries: `stagger`
 

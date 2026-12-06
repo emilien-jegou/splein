@@ -131,17 +131,16 @@ fn parse_layer(tokens: &[(usize, &str)], at: usize, index: usize) -> Result<Laye
             let (offset, fourth) = tokens[3];
             match length((offset, fourth)) {
                 Ok(spread) => layer.spread = Some(spread),
-                Err(_) if is_color(fourth) => layer.color = Some(fourth.to_string()),
-                Err(error) => return Err(error),
+                // Not a length, so CSS says it is the colour — and it has to *be* one, or the
+                // literal is refused here instead of degrading to the fallback colour at run
+                // time. `#00000` used to pass this branch because the test was "not a number".
+                Err(_) => layer.color = Some(colour_token(offset, fourth)?),
             }
         }
         5 => {
             layer.spread = Some(length(tokens[3])?);
             let (offset, color) = tokens[4];
-            if !is_color(color) {
-                return Err(Error::new(offset, format!("`{color}` is not a colour")));
-            }
-            layer.color = Some(color.to_string());
+            layer.color = Some(colour_token(offset, color)?);
         }
         _ => {
             return Err(Error::new(
@@ -187,13 +186,19 @@ fn length((offset, token): (usize, &str)) -> Result<f32> {
     text::finite(value, offset, "a length")
 }
 
-/// Whether a token is meant as a colour: anything a length cannot read.
+/// A colour token, validated by the colour grammar in this same crate and carried verbatim.
 ///
-/// The same test both paths already used to resolve CSS's one ambiguity, now stated once — a
-/// fourth token is a spread if it reads as a length, and the colour if it does not.
-fn is_color(token: &str) -> bool {
-    let bare = token.strip_suffix("px").unwrap_or(token).trim();
-    text::number(bare).is_none()
+/// The token is not a value here — this module names no `Color`, and both consumers render it
+/// themselves. It is still checked, because "a colour is whatever is not a length" let `#00000`
+/// through to a run-time fallback: the shadow then silently differed from the literal, which is
+/// the failure mode the whole grammar layer exists to remove.
+fn colour_token(offset: usize, token: &str) -> Result<String> {
+    match super::colour::parse(token) {
+        Ok(_) => Ok(token.to_string()),
+        // The colour grammar's sentence already names the token and the vocabulary, so it is
+        // carried as-is; re-wrapping it would say "is not a colour" twice.
+        Err(error) => Err(Error::new(offset, error.message())),
+    }
 }
 
 #[cfg(test)]

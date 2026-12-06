@@ -27,14 +27,16 @@ and no child can escape it:
 ```rust
 <g opacity=0.5 rounded=12 fill="#1C1C22">"half-faded"</g>
 
-// a live fade: the prop is a signal, so a transition drives it
+// a live fade: a playback channel writes the signal every frame
 <g opacity=fade />            // fade = Transition::playback(0.0, 1.0).0
 ```
 
 ## Two ways to write it
 
 One number, two spellings — the literal is parsed at compile time, the value
-form is what a signal rides:
+form is what a signal rides. Note that `transition=` does **not** animate this
+prop: the motion comes from whatever writes the signal, which is why a playback
+channel (or a follower you bind yourself) is the tool:
 
 ```rust
 <g opacity="0.5">"spelled as a literal"</g>

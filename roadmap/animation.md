@@ -151,6 +151,24 @@ are relative to `crates/core/riode-core/src/` unless they start with `crates/`, 
 
 ## The declarative layer
 
+- [ ] 🧭 **`transition=` animates two props, and the pages used to claim more.** The declared
+  transition reaches exactly two consumers: the gated `x_when`/`y_when` followers, and the default
+  timing of `enter=`/`exit=`. Everything else snaps — `w`, `h`, `gap` are re-measured, a plain
+  `x={…}` is not routed through the follower, and `transform_when` swaps instead of gliding.
+  `riode-elements/src/group/mod.rs::into_def` says so in a comment ("x and y are the surface the
+  follower supports today (`ScalarTrack` is scalar); width/transform followers are future work"),
+  and the docs said the opposite until 2026-12-06.
+  - Why: a box that declares `transition=` and then jumps reads as a broken engine, not as a
+    missing follower. The gap is either closed or named, and naming it in the docs is the cheap
+    half — this item is the expensive one.
+  - Where: `riode-elements/src/group/mod.rs` (`into_def`'s two gate blocks),
+    `riode-core/src/anim/gate.rs` (`Gates::bind` returns `Prop<f32>`), and the width/transform
+    side needs a non-scalar track — `Sizing` for `w`/`h`, `Transform` for `transform`.
+  - Gate: `<g w_when={…} transition="spring:snappy" />` glides rather than jumping, the same
+    `layout_motion_tests.rs`-style exact-zero landing holds for the follower, and
+    `10Transitions.mdx`'s "what it animates" list grows a third bullet instead of a paragraph of
+    exceptions.
+
 - [ ] 🧭 **A steady-state `animate=` prop.** The group schema
   (`crates/core/riode-elements/macros/src/schema/group.rs`) declares `enter`, `exit`, `transition`
   and `layout_id` and nothing for the middle phase, so `<g animate="opacity 1 y 0">` does not parse

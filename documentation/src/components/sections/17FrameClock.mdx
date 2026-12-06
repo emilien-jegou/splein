@@ -2,14 +2,12 @@ import SectionShell from "../layout/SectionShell"
 
 export const code = `#[component]
 pub fn Clock() -> impl IntoElement {
-    // Frames drive time; the clock banks whole quanta, so a slow frame
-    // costs the same animation time as the fast frames around it.
-    let started = use_signal(std::time::Instant::now());
+    // Animation time, banked in whole quanta: a slow frame costs the same
+    // animation time as the fast frames around it.
+    let now = use_frame_clock();
 
     view! {
-        <text fs=13>
-            {started.map(|t0| format!("{:.1}s", t0.elapsed().as_secs_f32()))}
-        </text>
+        <text fs=13>{now.map(|t| format!("{t:.1}s"))}</text>
     }
 }`
 
@@ -31,6 +29,13 @@ delta until it covers a whole step:
 - the counter only counts **whole quanta actually integrated**, which is what
   makes headless tests deterministic: force a delta, step the integrators, and
   two frame rates line up on the same simulated instant.
+
+Two things the clock deliberately does *not* clamp. A **forced** delta is
+honoured in full — a headless step that asks for 400 ms means 400 ms, or every
+test would assert against a different simulation than the one it described — and
+the **wall** delta is kept unclamped beside the animation one, because a double
+click's burst has to expire after an idle stretch and a clamped delta would make
+that impossible. Animation reads the animated one; a timeout reads the wall one.
 
 ## In React terms
 
