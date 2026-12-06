@@ -71,8 +71,9 @@
 //!
 //! # Pitfalls
 //!
-//! - `with_arena` hands out the *whole* arena including `get_mut`. It exists for
-//!   diagnostics and tests; passes must grow narrow methods instead.
+//! - `with_arena` hands out a read-only `&TreeArena`. It used to hand out a mutable one; the
+//!   mutable door is `TreeArena::edit_style` (style only) and `get_mut` is `pub(crate)`, so a crate
+//!   outside the tree cannot reach identity, kind, reactive handles or dirty flags at all.
 //! - `SUBTREE_DIRTY` propagates upward; `PAINT`/`SCROLL` do not need layout. Marking `LAYOUT`
 //!   when only paint changed forces a full pass for nothing — check
 //!   `tests/pipeline_stage1_invalidation.rs` for the class table.

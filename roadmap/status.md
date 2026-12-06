@@ -154,14 +154,15 @@ type. Gate: `crates/core/riode-elements/tests/namespace_probe.rs`. Page work: th
 
 Then the existing list, in this order and for these reasons:
 
-6. `audit.md` — the Critical finding is closed and the amplifiers are not. C1's fix landed 2026-12-09:
-   `ElementNode::reconcile` takes a `ReconcileCtx` whose constructor is `pub(crate)` and whose public
-   verbs are purpose-shaped, so no public signature in `dsl/` takes `&mut TreeArena` any more and the
-   free `reconcile`/`replace_child`/`reconcile_children`/`purge_node` are crate-only. What keeps this
-   at sixth is the same hole one door over: `TreeArena::get_mut` is still `pub`, so `Engine::with_arena`
-   hands any crate the whole arena and `H2` is the item that closes it — with `H1` (public
-   engine-plumbing fields) and `H3` (open `NodeState` groups) as its amplifiers. Nothing outside this
-   repository exploits it yet, while the spellings ahead of it are paid for by every app written today.
+6. `audit.md` — the tree's capability surface is closed and its amplifiers are not. C1 landed
+   2026-12-09: `ElementNode::reconcile` takes a `ReconcileCtx` whose constructor is `pub(crate)` and
+   whose public verbs are purpose-shaped, so no public signature in `dsl/` takes `&mut TreeArena`.
+   H2 landed with it: `TreeArena::get_mut` is `pub(crate)`, and an outside crate edits a node through
+   `edit_style`, which cannot reach identity, kind, reactive handles, leaf state or dirty flags. What
+   keeps this at sixth is that the *shapes* are still open by default — `H1` (public engine-plumbing
+   fields on `TreeArena`), `H3` (all-pub `NodeState` groups carrying a reactive handle) and the
+   re-export layers (`H4`) — plus thirty findings below them. Nothing outside this repository
+   exploits any of it today, while the spellings ahead of it are paid for by every app written now.
 7. `seams.md` — the child seam is the surface users write every day; three of its ten items are
    asymmetries that make the documented rule false in practice.
 8. `scroll.md` — Stage 4 is half-built (`VirtualList` shipped, `Sheet` and `Tiles` did not), so the
@@ -182,7 +183,7 @@ stopped competing with the spelling work an app author pays for today.
 
 | File | Feature | Created | Open | `[?]` | `[!]` | Status |
 | :--- | :--- | :--- | --: | --: | --: | :--- |
-| `audit.md` | domain isolation — capability surfaces, gates, re-exports | 2026-12-02 | 31 | 0 | 0 | open — C1 (the reconcile capability surface) landed 2026-12-09; H1/H2/H3 stay the amplifier |
+| `audit.md` | domain isolation — capability surfaces, gates, re-exports | 2026-12-02 | 30 | 0 | 0 | open — C1 and H2 landed 2026-12-09 (the reconciler takes a ctx; `get_mut` is crate-only and outside code edits style through `edit_style`); H1/H3 stay the amplifier |
 | `audit-defensive.md` | defensive gates — the defensive half of the same audit | 2026-12-02 | 17 | 0 | 2 | open |
 | `glass.md` | the four upstream glass ports, shader for shader | 2026-11-29 | 26 | 0 | 0 | open |
 | `glass-renderer.md` | the effect execution model (capture → ordered pass chain) | 2026-12-04 | 16 | 0 | 5 | open, medium priority — below `documentation.md` until a frame-time baseline exists |
@@ -203,7 +204,7 @@ stopped competing with the spelling work an app author pays for today.
 | `never-crash.md` | the panic policy — what may panic and what must not | 2026-12-05 | 3 | 0 | 0 | policy + 3 open |
 | `seams.md` | the child-value boundary, doc pins, verification debt | 2026-12-05 | 6 | 1 | 0 | open |
 
-Totals: **211 open, 4 unverified, 53 deferred**. Twenty-one features; seven closed.
+Totals: **210 open, 4 unverified, 53 deferred**. Twenty-one features; seven closed.
 
 ## Reading these numbers
 

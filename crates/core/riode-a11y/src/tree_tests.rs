@@ -25,11 +25,13 @@ fn a_labelled_button_produces_role_and_label_on_the_right_node() {
     let (arena, root) = arena_with(|arena, root| {
         let plain = child(arena, root);
         let button = child(arena, plain);
-        arena.get_mut(button).style.accessibility = Accessibility {
-            role: Some(Role::Button),
-            label: Some("Close dialog".into()),
-            tab_index: Some(0),
-        };
+        arena.edit_style(button, |style| {
+            style.accessibility = Accessibility {
+                role: Some(Role::Button),
+                label: Some("Close dialog".into()),
+                tab_index: Some(0),
+            };
+        });
     });
 
     let tree = sample_tree(&arena, root);
@@ -46,14 +48,14 @@ fn a_labelled_button_produces_role_and_label_on_the_right_node() {
 fn updates_propagate_to_the_next_sample() {
     let (mut arena, root) = arena_with(|arena, root| {
         let box_ = child(arena, root);
-        arena.get_mut(box_).style.accessibility.label = Some("Old".into());
+        arena.edit_style(box_, |style| style.accessibility.label = Some("Old".into()));
     });
 
     let before = sample_tree(&arena, root);
     assert_eq!(before.roots[0].label.as_deref(), Some("Old"));
 
     let id = arena.children(root)[0];
-    arena.get_mut(id).style.accessibility.label = Some("New".into());
+    arena.edit_style(id, |style| style.accessibility.label = Some("New".into()));
 
     let after = sample_tree(&arena, root);
     assert_eq!(after.roots[0].label.as_deref(), Some("New"));
@@ -64,13 +66,15 @@ fn updates_propagate_to_the_next_sample() {
 fn an_invisible_subtree_is_not_announced() {
     let (arena, root) = arena_with(|arena, root| {
         let outer = child(arena, root);
-        arena.get_mut(outer).style.visible = false;
+        arena.edit_style(outer, |style| style.visible = false);
         let labelled = child(arena, outer);
-        arena.get_mut(labelled).style.accessibility = Accessibility {
-            role: Some(Role::Checkbox),
-            label: Some("Hidden".into()),
-            tab_index: None,
-        };
+        arena.edit_style(labelled, |style| {
+            style.accessibility = Accessibility {
+                role: Some(Role::Checkbox),
+                label: Some("Hidden".into()),
+                tab_index: None,
+            };
+        });
     });
 
     let tree = sample_tree(&arena, root);

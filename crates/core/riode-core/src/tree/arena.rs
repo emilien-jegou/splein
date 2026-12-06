@@ -344,10 +344,33 @@ impl TreeArena {
     }
 
     /// Mutably accesses a validated layout node.
+    ///
+    /// Crate-only, and that is the point (`roadmap/audit.md` H2): a `&mut LayoutNode` reaches the
+    /// node's identity, its reactive handles, its leaf state and every dirty flag, so handing it to
+    /// another crate makes the tree's invariants advisory. Outside code edits a node's *style*
+    /// through [`edit_style`](Self::edit_style), which cannot reach the rest.
     #[inline(always)]
-    pub fn get_mut(&mut self, id: NodeId) -> &mut LayoutNode {
+    pub(crate) fn get_mut(&mut self, id: NodeId) -> &mut LayoutNode {
         assert!(self.is_valid(id), "Mutating dangling NodeId");
         &mut self.slots[id.index as usize].node
+    }
+
+    /// Edits a node's style through a closure — the one mutation an outside crate may perform.
+    ///
+    /// The style is what a declaration actually writes: width, layout, appearance, accessibility.
+    /// Identity, kind, reactive handles, leaf state and the dirty flags stay inside the tree, which
+    /// is what an edit here cannot corrupt. It does **not** mark anything dirty: the caller owns the
+    /// flags its edit implies, exactly as every writer inside this module does.
+    ///
+    /// Returns `false` when the id is dangling, so a caller patching a node it does not own can
+    /// find out instead of panicking.
+    #[inline]
+    pub fn edit_style(&mut self, id: NodeId, edit: impl FnOnce(&mut crate::tree::NodeStyle)) -> bool {
+        if !self.is_valid(id) {
+            return false;
+        }
+        edit(&mut self.slots[id.index as usize].node.style);
+        true
     }
 
     /// Marks a node dirty and propagates invalidation up to containing layout boundaries.
