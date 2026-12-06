@@ -57,6 +57,7 @@ constrains it (see the position rule below). Signatures are `roadmap/signatures.
   | `p`, `m` | `Padding`/`Margin`: `all`, `symmetric`, `sides` | all four arities covered; the rank (`all` < `axis` < `side`) survives composition in either write order; omitted means `ZERO` |
   | `px`/`py`/`pt`/`pb`/`pl`/`pr`, `mx`… | one `Px` number | **the asymmetry is a decision**: a one-axis name cannot take a four-sided value without ambiguity, and the four-sided spelling is `p`. Written down in the probe rather than left to be rediscovered |
   | `gap`, `gap_x`, `gap_y` | `Gap::Fixed` / `Gap::Split` | **failed criterion 4, fixed 2026-12-08**: the pair read as main/cross, so it flipped with the container's direction. It is physical now — rows first, then columns, like CSS and like `p` — and the direction is applied in one place (`Gap::along`) |
+  | `fill` | `Paint::{Solid, Gradient, List}` | covered exactly: a colour, `linear-gradient(…)`, `radial-gradient(…)`, and the top-level-comma material list. **One note corrected**: `fill!("glass(12)")` was recorded as a compile error beside a working `Paint::glass(12.0)` — `Paint` has no `glass` variant at all (glass is its own primitive), so there was nothing to cover and nothing to fix |
 
   - Why: a grammar that covers 80% of its method is worse than no grammar, because the 20% is
     discovered at the worst moment — in the middle of a view, by someone who now has to rewrite the
