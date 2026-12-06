@@ -17,8 +17,21 @@ three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path
 
 ## Queued from features
 
-Nothing. Every landed feature that changed the DSL has its page written; a new feature
-adds its item here in the commit that lands its spelling.
+- [ ] 🧭 **Every grammar has a run-time door, and only three pages say so** (from
+  `grammars.md`) — the migration gave `filter`, `shape`, `transform`, `stroke`, `outline`,
+  `cols`, `place` and `mask` a parser Rust can call for a string that only exists at run time.
+  Three pages were updated as the work landed (`48Effects.mdx` for `filter`, `11Transform.mdx`,
+  `05FillStrokeRadius.mdx` for `Shape::parse`); the rest of the surface is silent, and the naming
+  differs by design — `FromStr` where the value is the crate's own type (`Shadow`, `Transition`,
+  `GridCols`, `Place`, `Stroke`, `OutsetStroke`, `ColorMatrix`, `Transform`), an inherent `Shape::parse`
+  where the *passes* live elsewhere, and `primitives::parse_mask` for `Mask`. One page needs to say
+  which door a theme file uses and why the three spellings exist.
+  - Why: a reader who has the string cannot find the function, and the doc comment is on the
+    function, not the page.
+  - Where: `05FillStrokeRadius.mdx` (stroke/outline), `09Grid.mdx`-class page for `cols` and `place`,
+    `18Shadows.mdx` (already has `Shadow::from_str`), `48Effects.mdx` (mask next to filter).
+  - Gate: each of those pages names its grammar's run-time door in one line, and the example
+    compiles — a doc-test or a probe in `crates/core/riode-facade/tests/`.
 
 ## Pages that do not exist
 
