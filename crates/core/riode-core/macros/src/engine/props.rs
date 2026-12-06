@@ -651,7 +651,7 @@ type SetterDef = (
 fn geometry_setter_defs(runtime: &TokenStream2) -> Vec<SetterDef> {
     // `Sizing` rather than `Size`, so a surface element takes `w=clamp(280, "fill", 600)` like a
     // group and a leaf do; `Size` and `f32` still convert into it.
-    let size = quote! { impl #runtime::reactive::prop::IntoProp<#runtime::prelude::Sizing> };
+    let size = quote! { impl #runtime::reactive::prop::IntoProp<#runtime::__contract::Sizing> };
     let px = quote! { impl #runtime::dsl::prop::Px };
     let f32_p = quote! { impl #runtime::reactive::prop::IntoProp<f32> };
     let i32_p = quote! { impl #runtime::reactive::prop::IntoProp<i32> };
@@ -752,11 +752,11 @@ fn geometry_setter_defs(runtime: &TokenStream2) -> Vec<SetterDef> {
 fn event_setter_defs(runtime: &TokenStream2) -> Vec<SetterDef> {
     let handler = |event: &str| {
         let event = format_ident!("{event}");
-        quote! { impl Fn(&#runtime::prelude::#event) + 'static }
+        quote! { impl Fn(&#runtime::__contract::#event) + 'static }
     };
     let handled = |event: &str| {
         let event = format_ident!("{event}");
-        quote! { impl Fn(&#runtime::prelude::#event) -> #runtime::prelude::Propagation + 'static }
+        quote! { impl Fn(&#runtime::__contract::#event) -> #runtime::__contract::Propagation + 'static }
     };
     vec![
         (
