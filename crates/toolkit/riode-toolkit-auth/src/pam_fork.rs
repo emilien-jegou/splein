@@ -8,31 +8,16 @@ use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 
+/// One live helper process: its pid and the socket it talks on.
+///
+/// Deliberately **not** `Clone`. The pid is the conversation's whole identity —
+/// `Drop` kills it and reaps it — so a second handle to the same pid would let
+/// one owner `abort()` the other's live login. Every caller that needs to share
+/// one already holds `Rc<RefCell<Option<ChildHandle>>>`, which is the only way to
+/// reach it (and the way `Pam` does: at most one live head, enforced by the cell).
 pub(super) struct ChildHandle {
     pub(super) pid: libc::pid_t,
     pub(super) _writer: BufWriter<UnixStream>,
-}
-
-impl Clone for ChildHandle {
-    fn clone(&self) -> Self {
-        // The clone shares nothing but the pid: the writer is one-directional
-        // plumbing, and a cloned conversation must not double-write into the
-        // child. try_clone keeps the fd alive for the type's shape.
-        let writer = self._writer.get_ref().try_clone().ok();
-        Self {
-            pid: self.pid,
-            _writer: writer.map(BufWriter::new).unwrap_or_else(|| {
-                BufWriter::new(dead_stream())
-            }),
-        }
-    }
-}
-
-/// A stream whose peer is already gone: writes fail instead of losing the
-/// response (used when the real writer cannot be cloned).
-fn dead_stream() -> UnixStream {
-    let (dead, _live) = UnixStream::pair().expect("socketpair");
-    dead
 }
 
 impl Drop for ChildHandle {
