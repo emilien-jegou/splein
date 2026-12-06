@@ -78,6 +78,11 @@ impl RevealQueue {
         self.reduced_motion.set(reduced);
     }
 
+    /// Whether this queue's reveals jump rather than glide.
+    pub(crate) fn reduced_motion(&self) -> bool {
+        self.reduced_motion.get()
+    }
+
     /// Runs one frame of the pending reveal, if any.
     ///
     /// One scroller moves per frame, innermost first: the outer scroller's view of the target is

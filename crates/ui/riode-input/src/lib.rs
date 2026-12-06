@@ -42,7 +42,7 @@ pub use focus_scope::{FocusScope, FocusScopeProps};
 pub use focusable::{Focusable, FocusableProps};
 pub use key_dispatch::{KeyDispatcher, Outcome, DEFAULT_SEQUENCE_TIMEOUT_MS};
 pub use keymap::{Action, Binding, Conflict, Keymap, ScopeId};
-pub use motion::{prefers_reduced_motion, set_prefers_reduced_motion, use_reduced_motion};
+pub use motion::{prefers_reduced_motion, use_reduced_motion};
 pub use roving::Roving;
 pub use scope::{ScopeEntry, ScopePolicy, ScopeStack};
 pub use ring::{ring_material, shows as ring_shows};

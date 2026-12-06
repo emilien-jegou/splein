@@ -251,11 +251,26 @@ impl InputController {
     }
 
 
-    /// Makes reveals jump instead of gliding, and answers [`prefers_reduced_motion`] for every
-    /// view that asks.
+    /// Makes this window's reveals jump instead of gliding — the one writer of the preference.
+    ///
+    /// Two destinations, and both are necessary. This controller's reveal queue is its own state,
+    /// so a second window (or a second test) can disagree about what its reveals do. The engine's
+    /// copy is published because the animation primitives in `riode-elements` are built from props:
+    /// at the moment one decides whether to glide, no controller handle exists for it to ask.
+    ///
+    /// Nothing else writes the flag — there is no free setter — so a preference cannot be set in a
+    /// way that reaches half the animations.
     pub fn set_reduced_motion(&self, reduced: bool) {
-        crate::motion::set_prefers_reduced_motion(reduced);
         self.reveal.set_reduced_motion(reduced);
+        riode_core::foundation::set_reduced_motion(reduced);
+    }
+
+    /// Whether this controller's own reveals jump rather than glide.
+    ///
+    /// The per-window answer, as opposed to [`prefers_reduced_motion`](crate::prefers_reduced_motion),
+    /// which is the process-wide value the motion primitives read.
+    pub fn prefers_reduced_motion(&self) -> bool {
+        self.reveal.reduced_motion()
     }
 
     /// Scrolls an element into view exactly as a Tab reveal does, without moving focus.

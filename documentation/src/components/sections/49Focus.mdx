@@ -117,8 +117,12 @@ The input crate (`riode-input`) exposes one controller and one
 keymap, both ambient per runtime:
 
 - **`use_input()`** returns the app's `InputController`: focus queries
-  (`focused()`, `is_focused()`), focus movement (`focus_next()`), and the
-  `focus`/`blur` entry points.
+  (`focused()`, `is_focused()`), focus movement (`focus_next()`), the
+  `focus`/`blur` entry points, and `set_reduced_motion(reduced)` — the one
+  writer of the motion preference. It sets this window's reveals and publishes
+  the engine's copy that the animation primitives read; `prefers_reduced_motion()`
+  is the read side, and `input.prefers_reduced_motion()` is this window's own
+  answer.
 - **`Keymap`** is the table of chords to actions. A `Binding` carries its chord
   sequence, its action handler, and the policies that decide whether it applies:
   a `when` condition, `allow_repeat`, `capture`, and an optional scope.
