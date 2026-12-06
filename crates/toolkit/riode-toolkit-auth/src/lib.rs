@@ -34,7 +34,7 @@ pub const GREETD_TIMEOUT: Duration = Duration::from_secs(30);
 ///
 /// let runtime = Rc::new(RefCell::new(riode_core::reactive::ReactiveRuntime::new()));
 /// let pam = use_pam(runtime);
-/// pam.start("/etc/pam.d", "polkit-1", "emilien");
+/// pam.start("polkit-1", "emilien");
 /// pam.message().watch(|message| {
 ///     if let Some(message) = message {
 ///         println!("{} (echo: {})", message.message, message.echo);

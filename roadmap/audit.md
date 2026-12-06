@@ -41,9 +41,6 @@ real gate.
 
 ## Medium
 
-- [ ] 🔒 **M8 — `PamConversation::start(config_dir, config, user)` accepts arbitrary PAM stacks** — a caller can point the conversation at any `pam.d`-shaped directory it controls.
-  - Where: `crates/toolkit/riode-toolkit-auth/src/pam.rs:70`.
-  - Fix: a `PamStack` enum (`Polkit`, `Greeter`, explicit `Path` constructor behind a feature); `config_dir` resolved inside the crate.
 - [ ] 🔒 **M13 — `DBusConnection::raw()` exposes the bus plumbing as the API** — any consumer of the toolkit gets a `&zbus::blocking::Connection` and can issue arbitrary system-bus calls, bypassing the collectors that keep a service's state coherent (a hand-rolled `Set` on NetworkManager's proxy leaves the object tree's signals saying something else).
   - Where: `crates/toolkit/riode-toolkit-dbus/src/connection.rs` (`pub fn raw`), and 20 call sites in six sibling crates (`network`, `system`, `xdg`, `polkit`, `tray`, `dbus`'s own collectors) that build zbus proxies on it.
   - Fix: a typed proxy factory on `DBusConnection` (`conn.proxy::<NetworkManager>(path)`) with `raw()` crate-only, which is also what would let the bus plumbing change without touching six crates. Not done here because it is an API design over five different proxy shapes (`Proxy::new`, `new_owned`, `MessageIterator::for_match_rule`, a collector's `.inner()`), and every call site has to move in one commit — a half-migrated seam is worse than an honest accessor.

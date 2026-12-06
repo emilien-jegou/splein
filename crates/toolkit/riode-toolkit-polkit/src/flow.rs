@@ -229,7 +229,7 @@ impl AuthFlow {
             self.supplementary_is_error.set(true);
             return;
         };
-        self.pam.start(&config_dir(&config), &config, &user);
+        self.pam.start(&config, &user);
     }
 
     /// The user name and PAM config for the selected identity. PolKit's
@@ -319,14 +319,7 @@ impl AuthFlow {
     }
 }
 
-/// The directory holding a PAM config, given the config name or path.
-fn config_dir(config: &str) -> String {
-    if config.contains('/') {
-        config.rsplit_once('/').map(|(dir, _)| dir.to_string()).unwrap_or_default()
-    } else {
-        "/etc/pam.d".to_string()
-    }
-}
+
 
 #[cfg(test)]
 #[path = "flow_tests.rs"]
