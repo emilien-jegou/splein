@@ -36,18 +36,6 @@ what decides which items are engine work and which are platform work):
 
 ## The gestures
 
-- [ ] 🐛 **`pointer-cancel`: an abandoned gesture says so.** `PointerTracker::cancel_gesture()` runs
-  when the window loses focus or a compositor grabs the pointer, and it fires **nothing** — so a row
-  that follows the pointer keeps a capture it can never learn to drop, and a pressed view stays
-  pinned to a position the pointer abandoned.
-  - This is a correctness bug before it is a feature: the state is already cleared, only the report
-    is missing.
-  - Payload: `CancelInfo { position }` (where the pointer was), fired on the captured node's chain.
-  - Where: `input/event.rs`, `input/router.rs` (`cancel_pointer_gesture`), `input/handlers.rs`,
-    the `on:` member list.
-  - Gate: a drag in flight, then a cancel, fires `pointer-cancel` once on the captured node and
-    leaves no capture, no pressed axis and no click armed.
-
 - [ ] 🧭 **`context-menu`: a secondary press, named.** Today it is
   `on:pointer-down` plus `if e.button == PointerButton::Secondary`, which every app writes and some
   write twice. One event, `ContextInfo { position }`, fired on the secondary press (not release:

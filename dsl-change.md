@@ -177,7 +177,8 @@ layout::transaction(|| {                   // the ordinary case the hook never h
 <g on:pinch={move |p: &PinchInfo| zoom.set(p.scale)}>
 // LANDED — fired once, when the throw passes SWIPE_SPEED and SWIPE_DISTANCE; one finger or two.
 <g on:swipe={move |s: &SwipeInfo| if s.direction == SwipeDirection::Left { next() }} />
-<g on:pointer-cancel={move |c: &CancelInfo| row.home()} />   // the gesture was taken away
+// LANDED — the gesture was taken away (focus lost, pointer gone, compositor grab).
+<g on:pointer-cancel={move |c: &CancelInfo| row.home()} />
 <g on:context-menu={move |c: &ContextInfo| menu.open_at(c.position)} />
 <g on:long-press={move |p: &LongPressInfo| peek.begin(p.position)} />   // held, not dragged
 <g on:key-up={move |k: &KeyEvent| peek.end()} />

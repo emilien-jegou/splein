@@ -17,6 +17,18 @@ three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path
 
 ## Queued from features
 
+- [ ] 🧭 **A page must say a gesture can be taken away, or nobody writes the recovery.** *(from
+  `roadmap/gestures.md`, whose `pointer-cancel` item landed)* `on:pointer-cancel` takes
+  `CancelInfo { position }` and fires when the engine gave the gesture up — window focus lost, the
+  pointer leaving the surface, a compositor grab. The engine always cleared the state; what changed
+  is that the views are told, so the recovery (a row springing home, a drag ghost vanishing, a
+  pressed axis clearing) is a handler rather than a guess.
+  - Why: this is the one input event whose absence reads as a stuck UI bug, and no existing page
+    mentions it because it did not exist.
+  - Where: the gesture page (queued above), beside `pinch`/`swipe`; if a page teaches drag release,
+    it should say the release is not guaranteed.
+  - Gate: the page shows `on:pointer-cancel` and says when it fires; the site builds.
+
 - [ ] 🧭 **A swipe is a decision, and the page has to say so before a reader re-derives it.**
   *(from `roadmap/gestures.md`, whose `swipe` item landed)* `on:swipe` takes
   `SwipeInfo { direction, distance, velocity, contacts }` and fires **once**, when the gesture ends

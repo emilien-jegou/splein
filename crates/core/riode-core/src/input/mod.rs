@@ -125,7 +125,7 @@ pub mod tracker;
 
 pub use clipboard::{join_parts, CutPayload};
 pub use event::{
-    ClickInfo, CursorIcon, DragInfo, GesturePhase, HoverInfo, PinchInfo, PointerButton,
+    CancelInfo, ClickInfo, CursorIcon, DragInfo, GesturePhase, HoverInfo, PinchInfo, PointerButton,
     PointerEvent, PointerId, PointerPhase, SwipeDirection, SwipeInfo, WheelInfo,
 };
 pub use gesture::GestureTracker;

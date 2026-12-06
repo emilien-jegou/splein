@@ -20,7 +20,8 @@ pub use crate::foundation::content::ImageFit;
 pub use crate::foundation::*;
 pub use crate::hot_reload::*;
 pub use crate::input::{
-    ClickInfo, CursorIcon, DragInfo, GesturePhase, HitTest, HoverInfo, KeyCode, KeyEvent,
+    CancelInfo, ClickInfo, CursorIcon, DragInfo, GesturePhase, HitTest, HoverInfo, KeyCode,
+    KeyEvent,
     PinchInfo, PointerButton, PointerEvent, PointerPhase, Propagation, SwipeDirection,
     SwipeInfo, WheelInfo,
 };

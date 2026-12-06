@@ -362,8 +362,8 @@ impl PointerTracker {
     /// The click burst is deliberately kept: a press that was abandoned should still not
     /// deliver a click, but a genuine double click on either side of a focus change is still a
     /// double click.
-    pub fn cancel_gesture(&mut self) {
-        self.gestures.cancel();
+    pub fn cancel_gesture(&mut self) -> Option<PinchInfo> {
+        let cancelled = self.gestures.cancel();
         self.held = false;
         self.drag_enabled = true;
         self.dragging = false;
@@ -372,6 +372,7 @@ impl PointerTracker {
         self.button = None;
         self.history.clear();
         self.cursor = None;
+        cancelled
     }
 
     /// Press position, which a gesture measures its drag from.

@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use crate::input::event::{
-    ClickInfo, DragInfo, HoverInfo, PinchInfo, PointerEvent, SwipeInfo, WheelInfo,
+    CancelInfo, ClickInfo, DragInfo, HoverInfo, PinchInfo, PointerEvent, SwipeInfo, WheelInfo,
 };
 use crate::input::handler::Handler;
 use crate::input::keyboard::KeyEvent;
@@ -69,6 +69,12 @@ pub struct HandlerSet {
     /// says which. Unlike every other member this one is a decision rather than a
     /// sample: the engine makes it, so no handler re-derives the threshold.
     pub swipe: Handler<SwipeInfo>,
+    /// Fired when a gesture is taken away rather than finished.
+    ///
+    /// The engine clears the capture, the press and the hover on focus loss or a
+    /// compositor grab; without this the view has no way to know its drag was
+    /// abandoned, and stays where the pointer left it.
+    pub pointer_cancel: Handler<CancelInfo>,
     /// Fired for a wheel/touchpad scroll at the pointer position.
     ///
     /// Routed by hit position (no press needed): the walk starts at the topmost node with a wheel
@@ -108,6 +114,7 @@ impl HandlerSet {
             self.drag_end.is_some(),
             self.pinch.is_some(),
             self.swipe.is_some(),
+            self.pointer_cancel.is_some(),
             self.wheel.is_some(),
             self.key.is_some(),
         ]
@@ -227,6 +234,12 @@ impl HandlerSet {
     #[inline]
     pub fn fire_swipe(&self, event: &SwipeInfo) -> Propagation {
         self.swipe.invoke(event)
+    }
+
+    /// Invokes the `pointer-cancel` handler, or bubbles when this node declared none.
+    #[inline]
+    pub fn fire_pointer_cancel(&self, event: &CancelInfo) -> Propagation {
+        self.pointer_cancel.invoke(event)
     }
 
     /// Invokes the `wheel` handler, or bubbles when this node declared none.

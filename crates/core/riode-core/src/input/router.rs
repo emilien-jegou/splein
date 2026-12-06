@@ -4,7 +4,8 @@ use super::selection::{current_selection, selectable, ActiveSelection, PendingPr
 use crate::foundation::Key;
 use crate::foundation::Point;
 use crate::input::event::{
-    ClickInfo, CursorIcon, GesturePhase, HoverInfo, PinchInfo, PointerEvent, PointerPhase, WheelInfo,
+    CancelInfo, ClickInfo, CursorIcon, GesturePhase, HoverInfo, PinchInfo, PointerEvent,
+    PointerPhase, WheelInfo,
 };
 use crate::input::handlers::Propagation;
 use crate::input::handler::Handler;
@@ -189,13 +190,70 @@ impl PointerRouter {
         self.hovered = None;
     }
 
-    pub fn cancel_gesture(&mut self) {
+    /// Gives up a gesture the pointer never finished, and says so.
+    ///
+    /// Called on focus loss, a pointer leaving the surface, or a compositor grab.
+    /// The state is cleared either way — that was never the gap; the gap was that
+    /// the *views* were never told, so a row that follows the pointer stayed
+    /// pinned where it was abandoned. The `pointer-cancel` report goes out before
+    /// the chains are dropped, because the chain is how it finds its listeners.
+    pub fn cancel_gesture(&mut self, arena: &mut TreeArena) -> bool {
+        let position = self.tracker.cursor.unwrap_or(Point::ZERO);
+        let cancelled = self.tracker.cancel_gesture();
+        let mut handled = false;
+        if let Some(info) = cancelled {
+            // A pinch that was taken away reports its own cancellation first:
+            // the geometry handler commits or unwinds before the press does.
+            handled |= self.pinch_event(arena, &info);
+        }
+        handled |= self.cancel_event(arena, position);
         self.clear_hover();
         self.press_chain.clear();
         self.chain.clear();
-        self.tracker.cancel_gesture();
         self.pending_collapse = None;
         self.pending_press = None;
+        handled
+    }
+
+    /// Reports an abandoned gesture to the chain that was holding it.
+    ///
+    /// From the topmost node of the press outward — the same walk `pinch` uses, so
+    /// a handler that bubbled before bubbles here.
+    fn cancel_event(&mut self, arena: &mut TreeArena, position: Point) -> bool {
+        let info = CancelInfo { position };
+        let origin = self
+            .press_chain
+            .first()
+            .copied()
+            .or_else(|| self.chain.first().map(|hit| hit.id));
+        let Some(target) = origin.filter(|id| arena.is_valid(*id)) else {
+            return false;
+        };
+        let mut handled = self.typed_claims(&*arena, Some(target), &info);
+        if !handled {
+            let mut id = Some(target);
+            while let Some(node) = id {
+                let slot = arena
+                    .get(node)
+                    .state
+                    .input
+                    .handlers
+                    .get()
+                    .map_or_else(Handler::default, |handlers| handlers.pointer_cancel.clone());
+                if slot.is_some() {
+                    let _eval_node = crate::reactive::context::enter_node(node, &*arena);
+                    let propagation = crate::runtime::callback_budget::measure("input:cancel", || {
+                        slot.invoke(&info)
+                    });
+                    handled = true;
+                    if propagation == Propagation::Stop {
+                        break;
+                    }
+                }
+                id = arena.parent(node);
+            }
+        }
+        handled
     }
 
     pub fn dispatch(

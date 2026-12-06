@@ -28,6 +28,7 @@ pub(crate) const ON_MEMBERS: &[&str] = &[
     "drag-step",
     "key",
     "pinch",
+    "pointer-cancel",
     "pointer-down",
     "pointer-enter",
     "pointer-leave",

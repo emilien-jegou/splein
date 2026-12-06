@@ -157,6 +157,19 @@ pub struct ClickInfo {
     pub click_count: u32,
 }
 
+/// Data handed to a `pointer-cancel` callback.
+///
+/// Fired when the engine gives up a gesture that the pointer never finished —
+/// the window lost focus, the cursor left the surface, a compositor grabbed the
+/// pointer. The state is cleared either way; this is the half that lets a view
+/// learn it, so a row that follows the pointer can go home instead of staying
+/// pinned where it was abandoned.
+#[derive(Copy, Clone, Debug, Default, PartialEq)]
+pub struct CancelInfo {
+    /// Where the pointer was when the gesture was taken away.
+    pub position: Point,
+}
+
 /// Data handed to a hover callback.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct HoverInfo {

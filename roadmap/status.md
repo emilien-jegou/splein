@@ -71,7 +71,10 @@ type. Gate: `crates/core/riode-elements/tests/namespace_probe.rs`. Page work: th
    contacts; and a pinch is never also a click. **`swipe` landed with it**: `SwipeInfo` carries a
    direction, the travel and the throw's velocity, fired once at the gesture's end past two
    thresholds — and a box that declares `on:swipe` becomes a drag target, because a swipe is a drag
-   that ended fast. Two rules: a gesture reports what the samples cannot,
+   that ended fast. **`pointer-cancel` landed with them**, closing the oldest hole of the three: the
+   tracker always cleared an abandoned gesture and never reported it, so a view could not learn that
+   its drag was over; a live pinch now reports `GesturePhase::Cancelled` first, and the press reports
+   `CancelInfo` after it. Two rules: a gesture reports what the samples cannot,
    and a gesture's life is `GesturePhase` — one enum, shared with the wheel. The groundwork landed
    the same day: `PointerEvent` carries a `PointerId`, and `ScrollPhase` became `GesturePhase`.
 2. **`animation-triggers.md` — the motion that follows a gesture, not a `set`.** *(FLIP landed 2026-12-06:
@@ -153,10 +156,10 @@ Then the existing list, in this order and for these reasons:
 | `toolkit.md` | `crates/toolkit/` — the platform and service crates | 2026-12-01 | 25 | 0 | 0 | open |
 | `toolkit-system.md` | desktop/system integration — tray, notifications, polkit, store | 2026-12-02 | 5 | 0 | 10 | open, mostly deferred |
 | `animation.md` | the motion API — springs, transitions, the declared phases, presence | 2026-12-03 | 11 | 0 | 2 | open |
-| `gestures.md` | the named gesture — pinch, swipe, cancel, the press-and-hold family | 2026-12-07 | 7 | 0 | 1 | open — `pointer-cancel` leads: a bug, not a feature |
+| `gestures.md` | the named gesture — pinch, swipe, cancel, the press-and-hold family | 2026-12-07 | 6 | 0 | 1 | open — `context-menu` leads |
 | `animation-triggers.md` | what starts a motion without a `set` — layout, gestures, scroll, stagger | 2026-12-03 | 2 | 0 | 0 | open — FLIP, the layout transaction, `drag="…"`, the scroll release, the element-site stagger, the stagger grid and the keyboard reorder landed; reorder's autoscroll wiring leads |
 | `animation-engine.md` | the animation execution model — tracks, sampling, scheduling | 2026-12-03 | 5 | 0 | 1 | open |
-| `documentation.md` | the end-user documentation site, and the queue features feed page work into | 2026-12-03 | 17 | 0 | 0 | open |
+| `documentation.md` | the end-user documentation site, and the queue features feed page work into | 2026-12-03 | 18 | 0 | 0 | open |
 | `scroll.md` | the viewport: publication, windowing, the components that leave | 2026-12-04 | 4 | 1 | 1 | open, Stage 4 half-built |
 | `never-crash.md` | the panic policy — what may panic and what must not | 2026-12-05 | 3 | 0 | 0 | policy + 3 open |
 | `seams.md` | the child-value boundary, doc pins, verification debt | 2026-12-05 | 9 | 1 | 0 | open |

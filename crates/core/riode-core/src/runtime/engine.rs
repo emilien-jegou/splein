@@ -1148,7 +1148,7 @@ impl Engine {
     /// sending moves to the view it was pressed on, so the view follows a pointer that no
     /// longer exists.
     pub fn cancel_pointer_gesture(&mut self) {
-        self.pointer.cancel_gesture();
+        self.pointer.cancel_gesture(&mut self.scheduler);
     }
 
     /// Drains queued pointer events, returning the state left behind by the last one.
