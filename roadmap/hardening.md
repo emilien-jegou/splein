@@ -83,10 +83,6 @@ per commit.
 
 ## High — the wire: untrusted bytes and fields
 
-- [ ] 🔒 **Routing input is a parsed type, not a `String`.** The `rsplit_once(':')` fallback stores arbitrary authority text as the host; `user:pass@host` and `host:8080abc` are caught incidentally by the bracket check, but `user@host`, `host#frag` and any control byte are not, and `resolve` re-enters `parse` on a server-supplied `Location`. `Authority` and `RequestTarget` become parse-only types that the transport takes, so a `String` that reached `Url` without going through the grammar cannot reach a socket; `#`, `@`, `?`, whitespace and CTL have no representation in the authority.
-  - Where: `crates/toolkit/riode-toolkit-net/src/url.rs:34-45,54-64,107`
-  - Gate: `tests/client.rs::an_authority_with_user_info_is_rejected`, `an_authority_with_a_fragment_is_rejected`, `an_authority_with_a_control_byte_is_rejected`
-
 - [ ] 🔒 **Child-process output cannot accumulate without limit, because the pipe is a bounded feed.** The readers use unbounded `lines()`, and pumping pushes into a `Signal<Vec<String>>` that is never capped — one unterminated record or a chatty child grows both the bridge and the retained state. The same record reader on the pipes, and one bounded `Vec` type (from `bounded::push_capped`) as the *type of the signal*, so the history cannot be uncapped by construction.
   - Where: `crates/toolkit/riode-toolkit-io/src/process.rs:77,158`
   - Gate: `tests/process.rs::an_unterminated_record_is_bounded`, `stdout_history_is_capped`

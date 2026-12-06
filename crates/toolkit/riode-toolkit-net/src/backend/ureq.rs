@@ -32,7 +32,10 @@ impl Default for UreqBackend {
 }
 
 impl Transport for UreqBackend {
-    #[tracing::instrument(skip_all, fields(host = %request.url.host, path = %request.url.path))]
+    #[tracing::instrument(
+        skip_all,
+        fields(host = %request.url.host(), path = %request.url.path())
+    )]
     fn exchange(
         &self,
         request: &WireRequest,
@@ -164,8 +167,8 @@ fn is_redirect(status: u16) -> bool {
 
 /// Whether scheme, host or port differs — the credential-strip trigger.
 fn origin_changed(before: &Url, after: &Url) -> bool {
-    before.scheme != after.scheme
-        || before.host != after.host
+    before.scheme() != after.scheme()
+        || before.authority() != after.authority()
         || before.effective_port() != after.effective_port()
 }
 
@@ -191,7 +194,7 @@ fn is_credential(name: &HeaderName) -> bool {
 
 /// scheme + authority + target, as ureq expects it.
 fn absolute(url: &Url) -> String {
-    format!("{}://{}{}", url.scheme, url.authority(), url.target())
+    format!("{}://{}{}", url.scheme(), url.authority(), url.target())
 }
 
 #[cfg(test)]

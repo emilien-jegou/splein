@@ -120,10 +120,7 @@ impl Request {
             None => Url::parse(&self.path)?,
         };
         for (key, value) in &self.query {
-            url.query = Some(match url.query.take() {
-                Some(existing) if !existing.is_empty() => format!("{existing}&{key}={value}"),
-                _ => format!("{key}={value}"),
-            });
+            url.push_pair(&format!("{key}={value}"))?;
         }
 
         let mut headers = self.inner.headers.clone();

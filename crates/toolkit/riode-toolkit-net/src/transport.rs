@@ -58,7 +58,11 @@ pub struct TcpTransport;
 impl Transport for TcpTransport {
     #[tracing::instrument(
         skip_all,
-        fields(method = request.method.as_str(), host = %request.url.host, path = %request.url.path)
+        fields(
+            method = request.method.as_str(),
+            host = %request.url.host(),
+            path = %request.url.path()
+        )
     )]
     fn exchange(
         &self,
@@ -66,7 +70,7 @@ impl Transport for TcpTransport {
         cancel: &Cancel,
         limits: Limits,
     ) -> NetResult<WireResponse> {
-        if request.url.scheme == "https" {
+        if request.url.scheme().is_secure() {
             return Err(NetError::Url(
                 "https needs a TLS backend; enable net-backend-tls".to_string(),
             ));
@@ -78,11 +82,11 @@ impl Transport for TcpTransport {
         // that blocks for a minute would make that a promise this transport
         // does not keep.
         let started = Instant::now();
-        let address = (request.url.host.as_str(), request.url.effective_port())
+        let address = (request.url.host(), request.url.effective_port())
             .to_socket_addrs()
             .map_err(|error| NetError::Dns(error.to_string()))?
             .next()
-            .ok_or_else(|| NetError::Dns(format!("no address for {}", request.url.host)))?;
+            .ok_or_else(|| NetError::Dns(format!("no address for {}", request.url.host())))?;
         cancel.check().map_err(|_| NetError::Cancelled)?;
         let budget = limits.connect.saturating_sub(started.elapsed());
         if budget.is_zero() {

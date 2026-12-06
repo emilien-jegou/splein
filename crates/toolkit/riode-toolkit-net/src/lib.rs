@@ -50,6 +50,8 @@
 
 /// The `body` module.
 pub mod body;
+/// The `authority` module.
+pub mod authority;
 /// The `client` module.
 pub mod client;
 /// The `connectivity` module.
@@ -64,6 +66,8 @@ pub mod parse;
 pub mod request;
 /// The `response` module.
 pub mod response;
+/// The `target` module.
+pub mod target;
 /// The `transport` module.
 pub mod transport;
 /// The `url` module.
@@ -71,6 +75,7 @@ pub mod url;
 /// The `wire` module.
 pub mod wire;
 
+pub use authority::Authority;
 pub use body::{decode, Framing};
 pub use client::{use_http_client, ClientInner, Http, HttpClient};
 pub use connectivity::{route_table_reachability, use_online, OnlineProbe, Reachability, RouteProbe};
@@ -78,8 +83,9 @@ pub use error::{NetError, NetResult, Phase};
 pub use header::{pair, HeaderName, HeaderValue};
 pub use request::Request;
 pub use response::Response;
+pub use target::RequestTarget;
 pub use transport::{Limits, TcpTransport, Transport};
-pub use url::{encode, Url};
+pub use url::{encode, Scheme, Url};
 pub use wire::{Method, WireRequest, WireResponse};
 
 /// The `backend` module.

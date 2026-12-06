@@ -104,7 +104,7 @@ fn a_query_value_that_would_change_the_meaning_is_escaped() {
     let mut url = url;
     url.push_query("q", "a b&c=d");
     // `&`, `=` and a space would split or truncate the query if sent raw.
-    assert_eq!(url.target(), "/?q=a%20b%26c%3Dd");
+    assert_eq!(url.target().to_string(), "/?q=a%20b%26c%3Dd");
 }
 
 #[test]
@@ -230,7 +230,7 @@ fn a_malformed_url_is_an_error_before_any_socket() {
     assert!(Url::parse("ftp://example.com/x").is_err());
     let good = Url::parse("http://example.com:8080/a/b?q=1").expect("url");
     assert_eq!(good.effective_port(), 8080);
-    assert_eq!(good.target(), "/a/b?q=1");
+    assert_eq!(good.target().to_string(), "/a/b?q=1");
 }
 
 #[test]
@@ -238,14 +238,17 @@ fn an_ipv6_literal_resolves_bracket_free() {
     // The host is stored bracket-free (std's resolver rejects brackets) but the
     // `Host` header re-brackets per RFC 3986.
     let url = Url::parse("http://[::1]:8080/x").expect("url");
-    assert_eq!(url.host, "::1");
+    assert_eq!(url.host(), "::1");
     assert_eq!(url.effective_port(), 8080);
-    assert_eq!(url.authority(), "[::1]:8080");
-    assert_eq!(url.resolve("/y").expect("resolve").authority(), "[::1]:8080");
+    assert_eq!(url.authority().to_string(), "[::1]:8080");
+    assert_eq!(
+        url.resolve("/y").expect("resolve").authority().to_string(),
+        "[::1]:8080"
+    );
 
     let no_port = Url::parse("http://[fe80::1]/").expect("url");
-    assert_eq!(no_port.host, "fe80::1");
-    assert_eq!(no_port.authority(), "[fe80::1]");
+    assert_eq!(no_port.host(), "fe80::1");
+    assert_eq!(no_port.authority().to_string(), "[fe80::1]");
     assert_eq!(no_port.effective_port(), 80);
 }
 
@@ -254,4 +257,29 @@ fn a_bare_ipv6_host_is_rejected_rather_than_mis_split() {
     // `::1` split on its last colon would read as host `::`, port 1.
     let failure = Url::parse("http://::1/x").expect_err("ambiguous bare ipv6");
     assert!(failure.to_string().contains("brackets"), "{failure:?}");
+}
+
+#[test]
+fn an_authority_with_user_info_is_rejected() {
+    // `user:pass@host` is not a host with an `@` in it: a peer reads the part
+    // before the `@` as credentials, so the authority has no spelling for it.
+    let failure = Url::parse("http://user:pass@example.com/x").expect_err("user info");
+    assert!(failure.to_string().contains("user info"), "{failure:?}");
+    assert!(Url::parse("http://example.com/x").is_ok());
+}
+
+#[test]
+fn an_authority_with_a_fragment_is_rejected() {
+    // A `#` ends the request at the client; a host that held one would send the
+    // fragment to a peer as part of the host name.
+    let failure = Url::parse("http://example.com#frag/x").expect_err("fragment");
+    assert!(failure.to_string().contains("fragment"), "{failure:?}");
+}
+
+#[test]
+fn an_authority_with_a_control_byte_is_rejected() {
+    let failure = Url::parse("http://exa\u{7}mple.com/x").expect_err("control byte");
+    assert!(failure.to_string().contains("host holds"), "{failure:?}");
+    let space = Url::parse("http://exa mple.com/x").expect_err("space");
+    assert!(space.to_string().contains("host holds"), "{space:?}");
 }
