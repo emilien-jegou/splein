@@ -81,7 +81,7 @@ fn skips_subtree(
         return false;
     }
     if crate::runtime::frame_trace::enabled() {
-        let key = node.key.as_ref().map(|key| key.0.as_str()).unwrap_or("-");
+        let key = node.key().map_or("-", |key| key.as_str());
         crate::runtime::frame_trace::event(
             "compile.cull",
             format_args!(

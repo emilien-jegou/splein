@@ -41,9 +41,6 @@ real gate.
 
 ## Medium
 
-- [ ] 🧱 **M4 — `Key(pub String)` plus a blanket `From<S>` makes tree identity forgeable** — a colliding key merges or steals reconciliation and per-key hook state; `LayoutNode.key` is a `pub` field, so with H1/H2 identity can be rewritten outside `bind_key`.
-  - Where: `crates/core/riode-core/src/foundation/key.rs:5-19`.
-  - Fix: private field, string conversions only on the builder surface, `LayoutNode.key` private and written through `TreeArena::bind_key`.
 - [ ] 🔒 **M8 — `PamConversation::start(config_dir, config, user)` accepts arbitrary PAM stacks** — a caller can point the conversation at any `pam.d`-shaped directory it controls.
   - Where: `crates/toolkit/riode-toolkit-auth/src/pam.rs:70`.
   - Fix: a `PamStack` enum (`Polkit`, `Greeter`, explicit `Path` constructor behind a feature); `config_dir` resolved inside the crate.

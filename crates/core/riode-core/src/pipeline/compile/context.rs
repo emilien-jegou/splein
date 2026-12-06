@@ -81,7 +81,7 @@ pub fn compile_stacking_context(
             .get(ctx.node_id)
             .key
             .as_ref()
-            .map(|key| key.0.as_str())
+            .map(|key| key.as_str())
             .unwrap_or("-");
         crate::runtime::frame_trace::event(
             "compile.context",

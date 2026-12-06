@@ -48,7 +48,7 @@ pub struct FrozenLayout {
 
 fn segment(arena: &TreeArena, id: NodeId, index: usize) -> String {
     match &arena.get(id).key {
-        Some(k) => k.0.clone(),
+        Some(k) => k.as_str().to_string(),
         None => format!("#{index}"),
     }
 }
@@ -290,7 +290,7 @@ impl FrozenLayout {
         let origin = Point::new(abs.x, abs.y);
         for (i, child) in kids {
             let seg = match &arena.get(child).key {
-                Some(k) => k.0.clone(),
+                Some(k) => k.as_str().to_string(),
                 None => format!("#{i}"),
             };
             let child_path = format!("{path}/{seg}");

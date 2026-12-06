@@ -563,7 +563,7 @@ mod tests {
             engine.with_arena(|arena, root| {
                 let mut stack = vec![root];
                 while let Some(id) = stack.pop() {
-                    if arena.get(id).key.as_ref().is_some_and(|k| k.0 == "mover") {
+                    if arena.get(id).key().is_some_and(|k| k.as_str() == "mover") {
                         return Some(arena.get(id).transform.ty);
                     }
                     for child in arena.children(id) {

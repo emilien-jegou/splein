@@ -36,7 +36,7 @@ impl ChildSegment {
                         .map(|(child_index, child)| {
                             let child_key = child
                                 .key()
-                                .map(|key| key.0)
+                                .map(|key| key.as_str().to_string())
                                 .unwrap_or_else(|| child_index.to_string());
                             child.with_key(format!("{identity}:child:{child_key}"))
                         })

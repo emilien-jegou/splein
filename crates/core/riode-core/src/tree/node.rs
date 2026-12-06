@@ -37,7 +37,12 @@ impl PaintLayer {
 
 #[derive(Default)]
 pub struct LayoutNode {
-    pub key: Option<Key>,
+    /// The identity this node was bound under, if any.
+    ///
+    /// Crate-only, read through [`Self::key`]: identity is written by the reconciler
+    /// (`TreeArena::bind_key` and the build that binds a node), never by a consumer that found the
+    /// node — a key overwritten from outside merges or steals another subtree's per-key hook state.
+    pub(crate) key: Option<Key>,
     pub component_owner: Option<ComponentOwner>,
     pub kind: NodeKind,
     pub style: NodeStyle,
@@ -63,6 +68,13 @@ pub struct LayoutNode {
 }
 
 impl LayoutNode {
+    /// The identity this node was bound under, if any.
+    ///
+    /// The read half of [`Self::key`]: consumers name a node, they do not re-key it.
+    pub fn key(&self) -> Option<&Key> {
+        self.key.as_ref()
+    }
+
     pub fn new(kind: NodeKind) -> Self {
         Self {
             key: None,

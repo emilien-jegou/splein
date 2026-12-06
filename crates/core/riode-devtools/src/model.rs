@@ -31,7 +31,7 @@ fn visit(arena: &TreeArena, id: NodeId, viewport: ResolvedRect, out: &mut Vec<In
     if !rect.is_empty() && intersects(rect, viewport) {
         out.push(InspectedBox {
             rect,
-            role: role_of(arena, id, node.key.as_ref()),
+            role: role_of(arena, id, node.key()),
             fill: fill_of(node.style.paint.surface.as_ref()),
         });
     }
@@ -46,7 +46,7 @@ fn role_of(arena: &TreeArena, id: NodeId, key: Option<&Key>) -> String {
         return owner.type_name.to_string();
     }
     if let Some(key) = key {
-        return key.0.clone();
+        return key.as_str().to_string();
     }
     match &arena.get(id).kind {
         NodeKind::Group => "group".to_string(),

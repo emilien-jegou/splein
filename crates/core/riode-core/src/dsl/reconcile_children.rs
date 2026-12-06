@@ -152,7 +152,7 @@ pub(crate) fn reconcile_children(
                     .get(*stale)
                     .key
                     .as_ref()
-                    .map(|k| k.0.to_string())
+                    .map(|k| k.as_str().to_string())
                     .unwrap_or_else(|| "<unkeyed>".into());
                 purge_node(runtime, arena, router, *stale);
                 removed_keys.push(k);
