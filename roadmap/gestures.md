@@ -36,40 +36,6 @@ what decides which items are engine work and which are platform work):
 
 ## The gestures
 
-- [ ] 🧭 **`pinch`: two contacts, one event — and a pan and a twist are the same event.** Highest
-  priority of the file, and the item that unblocks the rest: nothing multi-contact exists today
-  (`input/tracker.rs` tracks one position, one press, one capture).
-  - Payload: `PinchInfo { position, scale, rotation, delta, phase, contacts }` — `position` is the
-    centroid, `scale` and `rotation` are **cumulative since the gesture started** (1.0 and 0 at
-    start, which is what a handler wants and what a per-frame delta would make it recompute),
-    `delta` is this sample's centroid movement, `contacts` is how many pointers are down.
-  - A **two-finger pan is `scale == 1.0`** and a **twist is `rotation != 0`**: three behaviours, one
-    event, because they are three readings of the same two points. A separate `on:pan` would be
-    `on:drag-*` again with a different finger count.
-  - Two sources must feed it: **synthetic contacts** (touch samples, where the engine computes the
-    geometry from two `PointerId`s) and **platform deltas** (macOS `TouchpadMagnify`/`TouchpadRotate`,
-    where the OS gives per-event increments and no positions). The recogniser therefore accumulates;
-    it does not assume two live points.
-  - A third contact must not change the geometry — the first two own the gesture, which is every
-    platform's rule.
-  - Why: a trackpad pinch is the only zoom a shell has, and a two-finger pan is how a trackpad
-    scrolls a canvas that is not a viewport.
-  - Where: `input/event.rs` (`PinchInfo`), `input/gesture.rs` (new — the recogniser), `input/tracker.rs`
-    (contacts), `input/router.rs` (dispatch to the common ancestor of both press targets),
-    `input/handlers.rs`, `crates/core/riode-elements/src/group/handlers.rs`, `schema/namespace.rs`.
-  - Gate: a two-contact fixture reports a scale above 1 and a centroid that stays put; two contacts
-    that move together report `scale == 1` and the movement in `delta`; a quarter turn reports
-    `rotation == π/2`; a gesture whose fingers land on two sibling rows fires once on their common
-    ancestor and never as a click or a drag; a third finger changes nothing.
-
-  ```rust
-  // before — hand-rolled from two pointer streams that cannot be told apart
-  <g on:pointer-down={…} on:pointer-move={move |e: &PointerEvent| span.set(spread(&points, e.position))}>
-
-  // after — one gesture, three readings, named on the box
-  <g on:pinch={move |p: &PinchInfo| { zoom.set(p.scale); turn.set(p.rotation); pan.set(p.position); }}>
-  ```
-
 - [ ] 🧭 **`swipe`: the two-finger flick, and the one-finger one — the commitment at the end of a pan.**
   Fired **once**, at `GesturePhase::Ended`,
   when the gesture's speed passed a threshold — carrying `SwipeInfo { direction, distance, velocity,
@@ -79,6 +45,9 @@ what decides which items are engine work and which are platform work):
   and a photo strip on a phone.
   - Not a per-frame stream: that is `drag-step` and `pinch`. A swipe is the *decision*, and the
     engine is the only layer that can make it once instead of per handler.
+  - *(The foundation landed 2026-12-07: `GestureTracker` recognises two contacts and reports
+    `contacts`, so what is left here is the release-velocity decision and the payload — the same
+    `drag_end` velocity the tracker already measures, read once at `Ended`.)*
   - Platform caveat, recorded so nobody expects magic: a **two-finger trackpad swipe usually arrives
     as a wheel streak**, because the compositor owns the gesture and forwards axis deltas. `on:wheel`
     already reports that (with phases, and the snap landing now built on it). `swipe` covers touch

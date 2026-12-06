@@ -4,7 +4,7 @@ use super::selection::{current_selection, selectable, ActiveSelection, PendingPr
 use crate::foundation::Key;
 use crate::foundation::Point;
 use crate::input::event::{
-    ClickInfo, CursorIcon, HoverInfo, PointerEvent, PointerPhase, WheelInfo,
+    ClickInfo, CursorIcon, GesturePhase, HoverInfo, PinchInfo, PointerEvent, PointerPhase, WheelInfo,
 };
 use crate::input::handlers::Propagation;
 use crate::input::handler::Handler;
@@ -27,6 +27,9 @@ pub struct PointerRouter {
     pub(crate) chain: Vec<HitNode>,
     pub(crate) hovered: Option<NodeId>,
     pub(crate) press_chain: Vec<NodeId>,
+    /// The node a live multi-contact gesture belongs to: the common ancestor of
+    /// the two contacts' targets, decided when the gesture starts.
+    gesture_target: Option<NodeId>,
     pub(crate) clock: f32,
     pub(crate) wall_now: f32,
     pub(crate) active_selection: Option<ActiveSelection>,
@@ -72,6 +75,7 @@ impl PointerRouter {
             chain: Vec::new(),
             hovered: None,
             press_chain: Vec::new(),
+            gesture_target: None,
             clock: 0.0,
             wall_now: 0.0,
             active_selection: None,
@@ -264,6 +268,10 @@ impl PointerRouter {
                 );
                 self.extend_active_selection(arena, event.position);
             }
+            TrackerChange::Pinched(info) => {
+                handled |= self.pinch_event(arena, &info);
+            }
+            TrackerChange::GestureHeld => {}
             TrackerChange::Released { click } => {
                 handled |= self.handle_release(arena, event, click);
             }
@@ -572,6 +580,65 @@ impl PointerRouter {
         false
     }
 
+    /// Offers a pinch on the typed channel, then to the `pinch` slot above the
+    /// gesture's target.
+    ///
+    /// The target is the **common ancestor** of the two contacts' press targets,
+    /// decided once when the gesture starts: two fingers landing on two sibling
+    /// rows is a pinch of the list, and choosing either row would be arbitrary.
+    /// The walk from there is a bubble, like every other event — an ancestor with
+    /// no slot is skipped, and `Propagation::Stop` ends it.
+    fn pinch_event(&mut self, arena: &mut TreeArena, info: &PinchInfo) -> bool {
+        if info.phase == GesturePhase::Started {
+            self.gesture_target = self.gesture_origin(arena);
+        }
+        let Some(target) = self.gesture_target.filter(|id| arena.is_valid(*id)) else {
+            self.gesture_target = None;
+            return false;
+        };
+        let mut handled = self.typed_claims(&*arena, Some(target), info);
+        if !handled {
+            let mut id = Some(target);
+            while let Some(node) = id {
+                let slot = arena
+                    .get(node)
+                    .state
+                    .input
+                    .handlers
+                    .get()
+                    .map_or_else(Handler::default, |handlers| handlers.pinch.clone());
+                if slot.is_some() {
+                    let _eval_node = crate::reactive::context::enter_node(node, &*arena);
+                    let propagation = crate::runtime::callback_budget::measure("input:pinch", || {
+                        slot.invoke(info)
+                    });
+                    handled = true;
+                    if propagation == Propagation::Stop {
+                        break;
+                    }
+                }
+                id = arena.parent(node);
+            }
+        }
+        if info.phase.is_end() {
+            self.gesture_target = None;
+        }
+        handled
+    }
+
+    /// Where a gesture that just started belongs: the closest node that contains
+    /// both contacts' targets.
+    fn gesture_origin(&self, arena: &TreeArena) -> Option<NodeId> {
+        let first = self.press_chain.first().copied().filter(|n| arena.is_valid(*n));
+        let second = self.chain.first().map(|hit| hit.id).filter(|n| arena.is_valid(*n));
+        match (first, second) {
+            (Some(a), Some(b)) => Some(common_ancestor(arena, a, b)),
+            (Some(a), None) => Some(a),
+            (None, Some(b)) => Some(b),
+            (None, None) => None,
+        }
+    }
+
     fn update_hover(&mut self, arena: &mut TreeArena, position: Point) -> bool {
         // Hover tracking is wider than press targeting: a box that only
         // styles itself on hover (`if @hovered { fill=... }`) has no handlers
@@ -754,6 +821,26 @@ fn hovers(arena: &TreeArena, id: NodeId) -> bool {
         .axes
         .as_ref()
         .is_some_and(|axes| axes.hovered != crate::dsl::axis::AxisBits::UNDECLARED)
+}
+
+/// The closest node that is an ancestor of both `a` and `b` — `a` itself when one
+/// contains the other.
+///
+/// Walks `a`'s ancestry outward and stops at the first node `b` also sits under:
+/// the tree is deep and narrow, so this is a handful of parent hops, not a set.
+fn common_ancestor(arena: &TreeArena, a: NodeId, b: NodeId) -> NodeId {
+    let mut candidate = Some(a);
+    while let Some(node) = candidate {
+        let mut probe = Some(b);
+        while let Some(ancestor) = probe {
+            if ancestor == node {
+                return node;
+            }
+            probe = arena.parent(ancestor);
+        }
+        candidate = arena.parent(node);
+    }
+    a
 }
 
 fn absorbs(arena: &TreeArena, id: NodeId) -> bool {

@@ -17,6 +17,21 @@ three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path
 
 ## Queued from features
 
+- [ ] 🧭 **A pinch is three behaviours, and no page can teach that yet.** *(from
+  `roadmap/gestures.md`, whose `pinch` item landed)* `on:pinch` takes `PinchInfo { position, scale,
+  rotation, delta, phase, contacts }`. The claim that needs a page is the one the payload makes by
+  existing: **a pinch, a two-finger pan and a twist are one event** — `scale` is cumulative since the
+  gesture started (`1.0` at start), `rotation` likewise, `delta` is the centroid's movement, and a
+  pan is simply `scale == 1.0`. Also worth stating: the gesture belongs to the **common ancestor** of
+  the two contacts, so two fingers on two rows pinches the list; and `GesturePhase::Ended` is where
+  a handler commits, because `scale` is cumulative and the end is the last reading.
+  - Why: a reader who assumes `scale` is per-event writes a zoom that drifts, and a reader who binds
+    a row's `on:pinch` will see it fire only when both fingers land inside that row.
+  - Where: the interactions page (the one owning `on:click` / `on:drag-*`) or a new gesture section
+    beside it; `16DragReorder.mdx` shows the drag family and is the natural neighbour.
+  - Gate: the page shows a pinch zoom (`zoom.set(p.scale)`), a two-finger pan (`p.delta`), and says
+    plainly that the target is the common ancestor and that `scale` is cumulative; the site builds.
+
 - [ ] 🧭 **The stagger page shows a row, and the grid and the per-item target are new.** *(from
   `roadmap/animation-triggers.md`, whose stagger-grid item landed)* `13Playback.mdx` teaches
   `.stagger(...)` with one target repeated N times. Two spellings joined it: `Stagger::grid(rows,

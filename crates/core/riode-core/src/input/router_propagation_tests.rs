@@ -1,11 +1,11 @@
 // Responsibility: Proof that bubbling handlers do not consume — a wheel passes outward past a
 // viewport with nothing to scroll, and a key keeps rising past a viewport on the focus path.
 
-use super::event::WheelInfo;
+use super::event::{ClickInfo, PinchInfo, WheelInfo};
 use super::handler::Handler;
 use super::handlers::{HandlerSet, NodeHandlers, Propagation};
 use super::imports::*;
-use super::event::{PointerButton, PointerEvent, PointerPhase, GesturePhase};
+use super::event::{GesturePhase, PointerButton, PointerEvent, PointerId, PointerPhase};
 use super::keyboard::{KeyCode, KeyEvent};
 use super::router::PointerRouter;
 use std::cell::RefCell;

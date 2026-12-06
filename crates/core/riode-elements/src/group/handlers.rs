@@ -3,7 +3,8 @@
 
 use crate::group::GroupElement;
 use riode_core::input::{
-    ClickInfo, DragInfo, Handler, HoverInfo, KeyEvent, PointerEvent, Propagation, WheelInfo,
+    ClickInfo, DragInfo, Handler, HoverInfo, KeyEvent, PinchInfo, PointerEvent, Propagation,
+    WheelInfo,
 };
 
 pub trait Behavior {
@@ -75,6 +76,8 @@ handlers! {
     on_drag_step => drag_step : DragInfo,
     /// The release that ends a drag, carrying the velocity the gesture measured.
     on_drag_end => drag_end : DragInfo,
+    /// A two-finger gesture — a pinch, a pan or a twist, one event.
+    on_pinch => pinch : PinchInfo,
     /// A wheel or touchpad scroll at the pointer's position.
     on_wheel => wheel : WheelInfo,
     /// A key press while this box or its subtree owns focus.

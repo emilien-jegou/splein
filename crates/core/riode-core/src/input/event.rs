@@ -76,6 +76,33 @@ pub struct DragInfo {
     pub held: bool,
 }
 
+/// Data handed to a pinch callback.
+///
+/// A **pinch**, a **two-finger pan** and a **twist** are the same event: they are
+/// three readings of the two points a gesture was made of. `scale` and `rotation`
+/// are cumulative since the gesture started (`1.0` and `0.0` at the start —
+/// accumulating is what a zoom wants, and a per-event delta would make every
+/// handler do it), `delta` is the centroid's movement since the previous sample,
+/// and `position` is the centroid, which is where a pinch is aimed.
+///
+/// `scale == 1.0` with a moving `delta` is a pan; `rotation != 0.0` is a twist.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct PinchInfo {
+    /// The midpoint between the contacts, in absolute window coordinates.
+    pub position: Point,
+    /// How far the contacts have spread since the gesture began, `1.0` at start.
+    pub scale: f32,
+    /// How far the line between the contacts has turned since the gesture began,
+    /// in radians, folded into `(-π, π]`.
+    pub rotation: f32,
+    /// Centroid movement since the previous sample, in window pixels.
+    pub delta: Point,
+    /// Where this gesture is in its life.
+    pub phase: GesturePhase,
+    /// How many pointers were down — `2` for a pinch, less once one has lifted.
+    pub contacts: u8,
+}
+
 /// Data handed to a click callback.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct ClickInfo {

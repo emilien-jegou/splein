@@ -1,7 +1,8 @@
 // Single responsibility: Pointer gesture state: capture, drag recognition, and release velocity.
 
 use crate::foundation::Point;
-use crate::input::event::{DragInfo, PointerButton, PointerEvent, PointerPhase};
+use crate::input::event::{DragInfo, PinchInfo, PointerButton, PointerEvent, PointerPhase};
+use crate::input::gesture::GestureTracker;
 use crate::tree::NodeId;
 
 /// Pointer travel, in logical pixels, before a press becomes a drag rather than a click.
@@ -70,6 +71,9 @@ pub struct PointerTracker {
     /// past the second would select a paragraph. Wall time has no clamp.
     last_click_wall: f32,
     history: Vec<Sample>,
+    /// The two-contact recogniser. It reads the same samples and answers the
+    /// gestures a single pointer cannot be: a pinch, a two-finger pan, a twist.
+    gestures: GestureTracker,
 }
 
 impl PointerTracker {
@@ -177,6 +181,21 @@ impl PointerTracker {
     /// differ whenever frames run on demand: engine time clamps idle gaps for
     /// animation stability, wall time reports them in full.
     pub fn feed(&mut self, event: &PointerEvent, at: f32, wall_now: f32) -> TrackerChange {
+        // The recogniser reads the sample before the primary machine can: a
+        // second contact turns two fingers into a gesture, and a gesture is
+        // neither a click nor a drag. Everything about the primary state — the
+        // press, the capture, the burst — survives the gesture and is disarmed
+        // while it lasts.
+        if let Some(info) = self.gestures.feed(event) {
+            self.hold_for_gesture();
+            return TrackerChange::Pinched(info);
+        }
+        if self.gestures.is_active() {
+            // A live gesture owns every sample until it ends, including the ones
+            // it does not read (a third finger, a hover between samples). Nothing
+            // to dispatch, and nothing for the primary machine to see either.
+            return TrackerChange::GestureHeld;
+        }
         match event.phase {
             PointerPhase::Down if self.button.is_some() => return TrackerChange::Moved,
             PointerPhase::Up if self.button != Some(event.button) => return TrackerChange::Moved,
@@ -262,6 +281,19 @@ impl PointerTracker {
         }
     }
 
+    /// Disarms the primary gesture because two fingers replaced it.
+    ///
+    /// A pinch must not also produce a click, and the finger that is left when the
+    /// other lifts must not drag: the press is already spoken for. `drag_enabled`
+    /// is restored by the router on the next press, so this only lasts as long as
+    /// the gesture does.
+    fn hold_for_gesture(&mut self) {
+        self.click_armed = false;
+        self.dragging = false;
+        self.drag_enabled = false;
+        self.history.clear();
+    }
+
     /// Appends a sample, discarding history older than the velocity window.
     fn push_sample(&mut self, position: Point, at: f32) {
         self.history.push(Sample { position, at });
@@ -300,6 +332,7 @@ impl Default for PointerTracker {
             button: None,
             last_click_wall: 0.0,
             history: Vec::new(),
+            gestures: GestureTracker::new(),
         }
     }
 }
@@ -321,6 +354,7 @@ impl PointerTracker {
     /// deliver a click, but a genuine double click on either side of a focus change is still a
     /// double click.
     pub fn cancel_gesture(&mut self) {
+        self.gestures.cancel();
         self.held = false;
         self.drag_enabled = true;
         self.dragging = false;
@@ -345,7 +379,7 @@ impl PointerTracker {
 }
 
 /// What a tracker change means for dispatch.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq)]
 pub enum TrackerChange {
     /// A button went down; the hit chain should capture the topmost interested node.
     Pressed,
@@ -362,4 +396,9 @@ pub enum TrackerChange {
     Released { click: u32 },
     /// A drag finished on release.
     DragEnded,
+    /// A multi-contact gesture moved: a pinch, a two-finger pan, a twist.
+    Pinched(PinchInfo),
+    /// A sample arrived while a gesture was live and changed nothing about it —
+    /// a third finger, or a hover between two contacts. Consumed, not dispatched.
+    GestureHeld,
 }

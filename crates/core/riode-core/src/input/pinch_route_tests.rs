@@ -1,0 +1,133 @@
+// Responsibility: Proof that a two-contact gesture is routed to the common
+// ancestor of its contacts — and is never also a click.
+
+use super::event::{
+    ClickInfo, GesturePhase, PinchInfo, PointerButton, PointerEvent, PointerId, PointerPhase,
+};
+use super::handler::Handler;
+use super::handlers::{HandlerSet, NodeHandlers};
+use super::imports::*;
+use super::router::PointerRouter;
+use std::cell::RefCell;
+use std::rc::Rc;
+
+fn box_at(x: f32, y: f32, w: f32, h: f32) -> LayoutNode {
+    let mut node = LayoutNode::new(NodeKind::Group);
+    node.resolved_rect = ResolvedRect::new(x, y, w, h);
+    node
+}
+
+/// A root box with two rows in it, side by side.
+fn two_rows() -> (TreeArena, NodeId, NodeId, NodeId) {
+    let mut arena = TreeArena::default();
+    let root = arena.insert(box_at(0.0, 0.0, 200.0, 200.0));
+    let left = arena.insert(box_at(0.0, 0.0, 100.0, 200.0));
+    let right = arena.insert(box_at(100.0, 0.0, 100.0, 200.0));
+    arena.set_children(root, vec![left, right]);
+    (arena, root, left, right)
+}
+
+fn press_event(id: u32, phase: PointerPhase, x: f32, y: f32) -> PointerEvent {
+    PointerEvent {
+        position: Point::new(x, y),
+        button: PointerButton::Primary,
+        phase,
+        id: PointerId(id),
+        click_count: 0,
+        shift: false,
+        alt: false,
+        ctrl: false,
+        meta: false,
+    }
+}
+
+fn install_pinch(arena: &mut TreeArena, id: NodeId, hits: Rc<RefCell<Vec<PinchInfo>>>) {
+    let handler = move |info: &PinchInfo| {
+        hits.borrow_mut().push(*info);
+    };
+    arena.get_mut(id).state.input.handlers = NodeHandlers::from_store(HandlerSet {
+        pinch: Handler::new(handler),
+        ..Default::default()
+    });
+}
+
+fn install_press_and_click(arena: &mut TreeArena, id: NodeId, clicks: Rc<RefCell<u32>>) {
+    let pointer_down = move |_: &PointerEvent| {};
+    let click = move |_: &ClickInfo| {
+        *clicks.borrow_mut() += 1;
+    };
+    arena.get_mut(id).state.input.handlers = NodeHandlers::from_store(HandlerSet {
+        pointer_down: Handler::new(pointer_down),
+        click: Handler::new(click),
+        ..Default::default()
+    });
+}
+
+#[test]
+fn two_fingers_on_two_rows_pinch_their_common_ancestor() {
+    // A pinch whose fingers land on two rows is a pinch of the *list*: choosing
+    // either row would be arbitrary, and neither row declared the gesture.
+    let (mut arena, root, left, right) = two_rows();
+    let pinches: Rc<RefCell<Vec<PinchInfo>>> = Rc::new(RefCell::new(Vec::new()));
+    let clicks = Rc::new(RefCell::new(0));
+    install_pinch(&mut arena, root, Rc::clone(&pinches));
+    install_press_and_click(&mut arena, left, Rc::clone(&clicks));
+    install_press_and_click(&mut arena, right, Rc::clone(&clicks));
+
+    let mut router = PointerRouter::new();
+    router.dispatch(&mut arena, root, &press_event(0, PointerPhase::Down, 50.0, 100.0));
+    router.dispatch(&mut arena, root, &press_event(1, PointerPhase::Down, 150.0, 100.0));
+    router.dispatch(&mut arena, root, &press_event(1, PointerPhase::Drag, 190.0, 100.0));
+
+    let seen = pinches.borrow().clone();
+    assert_eq!(seen.len(), 2, "started and moved: {seen:?}");
+    assert_eq!(seen[0].phase, GesturePhase::Started);
+    assert_eq!(seen[0].position, Point::new(100.0, 100.0));
+    assert_eq!(seen[1].phase, GesturePhase::Moved);
+    assert!(seen[1].scale > 1.0, "the contacts spread: {}", seen[1].scale);
+
+    // Both fingers lift: the press is spoken for, so no click is delivered.
+    router.dispatch(&mut arena, root, &press_event(1, PointerPhase::Up, 190.0, 100.0));
+    router.dispatch(&mut arena, root, &press_event(0, PointerPhase::Up, 50.0, 100.0));
+    assert_eq!(*clicks.borrow(), 0, "a pinch is not a click");
+    assert_eq!(
+        pinches.borrow().last().map(|i| i.phase),
+        Some(GesturePhase::Ended),
+    );
+}
+
+#[test]
+fn a_gesture_belongs_to_where_it_started_and_bubbles_from_there() {
+    // Two fingers inside one row: the row owns the gesture, and the list above it
+    // still hears it (a bubble, like every other event).
+    let (mut arena, root, left, right) = two_rows();
+    let root_pinches: Rc<RefCell<Vec<PinchInfo>>> = Rc::new(RefCell::new(Vec::new()));
+    let row_pinches: Rc<RefCell<Vec<PinchInfo>>> = Rc::new(RefCell::new(Vec::new()));
+    install_pinch(&mut arena, root, Rc::clone(&root_pinches));
+    install_pinch(&mut arena, left, Rc::clone(&row_pinches));
+    install_press_and_click(&mut arena, right, Rc::new(RefCell::new(0)));
+
+    let mut router = PointerRouter::new();
+    router.dispatch(&mut arena, root, &press_event(0, PointerPhase::Down, 20.0, 100.0));
+    router.dispatch(&mut arena, root, &press_event(1, PointerPhase::Down, 80.0, 100.0));
+
+    assert_eq!(row_pinches.borrow().len(), 1, "the row under both fingers goes first");
+    assert_eq!(root_pinches.borrow().len(), 1, "and the list still hears it");
+
+    // Two fingers split across two rows: neither row owns it, so only the list
+    // that contains them both does.
+    let (mut arena, root, left, right) = two_rows();
+    let root_pinches: Rc<RefCell<Vec<PinchInfo>>> = Rc::new(RefCell::new(Vec::new()));
+    let row_pinches: Rc<RefCell<Vec<PinchInfo>>> = Rc::new(RefCell::new(Vec::new()));
+    install_pinch(&mut arena, root, Rc::clone(&root_pinches));
+    install_pinch(&mut arena, left, Rc::clone(&row_pinches));
+    install_press_and_click(&mut arena, left, Rc::new(RefCell::new(0)));
+    install_press_and_click(&mut arena, right, Rc::new(RefCell::new(0)));
+
+    let mut router = PointerRouter::new();
+    router.dispatch(&mut arena, root, &press_event(0, PointerPhase::Down, 50.0, 100.0));
+    router.dispatch(&mut arena, root, &press_event(1, PointerPhase::Down, 150.0, 100.0));
+
+    assert_eq!(row_pinches.borrow().len(), 0, "a split gesture is nobody's row");
+    assert_eq!(root_pinches.borrow().len(), 1, "it belongs to the ancestor");
+}

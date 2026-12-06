@@ -94,6 +94,7 @@ mod imports {
 
 pub mod clipboard;
 pub mod event;
+pub mod gesture;
 pub mod handler;
 pub mod handlers;
 pub mod hit;
@@ -117,13 +118,17 @@ mod focus_within_tests;
 #[cfg(test)]
 #[path = "router_propagation_tests.rs"]
 mod router_propagation_tests;
+#[cfg(test)]
+#[path = "pinch_route_tests.rs"]
+mod pinch_route_tests;
 pub mod tracker;
 
 pub use clipboard::{join_parts, CutPayload};
 pub use event::{
-    GesturePhase, ClickInfo, CursorIcon, DragInfo, HoverInfo, PointerButton, PointerEvent,
-    PointerId, PointerPhase, WheelInfo,
+    ClickInfo, CursorIcon, DragInfo, GesturePhase, HoverInfo, PinchInfo, PointerButton,
+    PointerEvent, PointerId, PointerPhase, WheelInfo,
 };
+pub use gesture::GestureTracker;
 pub use focus_request::request_content_focus;
 pub use handler::Handler;
 pub use handlers::{HandlerSet, NodeHandlers, Propagation};

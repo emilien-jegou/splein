@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use crate::input::event::{ClickInfo, DragInfo, HoverInfo, PointerEvent, WheelInfo};
+use crate::input::event::{ClickInfo, DragInfo, HoverInfo, PinchInfo, PointerEvent, WheelInfo};
 use crate::input::handler::Handler;
 use crate::input::keyboard::KeyEvent;
 
@@ -54,6 +54,13 @@ pub struct HandlerSet {
     pub drag_step: Handler<DragInfo>,
     /// Fired on release, carrying the release velocity a gesture hands to a spring.
     pub drag_end: Handler<DragInfo>,
+    /// Fired for a multi-contact gesture: a pinch, a two-finger pan, a twist.
+    ///
+    /// One slot for all three, because they are three readings of the same two
+    /// points. Routed to the common ancestor of the two contacts' targets, so a
+    /// gesture whose fingers land on two sibling rows belongs to the list, not to
+    /// either row.
+    pub pinch: Handler<PinchInfo>,
     /// Fired for a wheel/touchpad scroll at the pointer position.
     ///
     /// Routed by hit position (no press needed): the walk starts at the topmost node with a wheel
@@ -91,6 +98,7 @@ impl HandlerSet {
             self.drag_start.is_some(),
             self.drag_step.is_some(),
             self.drag_end.is_some(),
+            self.pinch.is_some(),
             self.wheel.is_some(),
             self.key.is_some(),
         ]
@@ -182,6 +190,12 @@ impl HandlerSet {
     #[inline]
     pub fn fire_pointer_move(&self, event: &PointerEvent) -> Propagation {
         self.pointer_move.invoke(event)
+    }
+
+    /// Invokes the `pinch` handler, or bubbles when this node declared none.
+    #[inline]
+    pub fn fire_pinch(&self, event: &PinchInfo) -> Propagation {
+        self.pinch.invoke(event)
     }
 
     /// Invokes the `wheel` handler, or bubbles when this node declared none.
