@@ -50,32 +50,97 @@ pub fn power(action: PowerAction) {
     });
 }
 
-/// A held sleep/shutdown inhibitor. The fd lock lives as long as this
-/// handle; drop it (or let the shell tree drop it) to release.
+/// A sleep-inhibitor request: what to block, who asks, why, and how.
+///
+/// One value rather than four positional arguments: at a call site
+/// `(InhibitWhat::IDLE_ONLY, "rio-shell", "on battery", InhibitMode::Block)` is a
+/// convention read off the signature, and the third string is not obviously the
+/// reason rather than the program name.
+#[derive(Clone, Copy, Debug)]
+pub struct InhibitRequest<'a> {
+    pub(crate) what: InhibitWhat,
+    pub(crate) who: &'a str,
+    pub(crate) why: &'a str,
+    pub(crate) mode: InhibitMode,
+}
+
+impl<'a> InhibitRequest<'a> {
+    /// A request that denies `what` for as long as it is held.
+    pub fn new(what: InhibitWhat, who: &'a str, why: &'a str) -> Self {
+        Self {
+            what,
+            who,
+            why,
+            mode: InhibitMode::Block,
+        }
+    }
+
+    /// Sets the mode: deny the action while held ([`InhibitMode::Block`]), or
+    /// allow it but postpone it until release ([`InhibitMode::Delay`]).
+    pub fn mode(self, mode: InhibitMode) -> Self {
+        Self { mode, ..self }
+    }
+
+    /// What this request blocks — nothing at all when every bit is off.
+    pub fn what(&self) -> InhibitWhat {
+        self.what
+    }
+}
+
+/// A held sleep/shutdown inhibitor. The fd lock lives as long as any clone of
+/// this handle, and the last one to drop releases it — `Clone` is another lease
+/// on the same lock, which is what lets a signal carry it.
+#[derive(Clone, Debug)]
 pub struct Inhibitor {
-    _fd: zbus::zvariant::OwnedFd,
+    /// Held for its `Drop`: closing the fd is what releases the inhibitor.
+    _fd: std::sync::Arc<zbus::zvariant::OwnedFd>,
 }
 
 impl Inhibitor {
-    /// Takes an inhibitor on the system bus. `None` when logind is absent.
-    pub fn take(what: InhibitWhat, who: &str, why: &str, mode: InhibitMode) -> Option<Inhibitor> {
-        if what.wire().is_empty() {
+    /// Takes an inhibitor on the system bus, blocking the calling thread until
+    /// logind answers.
+    ///
+    /// The escape hatch for a caller that owns its thread. A view calls
+    /// [`Logind::inhibit`](crate::Logind::inhibit), which asks on the executor
+    /// and returns a signal instead of blocking the reactive thread for a bus
+    /// round trip. `None` means no inhibitor is held — logind is absent, the
+    /// fd was refused, or the request blocks nothing.
+    pub fn take(request: InhibitRequest<'_>) -> Option<Inhibitor> {
+        let what = request.what.wire();
+        if what.is_empty() {
             return None;
         }
-        let conn = DBusConnection::connect(BusKind::System).ok()?;
-        let proxy = zbus::blocking::Proxy::new_owned(
+        let conn = match DBusConnection::connect(BusKind::System) {
+            Ok(conn) => conn,
+            Err(error) => {
+                tracing::warn!(target: "riode::toolkit", "inhibit: {error}");
+                return None;
+            }
+        };
+        let proxy = match zbus::blocking::Proxy::new_owned(
             conn.raw().clone(),
             "org.freedesktop.login1".to_string(),
             MANAGER_PATH.to_string(),
             MANAGER_INTERFACE.to_string(),
-        )
-        .ok()?;
-        let fd: zbus::zvariant::OwnedFd = proxy
-            .call(
-                "Inhibit",
-                &(what.wire(), who.to_string(), why.to_string(), mode.wire()),
-            )
-            .ok()?;
-        Some(Inhibitor { _fd: fd })
+        ) {
+            Ok(proxy) => proxy,
+            Err(error) => {
+                tracing::warn!(target: "riode::toolkit", "inhibit: no login1 manager: {error}");
+                return None;
+            }
+        };
+        let call: zbus::Result<zbus::zvariant::OwnedFd> = proxy.call(
+            "Inhibit",
+            &(what, request.who, request.why, request.mode.wire()),
+        );
+        match call {
+            Ok(fd) => Some(Inhibitor {
+                _fd: std::sync::Arc::new(fd),
+            }),
+            Err(error) => {
+                tracing::warn!(target: "riode::toolkit", "inhibit refused: {error}");
+                None
+            }
+        }
     }
 }

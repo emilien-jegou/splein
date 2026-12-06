@@ -28,12 +28,16 @@
 //!   installed binary.
 //! - [`executor`]: the one door to a background job — a bounded queue, a refusal
 //!   the caller can report, and a slot a test gates.
+//! - [`answer`]: a question asked off the reactive thread, answered once onto a
+//!   signal by the host's pump, with a registration that ends with the answer.
 //!
 //! The crate is engine-agnostic by contract: it depends on `riode-core`
 //! reactivity only, never on the engine, a renderer, or a platform crate. The
 //! bridge's pump is a plain call, so a test or a standalone daemon pumps its
 //! own bridge — which is what keeps every toolkit testable without the engine.
 
+/// A question asked off the reactive thread, answered once onto a signal.
+pub mod answer;
 /// Whether the backing service is present and synced.
 pub mod availability;
 /// The one door for text whose size a peer chose.
@@ -67,6 +71,7 @@ pub mod subscription;
 /// The `watch` module.
 pub mod watch;
 
+pub use answer::ask;
 pub use availability::Availability;
 pub use bounded::{push_capped, read_capped_to_string, read_record, ReadError, ReadLimits, Record};
 pub use bridge::{Bridge, BridgeSender, WatcherId};

@@ -1,11 +1,13 @@
 // Responsibility: The logind head — sessions, power verbs, sleep inhibitors.
 
+use crate::power::{InhibitRequest, Inhibitor};
 use crate::session::{LoginSession, MANAGER_INTERFACE, MANAGER_PATH};
 use riode_core::reactive::{ReactiveRuntime, Signal};
-use riode_toolkit_common::{Availability, BridgeSender};
+use riode_toolkit_common::{ask, Availability, BridgeSender};
 use riode_toolkit_dbus::{DBusConnection, PropertyGroup};
 use std::cell::RefCell;
 use std::rc::Rc;
+use tracing::instrument;
 use zbus::zvariant::OwnedObjectPath;
 
 /// logind backend events, marshalled to the reactive thread.
@@ -87,6 +89,22 @@ impl Logind {
     /// Whether logind is reachable.
     pub fn availability(&self) -> Availability {
         self.availability.clone()
+    }
+
+    /// Takes a sleep inhibitor without blocking the reactive thread.
+    ///
+    /// The request is one job on the runtime's executor and the answer lands on
+    /// the returned signal from the host's pump, so a logind that takes a second
+    /// to answer costs a frame nothing. `None` reads "no inhibitor held" —
+    /// pending, refused and unavailable are the same reading, which is the safe
+    /// one for a caller deciding whether it may suspend.
+    #[instrument(skip_all, fields(what = ?request.what()))]
+    pub fn inhibit(&self, request: InhibitRequest<'_>) -> Signal<Option<Inhibitor>> {
+        let (what, mode) = (request.what, request.mode);
+        let (who, why) = (request.who.to_string(), request.why.to_string());
+        ask(&self.runtime, move || {
+            Inhibitor::take(InhibitRequest::new(what, &who, &why).mode(mode))
+        })
     }
 
     /// Applies one backend event. Runs on the reactive thread (bridge pump).

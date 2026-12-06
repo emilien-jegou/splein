@@ -6,7 +6,7 @@ mod session;
 mod types;
 
 pub use logind::{Logind, LogindEvent};
-pub use power::{power, Inhibitor, PowerAction};
+pub use power::{power, InhibitRequest, Inhibitor, PowerAction};
 pub use session::{LoginSession, MANAGER_INTERFACE, MANAGER_PATH, SESSION_INTERFACE};
 pub use types::{InhibitMode, InhibitWhat, SessionState};
 
@@ -25,15 +25,15 @@ use std::rc::Rc;
 /// The session, as a shell would drive it:
 ///
 /// ```rust,no_run
-/// use riode_toolkit_system::{use_logind, InhibitWhat, InhibitMode, Inhibitor, power, PowerAction};
+/// use riode_toolkit_system::{use_logind, InhibitWhat, InhibitRequest, power, PowerAction};
 /// use std::{cell::RefCell, rc::Rc};
 ///
 /// let runtime = Rc::new(RefCell::new(riode_core::reactive::ReactiveRuntime::new()));
 /// let logind = use_logind(runtime);
 ///
 /// logind.sleeping().watch(|sleeping| if *sleeping { /* fade the screen */ });
-/// // hold an inhibitor for as long as the guard lives:
-/// let _inhibitor = Inhibitor::take(InhibitWhat::IDLE_ONLY, "rio-shell", "on battery", InhibitMode::Block);
+/// // the inhibitor lands on the signal once logind answers, never blocking a frame:
+/// let held = logind.inhibit(InhibitRequest::new(InhibitWhat::IDLE_ONLY, "rio-shell", "on battery"));
 /// power(PowerAction::Suspend);
 /// ```
 pub fn use_logind(runtime: Rc<RefCell<ReactiveRuntime>>) -> Logind {

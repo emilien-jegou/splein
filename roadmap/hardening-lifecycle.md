@@ -20,10 +20,6 @@ half is `hardening-state.md`.
 
 ## The primitives
 
-- [ ] 🐛 **Acquiring a sleep inhibitor cannot block the caller, because the blocking call is not on the reactive path.** `Inhibitor::take` connects to the system bus and calls `Inhibit` synchronously inside what reads like view construction, while the neighbouring `power()` verb hops to a thread. Return a `Signal<Option<Inhibitor>>` handed back through the bridge, so the reactive side only ever holds the *result*; `take` stays as the documented escape hatch, and the four silent `?` drops become logs.
-  - Where: `crates/toolkit/riode-toolkit-system/src/power.rs:35,61-80`
-  - Gate: `tests/power.rs::taking_an_inhibitor_returns_before_the_bus_call_completes`
-
 - [ ] ⚡ **MPRIS commands go through the executor, and a slider drag is one job.** Every play/pause/skip routes through a `thread::spawn` that opens a new blocking session connection, so a drag is one thread per pixel. Submit to the shared executor, and make the pending value per player the *last write wins* state (`Cell<Option<f64>>` plus a dirty flag) so coalescing is a property of the queue rather than a caller's discipline.
   - Where: `crates/toolkit/riode-toolkit-media/src/player.rs:241,274,286`
   - Gate: `tests/player.rs::a_volume_drag_submits_one_coalesced_job`
