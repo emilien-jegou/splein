@@ -33,28 +33,6 @@ fn fixed_now(epoch_secs: u64) -> Arc<dyn Fn() -> SystemTime + Send + Sync> {
     Arc::new(move || UNIX_EPOCH + Duration::from_secs(epoch_secs))
 }
 
-/// Renders an epoch as an IMF-fixdate, the inverse of `parse_http_date`.
-fn http_date(epoch: u64) -> String {
-    const WEEKDAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-    let days = (epoch / 86_400) as i64;
-    let rem = epoch % 86_400;
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
-    let y = yoe + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let y = if m <= 2 { y + 1 } else { y };
-    format!(
-        "{}, {:02} {} {} {:02}:{:02}:{:02} GMT",
-        WEEKDAYS[(days.rem_euclid(7) + 4) as usize % 7],
-        d, MONTHS[(m - 1) as usize], y, rem / 3_600, rem % 3_600 / 60, rem % 60
-    )
-}
-
 struct ScriptTransport {
     script: Mutex<VecDeque<Result<WireResponse, NetError>>>,
     calls: AtomicUsize,
@@ -129,17 +107,34 @@ fn past_http_date_means_zero_delay() {
 #[test]
 fn future_http_date_yields_epoch_minus_now() {
     let now_epoch = 1_700_000_000u64;
-    let stamped = http_date(now_epoch + 90);
+    let stamped = HttpDate::from(UNIX_EPOCH + Duration::from_secs(now_epoch + 90)).render();
     let later = response(503, &[("retry-after", stamped.as_str())]);
     let now = fixed_now(now_epoch);
     assert_eq!(retry_after(&later, &*now), Some(Duration::from_secs(90)));
 }
 
 #[test]
-fn date_parsed_is_inverse_of_rendered() {
+fn a_retry_after_date_is_the_delay_it_names() {
     let epoch = 1_445_428_800u64; // Wed, 21 Oct 2015 12:00:00 GMT
+    let spelled = HttpDate::from(UNIX_EPOCH + Duration::from_secs(epoch)).render();
     assert_eq!(
-        parse_http_date(&http_date(epoch)),
-        Some(UNIX_EPOCH + Duration::from_secs(epoch))
+        spelled.as_str().parse::<HttpDate>().map(HttpDate::at),
+        Ok(UNIX_EPOCH + Duration::from_secs(epoch))
     );
+}
+
+/// A header the grammar refuses is no information, not a delay: a malformed
+/// `Retry-After` used to be parsed field by field, so `31 Feb` and a trailing
+/// word both became *some* instant and the retry waited for it.
+#[test]
+fn a_malformed_retry_after_date_asks_for_no_delay() {
+    let now = fixed_now(1_700_000_000);
+    for header in [
+        "Sun, 31 Feb 1994 08:49:37 GMT",
+        "Sun, 06 Nov 1994 25:49:37 GMT",
+        "Sun, 06 Nov 1994 08:49:37 GMT plus",
+    ] {
+        let refused = response(503, &[("retry-after", header)]);
+        assert_eq!(retry_after(&refused, &*now), None, "`{header}`");
+    }
 }

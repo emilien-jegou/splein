@@ -10,6 +10,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use riode_toolkit_common::{Cancel, HookError};
 
 use crate::error::NetError;
+use crate::http_date::HttpDate;
 use crate::transport::{Limits, Transport};
 use crate::wire::{WireRequest, WireResponse};
 
@@ -100,47 +101,15 @@ pub fn retry_after(response: &WireResponse, now: &dyn Fn() -> SystemTime) -> Opt
     if let Ok(secs) = raw.parse::<u64>() {
         return Some(Duration::from_secs(secs));
     }
-    let at = parse_http_date(&raw)?.duration_since(UNIX_EPOCH).ok()?.as_secs();
+    let at = raw
+        .parse::<HttpDate>()
+        .ok()?
+        .at()
+        .duration_since(UNIX_EPOCH)
+        .ok()?
+        .as_secs();
     let now = now().duration_since(UNIX_EPOCH).ok()?.as_secs();
     Some(Duration::from_secs(at.saturating_sub(now)))
-}
-
-/// Parses an IMF-fixdate (`Sun, 06 Nov 1994 08:49:37 GMT`) — the date spelling
-/// servers actually send for `Retry-After` — into an epoch instant.
-pub fn parse_http_date(text: &str) -> Option<SystemTime> {
-    let rest = text.trim().strip_suffix(" GMT")?;
-    let (_weekday, rest) = rest.split_once(", ")?;
-    let mut fields = rest.split(' ');
-    let day: i64 = fields.next()?.parse().ok()?;
-    let month = month_index(fields.next()?)?;
-    let year: i64 = fields.next()?.parse().ok()?;
-    let mut clock = fields.next()?.split(':');
-    let hour: u64 = clock.next()?.parse().ok()?;
-    let minute: u64 = clock.next()?.parse().ok()?;
-    let second: u64 = clock.next().unwrap_or("0").parse().ok()?;
-    let secs = days_from_civil(year, month, day)? as u64 * 86_400
-        + hour * 3_600
-        + minute * 60
-        + second;
-    UNIX_EPOCH.checked_add(Duration::from_secs(secs))
-}
-
-const MONTHS: [&str; 12] = [
-    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-];
-
-fn month_index(name: &str) -> Option<i64> {
-    MONTHS.iter().position(|month| *month == name).map(|index| index as i64 + 1)
-}
-
-/// Days from 1970-01-01 to the civil date (Hinnant's algorithm).
-fn days_from_civil(year: i64, month: i64, day: i64) -> Option<i64> {
-    let y = if month <= 2 { year - 1 } else { year };
-    let era = y.div_euclid(400);
-    let yoe = y - era * 400;
-    let doy = (153 * (month + if month > 2 { -3 } else { 9 }) + 2) / 5 + day - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    Some(era * 146_097 + doe - 719_468)
 }
 
 /// Runs one exchange under the retry contract:

@@ -84,11 +84,14 @@ pub use wire::{Method, WireRequest, WireResponse};
 
 /// The `backend` module.
 pub mod backend;
+/// The `http_date` module.
+pub mod http_date;
 /// The `middleware` module.
 pub mod middleware;
 
 #[cfg(feature = "ureq")]
 pub use backend::UreqBackend;
+pub use http_date::{BadDate, HttpDate};
 pub use middleware::{
-    exchange_with_retry, parse_http_date, retry_after, MiddlewareError, Retry, RetryPolicy,
+    exchange_with_retry, retry_after, MiddlewareError, Retry, RetryPolicy,
 };

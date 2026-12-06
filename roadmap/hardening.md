@@ -87,10 +87,6 @@ per commit.
   - Where: `crates/toolkit/riode-toolkit-net/src/url.rs:34-45,54-64,107`
   - Gate: `tests/client.rs::an_authority_with_user_info_is_rejected`, `an_authority_with_a_fragment_is_rejected`, `an_authority_with_a_control_byte_is_rejected`
 
-- [ ] 🐛 **A `Retry-After` date cannot name an impossible day, because a date is a type.** `parse_http_date` checks a month token and parses `day`/`hour`/`minute`/`second` with no bounds, `days_from_civil` always succeeds, and trailing fields are ignored — so a malformed header imposes an arbitrary delay. `HttpDate` with `TryFrom<&str>` owns the whole IMF-fixdate grammar (field bounds, a round-trip against the month, exhausted fields) and is the only thing `Retry-After` can hold; the inverse renderer that the tests already have moves next to it.
-  - Where: `crates/toolkit/riode-toolkit-net/src/middleware.rs:110-126,143`
-  - Gate: `middleware_tests.rs::an_impossible_day_of_month_is_rejected`, `a_clock_field_out_of_range_is_rejected`, `a_trailing_field_is_rejected`
-
 - [ ] 🔒 **Child-process output cannot accumulate without limit, because the pipe is a bounded feed.** The readers use unbounded `lines()`, and pumping pushes into a `Signal<Vec<String>>` that is never capped — one unterminated record or a chatty child grows both the bridge and the retained state. The same record reader on the pipes, and one bounded `Vec` type (from `bounded::push_capped`) as the *type of the signal*, so the history cannot be uncapped by construction.
   - Where: `crates/toolkit/riode-toolkit-io/src/process.rs:77,158`
   - Gate: `tests/process.rs::an_unterminated_record_is_bounded`, `stdout_history_is_capped`
