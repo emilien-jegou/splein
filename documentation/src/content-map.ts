@@ -19,6 +19,7 @@ export const CONTENT: Record<string, string> = {
   "fonts": "../../components/sections/37Fonts.mdx",
   "frame-clock": "../../components/sections/17FrameClock.mdx",
   "framework-comparison": "../../components/sections/62FrameworkComparison.mdx",
+  "gestures": "../../components/sections/65Gestures.mdx",
   "gotchas": "../../components/sections/39Gotchas.mdx",
   "group": "../../components/sections/02Group.mdx",
   "headless-engine": "../../components/sections/29HeadlessEngine.mdx",

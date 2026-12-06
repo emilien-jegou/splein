@@ -69,6 +69,12 @@ A **view root** is one element, not a child list, so a view that is nothing but 
 spells it out — `view! { <text fs={13}>{label}</text> }`. There is no container above it to
 own the run, which is also why nothing can lend it typography.
 
+**A component is not a container either.** A `{…}` child handed to one of your own
+components is built inside that component, and a component owns no typography — so
+`<Focusable name="save">{label}</Focusable>` paints at 14 px however the box around it is
+styled. Same rule as control flow: the run is made where it was written, and only an
+element that declares `text:` props lends it a look.
+
 ## Two ways to write it
 
 The string literal is parsed at compile time; the Rust value form is for values

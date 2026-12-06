@@ -101,10 +101,14 @@ pub struct ScrollArea {
     pub viewport: Signal<ResolvedRect>,  // the clipped box, in window space
     pub offset: Signal<ScrollOffsets>,
     pub max: Signal<ScrollOffsets>,
-    pub reveal: Rc<dyn Fn(ResolvedRect, f32) -> bool>,
+    pub reveal: Rc<dyn Fn(ResolvedRect, f32, bool) -> bool>,   // rect, margin, smooth
     pub scroll_to: Rc<dyn Fn(ScrollOffsets)>,
 }
 ```
+
+The third argument is the one that stops a jump: a caller that passed only a rect and a
+margin had no way to say "glide", so every reveal through this door landed instantly
+while the handle's own `reveal` glided.
 
 Any descendant reads it with `scroll_area()`, which is a **prop marker**: bind it and it
 resolves against the nearest enclosing viewport during node evaluation. A status line
