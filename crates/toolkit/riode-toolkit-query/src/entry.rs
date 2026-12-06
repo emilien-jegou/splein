@@ -5,6 +5,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use riode_core::reactive::signal::Signal;
+use riode_core::reactive::SignalRead;
 use riode_toolkit_common::{cancel, Cancel, Canceller, HookError, Key, Runtime};
 
 use crate::status::QueryStatus;
@@ -20,11 +21,13 @@ use crate::status::QueryStatus;
 /// `fetching` and `updated_at` are a bookkeeping contract — a value written into
 /// `data` without stamping `updated_at` never goes stale, and `fetching` flipped
 /// by hand turns the spinner into a lie nobody clears. `QueryClient::set_data`
-/// is the sanctioned write (it stamps, promotes the status and clears the error);
-/// everyone else reads through the accessors below. What an app holds is the hook
-/// head (`UseQueryCall`), which carries its own signals — the toolkit's idiom —
-/// and this type is reachable only as `QueryClient::find`'s answer.
-pub struct Entry<K: Key + Send, T: Clone + 'static> {
+/// is the sanctioned write (it stamps, promotes the status and clears the error).
+///
+/// The type is crate-only: what a caller gets from `QueryClient::find` is an
+/// [`EntryRead`], which hands out a read handle and nothing writable. An app's
+/// own handle is the hook head (`UseQueryCall`), which carries its own signals —
+/// the toolkit's idiom.
+pub(crate) struct Entry<K: Key + Send, T: Clone + 'static> {
     /// The key this entry answers for.
     pub(crate) key: K,
     /// The last successful value, kept across a failed refetch.
@@ -115,7 +118,7 @@ impl<K: Key + Send, T: Clone + 'static> Entry<K, T> {
     ///
     /// A second call site asking for a different `stale_after` cannot change
     /// this: the first mount wins, and the hook reports the disagreement.
-    pub fn new(runtime: &Runtime, key: K, stale_after: Duration) -> Self {
+    pub(crate) fn new(runtime: &Runtime, key: K, stale_after: Duration) -> Self {
         Self {
             key,
             data: Signal::new(Rc::clone(runtime), None),
@@ -133,46 +136,89 @@ impl<K: Key + Send, T: Clone + 'static> Entry<K, T> {
         Rc::clone(&self.flight)
     }
 
-    /// The key this entry answers for.
-    pub fn key(&self) -> &K {
-        &self.key
-    }
-
-    /// The last successful value, subscribing the reader.
-    pub fn data(&self) -> Signal<Option<T>> {
-        self.data
-    }
-
-    /// Where the read stands.
-    pub fn status(&self) -> Signal<QueryStatus> {
-        self.status
-    }
-
-    /// Whether a fetch is in flight.
-    pub fn fetching(&self) -> Signal<bool> {
-        self.fetching
-    }
-
-    /// The last failure, cleared by the next success.
-    pub fn error(&self) -> Signal<Option<HookError>> {
-        self.error
-    }
-
-    /// When the current value landed; `None` means "must fetch".
-    pub fn updated_at(&self) -> Signal<Option<Instant>> {
-        self.updated_at
-    }
-
-    /// How long a value stays fresh.
-    pub fn stale_after(&self) -> Duration {
-        self.stale_after
-    }
-
     /// Whether the value on hand is too old to trust.
-    pub fn is_stale(&self, now: Instant) -> bool {
+    pub(crate) fn is_stale(&self, now: Instant) -> bool {
         match self.updated_at.get() {
             None => true,
             Some(at) => now.saturating_duration_since(at) > self.stale_after,
         }
+    }
+}
+
+/// What a caller is handed for one cached entry: a read view, never the entry.
+///
+/// The fields are `pub(crate)` and the signals are not reachable through this
+/// type — every accessor returns [`SignalRead`], which is `get` and nothing
+/// else. That is what makes the write the cache's: `Signal::set` is public, so
+/// handing out a `Signal` would leave
+/// `client.find(&k).unwrap().fetching().set(true)` spellable from outside, and a
+/// spinner set by hand is a spinner nobody clears. With the view, the only way a
+/// value enters the cache is [`QueryClient::set_data`], which stamps
+/// `updated_at`, promotes the status and clears the error in one place.
+///
+/// ```compile_fail
+/// use riode_core::reactive::SignalRead;
+/// use riode_toolkit_query::use_query_client;
+///
+/// let client = use_query_client();
+/// if let Some(entry) = client.find::<u32, String>(&7) {
+///     let _spinner = entry.fetching().get(); // reading is the whole surface
+///     entry.fetching().set(true);            // and there is no `set`
+/// }
+/// ```
+///
+/// [`QueryClient::set_data`]: crate::QueryClient::set_data
+#[derive(Clone)]
+pub struct EntryRead<K: Key + Send, T: Clone + 'static> {
+    /// The entry this view reads. Owned rather than borrowed: the cache's map
+    /// borrow is released before a caller sees the view, so an accessor is never
+    /// holding a `RefCell` borrow of the cache.
+    entry: Rc<Entry<K, T>>,
+}
+
+impl<K: Key + Send, T: Clone + 'static> EntryRead<K, T> {
+    /// A view of `entry`.
+    pub(crate) fn new(entry: Rc<Entry<K, T>>) -> Self {
+        Self { entry }
+    }
+
+    /// The key this entry answers for.
+    pub fn key(&self) -> &K {
+        &self.entry.key
+    }
+
+    /// The last successful value, subscribing the reader.
+    pub fn data(&self) -> impl SignalRead<Option<T>> + Copy + 'static {
+        self.entry.data
+    }
+
+    /// Where the read stands.
+    pub fn status(&self) -> impl SignalRead<QueryStatus> + Copy + 'static {
+        self.entry.status
+    }
+
+    /// Whether a fetch is in flight.
+    pub fn fetching(&self) -> impl SignalRead<bool> + Copy + 'static {
+        self.entry.fetching
+    }
+
+    /// The last failure, cleared by the next success.
+    pub fn error(&self) -> impl SignalRead<Option<HookError>> + Copy + 'static {
+        self.entry.error
+    }
+
+    /// When the current value landed; `None` means "must fetch".
+    pub fn updated_at(&self) -> impl SignalRead<Option<Instant>> + Copy + 'static {
+        self.entry.updated_at
+    }
+
+    /// How long a value stays fresh.
+    pub fn stale_after(&self) -> Duration {
+        self.entry.stale_after
+    }
+
+    /// Whether the value on hand is too old to trust.
+    pub fn is_stale(&self, now: Instant) -> bool {
+        self.entry.is_stale(now)
     }
 }

@@ -11,6 +11,9 @@
 //! - [`use_mutation`]: a write, serialized per mutation, with its state exposed.
 //! - [`use_query_client`]: the imperative face — `invalidate`, `set_data`,
 //!   `get_data`, `is_fetching`, `remove`, `keys`.
+//! - [`EntryRead`]: what `find` answers with — a read view of one cached entry.
+//!   The entry's signals are the cache's to write, so a caller is handed
+//!   `SignalRead` and `set_data` is the only way in.
 //! - [`Retry`] / [`Backoff`]: the retry policy, computed against the injected
 //!   clock at spawn time.
 //!
@@ -64,7 +67,7 @@ pub mod retry;
 pub mod status;
 
 pub use client::{use_query_client, QueryClient};
-pub use entry::Entry;
+pub use entry::EntryRead;
 pub use mutation::{use_mutation, Mutation, UseMutation};
 pub use query::{use_query, Query, UseQuery, UseQueryCall};
 pub use retry::{retryable, Backoff, Retry};

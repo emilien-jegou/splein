@@ -22,10 +22,6 @@ surgery on `Entry`.
 
 ## High
 
-- [ ] 🐛 **A caller cannot write to the cache, because it is handed a read view.** The fields are `pub(crate)` since `2487f02d`, but every accessor returns the `Signal` by value and `Signal::set` is public, so `client.find(&k).unwrap().fetching().set(true)` is still reachable from outside. `find`/`entry` return an `EntryRead` (data, status, fetching, error, `is_stale`) and `Entry` itself stays crate-only; `set_data` is the one write, which is what makes `Success` without data unrepresentable rather than merely discouraged.
-  - Where: `crates/toolkit/riode-toolkit-query/src/entry.rs:26-40,65-85`, `client.rs:141`
-  - Gate: an `entry.rs` `compile_fail` doctest on the write, plus `tests/cache.rs::set_data_is_the_only_route_into_the_cache`
-
 - [ ] 🐛 **A disabled query arms itself when its gate opens, because the gate is a subscription.** `.when()` is stored and evaluated once in `call()`, so a gate that flips true with no rebuild leaves the entry stale forever — and nothing in the tree uses it, which is why it has gone unnoticed. The gate becomes an effect over the entry's flight (which the item above puts where it belongs), so opening it arms and closing it stops; a per-call-site closure could never stop a shared flight.
   - Where: `crates/toolkit/riode-toolkit-query/src/query.rs:78-83,171-174`
   - Gate: `tests/cache.rs::a_gate_that_turns_true_arms_the_fetch_without_a_rebuild`

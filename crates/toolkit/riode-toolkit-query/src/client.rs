@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use riode_toolkit_common::{clock_of, use_runtime, ClockSlot, Key, KeyPattern, Runtime, Shared};
 
-use crate::entry::Entry;
+use crate::entry::{Entry, EntryRead};
 
 /// One key's slot in the cache, type-erased but able to answer questions about
 /// itself without knowing its own types.
@@ -120,13 +120,17 @@ impl QueryClient {
     }
 
     /// The entry for `key`, creating it on first use.
-    pub fn entry<K: Key + Send, T: Clone + 'static>(
+    ///
+    /// Crate-only, unlike [`Self::find`]: creating on demand is the hook's move,
+    /// and a caller outside the toolkit asks whether an entry exists rather than
+    /// allocating one.
+    pub(crate) fn entry<K: Key + Send, T: Clone + 'static>(
         &self,
         runtime: &Runtime,
         key: K,
         stale_after: Duration,
     ) -> Rc<Entry<K, T>> {
-        if let Some(existing) = self.find::<K, T>(&key) {
+        if let Some(existing) = self.held::<K, T>(&key) {
             return existing;
         }
         let created = Rc::new(Entry::new(runtime, key, stale_after));
@@ -165,8 +169,19 @@ impl QueryClient {
         created
     }
 
-    /// One cached entry, if it exists and its types match.
-    pub fn find<K: Key + Send, T: Clone + 'static>(&self, key: &K) -> Option<Rc<Entry<K, T>>> {
+    /// A read view of one cached entry, if it exists and its types match.
+    ///
+    /// The view is [`EntryRead`]: reading is what a caller may do, and
+    /// [`Self::set_data`] is the one write.
+    pub fn find<K: Key + Send, T: Clone + 'static>(&self, key: &K) -> Option<EntryRead<K, T>> {
+        self.held::<K, T>(key).map(EntryRead::new)
+    }
+
+    /// The typed entry itself, for the crate's own bookkeeping.
+    ///
+    /// One downcast, in one place: every internal command that writes an entry
+    /// goes through this rather than re-deriving the slot.
+    fn held<K: Key + Send, T: Clone + 'static>(&self, key: &K) -> Option<Rc<Entry<K, T>>> {
         let slot = slot_of::<K, T>(key);
         let value = self.entries.borrow().get(&slot).map(|slot| Rc::clone(&slot.value))?;
         value.downcast::<Entry<K, T>>().ok()
@@ -230,7 +245,7 @@ impl QueryClient {
     /// The seed stamps the value as landed now, so the optimistic write reads
     /// as fresh and is not immediately refetched over.
     pub fn set_data<K: Key + Send, T: Clone + 'static>(&self, key: &K, value: T) -> bool {
-        match self.find::<K, T>(key) {
+        match self.held::<K, T>(key) {
             Some(entry) => {
                 entry.data.set(Some(value));
                 entry.status.set(crate::status::QueryStatus::Success);
@@ -244,7 +259,7 @@ impl QueryClient {
 
     /// Reads an entry's value without subscribing to it.
     pub fn get_data<K: Key + Send, T: Clone + 'static>(&self, key: &K) -> Option<T> {
-        self.find::<K, T>(key).and_then(|entry| entry.data.get())
+        self.held::<K, T>(key).and_then(|entry| entry.data.get())
     }
 
     /// Whether a fetch is in flight for `key`.
