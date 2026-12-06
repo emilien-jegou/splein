@@ -49,6 +49,8 @@ pub mod backend;
 pub mod clock;
 /// The `namespace` module.
 pub mod namespace;
+
+mod naming;
 /// The `paths` module.
 pub mod paths;
 /// The `persist` module.
@@ -73,6 +75,6 @@ pub use paths::ensure_dir;
 pub use persist::use_persist;
 pub use record::{use_record, Migration, Record, UseRecord};
 pub use scope::{Paths, Scope};
-pub use storage::{use_storage, Storage};
+pub use storage::{use_storage, DrainReport, Storage};
 pub use value::{use_cached, use_scoped, use_stored, Cached};
 pub use write::WriteBehind;

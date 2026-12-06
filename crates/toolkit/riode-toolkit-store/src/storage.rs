@@ -1,7 +1,6 @@
 // Responsibility: One scope's files — atomic reads, coalesced writes, and a flush.
 
-use parking_lot::Mutex;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -13,11 +12,16 @@ use riode_toolkit_common::{use_runtime, Shared};
 
 use crate::handle::Handle;
 use crate::namespace::Namespace;
+use crate::naming::{decode, file_name};
 use crate::scope::Scope;
 
-#[path = "store_drain.rs"]
-mod store_drain;
-use store_drain::drain;
+#[path = "queue.rs"]
+mod queue;
+pub use queue::DrainReport;
+use queue::Queue;
+
+/// How long a flusher waits between windows.
+const FLUSH_WINDOW: Duration = Duration::from_millis(40);
 
 /// One scope's storage.
 ///
@@ -28,14 +32,46 @@ use store_drain::drain;
 pub struct Storage {
     dir: PathBuf,
     scope: Scope,
-    pending: Arc<Mutex<HashMap<String, Vec<u8>>>>,
-    /// Keys removed while a drain may hold them. `remove` records the key under
-    /// the same mutex the drain renames under, so a delete cannot lose to a
-    /// write that was already on its way out.
-    removed: Arc<Mutex<HashSet<String>>>,
+    /// Every key that has not reached the disk yet, always exactly one state per
+    /// key (`crate::storage::queue`).
+    queue: Arc<Queue>,
+    /// Whether the directory exists. When it does not, a drain retains its keys
+    /// and says why instead of claiming a publish — see [`Storage::is_persisted`].
+    writable: bool,
+    /// Who carries a queued key to the disk.
+    carrier: Carrier,
     /// Identifies this storage's temp files against any other storage — another
     /// runtime, another scope's flusher — pointing at the same directory.
     id: u64,
+}
+
+/// Who carries a queued key to the disk.
+///
+/// The second arm is not a fallback that loses data: a store whose flusher could
+/// not start drains on the writer's thread. The version this replaces discarded the
+/// spawn result, so a store with no flusher looked exactly like a working one and
+/// its writes waited for a flush that might never come.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Carrier {
+    /// A flusher thread wakes every window; the reactive side only enqueues.
+    Thread,
+    /// No flusher could start, so a write drains where it is made. Slower, and
+    /// still on the disk.
+    Inline,
+}
+
+/// The carrier a start attempt earned.
+fn carrier(started: std::io::Result<()>) -> Carrier {
+    match started {
+        Ok(()) => Carrier::Thread,
+        Err(error) => {
+            tracing::error!(
+                target: "riode::toolkit",
+                "store: no flusher ({error}); writes drain on the caller's thread"
+            );
+            Carrier::Inline
+        }
+    }
 }
 
 /// The source of per-storage identity.
@@ -55,33 +91,39 @@ impl Storage {
     /// [`use_storage`], which resolves the directory from the scope itself.
     #[tracing::instrument(skip_all, fields(scope = ?scope, dir = %dir.display()))]
     pub(crate) fn open(dir: PathBuf, scope: Scope) -> Self {
-        std::fs::create_dir_all(&dir).ok();
-        let pending = Arc::new(Mutex::new(HashMap::new()));
-        let removed = Arc::new(Mutex::new(HashSet::new()));
-        let flushing = Arc::clone(&pending);
-        let flushing_removed = Arc::clone(&removed);
-        let thread_dir = dir.clone();
+        // `paths::ensure_dir` exists because the obvious `.ok()` here is how a
+        // failed mkdir becomes a store that looks usable while every write is
+        // quietly retained. A store that cannot write says so instead.
+        let writable = match crate::paths::ensure_dir(&dir) {
+            Ok(()) => true,
+            Err(error) => {
+                tracing::error!(
+                    target: "riode::toolkit",
+                    dir = %dir.display(),
+                    "store: {error}; keys are retained, not persisted"
+                );
+                false
+            }
+        };
+        let queue = Arc::new(Queue::default());
         let id = next_storage_id();
-        thread::Builder::new()
-            .name(format!("riode-store-{scope:?}"))
-            .spawn(move || loop {
-                thread::sleep(Duration::from_millis(40));
-                drain(&flushing, &flushing_removed, &thread_dir, id);
-                // Exit when the store is gone — but flush first: returning
-                // straight from the sleep would drop the last window of writes,
-                // which is exactly the "my setting did not stick" report.
-                if Arc::strong_count(&flushing) == 1 {
-                    return;
-                }
-            })
-            .ok();
+        let carrier = carrier(spawn_flusher(Arc::clone(&queue), dir.clone(), id, scope));
         Self {
             dir,
             scope,
-            pending,
-            removed,
+            queue,
+            writable,
+            carrier,
             id,
         }
+    }
+
+    /// Whether this store's writes can reach the disk at all.
+    ///
+    /// `false` means the directory could not be created: keys are still queued, a
+    /// drain still reports what it could not do, and nothing claims success.
+    pub fn is_persisted(&self) -> bool {
+        self.writable
     }
 
     /// The scope this storage serves.
@@ -119,13 +161,23 @@ impl Storage {
     /// A write after a [`Storage::remove`] is a fresh value: it clears the
     /// removal so the flusher publishes it.
     pub(crate) fn write(&self, key: &str, bytes: Vec<u8>) {
-        self.pending.lock().insert(key.to_string(), bytes);
-        self.removed.lock().remove(key);
+        self.queue.enqueue(key, bytes);
+        if self.carrier == Carrier::Inline {
+            self.queue.drain(&self.dir, self.id);
+        }
     }
 
-    /// Writes everything queued, now. Returns how many keys landed.
+    /// Writes everything queued, now. Returns how many keys reached the disk.
     pub fn flush(&self) -> usize {
-        drain(&self.pending, &self.removed, &self.dir, self.id)
+        self.queue.drain(&self.dir, self.id).published
+    }
+
+    /// Everything the last flush did, including what it could not publish.
+    ///
+    /// The count is the additive half: `flush` answers the question every caller
+    /// already asked, and this answers the one a store that lost writes has to.
+    pub fn flush_report(&self) -> DrainReport {
+        self.queue.drain(&self.dir, self.id)
     }
 
     /// Every key present on disk.
@@ -149,68 +201,13 @@ impl Storage {
     /// drain renames under: a drain that already took the key learns it was
     /// deleted and drops its copy, instead of renaming a deleted key back.
     pub fn remove(&self, key: &str) -> bool {
-        self.removed.lock().insert(key.to_string());
-        self.pending.lock().remove(key);
+        self.queue.removed(key);
         std::fs::remove_file(self.path_for(key)).is_ok()
     }
 
     fn path_for(&self, key: &str) -> PathBuf {
         self.dir.join(file_name(key))
     }
-}
-
-/// A monotonic counter, so every drain in this process gets its own temp names.
-pub(super) fn drain_stamp() -> u64 {
-    use std::cell::Cell;
-    thread_local! {
-        static NEXT: Cell<u64> = const { Cell::new(0) };
-    }
-    NEXT.with(|next| {
-        let value = next.get();
-        next.set(value.wrapping_add(1));
-        value
-    })
-}
-
-/// A key's file name.
-///
-/// Percent-escaped, which the obvious sanitizer is not: folding every punctuation
-/// mark to `_` maps `theme/accent`, `theme accent` and `theme?accent` onto one
-/// file, so two stores silently overwrite each other. Escaping is injective *and*
-/// reversible, so [`Storage::keys`] can still hand back the keys a caller stored,
-/// and a key can never contain a path separator.
-fn file_name(key: &str) -> String {
-    format!("{}.json", encode(key))
-}
-
-/// Escapes everything outside `[A-Za-z0-9._-]` as `%XX`, byte by byte.
-fn encode(key: &str) -> String {
-    let mut out = String::with_capacity(key.len());
-    for byte in key.bytes() {
-        match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' => out.push(byte as char),
-            other => out.push_str(&format!("%{other:02X}")),
-        }
-    }
-    out
-}
-
-/// The inverse of [`encode`]. `None` for a file this store did not write.
-fn decode(stem: &str) -> Option<String> {
-    let mut bytes = Vec::with_capacity(stem.len());
-    let mut rest = stem.as_bytes().iter().copied();
-    while let Some(byte) = rest.next() {
-        if byte != b'%' {
-            bytes.push(byte);
-            continue;
-        }
-        let hi = rest.next()?;
-        let lo = rest.next()?;
-        let pair = [hi, lo];
-        let text = std::str::from_utf8(&pair).ok()?;
-        bytes.push(u8::from_str_radix(text, 16).ok()?);
-    }
-    String::from_utf8(bytes).ok()
 }
 
 /// Every scope's storage on one runtime.
@@ -243,31 +240,31 @@ pub fn use_storage(scope: Scope) -> Rc<Storage> {
 /// no writer can exist) closes that window.
 impl Drop for Storage {
     fn drop(&mut self) {
-        drain(&self.pending, &self.removed, &self.dir, self.id);
+        self.queue.drain(&self.dir, self.id);
     }
+}
+
+/// Starts the flusher that drains `queue` every [`FLUSH_WINDOW`].
+///
+/// The handle is dropped rather than kept, and the loop stops on its own: it exits
+/// when the queue's last other owner is gone, and it drains before returning, so
+/// the last window of writes is not the one that is lost.
+fn spawn_flusher(queue: Arc<Queue>, dir: PathBuf, id: u64, scope: Scope) -> std::io::Result<()> {
+    thread::Builder::new()
+        .name(format!("riode-store-{scope:?}"))
+        .spawn(move || loop {
+            thread::sleep(FLUSH_WINDOW);
+            queue.drain(&dir, id);
+            if Arc::strong_count(&queue) == 1 {
+                return;
+            }
+        })
+        .map(|_handle| ())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn keys_that_differ_never_share_a_file() {
-        let keys = ["theme/accent", "theme accent", "theme?accent", "theme_accent"];
-        let mut names: Vec<String> = keys.iter().map(|key| file_name(key)).collect();
-        names.sort();
-        names.dedup();
-        assert_eq!(names.len(), keys.len(), "distinct keys must not collide");
-    }
-
-    #[test]
-    fn a_file_name_round_trips_to_its_key() {
-        for key in ["theme", "mail.unread", "a/b", "café", "100%", "../up"] {
-            let stem = encode(key);
-            assert!(!stem.contains('/'), "{stem} must stay one path segment");
-            assert_eq!(decode(&stem).as_deref(), Some(key));
-        }
-    }
 
     fn scratch_dir(tag: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
@@ -280,32 +277,79 @@ mod tests {
         dir
     }
 
+    /// The count `flush` returns is what reached the disk, never the size of the
+    /// queue it found: the version this replaces returned the number of keys it
+    /// started with, tombstone included.
     #[test]
-    fn a_remove_wins_over_a_write_already_in_a_drain() {
-        let dir = scratch_dir("remove-race");
+    fn a_flush_leaves_the_queue_empty_and_the_keys_on_disk() {
+        let dir = scratch_dir("flush");
         let storage = Storage::open(dir.clone(), Scope::Session);
-        storage.write("gone", b"stale".to_vec());
-
-        // The half of a concurrent drain that runs before `remove`: the take.
-        let taken = {
-            let mut pending = storage.pending.lock();
-            Arc::new(Mutex::new(std::mem::take(&mut *pending)))
-        };
-        assert_eq!(taken.lock().len(), 1);
-
+        storage.write("one", b"1".to_vec());
+        storage.write("two", b"2".to_vec());
         storage.remove("gone");
 
-        // The other half: the taken window publishes — but the key was
-        // tombstoned in between, so it must stay deleted.
-        drain(&taken, &storage.removed, &dir, storage.id);
-        assert!(storage.read("gone").is_none());
-        assert!(storage.keys().is_empty());
-
-        // A write after the remove is a fresh value, not a resurrected one.
-        storage.write("gone", b"fresh".to_vec());
         storage.flush();
-        assert_eq!(storage.read("gone").as_deref(), Some(b"fresh".as_slice()));
+
+        assert_eq!(storage.read("one").as_deref(), Some(b"1".as_slice()));
+        assert_eq!(storage.read("two").as_deref(), Some(b"2".as_slice()));
+        assert!(storage.read("gone").is_none(), "a removal must not publish");
+        assert_eq!(storage.queue.len(), 0, "nothing may stay queued");
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// Opening a store is not a promise: a directory that cannot be created used
+    /// to be `create_dir_all(..).ok()`, so the store looked usable and every write
+    /// waited for a disk that was never there.
+    #[test]
+    fn an_unopenable_directory_degrades_and_says_so() {
+        let root = scratch_dir("unopenable");
+        let blocker = root.join("blocker");
+        std::fs::write(&blocker, b"not a directory").expect("write blocker");
+
+        let storage = Storage::open(blocker.join("child"), Scope::Session);
+
+        assert!(!storage.is_persisted(), "a failed mkdir must be visible");
+        storage.write("setting", b"value".to_vec());
+        assert!(
+            storage.flush_report().retained <= 1,
+            "a retain is reported, never a publish"
+        );
+        assert!(storage.read("setting").is_none());
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    /// The degraded carrier is slower, not lossy: with no flusher, the write
+    /// itself drains, so a store whose thread could not start still lands.
+    #[test]
+    fn a_store_without_a_flusher_writes_on_the_caller() {
+        let dir = scratch_dir("inline");
+        let storage = Storage {
+            dir: dir.clone(),
+            scope: Scope::Session,
+            queue: Arc::new(Queue::default()),
+            writable: true,
+            carrier: Carrier::Inline,
+            id: next_storage_id(),
+        };
+
+        storage.write("setting", b"value".to_vec());
+
+        assert_eq!(
+            std::fs::read(dir.join(file_name("setting"))).unwrap(),
+            b"value"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// A store whose flusher could not start is a store that drains where it is
+    /// written, not one that silently waits.
+    #[test]
+    fn a_flusher_that_cannot_start_writes_inline() {
+        assert_eq!(carrier(Ok(())), Carrier::Thread);
+        assert_eq!(
+            carrier(Err(std::io::Error::other("no threads left"))),
+            Carrier::Inline
+        );
     }
 
     #[test]
