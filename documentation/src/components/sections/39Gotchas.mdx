@@ -78,4 +78,16 @@ pub fn Page() -> impl IntoElement {
 The general shape of a riode gotcha: **an HTML default you assumed, that riode
 declares instead.** When something surprises you, look for the prop that states the
 behaviour — it is almost always explicit here.
+## In React terms
+
+| riode | web |
+| :--- | :--- |
+| a prop that silently does nothing | an invalid CSS declaration |
+| `text:` needed for typography | inheritance, which riode does not have |
+| a `<g>` with `gap=` | a flex container with `gap`, on the wrong tag |
+| `layout_presence` removal | unmounting without an exit |
+
+The one that bites: **most of these are compile errors, not silent failures.** The
+ones that are not are the ones on this page — a rule stated twice, a scope that is
+not stable, a hook behind a branch.
 </SectionShell>

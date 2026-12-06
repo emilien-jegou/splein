@@ -179,4 +179,17 @@ the signal does not replace the text run's owned edit buffer.
 
 These are field components, not a browser-compatible input API: the props and
 edit behavior above are the contract they expose.
+## In React terms
+
+| riode | web |
+| :--- | :--- |
+| `#[component] fn Card()` | a function component |
+| `children` | `props.children` |
+| `#[expand] on: Listener` | rest props, with a namespace |
+| `#[component] fn Row(id: u32)` | a `key` prop, plus props |
+| a component body running once per mount | a render function, run per state change |
+
+The one that bites: **a component body runs once per mount.** It is not re-invoked
+when state changes — the views that read the signal are what update, so an
+expression in the body is a constant, not a render.
 </SectionShell>

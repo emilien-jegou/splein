@@ -113,4 +113,17 @@ input routing, and painting order still belong to the engine. Add optional
 trait methods only for capabilities the leaf actually supports; custom
 selection or input behavior is not supplied merely by implementing `measure`
 and `paint`.
+## In React terms
+
+| riode | web |
+| :--- | :--- |
+| `Fill` / `Gradient` / `Paint` | `background` values |
+| `Shadow` | `box-shadow` |
+| `Blur` / `ColorMatrix` | `filter` functions |
+| `Mask` | `clip-path` / `mask-image` |
+| `Shape` / `RoundedRect` | `border-radius`, plus a squircle CSS cannot express |
+
+The one that bites: **a primitive is a value, not a CSS string.** It is parsed at
+compile time from the same grammar the attribute uses, so the copy pasted from a
+stylesheet either compiles to the same shape or fails the build saying so.
 </SectionShell>

@@ -59,4 +59,16 @@ cargo run -p my_app -- --width 800 --fps 30
 
 Debug builds watch and rebuild on save: the view swaps in place, state and window
 survive. `--no-hot` (or `.hot_reload(false)`) turns it off.
+## In React terms
+
+| riode | web |
+| :--- | :--- |
+| `App::config()` | `index.html` + a build config |
+| a CLI flag | an env var read at build time |
+| `size(900, 600)` | a window the OS owns |
+| per-app config in one builder | `import.meta.env` |
+
+The one that bites: **config is code, not markup.** There is no HTML file to keep
+in step with the bundle — the builder is the only place a window's title, size and
+extensions are declared.
 </SectionShell>

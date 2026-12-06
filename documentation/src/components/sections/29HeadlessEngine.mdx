@@ -52,4 +52,16 @@ texture and compare — there is no DOM inspector and no hit-test stub to lean o
 The one that bites: **a panic in a component body does not fail the test.** The
 frame boundary catches it and keeps the last good scene, so an assertion that
 passes against a stale frame is lying to you — check `last_frame_error()`.
+## In React terms
+
+| riode | web |
+| :--- | :--- |
+| `Engine` driven by `advance` + `frame` | `react-test-renderer` |
+| asserting on a resolved rect | asserting on `getBoundingClientRect` in jsdom |
+| stepping time and asserting a trajectory | fake timers |
+| a pixel assertion | a screenshot diff |
+
+The one that bites: **time is an argument.** Nothing in the engine reads the wall
+clock, so a test steps 1/60 s at a time and asserts the same numbers on every
+machine.
 </SectionShell>

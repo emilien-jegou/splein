@@ -10,12 +10,15 @@
 > queue item is written first is not decided here: it follows the feature priority in `status.md`, and
 > an item whose feature has landed outranks one whose spelling is still only planned.
 
-The site covers the page map bar two pages, and the reference group is written. Pages are
+The site covers the page map bar three pages, and the reference group is written. Pages are
 `documentation/src/components/sections/*.mdx`; a new page exists only once it is registered in
 three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path), and
 `documentation/src/sections.ts` (`SECTIONS` entry plus a `TOPICS` row).
 
 ## Queued from features
+
+Nothing. Every landed feature that changed the DSL has its page written; a new feature
+adds its item here in the commit that lands its spelling.
 
 ## Pages that do not exist
 
@@ -63,26 +66,6 @@ three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path
   - Gate: each named page carries at least the shorthand rung for its own feature and one gotcha
     with symptom and fix; page order still follows showcase → ladder → edge notes.
 
-- [ ] 🧭 **The web-parallel block is missing on 41 pages** — the plan says every page ends with
-  "In React terms"; 43 of the 83 `.mdx` files have none, and two of those are the exceptions
-  (`61ComingFromReact.mdx` *is* the mapping, `libs-index.mdx` is a directory page). The 29 sections:
-  `00Setup`, `01ViewMacro`, `05FillStrokeRadius`, `09Signals`, `11Transform`, `19TextLayout`,
-  `20TextWrap`, `23VectorGraphic`, `27LightEnvironment`, `28AppExtension`, `29HeadlessEngine`,
-  `35FontFamily`, `37Fonts`, `38Components`, `39Gotchas`, `40PropReference`, `41Testing`,
-  `42AppEnv`, `43Toolkits`, `44QueryStore`, `45Router`, `46IntlUtil`, `47SystemToolkits`,
-  `51Portal`, `52PanicBoundaries`, `60WhyRioe`, `62FrameworkComparison`, `63Hooks`, `64Primitives`;
-  and the twelve `libs/*` pages with none: `color`, `dbus`, `desktop`, `display`, `intl`, `media`,
-  `monitor`, `router`, `sound`, `system`, `util`, `xdg`.
-  - Why: the block is the translation layer the plan promises on every page; a reader who arrives
-    from React gets the mapping on some pages and not others, which is worse than nowhere — it
-    reads as an oversight each time.
-  - Where: the files listed above, at the end of each `SectionShell`, using the standing mappings
-    below verbatim.
-  - Gate: every file in the list ends with a table plus the one-sentence "the one that bites" note;
-    `grep -L "In React terms" *.mdx libs/*.mdx` returns only the two exceptions.
-  - Needs: a decision, if any listed page is to stay exempt — record it, do not leave the list
-    half-done.
-
 ## Reference integrity
 
 - [ ] 🧱 **The prop reference is hand-maintained** — `40PropReference.mdx` (169 lines) is a
@@ -111,8 +94,14 @@ three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path
   with the feature's name in the item; the feature file keeps its code and its gate. Deciding the
   spelling and writing the page are different jobs, and the page is written once for every feature
   that touched it.
-- Every page carries the web-parallel block, and the standing mappings are used verbatim so the
-  reader builds the model once:
+- Every **section** page carries the web-parallel block, and the standing mappings are used verbatim
+  so the reader builds the model once. Three groups are exempt, and the exemption is the decision:
+  `61ComingFromReact.mdx` *is* the mapping; `libs-index.mdx` is a directory page; and the twelve
+  `libs/*` pages have no React counterpart to map to — a toolkit crate answers to an npm package or
+  an OS API, so an "In React terms" table there would be a list of non sequiturs (`use_color_quantizer`
+  → "no web equivalent" is not a mapping, it is a shrug). A lib page that later grows a real parallel
+  adds its own block; the exemption is per page, not a licence to skip one that fits.
+- The standing mappings:
 
   | riode | web |
   | :--- | :--- |

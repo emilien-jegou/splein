@@ -90,4 +90,16 @@ through a coalescer, so a churned key hits the disk once, not per frame.
 let theme = use_stored("theme", Theme::Dark);
 theme.set(Theme::Light);               // persisted, debounced
 ```
+## In React terms
+
+| riode | web |
+| :--- | :--- |
+| `use_query(key).fetch(fetcher)` | `useQuery` |
+| `use_mutation().run(work)` | `useMutation` |
+| a keyed cache | the query client's cache |
+| `AsyncValue` to branch on | `isLoading` / `isError` / `data` |
+
+The one that bites: **the key is the identity.** A different key is a different
+entry, so a rebuild does not refetch and a changed key does — there is no
+dependency array to get wrong.
 </SectionShell>

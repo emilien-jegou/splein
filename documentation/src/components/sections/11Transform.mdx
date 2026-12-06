@@ -58,4 +58,16 @@ the later translation's axes.
 `x`/`y` are the cheap one-prop translate channel for animation; `transform` is
 the full matrix.
 
+## In React terms
+
+| riode | web |
+| :--- | :--- |
+| `transform="translate 4 8 rotate 6"` | `transform: translate(4px, 8px) rotate(6deg)` |
+| `Transform::from_scale(1.2, 1.2)` | `scale(1.2)` |
+| ops composing left to right | the matrix multiplication order |
+| animating a transform | a GPU-composited CSS transition |
+
+The one that bites: **a transform never touches layout.** It is paint-only by
+construction, so there is no reflow to measure and animating one is free — the
+opposite of the CSS habit of animating `width` because it "looks the same".
 </SectionShell>

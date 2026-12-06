@@ -58,4 +58,16 @@ path; `<vec>` stays a path, so `fill` and `stroke` are live props you can
 recolour or animate. For an icon that ships once, `<svg>` is cheaper; for
 anything the theme or a signal touches, `<vec>`.
 
+## In React terms
+
+| riode | web |
+| :--- | :--- |
+| `<svg view_box=…>` + `<path d=…>` | `<svg viewBox=…><path d=…></path></svg>` |
+| `fill_rule="evenodd"` | `fill-rule="evenodd"` |
+| dashes with an animated offset | `stroke-dasharray` + `stroke-dashoffset` |
+| a path built at runtime | JSX with a template string `d` |
+
+The one that bites: **winding rules are honoured, not approximated.** Two paths with
+the same points and different `fill_rule` paint differently, exactly as SVG says —
+so a copied `.svg` keeps its holes.
 </SectionShell>

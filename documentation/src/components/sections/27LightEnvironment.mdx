@@ -43,4 +43,16 @@ never looks at the light, so mixing the two forms on one surface is how a
 
 The light is a direction, not a colour or a glow: nothing in it tints glass or
 brightens fills. If a design wants those, they are their own paint stages.
+## In React terms
+
+| riode | web |
+| :--- | :--- |
+| the light environment | the wallpaper the browser never sees |
+| glass and blur stages | `backdrop-filter: blur(…)`, over one stacking context |
+| sampling the desktop behind a window | nothing — a page cannot read the desktop |
+| a per-monitor light value | a media query, at best |
+
+The one that bites: **a web page can blur what the browser already composited; a
+riode window can sample the desktop itself.** That is why the light environment is
+data the app can read rather than a CSS function.
 </SectionShell>

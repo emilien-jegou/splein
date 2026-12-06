@@ -344,4 +344,17 @@ riode_core::reactive::batch::batch(&runtime, || {
 The function takes the `Rc<RefCell<ReactiveRuntime>>` that owns both signals.
 Do not batch signals from different runtimes together.
 
+## In React terms
+
+| riode | web |
+| :--- | :--- |
+| `use_signal(0)` | `useState(0)` |
+| `count.get()` | reading the value in a render |
+| `count.set(3)` / `.update(\|n\| …)` | the setter |
+| `count.map(\|n\| …)` | `useMemo` over a dependency |
+| passing a `Signal<T>` down | prop-drilling a state + its setter |
+
+The one that bites: **there are no dependency arrays.** A `Copy` handle reads live
+state wherever it is used, so a handler cannot capture a stale value — the failure
+mode `useEffect` dependency lists exist to prevent does not happen here.
 </SectionShell>

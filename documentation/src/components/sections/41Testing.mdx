@@ -51,4 +51,16 @@ itself byte-for-byte — the safety net under painter-order and merge changes.
 
 There is no DOM inspector and no click-simulation API. Testing is geometry and
 pixels; interaction testing means driving the router's inputs directly.
+## In React terms
+
+| riode | web |
+| :--- | :--- |
+| the headless engine | `@testing-library/react` + jsdom |
+| `engine.advance(dt)` | fake timers |
+| a rect assertion | `getBoundingClientRect` in jsdom |
+| a pixel test | a screenshot diff |
+
+The one that bites: **the headless engine runs the real pipeline.** Layout,
+presence and animation are the same code the window runs, so a test asserts the
+numbers the app will produce instead of a DOM approximation of them.
 </SectionShell>

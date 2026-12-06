@@ -114,4 +114,17 @@ and everything else follows the same rule — a tag, a set of validated props,
 and a builder behind it. Components you write slot in beside them: a function
 returning `impl IntoElement`, called as `<YourThing />`.
 
+## In React terms
+
+| riode | web |
+| :--- | :--- |
+| `view! { … }` | JSX |
+| `<g>` | `<div>` |
+| `#[component] fn Page()` | a function component |
+| `{count}` in a run, `{expr}` as a child | `{expr}` |
+| a prop value written bare | an attribute written bare |
+
+The one that bites: **`view!` is not a template.** It lowers to builder calls at
+compile time, so there is no virtual DOM in the middle and no re-render to
+schedule — the parts that read a signal are what get rewritten.
 </SectionShell>

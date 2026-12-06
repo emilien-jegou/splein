@@ -67,4 +67,16 @@ let tz = use_time_zone();               // the system zone, as a value
 
 The one that bites: **plurals are data, not code** — the message file carries the
 plural rules per locale, so a new locale needs no `if` anywhere.
+## In React terms
+
+| riode | web |
+| :--- | :--- |
+| `format_relative(…)` | `Intl.RelativeTimeFormat` |
+| a locale from the environment | `navigator.language` |
+| `format_number(…)` | `Intl.NumberFormat` |
+| a translation table | an i18n library |
+
+The one that bites: **the locale is the platform's.** It is read from the app's
+environment rather than chosen in code, so a French desktop formats dates in
+French without a setting to thread through.
 </SectionShell>

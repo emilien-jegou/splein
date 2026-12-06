@@ -106,4 +106,17 @@ Each of these is parsed **while compiling**, so a typo is an error at the litera
 list does not fork either: `fill!("#f808")` is `#FF880088`, and
 `Color::from("#f80")` is the same `Color` the attribute would have built.
 
+## In React terms
+
+| riode | web |
+| :--- | :--- |
+| `fill` | `background` / `background-color` |
+| `shape="rounded 12"`, `rounded=12` | `border-radius` |
+| `stroke="1 #ffffff14"` | an inset `box-shadow`, or a `border` that does not grow the box |
+| `outline="2 #6366F1 2"` | `outline-offset` + `outline` |
+| `fill="linear-gradient(…)"` | `linear-gradient(…)` |
+
+The one that bites: **there is no cascade and no `:hover`.** A state-driven fill is
+`@hovered` (or a signal) plus the same prop, and the engine repaints; there is no
+stylesheet rule to override.
 </SectionShell>

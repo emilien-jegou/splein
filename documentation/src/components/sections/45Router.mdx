@@ -70,4 +70,16 @@ router.guard(|_from, route| match route {
 The one that bites: **routes are values, not URLs** — there is no string path to
 parse, so a typo is a compile error, and deep-linking (if wanted) is a serialization
 the app owns.
+## In React terms
+
+| riode | web |
+| :--- | :--- |
+| routes as a Rust enum | a route config object |
+| `use_router(routes)` | `useRoutes` / `<BrowserRouter>` |
+| a match handed to the view | `useParams` |
+| a typed path | a template literal path |
+
+The one that bites: **the route is a value, not a string.** A match is an enum
+variant carrying its parameters, so a misspelled segment is a compile error rather
+than a 404 nobody noticed.
 </SectionShell>

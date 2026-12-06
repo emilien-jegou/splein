@@ -106,4 +106,16 @@ pub fn Page() -> impl IntoElement {
 - **Weight is not a family.** If you loaded separate static faces per weight
   (`Inter-Regular.ttf`, `Inter-Bold.ttf`), they are *different families* — pick them
   with `font_family=`, or use the variable face and set weight with `variations=`.
+## In React terms
+
+| riode | web |
+| :--- | :--- |
+| an embedded face | a base64 `@font-face` |
+| `use_font(bytes)` at startup | `document.fonts.add(…)` |
+| loading is a frame fact | `document.fonts.ready` |
+| a missing glyph | `.notdef` / a fallback per run |
+
+The one that bites: **fonts are loaded before the first frame, not during it.**
+There is no flash of unstyled text to design around, and no layout shift when a
+face lands.
 </SectionShell>

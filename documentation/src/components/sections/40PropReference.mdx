@@ -212,4 +212,18 @@ type you have to name. These are the ones that come up; all are in
 | `TabIndex` / `Roving` / `Chord` / `SelectionTheme` | focus-order position; the one-stop list grouping; a parsed key sequence (`riode-input`) |
 | `AppConfig` / `Primitive` / `PropsWhen` | the app builder; the trait every leaf implements; the conditional-prop table |
 
+## In React terms
+
+| riode | web |
+| :--- | :--- |
+| the prop tables above | DOM attributes and CSS properties |
+| `w="fill"` | `flex: 1` |
+| a `Transition` value | `transition: …` |
+| `on:click` | `onClick` |
+| a prop value written bare | an attribute written bare |
+
+The one that bites: **the prop name is the whole story.** There is no
+`style={{…}}` escape hatch and no stylesheet: a prop is a typed builder call, so a
+typo is a compile error naming the prop, and a value the type refuses never
+reaches the frame.
 </SectionShell>

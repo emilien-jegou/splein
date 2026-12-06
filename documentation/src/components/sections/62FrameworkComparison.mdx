@@ -96,4 +96,16 @@ block flow, no RTL), its own renderer, and **no web or wasm target**. Its claims
 are narrower — a compile-time grammar, exact invalidation, paint stages as props —
 and the rest is what you trade for them.
 
+## In React terms
+
+| riode | web |
+| :--- | :--- |
+| React's model | components, a virtual DOM, a per-render diff |
+| gpui's model | a context-passing retained tree, no signals |
+| dioxus | RSX and a virtual DOM, in Rust |
+| riode's model | a retained tree, signals, one frame the app owns |
+
+The one that bites: **all four are trees; only two own the frame.** The virtual DOM
+frameworks hand the render loop to a browser engine, which is the constraint this
+one is built not to have.
 </SectionShell>

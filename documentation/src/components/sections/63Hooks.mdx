@@ -119,4 +119,18 @@ that is the failure mode hooks exist to remove. Handlers, `.map()` closures
 and `use_effect` bodies all take the `Copy` handle — there is no clone dance
 and nothing to go stale.
 
+## In React terms
+
+| riode | web |
+| :--- | :--- |
+| `use_signal(0)` | `useState` |
+| `t.bind(x)` / `x.tracked(t)` | `useSpring` / `useMotionValue` |
+| `use_effect(…)` | `useEffect`, without a dependency array |
+| `use_ref()` | `useRef` |
+| a hook behind a branch | a hook behind a branch, same rule |
+
+The one that bites: **the rules of hooks are one rule here** — a hook claims a slot
+in call order, so it is called unconditionally from a stable scope. A method on a
+value you already hold (`t.bind(x)`, `x.velocity()`, `r.viewport_progress()`) claims
+nothing and can sit anywhere.
 </SectionShell>

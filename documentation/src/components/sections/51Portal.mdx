@@ -181,4 +181,16 @@ pub fn Page() -> impl IntoElement {
 - Click-through is `hit_test="passthrough"` on the portaled root; a modal
   scrim is the opposite, `hit_test="opaque"`.
 
+## In React terms
+
+| riode | web |
+| :--- | :--- |
+| `use_portal()` | `useRef` + `createPortal` |
+| `<g portal={handle}>` | `createPortal(children, node)` |
+| a portal anchor | the DOM node you portal into |
+| z-order by tree position | stacking contexts, and the bugs that come with them |
+
+The one that bites: **a portal keeps the authoring site's context and loses the
+authoring site's geometry.** Styles come from where it is written; position comes
+from where it lands.
 </SectionShell>

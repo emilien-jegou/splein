@@ -59,4 +59,16 @@ pub fn Page() -> impl IntoElement {
 
 The full crate list, one page each, is in [Libraries](/docs/libs-index).
 
+## In React terms
+
+| riode | web |
+| :--- | :--- |
+| a toolkit crate | an npm package |
+| `use_query(KEY).fetch(load)` | `@tanstack/react-query` |
+| `use_router(routes)` | `react-router` |
+| a head + a backend thread | a hook over a web worker |
+
+The one that bites: **a toolkit is two halves, not one package.** The head is the
+hook a view holds; the backend does the work off the UI thread — and an app without
+the backend still builds and runs, degraded.
 </SectionShell>

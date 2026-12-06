@@ -55,4 +55,15 @@ lengths come from forcing breaks, and a long paragraph gets ragged.
 `max_lines={n}` with `overflow="ellipsis"` clamps a wrapped run; see
 [Text layout](/docs/text-layout).
 
+## In React terms
+
+| riode | web |
+| :--- | :--- |
+| `wrap="wrap"` | `white-space: normal` + `overflow-wrap: break-word` |
+| `wrap="nowrap"` | `white-space: nowrap` |
+| `wrap="balance"` | `text-wrap: balance` |
+| wrapping decided per run | wrapping decided by the inherited style |
+
+The one that bites: **a run does not inherit its wrap.** `wrap=` is the run's own
+property, and a `<text>` inside a wrapping container does not gain it.
 </SectionShell>

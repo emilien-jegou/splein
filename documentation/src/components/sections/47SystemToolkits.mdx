@@ -70,4 +70,16 @@ never lost, which is the quickshell rule the plumbing implements.
 
 The one that bites: **daemons come and go.** Code that reads a watcher's state must
 read `availability()` first — an absent daemon is a normal state, not an error.
+## In React terms
+
+| riode | web |
+| :--- | :--- |
+| `use_notifications()` | the Notification API |
+| a DBus daemon as a hook | `navigator` APIs, or nothing |
+| `use_polkit(…)` | a permission prompt |
+| a tray icon | nothing — a page has no tray |
+
+The one that bites: **a system toolkit is a backend with a head, and the head
+works alone.** With no session bus the hook reports absence; it does not fail the
+build or the frame.
 </SectionShell>

@@ -221,4 +221,16 @@ Two things do not extend: the *literal* grammars on the right of an `=` sign
 (`fill="linear-gradient(…)"`) are compiled into the core macros, and a name the
 group already owns is refused, by name, at compile time.
 
+## In React terms
+
+| riode | web |
+| :--- | :--- |
+| a retained tree | a virtual DOM diffed per render |
+| a signal read rewriting one node | a re-render, memoised |
+| layout in the engine | layout in the browser |
+| a frame budget the app owns | a frame budget the browser owns |
+
+The one that bites: **the comparison is not speed, it is who owns the frame.**
+React hands the frame to the browser and asks you to fit; riode owns the frame, so
+the app decides what a frame costs and what it spends it on.
 </SectionShell>

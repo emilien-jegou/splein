@@ -59,4 +59,16 @@ The one that bites: **text has no inheritance** — `font_family` is per run,
 like `fs` and `color`. Set it once on a container as `text:font_family` and it
 styles the runs that container owns; a nested box still starts from the
 defaults. Wrap a `<text>` in a component if a face should be the default.
+## In React terms
+
+| riode | web |
+| :--- | :--- |
+| `font_family="Inter"` | `font-family: Inter` |
+| `variations={Variations::new().weight(650)}` | `font-variation-settings: "wght" 650` |
+| `features="smcp, tabular-nums"` | `font-feature-settings` |
+| a family loaded at startup | `@font-face` + `document.fonts.ready` |
+
+The one that bites: **a family is a name, not a fallback list.** There is no
+`font-family: Inter, system-ui, sans-serif` — the face either loaded or the run
+paints in the embedded default.
 </SectionShell>

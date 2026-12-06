@@ -113,4 +113,16 @@ Hot reload swaps the **library**, so anything in `main.rs` is frozen for the
 process's lifetime: window size, background, backend. Configuration changes
 need a restart; view changes do not.
 
+## In React terms
+
+| riode | web |
+| :--- | :--- |
+| `cargo run` | `npm run dev` |
+| `App::config().size(900, 600).run(Page)` | `createRoot(el).render(<App />)` + a window size in CSS |
+| hot reload swapping the view | HMR, but the process keeps its state |
+| a `.rs` file per view | a `.tsx` file |
+
+The one that bites: **the app is the binary.** There is no dev server and no
+bundle in the middle — the engine owns the window, the frame loop and the view, so
+`cargo run` is the whole toolchain.
 </SectionShell>
