@@ -51,7 +51,14 @@ let muted = filter!("grayscale, saturate 0.5");    // one composed ColorMatrix
 ```
 
 `filter!` is the attribute's own parser, so the two spellings cannot disagree,
-and it expands to `ColorMatrix` — the type the prop takes:
+and it expands to `ColorMatrix` — the type the prop takes. A string that only
+exists at run time — from a theme file, a config, the network — goes through
+`ColorMatrix::from_str`, which reads the same grammar and composes the same way:
+
+```rust
+let chain = theme.surface_filter();            // e.g. "grayscale, saturate 0.5"
+let muted = ColorMatrix::from_str(chain)?;     // the same matrix `filter!` builds
+```
 
 ```rust
 #[component]

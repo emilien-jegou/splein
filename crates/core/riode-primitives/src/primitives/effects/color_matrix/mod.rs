@@ -15,6 +15,8 @@
 // the CPU `apply`, so the engine's software path and the tests share one
 // implementation.
 
+mod parse;
+
 use super::imports::*;
 use riode::foundation::{Geo, Pass, Space};
 

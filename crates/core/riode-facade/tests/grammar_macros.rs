@@ -4,6 +4,7 @@
 #![allow(dead_code)]
 
 use riode::prelude::*;
+use std::str::FromStr;
 
 #[test]
 fn the_transition_macro_is_the_from_str_twin() {
@@ -113,19 +114,30 @@ fn the_box_spacing_grammar_lowers_every_arity() {
     assert_eq!(margin.to_array(), [10.0, 20.0, 10.0, 20.0]);
 }
 
-/// The two grammars that had no call-site form at all: a filter chain and the
-/// glyph shadow. Both are *lists* — comma-separated matrices, layered falloff —
-/// which is why they need a grammar in the first place.
+/// The filter list is a grammar with two doors — the compile-time `filter!` and the run-time
+/// `ColorMatrix::from_str` — and they read `riode-grammar::filter` between them, so the two
+/// answers are one value. A list is why the grammar exists: `compose` is the matrix product, and
+/// nothing else in the DSL chains functions.
 #[test]
-fn the_filter_and_glyph_shadow_grammars_are_values() {
-    // One composed matrix per member, left to right, exactly as the
-    // `filter="…"` attribute reads it.
-    let composed: riode::__primitives::primitives::effects::ColorMatrix =
-        filter!("grayscale, saturate 0.5, hue-rotate 90deg");
-    let by_hand = riode::__primitives::primitives::effects::ColorMatrix::saturate(0.5)
-        .compose(&riode::__primitives::primitives::effects::ColorMatrix::grayscale());
-    let _ = (composed, by_hand);
+fn the_filter_macro_is_the_from_str_twin() {
+    type Matrix = riode::__primitives::primitives::effects::ColorMatrix;
+    let words = "grayscale, saturate 0.5, hue-rotate 90deg";
+    assert_eq!(
+        filter!("grayscale, saturate 0.5, hue-rotate 90deg"),
+        Matrix::from_str(words).expect("the grammar's own answer")
+    );
+    // The list applies left to right, so the first member is the innermost matrix.
+    assert_eq!(
+        filter!("invert 1, brightness 0.5"),
+        Matrix::brightness(0.5).compose(&Matrix::invert(1.0))
+    );
+    // `none` is the identity, so a switched-off filter is still a value.
+    assert_eq!(filter!("none"), Matrix::identity());
+}
 
+/// The glyph shadow, whose layers are the other list the DSL spells as a string.
+#[test]
+fn the_glyph_shadow_grammar_is_a_value() {
     let shadow: riode::scene::glyph_shadow::GlyphShadow = text_shadow!("0 2 4 #00000066");
     assert_eq!(shadow.layers.len(), 1);
     assert!(!shadow.layers[0].is_noop());
@@ -133,11 +145,6 @@ fn the_filter_and_glyph_shadow_grammars_are_values() {
     // `none` is the identity in both, so a disabled state is a value too.
     let flat: riode::scene::glyph_shadow::GlyphShadow = text_shadow!("none");
     assert!(flat.layers.iter().all(|layer| layer.is_noop()));
-    let unfiltered: riode::__primitives::primitives::effects::ColorMatrix = filter!("none");
-    assert_eq!(
-        unfiltered,
-        riode::__primitives::primitives::effects::ColorMatrix::identity()
-    );
 }
 
 /// The literal grammar is the authority, so it accepts everything the run-time

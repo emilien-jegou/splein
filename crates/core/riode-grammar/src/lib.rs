@@ -33,6 +33,7 @@ pub mod box_spacing;
 pub mod colour;
 pub mod drag;
 pub mod error;
+pub mod filter;
 pub mod gap;
 pub mod namespace;
 pub mod phases;
