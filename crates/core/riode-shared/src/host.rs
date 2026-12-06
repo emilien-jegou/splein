@@ -3,7 +3,7 @@
 use riode::hot_reload::builder::cargo::CargoRunner;
 use riode::hot_reload::builder::BuildRunner;
 use riode::hot_reload::contract::LoadedUiContract;
-use riode::hot_reload::{DylibReloader, HotWindowInfo};
+use riode::hot_reload::{init_dev_logging, DevConsole, DylibReloader, HotWindowInfo};
 use riode::prelude::*;
 use std::ffi::{c_char, CStr};
 use std::path::{Path, PathBuf};

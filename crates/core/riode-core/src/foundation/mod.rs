@@ -72,3 +72,45 @@ pub use spacing::*;
 pub use transform::*;
 pub use viewport::*;
 pub use z_index::*;
+
+/// The authoring vocabulary: the values an app names in a view.
+///
+/// [`crate::prelude`] globs **exactly this module** and nothing else out of
+/// `foundation` (`roadmap/audit.md` H4). The distinction is the point: `Color`,
+/// `Sizing`, `Key` and `Transform` are what a `view!` body spells, while
+/// `foundation` also holds engine contracts — passes, invalidation masks,
+/// snapshots, the layer paint chain — that no app author should find in a glob
+/// import, and no new item should enter by accident. They stay reachable by
+/// path (`foundation::pass::Pass`) precisely because the crates that build the
+/// engine need them.
+///
+/// This list is exhaustive on purpose. A new type belongs here only after a
+/// decision that an app may name it, and the compiler enforces the rest: an
+/// item missing from here is one an app has to write a path for.
+pub mod authoring {
+    pub use super::alignment::{Alignment, Direction, Distribution, FlowWrap, GridCols, LayoutConfig, Place};
+    pub use super::blend::BlendMode;
+    // `composite={Chain::empty()}` is written in a view, and a paint chain is what the
+    // `composite` prop takes: the builder is authoring vocabulary even though the passes it
+    // holds are not.
+    pub use super::chain::{Chain, GeoFn};
+    pub use super::clip_axes::ClipAxes;
+    pub use super::color::Color;
+    pub use super::content::ImageFit;
+    pub use super::display::Display;
+    pub use super::edges::Edges;
+    pub use super::flex::Flex;
+    pub use super::geo::Geo;
+    pub use super::geometry::{Point, ResolvedRect};
+    pub use super::key::Key;
+    pub use super::mask::{Mask, MaskOp, MaskStage, mask_of};
+    pub use super::outsets::Outsets;
+    pub use super::positioning::{Anchor, Anchors, Position};
+    pub use super::shape::ShapeContainer;
+    pub use super::sizing::{AspectRatio, Size, Sizing};
+    pub use super::solid::{Solid, default_selection_color, default_selection_fill};
+    pub use super::spacing::{Gap, Margin, Padding};
+    pub use super::transform::Transform;
+    pub use super::viewport::Viewport;
+    pub use super::z_index::ZIndex;
+}

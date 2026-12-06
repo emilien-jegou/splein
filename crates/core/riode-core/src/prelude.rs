@@ -16,9 +16,13 @@ pub use crate::initContext;
 pub use crate::dsl::prop::clamp;
 pub use crate::dsl::{use_motion_config, use_observer, MotionConfig, MOTION_CONFIG};
 pub use crate::event::EventStream;
-pub use crate::foundation::content::ImageFit;
-pub use crate::foundation::*;
-pub use crate::hot_reload::*;
+// Only the authoring vocabulary, not the whole of `foundation`: the module also
+// holds engine contracts, and a prelude is the one import an app always has
+// (`roadmap/audit.md` H4).
+pub use crate::foundation::authoring::*;
+// Hot reload is dev-loop machinery — file watching and `dlopen` — and the
+// prelude is the app author's namespace; the names are reached through
+// `hot_reload::` when a dev tool needs them.
 pub use crate::input::{
     CancelInfo, ClickInfo, ContextInfo, CursorIcon, DragInfo, FocusInfo, GesturePhase, HitTest,
     HoverInfo, KeyCode,

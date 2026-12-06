@@ -162,7 +162,7 @@ Then the existing list, in this order and for these reasons:
    H3 (`NodeState`'s domain groups are crate-only; `leaf_state` stays public because it is the leaf
    extension point, and `axes_of` answers the one question a probe or inspector asks), plus H5, H6 and
    H9. What keeps this at sixth is the re-export layers (`H4`: the facade globs core, the prelude globs
-   `hot_reload`, every core module is `pub`), the remaining 🔒 rows — H10's raw GPU chain
+   `hot_reload`, every core module is `pub`), the layering left in H4 (the facade still globs core, `hot_reload` is not behind a feature, and generated code still names the prelude), the remaining 🔒 rows — H10's raw GPU chain
    and M7's ten ambient `RIODE_*` vars — and the M tier below
    them. Nothing outside this repository exploits any of it today, while the spellings ahead of it are
    paid for by every app written now.
@@ -186,7 +186,7 @@ stopped competing with the spelling work an app author pays for today.
 
 | File | Feature | Created | Open | `[?]` | `[!]` | Status |
 | :--- | :--- | :--- | --: | --: | --: | :--- |
-| `audit.md` | domain isolation — capability surfaces, gates, re-exports | 2026-12-02 | 23 | 0 | 0 | open — C1, H1, H2, H3, H5, H6, H7, H8 and H9 landed 2026-12-09 (the reconciler takes a ctx; `get_mut` is crate-only and outside code edits style through `edit_style`; the PAM stub is an argv argument, not an environment variable; an `AssetId` is minted only by `hash()` or `FromStr`; the keymap has one writer, `input.bind`; the tree's plumbing fields and `NodeState` groups are crate-only, read through `window_size`/`is_settling_presence`/`axes_of`; the polkit flow is read through `flow()` and its `handle` door is crate-only; a `Storage` is reached only through `use_storage`, its byte verbs are crate-only, and `namespace(name)` gives a crate its own key space); H1/H3 stay the amplifier |
+| `audit.md` | domain isolation — capability surfaces, gates, re-exports | 2026-12-02 | 23 | 0 | 0 | open — C1, H1, H2, H3, H5, H6, H7, H8 and H9 landed 2026-12-09 (the reconciler takes a ctx; `get_mut` is crate-only and outside code edits style through `edit_style`; the PAM stub is an argv argument, not an environment variable; an `AssetId` is minted only by `hash()` or `FromStr`; the keymap has one writer, `input.bind`; the tree's plumbing fields and `NodeState` groups are crate-only, read through `window_size`/`is_settling_presence`/`axes_of`; the polkit flow is read through `flow()` and its `handle` door is crate-only; a `Storage` is reached only through `use_storage`, its byte verbs are crate-only, and `namespace(name)` gives a crate its own key space; the prelude globs `foundation::authoring` rather than `foundation::*`, and `hot_reload` left it); H1/H3 stay the amplifier |
 | `audit-defensive.md` | defensive gates — the defensive half of the same audit | 2026-12-02 | 17 | 0 | 2 | open |
 | `glass.md` | the four upstream glass ports, shader for shader | 2026-11-29 | 26 | 0 | 0 | open |
 | `glass-renderer.md` | the effect execution model (capture → ordered pass chain) | 2026-12-04 | 16 | 0 | 5 | open, medium priority — below `documentation.md` until a frame-time baseline exists |

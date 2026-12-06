@@ -136,9 +136,9 @@ macro_rules! __riode_text_selection_fill_prop {
         $crate::__private::parse_prop! {
             stage_list {
                 "selection_fill",
-                ::riode::prelude::Chain,
-                ::riode::prelude::Pass,
-                ::riode::prelude::GeoFn,
+                ::riode::foundation::Chain,
+                ::riode::foundation::Pass,
+                ::riode::foundation::GeoFn,
                 ; $($value)*
             }
         }
@@ -152,9 +152,9 @@ macro_rules! __riode_text_caret_fill_prop {
         $crate::__private::parse_prop! {
             stage_list {
                 "caret_fill",
-                ::riode::prelude::Chain,
-                ::riode::prelude::Pass,
-                ::riode::prelude::GeoFn,
+                ::riode::foundation::Chain,
+                ::riode::foundation::Pass,
+                ::riode::foundation::GeoFn,
                 ; $($value)*
             }
         }
