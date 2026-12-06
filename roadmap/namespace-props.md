@@ -27,15 +27,38 @@
 > and the eleven `_handled` twins are gone (the handler's return type decides propagation). The page
 > work is queued in `roadmap/documentation.md`.
 >
+> **What the tree already gives us (read 2026-12-08, before starting):** a component argument
+> already has a wholesale form — `#[expand]` takes a **bundle** struct, `Props::builder().__bundle(f)`
+> collects into it, and `props.rs::attr_dispatch` emits a `{Component}_attr!` macro with three
+> relevant arms: `__spread = $v` (`__bundle(|p| v.gather_into(p))`), `$key = $v` (routed to
+> `{Type}_attrs!($key = $v, syntax = …)`, the derive-emitted per-bundle dispatcher), and a catch-all
+> that is a `compile_error!`. Each `*_attr!` is `#[macro_export]`ed and `pub(crate) use`d, so it
+> expands **in the component's own module**, where the argument's type and its generated macro are in
+> scope. That is the seam this feature lives in: the call site does not need to know a namespace's
+> members, because the member is resolved inside the component's `*_attr!` expansion.
+>
+> **So the shape is: a namespace is a bundle whose dispatch is keyed by `namespace:member` instead of
+> by `key`.** `#[props(ns = "on")] struct Listener { click, drag, … }` emits the bundle the
+> `#[expand]` path already consumes plus `NS_NAME`/`NS_MEMBERS` and a member-keyed dispatcher;
+> `#[expand] on: Listener` (with `#[expand(ns = "onv2")] on: Listener` renaming the namespace at the
+> component) tells `attr_dispatch` to emit the `on_click`-style arms as `ns_member` arms.
+>
+> **One convention to keep (owner's call 2026-12-08).** The *argument* is written `on: Listener` — the
+> namespace is the argument's name, and `#[props(ns = …)]` declares which namespace its members
+> belong to. When the two disagree the `#[expand(ns = …)]` spelling wins at the call site, which is the
+> rename: one `Listener` type can be served under `on` on one component and `onv2` on another.
+
 > **The design constraint that decides everything below.** A component's namespace must resolve
 > through the *same* function as the engine's, and the member set must come from a declaration — a
 > `#[props(ns = "…")]` struct — not from a list in the macro crate. Nothing below may add a second
 > lookup path, or the engine keeps one rule and components get another.
 
 - [ ] 🧭 **`#[props(ns = "…")]` — a props struct that declares a namespace.** An attribute macro on a
-    struct marks every field as a member of the namespace and generates the resolution the macro
-    crate can read at expansion: member name (kebab-normalized) → the field's type, so a `spread` of
-    it into a component knows which members exist and what each one takes.
+    struct marks every field as a member of the namespace and generates, in one shot: `NS_NAME`, the
+    kebab-normalized `NS_MEMBERS` list, the bundle impl the `#[expand]` path already calls
+    (`gather_into`, `__bundle`), and a **member-keyed** dispatcher
+    (`Listener_member!(click, $b, $v)` → `$b.click($v)`) whose last arm is a `compile_error!` naming
+    the members. The last arm is what makes a typo a build error with the member list in it.
   - Why: the member list is the part `schema/namespace.rs` currently hard-codes for `on`; without a
     declaration form, every component namespace would be a match arm in the macro crate.
   - Where: a new `riode-core/macros` attribute macro, `crates/core/riode-core/src/dsl/props.rs`
@@ -46,9 +69,13 @@
   - Needs: the settle on how a proc macro learns a *user's* struct fields at another site's
     expansion — a registry populated by the derive, or an attribute the component macro re-reads.
 
-- [ ] 🧭 **`#[expand]` on a component argument — a namespace handed to a component.** A component
-    argument marked `#[expand]` takes the whole namespace at the call site: `on:click={…}` on
-    `<MyComponent>` routes to that member without the component listing a prop per event.
+- [ ] 🧭 **`#[expand]` on a component argument — a namespace handed to a component, renamable.**
+    `fn Card(#[expand] on: Listener)` takes the whole namespace at the call site, and
+    `#[expand(ns = "onv2")] on: Listener` serves the same type under a different namespace on that
+    component. The parsing lives in `strip_prop_attrs`/`parse_scope_arg`'s neighbourhood
+    (`crates/core/riode-core/macros/src/lib.rs:39`, `scope_args.rs`), the routing in
+    `engine/props.rs::attr_dispatch` — a namespaced call-site attribute must reach it as
+    `ns_member` rather than as the flattened `on_member` `attr_method` yields today.
   - Why: this is the entire payoff. A component that wraps a pressable surface must not re-declare
     eleven event props to forward what it already owns.
   - Where: `crates/core/riode-core/macros/src/engine/ast.rs` (component attribute lowering), the
