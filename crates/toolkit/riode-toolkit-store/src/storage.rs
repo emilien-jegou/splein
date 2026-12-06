@@ -11,6 +11,8 @@ use std::time::Duration;
 
 use riode_toolkit_common::{use_runtime, Shared};
 
+use crate::handle::Handle;
+use crate::namespace::Namespace;
 use crate::scope::Scope;
 
 #[path = "store_drain.rs"]
@@ -44,8 +46,15 @@ fn next_storage_id() -> u64 {
 
 impl Storage {
     /// Opens (and creates) a scope's directory, starting its flusher.
+    ///
+    /// Crate-only (`roadmap/audit.md` H8): the directory is not a caller's to
+    /// pick. A public `open(dir, scope)` made "which files does this store own"
+    /// a parameter, so a second storage could be pointed at another crate's
+    /// scope — or at `$HOME` — and the scope name would then be a label with no
+    /// force behind it. The one way to a `Storage` is
+    /// [`use_storage`], which resolves the directory from the scope itself.
     #[tracing::instrument(skip_all, fields(scope = ?scope, dir = %dir.display()))]
-    pub fn open(dir: PathBuf, scope: Scope) -> Self {
+    pub(crate) fn open(dir: PathBuf, scope: Scope) -> Self {
         std::fs::create_dir_all(&dir).ok();
         let pending = Arc::new(Mutex::new(HashMap::new()));
         let removed = Arc::new(Mutex::new(HashSet::new()));
@@ -80,20 +89,41 @@ impl Storage {
         self.scope
     }
 
-    /// The directory backing it.
+    /// The directory backing it — for diagnostics, not for I/O.
+    ///
+    /// Debug builds only (`roadmap/audit.md` H8): the path is a fact about the
+    /// machine, and the one thing it is genuinely useful for is reading a
+    /// failing test's output. A shipped shell decides nothing from it, and
+    /// nothing else in the API takes a path, so a release build has no way to
+    /// treat it as a capability.
+    #[cfg(debug_assertions)]
     pub fn dir(&self) -> &std::path::Path {
         &self.dir
     }
 
+    /// This scope's key space under `name` — see [`crate::Namespace`].
+    ///
+    /// Takes the `Rc` rather than `&self` because the namespace shares the
+    /// storage: one queue, one flusher, two key spaces.
+    pub fn namespace(self: &Rc<Self>, name: &str) -> Namespace {
+        Namespace::new(name.to_string(), Handle::prefixed(Rc::clone(self), name))
+    }
+
     /// Reads a key's raw bytes, if it exists and is readable.
-    pub fn read(&self, key: &str) -> Option<Vec<u8>> {
+    ///
+    /// Crate-only (`roadmap/audit.md` H8): the typed layers are the write path,
+    /// and each of them writes a shape its reader can parse. A public raw
+    /// `write` let any crate plant bytes no reader understands, which is not a
+    /// corruption the store can report — `use_record` reports "parse" and the
+    /// value the user had is already overwritten.
+    pub(crate) fn read(&self, key: &str) -> Option<Vec<u8>> {
         std::fs::read(self.path_for(key)).ok()
     }
 
     /// Enqueues a key's bytes; the flusher or [`Storage::flush`] writes them.
     /// A write after a [`Storage::remove`] is a fresh value: it clears the
     /// removal so the flusher publishes it.
-    pub fn write(&self, key: &str, bytes: Vec<u8>) {
+    pub(crate) fn write(&self, key: &str, bytes: Vec<u8>) {
         self.pending.lock().insert(key.to_string(), bytes);
         self.removed.lock().remove(key);
     }
@@ -212,6 +242,16 @@ pub fn use_storage(scope: Scope) -> Rc<Storage> {
     opened
 }
 
+/// The final synchronous drain: the flusher thread's arc-count check races
+/// any write that lands in its last 40 ms window — a write made between its
+/// drain and its exit would never reach the disk. Draining here (after which
+/// no writer can exist) closes that window.
+impl Drop for Storage {
+    fn drop(&mut self) {
+        drain(&self.pending, &self.removed, &self.dir, self.id);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -279,15 +319,5 @@ mod tests {
         let first = Storage::open(dir.clone(), Scope::Session);
         let second = Storage::open(dir, Scope::Session);
         assert_ne!(first.id, second.id, "temp files must not collide");
-    }
-}
-
-/// The final synchronous drain: the flusher thread's arc-count check races
-/// any write that lands in its last 40 ms window — a write made between its
-/// drain and its exit would never reach the disk. Draining here (after which
-/// no writer can exist) closes that window.
-impl Drop for Storage {
-    fn drop(&mut self) {
-        drain(&self.pending, &self.removed, &self.dir, self.id);
     }
 }

@@ -1,6 +1,5 @@
 // Responsibility: use_stored and use_cached — a typed value backed by a scope.
 
-use std::rc::Rc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use riode_core::reactive::hooks::{use_effect, use_signal, Teardown};
@@ -9,8 +8,9 @@ use riode_toolkit_common::use_interval_once;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 
+use crate::handle::Handle;
 use crate::scope::Scope;
-use crate::storage::{use_storage, Storage};
+use crate::storage::use_storage;
 
 /// A typed value in the persistent scope, written behind the scenes.
 ///
@@ -30,9 +30,16 @@ pub fn use_scoped<T>(scope: Scope, key: impl Into<String>, default: T) -> Signal
 where
     T: Serialize + DeserializeOwned + Clone + 'static,
 {
-    let storage = use_storage(scope);
-    let key = key.into();
-    let initial = storage
+    scoped_in(Handle::root(use_storage(scope)), key.into(), default)
+}
+
+/// [`use_scoped`] against a key space rather than a scope: the storage is
+/// already resolved, and its prefix is already decided.
+pub(crate) fn scoped_in<T>(handle: Handle, key: String, default: T) -> Signal<T>
+where
+    T: Serialize + DeserializeOwned + Clone + 'static,
+{
+    let initial = handle
         .read(&key)
         .and_then(|bytes| serde_json::from_slice::<T>(&bytes).ok())
         .unwrap_or(default);
@@ -45,12 +52,12 @@ where
     // subscriber per call, so arming it per build would stack one writer per
     // rebuild for as long as the view lives.
     let watched_key = key.clone();
-    let watched_storage = Rc::clone(&storage);
+    let watched_handle = handle.clone();
     use_effect(move || {
         let key = watched_key.clone();
-        let storage = Rc::clone(&watched_storage);
+        let handle = watched_handle.clone();
         value.watch(move |current: &T| match serde_json::to_vec(current) {
-            Ok(bytes) => storage.write(&key, bytes),
+            Ok(bytes) => handle.write(&key, bytes),
             Err(error) => tracing::warn!(
                 target: "riode::toolkit",
                 key = key.as_str(),
@@ -68,7 +75,7 @@ where
 pub struct Cached<T: Clone + 'static> {
     value: Signal<Option<T>>,
     stored_at: Signal<Option<u64>>,
-    storage: Rc<Storage>,
+    handle: Handle,
     key: String,
     ttl: Duration,
 }
@@ -95,7 +102,7 @@ where
             value: &value,
         };
         match serde_json::to_vec(&envelope) {
-            Ok(bytes) => self.storage.write(&self.key, bytes),
+            Ok(bytes) => self.handle.write(&self.key, bytes),
             Err(error) => tracing::warn!(
                 target: "riode::toolkit",
                 key = self.key.as_str(),
@@ -108,7 +115,7 @@ where
 
     /// Drops the entry.
     pub fn invalidate(&self) {
-        self.storage.remove(&self.key);
+        self.handle.remove(&self.key);
         self.value.set(None);
         self.stored_at.set(None);
     }
@@ -136,9 +143,15 @@ pub fn use_cached<T>(key: impl Into<String>, ttl: Duration) -> Cached<T>
 where
     T: Serialize + DeserializeOwned + Clone + 'static,
 {
-    let storage = use_storage(Scope::Cache);
-    let key = key.into();
-    let loaded = storage
+    cached_in(Handle::root(use_storage(Scope::Cache)), key.into(), ttl)
+}
+
+/// [`use_cached`] against a key space rather than a scope.
+pub(crate) fn cached_in<T>(handle: Handle, key: String, ttl: Duration) -> Cached<T>
+where
+    T: Serialize + DeserializeOwned + Clone + 'static,
+{
+    let loaded = handle
         .read(&key)
         .and_then(|bytes| serde_json::from_slice::<StoredEnvelope<T>>(&bytes).ok());
 
@@ -154,7 +167,7 @@ where
     let cached = Cached {
         value,
         stored_at,
-        storage,
+        handle,
         key,
         ttl,
     };

@@ -16,7 +16,9 @@
 //! - [`use_cached`]: an entry with a lifetime, absent after its TTL.
 //! - [`use_record`]: a versioned record with a migration chain, and the rule
 //!   that a payload from a newer binary is refused rather than downgraded.
-//! - [`use_storage`]: the handle — `flush`, `keys`, `remove`, `read`.
+//! - [`use_storage`]: the handle — `flush`, `keys`, `remove`, and
+//!   [`Storage::namespace`], the key space a library should take so two crates
+//!   that pick the same key stop sharing a file.
 //!
 //! Session scope is the one the web cannot express and this project needs: a
 //! hot reload is cheap and common here, so "state died because I edited my
@@ -45,6 +47,8 @@
 pub mod backend;
 /// The `clock` module.
 pub mod clock;
+/// The `namespace` module.
+pub mod namespace;
 /// The `paths` module.
 pub mod paths;
 /// The `persist` module.
@@ -60,8 +64,11 @@ pub mod value;
 /// The `write` module.
 pub mod write;
 
+mod handle;
+
 pub use backend::Backend;
 pub use clock::{Clock, ManualClock, SystemClock};
+pub use namespace::Namespace;
 pub use paths::ensure_dir;
 pub use persist::use_persist;
 pub use record::{use_record, Migration, Record, UseRecord};

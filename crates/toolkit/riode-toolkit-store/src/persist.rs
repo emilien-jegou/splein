@@ -8,6 +8,7 @@ use serde::Serialize;
 use riode_core::reactive::hooks::{use_effect, Teardown};use riode_core::reactive::signal::Signal;
 use riode_toolkit_common::use_cell;
 
+use crate::handle::Handle;
 use crate::scope::Scope;
 use crate::storage::{use_storage, Storage};
 
@@ -27,8 +28,7 @@ pub fn use_persist<T>(
 where
     T: Serialize + DeserializeOwned + Clone + 'static,
 {
-    let storage = use_storage(scope);
-    persist_with(signal, storage.clone(), key)
+    persist_in(Handle::root(use_storage(scope)), signal, key.into())
 }
 
 /// The join against an explicit storage — the hook's testable core.
@@ -40,31 +40,39 @@ pub fn persist_with<T>(
 where
     T: Serialize + DeserializeOwned + Clone + 'static,
 {
-    let key = key.into();
+    persist_in(Handle::root(storage), signal, key.into())
+}
+
+/// The join against a key space rather than a scope: the storage is already
+/// resolved and its prefix already decided.
+pub(crate) fn persist_in<T>(handle: Handle, signal: Signal<T>, key: String) -> Signal<T>
+where
+    T: Serialize + DeserializeOwned + Clone + 'static,
+{
     // The load is a first-attempt fact, not a per-rebuild one: a rebuild that
     // re-read the file would overwrite edits the signal made after its last
     // read but before the coalescing flusher landed them on disk.
     let loaded = use_cell(|| false);
     if !*loaded.borrow() {
         *loaded.borrow_mut() = true;
-        if let Some(bytes) = storage.read(&key) {
+        if let Some(bytes) = handle.read(&key) {
             if let Ok(stored) = serde_json::from_slice::<T>(&bytes) {
                 signal.set(stored);
             }
         }
     }
     use_effect(move || {
-        let storage = Rc::clone(&storage);
+        let handle = handle.clone();
         let key = key.clone();
-        signal.watch(move |current: &T| write_behind(&storage, &key, current));
+        signal.watch(move |current: &T| write_behind(&handle, &key, current));
         Box::new(|| {}) as Teardown
     });
     signal
 }
 
-fn write_behind<T: Serialize>(storage: &Storage, key: &str, value: &T) {
+fn write_behind<T: Serialize>(handle: &Handle, key: &str, value: &T) {
     match serde_json::to_vec(value) {
-        Ok(bytes) => storage.write(key, bytes),
+        Ok(bytes) => handle.write(key, bytes),
         Err(error) => tracing::warn!(
             target: "riode::toolkit",
             key,

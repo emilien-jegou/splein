@@ -5,10 +5,10 @@ use serde::{Deserialize, Serialize};
 
 use riode_core::reactive::hooks::{use_effect, use_signal, Teardown};
 use riode_core::reactive::signal::Signal;
-use std::rc::Rc;
 
+use crate::handle::Handle;
 use crate::scope::Scope;
-use crate::storage::{use_storage, Storage};
+use crate::storage::use_storage;
 
 /// One migration step: the old payload as JSON, the next one as JSON.
 ///
@@ -25,16 +25,24 @@ struct Envelope {
 
 /// A record's builder.
 pub struct UseRecord<T: Clone + 'static> {
+    handle: Handle,
     key: String,
     version: u32,
     default: Option<Box<dyn FnOnce() -> T>>,
     migrations: Vec<(u32, Migration)>,
 }
 
-/// Opens a typed record at `key`.
+/// Opens a typed record at `key`, in the app's own key space.
 pub fn use_record<T: Clone + 'static>(key: impl Into<String>) -> UseRecord<T> {
+    record_in(Handle::root(use_storage(Scope::Persistent)), key.into())
+}
+
+/// Opens a typed record in an already-resolved key space — what a
+/// [`crate::Namespace`] hands over.
+pub(crate) fn record_in<T: Clone + 'static>(handle: Handle, key: String) -> UseRecord<T> {
     UseRecord {
-        key: key.into(),
+        handle,
+        key,
         version: 1,
         default: None,
         migrations: Vec::new(),
@@ -71,10 +79,9 @@ where
 {
     /// Reads the record, migrating it to the current version.
     pub fn call(mut self) -> Record<T> {
-        let storage = use_storage(Scope::Persistent);
         let mut fallback = self.default.take();
 
-        let (value, error) = match load(&storage, &self.key, self.version, &self.migrations) {
+        let (value, error) = match load(&self.handle, &self.key, self.version, &self.migrations) {
             Ok(Some(value)) => (value, None),
             Ok(None) => (fallback.take().map(|make| make()).unwrap_or_default(), None),
             Err(failure) => {
@@ -93,11 +100,11 @@ where
 
         let keyed = self.key.clone();
         let version = self.version;
-        let storage_sink = Rc::clone(&storage);
+        let sink = self.handle.clone();
         // In an effect, so a rebuild re-arms one subscriber instead of adding
         // another (see `use_stored`).
         use_effect(move || {
-            let storage_sink = Rc::clone(&storage_sink);
+            let sink = sink.clone();
             let keyed = keyed.clone();
             value.watch(move |current: &T| {
                 let Ok(payload) = serde_json::to_value(current) else {
@@ -108,7 +115,7 @@ where
                     value: payload,
                 };
                 match serde_json::to_vec(&envelope) {
-                    Ok(bytes) => storage_sink.write(&keyed, bytes),
+                    Ok(bytes) => sink.write(&keyed, bytes),
                     Err(failure) => tracing::warn!(
                         target: "riode::toolkit",
                         key = keyed.as_str(),
@@ -122,7 +129,7 @@ where
         Record {
             value,
             error,
-            storage,
+            handle: self.handle,
             key: self.key,
             version: self.version,
         }
@@ -134,7 +141,7 @@ where
 pub struct Record<T: Clone + 'static> {
     value: Signal<T>,
     error: Signal<Option<String>>,
-    storage: Rc<Storage>,
+    handle: Handle,
     key: String,
     version: u32,
 }
@@ -170,7 +177,7 @@ where
 
     /// Writes everything the store has queued, now.
     pub fn flush(&self) -> usize {
-        self.storage.flush()
+        self.handle.flush()
     }
 }
 
@@ -191,7 +198,7 @@ where
 
 /// Reads, migrates and decodes a record, or explains why not.
 fn load<T>(
-    storage: &Storage,
+    handle: &Handle,
     key: &str,
     target: u32,
     migrations: &[(u32, Migration)],
@@ -199,7 +206,7 @@ fn load<T>(
 where
     T: DeserializeOwned,
 {
-    let Some(bytes) = storage.read(key) else {
+    let Some(bytes) = handle.read(key) else {
         return Ok(None);
     };
     let envelope: Envelope = serde_json::from_slice(&bytes).map_err(|e| format!("parse: {e}"))?;
