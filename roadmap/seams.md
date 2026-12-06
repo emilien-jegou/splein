@@ -8,54 +8,15 @@ the checks that are still missing around it.
 
 ## The child-value boundary
 
-- [ ] 🧭 **A numeric or boolean handle is not a child** — `<col>{12.5}</col>` works, `<col>{count}</col>`
-  with `count: Signal<f32>` does not (`Signal<String>` and `Computed<String>` work; nothing else behind
-  a handle does). The two halves of one rule disagree.
-  - Why: every counter reads as a handle, not a literal; the literal path works, so the failure lands on
-    the form people actually write.
-  - Where: `crates/core/riode-core/src/dsl/splice.rs`, `impl_text_splice!`.
-  - Gate: `impl<T: Display + Clone + 'static> IntoSplice for Signal<T>` (and the same for `Computed<T>`,
-    which subsumes the `String` case) plus a `splice_tests.rs` case for `Signal<f32>`.
-  - Needs: a coherence check first — `Signal<T>` and `IntoElement` are both local, so the blanket should be
-    legal beside `impl<T: IntoElement>`, but it must be compiled, not assumed.
+*(Landed 2026-12-09: `impl<T: Display + Clone + 'static> IntoSplice for Signal<T>` and the same for
+`Computed<T>`, so `{count}` with `count: Signal<f32>` is one reactive run — the value is formatted
+through `map`, which is what keeps it reactive rather than a snapshot. And `impl<T: IntoElement>
+IntoSplice for Vec<T>` replaced the `Vec<Element>`-only impl, so `{rows}` with `Vec<GroupElement>`
+splices without a hand-written flatten. Both are pinned in `group/splice_tests.rs`.)*
 
-  ```rust
-  // before — a literal is a child, a handle is not
-  <col>{12.5}</col>            // compiles: `f32` reaches `IntoSplice`
-  <col>{count}</col>           // error: `Signal<f32>` cannot be a child
-
-  // after — one rule: any `Display` handle becomes the container's run
-  <col>{count}</col>           // count: Signal<f32>
-  ```
-
-- [ ] 🧭 **`Vec<T: IntoElement>` is not a child** — only `Vec<Element>` is. `<col>{rows}</col>` where `rows`
-  is a `Vec<GroupElement>` fails, though the same `Vec` from the macro compiles.
-  - Where: `splice.rs`, the `Vec<Element>` impl.
-  - Gate: replace it with `impl<T: IntoElement> IntoSplice for Vec<T>` (the `Vec<Element>` impl must go,
-    it would overlap) and a test with `Vec<GroupElement>`.
-
-  ```rust
-  // before — only `Vec<Element>` is a child, so a typed Vec is flattened by hand
-  <col>{rows.into_iter().map(|row| row.into_element()).collect::<Vec<_>>()}</col>
-
-  // after — `impl<T: IntoElement> IntoSplice for Vec<T>`
-  <col>{rows}</col>            // rows: Vec<GroupElement>
-  ```
-
-- [ ] 🧭 **`Option<T>` is not a child** — `{maybe_label}` with `Option<String>` is rejected, so an optional
-  run still needs an `<if>`.
-  - Gate: `impl<T: IntoSplice> IntoSplice for Option<T>`, splicing nothing for `None`; a test that
-    `None` contributes no run and `Some` contributes one.
-
-  ```rust
-  // before — an optional run needs a branch and an unwrap
-  <if maybe_label.is_some()>
-      <text fs={13}>{maybe_label.clone().unwrap_or_default()}</text>
-  </if>
-
-  // after — `None` splices nothing, so the option is the child
-  <col text:fs={13}>{maybe_label}</col>
-  ```
+*(Landed 2026-12-09 as well: `impl<T: IntoSplice> IntoSplice for Option<T>` — `Some` splices, `None`
+splices nothing — so `{maybe_label}` with `Option<String>` no longer needs an `<if>` and an
+`unwrap_or_default()`. Pinned beside the other two in `group/splice_tests.rs`.)*
 
 - [ ] 🧭 **A `{expr}` cannot be a view root** — `view! { {x} }` is not a spelling; only a literal root
   (`view! { "x" }`) or an element is. That is why sixteen doc snippets under

@@ -96,6 +96,19 @@ impl<T: std::fmt::Display + Clone + 'static> IntoSplice for Signal<T> {
     }
 }
 
+/// An optional child: `Some` splices, `None` splices nothing.
+///
+/// `{maybe_label}` with an `Option<String>` used to be rejected, so an optional run meant an `<if>`
+/// and an `unwrap_or_default()` — the branch the option already carries, spelled twice. A `None`
+/// that contributes no child is the same answer the branch gave, one level up.
+impl<T: IntoSplice> IntoSplice for Option<T> {
+    fn splice_into(self, out: &mut Vec<Element>, run: Run<'_>) {
+        if let Some(value) = self {
+            value.splice_into(out, run);
+        }
+    }
+}
+
 /// The same rule for a derived handle — `Computed<T>` for any displayable `T`.
 impl<T: std::fmt::Display + Clone + 'static> IntoSplice for Computed<T> {
     fn splice_into(self, out: &mut Vec<Element>, run: Run<'_>) {

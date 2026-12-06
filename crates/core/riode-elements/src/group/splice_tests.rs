@@ -99,3 +99,14 @@ fn a_typed_element_list_is_a_child() {
     let col = view! { <col>{rows}</col> };
     assert_eq!(flatten_segments(&col.child_segments).len(), 3, "three rows, three children");
 }
+
+#[test]
+fn an_option_is_a_child_and_none_splices_nothing() {
+    let present: Option<String> = Some(String::from("Card panicked"));
+    let col = view! { <col text:fs={12}>{present}</col> };
+    assert_eq!(flatten_segments(&col.child_segments).len(), 1, "`Some` contributes one run");
+
+    let absent: Option<String> = None;
+    let empty = view! { <col text:fs={12}>{absent}</col> };
+    assert_eq!(flatten_segments(&empty.child_segments).len(), 0, "`None` contributes nothing");
+}

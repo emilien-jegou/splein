@@ -182,9 +182,9 @@ Then the existing list, in this order and for these reasons:
 | `documentation.md` | the end-user documentation site, and the queue features feed page work into | 2026-12-03 | 31 | 0 | 0 | open — the gesture pages, the scroll timeline, shadow layers, box spacing, the phase axes |
 | `scroll.md` | the viewport: publication, windowing, the components that leave | 2026-12-04 | 4 | 1 | 1 | open, Stage 4 half-built |
 | `never-crash.md` | the panic policy — what may panic and what must not | 2026-12-05 | 3 | 0 | 0 | policy + 3 open |
-| `seams.md` | the child-value boundary, doc pins, verification debt | 2026-12-05 | 9 | 1 | 0 | open |
+| `seams.md` | the child-value boundary, doc pins, verification debt | 2026-12-05 | 6 | 1 | 0 | open |
 
-Totals: **242 open, 4 unverified, 53 deferred**. Twenty-one features; six closed.
+Totals: **239 open, 4 unverified, 53 deferred**. Twenty-one features; six closed.
 
 ## Reading these numbers
 
