@@ -118,7 +118,7 @@ pub extern "Rust" fn devkit_run(
         .size(info.width.max(1), info.height.max(1))
         .font("Inter", text::DEFAULT_FONT)
         .background(Color::hex(info.background))
-        .backend_factory(crate::wgpu::create_backend)
+        .backend_factory(crate::backend::create_backend)
         .hot_reload_with(runner)
         .run(placeholder);
 }

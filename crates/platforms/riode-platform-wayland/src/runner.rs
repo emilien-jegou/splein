@@ -28,7 +28,7 @@ use riode_shared::prelude::*;
 use riode_shared::reactive::{Cx, ReactiveRuntime};
 use riode_shared::runtime::Engine;
 use riode_shared::text;
-use riode_shared::wgpu::{WgpuContext, WgpuRenderer};
+use riode_shared::backend::{WgpuContext, WgpuRenderer};
 
 use crate::host::{HostConfig, HostSurface, OverlayHost};
 use crate::item_hints::{bind_item_manager, item_for_surface};

@@ -44,9 +44,6 @@ real gate.
 - [ ] 🧱 **M4 — `Key(pub String)` plus a blanket `From<S>` makes tree identity forgeable** — a colliding key merges or steals reconciliation and per-key hook state; `LayoutNode.key` is a `pub` field, so with H1/H2 identity can be rewritten outside `bind_key`.
   - Where: `crates/core/riode-core/src/foundation/key.rs:5-19`.
   - Fix: private field, string conversions only on the builder surface, `LayoutNode.key` private and written through `TreeArena::bind_key`.
-- [ ] 🧱 **M6 — `riode-shared` re-exports the engine as `wgpu`, and `shims/riode-wgpu` is a pure glob** — the core-side hot-reload image hard-binds the concrete rasterizer under a name that reads like the raw wgpu crate, and the shim forwards every current and future engine item.
-  - Where: `crates/core/riode-shared/src/lib.rs:4` (`pub use riode_engine_wgpu as wgpu;`), `crates/shims/riode-wgpu/src/lib.rs:1`.
-  - Fix: expose deliberate entry points under a `backend` namespace; enumerate the shim or delete it; gate the engine dependency behind a feature.
 - [ ] 🔒 **M8 — `PamConversation::start(config_dir, config, user)` accepts arbitrary PAM stacks** — a caller can point the conversation at any `pam.d`-shaped directory it controls.
   - Where: `crates/toolkit/riode-toolkit-auth/src/pam.rs:70`.
   - Fix: a `PamStack` enum (`Polkit`, `Greeter`, explicit `Path` constructor behind a feature); `config_dir` resolved inside the crate.
@@ -75,7 +72,9 @@ real gate.
 - [ ] 🔒 **M13 — `DBusConnection::raw()`, `Network::manager()/objects()` expose the bus plumbing as the API** — any consumer issues arbitrary system-bus calls, bypassing the state machines that keep NM interactions coherent.
   - Where: `crates/toolkit/riode-toolkit-dbus/src/connection.rs:59`, `riode-toolkit-network/src/net.rs:75,80`.
   - Fix: `raw()` `pub(crate)` (polkit's agent serving moves inside the dbus crate); `Network` exposes operations and derived signals only.
-- [ ] 🧱 **M14 — every `shims/*` crate is a one-line glob of a parked platform crate** — the old name forwards whatever the new crate exports tomorrow, with no gate and no way to evolve independently.
+- [!] 🧱 **M14 — every `shims/*` crate is a one-line glob of a parked platform crate** — the old name forwards whatever the new crate exports tomorrow, with no gate and no way to evolve independently.
+  - Deferred 2026-12-10, reason: these six crates are **published compatibility tombstones** for renamed crates (`riode-engine-wgpu-link`, `riode-platform-{android,ios,macos,windows}-link`, and `riode-wayland` under its old name), each with a `build.rs` that warns on every build. Nothing in the tree depends on any of them; they exist so the old name on crates.io resolves to the new crate, which is exactly a glob's semantics.
+  - So the remaining choice is a release one, not a code one: delete the tombstones (freeing six published names) or keep reserving them. That is the owner's call, and no code changes either way — which is why it sits here rather than in a refactor.
   - Where: `crates/shims/riode-{wayland,macos,windows,android,ios,wgpu}/src/lib.rs:1` (all verified as bare `pub use …::*`).
   - Fix: delete them (none is a build input), or enumerate + `#[deprecated]`.
 
