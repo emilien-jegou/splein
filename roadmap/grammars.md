@@ -7,15 +7,19 @@ understood by the compiler and by nothing else; from Rust the same value is `Sha
 literal restated by hand. This file is about closing that gap once, in the place where the parsers
 live, instead of per prop.
 
-Where things stand, counted from the tree rather than remembered: **31 string grammars** reach a
-`view!` attribute; **13** are also callable from Rust today (`FromStr`/`From<&str>` in a public
-crate); **4 of those 13 disagree with the compiler path** on input one accepts and the other rejects;
-**12 have no runtime entry point at all** — the entire gradient half of `fill`, plus `filter`,
-`outline`, `stroke`, `shape`, `mask`, `transform`, `text_shadow`, and the scalar grammars
-`px`/`number`/`bool`/`integer`; and **9 are documented as a call-site form** — `transition!` and
-`drag!` in `riode-elements-macros`, plus the seven `riode::grammar` names the facade re-exports:
-`fill`, `shadow`, `stroke`, `outline`, `shape`, `mask`, `transform`. The rest are simple enough that
-a macro would only rename them (see *Decisions that bind*).
+Where things stand: **every attribute grammar is build-time** (a typo is a compile error at the
+literal, not a startup panic), and **the divergence item is closed** — all seven grammars that had
+two implementations now have one, each pinned input-for-input against its `&str` twin (`gap`,
+`colour`, `w`/`h`, `items`, `justify`/`content`, box spacing, `shadow`). **Twelve grammars are
+documented as a call-site form**: `transition!`, `drag!`, `filter!` and `text_shadow!` from
+`riode-elements-macros`, plus the `riode::grammar` names the facade re-exports — `fill`, `shadow`,
+`stroke`, `outline`, `shape`, `mask`, `transform`, `sizing`. The rest are simple enough that a macro
+would only rename them (see *Decisions that bind*).
+
+What is left is the *audit* (no shorthand has been checked against the rule that earned it), the
+migration of the grammars still written with hand-rolled splitting, the registry the call-site
+macros have to read, the doc block each grammar item owes its reader, and the kit a third-party prop
+would need to own a grammar of its own.
 
 The parser kit and the compile-time grammar authoring surface are `roadmap/dsl.md`'s
 `riode-macro-grammar` item, moved here because this file is what it exists for. `format!`-style
