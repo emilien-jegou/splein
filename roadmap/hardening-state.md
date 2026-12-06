@@ -50,10 +50,6 @@ surgery on `Entry`.
   - Where: `crates/toolkit/riode-toolkit-intl/src/text.rs:76,91,100,141-149`
   - Gate: `tests/hooks.rs::a_rebound_argument_keeps_the_last_value_and_one_slot`, in both binding orders
 
-- [ ] 🐛 **A `/proc` line that does not parse yields no sample, because each sample parses through its own `TryFrom`.** `filter_map(parse().ok())` then positional indexing means one bad early field shifts every later counter, a missing `MemAvailable:` reads as 100% used, and `parse_loadavg("junk")` answers `Some((0.0, 0.0, 0.0))` — a test pins that last one, so it changes with the fix. `TryFrom<&str>` per sample type, expecting exactly the fields it needs and refusing otherwise, so there is no partial vector to index and no zero to substitute.
-  - Where: `crates/toolkit/riode-toolkit-monitor/src/proc.rs:24,27,67,108,124`
-  - Gate: `proc.rs::a_short_cpu_line_is_not_a_sample`, `a_missing_memavailable_is_not_a_sample`, `net_dev_with_a_malformed_counter_drops_the_interface`
-
 - [ ] 🐛 **A duration in the grammar cannot be NaN, because the grammar has a `Finite` type.** `ease` re-checks with `text::finite`; `stagger` only tests `< 0.0`, which `NaN` passes, and the delay then never satisfies `elapsed >= duration`, so the node stays registered as an enterer forever. The root is `text::seconds`, whose `ms` and `s` arms bypass the `text::number` filter every other grammar uses. A `Finite` newtype with `TryFrom<&str>`/`new(f32) -> Option` becomes the type of every duration, ease, spring and axis value, so the hole closes in one place and cannot reopen in the next grammar.
   - Where: `crates/core/riode-grammar/src/text.rs:39,52-61`, `phases.rs:165-170`, `transition_timed.rs:81`, `riode-core/src/dsl/presence_exit.rs:152-161`
   - Gate: `text_tests::seconds_refuses_non_finite`, `phases_tests.rs::a_non_finite_stagger_is_refused`, `presence_stagger_tests.rs::a_nan_stagger_never_strands_an_enterer`

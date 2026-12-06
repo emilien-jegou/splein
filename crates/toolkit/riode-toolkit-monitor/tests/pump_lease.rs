@@ -8,7 +8,7 @@ use riode_core::reactive::{ambient_guard, ReactiveRuntime};
 use riode_toolkit_common::pump::count;
 use riode_toolkit_monitor::{use_monitor_at, Source};
 use std::cell::RefCell;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 fn scratch(tag: &str) -> PathBuf {
@@ -17,7 +17,7 @@ fn scratch(tag: &str) -> PathBuf {
     dir
 }
 
-fn source(dir: &PathBuf) -> Source {
+fn source(dir: &Path) -> Source {
     Source {
         stat: dir.join("stat").display().to_string(),
         meminfo: dir.join("meminfo").display().to_string(),

@@ -16,23 +16,15 @@ pub struct CpuSample {
 
 impl CpuSample {
     /// Parses the aggregate `cpu  …` line (per-core lines are ignored).
+    ///
+    /// Every field it reads must be present and must parse, which is what
+    /// [`TryFrom`] below states. The old shape collected the numbers it could
+    /// parse and indexed the vector, so one unreadable early field shifted every
+    /// later counter one place to the left — `system` read as `nice` — and a
+    /// missing one read as zero. Both are wrong numbers presented as measurements.
     pub fn parse(stat: &str) -> Option<CpuSample> {
         let line = stat.lines().find(|line| line.starts_with("cpu "))?;
-        let values: Vec<u64> = line
-            .split_whitespace()
-            .skip(1)
-            .filter_map(|value| value.parse().ok())
-            .collect();
-        Some(CpuSample {
-            user: *values.first().unwrap_or(&0),
-            nice: *values.get(1).unwrap_or(&0),
-            system: *values.get(2).unwrap_or(&0),
-            idle: *values.get(3).unwrap_or(&0),
-            iowait: *values.get(4).unwrap_or(&0),
-            irq: *values.get(5).unwrap_or(&0),
-            softirq: *values.get(6).unwrap_or(&0),
-            steal: *values.get(7).unwrap_or(&0),
-        })
+        line.parse().ok()
     }
 
     /// Busy fraction 0..1 against an earlier sample. `None` when nothing
@@ -49,7 +41,51 @@ impl CpuSample {
     }
 
     fn total(&self) -> u64 {
-        self.user + self.nice + self.system + self.idle + self.iowait + self.irq + self.softirq + self.steal
+        // Saturating, because this is arithmetic over counters a kernel reports:
+        // a wrapped total would read as "almost all idle" after an outage.
+        [
+            self.user,
+            self.nice,
+            self.system,
+            self.idle,
+            self.iowait,
+            self.irq,
+            self.softirq,
+            self.steal,
+        ]
+        .into_iter()
+        .fold(0u64, u64::saturating_add)
+    }
+}
+
+impl std::str::FromStr for CpuSample {
+    type Err = &'static str;
+
+    /// `cpu user nice system idle iowait irq softirq steal` — all eight, all
+    /// numbers. The trailing guest/guest_nice fields are already included in
+    /// `user`/`nice` by the kernel, so they are not read again.
+    fn from_str(line: &str) -> Result<Self, Self::Err> {
+        let mut fields = line.split_whitespace();
+        if fields.next() != Some("cpu") {
+            return Err("cpu: not the aggregate line");
+        }
+        let mut next = |what: &'static str| -> Result<u64, &'static str> {
+            fields
+                .next()
+                .ok_or(what)?
+                .parse()
+                .map_err(|_| "cpu: a counter is not a number")
+        };
+        Ok(Self {
+            user: next("cpu: no user")?,
+            nice: next("cpu: no nice")?,
+            system: next("cpu: no system")?,
+            idle: next("cpu: no idle")?,
+            iowait: next("cpu: no iowait")?,
+            irq: next("cpu: no irq")?,
+            softirq: next("cpu: no softirq")?,
+            steal: next("cpu: no steal")?,
+        })
     }
 }
 
@@ -61,14 +97,9 @@ pub struct MemSample {
 }
 
 impl MemSample {
-    /// The value, if present.
+    /// The value, if both fields are present.
     pub fn parse(meminfo: &str) -> Option<MemSample> {
-        let total = field(meminfo, "MemTotal:")?;
-        let available = field(meminfo, "MemAvailable:").unwrap_or(0);
-        Some(MemSample {
-            total_kib: total,
-            available_kib: available,
-        })
+        meminfo.parse().ok()
     }
 
     /// Used fraction 0..1.
@@ -77,6 +108,22 @@ impl MemSample {
             return 0.0;
         }
         1.0 - (self.available_kib as f32 / self.total_kib as f32)
+    }
+}
+
+impl std::str::FromStr for MemSample {
+    type Err = &'static str;
+
+    /// Both fields, or no sample.
+    ///
+    /// Substituting zero for a missing `MemAvailable:` read as 100% used, which
+    /// is the loudest possible lie from a panel: a kernel without the field (or a
+    /// truncated read) showed a machine out of memory.
+    fn from_str(meminfo: &str) -> Result<Self, Self::Err> {
+        Ok(Self {
+            total_kib: field(meminfo, "MemTotal:").ok_or("meminfo: no MemTotal")?,
+            available_kib: field(meminfo, "MemAvailable:").ok_or("meminfo: no MemAvailable")?,
+        })
     }
 }
 
@@ -96,38 +143,47 @@ pub struct NetSample {
     pub tx_bytes: u64,
 }
 
+impl std::str::FromStr for NetSample {
+    type Err = &'static str;
+
+    /// One interface's row: the receive counter first, the transmit counter
+    /// ninth, and every counter in between into numbers.
+    ///
+    /// A row with an unreadable counter is refused rather than zero-filled: the
+    /// rate a zero feeds is a spike the caller would draw and then have to
+    /// explain.
+    fn from_str(line: &str) -> Result<Self, Self::Err> {
+        let (iface, counters) = line.split_once(':').ok_or("net_dev: no interface")?;
+        let values: Vec<u64> = counters
+            .split_whitespace()
+            .map(|value| value.parse::<u64>().map_err(|_| "net_dev: a counter is not a number"))
+            .collect::<Result<_, _>>()?;
+        Ok(Self {
+            interface: iface.trim().to_string(),
+            rx_bytes: *values.first().ok_or("net_dev: no rx counter")?,
+            tx_bytes: *values.get(8).ok_or("net_dev: no tx counter")?,
+        })
+    }
+}
+
 /// Parses `/proc/net/dev`, skipping the two header lines.
 pub fn parse_net_dev(net_dev: &str) -> Vec<NetSample> {
     net_dev
         .lines()
         .skip(2) // the two header rows
-        .filter_map(|line| {
-            let (iface, counters) = line.split_once(':')?;
-            let values: Vec<u64> = counters
-                .split_whitespace()
-                .filter_map(|value| value.parse().ok())
-                .collect();
-            Some(NetSample {
-                interface: iface.trim().to_string(),
-                rx_bytes: *values.first().unwrap_or(&0),
-                tx_bytes: *values.get(8).unwrap_or(&0),
-            })
-        })
+        .filter_map(|line| line.parse::<NetSample>().ok())
         .collect()
 }
 
-/// `/proc/loadavg`'s three averages.
+/// `/proc/loadavg`'s three averages, or `None` when the line is not one.
+///
+/// Three numbers, each read in place: a junk line used to answer
+/// `Some((0.0, 0.0, 0.0))`, which rendered as an idle machine rather than as no
+/// reading at all.
 pub fn parse_loadavg(loadavg: &str) -> Option<(f32, f32, f32)> {
-    let values: Vec<f32> = loadavg
-        .split_whitespace()
-        .take(3)
-        .filter_map(|value| value.parse().ok())
-        .collect();
-    Some((
-        *values.first().unwrap_or(&0.0),
-        *values.get(1).unwrap_or(&0.0),
-        *values.get(2).unwrap_or(&0.0),
-    ))
+    let mut fields = loadavg.split_whitespace();
+    let mut next = || fields.next()?.parse::<f32>().ok();
+    Some((next()?, next()?, next()?))
 }
 
 #[cfg(test)]
@@ -183,9 +239,38 @@ mod tests {
     }
 
     #[test]
-    fn meminfo_without_available_counts_all_used() {
-        let mem = MemSample::parse("MemTotal:  100 kB\n").expect("mem");
-        assert_eq!(mem.usage(), 1.0);
+    fn a_missing_memavailable_is_not_a_sample() {
+        // Substituting zero read as 100% used: the loudest possible lie.
+        assert_eq!(MemSample::parse("MemTotal:  100 kB\n"), None);
+        assert_eq!(MemSample::parse("MemAvailable: 100 kB\n"), None);
+    }
+
+    #[test]
+    fn a_short_cpu_line_is_not_a_sample() {
+        assert_eq!(CpuSample::parse("cpu  100 0 50\n"), None, "three of eight");
+        assert_eq!(
+            CpuSample::parse("cpu  100 0 oops 200 25 5 2 0\n"),
+            None,
+            "a counter that is not a number shifts every field after it"
+        );
+        assert_eq!(CpuSample::parse("intr 1\n"), None, "no cpu line at all");
+    }
+
+    #[test]
+    fn net_dev_with_a_malformed_counter_drops_the_interface() {
+        let samples = parse_net_dev(
+            "h\nh\n  lo: 100 1 0 0 0 0 0 0 50 1 0 0 0 0 0 0\n  eth0: 900 x 0 0 0 0 0 0 800 3 0 0 0 0 0 0\n",
+        );
+        assert_eq!(samples.len(), 1, "the readable row survives");
+        assert_eq!(samples[0].interface, "lo");
+        assert!(samples.iter().all(|sample| sample.interface != "eth0"));
+    }
+
+    #[test]
+    fn a_junk_loadavg_is_no_reading() {
+        assert_eq!(parse_loadavg("junk"), None);
+        assert_eq!(parse_loadavg("1 2"), None, "three averages, or none");
+        assert_eq!(parse_loadavg("1.5 0.75 0.25 2/100 1234"), Some((1.5, 0.75, 0.25)));
     }
 
     #[test]
@@ -204,6 +289,10 @@ mod tests {
     #[test]
     fn loadavg_reads_three_averages() {
         assert_eq!(parse_loadavg("12.27 7.26 5.68 18/817 472242"), Some((12.27, 7.26, 5.68)));
-        assert_eq!(parse_loadavg("junk"), Some((0.0, 0.0, 0.0)));
+        assert_eq!(
+            parse_loadavg("junk"),
+            None,
+            "a line that is not three averages is no reading, not an idle machine"
+        );
     }
 }
