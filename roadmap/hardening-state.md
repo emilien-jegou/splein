@@ -22,10 +22,6 @@ surgery on `Entry`.
 
 ## High
 
-- [ ] 🐛 **A disabled query arms itself when its gate opens, because the gate is a subscription.** `.when()` is stored and evaluated once in `call()`, so a gate that flips true with no rebuild leaves the entry stale forever — and nothing in the tree uses it, which is why it has gone unnoticed. The gate becomes an effect over the entry's flight (which the item above puts where it belongs), so opening it arms and closing it stops; a per-call-site closure could never stop a shared flight.
-  - Where: `crates/toolkit/riode-toolkit-query/src/query.rs:78-83,171-174`
-  - Gate: `tests/cache.rs::a_gate_that_turns_true_arms_the_fetch_without_a_rebuild`
-
 - [ ] 🐛 **A reset run cannot publish over the reset, because publishing consumes a ticket the reset invalidates.** `reset()` only writes `Idle`; unlike `cancel()` it neither bumps the generation nor cancels, so the still-running run publishes `Success`/`Error` over it and the next `run` can start on top of an orphan. A one-shot `RunTicket` (the `ApplyTicket` already specified as `audit-defensive.md` D5) is what `apply` requires, and `reset`/`cancel` both supersede it — so the check at `flight.rs:71` stops being a generation comparison every future writer must remember.
   - Where: `crates/toolkit/riode-toolkit-query/src/mutation.rs:40,71-80,138-149`
   - Gate: `tests/mutation.rs::a_reset_voids_the_run_already_in_flight` (the crate has no test module today)

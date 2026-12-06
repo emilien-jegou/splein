@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use riode_core::reactive::computed::Computed;
 use riode_core::reactive::hooks::{use_effect, use_signal, Teardown};
+use riode_core::reactive::spawn_task;
 use riode_core::reactive::signal::Signal;
 use riode_toolkit_common::{
     clock_of, use_cell, use_runtime, Cancel, ClockSlot, Equality, HookError, HookResult, Key, Same,
@@ -174,9 +175,46 @@ impl<K: Key + Send, T: Clone + Send + 'static> UseQueryCall<K, T> {
         };
         let fire = flight.arm();
 
-        let enabled = self.enabled.as_ref().map(|gate| gate()).unwrap_or(true);
-        if enabled && entry.is_stale(clock.now()) {
-            (fire)();
+        match self.enabled {
+            // The gate is a subscription, not a condition read once. Its own
+            // reads are what wake the fetch, so a gate that flips true because an
+            // input appeared arms with no rebuild — the failure that made a
+            // gated query sit stale forever, unnoticed because nothing in the
+            // tree used it.
+            //
+            // The arming is deferred to the pump on purpose: reading the entry's
+            // signals *inside* the effect would subscribe the effect to its own
+            // output, and a landed fetch would re-arm it — with the default
+            // `stale_after` of zero, that is a request per frame. On the pump
+            // there is no observer, so the reads are values and nothing more.
+            //
+            // Closing the gate does nothing, and could not: the flight belongs
+            // to the entry every reader of this key shares, and a per-call-site
+            // closure has no right to abort it. A later opening arms again.
+            Some(gate) => {
+                let armed = Rc::clone(&fire);
+                let window = stale.clone();
+                use_effect(move || {
+                    if gate() {
+                        let armed = Rc::clone(&armed);
+                        let window = window.clone();
+                        spawn_task(
+                            || (),
+                            move |()| {
+                                if window.get() {
+                                    (armed)();
+                                }
+                            },
+                        );
+                    }
+                    Box::new(|| {}) as Teardown
+                });
+            }
+            None => {
+                if entry.is_stale(clock.now()) {
+                    (fire)();
+                }
+            }
         }
 
         Query {
