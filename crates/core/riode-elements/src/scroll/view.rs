@@ -1,5 +1,4 @@
 // Responsibility: High-level ScrollView component assembly — props in, one viewport out.
-#![allow(clippy::too_many_arguments)] // Component props intentionally expose the scroll configuration directly.
 
 use super::area::install_scroll_area;
 use super::axes::ScrollAxes;
@@ -23,7 +22,14 @@ use riode_macros::component;
 use std::cell::Cell;
 use std::rc::Rc;
 
+/// A scrolling viewport over any content.
+///
+/// Write it as a tag — `<ScrollView axis="both" handle={scroll}>…</ScrollView>` — or, when the
+/// view is built by hand, as a builder: `ScrollViewProps::builder().width(…).children(…).build()`.
+/// The positional `ScrollView(…)` call this macro also generates takes one argument per attribute
+/// and is the interface the two above lower to, not the spelling to reach for.
 #[component]
+#[allow(clippy::too_many_arguments)] // Generated prop constructor: one parameter per attribute, named by the DSL.
 pub fn ScrollView(
     width: Size,
     height: Size,

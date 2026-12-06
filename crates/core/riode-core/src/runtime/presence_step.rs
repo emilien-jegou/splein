@@ -82,8 +82,8 @@ fn apply_run(scheduler: &mut FrameScheduler, id: crate::tree::NodeId, run: &Exit
         node.style.paint.composite = Some(composite);
     }
     if let Some(translation) = offset {
-        node.transform = run.base_transform.multiply(&translation);
+        node.transform = run.base.transform.multiply(&translation);
     } else {
-        node.transform = run.base_transform;
+        node.transform = run.base.transform;
     }
 }

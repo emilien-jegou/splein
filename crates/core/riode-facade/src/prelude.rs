@@ -9,10 +9,14 @@ pub use crate::App;
 pub use crate::GroupPaintProps;
 pub use riode_core::dsl::PropsWhen;
 pub use riode_elements::group::{GroupHandlers, GroupShorthands};
+// `ScrollView` rides here because a tag needs it; its *props record* rides beside it because the
+// by-hand spelling is the builder — `ScrollViewProps::builder().width(…).children(…).build()` —
+// and the positional `ScrollView(…)` the component macro also generates takes one argument per
+// attribute. The builder is the advertised way to build a viewport without a `view!`.
 pub use riode_elements::scroll::{
     scroll_area, use_scroll, Coord, CoordRange, Edge, Grow, OnScroll, Reach,
     ScrollArea, ScrollAxes, ScrollAxis, ScrollHandle, ScrollTrack, ScrollView, ScrollViewProps,
-    ScrollWindow, Span, TrackEdit, Scrollbar,
+    ScrollViewPropsBuilder, ScrollWindow, Span, TrackEdit, Scrollbar,
 };
 // The component attribute dispatches (T6.2): one `*_attr` macro per
 // component, invoked by every `view!` that instantiates the component.

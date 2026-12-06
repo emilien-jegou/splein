@@ -58,6 +58,30 @@ impl Pose {
     }
 }
 
+/// The paint a presence run re-applies its axes *over*: the composite the element
+/// declared and the transform it already carried.
+///
+/// One value rather than two adjacent parameters, because they are always captured
+/// together (`node.style.paint.composite` and `node.state.core.declared_transform`)
+/// and a run that took one without the other would stack the fade twice — the
+/// failure mode the doc on [`ExitRun`] warns about.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Base {
+    /// The composite the element's own paint resolved to, if it had one.
+    pub composite: Option<Chain>,
+    /// The transform the element declared, before any presence pose.
+    pub transform: crate::foundation::Transform,
+}
+
+impl Default for Base {
+    fn default() -> Self {
+        Self {
+            composite: None,
+            transform: crate::foundation::Transform::IDENTITY,
+        }
+    }
+}
+
 /// A node's exit in flight. Created at removal, advanced by the engine's
 /// presence step each frame, and the node purged when every segment lands.
 ///
@@ -68,8 +92,7 @@ impl Pose {
 pub struct ExitRun {
     pub elapsed: f32,
     pub axes: Vec<ExitAxis>,
-    pub base_composite: Option<Chain>,
-    pub base_transform: crate::foundation::Transform,
+    pub base: Base,
 }
 
 impl ExitRun {
@@ -83,19 +106,8 @@ impl ExitRun {
     /// runs as the default timed exit — a spring *retarget* is the gate's
     /// job (retarget-never-restart), not an exit's: an exit has one
     /// trajectory and one end.
-    pub fn start(
-        transition: Transition,
-        targets: ExitTargets,
-        base_composite: Option<Chain>,
-        base_transform: crate::foundation::Transform,
-    ) -> Self {
-        Self::between(
-            transition,
-            base_composite,
-            base_transform,
-            Pose::SIT,
-            Pose::declared(targets),
-        )
+    pub fn start(transition: Transition, targets: ExitTargets, base: Base) -> Self {
+        Self::between(transition, base, Pose::SIT, Pose::declared(targets))
     }
 
     /// Starts the enter: the inverse of [`ExitRun::start`] — the axes glide
@@ -105,29 +117,15 @@ impl ExitRun {
     pub fn start_entered(
         transition: Transition,
         targets: ExitTargets,
-        base_composite: Option<Chain>,
-        base_transform: crate::foundation::Transform,
+        base: Base,
         stagger_secs: f32,
     ) -> Self {
-        Self::between(
-            transition,
-            base_composite,
-            base_transform,
-            Pose::declared(targets),
-            Pose::SIT,
-        )
-        .with_delay(stagger_secs)
+        Self::between(transition, base, Pose::declared(targets), Pose::SIT).with_delay(stagger_secs)
     }
 
     /// Shared trajectory builder: one axis per value that actually changes, so
     /// a declaration that names one axis costs one segment, not four.
-    fn between(
-        transition: Transition,
-        base_composite: Option<Chain>,
-        base_transform: crate::foundation::Transform,
-        from: Pose,
-        to: Pose,
-    ) -> Self {
+    fn between(transition: Transition, base: Base, from: Pose, to: Pose) -> Self {
         let (duration, ease) = match transition.mode() {
             Mode::Timed(tween) => (tween.duration.max(f32::EPSILON), tween.ease),
             Mode::Spring(_) => (0.2, Ease::OutCubic),
@@ -145,8 +143,7 @@ impl ExitRun {
         Self {
             elapsed: 0.0,
             axes,
-            base_composite,
-            base_transform,
+            base,
         }
     }
 
@@ -174,7 +171,7 @@ impl ExitRun {
         &self,
         rect: crate::foundation::ResolvedRect,
     ) -> (Option<Chain>, Option<crate::foundation::Transform>) {
-        let composite = self.alpha().map(|a| faded_composite(&self.base_composite, a));
+        let composite = self.alpha().map(|a| faded_composite(&self.base.composite, a));
         let (dx, dy) = self.offset();
         let scale = self.scale();
         let transform = if dx.is_some() || dy.is_some() || scale.is_some() {

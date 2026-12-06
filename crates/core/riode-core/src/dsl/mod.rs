@@ -19,7 +19,7 @@ pub use observer::{use_observer, ObserverBuilder, ObserverHandle};
 pub use portal::portal;
 pub use portal_ref::{use_portal, PortalRef};
 pub use presence::ExitDeclaration;
-pub use presence_exit::ExitRun;
+pub use presence_exit::{Base as PresenceBase, ExitRun};
 pub use reconciler::{reconcile, replace_child};
 pub use ref_target::RefTarget;
 pub use scroll_timeline::ScrollTimeline;

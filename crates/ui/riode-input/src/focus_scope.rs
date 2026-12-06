@@ -1,5 +1,4 @@
 // Responsibility: The `FocusScope` component — a subtree that owns a scope id and installs its modality policy while mounted.
-#![allow(clippy::too_many_arguments)] // Component props intentionally expose the scope configuration directly.
 
 use crate::controller::InputController;
 use crate::keymap::ScopeId;
@@ -23,6 +22,7 @@ use std::rc::Rc;
 /// </FocusScope>
 /// ```
 #[component]
+#[allow(clippy::too_many_arguments)] // Generated prop constructor: one parameter per attribute, named by the DSL.
 pub fn FocusScope(
     input: Rc<InputController>,
     // Stable identity for this scope. Two scopes sharing an id are one scope.

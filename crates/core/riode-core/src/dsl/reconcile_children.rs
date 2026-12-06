@@ -26,13 +26,14 @@ fn enter_mounted_child(
         return;
     }
     let node = arena.get(child_id);
-    let base_composite = node.style.paint.composite.clone();
-    let base_transform = node.state.core.declared_transform;
+    let base = crate::dsl::presence_exit::Base {
+        composite: node.style.paint.composite.clone(),
+        transform: node.state.core.declared_transform,
+    };
     let run = crate::dsl::presence_exit::ExitRun::start_entered(
         declaration.transition,
         declaration.targets,
-        base_composite,
-        base_transform,
+        base.clone(),
         declaration.stagger.unwrap_or(0.0) * new_idx as f32,
     );
     let rect = arena.get(child_id).resolved_rect;
@@ -43,7 +44,7 @@ fn enter_mounted_child(
         node.style.paint.composite = Some(composite);
     }
     if let Some(offset) = transform {
-        node.transform = base_transform.multiply(&offset);
+        node.transform = base.transform.multiply(&offset);
     }
     arena.enterers.push(child_id);
     arena.mark_dirty(child_id, DirtyFlags::PAINT);
@@ -55,14 +56,12 @@ fn enter_mounted_child(
 /// the moment removal is decided — no clicks on a ghost.
 fn start_exit_run(arena: &mut TreeArena, stale: NodeId, declaration: &crate::dsl::presence::ExitDeclaration) {
     let node = arena.get(stale);
-    let base_composite = node.style.paint.composite.clone();
-    let base_transform = node.state.core.declared_transform;
-    let run = crate::dsl::presence_exit::ExitRun::start(
-        declaration.transition,
-        declaration.targets,
-        base_composite,
-        base_transform,
-    );
+    let base = crate::dsl::presence_exit::Base {
+        composite: node.style.paint.composite.clone(),
+        transform: node.state.core.declared_transform,
+    };
+    let run =
+        crate::dsl::presence_exit::ExitRun::start(declaration.transition, declaration.targets, base);
     arena.get_mut(stale).state.core.leaving = Some(run);
     arena.leavers.push(stale);
     if let Some(leaving) = arena.get(stale).state.core.leave_signal {

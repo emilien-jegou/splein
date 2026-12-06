@@ -2,7 +2,7 @@
 // at the box's own size.
 
 use super::super::imports::Transform;
-use super::super::presence_exit::ExitRun;
+use super::super::presence_exit::{Base, ExitRun};
 use super::{ExitDeclaration, Transition};
 
 /// A box 100 wide and 40 tall: a centre offset is then an exact number in an
@@ -26,8 +26,7 @@ fn a_scaled_entrance_grows_from_the_centre() {
     let mut run = ExitRun::start_entered(
         decl.transition,
         decl.targets,
-        None,
-        Transform::IDENTITY,
+        Base::default(),
         0.0,
     );
     assert_eq!(run.scale(), Some(0.9), "frame 0 is the declared size");

@@ -1,5 +1,4 @@
 // Responsibility: The Focusable wrapper — binds a control's geometry, registers it as a tab stop, and routes press and activation to the controller.
-#![allow(clippy::too_many_arguments)] // Component props intentionally expose the tab-stop configuration directly.
 
 use crate::controller::InputController;
 use crate::focus::{Entry, FocusMode, TabIndex};
@@ -26,6 +25,7 @@ use std::rc::Rc;
 /// Keys are not handled here: the controller's root handler owns Tab/Shift+Tab/Enter/Space, and
 /// every other key bubbles past this wrapper untouched.
 #[component]
+#[allow(clippy::too_many_arguments)] // Generated prop constructor: one parameter per attribute, named by the DSL.
 pub fn Focusable(
     input: Rc<InputController>,
     // Stable identity of this control; two stops sharing a name share a slot.

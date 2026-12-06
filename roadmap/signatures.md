@@ -23,6 +23,12 @@ over the current three. **The gate is not here** — rule 1 and rule 2 are enfor
 `roadmap/lint.md`'s practices rule, which baselines the 84 and refuses new ones; this file is the
 redesign that makes the baseline reachable.
 
+The positional component constructors landed 2026-12-09: `ScrollView`, `Focusable` and `FocusScope`
+lost their file-level `#![allow(clippy::too_many_arguments)]` — the allow sits on the generated
+constructor with the reason — `ScrollView` documents the tag and the builder as the two spellings, and
+the prelude exports `ScrollViewPropsBuilder` beside `ScrollViewProps` so the by-hand form is reachable
+without a `view!`.
+
 The flag sweep landed 2026-12-09: every `bool` setter names its parameter `on` (`clip`,
 `scrollable`, `selectable`, `italic`, `reduced_motion`, `allow_repeat` had `c`, `s`, letter-for-method
 or a restatement of the method's own name), and `use_layout_id`'s discarded `_spring` went with the
@@ -41,27 +47,20 @@ which is the shape every item below repeats, and the reason it went first.
 
 ## The rule
 
-- [ ] 🧭 **Chain after the value instead of piling arguments onto it.** The precedent works and the
-  exceptions are the page-of-arguments calls: `ExitRun::start(transition, targets, base_composite,
-  base_transform)` and `start_entered(…, stagger_secs)` (`dsl/presence_exit.rs:50,73`) with an
-  `Option<Chain>` in the middle that silently toggles a feature,
-  `Transition::playback(runtime, from, to)` (`anim/transition.rs:277`) leaking the runtime as the
-  first of three, and `TimelineBuilder::at`/`::stagger` at six arguments each
-  (`anim/timeline_seq.rs:66,115`). The gated hook's chain is planned in `roadmap/hooks.md`.
-  - Why: the chain form makes the uncommon decision visible and the common one short — `.once()`
-    reads better than a fifth argument, and the same move works here.
-  - Where: the calls above; `Tween` (`anim/tween.rs`) already owns `from`/`to`/`transition`, which is
-    the value `at` and `stagger` should be taking.
-  - Gate: each of these has a chained spelling that names its parts, with the positional form kept
-    only where a chain cannot express it.
-
-  ```rust
-  // before — six arguments, and the writer is the fifth thing the reader must name
-  timeline.at(">", 0.0, 1.0, Transition::spring(spring), move |v| o.set(v)).play();
-
-  // after — the segment is a value, and the writing is the only closure left
-  timeline.to(&o, 0.0, 1.0, Transition::spring(spring)).play();
-  ```
+- [ ] 🧭 **The timeline segment is a `Tween`, not three loose values.** *(Landed 2026-12-09:
+  `ExitRun::start`/`start_entered` take a `Base` — the captured composite and declared transform as
+  one value — so four positional parameters became three, and the `Option<Chain>` that silently
+  toggled the fade can no longer be passed without its transform. `Transition::playback(from, to)`
+  was already ambient; the item's `playback(runtime, from, to)` claim was stale. `at`/`::stagger`
+  carry `#[builder]`, so the named spelling exists.)* What is left is the one the builder cannot
+  fix, because the values are read positionally inside the body: `TimelineBuilder::at`/
+  `::stagger` take `from`, `to` and a `Transition` that name the same three things a `Tween` does.
+  Either they take the `Tween` or the three stay — and the second is only honest if the item says
+  so.
+  - Why: three parameters that always travel together are one value the type could check.
+  - Where: `anim/timeline_seq.rs:66,115`; `Tween` (`anim/tween.rs`) already owns `from`/`to`/ease.
+  - Gate: one of the two is written down — the `Tween` argument, or the refusal, with the reason a
+    builder cannot state it.
 
 - [!] 🧭 **The D-Bus triple is a value, not three arguments.** *(Deferred 2026-12-09: the four
   sites are two `subscribe`/`subscribe_conn` pairs, and the object manager wants a
@@ -79,22 +78,12 @@ which is the shape every item below repeats, and the reason it went first.
     `zbus::names`, so the value is `BusTarget { destination, path, interface }`.
   - Gate: the triple appears in one struct and one constructor; no call site passes three strings.
 
-- [ ] 🧱 **The positional component constructors must stop being the advertised spelling.** `ScrollView`
-  takes 17 arguments, 13 of them `Option` (`scroll/view.rs:27`, with `#![allow(
-  clippy::too_many_arguments)]` on line 2), and `offset` vs `offsets` differ by one letter.
-  `Focusable` takes 13 (`riode-input/src/focusable.rs:29`), `FocusScope` 9 with four consecutive bare
-  booleans — `trap`, `restore`, `autofocus`, `opaque` (`focus_scope.rs:26`). The builders already
-  exist and are generated: `${Component}PropsBuilder` with one setter per field, `Option<T>` fields
-  taking `impl Into<Inner>` (`riode-core/macros/src/engine/props.rs:325,135`).
-  - Why: nothing has to be built here — the fix is that the prelude advertises the positional
-    constructor next to the builder (`riode-facade/src/prelude.rs:14` exports both `ScrollView` and
-    `ScrollViewProps`), so every author, example and doc picks the one nobody can read.
-  - Where: `riode-facade/src/prelude.rs`, the three components' doc examples, and the allow attribute
-    that hides the count.
-  - Gate: the doc example on each of the three uses the builder; the `too_many_arguments` allow is
-    gone or attached to the generated constructor with a reason.
-
-- [ ] 🧭 **Marker methods for the flags a builder is going to carry anyway.** A `#[prop(default =
+- [!] 🧭 **Marker methods for the flags a builder is going to carry anyway.** *(Deferred 2026-12-09:
+  Rust cannot overload, so emitting `.trap()` beside `.trap(bool)` is not an addition but a
+  replacement, and the setter is generated for every bool prop of every component. The call sites
+  in this tree use the tag form (`<FocusScope trap …>`), so the breakage is elsewhere: a
+  third-party builder. It needs the owner's call on whether `.trap()` replaces `.trap(true)`
+  outright or arrives as `.trap_on()` beside it.)* A `#[prop(default =
   false)]` boolean field currently generates `fn trap(&mut self, trap: bool)`; four of them in a row
   is how `FocusScope` reads today. The generator can emit `.trap()` (no argument) and
   `.trap_if(cond)` beside it, which removes the boolean at the call site without losing the

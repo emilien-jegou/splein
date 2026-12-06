@@ -4,7 +4,7 @@
 use super::*;
 use super::super::imports::ChildSegment;
 use super::super::imports::Mode;
-use super::super::presence_exit::ExitRun;
+use super::super::presence_exit::{Base, ExitRun};
 use super::super::imports::{Engine, FrameReport, Key, Position, Transform};
 use std::rc::Rc;
 
@@ -62,8 +62,7 @@ fn the_enter_run_glide_starts_at_the_target_and_lands_at_the_base() {
     let mut run = ExitRun::start_entered(
         decl.transition,
         decl.targets,
-        None,
-        Transform::IDENTITY,
+        Base::default(),
         0.0,
     );
     assert_eq!(run.alpha(), Some(0.0), "frame 0 is the declared from-state");
@@ -82,8 +81,7 @@ fn stagger_delays_the_run() {
     let mut run = ExitRun::start_entered(
         decl.transition,
         decl.targets,
-        None,
-        Transform::IDENTITY,
+        Base::default(),
         0.1,
     );
     run.advance(0.05);
@@ -105,8 +103,7 @@ fn the_run_glides_from_the_sit_value_and_lands_on_the_target() {
             y: Some(-40.0),
             scale: None,
         },
-        None,
-        Transform::IDENTITY,
+        Base::default(),
     );
     assert_eq!(run.alpha(), Some(1.0));
     run.advance(0.1);
