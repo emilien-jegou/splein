@@ -13,6 +13,7 @@ riode-grammar = { path = "../riode-grammar", version = "0.2.0" }
 riode-macros = { path = "../riode-core/macros", version = "0.2.0" }
 riode-elements-macros = { path = "macros", version = "0.2.0" }
 riode-elements-tasks = { path = "tasks", version = "0.2.0" }
+riode-elements-schema = { path = "schema", version = "0.2.0" }
 parking_lot = { workspace = true }
 tracing = { workspace = true }
 rustc-hash = "2.1.3"

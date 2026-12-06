@@ -73,20 +73,6 @@ family is audited before it is published. The asymmetries that remain are decisi
 `p` takes a box and `px` does not; `transition` cannot state `repeat`/`from`/`to`, which are playback
 modifiers; `shadow` carries one colour while `fill` layers freely.
 
-- [ ] 🧱 **The property→grammar inventory leaves the macro crate.** `GROUP_PROPERTIES` and
-  `group_literal_property` (`macros/src/schema/group.rs:4,246`), `text_literal_prop` (`:179`) and
-  `size_property` are the only places that know which prop uses which grammar, and they are read
-  from exactly one spot (`engine/prop_value.rs:64,72`). Two consequences: a new call-site macro
-  cannot consult them, and the prop crate's own `syntax/` tables repeat the mapping.
-  - Why: this is the registry a `shadow!("…")` has to read, and the reason
-    `roadmap/dsl.md`'s kit item declared it a precondition.
-  - Where: `macros/src/schema/{group,values,spacing}.rs` → a table beside the prop declarations;
-    consumers are `prop_value.rs:72`, `props_bundle.rs:148` (`#[grammar(...)]`) and the call-site
-    wrappers.
-  - Gate: adding a grammar to one file is enough — the `view!` path, the `#[grammar]` bundle path
-    and the call-site macro all see it, asserted by a test that counts the registry against the
-    wrappers.
-
 ## The call sites
 
 - [ ] 🧱 **Every grammar-bearing item says how it is built.** The wrappers carry one line of doc, if
@@ -117,7 +103,8 @@ modifiers; `shadow` carries one colour while `fill` layers freely.
   - Gate: dogfooding — `grammar::shadow` is written in the kit and its span-aware errors still quote
     the offending segment; the kit depends only on `proc-macro2`/`syn`/`quote` and emits plain
     constructor expressions.
-  - Needs: the inventory migration above, or there are two registries.
+  - Needs: the property table, which landed in `riode-elements-schema` — the kit reads a row to
+    learn whether a prop takes a grammar, and that row is now reachable from outside the macro crate.
 
   ```rust
   // before — a third-party prop can only take Rust values; its string form is a fork

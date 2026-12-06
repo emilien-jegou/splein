@@ -4255,6 +4255,7 @@ dependencies = [
  "parley",
  "riode-core",
  "riode-elements-macros",
+ "riode-elements-schema",
  "riode-elements-tasks",
  "riode-grammar",
  "riode-macros",
@@ -4275,12 +4276,17 @@ dependencies = [
  "proc-macro2",
  "quote",
  "resvg",
+ "riode-elements-schema",
  "riode-elements-tasks",
  "riode-grammar",
  "rstml",
  "syn 2.0.119",
  "tiny-skia",
 ]
+
+[[package]]
+name = "riode-elements-schema"
+version = "0.2.0"
 
 [[package]]
 name = "riode-elements-tasks"

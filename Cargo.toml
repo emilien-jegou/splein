@@ -11,6 +11,7 @@ members = [
   "crates/core/riode-widgets",
   "crates/core/riode-elements/macros",
   "crates/core/riode-elements/tasks",
+  "crates/core/riode-elements/schema",
   "crates/core/riode-facade",
   "crates/core/riode-primitives",
   "crates/core/riode-core/macros",
