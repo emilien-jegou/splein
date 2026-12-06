@@ -64,6 +64,37 @@ fn a_still_box_asks_for_no_paint() {
     assert!(pose_at(&mut animated, 0.6).1, "a moved fraction paints again");
 }
 
+/// A base transform that changed under a stationary scroll position is a
+/// different pose, so it is painted.
+///
+/// The cache used to key on the seek fraction alone, and the base is applied
+/// only past the early return — so a reactive change to the declared transform
+/// at a still offset waited for the reader to scroll. `a_still_box_asks_for_no_paint`
+/// is the negative control: the *same* base at the same fraction is still no
+/// work.
+#[test]
+fn a_changed_base_transform_repaints_at_a_still_fraction() {
+    let mut animated = timeline("y 10", "view");
+    let still = Transform::IDENTITY;
+    let moved = Transform::from_translation(100.0, 0.0);
+    assert!(
+        animated.pose(0.5, box_of(100.0), 300.0, still).is_some(),
+        "the first seek paints"
+    );
+    let repaint = animated
+        .pose(0.5, box_of(100.0), 300.0, moved)
+        .expect("a changed base at a still fraction paints");
+    assert!(
+        (repaint.1.tx - 100.0).abs() < 1e-4,
+        "the new base is in the pose: tx = {}",
+        repaint.1.tx
+    );
+    assert!(
+        animated.pose(0.5, box_of(100.0), 300.0, moved).is_none(),
+        "the same base at the same fraction is no work"
+    );
+}
+
 #[test]
 fn capturing_the_base_forgets_the_last_fraction() {
     let mut animated = timeline("x 20", "view");

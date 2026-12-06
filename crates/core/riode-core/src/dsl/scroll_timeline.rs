@@ -28,8 +28,26 @@ pub struct ScrollTimeline {
     /// Without it a rebuild would fade what was already faded: the composite this type writes is
     /// read back as if it were declared.
     base_composite: Option<Chain>,
-    /// The last fraction written, so a still box costs no repaint.
-    last: f32,
+    /// What the last pose was a function of, so a still box costs no repaint
+    /// and a still box whose declared transform changed does not.
+    last: Option<Painted>,
+}
+
+/// The inputs a painted pose is a function of.
+///
+/// The seek fraction alone is not the input: the pose is the declared
+/// `base_transform` multiplied by the offsets the fraction leaves, so a base that
+/// changed under a stationary scroll position is a different pose. Keying the
+/// cache on the fraction alone meant a reactive change to the declared transform
+/// was never painted at a still offset — the box kept last crossing's pose until
+/// the reader scrolled. The `NAN` sentinel went with it: `None` is "nothing
+/// painted yet", which is a fact the cache can state.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Painted {
+    /// The fraction into the band the box sits at.
+    seek: f32,
+    /// The transform the pose was multiplied onto.
+    base: crate::foundation::Transform,
 }
 
 impl PartialEq for ScrollTimeline {
@@ -45,7 +63,7 @@ impl ScrollTimeline {
             range,
             from,
             base_composite: None,
-            last: f32::NAN,
+            last: None,
         }
     }
 
@@ -76,7 +94,7 @@ impl ScrollTimeline {
     /// step writes this frame's pose over the freshly declared paint.
     pub(crate) fn capture(&mut self, composite: Option<Chain>) {
         self.base_composite = composite;
-        self.last = f32::NAN;
+        self.last = None;
     }
 
     /// The pose this box should paint at a crossing of `progress`, or `None` when it already
@@ -93,10 +111,14 @@ impl ScrollTimeline {
         base_transform: crate::foundation::Transform,
     ) -> Option<(Option<Chain>, crate::foundation::Transform)> {
         let seek = self.range.at(progress, rect.height, viewport_h);
-        if seek == self.last {
+        let painted = Painted {
+            seek,
+            base: base_transform,
+        };
+        if self.last == Some(painted) {
             return None;
         }
-        self.last = seek;
+        self.last = Some(painted);
         // At the end of the band the box sits at its own pose; at the start it sits `rest` of the
         // way back from it. One number drives every axis so they cannot drift apart.
         let rest = 1.0 - seek;

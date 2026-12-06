@@ -38,10 +38,6 @@ surgery on `Entry`.
   - Where: `crates/toolkit/riode-toolkit-router/src/router.rs:218-257`
   - Gate: `tests/navigation/main.rs::a_navigating_to_where_you_are_starts_no_loader_and_retires_no_warm`, `a_pending_confirmation_starts_no_loader`
 
-- [ ] 🐛 **A still scroll position cannot hide a changed base, because the cache key is the painted input.** The key is the seek fraction alone, while `base_transform` is re-read every frame and applied only past the early return — so a reactive change to the declared transform at a stationary offset is never painted. `last: Option<Painted>` where `Painted { seek, base, composite }` is what the pose is a function of: the cache cannot key on a subset, and the `NAN` sentinel goes with it.
-  - Where: `crates/core/riode-core/src/dsl/scroll_timeline.rs:31,47,76-79,92-98`
-  - Gate: `scroll_timeline_tests.rs::a_changed_base_transform_repaints_at_a_still_fraction`, with `a_still_box_asks_for_no_paint` as the negative control
-
 - [ ] 🐛 **Two distinct keys cannot share a keyed scope, because identity is a value, not its display.** `ChildSegment::keyed` accepts any `ToString` and builds hook and node identity from that text, so two keys that print alike share one scope and each other's component state — and the `for` macro has already stringified the key, so this is a second stringification of a `String`. `Hash + Eq + Clone` plus `TypeId`, with the identity layer carrying a typed `KeyId` instead of a `Rc<str>`, so an aliasing key has no spelling in the API.
   - Where: `crates/core/riode-core/src/dsl/children.rs:19,28,41`, `reactive/hooks.rs:155`, `reactive/scope_identity.rs:22`
   - Gate: `children_keyed_tests.rs::two_distinct_keys_with_one_display_form_do_not_share_state`, `the_same_key_across_rebuilds_keeps_its_state`
