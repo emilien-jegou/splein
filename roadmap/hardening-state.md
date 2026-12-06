@@ -22,10 +22,6 @@ surgery on `Entry`.
 
 ## High
 
-- [ ] 🐛 **A cache key collision cannot alias two entries, because identity is a type with equality.** `slot_of` folds the user key and the `(K, T)` identity into one `u64` and uses it as the map key; a cross-type collision makes `find` return `None` and `entry` then *overwrites the live slot*. `KeyId { fingerprint, types: TypeId }` as the map key plus a per-fingerprint bucket — equality instead of presumed uniqueness — without adding an `Eq` bound to the public `Key` trait; a same-type collision logs and keeps the first entry rather than evicting it.
-  - Where: `crates/toolkit/riode-toolkit-query/src/client.rs:58,107-138,236-238`
-  - Gate: `tests/cache.rs::two_key_types_that_hash_alike_do_not_share_a_slot`, `a_bucket_never_overwrites_a_live_entry`
-
 - [ ] 🐛 **A caller cannot write to the cache, because it is handed a read view.** The fields are `pub(crate)` since `2487f02d`, but every accessor returns the `Signal` by value and `Signal::set` is public, so `client.find(&k).unwrap().fetching().set(true)` is still reachable from outside. `find`/`entry` return an `EntryRead` (data, status, fetching, error, `is_stale`) and `Entry` itself stays crate-only; `set_data` is the one write, which is what makes `Success` without data unrepresentable rather than merely discouraged.
   - Where: `crates/toolkit/riode-toolkit-query/src/entry.rs:26-40,65-85`, `client.rs:141`
   - Gate: an `entry.rs` `compile_fail` doctest on the write, plus `tests/cache.rs::set_data_is_the_only_route_into_the_cache`

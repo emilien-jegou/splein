@@ -6,9 +6,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Duration;
 
-use riode_toolkit_common::{
-    clock_of, fingerprint_of, use_runtime, ClockSlot, Key, KeyPattern, Runtime, Shared,
-};
+use riode_toolkit_common::{clock_of, use_runtime, ClockSlot, Key, KeyPattern, Runtime, Shared};
 
 use crate::entry::Entry;
 
@@ -53,9 +51,27 @@ impl<'a, K: Key + 'static, P: KeyPattern<K>> KeyMatcher for Pattern<'a, K, P> {
     }
 }
 
+/// The identity of one cached entry: the caller's fingerprint, and the exact
+/// `(K, T)` the entry was asked for.
+///
+/// A value with equality, not a `u64` that folds those two facts together. The old
+/// key hashed the fingerprint *again* together with the `TypeId`, which threw away
+/// the one comparison it had — a fold can only be presumed unique — so a collision
+/// made `find` answer `None` and `entry` then insert over the live slot, handing
+/// one caller's cached value to another. Equality on the pair cannot fold two
+/// types together; only the map's own hashing is left, and it compares on the way
+/// out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+struct KeyId {
+    /// The caller's key identity (`Key::fingerprint`).
+    fingerprint: u64,
+    /// The entry's own types — the half that made a bare fingerprint ambiguous.
+    types: TypeId,
+}
+
 /// The runtime's request cache.
 pub struct QueryClient {
-    entries: RefCell<HashMap<u64, Slot>>,
+    entries: RefCell<HashMap<KeyId, Slot>>,
     /// The scheduler's clock, for stamping imperative writes (`set_data`) the
     /// same way a flight stamps a landed value.
     clock: ClockSlot,
@@ -110,30 +126,42 @@ impl QueryClient {
         key: K,
         stale_after: Duration,
     ) -> Rc<Entry<K, T>> {
-        let slot = slot_of::<K, T>(&key);
         if let Some(existing) = self.find::<K, T>(&key) {
             return existing;
         }
         let created = Rc::new(Entry::new(runtime, key, stale_after));
-        self.entries.borrow_mut().insert(
-            slot,
-            Slot {
-                value: Rc::clone(&created) as Rc<dyn Any>,
-                key_debug: format!("{:?}", created.key),
-                invalidate: {
-                    let updated_at = created.updated_at;
-                    Rc::new(move || updated_at.set(None))
-                },
-                fetching: {
-                    let fetching = created.fetching;
-                    Box::new(move || fetching.get())
-                },
-                matches: {
-                    let key = created.key.clone();
-                    Box::new(move |pattern: &dyn KeyMatcher| pattern.matches_any(&key))
-                },
+        let slot = Slot {
+            value: Rc::clone(&created) as Rc<dyn Any>,
+            key_debug: format!("{:?}", created.key),
+            invalidate: {
+                let updated_at = created.updated_at;
+                Rc::new(move || updated_at.set(None))
             },
-        );
+            fetching: {
+                let fetching = created.fetching;
+                Box::new(move || fetching.get())
+            },
+            matches: {
+                let key = created.key.clone();
+                Box::new(move |pattern: &dyn KeyMatcher| pattern.matches_any(&key))
+            },
+        };
+        // Insert-if-absent, so this can never evict a live entry. `find` above
+        // already answered the common case; what is left is a key whose
+        // fingerprint collided with a cached one, and the cached entry stands —
+        // evicting it would hand its value to a key that never asked for it.
+        let wanted = slot.key_debug.clone();
+        let mut entries = self.entries.borrow_mut();
+        if let Some(held) = entries.get(&slot_of::<K, T>(&created.key)) {
+            tracing::debug!(
+                target: "riode::toolkit",
+                key = held.key_debug.as_str(),
+                wanted = wanted.as_str(),
+                "query: two keys share one fingerprint; the cached entry stands"
+            );
+        }
+        entries.entry(slot_of::<K, T>(&created.key)).or_insert(slot);
+        drop(entries);
         created
     }
 
@@ -229,12 +257,12 @@ impl QueryClient {
     }
 }
 
-/// The map key: the caller's fingerprint, disambiguated by the entry's types.
-///
-/// Without the `TypeId`, two different key types with equal hashes would share
-/// an entry — which is exactly the class of bug a typed key exists to prevent.
-fn slot_of<K: Key + Send, T: 'static>(key: &K) -> u64 {
-    fingerprint_of(&(key.fingerprint(), TypeId::of::<(K, T)>()))
+/// The identity of the entry `key` names, at the type it is read as.
+fn slot_of<K: Key + Send, T: 'static>(key: &K) -> KeyId {
+    KeyId {
+        fingerprint: key.fingerprint(),
+        types: TypeId::of::<(K, T)>(),
+    }
 }
 
 /// The runtime's cache.
