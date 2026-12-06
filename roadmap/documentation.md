@@ -17,6 +17,19 @@ three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path
 
 ## Queued from features
 
+- [ ] 🧭 **The phase page teaches `stagger` without the `for` it exists for.** *(from
+  `roadmap/animation-triggers.md`, whose element-site stagger item was verified and closed)*
+  `10Transitions.mdx` lists `stagger <secs>` as "a per-child delay the engine applies by child
+  index" and no example shows that. The claim worth showing is that the author never names the
+  index: inside a `<for>`, `enter="opacity 0 stagger 0.04"` is five offsets of `index * 0.04`,
+  which is exactly `Stagger::new(5, 0.04).offset(index)` — pinned now by
+  `dsl/presence_tests.rs::the_element_site_stagger_is_one_offset_per_child_index`.
+  - Why: the word is the answer to "how do I stagger a list without a constructor", and a page that
+    lists it in a grammar table leaves the reader to guess that it is the whole answer.
+  - Where: `10Transitions.mdx`, the phase-grammar section, beside the existing bullet list.
+  - Gate: the section shows a `<for>` snippet with `enter="opacity 0 stagger 0.04"` and says the
+    index is the engine's, not the author's; the site builds.
+
 - [ ] 🧭 **A reveal can latch and a stopped wheel can land, and no page shows either.** *(from
   `roadmap/animation-triggers.md`, whose scroll-release item landed)* Two verbs joined the motion
   surface: `Computed<bool>::once()` — `use_viewport_progress(&r).map(|v| v >= 0.3).once()` reveals a

@@ -64,7 +64,9 @@ type. Gate: `crates/core/riode-elements/tests/namespace_probe.rs`. Page work: th
    through the same `riode_grammar::drag` parser `drag!(…)` calls. The scroll release landed too,
    2026-12-07: `Computed<bool>::once()` latches a reveal, and `TimelineHandle::snap_to_nearest_label`
    spends a spring landing a released playhead on a declared beat — the first consumer
-   `ScrollPhase::Ended` has ever had.)* What leads the file now is the missing half of the input
+   `ScrollPhase::Ended` has ever had. The element-site stagger was verified the same day: the word
+   `stagger <secs>` in `enter=` is the whole spelling, applied by child index, and it matches
+   `Stagger` to the micron.)* What leads the file now is the missing half of the input
    layer: a second pointer. A trackpad pinch is the only zoom a shell has, and no event carries a
    centroid or a scale.
 2. ~~`lint.md` — the best-practice lint.~~ **Closed 2026-12-07**; the file is gone and the catalogue
@@ -130,9 +132,9 @@ Then the existing list, in this order and for these reasons:
 | `toolkit.md` | `crates/toolkit/` — the platform and service crates | 2026-12-01 | 25 | 0 | 0 | open |
 | `toolkit-system.md` | desktop/system integration — tray, notifications, polkit, store | 2026-12-02 | 5 | 0 | 10 | open, mostly deferred |
 | `animation.md` | the motion API — springs, transitions, the declared phases, presence | 2026-12-03 | 11 | 0 | 2 | open |
-| `animation-triggers.md` | what starts a motion without a `set` — layout, gestures, scroll, stagger | 2026-12-03 | 5 | 0 | 0 | open — FLIP, the layout transaction, `drag="…"` and the scroll release landed; two-pointer gestures lead |
+| `animation-triggers.md` | what starts a motion without a `set` — layout, gestures, scroll, stagger | 2026-12-03 | 4 | 0 | 0 | open — FLIP, the layout transaction, `drag="…"`, the scroll release and the element-site stagger landed; two-pointer gestures lead |
 | `animation-engine.md` | the animation execution model — tracks, sampling, scheduling | 2026-12-03 | 5 | 0 | 1 | open |
-| `documentation.md` | the end-user documentation site, and the queue features feed page work into | 2026-12-03 | 13 | 0 | 0 | open |
+| `documentation.md` | the end-user documentation site, and the queue features feed page work into | 2026-12-03 | 14 | 0 | 0 | open |
 | `scroll.md` | the viewport: publication, windowing, the components that leave | 2026-12-04 | 4 | 1 | 1 | open, Stage 4 half-built |
 | `never-crash.md` | the panic policy — what may panic and what must not | 2026-12-05 | 3 | 0 | 0 | policy + 3 open |
 | `seams.md` | the child-value boundary, doc pins, verification debt | 2026-12-05 | 9 | 1 | 0 | open |

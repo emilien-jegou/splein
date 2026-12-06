@@ -285,5 +285,8 @@ pub fn faded_composite(base: &Option<Chain>, alpha: f32) -> Chain {
 }
 
 #[cfg(test)]
+#[path = "presence_stagger_tests.rs"]
+mod presence_stagger_tests;
+#[cfg(test)]
 #[path = "presence_tests.rs"]
 mod tests;

@@ -94,28 +94,3 @@ in `crates/` wins any disagreement.
   // after — the distance is two-dimensional, and a target can be computed per item
   let s = Stagger::grid(rows, cols, 0.05, StaggerFrom::Center);
   ```
-
-- [ ] 🐛 **The element-site stagger spelling is the one the grammar already has.**
-  *(Owner's call, 2026-12-07: `enter="… stagger <secs>"`, not a three-argument `Enter::stagger(i,
-  delay, transition)` constructor — a constructor that takes the index, the delay and the transition
-  is exactly the argument pile this file removes, and the index is not the author's to pass.)*
-  The phase grammar landed `stagger <secs>` (2026-12-07) and the engine applies it by child index,
-  so the declaration form should already work inside `<for>`; what is unverified is that it does,
-  and that it matches the builder's `Stagger` output.
-  - Why: inside `<for>` the index exists, and the author should not have to name it. If the element
-    form needs the index handed to it, the grammar is not doing its job.
-  - Where: `riode-core/src/dsl/presence.rs` (the `stagger` word), `anim/stagger.rs` (the builder
-    form it must match), `macros/src/schema/group.rs` (nothing to add — the prop is `LITERAL` now).
-  - Gate: a `<for>` of five rows with `enter="opacity 0 stagger 0.04"` produces five offsets of
-    `index * 0.04`, matching `Stagger`; if it does not, the element form is the bug to fix, not a
-    constructor to add.
-
-  ```rust
-  // before — `index` is in scope, but the element form has no constructor to take it
-  <for row in rows key={|r| r.id}>
-      <g enter="opacity 0" />
-
-  // after — the index-in-scope form lowers to one Stagger offset per item
-  <for row in rows key={|r| r.id}>
-      <g enter={Enter::stagger(index, 0.05, t)} />
-  ```
