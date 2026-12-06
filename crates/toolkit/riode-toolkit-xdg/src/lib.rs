@@ -5,7 +5,10 @@ mod trash;
 mod types;
 
 pub use portal::{read_appearance, watch_settings, PortalSettings, APPEARANCE_NS};
+mod trash_path;
+
 pub use trash::{Trash, TrashEntry};
+pub use trash_path::TrashId;
 pub use types::{Appearance, ColorScheme, XdgEvent};
 
 use riode_core::reactive::ReactiveRuntime;
@@ -68,7 +71,7 @@ pub fn use_portal_settings(runtime: Rc<RefCell<ReactiveRuntime>>) -> PortalSetti
 /// portal.color_scheme().get();       // the user's dark/light preference
 ///
 /// let Ok(trash) = Trash::home() else { return }; // no HOME, no home trash
-/// trash.list();                      // Vec<TrashEntry>, oldest-last filename order
-/// trash.empty();                     // or restore(entry), trash(path)
+/// trash.list();                      // Vec<TrashEntry>, oldest-last id order
+/// trash.empty();                     // or restore(&entry.id), trash(path)
 /// ```
 pub use trash::Trash as HomeTrash;

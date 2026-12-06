@@ -2,6 +2,9 @@
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+use std::str::FromStr;
+
+use crate::trash_path::{restore_target, TrashId};
 
 /// A home trash location (`$XDG_DATA_HOME/Trash`); per-volume trashes under
 /// `.Trash-<uid>` are a future extension.
@@ -11,14 +14,16 @@ pub struct Trash {
 }
 
 /// One entry in the trash.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct TrashEntry {
-    /// The original absolute path (from the `.trashinfo` file).
+    /// Which entry this is: the one door [`Trash::restore`] takes.
+    pub id: TrashId,
+    /// Where the entry claims to have come from — a *display* value read out of
+    /// the record. A restore re-reads the record and checks it; this field
+    /// cannot name a destination on its own.
     pub original_path: String,
     /// RFC-3339-ish deletion date (`2024-01-01T12:00:00`).
     pub deletion_date: String,
-    /// The file inside `files/`.
-    pub file_name: String,
 }
 
 impl Trash {
@@ -63,9 +68,10 @@ impl Trash {
             .filter(|path| {
                 path.extension().is_some_and(|ext| ext == "trashinfo")
             })
-            .filter_map(|path| self.read_info(&path))
+            .filter_map(|path| path.file_stem()?.to_string_lossy().parse::<TrashId>().ok())
+            .filter_map(|id| self.read_info(&id))
             .collect();
-        entries.sort_by(|a, b| a.file_name.cmp(&b.file_name));
+        entries.sort_by(|a, b| a.id.as_str().cmp(b.id.as_str()));
         entries
     }
 
@@ -92,16 +98,32 @@ impl Trash {
             return Err(error);
         }
         Ok(TrashEntry {
+            id: TrashId::from_str(&name).map_err(|_| {
+                std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    format!("the trash issued a name it cannot read back: `{name}`"),
+                )
+            })?,
             original_path: original_path.to_string_lossy().into_owned(),
             deletion_date: timestamp(),
-            file_name: name,
         })
     }
 
-    /// Restores an entry to its original path. Refuses to overwrite: the
-    /// trash spec forbids clobbering a file now living at the original path.
-    pub fn restore(&self, entry: &TrashEntry) -> std::io::Result<()> {
-        let target = PathBuf::from(&entry.original_path);
+    /// Restores the entry `id` to the path its own record names.
+    ///
+    /// Takes the id and not the entry: an entry carries a recorded path, and a
+    /// path read out of a file on disk is peer text. The record is re-read here
+    /// and its `Path=` checked — absolute, no parent hop — so nothing a caller
+    /// holds can decide where a file lands. Refuses to overwrite, because the
+    /// spec forbids clobbering a file now living at the original path.
+    pub fn restore(&self, id: &TrashId) -> std::io::Result<()> {
+        let entry = self.read_info(id).ok_or_else(|| {
+            std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                format!("no trash entry `{id}`"),
+            )
+        })?;
+        let target = restore_target(&entry.original_path)?;
         if target.symlink_metadata().is_ok() {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::AlreadyExists,
@@ -111,13 +133,15 @@ impl Trash {
         if let Some(parent) = target.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        std::fs::rename(self.root.join("files").join(&entry.file_name), &target)?;
-        std::fs::remove_file(
-            self.root
-                .join("info")
-                .join(format!("{}.trashinfo", entry.file_name)),
-        )?;
+        std::fs::rename(self.root.join("files").join(id.as_str()), &target)?;
+        std::fs::remove_file(self.info_path(id))?;
         Ok(())
+    }
+
+    /// Where one entry's record lives. Private because an `info/` path is not
+    /// something a caller should build by hand.
+    fn info_path(&self, id: &TrashId) -> PathBuf {
+        self.root.join("info").join(format!("{id}.trashinfo"))
     }
 
     /// Empties the trash: removes every file and info record.
@@ -138,11 +162,12 @@ impl Trash {
     }
 
     /// Reads one `.trashinfo` record; malformed records are skipped.
-    fn read_info(&self, path: &Path) -> Option<TrashEntry> {
-        let text = std::fs::read_to_string(path).ok()?;
+    fn read_info(&self, id: &TrashId) -> Option<TrashEntry> {
+        let text = std::fs::read_to_string(self.info_path(id)).ok()?;
         let mut entry = TrashEntry {
-            file_name: path.file_stem()?.to_string_lossy().into_owned(),
-            ..Default::default()
+            id: id.clone(),
+            original_path: String::new(),
+            deletion_date: String::new(),
         };
         for line in text.lines() {
             if let Some(value) = line.strip_prefix("Path=") {

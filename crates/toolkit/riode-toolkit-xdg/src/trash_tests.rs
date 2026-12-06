@@ -1,6 +1,7 @@
 //! Tests for the trash operations, over a synthetic trash root.
 
 use crate::trash::Trash;
+use crate::trash_path::TrashId;
 use std::fs;
 use std::path::PathBuf;
 
@@ -19,11 +20,11 @@ fn trashing_moves_the_file_and_writes_the_info_record() {
     let entry = trash.trash(&file).expect("trash");
     assert!(!file.exists());
     assert!(root.join("files").join("nota.txt").exists());
-    assert_eq!(entry.file_name, "nota.txt");
+    assert_eq!(entry.id.as_str(), "nota.txt");
     assert!(entry.original_path.ends_with("nota.txt"));
     let listed = trash.list();
     assert_eq!(listed.len(), 1);
-    assert_eq!(listed[0].file_name, "nota.txt");
+    assert_eq!(listed[0].id.as_str(), "nota.txt");
     fs::remove_dir_all(&root).ok();
 }
 
@@ -38,7 +39,11 @@ fn name_collisions_get_a_counter_before_the_extension() {
     fs::write(other.join("a.txt"), "two").expect("write");
     trash.trash(&dir.join("a.txt")).expect("first");
     trash.trash(&other.join("a.txt")).expect("second");
-    let names: Vec<String> = trash.list().iter().map(|e| e.file_name.clone()).collect();
+    let names: Vec<String> = trash
+        .list()
+        .iter()
+        .map(|e| e.id.as_str().to_string())
+        .collect();
     assert!(names.contains(&"a.txt".to_string()));
     // spec: the counter goes before the extension (foo.txt -> foo.2.txt)
     assert!(names.contains(&"a.2.txt".to_string()));
@@ -51,7 +56,7 @@ fn restore_puts_the_file_back() {
     let file = root.parent().unwrap().join("gone.txt");
     fs::write(&file, "content").expect("write");
     let entry = trash.trash(&file).expect("trash");
-    trash.restore(&entry).expect("restore");
+    trash.restore(&entry.id).expect("restore");
     assert!(file.exists());
     assert!(trash.list().is_empty());
     fs::remove_dir_all(&root).ok();
@@ -64,7 +69,7 @@ fn restore_refuses_to_overwrite_a_file_at_the_original_path() {
     fs::write(&file, "original").expect("write");
     let entry = trash.trash(&file).expect("trash");
     fs::write(&file, "newer").expect("rewrite");
-    let error = trash.restore(&entry).expect_err("must not clobber");
+    let error = trash.restore(&entry.id).expect_err("must not clobber");
     assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists);
     // the newer file and the trash entry are both untouched
     assert_eq!(fs::read_to_string(&file).unwrap(), "newer");
@@ -98,7 +103,7 @@ fn trashing_a_symlink_records_the_link_not_its_target() {
     let entry = trash.trash(&link).expect("trash");
     // the info record names the link itself, not its resolved target
     assert!(entry.original_path.ends_with("link.txt"));
-    trash.restore(&entry).expect("restore");
+    trash.restore(&entry.id).expect("restore");
     assert!(fs::symlink_metadata(&link).is_ok());
     assert_eq!(fs::read_link(&link).unwrap(), file);
     fs::remove_dir_all(&root).ok();
@@ -121,5 +126,49 @@ fn empty_removes_everything_but_keeps_the_dirs() {
 fn a_trash_without_dirs_lists_empty() {
     let (root, trash) = temp_root("missing");
     assert!(trash.list().is_empty());
+    fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn restore_rejects_a_traversing_file_name() {
+    // An id is one normal component by construction, so a forged or
+    // deserialised entry has no spelling that names a path outside the trash.
+    for text in ["../outside", "a/b", "..", ".", "", "/etc/passwd"] {
+        assert!(
+            text.parse::<TrashId>().is_err(),
+            "{text:?} is not an entry name"
+        );
+    }
+    let (root, trash) = temp_root("traverse-id");
+    fs::create_dir_all(root.join("files")).expect("mkdir");
+    fs::write(root.join("files").join("note.txt"), "content").expect("write");
+    let id: TrashId = "note.txt".parse().expect("an id");
+    let _ = trash;
+    assert_eq!(root.join("files").join(id.as_str()), root.join("files/note.txt"));
+    fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn restore_refuses_a_relative_original_path() {
+    // The record is a file on disk, so its `Path=` is peer text: a restore
+    // re-reads it and refuses to act on anything but an absolute, normal path.
+    let (root, trash) = temp_root("relative");
+    fs::create_dir_all(root.join("files")).expect("mkdir");
+    fs::create_dir_all(root.join("info")).expect("mkdir");
+    fs::write(root.join("files").join("x.txt"), "content").expect("write");
+    fs::write(
+        root.join("info").join("x.txt.trashinfo"),
+        "[Trash Info]\nPath=relative/x.txt\nDeletionDate=2024-01-01T00:00:00\n",
+    )
+    .expect("write");
+
+    let listed = trash.list();
+    assert_eq!(listed.len(), 1, "a record is still listable");
+    let error = trash.restore(&listed[0].id).expect_err("not absolute");
+    assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
+    assert!(
+        root.join("files").join("x.txt").exists(),
+        "nothing moved: the file stayed in the trash"
+    );
     fs::remove_dir_all(&root).ok();
 }

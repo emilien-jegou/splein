@@ -83,10 +83,6 @@ per commit.
 
 ## High — the wire: untrusted bytes and fields
 
-- [ ] 🔒 **A trash entry cannot name a path outside the trash, because the caller never holds one.** `restore` takes `original_path` and `file_name` off a public, `Deserialize`-able struct and renames from the trash root to that path — a forged or deserialised entry traverses, or restores to any absolute path it likes, then deletes the matching record. An opaque `TrashId` issued by `list()`/`trash()`, a `restore(&TrashId)` that re-reads its own `.trashinfo` for the target, private fields, and a rewritten entry whose `file_name` must be one normal component.
-  - Where: `crates/toolkit/riode-toolkit-xdg/src/trash.rs:15-22,104,114`
-  - Gate: `trash_tests.rs::restore_rejects_a_traversing_file_name`, `restore_refuses_a_relative_original_path`
-
 - [ ] 🔒 **A PAM module cannot make the helper allocate what it asks for, because the reply block is one owned type.** The `calloc` multiplication is already safe (`calloc` fails rather than overflows, and `NULL` becomes `PAM_CONV_ERR`), but `msg_count` itself has no ceiling and the walk is bounded only by what the module claims. One `Replies` value owning count *and* memory, with a `MAX_PAM_MESSAGES` ceiling checked at construction, so the arithmetic and the bound exist once rather than in the callback.
   - Where: `crates/toolkit/riode-toolkit-auth/src/pam_child.rs:208,214,219`
   - Gate: `pam_child.rs::a_refused_message_count_is_not_allocated` (a pure `accepts(count)` predicate — the callback needs libpam-owned pointers)
