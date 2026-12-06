@@ -65,3 +65,27 @@ fn a_failing_listing_keeps_the_players() {
     players.handle(&["org.mpris.MediaPlayer2.a".to_string()]);
     assert_eq!(players.players().get().len(), 1);
 }
+
+#[test]
+fn a_vanished_player_takes_both_watches_with_it() {
+    let (_rt, _ambient, players) = detached_players();
+    players.handle(&["org.mpris.MediaPlayer2.a".to_string()]);
+    // Hold only the stop flags: they read the group's flag without keeping the
+    // group — or its collector — alive.
+    let (player_watch, root_watch) = {
+        let listed = players.players().get();
+        let player = listed.first().expect("the player is listed");
+        (player.group().stop(), player.root().stop())
+    };
+    assert!(!player_watch.is_stopped(), "a listed player is still watched");
+
+    players.handle(&[]);
+    assert!(
+        player_watch.is_stopped(),
+        "a player that left the listing stops its interface watch"
+    );
+    assert!(
+        root_watch.is_stopped(),
+        "and its root-interface watch, which used to be anybody's guess"
+    );
+}

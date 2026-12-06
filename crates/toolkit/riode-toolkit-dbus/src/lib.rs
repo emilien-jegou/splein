@@ -48,5 +48,5 @@ pub use object_manager::{ManagedObjects, ObjectEvent, ObjectManager};
 // let up = conn.name_available("org.freedesktop.UPower").unwrap_or(false);
 // println!("UPower present: {up}");
 // ```
-pub use property_group::{PropertyEvent, PropertyGroup};
+pub use property_group::{GroupStop, PropertyEvent, PropertyGroup};
 pub use zbus::zvariant::OwnedValue;

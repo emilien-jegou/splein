@@ -31,6 +31,23 @@ pub struct PropertyGroup {
     _lease: Option<Subscription>,
 }
 
+/// A group's stop flag, readable after the group is gone.
+///
+/// The reader half of the group's stop: whoever owns the group disposes it, and
+/// this is how a caller (or a test) learns that the collector thread and its bus
+/// match rule were told to stop. It holds the flag, not the group, so holding
+/// one does not keep the watch alive — which is what makes it observable through
+/// a group that a computed still captures.
+#[derive(Clone)]
+pub struct GroupStop(Cancel);
+
+impl GroupStop {
+    /// Whether the group this flag belongs to has stopped.
+    pub fn is_stopped(&self) -> bool {
+        self.0.is_cancelled()
+    }
+}
+
 /// Backend events, marshalled to the reactive thread through a `Bridge`.
 #[derive(Clone, Debug)]
 pub enum PropertyEvent {
@@ -118,9 +135,24 @@ impl PropertyGroup {
     /// Idempotent; shared across clones — a device removed from its tree
     /// stops its per-object watch instead of leaking both for the
     /// connection's lifetime.
+    ///
+    /// Early stop only: dropping the last clone of the group does the same
+    /// thing, so this is for a caller that must end the watch while it still
+    /// holds the group.
     pub fn dispose(&self) {
-        self.cancel.cancel();
+        self.stop_watch();
         self.handle(&PropertyEvent::Gone);
+    }
+
+    /// Stops the group's collector — its thread and its bus match rule — without
+    /// touching a signal.
+    ///
+    /// `dispose()` is this plus the degraded head. This is the half a `Drop` may
+    /// call: a drop can run inside a signal write (a player leaving a listing is
+    /// the last value of a `Signal<Vec<_>>`), and writing a signal there panics
+    /// on the runtime borrow rather than clearing anything.
+    pub fn stop_watch(&self) {
+        self.cancel.cancel();
     }
 
     /// Applies one backend event directly. Public so tests (and callers with
@@ -146,6 +178,11 @@ impl PropertyGroup {
             cancel: Cancel::default(),
             _lease: None,
         }
+    }
+
+    /// The group's stop flag: set when the group is disposed.
+    pub fn stop(&self) -> GroupStop {
+        GroupStop(self.cancel.clone())
     }
 
     /// The property map, `None` until the initial `GetAll` lands.

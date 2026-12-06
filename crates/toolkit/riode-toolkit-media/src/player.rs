@@ -29,6 +29,35 @@ pub struct MprisPlayer {
     availability: Availability,
     /// The volume drag in flight, if any: one job writes the newest value.
     drag: Latest<f64>,
+    /// Both groups, disposed when the last clone of this player drops — the
+    /// computeds capture group clones of their own, so a group's `Drop` is not
+    /// the end of its watch; this is.
+    _stop: Rc<PlayerGroups>,
+}
+
+/// A player's two groups, disposed by their own `Drop`.
+///
+/// The reason this exists: `metadata`, `volume`, `status`, `position` and the
+/// root strings are `Computed`s that capture a group clone, and the runtime
+/// keeps them. So a player that leaves the listing still has a group clone
+/// alive inside its computeds, and *no* amount of dropping the player disposes
+/// the groups — the collector and its match rule keep watching a name that is
+/// gone. An owner-shaped guard does not have that problem: the computeds are
+/// dropped with the player, this is dropped with the player, and it ends both
+/// watches in one place.
+struct PlayerGroups {
+    group: PropertyGroup,
+    root: PropertyGroup,
+}
+
+impl Drop for PlayerGroups {
+    fn drop(&mut self) {
+        // `stop_watch`, not `dispose`: this drop runs inside the listing's own
+        // signal write, where clearing another signal would panic on the runtime
+        // borrow. The watches are what leak, and they are what this ends.
+        self.group.stop_watch();
+        self.root.stop_watch();
+    }
 }
 
 /// The xesam metadata of one track, missing keys staying `None` (players lie
@@ -121,6 +150,10 @@ impl MprisPlayer {
             }),
             availability: group.availability(),
             drag: Latest::new(),
+            _stop: Rc::new(PlayerGroups {
+                group: group.clone(),
+                root,
+            }),
         }
     }
 
@@ -201,9 +234,14 @@ impl MprisPlayer {
         self.availability.clone()
     }
 
-    /// The raw property group (custom properties, tests).
+    /// The raw player-interface property group (custom properties, tests).
     pub fn group(&self) -> &PropertyGroup {
         &self.group
+    }
+
+    /// The raw root-interface property group (`org.mpris.MediaPlayer2`).
+    pub fn root(&self) -> &PropertyGroup {
+        &self.root
     }
 
     /// Resumes playback (no-op when the player forbids control).
