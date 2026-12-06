@@ -121,12 +121,16 @@ mod router_propagation_tests;
 #[cfg(test)]
 #[path = "gesture_route_tests.rs"]
 mod gesture_route_tests;
+#[cfg(test)]
+#[path = "press_gesture_tests.rs"]
+mod press_gesture_tests;
 pub mod tracker;
 
 pub use clipboard::{join_parts, CutPayload};
 pub use event::{
-    CancelInfo, ClickInfo, ContextInfo, CursorIcon, DragInfo, GesturePhase, HoverInfo, PinchInfo, PointerButton,
-    PointerEvent, PointerId, PointerPhase, SwipeDirection, SwipeInfo, WheelInfo,
+    CancelInfo, ClickInfo, ContextInfo, CursorIcon, DragInfo, GesturePhase, HoverInfo, LongPressInfo,
+    PinchInfo, PointerButton, PointerEvent, PointerId, PointerPhase, SwipeDirection, SwipeInfo,
+    WheelInfo,
 };
 pub use gesture::GestureTracker;
 pub use focus_request::request_content_focus;

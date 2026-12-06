@@ -181,7 +181,8 @@ layout::transaction(|| {                   // the ordinary case the hook never h
 <g on:pointer-cancel={move |c: &CancelInfo| row.home()} />
 // LANDED — the secondary press, named; fires while the press is still a press.
 <g on:context-menu={move |c: &ContextInfo| menu.open_at(c.position)} />
-<g on:long-press={move |p: &LongPressInfo| peek.begin(p.position)} />   // held, not dragged
+// LANDED — one contact, held still past LONG_PRESS_SECS; disarmed by travel, release or cancel.
+<g on:long-press={move |p: &LongPressInfo| peek.begin(p.position)} />
 <g on:key-up={move |k: &KeyEvent| peek.end()} />
 <g on:focus={…} on:blur={…} />
 // a tap is a tap whatever the finger count — smart zoom needs no prop of its own

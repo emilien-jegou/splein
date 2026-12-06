@@ -36,21 +36,6 @@ what decides which items are engine work and which are platform work):
 
 ## The gestures
 
-- [ ] 🧭 **`long-press`: held, without moving.** Fired once when a press has been held longer than a
-  threshold **and** has not crossed the drag threshold; cancelled by movement past it, by release,
-  and by a cancel. Payload `LongPressInfo { position, duration }`.
-  - Why: the timer is the part hand-written versions get wrong — a timeout armed in `on:pointer-down`
-    survives the pointer moving away, and the row then "long-presses" after the user dragged it.
-    Owning the arm *and* the disarm is what makes it a gesture.
-  - The platform's own **hold** gesture (`libinput`'s, and the one every compositor binds to
-    "move the window" or "peek at the desktop") is the *multi-finger* version and is not this item:
-    it is compositor-owned, and it is covered by the deferral below. What is asked for here is the
-    one-contact hold an app can own.
-  - Where: `input/tracker.rs` (a cheap deadline check on the frame that already ticks), `input/router.rs`,
-    `input/event.rs`, the `on:` member list.
-  - Gate: a still press past the threshold fires once; a press that moves past the drag threshold
-    fires none; a release before the threshold fires none; two presses fire twice.
-
 - [ ] 🧭 **`key-up`: a key release the app can see.** Only `on:key` (a down, repeated) exists, so a
   hold-to-peek overlay, a walk that stops when the key lifts, and a shortcut layer that wants the
   full chord cannot be written.

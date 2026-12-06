@@ -22,7 +22,7 @@ pub use crate::hot_reload::*;
 pub use crate::input::{
     CancelInfo, ClickInfo, ContextInfo, CursorIcon, DragInfo, GesturePhase, HitTest, HoverInfo,
     KeyCode,
-    KeyEvent,
+    KeyEvent, LongPressInfo,
     PinchInfo, PointerButton, PointerEvent, PointerPhase, Propagation, SwipeDirection,
     SwipeInfo, WheelInfo,
 };

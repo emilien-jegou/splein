@@ -4,8 +4,8 @@ use super::selection::{current_selection, selectable, ActiveSelection, PendingPr
 use crate::foundation::Key;
 use crate::foundation::Point;
 use crate::input::event::{
-    CancelInfo, ClickInfo, ContextInfo, CursorIcon, GesturePhase, HoverInfo, PinchInfo, PointerButton,
-    PointerEvent, PointerPhase, WheelInfo,
+    CancelInfo, ClickInfo, ContextInfo, CursorIcon, GesturePhase, HoverInfo, LongPressInfo, PinchInfo,
+    PointerButton, PointerEvent, PointerPhase, WheelInfo,
 };
 use crate::input::handlers::Propagation;
 use crate::input::handler::Handler;
@@ -31,6 +31,9 @@ pub struct PointerRouter {
     /// The node a live multi-contact gesture belongs to: the common ancestor of
     /// the two contacts' targets, decided when the gesture starts.
     gesture_target: Option<NodeId>,
+    /// The press a long-press deadline is owed for, as `(started at, position)`.
+    /// Clear means no press can become a hold.
+    hold: Option<(f32, Point)>,
     pub(crate) clock: f32,
     pub(crate) wall_now: f32,
     pub(crate) active_selection: Option<ActiveSelection>,
@@ -77,6 +80,7 @@ impl PointerRouter {
             hovered: None,
             press_chain: Vec::new(),
             gesture_target: None,
+            hold: None,
             clock: 0.0,
             wall_now: 0.0,
             active_selection: None,
@@ -207,6 +211,7 @@ impl PointerRouter {
             handled |= self.pinch_event(arena, &info);
         }
         handled |= self.cancel_event(arena, position);
+        self.hold = None;
         self.clear_hover();
         self.press_chain.clear();
         self.chain.clear();
@@ -241,6 +246,81 @@ impl PointerRouter {
                     let propagation = crate::runtime::callback_budget::measure("input:context", || {
                         slot.invoke(&info)
                     });
+                    handled = true;
+                    if propagation == Propagation::Stop {
+                        break;
+                    }
+                }
+                id = arena.parent(node);
+            }
+        }
+        handled
+    }
+
+    /// Disarms a hold whose pointer has travelled past the drag threshold.
+    ///
+    /// A hold is a press that stayed put. Travel makes it something else,
+    /// *whether or not* a handler wants the drag — a press on content with no drag
+    /// slot never becomes one, and its hold must still be disarmed.
+    fn hold_moved_to(&mut self, position: Point) {
+        let Some((_, origin)) = self.hold else {
+            return;
+        };
+        let travel = (position.x - origin.x).hypot(position.y - origin.y);
+        if travel > crate::input::tracker::DRAG_THRESHOLD {
+            self.hold = None;
+        }
+    }
+
+    /// Fires the hold's deadline if it has passed, and answers whether it did.
+    ///
+    /// Called every frame, because **a still press produces no pointer events**:
+    /// the only thing that can notice a hold is the clock. That is precisely what
+    /// a handler armed in `on:pointer-down` cannot do — it has no way to learn the
+    /// press was released or dragged.
+    pub fn poll_long_press(&mut self, arena: &mut TreeArena) -> bool {
+        let Some((started, position)) = self.hold else {
+            return false;
+        };
+        let held = self.clock - started;
+        if held < crate::input::tracker::LONG_PRESS_SECS {
+            return false;
+        }
+        self.hold = None;
+        self.long_press_event(arena, position, held)
+    }
+
+    /// Offers a `long-press` to the chain that is holding the press.
+    fn long_press_event(&mut self, arena: &mut TreeArena, position: Point, duration: f32) -> bool {
+        let info = LongPressInfo {
+            position,
+            duration,
+        };
+        let origin = self
+            .press_chain
+            .first()
+            .copied()
+            .or_else(|| self.chain.first().map(|hit| hit.id));
+        let Some(target) = origin.filter(|id| arena.is_valid(*id)) else {
+            return false;
+        };
+        let mut handled = self.typed_claims(&*arena, Some(target), &info);
+        if !handled {
+            let mut id = Some(target);
+            while let Some(node) = id {
+                let slot = arena
+                    .get(node)
+                    .state
+                    .input
+                    .handlers
+                    .get()
+                    .map_or_else(Handler::default, |handlers| handlers.long_press.clone());
+                if slot.is_some() {
+                    let _eval_node = crate::reactive::context::enter_node(node, &*arena);
+                    let propagation =
+                        crate::runtime::callback_budget::measure("input:long-press", || {
+                            slot.invoke(&info)
+                        });
                     handled = true;
                     if propagation == Propagation::Stop {
                         break;
@@ -313,22 +393,15 @@ impl PointerRouter {
                 if event.button == PointerButton::Secondary {
                     handled |= self.context_event(arena, event.position);
                 }
+                // Armed here and disarmed by everything that ends the press or
+                // moves it past the drag threshold — the disarm is the half a
+                // hand-rolled timeout forgets.
+                self.hold = Some((self.clock, event.position));
                 handled |= self.handle_press(arena, event);
             }
             TrackerChange::Moved => {
-                handled |= self.update_hover(arena, event.position);
-                let origin = self.chain.first().map(|hit| hit.id);
-                if self.typed_claims(&*arena, origin, event) {
-                    handled = true;
-                } else {
-                    for hit in &self.chain {
-                        let (fired, stopped) = fire(&*arena, hit.id, |h| h.fire_pointer_move(event));
-                        handled |= fired;
-                        if stopped {
-                            break;
-                        }
-                    }
-                }
+                self.hold_moved_to(event.position);
+                handled |= self.pointer_move(arena, event);
                 if self.tracker.is_dragging() {
                     handled |= self.drag_event(
                         &*arena,
@@ -343,6 +416,7 @@ impl PointerRouter {
                 }
             }
             TrackerChange::DragStarted => {
+                self.hold = None;
                 self.start_selection_drag(arena);
                 handled |= self.drag_event(
                     &*arena,
@@ -370,13 +444,16 @@ impl PointerRouter {
                 self.extend_active_selection(arena, event.position);
             }
             TrackerChange::Pinched(info) => {
+                self.hold = None;
                 handled |= self.dispatch_gesture(arena, &info);
             }
             TrackerChange::GestureHeld => {}
             TrackerChange::Released { click } => {
+                self.hold = None;
                 handled |= self.handle_release(arena, event, click);
             }
             TrackerChange::DragEnded => {
+                self.hold = None;
                 let position = event.position;
                 handled |= self.swipe_from_drag(arena, position);
                 handled |= self.drag_event(
@@ -681,6 +758,27 @@ impl PointerRouter {
             }
         }
         false
+    }
+
+    /// Delivers one plain move: hover first, then the typed channel, then the
+    /// `pointer-move` slots along the chain.
+    ///
+    /// A separate body because it is entirely independent of the gesture state
+    /// around it — the same walk runs whether or not a button is held.
+    fn pointer_move(&mut self, arena: &mut TreeArena, event: &PointerEvent) -> bool {
+        let mut handled = self.update_hover(arena, event.position);
+        let origin = self.chain.first().map(|hit| hit.id);
+        if self.typed_claims(&*arena, origin, event) {
+            return true;
+        }
+        for hit in &self.chain {
+            let (fired, stopped) = fire(&*arena, hit.id, |h| h.fire_pointer_move(event));
+            handled |= fired;
+            if stopped {
+                break;
+            }
+        }
+        handled
     }
 
     /// Dispatches one multi-contact sample: the geometry, and the swipe the

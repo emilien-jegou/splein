@@ -157,6 +157,21 @@ pub struct ClickInfo {
     pub click_count: u32,
 }
 
+/// Data handed to a `long-press` callback.
+///
+/// Fired once, when a press has been held past the engine's threshold without
+/// moving far enough to be a drag. It is its own event because the timer is the
+/// part every hand-rolled version gets wrong: a timeout armed in `on:pointer-down`
+/// survives the pointer moving away, so the row "long-presses" after the user
+/// dragged it. Owning the arm *and* the disarm is what makes it a gesture.
+#[derive(Copy, Clone, Debug, Default, PartialEq)]
+pub struct LongPressInfo {
+    /// Where the press started, in absolute window coordinates.
+    pub position: Point,
+    /// How long it has been held, in seconds.
+    pub duration: f32,
+}
+
 /// Data handed to a `context-menu` callback.
 ///
 /// Fired on the **secondary press**, not the release: the menu opens where the

@@ -17,6 +17,19 @@ three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path
 
 ## Queued from features
 
+- [ ] 🧭 **A hold is a timer the engine owns, and the page should say why.** *(from
+  `roadmap/gestures.md`, whose `long-press` item landed)* `on:long-press` takes
+  `LongPressInfo { position, duration }`, fires **once**, and is disarmed by anything that ends the
+  press or moves it past the drag threshold. The claim worth a page is the *disarm*: a still press
+  produces no pointer events, so only the frame clock can notice a hold, and only the engine knows
+  the press was released or dragged — which is exactly what a `use_timeout` armed in
+  `on:pointer-down` cannot know.
+  - Why: "peek at the desktop", "press to select", "hold the card to lift it" are the same gesture,
+    and every app writes the timeout by hand today and gets the cancellation wrong.
+  - Where: the gesture page (queued above), beside `context-menu` — the two are usually one story.
+  - Gate: the page shows `on:long-press` with a duration, and says the disarm is the engine's; the
+    site builds.
+
 - [ ] 🧭 **The menu convention is an event now, and the page teaches the hand-rolled version.**
   *(from `roadmap/gestures.md`, whose `context-menu` item landed)* `on:context-menu` takes
   `ContextInfo { position }` and fires on the **secondary press** — not the release, so a menu opens

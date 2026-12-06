@@ -24,6 +24,14 @@ const MIN_SPAN_SECS: f32 = 0.016;
 /// Idle time after which a click burst expires, so two slow clicks are two single clicks.
 const CLICK_BURST_SECS: f32 = 0.4;
 
+/// How long a press must be held, without moving past [`DRAG_THRESHOLD`], before
+/// it is a long press.
+///
+/// Half a second is the number every desktop settled on: shorter and a deliberate
+/// press-and-hold-to-select fires while the user is still aiming, longer and the
+/// gesture feels broken on a slow machine.
+pub const LONG_PRESS_SECS: f32 = 0.5;
+
 /// One sample of pointer history used to reconstruct release velocity.
 #[derive(Copy, Clone, Debug)]
 struct Sample {

@@ -95,6 +95,10 @@ impl PointerInput {
         // stepping sees exactly the velocity it would in the app.
         self.router.advance_clock(last_delta);
         self.router.advance_wall(wall_delta);
+        // A hold's deadline is the one gesture the queue cannot deliver: a still
+        // press sends no events, so the clock is the only witness.
+        let _ambient = crate::reactive::ambient_guard(&scheduler.runtime);
+        self.router.poll_long_press(&mut scheduler.arena);
         if self.queued.is_empty() {
             return None;
         }
