@@ -44,8 +44,3 @@ half is `hardening-state.md`.
   - Where: `crates/toolkit/riode-toolkit-monitor/src/head.rs:87-109`
   - Gate: `head.rs::gone_clears_every_measurement_and_readiness`, `no_cpu_rate_spans_an_outage`
 
-- [ ] 🐛 **An empty sound graph is not a missing daemon, because the dump is parsed into an outcome, not a `Vec`.** `dump.map(parse_dump).unwrap_or_default()` erases the difference between "the command failed", "the JSON is broken" and "the graph is empty", and then `nodes.is_empty()` emits `Gone` — so available-and-empty is reported as unavailable. `parse_dump -> Result<Vec<SoundNode>, DumpError>` makes the three outcomes distinct in the type, and the head's existing empty-`Sync` path does the rest; `pw-dump` goes through the `Spawner` port so all three can be tested.
-  - Where: `crates/toolkit/riode-toolkit-sound/src/lib.rs:67-91`
-  - Gate: `lib.rs::a_valid_but_empty_graph_is_available_and_empty`, `a_failed_pw_dump_is_gone`
-
-## The setup that lies

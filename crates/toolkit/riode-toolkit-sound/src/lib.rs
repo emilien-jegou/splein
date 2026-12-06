@@ -5,7 +5,7 @@ mod head;
 mod peaks;
 mod types;
 
-pub use dump::{parse_dump, parse_wpctl_defaults};
+pub use dump::{parse_dump, parse_wpctl_defaults, DumpError};
 pub use head::{Sound, SoundEvent};
 pub use peaks::{Observation, PeakSample, Peaks};
 pub use types::{NodeKind, SoundNode, VolumeProps};
@@ -66,17 +66,15 @@ const RETRY_INTERVAL: Duration = Duration::from_secs(1);
 /// degrades) and retries with a backoff — it never stops polling.
 fn run_dump_backend(sender: riode_toolkit_common::BridgeSender<SoundEvent>) {
     loop {
-        let dump = std::process::Command::new("pw-dump")
-            .output()
-            .ok()
-            .filter(|out| out.status.success())
-            .map(|out| String::from_utf8_lossy(&out.stdout).into_owned());
-        let nodes = dump.map(|dump| parse_dump(&dump)).unwrap_or_default();
-        if nodes.is_empty() {
-            sender.emit(SoundEvent::Gone);
-            thread::sleep(RETRY_INTERVAL);
-            continue;
-        }
+        let nodes = match tick(run_pw_dump()) {
+            Ok(nodes) => nodes,
+            Err(error) => {
+                tracing::warn!(target: "riode::toolkit", "sound: {error}");
+                sender.emit(SoundEvent::Gone);
+                thread::sleep(RETRY_INTERVAL);
+                continue;
+            }
+        };
         let defaults = std::process::Command::new("wpctl")
             .arg("status")
             .output()
@@ -88,6 +86,20 @@ fn run_dump_backend(sender: riode_toolkit_common::BridgeSender<SoundEvent>) {
         sender.emit(SoundEvent::Sync(nodes, defaults.0, defaults.1));
         thread::sleep(POLL_INTERVAL);
     }
+}
+
+/// One `pw-dump`, as the three outcomes a tick can have.
+fn run_pw_dump() -> Result<String, DumpError> {
+    match std::process::Command::new("pw-dump").output() {
+        Ok(out) if out.status.success() => Ok(String::from_utf8_lossy(&out.stdout).into_owned()),
+        Ok(out) => Err(DumpError::Unavailable(format!("exited {}", out.status))),
+        Err(error) => Err(DumpError::Unavailable(error.to_string())),
+    }
+}
+
+/// What one tick concluded: the graph (possibly empty), or why there is none.
+fn tick(dump: Result<String, DumpError>) -> Result<Vec<SoundNode>, DumpError> {
+    parse_dump(&dump?)
 }
 
 /// Sets one node's volumes per channel (0..1, >1 is boost) — `pw-cli
@@ -150,3 +162,37 @@ fn run_pw_cli(args: &[&str], what: &str) {
 
 /// The head's availability, re-exported for hook ergonomics.
 pub type SoundAvailability = Availability;
+
+#[cfg(test)]
+mod backend_tests {
+    use super::*;
+
+    #[test]
+    fn a_valid_but_empty_graph_is_available_and_empty() {
+        let runtime = std::rc::Rc::new(std::cell::RefCell::new(
+            riode_core::reactive::ReactiveRuntime::new(),
+        ));
+        let _ambient = riode_core::reactive::ambient_guard(&runtime);
+        let sound = Sound::new(std::rc::Rc::clone(&runtime));
+
+        let nodes = tick(Ok("[]".to_string())).expect("an idle graph is a graph");
+        assert!(nodes.is_empty());
+        sound.handle(&SoundEvent::Sync(nodes, None, None));
+
+        assert!(
+            sound.availability().available().get(),
+            "a pipewire with no nodes is present, not absent"
+        );
+        assert!(sound.nodes().get().is_empty());
+    }
+
+    #[test]
+    fn a_failed_pw_dump_is_gone() {
+        let failure = tick(Err(DumpError::Unavailable("no pw-dump".into())))
+            .expect_err("a dump that did not run is not a graph");
+        assert!(matches!(failure, DumpError::Unavailable(_)), "{failure:?}");
+
+        let broken = tick(Ok("not json".to_string())).expect_err("a broken dump is not a graph");
+        assert!(matches!(broken, DumpError::Json(_)), "{broken:?}");
+    }
+}

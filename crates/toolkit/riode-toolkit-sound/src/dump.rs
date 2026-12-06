@@ -3,17 +3,36 @@
 use crate::types::{NodeKind, SoundNode, VolumeProps};
 use serde_json::Value as Json;
 
+/// Why a tick of the sound backend produced no graph.
+///
+/// The three outcomes are distinct in the type because they mean different
+/// things to a view: a daemon that is not there, a daemon that answered with
+/// something this crate cannot read, and a graph that is simply empty. Only the
+/// last one is `Ok`.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum DumpError {
+    /// `pw-dump` did not run, or exited non-zero.
+    #[error("pw-dump unavailable: {0}")]
+    Unavailable(String),
+    /// `pw-dump` ran and produced something that is not the graph JSON.
+    #[error("pw-dump output is not the graph json: {0}")]
+    Json(String),
+}
+
 /// Parses a `pw-dump` JSON document into audio nodes (anything with a
-/// media.class; the shell filters). Tolerant: broken entries are skipped.
-pub fn parse_dump(dump: &str) -> Vec<SoundNode> {
-    let Ok(objects) = serde_json::from_str::<Vec<Json>>(dump) else {
-        return Vec::new();
-    };
-    objects
+/// media.class; the shell filters).
+///
+/// `Ok(vec![])` is a real answer — an idle PipeWire graph is a graph — so a head
+/// fed that answer stays available. Broken entries inside a valid document are
+/// still skipped: one malformed node is not a malformed dump.
+pub fn parse_dump(dump: &str) -> Result<Vec<SoundNode>, DumpError> {
+    let objects = serde_json::from_str::<Vec<Json>>(dump)
+        .map_err(|error| DumpError::Json(error.to_string()))?;
+    Ok(objects
         .iter()
         .filter(|object| object["type"] == "PipeWire:Interface:Node")
         .filter_map(parse_node)
-        .collect()
+        .collect())
 }
 
 fn parse_node(object: &Json) -> Option<SoundNode> {
@@ -132,7 +151,7 @@ mod tests {
 
     #[test]
     fn a_dump_parses_into_nodes() {
-        let nodes = parse_dump(DUMP);
+        let nodes = parse_dump(DUMP).expect("a valid dump");
         assert_eq!(nodes.len(), 2);
         let sink = &nodes[0];
         assert_eq!(sink.id, 54);
@@ -148,16 +167,25 @@ mod tests {
     }
 
     #[test]
-    fn a_broken_dump_degrades_to_empty() {
-        assert!(parse_dump("not json").is_empty());
-        assert!(parse_dump("[]").is_empty());
+    fn a_valid_but_empty_graph_is_available_and_empty() {
+        // The distinction the type exists for: an idle graph is an answer.
+        assert_eq!(parse_dump("[]"), Ok(Vec::new()));
+    }
+
+    #[test]
+    fn a_broken_dump_is_a_json_error_not_an_empty_graph() {
+        assert!(matches!(
+            parse_dump("not json"),
+            Err(DumpError::Json(_))
+        ));
     }
 
     #[test]
     fn missing_params_degrade_quietly() {
         let nodes = parse_dump(
             r#"[{"id":1,"type":"PipeWire:Interface:Node","info":{"props":{"object.serial":9,"media.class":"Audio/Sink"}}}]"#,
-        );
+        )
+        .expect("a valid dump");
         assert_eq!(nodes.len(), 1);
         assert_eq!(nodes[0].volume, VolumeProps::default());
     }
