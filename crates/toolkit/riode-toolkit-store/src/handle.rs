@@ -52,7 +52,7 @@ impl Handle {
         self.storage
             .keys()
             .into_iter()
-            .filter_map(|key| Some(key.strip_prefix(&self.prefix)?.to_string()))
+            .filter_map(|key| key.strip_prefix(&self.prefix).map(str::to_string))
             .collect()
     }
 

@@ -16,7 +16,7 @@ use std::time::Duration;
 
 use riode_core::reactive::hooks::Cx;
 use riode_core::reactive::{ambient_guard, ReactiveRuntime};
-use riode_toolkit_store::{use_cached, use_scoped, use_storage, Scope};
+use riode_toolkit_store::{use_cached, use_scoped, use_storage, Paths, Scope};
 
 fn harness() -> (Rc<RefCell<ReactiveRuntime>>, impl Drop) {
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
@@ -169,7 +169,7 @@ fn a_namespaced_record_round_trips_under_the_prefix() {
             .default(|| 5)
             .call();
         record.set(7);
-        let path = storage.dir().to_path_buf();
+        let path = Paths::detect().dir(Scope::Persistent).to_path_buf();
         (record, path, Rc::clone(&storage))
     });
     assert_eq!(record.get(), 7);

@@ -64,10 +64,11 @@ scope's coalescing queue and flusher, so it costs nothing extra, and `keys()`,
 `remove(key)` and `flush()` on it only ever see its own keys. A library should
 take a namespace named after itself; an application's own keys need none.
 
-The raw byte verbs (`read`, `write`) and the directory are not part of the public
-surface: a store value is written and read by the typed layers above, each of
-which writes a shape its own reader can parse, and `Storage::dir()` exists only in
-debug builds.
+The raw byte verbs (`read`, `write`) are not part of the public surface: a store
+value is written and read by the typed layers above, each of which writes a shape
+its own reader can parse, so nobody can plant bytes no reader understands. Where a
+scope lives is `Paths::detect().dir(scope)` — one public answer to that question,
+which is why a `Storage` has no `dir()` of its own.
 
 ## In React terms
 

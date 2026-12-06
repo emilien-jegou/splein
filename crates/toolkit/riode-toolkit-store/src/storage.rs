@@ -89,17 +89,12 @@ impl Storage {
         self.scope
     }
 
-    /// The directory backing it — for diagnostics, not for I/O.
-    ///
-    /// Debug builds only (`roadmap/audit.md` H8): the path is a fact about the
-    /// machine, and the one thing it is genuinely useful for is reading a
-    /// failing test's output. A shipped shell decides nothing from it, and
-    /// nothing else in the API takes a path, so a release build has no way to
-    /// treat it as a capability.
-    #[cfg(debug_assertions)]
-    pub fn dir(&self) -> &std::path::Path {
-        &self.dir
-    }
+    // No `dir()`: where a scope lives is [`Paths::detect`](crate::Paths::detect),
+    // which is public and is what this storage was built from. A second accessor
+    // would be a second answer to one question, and a `#[cfg(debug_assertions)]`
+    // one (`roadmap/audit.md` H8's first cut) would have made the API depend on
+    // the profile — code that compiles in `cargo test` and not in `cargo build` is
+    // worse than a path a caller can compute.
 
     /// This scope's key space under `name` — see [`crate::Namespace`].
     ///

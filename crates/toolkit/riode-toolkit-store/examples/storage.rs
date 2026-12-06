@@ -11,9 +11,7 @@ use std::time::Duration;
 
 use riode_core::reactive::hooks::Cx;
 use riode_core::reactive::{ambient_guard, ReactiveRuntime};
-use riode_toolkit_store::{
-    use_cached, use_record, use_storage, use_stored, Scope,
-};
+use riode_toolkit_store::{use_cached, use_record, use_storage, use_stored, Paths, Scope};
 
 fn main() {
     let root = std::env::temp_dir().join(format!("riode-store-example-{}", std::process::id()));
@@ -57,12 +55,12 @@ fn write() {
         let session = use_storage(Scope::Session);
         println!(
             "persistent={} flushed={} keys={:?}",
-            persistent.dir().display(),
+            Paths::detect().dir(Scope::Persistent).display(),
             persistent.flush(),
             persistent.keys()
         );
-        println!("cache={} flushed={}", cache.dir().display(), cache.flush());
-        println!("session={} flushed={}", session.dir().display(), session.flush());
+        println!("cache={} flushed={}", Paths::detect().dir(Scope::Cache).display(), cache.flush());
+        println!("session={} flushed={}", Paths::detect().dir(Scope::Session).display(), session.flush());
     });
 }
 

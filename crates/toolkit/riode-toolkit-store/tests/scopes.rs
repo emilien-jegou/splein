@@ -10,7 +10,7 @@ use std::rc::Rc;
 
 use riode_core::reactive::hooks::Cx;
 use riode_core::reactive::{ambient_guard, ReactiveRuntime};
-use riode_toolkit_store::{use_storage, Scope};
+use riode_toolkit_store::{use_storage, Paths, Scope};
 
 fn harness() -> (Rc<RefCell<ReactiveRuntime>>, impl Drop) {
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
@@ -34,8 +34,11 @@ fn each_scope_gets_its_own_storage_and_directory() {
     assert_eq!(session.scope(), Scope::Session);
     assert_eq!(cache.scope(), Scope::Cache);
 
-    assert_ne!(persistent.dir(), cache.dir());
-    assert_ne!(persistent.dir(), session.dir());
+    // The directory is the scope's, decided by `Paths` — the one public answer to
+    // "where does a scope live", which is why `Storage` has no `dir()` of its own.
+    let paths = Paths::detect();
+    assert_ne!(paths.dir(Scope::Persistent), paths.dir(Scope::Cache));
+    assert_ne!(paths.dir(Scope::Persistent), paths.dir(Scope::Session));
     assert!(
         !Rc::ptr_eq(&persistent, &cache),
         "a cache entry must not be written through the persistent store"
