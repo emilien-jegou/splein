@@ -36,8 +36,8 @@ impl TextElement {
     /// A face, not a slant: this picks the italic the font provides, and a family that ships only
     /// an upright face renders upright. Synthesising an oblique is a different operation with a
     /// different name, and every browser that has both keeps them apart for this reason.
-    pub fn italic(mut self, italic: bool) -> Self {
-        self.style = if italic {
+    pub fn italic(mut self, on: bool) -> Self {
+        self.style = if on {
             FontStyle::Italic
         } else {
             FontStyle::Normal
@@ -77,8 +77,8 @@ impl TextElement {
         self
     }
 
-    pub fn selectable(mut self, s: bool) -> Self {
-        self.selectable = s;
+    pub fn selectable(mut self, on: bool) -> Self {
+        self.selectable = on;
         self
     }
 

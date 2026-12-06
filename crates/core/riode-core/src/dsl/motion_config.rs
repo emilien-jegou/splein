@@ -40,8 +40,8 @@ impl MotionConfig {
     }
 
     /// Forces reduced motion for the subtree, whatever the OS says.
-    pub fn reduced_motion(mut self, reduced: bool) -> Self {
-        self.reduced_motion = reduced;
+    pub fn reduced_motion(mut self, on: bool) -> Self {
+        self.reduced_motion = on;
         self
     }
 }

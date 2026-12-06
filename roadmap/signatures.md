@@ -23,6 +23,11 @@ over the current three. **The gate is not here** — rule 1 and rule 2 are enfor
 `roadmap/lint.md`'s practices rule, which baselines the 84 and refuses new ones; this file is the
 redesign that makes the baseline reachable.
 
+The flag sweep landed 2026-12-09: every `bool` setter names its parameter `on` (`clip`,
+`scrollable`, `selectable`, `italic`, `reduced_motion`, `allow_repeat` had `c`, `s`, letter-for-method
+or a restatement of the method's own name), and `use_layout_id`'s discarded `_spring` went with the
+hook it belonged to.
+
 The constructor minimum landed 2026-12-09: `Transition::ease(d)` is linear, the curve is a chain
 (`.out_cubic()`, `.in_out_quint()`, …), and `ease_with(d, ease)` is the inner form the macro emits —
 59 call sites stopped naming `Ease::Linear`. The hook half of that call is `roadmap/hooks.md`.
@@ -35,23 +40,6 @@ five-argument drag hook with zero call sites, is now `use_drag(spec)` with the s
 which is the shape every item below repeats, and the reason it went first.
 
 ## The rule
-
-- [ ] 🐛 **A parameter nobody reads, and a builder that restates its own name.** Two shapes of the
-  same bug. `use_layout_id(id, target, handle, _spring)` (`dsl/layout_id.rs:53`) takes a `Spring` it
-  throws away — the reader passes a value that does nothing (`roadmap/hooks.md` deletes this hook
-  outright; if it survives, it loses the argument). And a dozen builders take a boolean
-  named after the method: `MotionConfig::reduced_motion(reduced)` (`dsl/motion_config.rs:43`),
-  `Binding::allow_repeat(allow)` (`riode-input/src/keymap.rs:41`),
-  `GroupElement::clip(c: bool)` (`group/mod.rs:577`) and `scrollable(s: bool)` (`:794`) with
-  single-letter parameters, `TextProps::selectable(s: bool)` (`text/setters.rs:80`),
-  `Direction::from_rtl(rtl)` (`toolkit-intl/src/locale.rs:158`) where two constants would remove the
-  argument entirely.
-  - Why: a discarded argument is worse than an ugly one — it teaches the reader that the parameter
-    matters. A `bool` that restates its own name is the reason the rule above exists.
-  - Where: the sites above; `#[deny(unused_variables)]` does not catch `_`-prefixed parameters, which
-    is why these survive.
-  - Gate: no public function has a parameter it never reads; no builder method takes a `bool` whose
-    name is the method's name; `use_layout_id` loses its fourth argument or honours it.
 
 - [ ] 🧭 **Chain after the value instead of piling arguments onto it.** The precedent works and the
   exceptions are the page-of-arguments calls: `ExitRun::start(transition, targets, base_composite,

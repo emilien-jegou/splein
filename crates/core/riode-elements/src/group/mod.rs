@@ -587,8 +587,10 @@ impl GroupElement {
         }
         self
     }
-    pub fn clip(mut self, c: bool) -> Self {
-        self.clip = ClipAxes::from(c);
+    /// Clips both axes when `on`, and neither when not — one name per flag, the same
+    /// `on` its neighbours (`clip_x`, `clip_y`, `disabled`, `selected`) take.
+    pub fn clip(mut self, on: bool) -> Self {
+        self.clip = ClipAxes::from(on);
         self
     }
     /// Cuts horizontally only: content may still paint above and below the box.
@@ -804,9 +806,9 @@ impl GroupElement {
     /// Implies `clip`: `scrollable` alone is a damage and preload hint, and a hint with nothing to
     /// hint at is a box that "looks like it scrolls" and does not. No attribute writes this: the
     /// `<scroll axis=…>` tag does, and its axis also states the content's direction.
-    pub fn scrollable(mut self, s: bool) -> Self {
-        self.scrollable = s;
-        if s {
+    pub fn scrollable(mut self, on: bool) -> Self {
+        self.scrollable = on;
+        if on {
             self.clip = ClipAxes::BOTH;
             if self.overscroll == 0.0 {
                 self.overscroll = crate::scroll::DEFAULT_OVERSCROLL;

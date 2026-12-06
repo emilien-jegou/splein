@@ -38,8 +38,8 @@ impl Binding {
     ///
     /// Default is `false`, because the bindings that hurt when repeated are the ones that mutate or
     /// open something. Movement keys opt in.
-    pub fn allow_repeat(&mut self, allow: bool) -> &mut Self {
-        self.allow_repeat = allow;
+    pub fn allow_repeat(&mut self, on: bool) -> &mut Self {
+        self.allow_repeat = on;
         self
     }
 
