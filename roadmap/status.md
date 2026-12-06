@@ -134,7 +134,7 @@ Then the existing list, in this order and for these reasons:
 | `toolkit.md` | `crates/toolkit/` — the platform and service crates | 2026-12-01 | 25 | 0 | 0 | open |
 | `toolkit-system.md` | desktop/system integration — tray, notifications, polkit, store | 2026-12-02 | 5 | 0 | 10 | open, mostly deferred |
 | `animation.md` | the motion API — springs, transitions, the declared phases, presence | 2026-12-03 | 11 | 0 | 2 | open |
-| `animation-triggers.md` | what starts a motion without a `set` — layout, gestures, scroll, stagger | 2026-12-03 | 3 | 0 | 0 | open — FLIP, the layout transaction, `drag="…"`, the scroll release, the element-site stagger and the stagger grid landed; two-pointer gestures lead |
+| `animation-triggers.md` | what starts a motion without a `set` — layout, gestures, scroll, stagger | 2026-12-03 | 3 | 0 | 0 | open — FLIP, the layout transaction, `drag="…"`, the scroll release, the element-site stagger, the stagger grid and the keyboard reorder landed; two-pointer gestures lead |
 | `animation-engine.md` | the animation execution model — tracks, sampling, scheduling | 2026-12-03 | 5 | 0 | 1 | open |
 | `documentation.md` | the end-user documentation site, and the queue features feed page work into | 2026-12-03 | 15 | 0 | 0 | open |
 | `scroll.md` | the viewport: publication, windowing, the components that leave | 2026-12-04 | 4 | 1 | 1 | open, Stage 4 half-built |

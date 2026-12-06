@@ -120,10 +120,30 @@ impl ReorderState {
         self.want_centre.set(None);
     }
 
-    /// Moves a row and bumps the revision; a same-slot move is a no-op.
-    pub fn move_row(&self, from: usize, to: usize) {
+    /// Moves the row at `label` by `delta` slots — the keyboard half of a
+    /// reorder, where there is no pointer to measure against.
+    ///
+    /// A pointer reorder asks which slot's centre is nearest the pointer; a key
+    /// press has no position, so the answer is arithmetic on the current slot,
+    /// clamped to the list. The move commits through the same door as a drag, so
+    /// `on:reorder`, the revision bump and the displaced rows' FLIP are
+    /// identical — a keyboard reorder is the same reorder with a different
+    /// question behind it.
+    ///
+    /// `None` when the label is not in the list, or when the clamp lands on the
+    /// slot it already occupies.
+    pub fn nudge(&self, label: &str, delta: isize) -> Option<ReorderMove> {
+        let from = self.order.get().iter().position(|l| l == label)?;
+        let last = self.order.get().len().saturating_sub(1) as isize;
+        let to = (from as isize + delta).clamp(0, last) as usize;
+        self.move_row(from, to)
+    }
+
+    /// Moves a row and bumps the revision; a same-slot move is a no-op and
+    /// answers `None`.
+    pub fn move_row(&self, from: usize, to: usize) -> Option<ReorderMove> {
         if from == to {
-            return;
+            return None;
         }
         self.order.update(|list| {
             let moved = list.remove(from);
@@ -131,8 +151,10 @@ impl ReorderState {
         });
         self.revision.update(|r| *r += 1);
         let subscribers = self.subscribers.borrow().clone();
+        let reported = ReorderMove { from, to };
         for f in subscribers {
-            f(ReorderMove { from, to });
+            f(reported);
         }
+        Some(reported)
     }
 }

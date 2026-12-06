@@ -163,4 +163,45 @@ mod reorder_tests {
         assert_eq!(state.revision.get(), 0, "same slot: no move, no revision");
         assert!(moves.borrow().is_empty());
     }
+
+    #[test]
+    #[ntest::timeout(30_000)]
+    fn a_keyboard_nudge_moves_the_row_with_no_pointer() {
+        let mut engine = Engine::headless(400, 400);
+        let order = engine.signal(vec!["a".to_string(), "b".to_string(), "c".to_string()]);
+        let state = engine.cx().enter_keyed("page", || {
+            let list_ref = use_ref();
+            ReorderState::new(list_ref, order)
+        });
+        engine.mount(list_element(&state, LABELS.map(row_element).to_vec()));
+        engine.advance(1.0 / 60.0);
+        engine.frame();
+        let moves = Rc::new(RefCell::new(Vec::new()));
+        state.on_reorder({
+            let moves = Rc::clone(&moves);
+            move |m| moves.borrow_mut().push(m)
+        });
+
+        // No grab, no pointer: the key press names the row and the direction.
+        assert_eq!(state.nudge("a", 1), Some(ReorderMove { from: 0, to: 1 }));
+        assert_eq!(
+            state.order.get().as_slice(),
+            ["b".to_string(), "a".to_string(), "c".to_string()],
+        );
+        assert_eq!(state.revision.get(), 1, "the displaced rows flip");
+
+        // The clamp is the list, so a nudge past the end is the last slot.
+        assert_eq!(state.nudge("b", -5), None, "already first");
+        assert_eq!(state.nudge("b", 5), Some(ReorderMove { from: 0, to: 2 }));
+        assert_eq!(
+            state.order.get().as_slice(),
+            ["a".to_string(), "c".to_string(), "b".to_string()],
+        );
+
+        assert_eq!(state.nudge("gone", 1), None, "no such row, nothing moves");
+        assert_eq!(
+            moves.borrow().as_slice(),
+            [ReorderMove { from: 0, to: 1 }, ReorderMove { from: 0, to: 2 }],
+        );
+    }
 }
