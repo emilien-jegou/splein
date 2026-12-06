@@ -25,8 +25,8 @@ pub type Run<'a> = &'a mut dyn FnMut(Prop<String>) -> Element;
 #[diagnostic::on_unimplemented(
     message = "`{Self}` cannot be a child",
     label = "neither an element nor text",
-    note = "a child is an element (`IntoElement`), a `Vec<Element>`, or text: `String`, `&'static str`, \
-            `Prop<String>`, `Signal<String>`, `Computed<String>`, a number or a `bool`"
+    note = "a child is an element (`IntoElement`), a `Vec` of them, or text: `String`, `&'static str`, \
+            `Prop<String>`, a number or a `bool`, and any `Signal`/`Computed` of a displayable value"
 )]
 pub trait IntoSplice {
     /// Appends this value's elements to `out`, building any text through `run`.
@@ -39,9 +39,14 @@ impl<T: IntoElement> IntoSplice for T {
     }
 }
 
-impl IntoSplice for Vec<Element> {
+/// A list of children is a child, and its *element* type need not be `Element`.
+///
+/// `<col>{rows}</col>` with `rows: Vec<GroupElement>` failed while the same `Vec` produced by the
+/// macro compiled: the only impl was `Vec<Element>`, so a typed list had to be flattened by hand
+/// (`rows.into_iter().map(|r| r.into_element()).collect::<Vec<_>>()`) before it could be spliced.
+impl<T: IntoElement> IntoSplice for Vec<T> {
     fn splice_into(self, out: &mut Vec<Element>, _run: Run<'_>) {
-        out.extend(self);
+        out.extend(self.into_iter().map(IntoElement::into_element));
     }
 }
 
@@ -67,8 +72,6 @@ impl_text_splice!(
     String,
     &'static str,
     Prop<String>,
-    Signal<String>,
-    Computed<String>,
     // The same displayed set `IntoProp<String>` already accepts, so `{count}` and
     // `{ready}` read as text in a child position exactly as they do in an attribute.
     f32,
@@ -78,6 +81,27 @@ impl_text_splice!(
     isize,
     bool,
 );
+
+/// A handle is a child when what it *reads* is displayable.
+///
+/// The rule has one shape: `{count}`, `{ready}` and `{12.5}` all become the container's run. Before
+/// this, only `Signal<String>` and `Computed<String>` did — the literal half of each pair worked and
+/// the handle half did not, so the failure landed on the form every counter in every app writes.
+///
+/// The value is formatted once per change through `map`, which is what keeps a `Signal<f32>` a
+/// *reactive* run rather than a snapshot: the text updates when the number does.
+impl<T: std::fmt::Display + Clone + 'static> IntoSplice for Signal<T> {
+    fn splice_into(self, out: &mut Vec<Element>, run: Run<'_>) {
+        out.push(run(self.map(|value| value.to_string()).into_prop()));
+    }
+}
+
+/// The same rule for a derived handle — `Computed<T>` for any displayable `T`.
+impl<T: std::fmt::Display + Clone + 'static> IntoSplice for Computed<T> {
+    fn splice_into(self, out: &mut Vec<Element>, run: Run<'_>) {
+        out.push(run(self.map(|value| value.to_string()).into_prop()));
+    }
+}
 
 /// Flattens one child value into elements, routing its text through `run`.
 pub fn view_child(expr: impl IntoSplice, run: Run<'_>) -> Vec<Element> {

@@ -78,3 +78,24 @@ fn the_container_without_typography_still_owns_the_run() {
     let col = build().splice(String::from("Card panicked"));
     assert_eq!(flatten_segments(&col.child_segments).len(), 1);
 }
+
+#[test]
+fn a_numeric_handle_becomes_one_run_and_stays_reactive() {
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    let _ambient = ambient_guard(&runtime);
+    let _cx = Cx::new(Rc::clone(&runtime));
+    let count = Signal::new(Rc::clone(&runtime), 12.5f32);
+    let col = view! { <col text:fs={12}>{count}</col> };
+    assert_eq!(
+        flatten_segments(&col.child_segments).len(),
+        1,
+        "`{{count}}` with `count: Signal<f32>` is one run, like `{{12.5}}`"
+    );
+}
+
+#[test]
+fn a_typed_element_list_is_a_child() {
+    let rows: Vec<crate::group::GroupElement> = (0..3).map(|_| build()).collect();
+    let col = view! { <col>{rows}</col> };
+    assert_eq!(flatten_segments(&col.child_segments).len(), 3, "three rows, three children");
+}
