@@ -1,7 +1,9 @@
 // Responsibility: Facade of riode-toolkit-util — the small hooks every shell duplicates.
 
-//! No backend, no threads, no policy: pure reactivity over what `riode-core`
-//! already provides. The crate exists because these ten-liners are otherwise
+//! No backend, no threads, no policy, no filesystem: pure reactivity over what
+//! `riode-core` already provides. Where a shell's directories live is
+//! `riode-toolkit-store`'s answer — a second XDG resolver here would be a second
+//! layout, and the one that drifted would be the one nobody looked at. The crate exists because these ten-liners are otherwise
 //! reimplemented in every widget, and because `use_debounced` is what the
 //! storage write-behind and the query key-change path both need.
 //!
@@ -50,8 +52,6 @@ pub mod containers;
 pub mod hooks;
 /// The `interop` module.
 pub mod interop;
-/// The `paths` module.
-pub mod paths;
 /// The `remembered` module.
 pub mod remembered;
 /// The `timed` module.
