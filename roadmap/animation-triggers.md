@@ -26,8 +26,19 @@ Scroll values are read, never owned: the axis keeps the retarget and the velocit
 in `crates/` wins any disagreement.
 
 - [ ] 🧭 **A declared scroll-driven timeline.** The CSS-parity form — `from=` plus `timeline="view entry
-  cover 40%"` on the element — is not in the group schema, and neither is `scrub_view`. The
-  lowerings all exist (`use_viewport_progress` + `scrub_with`), so nothing is declared.
+  cover 40%"` on the element — is not in the group schema, and neither is `scrub_view`.
+  Re-checked 2026-12-08: **half the lowerings exist, and the wrong half.** `anim::scrub_with`
+  (direct and smoothed) is real, and `ScrollHandle::offset()`/`max()` is everything a progress
+  ratio needs — but `use_viewport_progress` **does not exist**: it is named in
+  `reactive/computed.rs`'s doc for `Computed::once` (and in the lint's spelling table) and was never
+  written. So the item is three pieces, in order: the hook, the range grammar, the lowering.
+  - The hook: `use_viewport_progress(&ElementRef) -> Computed<f32>`, the viewport's scroll offset over
+    its range, clamped to `0..=1` and settled at both ends (a viewport at either extreme must read
+    exactly `0.0`/`1.0`, or a scrub never quite finishes). It is also what the `once()` doc promises.
+  - The grammar: `timeline="view <range> [<percent>]"` — the CSS words (`entry`, `cover`, `exit`,
+    `contain`) reduced to the two edges the engine can measure, plus the inset a percentage names.
+  - The lowering: the range becomes that progress mapped onto the declared band, `from=` the phases
+    to interpolate (the `enter=`/`exit=` grammar, already build-time), and `scrub_with` the binding.
   - Why: the declarative form needs no Rust at the call site, and it is the only version a designer
     can read.
   - Where: `macros/src/schema/group.rs`, `dsl/group_def.rs`, `anim/scrub.rs`, `reactive/viewport.rs`.
