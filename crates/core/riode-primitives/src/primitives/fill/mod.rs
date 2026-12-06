@@ -177,3 +177,112 @@ impl ApplyGroupProp for Paint {
         }
     }
 }
+
+impl std::str::FromStr for Paint {
+    type Err = String;
+
+    /// The `fill=` grammar, read as a value — the twin of `fill="…"` and of `fill!`.
+    ///
+    /// The parser is `riode-grammar::paint`'s, the same one the attribute reads, so the colour
+    /// spellings, the two gradient forms, the stop spread and the material list are one answer for
+    /// both doors. This is the only twin that did not exist before the grammar moved: `Color` had a
+    /// `FromStr`, and a gradient or a material list had nothing, so a theme file could not spell one.
+    ///
+    /// One material lowers to itself — `Paint::Solid`, `Paint::Gradient` — and a list to
+    /// `Paint::List`, which appends its materials to the surface chain in order. A caller that wanted
+    /// a gradient should not have to know it is a one-element list.
+    fn from_str(s: &str) -> Result<Self, String> {
+        let materials = riode_grammar::paint::parse(s).map_err(|error| error.to_string())?;
+        let mut built: Vec<Paint> = materials.into_iter().map(paint_of).collect();
+        Ok(match built.len() {
+            1 => built.remove(0),
+            _ => Paint::List(built),
+        })
+    }
+}
+
+impl From<&str> for Paint {
+    /// A malformed paint is a dev failure, never a silent nothing: it panics in debug and paints
+    /// nothing in release. A panel that lost its fill reads as a missing element, which is the
+    /// reading this twin exists to prevent.
+    fn from(s: &str) -> Self {
+        match s.parse::<Paint>() {
+            Ok(paint) => paint,
+            Err(message) => {
+                debug_assert!(false, "invalid paint `{s}`: {message}");
+                Paint::List(Vec::new())
+            }
+        }
+    }
+}
+
+riode::impl_from_string_via_str!(Paint);
+
+/// One grammar material as the value it paints.
+///
+/// The colour comes through [`colour`](crate::primitives::stroke::colour) — the same table `stroke`
+/// and `outline` use — so a word that works in one paint prop works in all of them.
+fn paint_of(material: riode_grammar::paint::Material) -> Paint {
+    use riode_grammar::paint::Material;
+    match material {
+        Material::Colour(colour) => Paint::Solid(crate::primitives::stroke::colour(colour)),
+        Material::Linear { angle, stops } => Paint::Gradient(Gradient::linear(
+            angle,
+            stops
+                .into_iter()
+                .map(|stop| (stop.at, crate::primitives::stroke::colour(stop.colour))),
+        )),
+        Material::Radial {
+            radius,
+            centre,
+            stops,
+        } => Paint::Gradient(Gradient::radial(
+            radius,
+            centre,
+            stops
+                .into_iter()
+                .map(|stop| (stop.at, crate::primitives::stroke::colour(stop.colour))),
+        )),
+    }
+}
+
+#[cfg(test)]
+mod paint_grammar_tests {
+    use super::*;
+
+    /// The twin agrees with the constructors: a gradient built from a string is the gradient built
+    /// by hand, stops and all.
+    #[test]
+    fn the_twin_agrees_with_the_constructors() {
+        let parsed = "#101014, linear-gradient(90deg, black, white)"
+            .parse::<Paint>()
+            .expect("a material list");
+        let by_hand = Paint::List(vec![
+            Paint::Solid(Color::hex(0x101014)),
+            Paint::Gradient(Gradient::linear(
+                90.0,
+                [(0.0, Color::BLACK), (1.0, Color::from(0xFFFFFF))],
+            )),
+        ]);
+        assert_eq!(parsed, by_hand);
+    }
+
+    #[test]
+    fn a_single_material_is_not_a_list() {
+        assert!(matches!("white".parse::<Paint>(), Ok(Paint::Solid(_))));
+        assert!(matches!(
+            "linear-gradient(90deg, black, white)".parse::<Paint>(),
+            Ok(Paint::Gradient(_))
+        ));
+        assert!(matches!(
+            "radial-gradient(circle 64 at 0.5 0.5, black, white)".parse::<Paint>(),
+            Ok(Paint::Gradient(_))
+        ));
+    }
+
+    #[test]
+    fn a_malformed_paint_is_reported() {
+        let error = "linear-gradient(45, black, white)".parse::<Paint>().expect_err("not an angle");
+        assert!(error.contains("deg"), "{error}");
+    }
+}

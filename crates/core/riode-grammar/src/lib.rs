@@ -39,6 +39,7 @@ pub mod geometry;
 pub mod grid;
 pub mod mask;
 pub mod namespace;
+pub mod paint;
 pub mod place;
 pub mod phases;
 pub mod shadow;

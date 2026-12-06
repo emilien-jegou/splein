@@ -28,6 +28,17 @@ fn the_paint_grammars_lower_to_their_values() {
     let flat: Color = fill!("#ff0000");
     let gradient: riode::__primitives::primitives::Gradient =
         fill!("linear-gradient(90deg, #ff0000, #0000ff)");
+    // The paint grammar's run-time door, which did not exist before it moved: a theme file can now
+    // spell a gradient, and it builds the gradient by hand's twin.
+    {
+        use riode::__primitives::primitives::Paint;
+        use std::str::FromStr;
+        let from_text = Paint::from_str("linear-gradient(90deg, #ff0000, #0000ff)").expect("a gradient");
+        assert_eq!(from_text, Paint::Gradient(gradient.clone()));
+        let listed = Paint::from_str("#101014, linear-gradient(90deg, #ff0000, #0000ff)")
+            .expect("a material list");
+        assert!(matches!(listed, Paint::List(materials) if materials.len() == 2));
+    }
     let shadow: riode::__primitives::primitives::Shadow = shadow!("0 8 24 #00000066");
     let stroke: (f32, Color) = stroke!("1 #FFFFFF11");
     let outline: (f32, Color, f32) = outline!("2 #00000066");

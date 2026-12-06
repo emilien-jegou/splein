@@ -59,95 +59,75 @@ fn render_colour(prop: &LitStr, input: &LitStr, spec: riode_grammar::colour::Spe
     )
 }
 
-/// The paint value: everything `color` accepts, plus the CSS
-/// `linear-gradient` and `radial-gradient` grammars.
+/// The paint value: a colour, either gradient, or a material list.
+///
+/// The grammar is `riode-grammar::paint`'s — the colour spellings, the stop spread, the angle table
+/// and the top-level material split — the same one `Paint::from_str` reads. What this function adds is
+/// the rendering, and it follows the grammar's own lowering: one material is itself, a list is a
+/// `Paint::List` whose members convert.
 pub(super) fn parse_paint(
     syntax: ColorSyntax,
     gradient_ctor: &syn::Path,
     input: &LitStr,
 ) -> syn::Result<TokenStream2> {
     let raw = input.value();
-    let trimmed = raw.trim();
-    if let Some(body) = trimmed
-        .strip_prefix("linear-gradient(")
-        .and_then(|rest| rest.strip_suffix(')'))
-    {
-        return super::gradient::parse_linear(&syntax.prop, gradient_ctor, body);
-    }
-    if let Some(body) = trimmed
-        .strip_prefix("radial-gradient(")
-        .and_then(|rest| rest.strip_suffix(')'))
-    {
-        let radial = super::gradient::radial_ctor(gradient_ctor);
-        return super::gradient::parse_radial(&syntax.prop, &radial, body);
-    }
-    // A material list (T5.1): top-level commas separate the materials, in
-    // paint order. Commas inside `linear-gradient(...)` stops stay within
-    // their material, so the split tracks parenthesis depth.
-    if let Some(items) = split_materials(trimmed) {
-        let mut parsed = Vec::new();
-        for item in items {
-            let literal = LitStr::new(item.trim(), input.span());
-            parsed.push(parse_single_material(&syntax, gradient_ctor, &literal)?);
-        }
-        let list_path = quote! { ::riode_primitives::primitives::fill::Paint::List };
-        // Each material parses to its own constructor (a colour or a
-        // gradient); `Into` unifies them into `Paint` for the vec.
-        return Ok(quote! {
-            #list_path(vec![#(::core::convert::Into::into(#parsed)),*])
-        });
-    }
-    super::color::parse_color(syntax, input)
-}
-
-/// Splits a `fill` value on top-level commas, honouring parenthesis depth.
-/// `Some(items)` when there is more than one material, `None` otherwise.
-fn split_materials(raw: &str) -> Option<Vec<&str>> {
-    let mut items = Vec::new();
-    let mut depth = 0usize;
-    let mut start = 0usize;
-    for (i, c) in raw.char_indices() {
-        match c {
-            '(' => depth += 1,
-            ')' => depth = depth.saturating_sub(1),
-            ',' if depth == 0 => {
-                items.push(&raw[start..i]);
-                start = i + 1;
+    let materials = riode_grammar::paint::parse(&raw).map_err(|error| {
+        syn::Error::new(
+            input.span(),
+            format!("invalid value for `{}`: `{raw}`: {error}", syntax.prop.value()),
+        )
+    })?;
+    let radial_ctor = super::gradient::radial_ctor(gradient_ctor);
+    // `Paint::List` is the only arm that needs the container type; a single material is the value the
+    // prop already accepts, which is why a `fill="red"` lowers to a `Color` and not to a `Paint`.
+    let list = quote! { ::riode_primitives::primitives::fill::Paint::List };
+    let mut rendered: Vec<TokenStream2> = Vec::new();
+    for material in &materials {
+        let value = match material {
+            riode_grammar::paint::Material::Colour(colour) => {
+                super::color::render_spec(&syntax.prop, input, &syntax.hex, &syntax.rgba, *colour)?
             }
-            _ => {}
-        }
+            riode_grammar::paint::Material::Linear { angle, stops } => {
+                let angle = finite_number(*angle, input.span(), &syntax.prop, input)?;
+                let stops = render_stops(syntax.prop.clone(), input, stops)?;
+                quote! { #gradient_ctor(#angle, [#(#stops),*]) }
+            }
+            riode_grammar::paint::Material::Radial {
+                radius,
+                centre,
+                stops,
+            } => {
+                let radius = finite_number(*radius, input.span(), &syntax.prop, input)?;
+                let (x, y) = (centre.0, centre.1);
+                let x = finite_number(x, input.span(), &syntax.prop, input)?;
+                let y = finite_number(y, input.span(), &syntax.prop, input)?;
+                let stops = render_stops(syntax.prop.clone(), input, stops)?;
+                quote! { #radial_ctor(#radius, (#x, #y), [#(#stops),*]) }
+            }
+        };
+        rendered.push(value);
     }
-    items.push(&raw[start..]);
-    if items.len() > 1 {
-        Some(items)
-    } else {
-        None
-    }
+    Ok(match rendered.len() {
+        1 => rendered.remove(0),
+        _ => quote! { #list(vec![#(::core::convert::Into::into(#rendered)),*]) },
+    })
 }
 
-/// One material of a list: a `linear-gradient(...)`, a `radial-gradient(...)`
-/// or a colour.
-fn parse_single_material(
-    syntax: &ColorSyntax,
-    gradient_ctor: &syn::Path,
-    literal: &LitStr,
-) -> syn::Result<TokenStream2> {
-    let raw = literal.value();
-    let trimmed = raw.trim();
-    if let Some(body) = trimmed
-        .strip_prefix("linear-gradient(")
-        .and_then(|rest| rest.strip_suffix(')'))
-    {
-        return super::gradient::parse_linear(&syntax.prop.clone(), gradient_ctor, body);
+/// The stop list as `(position, colour)` pairs.
+fn render_stops(
+    prop: LitStr,
+    input: &LitStr,
+    stops: &[riode_grammar::paint::Stop],
+) -> syn::Result<Vec<TokenStream2>> {
+    let hex: syn::Path = syn::parse_quote!(::riode::foundation::Color::hex);
+    let rgba: syn::Path = syn::parse_quote!(::riode::foundation::Color::rgba);
+    let mut rendered = Vec::new();
+    for stop in stops {
+        let at = finite_number(stop.at, input.span(), &prop, input)?;
+        let colour = super::color::render_spec(&prop, input, &hex, &rgba, stop.colour)?;
+        rendered.push(quote! { (#at, #colour) });
     }
-    if let Some(body) = trimmed
-        .strip_prefix("radial-gradient(")
-        .and_then(|rest| rest.strip_suffix(')'))
-    {
-        let radial = super::gradient::radial_ctor(gradient_ctor);
-        return super::gradient::parse_radial(&syntax.prop.clone(), &radial, body);
-    }
-    super::color::parse_color(syntax.clone(), literal)
+    Ok(rendered)
 }
 
 /// One colour token: named or hex, through the shared colour parser.
