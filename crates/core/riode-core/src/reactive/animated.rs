@@ -1,5 +1,5 @@
 // Responsibility: The `Animated` value — a value whose writes are animated — and the
-// `.drive(transition)` follower sugar on any readable.
+// `.tracked(transition)` follower sugar on any readable.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -72,7 +72,7 @@ pub(crate) fn animate_value(initial: f32, transition: Transition) -> Animated {
     }
 
     let target = Signal::new(scope.runtime(), initial);
-    let out = transition.drive(target);
+    let out = transition.track(target);
     let animated = Animated { target, out };
     if scope.stable {
         remember_value(&scope, slot, &animated);
@@ -80,21 +80,23 @@ pub(crate) fn animate_value(initial: f32, transition: Transition) -> Animated {
     animated
 }
 
-/// `.drive(transition)` — a follower over any readable `f32` value.
+/// `.tracked(transition)` — a follower over any readable `f32` value.
 ///
 /// The signal you keep writing stays the truth; the returned signal is its
-/// animated present. This is `transition.drive(value)` spelled at the call site
-/// where the sentence reads better. Not a hook — call it where the follower
-/// lives for as long as you hold its signal, and use `Transition::bind` when a
-/// rebuild has to keep the cell.
+/// animated present. This is `transition.track(value)` spelled at the call site
+/// where the sentence reads better, and the past participle is what keeps the
+/// direction honest: `value.tracked(t)` **is** `t.track(value)`, never the other
+/// way round — writing to `value` is what moves the result. Not a hook — the
+/// follower lives for as long as you hold its signal, and `Transition::bind` is
+/// the form that survives a rebuild.
 pub trait AnimatedExt {
-    /// Follows `self` through `transition`.
-    fn drive(&self, transition: Transition) -> Signal<f32>;
+    /// Returns `self` as tracked through `transition`.
+    fn tracked(&self, transition: Transition) -> Signal<f32>;
 }
 
 impl<S: Readable<f32> + Clone + 'static> AnimatedExt for S {
-    fn drive(&self, transition: Transition) -> Signal<f32> {
-        transition.drive(self.clone())
+    fn tracked(&self, transition: Transition) -> Signal<f32> {
+        transition.track(self.clone())
     }
 }
 

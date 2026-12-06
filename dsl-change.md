@@ -32,7 +32,11 @@
 > 4. **A hook that takes a value is a method on that value.** The verb is `.bind` — `use` is a Rust
 >    keyword, so `.use(x)` would only compile as `.r#use(x)`, and `bind` already means "tie a value
 >    to a live thing" in `bind_ref=`, the keymap and the drag region. `.bind(x)` recalls a slot,
->    `.bind()` claims this node's slots, `.drive(x)` claims none. `use_` survives only for the hooks
+>    `.bind()` claims this node's slots, `.track(x)` claims none. The other half of the rule is
+>    **direction**: a verb says what happens to the *returned* value, never to the argument.
+>    `Transition::ease(0.2).track(pointer_x)` is a curve tracking `pointer_x` — the source feeds
+>    the result, so `x.tracked(t)` (the value-side mirror) is `t.track(x)` and not the reverse.
+>    `use_` survives only for the hooks
 >    that claim a slot and have no subject (`use_signal`, `use_effect`, `use_window_size`); `on` is
 >    reserved for events.
 
@@ -255,16 +259,18 @@ Ease::anticipate(0.3)
 // ── THE RULE ────────────────────────────────────────────────────────────────────────────────────
 // A hook whose subject is a value the engine owns becomes a method on that value, with the subject
 // moved to the front. Three verbs, three lifetimes:
-//   .bind(x)  — claims a slot in this component and recalls it across rebuilds. That is the hook.
-//   .bind()   — claims this node's slots, exactly like `bind_ref=`. No argument, one meaning.
-//   .drive(x) — claims nothing: a cell for whoever holds the signal.
+//   .bind(x)   — claims a slot in this component and recalls it across rebuilds. That is the hook.
+//   .bind()    — claims this node's slots, exactly like `bind_ref=`. No argument, one meaning.
+//   .track(x)  — claims nothing: the curve follows `x`, for whoever holds the returned signal.
+// Direction is part of the verb: the argument is the source and the returned value is what moves.
+// `x.tracked(t)` is the value-side mirror of `t.track(x)` — past participle, same direction.
 // `use_` survives for the nineteen hooks with no subject, because there the prefix is load-bearing:
 // it says *this line consumes a hook slot*, so inserting a line above it changes identity and
 // reordering two of them is a bug. `on` is reserved for events.
 
-// ── NEXT — thirteen hooks become methods, and `Transition::on` becomes `.drive` ──────────────────
+// ── NEXT — thirteen hooks become methods, and `Transition::on` becomes `.track`/`.bind` ──────────
 Transition::ease(0.25).out_cubic().bind(target);           // use_transition(t, target)
-Spring::snappy().drive(target);                            // Transition::on(target)
+Spring::snappy().track(target);                            // Transition::on(target)
 Transition::snappy().bind(raw_value);                      // use_transition(t, raw)
 Spring::snappy().animate(0.0);                             // use_spring(0.0)
 Transition::ease(0.3).out_cubic().animate(0.0);            // use_animated(0.0, t)

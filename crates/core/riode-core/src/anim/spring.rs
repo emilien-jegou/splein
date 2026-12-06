@@ -74,13 +74,13 @@ impl Spring {
         Transition::spring(self)
     }
 
-    /// Drives `target` with this spring and **claims no hook slot** — see
-    /// [`Transition::drive`].
-    pub fn drive(self, target: impl Readable<f32> + 'static) -> Signal<f32> {
-        self.transition().drive(target)
+    /// Returns a signal tracking `target` on this spring, and **claims no hook slot** — see
+    /// [`Transition::track`].
+    pub fn track(self, target: impl Readable<f32> + 'static) -> Signal<f32> {
+        self.transition().track(target)
     }
 
-    /// The spring hook: drives `target` and recalls its cell across rebuilds — see
+    /// The spring hook: tracks `target` and recalls its cell across rebuilds — see
     /// [`Transition::bind`]. `Spring::snappy().bind(y)` is what `use_spring(y)` was.
     pub fn bind(self, target: impl Readable<f32> + 'static) -> Signal<f32> {
         self.transition().bind(target)

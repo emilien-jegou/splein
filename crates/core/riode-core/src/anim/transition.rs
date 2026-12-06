@@ -134,7 +134,7 @@ impl Transition {
     }
 
     /// Parses a transition literal, so motion reads like any other prop:
-    /// `Transition::from_str("spring")`, `.x(Transition::from_str("ease-out 300ms").drive(target))`.
+    /// `Transition::from_str("spring")`, `.x(Transition::from_str("ease-out 300ms").track(target))`.
     ///
     /// Grammar (case-insensitive):
     /// - `"spring"` / `"spring:<preset>"` / `"spring <preset>"` — physics
@@ -214,24 +214,30 @@ impl Transition {
         }
     }
 
-    /// Drives a numeric signal, returning a signal holding the current value.
+    /// Returns a signal that **tracks** `target` — the curve follows the source, never the
+    /// other way round.
     ///
     /// The output starts at the target, so only later changes animate. A spring keeps its
     /// live velocity across target changes, which is what makes interruption seamless.
     ///
-    /// `drive` claims **no hook slot**: nothing is recalled, so a rebuilt row gets a fresh
+    /// The verb is chosen so the sentence agrees with the data: `Transition::ease(0.2)
+    /// .track(pointer_x)` is a curve tracking `pointer_x`, and what the argument receives is
+    /// nothing at all. The value-side mirror takes the past participle,
+    /// [`x.tracked(t)`](crate::reactive::AnimatedExt::tracked), for the same reason.
+    ///
+    /// `track` claims **no hook slot**: nothing is recalled, so a rebuilt row gets a fresh
     /// follower sitting on its new target. That is the right shape for a one-shot binding and
     /// the wrong one for a row in a reactive list — use [`bind`](Self::bind), which is the
     /// same operation plus the slot, and the difference is the whole reason the two verbs
     /// exist. `on` is reserved for callbacks that fire.
-    pub fn drive(self, target: impl Readable<f32> + 'static) -> Signal<f32> {
+    pub fn track(self, target: impl Readable<f32> + 'static) -> Signal<f32> {
         let reader: Rc<dyn Readable<f32>> = Rc::from(Box::new(target) as Box<dyn Readable<f32>>);
         let cell = Rc::new(TransitionCell::new(self.mode, Rc::clone(&reader)));
         reader.attach(Box::new(TargetTicker(Rc::clone(&cell))));
         cell.out()
     }
 
-    /// The transition hook: drives `target`, and **recalls its cell across rebuilds**.
+    /// The transition hook: tracks `target`, and **recalls its cell across rebuilds**.
     ///
     /// A rebuilt row keeps its position *and* its velocity and simply retargets, and the
     /// frame ticker is registered once per hook slot rather than once per rebuild — a
@@ -266,7 +272,7 @@ impl Transition {
 
     /// Animates a self-driving playback between two values, with a control handle.
     ///
-    /// This is the one shape [`drive`](Self::drive) cannot express: there is no target
+    /// This is the one shape [`track`](Self::track) cannot express: there is no target
     /// signal to watch, because the animation is its own source of truth. The run starts in
     /// the ambient component context, so a playback claims a hook slot like every other
     /// per-node value.
