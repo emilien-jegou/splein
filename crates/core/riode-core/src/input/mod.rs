@@ -139,6 +139,9 @@ mod tap_contacts_tests;
 #[path = "pen_kind_tests.rs"]
 mod pen_kind_tests;
 #[cfg(test)]
+#[path = "press_claim_tests.rs"]
+mod press_claim_tests;
+#[cfg(test)]
 #[path = "gesture_route_tests.rs"]
 mod gesture_route_tests;
 #[cfg(test)]

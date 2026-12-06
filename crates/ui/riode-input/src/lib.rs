@@ -33,7 +33,7 @@ mod scope;
 mod tab_order;
 mod theme;
 
-pub use autoscroll::{drag_autoscroll, MAX_STEP_SECS};
+pub use autoscroll::{drag_autoscroll, ReorderAutoscroll, MAX_STEP_SECS};
 pub use chord::{parse_sequence, Chord, ChordError};
 pub use controller::{use_input, InputController};
 pub use focus::{FocusMode, TabIndex};

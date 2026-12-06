@@ -20,26 +20,6 @@ The gesture *vocabulary* is `roadmap/gestures.md`: two-pointer recognition (`pin
 cancel report, `context-menu`, `long-press`, `key-up` and focus. What stays here is what a *list*
 does with a gesture it already has.
 
-- [ ] 🐛 **Reorder's unported edge cases.** *(The keyboard half landed 2026-12-07:
-  `ReorderState::nudge(label, delta)` is the no-pointer reorder — arithmetic on the current slot,
-  clamped to the list, committing through `move_row` so `on:reorder`, the revision bump and the
-  displaced rows' FLIP are the drag's own. `move_row` now answers the `ReorderMove` it made, or
-  `None`. Gate: `dsl/reorder_tests.rs::a_keyboard_nudge_moves_the_row_with_no_pointer`.)* What is
-  left: the reorder-side half of edge autoscroll — the crawl policy is landed and public
-  (`riode_input::drag_autoscroll`, over `riode-elements/src/scroll/autoscroll.rs`) and nothing in
-  the tree calls it, so a reorder list longer than its viewport cannot scroll while a row is held;
-  and nested interactive controls inside a row, where a press belongs to the control and not to
-  the grab.
-  - Why: a reorder list longer than its viewport is the first real use, and these are where the DOM
-    implementations' bugs live.
-  - Where: `crates/ui/riode-input/src/autoscroll.rs` (the wiring, which cannot live in
-    `riode-core` — core cannot name `ScrollHandle`), `crates/core/riode-core/src/dsl/reorder.rs`,
-    `dsl/reorder_tests.rs`.
-  - Gate: a dragged row within one row-height of the edge crawls the container *and* still targets
-    the right slot — the pointer's centre has to be re-read in the scrolled content's coordinates,
-    which is the part that is easy to get wrong; a press on a control inside a row does not start a
-    grab.
-
 ## Scroll-driven motion
 
 Scroll values are read, never owned: the axis keeps the retarget and the velocity, and a scroll change

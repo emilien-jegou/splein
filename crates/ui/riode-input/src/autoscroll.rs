@@ -13,6 +13,7 @@
 //! selection is the caller's second half: scroll, then re-send the pointer position, because a
 //! selection only grows on a pointer move.
 
+use riode_core::dsl::reorder::ReorderState;
 use riode_core::foundation::{Direction, Point, ResolvedRect};
 use riode_elements::scroll::autoscroll::{can_move, overshoot, velocity};
 use riode_elements::scroll::ScrollHandle;
@@ -80,6 +81,30 @@ fn area(view: ResolvedRect) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    #[test]
+    fn a_reorder_frame_with_nothing_to_crawl_asks_nothing() {
+        // The negative half of the wiring, and the one a caller's frame loop depends on: no
+        // scrollable viewport under the pointer means the drag is not re-asked either, so a list
+        // that is not scrolling never has its held row re-measured behind the user's back.
+        let runtime = Rc::new(RefCell::new(riode_core::reactive::ReactiveRuntime::new()));
+        let _ambient = riode_core::reactive::ambient_guard(&runtime);
+        let cx = riode_core::reactive::Cx::new(Rc::clone(&runtime));
+        let state = cx.enter_keyed("page", || {
+            let list = riode_core::dsl::use_ref();
+            ReorderState::new(list, riode_core::reactive::use_signal(Vec::new()))
+        });
+        state.held.set(Some("a".to_string()));
+        let autoscroll = ReorderAutoscroll::new(Vec::new());
+        assert!(!autoscroll.frame(&state, Point::new(10.0, 10.0), 1.0 / 60.0));
+        assert_eq!(
+            state.held.get().as_deref(),
+            Some("a"),
+            "a frame with no crawl leaves the drag exactly as it was"
+        );
+    }
 
     #[test]
     fn an_unusable_frame_does_nothing() {
@@ -89,5 +114,43 @@ mod tests {
         for dt in [0.0, -1.0, f32::NAN, f32::INFINITY] {
             assert!(!drag_autoscroll(&[], Point::new(10.0, 10.0), dt), "dt {dt}");
         }
+    }
+}
+
+/// The edge-autoscroll half of a reorder list's frame loop.
+///
+/// Built once with the scrollers the list sits in, then ticked: the handles are the stable part, and
+/// the frame is the varying one, which is why they are not one long argument list.
+pub struct ReorderAutoscroll {
+    handles: Vec<ScrollHandle>,
+}
+
+impl ReorderAutoscroll {
+    /// Watches `handles` — every scroll viewport the reorder list sits in, innermost first is not
+    /// required: [`drag_autoscroll`] picks the smallest one that can still move.
+    pub fn new(handles: Vec<ScrollHandle>) -> Self {
+        Self { handles }
+    }
+
+    /// One frame of a reorder drag: crawl the viewport, then re-read what the drag asks for.
+    ///
+    /// The crawl half is [`drag_autoscroll`]. The second half is the part that makes it a *reorder*:
+    /// a move commits when the held row's pointer asks for a different slot, and the answer is
+    /// measured against the rows' live boxes. While the container crawls under a stationary pointer
+    /// the rows move and the pointer does not, so no sample ever asks again — the list scrolls and
+    /// the held row stays in the slot it grabbed, which is the bug this exists to prevent. Asking
+    /// with the same window position is what lets the measurement see the content that moved.
+    ///
+    /// Returns whether the container is still crawling, so a caller knows to keep ticking.
+    pub fn frame(&self, state: &ReorderState, pointer: Point, dt: f32) -> bool {
+        if !drag_autoscroll(&self.handles, pointer, dt) {
+            return false;
+        }
+        // Nothing held means the drag ended between frames; the crawl stops with it on the next
+        // call, because `drag_autoscroll` only moves a live gesture's scroller.
+        if let Some(held) = state.held.get() {
+            state.drag(&held, pointer.y);
+        }
+        true
     }
 }

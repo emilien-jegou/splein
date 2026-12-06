@@ -63,6 +63,12 @@ impl Drag {
 }
 
 impl Behavior for Drag {
+    /// Attaches the grab to the row's own `pointer-down`.
+    ///
+    /// A press belongs to whatever it landed on: a control inside the row — a checkbox, a slider,
+    /// the scrollbar thumb — answers [`Propagation::Stop`](riode_core::input::Propagation) and the
+    /// row's handler never runs, so the grab cannot start on it. Nothing here has to know which
+    /// descendants are interactive; declaring it is the control's job.
     fn attach(self, row: GroupElement) -> GroupElement {
         let Self {
             at,

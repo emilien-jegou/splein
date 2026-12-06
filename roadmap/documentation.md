@@ -17,6 +17,17 @@ three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path
 
 ## Queued from features
 
+- [ ] 🧭 **A long row list scrolls while you drag it, and the page that explains why.** *(from
+  `roadmap/animation-triggers.md`, whose reorder edge cases landed)* `ReorderAutoscroll::new(handles)`
+  built once, then `.frame(&state, pointer, dt)` per frame: it crawls the innermost scroll viewport
+  under the pointer and re-asks the reorder with the same window position. The page should also
+  teach the rule that keeps a row's control usable — a press belongs to what it landed on, so a
+  checkbox or slider inside a row answers `Propagation::Stop` and the row's grab never starts.
+  - Why: a reorder list longer than its viewport is the first real use, and the "held row stays
+    behind while the list scrolls" bug is invisible in a demo that fits on screen.
+  - Where: the drag-reorder page (`16DragReorder.mdx`), in the section that already builds a list.
+  - Gate: the page shows the frame tick and the claim-a-press rule in one snippet; the site builds.
+
 - [ ] 🧭 **A pen is not a mouse, and the page teaches the preview.** *(from `roadmap/gestures.md`,
   whose `PointerKind::Pen` item landed — the last of the gesture vocabulary)* `PointerEvent` and
   `HoverInfo` carry `kind: PointerKind` (`Mouse` / `Pen` / `Touch`) and `force: Option<f32>`. The

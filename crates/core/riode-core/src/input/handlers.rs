@@ -23,6 +23,11 @@ pub enum Propagation {
     #[default]
     Bubble,
     /// Stop the event here; ancestors in the press chain are not fired.
+    ///
+    /// This is also how a control **claims a press**: a press belongs to what it landed on, so a
+    /// checkbox inside a draggable row answers `Stop` and the row's grab never runs. That is why
+    /// there is no "is this node interactive" heuristic anywhere — the declaration is the answer,
+    /// and the scroll thumb, the scrollbar drag and every control in the tree already say it.
     Stop,
 }
 
