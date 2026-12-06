@@ -13,10 +13,9 @@ use std::rc::Rc;
 /// reference cycle — controller → keymap → binding → handler → controller — and a hot reload would
 /// leak the whole previous runtime. Upgrading at call time costs nothing and keeps teardown honest.
 pub(crate) fn install(input: &Rc<InputController>) {
-    let mut keymap = input.keymap_mut();
     let weak = Rc::downgrade(input);
     let tab = weak.clone();
-    keymap
+    input
         .bind("Tab", "focus-next", move || {
             if let Some(input) = tab.upgrade() {
                 input.focus_next();
@@ -25,7 +24,7 @@ pub(crate) fn install(input: &Rc<InputController>) {
         // A held Tab is how a keyboard user crosses a long form: the repeat is the feature.
         .allow_repeat(true);
     let back_tab = weak.clone();
-    keymap
+    input
         .bind("Shift+Tab", "focus-prev", move || {
             if let Some(input) = back_tab.upgrade() {
                 input.focus_prev();
@@ -33,12 +32,12 @@ pub(crate) fn install(input: &Rc<InputController>) {
         })
         .allow_repeat(true);
     let enter = weak.clone();
-    keymap.bind("Enter", "activate", move || {
+    input.bind("Enter", "activate", move || {
         if let Some(input) = enter.upgrade() {
             input.activate();
         }
     });
-    keymap.bind("Space", "activate", move || {
+    input.bind("Space", "activate", move || {
         if let Some(input) = weak.upgrade() {
             input.activate();
         }

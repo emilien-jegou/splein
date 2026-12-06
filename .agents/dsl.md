@@ -893,7 +893,7 @@ view! {
 
 Out of the box the controller already answers Tab (next stop), Shift+Tab (previous),
 Enter and Space (activate) — all as ordinary keymap bindings, so an app can rebind
-them with `input.keymap_mut().bind("Ctrl+N", "focus-next", …)` without touching the
+them with `input.bind("Ctrl+N", "focus-next", …)` without touching the
 focus code. Held Tab repeats on purpose: crossing a long form is the feature.
 
 The ring is themeable: `input.set_theme(FocusTheme { accent, contrast, width })`,

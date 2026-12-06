@@ -55,7 +55,7 @@ not (right for a one-off).
 | a drag | a `DragValue` with `.raw` and `.value` signals — one axis, snap points, bounds, elasticity and coasting, all named by the spec | `drag!("x snap=0,110,220 elastic=0.15 momentum").bind()` | a pointer-drag `useRef` rig |
 | `use_ref()` | an `ElementRef` for imperative access to one node | `use_ref()` | `useRef` on a DOM node |
 | `use_frame_clock()` | a `Signal<f64>` of monotonic seconds, driven by the frame clock | `use_frame_clock()` | `requestAnimationFrame` timestamps |
-| `use_input()` | an `Rc<InputController>` — focus routing, the root key handler, `keymap_mut().bind(…)` | `use_input()` | a keyboard-manager singleton |
+| `use_input()` | an `Rc<InputController>` — focus routing, the root key handler, `bind(…)` | `use_input()` | a keyboard-manager singleton |
 | `use_portal()` | a `PortalRef` to mount content into a portal anchor | `use_portal()` | `createPortal` |
 | `use_query(key).fetch(fetcher)` | a keyed, cached read with status to branch on | `use_query(KEY).fetch(load)` | TanStack-style `useQuery` |
 | `use_mutation().run(work)` | a `Mutation<I, O>` you trigger with its handle | `use_mutation().run(save)` | `useMutation` |

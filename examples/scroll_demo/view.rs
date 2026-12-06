@@ -51,11 +51,10 @@ pub fn Page() -> impl IntoElement {
     // The keymap is data: two app bindings on top of the defaults (Tab, Shift+Tab, Enter, Space).
     // The sequence spelling is whitespace-separated, and the pending prefix holds for 400 ms.
     {
-        let mut keymap = input.keymap_mut();
         let top = rsc.clone();
-        keymap.bind("Primary+Home", "reveal-top", move || top.scroll_to(0.0));
+        input.bind("Primary+Home", "reveal-top", move || top.scroll_to(0.0));
         let bottom = rsc.clone();
-        keymap.bind("Primary+K Primary+C", "reveal-end", move || {
+        input.bind("Primary+K Primary+C", "reveal-end", move || {
             bottom.scroll_to(bottom.max().get())
         });
     }

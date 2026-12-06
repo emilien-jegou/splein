@@ -5,9 +5,19 @@
 // component body cannot read a context eagerly (`reactive::context`), and inventing a global to
 // work around that would cost test isolation and multi-window.
 
+mod keys;
+
+/// The pieces the key surface names but the controller itself does not.
+mod imports {
+    pub(super) use crate::binding_edit::BindingEdit;
+    pub(super) use crate::key_dispatch::Outcome;
+    pub(super) use riode_core::input::handlers::Propagation;
+    pub(super) use riode_core::input::keyboard::KeyEvent;
+}
+
 use crate::defaults;
 use crate::focus::{Entry, FocusMode};
-use crate::key_dispatch::{KeyDispatcher, Outcome};
+use crate::key_dispatch::KeyDispatcher;
 use crate::keymap::{Keymap, ScopeId};
 use crate::reveal::RevealQueue;
 use crate::roving::Roving;
@@ -17,11 +27,10 @@ use riode_core::dsl::element_ref::ElementRef;
 use riode_elements::scroll::ScrollHandle;
 use crate::theme::FocusTheme;
 use riode_core::foundation::Key;
-use riode_core::input::handlers::Propagation;
 use riode_core::input::keyboard::{KeyCode, KeyEvent};
 use riode_core::reactive::hooks::{use_effect_post_layout, use_signal_keyed};
 use riode_core::reactive::{use_signal, Signal};
-use std::cell::{Cell, RefCell, RefMut};
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 /// The hook key the root component recalls its controller under.
@@ -231,53 +240,6 @@ impl InputController {
     /// its own paint — a ring in a background window would claim keystrokes it cannot receive.
     pub fn set_window_active(&self, active: bool) {
         self.active.set_if_changed(active);
-    }
-
-    /// The key table, for introspection — menus, tooltips and a command palette read this rather
-    /// than a second list of shortcuts.
-    pub fn keymap(&self) -> std::cell::Ref<'_, Keymap> {
-        self.keymap.borrow()
-    }
-
-    /// The key table, for binding. Call at build time: a handler that rebinds while an event is
-    /// being dispatched would find the table already borrowed.
-    pub fn keymap_mut(&self) -> RefMut<'_, Keymap> {
-        self.keymap.borrow_mut()
-    }
-
-    /// The sequence state — pending prefix, typing suppression, repeat clock.
-    pub fn dispatcher(&self) -> &KeyDispatcher {
-        &self.dispatcher
-    }
-
-    /// The root key handler: the keymap first, and only then the engine's own chains.
-    ///
-    /// Attach it once with `.on_key_handled(...)` on the root element. A press the table claims is
-    /// `Stop`ped; everything else bubbles, so a focused text run still gets its arrows and a
-    /// viewport still gets its PageUp.
-    pub fn key_handler(self: &Rc<Self>) -> impl Fn(&KeyEvent) -> Propagation + 'static {
-        let this = Rc::clone(self);
-        move |key: &KeyEvent| this.handle_key(key)
-    }
-
-    fn handle_key(&self, key: &KeyEvent) -> Propagation {
-        let scopes = self.scopes.borrow().ids();
-        let outcome = {
-            let keymap = self.keymap.borrow();
-            self.dispatcher.dispatch(&keymap, key, &scopes)
-        };
-        match outcome {
-            Outcome::Handled => Propagation::Stop,
-            Outcome::Ignored => {
-                // An unclaimed press still says how the user is driving: typing into a text run or
-                // arrowing around a focused control is keyboard use, and the ring has to appear even
-                // though no binding claimed the key.
-                if self.focused.get().is_some() && signals_keyboard(key) {
-                    self.set_mode(Some(FocusMode::Keyboard));
-                }
-                Propagation::Bubble
-            }
-        }
     }
 
     /// One frame of client state: the sequence clock, a deferred autofocus, then any reveal still

@@ -193,6 +193,16 @@ impl Keymap {
         self.bindings.is_empty()
     }
 
+    /// How many bindings the table holds — the index a fresh binding landed at, minus one.
+    pub(crate) fn len(&self) -> usize {
+        self.bindings.len()
+    }
+
+    /// The binding at `index`, for a controller applying one edit to the row it just created.
+    pub(crate) fn binding_mut(&mut self, index: usize) -> Option<&mut Binding> {
+        self.bindings.get_mut(index)
+    }
+
     /// The spelling of the chord bound to an action, for a menu or a tooltip.
     pub fn chord_for(&self, action: &str) -> Option<String> {
         self.bindings

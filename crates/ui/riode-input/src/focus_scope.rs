@@ -58,7 +58,6 @@ pub fn FocusScope(
             if let Some(dismiss) = dismiss.as_ref() {
                 let dismiss = Rc::clone(dismiss);
                 input
-                    .keymap_mut()
                     .bind("Escape", DISMISS_ACTION, move || dismiss())
                     .capture()
                     .in_scope(scope);
@@ -68,7 +67,7 @@ pub fn FocusScope(
             move || {
                 input.pop_scope(scope);
                 if had_dismiss {
-                    input.keymap_mut().unbind_in(DISMISS_ACTION, scope);
+                    input.unbind_in(DISMISS_ACTION, scope);
                 }
             }
         });

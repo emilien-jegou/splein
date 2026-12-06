@@ -17,7 +17,7 @@ pub fn Dialog(on_close: Rc<dyn Fn()>) -> impl IntoElement {
         let close = Rc::clone(&on_close);
         move || close()
     };
-    input.keymap_mut().bind("Escape", "dismiss", on_escape);
+    input.bind("Escape", "dismiss", on_escape).capture();
 
     view! {
         // The root owns Tab, Shift+Tab, Enter and Space for the whole tree.
@@ -72,7 +72,7 @@ what the user sees:
 Not in `Focusable`. The controller's root handler owns Tab, Shift+Tab, Enter and
 Space, which is why `on:key={input.key_handler()}` goes on the root box;
 every other key bubbles past the wrapper untouched. An app can rebind them like
-any binding — `input.keymap_mut().bind("Ctrl+N", "focus-next", …)` — and held
+any binding — `input.bind("Ctrl+N", "focus-next", …)` — and held
 Tab repeats on purpose, because crossing a long form is the feature.
 
 The ring is themeable: `input.set_theme(FocusTheme { accent, contrast, width, gap })`,
@@ -125,9 +125,15 @@ keymap, both ambient per runtime:
 
 ```rust
 // Bind Primary+S to a save action, gated on a condition.
-let mut keymap = input.keymap_mut();
-keymap.bind("Primary+S", "save", || save()).when(|| dirty.get());
+input
+    .bind("Primary+S", "save", || save())
+    .when(|| dirty.get());
 ```
+
+`bind` returns the one row it created, and the chain names what it changes —
+`when`, `allow_repeat`, `capture`, `in_scope`, `at_root`. The controller is the
+table's only writer: there is no way to reach another app's binding, and no
+borrow of the table that could outlive the call.
 
 `bind` takes three things, and the middle one is not optional: the chord
 sequence, a `&'static str` action name (what a menu or a tooltip quotes back

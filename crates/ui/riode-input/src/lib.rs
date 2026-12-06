@@ -16,6 +16,7 @@ pub use riode_elements::{g, group, GroupElement};
 pub use riode_elements_macros::view;
 
 mod autoscroll;
+mod binding_edit;
 mod chord;
 mod controller;
 mod defaults;
