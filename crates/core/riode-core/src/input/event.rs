@@ -197,6 +197,24 @@ pub struct CancelInfo {
     pub position: Point,
 }
 
+/// Data handed to a `focus` / `blur` callback.
+///
+/// Focus moved. The engine has owned it for a while — a press, `request_content_focus`, and the
+/// arrow keys all move it — but it only ever *styled* the change, by writing the `focused` axis bit;
+/// a view that needed to react (open a picker on focus, commit on the way out) had to watch a signal
+/// and keep it in step with the router. This is that announcement.
+///
+/// One payload for both directions, the way [`KeyEvent`](super::keyboard::KeyEvent) is one payload
+/// for both ends of a press: `on:focus` and `on:blur` are two words for the two slots, and
+/// `focused` is what a *typed* listener (one subscription for the type) reads to tell them apart.
+///
+/// A node removed from the tree while it holds focus reports nothing: its handlers went with it.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub struct FocusInfo {
+    /// `true` for the node that took focus, `false` for the one that gave it up.
+    pub focused: bool,
+}
+
 /// Data handed to a hover callback.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct HoverInfo {

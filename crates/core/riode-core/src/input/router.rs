@@ -1195,7 +1195,7 @@ fn content_click(arena: &TreeArena, id: NodeId, click: &ClickInfo) -> bool {
 }
 
 #[inline]
-fn fire(
+pub(super) fn fire(
     arena: &TreeArena,
     id: NodeId,
     invoke: impl FnOnce(&crate::input::handlers::HandlerSet) -> Propagation,

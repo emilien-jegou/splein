@@ -3,8 +3,8 @@
 
 use crate::group::GroupElement;
 use riode_core::input::{
-    CancelInfo, ClickInfo, ContextInfo, DragInfo, Handler, HoverInfo, KeyEvent, LongPressInfo,
-    PinchInfo, PointerEvent, Propagation, SwipeInfo, WheelInfo,
+    CancelInfo, ClickInfo, ContextInfo, DragInfo, FocusInfo, Handler, HoverInfo, KeyEvent,
+    LongPressInfo, PinchInfo, PointerEvent, Propagation, SwipeInfo, WheelInfo,
 };
 
 pub trait Behavior {
@@ -92,4 +92,8 @@ handlers! {
     on_key => key : KeyEvent,
     /// A key **release** while this box or its subtree owns focus.
     on_key_up => key_up : KeyEvent,
+    /// This box taking focus.
+    on_focus => focus : FocusInfo,
+    /// This box giving focus up.
+    on_blur => blur : FocusInfo,
 }

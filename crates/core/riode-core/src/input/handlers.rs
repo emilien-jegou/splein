@@ -3,8 +3,8 @@
 use std::rc::Rc;
 
 use crate::input::event::{
-    CancelInfo, ClickInfo, ContextInfo, DragInfo, HoverInfo, LongPressInfo, PinchInfo, PointerEvent,
-    SwipeInfo, WheelInfo,
+    CancelInfo, ClickInfo, ContextInfo, DragInfo, FocusInfo, HoverInfo, LongPressInfo, PinchInfo,
+    PointerEvent, SwipeInfo, WheelInfo,
 };
 use crate::input::handler::Handler;
 use crate::input::keyboard::KeyEvent;
@@ -100,6 +100,14 @@ pub struct HandlerSet {
     /// and a release is a *state* the view held and now gives up — a peek overlay closing, a walk
     /// stopping. Folding them would make every existing handler run twice per press.
     pub key_up: Handler<KeyEvent>,
+    /// Fired when this node takes focus.
+    ///
+    /// The counterpart of the `focused` axis bit rather than of a signal: the bit is how a box looks
+    /// focused, and this is how it *hears* that it is. Fired on the node itself, after the bit is
+    /// written, so a handler already sees the new styling.
+    pub focus: Handler<FocusInfo>,
+    /// Fired when this node gives focus up — to another node, or to nothing.
+    pub blur: Handler<FocusInfo>,
 }
 
 impl HandlerSet {
@@ -132,6 +140,8 @@ impl HandlerSet {
             self.wheel.is_some(),
             self.key.is_some(),
             self.key_up.is_some(),
+            self.focus.is_some(),
+            self.blur.is_some(),
         ]
         .into_iter()
     }
@@ -279,6 +289,18 @@ impl HandlerSet {
     #[inline]
     pub fn fire_key(&self, event: &KeyEvent) -> Propagation {
         self.key.invoke(event)
+    }
+
+    /// Invokes the `focus` handler, or bubbles when this node declared none.
+    #[inline]
+    pub fn fire_focus(&self, event: &FocusInfo) -> Propagation {
+        self.focus.invoke(event)
+    }
+
+    /// Invokes the `blur` handler, or bubbles when this node declared none.
+    #[inline]
+    pub fn fire_blur(&self, event: &FocusInfo) -> Propagation {
+        self.blur.invoke(event)
     }
 
     /// Invokes the `key-up` handler, or bubbles when this node declared none.

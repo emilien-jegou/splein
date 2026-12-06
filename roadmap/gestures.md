@@ -36,17 +36,6 @@ what decides which items are engine work and which are platform work):
 
 ## The gestures
 
-- [ ] 🧭 **`focus` / `blur`: the router owns focus and reports none of it.** Focus lands through
-  `focus_request` and styling reads the `FOCUSED` axis bit, so a box can *look* focused but no
-  handler can hear it — an input that opens a picker on focus, an accessible announcement, a
-  "clicked away" commit every one of them hand-rolls by watching a signal instead.
-  - Payload: `FocusInfo { focused: bool }`, or two members `on:focus` / `on:blur` over the same
-    payload. Verify first whether the axis bits already expose a callback path — if they do, this
-    item shrinks to naming it.
-  - Where: `input/router.rs` (`set_focus`), `input/handlers.rs`, the `on:` member list.
-  - Gate: focus moving from A to B fires blur on A and focus on B, in that order; focusing an
-    already-focused node fires nothing; a node purged while focused fires blur before it goes.
-
 - [ ] 🧭 **A tap is a tap whatever the finger count: `ClickInfo::contacts`, and the smart zoom for
   free.** macOS's "smart zoom" — a double-tap with two fingers on the trackpad — has no standard
   event anywhere (`winit` reports it as a bare `SmartMagnify`, Wayland and Windows do not produce it

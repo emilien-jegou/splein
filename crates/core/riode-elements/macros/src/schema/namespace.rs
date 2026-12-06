@@ -22,11 +22,13 @@ use riode_grammar::namespace::{flatten, Namespace};
 /// spelling, and the compiler holds the two together because a member's setter is derived from its
 /// name.
 pub(crate) const ON_MEMBERS: &[&str] = &[
+    "blur",
     "click",
     "context-menu",
     "drag-end",
     "drag-start",
     "drag-step",
+    "focus",
     "key",
     "key-up",
     "long-press",

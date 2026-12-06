@@ -17,6 +17,18 @@ three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path
 
 ## Queued from features
 
+- [ ] 🧭 **Focus has an event now, and the page teaches the bit instead.** *(from
+  `roadmap/gestures.md`, whose `focus`/`blur` item landed)* `on:focus` / `on:blur` take
+  `FocusInfo { focused: bool }`. Three claims worth stating: the handler fires **after** the
+  `focused` axis bit is written, so it already sees the new styling; blur runs before focus when
+  focus moves between two boxes, so a form commits the field it leaves; and a slot does not bubble,
+  while a `FocusInfo` subscription does — that is the focusin shape, without a second spelling.
+  - Why: `if @focused { … }` styles focus and cannot react to it, so every "open a picker on
+    focus" / "commit when the user clicks away" was a signal kept in step by hand.
+  - Where: the gesture page (queued above), in the keyboard section, after `on:key-up`.
+  - Gate: the page shows the pair on one box, states the write-then-announce order, and says a
+    node removed while focused reports nothing; the site builds.
+
 - [ ] 🧭 **A key has two ends, and the page teaches one `on:` word for each.** *(from
   `roadmap/gestures.md`, whose `key-up` item landed)* `on:key` hears the press (and its repeats),
   `on:key-up` the release; both take the same `KeyEvent`, and `pressed` is the only thing that

@@ -129,6 +129,9 @@ mod router_propagation_tests;
 #[path = "key_up_tests.rs"]
 mod key_up_tests;
 #[cfg(test)]
+#[path = "focus_report_tests.rs"]
+mod focus_report_tests;
+#[cfg(test)]
 #[path = "gesture_route_tests.rs"]
 mod gesture_route_tests;
 #[cfg(test)]
@@ -138,9 +141,9 @@ pub mod tracker;
 
 pub use clipboard::{join_parts, CutPayload};
 pub use event::{
-    CancelInfo, ClickInfo, ContextInfo, CursorIcon, DragInfo, GesturePhase, HoverInfo, LongPressInfo,
-    PinchInfo, PointerButton, PointerEvent, PointerId, PointerPhase, SwipeDirection, SwipeInfo,
-    WheelInfo,
+    CancelInfo, ClickInfo, ContextInfo, CursorIcon, DragInfo, FocusInfo, GesturePhase, HoverInfo,
+    LongPressInfo, PinchInfo, PointerButton, PointerEvent, PointerId, PointerPhase, SwipeDirection,
+    SwipeInfo, WheelInfo,
 };
 pub use gesture::GestureTracker;
 pub use focus_request::request_content_focus;

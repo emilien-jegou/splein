@@ -1,6 +1,6 @@
-// Responsibility: Proof that `on:pinch`, `on:swipe` and `on:key-up` reach the box —
-// the namespace members the vocabulary gained, spelled in `view!` and stored as
-// handlers.
+// Responsibility: Proof that `on:pinch`, `on:swipe`, `on:key-up` and `on:focus`/`on:blur`
+// reach the box — the namespace members the vocabulary gained, spelled in `view!` and
+// stored as handlers.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -96,6 +96,24 @@ fn the_key_release_member_is_spelled_on_the_box() {
         def.handlers.key_up.is_some(),
         "`on:key-up` declares the release slot, in the kebab spelling the DSL teaches"
     );
+}
+
+/// Focus and blur, the pair the router owns: two words over one payload, so a handler
+/// reads the flag only when it wants to.
+#[test]
+fn the_focus_members_are_spelled_on_the_box() {
+    let def = built(|| {
+        let sink = Rc::new(Cell::new(false));
+        let element = view! {
+            <g
+                on:focus={move |info: &FocusInfo| sink.set(info.focused)}
+                on:blur={move |_: &FocusInfo| {}}
+            />
+        };
+        element.into_def()
+    });
+    assert!(def.handlers.focus.is_some(), "`on:focus` declares the slot");
+    assert!(def.handlers.blur.is_some(), "`on:blur` declares the slot");
 }
 
 /// A box that wants a swipe must be allowed to drag, or the flick never happens.

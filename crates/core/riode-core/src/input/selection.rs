@@ -749,15 +749,14 @@ impl PointerRouter {
         if self.focused == node {
             return;
         }
-        if let Some(old) = self.focused.take() {
-            if arena.is_valid(old) {
-                set_leaf_focused(arena, old, false);
-                super::router::write_axis_bit(arena, old, super::router::AxisTarget::Focused, false);
-                // Focus-within: the old chain's ancestors learn the owner left,
-                // before the new chain writes so a shared ancestor settles.
-                write_focus_within(arena, old, false);
-                arena.mark_dirty(old, DirtyFlags::PAINT);
-            }
+        let left = self.focused.take().filter(|n| arena.is_valid(*n));
+        if let Some(old) = left {
+            set_leaf_focused(arena, old, false);
+            super::router::write_axis_bit(arena, old, super::router::AxisTarget::Focused, false);
+            // Focus-within: the old chain's ancestors learn the owner left,
+            // before the new chain writes so a shared ancestor settles.
+            write_focus_within(arena, old, false);
+            arena.mark_dirty(old, DirtyFlags::PAINT);
         }
         self.focused = node;
         if let Some(n) = node {
@@ -767,6 +766,35 @@ impl PointerRouter {
             arena.mark_dirty(n, DirtyFlags::PAINT);
         }
         self.key_goal_x = None;
+        // Told last, once the tree already reads as focused: a handler that styles, measures or
+        // queries its own box would otherwise see the state it had before the change. Blur first,
+        // focus second, in the DOM's order — a handler that relays "something else is active now"
+        // would be wrong the other way round.
+        announce_focus(arena, left, node);
+    }
+}
+
+/// Tells the two nodes that focus moved.
+///
+/// The slot fires on the node itself and does not bubble: focus is a node's own state, and an
+/// ancestor that wants it has the `focused` axis, which carries focus-within. The typed channel is
+/// the bubbling half — `dispatch_up` walks the parent chain the way every other event does — so a
+/// container can observe a descendant's focus without declaring a slot for it, which is the
+/// "focusin" shape without a second vocabulary.
+fn announce_focus(arena: &mut TreeArena, left: Option<NodeId>, entered: Option<NodeId>) {
+    for (node, focused) in [(left, false), (entered, true)] {
+        let Some(id) = node else { continue };
+        let info = super::event::FocusInfo { focused };
+        // The typed walk borrows the arena immutably and the slot needs it mutably, so the two
+        // cannot share one statement: the listeners are told first, then the slot.
+        super::super::event::dispatch_up(&*arena, id, &info);
+        super::router::fire(arena, id, |handlers| {
+            if focused {
+                handlers.fire_focus(&info)
+            } else {
+                handlers.fire_blur(&info)
+            }
+        });
     }
 }
 
