@@ -5,13 +5,13 @@ pub fn Page() -> impl IntoElement {
     view! {
         <g w="fill" h="fill">
             // an absolute box anchors inside its parent
-            <g absolute anchor="center" w={120} h={40} rounded={8} fill="#2563eb"
-               text:fs={12} text:color="#FFFFFF">
+            <g absolute anchor="center" w=120 h=40 rounded=8 fill="#2563eb"
+               text:fs=12 text:color="#FFFFFF">
                 "centered"
             </g>
             // a fixed box anchors against the WINDOW
-            <g fixed anchor="bottom-right" m={16} rounded={8} fill="#1C1C22"
-               text:fs={12} text:color="#E4E4E7">
+            <g fixed anchor="bottom-right" m=16 rounded=8 fill="#1C1C22"
+               text:fs=12 text:color="#E4E4E7">
                 "toast"
             </g>
         </g>
@@ -40,7 +40,7 @@ the rest — and implies `absolute`.
 There are no `top`/`left` props: the offsets come from **margins**, which bias
 the anchored slot inward. With `anchor="center"` a one-sided margin shifts the
 box by **half** its value, because the centring maths uses `(m_start − m_end) / 2`
-— so `<g absolute anchor="center" mr={20} />` sits 10px right of centre.
+— so `<g absolute anchor="center" mr=20 />` sits 10px right of centre.
 
 Two consequences worth knowing: an absolute child is excluded from its parent's
 intrinsic size (a corner badge cannot make its card taller — use a spacer

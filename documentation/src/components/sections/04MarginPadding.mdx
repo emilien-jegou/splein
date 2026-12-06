@@ -3,16 +3,16 @@ import SectionShell from "../layout/SectionShell"
 export const code = `#[component]
 pub fn Page() -> impl IntoElement {
     view! {
-        <g m={16} p={24}>            // 16 on all four sides
+        <g m=16 p=24>            // 16 on all four sides
             <g m="8 16">             // 8 top/bottom, 16 left/right
             </g>
             <g m="8 16 24">          // 8 top, 16 sides, 24 bottom
             </g>
             <g m="8 16 24 32">       // top right bottom left (CSS order)
             </g>
-            <g mx={8} my={4}>        // axis shorthands
+            <g mx=8 my=4>        // axis shorthands
             </g>
-            <g pt={12} pr={8}>       // per-side: t r b l, no order dependence
+            <g pt=12 pr=8>       // per-side: t r b l, no order dependence
             </g>
         </g>
     }
@@ -47,10 +47,10 @@ Every side also has a prop, and the axes have shorthands:
 
 | All | Axes | Sides |
 | :-- | :--- | :---- |
-| `m={16}` / `p={16}` | `mx` `my` / `px` `py` | `mt` `mr` `mb` `ml` / `pt` `pr` `pb` `pl` |
+| `m=16` / `p=16` | `mx` `my` / `px` `py` | `mt` `mr` `mb` `ml` / `pt` `pr` `pb` `pl` |
 
-There is no order dependence between side props: `pt={12} pr={8}` and
-`pr={8} pt={12}` are the same box.
+There is no order dependence between side props: `pt=12 pr=8` and
+`pr=8 pt=12` are the same box.
 
 ## Which declaration wins
 
@@ -63,7 +63,7 @@ once, by specificity.
 
 | riode | web |
 | :--- | :--- |
-| `m={16}` / `p={16}` | `margin: 16px` / `padding: 16px` |
+| `m=16` / `p=16` | `margin: 16px` / `padding: 16px` |
 | `m="8 16 24 32"` | `margin: 8px 16px 24px 32px` |
 | `mx` / `my` | `margin-inline` / `margin-block` |
 | logical px | CSS px at 1× — no other unit exists |
@@ -107,7 +107,7 @@ as much as in a `<col>`, and `gap_x` / `gap_y` name the physical axis.
 that transfers from CSS.
 
 The two forms are one value with one precedence rank, so they compose: a pair
-written as `m="8 16"` is an *axis* declaration, and a later `mt={4}` still
+written as `m="8 16"` is an *axis* declaration, and a later `mt=4` still
 wins over its top side, exactly as `Margin::symmetric` would.
 
 </SectionShell>

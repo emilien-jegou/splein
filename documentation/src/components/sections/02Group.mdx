@@ -5,12 +5,12 @@ export const code = `use riode_primitives::props::{fill, rounded};
 #[component]
 pub fn Page() -> impl IntoElement {
     view! {
-        <col w="fill" h="fill" gap={16} p={24} fill="#101014">
+        <col w="fill" h="fill" gap=16 p=24 fill="#101014">
             // a <col> lays its children out vertically; <row> horizontally
-            <row gap={8} items="center" text:fs={13} text:color="#FFFFFF">
+            <row gap=8 items="center" text:fs=13 text:color="#FFFFFF">
                 "Sidebar"                       // a raw run belongs to this row
             </row>
-            <g w="fill" h="fill" rounded={16} fill="#1C1C22">
+            <g w="fill" h="fill" rounded=16 fill="#1C1C22">
                 // a content box: a shape with children, no flow vocabulary of its own
             </g>
         </col>
@@ -42,8 +42,8 @@ its axis: a viewport that cannot say which way it scrolls is a box that only loo
 one.
 
 ```rust
-<row gap={8} items="center">…</row>      // ok
-<g gap={8}>…</g>                         // error: `gap` states a flow; use <col>/<row>
+<row gap=8 items="center">…</row>      // ok
+<g gap=8>…</g>                         // error: `gap` states a flow; use <col>/<row>
 <g col>…</g>                             // error: `<g>` has no axis; use <col>
 ```
 
@@ -91,7 +91,7 @@ anonymous text leaf beside its other children. Style it with the `text:` namespa
 the same prop names `<text>` uses, so the two can never drift:
 
 ```rust
-<row gap={8} on:click={count.increment} text:fs={14} text:fw={700} text:color="#ffffff">
+<row gap=8 on:click={count.increment} text:fs=14 text:fw=700 text:color="#ffffff">
     "+1"                                 // this run, at this row's type
     {icon}                               // element children keep their own order
     "again"                              // … and the raw runs stay where you wrote them
@@ -104,9 +104,9 @@ owned `String`, a signal, or a holed literal all mean "this box's own run" — t
 supplies the typography, because only it knows what it declared:
 
 ```rust
-<col gap={6} p={10} text:fs={12} text:color="#FFD9D6">{message}</col>   // one run
-<col gap={6} p={10} text:fs={12}>"Your message: {message}"</col>        // also one run
-<col gap={6}>{rows}</col>                                            // a Vec<Element>, as-is
+<col gap=6 p=10 text:fs=12 text:color="#FFD9D6">{message}</col>   // one run
+<col gap=6 p=10 text:fs=12>"Your message: {message}"</col>        // also one run
+<col gap=6>{rows}</col>                                            // a Vec<Element>, as-is
 ```
 
 ### The three shapes a `{…}` child takes
@@ -122,7 +122,7 @@ type, and there are three answers:
 | `{el}` — one element | that element | — |
 
 ```rust
-<col gap={4} text:fs={13}>
+<col gap=4 text:fs=13>
     {count}                              // a signal: a live run, not a rebuild
     {rows}                               // Vec<Row> — the list, in one hole
     {selected.map(|row| row.render())}   // Some renders, None leaves the box empty
@@ -140,8 +140,8 @@ runs it makes start from the text element's defaults. A `<for>` in a 40 px colum
 at 14 px, for the same reason a `<g>` inside it would. Style the run where you wrote it:
 
 ```rust
-<col text:fs={40}>
-    <for i in 0..40><text fs={13}>{format!("row {i}")}</text></for>
+<col text:fs=40>
+    <for i in 0..40><text fs=13>{format!("row {i}")}</text></for>
 </col>
 ```
 
@@ -149,7 +149,7 @@ at 14 px, for the same reason a `<g>` inside it would. Style the run where you w
 that container, and stop there — a nested container resolves its own typography:
 
 ```rust
-<g text:fs={9}><g>"Hello"</g></g>        // "Hello" is 14px: the outer box has no run of its own
+<g text:fs=9><g>"Hello"</g></g>        // "Hello" is 14px: the outer box has no run of its own
 ```
 
 That is why the namespace exists: a bare `color=` on a container is a paint prop, so
@@ -166,9 +166,9 @@ and no stylesheet. Tokens are plain Rust values (see [Context](/docs/context)).
 | :--- | :--- |
 | `<col>` / `<row>` | `<div style="display:flex; flex-direction:column/row">` |
 | `<g>` | `<div>` — a box, and its children are already laid out for you |
-| `text:fs={13}` on a container | setting the font on that element for its own text |
-| `gap={8}` | `gap: 8px` |
-| `p={24}`, `m={16}` | `padding`, `margin` |
+| `text:fs=13` on a container | setting the font on that element for its own text |
+| `gap=8` | `gap: 8px` |
+| `p=24`, `m=16` | `padding`, `margin` |
 | `justify` / `items` | `justify-content` / `align-items` |
 | `w="fill"` | `flex: 1` (the space is *claimed*, not measured) |
 | `fit` (default) | `width: fit-content` |

@@ -9,7 +9,7 @@ pub fn Page() -> impl IntoElement {
 
     view! {
         // a closure prop re-evaluates when the values it reads change
-        <g fill={computed(move || if dark.get() { 0x101014 } else { 0xFFFFFF })} text:fs={13} text:color="#E4E4E7">
+        <g fill={computed(move || if dark.get() { 0x101014 } else { 0xFFFFFF })} text:fs=13 text:color="#E4E4E7">
             // text children interpolate: the binding re-runs on change
             "radius: {radius}"
         </g>

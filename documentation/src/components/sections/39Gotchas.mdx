@@ -7,12 +7,12 @@ pub fn Page() -> impl IntoElement {
     view! {
         // The trap: a box hugs its content, and only <col> stacks its children.
         // WRONG: a 400px box with the two runs side by side
-        <g w={400}>
+        <g w=400>
             "row one"
             "row two"
         </g>
         // RIGHT: col stacks them
-        <col w={400} gap={4}>
+        <col w=400 gap=4>
             "row one"
             "row two"
         </col>
@@ -29,10 +29,10 @@ pub fn Page() -> impl IntoElement {
 | Symptom | Cause |
 | :--- | :--- |
 | my two children sit side by side | a `<g>` lays them out in a row — wrap them in a `<col>` |
-| `<g gap={8}>` will not compile | the flow vocabulary belongs to `<col>`/`<row>`; a `<g>` is a content box |
+| `<g gap=8>` will not compile | the flow vocabulary belongs to `<col>`/`<row>`; a `<g>` is a content box |
 | a run on a nested `<g>` kept the parent's size | `text:` props style the runs a container *owns*, never the boxes inside it |
 | my box is tiny / hugs its text | default size is `fit` — state `w="fill"` to take space |
-| `w={320}` shrank to nothing | a fixed size is a *desire*; the floor is min-content, and `clip` floors at 0 |
+| `w=320` shrank to nothing | a fixed size is a *desire*; the floor is min-content, and `clip` floors at 0 |
 | `w="50%"` became 0 | the parent had no finite size on that axis — percentages die in unbounded parents |
 | `fill` inside a `fit` parent looks wrong | `fill` claims the room and drags the `fit` parent along |
 | aspect ratio did nothing | height must be `fit`, width must be bounded |
@@ -73,7 +73,7 @@ pub fn Page() -> impl IntoElement {
 | `on:key` never fired | keyboard belongs to the root's `use_input` router |
 | no pointer hand on a clickable card | `cursor` is not implied by a handler — declare it |
 | no caret in my text field | `caret_fill` is required, and the run must be `selectable` |
-| `scrollable={true}` scrolls nothing | it implies the clip and the band; the offset lives on the scroll handle |
+| `scrollable=true` scrolls nothing | it implies the clip and the band; the offset lives on the scroll handle |
 
 The general shape of a riode gotcha: **an HTML default you assumed, that riode
 declares instead.** When something surprises you, look for the prop that states the

@@ -82,7 +82,7 @@ the events routed to it, exactly as one on a `<g>` does:
 
 ```rust
 view! {
-    <text ref={label} fs={14}>"click me"</text>
+    <text ref={label} fs=14>"click me"</text>
     <img ref={avatar} src={avatar_source.clone()} />
 }
 ```
@@ -112,8 +112,8 @@ pub fn Board() -> impl IntoElement {
     let last = done.latest();                   // a signal: the last payload
 
     view! {
-        <col bind_ref={board} text:fs={13}>
-            <TaskCard id={1} />
+        <col bind_ref={board} text:fs=13>
+            <TaskCard id=1 />
             {format!("{label} done")}
         </col>
     }

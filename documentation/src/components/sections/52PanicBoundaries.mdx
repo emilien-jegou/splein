@@ -165,7 +165,7 @@ impl PanicSurface for Labelled {
     fn render(&self, incident: &riode::runtime::incident::Incident) -> Option<Element> {
         Some(
             view! {
-                <col p={8} fill="#2A0F12" text:fs={12} text:color="#FFD9D6">
+                <col p=8 fill="#2A0F12" text:fs=12 text:color="#FFD9D6">
                     {incident.site.boundary}
                 </col>
             }

@@ -7,9 +7,9 @@ pub fn Counter() -> impl IntoElement {
     let count = use_signal(0);
 
     view! {
-        <col gap={8}>
+        <col gap=8>
             "{count} items"
-            <row gap={8}>
+            <row gap=8>
                 <g on:click={count.increment}>"+1"</g>
                 <g on:click={count.decrement}>"-1"</g>
             </row>
@@ -41,7 +41,7 @@ pub fn Reading() -> impl IntoElement {
     let limit = use_signal(10);
 
     view! {
-        <col gap={4}>
+        <col gap=4>
             "{count} of {limit}"
         </col>
     }
@@ -64,7 +64,7 @@ pub fn Writing() -> impl IntoElement {
     let open = use_signal(false);
 
     view! {
-        <col gap={8}>
+        <col gap=8>
             <g on:click={move |_| count.set(0)}>"reset"</g>
             <g on:click={move |_| count.update(|n| *n += 10)}>"+10"</g>
             <g on:click={move |_| name.set(name.get().to_uppercase())}>
@@ -96,7 +96,7 @@ pub fn Derived() -> impl IntoElement {
     });
 
     view! {
-        <col gap={8}>
+        <col gap=8>
             "{label}"
             <g on:click={count.increment}>"add"</g>
         </col>
@@ -122,9 +122,9 @@ pub fn Copied() -> impl IntoElement {
     let count = use_signal(0);
 
     view! {
-        <col gap={8}>
+        <col gap=8>
             "{count}"
-            <row gap={8}>
+            <row gap=8>
                 <g on:click={move |_| bump(1, count)}>"+1"</g>
                 <g on:click={move |_| bump(10, count)}>"+10"</g>
             </row>
@@ -148,9 +148,9 @@ pub fn InProps() -> impl IntoElement {
     let size = use_signal(48.0);
 
     view! {
-        <col gap={8}>
+        <col gap=8>
             <g w={size} h={size} />
-            <row gap={8}>
+            <row gap=8>
                 <g on:click={size.increment}>"bigger"</g>
                 <g on:click={size.decrement}>"smaller"</g>
             </row>
@@ -175,7 +175,7 @@ pub fn Combined() -> impl IntoElement {
     let area = width.combine(height, |w, h| w * h);
 
     view! {
-        <col gap={8}>
+        <col gap=8>
             "{width} by {height} is {area}"
             <g on:click={width.increment}>"wider"</g>
         </col>
@@ -220,7 +220,7 @@ pub fn Effected() -> impl IntoElement {
     });
 
     view! {
-        <col gap={8}>
+        <col gap=8>
             "{count} doubled is {doubled}"
             <g on:click={count.increment}>"+1"</g>
         </col>
@@ -240,7 +240,7 @@ pub fn Gliding() -> impl IntoElement {
     let glide = use_transition(Transition::spring(Spring::snappy()), x);
 
     view! {
-        <col gap={8}>
+        <col gap=8>
             <g transform={Transform::from_translation(glide.get(), 0.0)} />
             <g on:click={x.increment}>"nudge"</g>
         </col>
@@ -273,7 +273,7 @@ pub fn Trap() -> impl IntoElement {
     let snapshot = format!("{} items", count.get());
 
     view! {
-        <col gap={8}>
+        <col gap=8>
             "{count}"
             {snapshot}
             <g on:click={count.increment}>"+1"</g>
@@ -304,9 +304,9 @@ pub fn Basket() -> impl IntoElement {
     });
 
     view! {
-        <col gap={8}>
+        <col gap=8>
             "{label}"
-            <row gap={8}>
+            <row gap=8>
                 <g on:click={apples.increment}>"apple"</g>
                 <g on:click={pears.increment}>"pear"</g>
                 <g on:click={move |_| {

@@ -6,9 +6,9 @@ export const code = `use riode_primitives::props::{fill, rounded};
 pub fn Page() -> impl IntoElement {
     view! {
         // auto-fit columns of a fixed width; the count follows the box
-        <row cols="repeat(auto-fit, 180)" gap={12} w="fill">
+        <row cols="repeat(auto-fit, 180)" gap=12 w="fill">
             <for i in 0..12>
-                <g h={80} rounded={8} fill={if i % 2 == 0 { 0x1C1C22 } else { 0x24242C }} />
+                <g h=80 rounded=8 fill={if i % 2 == 0 { 0x1C1C22 } else { 0x24242C }} />
             </for>
         </row>
     }
@@ -26,7 +26,7 @@ pub fn Page() -> impl IntoElement {
 
 | Written | Meaning |
 | :--- | :--- |
-| `cols={3}` | a fixed three-column row |
+| `cols=3` | a fixed three-column row |
 | `cols="repeat(auto-fit, 180)"` | as many 180px columns as fit, wrapping the rest |
 
 The count recomputes **from the content width on every layout pass**, so a

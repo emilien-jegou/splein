@@ -179,12 +179,12 @@ Then the existing list, in this order and for these reasons:
 | `animation.md` | the motion API — springs, transitions, the declared phases, presence | 2026-12-03 | 11 | 0 | 2 | open |
 | `gestures.md` | the named gesture — pinch, swipe, cancel, the press-and-hold family | 2026-12-07 | 0 | 0 | 1 | closed — every gesture landed; three/four-finger is the compositor's |
 | `animation-engine.md` | the animation execution model — tracks, sampling, scheduling | 2026-12-03 | 5 | 0 | 1 | open |
-| `documentation.md` | the end-user documentation site, and the queue features feed page work into | 2026-12-03 | 9 | 0 | 0 | open — the namespace and hooks pages, the prop-value sweep, and three pages that do not exist yet |
+| `documentation.md` | the end-user documentation site, and the queue features feed page work into | 2026-12-03 | 6 | 0 | 0 | open — the hooks page, three pages that do not exist yet, and two reference debts |
 | `scroll.md` | the viewport: publication, windowing, the components that leave | 2026-12-04 | 4 | 1 | 1 | open, Stage 4 half-built |
 | `never-crash.md` | the panic policy — what may panic and what must not | 2026-12-05 | 3 | 0 | 0 | policy + 3 open |
 | `seams.md` | the child-value boundary, doc pins, verification debt | 2026-12-05 | 6 | 1 | 0 | open |
 
-Totals: **217 open, 4 unverified, 53 deferred**. Twenty-one features; six closed.
+Totals: **214 open, 4 unverified, 53 deferred**. Twenty-one features; six closed.
 
 ## Reading these numbers
 

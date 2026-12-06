@@ -7,9 +7,9 @@ pub fn Page() -> impl IntoElement {
     view! {
         // wrap is the default; nowrap makes one line the min-content floor;
         // balance evens the lines of short display text
-        <text wrap w={180}>"long content wraps at word boundaries"</text>
-        <text wrap="nowrap" w={120}>"one_long_token_stays_one_line"</text>
-        <text wrap="balance" w={220}>"a short display heading"</text>
+        <text wrap w=180>"long content wraps at word boundaries"</text>
+        <text wrap="nowrap" w=120>"one_long_token_stays_one_line"</text>
+        <text wrap="balance" w=220>"a short display heading"</text>
     }
 }`
 

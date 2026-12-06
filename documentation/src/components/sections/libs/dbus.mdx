@@ -38,7 +38,7 @@ pub fn Battery(runtime: Rc<RefCell<ReactiveRuntime>>) -> impl IntoElement {
 
     // One view, one root: the two readings share the box's type.
     view! {
-        <col gap={4} text:fs={13}>
+        <col gap=4 text:fs=13>
             {format!("{:.0}%", percent.unwrap_or(0.0))}
             {bluez.objects().get().len().to_string()}
         </col>

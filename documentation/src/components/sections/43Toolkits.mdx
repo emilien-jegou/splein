@@ -12,7 +12,7 @@ pub fn Profile() -> impl IntoElement {
     let theme  = use_stored("theme", Theme::Dark);   // persisted, coalesced
 
     view! {
-        <text fs={15}>{profile.data.get().map(|p| p.name.clone())}</text>
+        <text fs=15>{profile.data.get().map(|p| p.name.clone())}</text>
     }
 }`
 

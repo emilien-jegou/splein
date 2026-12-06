@@ -17,50 +17,6 @@ three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path
 
 ## Queued from features
 
-- [ ] 🧭 **A component may own a namespace, and no page says so.** *(from
-  `roadmap/namespace-props.md`, whose four items all landed)* The pages teach `on:click` as "the
-  engine's event namespace" and stop there. The rule is bigger: an attribute name splits at its colon
-  into a namespace and a member, the namespace owns its members, and a component declares one with
-  `#[props(default_namespace = "on")]` on a `Props` record plus `#[expand] on: Listener` on the
-  argument. Four things to state, once, with the same example:
-  - the declaration — `#[derive(Clone, Props)] #[props(default_namespace = "on")] struct Listener {
-    click: Option<Handler<ClickInfo>>, … }`, and that `Handler::new` takes the closure a view would
-    write (the record's generated setter does too);
-  - the component form — `#[component] fn Chip(#[expand] on: Listener, label: &str)`, why the
-    argument's name is the namespace it serves, and that the first `#[expand]` argument keeps the
-    flat surface (`{..bundle}`, and a bare `key = value`);
-  - the rename — `#[expand(ns = "onv2")]` serves one record under another name, so a legacy spelling
-    is a call site, not a second record;
-  - the errors — an unknown member names the members the record declares, an unknown namespace names
-    the ones that exist, and both are build errors (`schema::namespace` for the element vocabulary,
-    `bundle_namespace` for a record).
-  - Why: this is the one DSL rule a component author cannot discover by reading a page, and the
-    probe (`crates/core/riode-elements/tests/namespace_probe.rs`) is the only place it is written
-    down today.
-  - Where: `40PropReference.mdx` (the `on:` section states the split and links the component form),
-    `01ViewMacro.mdx` (the attribute grammar: `namespace:member`, the kebab member, the braces rule),
-    and `36Components.mdx` (`#[expand]`, next to the `{..bundle}` spread it shares a slot with).
-  - Gate: the site builds; the three pages show the same `Listener` example spelled the same way;
-    `grep -rn "default_namespace" documentation/src` finds at least the three pages above.
-  - Note for whoever writes it: two members cannot collide, because a member *is* a field name and
-    `pointer-down` is not a Rust field — the kebab spelling exists only at a call site.
-
-- [ ] 🧭 **The event pages teach one `on:` prop per event, and the return type as the stop.** *(from
-  `roadmap/namespace-props.md`, whose collapse landed)* The `_handled` twins are gone from the schema,
-  so every page that shows `on:key_handled={input.key_handler()}` or explains "the twins" is now
-  describing a spelling that does not compile. The pages state the rule once — *return nothing and the
-  event bubbles, return `Propagation::Stop` and the walk ends there* — and the six places that spell
-  the old name switch to `on:key`.
-  - Why: a page that teaches a deleted prop is worse than a missing page: it reads as the answer.
-  - Where: `26HitTest.mdx` (the twins section, already rewritten — verify it against the probe),
-    `49Focus.mdx` (two code blocks), `32ElementRef.mdx` (the payload table), `40PropReference.mdx`,
-    and the `Propagation` row wherever it is described as an `_handled` return.
-  - Gate: `grep -rn "_handled" documentation/src` finds only the sentence that says there is no such
-    twin; the payload tables name one prop per event; the site builds. The claims are pinned by
-    `crates/core/riode-elements/tests/handler_propagation_probe.rs` (a `()` handler reaches its
-    ancestor, a `Stop` handler does not) and `tests/event_name_probe.rs` (kebab and snake are one
-    member).
-
 - [ ] 🧭 **The hooks page teaches one spelling too many, and the motion pages teach a hook that is
   about to move.** *(from `roadmap/hooks.md`)* `63Hooks.mdx` lists all 36 hooks as free functions;
   it needs a **spelling column** (`t.bind(x)`, `r.viewport_progress()`, `use_signal(…)`) and one
@@ -82,23 +38,6 @@ three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path
     `Transition::playback(from, to)` with the runtime body spelled `playback_on`, and
     `handle.shared_from("hero")` in place of `use_layout_id("hero", &target, &handle, spring)`. The
     count in `63Hooks.mdx`'s prose drops by five names.
-
-- [ ] 🧭 **A prop value is written bare, and an `on:` event takes its kebab name.** *(from
-  `roadmap/props.md`)* `01ViewMacro.mdx` currently says props are "plain Rust expressions — so a
-  `{…}` block can hold anything", and 150 sites across the pages copy `={8}`. The page states the
-  real rule — *write the value bare; braces only when the value is a block* — and carries the shape
-  table (one row per shape, with the two shapes that keep their braces and why: a multi-statement
-  block, and a struct literal — which the compiler *refuses* bare, because an eager brace is what
-  makes `fill=tone {..paint}` read as the struct literal `tone { ..paint }`). The event pages then write `on:pointer-down`, not `on:pointer_down`.
-  - Why: braces that carry nothing bury the one that carries meaning, and the compiler cannot warn
-    about a spelling it treats as identical — the page is the only place the rule can live.
-  - Where: `01ViewMacro.mdx` (the rule and the table), then every page with `={<literal>}`;
-    `09Signals.mdx`, `15PressFeedback.mdx`, `16DragReorder.mdx` for the event names; the shape table
-    cites `crates/core/riode-elements/tests/attr_value_probe.rs` as the shapes it may promise, and
-    `crates/core/riode-elements/tests/event_name_probe.rs` for the two event spellings.
-  - Gate: the pages contain no `={number}` or `={"string"}`; `grep -rn "on:[a-z]*_[a-z]"
-    documentation/src` is empty; every shape in the table appears in the probe test, so the page
-    cannot promise a spelling the compiler refuses.
 
 ## Pages that do not exist
 

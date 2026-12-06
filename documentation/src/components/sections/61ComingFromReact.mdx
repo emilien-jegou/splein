@@ -5,8 +5,8 @@ pub fn Counter() -> impl IntoElement {
     let count = use_signal(0);
 
     view! {
-        <row gap={8} items="center" text:fs={13} text:color="#9CA3AF">
-            <g p={10} rounded={8} fill="#1C1C22" on:click={count.increment} text:fs={13} text:color="#FFFFFF">
+        <row gap=8 items="center" text:fs=13 text:color="#9CA3AF">
+            <g p=10 rounded=8 fill="#1C1C22" on:click={count.increment} text:fs=13 text:color="#FFFFFF">
                 "Click me"
             </g>
             {count.map(|n| format!("{n} clicks"))}
@@ -39,9 +39,9 @@ re-render to wait for and none to avoid.
 #[component]
 pub fn Page() -> impl IntoElement {
     view! {
-        <col gap={8}>
+        <col gap=8>
             <if open.get()>
-                <text fs={13}>"open"</text>
+                <text fs=13>"open"</text>
             </if>
             <for item in items key={|i| i.id}>
                 <Row item={item} />
@@ -102,7 +102,7 @@ Context is a static `Context<T>` created with `initContext!()`, provided by a
 marker resolved against the nearest provider at view time, not a hook call.
 
 CSS has no cascade here: the Tailwind-shaped props are parsed at compile time
-onto the element (`p={16}`, `gap={8}`, `fill="#1C1C22"`, `font_family="..."`).
+onto the element (`p=16`, `gap=8`, `fill="#1C1C22"`, `font_family="..."`).
 The engine embeds the Inter variable font only; load a second face with
 `load_font_file` at startup and pick it with `font_family`.
 

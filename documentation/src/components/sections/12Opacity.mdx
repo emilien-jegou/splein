@@ -8,7 +8,7 @@ pub fn Page() -> impl IntoElement {
 
     view! {
         // opacity applies to the whole subtree
-        <g opacity={0.5}>"half-faded"</g>
+        <g opacity=0.5>"half-faded"</g>
         // interpolation lives in text children: the binding re-runs on change
         "alpha: {alpha}"
     }
@@ -25,7 +25,7 @@ pub fn Page() -> impl IntoElement {
 and no child can escape it:
 
 ```rust
-<g opacity={0.5} rounded={12} fill="#1C1C22">"half-faded"</g>
+<g opacity=0.5 rounded=12 fill="#1C1C22">"half-faded"</g>
 
 // a live fade: the prop is a signal, so a transition drives it
 <g opacity={fade} />            // fade = Transition::playback(0.0, 1.0).0
@@ -38,7 +38,7 @@ form is what a signal rides:
 
 ```rust
 <g opacity="0.5">"spelled as a literal"</g>
-<g opacity={0.5}>"the same, as a value"</g>
+<g opacity=0.5>"the same, as a value"</g>
 
 <g opacity={fade} />   // fade = Transition::playback(0.0, 1.0).0 — a live binding
 ```
@@ -48,7 +48,7 @@ form is what a signal rides:
   channel: `opacity={fade}`.
 
 The one that bites: the value is clamped to `0.0..=1.0`, and **opacity is not
-presence** — `opacity={0.0}` still takes its slot in the layout. See below.
+presence** — `opacity=0.0` still takes its slot in the layout. See below.
 
 ## The cost
 
@@ -61,11 +61,11 @@ opacity on the **container**, not the rows.
 
 | riode | web |
 | :--- | :--- |
-| `opacity={0.5}` | `opacity: 0.5` |
+| `opacity=0.5` | `opacity: 0.5` |
 | it composites the whole subtree | the same — CSS opacity also groups |
 | animating it re-encodes paint only | `transform`/`opacity`, the cheap pair |
 
-The one that bites: **opacity is not presence.** A box at `opacity={0.0}` still
+The one that bites: **opacity is not presence.** A box at `opacity=0.0` still
 takes its slot in the layout; hiding means
-`visible={false}` or `layout_presence="absent"`, not alpha.
+`visible=false` or `layout_presence="absent"`, not alpha.
 </SectionShell>

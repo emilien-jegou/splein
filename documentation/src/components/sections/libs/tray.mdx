@@ -9,7 +9,7 @@ pub fn Page() -> impl IntoElement {
     let tray = use_tray(runtime);
 
     view! {
-        <col gap={4}>
+        <col gap=4>
             {move || tray.items()
                 .get()
                 .iter()
@@ -47,7 +47,7 @@ pub fn Page() -> impl IntoElement {
     let tray = use_tray(runtime);
 
     view! {
-        <col gap={4}>
+        <col gap=4>
             {move || tray.items()
                 .get()
                 .iter()

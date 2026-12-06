@@ -7,7 +7,7 @@ pub fn Page() -> impl IntoElement {
     let count = use_signal(0);
 
     view! {
-        <col gap={8}>
+        <col gap=8>
             "{count} clicks"
             <g on:click={count.increment}>"Click me"</g>
         </col>
@@ -22,19 +22,69 @@ pub fn Page() -> impl IntoElement {
 ## The shape
 
 `view!` is the whole UI vocabulary. Tags are lowercase (`g`, `text`), children sit
-between them, and props are plain Rust expressions — so a `{…}` block can hold
-anything: a signal handle, a derived value, a computation.
+between them, and a prop value is a Rust expression written in place — so a `{…}`
+block can hold anything: a signal handle, a derived value, a block of statements.
 
 Text children are strings, and `{name}` inside one is a hole filled from the
 identifier in scope. That is the same string you would write in JSX, minus the
 braces around the whole thing.
+
+## A prop value is written bare
+
+Braces in prop position are **optional**, and the convention is to leave them off:
+`w={400}` and `w=400` are one value, and the braces that carry nothing bury the one
+that carries meaning. Write the value; add braces only when the value *is* a block.
+
+| Written | What it is |
+| :--- | :--- |
+| `w=400` | an integer |
+| `opacity=0.5` | a float |
+| `x=-4` | a negative number |
+| `label="Save"` | a string |
+| `initial='a'` | a char |
+| `selectable=true` | a bool |
+| `z=LAYER` | an identifier — a constant in scope |
+| `blur=sigma(2.0)` | a call |
+| `blur=sigma(2.0).abs()` | a chained call |
+| `rows=vec![1, 2]` | a `vec!` |
+| `points=[1, 2, 3]` | an array |
+| `origin=(1, 2)` | a tuple |
+| `range=0..3` | a range |
+| `on:click=move \|_\| count.increment()` | a closure |
+| `h=if wide { 40 } else { 24 }` | an `if` expression |
+| `fill={tone { ..paint }}` | a struct literal — **braces required** |
+| `ratio={ let half = 0.375; half }` | a block — **braces required** |
+
+The last two keep their braces for different reasons. A **block** *is* the braces:
+several statements are not a value, they produce one. And a **struct literal is
+refused bare** — `fill=tone { ..paint }` parses, because the value grammar allows an
+eager brace, and that is exactly the problem: the next brace a reader sees is meant
+to be an attribute, so the struct literal would swallow it. The macro refuses the
+shape and asks for the braces.
+
+`crates/core/riode-elements/tests/attr_value_probe.rs` is the inventory this table
+promises: one prop per shape written bare, the same tree written braced beside it,
+and a recorder asserting both spellings land the same value.
+
+## An attribute name can be namespaced
+
+An attribute name splits at its first colon into a **namespace** and a **member**:
+`on:click` is the namespace `on`, the member `click`. The namespace owns its
+members, and it is not the engine's private vocabulary — `on:` happens to be the
+events a box listens to, and `text:` the typography a container lends its runs, and
+a component of yours can declare one too (see [Components](/docs/components)).
+
+The member is written the way the vocabulary spells it, which for events is
+**kebab**: `on:pointer-down`, not `on:pointer_down`. Both parse — one member, two
+spellings — but the kebab form is the one to write, because it is the one the docs
+and the errors use.
 
 ## What the shape gives you
 
 - **Tags resolve by plain name** — `g` for a container, `text` for a label. No
   import table to maintain: adding a tag to the schema makes it available
   everywhere.
-- **Props are typed at compile time.** `w={400}` and `w="fill"` both compile; a
+- **Props are typed at compile time.** `w=400` and `w="fill"` both compile; a
   typo like `w=fill` (unquoted) is a compile error that names the prop, not a
   silent runtime default.
 - **A component body runs once per mount.** Local variables are constants; the

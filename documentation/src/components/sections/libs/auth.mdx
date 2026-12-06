@@ -11,9 +11,9 @@ pub fn Page() -> impl IntoElement {
     pam.start("/etc/pam.d", "polkit-1", "emilien");
 
     view! {
-        <col gap={8}>
-            <text fs={14}>{pam.message().get().map(|m| m.message.clone())}</text>
-            <text fs={12}>{pam.result().get().map(|r| format!("{r:?}"))}</text>
+        <col gap=8>
+            <text fs=14>{pam.message().get().map(|m| m.message.clone())}</text>
+            <text fs=12>{pam.result().get().map(|r| format!("{r:?}"))}</text>
         </col>
     }
 }`

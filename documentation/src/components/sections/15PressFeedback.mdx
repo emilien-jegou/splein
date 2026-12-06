@@ -5,8 +5,8 @@ pub fn Page() -> impl IntoElement {
     view! {
         // switches a prop while the pointer is down — the node stays
         // mounted, only the value switches.
-        <g p={8} rounded={8} fill="#2563eb"
-           if @pressed { p={6} }
+        <g p=8 rounded=8 fill="#2563eb"
+           if @pressed { p=6 }
            on:click={do_thing}>
             "press me"
         </g>
@@ -33,8 +33,8 @@ on them:
 | `@selected` | chosen among its siblings |
 
 ```rust
-<g p={8} rounded={8} fill="#2563eb"
-   if @pressed { p={6} }
+<g p=8 rounded=8 fill="#2563eb"
+   if @pressed { p=6 }
    if @hovered { fill="#3b82f6" }>
     "press me"
 </g>

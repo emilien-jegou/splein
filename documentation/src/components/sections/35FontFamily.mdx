@@ -6,7 +6,7 @@ pub fn Page() -> impl IntoElement {
     load_font_file("assets/inter-var.ttf").unwrap();
 
     view! {
-        <text fs={15} font_family="Inter">"Variable weight, any axis."</text>
+        <text fs=15 font_family="Inter">"Variable weight, any axis."</text>
     }
 }`
 
@@ -33,8 +33,8 @@ load_font(bytes);              // load_font_file(path)? reads from disk
 #[component]
 pub fn Page() -> impl IntoElement {
     view! {
-        <text fs={15} font_family="Commit Mono">"Loaded face."</text>
-        <text fs={15} fw={640}>"Inter, at a variable weight."</text>
+        <text fs=15 font_family="Commit Mono">"Loaded face."</text>
+        <text fs=15 fw=640>"Inter, at a variable weight."</text>
     }
 }
 ```
@@ -43,7 +43,7 @@ pub fn Page() -> impl IntoElement {
 
 There is no `family` short form — short names exist for `fs` and `lh`, but the
 face is always spelled `font_family`, and it resolves against the registered
-family name. A face that ships a true italic is picked with `italic={true}`
+family name. A face that ships a true italic is picked with `italic=true`
 (that selects the italic the font provides, it is not a synthetic slant).
 
 ## Variable axes and OpenType features

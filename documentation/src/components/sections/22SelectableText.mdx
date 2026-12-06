@@ -6,7 +6,7 @@ export const code = `use riode::prelude::*;
 pub fn Page() -> impl IntoElement {
     view! {
         // selectable text: select with the pointer, copy with the keymap
-        <text selectable fs={14}>
+        <text selectable fs=14>
             "Select any span of this paragraph."
         </text>
     }
@@ -39,7 +39,7 @@ paint value, not a string:
 
 ```rust
 <text selectable>"the bare flag"</text>
-<text selectable={true}>"the same, as a value"</text>
+<text selectable=true>"the same, as a value"</text>
 
 // the highlight is a paint value — stage-list spelling:
 <text selection_fill={[Fill::solid(Color::hex(0x2563EB))]} caret_fill={[Fill::solid(Color::hex(0x2563EB))]}>

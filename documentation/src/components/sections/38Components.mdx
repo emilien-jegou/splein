@@ -3,7 +3,7 @@ import SectionShell from "../layout/SectionShell"
 export const code = `#[component]
 pub fn Button(label: String, on_press: impl Fn() + 'static) -> impl IntoElement {
     view! {
-        <g p={10} rounded={8} fill="#2563eb" on:click={move |_| on_press()} text:fs={13} text:color="#FFFFFF">
+        <g p=10 rounded=8 fill="#2563eb" on:click={move |_| on_press()} text:fs=13 text:color="#FFFFFF">
             {label}
         </g>
     }
@@ -23,7 +23,7 @@ pub fn Button(label: String, on_press: impl Fn() + 'static) -> impl IntoElement 
 #[component]
 pub fn Button(label: String, on_press: impl Fn() + 'static) -> impl IntoElement {
     view! {
-        <g p={10} rounded={8} fill="#2563eb" on:click={move |_| on_press()} text:fs={13} text:color="#FFFFFF">
+        <g p=10 rounded=8 fill="#2563eb" on:click={move |_| on_press()} text:fs=13 text:color="#FFFFFF">
             {label}
         </g>
     }
@@ -42,7 +42,7 @@ Arguments are props; the body is the tree; the call site writes the tag:
 #[component]
 pub fn Card(children: Vec<Element>) -> impl IntoElement {
     view! {
-        <col gap={8} p={16} rounded={12} fill="#1C1C22">
+        <col gap=8 p=16 rounded=12 fill="#1C1C22">
             {children}
         </col>
     }
@@ -60,7 +60,7 @@ A component's local state rides `use_signal` (once per mount) and keyed identity
 pub fn Row(id: u32, title: String) -> impl IntoElement {
     let done = use_signal(false);       // fresh per mounted row
     view! {
-        <row gap={8} on:click={done.toggle}>
+        <row gap=8 on:click={done.toggle}>
             {done.map(|d| if d { "☑" } else { "☐" })}
             {title}
         </row>
@@ -79,20 +79,79 @@ writes `w=`, `h=` and friends on the component tag as if it were the box.
 #[component]
 pub fn Panel(props: GroupPositionProps) -> impl IntoElement {
     view! {
-        <g {..props} rounded={12} p={16} fill="#1C1C22">
+        <g {..props} rounded=12 p=16 fill="#1C1C22">
             // ...the panel's content
         </g>
     }
 }
 
-// <Panel w={320} h={200} /> — w/h land on the box, typed and checked.
+// <Panel w=320 h=200 /> — w/h land on the box, typed and checked.
 ```
 
 Position decides who wins. Attributes written **after** the spread override
 what the spread carries; attributes before it are overridden by it. So a
-caller can specialize a component (`<Panel p={32} />` beats the panel's own
-`p={16}` only when the spread carries `p`), and the component can lock a
+caller can specialize a component (`<Panel p=32 />` beats the panel's own
+`p=16` only when the spread carries `p`), and the component can lock a
 property by writing it after the spread.
+
+## A component can own a namespace
+
+The `on:` in `on:click` is not a keyword: an attribute name splits at its colon into
+a namespace and a member, and the namespace owns its members. A box's `on:` is the
+events it listens to; a component can declare its own the same way, so
+`<Chip on:click={…}>` works without the component forwarding anything by hand.
+
+Declare the members as a record, then take the record whole:
+
+```rust
+use riode::input::{ClickInfo, Handler, PointerEvent};
+
+// one member per event the component accepts
+#[derive(Clone, Props)]
+#[props(default_namespace = "on")]
+pub struct Listener {
+    pub click:        Option<Handler<ClickInfo>>,
+    pub pointer_down: Option<Handler<PointerEvent>>,
+}
+
+#[component]
+pub fn Chip(#[expand] on: Listener, label: &'static str) -> impl IntoElement {
+    let click = on.click.clone();
+    view! {
+        <g w=120 h=40 on:click={move |info: &ClickInfo| {
+            if let Some(handler) = &click {
+                handler.invoke(info);      // bubbles when the caller wrote nothing
+            }
+        }}>
+            {label}
+        </g>
+    }
+}
+```
+
+Four things to know:
+
+- **The argument's name is the namespace it serves.** `#[expand] on: Listener` serves
+  the record under `on` because the argument is called `on`; the namespace came from
+  `#[props(default_namespace = "on")]` on the record, and the argument is how the
+  component reaches it.
+- **`Handler::new` takes the closure a view would write**, and so does the record's
+  generated setter — `Listener { click: Some(Handler::new(|c: &ClickInfo| …)), .. }`.
+  `Handler::invoke` returns `Propagation`, so a handler the caller left out is
+  `Bubble` rather than an `Option` at every forwarding site.
+- **A member nobody listened to costs nothing.** `Option<Handler<_>>` is `None` when
+  the call site did not name it, so a component need not wire every event it accepts.
+- **`#[expand(ns = "onv2")]` serves one record under another name** — a legacy
+  spelling is a call site, not a second record kept in step.
+
+`crates/core/riode-elements/tests/namespace_probe.rs` pins all three: the member
+reaching the component's box, an unnamed member staying empty, and the renamed
+namespace resolving the same members.
+
+Two errors, both at build time: an unknown member names the members the record
+declares, and an unknown namespace names the ones that exist. A member cannot
+collide with another, because a member *is* a field name — and `pointer-down` is not
+a Rust field, which is why the kebab spelling exists only at the call site.
 
 ## When a component re-renders
 

@@ -8,12 +8,12 @@ export const code = `use riode::prelude::*;
 pub fn Page() -> impl IntoElement {
     view! {
         <g w="fill" h="fill" align="center" fill="#101014">
-            <col gap={8} p={16} rounded={12} fill="#1C1C22"
+            <col gap=8 p=16 rounded=12 fill="#1C1C22"
  surface={[Fill::solid(0x1C1C22cc), Blur::new(8)]}
  underlay={Shadow::drop((0, 8), 24, "#00000066")}
  on:click={open.toggle}>
-                <text fs={14} fw={600} color="#FFFFFF">"Frosted card"</text>
-                <text fs={12} color="#9CA3AF">"blur + fill is glass, not a filter"</text>
+                <text fs=14 fw=600 color="#FFFFFF">"Frosted card"</text>
+                <text fs=12 color="#9CA3AF">"blur + fill is glass, not a filter"</text>
             </col>
         </g>
     }
@@ -65,7 +65,7 @@ browser's quirks — or Blitz's subset of them.
 gpui composes quad passes with hitbox-based blending; effects exist but are not
 props on a box. In riode the paint stage pipeline is first-class: a box is up to
 five slots (`shape`, `underlay`, `surface`, `after_children`, `composite`), and
-`Glass`, `Blur`, `Mask` are stage values you put in them — `fill` + `blur={8}` is
+`Glass`, `Blur`, `Mask` are stage values you put in them — `fill` + `blur=8` is
 frosted glass, and `mask={MaskBox::new(24).feather(8)}` cuts with SDF coverage.
 The cost is honest: a `composite` stage isolates the box into its own layer, so
 put effects on containers, not on list rows.

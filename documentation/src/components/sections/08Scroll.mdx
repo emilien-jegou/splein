@@ -3,10 +3,10 @@ import SectionShell from "../layout/SectionShell"
 export const code = `#[component]
 pub fn Page() -> impl IntoElement {
     view! {
-        <scroll axis="vertical" w={280} h={400}>
-            <col gap={8} p={12}>
+        <scroll axis="vertical" w=280 h=400>
+            <col gap=8 p=12>
                 <for i in 0..40>
-                    <text fs={13}>{format!("row {i}")}</text>
+                    <text fs=13>{format!("row {i}")}</text>
                 </for>
             </col>
         </scroll>
@@ -26,7 +26,7 @@ either side of the edge, it applies the scroll damage rule, it owns an offset an
 rubber band. All of that follows from one word — so it is a tag.
 
 ```rust
-<scroll axis="vertical" w="fill" h={400}>…</scroll>
+<scroll axis="vertical" w="fill" h=400>…</scroll>
 ```
 
 `axis=` is required, and it is also the content's main axis: `axis="vertical"` is a
@@ -77,7 +77,7 @@ looking**. It publishes that to its whole subtree as a `ScrollArea`.
 ```rust
 view! {
     <ScrollView width="fill" height="fill" handle={handle}>
-        <VirtualList len={100_000} cell={|i, _| view! { <text fs={13}>{format!("row {i}")}</text> }} />
+        <VirtualList len=100_000 cell={|i, _| view! { <text fs=13>{format!("row {i}")}</text> }} />
     </ScrollView>
 }
 ```
@@ -179,7 +179,7 @@ card declares the pose it starts from and the band of scrolling that drives it.
 
 ```rust
 <scroll axis="vertical">
-    <col gap={16}>
+    <col gap=16>
         <g from="opacity 0 y 24" timeline="view entry 0% cover 40%" />
         <g from="scale 0.96 opacity 0" timeline="view entry 15% contain 20%" />
         <g>"this one just sits there"</g>

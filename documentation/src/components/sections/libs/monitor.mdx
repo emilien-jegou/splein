@@ -14,7 +14,7 @@ pub fn Page() -> impl IntoElement {
     let monitor = use_monitor(runtime.clone());
 
     view! {
-        <col gap={8}>
+        <col gap=8>
             "cpu {monitor.cpu_usage().map(|c| format!("{:.0}", c * 100.0))}"
         </col>
     }

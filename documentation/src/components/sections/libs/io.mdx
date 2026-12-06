@@ -44,7 +44,7 @@ pub fn Page() -> impl IntoElement {
     // tick.stop() ends the ticker thread when the view unmounts
     // One view, one root: a wall clock reads as one row of runs.
     view! {
-        <row gap={4}>
+        <row gap=4>
             {clock.get().minute.to_string()}
             {clock.get().second.to_string()}
         </row>

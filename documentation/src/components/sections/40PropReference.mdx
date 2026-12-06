@@ -7,7 +7,7 @@ pub fn Page() -> impl IntoElement {
     view! {
         // Every prop is one of three things. Know which one you wrote:
         // 1. a value: set once, never changes
-        <g w={320} />
+        <g w=320 />
         // 2. a signal: live for the prop's whole life
         <g w={width_signal} />
         // 3. a closure/computed: re-evaluates when its reads change
@@ -48,7 +48,7 @@ attached reader, so treat the published tree as the contract and the announcemen
 
 ## Flow props (`<col>` and `<row>` only)
 
-The axis belongs to the tag, so this vocabulary is refused on a `<g>` — `<g gap={8}>` is
+The axis belongs to the tag, so this vocabulary is refused on a `<g>` — `<g gap=8>` is
 a compile error that names `<col>`/`<row>`. The one exception is an axis picked at
 runtime: `if @vertical == "vertical" { col }` is accepted on a `<g>`, because a viewport
 genuinely chooses its own.
@@ -61,7 +61,7 @@ genuinely chooses its own.
 | `justify` | `"start" "center" "end" "between" "around" "evenly"` (main axis) | `start` | Alignment |
 | `items` | `"start" "center" "end" "stretch"` (cross axis) | `start` | Alignment |
 | `place` | either vocabulary, both axes | — | Alignment |
-| `cols` | a count (`cols={3}`) or `"repeat(auto-fit, 180)"` | — | Auto grid |
+| `cols` | a count (`cols=3`) or `"repeat(auto-fit, 180)"` | — | Auto grid |
 | `content` | the `justify` vocabulary — the *line bands* within the box (`align-content`) | — | Auto grid |
 | `flow_wrap` | `"wrap"`, `"nowrap"` | `nowrap` | Flow |
 
@@ -142,12 +142,33 @@ the box's `transition` animates the change.
 
 ## Handlers & identity (every element)
 
+The `on:` namespace is the event vocabulary. One prop per event, and the handler's
+**return type** is what decides whether the event continues: return nothing and it
+bubbles, return `Propagation::Stop` and the walk ends there. There is no `_handled`
+twin — the difference is one word in the closure, not a second attribute.
+
 | Prop | Takes |
 | :--- | :--- |
-| `on:click`, `on:pointer-down` | `impl Fn(&ClickInfo)` / `impl Fn(&PointerEvent)` |
-| `on:key` | the root's `use_input` router (see Gotchas) |
+| `on:click` | `impl Fn(&ClickInfo)` — `click_count` and `contacts` in the payload |
+| `on:pointer-down`, `on:pointer-up`, `on:pointer-move` | `impl Fn(&PointerEvent)` |
+| `on:pointer-enter`, `on:pointer-leave` | `impl Fn(&HoverInfo)` — `kind` (`Mouse`/`Pen`/`Touch`), `force` |
+| `on:pointer-cancel` | `impl Fn(&CancelInfo)` — the gesture was taken away |
+| `on:drag-start`, `on:drag-step`, `on:drag-end` | `impl Fn(&DragInfo)` |
+| `on:wheel` | `impl Fn(&WheelInfo)` — `phase` is `GesturePhase` |
+| `on:pinch`, `on:swipe`, `on:long-press` | `impl Fn(&PinchInfo)` / `(&SwipeInfo)` / `(&LongPressInfo)` — see [Gestures](/docs/gestures) |
+| `on:context-menu` | `impl Fn(&ContextInfo)` — the secondary *press* |
+| `on:key`, `on:key-up` | `impl Fn(&KeyEvent)` — the press, and the release |
+| `on:focus`, `on:blur` | `impl Fn(&FocusInfo)` |
+| `on:reorder` | the move a reorder list hands back |
 | `key` | a stable identity for the reconciler |
 | `bind_ref` | an `ElementRef` handle |
+
+The member is written **kebab** (`on:pointer-down`); the snake spelling parses too —
+one member, two spellings — but kebab is what the docs and the errors use. The
+namespace is not the engine's private vocabulary: a component declares its own record
+with `#[props(default_namespace = "on")]` and takes it with `#[expand] on: Listener`,
+so `<Chip on:click={…}>` resolves against *its* member list. See
+[Components](/docs/components).
 
 ## Two ways to write it
 

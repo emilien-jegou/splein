@@ -15,7 +15,7 @@ pub fn Page() -> impl IntoElement {
     quantizer.set_source(PathBuf::from("wallpaper.png"));
 
     view! {
-        <text fs={15}>{quantizer.colors().get().first().map(|c| c.hex())}</text>
+        <text fs=15>{quantizer.colors().get().first().map(|c| c.hex())}</text>
     }
 }
 ```

@@ -4,14 +4,14 @@ export const code = `#[component]
 pub fn Page() -> impl IntoElement {
     view! {
         // main-axis distribution + cross-axis alignment
-        <col gap={8}>
-            <row justify="between" items="center" h={48}>
+        <col gap=8>
+            <row justify="between" items="center" h=48>
                 "left"
                 "right"
             </row>
             <row justify="center" items="center" w="fill">"centered both ways"</row>
             // a one-box placement shorthand
-            <row place="center" w="fill" h={80}>"the only child, centered"</row>
+            <row place="center" w="fill" h=80>"the only child, centered"</row>
         </col>
     }
 }

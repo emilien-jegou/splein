@@ -118,14 +118,14 @@ fn ToastProvider() -> impl IntoElement {
 fn ToastHost(toasts: Prop<PortalRef>) -> impl IntoElement {
     let anchor = toasts.evaluate();
     view! {
-        <col ref={anchor} x={24.0} y={900.0} gap={8} />
+        <col ref={anchor} x=24.0 y=900.0 gap=8 />
     }
 }
 
 // Anywhere under the provider — no prop threading through intermediates:
 fn push_toast(toasts: &PortalRef, message: String) {
     toasts.mount(view! {
-        <col w={280.0} h={48.0} p={10.0} fill={SURFACE} exit="opacity 0 ease 0.15" text:fs={13.0} text:color={INK}>
+        <col w=280.0 h=48.0 p=10.0 fill={SURFACE} exit="opacity 0 ease 0.15" text:fs=13.0 text:color={INK}>
             {message}
         </col>
     });
@@ -139,7 +139,7 @@ fn push_toast(toasts: &PortalRef, message: String) {
 | Layout | Portaled children are the anchor's children: they position in the anchor's space and size the anchor. Give the anchor an explicit size if it must not grow. |
 | Painting | Portaled content paints with the anchor's layer/z-order — above clipped ancestors of the authoring site. |
 | Events | Hits are resolved by walking the real tree from the root, so a portaled box is hit first, then its ancestors *are the anchor's*. A click rises through the anchor's ancestors and never through the group that wrote the markup; the handler closures themselves are the authoring scope's, so a click there writes the authoring signals. Paint order decides overlaps: an anchor declared after the content wins the hit, which is why overlays sit last. |
-| Inherited style | Flows from the anchor's ancestors, not the authoring site's. A portal inside an `opacity={0.5}` container does not dim its content. |
+| Inherited style | Flows from the anchor's ancestors, not the authoring site's. A portal inside an `opacity=0.5` container does not dim its content. |
 | Reactivity | Unchanged: props, signals, effects run in the scope where the content is written. |
 | Lifetime | The portal owns its content: the anchor dying removes it, and a `<portal>` unmounted by `<if>`/`<for>` takes its content with it — the drain detaches it on the next frame, through the anchor's ordinary child diff, so an `exit=` declared on the portaled box runs and is purged when it lands. The `<portal>` marker itself declares nothing, so `presence=` on the `<if>` around it has nothing of its own to animate: put the exit on the content. |
 
@@ -158,10 +158,10 @@ pub fn Page() -> impl IntoElement {
     let layer = use_portal();
 
     view! {
-        <col w="fill" gap={8}>
+        <col w="fill" gap=8>
             "Card title"
             <rows/>
-            <g ref={layer} w="fill" h={120.0} />
+            <g ref={layer} w="fill" h=120.0 />
         </col>
     }
 }

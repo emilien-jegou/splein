@@ -12,7 +12,7 @@ pub fn Page() -> impl IntoElement {
         "org.bluez.Battery1",                    // the interface to watch
     );
     view! {
-        <text fs={13}>{battery.get::<u32>("Percentage").map(|v| v.to_string())}</text>
+        <text fs=13>{battery.get::<u32>("Percentage").map(|v| v.to_string())}</text>
     }
 }`
 
@@ -52,7 +52,7 @@ pub fn Page() -> impl IntoElement {
 
     view! {
         // the head updates on PropertiesChanged; the view re-reads
-        <text fs={13}>{battery.get::<u32>("Percentage").map(|v| v.to_string())}</text>
+        <text fs=13>{battery.get::<u32>("Percentage").map(|v| v.to_string())}</text>
     }
 }
 ```
