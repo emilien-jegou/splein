@@ -17,6 +17,17 @@ three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path
 
 ## Queued from features
 
+- [ ] 🧭 **Three toolkit spellings moved, and no page says so** (from the closed
+  `hardening-state.md`) — `QueryClient::find` answers an `EntryRead`, whose accessors are
+  `SignalRead` (`get`, never `set`), and `entry` is crate-only; `Cx::enter_keyed` and
+  `ChildSegment::keyed` take a key that is `Hash + Eq + Clone + Debug + 'static` rather than
+  anything `ToString`, so the key's type is part of a row's identity; `Mutation::reset` is the
+  same supersession as `cancel`.
+  - Why: a reader who calls `find` expecting a `Signal` has no way to learn it is a view, and a
+    keyed list whose key type changed is a behaviour change the page should state in one line.
+  - Where: the toolkit query page (the `63Hooks.mdx` class) for the read view, the control-flow
+    page for keyed lists.
+  - Gate: each page names the new spelling in one line and its example compiles.
 - [ ] 🧭 **Every grammar has a run-time door, and only three pages say so** (from the
   closed `grammars.md`) — the migration gave `filter`, `shape`, `transform`, `stroke`, `outline`,
   `cols`, `place` and `mask` a parser Rust can call for a string that only exists at run time.

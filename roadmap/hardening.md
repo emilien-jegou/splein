@@ -12,10 +12,11 @@ those three was gated, so they survive here as a gate, a type, and an assertion 
 Every `Where:` below is the line as it stands now; the earlier citations had drifted by up to twenty
 lines, and two described code that no longer exists. **No item closes without a regression gate.**
 
-This feature is three files now: `hardening-state.md` (state machines and numbers that must not lie)
-holds the in-process half, and `lint-guidelines.md` holds the general shapes a rule refuses — no
-package names in them. The resource half, `hardening-lifecycle.md` (who owns the thread, the collector
-and the pump), closed 2026-12-09. No critical
+This feature is two files now: this one and `lint-guidelines.md`, which holds the general shapes a
+rule refuses — no package names in them. Its two halves closed: the resource half,
+`hardening-lifecycle.md` (who owns the thread, the collector and the pump), on 2026-12-09, and the
+in-process half, `hardening-state.md` (state machines and numbers that must not lie), with this pass.
+No critical
 is open: the store pair closed 2026-12-06 (one queue, one drain report) and the wire pair on
 2026-12-09 (`header.rs` and `body.rs` — a header that cannot hold a CRLF, and a body that has no `Ok`
 arm to fall into when its framing is incomplete).
@@ -72,15 +73,13 @@ Four constraints decide the commit boundaries:
   delete. `body::decode` takes the cap as an argument, so no backend can apply its own.
 - **The two polkit doors land together.** "The authority hears a cookie only after a real PAM
   success" is defended from two independent directions today; closing one leaves the other.
-- **`Entry`/`Slot` is one surgery** (`hardening-state.md`): the collision-safe key, the entry-owned
-  flight, the gate subscription and the read-only handle are one struct.
-- **Two prerequisites live in `audit-defensive.md`**: D5 (`ApplyTicket`, one run-ownership token)
-  for the mutation reset and the shared flight, D6 (one queue owner) for the two store criticals.
-  Land them there first, or move them here.
+- **One run-ownership token, two heads.** The query entry's flight and the mutation's ticket are the
+  same idea (who may publish this run) landed in `riode-toolkit-query`; `audit-defensive.md`'s D5 is
+  what it was called before it had a home.
 
-Rough waves: all four criticals landed (store 2026-12-06, wire 2026-12-09), and the lifecycle set with
-them (2026-12-09); the rest of this file's items, one boundary per commit; then `hardening-state.md`,
-the largest set and the only one that never touches an external interface.
+Rough waves: all four criticals landed (store 2026-12-06, wire 2026-12-09), the lifecycle set with
+them (2026-12-09), and the in-process set last; what is left is this file's own items, one boundary
+per commit.
 
 ## High — the wire: untrusted bytes and fields
 
