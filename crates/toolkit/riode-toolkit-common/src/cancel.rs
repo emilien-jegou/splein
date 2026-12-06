@@ -82,6 +82,45 @@ impl Cancel {
     }
 }
 
+/// A reusable wait on a token: register once, wait any number of times.
+///
+/// A loop that sleeps in fixed steps cannot be stopped early, and a loop that
+/// registers an `on_cancel` hook per step grows the hook list until it is
+/// cancelled. One waiter, held by the loop, is neither.
+pub struct Waiter {
+    wake: std::sync::mpsc::Receiver<()>,
+    cancel: Cancel,
+}
+
+impl Cancel {
+    /// A waiter that reports cancellation instead of sleeping through it.
+    pub fn waiter(&self) -> Waiter {
+        let (send, wake) = std::sync::mpsc::channel();
+        let cancel = self.clone();
+        self.on_cancel(move || {
+            // A gone receiver means the loop already stopped: nothing to wake.
+            send.send(()).ok();
+        });
+        Waiter { wake, cancel }
+    }
+}
+
+impl Waiter {
+    /// Waits up to `timeout`; `true` means the token was cancelled.
+    ///
+    /// The pump is drained by the receiver being woken, and a token already
+    /// cancelled returns at once (its hook ran during registration).
+    pub fn wait(&self, timeout: std::time::Duration) -> bool {
+        if self.cancel.is_cancelled() {
+            return true;
+        }
+        match self.wake.recv_timeout(timeout) {
+            Ok(()) | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => self.cancel.is_cancelled(),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => false,
+        }
+    }
+}
+
 impl Canceller {
     /// Requests cancellation; hooks run exactly once, on this thread.
     pub fn cancel(&self) {

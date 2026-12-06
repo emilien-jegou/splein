@@ -38,10 +38,6 @@ half is `hardening-state.md`.
 
 ## The collectors nobody disposes
 
-- [ ] 🐛 **MPRIS discovery stops when its head goes, because the loop takes a cancellation and the head owns it.** `run_watcher` loops forever on two-second sleeps, `use_media_players` discards the `PumpId`, and the spawn is an `expect` on thread exhaustion — dropping the returned head stops nothing. A shared `common` tick loop (`poll_loop(lister, sender, cancel, period)`) that the tray watcher adopts too, a `Subscription` on the head, and a logged degrade where the `expect` was.
-  - Where: `crates/toolkit/riode-toolkit-media/src/players.rs:119-135`, `lib.rs:43-50`
-  - Gate: `tests/players.rs::the_watcher_stops_when_the_head_is_disposed`
-
 - [ ] ⚡ **A removed MPRIS player takes its two watches with it, because the player owns them.** Each player owns two `PropertyGroup`s and exposes neither a root accessor nor a dispose; `handle` diffs names and drops the values, so both collectors and their match rules keep watching a player that is no longer listed. The player holds a `Subscription` covering both groups, so dropping it is the disposal — and `handle` stops having a sequence to get wrong.
   - Where: `crates/toolkit/riode-toolkit-media/src/players.rs:58-81`, `player.rs:24-36`
   - Gate: `tests/players.rs::a_vanished_player_disposes_both_groups`
@@ -49,10 +45,6 @@ half is `hardening-state.md`.
 - [ ] 🐛 **An unregistered tray item disposes its group, because the item's group is leased.** `handle(Unregistered)` retains-out the item and drops it; `TrayItem` owns a `PropertyGroup` whose collector stops only on an explicit `dispose()`, and there is no `Drop` anywhere in the crate. `TrayItem` holds the lease, so the unregistration and the watcher-loss path both dispose without naming the call. The same defect exists with no roadmap entry in `menu.rs`'s `DBusMenu` pump, and the same lease closes it.
   - Where: `crates/toolkit/riode-toolkit-tray/src/host.rs:78,91`, `item.rs:31-38`, `menu.rs:103`, `dbus/src/property_group.rs:119`
   - Gate: `host.rs::unregistering_an_item_disposes_its_group`, `gone_disposes_every_group`
-
-- [ ] 🐛 **The monitor's backend dies with the monitor, because the head owns its lifespan.** `use_monitor_at` discards the `PumpId`, `run_backend` sleeps forever, and the registered closure holds the head — so dropping the monitor still reads `/proc` and emits into an unpumped bridge. `Cancel` + `Subscription` on the head, a loop that waits on the cancellation instead of sleeping through it, and a logged degrade where the `.expect` was.
-  - Where: `crates/toolkit/riode-toolkit-monitor/src/lib.rs:62-66,76-94`
-  - Gate: `lib.rs::dropping_the_monitor_unregisters_its_pump`, `dispose_is_idempotent`
 
 - [ ] 🐛 **A head cannot report a measurement it no longer has, because a sample is a type that is either current or absent.** `Gone` flips `available` and nothing else: the measurements, the retention baseline and readiness all survive, so a later sample computes a rate across the outage — and `ready` is never set true at all, which is the same omission from the other side. `Availability::lost()` clears what it owns and the retention baseline is a field of the same value, so "available, ready, holding last week's number" has no representation.
   - Where: `crates/toolkit/riode-toolkit-monitor/src/head.rs:87-109`

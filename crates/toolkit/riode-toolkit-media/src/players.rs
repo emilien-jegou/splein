@@ -3,11 +3,10 @@
 use crate::player::MprisPlayer;
 use riode_core::reactive::ReactiveRuntime;
 use riode_core::reactive::Signal;
-use riode_toolkit_common::Availability;
+use riode_toolkit_common::{Availability, Cancel};
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::rc::Rc;
-use std::time::Duration;
 use tracing::instrument;
 
 /// The MPRIS players head. Built detached (tests); `use_media_players`
@@ -125,14 +124,22 @@ impl MediaPlayers {
     /// A 2-second poll catches players appearing and vanishing; the diff lands
     /// through the bridge. (NameOwnerChanged would be event-driven; polling is
     /// the v1 — the contract is identical.)
+    /// How often the MPRIS name list is re-read.
+    pub const POLL_INTERVAL: std::time::Duration = std::time::Duration::from_secs(2);
+
+    /// The discovery loop: one `ListNames` per tick, marshalled through the
+    /// bridge. Ends when the head that owns it is dropped.
     #[instrument(skip_all, fields(service = "mpris"))]
-    pub fn run_watcher(sender: riode_toolkit_common::BridgeSender<Vec<String>>) {
+    pub fn run_watcher(sender: riode_toolkit_common::BridgeSender<Vec<String>>, cancel: Cancel) {
         let mut known: HashSet<String> = HashSet::new();
+        let waiter = cancel.waiter();
         loop {
             // A failed listing is no data, not an empty bus: skip the tick
             // and keep the players (one hiccup must not wipe the state).
             let Some(names) = list_players() else {
-                std::thread::sleep(Duration::from_secs(2));
+                if waiter.wait(Self::POLL_INTERVAL) {
+                    return;
+                }
                 continue;
             };
             let listed: HashSet<String> = names.iter().cloned().collect();
@@ -140,7 +147,9 @@ impl MediaPlayers {
                 known = names.iter().cloned().collect();
                 sender.emit(names);
             }
-            std::thread::sleep(Duration::from_secs(2));
+            if waiter.wait(Self::POLL_INTERVAL) {
+                return;
+            }
         }
     }
 

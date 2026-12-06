@@ -70,7 +70,7 @@ pub mod watch;
 pub use availability::Availability;
 pub use bounded::{push_capped, read_capped_to_string, read_record, ReadError, ReadLimits, Record};
 pub use bridge::{Bridge, BridgeSender, WatcherId};
-pub use cancel::{Cancel, Canceller};
+pub use cancel::{Cancel, Canceller, Waiter};
 pub use clock::{clock_of, set_clock, Clock, ClockSlot, ManualClock, SystemClock};
 pub use spawn::{
     set_spawner, spawner_of, ChildProcess, ScriptedChild, ScriptedSpawner, SpawnSlot, Spawner,

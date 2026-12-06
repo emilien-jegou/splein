@@ -7,7 +7,7 @@ pub use head::{net_rates, mem_usage_fraction, Monitor, MonitorEvent, NetRate};
 pub use proc::{parse_loadavg, parse_net_dev, CpuSample, MemSample, NetSample};
 
 use riode_core::reactive::ReactiveRuntime;
-use riode_toolkit_common::{Bridge, BridgeSender};
+use riode_toolkit_common::{Bridge, BridgeSender, Cancel};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::thread;
@@ -59,11 +59,17 @@ pub fn use_monitor_at(runtime: Rc<RefCell<ReactiveRuntime>>, source: Source) -> 
     let (bridge, sender) = Bridge::channel();
     let monitor_pump = monitor.clone();
     bridge.on_event(move |event: &MonitorEvent| monitor_pump.handle(event));
-    let lease = riode_toolkit_common::Subscription::new(&runtime, Rc::new(move || bridge.pump()));
-    thread::Builder::new()
+    let (lease, cancel) =
+        riode_toolkit_common::Subscription::cancellable(&runtime, Rc::new(move || bridge.pump()));
+    // A thread the process refuses to start is an environment condition, not a
+    // panic: the head degrades like it does when /proc is unreadable.
+    let spawned = thread::Builder::new()
         .name("riode-monitor".into())
-        .spawn(move || run_backend(source, sender))
-        .expect("spawn monitor backend");
+        .spawn(move || run_backend(source, sender, cancel));
+    if let Err(error) = spawned {
+        tracing::warn!(target: "riode::toolkit", "monitor: cannot start the sampler: {error}");
+        monitor.handle(&MonitorEvent::Gone);
+    }
     monitor.with_lease(lease)
 }
 
@@ -72,8 +78,11 @@ fn read(path: &str) -> Option<String> {
 }
 
 /// The sampling loop: one read per file per tick, marshalled through the
-/// bridge. Exits (emitting `Gone`) when /proc disappears.
-fn run_backend(source: Source, sender: BridgeSender<MonitorEvent>) {
+/// bridge. Exits (emitting `Gone`) when /proc disappears — and exits without
+/// emitting anything when the head that owns it is dropped, because a head
+/// nobody holds has no one to tell.
+fn run_backend(source: Source, sender: BridgeSender<MonitorEvent>, cancel: Cancel) {
+    let waiter = cancel.waiter();
     loop {
         let cpu = read(&source.stat).and_then(|text| CpuSample::parse(&text));
         let mem = read(&source.meminfo).and_then(|text| MemSample::parse(&text));
@@ -89,7 +98,9 @@ fn run_backend(source: Source, sender: BridgeSender<MonitorEvent>) {
             net,
             load,
         });
-        thread::sleep(POLL_INTERVAL);
+        if waiter.wait(POLL_INTERVAL) {
+            return;
+        }
     }
 }
 

@@ -40,12 +40,19 @@ pub fn use_media_players(runtime: Rc<RefCell<ReactiveRuntime>>) -> MediaPlayers 
                 move |names: &Vec<String>| players.handle(names)
             };
             bridge.on_event(apply);
-            let lease =
-                riode_toolkit_common::Subscription::new(&runtime, Rc::new(move || bridge.pump()));
-            std::thread::Builder::new()
+            let (lease, cancel) = riode_toolkit_common::Subscription::cancellable(
+                &runtime,
+                Rc::new(move || bridge.pump()),
+            );
+            // A refused thread degrades the head: no watcher is no discovery,
+            // which is what an absent bus already means.
+            let spawned = std::thread::Builder::new()
                 .name("riode-mpris-watcher".into())
-                .spawn(move || MediaPlayers::run_watcher(sender))
-                .expect("spawn mpris watcher");
+                .spawn(move || MediaPlayers::run_watcher(sender, cancel));
+            if let Err(error) = spawned {
+                tracing::warn!(target: "riode::toolkit", "media: cannot start the watcher: {error}");
+                players.handle(&[])
+            }
             players.with_lease(lease)
         }
         Err(_) => {

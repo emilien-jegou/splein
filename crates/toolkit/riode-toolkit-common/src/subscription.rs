@@ -9,6 +9,7 @@
 
 use std::rc::Rc;
 
+use crate::cancel::{channel, Cancel, Canceller};
 use crate::pump::{register, unregister, PumpId};
 use crate::shared::Runtime;
 
@@ -26,6 +27,9 @@ pub struct Subscription {
 struct Inner {
     runtime: Runtime,
     pump: PumpId,
+    /// Cancelled when the last lease drops: the thread a head started learns
+    /// that its head is gone through the same drop that ends its registration.
+    canceller: Option<Canceller>,
 }
 
 impl Subscription {
@@ -39,8 +43,30 @@ impl Subscription {
             inner: Rc::new(Inner {
                 runtime: Rc::clone(runtime),
                 pump: id,
+                canceller: None,
             }),
         }
+    }
+
+    /// The same lease, plus a token to hand the thread the head started.
+    ///
+    /// The token is cancelled when the last lease drops — so a backend loop can
+    /// wait on it instead of sleeping through the knowledge that its head is
+    /// gone. `Cancel::waiter` is the wait.
+    pub fn cancellable(
+        runtime: &Runtime,
+        pump: Rc<dyn Fn() -> usize>,
+    ) -> (Self, Cancel) {
+        let (cancel, canceller) = channel();
+        let id = register(runtime, pump);
+        let lease = Self {
+            inner: Rc::new(Inner {
+                runtime: Rc::clone(runtime),
+                pump: id,
+                canceller: Some(canceller),
+            }),
+        };
+        (lease, cancel)
     }
 
     /// How many leases share this registration (tests, devtools).
@@ -52,6 +78,9 @@ impl Subscription {
 impl Drop for Inner {
     fn drop(&mut self) {
         unregister(&self.runtime, self.pump);
+        if let Some(canceller) = &self.canceller {
+            canceller.cancel();
+        }
     }
 }
 

@@ -1,7 +1,9 @@
 // Responsibility: Hermetic tests for the availability head and the poll warden.
 
 use riode_core::reactive::{ambient_guard, ReactiveRuntime};
-use riode_toolkit_common::{executor_of, set_executor, Availability, Executor, Poll, PollWarden};
+use riode_toolkit_common::{
+    executor_of, set_executor, Availability, Executor, Poll, PollWarden, Subscription,
+};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
@@ -83,4 +85,37 @@ fn an_injected_executor_runs_the_job_on_its_worker() {
         .recv_timeout(Duration::from_secs(5))
         .expect("the injected worker ran the job");
     assert_eq!(slot.handle().capacity(), 2, "the injected executor is the one read");
+}
+
+#[test]
+fn a_waiter_returns_early_when_the_token_is_cancelled() {
+    // A backend loop that sleeps in fixed steps keeps reading /proc after its
+    // head is gone. The waiter is how the drop reaches it.
+    let (cancel, canceller) = riode_toolkit_common::cancel::channel();
+    let waiter = cancel.waiter();
+    let started = std::time::Instant::now();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(50));
+        canceller.cancel();
+    });
+    assert!(waiter.wait(Duration::from_secs(30)), "the token was cancelled");
+    assert!(
+        started.elapsed() < Duration::from_secs(5),
+        "the wait returned on the cancellation, not on its timeout"
+    );
+}
+
+#[test]
+fn a_cancellable_lease_cancels_its_token_on_the_last_drop() {
+    let (runtime, _guard) = runtime();
+    let (lease, cancel) = Subscription::cancellable(&runtime, std::rc::Rc::new(|| 0));
+    let clone = lease.clone();
+    assert!(!cancel.is_cancelled(), "a live head has not cancelled anything");
+    drop(clone);
+    assert!(!cancel.is_cancelled(), "a dropped clone is not the end of the head");
+    drop(lease);
+    assert!(
+        cancel.is_cancelled(),
+        "the last lease ends the registration and the work behind it"
+    );
 }
