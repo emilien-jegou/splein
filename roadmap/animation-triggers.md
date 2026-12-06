@@ -76,27 +76,6 @@ in `crates/` wins any disagreement.
   <g from="opacity 0" timeline="view entry cover 40%" transition={spring} />
   ```
 
-- [ ] 🧭 **Scroll release behaviours: latch a reveal, snap a timeline.** `use_viewport_progress(ref)
-  .map(|v| v >= 0.3)` has no `.once()`, so a reveal un-reveals on scroll-up; and nothing retargets a
-  scrubbed timeline's progress to the nearest label when the wheel stops — the stop is reportable
-  now (`WheelInfo::phase`, `ScrollPhase::Ended`) and no consumer reads it.
-  - Why: reveal-on-enter-once and snap are what make a scroll story feel authored rather than
-    scrolled, and both are pure consumers of machinery that exists (the labels are already one
-    `Vec<(String, f32)>` on the builder).
-  - Where: `reactive/viewport.rs`, `anim/gate.rs`, `anim/scrub.rs`, `anim/position.rs`,
-    `crates/core/riode-core/src/input/event.rs` (`ScrollPhase`).
-  - Gate: scrolling past the threshold then back leaves the gate latched, and a second mount starts
-    clean; a wheel-stop between two labels lands on the nearer.
-
-  ```rust
-  // before — the gate re-reads the viewport every frame, so scrolling back un-reveals
-  let shown = use_viewport_progress(&r).map(|v| v >= 0.3);
-
-  // after — latch it once, and let the stopped wheel land on the nearer label
-  let shown = use_viewport_progress(&r).map(|v| v >= 0.3).once();
-  scrub_with(handle, progress, Scrub::Snap);
-  ```
-
 ## Stagger
 
 - [ ] 🧭 **The grid form and per-item value closures.** `Stagger` (`anim/stagger.rs`) is 1-D by design

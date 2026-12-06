@@ -19,6 +19,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use super::imports::*;
+use super::snap::spring_with_settle;
 use super::spring::Spring;
 use super::timeline::TimelineHandle;
 use super::track::ScalarTrack;
@@ -64,14 +65,6 @@ impl Ticker for SmoothTicker {
         }
         !settled
     }
-}
-
-/// Spring whose critically damped settle time is roughly `seconds`.
-/// A critically damped spring decays as `e^{-omega t}`; visually settled at
-/// 4 time constants, so `omega = 4 / seconds`.
-fn spring_with_settle(seconds: f32) -> Spring {
-    let omega = 4.0 / seconds;
-    Spring::new(omega * omega, 2.0 * omega, 1.0)
 }
 
 /// Binds a timeline's progress to a source, pausing the timeline's own

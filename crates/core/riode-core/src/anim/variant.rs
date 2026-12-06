@@ -70,7 +70,7 @@ impl<K: Eq + Clone + 'static> VariantMachine<K> {
             .iter()
             .find(|(name, _)| name == key)
             .map(|(_, make)| make())
-            .map(|b| TimelineHandle::start(Rc::clone(runtime), b.steps, b.total));
+            .map(|b| TimelineHandle::start(Rc::clone(runtime), b.steps, b.total, b.labels));
         *self.active.borrow_mut() = fresh;
     }
 

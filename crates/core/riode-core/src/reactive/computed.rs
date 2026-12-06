@@ -190,6 +190,29 @@ impl<T: Clone + 'static> Computed<T> {
     }
 }
 
+impl Computed<bool> {
+    /// The derivation's truth, latched: `false` until it first says `true`, and `true` from then on.
+    ///
+    /// This is the reveal-once shape, and it is a property of the *reader*, not of the viewport:
+    /// `use_viewport_progress(&r).map(|v| v >= 0.3).once()` reveals a card the first time it is
+    /// scrolled into view and does **not** un-reveal it when the reader scrolls back up, because
+    /// the question being asked is "has this been seen", not "is it visible".
+    ///
+    /// The latch lives in the compute closure and is monotone, which is what keeps it honest under
+    /// re-evaluation: computing it twice returns the same answer, computing it early cannot make it
+    /// `false` again. A *slot's* latch, so a second mount — a fresh hook slot — starts at `false`
+    /// again, which is what a newly mounted row needs.
+    pub fn once(&self) -> Computed<bool> {
+        let seen = Rc::new(std::cell::Cell::new(false));
+        self.map(move |truth| {
+            if truth {
+                seen.set(true);
+            }
+            seen.get()
+        })
+    }
+}
+
 impl<T: 'static> Drop for Computed<T> {
     fn drop(&mut self) {
         if Rc::strong_count(&self._shared) == 1 {

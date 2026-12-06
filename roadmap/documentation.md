@@ -17,6 +17,25 @@ three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path
 
 ## Queued from features
 
+- [ ] 🧭 **A reveal can latch and a stopped wheel can land, and no page shows either.** *(from
+  `roadmap/animation-triggers.md`, whose scroll-release item landed)* Two verbs joined the motion
+  surface: `Computed<bool>::once()` — `use_viewport_progress(&r).map(|v| v >= 0.3).once()` reveals a
+  card the first time it is seen and never un-reveals it, because the question is "has this been
+  seen", not "is it visible" — and `TimelineHandle::snap_to_nearest_label(seconds)` /
+  `snap_to_label("beat", seconds)`, which spend a catch-up spring landing a scrubbed playhead on a
+  declared beat. The second is the one that needs a page: it is the *only* consumer of
+  `ScrollPhase::Ended`, and the spelling (`label("cover")` on the builder, `handle.labels()` for the
+  beats as fractions) is split across two files a reader will not connect on their own.
+  - Why: a scroll story that cannot be released is a scroll story a reader drags by hand, and a page
+    that documents `seek` without `snap_to_*` teaches the manual half.
+  - Where: whichever motion page owns timelines (the one showing `timeline().then(…).play()` and
+    `seek`), plus the scroll page: the wheel handler
+    `on:wheel={move |w: &WheelInfo| if w.phase == ScrollPhase::Ended { handle.snap_to_nearest_label(0.25) }}`
+    is the example to show. If a page shows `use_viewport_progress` without `.once()`, it now shows
+    the half that un-reveals.
+  - Gate: `grep -rn "snap_to" documentation/src` is non-empty and the page names both doors; the
+    reveal example in the viewport section is latched; the site builds.
+
 - [ ] 🧭 **The drag page teaches the box's own spelling, and the tokens page the namespace form.**
   *(from `roadmap/animation-triggers.md`, whose `drag=` item landed)* `16DragReorder.mdx` shows
   `use_drag(spec)` and `attach={drag}`, which is now two statements where one word will do. The page

@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 use super::imports::*;
 use super::ease::Ease;
+use super::snap::SnapState;
 use super::spring::Spring;
 use super::timeline_state::{FinishedFuture, TimelineState, TimelineTicker};
 
@@ -78,6 +79,8 @@ pub struct TimelineHandle {
     pub(super) state: Rc<RefCell<TimelineState>>,
     pub(super) done: Signal<bool>,
     pub(super) runtime: Rc<RefCell<ReactiveRuntime>>,
+    /// The declared labels and the landing in flight — see [`super::snap`].
+    pub(super) snap: Rc<SnapState>,
 }
 
 impl TimelineHandle {

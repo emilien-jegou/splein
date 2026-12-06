@@ -175,7 +175,7 @@ impl TimelineBuilder {
             crate::reactive::hooks::no_scope()
         };
         let runtime = Rc::clone(&scope.inner.borrow().runtime);
-        TimelineHandle::start(runtime, self.steps, self.total)
+        TimelineHandle::start(runtime, self.steps, self.total, self.labels)
     }
 }
 

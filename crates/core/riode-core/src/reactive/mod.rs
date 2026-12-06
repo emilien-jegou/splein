@@ -118,6 +118,9 @@ mod watch_tests;
 #[cfg(test)]
 #[path = "runtime_tests.rs"]
 mod runtime_tests;
+#[cfg(test)]
+#[path = "computed_tests.rs"]
+mod computed_tests;
 
 pub use ambient::{guard as ambient_guard, AmbientGuard};
 pub use animated::{Animated, AnimatedExt};

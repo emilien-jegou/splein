@@ -8,6 +8,7 @@ use std::rc::Rc;
 use std::task::{Context, Poll};
 
 use super::imports::*;
+use super::snap::SnapState;
 use super::timeline::{TimelineHandle, TimelineStep, TimelineWrites};
 
 /// The shared, cursor-owning state of a timeline.
@@ -118,11 +119,28 @@ impl Future for FinishedFuture {
 }
 
 impl TimelineHandle {
+    /// Builds a running timeline.
+    ///
+    /// `labels` arrive in seconds, where the builder recorded them; a playhead
+    /// is a fraction of the total, so the conversion happens here, once, and
+    /// nothing downstream has to know the timeline's length.
     pub(crate) fn start(
         runtime: Rc<RefCell<ReactiveRuntime>>,
         steps: Vec<Rc<TimelineStep>>,
         total: f32,
+        labels: Vec<(String, f32)>,
     ) -> Self {
+        let labels = labels
+            .into_iter()
+            .map(|(name, at)| {
+                let fraction = if total > 0.0 {
+                    (at / total).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+                (name, fraction)
+            })
+            .collect();
         let skip = crate::anim::config::skip_animations();
         let done = Signal::new(Rc::clone(&runtime), skip);
         let state = Rc::new(RefCell::new(TimelineState {
@@ -150,6 +168,7 @@ impl TimelineHandle {
             state,
             done,
             runtime,
+            snap: Rc::new(SnapState::new(labels)),
         }
     }
 }

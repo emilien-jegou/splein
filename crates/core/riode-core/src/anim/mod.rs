@@ -51,7 +51,7 @@
 //! - A tween replays from its start on every retarget; a spring continues from where it
 //!   is. If your animation "jumps" when the target changes mid-flight, you wanted a spring.
 //! - [`ControllerHandle`] (pause/resume/restart/seek) only exists for playbacks created with
-//!   [`Transition::playback`] — a `.drive()` or `.bind()` transition is fully driven by its
+//!   [`Transition::playback`] — a `.track()` or `.bind()` transition is fully driven by its
 //!   target signal and needs no handle.
 
 mod imports {
@@ -75,6 +75,7 @@ pub mod gate;
 pub mod position;
 pub mod spring;
 pub mod scrub;
+mod snap;
 pub mod stagger;
 pub mod timeline;
 mod timeline_state;
@@ -91,6 +92,10 @@ mod transition_tests;
 #[cfg(test)]
 #[path = "gate_tests.rs"]
 mod gate_tests;
+
+#[cfg(test)]
+#[path = "snap_tests.rs"]
+mod snap_tests;
 
 pub use clock::Clock;
 pub use ease::{Curve, Ease};
