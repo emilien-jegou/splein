@@ -40,7 +40,7 @@ pub const GREETD_TIMEOUT: Duration = Duration::from_secs(30);
 ///         println!("{} (echo: {})", message.message, message.echo);
 ///     }
 /// });
-/// pam.respond("hunter2", true);
+/// pam.respond("hunter2");
 /// pam.abort(); // kills the child, result becomes Aborted
 ///
 /// // greeter shells (which ARE the session manager) use greetd instead:

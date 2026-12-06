@@ -308,7 +308,7 @@ impl AuthFlow {
     /// The user submitted a response (typically a password).
     pub fn submit(&self, value: &str) {
         self.response_required.set(false);
-        self.pam.respond(value, true);
+        self.pam.respond(value);
     }
 
     /// Cancelled — by the user or the authority.

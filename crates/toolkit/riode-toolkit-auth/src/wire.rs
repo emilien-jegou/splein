@@ -29,11 +29,14 @@ pub struct PamMessage {
 }
 
 /// The parent→child reply to a prompt.
+///
+/// One field, because that is the whole of what a conversation function needs:
+/// `conv` is handed the reply strings and nothing else. A `consumed` flag used to
+/// ride along to mirror pam's `PAM_DISAUTHTOK` bookkeeping; the helper never read
+/// it, and a wire field nobody reads is a second definition of the protocol.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PamResponse {
     pub response: String,
-    /// pam sets PAM_DISAUTHTOK on echo-off responses after consumption.
-    pub consumed: bool,
 }
 
 /// One event over the socketpair. Line-delimited JSON: every frame is one

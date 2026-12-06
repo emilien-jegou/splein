@@ -124,15 +124,27 @@ impl PamConversation {
         self.bridge.borrow().as_ref().map_or(0, |bridge| bridge.pump())
     }
 
-    /// Answers the current prompt. No-op when no response is awaited.
-    pub fn respond(&self, response: &str, consumed: bool) {
+    /// Answers the current prompt, and no-ops unless one is awaited.
+    ///
+    /// The guard is the protocol's, not politeness: the helper blocks in a
+    /// lockstep read, so a response written when nothing asked for it becomes the
+    /// answer to the *next* prompt — the user's password lands in the wrong field
+    /// and every later answer is off by one.
+    ///
+    /// The `consumed` flag that used to be a parameter is gone with the wire
+    /// field it fed: it claimed to mirror pam's `PAM_DISAUTHTOK` handling, no
+    /// helper ever read it (see `pam_child`), and the one caller hardcoded `true`
+    /// for a field that is `echo: false` by definition.
+    pub fn respond(&self, response: &str) {
+        if !self.response_required.get() {
+            return;
+        }
         let mut borrowed = self.child.borrow_mut();
         let Some(handle) = borrowed.as_mut() else {
             return;
         };
         let event = PamEvent::Response(crate::wire::PamResponse {
             response: response.to_string(),
-            consumed,
         });
         if write_event(&mut handle._writer, &event).is_err() {
             tracing::warn!(target: "riode::toolkit", "pam: response write failed");
