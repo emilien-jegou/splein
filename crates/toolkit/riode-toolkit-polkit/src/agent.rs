@@ -129,7 +129,14 @@ pub(crate) fn register(
 
 /// Reports a completed authentication back to the authority. PolKit expects
 /// the responding process's uid (it validates against the caller).
-pub fn authentication_response(
+///
+/// Crate-only, and deliberately: a cookie is the authority's own challenge, so a
+/// crate that could call this could answer a challenge with no PAM behind it.
+/// The one producer is the flow's success transition — see
+/// [`Polkit`](crate::Polkit), whose docs pin it as unspellable from outside. The
+/// cookie is skipped in the span because it is a credential, not a name.
+#[tracing::instrument(skip_all, fields(uid, subject = %subject))]
+pub(crate) fn authentication_response(
     conn: &zbus::blocking::Connection,
     uid: u32,
     cookie: &str,

@@ -127,10 +127,6 @@ per commit.
   - Where: `crates/toolkit/riode-toolkit-polkit/src/flow.rs:219,252,265`
   - Gate: `flow_tests.rs::the_authority_heard_a_cookie_only_after_pam_success` (visibility is the compile-time half; `flow_tests.rs:115` pins the one legitimate emission)
 
-- [ ] 🔒 **A caller cannot answer an authority challenge directly, because the helper is not reachable.** `authentication_response` takes an arbitrary cookie and subject, sends `AuthenticationAgentResponse2`, and is re-exported from the crate root — so any dependent crate answers a challenge without the flow's success gate. `pub(crate)` and the `pub use` deleted; the compile error is the guarantee, and the instrumentation that is missing on this external call comes with it.
-  - Where: `crates/toolkit/riode-toolkit-polkit/src/agent.rs:132`, `lib.rs:7,121`
-  - Gate: `agent.rs::an_authority_response_names_only_a_flow_verified_cookie`
-
 - [ ] 🐛 **An unsolicited PAM reply cannot be written, because answering consumes the prompt it answers.** `respond(&str)` dropped the `consumed` argument and no-ops unless a prompt is awaited — the defect is gone, but the guard is a `Signal<bool>` read at the top of the call, which is exactly the shape that can drift. `respond` takes the outstanding prompt *by value* (a `Prompt` token produced when a message arrives and consumed by the reply), so there is no call to make when nothing asked, and the gate becomes the type. The test is still owed either way.
   - Where: `crates/toolkit/riode-toolkit-auth/src/pam.rs:154-157,186-190`, `polkit/src/flow.rs:309-312`
   - Gate: `pam.rs::an_unsolicited_response_never_reaches_the_child` (stub script, no pump past the message, then assert the next reply is the one that lands)

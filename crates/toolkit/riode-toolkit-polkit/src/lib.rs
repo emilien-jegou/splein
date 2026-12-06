@@ -4,10 +4,10 @@ mod agent;
 mod flow;
 mod types;
 
-pub use agent::authentication_response;
 pub use flow::AuthFlow;
 pub use types::{AuthRequest, PolkitEvent, PolkitIdentity};
 
+use agent::authentication_response;
 use parking_lot::Mutex;
 use riode_core::reactive::ReactiveRuntime;
 use riode_toolkit_common::{Subscription, Availability, Bridge, BridgeSender};
@@ -22,6 +22,17 @@ pub const AGENT_PATH: &str = "/org/freedesktop/PolicyKit1/AuthenticationAgent/ri
 /// The polkit head: an `AuthFlow` plus `available` (the authority on the
 /// system bus). The backend thread serves the agent interface, registers it
 /// with the authority and pumps events through a `Bridge`.
+///
+/// The answer to the authority is not part of this surface. A cookie is the
+/// authority's challenge, and the one producer of the answer that carries it is
+/// the flow's own success transition — so no crate can satisfy a challenge with
+/// no PAM behind it:
+///
+/// ```compile_fail
+/// // There is no `authentication_response` to call: the door is crate-internal,
+/// // and the cookie that would go through it is the flow's own success.
+/// let _ = riode_toolkit_polkit::authentication_response;
+/// ```
 pub struct Polkit {
     flow: AuthFlow,
     pub available: Availability,
