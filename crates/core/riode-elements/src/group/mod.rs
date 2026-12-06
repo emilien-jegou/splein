@@ -11,7 +11,7 @@ pub use riode_core::dsl::{flatten_segments, index_keyed_list, keyed_list, ChildS
 
 use riode_core::dsl::axis::{AxisSpec, HasAxes, DISABLED, FOCUSED, HOVERED, PRESSED, SELECTED};
 use riode_core::dsl::core_props::CoreProps;
-use riode_core::dsl::element::{Element, IntoChildList, IntoElement};
+use riode_core::dsl::element::{Element, IntoElement};
 use riode_core::dsl::element_ref::ElementRef;
 use riode_core::dsl::group_def::GroupDef;
 use riode_core::dsl::{ExposedAttribute, GroupViewProp, PropsWhen};
@@ -1019,14 +1019,6 @@ impl GroupElement {
     pub fn child_segments(mut self, segments: Vec<ChildSegment>) -> Self {
         self.child_segments = segments;
         self
-    }
-    pub fn children<C: IntoChildList>(mut self, c: C) -> Self {
-        self.child_segments
-            .push(ChildSegment::Static(c.into_child_list()));
-        self
-    }
-    pub fn child<C: IntoChildList>(self, c: C) -> Self {
-        self.children(c)
     }
     /// Appends one child segment at the current position.
     ///

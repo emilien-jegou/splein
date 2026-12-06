@@ -3,6 +3,7 @@
 use super::imports::*;
 use super::GroupElement;
 use riode_core::dsl::element::{Element, IntoElement};
+use riode_core::dsl::ChildSegment;
 use riode_core::dsl::prop::{IntoProp, Prop, Px};
 use riode_core::foundation::{BlendMode, Chain, Color};
 use riode_core::scene::glyph_shadow::GlyphShadow;
@@ -41,12 +42,35 @@ impl GroupElement {
     /// Named for the trait it drives: a splice is a value flattened into the child list, the
     /// same word [`flatten_segments`](riode_core::dsl::flatten_segments) already uses.
     pub fn splice<C: IntoSplice>(self, c: C) -> Self {
+        self.children(c)
+    }
+
+    /// Appends the children of one value — elements, or text this element owns.
+    ///
+    /// The one place a child list is built: [`child`](Self::child) and
+    /// [`splice`](Self::splice) both come through here, so "which template does a
+    /// computed child spend" has a single answer, and it is this element's.
+    pub fn children<C: IntoSplice>(mut self, c: C) -> Self {
         let mut out = Vec::new();
         {
             let mut run = |content: Prop<String>| self.text_run(content);
             c.splice_into(&mut out, &mut run);
         }
-        self.children(out)
+        self.child_segments.push(ChildSegment::Static(out));
+        self
+    }
+
+    /// Appends one child value — an element tree, or text this element owns.
+    ///
+    /// One name for both halves. `child` and [`splice`](Self::splice) used to take
+    /// different traits — `IntoChildList` (elements only) on `child`, `IntoSplice`
+    /// (elements or text) on `splice` — so two adjacent methods on one type disagreed
+    /// about whether text was a child: `card.child(label)` with a `Prop<String>` was an
+    /// error while `card.splice(label)` worked (`roadmap/seams.md`). The wider trait is
+    /// the right one, because the container owns the typography and can build the run
+    /// either way.
+    pub fn child<C: IntoSplice>(self, c: C) -> Self {
+        self.children(c)
     }
 
     /// One content string → one leaf, carrying this element's `text:` typography.

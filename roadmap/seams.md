@@ -39,23 +39,6 @@ splices nothing — so `{maybe_label}` with `Option<String>` no longer needs an 
   view! { {data.data.get()} }
   ```
 
-- [ ] 🧭 **`.child()` and `.splice()` accept different values** — `GroupElement::child` takes
-  `IntoChildList` (elements only), `splice` takes `IntoSplice` (elements or text). Two adjacent methods
-  on one type, one of which refuses what the other accepts.
-  - Where: `crates/core/riode-elements/src/group/mod.rs` (`children`/`child`),
-    `group/text_props.rs` (`splice`).
-  - Gate: either `IntoChildList` gains the text impls (it lives in core, so it can), or `child` is
-    documented as "elements only, use `splice` for a value" at both sites.
-
-  ```rust
-  // before — two adjacent methods, one accepting the text the other refuses
-  card.splice(label)      // label: Prop<String> — the container's run
-  card.child(label)       // error: `Prop<String>: IntoChildList` is not satisfied
-
-  // after — `child` takes the value too, so one name covers both halves
-  card.child(label)
-  ```
-
 - [ ] 🐛 **The template is read when the method is called, not when the tree is built** —
   `.splice(x).text_fs(12)` paints at the default type; the props must come first. The macro always emits
   props first, so only hand-written builders hit it, and `.text()` already had the same order dependency

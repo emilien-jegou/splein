@@ -116,6 +116,40 @@ impl<T: std::fmt::Display + Clone + 'static> IntoSplice for Computed<T> {
     }
 }
 
+/// A fixed-size array of children, so `child([a, b])` keeps working now that
+/// [`GroupElement::child`](riode_elements::group::GroupElement::child) takes this
+/// trait rather than `IntoChildList`.
+impl<T: IntoElement, const N: usize> IntoSplice for [T; N] {
+    fn splice_into(self, out: &mut Vec<Element>, _run: Run<'_>) {
+        out.extend(self.into_iter().map(IntoElement::into_element));
+    }
+}
+
+/// A tuple of children: two to seven elements, no text.
+///
+/// The bound is `IntoElement`, not `IntoSplice`, on purpose — a tuple is a group of
+/// boxes written inline (`children((header, body))`), and letting text into it would
+/// mean deciding which of two containers owns the typography of a value that has no
+/// container. `{a}` and `{b}` on their own still splice as text.
+macro_rules! impl_tuple_splice {
+    ($($T:ident),+) => {
+        impl<$($T: IntoElement),+> IntoSplice for ($($T,)+) {
+            #[allow(non_snake_case)]
+            fn splice_into(self, out: &mut Vec<Element>, _run: Run<'_>) {
+                let ($($T,)+) = self;
+                $(out.push($T.into_element());)+
+            }
+        }
+    };
+}
+
+impl_tuple_splice!(A, B);
+impl_tuple_splice!(A, B, C);
+impl_tuple_splice!(A, B, C, D);
+impl_tuple_splice!(A, B, C, D, E);
+impl_tuple_splice!(A, B, C, D, E, F);
+impl_tuple_splice!(A, B, C, D, E, F, G);
+
 /// Flattens one child value into elements, routing its text through `run`.
 pub fn view_child(expr: impl IntoSplice, run: Run<'_>) -> Vec<Element> {
     let mut out = Vec::new();

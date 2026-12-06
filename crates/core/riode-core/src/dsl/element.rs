@@ -88,53 +88,6 @@ impl HasCoreProps for Element {
     }
 }
 
-pub trait IntoChildList {
-    fn into_child_list(self) -> Vec<Element>;
-}
-
-impl IntoChildList for Element {
-    #[inline(always)]
-    fn into_child_list(self) -> Vec<Element> {
-        vec![self]
-    }
-}
-
-impl<T: IntoElement> IntoChildList for Vec<T> {
-    fn into_child_list(self) -> Vec<Element> {
-        self.into_iter().map(|item| item.into_element()).collect()
-    }
-}
-
-impl<T: IntoElement, const N: usize> IntoChildList for [T; N] {
-    fn into_child_list(self) -> Vec<Element> {
-        self.into_iter().map(|item| item.into_element()).collect()
-    }
-}
-
-macro_rules! impl_into_child_list_tuple {
-    ($($T:ident),+) => {
-        impl<$($T: IntoElement),+> IntoChildList for ($($T,)+) {
-            #[allow(non_snake_case)]
-            fn into_child_list(self) -> Vec<Element> {
-                let ($($T,)+) = self;
-                vec![$($T.into_element()),+]
-            }
-        }
-    };
-}
-
-impl_into_child_list_tuple!(A, B);
-impl_into_child_list_tuple!(A, B, C);
-impl_into_child_list_tuple!(A, B, C, D);
-impl_into_child_list_tuple!(A, B, C, D, E);
-impl_into_child_list_tuple!(A, B, C, D, E, F);
-impl_into_child_list_tuple!(A, B, C, D, E, F, G);
-impl_into_child_list_tuple!(A, B, C, D, E, F, G, H);
-impl_into_child_list_tuple!(A, B, C, D, E, F, G, H, I);
-impl_into_child_list_tuple!(A, B, C, D, E, F, G, H, I, J);
-impl_into_child_list_tuple!(A, B, C, D, E, F, G, H, I, J, K);
-impl_into_child_list_tuple!(A, B, C, D, E, F, G, H, I, J, K, L);
-
 struct EmptyElement;
 impl ElementNode for EmptyElement {
     fn key(&self) -> Option<Key> {

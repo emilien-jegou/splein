@@ -110,3 +110,40 @@ fn an_option_is_a_child_and_none_splices_nothing() {
     let empty = view! { <col text:fs={12}>{absent}</col> };
     assert_eq!(flatten_segments(&empty.child_segments).len(), 0, "`None` contributes nothing");
 }
+
+/// `child` and `splice` are one seam now, so both accept text.
+///
+/// The two methods sat next to each other with different bounds — `child` took
+/// `IntoChildList` (elements only), `splice` took `IntoSplice` (elements or text) — so
+/// a container's own label was an error through the obvious name and worked through
+/// the other one (`roadmap/seams.md`). One trait, one behaviour: the run comes from the
+/// container's own typography either way, which is why these all reach the same count.
+#[test]
+fn child_accepts_the_text_splice_accepts() {
+    let label = riode_core::dsl::prop::Prop::Static(String::from("Card panicked"));
+    let col = build().col().text_fs(12.0).child(label);
+    assert_eq!(flatten_segments(&col.child_segments).len(), 1);
+
+    let col = build().col().text_fs(12.0).child("a literal");
+    assert_eq!(flatten_segments(&col.child_segments).len(), 1);
+
+    let col = build().col().text_fs(12.0).child(12u32);
+    assert_eq!(flatten_segments(&col.child_segments).len(), 1);
+}
+
+/// A tuple and an array of elements still splice, through the new trait.
+///
+/// `child` used to take `IntoChildList`, whose element-only list impls included tuples
+/// and arrays; moving the method onto `IntoSplice` would have quietly dropped them, so
+/// the trait gained the same two families.
+#[test]
+fn child_still_accepts_element_collections() {
+    let col = build().col().child((build().col(), build().col()));
+    assert_eq!(flatten_segments(&col.child_segments).len(), 2);
+
+    let col = build().col().child([build().col(), build().col(), build().col()]);
+    assert_eq!(flatten_segments(&col.child_segments).len(), 3);
+
+    let col = build().col().children(vec![build().col(), build().col()]);
+    assert_eq!(flatten_segments(&col.child_segments).len(), 2);
+}

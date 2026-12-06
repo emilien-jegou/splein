@@ -166,8 +166,11 @@ Then the existing list, in this order and for these reasons:
    and M7's ten ambient `RIODE_*` vars — and the M tier below
    them. Nothing outside this repository exploits any of it today, while the spellings ahead of it are
    paid for by every app written now.
-7. `seams.md` — the child seam is the surface users write every day; three of its ten items are
-   asymmetries that make the documented rule false in practice.
+7. `seams.md` — the child seam is the surface users write every day. Landed 2026-12-09: `.child()`
+   and `.splice()` take the same trait (`IntoSplice`), so text is a child through either name and
+   `IntoChildList` — the elements-only twin — is gone; the tuple and array impls moved across, so
+   nothing that compiled before stopped. Two of its five remaining items are asymmetries that make
+   the documented rule false in practice.
 8. `scroll.md` — Stage 4 is half-built (`VirtualList` shipped, `Sheet` and `Tiles` did not), so the
    framework carries a component the plan says should have moved to `examples/`.
 9. `documentation.md` — the docs are the product surface, and three of its open items are pages the
@@ -205,9 +208,9 @@ stopped competing with the spelling work an app author pays for today.
 | `documentation.md` | the end-user documentation site, and the queue features feed page work into | 2026-12-03 | 7 | 0 | 0 | open — three pages that do not exist yet, the generated prop reference, the grammar-door sweep, the kit page, and the drifted `path:line` citations |
 | `scroll.md` | the viewport: publication, windowing, the components that leave | 2026-12-04 | 4 | 1 | 1 | open, Stage 4 half-built |
 | `never-crash.md` | the panic policy — what may panic and what must not | 2026-12-05 | 3 | 0 | 0 | policy + 3 open |
-| `seams.md` | the child-value boundary, doc pins, verification debt | 2026-12-05 | 6 | 1 | 0 | open |
+| `seams.md` | the child-value boundary, doc pins, verification debt | 2026-12-05 | 5 | 1 | 0 | open |
 
-Totals: **202 open, 4 unverified, 53 deferred**. Twenty-one features; seven closed.
+Totals: **201 open, 4 unverified, 53 deferred**. Twenty-one features; seven closed.
 
 ## Reading these numbers
 
