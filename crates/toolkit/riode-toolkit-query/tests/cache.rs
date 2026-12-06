@@ -219,3 +219,84 @@ fn a_seeded_value_reads_as_fresh() {
         "an optimistic write is stamped as landed, not as stale"
     );
 }
+
+/// A fetch that stays in flight until it is cancelled or half a second passes.
+fn slow_fetch(
+    _key: &str,
+    cancel: &riode_toolkit_common::Cancel,
+) -> riode_toolkit_common::HookResult<u32> {
+    for _ in 0..100 {
+        if cancel.is_cancelled() {
+            return Err(HookError::Cancelled);
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    Ok(7u32)
+}
+
+#[test]
+fn a_second_reader_cannot_clear_the_first_readers_spinner() {
+    let (runtime, _ambient) = harness();
+    let cx = Cx::new(Rc::clone(&runtime));
+
+    let first = cx.enter_keyed("panel-a", || {
+        use_query("health").fetch(|_key, cancel| slow_fetch("health", cancel))
+            .call()
+    });
+    assert!(first.fetching.get(), "the first reader's request is out");
+
+    // The second reader joins the flight already in flight: `fetching` is the
+    // entry's, so nothing new is issued.
+    let second = cx.enter_keyed("panel-b", || {
+        use_query("health").fetch(|_key, cancel| slow_fetch("health", cancel))
+            .call()
+    });
+    assert!(second.fetching.get(), "the second reader sees the same flight");
+
+    // Its cancel is a detach: it did not start this request, so it may not abort
+    // it and may not clear the spinner the first reader is waiting behind.
+    second.cancel();
+    assert!(
+        first.fetching.get(),
+        "a reader that joined someone else's flight cannot clear its spinner"
+    );
+
+    settle(&runtime, || !first.fetching.get());
+    assert_eq!(
+        first.data.get(),
+        Some(7),
+        "the request the second reader tried to cancel still answered"
+    );
+    assert_eq!(second.data.get(), Some(7), "and both readers see the value");
+}
+
+#[test]
+fn the_owner_cancelling_ends_the_shared_flight() {
+    let (runtime, _ambient) = harness();
+    let cx = Cx::new(Rc::clone(&runtime));
+
+    let reader = cx.enter_keyed("panel-a", || {
+        use_query("health").fetch(|_key, cancel| slow_fetch("health", cancel))
+            .call()
+    });
+    assert!(reader.fetching.get());
+
+    reader.cancel();
+    assert!(
+        !reader.fetching.get(),
+        "the reader that started the flight ends it without waiting for the worker"
+    );
+    assert_eq!(reader.status.get(), QueryStatus::Idle);
+
+    // The abandoned run must not publish: its token fired and the entry is on a
+    // newer run, so the value never lands.
+    settle(&runtime, || reader.status.get() == QueryStatus::Idle);
+    std::thread::sleep(Duration::from_millis(60));
+    pump_all(&runtime);
+    pump_tasks(&runtime);
+    assert_eq!(
+        reader.data.get(),
+        None,
+        "a cancelled run cannot publish its answer"
+    );
+}

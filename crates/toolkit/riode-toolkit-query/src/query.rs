@@ -9,11 +9,11 @@ use riode_core::reactive::computed::Computed;
 use riode_core::reactive::hooks::{use_effect, use_signal, Teardown};
 use riode_core::reactive::signal::Signal;
 use riode_toolkit_common::{
-    clock_of, use_cell, use_runtime, Cancel, Canceller, ClockSlot, Equality, HookError, HookResult,
-    Key, Same,
+    clock_of, use_cell, use_runtime, Cancel, ClockSlot, Equality, HookError, HookResult, Key, Same,
 };
 
 use crate::client::use_query_client;
+use crate::entry::FlightSlot;
 use crate::flight::{Fetch, Flight};
 use crate::retry::Retry;
 use crate::status::QueryStatus;
@@ -149,17 +149,23 @@ impl<K: Key + Send, T: Clone + Send + 'static> UseQueryCall<K, T> {
         }
 
         // Recalled, not reallocated: a rebuild between a fetch and a cancel must
-        // find the live canceller, or `cancel` silently cancels nothing.
-        let cancel_slot: Rc<RefCell<Option<Canceller>>> = use_cell(|| None);
-        let generation: Rc<RefCell<u64>> = use_cell(|| 0u64);
+        // find the live flight, or `cancel` silently cancels nothing. The flight
+        // itself lives in the entry, so a rebuild cannot lose track of it either.
+        let slot = entry.flight();
+        // This call site's identity, stable across rebuilds: the cell holds one
+        // allocation and every build takes a handle to it, so `Rc::ptr_eq` is the
+        // ownership test. Two readers of one key cannot mistake themselves for
+        // each other — the bug a shared `fetching` signal could not see.
+        let owner_cell: Rc<RefCell<Rc<()>>> = use_cell(|| Rc::new(()));
+        let owner = Rc::clone(&owner_cell.borrow());
         let flight = Flight {
             runtime: Rc::clone(&runtime),
             clock: clock.clone(),
             fetch: self.fetch,
             key: self.key.clone(),
             schedule: self.retry.schedule(),
-            cancel_slot: Rc::clone(&cancel_slot),
-            generation: Rc::clone(&generation),
+            flight: Rc::clone(&slot),
+            owner: Rc::clone(&owner),
             data,
             status,
             fetching,
@@ -182,8 +188,8 @@ impl<K: Key + Send, T: Clone + Send + 'static> UseQueryCall<K, T> {
             error,
             updated_at,
             fire,
-            cancel_slot,
-            generation,
+            flight: slot,
+            owner,
         }
     }
 }
@@ -210,8 +216,8 @@ pub struct Query<T: Clone + 'static> {
     /// When the current value landed.
     pub updated_at: Signal<Option<Instant>>,
     fire: Rc<dyn Fn()>,
-    cancel_slot: Rc<RefCell<Option<Canceller>>>,
-    generation: Rc<RefCell<u64>>,
+    flight: FlightSlot,
+    owner: Rc<()>,
 }
 
 impl<T: Clone + 'static> Query<T> {
@@ -220,17 +226,23 @@ impl<T: Clone + 'static> Query<T> {
         (self.fire)()
     }
 
-    /// Abandons the in-flight fetch, leaving the value on hand.
+    /// Abandons the in-flight fetch **this call site started**, leaving the value
+    /// on hand.
     ///
-    /// The generation is bumped first and `fetching` cleared immediately: a
+    /// The entry's run is bumped first and `fetching` cleared immediately: a
     /// fetch body blocked in a call does not poll its token, so waiting for the
     /// apply step would leave `fetching == true` and make the next `refetch`
     /// return early as "already fetching" — a cancel that cancels the future
     /// too.
+    ///
+    /// A reader that joined somebody else's flight detaches instead: it does not
+    /// abort the request and does not clear the spinner, because that spinner is
+    /// the other reader's answer arriving. Before this, a second reader's
+    /// `cancel` cleared the shared `fetching` while the request was still out
+    /// and the first reader was still waiting for it.
     pub fn cancel(&self) {
-        *self.generation.borrow_mut() += 1;
-        if let Some(canceller) = self.cancel_slot.borrow_mut().take() {
-            canceller.cancel();
+        if !self.flight.borrow_mut().cancel_owned_by(&self.owner) {
+            return;
         }
         self.fetching.set(false);
         self.status.set(if self.data.get().is_some() {

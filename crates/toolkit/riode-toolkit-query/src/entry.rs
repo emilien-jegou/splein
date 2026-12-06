@@ -1,9 +1,11 @@
 // Responsibility: One cached read — the signals that *are* its state.
 
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use riode_core::reactive::signal::Signal;
-use riode_toolkit_common::{HookError, Key, Runtime};
+use riode_toolkit_common::{cancel, Cancel, Canceller, HookError, Key, Runtime};
 
 use crate::status::QueryStatus;
 
@@ -37,6 +39,75 @@ pub struct Entry<K: Key + Send, T: Clone + 'static> {
     pub(crate) updated_at: Signal<Option<Instant>>,
     /// How long a value stays fresh.
     pub(crate) stale_after: Duration,
+    /// The one flight this entry allows. Shared with every call site's handle, so
+    /// ownership of the request is a fact about the entry rather than a tally each
+    /// call site keeps beside it.
+    pub(crate) flight: FlightSlot,
+}
+
+/// The entry's single flight, shared with the call sites that read it.
+pub(crate) type FlightSlot = Rc<RefCell<FlightState>>;
+
+/// Who asked for the fetch in flight, and how to end it.
+///
+/// One flight per key is the cache's contract, and the contract only holds if
+/// there is one place that says who owns it: the canceller, the run the entry is
+/// on, and the call site that started it. Kept inside the entry so no call site
+/// can hold a stale copy.
+#[derive(Default)]
+pub(crate) struct FlightState {
+    /// Bumped by every start and every owner-cancel, so an apply step can tell
+    /// it has been superseded. A run id, not a clock.
+    run: u64,
+    /// The token of the run in flight, held so its owner can cancel it.
+    canceller: Option<Canceller>,
+    /// The call site that started the run. Identity is the handle, not a name.
+    owner: Option<Rc<()>>,
+}
+
+impl FlightState {
+    /// Starts a run for `owner`, superseding whatever was in flight.
+    pub(crate) fn start(&mut self, owner: Rc<()>) -> (u64, Cancel) {
+        self.run += 1;
+        let (token, canceller) = cancel::channel();
+        self.canceller = Some(canceller);
+        self.owner = Some(owner);
+        (self.run, token)
+    }
+
+    /// Ends the flight, but only the one `owner` started. Reports whether it did.
+    ///
+    /// A reader that joined someone else's fetch may stop watching; it may not
+    /// abort the request, and it may not clear the spinner — that spinner is the
+    /// other reader's answer arriving.
+    pub(crate) fn cancel_owned_by(&mut self, owner: &Rc<()>) -> bool {
+        let ours = match &self.owner {
+            Some(current) => Rc::ptr_eq(current, owner),
+            None => false,
+        };
+        if !ours {
+            return false;
+        }
+        self.run += 1;
+        self.owner = None;
+        match self.canceller.take() {
+            Some(canceller) => {
+                canceller.cancel();
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Settles the run `run`, if it is still the current one. Reports whether it was.
+    pub(crate) fn settle(&mut self, run: u64) -> bool {
+        if self.run != run {
+            return false;
+        }
+        self.canceller = None;
+        self.owner = None;
+        true
+    }
 }
 
 impl<K: Key + Send, T: Clone + 'static> Entry<K, T> {
@@ -47,13 +118,19 @@ impl<K: Key + Send, T: Clone + 'static> Entry<K, T> {
     pub fn new(runtime: &Runtime, key: K, stale_after: Duration) -> Self {
         Self {
             key,
-            data: Signal::new(std::rc::Rc::clone(runtime), None),
-            status: Signal::new(std::rc::Rc::clone(runtime), QueryStatus::Idle),
-            fetching: Signal::new(std::rc::Rc::clone(runtime), false),
-            error: Signal::new(std::rc::Rc::clone(runtime), None),
-            updated_at: Signal::new(std::rc::Rc::clone(runtime), None),
+            data: Signal::new(Rc::clone(runtime), None),
+            status: Signal::new(Rc::clone(runtime), QueryStatus::Idle),
+            fetching: Signal::new(Rc::clone(runtime), false),
+            error: Signal::new(Rc::clone(runtime), None),
+            updated_at: Signal::new(Rc::clone(runtime), None),
             stale_after,
+            flight: Rc::new(RefCell::new(FlightState::default())),
         }
+    }
+
+    /// The entry's flight, for a call site's handle.
+    pub(crate) fn flight(&self) -> FlightSlot {
+        Rc::clone(&self.flight)
     }
 
     /// The key this entry answers for.

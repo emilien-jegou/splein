@@ -5,15 +5,15 @@
 // — one flight per entry, a retry ladder that sleeps on the worker, and an apply
 // step that never touches a signal from the worker thread.
 
-use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use riode_core::reactive::signal::Signal;
 use riode_core::reactive::spawn_task_with;
-use riode_toolkit_common::{cancel, Cancel, Canceller, ClockSlot, HookError, HookResult, Key, Runtime};
+use riode_toolkit_common::{Cancel, ClockSlot, HookError, HookResult, Key, Runtime};
 
+use crate::entry::FlightSlot;
 use crate::retry::retryable;
 use crate::status::QueryStatus;
 
@@ -27,9 +27,11 @@ pub(crate) struct Flight<K: Key + Send, T: Clone + Send + 'static> {
     pub(crate) fetch: Fetch<K, T>,
     pub(crate) key: K,
     pub(crate) schedule: Vec<Duration>,
-    pub(crate) cancel_slot: Rc<RefCell<Option<Canceller>>>,
-    /// Which run this call site is on. See [`Query::cancel`].
-    pub(crate) generation: Rc<RefCell<u64>>,
+    /// The entry's single flight: who owns it and how to end it. The call site
+    /// contributes its identity, not a copy of the state.
+    pub(crate) flight: FlightSlot,
+    /// This call site's identity, which is what makes it the owner or not.
+    pub(crate) owner: Rc<()>,
     pub(crate) data: Signal<Option<T>>,
     pub(crate) status: Signal<QueryStatus>,
     pub(crate) fetching: Signal<bool>,
@@ -48,8 +50,8 @@ impl<K: Key + Send, T: Clone + Send + 'static> Flight<K, T> {
         let fetch = Arc::clone(&self.fetch);
         let key = self.key.clone();
         let schedule = self.schedule.clone();
-        let cancel_slot = Rc::clone(&self.cancel_slot);
-        let generation = Rc::clone(&self.generation);
+        let flight = Rc::clone(&self.flight);
+        let owner = Rc::clone(&self.owner);
         let data = self.data;
         let status = self.status;
         let fetching = self.fetching;
@@ -60,20 +62,13 @@ impl<K: Key + Send, T: Clone + Send + 'static> Flight<K, T> {
             if fetching.get() {
                 return;
             }
-            let run_id = {
-                let mut generation = generation.borrow_mut();
-                *generation += 1;
-                *generation
-            };
-            let (token, canceller) = cancel::channel();
-            *cancel_slot.borrow_mut() = Some(canceller);
+            let (run_id, token) = flight.borrow_mut().start(Rc::clone(&owner));
             fetching.set(true);
             if data.get().is_none() {
                 status.set(QueryStatus::Pending);
             }
 
-            let apply_slot = Rc::clone(&cancel_slot);
-            let apply_generation = Rc::clone(&generation);
+            let apply_flight = Rc::clone(&flight);
             let apply_clock = clock.clone();
             let work_fetch = Arc::clone(&fetch);
             let work_key = key.clone();
@@ -86,11 +81,12 @@ impl<K: Key + Send, T: Clone + Send + 'static> Flight<K, T> {
                     // A cancelled or superseded run must not publish. Its token
                     // fired, but a body blocked in a call may never have looked:
                     // writing here would clobber the newer run's value, or the
-                    // `Idle` a cancel just wrote.
-                    if *apply_generation.borrow() != run_id {
+                    // `Idle` a cancel just wrote. `settle` is the entry's own
+                    // answer to "is this still my flight", so no call site can
+                    // disagree with it.
+                    if !apply_flight.borrow_mut().settle(run_id) {
                         return;
                     }
-                    *apply_slot.borrow_mut() = None;
                     fetching.set(false);
                     match outcome {
                         Ok(value) => {

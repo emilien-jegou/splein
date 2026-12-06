@@ -22,10 +22,6 @@ surgery on `Entry`.
 
 ## High
 
-- [ ] 🧱 **A cache entry owns its single flight, so no reader can cancel another's.** Every call site builds its own `cancel_slot` and generation with `use_cell`, while all of them share the entry's `fetching` signal — which is why one reader cancels the request another is waiting on, and why the entry's state is editable from outside it. `Entry` gains the flight (`RefCell<FlightState> { canceller, generation, owner }`) and `Query` keeps only its own run id; `flight.rs` takes the entry instead of two cells. Ownership becomes a rule the type can state: a reader may cancel a flight it started, everyone else detaches.
-  - Where: `crates/toolkit/riode-toolkit-query/src/entry.rs`, `query.rs:153-154`, `flight.rs:30-32,59-70`
-  - Gate: `tests/cache.rs::a_second_reader_cannot_clear_the_first_readers_spinner`, `the_owner_cancelling_ends_the_shared_flight`
-
 - [ ] 🐛 **A cache key collision cannot alias two entries, because identity is a type with equality.** `slot_of` folds the user key and the `(K, T)` identity into one `u64` and uses it as the map key; a cross-type collision makes `find` return `None` and `entry` then *overwrites the live slot*. `KeyId { fingerprint, types: TypeId }` as the map key plus a per-fingerprint bucket — equality instead of presumed uniqueness — without adding an `Eq` bound to the public `Key` trait; a same-type collision logs and keeps the first entry rather than evicting it.
   - Where: `crates/toolkit/riode-toolkit-query/src/client.rs:58,107-138,236-238`
   - Gate: `tests/cache.rs::two_key_types_that_hash_alike_do_not_share_a_slot`, `a_bucket_never_overwrites_a_live_entry`
