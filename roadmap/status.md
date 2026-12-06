@@ -131,11 +131,13 @@ type. Gate: `crates/core/riode-elements/tests/namespace_probe.rs`. Page work: th
    the file and is now **closed**, 2026-12-09: every shorthand family has a verdict and five rows
    found real defects — the gap pair's direction, the per-prop colour copies, the missing `scale`
    axis, a `translate` that panicked the proc macro, and two holes in the `text:` namespace.)* The
-   migration is done: every attribute grammar is build-time, every one lives in `riode-grammar` as a
-   `Spec`, and each value type reads it through `FromStr` (or an inherent `parse` where the stages
-   belong to another crate) — `filter`, `geometry`, `stroke`, `grid`, `place` and `mask` were the
-   last six, and the two run-time readers that had been the *looser* of a pair (`cols`, `place`) are
-   the proof the layer was worth building. The property table now lives in
+   migration is almost done: every attribute grammar is build-time, eleven of the thirteen live in
+   `riode-grammar` as a `Spec`, and each value type reads it through `FromStr` (or an inherent
+   `parse` where the stages belong to another crate) — `filter`, `geometry`, `stroke`, `grid`,
+   `place` and `mask` were the last six, and the two run-time readers that had been the *looser* of
+   a pair (`cols`, `place`) are the proof the layer was worth building. **Two remain**: `paint`
+   (`fill`, the gradients) and `sizing` (`w`/`h`), each still a macro-side parser beside a
+   hand-written core twin, with parity asserted by a test instead of by one parser. The property table now lives in
    `riode-elements-schema` — its own crate for the reason the proc-macro crate cannot host it and
    `riode-elements` cannot be hosted by it — so the registry the call-site macros read is reachable
    from outside the macro crate, and `crates/core/riode-elements/tests/syntax_table_probe.rs` pins
@@ -185,7 +187,7 @@ stopped competing with the spelling work an app author pays for today.
 | `dsl.md` | the view macro, prop grammar and prop inventory | 2026-11-23 | 12 | 0 | 1 | open |
 | `dsl-deferred.md` | parked DSL surface, each with its reason | 2026-11-23 | 0 | 1 | 28 | deferred |
 | `dsl-control-flow.md` | Rust-style control flow (`if`/`match`/`for` as expressions) | 2026-11-23 | 15 | 0 | 0 | open |
-| `grammars.md` | one grammar, one parser, callable from `view!` and from Rust | 2026-12-05 | 2 | 0 | 0 | open — every grammar is build-time, all seven divergences are closed, the spelling audit is **closed**, every grammar lives in `riode-grammar` with its `FromStr`/`parse` twin, and the property table is `riode-elements-schema`'s; what is left is the doc blocks and the third-party kit |
+| `grammars.md` | one grammar, one parser, callable from `view!` and from Rust | 2026-12-05 | 3 | 0 | 0 | open — every grammar is build-time, all seven divergences are closed, the spelling audit is **closed**, eleven of thirteen grammars live in `riode-grammar` with their `FromStr`/`parse` twin, and the property table is `riode-elements-schema`'s; left: `paint` and `sizing` (two implementations each, parity-tested), the doc blocks, the third-party kit |
 | `signatures.md` | what a call site may look like — arity, flags, chains | 2026-12-05 | 1 | 0 | 2 | open — the constructor minimum, the flag sweep, three record arguments and the component constructors landed; two items deferred for an owner's call |
 | `toolkit.md` | `crates/toolkit/` — the platform and service crates | 2026-12-01 | 25 | 0 | 0 | open |
 | `toolkit-system.md` | desktop/system integration — tray, notifications, polkit, store | 2026-12-02 | 5 | 0 | 10 | open, mostly deferred |
@@ -197,7 +199,7 @@ stopped competing with the spelling work an app author pays for today.
 | `never-crash.md` | the panic policy — what may panic and what must not | 2026-12-05 | 3 | 0 | 0 | policy + 3 open |
 | `seams.md` | the child-value boundary, doc pins, verification debt | 2026-12-05 | 6 | 1 | 0 | open |
 
-Totals: **214 open, 4 unverified, 53 deferred**. Twenty-one features; six closed.
+Totals: **215 open, 4 unverified, 53 deferred**. Twenty-one features; six closed.
 
 ## Reading these numbers
 

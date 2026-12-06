@@ -16,13 +16,15 @@ documented as a call-site form**: `transition!`, `drag!`, `filter!` and `text_sh
 `stroke`, `outline`, `shape`, `mask`, `transform`, `sizing`. The rest are simple enough that a macro
 would only rename them (see *Decisions that bind*).
 
-The audit is closed and **every attribute grammar now lives in `riode-grammar`**: each one is a
+The audit is closed and **eleven of the thirteen grammars now live in `riode-grammar`**: each is a
 `Spec` the proc macro renders and the value type reads through its own `FromStr` (or, where the type
-belongs to another crate and its stages to this one, an inherent `parse`). The `mask` expression was
-the last, and its tokenizer is the crate's only hand-written one, because parentheses are tokens and
-the kit drops separators. What is left is what the layer was *for*: the registry the call-site
-macros have to read, the doc block each grammar item owes its reader, and the kit a third-party prop
-would need to own a grammar of its own.
+belongs to another crate and its stages to this one, an inherent `parse`). `mask` was the eleventh,
+and its tokenizer is the only hand-written one in the crate, because parentheses are tokens and the
+kit drops separators. **Two are left, and they are the two with a run-time twin to honour rather
+than invent**: `paint` (`fill`, the gradients, the material list) and `sizing` (`w`/`h`), each of
+which already has a second implementation in core, pinned against the literal by a parity test
+rather than unified. Moving those is the remaining code work; the doc block each grammar item owes
+its reader, and the kit a third-party prop would need, follow it.
 
 The parser kit and the compile-time grammar authoring surface are `roadmap/dsl.md`'s
 `riode-macro-grammar` item, moved here because this file is what it exists for. `format!`-style
@@ -74,6 +76,24 @@ family is audited before it is published. The asymmetries that remain are decisi
 modifiers; `shadow` carries one colour while `fill` layers freely.
 
 ## The call sites
+
+- [ ] 🧱 **`paint` and `sizing` are the two grammars with two implementations.** *(The residue of the
+  migration above.)* `fill`'s parser is `macros/src/primitives/value_parser/{paint,gradient}.rs` and
+  `w`/`h`'s is `layout.rs`'s `parse_size`; each has a hand-written twin in core
+  (`Color::from_str`, `Size::from_str`) and a parity test
+  (`grammar_macros.rs::the_size_grammar_matches_its_runtime_twin`). Parity is asserted, not
+  structural, so the two can drift the moment one side gains a word — which is exactly what happened
+  to the seven grammars the divergence item closed.
+  - Why: the paint grammar is the largest vocabulary in the DSL (colours, two gradient forms, a
+    material list) and the size grammar is on every box; they are the two where a drift is most
+    expensive and least visible.
+  - Where: a `riode-grammar::paint` holding the colour/stop/gradient grammar and a
+    `riode-grammar::sizing` holding the keyword and unit table; consumers
+    `value_parser::{paint,gradient,layout}.rs` and `foundation::{color,sizing}.rs`.
+  - Gate: the parity tests become unnecessary — one parser, so they are deleted rather than kept in
+    step, and each grammar's tests run from `riode-grammar` alone.
+  - Needs: the stop/angle arithmetic to read the same in a gradient stop and a colour, which is the
+    hole the `format!`-style values in `roadmap/dsl.md` will force anyway.
 
 - [ ] 🧱 **Every grammar-bearing item says how it is built.** The wrappers carry one line of doc, if
   that; the parsers carry the vocabulary and the error policy in a module comment nobody can reach
