@@ -58,11 +58,14 @@ type. Gate: `crates/core/riode-elements/tests/namespace_probe.rs`. Page work: th
 1. **`gestures.md` — the gesture, named instead of derived.** *(Owner's call, 2026-12-07: high
    priority, `pinch` first.)* The engine publishes samples — a press, a move, a wheel delta, a key —
    and that layer is complete; what an app author writes is the layer above it, and only
-   `on:drag-*` exists. The file names the seven gestures that earn a prop: `pinch` (scale, rotation
+   `on:drag-*` exists. The file names the nine gestures that earn a prop: `pinch` (scale, rotation
    and a two-finger pan are three readings of the same two points, so they are one event), `swipe`
    (the commitment a gesture's end makes, fired once), `pointer-cancel` (a correctness bug before it
    is a feature — the tracker already clears the state and reports nothing), `context-menu`,
-   `long-press`, `key-up`, and `focus`/`blur`. Two rules: a gesture reports what the samples cannot,
+   `long-press`, `key-up`, `focus`/`blur`, `ClickInfo::contacts` (a tap is a tap whatever the finger
+   count, which is macOS's smart zoom for free instead of a prop per platform), and
+   `PointerKind::Pen` (a pen in proximity is not a mouse, and enter/leave is already the right
+   life for it). Two rules: a gesture reports what the samples cannot,
    and a gesture's life is `GesturePhase` — one enum, shared with the wheel. The groundwork landed
    the same day: `PointerEvent` carries a `PointerId`, and `ScrollPhase` became `GesturePhase`.
 2. **`animation-triggers.md` — the motion that follows a gesture, not a `set`.** *(FLIP landed 2026-12-06:
@@ -144,7 +147,7 @@ Then the existing list, in this order and for these reasons:
 | `toolkit.md` | `crates/toolkit/` — the platform and service crates | 2026-12-01 | 25 | 0 | 0 | open |
 | `toolkit-system.md` | desktop/system integration — tray, notifications, polkit, store | 2026-12-02 | 5 | 0 | 10 | open, mostly deferred |
 | `animation.md` | the motion API — springs, transitions, the declared phases, presence | 2026-12-03 | 11 | 0 | 2 | open |
-| `gestures.md` | the named gesture — pinch, swipe, cancel, the press-and-hold family | 2026-12-07 | 7 | 0 | 2 | open — `pinch` leads |
+| `gestures.md` | the named gesture — pinch, swipe, cancel, the press-and-hold family | 2026-12-07 | 9 | 0 | 1 | open — `pinch` leads |
 | `animation-triggers.md` | what starts a motion without a `set` — layout, gestures, scroll, stagger | 2026-12-03 | 2 | 0 | 0 | open — FLIP, the layout transaction, `drag="…"`, the scroll release, the element-site stagger, the stagger grid and the keyboard reorder landed; reorder's autoscroll wiring leads |
 | `animation-engine.md` | the animation execution model — tracks, sampling, scheduling | 2026-12-03 | 5 | 0 | 1 | open |
 | `documentation.md` | the end-user documentation site, and the queue features feed page work into | 2026-12-03 | 15 | 0 | 0 | open |
@@ -152,7 +155,7 @@ Then the existing list, in this order and for these reasons:
 | `never-crash.md` | the panic policy — what may panic and what must not | 2026-12-05 | 3 | 0 | 0 | policy + 3 open |
 | `seams.md` | the child-value boundary, doc pins, verification debt | 2026-12-05 | 9 | 1 | 0 | open |
 
-Totals: **244 open, 4 unverified, 52 deferred**. Twenty-two features; four closed.
+Totals: **246 open, 4 unverified, 51 deferred**. Twenty-two features; four closed.
 
 ## Reading these numbers
 

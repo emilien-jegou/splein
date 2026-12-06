@@ -180,6 +180,10 @@ layout::transaction(|| {                   // the ordinary case the hook never h
 <g on:long-press={move |p: &LongPressInfo| peek.begin(p.position)} />   // held, not dragged
 <g on:key-up={move |k: &KeyEvent| peek.end()} />
 <g on:focus={…} on:blur={…} />
+// a tap is a tap whatever the finger count — smart zoom needs no prop of its own
+<g on:click={move |c: &ClickInfo| if (c.click_count, c.contacts) == (2, 2) { toggle_zoom() }} />
+// a pen in proximity is not a mouse, and enter/leave is already the right life for it
+<g on:pointer-enter={move |h: &HoverInfo| if h.kind == PointerKind::Pen { preview.set(Some(h.position)) }} />
 
 // ── OPEN — a scroll-driven timeline, declared on the element ────────────────────────────────────
 <g from="opacity 0" timeline="view entry cover 40%" transition={spring} />
