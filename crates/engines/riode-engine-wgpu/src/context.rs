@@ -10,7 +10,7 @@ use wgpu::{
 };
 use winit::window::Window;
 
-use crate::options::RenderOptions;
+use crate::options::{Extent, RenderOptions};
 use crate::report::{texture_bytes, GpuAllocation};
 
 /// Retained GPU adapter, device, and surface swapchain container.
@@ -367,20 +367,11 @@ impl WgpuContext {
     /// Initializes a context that presents into a window winit owns, with the default dials.
     ///
     /// A host that wants the environment's dials (a developer's `RIODE_SCALE=2`) calls
-    /// [`Self::init_with`] with [`RenderOptions::from_env`]; the render path itself never reads
-    /// the environment.
+    /// [`Self::init_target`] with [`RenderOptions::from_env`]; the render path itself never reads
+    /// the environment. A window is a surface target, so that door takes it too — there is no
+    /// window-typed twin to keep in step.
     pub async fn init(window: Arc<Window>, width: u32, height: u32) -> Result<Self, String> {
-        Self::init_with(window, width, height, RenderOptions::default()).await
-    }
-
-    /// The same, with the dials stated.
-    pub async fn init_with(
-        window: Arc<Window>,
-        width: u32,
-        height: u32,
-        options: RenderOptions,
-    ) -> Result<Self, String> {
-        Self::init_target(window, width, height, options).await
+        Self::init_target(window, Extent::new(width, height), RenderOptions::default()).await
     }
 
     /// Initializes a context that presents into a surface the *host* owns.
@@ -397,16 +388,20 @@ impl WgpuContext {
         width: u32,
         height: u32,
     ) -> Result<Self, String> {
-        Self::init_target(target, width, height, RenderOptions::default()).await
+        Self::init_target(target, Extent::new(width, height), RenderOptions::default()).await
     }
 
     /// The same, with the dials stated — the door a host bootstrap takes.
+    ///
+    /// The size arrives as one [`Extent`] rather than as two numbers because this door also carries
+    /// the dials: four positional parameters would put the dials' meaning at a position no reader
+    /// can name (`cargo lint`, `shorthand-arity`).
     pub async fn init_target(
         target: impl Into<wgpu::SurfaceTarget<'static>>,
-        width: u32,
-        height: u32,
+        extent: Extent,
         options: RenderOptions,
     ) -> Result<Self, String> {
+        let (width, height) = (extent.width, extent.height);
         use riode::app::runner::backend::{
             BackendStartupPhase as Phase, BackendStartupPhaseTiming,
         };
@@ -490,7 +485,7 @@ impl WgpuContext {
 
     /// Initializes a headless GPU context: adapter + device with no window surface.
     pub async fn init_headless(width: u32, height: u32) -> Result<Self, String> {
-        Self::headless(width, height, RenderOptions::default()).await
+        Self::headless(Extent::new(width, height), RenderOptions::default()).await
     }
 
     /// The same, with one dial stated — the supersampling factor.
@@ -508,15 +503,13 @@ impl WgpuContext {
             render_scale,
             ..RenderOptions::default()
         };
-        Self::headless(width, height, options).await
+        Self::headless(Extent::new(width, height), options).await
     }
 
-    /// A headless context with the dials stated.
-    pub async fn headless(
-        width: u32,
-        height: u32,
-        options: RenderOptions,
-    ) -> Result<Self, String> {
+    /// A headless context with the dials stated — `Extent` for the reason [`Self::init_target`] has
+    /// it: one fact, stated once, so that this door stays at two arguments.
+    pub async fn headless(extent: Extent, options: RenderOptions) -> Result<Self, String> {
+        let (width, height) = (extent.width, extent.height);
         let (instance, backends) = create_instance();
         let adapter = select_best_adapter(&instance, None, backends)?;
         let adapter_info = adapter.get_info();

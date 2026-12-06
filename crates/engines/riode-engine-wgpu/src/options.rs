@@ -23,6 +23,34 @@
 
 use std::path::PathBuf;
 
+/// The pixel size a context renders into: one fact, stated once.
+///
+/// A context is built from a surface, a size and the [dials](RenderOptions). The size is two
+/// numbers that always travel together — a width without a height is not a surface — so it is a
+/// value rather than two parameters. That is also what keeps a constructor that states every fact
+/// at three arguments: `init_target(target, extent, options)` reads its arguments positionally, and
+/// a fourth one would be a number the reader cannot name (`cargo lint`, `shorthand-arity`; the same
+/// reason [`RenderOptions`] is a struct and not nine booleans).
+///
+/// Not `wgpu::Extent3d`: this surface is two-dimensional, and no depth may be invented for it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Extent {
+    pub width: u32,
+    pub height: u32,
+}
+
+impl Extent {
+    pub const fn new(width: u32, height: u32) -> Self {
+        Self { width, height }
+    }
+}
+
+impl From<(u32, u32)> for Extent {
+    fn from((width, height): (u32, u32)) -> Self {
+        Self::new(width, height)
+    }
+}
+
 /// Whether the disk-backed pipeline cache is used, and where it lives.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum PipelineCache {

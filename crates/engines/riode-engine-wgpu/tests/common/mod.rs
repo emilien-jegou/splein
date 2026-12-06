@@ -6,7 +6,7 @@ use riode::foundation::{
     Chain, Color, DamageRegion, Geo, Needs, Outsets, Pass, Point, Reach, ResolvedRect,
 };
 use riode::scene::scene::Scene;
-use riode_engine_wgpu::{ReadbackBuffer, RenderOptions, WgpuContext, WgpuRenderer};
+use riode_engine_wgpu::{Extent, ReadbackBuffer, RenderOptions, WgpuContext, WgpuRenderer};
 
 pub const WIDTH: u32 = 320;
 pub const HEIGHT: u32 = 200;
@@ -38,7 +38,7 @@ pub fn renderer_at_with(
     height: u32,
     options: RenderOptions,
 ) -> (WgpuRenderer, ReadbackBuffer) {
-    let gpu = pollster::block_on(WgpuContext::headless(width, height, options))
+    let gpu = pollster::block_on(WgpuContext::headless(Extent::new(width, height), options))
         .expect("headless WGPU context");
     (WgpuRenderer::new(gpu), ReadbackBuffer::new())
 }

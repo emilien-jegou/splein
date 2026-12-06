@@ -16,7 +16,7 @@ mod text_shadow;
 
 pub use backend::WgpuBackend;
 pub use context::WgpuContext;
-pub use options::{PipelineCache, RenderOptions};
+pub use options::{Extent, PipelineCache, RenderOptions};
 pub use renderer::set_encode_census_enabled;
 pub use renderer::{EncodeCensus, FrameVerify, ReadbackBuffer, WgpuRenderer};
 pub use formats::intermediate_format;
@@ -91,7 +91,7 @@ pub fn create_backend(
     width: u32,
     height: u32,
 ) -> Result<Box<dyn riode::app::runner::backend::Backend>, BackendError> {
-    create_backend_with(window, width, height, RenderOptions::from_env())
+    create_backend_with(window, Extent::new(width, height), RenderOptions::from_env())
 }
 
 /// The same, with the dials stated instead of taken from the environment.
@@ -102,9 +102,8 @@ pub fn create_backend(
 /// and never touches the process's environment.
 pub fn create_backend_with(
     window: Arc<winit::window::Window>,
-    width: u32,
-    height: u32,
+    extent: Extent,
     options: RenderOptions,
 ) -> Result<Box<dyn riode::app::runner::backend::Backend>, BackendError> {
-    Ok(Box::new(WgpuBackend::with_options(window, width, height, options)?))
+    Ok(Box::new(WgpuBackend::with_options(window, extent, options)?))
 }

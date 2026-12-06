@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use tracing::instrument;
 
 use crate::context::WgpuContext;
-use crate::options::RenderOptions;
+use crate::options::{Extent, RenderOptions};
 use crate::renderer::WgpuRenderer;
 
 /// Device pixels per logical pixel this backend renders at.
@@ -46,21 +46,20 @@ impl WgpuBackend {
         width: u32,
         height: u32,
     ) -> Result<Self, BackendError> {
-        Self::with_options(window, width, height, RenderOptions::default())
+        Self::with_options(window, Extent::new(width, height), RenderOptions::default())
     }
 
     /// A backend with the dials stated — the shape a host and a probe both use.
     pub fn with_options(
         window: Arc<winit::window::Window>,
-        width: u32,
-        height: u32,
+        extent: Extent,
         options: RenderOptions,
     ) -> Result<Self, BackendError> {
+        let (width, height) = (extent.width, extent.height);
         let scale = options.density(window.scale_factor() as f32);
         let gpu = pollster::block_on(WgpuContext::init_target(
             Arc::clone(&window),
-            width,
-            height,
+            extent,
             options,
         ))
         .map_err(BackendError::init)?;

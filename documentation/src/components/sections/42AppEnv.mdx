@@ -53,13 +53,13 @@ from the environment once, at boot, through `create_backend`; the render path re
 so two renderers in one process can carry different arms and a probe says what it wants:
 
 ```rust
-use riode_engine_wgpu::{create_backend_with, RenderOptions, PipelineCache};
+use riode_engine_wgpu::{create_backend_with, Extent, RenderOptions, PipelineCache};
 
 // what a host bootstrap does (RIODE_SCALE=2, RIODE_REFERENCE=1, …)
 App::config().backend_factory(riode_engine_wgpu::create_backend).run(Page);
 
 // what a probe does: the arm is stated, the environment is not touched
-let backend = create_backend_with(window, 800, 600, RenderOptions {
+let backend = create_backend_with(window, Extent::new(800, 600), RenderOptions {
     reference: true,
     show_damage: true,
     render_scale: 2.0,
@@ -67,6 +67,10 @@ let backend = create_backend_with(window, 800, 600, RenderOptions {
     ..RenderOptions::default()
 });
 ```
+
+The surface's size travels as one `Extent` through the doors that also state the dials: a width
+without a height is not a surface, and spelling it as two arguments would put the dials in fourth
+position, where a reader can no longer name them.
 
 | Variable | What it sets |
 | :--- | :--- |

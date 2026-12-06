@@ -194,8 +194,7 @@ pub fn overlay_run(cfg: &OverlayConfig) -> Result<(), Box<dyn std::error::Error>
     let gpu = pollster::block_on(WgpuContext::init_target(
         // SAFETY: `layer` and `conn` outlive the surface target (they outlive the loop).
         unsafe { surface_target(&conn, &layer) },
-        width,
-        height,
+        riode_engine_wgpu::Extent::new(width, height),
         options,
     ))
     .map_err(|e| format!("{}: gpu init failed: {e}", cfg.namespace))?;
