@@ -51,6 +51,33 @@ in the transport:
   whole one. Both backends read through it, so "hit the cap" and "finished" are
   different answers everywhere.
 
+## A URL is three parsed types
+
+`Url` holds `Scheme`, `Authority` and `RequestTarget`, and the only door into
+any of them is `FromStr` (`Url::parse` is the whole-URL one). Nothing in the crate
+takes a `String` for a destination, so what a request line can carry is what a
+URL can hold:
+
+- `Scheme` is `Http` or `Https` — an enum, because "is this encrypted" is not a
+  comparison someone should have to remember. It owns `default_port()` and
+  `is_secure()`, and anything else (`file:`, `ftp:`) is a refusal, not a request
+  sent nowhere.
+- `Authority` is a host and an optional port. User info (`@`), a fragment (`#`),
+  a query (`?`), a path separator, whitespace, a control byte and a non-host byte
+  have no representation; a non-digit port is refused rather than read as "no
+  port". An IPv6 literal is stored bracket-free (what the resolver wants) and
+  re-bracketed by `Display` (what the `Host` header wants).
+- `RequestTarget` is path and query. A space, a control byte, a non-ASCII byte or
+  a `#` would end the request line or split it in two, so none of them has a
+  spelling, and the writer in `transport.rs` formats the target without
+  re-checking. A redirect's `Location` is peer text and leaves through the same
+  door (`Url::resolve`), so a peer cannot widen what a target is.
+
+`HttpDate` (`riode_toolkit_net::http_date`) is the same shape for the date
+headers: one type for `If-Modified-Since`, `Retry-After` and `Last-Modified`,
+round-tripping a `SystemTime` through the calendar instead of parsing text at each
+call site.
+
 ## Cancellation
 
 `send(&cancel)` can be abandoned while it is blocked, not only between steps: the

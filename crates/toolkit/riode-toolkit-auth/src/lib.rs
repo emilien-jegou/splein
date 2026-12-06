@@ -13,7 +13,7 @@ mod wire;
 pub use greetd::{
     exchange, read_response, run_auth, GreetdRequest, GreetdResponse, GreetdStep, DEFAULT_SOCKET,
 };
-pub use pam::{apply_event, PamConversation};
+pub use pam::{apply_event, PamConversation, Prompt};
 pub use pam_stack::PamStack;
 pub use wire::{PamEvent, PamMessage, PamResponse, PamResult};
 

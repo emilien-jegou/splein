@@ -6,7 +6,15 @@ the xdg-desktop-portal Settings interface, and the home trash at
 `$XDG_DATA_HOME/Trash`.
 
 - `use_portal_settings(runtime)`: `use_portal_settings(runtime: Rc<RefCell<ReactiveRuntime>>) -> PortalSettings`. A live head — `appearance()` yields the `Signal<Appearance>` (`color_scheme` plus an optional `accent` RGB triple), `color_scheme()` a computed `ColorScheme` (NoPreference / Dark / Light), `available()` the `Availability`.
-- `Trash`: plain operations, not a subscription — `Trash::home()`, then `list() -> Vec<TrashEntry>`, `trash(&Path)`, `restore(&TrashEntry)`, `empty()`, each `io::Result` where it can fail. The shell wraps them in its own reactive state; trashing is a command.
+- `Trash`: plain operations, not a subscription — `Trash::home()`, then `list() -> Vec<TrashEntry>`, `trash(&Path) -> TrashEntry`, `restore(&TrashId)`, `empty()`, each `io::Result` where it can fail. The shell wraps them in its own reactive state; trashing is a command.
+
+  An entry is named by a `TrashId`, which only `list()` or `trash()` issues: it
+  is exactly one normal path component, so a stored or forged entry cannot name
+  a path outside the trash. `restore` re-reads the entry's own `.trashinfo` and
+  checks the `Path=` it finds — absolute, no `..` hop — rather than trusting a
+  destination a caller supplies, and `TrashEntry::original_path` is a display
+  value for that reason. Restoring over an existing file is refused
+  (`ErrorKind::AlreadyExists`), per the spec.
 
 ## The degrade rule
 
@@ -28,7 +36,8 @@ pub fn Page() -> impl IntoElement {
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     let portal = use_portal_settings(runtime);
     let scheme = portal.color_scheme().get();
-    let trashed = Trash::home().list();
+    let trash = Trash::home().ok();
+    let trashed = trash.as_ref().map(|trash| trash.list()).unwrap_or_default();
 
     view! {
         <text fs=15>{format!("{scheme:?}, {} items trashed", trashed.len())}</text>

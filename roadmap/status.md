@@ -221,12 +221,12 @@ stopped competing with the spelling work an app author pays for today.
 | `animation.md` | the motion API — springs, transitions, the declared phases, presence | 2026-12-03 | 12 | 0 | 2 | open |
 | `gestures.md` | the named gesture — pinch, swipe, cancel, the press-and-hold family | 2026-12-07 | 0 | 0 | 1 | closed — every gesture landed; three/four-finger is the compositor's |
 | `animation-engine.md` | the animation execution model — tracks, sampling, scheduling | 2026-12-03 | 5 | 0 | 1 | open |
-| `documentation.md` | the end-user documentation site, and the queue features feed page work into | 2026-12-03 | 10 | 0 | 0 | open — three pages that do not exist yet, the generated prop reference, the grammar-door sweep, the kit page, the drifted `path:line` citations, and two toolkit pages whose signatures drifted (auth/xdg, net/image) |
+| `documentation.md` | the end-user documentation site, and the queue features feed page work into | 2026-12-03 | 9 | 0 | 0 | open — three pages that do not exist yet, the generated prop reference, the grammar-door sweep, the kit page, the drifted `path:line` citations, and the picture loader's page. The auth/xdg signature drift and `libs/net.mdx`'s parsed URL types are written |
 | `scroll.md` | the viewport: publication, windowing, the components that leave | 2026-12-04 | 4 | 1 | 1 | open, Stage 4 half-built |
 | `never-crash.md` | the panic policy — what may panic and what must not | 2026-12-05 | 3 | 0 | 0 | policy + 3 open |
 | `seams.md` | the child-value boundary, doc pins, verification debt | 2026-12-05 | 4 | 1 | 1 | open |
 
-Totals: **187 open, 4 unverified, 56 deferred**. Twenty features; ten closed.
+Totals: **186 open, 4 unverified, 56 deferred**. Twenty features; ten closed.
 
 The three numbers are the column sums, counted from the files rather than carried forward by hand;
 the drift that had accumulated (a `documentation.md` row one short, a `seams.md` deferral double
