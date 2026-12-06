@@ -2,6 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use riode_toolkit_common::{read_record, ReadError, ReadLimits};
+
 /// How a PAM conversation ended.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PamResult {
@@ -48,28 +50,66 @@ pub enum PamEvent {
     Exit(PamResult),
 }
 
-pub(crate) fn write_event(
-    stream: &mut impl std::io::Write,
-    event: &PamEvent,
-) -> std::io::Result<()> {
-    let mut line = serde_json::to_string(event).expect("frame serializes");
-    line.push('\n');
-    // Flush unconditionally: the conversation is line-delimited lockstep, and
-    // a buffered writer (BufWriter) would otherwise hold the frame until the
-    // 8 KiB buffer fills — deadlocking both sides of the socketpair.
-    stream.write_all(line.as_bytes())?;
-    stream.flush()
+/// What one frame may cost.
+///
+/// A frame is one JSON line and this protocol's own events are a few hundred
+/// bytes, so this is orders of magnitude of slack — and it is the difference
+/// between `read_line`, which grows with whatever a peer sends, and a reader that
+/// ends the conversation instead.
+const FRAME_LIMITS: ReadLimits = ReadLimits {
+    max_record: 64 * 1024,
+    max_total: 64 * 1024,
+    max_records: 1,
+};
+
+/// The line-delimited JSON codec over one end of the socketpair.
+///
+/// The bound lives here rather than at each call site: these two methods are the
+/// only way bytes become an event, so no conversation can forget it.
+pub(crate) struct Frames<S> {
+    stream: S,
 }
 
-pub(crate) fn read_event(stream: &mut impl std::io::BufRead) -> std::io::Result<PamEvent> {
-    let mut line = String::new();
-    let read = stream.read_line(&mut line)?; // riode-lint: allow(unbounded-read): roadmap/hardening.md — the frame codec gains MAX_FRAME
-    if read == 0 {
-        // EOF: the child died mid-conversation
-        return Ok(PamEvent::Exit(PamResult::Aborted));
+impl<S> Frames<S> {
+    /// Wraps one end of the conversation.
+    pub(crate) fn new(stream: S) -> Self {
+        Self { stream }
     }
-    serde_json::from_str(&line)
-        .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))
+}
+
+impl<S: std::io::Write> Frames<S> {
+    /// Writes one frame.
+    pub(crate) fn write(&mut self, event: &PamEvent) -> std::io::Result<()> {
+        let mut line = serde_json::to_string(event).expect("frame serializes");
+        line.push('\n');
+        // Flush unconditionally: the conversation is line-delimited lockstep, and
+        // a buffered writer (BufWriter) would otherwise hold the frame until the
+        // 8 KiB buffer fills — deadlocking both sides of the socketpair.
+        self.stream.write_all(line.as_bytes())?;
+        self.stream.flush()
+    }
+}
+
+impl<S: std::io::BufRead> Frames<S> {
+    /// Reads one frame, or reports that the peer went away.
+    ///
+    /// A clean EOF is the child dying mid-conversation, which is a result and
+    /// not an error: the shell shows it as aborted. A frame past the cap is an
+    /// error, because there is no half a frame to answer.
+    pub(crate) fn read(&mut self) -> std::io::Result<PamEvent> {
+        match read_record(&mut self.stream, FRAME_LIMITS) {
+            Ok(record) => serde_json::from_str(record.as_str())
+                .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error)),
+            Err(ReadError::Io(error)) if error.kind() == std::io::ErrorKind::UnexpectedEof => {
+                Ok(PamEvent::Exit(PamResult::Aborted))
+            }
+            Err(ReadError::Io(error)) => Err(error),
+            Err(other) => Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                other.to_string(),
+            )),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -85,21 +125,19 @@ mod tests {
     #[test]
     fn events_round_trip_through_a_socket_pair() {
         let (mut write_end, read_end) = unix_socket_pair();
-        write_event(
-            &mut write_end,
-            &PamEvent::Message(PamMessage {
+        Frames::new(&mut write_end)
+            .write(&PamEvent::Message(PamMessage {
                 message: "Password:".into(),
                 echo: false,
                 error: false,
                 response_required: true,
-            }),
-        )
-        .expect("write");
-        write_event(&mut write_end, &PamEvent::Response(PamResponse::default()))
+            }))
+            .expect("write");
+        Frames::new(&mut write_end).write(&PamEvent::Response(PamResponse::default()))
             .expect("write");
         let mut reader = BufReader::new(read_end);
         assert_eq!(
-            read_event(&mut reader).expect("read"),
+            Frames::new(&mut reader).read().expect("read"),
             PamEvent::Message(PamMessage {
                 message: "Password:".into(),
                 echo: false,
@@ -108,7 +146,7 @@ mod tests {
             })
         );
         assert_eq!(
-            read_event(&mut reader).expect("read"),
+            Frames::new(&mut reader).read().expect("read"),
             PamEvent::Response(PamResponse::default())
         );
     }
@@ -119,10 +157,22 @@ mod tests {
         // must reach the peer without a drop or explicit flush by the caller.
         let (write_end, read_end) = unix_socket_pair();
         let mut buffered = std::io::BufWriter::new(write_end);
-        write_event(&mut buffered, &PamEvent::Message(PamMessage::default()))
+        Frames::new(&mut buffered).write(&PamEvent::Message(PamMessage::default()))
             .expect("write");
         let mut reader = BufReader::new(read_end);
-        assert_eq!(read_event(&mut reader).expect("read"), PamEvent::Message(PamMessage::default()));
+        assert_eq!(Frames::new(&mut reader).read().expect("read"), PamEvent::Message(PamMessage::default()));
+    }
+
+    #[test]
+    fn a_frame_past_the_cap_is_an_error_not_a_growth() {
+        // A peer picks the content of a frame, never how much this side allocates
+        // for it: an unterminated frame is refused rather than read to the end.
+        // A cursor and not a socketpair: what is under test is the reader's
+        // bound, and a peer filling a socket buffer would only add a reason for
+        // the test to block (writing 70 KiB before the read does exactly that).
+        let mut peer = std::io::Cursor::new(vec![b'x'; 70_000]);
+        let error = Frames::new(&mut peer).read().expect_err("over the cap");
+        assert_eq!(error.kind(), std::io::ErrorKind::InvalidData);
     }
 
     #[test]
@@ -130,7 +180,7 @@ mod tests {
         let (write_end, read_end) = unix_socket_pair();
         drop(write_end);
         let mut reader = BufReader::new(read_end);
-        assert_eq!(read_event(&mut reader).expect("read"), PamEvent::Exit(PamResult::Aborted));
+        assert_eq!(Frames::new(&mut reader).read().expect("read"), PamEvent::Exit(PamResult::Aborted));
     }
 
     fn unix_socket_pair() -> (std::os::unix::net::UnixStream, std::os::unix::net::UnixStream) {

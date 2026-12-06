@@ -83,14 +83,6 @@ per commit.
 
 ## High — the wire: untrusted bytes and fields
 
-- [ ] 🔒 **A PAM module cannot make the helper allocate what it asks for, because the reply block is one owned type.** The `calloc` multiplication is already safe (`calloc` fails rather than overflows, and `NULL` becomes `PAM_CONV_ERR`), but `msg_count` itself has no ceiling and the walk is bounded only by what the module claims. One `Replies` value owning count *and* memory, with a `MAX_PAM_MESSAGES` ceiling checked at construction, so the arithmetic and the bound exist once rather than in the callback.
-  - Where: `crates/toolkit/riode-toolkit-auth/src/pam_child.rs:208,214,219`
-  - Gate: `pam_child.rs::a_refused_message_count_is_not_allocated` (a pure `accepts(count)` predicate — the callback needs libpam-owned pointers)
-
-- [ ] 🔒 **A PAM frame cannot be unbounded, because both ends speak through one codec.** `read_event` is `read_line` into an unbounded `String`, so a broken helper grows the shell-side pump buffer; `write_event` writes whatever it serialised, and does it with an `expect` that is also a standing no-panic violation. A `Frames<S>` codec holding `MAX_FRAME`, with `read`/`write` as its only operations, and the `expect` gone with the raw call — the parent and the helper both already funnel through these two functions, so the cap applies symmetrically with no call-site change.
-  - Where: `crates/toolkit/riode-toolkit-auth/src/wire.rs:51,64,55`
-  - Gate: `wire.rs::an_oversize_frame_is_a_protocol_error`, `a_frame_at_the_limit_round_trips`
-
 - [ ] 🔒 **A compressed picture cannot be decoded into a gigabyte, because the decode is reached only through a checked header.** `fetch_image_with` passes `Limits::default()` and hands the whole body to `load_from_memory`, which decodes at header dimensions before `into_rgba8` allocates four bytes per pixel — a few-KB PNG at 40000² is 6.4 GB. `ImageLimits { transfer, max_pixels, max_dimension }` is a parameter of the fetch, the dimensions are read from the header first, and the `DynamicImage` is produced only after they pass, so there is no `load_from_memory(bytes)` call site left; `Cancel::never()` becomes the caller's token.
   - Where: `crates/core/riode-image-assets/src/remote.rs:36,49-51`
   - Gate: `remote_tests.rs::a_body_over_the_byte_cap_is_refused`, `a_picture_over_the_pixel_cap_is_refused_before_decoding`

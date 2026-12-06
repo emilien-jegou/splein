@@ -1,7 +1,7 @@
 // Responsibility: The PAM helper's process plumbing — find it, spawn it with the socket, pump, and
 // reclaim.
 
-use crate::wire::{read_event, PamEvent, PamResult};
+use crate::wire::{Frames, PamEvent, PamResult};
 use riode_toolkit_common::BridgeSender;
 use std::io::{BufReader, BufWriter};
 use std::os::fd::AsRawFd;
@@ -173,7 +173,7 @@ fn is_executable(path: &Path) -> bool {
 
 pub(super) fn pump_child(mut reader: BufReader<UnixStream>, sender: BridgeSender<PamEvent>) {
     loop {
-        match read_event(&mut reader) {
+        match Frames::new(&mut reader).read() {
             Ok(event @ PamEvent::Exit(_)) => {
                 sender.emit(event);
                 return;

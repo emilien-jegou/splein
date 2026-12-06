@@ -2,7 +2,7 @@
 
 use crate::pam_fork::{pump_child, reap_if_exited, spawn_child, ChildHandle};
 use crate::pam_stack::PamStack;
-use crate::wire::{write_event, PamEvent, PamMessage, PamResult};
+use crate::wire::{Frames, PamEvent, PamMessage, PamResult};
 use riode_core::reactive::{ReactiveRuntime, Signal};
 use riode_toolkit_common::{Bridge, Subscription};
 use std::cell::RefCell;
@@ -172,7 +172,7 @@ impl PamConversation {
         let event = PamEvent::Response(crate::wire::PamResponse {
             response: response.to_string(),
         });
-        if write_event(&mut handle._writer, &event).is_err() {
+        if Frames::new(&mut handle._writer).write(&event).is_err() {
             tracing::warn!(target: "riode::toolkit", "pam: response write failed");
         }
         self.response_required.set(false);

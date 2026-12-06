@@ -1,6 +1,7 @@
 // Responsibility: The PAM helper child — dlopen libpam and run the conversation.
 
-use crate::wire::{read_event, write_event, PamEvent, PamMessage, PamResult, PamResponse};
+use crate::pam_replies::Replies;
+use crate::wire::{Frames, PamEvent, PamMessage, PamResult, PamResponse};
 use std::ffi::{CStr, CString};
 use std::io::{BufReader, BufWriter};
 use std::os::unix::net::UnixStream;
@@ -44,7 +45,7 @@ pub(crate) struct Service<'a> {
 /// every Message prompt, then exits with the script's final event.
 fn run_stub(script: &str, reader: &mut BufReader<UnixStream>, writer: &mut BufWriter<UnixStream>) {
     let Ok(text) = std::fs::read_to_string(script) else {
-        let _unused = write_event(writer, &PamEvent::Exit(PamResult::StartFailed)); // best-effort: the parent may be gone
+        let _unused = Frames::new(&mut *writer).write(&PamEvent::Exit(PamResult::StartFailed)); // best-effort: the parent may be gone
         return;
     };
     for line in text.lines() {
@@ -53,19 +54,19 @@ fn run_stub(script: &str, reader: &mut BufReader<UnixStream>, writer: &mut BufWr
         };
         match event {
             PamEvent::Message(message) => {
-                if write_event(writer, &PamEvent::Message(message)).is_err() {
+                if Frames::new(&mut *writer).write(&PamEvent::Message(message)).is_err() {
                     return;
                 }
-                read_event(reader).ok(); // one response per prompt
+                Frames::new(&mut *reader).read().ok(); // one response per prompt
             }
             PamEvent::Exit(result) => {
-                let _unused = write_event(writer, &PamEvent::Exit(result)); // best-effort: the parent may be gone
+                let _unused = Frames::new(&mut *writer).write(&PamEvent::Exit(result)); // best-effort: the parent may be gone
                 return;
             }
             PamEvent::Response(_) => {}
         }
     }
-    let _unused = write_event(writer, &PamEvent::Exit(PamResult::PamError)); // best-effort: the parent may be gone
+    let _unused = Frames::new(&mut *writer).write(&PamEvent::Exit(PamResult::PamError)); // best-effort: the parent may be gone
 }
 
 type PamHandle = *mut libc::c_void;
@@ -91,9 +92,9 @@ struct PamMessageStr {
 }
 
 #[repr(C)]
-struct PamResponseStr {
-    resp: *mut libc::c_char,
-    resp_retcode: libc::c_int,
+pub(crate) struct PamResponseStr {
+    pub(crate) resp: *mut libc::c_char,
+    pub(crate) resp_retcode: libc::c_int,
 }
 
 type PamStartFn = unsafe extern "C" fn(
@@ -152,7 +153,7 @@ fn run_pam(
     // SAFETY: dlopen + symbol resolution, annotated as one unit below.
     #[allow(clippy::multiple_unsafe_ops_per_block)]
     let Some(pam) = (unsafe { load_pam() }) else {
-        let _unused = write_event(writer, &PamEvent::Exit(PamResult::StartFailed)); // best-effort: the parent may be gone
+        let _unused = Frames::new(&mut *writer).write(&PamEvent::Exit(PamResult::StartFailed)); // best-effort: the parent may be gone
         return;
     };
     let state = Box::into_raw(Box::new(Conversation {
@@ -176,7 +177,7 @@ fn run_pam(
         )
     };
     if status != 0 {
-        let _unused = write_event(writer, &PamEvent::Exit(PamResult::StartFailed)); // best-effort: the parent may be gone
+        let _unused = Frames::new(&mut *writer).write(&PamEvent::Exit(PamResult::StartFailed)); // best-effort: the parent may be gone
         return;
     }
     // SAFETY: libpam's documented contract; handle from our pam_start.
@@ -190,7 +191,7 @@ fn run_pam(
     };
     // SAFETY: paired with our pam_start; libpam frees the handle.
     unsafe { (pam.end)(handle, result) };
-    let _unused = write_event(writer, &PamEvent::Exit(outcome)); // best-effort: the parent may be gone
+    let _unused = Frames::new(&mut *writer).write(&PamEvent::Exit(outcome)); // best-effort: the parent may be gone
 }
 
 /// The pam_conv callback: relay PAM's messages over the pipe, read answers.
@@ -205,17 +206,12 @@ extern "C" fn conversation(
 ) -> libc::c_int {
     // SAFETY: libpam passes our own appdata back.
     let state = unsafe { &mut *(appdata as *mut Conversation) };
-    if msg_count <= 0 || msg.is_null() || resp.is_null() {
+    if msg.is_null() || resp.is_null() {
         return 4; // PAM_CONV_ERR
     }
-    // SAFETY: the reply array libpam frees (with each entry's `resp` string,
-    // per its contract); calloc zeroes the retcode fields we never touch.
-    let replies = unsafe {
-        libc::calloc(msg_count as usize, size_of::<PamResponseStr>()) as *mut PamResponseStr
+    let Some(mut replies) = Replies::new(msg_count) else {
+        return 4; // PAM_CONV_ERR: an impossible count, or no memory
     };
-    if replies.is_null() {
-        return 4; // PAM_CONV_ERR
-    }
     for index in 0..msg_count as isize {
         // SAFETY: reading libpam-owned message pointers, one annotated unit.
         #[allow(clippy::multiple_unsafe_ops_per_block)]
@@ -236,20 +232,13 @@ extern "C" fn conversation(
             error: style == 3,
             response_required: style == 1 || style == 2,
         };
-        if write_event(&mut state.writer, &PamEvent::Message(message)).is_err() {
+        if Frames::new(&mut state.writer).write(&PamEvent::Message(message)).is_err() {
             return 4; // PAM_CONV_ERR (libpam frees the array)
         }
         if style != 3 && style != 4 {
-            match read_event(&mut state.reader) {
+            match Frames::new(&mut state.reader).read() {
                 Ok(PamEvent::Response(PamResponse { response, .. })) => {
-                    let answer = CString::new(response).unwrap_or_default().into_raw();
-                    // SAFETY: entry `index` of our calloc'd array; libpam owns
-                    // (and frees) the array and each `resp` string.
-                    #[allow(clippy::multiple_unsafe_ops_per_block)]
-                    unsafe {
-                        (*replies.offset(index)).resp = answer;
-                        (*replies.offset(index)).resp_retcode = 0;
-                    }
+                    replies.answer(index as libc::c_int, &response);
                 }
                 _ => return 4, // PAM_CONV_ERR (libpam frees the array)
             }
@@ -258,7 +247,7 @@ extern "C" fn conversation(
     // SAFETY: libpam reads replies[0..msg_count]; hand the array over once.
     #[allow(clippy::multiple_unsafe_ops_per_block)]
     unsafe {
-        *resp = replies;
+        *resp = replies.release();
     }
     0 // PAM_SUCCESS
 }
