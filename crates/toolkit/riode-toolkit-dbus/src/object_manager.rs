@@ -10,8 +10,7 @@ use crate::object_collector::spawn_collector;
 use crate::connection::{BusKind, DBusConnection};
 use riode_core::reactive::ReactiveRuntime;
 use riode_core::reactive::signal::Signal;
-use riode_toolkit_common::{pump, Availability, Bridge, };
-use riode_toolkit_common::pump::PumpId;
+use riode_toolkit_common::{Availability, Bridge, Subscription};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -24,7 +23,9 @@ pub struct ObjectManager {
     availability: Availability,
     /// Shared with the collector thread; `dispose()` flips it.
     cancel: Cancel,
-    pump: Option<(Rc<RefCell<ReactiveRuntime>>, PumpId)>,
+    /// The registration, leased, held for its `Drop`: it ends when the last
+    /// clone of this watch goes, not when one of them disposes.
+    _lease: Option<Subscription>,
 }
 
 /// Objects of one service: path → interface → properties.
@@ -65,7 +66,7 @@ impl ObjectManager {
                     objects: Signal::new(Rc::clone(&runtime), ManagedObjects::new()),
                     availability: Availability::degraded(runtime),
                     cancel: Cancel::default(),
-                    pump: None,
+                    _lease: None,
                 };
                 head.handle(&ObjectEvent::Gone);
                 head
@@ -86,16 +87,17 @@ impl ObjectManager {
         let apply = Rc::new(apply_events(objects, availability.clone()));
         bridge.on_event(move |event| apply(event));
         // Keep the bridge drainable by the host's pump_all: without a
-        // registration the receiver dies with this scope and every later
-        // event is dropped.
-        let pump_id = pump::register(&runtime, Rc::new(move || bridge.pump()));
+        // registration the receiver dies with this scope and every later event is
+        // dropped. The lease owns it, so ending it is a drop rather than a call
+        // somebody has to remember.
+        let lease = Some(Subscription::new(&runtime, Rc::new(move || bridge.pump())));
         let cancel = Cancel::default();
         spawn_collector(sender, conn.clone(), destination, path, cancel.clone());
         Self {
             objects,
             availability,
             cancel,
-            pump: Some((runtime, pump_id)),
+            _lease: lease,
         }
     }
 
@@ -106,9 +108,6 @@ impl ObjectManager {
     pub fn dispose(&self) {
         self.cancel.cancel();
         self.handle(&ObjectEvent::Gone);
-        if let Some((runtime, id)) = &self.pump {
-            pump::unregister(runtime, *id);
-        }
     }
 
     /// Applies one backend event directly (tests; custom collectors).
@@ -123,7 +122,7 @@ impl ObjectManager {
             objects: Signal::new(Rc::clone(&runtime), ManagedObjects::new()),
             availability: Availability::new(runtime),
             cancel: Cancel::default(),
-            pump: None,
+            _lease: None,
         }
     }
 

@@ -6,10 +6,12 @@ The in-process half of the hardening effort. Every item here is a resource the p
 answer to something outside it — an OS thread per command, a collector thread and a bus match rule
 per watched object, a bridge registration per head — and a lifecycle that never ends it.
 
-The rule is the one in `hardening.md`: **an owner, not a call site**. Nine of these are the
+The rule is the one in `hardening.md`: **an owner, not a call site**. Most of what is left is the
 same defect — a head registers a pump and throws the id away, so nothing can ever unregister it — and
 no amount of calling `dispose()` at the right moment fixes that, because the *next* call site forgets
-too. `Drop` is the only place that cannot be forgotten, which is why the guard comes first. Where an
+too. `Drop` is the only place that cannot be forgotten, which is why the guard landed first
+(`common::Subscription`, 2026-12-09) and why `dispose()` stopped touching registrations: the dbus
+pair's disposal used to unregister the registration its siblings still drained. Where an
 item below still names an explicit `dispose()` call it is because the head already exposes one and a
 caller must stop early; the ownership itself is the guard's.
 
@@ -18,10 +20,19 @@ half is `hardening-state.md`.
 
 ## The primitives
 
-- [ ] 🧱 **A registered pump has an owner, so no call site can leak it.** `pump::register` returns a `Copy` `PumpId` that nobody owns; `PropertyGroup::dispose` unregisters unconditionally, so one clone's dispose kills every clone's drain; twelve hooks (media, monitor, network, notifications, polkit, power, sound, system, tray, xdg, desktop, display) discard the id entirely. A `Subscription` in `common` owning the id and the `Cancel`, `Rc`-shared so `Drop` runs on the reactive thread where the registry is thread-local, releasing on last drop. Then `PumpId` leaves the public surface entirely: a head that cannot hold the id cannot lose it, and the twelve leaks are compile errors rather than review findings.
-  - Where: `crates/toolkit/riode-toolkit-common/src/` (new `subscription.rs`), `pump.rs:37,53`, `dbus/src/property_group.rs:119`, `object_manager.rs:106`
-  - Gate: `pump.rs::clones_unregister_exactly_once`, `dbus/tests/object_manager.rs::a_clone_dispose_leaves_the_shared_pump_registered`
-
+- [ ] 🧱 **Twelve heads lease their pump, so `PumpId` can leave the public surface.** `common::Subscription`
+  landed 2026-12-09 and the dbus pair adopted it, so the *shape* is settled — what is left is the
+  conversion. Twelve hooks still call `pump::register(..)` and let the `Subscription` fall: media,
+  monitor, network, notifications, polkit, power, sound, system, tray, xdg, desktop, display, plus
+  `tray/src/menu.rs` and `auth/src/pam.rs`. Each takes a `lease: Subscription` field on its head, and
+  then `pump::register`/`unregister`/`PumpId` become crate-private — a head that cannot hold the id
+  cannot lose it, and the twelve leaks are compile errors rather than review findings.
+  - Why: a registration nothing owns is a pump that outlives its head (or dies with it, when the
+    discard happens to unregister), and it reads as working code.
+  - Where: `crates/toolkit/riode-toolkit-{media,monitor,network,notifications,polkit,power,sound,system,tray,xdg,desktop,display}/src/`,
+    `tray/src/menu.rs:103`, `auth/src/pam.rs:46`, `common/src/pump.rs:29-60`
+  - Gate: `pump.rs::count` falls to zero when a head drops, one per converted crate; the last one
+    deletes `PumpId` from the public surface.
 - [ ] 🐛 **BlueZ routes its commands through the executor.** Five call sites spawn a one-shot thread with no queue, cap, cancellation or retained handle, each opening a fresh blocking bus connection. The fix is the primitive above plus five submissions — and a full pool is a logged refusal, which is a state the reactive side can show rather than a thread count nobody watches.
   - Where: `crates/toolkit/riode-toolkit-bluetooth/src/device.rs:116,149,160,234,252`
   - Gate: `tests/device.rs::commands_are_bounded_and_refused_jobs_log`
@@ -39,10 +50,6 @@ half is `hardening-state.md`.
   - Gate: `tests/client.rs::cancelling_a_blocked_read_returns_cancelled_promptly`
 
 ## The collectors nobody disposes
-
-- [ ] 🐛 **One clone's dispose cannot kill the shared pump, because the pump belongs to a shared owner.** `ObjectManager` and `PropertyGroup` derive `Clone`, copy the same `Copy` `PumpId`, and dispose unconditionally — the doc comment claims the opposite, and the `Cancel` half really is shared and idempotent. The `Subscription` guard is the repair: `dispose()` becomes "drop the lease", which every clone shares and which runs once.
-  - Where: `crates/toolkit/riode-toolkit-dbus/src/object_manager.rs:21,27,106-112`, `property_group.rs:22,119-125`
-  - Gate: `tests/object_manager.rs::a_clone_dispose_leaves_the_shared_pump_registered` (the existing test cannot see it: `detached()` sets `pump: None`)
 
 - [ ] 🐛 **A `Gone` cannot be half-implemented, because the groups live in one type that knows how to go.** `LogindEvent::Gone` clears the lists and availability but never resets `sleeping`, and drops the session values without the `group.dispose()` that `SessionRemoved` performs one arm above. A `GroupSet<K>` in `riode-toolkit-dbus` whose `clear()` disposes what it holds, plus `Availability::lost()` clearing every signal it owns, makes `Gone` one call — and the same holds for the item below, which is the same defect in another crate.
   - Where: `crates/toolkit/riode-toolkit-system/src/logind.rs:115-126,136-140`

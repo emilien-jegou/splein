@@ -22,6 +22,8 @@
 //! - [`cancel`]: the token that travels into backend work, so an abandoned
 //!   request stops instead of being ignored.
 //! - [`pump`]: the host's single drain for every bridge on a runtime.
+//! - [`subscription`]: the lease on a registered pump — `Drop` releases, so no
+//!   call site can forget to unregister.
 //! - [`spawn`]: the injectable child-process spawner, so no test depends on an
 //!   installed binary.
 //! - [`executor`]: the one door to a background job — a bounded queue, a refusal
@@ -60,6 +62,8 @@ pub mod pump;
 pub mod shared;
 /// The `spawn` module.
 pub mod spawn;
+/// The lease on a registered pump.
+pub mod subscription;
 /// The `watch` module.
 pub mod watch;
 
@@ -82,4 +86,5 @@ pub use key::{fingerprint_of, All, Exact, Key, KeyPattern, Pat};
 pub use poll::{Poll, PollLease, PollWarden};
 pub use pump::{pump_all, PumpId};
 pub use shared::{carry_over, Runtime, Shared};
+pub use subscription::Subscription;
 pub use watch::MtimeWatch;

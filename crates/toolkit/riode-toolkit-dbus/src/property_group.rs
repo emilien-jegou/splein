@@ -11,8 +11,7 @@ use crate::property_collector::spawn_collector;
 use crate::connection::{BusKind, DBusConnection};
 use riode_core::reactive::ReactiveRuntime;
 use riode_core::reactive::signal::Signal;
-use riode_toolkit_common::{pump, Availability, Bridge};
-use riode_toolkit_common::pump::PumpId;
+use riode_toolkit_common::{Availability, Bridge, Subscription};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -27,7 +26,9 @@ pub struct PropertyGroup {
     pending_invalidations: Rc<RefCell<HashSet<String>>>,
     /// Shared with the collector thread; `dispose()` flips it.
     cancel: Cancel,
-    pump: Option<(Rc<RefCell<ReactiveRuntime>>, PumpId)>,
+    /// The registration, leased, held for its `Drop`: it ends when the last
+    /// clone of this group goes, not when one of them disposes.
+    _lease: Option<Subscription>,
 }
 
 /// Backend events, marshalled to the reactive thread through a `Bridge`.
@@ -67,7 +68,7 @@ impl PropertyGroup {
                     pending_changes: Rc::new(RefCell::new(HashMap::new())),
                     pending_invalidations: Rc::new(RefCell::new(HashSet::new())),
                     cancel: Cancel::default(),
-                    pump: None,
+                    _lease: None,
                 };
                 head.handle(&PropertyEvent::Gone);
                 head
@@ -96,9 +97,10 @@ impl PropertyGroup {
         ));
         bridge.on_event(move |event| apply(event));
         // Keep the bridge drainable by the host's pump_all: without a
-        // registration the receiver dies with this scope and every later
-        // event is dropped.
-        let pump_id = pump::register(&runtime, Rc::new(move || bridge.pump()));
+        // registration the receiver dies with this scope and every later event
+        // is dropped. The lease owns it, so ending it is a drop rather than a
+        // call somebody has to remember.
+        let lease = Some(Subscription::new(&runtime, Rc::new(move || bridge.pump())));
         let cancel = Cancel::default();
         spawn_collector(sender, conn, destination, path, interface, cancel.clone());
         Self {
@@ -107,7 +109,7 @@ impl PropertyGroup {
             pending_changes,
             pending_invalidations,
             cancel,
-            pump: Some((runtime, pump_id)),
+            _lease: lease,
         }
     }
 
@@ -119,9 +121,6 @@ impl PropertyGroup {
     pub fn dispose(&self) {
         self.cancel.cancel();
         self.handle(&PropertyEvent::Gone);
-        if let Some((runtime, id)) = &self.pump {
-            pump::unregister(runtime, *id);
-        }
     }
 
     /// Applies one backend event directly. Public so tests (and callers with
@@ -145,7 +144,7 @@ impl PropertyGroup {
             pending_changes: Rc::new(RefCell::new(HashMap::new())),
             pending_invalidations: Rc::new(RefCell::new(HashSet::new())),
             cancel: Cancel::default(),
-            pump: None,
+            _lease: None,
         }
     }
 
