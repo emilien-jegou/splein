@@ -807,18 +807,26 @@ coalesces several writes into one redraw instead of one per `set`.
 | `on:drag_end` | `DragInfo` |
 | `on:key` | `KeyEvent { code, shift, alt, ctrl, meta, repeat }` |
 
-Each of those eleven has an `_handled` twin — `on:click_handled`,
-`on:pointer_down_handled`, `on:wheel_handled`, and so on.
+One prop per event, and the handler's **return type** decides whether it continues:
+return nothing and the event bubbles (`()` converts to `Propagation::Bubble`),
+return `Propagation::Stop` and the walk ends there. There are no `_handled` twins —
+`on:click_handled` was the same event under a second name, chosen before a return
+type could say it.
 
-Every name in that table is one attribute: `on:click` and `on_click` are the same
-key (`:` and `-` both become `_`, so `on:pointer-down` works too), and `ref={…}` is
-stored as `bind_ref`. The colon is the spelling used in the examples because it
-reads as a namespace, not because it is a different mechanism.
+`on:` is a **namespace**, not a prefix: the name splits at the colon into
+namespace and member (`on` + `pointer_down`), and the namespace owns its members —
+`schema/namespace.rs` declares them once and a test keeps the property table in
+step. `on:pointer-down` and `on:pointer_down` are one member; `ref={…}` is stored
+as `bind_ref`. The colon is the spelling used everywhere because it reads as a
+namespace, which is also what lets a component declare one of its own later.
 
-The `…_handled` twins receive the same payload but must return `Propagation`:
-`Bubble` (default) or `Stop` (don't call ancestors). Everything else bubbles
-automatically. Use a `_handled` variant only where you actually want to stop the
-chain — a card whose inner chip should not also fire the card's click.
+Stopping is the pointed case — a card whose inner chip should not also fire the
+card's click:
+
+```rust
+<g on:pointer_down={move |_e: &PointerEvent| { chip.set(true); Propagation::Stop }} />
+<g on:pointer_down={move |_e: &PointerEvent| card.set(true)} />
+```
 
 `hit_test` decides whether a box can be hit at all: `"auto"` (default — only
 where it has a handler), `"opaque"` (swallows every click, for modal backdrops),
@@ -845,7 +853,7 @@ declaring one only overrides where you say it.
 let input = use_input();                                  // once, at the root
 let on_activate = Rc::new(move || save()) as Rc<dyn Fn()>;
 view! {
-    <g w="fill" h="fill" on_key_handled={input.key_handler()}>
+    <g w="fill" h="fill" on:key={input.key_handler()}>
         <Focusable input={input.clone()} name="save" on_activate={on_activate}>
             <text>"Save"</text>
         </Focusable>
@@ -869,7 +877,7 @@ through), `scope` (which focus scope it belongs to — declared, not inherited).
 closure.
 
 Keys are not handled by `Focusable`: the controller's root handler owns
-Tab/Shift+Tab/Enter/Space, which is why `on_key_handled={input.key_handler()}` goes
+Tab/Shift+Tab/Enter/Space, which is why `on:key={input.key_handler()}` goes
 on the root. A `on_key` handler elsewhere only sees what reaches it.
 
 **Dragging has a builder.** Wiring `on:pointer_down` + `on:drag_step` +
@@ -925,7 +933,7 @@ The rules are the tree's:
 
 **Keys are a typed event too.** `KeyEvent` is `'static` and `Clone`, so `subscribe::<KeyEvent>()` is
 the same call, and the typed walk runs *before* the handler chain: a listener on an ancestor can
-claim a key before any `on_key_handled` reaches it. That is also why a scroller no longer swallows
+claim a key before any `on:key` reaches it. That is also why a scroller no longer swallows
 keys — see §8.
 
 **Every event rides the channel, not just keys and customs.** The typed walk runs first on each
@@ -939,7 +947,7 @@ dispatch, and only what it leaves unconsumed reaches the handler slots:
 | drag | `DragInfo` — started / step / ended | `on:drag_start`, `on:drag_step`, `on:drag_end` |
 | wheel | `WheelInfo` (with `ScrollPhase`) | the viewport's wheel handling |
 | hover | `HoverInfo` on the node entered | `on:pointer_enter` / `on:pointer_leave` |
-| key | `KeyEvent` | `on_key_handled` |
+| key | `KeyEvent` | `on:key` |
 
 There is no separate `MouseDown`/`MouseUp` type: mousedown *is* `PointerEvent` with phase `Down`,
 which is why `subscribe::<PointerEvent>()` sees the whole press-drag-release run and a listener filters

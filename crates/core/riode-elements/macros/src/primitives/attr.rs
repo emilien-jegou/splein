@@ -4,14 +4,22 @@ use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
 use rstml::node::{KVAttributeValue, KeyedAttribute, KeyedAttributeValue};
 
+/// The setter an attribute name reaches.
+///
+/// A name is either plain (`gap`, `bind-ref`) or namespaced (`on:pointer-down`). A namespaced name is
+/// resolved against its namespace (`schema::namespace`) — the namespace owns its members, so a
+/// component can own one later without this function changing — and falls back to the flattened
+/// name when the namespace does not know the member, which lets the element's own property lookup
+/// report the typo at the site it was written.
 pub(crate) fn attr_method(key: &str) -> String {
     if key == "ref" {
         return "bind_ref".to_string();
     }
-    if let Some(ev) = key.strip_prefix("on:") {
-        return format!("on_{}", ev.replace(['-', ':'], "_"));
+    if let Some((namespace, member)) = key.split_once(':') {
+        return crate::schema::resolve(namespace, member)
+            .unwrap_or_else(|| crate::schema::flattened(namespace, member));
     }
-    key.replace(['-', ':'], "_")
+    key.replace('-', "_")
 }
 
 pub(crate) fn attr_value_tokens(attr: &KeyedAttribute) -> TokenStream2 {

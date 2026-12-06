@@ -77,11 +77,11 @@ pub(crate) fn scroll_viewport_group(
             on_pointer_enter={move |_: &HoverInfo| hover_enter.hovered.set(true)}
             on_pointer_move={move |_: &PointerEvent| hover_move.hovered.set(true)}
             on_pointer_leave={move |_: &HoverInfo| leave.hovered.set(false)}
-            on_drag_start_handled={move |info: &DragInfo| drag_start.drag_start(info)}
-            on_drag_step_handled={move |info: &DragInfo| drag_step.drag_step(info)}
-            on_drag_end_handled={move |info: &DragInfo| drag_end.drag_end(info)}
-            on_wheel_handled={move |info: &WheelInfo| wheel.wheel(info)}
-            on_key_handled={move |info: &KeyEvent| key.key(info)}
+            on:drag-start={move |info: &DragInfo| drag_start.drag_start(info)}
+            on:drag-step={move |info: &DragInfo| drag_step.drag_step(info)}
+            on:drag-end={move |info: &DragInfo| drag_end.drag_end(info)}
+            on:wheel={move |info: &WheelInfo| wheel.wheel(info)}
+            on:key={move |info: &KeyEvent| key.key(info)}
             on_click={move |info: &ClickInfo| click.click(info)}
         >
             {children}

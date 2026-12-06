@@ -1,4 +1,5 @@
-// Responsibility: Fluent pointer and click event binding for GroupElement.
+// Responsibility: The `on:` namespace's setters on `GroupElement` — one method per event, the
+// handler's return type deciding whether the event continues.
 
 use crate::group::GroupElement;
 use riode_core::input::{
@@ -10,192 +11,73 @@ pub trait Behavior {
     fn attach(self, row: GroupElement) -> GroupElement;
 }
 
-pub trait GroupHandlers: Sized {
-    fn on_click(self, f: impl Fn(&ClickInfo) + 'static) -> Self;
-    fn on_pointer_down(self, f: impl Fn(&PointerEvent) + 'static) -> Self;
-    fn on_pointer_up(self, f: impl Fn(&PointerEvent) + 'static) -> Self;
-    fn on_pointer_move(self, f: impl Fn(&PointerEvent) + 'static) -> Self;
-    fn on_pointer_enter(self, f: impl Fn(&HoverInfo) + 'static) -> Self;
-    fn on_pointer_leave(self, f: impl Fn(&HoverInfo) + 'static) -> Self;
-    fn on_drag_start(self, f: impl Fn(&DragInfo) + 'static) -> Self;
-    fn on_drag_step(self, f: impl Fn(&DragInfo) + 'static) -> Self;
-    fn on_drag_end(self, f: impl Fn(&DragInfo) + 'static) -> Self;
-    fn on_wheel(self, f: impl Fn(&WheelInfo) + 'static) -> Self;
-    fn on_key(self, f: impl Fn(&KeyEvent) + 'static) -> Self;
+/// One setter per member of the `on` namespace, over the handler's return type.
+///
+/// The macro exists so the *shape* is stated once: every event takes a closure that returns
+/// `impl Into<Propagation>`, so a handler that returns nothing bubbles (see the `From<()> impl on
+/// [`Propagation`]) and a handler that returns [`Propagation::Stop`] stops the walk. The doc string
+/// is the per-event half, which is what a reader looks at.
+macro_rules! handlers {
+    ($($(#[$doc:meta])* $method:ident => $field:ident : $event:ty),* $(,)?) => {
+        impl GroupElement {
+            $(
+                $(#[$doc])*
+                pub fn $method<R: Into<Propagation> + 'static>(
+                    mut self,
+                    f: impl Fn(&$event) -> R + 'static,
+                ) -> Self {
+                    self.handlers.$field = Some(Rc::new(move |e| f(e).into()));
+                    self
+                }
+            )*
+        }
+
+        /// The same members as a trait, so a type that forwards to a `GroupElement` can be handed
+        /// to an element builder without the caller naming the element.
+        pub trait GroupHandlers: Sized {
+            $(
+                $(#[$doc])*
+                fn $method<R: Into<Propagation> + 'static>(
+                    self,
+                    f: impl Fn(&$event) -> R + 'static,
+                ) -> Self;
+            )*
+        }
+
+        impl GroupHandlers for GroupElement {
+            $(
+                fn $method<R: Into<Propagation> + 'static>(
+                    self,
+                    f: impl Fn(&$event) -> R + 'static,
+                ) -> Self {
+                    self.$method(f)
+                }
+            )*
+        }
+    };
 }
 
-impl GroupElement {
-    pub fn on_click(mut self, f: impl Fn(&ClickInfo) + 'static) -> Self {
-        self.handlers.click = Some(Rc::new(move |i| {
-            f(i);
-            Propagation::Bubble
-        }));
-        self
-    }
-    pub fn on_pointer_down(mut self, f: impl Fn(&PointerEvent) + 'static) -> Self {
-        self.handlers.pointer_down = Some(Rc::new(move |e| {
-            f(e);
-            Propagation::Bubble
-        }));
-        self
-    }
-    pub fn on_pointer_up(mut self, f: impl Fn(&PointerEvent) + 'static) -> Self {
-        self.handlers.pointer_up = Some(Rc::new(move |e| {
-            f(e);
-            Propagation::Bubble
-        }));
-        self
-    }
-    pub fn on_pointer_move(mut self, f: impl Fn(&PointerEvent) + 'static) -> Self {
-        self.handlers.pointer_move = Some(Rc::new(move |e| {
-            f(e);
-            Propagation::Bubble
-        }));
-        self
-    }
-    pub fn on_pointer_enter(mut self, f: impl Fn(&HoverInfo) + 'static) -> Self {
-        self.handlers.pointer_enter = Some(Rc::new(move |i| {
-            f(i);
-            Propagation::Bubble
-        }));
-        self
-    }
-    pub fn on_pointer_leave(mut self, f: impl Fn(&HoverInfo) + 'static) -> Self {
-        self.handlers.pointer_leave = Some(Rc::new(move |i| {
-            f(i);
-            Propagation::Bubble
-        }));
-        self
-    }
-    pub fn on_drag_start(mut self, f: impl Fn(&DragInfo) + 'static) -> Self {
-        self.handlers.drag_start = Some(Rc::new(move |i| {
-            f(i);
-            Propagation::Bubble
-        }));
-        self
-    }
-    pub fn on_drag_step(mut self, f: impl Fn(&DragInfo) + 'static) -> Self {
-        self.handlers.drag_step = Some(Rc::new(move |i| {
-            f(i);
-            Propagation::Bubble
-        }));
-        self
-    }
-    pub fn on_drag_end(mut self, f: impl Fn(&DragInfo) + 'static) -> Self {
-        self.handlers.drag_end = Some(Rc::new(move |i| {
-            f(i);
-            Propagation::Bubble
-        }));
-        self
-    }
-    pub fn on_wheel(mut self, f: impl Fn(&WheelInfo) + 'static) -> Self {
-        self.handlers.wheel = Some(Rc::new(move |i| {
-            f(i);
-            Propagation::Bubble
-        }));
-        self
-    }
-    pub fn on_key(mut self, f: impl Fn(&KeyEvent) + 'static) -> Self {
-        self.handlers.key = Some(Rc::new(move |e| {
-            f(e);
-            Propagation::Bubble
-        }));
-        self
-    }
-
-    pub fn on_click_handled(mut self, f: impl Fn(&ClickInfo) -> Propagation + 'static) -> Self {
-        self.handlers.click = Some(Rc::new(f));
-        self
-    }
-    pub fn on_pointer_down_handled(
-        mut self,
-        f: impl Fn(&PointerEvent) -> Propagation + 'static,
-    ) -> Self {
-        self.handlers.pointer_down = Some(Rc::new(f));
-        self
-    }
-    pub fn on_pointer_up_handled(
-        mut self,
-        f: impl Fn(&PointerEvent) -> Propagation + 'static,
-    ) -> Self {
-        self.handlers.pointer_up = Some(Rc::new(f));
-        self
-    }
-    pub fn on_pointer_move_handled(
-        mut self,
-        f: impl Fn(&PointerEvent) -> Propagation + 'static,
-    ) -> Self {
-        self.handlers.pointer_move = Some(Rc::new(f));
-        self
-    }
-    pub fn on_pointer_enter_handled(
-        mut self,
-        f: impl Fn(&HoverInfo) -> Propagation + 'static,
-    ) -> Self {
-        self.handlers.pointer_enter = Some(Rc::new(f));
-        self
-    }
-    pub fn on_pointer_leave_handled(
-        mut self,
-        f: impl Fn(&HoverInfo) -> Propagation + 'static,
-    ) -> Self {
-        self.handlers.pointer_leave = Some(Rc::new(f));
-        self
-    }
-    pub fn on_drag_start_handled(mut self, f: impl Fn(&DragInfo) -> Propagation + 'static) -> Self {
-        self.handlers.drag_start = Some(Rc::new(f));
-        self
-    }
-    pub fn on_drag_step_handled(mut self, f: impl Fn(&DragInfo) -> Propagation + 'static) -> Self {
-        self.handlers.drag_step = Some(Rc::new(f));
-        self
-    }
-    pub fn on_drag_end_handled(mut self, f: impl Fn(&DragInfo) -> Propagation + 'static) -> Self {
-        self.handlers.drag_end = Some(Rc::new(f));
-        self
-    }
-    pub fn on_wheel_handled(mut self, f: impl Fn(&WheelInfo) -> Propagation + 'static) -> Self {
-        self.handlers.wheel = Some(Rc::new(f));
-        self
-    }
-    pub fn on_key_handled(mut self, f: impl Fn(&KeyEvent) -> Propagation + 'static) -> Self {
-        self.handlers.key = Some(Rc::new(f));
-        self
-    }
-}
-
-impl GroupHandlers for GroupElement {
-    fn on_click(self, f: impl Fn(&ClickInfo) + 'static) -> Self {
-        self.on_click(f)
-    }
-    fn on_pointer_down(self, f: impl Fn(&PointerEvent) + 'static) -> Self {
-        self.on_pointer_down(f)
-    }
-    fn on_pointer_up(self, f: impl Fn(&PointerEvent) + 'static) -> Self {
-        self.on_pointer_up(f)
-    }
-    fn on_pointer_move(self, f: impl Fn(&PointerEvent) + 'static) -> Self {
-        self.on_pointer_move(f)
-    }
-    fn on_pointer_enter(self, f: impl Fn(&HoverInfo) + 'static) -> Self {
-        self.on_pointer_enter(f)
-    }
-    fn on_pointer_leave(self, f: impl Fn(&HoverInfo) + 'static) -> Self {
-        self.on_pointer_leave(f)
-    }
-    fn on_drag_start(self, f: impl Fn(&DragInfo) + 'static) -> Self {
-        self.on_drag_start(f)
-    }
-    fn on_drag_step(self, f: impl Fn(&DragInfo) + 'static) -> Self {
-        self.on_drag_step(f)
-    }
-    fn on_drag_end(self, f: impl Fn(&DragInfo) + 'static) -> Self {
-        self.on_drag_end(f)
-    }
-    fn on_wheel(self, f: impl Fn(&WheelInfo) + 'static) -> Self {
-        self.on_wheel(f)
-    }
-    fn on_key(self, f: impl Fn(&KeyEvent) + 'static) -> Self {
-        self.on_key(f)
-    }
+handlers! {
+    /// A completed press-and-release on this box or anything inside it.
+    on_click => click : ClickInfo,
+    /// The pointer going down, before any drag threshold is crossed.
+    on_pointer_down => pointer_down : PointerEvent,
+    /// The pointer coming back up, wherever it is.
+    on_pointer_up => pointer_up : PointerEvent,
+    /// Every pointer sample while the pointer is over the window and a press is live or not.
+    on_pointer_move => pointer_move : PointerEvent,
+    /// The pointer entering this box's bounds.
+    on_pointer_enter => pointer_enter : HoverInfo,
+    /// The pointer leaving this box's bounds.
+    on_pointer_leave => pointer_leave : HoverInfo,
+    /// A press that has moved far enough to be a drag rather than a click.
+    on_drag_start => drag_start : DragInfo,
+    /// Every pointer sample while a drag is live.
+    on_drag_step => drag_step : DragInfo,
+    /// The release that ends a drag, carrying the velocity the gesture measured.
+    on_drag_end => drag_end : DragInfo,
+    /// A wheel or touchpad scroll at the pointer's position.
+    on_wheel => wheel : WheelInfo,
+    /// A key press while this box or its subtree owns focus.
+    on_key => key : KeyEvent,
 }

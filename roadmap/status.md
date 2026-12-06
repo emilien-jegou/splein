@@ -45,14 +45,17 @@ The order is the owner's call of 2026-12-05, and it is about what the framework 
 is broken: the five items below change the spelling of every app written after them, so they get
 cheaper the sooner they land and more expensive the longer the current spellings are copied.
 
-1. **`hooks.md` — a hook that takes a value is a method on that value.** *(Owner's call, 2026-12-07:
-   the verb is `.bind`, because `use` is a Rust keyword and `.r#use` is not a spelling we ship; `bind`
-   already means "tie a value to a live thing" in `bind_ref=`, the keymap and the drag region. `use_`
-   survives only for the hooks that claim a slot and have no subject — all nineteen of them, checked
-   one by one.)* Nine items, all mechanical, and the cost of every one of them grows with every app
-   written against today's spellings. The sweep itself is done — `bind`/`drive`/`animate`, the
-   ref and value methods, the gate chain, and the `hook-subject` rule — and one item is left: the
-   verb `on` doing three unrelated jobs, which the `on:` namespace collapses into one.
+1. **`namespace-props.md` — a namespace is a prop group, and a component may own one.** *(Owner's
+   call, 2026-12-08: `on:` must stay a namespace key rather than a prefix, so that
+   `#[props(ns = "on")] struct Listener { click, drag, … }` + `#[component] fn Card(#[expand] on:
+   Listener)` works when it lands. The `on:` collapse was written to that shape: attribute names
+   split into namespace and member at one resolution point, the members are declared once, and no
+   component-side mechanism has to be invented later.)* It leads because it is the last spelling
+   change to the surface every component author writes, and because the macro-side declaration is
+   the thing the other four macro items keep deferring. The sweep it grew out of is closed —
+   `hooks.md` is gone: `bind`/`drive`/`animate`, the ref and value methods, the gate chain, the
+   eleven `on:` props with the return type deciding propagation, and the `hook-subject` rule all
+   landed.
 2. **`animation-triggers.md` — the layout transaction, and the builtin FLIP it closes.** *(FLIP landed
    2026-12-06 and is now out of the file: the layout pass seeds the offset, the engine decays it,
    `painted_rect` is the one drawn box, and every claim is pinned by `pipeline/layout_motion_tests.rs`
@@ -121,7 +124,7 @@ Then the existing list, in this order and for these reasons:
 | `dsl-deferred.md` | parked DSL surface, each with its reason | 2026-11-23 | 0 | 1 | 28 | deferred |
 | `dsl-control-flow.md` | Rust-style control flow (`if`/`match`/`for` as expressions) | 2026-11-23 | 15 | 0 | 0 | open |
 | `grammars.md` | one grammar, one parser, callable from `view!` and from Rust | 2026-12-05 | 6 | 0 | 0 | open — every attribute grammar is build-time, 4 of 7 divergences closed; the shorthand audit leads |
-| `hooks.md` | a hook that takes a value is a method on that value — `bind`, `drive`, and `on` for events | 2026-12-07 | 1 | 0 | 0 | open, highest priority — the method sweep is done; only the `on:` namespace is left |
+| `namespace-props.md` | a namespace is a prop group, and a component may own one (`#[props(ns = "on")]`, `#[expand]`) | 2026-12-08 | 4 | 0 | 0 | open, highest priority — the resolution table and the `on:` collapse landed; the declaration and the component form are left |
 | `signatures.md` | what a call site may look like — arity, flags, chains | 2026-12-05 | 6 | 0 | 0 | open — the constructor minimum leads |
 | `toolkit.md` | `crates/toolkit/` — the platform and service crates | 2026-12-01 | 25 | 0 | 0 | open |
 | `toolkit-system.md` | desktop/system integration — tray, notifications, polkit, store | 2026-12-02 | 5 | 0 | 10 | open, mostly deferred |
@@ -133,7 +136,7 @@ Then the existing list, in this order and for these reasons:
 | `never-crash.md` | the panic policy — what may panic and what must not | 2026-12-05 | 3 | 0 | 0 | policy + 3 open |
 | `seams.md` | the child-value boundary, doc pins, verification debt | 2026-12-05 | 9 | 1 | 0 | open |
 
-Totals: **239 open, 4 unverified, 50 deferred**. Twenty-one features; two closed.
+Totals: **242 open, 4 unverified, 50 deferred**. Twenty-two features; three closed.
 
 ## Reading these numbers
 

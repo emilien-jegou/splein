@@ -155,7 +155,7 @@ slots written next to it:
 | drag | `DragInfo` — started, step, ended | `on:drag_start`, `on:drag_step`, `on:drag_end` |
 | wheel | `WheelInfo`, carrying its `ScrollPhase` | the viewport's own wheel handling |
 | hover | `HoverInfo` on the node entered | `on:pointer_enter` / `on:pointer_leave` |
-| key | `KeyEvent` | `on_key_handled` |
+| key | `KeyEvent` | `on:key` |
 
 There is no separate `MouseDown`/`MouseUp` event: mousedown is a `PointerEvent`
 whose phase is `Down`. One type covers the whole press-drag-release run, so

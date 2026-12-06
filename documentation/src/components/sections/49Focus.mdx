@@ -21,7 +21,7 @@ pub fn Dialog(on_close: Rc<dyn Fn()>) -> impl IntoElement {
 
     view! {
         // The root owns Tab, Shift+Tab, Enter and Space for the whole tree.
-        <g w="fill" h="fill" on_key_handled={input.key_handler()}>
+        <g w="fill" h="fill" on:key={input.key_handler()}>
             <FocusScope input={input.clone()} scope={DIALOG}
                         trap={true} restore={true} on_dismiss={Rc::clone(&on_close)}>
                 <Focusable input={input.clone()} name="ok" scope={DIALOG} on_activate={on_ok}>
@@ -70,7 +70,7 @@ what the user sees:
 ## Where the keys are handled
 
 Not in `Focusable`. The controller's root handler owns Tab, Shift+Tab, Enter and
-Space, which is why `on_key_handled={input.key_handler()}` goes on the root box;
+Space, which is why `on:key={input.key_handler()}` goes on the root box;
 every other key bubbles past the wrapper untouched. An app can rebind them like
 any binding — `input.keymap_mut().bind("Ctrl+N", "focus-next", …)` — and held
 Tab repeats on purpose, because crossing a long form is the feature.

@@ -31,10 +31,18 @@ closures stored on the box, not listeners added at runtime:
 </g>
 ```
 
-Every handler has an `_handled` twin — `on:click_handled`, `on:pointer_down_handled`
-— that receives the same payload but must return a `Propagation`: `Bubble` (the
-default) or `Stop` (do not call ancestors). Use it only where you mean it, such
-as a card whose inner chip should not also fire the card's click.
+One prop per event, and the handler's **return type** decides whether the event
+continues: return nothing and it bubbles, return `Propagation::Stop` and the walk
+ends there. There is no `_handled` twin — the difference is one word in the closure,
+not a second attribute:
+
+```rust
+// bubbles to the card, and to the card's own on:click
+<g on:pointer_down={move |_e: &PointerEvent| chip.set(true)} />
+
+// the chip takes the press and the card never hears it
+<g on:pointer_down={move |_e: &PointerEvent| { chip.set(true); Propagation::Stop }} />
+```
 
 ## What can be hit
 
@@ -63,9 +71,9 @@ The string literal and the typed value lower to the same `HitTest`:
 - **The value** is when participation is computed — enabled versus disabled state:
   `hit_test={if enabled { HitTest::Auto } else { HitTest::Passthrough }}`.
 
-The one that bites: **the `_handled` twins are not optional-`stopPropagation`
-sugar** — they change the handler's signature, so pick the plain form unless you
-actually want to stop the chain.
+The one that bites: **stopping is a decision the closure makes**, so a handler that
+returns `Stop` cannot be written by accident — a body that ends in a statement
+returns `()`, and `()` bubbles.
 ## In React terms
 
 | riode | web |

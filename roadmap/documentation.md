@@ -17,6 +17,22 @@ three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path
 
 ## Queued from features
 
+- [ ] 🧭 **The event pages teach one `on:` prop per event, and the return type as the stop.** *(from
+  `roadmap/namespace-props.md`, whose collapse landed)* The `_handled` twins are gone from the schema,
+  so every page that shows `on:key_handled={input.key_handler()}` or explains "the twins" is now
+  describing a spelling that does not compile. The pages state the rule once — *return nothing and the
+  event bubbles, return `Propagation::Stop` and the walk ends there* — and the six places that spell
+  the old name switch to `on:key`.
+  - Why: a page that teaches a deleted prop is worse than a missing page: it reads as the answer.
+  - Where: `26HitTest.mdx` (the twins section, already rewritten — verify it against the probe),
+    `49Focus.mdx` (two code blocks), `32ElementRef.mdx` (the payload table), `40PropReference.mdx`,
+    and the `Propagation` row wherever it is described as an `_handled` return.
+  - Gate: `grep -rn "_handled" documentation/src` finds only the sentence that says there is no such
+    twin; the payload tables name one prop per event; the site builds. The claims are pinned by
+    `crates/core/riode-elements/tests/handler_propagation_probe.rs` (a `()` handler reaches its
+    ancestor, a `Stop` handler does not) and `tests/event_name_probe.rs` (kebab and snake are one
+    member).
+
 - [ ] 🧭 **The hooks page teaches one spelling too many, and the motion pages teach a hook that is
   about to move.** *(from `roadmap/hooks.md`)* `63Hooks.mdx` lists all 36 hooks as free functions;
   it needs a **spelling column** (`t.bind(x)`, `r.viewport_progress()`, `use_signal(…)`) and one

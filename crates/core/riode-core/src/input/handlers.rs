@@ -7,10 +7,14 @@ use crate::input::keyboard::KeyEvent;
 
 type Handler<T> = Option<Rc<dyn Fn(&T) -> Propagation>>;
 
-/// Bubbling control returned by `_handled` handler variants.
+/// Whether an event continues past the handler that saw it.
 ///
-/// Plain `on_*` handlers always bubble; `on_*_handled` handlers return this to
-/// decide whether ancestors in the press chain still observe the event.
+/// One `on:` prop per event carries this: the handler's *return type* decides. A closure that
+/// returns nothing bubbles — which is what every ordinary handler wants and what a handler
+/// written before this type existed already returns — and a closure that returns
+/// [`Stop`](Self::Stop) stops the walk there. The two used to be two props
+/// (`on_pointer_down` / `on_pointer_down_handled`), which is one event with two names chosen
+/// before the return type could say it.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
 pub enum Propagation {
     /// Let the event continue to ancestors (default, preserves chip+card observation).
@@ -18,6 +22,17 @@ pub enum Propagation {
     Bubble,
     /// Stop the event here; ancestors in the press chain are not fired.
     Stop,
+}
+
+/// A handler that returns nothing bubbles.
+///
+/// This is the impl that makes the collapse total: every `on:` setter takes `R: Into<Propagation>`
+/// over the handler's return type, so `move |e| { log(e); }` and `move |e| Propagation::Stop` are
+/// the same signature at one prop, and no call site has to name a variant to say "keep going".
+impl From<()> for Propagation {
+    fn from((): ()) -> Self {
+        Self::Bubble
+    }
 }
 
 /// Closures a view declares for pointer interaction.
