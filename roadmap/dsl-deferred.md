@@ -89,7 +89,7 @@ parked; none is a "someday" wish. Open work is in `roadmap/dsl.md`, not here.
   it (`documentation/src/components/sections/10Transitions.mdx`). What still has no spelling is
   naming *which* props animate — a 300 ms fade that must not also slow a 180 ms resize — and a
   declared keyframe sequence. One state machine per named attribute is why it waits; the
-  imperative `use_playback`/`use_transition` path remains the tool.
+  imperative `Transition::playback`/`Transition::bind` path remains the tool.
 
   ```rust
   // before — one transition for the whole box, so the slow fade also slows the resize

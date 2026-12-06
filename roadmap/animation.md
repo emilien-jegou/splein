@@ -4,8 +4,8 @@
 
 Sources: `animation-desired.md`, `motion.md`. **Both are stale** — they mark as future much that has
 landed, so this file lists only what the code lacks. Verified landed, not repeated:
-`Signal::watch`, `FmtRead`, `use_velocity`, `use_frame_clock`, `use_effect_post_layout(|dt|)`,
-`#[props]` bundles with `{..p}` spread, `use_transition`/`AnimatedExt::animated`/`use_animated`,
+`Signal::watch`, `FmtRead`, `x.velocity()`, `use_frame_clock()`, `use_effect_post_layout(|dt|)`,
+`#[props]` bundles with `{..p}` spread, `Transition::bind`/`x.tracked(t)`/`Transition::animate`,
 `animate(from, to, write)`, the `timeline()` builder and `Position` grammar with labels, the
 `TimelineHandle`, `scrub`/`Scrub::Smooth`, gated `transition=`, `enter=`/`exit=`, `<if presence>`,
 `use_variants`, `use_observer`, `MotionConfig`, `DevScrubber`, `split=`, `filter=`, `<vec>` morph.
@@ -25,7 +25,7 @@ are relative to `crates/core/riode-core/src/` unless they start with `crates/`, 
   spelling needs a per-element setter path through the props machinery, so it cannot ride existing
   plumbing.
   - Why: one-off imperative animation of a prop is the most common Motion call; today every site
-    writes a closure plus a signal, or reaches for `use_transition` and owns the follower forever.
+    writes a closure plus a signal, or reaches for `Transition::bind` and owns the follower forever.
   - Where: `anim/timeline_seq.rs` (`animate`, `animate_with`), `anim/timeline.rs`, and the
     per-element setter path in the macro crate.
   - Gate: `animate(ref, x, 100.0)` and the `Transition::spring(...)` form compile; a seeked handle
@@ -92,11 +92,11 @@ are relative to `crates/core/riode-core/src/` unless they start with `crates/`, 
 
   ```rust
   // before — no step quantiser: the author eases by hand over a linear tween
-  let ticks = use_transition(Transition::ease(1.0, Ease::Linear), target);
+  let ticks = Transition::ease(1.0).bind(target);
   let shown = (ticks.get() * 5.0).floor();
 
   // after — the shape is named, and the transition grammar takes the new words
-  let ticks = use_transition(Transition::ease(1.0, Ease::steps(5)), target);
+  let ticks = Transition::ease(1.0).curve(Ease::steps(5)).bind(target);
   ```
 
 - [ ] 🧭 **Spring `bounce`/`duration` sugar.** `Spring` offers `new`, `snappy`, `bouncy`, `smooth`,
@@ -110,10 +110,10 @@ are relative to `crates/core/riode-core/src/` unless they start with `crates/`, 
 
   ```rust
   // before — the feel is two physics numbers, guessed and then copied into every shell
-  use_transition(Transition::spring(Spring::new(250.0, 14.0, 1.0)), target);
+  Transition::spring(Spring::new(250.0, 14.0, 1.0)).bind(target);
 
   // after — author the feel; the pair solves to stiffness and damping
-  use_transition(Transition::spring(Spring::bounce(0.4, 0.6)), target);
+  Transition::spring(Spring::bounce(0.4, 0.6)).bind(target);
   Transition::from_str("spring:bounce=0.4:duration=0.6");   // the same, as a grammar
   ```
 
@@ -142,7 +142,7 @@ are relative to `crates/core/riode-core/src/` unless they start with `crates/`, 
 
   ```rust
   // before — nothing lands a write now: every `set` crosses the transition
-  let x = use_spring(0.0);
+  let x = Spring::snappy().animate(0.0);
   x.set(400.0);                    // glides there over the spring
 
   // after — this update lands, and the transition stays armed for the next one
@@ -163,7 +163,7 @@ are relative to `crates/core/riode-core/src/` unless they start with `crates/`, 
 
   ```rust
   // before — the middle phase is a follower per prop, wired by hand
-  let x = use_transition(spring, target_x);
+  let x = spring.bind(target_x);
   <g x={x.get()} opacity={opacity.get()} />
 
   // after — enter/steady/exit are one grammar in three phases
@@ -234,9 +234,9 @@ are relative to `crates/core/riode-core/src/` unless they start with `crates/`, 
 
 - **A Riode signal is the motion value.** No `MotionValue` type. `.watch` is *signal-scoped and
   untracked* and stays distinct from `use_effect` (body-scoped, tracked) and `spawn_task` (async).
-- **One primitive per concept, sugar short because it is the common case.** `use_transition` /
-  `.animated(t)` is the target-driven primitive, `use_animated(initial, transition)` the
-  self-contained spelling, `use_spring` initial-driven sugar.
+- **One primitive per concept, sugar short because it is the common case.** `t.bind(x)` /
+  `x.tracked(t)` is the target-driven primitive, `Transition::animate(initial)` the
+  self-contained spelling, `Spring::snappy().animate(initial)` the spring-driven sugar.
 - `animate()` is a one-step timeline and there is one handle type — `AnimationHandle` never existed.
 - **Retarget, never restart.** The same call again takes over from the current value, which is what
   makes a deactivated gate animate home with nothing written. A *tween* replays from its start on
@@ -246,7 +246,7 @@ are relative to `crates/core/riode-core/src/` unless they start with `crates/`, 
   the return trip is the retargeting rule.
 - Stagger has one home — the timeline builder; the element form and the variant form lower into it.
 - Viewport progress is the one primitive behind `in_view`, scrub and any `while_in_view`;
-  `Scrub::smooth` is `use_animated` over the progress signal, not a `Scrub` struct.
+  `Scrub::smooth` is `Transition::animate` over the progress signal, not a `Scrub` struct.
 - Presence's removal contract: the leaver is out of interaction the moment removal is decided and in
   layout until its exit ends. `use_leaving`/`use_presence_data` are context markers, not node-bound
   signals — the idiom is marker → map → bind.

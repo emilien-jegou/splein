@@ -168,11 +168,9 @@ web, so converting from a Motion component is mechanical. Side by side:
 
 ```rust
 // riode
-let x = use_transition(
-    // `bounce` and `duration` are one physics: softer stiffness, less damping
-    Transition::spring(Spring::new(250.0, 24.0, 1.0)),
-    open.map(|o| if o { 240.0 } else { 0.0 }),
-);
+// `bounce` and `duration` are one physics: softer stiffness, less damping
+let x = Transition::spring(Spring::new(250.0, 24.0, 1.0))
+    .bind(open.map(|o| if o { 240.0 } else { 0.0 }));
 
 view! {
     <g transform={Transform::from_translation(x.get(), 0.0)}>"panel"</g>

@@ -232,12 +232,10 @@ And the animation hooks take a signal as their target, giving back another one
 to bind:
 
 ```rust
-use riode::reactive::use_transition;
-
 #[component]
 pub fn Gliding() -> impl IntoElement {
     let x = use_signal(0.0);
-    let glide = use_transition(Transition::spring(Spring::snappy()), x);
+    let glide = Transition::snappy().bind(x);
 
     view! {
         <col gap=8>

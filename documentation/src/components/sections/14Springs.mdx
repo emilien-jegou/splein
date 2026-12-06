@@ -26,11 +26,11 @@ Spring::new(400.0, 34.0, 1.0)        // stiffness, damping, mass
 Spring::snappy().with_velocity(v)    // seed the launch velocity
 ```
 
-They are consumed through a transition, which is a hook, not a CSS property:
+They are consumed through a transition, and the verb is a method on it — `bind`
+claims a hook slot, `track` does not:
 
 ```rust
-let t = use_transition(Transition::spring(Spring::snappy()), target);
-// t: Signal<f32>, feeding any prop
+let t = Transition::snappy().bind(target);   // t: Signal<f32>, feeding any prop
 ```
 
 ## Interruption is the normal case
@@ -46,7 +46,7 @@ touches: a hover that ends early lands gracefully.
 | :--- | :--- |
 | `Spring::new(k, c, m)` | framer-motion's `{ stiffness, damping, mass }` |
 | retargeting | no re-mount, no `key` bump |
-| `use_transition` | `useSpring` |
+| `t.bind(x)` / `x.tracked(t)` | `useSpring` / `useMotionValue` |
 
 The one that bites: **springs integrate on a fixed 120 Hz quantum**, banked per
 frame — so motion is a function of elapsed time, not frame count. A 30 fps

@@ -149,11 +149,11 @@ grammars — is `roadmap/grammars.md`; these two items are the consumer it has t
   ```rust
   // before — the answer is the app's own flag, so a user who asked the desktop for less
   // motion still gets the spring; the hook is right, its source is empty
-  let glide = if use_reduced_motion() { x } else { use_transition(spring, x) };
+  let glide = if use_reduced_motion() { x } else { spring.bind(x) };
 
   // after — the same call site, and the platform's answer is already in place before the
   // first frame
-  let glide = if use_reduced_motion() { x } else { use_transition(spring, x) };
+  let glide = if use_reduced_motion() { x } else { spring.bind(x) };
   ```
 
 ## Tooling surface the DSL has to expose

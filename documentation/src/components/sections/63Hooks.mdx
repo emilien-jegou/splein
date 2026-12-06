@@ -5,7 +5,7 @@ export const code = `use riode::prelude::*;
 #[component]
 pub fn Page() -> impl IntoElement {
     let count = use_signal(0);                  // Copy handle, once per mount
-    let t = use_transition(Transition::spring(Spring::snappy()), count);
+    let shown = Transition::snappy().bind(count.map(|n| n as f32));  // follower, recalled per mount
     let dv = drag!("x snap=0,50,100 bounds=0..100 momentum").bind();
     let ref_ = use_ref();                       // ElementRef for imperative access
     let clock = use_frame_clock();              // Signal<f64>, monotonic seconds
@@ -36,19 +36,32 @@ call order, and every later hook hands each one the wrong state. For anything
 that can move, the keyed variants (`use_signal!`, `use_signal_keyed`) recall
 by key instead of by position.
 
-| Hook | Gives you | Replaces (React terms) |
-| :--- | :--- | :--- |
-| `use_signal(initial)` | `Signal<T>` — a `Copy` handle with `.get`, `.set`, `.increment`, `.decrement`, `.toggle`, `.update(\|n\| …)`; derive with `.map(\|n\| …)` | `useState` + `useMemo` |
-| `use_transition(transition, target)` | a `Signal<f32>` that follows a `Readable<f32>` through a `Transition` | `requestAnimationFrame` + easing |
-| `drag!("…").bind()` | a `DragValue` with `.raw` and `.value` signals — one axis, snap points, bounds, elasticity and coasting, all named by the spec (`drag!("x snap=0,110,220 elastic=0.15 momentum")`, or the `DragSpec` chain) | a pointer-drag `useRef` rig |
-| `use_ref()` | an `ElementRef` for imperative access to one node | `useRef` on a DOM node |
-| `use_frame_clock()` | a `Signal<f64>` of monotonic seconds, driven by the frame clock | `requestAnimationFrame` timestamps |
-| `use_input()` | an `Rc<InputController>` — focus routing, the root key handler, `keymap_mut().bind(…)` | a keyboard-manager singleton |
-| `use_portal()` | a `PortalRef` to mount content into a portal anchor | `createPortal` |
-| `use_query(key).fetch(fetcher)` | a keyed, cached read with status to branch on | TanStack-style `useQuery` |
-| `use_mutation().run(work)` | a `Mutation<I, O>` you trigger with its handle | `useMutation` |
-| `Context<T>` / `initContext!()` | static context read with `.get()` against the nearest `<Provider grant={…}>` | `createContext` + `useContext` |
-| `use_flip(target, trigger, spring)` | a `Signal<Transform>` plus a `FlipHandle`, animating a layout shift | the escape hatch: layout motion is builtin (`layout_motion="none"` opts out) |
+### Two spellings, and the rule between them
+
+A hook whose subject is a **value** is a method on that value; `use_` marks a hook
+that **claims a slot**. The second half is the one that matters: a hook recalls its
+state by call order on the next build, so it may only be called unconditionally, from
+a stable scope. A method on a value you already hold claims no slot — it is a
+follower you keep — which is why `t.bind(x)` and `t.track(x)` are different words for
+the same operation: `bind` claims the slot (right for a row in a list), `track` does
+not (right for a one-off).
+
+| Hook | Gives you | Spelling | Replaces (React terms) |
+| :--- | :--- | :--- | :--- |
+| `use_signal(initial)` | `Signal<T>` — a `Copy` handle with `.get`, `.set`, `.increment`, `.decrement`, `.toggle`, `.update(\|n\| …)`; derive with `.map(\|n\| …)` | `use_signal(0)` | `useState` + `useMemo` |
+| the transition follower | a `Signal<f32>` that follows a `Readable<f32>` | `t.bind(x)` / `t.track(x)` / `x.tracked(t)` | `requestAnimationFrame` + easing |
+| a value whose writes animate | an `Animated` — `.set(v)` writes the target, `.get()` / `.signal()` read the present | `Transition::ease(0.3).animate(0.0)` / `Spring::snappy().animate(0.0)` | `useMotionValue` + `animate` |
+| the rate a value changes at | a `Signal<f32>` of units per second | `x.velocity()` | a hand-rolled delta tracker |
+| a drag | a `DragValue` with `.raw` and `.value` signals — one axis, snap points, bounds, elasticity and coasting, all named by the spec | `drag!("x snap=0,110,220 elastic=0.15 momentum").bind()` | a pointer-drag `useRef` rig |
+| `use_ref()` | an `ElementRef` for imperative access to one node | `use_ref()` | `useRef` on a DOM node |
+| `use_frame_clock()` | a `Signal<f64>` of monotonic seconds, driven by the frame clock | `use_frame_clock()` | `requestAnimationFrame` timestamps |
+| `use_input()` | an `Rc<InputController>` — focus routing, the root key handler, `keymap_mut().bind(…)` | `use_input()` | a keyboard-manager singleton |
+| `use_portal()` | a `PortalRef` to mount content into a portal anchor | `use_portal()` | `createPortal` |
+| `use_query(key).fetch(fetcher)` | a keyed, cached read with status to branch on | `use_query(KEY).fetch(load)` | TanStack-style `useQuery` |
+| `use_mutation().run(work)` | a `Mutation<I, O>` you trigger with its handle | `use_mutation().run(save)` | `useMutation` |
+| context | a value read against the nearest `<Provider grant={…}>` | `Context<T>` / `initContext!()` / `cx.get()` | `createContext` + `useContext` |
+| a viewport question | how far through the viewport a box is, and whether it crossed a threshold | `r.viewport_progress()` / `r.in_view(0.3)` | an `IntersectionObserver` |
+| the FLIP follower alone | a `Signal<Transform>` plus a `FlipHandle` | `use_layout(&r, Spring::snappy())` | the escape hatch: layout motion is builtin (`layout_motion="none"` opts out) |
 
 There is no `use_computed` in `riode::prelude`: derive with `.map()` when a
 value is reused, or build a one-off prop with `computed(move || …)`. The
@@ -66,13 +79,12 @@ body, state filed in the hook scope, recalled by call order:
 | `use_effect(move \|\| …)` | a subscription that re-arms on rebuild; the body returns an `impl FnOnce()` teardown |
 | `use_effect_post_layout(move \| dt \| …)` | a per-frame callback, after layout, with the frame delta in seconds |
 | `use_interval(seconds, action)` / `use_timeout(seconds, action)` / `use_interval_toggle(seconds)` | a repeating timer, a one-shot, and a `Signal<bool>` that alternates on that period |
-| `use_animated(initial, transition)` / `use_spring(initial)` | an `Animated` — `.set(v)` writes the target, `.get()` / `.signal()` read the animated present; `use_spring` is `use_animated` with `Spring::snappy()` |
-| `Transition::playback(from, to)` | a `(Signal<f32>, ControllerHandle)` pair to play, pause and scrub |
-| `use_velocity(readable)` | a `Signal<f32>` of the source's rate of change, for scroll and drag handoff |
-| `use_in_view(&ref, threshold)` / `use_viewport_progress(&ref)` | a `Computed<bool>` "is it on screen", and how far through the viewport it is |
+| `Transition::gates(0.0).gate(cond, value).bind()` | a follower that chases the first gate that is active — `hovered` → `4.0`, `pressed` → `6.0`, else `0.0`, in one chain instead of a signal kept in step |
+| `Transition::playback(from, to)` | a `(Signal<f32>, ControllerHandle)` pair to play, pause and scrub; `playback_on` is the runtime-taking half, for a test or a driver outside a component |
+| `ScrollTrack::uniform(24.0).bind()` | a windowing track over a uniformly sized run, as a value |
 | `use_window_size()` | a `Signal<Viewport>` of the window, live through resizes |
 | `use_clipboard()` | a handle whose `.write(text)` queues to the system clipboard |
-| `use_layout(target, spring)` / `handle.shared_from("hero")` | the FLIP follower alone, and its shared-id companion for list reorders | `use_layout` predates the builtin; `shared_from` is the one case the engine cannot diff — a hand-off across an unmount |
+| `handle.shared_from("hero")` | the shared-id hand-off — one call after the flip, for the one case the engine cannot diff: an unmount followed by a mount |
 | `use_observer(\|o\| o.on_down(…).on_up(…).tolerance(10.0))` | one wheel/pointer detector for the app; dropping the handle unregisters it |
 | `use_motion_config()` / `use_reduced_motion()` | the app's motion policy, and whether the platform asked for less motion |
 | `use_scroll(initial)` / `use_scroll_info(offset, max)` | a `ScrollHandle` you can drive, and the clamped geometry of a viewport |

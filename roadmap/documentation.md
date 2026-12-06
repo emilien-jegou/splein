@@ -17,28 +17,6 @@ three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path
 
 ## Queued from features
 
-- [ ] 🧭 **The hooks page teaches one spelling too many, and the motion pages teach a hook that is
-  about to move.** *(from `roadmap/hooks.md`)* `63Hooks.mdx` lists all 36 hooks as free functions;
-  it needs a **spelling column** (`t.bind(x)`, `r.viewport_progress()`, `use_signal(…)`) and one
-  paragraph saying why: a hook whose subject is a value is a method on that value, and `use_` marks
-  a hook that claims a slot. `10Transitions.mdx`, `48Effects.mdx` and
-  `crates/core/riode-core/docs/transitions.md` still show `use_transition(t, target)`.
-  - Why: the roadmap item for the sweep leaves the file when the code lands, and the page is what a
-    new author reads — if it still shows the old call, the sweep comes back one file at a time.
-  - Where: `63Hooks.mdx` (the table and the paragraph), `10Transitions.mdx`, `48Effects.mdx`,
-    `crates/core/riode-core/docs/transitions.md`, the `motion_accordion` example, and the
-    `roadmap/*.md` samples that quote a hook form.
-  - Gate: `grep -rn "use_transition\|use_animated\|use_spring\|use_velocity\|use_viewport_progress"
-    documentation/src docs examples` is empty except where a page teaches the old spelling as
-    history; the hooks table has a spelling column with no blank cells; the site builds.
-  - Also teaches, from the same sweep: `drag!("…").bind()` (`16DragReorder.mdx` — the drag page and
-    its API table still show `use_drag(spec)`, and there is no `use_drag!` any more),
-    `ScrollTrack::uniform(24.0).bind()`, `Transition::gates(0.0).gate(cond, value)….bind()` for a gated
-    follower (`10Transitions.mdx` shows the `Vec`-of-tuples shape nowhere yet, but names no gate form),
-    `Transition::playback(from, to)` with the runtime body spelled `playback_on`, and
-    `handle.shared_from("hero")` in place of `use_layout_id("hero", &target, &handle, spring)`. The
-    count in `63Hooks.mdx`'s prose drops by five names.
-
 ## Pages that do not exist
 
 - [ ] 🧭 **The editable text run** (plan page C4) — `editable` on a text run: the basic form, caret

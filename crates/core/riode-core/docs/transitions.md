@@ -23,7 +23,7 @@ because there is only one number and both read it.
 5. [Reading where an element ended up](#4-reading-where-an-element-ended-up)
 6. [FLIP: animating a reorder](#5-flip-animating-a-reorder)
 7. [Following a pointer](#6-following-a-pointer)
-8. [Rebuilds: why `use_transition` exists](#7-rebuilds-why-use_transition-exists)
+8. [Rebuilds: why `bind` claims a slot](#7-rebuilds-why-bind-claims-a-slot)
 9. [Interruption and retargeting](#8-interruption-and-retargeting)
 10. [Self-driving playback](#9-self-driving-playback)
 11. [Springs and tweens](#10-springs-and-tweens)
@@ -290,32 +290,31 @@ loud because a general compose would be wrong here in a way that only shows up a
 
 ---
 
-## 7. Rebuilds: why `use_transition` exists
+## 7. Rebuilds: why `bind` claims a slot
 
 A reactive list re-runs its builder whenever its contents change. That is a feature — it is how a
 reorder reconciles — but it means anything you allocate in a builder is allocated again.
 
-`Transition::on` seeds its output at the target's current value. For a one-shot that is exactly
+`Transition::track` seeds its output at the target's current value. For a one-shot that is exactly
 right. For a row in a reactive list it is wrong in a specific, nasty way: the rebuilt row gets a
 **brand-new** spring already sitting on its new slot, so there is no distance to travel and the
 animation that should be a FLIP is a teleport.
 
 ```rust
-use riode::reactive::hooks::use_transition;
-
 let index = order.map(move |o| position_of(&o, &label) as f32);
 
-// Recalls the cell this component used last time, so the row keeps its position *and* its
-// velocity across the rebuild, and simply retargets.
-let animated = use_transition(Transition::spring(Spring::snappy()), index);
+// `bind` recalls the cell this component used last time, so the row keeps its position *and*
+// its velocity across the rebuild, and simply retargets. (`track` is the same follower with no
+// cell — the right verb for a one-shot, and the reason the two words exist.)
+let animated = Transition::snappy().bind(index);
 let flip = animated.combine(index, |a, i| a - i);
 ```
 
 The same reasoning applies to `use_ref`: it recalls the handle across rebuilds so a rebuilt row is
 still the same row.
 
-> `use_transition` lives in `riode::reactive::hooks` and is not currently re-exported from the
-> crate root or the prelude. If you want it in everyday use, that export is a one-line change.
+> `bind` is a method on `Transition` (and on `Spring`, whose `transition()` is what every animation
+> verb goes through), so there is nothing to import: the prelude's `Transition` is the whole surface.
 
 ---
 
@@ -325,8 +324,8 @@ Springs retarget for free, and that is the main reason to prefer them over tween
 user can touch.
 
 ```rust
-let width = Transition::spring(Spring::snappy())
-    .on(target);   // write `target` mid-flight and it turns around from where it is
+let width = Transition::snappy()
+    .bind(target);   // write `target` mid-flight and it turns around from where it is
 ```
 
 A spring keeps its live velocity across a target change, so a flick that is caught mid-flight
@@ -455,7 +454,7 @@ they pass whenever the whole list shuffles.
    be gated against each other.
 4. **Position is not a reason to animate.** A resize moves everything; a trigger distinguishes
    "rearranged" from "resized".
-5. **State that must survive a rebuild goes in hook memory** (`use_ref`, `use_transition`), not in
+5. **State that must survive a rebuild goes in hook memory** (`use_ref`, `Transition::bind`), not in
    a builder local.
 6. **Read geometry; don't subscribe to it.** A read cannot cause the loop that a reaction can.
 7. **Check that content fits.** A child that does not fit its parent is shrunk, and nothing in a
