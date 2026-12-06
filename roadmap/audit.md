@@ -87,9 +87,6 @@ real gate.
 - [ ] 🧱 **L1 — `unsafe` SIMD swizzle kernels live in core** — AVX2/SSSE3/NEON pixel math in a crate whose manifest deliberately depends on no rasterizer.
   - Where: `crates/core/riode-core/src/render/swizzle.rs:17-123` (verified: `swizzle_avx2` and friends still `unsafe`).
   - Fix: move to a `riode-raster-kernels` crate (or a core feature gate) so `unsafe` in core is zero.
-- [ ] 🧱 **L2 — the wayland platform crate's module tree advertises an API it does not have** — every module is `pub` while the interesting types inside are `pub(crate)`, so `riode_platform_wayland::handlers` and `::host` resolve for importers although `handlers` exports nothing and `HostSurface`/`HostConfig` are crate-private; the intended entry points are `WaylandBackend`, `overlay_run`, `OverlayConfig`/`SurfacePolicy`/`HotConfig`.
-  - Where: `crates/platforms/riode-platform-wayland/src/lib.rs:9-17` (`pub mod` tree; the `pub use` allow-list below it, `:19-28`, is already the half that exists), `host.rs:44,56` (`pub(crate)` types reachable only as an unimportable module path).
-  - Fix: demote to `pub(crate) mod handlers/host/stage/surface_target` and re-export what embeds need through the existing allow-list.
 - [ ] 🧱 **L3 — `Availability` setters are public on the UI-facing head** — the read side and the write side ship together, so any UI code can claim or revoke availability.
   - Where: `crates/toolkit/riode-toolkit-common/src/availability.rs:52,58`.
   - Fix: `AvailabilityHandle` (backend: `set_*`) vs `Availability` (UI: `available()`/`ready()`), the `Bridge`/`BridgeSender` shape.

@@ -1,20 +1,25 @@
 // Single responsibility: Wayland layer-shell presentation backend for Aurora.
 //
 // [`WaylandBackend`] implements [`Backend`](riode::app::runner::Backend) over a `wl_surface` the
-// embedder owns, presenting through the engine's swapchain. [`surface_target`] is the whole of the
-// platform-specific surface story and [`runner`] the host that drives it. The protocol modules
-// ([`background_effect`], [`item_hints`]) are hints *about* that surface — a blur region and a
-// packed glass material — so a scene with N glass shapes sends N shapes, not N surfaces.
+// embedder owns, presenting through the engine's swapchain. [`wayland_surface_target`] is the whole
+// of the platform-specific surface story and [`runner`] the host that drives it. The protocol hints
+// (`bind_manager`/`upload_blur_region` for a blur region, `bind_item_manager`/`upload_stage` for a
+// packed glass material) are about that surface, so a scene with N glass shapes sends N shapes, not
+// N surfaces.
 
-pub mod background_effect;
-pub mod backend;
-pub mod handlers;
-pub mod host;
-pub mod item_hints;
+// Only the host that drives the surface is a module an embedder names: a binary boots through
+// `runner::overlay_run` and its config types (`roadmap/audit.md` L2). Everything else is reached
+// through the allow-list below — a `pub mod` whose interesting items are `pub(crate)` advertises an
+// API that does not exist, and `handlers` exported nothing at all.
+mod background_effect;
+mod backend;
+mod handlers;
+mod host;
+mod item_hints;
 pub mod runner;
-pub mod stage;
-pub mod surface;
-pub mod surface_target;
+mod stage;
+mod surface;
+mod surface_target;
 
 pub use background_effect::{bind_manager, effect_for_surface, upload_blur_region};
 pub use backend::WaylandBackend;
