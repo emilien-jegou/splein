@@ -42,10 +42,6 @@ surgery on `Entry`.
   - Where: `crates/toolkit/riode-toolkit-router/src/router.rs:218-257`
   - Gate: `tests/navigation/main.rs::a_navigating_to_where_you_are_starts_no_loader_and_retires_no_warm`, `a_pending_confirmation_starts_no_loader`
 
-- [ ] 🐛 **A relative age cannot be negative, because its count is unsigned.** `age_of` takes `unsigned_abs()` and later casts the magnitude or quotient back to `i64`; the cast is unreachable today only because the ladder always matches a coarser unit first, and the invariant "count is always positive" is prose. `Age { unit, count: u64 }` and one `age_from_magnitude(magnitude: u128, ahead: bool)` behind both the bucket ladder and the new `age_between`, so a sign-wrapped count has no type to live in.
-  - Where: `crates/toolkit/riode-toolkit-intl/src/datetime.rs:153-186`
-  - Gate: `datetime.rs::both_extremes_bucket_without_wrapping` — `i64::MIN` and `i64::MAX`, direction preserved, count never negative
-
 - [ ] 🐛 **A translation argument cannot be bound twice, because arguments are a map with one setter.** `arg` and `count` append, `build_args` re-`set`s, so the earlier binding is gone but still visible in `Debug` — and `count` is a coincidence of key naming rather than a rule. One `Args` type (an ordered map with `set`) is the storage, so a duplicate is a replacement by construction, and `count` becomes `set("count", …)` spelled once.
   - Where: `crates/toolkit/riode-toolkit-intl/src/text.rs:76,91,100,141-149`
   - Gate: `tests/hooks.rs::a_rebound_argument_keeps_the_last_value_and_one_slot`, in both binding orders

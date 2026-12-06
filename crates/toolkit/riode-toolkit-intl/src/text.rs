@@ -45,6 +45,14 @@ impl From<i64> for ArgValue {
     }
 }
 
+impl From<u64> for ArgValue {
+    fn from(value: u64) -> Self {
+        // Clamped, not cast: a count larger than `i64` is not a plural selection
+        // any catalog has a form for, and a wrap would pick the wrong form.
+        Self::Int(i64::try_from(value).unwrap_or(i64::MAX))
+    }
+}
+
 impl From<usize> for ArgValue {
     fn from(value: usize) -> Self {
         Self::Int(value as i64)

@@ -121,8 +121,13 @@ impl AgeUnit {
 pub struct Age {
     /// The unit to count in.
     pub unit: Option<AgeUnit>,
-    /// How many of them, rounded down, always positive.
-    pub count: i64,
+    /// How many of them, rounded down.
+    ///
+    /// Unsigned because an age has no negative count: the direction is `ahead`,
+    /// and "-3 minutes ago" is a spelling nobody can render. The magnitude is
+    /// computed once, at [`age_of`], so a sign-wrapped count has no type to live
+    /// in.
+    pub count: u64,
     /// Whether the timestamp is in the future.
     pub ahead: bool,
 }
@@ -162,16 +167,18 @@ pub fn age_between(now: i64, at: i64) -> Age {
 /// a value does not flicker between two spellings, fine enough that "2 minutes
 /// ago" does not read as "1 minute ago" for half a minute.
 pub fn age_of(seconds: i64) -> Age {
-    let ahead = seconds < 0;
-    let magnitude = seconds.unsigned_abs();
-    if magnitude < 5 {
-        return Age {
-            unit: None,
-            count: 0,
-            ahead,
-        };
-    }
-    let ladder = [
+    age_from_magnitude(u128::from(seconds.unsigned_abs()), seconds < 0)
+}
+
+/// Buckets an always-positive magnitude into the unit a person would use.
+///
+/// The one place a count is computed, so both [`age_of`] and [`age_between`] land
+/// here and the ladder cannot be re-implemented with a signed count. `u128`
+/// because the magnitude comes from an `i64`'s absolute value, and the division
+/// result is clamped into `u64` rather than cast — a cast would be the wrap this
+/// type exists to prevent.
+fn age_from_magnitude(magnitude: u128, ahead: bool) -> Age {
+    const LADDER: [AgeUnit; 6] = [
         AgeUnit::Year,
         AgeUnit::Month,
         AgeUnit::Day,
@@ -179,19 +186,27 @@ pub fn age_of(seconds: i64) -> Age {
         AgeUnit::Minute,
         AgeUnit::Second,
     ];
-    for unit in ladder {
-        let size = unit.seconds() as u64;
+    if magnitude < 5 {
+        return Age {
+            unit: None,
+            count: 0,
+            ahead,
+        };
+    }
+    let count = |size: u128| u64::try_from(magnitude / size).unwrap_or(u64::MAX);
+    for unit in LADDER {
+        let size = u128::from(unit.seconds().unsigned_abs());
         if magnitude >= size {
             return Age {
                 unit: Some(unit),
-                count: (magnitude / size) as i64,
+                count: count(size),
                 ahead,
             };
         }
     }
     Age {
         unit: Some(AgeUnit::Second),
-        count: magnitude as i64,
+        count: u64::try_from(magnitude).unwrap_or(u64::MAX),
         ahead,
     }
 }
@@ -223,6 +238,22 @@ pub fn duration_parts(seconds: i64) -> Vec<(i64, AgeUnit)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn both_extremes_bucket_without_wrapping() {
+        // `age_of` takes "now minus the timestamp", so the largest positive count
+        // is the far past and the most negative is the far future. Both bucket,
+        // both keep their direction, and neither count is a sign-wrapped number.
+        let past = age_of(i64::MAX);
+        assert_eq!(past.unit, Some(AgeUnit::Year));
+        assert!(!past.ahead, "a huge positive difference is in the past");
+        assert!(past.count > 0);
+
+        let future = age_of(i64::MIN);
+        assert_eq!(future.unit, Some(AgeUnit::Year));
+        assert!(future.ahead, "the most negative difference is in the future");
+        assert!(future.count > 0, "a magnitude, never a wrapped count");
+    }
 
     #[test]
     fn ages_use_the_coarse_unit() {
