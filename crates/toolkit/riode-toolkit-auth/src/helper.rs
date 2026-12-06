@@ -17,8 +17,19 @@ use std::os::unix::net::UnixStream;
 /// Public because the `riode-pam-helper` binary lives in this package as a second
 /// target, which cannot reach `pub(crate)` items; hidden because it is plumbing
 /// between two processes and never an application's entry point.
+///
+/// `stub_script` plays a recorded conversation instead of talking to libpam. It is an **argument**,
+/// not an environment variable: only the process that spawned this one can ask for it, so no shell
+/// export can turn authentication into a script (`roadmap/audit.md` H6). The parent's own ability to
+/// ask is `#[cfg(test)]`, which is what keeps it out of a shipped binary's reach.
 #[doc(hidden)]
-pub fn run_helper(fd: RawFd, config_dir: &str, service: &str, user: &str) -> i32 {
+pub fn run_helper(
+    fd: RawFd,
+    config_dir: &str,
+    service: &str,
+    user: &str,
+    stub_script: Option<&str>,
+) -> i32 {
     // SAFETY: the parent cleared close-on-exec on this descriptor and named it in
     // argv; this process has no other handle to it, so owning it here cannot
     // double-close.
@@ -29,6 +40,11 @@ pub fn run_helper(fd: RawFd, config_dir: &str, service: &str, user: &str) -> i32
     };
     let mut reader = BufReader::new(stream);
     let mut writer = BufWriter::new(write_end);
-    child_main(config_dir, service, user, &mut reader, &mut writer);
+    let conversation = crate::pam_child::Service {
+        config_dir,
+        config: service,
+        user,
+    };
+    child_main(&conversation, stub_script, &mut reader, &mut writer);
     0
 }

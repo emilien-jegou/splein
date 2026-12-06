@@ -55,11 +55,6 @@ real gate.
   // after — the controller is the table's only writer, and it validates
   input.bind("Primary+S", "save", move || save());
   ```
-- [ ] 🔒 **H6 — `RIODE_PAM_STUB` is a runtime environment variable on the PAM helper child** — a shell env var swaps the real PAM conversation for a scripted one that can end in `Success`.
-  - Why: fail-open switch compiled into the production helper path (launcher script, `.desktop`, leaked debug profile, plugin in the same process); the child can raise its own trust level at runtime.
-  - Where: `crates/toolkit/riode-toolkit-auth/src/pam_child.rs:16-22` (`if let Ok(script) = std::env::var("RIODE_PAM_STUB")`), `pam_fork.rs:66`.
-  - Fix: `#[cfg(any(test, feature = "pam-stub"))]`; or pass the script path over the socketpair from the parent and never read the ambient environment in the child.
-  - Gate: a default-feature build has no `RIODE_PAM_STUB` string (`grep` on the source of the release path) and the stub tests still pass behind the feature.
 - [ ] 🔒 **H7 — Polkit auth success is a public signal, not a capability** — `Polkit.flow` is a `pub` field, `AuthRequest` fields are all `pub`, and `AuthFlow::handle(Begin(fake_request))` / `submit` are public, so the invariant "the authority hears a cookie only after a real PAM Success" rests on caller cooperation.
   - Why: the polkit domain (what the authority believes) and the UI domain (what the user saw) are one mutable public state machine.
   - Where: `crates/toolkit/riode-toolkit-polkit/src/lib.rs:25-28`, `types.rs:75-86`, `flow.rs:169,243,275`.
@@ -174,4 +169,4 @@ real gate.
 - The Zero-GPU contract is the proof that Cargo-enforced gates work here: core has no rasterizer dependency, backends arrive via `AppConfig::backend_factory` consuming only the `scene` display list. Do not weaken it for a convenience.
 - Fail-closed auth defaults are deliberate and stay: the thesis applies to *internal* invariants, not to guards against the external world that types cannot seal.
 - Wayland `delegate_noop!`/`unreachable!` traps are a documented exception: the protocol surface cannot be narrowed client-side.
-- Fix order (each step is small and test-first through the new API): (1) `TreeArena` pilot — private plumbing fields + verbs, `arena_tests.rs` rewritten through the public API; (2) thread `Runtime` explicitly and drop `ambient_guard` from the public path; (3) security gates at compile time (`RIODE_PAM_STUB`, capped retries, sealed `Polkit.flow`/`AuthRequest`); (4) identity minting closed (`AssetId::from_bytes`, `Key`, `Signal::new`); (5) enumerated re-exports, de-glob or delete shims, stop the DSL re-exports in `riode-input`; (6) `Spawner`/`Clock`/fake-bus seams.
+- Fix order (each step is small and test-first through the new API): (1) `TreeArena` pilot — private plumbing fields + verbs, `arena_tests.rs` rewritten through the public API; (2) thread `Runtime` explicitly and drop `ambient_guard` from the public path; (3) security gates at compile time (capped retries, sealed `Polkit.flow`/`AuthRequest`); (4) identity minting closed (`AssetId::from_bytes`, `Key`, `Signal::new`); (5) enumerated re-exports, de-glob or delete shims, stop the DSL re-exports in `riode-input`; (6) `Spawner`/`Clock`/fake-bus seams.

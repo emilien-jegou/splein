@@ -63,15 +63,20 @@ pub(super) fn reap_if_exited(pid: libc::pid_t) {
 
 
 /// The fork plumbing: the child either runs the real libpam conversation
-/// (dlopen at runtime) or the scripted stub when `RIODE_PAM_STUB` is set
-/// (hermetic tests).
+/// (dlopen at runtime) or the scripted stub its parent names on its argv
+/// (hermetic tests — see `pam_child` for why this is not an environment variable).
 pub(super) struct ChildPair {
     pub(super) pid: libc::pid_t,
     pub(super) reader: BufReader<UnixStream>,
     pub(super) stream: UnixStream,
 }
 
-pub(super) fn spawn_child(config_dir: &str, config: &str, user: &str) -> Option<ChildPair> {
+pub(super) fn spawn_child(
+    config_dir: &str,
+    config: &str,
+    user: &str,
+    stub_script: Option<&Path>,
+) -> Option<ChildPair> {
     let helper = helper_path()?;
     let (child_end, parent_end) = UnixStream::pair().ok()?;
     let fd = child_end.as_raw_fd();
@@ -79,7 +84,8 @@ pub(super) fn spawn_child(config_dir: &str, config: &str, user: &str) -> Option<
     // exec, and name it in argv so the child knows which one it is.
     // SAFETY: fcntl on our own descriptor, before the spawn, in the same process.
     unsafe { libc::fcntl(fd, libc::F_SETFD, 0) };
-    let child = std::process::Command::new(helper)
+    let mut command = std::process::Command::new(helper);
+    command
         .arg("--fd")
         .arg(fd.to_string())
         .arg("--config-dir")
@@ -87,7 +93,11 @@ pub(super) fn spawn_child(config_dir: &str, config: &str, user: &str) -> Option<
         .arg("--service")
         .arg(config)
         .arg("--user")
-        .arg(user)
+        .arg(user);
+    if let Some(script) = stub_script {
+        command.arg("--stub-script").arg(script);
+    }
+    let child = command
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::inherit())

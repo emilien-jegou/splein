@@ -6,6 +6,7 @@ fn main() {
     let mut config_dir = String::new();
     let mut service = String::new();
     let mut user = String::new();
+    let mut stub_script: Option<String> = None;
     let mut args = std::env::args().skip(1);
     while let Some(flag) = args.next() {
         let Some(value) = args.next() else { break };
@@ -14,6 +15,9 @@ fn main() {
             "--config-dir" => config_dir = value,
             "--service" => service = value,
             "--user" => user = value,
+            // Named by the parent that spawned us; never an environment variable, so nothing in the
+            // ambient shell can turn a conversation into a script (`roadmap/audit.md` H6).
+            "--stub-script" => stub_script = Some(value),
             _ => {}
         }
     }
@@ -26,5 +30,6 @@ fn main() {
         &config_dir,
         &service,
         &user,
+        stub_script.as_deref(),
     ));
 }

@@ -5,23 +5,39 @@ use std::ffi::{CStr, CString};
 use std::io::{BufReader, BufWriter};
 use std::os::unix::net::UnixStream;
 
-/// The child entry point. Either the scripted stub (tests; `RIODE_PAM_STUB`
-/// names a script file of PamEvents to play) or the real libpam conversation
-/// via runtime dlopen — libpam is never linked into the shell binary
-/// (quickshell's fork design, kept: the child dies on abort, taking any
-/// pam state with it).
+/// The child entry point. Either the scripted stub (`stub_script` names a file of `PamEvent`s to
+/// play) or the real libpam conversation via runtime dlopen — libpam is never linked into the shell
+/// binary (quickshell's fork design, kept: the child dies on abort, taking any pam state with it).
+///
+/// The script arrives as an argument from the parent, never from the environment: an exported
+/// variable used to be able to swap the conversation for one that ends in `Success`, which is a
+/// fail-open switch compiled into the helper (`roadmap/audit.md` H6). A process that can pass this
+/// argument already chose to spawn the helper, so it gains nothing.
 pub(crate) fn child_main(
-    config_dir: &str,
-    config: &str,
-    user: &str,
+    service: &Service<'_>,
+    stub_script: Option<&str>,
     reader: &mut BufReader<UnixStream>,
     writer: &mut BufWriter<UnixStream>,
 ) {
-    if let Ok(script) = std::env::var("RIODE_PAM_STUB") {
-        run_stub(&script, reader, writer);
+    if let Some(script) = stub_script {
+        run_stub(script, reader, writer);
         return;
     }
-    run_pam(config_dir, config, user, reader, writer);
+    run_pam(service, reader, writer);
+}
+
+/// What the conversation is about: the PAM stack directory, the service name and the user.
+///
+/// Three strings that always travel together (`roadmap/signatures.md`, rule 1) and that a wrong slot
+/// in — `config_dir` and `config` are both paths, the compiler cannot tell them apart — is exactly
+/// the mistake the audit's H8 named.
+pub(crate) struct Service<'a> {
+    /// The directory the stack files live in, `/etc/pam.d`.
+    pub config_dir: &'a str,
+    /// The stack's name, `polkit-1`.
+    pub config: &'a str,
+    /// The account authenticating.
+    pub user: &'a str,
 }
 
 /// The scripted stub: plays the script's events, reading one Response for
@@ -129,9 +145,7 @@ struct Conversation {
 /// The real conversation: pam_start_confdir → pam_authenticate with the
 /// callback relaying prompts over the pipe.
 fn run_pam(
-    config_dir: &str,
-    config: &str,
-    user: &str,
+    service: &Service<'_>,
     reader: &mut BufReader<UnixStream>,
     writer: &mut BufWriter<UnixStream>,
 ) {
@@ -154,10 +168,10 @@ fn run_pam(
     // SAFETY: FFI per libpam's contract; the child owns every allocation.
     let status = unsafe {
         (pam.start_confdir)(
-            c_string(config).as_ptr(),
-            c_string(user).as_ptr(),
+            c_string(service.config).as_ptr(),
+            c_string(service.user).as_ptr(),
             &conv,
-            c_string(config_dir).as_ptr(),
+            c_string(service.config_dir).as_ptr(),
             &mut handle,
         )
     };

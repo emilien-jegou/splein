@@ -21,6 +21,12 @@ pub struct PamConversation {
     /// The bridge from the pump thread; kept alive on the head so the
     /// registered pump (see `new`) drains it onto the reactive thread.
     bridge: Rc<RefCell<Option<Bridge<PamEvent>>>>,
+    /// A recorded conversation to play instead of talking to libpam, handed to the helper on its
+    /// argv. Only a test build can set it ([`use_stub_script`](Self::use_stub_script) is
+    /// `#[cfg(test)]`), so a shipped binary's head is always `None` — which is the fix for
+    /// `roadmap/audit.md` H6: the switch that turns authentication into a script is not something
+    /// the ambient environment can flip.
+    stub_script: Option<std::path::PathBuf>,
 }
 
 impl PamConversation {
@@ -41,7 +47,14 @@ impl PamConversation {
             result: Signal::new(Rc::clone(&runtime), None),
             child: Rc::new(RefCell::new(None)),
             bridge,
+            stub_script: None,
         }
+    }
+
+    /// Plays `script` instead of talking to libpam. Test builds only, by construction.
+    #[cfg(test)]
+    pub(crate) fn use_stub_script(&mut self, script: impl Into<std::path::PathBuf>) {
+        self.stub_script = Some(script.into());
     }
 
     /// Whether a helper child is currently running.
@@ -79,7 +92,7 @@ impl PamConversation {
                 reap_if_exited(handle.pid);
             }
         }
-        let Some(pair) = spawn_child(config_dir, config, user) else {
+        let Some(pair) = spawn_child(config_dir, config, user, self.stub_script.as_deref()) else {
             self.finish(PamResult::StartFailed);
             return;
         };
@@ -180,7 +193,10 @@ mod tests {
     // The stub is a process-global env var, and tests run on parallel threads:
     // the two stub sessions serialize on this lock or they race each other's
     // forked children.
-    static STUB_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    // The stub used to be a process-wide environment variable, so the two tests that play one had
+    // to be serialised. It is now a field on the head and an argument to the child, which leaves
+    // nothing shared and no reason to take a lock.
+    
     use super::*;
     use riode_core::reactive::ambient_guard;
 
@@ -219,11 +235,10 @@ mod tests {
             "{\"Message\":{\"message\":\"Password:\",\"echo\":false,\"error\":false,\"response_required\":true}}\n",
         )
         .expect("write stub script");
-        let _stub = STUB_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        std::env::set_var("RIODE_PAM_STUB", &script);
         let rt = runtime();
         let _ambient = ambient_guard(&rt);
-        let pam = PamConversation::new(rt);
+        let mut pam = PamConversation::new(rt);
+        pam.use_stub_script(&script);
         pam.start("/etc/pam.d", "polkit-1", "emilien");
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
         while pam.message().get().is_none() {
@@ -235,7 +250,6 @@ mod tests {
         pam.abort();
         assert_eq!(pam.result().get(), Some(PamResult::Aborted));
         assert!(!pam.active().get());
-        std::env::remove_var("RIODE_PAM_STUB");
         std::fs::remove_file(script).expect("remove stub script");
     }
 
@@ -245,11 +259,10 @@ mod tests {
     fn a_finished_conversation_allows_a_fresh_start() {
         let script = std::env::temp_dir().join(format!("riode-pam-stub-{}", std::process::id()));
         std::fs::write(&script, "{\"Exit\":\"Success\"}\n").expect("write stub script");
-        let _stub = STUB_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        std::env::set_var("RIODE_PAM_STUB", &script); // read by the forked child
         let rt = runtime();
         let _ambient = ambient_guard(&rt);
-        let pam = PamConversation::new(rt);
+        let mut pam = PamConversation::new(rt);
+        pam.use_stub_script(&script); // named on the helper's argv, not exported
         for round in 0..2 {
             pam.start("/etc/pam.d", "polkit-1", "emilien");
             assert!(pam.active().get(), "round {round}: conversation should be active");
@@ -262,6 +275,6 @@ mod tests {
             assert_eq!(pam.result().get(), Some(PamResult::Success));
             assert!(!pam.active().get());
         }
-        std::env::remove_var("RIODE_PAM_STUB");
+        std::fs::remove_file(script).expect("remove stub script");
     }
 }
