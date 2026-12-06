@@ -152,6 +152,57 @@ fn a_crlf_in_a_header_never_reaches_the_request_line() {
     assert!(matches!(failure, NetError::Header(_)), "{failure:?}");
 }
 
+/// A server that accepts one connection, reads the request, and then says
+/// nothing — a peer that is alive but silent, which is what a cancellation has to
+/// be able to interrupt.
+fn serve_silent() -> SocketAddr {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind loopback");
+    let address = listener.local_addr().expect("local address");
+    std::thread::spawn(move || {
+        for stream in listener.incoming().take(1) {
+            let Ok(mut stream) = stream else { continue };
+            let mut reader = BufReader::new(stream.try_clone().expect("clone"));
+            let mut line = String::new();
+            while reader.read_line(&mut line).unwrap_or(0) > 0 {
+                let end_of_head = line == "\r\n";
+                line.clear();
+                if end_of_head {
+                    break;
+                }
+            }
+            // Hold the connection open and never answer.
+            std::thread::sleep(Duration::from_secs(30));
+            stream.flush().ok();
+        }
+    });
+    address
+}
+
+#[test]
+fn cancelling_a_blocked_read_returns_cancelled_promptly() {
+    // The read deadline is 30 seconds; only the transport's own interrupt can
+    // make this return in a fraction of one.
+    let address = serve_silent();
+    let http = client(&format!("http://{address}"));
+    let (cancel, canceller) = riode_toolkit_common::cancel::channel();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(150));
+        canceller.cancel();
+    });
+
+    let started = std::time::Instant::now();
+    let failure = http
+        .get("/slow")
+        .send(&cancel)
+        .expect_err("a cancelled exchange is an error, not a response");
+    assert!(matches!(failure, NetError::Cancelled), "{failure:?}");
+    assert!(
+        started.elapsed() < Duration::from_secs(5),
+        "the socket was shut down on cancellation, not waited out: took {:?}",
+        started.elapsed()
+    );
+}
+
 #[test]
 fn a_closed_port_is_a_connect_error() {
     let http = client("http://127.0.0.1:1");

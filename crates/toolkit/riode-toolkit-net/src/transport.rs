@@ -1,8 +1,8 @@
 // Responsibility: The std/TCP HTTP/1.1 exchange behind the Transport trait.
 
 use std::io::{Cursor, ErrorKind, Read, Write};
-use std::net::{TcpStream, ToSocketAddrs};
-use std::time::Duration;
+use std::net::{Shutdown, TcpStream, ToSocketAddrs};
+use std::time::{Duration, Instant};
 
 use riode_toolkit_common::Cancel;
 
@@ -73,13 +73,25 @@ impl Transport for TcpTransport {
         }
         cancel.check().map_err(|_| NetError::Cancelled)?;
 
+        // Resolution is part of the connect budget, not a free step before it:
+        // `Limits::connect` says how long a connect may take, and a resolver
+        // that blocks for a minute would make that a promise this transport
+        // does not keep.
+        let started = Instant::now();
         let address = (request.url.host.as_str(), request.url.effective_port())
             .to_socket_addrs()
             .map_err(|error| NetError::Dns(error.to_string()))?
             .next()
             .ok_or_else(|| NetError::Dns(format!("no address for {}", request.url.host)))?;
+        cancel.check().map_err(|_| NetError::Cancelled)?;
+        let budget = limits.connect.saturating_sub(started.elapsed());
+        if budget.is_zero() {
+            return Err(NetError::Timeout {
+                phase: Phase::Connect,
+            });
+        }
 
-        let mut stream = TcpStream::connect_timeout(&address, limits.connect).map_err(|error| {
+        let mut stream = TcpStream::connect_timeout(&address, budget).map_err(|error| {
             match error.kind() {
                 ErrorKind::TimedOut | ErrorKind::WouldBlock => NetError::Timeout {
                     phase: Phase::Connect,
@@ -94,16 +106,28 @@ impl Transport for TcpTransport {
             .set_write_timeout(Some(limits.read))
             .map_err(|error| NetError::Connect(error.to_string()))?;
 
+        // The transport owns the interrupt, so no read or write site has to
+        // remember it: a cancellation shuts the socket down, which wakes a
+        // blocked `read` with EOF and a blocked `write` with EPIPE — both then
+        // reported as `Cancelled` rather than as a peer that went quiet.
+        if let Ok(interrupt) = stream.try_clone() {
+            cancel.on_cancel(move || {
+                interrupt.shutdown(Shutdown::Both).ok();
+            });
+        }
+
         let head = render_head(request);
         stream
             .write_all(head.as_bytes())
-            .map_err(write_error)?;
+            .map_err(|error| write_error(error, cancel))?;
         if let Some(body) = &request.body {
             stream
                 .write_all(body)
-                .map_err(write_error)?;
+                .map_err(|error| write_error(error, cancel))?;
         }
-        stream.flush().map_err(write_error)?;
+        stream
+            .flush()
+            .map_err(|error| write_error(error, cancel))?;
 
         let bytes = read_capped(&mut stream, cancel, limits)?;
         let parsed = parse::head(&bytes)?;
@@ -152,6 +176,9 @@ fn read_capped(stream: &mut TcpStream, cancel: &Cancel, limits: Limits) -> NetRe
             return Err(NetError::Cancelled);
         }
         match stream.read(&mut chunk) {
+            // A shutdown this transport asked for reads as the peer closing;
+            // the token is what tells the two apart.
+            Ok(0) if cancel.is_cancelled() => return Err(NetError::Cancelled),
             Ok(0) => return Ok(bytes),
             Ok(read) => {
                 bytes.extend_from_slice(&chunk[..read]);
@@ -163,6 +190,9 @@ fn read_capped(stream: &mut TcpStream, cancel: &Cancel, limits: Limits) -> NetRe
                 head_seen = head_seen || contains(&bytes, b"\r\n\r\n");
             }
             Err(error) => {
+                if cancel.is_cancelled() {
+                    return Err(NetError::Cancelled);
+                }
                 // A deadline only says *when* it expired; the phase says what to
                 // fix, and it is knowable: the head lands before the body does.
                 return match error.kind() {
@@ -182,7 +212,12 @@ fn contains(haystack: &[u8], needle: &[u8]) -> bool {
         .any(|window| window == needle)
 }
 
-fn write_error(error: std::io::Error) -> NetError {
+fn write_error(error: std::io::Error, cancel: &Cancel) -> NetError {
+    // The shutdown this transport installs shows up here as a broken pipe or an
+    // aborted connection: the token says which it was.
+    if cancel.is_cancelled() {
+        return NetError::Cancelled;
+    }
     match error.kind() {
         ErrorKind::TimedOut | ErrorKind::WouldBlock => NetError::Timeout {
             phase: Phase::Write,

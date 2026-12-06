@@ -32,12 +32,6 @@ half is `hardening-state.md`.
   - Where: `crates/toolkit/riode-toolkit-media/src/player.rs:241,274,286`
   - Gate: `tests/player.rs::a_volume_drag_submits_one_coalesced_job`
 
-- [ ] 🐛 **A cancelled request cannot be blocked in a socket, because the transport owns the interrupt.** The token is checked before DNS and between reads, but `connect_timeout`, `write_all` and `read` block to their own deadlines and the write path never looks at it. The transport installs `cancel.on_cancel(shutdown)` when it opens the socket — so no read or write site has to remember — maps the resulting EOF to `NetError::Cancelled`, and clamps the connect so the bound in `Limits`' doc is real.
-  - Where: `crates/toolkit/riode-toolkit-net/src/transport.rs:82,97-105,144-148`
-  - Gate: `tests/client.rs::cancelling_a_blocked_read_returns_cancelled_promptly`
-
-## The collectors nobody disposes
-
 - [ ] ⚡ **A removed MPRIS player takes its two watches with it, because the player owns them.** Each player owns two `PropertyGroup`s and exposes neither a root accessor nor a dispose; `handle` diffs names and drops the values, so both collectors and their match rules keep watching a player that is no longer listed. The player holds a `Subscription` covering both groups, so dropping it is the disposal — and `handle` stops having a sequence to get wrong.
   - Where: `crates/toolkit/riode-toolkit-media/src/players.rs:58-81`, `player.rs:24-36`
   - Gate: `tests/players.rs::a_vanished_player_disposes_both_groups`

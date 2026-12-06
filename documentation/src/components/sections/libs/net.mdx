@@ -51,6 +51,15 @@ in the transport:
   whole one. Both backends read through it, so "hit the cap" and "finished" are
   different answers everywhere.
 
+## Cancellation
+
+`send(&cancel)` can be abandoned while it is blocked, not only between steps: the
+transport shuts the socket down when the token is cancelled, so a read waiting out
+a 30-second deadline returns at once as `NetError::Cancelled` instead of a peer
+that went quiet. The interrupt belongs to the transport, installed when it opens
+the socket, so no read or write site has to remember it. `Limits::connect` bounds
+resolution *and* the handshake — one budget, as its doc says.
+
 ## Example
 
 ```rust,no_run
