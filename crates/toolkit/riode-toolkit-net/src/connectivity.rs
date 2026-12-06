@@ -3,11 +3,14 @@
 use riode_core::reactive::hooks::{use_interval, use_signal};
 use riode_core::reactive::signal::Signal;
 
-/// Where the answer comes from.
+/// Where the "are we online" answer comes from.
 ///
-/// One trait so `tk-network` can replace the probe with NetworkManager's own
-/// view later without a call site changing.
-pub trait Connectivity: 'static {
+/// Named for the probe it is, not for NetworkManager's `Connectivity` enum: those
+/// two used to share the name `Connectivity`, so a file that needed both (a
+/// transport check *and* the daemon's link state) had to alias one of them and
+/// the next reader had to work out which. One trait so `tk-network` can replace
+/// the probe with NetworkManager's own view later without a call site changing.
+pub trait OnlineProbe: 'static {
     /// Whether a route to the outside world exists right now.
     fn online(&self) -> bool;
 }
@@ -15,7 +18,7 @@ pub trait Connectivity: 'static {
 /// A probe that reads the kernel's routing table.
 pub struct RouteProbe;
 
-impl Connectivity for RouteProbe {
+impl OnlineProbe for RouteProbe {
     fn online(&self) -> bool {
         default_route_present()
     }
@@ -40,7 +43,7 @@ fn default_route_present() -> bool {
     })
 }
 
-/// Connectivity as a signal, re-probed on a slow tick.
+/// Whether the machine is online, as a signal, re-probed on a slow tick.
 ///
 /// Polled rather than watched: a network transition has no portable event
 /// without a daemon, and two seconds of latency on "you are offline" is

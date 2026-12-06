@@ -66,7 +66,7 @@ pub mod url;
 pub mod wire;
 
 pub use client::{use_http_client, ClientInner, Http, HttpClient};
-pub use connectivity::{use_online, Connectivity, RouteProbe};
+pub use connectivity::{use_online, OnlineProbe, RouteProbe};
 pub use error::{NetError, NetResult, Phase};
 pub use request::Request;
 pub use response::Response;

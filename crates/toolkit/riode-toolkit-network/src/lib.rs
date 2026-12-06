@@ -19,7 +19,6 @@ mod wifi;
 mod wired;
 
 pub use net::{Network, NetworkEvent};
-pub use riode_toolkit_dbus::ManagedObject;
 pub use settings::SavedProfile;
 pub use types::{security_from_flags, Connectivity, DeviceState, FailReason, WifiSecurity};
 pub use wifi::{WifiDevice, WifiNetwork};
