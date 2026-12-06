@@ -72,6 +72,62 @@ impl OutsetStroke {
     }
 }
 
+impl std::str::FromStr for OutsetStroke {
+    type Err = String;
+
+    /// The `outline=` grammar, read as a value — the twin of `outline="2 #6366F1 2"` and of
+    /// `outline!`.
+    ///
+    /// The parser is `riode_grammar::stroke`'s, the same one the attribute reads: the width, the
+    /// required colour and the gap — `0` when it is omitted, so a ring sits on the box's edge unless
+    /// the author moves it out.
+    fn from_str(s: &str) -> Result<Self, String> {
+        let spec = riode_grammar::stroke::parse_outset(s).map_err(|error| error.to_string())?;
+        Ok(OutsetStroke::new(
+            spec.width,
+            super::colour(spec.colour),
+            spec.gap,
+        ))
+    }
+}
+
+impl From<&str> for OutsetStroke {
+    /// A malformed outline is a dev failure, never a silent ring: it panics in debug and draws
+    /// nothing in release.
+    fn from(s: &str) -> Self {
+        match s.parse::<OutsetStroke>() {
+            Ok(outline) => outline,
+            Err(message) => {
+                debug_assert!(false, "invalid outline `{s}`: {message}");
+                OutsetStroke::new(0.0, Color::BLACK, 0.0)
+            }
+        }
+    }
+}
+
+riode::impl_from_string_via_str!(OutsetStroke);
+
+#[cfg(test)]
+mod outset_grammar_tests {
+    use super::*;
+
+    #[test]
+    fn the_twin_agrees_with_the_constructor() {
+        let parsed = "2 #6366F1 2".parse::<OutsetStroke>().expect("a ring");
+        let built = OutsetStroke::new(2.0, Color::hex(0x6366F1), 2.0);
+        assert_eq!((parsed.width, parsed.color, parsed.gap), (built.width, built.color, built.gap));
+        // The gap defaults to zero: a ring on the box's edge.
+        let flush = "2 #6366F1".parse::<OutsetStroke>().expect("no gap");
+        assert_eq!(flush.gap, 0.0);
+    }
+
+    #[test]
+    fn an_outline_needs_its_colour() {
+        let error = "2".parse::<OutsetStroke>().expect_err("no colour");
+        assert!(error.contains("colour"), "{error}");
+    }
+}
+
 impl Pass for OutsetStroke {
     fn wgsl(&self) -> &'static str {
         OUTSET_STROKE_WGSL

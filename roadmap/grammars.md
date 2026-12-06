@@ -71,17 +71,16 @@ family is audited before it is published. The asymmetries that remain are decisi
 modifiers; `shadow` carries one colour while `fill` layers freely.
 
 - [ ] 🧱 **The rest of the grammars move onto `riode-grammar`.** *(Landed: `transition`, `drag`,
-  `shadow`, `gap`, `box_spacing`, `phases`, `timeline`, `colour`, `filter`, and now `geometry`
-  (`shape` + `transform`) — the macro renders a `Spec` and core renders the same `Spec`.)* What is
-  left is the five grammars that have **one** implementation each and no twin to diverge from —
-  `outline`, `stroke`, `mask`, `grid`, `place` — so moving them buys the tokenizer's byte offsets
-  and nothing else. They are listed here rather than done because the move is a rewrite of a working parser
+  `shadow`, `gap`, `box_spacing`, `phases`, `timeline`, `colour`, `filter`, `geometry` (`shape` +
+  `transform`) and `stroke` (both `stroke` and `outline`) — the macro renders a `Spec` and core
+  renders the same `Spec`.)* What is left is the three grammars that have **one** implementation
+  each and no twin to diverge from — `mask`, `grid`, `place` — so moving them buys the tokenizer's
+  byte offsets and nothing else. They are listed here rather than done because the move is a rewrite of a working parser
   with no defect behind it.
   - Why it was worth doing: three of the eight turned out to be real (#the per-prop colour copies,
     the `translate` panic, the `text:` holes), which is the argument for the layer — but the
     argument has now been made, and the residue is mechanical.
-  - Where: `macros/src/primitives/value_parser/{paint,mask_expr,grid}.rs` and `expand.rs`'s
-    `place` pair.
+  - Where: `macros/src/primitives/value_parser/{mask_expr,grid}.rs` and `expand.rs`'s `place` pair.
   - Gate: each grammar's tests run from `riode-grammar` alone, and the macro crate keeps only the
     token-emitting half with its `syn::Error`/`Span`.
   - Needs: the position question the hole feature forces — a parser that only returns a value cannot
@@ -155,7 +154,7 @@ what the compiler already knows:
 | `shadow`, `text_shadow` | `Shadow::blur(…)` + `with_offset`/`with_color`; the glyph shadow had no Rust entry point | **`shadow!` and `text_shadow!` in**; layered shadows keep their layering. Still owes `Shadow::from_str` as the run-time twin, and a `GlyphShadow` one |
 | `fill` / `paint` | `Paint::glass(12.0)`, `linear-gradient` unspellable | **`fill!` in** — the largest extraction, the whole gradient half. Still owes a `FromStr` twin for gradients |
 | `filter` | `ColorMatrix::saturate(…)` per function, no chain form | **`filter!` in**, and its `ColorMatrix::from_str` twin landed with the grammar's move |
-| `outline`, `stroke` | nothing | **`outline!`/`stroke!` in**; still owe their `FromStr` twins |
+| `outline`, `stroke` | nothing | **`outline!`/`stroke!` in**, and `OutsetStroke`/`Stroke` gained their `FromStr` twins with the grammar's move |
 | `shape`, `mask`, `transform` | constructors per shape; no parser | **`shape!`/`mask!`/`transform!` in**; `Shape::parse` and `Transform::from_str` landed with `geometry`, `mask` still owes its twin |
 | `gap`, `place`, `items`, `justify`, `content` | `Gap::pair(…)`; six enum tables with no parser | the same words in a theme file as in a view |
 | `size` (`w`/`h`), `ratio`, `cols` | `Size::from("100vw")` works, `view!` refuses it | one authority — `w="100vw"` compiles |

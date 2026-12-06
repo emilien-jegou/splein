@@ -26,6 +26,20 @@ pub(super) fn parse_color(syntax: ColorSyntax, input: &LitStr) -> syn::Result<To
             format!("invalid value for `{}`: `{raw}`: {error}", syntax.prop.value()),
         )
     })?;
+    render_spec(&syntax.prop, input, hex_constructor, rgba_constructor, spec)
+}
+
+/// A parsed colour as the constructor the prop asked for.
+///
+/// Split from [`parse_color`] so a grammar that reads its colour as *part* of a larger value — a
+/// stroke's, an outline's — renders it through the same table instead of inventing a second one.
+pub(super) fn render_spec(
+    prop: &LitStr,
+    input: &LitStr,
+    hex_constructor: &syn::Path,
+    rgba_constructor: &syn::Path,
+    spec: riode_grammar::colour::Spec,
+) -> syn::Result<TokenStream2> {
     match spec {
         riode_grammar::colour::Spec::Named(named) => {
             let path = named_path(named);
@@ -42,10 +56,10 @@ pub(super) fn parse_color(syntax: ColorSyntax, input: &LitStr) -> syn::Result<To
             let lane = |byte: u8| byte as f32 / 255.0;
             let (r, g, b, a) = (lane(r), lane(g), lane(b), lane(a));
             let (r, g, b, a) = (
-                finite_number(r, input.span(), &syntax.prop, input)?,
-                finite_number(g, input.span(), &syntax.prop, input)?,
-                finite_number(b, input.span(), &syntax.prop, input)?,
-                finite_number(a, input.span(), &syntax.prop, input)?,
+                finite_number(r, input.span(), prop, input)?,
+                finite_number(g, input.span(), prop, input)?,
+                finite_number(b, input.span(), prop, input)?,
+                finite_number(a, input.span(), prop, input)?,
             );
             Ok(quote! { #rgba_constructor(#r, #g, #b, #a) })
         }

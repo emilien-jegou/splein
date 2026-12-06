@@ -39,6 +39,7 @@ pub mod geometry;
 pub mod namespace;
 pub mod phases;
 pub mod shadow;
+pub mod stroke;
 pub mod text;
 pub mod timeline;
 pub mod transition;

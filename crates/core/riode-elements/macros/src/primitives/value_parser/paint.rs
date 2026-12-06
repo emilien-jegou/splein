@@ -7,80 +7,55 @@ use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
 use syn::LitStr;
 
-/// A literal's words: whitespace or a comma separates, empties collapse.
-fn words(raw: &str) -> Vec<&str> {
-    riode_grammar::text::tokens(raw, &[','])
-        .into_iter()
-        .map(|(_, token)| token)
-        .collect()
-}
-
 /// `outline="2 #6366F1 2"` → `<ctor>(2.0, <color>, 2.0)`.
 ///
-/// Width, colour, optional offset gap — the CSS `outline`/`outline-offset`
-/// pair in one string; the gap defaults to `0`. The colour is read by the same
-/// function `fill` uses, so a word that works in one prop works in all of them.
+/// The grammar is `riode-grammar::stroke`'s — the same one `OutsetStroke::from_str` reads, with the
+/// gap's default filled there — so the attribute and the value cannot disagree about what a ring is.
 pub(super) fn parse_outline(prop: &LitStr, input: &LitStr) -> syn::Result<TokenStream2> {
     let raw = input.value();
-    // One tokenizer for the crate: whitespace or a comma separates, and the bytes are the grammar
-    // crate's (`riode_grammar::text`), not a second copy of the same three lines.
-    let tokens = words(&raw);
-    if tokens.is_empty() || tokens.len() > 3 {
-        return Err(outline_error(prop, input));
-    }
-    let width_token = tokens[0];
-    let Some(color_token) = tokens.get(1).copied() else {
-        return Err(outline_error(prop, input));
-    };
-    let width = parse_length(width_token).ok_or_else(|| outline_error(prop, input))?;
-    let width = finite_number(width, input.span(), prop, input)?;
-    let color = parse_single_color(prop, input, color_token)?;
-    let gap = match tokens.get(2) {
-        Some(gap_token) => {
-            let value = parse_length(gap_token).ok_or_else(|| outline_error(prop, input))?;
-            finite_number(value, input.span(), prop, input)?
-        }
-        None => quote! { 0.0 },
-    };
+    let spec = riode_grammar::stroke::parse_outset(&raw).map_err(|error| {
+        syn::Error::new(
+            input.span(),
+            format!("invalid value for `{}`: `{raw}`: {error}", prop.value()),
+        )
+    })?;
+    let width = finite_number(spec.width, input.span(), prop, input)?;
+    let gap = finite_number(spec.gap, input.span(), prop, input)?;
+    let color = render_colour(prop, input, spec.colour)?;
     // The args tuple: width, colour, gap — the stage ctor takes it expanded.
     Ok(quote! { (#width, #color, #gap) })
 }
 
-
 /// `stroke="1 #FFFFFF14"` → `<ctor>(1.0, <color>)`.
 ///
-/// Width, optional colour — the inset border. A missing colour is black, the
-/// same default the shadow grammar applies. The colour is any colour word the
-/// other paint props take: a divider is `stroke="1 white"`.
+/// The same grammar as `outline`'s, minus the gap: a stroke straddles the box's edge, so there is
+/// nowhere for one to go.
 pub(super) fn parse_stroke(prop: &LitStr, input: &LitStr) -> syn::Result<TokenStream2> {
     let raw = input.value();
-    // One tokenizer for the crate: whitespace or a comma separates, and the bytes are the grammar
-    // crate's (`riode_grammar::text`), not a second copy of the same three lines.
-    let tokens = words(&raw);
-    if tokens.is_empty() || tokens.len() > 2 {
-        return Err(stroke_error(prop, input));
-    }
-    let width = parse_length(tokens[0]).ok_or_else(|| stroke_error(prop, input))?;
-    let width = finite_number(width, input.span(), prop, input)?;
-    let color = match tokens.get(1) {
-        Some(color_token) => parse_single_color(prop, input, color_token)?,
-        None => quote! { ::riode::foundation::Color::BLACK },
-    };
+    let spec = riode_grammar::stroke::parse(&raw).map_err(|error| {
+        syn::Error::new(
+            input.span(),
+            format!("invalid value for `{}`: `{raw}`: {error}", prop.value()),
+        )
+    })?;
+    let width = finite_number(spec.width, input.span(), prop, input)?;
+    let color = render_colour(prop, input, spec.colour)?;
     // The args tuple: width, colour — the stage ctor takes it expanded.
     Ok(quote! { (#width, #color) })
 }
 
-fn stroke_error(prop: &LitStr, input: &LitStr) -> syn::Error {
-    syn::Error::new(
-        input.span(),
-        format!(
-            "`{}=\"{}\"` is not a stroke: write a width and an optional colour — either \
-             \"#RRGGBBAA\" or one of `transparent`, `black`, `white`, `red`, `green`, `blue` — \
-             e.g. {}=\"1 white\".",
-            prop.value(),
-            input.value(),
-            prop.value()
-        ),
+/// A parsed colour as the `Color` expression both stroke props take.
+///
+/// The renderer is `color.rs`'s, the one `fill=` uses, so `#f80` expands to `#FF8800` and a word
+/// resolves to `Color::WHITE` in one place: the grammar hands back a value, not a token, and this is
+/// the spelling translation.
+fn render_colour(prop: &LitStr, input: &LitStr, spec: riode_grammar::colour::Spec) -> syn::Result<TokenStream2> {
+    super::color::render_spec(
+        prop,
+        input,
+        &syn::parse_quote!(::riode::foundation::Color::hex),
+        &syn::parse_quote!(::riode::foundation::Color::rgba),
+        spec,
     )
 }
 
@@ -190,22 +165,3 @@ pub(super) fn parse_single_color(
     };
     super::color::parse_color(syntax, &literal)
 }
-
-/// A length token: a number, optionally suffixed with `px`.
-pub(super) fn parse_length(token: &str) -> Option<f32> {
-    token.strip_suffix("px").unwrap_or(token).trim().parse().ok()
-}
-
-fn outline_error(prop: &LitStr, input: &LitStr) -> syn::Error {
-    syn::Error::new(
-        input.span(),
-        format!(
-            "invalid value for `{}`: `{}`. Write `\"<width> <color> [gap]\"`, \
-             e.g. `\"2 #6366F1 2\"` — the colour is a hex value or one of \
-             `transparent`, `black`, `white`, `red`, `green`, `blue`.",
-            prop.value(),
-            input.value()
-        ),
-    )
-}
-

@@ -277,6 +277,15 @@ fn every_paint_prop_reads_the_same_colour_words() {
     // `White` as often as `white`.
     let upper: (f32, Color) = stroke!("1.5 White");
     assert_eq!(upper, (1.5, Color::WHITE));
+
+    // Both props have a run-time twin now, and it reads the same grammar the
+    // attribute does: the tuple the macro returns is the value that built it.
+    let stroke: riode::__primitives::primitives::Stroke =
+        "1 #FFFFFF14".parse().expect("the grammar's own answer");
+    assert_eq!((stroke.width, stroke.color), (1.0, Color::rgba8(0xFF, 0xFF, 0xFF, 0x14)));
+    let outline: riode::__primitives::primitives::OutsetStroke =
+        "2 #6366F1 2".parse().expect("the grammar's own answer");
+    assert_eq!(outline.gap, 2.0);
 }
 
 /// The shadow grammar's two entry points, on one input list. `shadow=` and
