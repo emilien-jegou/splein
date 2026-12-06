@@ -182,25 +182,22 @@ impl Spring {
     /// `smooth`, `stiffness damping [mass]`, and the design pair
     /// `bounce=…:duration=…`. Case-insensitive.
     ///
-    /// The vocabulary lives in `riode_grammar::transition::spring`, the same
-    /// parser `transition!("spring:…")` runs at expansion.
+    /// The parse *is* `riode_grammar::transition::spring` — the same parser
+    /// `transition!("spring:…")` runs at expansion — so this is a rendering, not a
+    /// second implementation. The one that used to live here accepted numbers the
+    /// grammar refuses: a non-finite stiffness, a negative mass, a density the
+    /// integrator answers with `NaN` forever.
     pub fn parse(s: &str) -> Option<Self> {
-        match s.trim().to_lowercase().as_str() {
-            "" | "default" | "snappy" => Some(Self::snappy()),
-            "bouncy" => Some(Self::bouncy()),
-            "smooth" => Some(Self::smooth()),
-            nums => {
-                let v: Vec<f32> = nums
-                    .split_whitespace()
-                    .map(str::parse)
-                    .collect::<Result<_, _>>()
-                    .ok()?;
-                match v.as_slice() {
-                    [k, d] => Some(Self::new(*k, *d, 1.0)),
-                    [k, d, m] => Some(Self::new(*k, *d, *m)),
-                    _ => None,
-                }
-            }
+        use riode_grammar::transition::{Physics, Preset, Spring as Parsed};
+        match riode_grammar::transition::spring(s).ok()? {
+            Parsed::Preset(Preset::Snappy) => Some(Self::snappy()),
+            Parsed::Preset(Preset::Bouncy) => Some(Self::bouncy()),
+            Parsed::Preset(Preset::Smooth) => Some(Self::smooth()),
+            Parsed::Physics(Physics {
+                stiffness,
+                damping,
+                mass,
+            }) => Some(Self::new(stiffness.get(), damping.get(), mass.get())),
         }
     }
 }
@@ -222,5 +219,25 @@ impl From<&str> for Spring {
                 Self::snappy()
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod spring_tests {
+    use super::Spring;
+
+    /// One parser: the core type renders the grammar, so a spring the grammar
+    /// refuses is refused here too. `inf` and `NaN` used to be accepted by this
+    /// path alone, and the integrator answers them with a position that never
+    /// settles — a frame that repaints for the life of the app.
+    #[test]
+    fn spring_parse_refuses_non_finite_physics() {
+        for word in ["inf 34", "400 nan", "400 34 inf", "400 -1", "400 34 0"] {
+            assert_eq!(Spring::parse(word), None, "`{word}` is not a spring");
+        }
+        assert_eq!(Spring::parse("snappy"), Some(Spring::snappy()));
+        assert_eq!(Spring::parse(""), Some(Spring::snappy()), "the default");
+        assert_eq!(Spring::parse("400 34"), Some(Spring::new(400.0, 34.0, 1.0)));
+        assert!(Spring::parse("bounce=0.4:duration=0.6").is_some(), "the pair");
     }
 }

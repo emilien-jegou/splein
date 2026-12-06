@@ -38,10 +38,6 @@ surgery on `Entry`.
   - Where: `crates/toolkit/riode-toolkit-router/src/router.rs:218-257`
   - Gate: `tests/navigation/main.rs::a_navigating_to_where_you_are_starts_no_loader_and_retires_no_warm`, `a_pending_confirmation_starts_no_loader`
 
-- [ ] 🐛 **A spring cannot start non-finite, and there is only one spring parser.** The grammar's `check` only tests inequalities, which non-finite values pass, so the integrator produces non-finite position and velocity and never settles — and `riode-core`'s `Spring::parse` is a second, unguarded implementation of the same vocabulary. `check` takes `Finite` values, and `Spring::parse` is deleted in favour of the grammar's `transition::spring`, exactly as `Ease::from_str` already delegates: one parser, and the second door cannot drift.
-  - Where: `crates/core/riode-core/src/anim/spring.rs:187-205`, `riode-grammar/src/transition_spring.rs:156-162`
-  - Gate: `transition_tests.rs::a_non_finite_spring_parameter_is_refused`, `spring_tests::spring_parse_refuses_non_finite_physics`
-
 - [ ] 🐛 **A still scroll position cannot hide a changed base, because the cache key is the painted input.** The key is the seek fraction alone, while `base_transform` is re-read every frame and applied only past the early return — so a reactive change to the declared transform at a stationary offset is never painted. `last: Option<Painted>` where `Painted { seek, base, composite }` is what the pose is a function of: the cache cannot key on a subset, and the `NAN` sentinel goes with it.
   - Where: `crates/core/riode-core/src/dsl/scroll_timeline.rs:31,47,76-79,92-98`
   - Gate: `scroll_timeline_tests.rs::a_changed_base_transform_repaints_at_a_still_fraction`, with `a_still_box_asks_for_no_paint` as the negative control
