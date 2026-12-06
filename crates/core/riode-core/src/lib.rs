@@ -3,8 +3,8 @@
 pub mod a11y;
 pub mod anim;
 pub mod app;
-mod contract;
-pub use contract::__contract;
+#[doc(hidden)]
+pub mod __contract;
 pub mod dev;
 pub mod dsl;
 pub mod event;
