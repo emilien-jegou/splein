@@ -107,6 +107,22 @@ look like, in the same `name value` shorthand:
   `transition=`; the curve is `linear`, `in`, `out` or `inout`.
 - `stagger <secs>` — a per-child delay the engine applies by child index.
 
+`stagger` is the whole answer to "how do I stagger a list", and the author never
+names the index:
+
+```rust
+<for row in rows key={|r| r.id}>
+    <g enter="opacity 0 y 12 stagger 0.04" />
+</for>
+```
+
+That is five rows arriving 40 ms apart, because the engine turns one declaration
+into one offset per child: `index * 0.04`, which is exactly what
+`Stagger::new(count, 0.04).offset(index)` does by hand
+(`dsl/presence_tests.rs::the_element_site_stagger_is_one_offset_per_child_index`
+pins it). The index is the child's position in the container, not its position in
+the run — a `<for>` body is one child per item, so the two agree.
+
 `scale` is the factor the box is *drawn* at, about its **own centre** — so it grows
 and shrinks in place instead of sliding toward a corner, and the box's layout slot
 never changes. `0.94` is a card that pops in slightly small, `1.04` one that settles

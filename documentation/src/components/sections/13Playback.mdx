@@ -7,12 +7,16 @@ pub fn Spinner() -> impl IntoElement {
         let progress = use_signal(0.0);
         let angle = use_signal(0.0);
         let handle = timeline()
-            .at(0.0, 0.0, 6.283, Transition::ease(1.2),
-                |r| angle.set(r))
+            .at()
+            .position(0.0)
+            .from(0.0)
+            .to(6.283)
+            .transition(Transition::ease(1.2))
+            .write(move |radians| angle.set(radians))
             .call()
+            .repeat_forever()
             .play();
         let binding = scrub_with(handle.clone(), progress, Scrub::Direct);
-        let binding = scrub(handle.clone(), progress);
         (handle, progress, binding)
     });
 
@@ -29,21 +33,80 @@ pub fn Spinner() -> impl IntoElement {
 ## Timelines, not loops
 
 A timeline sequences writes behind one seekable cursor. Each step is one
-`at(...)` call: a position, a from/to pair, a transition and the write it feeds:
+`at()` builder: a position, a from/to pair, a transition and the write it feeds.
 
 ```rust
 let handle = timeline()
-    .at(0.0, 0.0, 6.283, Transition::ease(1.2),
-        |r| rotation.set(r))
+    .at()
+    .position(0.0)                              // seconds, or a position word
+    .from(0.0)
+    .to(6.283)
+    .transition(Transition::ease(1.2))
+    .write(move |radians| rotation.set(radians))
+    .call()                                     // the builder becomes a handle
     .repeat_forever()
     .play();
 ```
 
+Each step is a builder call, because a step is five values and four positional
+arguments is a call site nobody can read: `position`, `from`, `to`, `transition`,
+`write`.
+
 Positions are seconds or the position grammar — `"<"` starts where the
 previous entry started, `">"` where it ended, `"+="`/`"-="` offset from there,
-and `.label("name")` names a time. `.stagger(...)` fans one entry out across a
-run, handing the write the item's index. `.repeat(n)` bounds the run;
-`.repeat_forever()` does not stop.
+and `.label("name")` names a time. `.repeat(n)` bounds the run and
+`.repeat_forever()` does not stop; both live on the handle, after `.call()`.
+
+## A run of entries: `stagger`
+
+One `at(...)` per item is a wall of code, so a run is declared once and fanned out.
+`Stagger` says how the items are spaced; the builder writes each one at its own
+offset:
+
+```rust
+let handle = timeline()
+    .stagger()
+    .stagger(Stagger::new(5, 0.04))     // five items, 40 ms apart
+    .from(0.0)
+    .to(12.0)
+    .transition(Transition::ease(0.3))
+    .write(|index, value| y.set(index, Some(value)))
+    .call()
+    .play();
+```
+
+`Stagger::new(count, delay)` is the one-row case. Two more spellings exist, and
+both are the reason the type is not just a pair of numbers:
+
+- **`Stagger::grid(rows, cols, delay, from)`** — a wall of cells, where the offset
+  is the **ring** distance from the anchor cell (Chebyshev: the larger of the row
+  and column distance), not a running index. A square ring around the anchor shares
+  one beat, so the run reads as a ripple spreading out from a cell rather than as
+  lines sweeping down. `from` picks the anchor: `StaggerFrom::First` (top left),
+  `Last` (bottom right) or `Center`.
+
+  ```rust
+  // a 6 × 8 wall, rippling out from the middle: every cell on the same ring
+  // starts together, and each ring is 40 ms after the one inside it
+  let ripple = Stagger::grid(6, 8, 0.04, StaggerFrom::Center);
+  ```
+
+- **`timeline().stagger_each().stagger(s).from(f).to(|index| …)`** — the per-item
+  *target*, when each item lands somewhere different. The `to` closure is called
+  **once per item, at play time — not at declaration** — so it may read state that
+  is only true when the animation begins. `stagger_tests.rs` pins exactly that: a
+  counter is `0` after declaring and `3` after `play()`, for a three-item run.
+
+  ```rust
+  let handle = timeline()
+      .stagger_each()
+      .stagger(Stagger::new(3, 0.08))
+      .from(0.0)
+      .to(|index| (index as f32 + 1.0) * 40.0)   // read when the run starts, not now
+      .write(|index, value| y.set(index, value))
+      .call()
+      .play();
+  ```
 
 ## Driving it
 
@@ -60,6 +123,50 @@ let binding = scrub_with(handle.clone(), progress, Scrub::Direct);
 
 `scrub_with` pauses the timeline's own playhead and returns the subscription —
 hold it for the binding's lifetime.
+
+## Landing on a beat: `snap_to_*`
+
+A scrubbed playhead stops wherever the last input left it, which is fine for a
+slider and wrong for a story: a scroll-driven timeline should settle on a declared
+beat instead of between two. Name the beats once, then spend a spring landing on
+one:
+
+```rust
+let handle = timeline()
+    .at().position(0.0).from(0.0).to(1.0).transition(Transition::ease(0.4))
+        .write(|v| card.set(v))
+    .label("cover")            // 0.4 — the fraction this position is
+    .at().position(">").from(0.0).to(1.0).transition(Transition::ease(0.4))
+        .write(|v| text.set(v))
+    .label("read")
+    .call()
+    .play();
+```
+
+- `snap_to_nearest_label(seconds)` reads the playhead where it is **now** and
+  glides to the closest label over `seconds` — a hard throw still lands on a beat.
+  It pauses the timeline's own playback first, because two clocks writing one
+  playhead is the one thing that cannot be allowed, and a travel already in flight
+  is retargeted in place rather than restarted.
+- `snap_to_label("read", seconds)` is the same travel to a named beat, and returns
+  `false` when the timeline declares no such label — a typo is a silent non-event
+  rather than a jump to zero.
+- `handle.labels()` lists the declared beats as `(name, fraction)` pairs, which is
+  what a chapter list draws.
+
+The one consumer this exists for is `GesturePhase::Ended` — the moment the reader
+stops scrolling and no more intent is coming:
+
+```rust
+<scroll axis="vertical" on:wheel={move |w: &WheelInfo| {
+    if w.phase == GesturePhase::Ended {
+        handle.snap_to_nearest_label(0.25);
+    }
+}} />
+```
+
+Both doors are a *fraction* of the total, like `seek`, so a timeline whose steps
+changed length does not need its snap targets rewritten.
 
 ## In React terms
 

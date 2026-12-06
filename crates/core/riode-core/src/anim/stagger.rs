@@ -22,12 +22,14 @@ pub enum StaggerFrom {
 /// sweeping left to right.
 ///
 /// ```ignore
-/// timeline().stagger(
-///     Stagger::new(rows.len(), 0.05).starting_from(StaggerFrom::Last),
-///     0.0, 1.0,
-///     Transition::ease(0.2).out_cubic(),
-///     move |index, opacity| rows[index].set_opacity(opacity),
-/// );
+/// timeline()
+///     .stagger()
+///     .stagger(Stagger::new(rows.len(), 0.05).starting_from(StaggerFrom::Last))
+///     .from(0.0)
+///     .to(1.0)
+///     .transition(Transition::ease(0.2).out_cubic())
+///     .write(move |index, opacity| rows[index].set_opacity(opacity))
+///     .call();
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Stagger {
