@@ -81,6 +81,22 @@ pub(crate) fn facade_path() -> TokenStream {
     RuntimePaths::resolve().facade
 }
 
+/// The same root as [`facade_path`], as the single identifier a dispatch macro appends to.
+///
+/// A `macro_rules` body cannot put `::` after a `:path` fragment — the fragment is opaque — so the
+/// generated arms capture the root as an `:ident` and write `$core::input::Handler`. `crate` is an
+/// identifier for this purpose, and a `::riode` root loses its leading separator, which is what a
+/// path needs and an ident cannot carry.
+pub(crate) fn facade_ident() -> TokenStream {
+    let path = RuntimePaths::resolve().facade;
+    let leading = matches!(path.clone().into_iter().next(), Some(TokenTree::Punct(_)));
+    let mut tokens: Vec<TokenTree> = path.into_iter().collect();
+    if leading {
+        tokens.drain(..2);
+    }
+    tokens.into_iter().collect()
+}
+
 pub(crate) fn elements_path() -> TokenStream {
     RuntimePaths::resolve().elements
 }

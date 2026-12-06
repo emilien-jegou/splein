@@ -3,10 +3,15 @@
 
 use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
-use super::props_bundle::{prop_argument, BundleField};
+use super::props_bundle::{handler_argument, prop_argument, BundleField};
 
 #[allow(clippy::too_many_lines)]
-pub(crate) fn helpers(name: &syn::Ident, vis: &syn::Visibility, fields: &[BundleField]) -> TokenStream2 {
+pub(crate) fn helpers(
+    name: &syn::Ident,
+    vis: &syn::Visibility,
+    fields: &[BundleField],
+    namespaced: bool,
+) -> TokenStream2 {
     let gathers = fields.iter().map(|f| {
         let (f, optional) = (&f.name, f.optional);
         if optional {
@@ -51,6 +56,19 @@ pub(crate) fn helpers(name: &syn::Ident, vis: &syn::Visibility, fields: &[Bundle
     // value.
     let setters = fields.iter().map(|f| {
         let (f, set, inner) = (&f.name, f.set, &f.inner);
+        if let Some(event) = handler_argument(inner) {
+            // A handler member takes the closure itself, exactly as the element's own `on:` setter
+            // does — the stored type is an implementation detail of the record.
+            return quote! {
+                pub fn #f<R: ::core::convert::Into<::riode::input::Propagation> + 'static>(
+                    mut self,
+                    f: impl ::core::ops::Fn(&#event) -> R + 'static,
+                ) -> Self {
+                    self.#f = ::std::option::Option::Some(::riode::input::Handler::new(f));
+                    self
+                }
+            };
+        }
         if set {
             if let Some(arg) = prop_argument(inner) {
                 return quote! {
@@ -83,20 +101,31 @@ pub(crate) fn helpers(name: &syn::Ident, vis: &syn::Visibility, fields: &[Bundle
         quote! { #f: ::core::default::Default::default() }
     });
     let doc_apply = format!("Applies every `Some` field of this `{name}` onto a group builder, in field order — what a `{{..bundle}}` spread onto a `<g>` expands to. Each field's name is its marker type.");
+    // A record that declares a namespace is not a paint bundle: its members are events a component
+    // owns, and "apply onto a `<g>`" would mean calling setters it does not have. What it offers
+    // instead is `gather_into` (the `{..record}` spread) and the dispatch macro, which is how it
+    // reaches a box — through a component that took it whole.
+    let apply_method = if namespaced {
+        quote! {}
+    } else {
+        quote! {
+            #[doc = #doc_apply]
+            #vis fn apply_to(
+                self,
+                mut builder: ::riode_elements::group::GroupElement,
+            ) -> ::riode_elements::group::GroupElement {
+                #(#applies)*
+                builder
+            }
+        }
+    };
     let body_items = quote! {
         #[doc = #doc_gather]
         #vis fn gather_into(&self, target: &mut #name) {
             #(#gathers)*
         }
 
-        #[doc = #doc_apply]
-        #vis fn apply_to(
-            self,
-            mut builder: ::riode_elements::group::GroupElement,
-        ) -> ::riode_elements::group::GroupElement {
-            #(#applies)*
-            builder
-        }
+        #apply_method
 
         #(#setters)*
     };

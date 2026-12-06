@@ -57,9 +57,11 @@ pub(crate) fn arms(name: &syn::Ident, served: &[Served]) -> TokenStream2 {
         } else {
             quote! { #namespace : $member }
         };
+        // The record's dispatcher already expands to the `FnOnce(&mut Record)` the bundle applies,
+        // so the arm hands it over: no wrapper closure, and one member list.
         arms.push(quote! {
-            (#namespace : $member:ident = $v:expr, syntax = $syntax:path, core = $core:path) => {
-                |__b| __b.__bundle(|__p| #dispatch!(#forwarded = $v, syntax = $syntax, core = $core))
+            (#namespace : $member:ident = $v:expr, syntax = $syntax:path, core = $core:ident) => {
+                |__b| __b.__bundle(#dispatch!(#forwarded = $v, syntax = $syntax, core = $core))
             };
         });
     }
@@ -74,7 +76,7 @@ pub(crate) fn arms(name: &syn::Ident, served: &[Served]) -> TokenStream2 {
         }
     };
     arms.push(quote! {
-        ($ns:ident : $member:ident = $v:expr, syntax = $syntax:path, core = $core:path) => {
+        ($ns:ident : $member:ident = $v:expr, syntax = $syntax:path, core = $core:ident) => {
             ::core::compile_error!(::core::concat!(
                 "`", ::core::stringify!($ns), ":` is not a namespace `", #name_str, "` serves",
                 #served_list

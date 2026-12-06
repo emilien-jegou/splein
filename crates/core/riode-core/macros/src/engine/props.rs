@@ -533,14 +533,14 @@ fn attr_dispatch(
             if grammar.segments.len() == 1 {
                 // A framework grammar, resolved through the caller's syntax base.
                 arms.push(quote! {
-                    (#f = $v:literal, syntax = $syntax:path, core = $core:path) => {
+                    (#f = $v:literal, syntax = $syntax:path, core = $core:ident) => {
                         |__b| __b.#f($syntax::#grammar::__prop!($v))
                     };
                 });
             } else {
                 // A custom grammar macro, addressed as its author wrote it.
                 arms.push(quote! {
-                    (#f = $v:literal, syntax = $syntax:path, core = $core:path) => {
+                    (#f = $v:literal, syntax = $syntax:path, core = $core:ident) => {
                         |__b| __b.#f(#grammar!($v))
                     };
                 });
@@ -549,7 +549,7 @@ fn attr_dispatch(
         // Every argument has a plain setter arm; the grammar's literal arm
         // above shadows it for string literals only.
         arms.push(quote! {
-            (#f = $v:expr, syntax = $syntax:path, core = $core:path) => { |__b| __b.#f($v) };
+            (#f = $v:expr, syntax = $syntax:path, core = $core:ident) => { |__b| __b.#f($v) };
         });
     }
     // The surface table: the arms call the very setters the builder has, so
@@ -560,27 +560,27 @@ fn attr_dispatch(
     {
         let ident = format_ident!("{}", setter);
         arms.push(quote! {
-            (#ident = $v:expr, syntax = $syntax:path, core = $core:path) => { |__b| __b.#ident($v) };
+            (#ident = $v:expr, syntax = $syntax:path, core = $core:ident) => { |__b| __b.#ident($v) };
         });
     }
     arms.push(quote! {
-        (key = $v:expr, syntax = $syntax:path, core = $core:path) => { |__b| __b.key($v) };
+        (key = $v:expr, syntax = $syntax:path, core = $core:ident) => { |__b| __b.key($v) };
     });
     for wholesale in [expand_field] {
         let Some(f) = wholesale else { continue };
         arms.push(quote! {
-            (#f = $v:expr, syntax = $syntax:path, core = $core:path) => { |__b| __b.#f($v) };
+            (#f = $v:expr, syntax = $syntax:path, core = $core:ident) => { |__b| __b.#f($v) };
         });
     }
     if let (Some(field), Some(ty)) = (expand_field, expand_ty) {
         let _ = field;
         let bundle_macro = namespace::bundle_attrs_ident(ty);
         arms.push(quote! {
-            (__spread = $v:expr, syntax = $syntax:path, core = $core:path) => {
+            (__spread = $v:expr, syntax = $syntax:path, core = $core:ident) => {
                 |__b| __b.__bundle(|__p| $v.gather_into(__p))
             };
-            ($key:ident = $v:expr, syntax = $syntax:path, core = $core:path) => {
-                |__b| __b.__bundle(#bundle_macro!($key = $v, syntax = $syntax))
+            ($key:ident = $v:expr, syntax = $syntax:path, core = $core:ident) => {
+                |__b| __b.__bundle(#bundle_macro!($key = $v, syntax = $syntax, core = $core))
             };
         });
     }
@@ -591,7 +591,7 @@ fn attr_dispatch(
     // marker (or any other name) on a component that carries no bundle for
     // it is an authoring mistake the call site can see (T5.6's rejection).
     arms.push(quote! {
-        ($key:tt = $v:tt, syntax = $syntax:path, core = $core:path) => {
+        ($key:tt = $v:tt, syntax = $syntax:path, core = $core:ident) => {
             ::core::compile_error!(::core::concat!(
                 "`", ::core::stringify!($key), "` is not an attribute of ", #name_str
             ))

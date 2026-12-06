@@ -35,7 +35,7 @@ pub(crate) fn arms(name: &syn::Ident, namespace: Option<&str>) -> syn::Result<To
     let name_str = name.to_string();
     let Some(namespace) = namespace else {
         return Ok(quote! {
-            ($ns:ident : $member:ident = $v:expr, syntax = $syntax:path, core = $core:path) => {
+            ($ns:ident : $member:ident = $v:expr, syntax = $syntax:path, core = $core:ident) => {
                 ::core::compile_error!(::core::concat!(
                     "`", ::core::stringify!($ns), ":` is a namespace, and `", #name_str,
                     "` declares none — add #[props(default_namespace = \"...\")] to `", #name_str, "`"
@@ -46,14 +46,16 @@ pub(crate) fn arms(name: &syn::Ident, namespace: Option<&str>) -> syn::Result<To
     let declared = namespace_ident(namespace)?;
     let declared_str = namespace;
     let dispatch = quote::format_ident!("{}_attrs", name);
+    // Each door is a pure rename: the member arms already expand to the `FnOnce(&mut Record)` the
+    // caller applies, so a door only drops the namespace and hands the rest over untouched.
     Ok(quote! {
-        (#declared : $member:ident = $v:expr, syntax = $syntax:path, core = $core:path) => {
+        (#declared : $member:ident = $v:expr, syntax = $syntax:path, core = $core:ident) => {
             #dispatch!($member = $v, syntax = $syntax, core = $core)
         };
-        (: $member:ident = $v:expr, syntax = $syntax:path, core = $core:path) => {
+        (: $member:ident = $v:expr, syntax = $syntax:path, core = $core:ident) => {
             #dispatch!($member = $v, syntax = $syntax, core = $core)
         };
-        ($ns:ident : $member:ident = $v:expr, syntax = $syntax:path, core = $core:path) => {
+        ($ns:ident : $member:ident = $v:expr, syntax = $syntax:path, core = $core:ident) => {
             ::core::compile_error!(::core::concat!(
                 "`", ::core::stringify!($ns), ":` is not a namespace `", #name_str,
                 "` serves — it serves `", #declared_str, "`"

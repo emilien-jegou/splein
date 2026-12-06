@@ -184,7 +184,7 @@ pub(crate) fn element_expr(el: &Element, flow: &FlowTables) -> syn::Result<Token
     // parse string literals through the declared grammars, and gather
     // `#[expand]` bundles. The syntax and runtime bases are resolved HERE,
     // for this crate context; the dispatch body names neither.
-    let core = crate::runtime_paths::facade_path();
+    let core = crate::runtime_paths::facade_ident();
     let attr_macro = format_ident!("{}_attr", tag);
     // T5.9: call-site arms pack into a `PropsWhen` bag. The component's
     // body applies it to its box (`<g when=props_when>`), where the

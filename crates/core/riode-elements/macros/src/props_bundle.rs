@@ -93,7 +93,7 @@ fn expand_impl(input: DeriveInput) -> syn::Result<TokenStream2> {
 
     let namespace = default_namespace(&input)?;
     let dispatch = dispatch_macro(name, &fields, namespace.as_deref())?;
-    let helpers = helpers(name, vis, &fields);
+    let helpers = helpers(name, vis, &fields, namespace.is_some());
 
     // The helpers are plain code: their paths resolve in THIS crate, so the
     // rewriter maps them (`::riode_elements` → `crate` here, the facade's
@@ -133,11 +133,13 @@ fn dispatch_macro(
     arms.push(super::bundle_namespace::arms(name, namespace)?);
     for field in fields {
         let f = &field.name;
+        // No trailing semicolon: this body is a closure that *is* the arm's value
+        // (`|__b| __b.field = …`), so a `;` would end the closure and leave the arm with `()`.
         let store = |value: &TokenStream2| -> TokenStream2 {
             if field.optional {
-                quote! { __b.#f = ::std::option::Option::Some(#value); }
+                quote! { __b.#f = ::std::option::Option::Some(#value) }
             } else {
-                quote! { __b.#f = #value; }
+                quote! { __b.#f = #value }
             }
         };
         // A `#[set]` field stores through `IntoProp` — the conversion the
@@ -155,26 +157,26 @@ fn dispatch_macro(
                 // A framework grammar: resolved through the caller's syntax base.
                 let stored = store(&quote! { $syntax::#grammar::__prop!($v) });
                 arms.push(quote! {
-                    (#f = $v:literal, syntax = $syntax:path, core = $core:path) => { |__b| #stored };
+                    (#f = $v:literal, syntax = $syntax:path, core = $core:ident) => { |__b| #stored };
                 });
             } else {
                 // A custom grammar macro: addressed as written, so it
                 // resolves in the crate the bundle's author deps.
                 let stored = store(&quote! { #grammar!($v) });
                 arms.push(quote! {
-                    (#f = $v:literal, syntax = $syntax:path, core = $core:path) => { |__b| #stored };
+                    (#f = $v:literal, syntax = $syntax:path, core = $core:ident) => { |__b| #stored };
                 });
             }
         }
         let expr = typed_expr(&field.inner, field.set);
         let stored = store_set(&expr);
         arms.push(quote! {
-            (#f = $v:expr, syntax = $syntax:path, core = $core:path) => { |__b| #stored };
+            (#f = $v:expr, syntax = $syntax:path, core = $core:ident) => { |__b| #stored };
         });
     }
     let name_str = name.to_string();
     arms.push(quote! {
-        ($key:ident = $v:tt, syntax = $syntax:path, core = $core:path) => {
+        ($key:ident = $v:tt, syntax = $syntax:path, core = $core:ident) => {
             ::core::panic!(::core::concat!(
                 "attribute `", ::core::stringify!($key),
                 "` takes no string form on ", #name_str,
@@ -229,6 +231,12 @@ fn default_namespace(input: &DeriveInput) -> syn::Result<Option<String>> {
 /// its use site); everything else converts with `Into` — the same split
 /// the generated component setters make.
 fn typed_expr(inner: &syn::Type, set: bool) -> TokenStream2 {
+    if handler_argument(inner).is_some() {
+        // A stored handler is written as the closure a view would write: the record's member is an
+        // event a component owns, and `Handler::new` is where the closure's return type becomes a
+        // propagation decision.
+        return quote! { $core::input::Handler::new($v) };
+    }
     if set && prop_argument(inner).is_some() {
         return quote! { $core::reactive::prop::IntoProp::into_prop($v) };
     }
@@ -237,6 +245,27 @@ fn typed_expr(inner: &syn::Type, set: bool) -> TokenStream2 {
     } else {
         quote! { ::core::convert::Into::<#inner>::into($v) }
     }
+}
+
+/// The event type of a `Handler<…>` inner, when the field stores a handler.
+///
+/// A namespace record names its members with the type the node stores them in
+/// (`Handler<ClickInfo>`), so the derive knows that an attribute value written there is the closure
+/// a view would write, and wraps it instead of demanding a value the caller had to build.
+pub(crate) fn handler_argument(inner: &syn::Type) -> Option<syn::Type> {
+    let syn::Type::Path(p) = inner else {
+        return None;
+    };
+    let seg = p.path.segments.last()?;
+    if seg.ident != "Handler" {
+        return None;
+    }
+    if let syn::PathArguments::AngleBracketed(args) = &seg.arguments {
+        if let Some(syn::GenericArgument::Type(arg)) = args.args.first() {
+            return Some(arg.clone());
+        }
+    }
+    None
 }
 
 /// The `Prop<…>` argument of a `Prop`-typed inner, when the field is one —
