@@ -23,8 +23,14 @@ pub(super) fn parse_two_literal(
     })
 }
 
+/// A number token, with an optional `px` suffix.
+///
+/// The suffix is accepted because every other length in the DSL takes one —
+/// `p="10px"`, `stroke="1px white"` — and a geometry grammar that refused it
+/// would be the one place a stylesheet-trained author's habit failed.
 pub(super) fn f32_token(token: &str, prop: &LitStr, input: &LitStr) -> syn::Result<TokenStream2> {
-    let value: f32 = token.parse().map_err(|_| {
+    let bare = token.strip_suffix("px").unwrap_or(token).trim();
+    let value: f32 = bare.parse().map_err(|_| {
         syn::Error::new(
             input.span(),
             format!(
@@ -93,12 +99,15 @@ pub(super) fn parse_transform_list(prop: &LitStr, input: &LitStr) -> syn::Result
         rest = &rest[1..];
         // One number is a uniform scale; two are sx sy. Numbers are taken
         // greedily, so `scale 1.2 0.8` is sx sy and `scale 1.2` is uniform.
+        // Numbers are taken greedily, so `scale 1.2 0.8` is sx sy and `scale 1.2`
+        // is uniform. `translate` reads the same way and fills the missing y with
+        // zero rather than indexing past the end of the list.
         let arity = match op {
             "rotate" => 1,
             "translate" | "scale" => rest
                 .iter()
                 .take(2)
-                .take_while(|t| t.parse::<f32>().is_ok())
+                .take_while(|t| t.strip_suffix("px").unwrap_or(t).trim().parse::<f32>().is_ok())
                 .count(),
             "skew" => {
                 return Err(syn::Error::new(
@@ -134,7 +143,14 @@ pub(super) fn parse_transform_list(prop: &LitStr, input: &LitStr) -> syn::Result
         rest = &rest[arity..];
         ops.push(match op {
             "translate" => {
-                let (x, y) = (&nums[0], &nums[1]);
+                // CSS's `translate(tx [, ty])`: one number is the x, and the y is
+                // zero. Reading `nums[1]` unconditionally indexed past the end of
+                // a one-number translate and panicked the compiler.
+                let x = &nums[0];
+                let y = match nums.get(1) {
+                    Some(y) => y.clone(),
+                    None => quote! { 0.0 },
+                };
                 quote! { #tf::from_translation(#x, #y) }
             }
             "scale" if nums.len() == 1 => {

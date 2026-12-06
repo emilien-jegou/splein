@@ -248,6 +248,31 @@ fn the_paint_grammars_lower_to_their_values() {
     let _ = (flat, gradient, shadow, transform, mask, shape);
 }
 
+/// A one-number `translate` is CSS's `translate(tx)`, and a `px` suffix is
+/// accepted where any other length in the DSL accepts one.
+///
+/// The grammar used to index the second number unconditionally, so
+/// `transform="translate 4"` panicked the compiler instead of compiling or
+/// explaining itself — the worst of the three outcomes.
+#[test]
+fn a_transform_takes_one_number_and_a_px_suffix() {
+    let x_only: Transform = transform!("translate 4");
+    assert_eq!(x_only, Transform::from_translation(4.0, 0.0));
+
+    let suffixed: Transform = transform!("translate 4px 8px");
+    assert_eq!(suffixed, Transform::from_translation(4.0, 8.0));
+
+    // A following op is not mistaken for the missing y.
+    let chained: Transform = transform!("translate 4 rotate 30");
+    let expected = Transform::from_rotation_degrees(30.0)
+        .multiply(&Transform::from_translation(4.0, 0.0));
+    assert_eq!(chained, expected);
+
+    // The shape grammar reads the same numbers, suffix and all — it shares the
+    // token reader, so it cannot drift from the transform list.
+    let _squared = shape!("rounded 8px");
+}
+
 /// A colour word means one thing, whichever paint prop it sits in.
 ///
 /// `fill="white"` always worked; `stroke="1 white"` and `outline="2 white"`
