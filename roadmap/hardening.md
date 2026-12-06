@@ -138,7 +138,3 @@ per commit.
 - [ ] 🧱 **A PAM conversation names an installed stack, not a directory.** No public entry point takes a directory any more (`spawn_child` is `pub(super)`), so the critical finding is closed — but the prescribed shape is a closed set, and a `&str` is still threaded `spawn_child` → argv → `Service.config_dir`. `enum PamStack { Polkit }` with `service()`/`dir()`, taken by `start`, so an arbitrary path has no spelling; fix the rustdoc at `auth/src/lib.rs:27`, which still documents the removed parameter.
   - Where: `crates/toolkit/riode-toolkit-auth/src/pam.rs:16,98`, `pam_fork.rs:59,76`, `lib.rs:27`
   - Gate: `pam.rs::a_conversation_names_an_installed_stack`
-
-- [ ] 🐛 **The retry cap's sibling test asserts nothing.** The cap itself landed and `failures_stop_restarting_the_session_at_the_cap` really pins it — but the neighbouring test's proof that a failed password restarts the session is `assert!(flow.pam.active().get() || true)`, true unconditionally, so the restart half would pass with the restart deleted. A gate that cannot fail is worse than no gate: it is the review evidence for a fix that is not there.
-  - Where: `crates/toolkit/riode-toolkit-polkit/src/flow_tests.rs:84`
-  - Gate: `flow_tests.rs::a_failure_restarts_a_real_session` — assert activity without the `||`, plus `the_cap_is_not_reachable_after_a_begin`

@@ -1,5 +1,6 @@
 //! Tests for the polkit flow head: request surface, retry, cancellation.
 
+use super::MAX_ATTEMPTS;
 use crate::types::{AuthRequest, PolkitEvent, PolkitIdentity};
 use crate::AuthFlow;
 use riode_core::reactive::{ambient_guard, ReactiveRuntime};
@@ -70,16 +71,58 @@ fn an_error_message_is_supplementary_not_a_prompt() {
     assert!(!flow.response_required().get());
 }
 
+/// A failed attempt restarts the conversation, and the flow stays open.
+///
+/// The restart used to be asserted with `assert!(active.get() || true)` — true
+/// unconditionally, so it would have passed with the restart deleted. `active`
+/// could not carry it anyway: it cannot tell a fresh session from one that never
+/// stopped, and in a headless test no child is running. The session count is the
+/// fact, so the restart is what is asserted.
 #[test]
-fn a_failure_restarts_the_session_and_marks_the_flow_failed() {
+fn a_failure_restarts_a_real_session() {
     let rt = runtime();
     let _ambient = ambient_guard(&rt);
     let flow = AuthFlow::new(rt);
     flow.handle(&PolkitEvent::Begin(request()));
+    let started = flow.pam.sessions().get();
+    assert_eq!(started, 1, "the request starts a conversation");
+
     flow.on_pam_result(PamResult::AuthFailed);
-    assert!(flow.failed().get());
-    assert!(!flow.is_completed().get());
-    assert!(flow.pam.active().get() || true); // a fresh session was started; riode-lint: allow(vacuous-assertion): roadmap/hardening.md — the restart half is unpinned
+    assert!(flow.failed().get(), "the attempt is reported as failed");
+    assert!(!flow.is_completed().get(), "the flow is still open");
+    assert_eq!(
+        flow.pam.sessions().get(),
+        started + 1,
+        "the failure starts the conversation over"
+    );
+}
+
+/// The cap is per request: a new `Begin` resets the budget, so a user who
+/// retries from a fresh prompt is not locked out by the previous request's
+/// attempts.
+#[test]
+fn the_cap_is_not_reachable_after_a_begin() {
+    let rt = runtime();
+    let _ambient = ambient_guard(&rt);
+    let flow = AuthFlow::new(rt);
+    flow.handle(&PolkitEvent::Begin(request()));
+    for _ in 0..MAX_ATTEMPTS {
+        flow.on_pam_result(PamResult::AuthFailed);
+    }
+    assert!(flow.is_completed().get(), "the cap ends the flow");
+
+    let sessions = flow.pam.sessions().get();
+    flow.handle(&PolkitEvent::Begin(request()));
+    assert_eq!(
+        flow.pam.sessions().get(),
+        sessions + 1,
+        "a new request starts a conversation of its own"
+    );
+    flow.on_pam_result(PamResult::AuthFailed);
+    assert!(
+        !flow.is_completed().get(),
+        "the budget is the new request's, so one failure does not spend it"
+    );
 }
 
 #[test]

@@ -24,6 +24,12 @@ pub struct PamConversation {
     message: Signal<Option<PamMessage>>,
     response_required: Signal<bool>,
     result: Signal<Option<PamResult>>,
+    /// How many conversations this head has started.
+    ///
+    /// `active` says whether one is running, which cannot tell a restart from a
+    /// session that never stopped; a retry is exactly the difference, so the
+    /// count is what pins it.
+    sessions: Signal<u64>,
     child: Rc<RefCell<Option<ChildHandle>>>,
     /// The bridge from the pump thread; kept alive on the head so the
     /// registered pump (see `new`) drains it onto the reactive thread.
@@ -55,6 +61,7 @@ impl PamConversation {
             message: Signal::new(Rc::clone(&runtime), None),
             response_required: Signal::new(Rc::clone(&runtime), false),
             result: Signal::new(Rc::clone(&runtime), None),
+            sessions: Signal::new(Rc::clone(&runtime), 0),
             child: Rc::new(RefCell::new(None)),
             bridge,
             stub_script: None,
@@ -87,6 +94,12 @@ impl PamConversation {
         self.result
     }
 
+    /// How many conversations this head has started — the retry counter a
+    /// caller can see.
+    pub fn sessions(&self) -> Signal<u64> {
+        self.sessions
+    }
+
     /// Starts an authentication conversation: forks the helper child (the
     /// libpam linker lives there, never in the shell — quickshell's design).
     /// The child's events surface through the signals.
@@ -99,6 +112,7 @@ impl PamConversation {
     /// other service; when a real case needs another directory, it gets a named
     /// variant on a [`PamStack`]-style argument rather than a free string.
     pub fn start(&self, service: &str, user: &str) {
+        self.sessions.set(self.sessions.get() + 1);
         let config_dir = PAM_DIR;
         if self.child.borrow().is_some() {
             if self.active.get() {
