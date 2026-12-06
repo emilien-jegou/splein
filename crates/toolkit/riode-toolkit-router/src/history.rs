@@ -69,12 +69,21 @@ impl<R: Route> History<R> {
         self.cursor + 1 < self.entries.len()
     }
 
+    /// Whether `route` would move the stack — the one rule `push` and `replace`
+    /// both apply, stated once so a caller can ask before the write.
+    ///
+    /// Re-navigating to where you are is not a navigation: it is the single most
+    /// common history bug, and the router warms its loaders only for a landing.
+    pub fn moves(&self, route: &R) -> bool {
+        self.current() != route
+    }
+
     /// Navigates forward, discarding the forward entries.
     ///
     /// Returns `false` when `route` is already current: re-navigating to where
     /// you are is not a navigation, and it is the single most common history bug.
     pub fn push(&mut self, route: R) -> bool {
-        if self.current() == &route {
+        if !self.moves(&route) {
             return false;
         }
         self.entries.truncate(self.cursor + 1);
@@ -92,7 +101,7 @@ impl<R: Route> History<R> {
     /// What a settings sub-page's first navigation uses: with `push`, Back takes
     /// the user to a tab they never visited.
     pub fn replace(&mut self, route: R) -> bool {
-        if self.current() == &route {
+        if !self.moves(&route) {
             return false;
         }
         self.entries.truncate(self.cursor + 1);

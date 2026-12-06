@@ -1,6 +1,7 @@
 // Responsibility: The router hook inside a real component scope — history and guards.
 
 mod harness;
+mod loaders;
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;

@@ -87,6 +87,65 @@ impl<R: Route> RouterState<R> {
     }
 }
 
+/// A navigation that lands: the route the stack is about to be on.
+///
+/// Only a landing has warms to start, so `warm` and `land` live here — a
+/// navigation to the route already current has no value of this type to call them
+/// on, which is what stopped a no-op navigation from starting every loader and
+/// cancelling the previous navigation's warms.
+pub(crate) struct Committed<R: Route> {
+    /// The route this landing is for.
+    route: R,
+}
+
+impl<R: Route> Committed<R> {
+    /// The landing `route` would be, or `None` when the stack is already there.
+    ///
+    /// The question is [`History::moves`] — the same rule `push` and `replace`
+    /// apply — asked before the write, so the warms can run first.
+    fn of(stack: &History<R>, route: R) -> Option<Self> {
+        stack.moves(&route).then_some(Self { route })
+    }
+
+    /// A landing that is not a comparison: a restore always rebases.
+    fn new(route: R) -> Self {
+        Self { route }
+    }
+
+    /// Retires the previous navigation's warms and starts this one's.
+    ///
+    /// Every loader's canceller is kept — keeping only the last would drop the
+    /// earlier loaders' work uncancelled and unretirable. A loader that fails only
+    /// warms less of the cache; it never blocks the navigation.
+    fn warm(&self, router: &Router<R>) {
+        router.retire();
+        // Snapshot, not a live borrow: a loader that re-enters the router borrows
+        // the same cell, and a borrow held across user code would panic.
+        let loaders = router.state.loaders.borrow().clone();
+        let mut warm = Vec::new();
+        for loader in loaders.iter() {
+            warm.push(loader(&self.route, &router.client));
+        }
+        *router.state.in_flight.borrow_mut() = warm;
+    }
+
+    /// Warms the destination, then makes it current.
+    ///
+    /// The order is this type's rather than a line of the caller's: the warms run
+    /// before the write, because the write dispatches the destination's build
+    /// synchronously and its first build must find the data cached or in flight.
+    fn land(self, router: &Router<R>, mode: Mode) {
+        self.warm(router);
+        let route = self.route;
+        router.state.stack.update(|stack| {
+            match mode {
+                Mode::Push => stack.push(route.clone()),
+                Mode::Replace => stack.replace(route.clone()),
+            };
+        });
+    }
+}
+
 /// The navigation handle a view calls.
 #[derive(Clone)]
 pub struct Router<R: Route> {
@@ -175,7 +234,9 @@ impl<R: Route> Router<R> {
         };
         self.state.pending.set(None);
         if accepted {
-            self.commit(pending.target, pending.mode);
+            if let Some(landed) = self.landing(pending.target) {
+                landed.land(self, pending.mode);
+            }
         }
     }
 
@@ -185,9 +246,14 @@ impl<R: Route> Router<R> {
     }
 
     /// Rebases the stack onto a restored location (§6.8).
+    ///
+    /// A restore is a landing like any other: the warms are started for the route
+    /// that is about to become current, and the previous navigation's are retired
+    /// by the same call.
     pub fn restore(&self, route: R) {
-        self.retire();
-        self.state.stack.update(|stack| stack.reset(route));
+        let landed = Committed::new(route);
+        landed.warm(self);
+        self.state.stack.update(|stack| stack.reset(landed.route.clone()));
         self.state.pending.set(None);
     }
 
@@ -215,45 +281,28 @@ impl<R: Route> Router<R> {
         }
     }
 
+    /// The landing a navigation to `route` would be, or `None` when it would not
+    /// move.
+    ///
+    /// Asking is what lets the router warm before the stack moves. The question is
+    /// the history's own rule ([`History::moves`]), so the answer and the write
+    /// cannot disagree; the `History` clone it costs is one navigation's worth of
+    /// small routes, against a first paint that has no data.
+    fn landing(&self, route: R) -> Option<Committed<R>> {
+        Committed::of(&self.state.stack.get(), route)
+    }
+
     fn commit(&self, route: R, mode: Mode) {
-        // The previous navigation's in-flight warms are stale the moment the
-        // stack moves again: retire them before arming new ones. Every loader's
-        // canceller is kept — keeping only the last would drop the earlier
-        // loaders' work uncancelled and unretirable.
-        self.retire();
-        // Loaders run *before* the route becomes current, so the destination's
-        // first build finds its data cached or in flight. A loader that fails
-        // only warms less of the cache; it never blocks the navigation.
-        // Snapshot, not a live borrow: a loader that re-enters the router
-        // borrows the same cell, and a borrow held across user code would
-        // panic.
-        let loaders = self.state.loaders.borrow().clone();
-        let mut warm = Vec::new();
-        for loader in loaders.iter() {
-            warm.push(loader(&route, &self.client));
+        // A prompt never survives a commit: leaving it armed would render a
+        // question about a target the shell has already decided, and answering it
+        // would navigate somewhere nobody asked for.
+        self.state.pending.set(None);
+        if let Some(landed) = self.landing(route) {
+            landed.land(self, mode);
         }
-        *self.state.in_flight.borrow_mut() = warm;
-        // In place, not read-modify-write: `get()` clones the whole `History`
-        // (up to 64 routes, strings included) on every navigation, and `set()`
-        // re-notifies even when nothing moved.
-        let mut moved = false;
-        self.state.stack.update(|stack| {
-            moved = match mode {
-                Mode::Push => stack.push(route),
-                Mode::Replace => stack.replace(route),
-            };
-        });
-        if moved {
-            // Any navigation that lands retires a prompt: leaving it armed
-            // would render a question about a target the shell already left,
-            // and answering it would navigate somewhere nobody asked for.
-            self.state.pending.set(None);
-        } else {
-            // A no-op commit (re-navigating to the current route) leaves the
-            // stack untouched, so it must leave no question armed either — a
-            // later `resolve(true)` would otherwise commit a stale target.
-            self.state.pending.set(None);
-        }
+        // Otherwise this is re-navigating to where you are: not a navigation. No
+        // loader runs for it, and the previous navigation's warms stand — they are
+        // warming the route the shell is still on.
     }
 
     fn step(&self, step: impl FnOnce(&mut History<R>) -> bool) {
