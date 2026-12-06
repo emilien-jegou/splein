@@ -119,3 +119,46 @@ fn a_cancellable_lease_cancels_its_token_on_the_last_drop() {
         "the last lease ends the registration and the work behind it"
     );
 }
+
+#[test]
+fn a_counter_at_its_limit_does_not_wrap() {
+    use riode_toolkit_common::{instant_after, saturating_between, Counter};
+
+    let counter = Counter::with_limit(2);
+    let first = counter.acquire().expect("the first unit");
+    let second = counter.acquire().expect("the second unit");
+    assert_eq!(counter.count(), 2);
+    assert!(
+        counter.acquire().is_none(),
+        "the ceiling is a refusal, not a wrap to zero"
+    );
+    drop(first);
+    assert_eq!(counter.count(), 1, "a dropped permit releases its unit");
+    drop(second);
+    assert_eq!(counter.count(), 0);
+
+    // A release with nothing acquired is the floor, not `usize::MAX`.
+    counter.release_floored();
+    assert_eq!(counter.count(), 0, "release is floored at zero");
+    assert!(counter.increment(), "an unbounded-increment path still counts");
+    assert_eq!(counter.count(), 1);
+
+    // And the two arithmetic shapes the audit found: clamped, never panicking.
+    let now = std::time::Instant::now();
+    assert_eq!(
+        instant_after(now, Duration::from_secs(1)),
+        now + Duration::from_secs(1)
+    );
+    assert_eq!(
+        instant_after(now, Duration::MAX),
+        now,
+        "an advance past the last representable reading keeps the one it had"
+    );
+    assert_eq!(saturating_between(5, 9), -4);
+    assert_eq!(
+        saturating_between(i64::MAX, 1),
+        i64::MAX - 1,
+        "no overflow, no panic"
+    );
+    assert_eq!(saturating_between(0, i64::MIN), i64::MAX);
+}

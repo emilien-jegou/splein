@@ -11,9 +11,9 @@
 use std::cell::{Cell, RefCell};
 use std::panic::AssertUnwindSafe;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, TryRecvError};
-use std::sync::Arc;
+
+use crate::counter::Counter;
 
 /// Cap per pump, so a flooding backend yields to the frame loop.
 const PUMP_CAP: usize = 256;
@@ -31,14 +31,14 @@ pub struct Bridge<E: Send + 'static> {
     handlers: HandlerRegistry<E>,
     /// Shared across clones, so two clones never issue the same `WatcherId`.
     watchers: Rc<Cell<u64>>,
-    pending: Arc<AtomicUsize>,
+    pending: Counter,
 }
 
 /// The backend-thread end of a [`Bridge`]. `Send` + `Clone`: it only emits events.
 #[derive(Clone)]
 pub struct BridgeSender<E: Send + 'static> {
     sender: Sender<E>,
-    pending: Arc<AtomicUsize>,
+    pending: Counter,
 }
 
 /// Identifies one registered event handler, for removal.
@@ -52,7 +52,7 @@ impl<E: Send + 'static> Clone for Bridge<E> {
             sender: self.sender.clone(),
             handlers: Rc::clone(&self.handlers),
             watchers: Rc::clone(&self.watchers),
-            pending: Arc::clone(&self.pending),
+            pending: self.pending.clone(),
         }
     }
 }
@@ -61,13 +61,13 @@ impl<E: Send + 'static> Bridge<E> {
     /// Opens a bridge: the reactive-thread handle plus the thread-safe sender.
     pub fn channel() -> (Self, BridgeSender<E>) {
         let (sender, receiver) = std::sync::mpsc::channel();
-        let pending = Arc::new(AtomicUsize::new(0));
+        let pending = Counter::new();
         let bridge = Self {
             receiver: Rc::new(RefCell::new(receiver)),
             sender: sender.clone(),
             handlers: Rc::new(RefCell::new(Vec::new())),
             watchers: Rc::new(Cell::new(0)),
-            pending: Arc::clone(&pending),
+            pending: pending.clone(),
         };
         (bridge, BridgeSender { sender, pending })
     }
@@ -77,7 +77,7 @@ impl<E: Send + 'static> Bridge<E> {
     pub fn sender(&self) -> BridgeSender<E> {
         BridgeSender {
             sender: self.sender.clone(),
-            pending: Arc::clone(&self.pending),
+            pending: self.pending.clone(),
         }
     }
 
@@ -121,11 +121,11 @@ impl<E: Send + 'static> Bridge<E> {
 
     /// Whether at least one event is queued (a hint for work sizing).
     pub fn has_pending(&self) -> bool {
-        self.pending.load(Ordering::Acquire) > 0
+        self.pending.count() > 0
     }
 
     fn deliver(&self, event: &E) {
-        self.pending.fetch_sub(1, Ordering::AcqRel);
+        self.pending.release_floored();
         let handlers = self.handlers.borrow().clone();
         for (_, handler) in handlers {
             let outcome = std::panic::catch_unwind(AssertUnwindSafe(|| handler(event)));
@@ -142,8 +142,10 @@ impl<E: Send + 'static> BridgeSender<E> {
     pub fn emit(&self, event: E) {
         // A closed bridge means the shell is gone; the event dies with it, by
         // the same graceful-degradation contract as every toolkit command.
+        // The depth is raised only when the event is really queued, and the
+        // counter refuses past its ceiling instead of wrapping.
         if self.sender.send(event).is_ok() {
-            self.pending.fetch_add(1, Ordering::Release);
+            self.pending.increment();
         }
     }
 }

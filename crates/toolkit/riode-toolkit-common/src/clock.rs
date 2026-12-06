@@ -58,7 +58,9 @@ impl ManualClock {
 
     /// Moves the clock forward, returning the new reading.
     pub fn advance(&self, by: Duration) -> Instant {
-        let next = self.base.get() + by;
+        // Clamped, not `+`: an advance past the last representable `Instant`
+        // keeps the reading the clock already had instead of panicking the frame.
+        let next = crate::counter::instant_after(self.base.get(), by);
         self.base.set(next);
         next
     }

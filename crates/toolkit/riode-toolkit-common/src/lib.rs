@@ -32,6 +32,8 @@
 //!   signal by the host's pump, with a registration that ends with the answer.
 //! - [`latest`]: a last-write-wins value with at most one job draining it, so a
 //!   slider drag is one submission instead of one per pixel.
+//! - [`counter`]: a tally whose acquisition is checked and whose release is
+//!   floored, plus the two arithmetic shapes that must not panic.
 //!
 //! The crate is engine-agnostic by contract: it depends on `riode-core`
 //! reactivity only, never on the engine, a renderer, or a platform crate. The
@@ -50,6 +52,8 @@ pub mod bridge;
 pub mod cancel;
 /// The `clock` module.
 pub mod clock;
+/// A count that cannot wrap, and the arithmetic that must not panic.
+pub mod counter;
 /// The `equality` module.
 pub mod equality;
 /// The one door to a background job: a bounded worker pool, per runtime.
@@ -81,6 +85,7 @@ pub use bounded::{push_capped, read_capped_to_string, read_record, ReadError, Re
 pub use bridge::{Bridge, BridgeSender, WatcherId};
 pub use cancel::{Cancel, Canceller, Waiter};
 pub use clock::{clock_of, set_clock, Clock, ClockSlot, ManualClock, SystemClock};
+pub use counter::{instant_after, saturating_between, Counter, Permit};
 pub use spawn::{
     set_spawner, spawner_of, ChildProcess, ScriptedChild, ScriptedSpawner, SpawnSlot, Spawner,
     SystemSpawner,

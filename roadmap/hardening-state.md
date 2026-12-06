@@ -22,10 +22,6 @@ surgery on `Entry`.
 
 ## High
 
-- [ ] 🧱 **Delete the second copy of a count before guarding it.** The same defect — an unsigned count or an `Instant`/`i64` arithmetic that wraps or panics — is hand-rolled four times, and in two of those the count exists only because someone kept their own tally beside a structure that already knows. `common` gains a `Counter` whose acquire is checked and whose release is floored (`Drop`-balanced, so release cannot run twice), plus saturating `Instant`/`i64`/`i128` helpers; where a tally duplicates the queue's own state, the tally goes instead.
-  - Where: `crates/toolkit/riode-toolkit-common/src/` (new `counter.rs`), consumers `bridge.rs:146`, `poll.rs:54`, `clock.rs:61`, `intl/src/datetime.rs:155`
-  - Gate: `plumbing.rs::a_counter_at_its_limit_does_not_wrap`
-
 - [ ] 🧱 **A cache entry owns its single flight, so no reader can cancel another's.** Every call site builds its own `cancel_slot` and generation with `use_cell`, while all of them share the entry's `fetching` signal — which is why one reader cancels the request another is waiting on, and why the entry's state is editable from outside it. `Entry` gains the flight (`RefCell<FlightState> { canceller, generation, owner }`) and `Query` keeps only its own run id; `flight.rs` takes the entry instead of two cells. Ownership becomes a rule the type can state: a reader may cancel a flight it started, everyone else detaches.
   - Where: `crates/toolkit/riode-toolkit-query/src/entry.rs`, `query.rs:153-154`, `flight.rs:30-32,59-70`
   - Gate: `tests/cache.rs::a_second_reader_cannot_clear_the_first_readers_spinner`, `the_owner_cancelling_ends_the_shared_flight`
