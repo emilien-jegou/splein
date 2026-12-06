@@ -107,3 +107,95 @@ impl Default for Transform {
         Self::IDENTITY
     }
 }
+
+impl std::str::FromStr for Transform {
+    type Err = String;
+
+    /// The `transform=` grammar, read as a value — the twin of `transform="…"` and of `transform!`.
+    ///
+    /// The parser is `riode_grammar::geometry`'s, so the ops, the `px` suffix and the two
+    /// defaulted numbers (`translate 4` has a zero y, `scale 1.2` is uniform) are one answer for
+    /// both doors.
+    ///
+    /// **The fold is left to right**, the grammar's meaning: `translate 4 8 scale 1.2` moves the box
+    /// and then scales it, so each later op premultiplies the one before. Building this the other way
+    /// round is a visibly different transform on any non-uniform scale and invisible on a rotation,
+    /// which is why the order is asserted in a test rather than trusted to the doc.
+    fn from_str(s: &str) -> Result<Self, String> {
+        let ops = riode_grammar::geometry::parse_transform(s).map_err(|error| error.to_string())?;
+        let mut built: Option<Transform> = None;
+        for op in ops {
+            let step = match op {
+                riode_grammar::geometry::TransformOp::Translate { x, y } => {
+                    Transform::from_translation(x, y)
+                }
+                riode_grammar::geometry::TransformOp::Scale { sx, sy } => {
+                    Transform::from_scale(sx, sy)
+                }
+                riode_grammar::geometry::TransformOp::Rotate { degrees } => {
+                    Transform::from_rotation_degrees(degrees)
+                }
+            };
+            built = Some(match built {
+                None => step,
+                Some(previous) => step.multiply(&previous),
+            });
+        }
+        built.ok_or_else(|| "expected a transform: `translate x y`, `scale s`, `rotate deg`".to_string())
+    }
+}
+
+impl From<&str> for Transform {
+    /// A malformed transform is a dev failure, never a silent identity: it panics in debug and
+    /// leaves the box untransformed in release. The loud half is the point — a box that lost its
+    /// scale reads as a layout question, which is the reading this twin exists to prevent.
+    fn from(s: &str) -> Self {
+        match s.parse::<Transform>() {
+            Ok(transform) => transform,
+            Err(message) => {
+                debug_assert!(false, "invalid transform `{s}`: {message}");
+                Transform::IDENTITY
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod transform_grammar_tests {
+    use super::*;
+
+    #[test]
+    fn the_twin_agrees_with_the_constructors() {
+        assert_eq!(
+            "translate 4 8".parse::<Transform>(),
+            Ok(Transform::from_translation(4.0, 8.0))
+        );
+        assert_eq!(
+            "scale 1.2".parse::<Transform>(),
+            Ok(Transform::from_scale(1.2, 1.2)),
+            "one number is uniform"
+        );
+        assert_eq!(
+            "translate 4".parse::<Transform>(),
+            Ok(Transform::from_translation(4.0, 0.0)),
+            "CSS's one-number translate"
+        );
+    }
+
+    /// The list applies left to right, so the last op is the outer matrix.
+    #[test]
+    fn the_list_folds_left_to_right() {
+        let parsed = "translate 4 8 scale 1.2".parse::<Transform>().expect("a chain");
+        let by_hand = Transform::from_scale(1.2, 1.2).multiply(&Transform::from_translation(4.0, 8.0));
+        assert_eq!(parsed, by_hand);
+        let reversed = Transform::from_translation(4.0, 8.0).multiply(&Transform::from_scale(1.2, 1.2));
+        assert_ne!(parsed, reversed, "the order is observable");
+    }
+
+    #[test]
+    fn a_refusal_names_the_words() {
+        let error = "skew 4".parse::<Transform>().expect_err("no skew in the matrix");
+        assert!(error.contains("matrix has none yet"), "{error}");
+        assert!("".parse::<Transform>().is_err());
+    }
+}

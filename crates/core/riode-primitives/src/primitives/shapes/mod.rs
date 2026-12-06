@@ -33,4 +33,60 @@ impl Shape {
     pub fn superellipse(r: f32, exponent: f32) -> riode::foundation::ShapeContainer {
         riode::foundation::ShapeContainer::new(Squircle::with_exponent(r, exponent))
     }
+
+    /// The `shape=` grammar, read as a value — the twin of `shape="…"` and of `shape!`.
+    ///
+    /// The parser is `riode_grammar::geometry`'s, so the words, the `px` suffix and the squircle
+    /// exponent's default are one answer for both doors. It is an inherent function rather than
+    /// `FromStr` because the value it returns — `ShapeContainer` — is `riode-core`'s type and this
+    /// crate owns the passes, so the parse has to happen here: an `impl FromStr for ShapeContainer`
+    /// in core could not name `RoundedRect`.
+    ///
+    /// A malformed shape is a dev failure, never a silent rectangle: it panics in debug and draws
+    /// the box unclipped in release. The loud half is the point — a clip that vanished reads as a
+    /// layout bug.
+    pub fn parse(input: &str) -> riode::foundation::ShapeContainer {
+        match riode_grammar::geometry::parse_shape(input) {
+            Ok(riode_grammar::geometry::Shape::Rect) => Self::rect(),
+            Ok(riode_grammar::geometry::Shape::Rounded(radii)) => {
+                match radii.iter().all(|radius| *radius == radii[0]) {
+                    true => Self::rounded(radii[0]),
+                    false => Self::corners(radii[0], radii[1], radii[2], radii[3]),
+                }
+            }
+            Ok(riode_grammar::geometry::Shape::Squircle { radius, exponent }) => {
+                let classic = riode_grammar::geometry::SQUIRCLE_EXPONENT;
+                match (exponent - classic).abs() < f32::EPSILON {
+                    true => Self::squircle(radius),
+                    false => Self::superellipse(radius, exponent),
+                }
+            }
+            Err(message) => {
+                debug_assert!(false, "invalid shape `{input}`: {message}");
+                Self::rect()
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod shape_grammar_tests {
+    use super::*;
+
+    /// The twin and the constructor form build the same pass list, so a shape declared in a theme
+    /// file is the shape the attribute would have drawn.
+    #[test]
+    fn the_twin_agrees_with_the_constructors() {
+        let passes = |container: riode::foundation::ShapeContainer| container.passes.len();
+        assert_eq!(passes(Shape::parse("rounded 8")), passes(Shape::rounded(8.0)));
+        assert_eq!(passes(Shape::parse("rounded 8px")), passes(Shape::rounded(8.0)));
+        assert_eq!(passes(Shape::parse("squircle 12")), passes(Shape::squircle(12.0)));
+        assert_eq!(
+            passes(Shape::parse("squircle 12 5")),
+            passes(Shape::superellipse(12.0, 5.0))
+        );
+        // `rect` still carries one pass — the rectangle the clip reads — so it is compared to the
+        // constructor, not to zero.
+        assert_eq!(passes(Shape::parse("rect")), passes(Shape::rect()));
+    }
 }

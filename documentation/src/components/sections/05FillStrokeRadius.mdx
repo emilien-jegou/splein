@@ -101,6 +101,9 @@ let cut = shape!("squircle 12 2.4");
 
 Each of these is parsed **while compiling**, so a typo is an error at the literal
 — the same vocabulary the attribute reads at startup, checked one step earlier.
+A shape string that only exists at run time goes through `Shape::parse`, the
+crate-level twin: `Shape::parse("rounded 8")` is the `ShapeContainer` the
+attribute would have built.
 `fill!` is the macro's name because `fill` is the attribute's; inside
 `riode::grammar` the same macro is `paint`, the grammar's own name. The colour
 list does not fork either: `fill!("#f808")` is `#FF880088`, and

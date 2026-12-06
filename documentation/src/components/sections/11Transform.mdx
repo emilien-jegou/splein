@@ -37,6 +37,9 @@ Two spellings, same value:
   reads exactly as it composes.
 - **The Rust value** is for anything computed — a rotation driven by a signal, a
   scale from a press state: `transform={Transform::from_scale(1.2, 1.2)}`.
+- **A string that only exists at run time** — a theme, a config, the network —
+  goes through `Transform::from_str`, which reads the same grammar and folds the
+  same way: `"translate 4 8 rotate 6".parse::<Transform>()`.
 
 | Op / constructor | Notes |
 | :--- | :--- |

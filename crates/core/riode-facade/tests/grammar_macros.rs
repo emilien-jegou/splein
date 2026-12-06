@@ -240,9 +240,15 @@ fn a_transform_takes_one_number_and_a_px_suffix() {
         .multiply(&Transform::from_translation(4.0, 0.0));
     assert_eq!(chained, expected);
 
+    // The attribute and the run-time twin read one parser, so they are one answer.
+    let parsed: Transform = "translate 4 rotate 30".parse().expect("the grammar's own answer");
+    assert_eq!(chained, parsed);
+
     // The shape grammar reads the same numbers, suffix and all — it shares the
     // token reader, so it cannot drift from the transform list.
-    let _squared = shape!("rounded 8px");
+    let squared = shape!("rounded 8px");
+    let from_text = riode::__primitives::primitives::shapes::Shape::parse("rounded 8px");
+    assert_eq!(squared.passes.len(), from_text.passes.len());
 }
 
 /// A colour word means one thing, whichever paint prop it sits in.

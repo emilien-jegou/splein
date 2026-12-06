@@ -1,0 +1,223 @@
+// Responsibility: The geometry grammars — `shape=` and `transform=` — parsed once into specs the
+// proc macro renders and `Shape`/`Transform` read through their own `FromStr`.
+
+//! The two geometry grammars, in one module because they share one tokenizer and one error voice.
+//!
+//! ```text
+//! shape="rect"
+//! shape="rounded 8"
+//! shape="rounded 4 8 16 8"          // tl tr br bl
+//! shape="squircle 12"               // exponent 4.0
+//! shape="squircle 12 5"
+//!
+//! transform="translate 4 8 scale 1.2"
+//! transform="rotate 12"
+//! ```
+//!
+//! A transform is a **list of ops applied left to right**: `translate 4 8 scale 1.2` moves the box
+//! and then scales it about the origin, so each later op is the outer transform. The list is kept
+//! as written here and folded by each consumer, because the fold is where the matrix type lives.
+//!
+//! Three decisions the grammar makes so no consumer has to repeat them:
+//!
+//! - A `px` suffix is accepted on every length. Every other length in the DSL takes one
+//!   (`p="10px"`, `stroke="1px white"`), so a geometry grammar that refused it would be the one
+//!   place a stylesheet-trained author's habit failed.
+//! - `translate` fills a missing y with `0`, which is CSS's `translate(tx)`. The unconditionally
+//!   indexed second number here is what *panicked the proc macro* on `transform="translate 4"`.
+//! - `scale 1.2` is uniform: both axes get the one number, filled in here rather than by each
+//!   reader.
+//!
+//! `skew` is refused by name: the matrix type has no skew yet, and refusing it with the reason is
+//! what keeps it from silently parsing as something else.
+
+use super::error::{Error, Result};
+use super::text;
+
+/// A parsed clip shape.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub enum Shape {
+    /// `rect` — no radii.
+    Rect,
+    /// `rounded r` or `rounded tl tr br bl`, in that order.
+    Rounded([f32; 4]),
+    /// `squircle r [exponent]`, the exponent already defaulted.
+    Squircle {
+        /// The corner radius.
+        radius: f32,
+        /// The superellipse exponent: `2.0` is a circle, `4.0` the classic squircle.
+        exponent: f32,
+    },
+}
+
+/// The exponent `squircle r` means when the author writes no exponent.
+pub const SQUIRCLE_EXPONENT: f32 = 4.0;
+
+/// One transform op, as written.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub enum TransformOp {
+    /// `translate x [y]`, the y already defaulted to `0`.
+    Translate {
+        /// Horizontal offset.
+        x: f32,
+        /// Vertical offset.
+        y: f32,
+    },
+    /// `scale s [sy]`, the second scale already defaulted to the first.
+    Scale {
+        /// Horizontal scale.
+        sx: f32,
+        /// Vertical scale.
+        sy: f32,
+    },
+    /// `rotate degrees`.
+    Rotate {
+        /// Clockwise rotation in degrees.
+        degrees: f32,
+    },
+}
+
+/// Parses a `shape=` value.
+pub fn parse_shape(input: &str) -> Result<Shape> {
+    let raw = input.trim();
+    let tokens = words(raw);
+    let Some(&(name_at, name)) = tokens.first() else {
+        return Err(Error::new(0, "expected a shape: `rect`, `rounded r…`, or `squircle r [exponent]`"));
+    };
+    let word = text::normalize(name);
+    let numbers = &tokens[1..];
+    match word.as_str() {
+        "rect" => match numbers.is_empty() {
+            true => Ok(Shape::Rect),
+            false => Err(Error::new(
+                name_at,
+                "`rect` takes no numbers — write `rounded r` for a corner radius",
+            )),
+        },
+        "rounded" => match numbers.len() {
+            1 => {
+                let radius = length(numbers[0], "a corner radius")?;
+                Ok(Shape::Rounded([radius; 4]))
+            }
+            4 => {
+                let mut radii = [0.0; 4];
+                for (slot, token) in radii.iter_mut().zip(numbers) {
+                    *slot = length(*token, "a corner radius")?;
+                }
+                Ok(Shape::Rounded(radii))
+            }
+            _ => Err(Error::new(
+                name_at,
+                "`rounded` takes one radius or four (`tl tr br bl`)",
+            )),
+        },
+        "squircle" => {
+            let Some(&(at, radius)) = numbers.first() else {
+                return Err(Error::new(name_at, "`squircle` needs a radius"));
+            };
+            let radius = length((at, radius), "a radius")?;
+            let exponent = match numbers.get(1) {
+                Some(token) => length(*token, "an exponent")?,
+                None => SQUIRCLE_EXPONENT,
+            };
+            if numbers.len() > 2 {
+                return Err(Error::new(
+                    name_at,
+                    "`squircle` takes a radius and an optional exponent",
+                ));
+            }
+            Ok(Shape::Squircle { radius, exponent })
+        }
+        _ => Err(Error::new(
+            name_at,
+            format!(
+                "`{name}` is not a shape: write `rect`, `rounded r`, `rounded tl tr br bl`, \
+                 or `squircle r [exponent]`"
+            ),
+        )),
+    }
+}
+
+/// Parses a `transform=` value into its ops, in the order they apply.
+pub fn parse_transform(input: &str) -> Result<Vec<TransformOp>> {
+    let raw = input.trim();
+    let tokens = words(raw);
+    if tokens.is_empty() {
+        return Err(Error::new(0, "expected a transform: `translate x y`, `scale s`, `rotate deg`"));
+    }
+    let mut ops = Vec::new();
+    let mut rest: &[(usize, &str)] = &tokens;
+    while let Some(&(at, name)) = rest.first() {
+        rest = &rest[1..];
+        let word = text::normalize(name);
+        // Numbers are taken greedily, so `scale 1.2 0.8` is `sx sy` and `scale 1.2` is uniform.
+        let arity = match word.as_str() {
+            "rotate" => 1,
+            "translate" | "scale" => rest.iter().take(2).take_while(|(_, token)| number(token).is_some()).count(),
+            "skew" => {
+                return Err(Error::new(
+                    at,
+                    "`skew` needs a `Transform` skew, and the matrix has none yet",
+                ))
+            }
+            _ => {
+                return Err(Error::new(
+                    at,
+                    format!("`{name}` is not a transform op — write `translate`, `scale`, or `rotate`"),
+                ))
+            }
+        };
+        if rest.len() < arity {
+            return Err(Error::new(at, format!("`{name}` takes numbers")));
+        }
+        let numbers = &rest[..arity];
+        rest = &rest[arity..];
+        let value = |(offset, token): &(usize, &str)| -> Result<f32> {
+            number(token).ok_or_else(|| Error::new(*offset, format!("`{token}` is not a number")))
+        };
+        ops.push(match word.as_str() {
+            "rotate" => TransformOp::Rotate {
+                degrees: value(&numbers[0])?,
+            },
+            "translate" => TransformOp::Translate {
+                x: value(&numbers[0])?,
+                // CSS's one-number `translate(tx)`: the y is zero, never an index past the end.
+                y: match numbers.get(1) {
+                    Some(y) => value(y)?,
+                    None => 0.0,
+                },
+            },
+            _ => {
+                let sx = value(&numbers[0])?;
+                let sy = match numbers.get(1) {
+                    Some(sy) => value(sy)?,
+                    None => sx,
+                };
+                TransformOp::Scale { sx, sy }
+            }
+        });
+    }
+    Ok(ops)
+}
+
+/// The value's words, whitespace- or comma-separated, with their byte offsets.
+fn words(raw: &str) -> Vec<(usize, &str)> {
+    text::tokens(raw, &[','])
+}
+
+/// A number token, with the `px` suffix every other length in the DSL also takes.
+fn length(token: (usize, &str), expected: &str) -> Result<f32> {
+    let (at, token) = token;
+    let bare = token.strip_suffix("px").unwrap_or(token).trim();
+    number(bare).ok_or_else(|| Error::new(at, format!("`{token}` is not {expected}")))
+}
+
+/// A finite number, or `None`. The `px` suffix is allowed — see [`length`].
+fn number(token: &str) -> Option<f32> {
+    let bare = token.strip_suffix("px").unwrap_or(token).trim();
+    text::number(bare)
+}
+
+#[cfg(test)]
+#[path = "geometry_tests.rs"]
+mod tests;

@@ -1,7 +1,8 @@
-// Responsibility: Parses the geometry-family literal grammars — shape, mask
-// expression, transform list — all at macro time.
+// Responsibility: Renders the geometry grammars' specs — shape, transform list — into
+// constructor expressions, and parses the mask expression still written here, at macro time.
 
 use super::model::Grammar;
+use super::scalar::finite_number;
 use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
 use syn::parse::ParseStream;
@@ -45,141 +46,90 @@ pub(super) fn f32_token(token: &str, prop: &LitStr, input: &LitStr) -> syn::Resu
 
 /// `shape="rounded 4 8 16 8"` → `Shape::corners(4.0, 8.0, 16.0, 8.0)`.
 ///
-/// `rect` (no radii), `rounded` (one radius, or four — tl tr br bl), and
-/// `squircle` (radius, optional exponent, default the classic 4.0).
+/// The grammar is `riode-grammar::geometry`'s — one word per `Shape` constructor, the `px` suffix
+/// and the squircle exponent's default handled there — so the attribute and `Shape::from_str` cannot
+/// disagree. What lives here is only the rendering.
 pub(super) fn parse_shape(prop: &LitStr, input: &LitStr) -> syn::Result<TokenStream2> {
-    let owned = word_tokens(prop, input)?;
-    let tokens = words(&owned);
     let shape = quote! { ::riode_primitives::primitives::shapes::Shape };
-    match tokens[0] {
-        "rect" => Ok(quote! { #shape::rect() }),
-        "rounded" => {
-            if tokens.len() == 2 {
-                let r = f32_token(tokens[1], prop, input)?;
-                Ok(quote! { #shape::rounded(#r) })
-            } else if tokens.len() == 5 {
-                let nums = tokens[1..]
-                    .iter()
-                    .map(|t| f32_token(t, prop, input))
-                    .collect::<syn::Result<Vec<_>>>()?;
-                Ok(quote! { #shape::corners(#(#nums),*) })
+    let raw = input.value();
+    let spec = riode_grammar::geometry::parse_shape(&raw).map_err(|error| {
+        syn::Error::new(
+            input.span(),
+            format!("invalid value for `{}`: `{raw}`: {error}", prop.value()),
+        )
+    })?;
+    let number = |value: f32| finite_number(value, input.span(), prop, input);
+    Ok(match spec {
+        riode_grammar::geometry::Shape::Rect => quote! { #shape::rect() },
+        riode_grammar::geometry::Shape::Rounded(radii) => {
+            // Four equal radii *are* the uniform form, which the type spells `rounded`; anything
+            // else is `corners(tl, tr, br, bl)`.
+            if radii.iter().all(|radius| *radius == radii[0]) {
+                let r = number(radii[0])?;
+                quote! { #shape::rounded(#r) }
             } else {
-                Err(shape_error(prop, input))
+                let (tl, tr, br, bl) = (
+                    number(radii[0])?,
+                    number(radii[1])?,
+                    number(radii[2])?,
+                    number(radii[3])?,
+                );
+                quote! { #shape::corners(#tl, #tr, #br, #bl) }
             }
         }
-        "squircle" => match tokens.len() {
-            2 => {
-                let r = f32_token(tokens[1], prop, input)?;
-                Ok(quote! { #shape::squircle(#r) })
+        riode_grammar::geometry::Shape::Squircle { radius, exponent } => {
+            let r = number(radius)?;
+            // The classic exponent has its own constructor; any other is the parametric one.
+            let classic = riode_grammar::geometry::SQUIRCLE_EXPONENT;
+            if (exponent - classic).abs() < f32::EPSILON {
+                quote! { #shape::squircle(#r) }
+            } else {
+                let e = number(exponent)?;
+                quote! { #shape::superellipse(#r, #e) }
             }
-            3 => {
-                let r = f32_token(tokens[1], prop, input)?;
-                let e = f32_token(tokens[2], prop, input)?;
-                Ok(quote! { #shape::superellipse(#r, #e) })
-            }
-            _ => Err(shape_error(prop, input)),
-        },
-        _ => Err(shape_error(prop, input)),
-    }
+        }
+    })
 }
 
 /// `transform="scale 1.2 translate 4 8"` — ops compose left to right.
 ///
-/// `translate x y`, `scale sx sy`, `rotate deg`. (`skew` is in the spec but
-/// the `Transform` matrix has no skew yet; it is refused by name until the
-/// type grows it.)
+/// The grammar is `riode-grammar::geometry`'s, the same one `Transform::from_str` reads: it names
+/// the ops, fills a one-number `translate`'s y with zero and a one-number `scale`'s second axis.
+/// Here each op becomes its constructor, and each later op premultiplies the one before it, which is
+/// what "left to right" means for a column-major affine matrix.
 pub(super) fn parse_transform_list(prop: &LitStr, input: &LitStr) -> syn::Result<TokenStream2> {
-    let owned = word_tokens(prop, input)?;
-    let tokens = words(&owned);
     let tf = quote! { ::riode::foundation::Transform };
-    let mut ops: Vec<TokenStream2> = Vec::new();
-    let mut rest: &[&str] = &tokens;
-    while !rest.is_empty() {
-        let op = rest[0];
-        rest = &rest[1..];
-        // One number is a uniform scale; two are sx sy. Numbers are taken
-        // greedily, so `scale 1.2 0.8` is sx sy and `scale 1.2` is uniform.
-        // Numbers are taken greedily, so `scale 1.2 0.8` is sx sy and `scale 1.2`
-        // is uniform. `translate` reads the same way and fills the missing y with
-        // zero rather than indexing past the end of the list.
-        let arity = match op {
-            "rotate" => 1,
-            "translate" | "scale" => rest
-                .iter()
-                .take(2)
-                .take_while(|t| t.strip_suffix("px").unwrap_or(t).trim().parse::<f32>().is_ok())
-                .count(),
-            "skew" => {
-                return Err(syn::Error::new(
-                    input.span(),
-                    "`transform=...`: `skew` needs a `Transform` skew; it is not in the matrix yet",
-                ))
-            }
-            _ => {
-                return Err(syn::Error::new(
-                    input.span(),
-                    format!(
-                        "`{}=\"{}\"`: `{op}` is not a transform op — write `translate`, `scale`, or `rotate`.",
-                        prop.value(),
-                        input.value()
-                    ),
-                ))
-            }
-        };
-        if rest.len() < arity.max(1) {
-            return Err(syn::Error::new(
-                input.span(),
-                format!(
-                    "`{}=\"{}\"`: `{op}` takes numbers.",
-                    prop.value(),
-                    input.value()
-                ),
-            ));
-        }
-        let nums = rest[..arity]
-            .iter()
-            .map(|t| f32_token(t, prop, input))
-            .collect::<syn::Result<Vec<_>>>()?;
-        rest = &rest[arity..];
-        ops.push(match op {
-            "translate" => {
-                // CSS's `translate(tx [, ty])`: one number is the x, and the y is
-                // zero. Reading `nums[1]` unconditionally indexed past the end of
-                // a one-number translate and panicked the compiler.
-                let x = &nums[0];
-                let y = match nums.get(1) {
-                    Some(y) => y.clone(),
-                    None => quote! { 0.0 },
-                };
+    let raw = input.value();
+    let ops = riode_grammar::geometry::parse_transform(&raw).map_err(|error| {
+        syn::Error::new(
+            input.span(),
+            format!("invalid value for `{}`: `{raw}`: {error}", prop.value()),
+        )
+    })?;
+    let mut built: Option<TokenStream2> = None;
+    for op in ops {
+        let op = match op {
+            riode_grammar::geometry::TransformOp::Translate { x, y } => {
+                let x = finite_number(x, input.span(), prop, input)?;
+                let y = finite_number(y, input.span(), prop, input)?;
                 quote! { #tf::from_translation(#x, #y) }
             }
-            "scale" if nums.len() == 1 => {
-                let s = &nums[0];
-                quote! { #tf::from_scale(#s, #s) }
-            }
-            "scale" => {
-                let (sx, sy) = (&nums[0], &nums[1]);
+            riode_grammar::geometry::TransformOp::Scale { sx, sy } => {
+                let sx = finite_number(sx, input.span(), prop, input)?;
+                let sy = finite_number(sy, input.span(), prop, input)?;
                 quote! { #tf::from_scale(#sx, #sy) }
             }
-            _ => {
-                let deg = &nums[0];
-                quote! { #tf::from_rotation_degrees(#deg) }
+            riode_grammar::geometry::TransformOp::Rotate { degrees } => {
+                let degrees = finite_number(degrees, input.span(), prop, input)?;
+                quote! { #tf::from_rotation_degrees(#degrees) }
             }
+        };
+        built = Some(match built {
+            None => op,
+            Some(previous) => quote! { #op.multiply(&#previous) },
         });
     }
-    match ops.len() {
-        0 => Err(syn::Error::new(input.span(), "`transform=` is empty")),
-        1 => Ok(ops.remove(0)),
-        _ => {
-            // Left to right, as the grammar doc specifies: each later op
-            // premultiplies, so `translate 4 8 scale 1.2` translates first.
-            let mut out = ops.remove(0);
-            for op in ops {
-                out = quote! { #op.multiply(&#out) };
-            }
-            Ok(out)
-        }
-    }
+    built.ok_or_else(|| syn::Error::new(input.span(), "`transform=` is empty"))
 }
 
 /// The value's whitespace/comma-separated words. Owned, because they are
@@ -218,19 +168,6 @@ pub(super) fn words(owned: &[String]) -> Vec<&str> {
     owned.iter().map(String::as_str).collect()
 }
 
-fn shape_error(prop: &LitStr, input: &LitStr) -> syn::Error {
-    syn::Error::new(
-        input.span(),
-        format!(
-            "`{}=\"{}\"` is not a shape: write `rect`, `rounded r`, `rounded tl tr br bl`, \
-             or `squircle r [exponent]`.",
-            prop.value(),
-            input.value()
-        ),
-    )
-}
-
-
 #[cfg(test)]
 mod geometry_tests {
     use super::*;
@@ -242,13 +179,65 @@ mod geometry_tests {
         )
     }
 
+    fn shape(value: &str) -> Result<String, syn::Error> {
+        parse_shape(
+            &LitStr::new("shape", proc_macro2::Span::call_site()),
+            &LitStr::new(value, proc_macro2::Span::call_site()),
+        )
+        .map(|tokens| tokens.to_string().replace(' ', ""))
+    }
+
     #[test]
     fn ops_compose_left_to_right() {
-        // translate first, then the uniform scale.
-        assert!(transform("translate 4 8 scale 1.2").is_ok());
+        // translate first, then the uniform scale: the later op is the outer matrix.
+        let built = transform("translate 4 8 scale 1.2")
+            .expect("a chain")
+            .to_string()
+            .replace(' ', "");
+        assert!(
+            built.starts_with("::riode::foundation::Transform::from_scale("),
+            "{built}"
+        );
+        assert!(built.contains("multiply(&::riode::foundation::Transform::from_translation("), "{built}");
         assert!(transform("rotate 12").is_ok());
         assert!(transform("scale 1.2 0.8").is_ok());
+        // `skew` is refused by name, and an unknown op names the three that exist.
         assert!(transform("skew 4").is_err(), "skew is refused by name");
-        assert!(transform("spin 4").is_err(), "unknown op refused");
+        let error = transform("spin 4").expect_err("unknown op refused");
+        assert!(error.to_string().contains("`translate`"), "{error}");
+        assert!(transform("").is_err(), "an empty list is refused");
+    }
+
+    #[test]
+    fn a_shape_renders_the_constructor_it_means() {
+        assert_eq!(shape("rect").expect("rect"), "::riode_primitives::primitives::shapes::Shape::rect()");
+        assert_eq!(
+            shape("rounded 8").expect("one radius"),
+            "::riode_primitives::primitives::shapes::Shape::rounded(8.0)"
+        );
+        // Four equal radii are the uniform form, which the type spells `rounded`.
+        assert_eq!(
+            shape("rounded 8 8 8 8").expect("four equal radii"),
+            "::riode_primitives::primitives::shapes::Shape::rounded(8.0)"
+        );
+        assert!(shape("rounded 4 8 16 8")
+            .expect("four radii")
+            .contains("::corners(4.0,8.0,16.0,8.0)"));
+        assert_eq!(
+            shape("squircle 12").expect("the classic exponent"),
+            "::riode_primitives::primitives::shapes::Shape::squircle(12.0)"
+        );
+        assert!(shape("squircle 12 5")
+            .expect("an exponent")
+            .contains("::superellipse(12.0,5.0)"));
+    }
+
+    /// The vocabulary lives in `riode-grammar`, which tests it exhaustively; what this module owes is
+    /// that a failure names the *prop* the author wrote.
+    #[test]
+    fn a_refusal_names_the_prop() {
+        let error = shape("blob").expect_err("not a shape");
+        assert!(error.to_string().contains("`shape`"), "{error}");
+        assert!(error.to_string().contains("squircle"), "{error}");
     }
 }

@@ -35,6 +35,7 @@ pub mod drag;
 pub mod error;
 pub mod filter;
 pub mod gap;
+pub mod geometry;
 pub mod namespace;
 pub mod phases;
 pub mod shadow;
