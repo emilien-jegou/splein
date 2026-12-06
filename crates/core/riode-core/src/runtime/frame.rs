@@ -391,6 +391,17 @@ pub fn run_frame_passes(pass: FramePass<'_>) -> (crate::runtime::FrameStats, Fra
     // `FrameScheduler::discard_commit_marks`.
     scheduler.discard_commit_marks();
 
+    // A box whose motion is driven by its own travel through the viewport seeks its pose from
+    // *this* frame's geometry. Placed here on purpose: after layout measured the box, after the
+    // paint drain installed the declared paint (so the pose is the last word on the composite),
+    // and before damage, so the mark it leaves covers the frame it changed in. Paint only — the
+    // slot is untouched, which is what keeps the progress it is measured by independent of the
+    // pose it draws.
+    {
+        let _span = tracing::info_span!("Pass::ScrollTimeline").entered();
+        crate::runtime::scroll_timeline_step::run_scroll_timeline_step(scheduler, h as f32);
+    }
+
     let (removed, t_spatial) = damage_pass(DamageInput {
         scheduler,
         root,

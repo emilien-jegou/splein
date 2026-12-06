@@ -75,6 +75,7 @@ pub mod gate;
 pub mod position;
 pub mod spring;
 pub mod scrub;
+pub mod scroll_range;
 mod snap;
 pub mod stagger;
 pub mod timeline;

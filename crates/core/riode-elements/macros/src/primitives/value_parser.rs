@@ -19,6 +19,7 @@ mod paint_syntax;
 mod phases;
 mod scalar;
 mod shadow;
+mod timeline;
 mod transition;
 
 pub(crate) fn expand(input: proc_macro2::TokenStream) -> syn::Result<proc_macro2::TokenStream> {

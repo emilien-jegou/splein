@@ -87,6 +87,14 @@ pub struct NodeStyle {
     /// The exit declaration presence honours when this node is removed.
     /// `None` — the default — purges the node immediately.
     pub exit: Option<crate::dsl::presence::ExitDeclaration>,
+    /// The scroll-driven timeline this node declares: a motion whose playhead is
+    /// the node's own travel through the viewport.
+    ///
+    /// Paint only — the pose rides the transform and the composite, never the slot —
+    /// which is what keeps the progress it is measured by independent of the pose
+    /// it draws. Read by the engine's timeline step, after layout and after the
+    /// paint drain, so the pose is the last word on this node's composite.
+    pub scroll_timeline: Option<crate::dsl::scroll_timeline::ScrollTimeline>,
     /// The accessibility declaration (T4.4): role, label and tab position
     /// a platform bridge reads out of the retained tree.
     pub accessibility: crate::a11y::Accessibility,
@@ -125,6 +133,7 @@ impl Default for NodeStyle {
             layout_motion: true,
             enter: None,
             exit: None,
+            scroll_timeline: None,
             accessibility: crate::a11y::Accessibility::default(),
         }
     }

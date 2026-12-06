@@ -195,6 +195,33 @@ pub fn parse(input: &str) -> Result<Spec> {
     Ok(spec)
 }
 
+/// The same words, read as a *scrubbed* declaration (`from=`).
+///
+/// `from=` is the enter's twin with the clock replaced by scroll position, so the two timing words
+/// have nothing left to time: `ease 0.2` would name a duration the band overrules, and `stagger`
+/// a per-child delay no child ever waits out. Refused rather than ignored, because a declaration
+/// that reads as if it did something and does nothing is the failure mode this crate exists to
+/// remove.
+///
+/// One rule, two readers: the proc macro refuses the literal while compiling, and
+/// `ScrollTimeline::parse` refuses the same words at run time.
+pub fn parse_scrubbed(input: &str) -> Result<Targets> {
+    let spec = parse(input)?;
+    if let Some((secs, _)) = spec.ease {
+        return Err(Error::new(
+            0,
+            format!("`ease {secs}` has nothing to time here: the scroll position is the timing"),
+        ));
+    }
+    if let Some(secs) = spec.stagger {
+        return Err(Error::new(
+            0,
+            format!("`stagger {secs}` has nothing to stagger here: the scroll position drives it"),
+        ));
+    }
+    Ok(spec.targets)
+}
+
 #[cfg(test)]
 #[path = "phases_tests.rs"]
 mod tests;

@@ -45,6 +45,15 @@ pub(super) fn parse_phases(content: ParseStream<'_>) -> syn::Result<Grammar> {
     Ok(Grammar::Phases { prop, value })
 }
 
+/// `timeline { <prop> ; <value> }` — the scroll-timeline band, same shape as `phases`.
+pub(super) fn parse_timeline(content: ParseStream<'_>) -> syn::Result<Grammar> {
+    let prop: LitStr = content.parse()?;
+    content.parse::<Token![,]>()?;
+    content.parse::<Token![;]>()?;
+    let value: LitStr = content.parse()?;
+    Ok(Grammar::Timeline { prop, value })
+}
+
 /// `filter { <prop> ; <value> }` — same shape as shadow.
 pub(super) fn parse_filter(content: ParseStream<'_>) -> syn::Result<Grammar> {
     parse_shadow(content).map(|grammar| match grammar {

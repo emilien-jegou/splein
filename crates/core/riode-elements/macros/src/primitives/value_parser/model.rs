@@ -132,6 +132,13 @@ pub(super) enum Grammar {
         prop: LitStr,
         value: LitStr,
     },
+    /// The `timeline=` grammar: `view entry 0% cover 40%`. Checked while compiling and passed
+    /// through as the literal, exactly like [`Grammar::Phases`] and for the same reason — the band
+    /// is resolvable only against a box the engine has measured, so there is nothing to render.
+    Timeline {
+        prop: LitStr,
+        value: LitStr,
+    },
     /// The `transition=` grammar: `spring:snappy`, `spring:bounce=0.4`,
     /// `timed:300ms:ease-out`. Lowered to a `Transition` expression while
     /// expanding, through the same parser `transition!(…)` uses — so the

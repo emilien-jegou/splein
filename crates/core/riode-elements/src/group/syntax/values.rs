@@ -16,6 +16,13 @@ crate::__riode_define_literal_prop!(gap, __riode_group_gap_prop, gap { gap, });
 crate::__riode_define_literal_prop!(exit, __riode_group_exit_prop, phases { "exit", });
 crate::__riode_define_literal_prop!(enter, __riode_group_enter_prop, phases { "enter", });
 
+// `from=` + `timeline=` — a motion whose playhead is the box's own travel through the viewport.
+// `from=` reads the phase grammar above (with its timing words refused), `timeline=` the
+// view-timeline grammar; both are checked at the literal and handed on unchanged, because a band
+// resolves only against a box the engine has measured.
+crate::__riode_define_literal_prop!(from, __riode_group_from_prop, phases { "from", });
+crate::__riode_define_literal_prop!(timeline, __riode_group_timeline_prop, timeline { "timeline", });
+
 // `transition="spring:snappy"` is checked while compiling, through the same
 // grammar crate `transition!` uses. The prop stays `BUILTIN` as well, so a
 // non-literal value (`transition=t`) still lowers through the setter.

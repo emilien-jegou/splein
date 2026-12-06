@@ -120,6 +120,10 @@ pub struct GroupElement {
     exit: Option<String>,
     /// The enter declaration the engine plays on first mount.
     enter: Option<String>,
+    /// The pose a scroll-driven motion starts from — `from=`, the enter's twin.
+    from: Option<String>,
+    /// The slice of the box's travel through the viewport that drives that motion — `timeline=`.
+    timeline: Option<String>,
     /// The shared-element identity (§5.2): the id this holder records its
     /// rect under, so a later holder of the same id springs from here.
     layout_id: Option<String>,
@@ -194,6 +198,8 @@ mod imports {
     pub(super) use crate::g;
 }
 pub use imports::{flow_props, props};
+
+mod timeline;
 
 #[cfg(test)]
 #[path = "props_tests.rs"]
@@ -900,6 +906,28 @@ impl GroupElement {
         self.enter = Some(s.into());
         self
     }
+    /// The pose a scroll-driven motion starts from — the phase grammar, read the other way
+    /// round: `enter="opacity 0"` glides *from* that pose over a clock, and
+    /// `from="opacity 0" timeline="view entry"` glides from it over the reader's scroll. Takes the
+    /// same three axes (`opacity`, `x`, `y`); its timing words are refused, because a scrub has no
+    /// clock to time.
+    ///
+    /// Only meaningful with [`Group::timeline`], which says which slice of the crossing drives it.
+    pub fn from(mut self, s: impl Into<String>) -> Self {
+        self.from = Some(s.into());
+        self
+    }
+    /// Which slice of the box's travel through the viewport drives the motion `from=` starts —
+    /// `timeline="view entry 0% cover 40%"`.
+    ///
+    /// The words are the CSS view-timeline phases: `cover` (the whole crossing), `entry` (until
+    /// fully inside), `contain` (while fully inside) and `exit` (on the way out), each optionally
+    /// followed by the percentage into it. The band is clamped at both ends, so the pose before it
+    /// is the declared one and the pose after it is the box's own.
+    pub fn timeline(mut self, s: impl Into<String>) -> Self {
+        self.timeline = Some(s.into());
+        self
+    }
     /// Adds a conditional x-position assignment. Later active assignments win;
     /// when none are active, the ordinary x-position (or zero) is retained.
     pub fn x_when(mut self, condition: impl Fn() -> bool + 'static, x: impl IntoProp<f32>) -> Self {
@@ -1109,6 +1137,7 @@ impl GroupElement {
                     }),
                 )
             }),
+            scroll_timeline: timeline::resolve(self.from.take(), self.timeline.take()),
             isolate_children: self.isolate_children,
             anchor: self.anchor,
             aspect_ratio: self.aspect_ratio,

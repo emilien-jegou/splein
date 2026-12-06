@@ -138,6 +138,7 @@ fn leaver_element() -> Element {
         has_layer: false,
         scrollable: false,
         enter: None,
+        scroll_timeline: None,
         layout_id: None,
         layout_motion: None,
         exit: EXIT_TEST.with(|e| e.get()).then(|| {
@@ -197,6 +198,7 @@ fn leaver_engine() -> (Engine, Signal<bool>) {
         scrollable: false,
         enter: None,
         exit: None,
+        scroll_timeline: None,
         layout_id: None,
         layout_motion: None,
         isolate_children: false,

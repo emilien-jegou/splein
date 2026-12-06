@@ -119,6 +119,8 @@ pub(super) const GROUP_PROPERTIES: &[GroupProperty] = &[
     property!("layout_id", BUILTIN),
     property!("layout_motion", BUILTIN | LITERAL),
     property!("enter", BUILTIN | LITERAL),
+    property!("from", BUILTIN | LITERAL),
+    property!("timeline", BUILTIN | LITERAL),
     property!("transform", BUILTIN | CONDITIONAL | LITERAL),
     property!("underlay", BUILTIN | LITERAL),
     property!("visible", BUILTIN | LITERAL | CONDITIONAL),

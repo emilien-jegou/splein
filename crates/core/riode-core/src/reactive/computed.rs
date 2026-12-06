@@ -194,7 +194,7 @@ impl Computed<bool> {
     /// The derivation's truth, latched: `false` until it first says `true`, and `true` from then on.
     ///
     /// This is the reveal-once shape, and it is a property of the *reader*, not of the viewport:
-    /// `use_viewport_progress(&r).map(|v| v >= 0.3).once()` reveals a card the first time it is
+    /// `r.viewport_progress().map(|v| v >= 0.3).once()` reveals a card the first time it is
     /// scrolled into view and does **not** un-reveal it when the reader scrolls back up, because
     /// the question being asked is "has this been seen", not "is it visible".
     ///

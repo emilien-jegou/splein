@@ -83,6 +83,16 @@ pub use semantic_markers::{
 mod imports {
     pub(super) use crate::dsl::{cleanup::purge_node, presence_exit::ExitRun};
     pub(super) use crate::tree::DirtyFlags;
+    // What the scroll-timeline step's fixture builds a tree from. Gathered here rather than in the
+    // test file because a module states its outside dependencies once, in its `mod.rs`.
+    #[cfg(test)]
+    pub(super) use crate::anim::scroll_range::{crossing, TimelineRange};
+    #[cfg(test)]
+    pub(super) use crate::dsl::presence::ExitTargets;
+    #[cfg(test)]
+    pub(super) use crate::dsl::{ChildSegment, Element, GroupDef, ScrollTimeline};
+    #[cfg(test)]
+    pub(super) use crate::foundation::{Key, Position, Sizing, Size, Transform};
 }
 
 pub mod boundary;
@@ -104,4 +114,5 @@ pub mod pointer_input;
 pub mod presence_step;
 pub mod report;
 pub mod scheduler;
+pub mod scroll_timeline_step;
 pub mod semantic_markers;

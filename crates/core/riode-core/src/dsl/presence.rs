@@ -198,7 +198,7 @@ impl ExitDeclaration {
         match riode_grammar::phases::parse(s) {
             Ok(spec) => Some(Self::from_spec(&spec, transition)),
             Err(error) => {
-                warn_invalid(s, &error);
+                warn_invalid("phase declaration", s, &error);
                 None
             }
         }
@@ -225,18 +225,20 @@ impl ExitDeclaration {
     }
 }
 
-/// Says once that a phase declaration was refused, naming the offset.
+/// Says once that a declaration was refused, naming the offset.
 ///
 /// Once per process, not once per build: `build_into` runs on every rebuild, and
-/// a repeated warning is a warning nobody reads.
-fn warn_invalid(declaration: &str, error: &riode_grammar::Error) {
+/// a repeated warning is a warning nobody reads. `kind` is what the string was
+/// supposed to be — the phase grammar and the timeline grammar both land here,
+/// and the sentence has to name the right one.
+pub(super) fn warn_invalid(kind: &str, declaration: &str, error: &riode_grammar::Error) {
     use std::sync::atomic::{AtomicBool, Ordering};
     static SAID: AtomicBool = AtomicBool::new(false);
     if SAID.swap(true, Ordering::Relaxed) {
         return;
     }
     tracing::warn!(
-        "riode: `{declaration}` is not a phase declaration: {error} — the node will not animate"
+        "riode: `{declaration}` is not a {kind}: {error} — the node will not animate"
     );
 }
 

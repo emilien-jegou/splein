@@ -10,11 +10,9 @@ landed, so this file lists only what the code lacks. Verified landed, not repeat
 `TimelineHandle`, `scrub`/`Scrub::Smooth`, gated `transition=`, `enter=`/`exit=`, `<if presence>`,
 `use_variants`, `use_observer`, `MotionConfig`, `DevScrubber`, `split=`, `filter=`, `<vec>` morph.
 The layout, gesture, scroll-driven and stagger landings (`use_flip`/`use_layout`/`use_layout_id`,
-`use_viewport_progress`, `ScrollInfo`, `ReorderState`) are listed in `animation-triggers.md`, which
-owns them.
-
-Owner split, so nothing is listed twice: what *starts* an animation without a `set` — layout,
-gestures, scroll, stagger — is `animation-triggers.md`; the engine half is `animation-engine.md`;
+`ElementRef::viewport_progress`, `ScrollInfo`, `ReorderState`, `from=` + `timeline=`) all landed and
+closed their own file on 2026-12-08; what starts an animation without a `set` is therefore code, not
+plan. The engine half is `animation-engine.md`;
 scroll *publication* is `roadmap/scroll.md`; prop/grammar work `roadmap/dsl.md`; parked DSL surface
 `roadmap/dsl-deferred.md`; reduced motion `roadmap/dsl.md` + `roadmap/audit.md` (M15). Paths below
 are relative to `crates/core/riode-core/src/` unless they start with `crates/`, and `macros/` means

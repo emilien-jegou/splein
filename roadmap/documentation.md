@@ -17,6 +17,28 @@ three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path
 
 ## Queued from features
 
+- [ ] 🧭 **A card reveals itself as you scroll, with no Rust at the call site.** *(from
+  `roadmap/animation-triggers.md`, whose declared scroll-driven timeline landed — the last item of
+  the file)* `from=` is the pose the motion starts from and `timeline=` is the band of the reader's
+  scrolling that drives it: `from="opacity 0 y 24" timeline="view entry 0% cover 40%"`. The words
+  are CSS's view-timeline phases — `cover` (the whole crossing of the viewport), `entry` (until the
+  box is fully inside), `contain` (while it is), `exit` (on the way out), each optionally followed
+  by the percentage into it — and a phase named alone means its whole extent, so `timeline="view
+  entry"` is the reveal with no numbers in sight. The page must state the two invariants a reader
+  will otherwise guess wrong: the motion is clamped, so before the band the box holds the declared
+  pose and after it the box's own, and it is *paint* only — the slot never moves, which is why the
+  box is measured through its layout slot rather than through the box it draws. It should also show
+  the Rust twin for a value that only exists at run time (`r.viewport_progress()` with `.once()` for
+  a reveal that must not un-reveal), and that the pair is a pair: a `from=` with no `timeline=` is
+  refused at the literal.
+  - Why: the declarative form needs no Rust at the call site, which makes it the only version a
+    designer can read, and the alternative — a `use_effect_post_layout` that writes a signal every
+    frame — is both more code and a per-frame reactive churn.
+  - Where: `52PanicBoundaries.mdx`'s sibling section on motion, beside the `enter=`/`exit=` phases
+    (the same words, read the other way round).
+  - Gate: the page shows the attribute pair, the four phase words with their extents, and the
+    clamping rule; the site builds.
+
 - [ ] 🧭 **A long row list scrolls while you drag it, and the page that explains why.** *(from
   `roadmap/animation-triggers.md`, whose reorder edge cases landed)* `ReorderAutoscroll::new(handles)`
   built once, then `.frame(&state, pointer, dt)` per frame: it crawls the innermost scroll viewport

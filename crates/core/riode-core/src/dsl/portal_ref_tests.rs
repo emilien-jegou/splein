@@ -27,6 +27,7 @@ mod portal_ref_tests {
             scrollable: false,
             enter: None,
             exit: None,
+            scroll_timeline: None,
             layout_id: None,
             layout_motion: None,
             isolate_children: false,

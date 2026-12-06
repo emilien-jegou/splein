@@ -30,8 +30,14 @@ pub(crate) fn viewport_progress_hook(ref_handle: &ElementRef) -> Signal<f32> {
         let Some(rect) = handle.rect() else {
             return;
         };
-        let span = (viewport_h + rect.height).max(1.0);
-        progress.set_if_changed(((viewport_h - rect.y) / span).clamp(0.0, 1.0));
+        // One formula, two readers: this hook and the engine's timeline step both ask
+        // `crossing`, so a scrub declared on the element and a progress read in Rust cannot
+        // disagree about where the box is.
+        progress.set_if_changed(crate::anim::scroll_range::crossing(
+            rect.y,
+            rect.height,
+            viewport_h,
+        ));
     });
     progress
 }
@@ -104,6 +110,7 @@ mod viewport_tests {
                 scrollable: false,
                 exit: None,
                 enter: None,
+                scroll_timeline: None,
                 isolate_children: false,
                 reserve: false,
                 disabled: false,
@@ -148,6 +155,7 @@ mod viewport_tests {
             scrollable: false,
             exit: None,
             enter: None,
+            scroll_timeline: None,
             isolate_children: false,
             reserve: false,
             disabled: false,

@@ -124,7 +124,7 @@ costs one reading.
 
 Sixty to two hundred and fifty *plan* lines per file: count every line that is not inside a fenced
 block, and ignore the blocks. A file that outgrows it is holding two features (split by domain:
-`audit.md` / `audit-defensive.md`, `animation.md` / `animation-triggers.md`) or a feature with a
+`audit.md` / `audit-defensive.md`, `glass.md` / `glass-renderer.md`) or a feature with a
 settled half (split off the deferred surface: `dsl.md` / `dsl-deferred.md`). Splits are named for what
 they hold.
 

@@ -22,6 +22,7 @@ pub use presence::ExitDeclaration;
 pub use presence_exit::ExitRun;
 pub use reconciler::{reconcile, replace_child};
 pub use ref_target::RefTarget;
+pub use scroll_timeline::ScrollTimeline;
 pub use splice::{view_child, IntoSplice, Run};
 pub use surface::SurfaceProps;
 
@@ -107,6 +108,7 @@ pub mod presence_exit;
 pub mod ref_target;
 pub mod prop;
 pub mod props_when;
+pub mod scroll_timeline;
 pub mod reconcile_children;
 pub mod reconciler;
 pub mod reorder;

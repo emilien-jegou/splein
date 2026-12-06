@@ -98,28 +98,21 @@ type. Gate: `crates/core/riode-elements/tests/namespace_probe.rs`. Page work: th
    landed earlier the same day: `PointerEvent` carries a `PointerId`, and `ScrollPhase` became
    `GesturePhase`. **Closed 2026-12-08** — nine gestures, one vocabulary, and one deferral left
    (three/four-finger gestures are the compositor's). The page work is `documentation.md`'s queue.
-2. **`animation-triggers.md` — the motion that follows a gesture, not a `set`.** *(Reorder's edge
-   cases closed 2026-12-08: `riode_input::ReorderAutoscroll` is the frame step a reorder list ticks —
-   crawl the innermost viewport that can still move, then re-ask the drag with the same window
-   position, because the rows moved and the pointer did not, and the move only commits on a fresh
-   measurement. The nested-control half turned out to need no code: a press belongs to what it
-   landed on, so a control that answers `Propagation::Stop` keeps the row's grab from running —
-   `input/press_claim_tests.rs` pins that, and both `Propagation` and the `Drag` helper now say it.)* *(FLIP landed 2026-12-06:
-   the layout pass seeds the offset, the engine decays it, `painted_rect` is the one drawn box, and
-   every claim is pinned by `pipeline/layout_motion_tests.rs`. The owner's call of 2026-12-07 then
-   landed too, 2026-12-06: a layout write is a **transaction** — `layout::transaction(|| …)` with a
-   depth counter and a `Drop` guard, plus `layout::forget(&r)` for a box the next diff must read as
-   new — and `drag="x snap=0,110,220 elastic=0.15 momentum"` is now spelled on the box, lowering
-   through the same `riode_grammar::drag` parser `drag!(…)` calls. The scroll release landed too,
-   2026-12-07: `Computed<bool>::once()` latches a reveal, and `TimelineHandle::snap_to_nearest_label`
-   spends a spring landing a released playhead on a declared beat — the first consumer
-   `GesturePhase::Ended` has ever had. The element-site stagger was verified the same day: the word
-   `stagger <secs>` in `enter=` is the whole spelling, applied by child index, and it matches
-   `Stagger` to the micron. The stagger grew its second dimension the same day: `Stagger::grid` counts
-   rings from an anchor cell, and `stagger_each` computes each item's target when the timeline
-   plays.)* What leads the file now is no longer a gesture — the vocabulary moved to `gestures.md`
-   on 2026-12-07 — but what a *list* does with one it already has: reorder's autoscroll wiring, and
-   the declared scroll timeline.
+2. ~~`animation-triggers.md` — the motion that follows a gesture, not a `set`.~~ **Closed
+   2026-12-08**, the file is gone. The last item, and the reason it was still open, was the declared
+   scroll-driven timeline: `from=` plus `timeline=` is the enter's twin with scroll position where
+   the clock was — the phases are the CSS view-timeline words (`cover`, `entry`, `contain`, `exit`,
+   each with the percentage into it, and a phase named alone meaning its whole extent), and the
+   engine seeks the pose from the box's own crossing every frame. The design decision worth keeping
+   is the one that made it small: the pose is *paint* only, and the crossing is measured through the
+   node's layout slot (`TreeArena::node_slot_rect`) rather than through the box it draws, because a
+   measurement that reads its own answer chases itself one frame behind forever. The hook the file
+   had been asking for turned out to exist already as `ElementRef::viewport_progress()` — the item's
+   own note was looking for a free function the `hook-subject` lint had already retired. Before it:
+   FLIP (the layout pass seeds the offset, the engine decays it), the layout transaction
+   (`layout::transaction`, `layout::forget`), `drag=` on the box, `Computed::once()`,
+   `snap_to_nearest_label`, and both stagger dimensions. `ReorderAutoscroll` closed the reorder edge
+   cases the day before. The page work is `documentation.md`'s queue.
 3. ~~`lint.md` — the best-practice lint.~~ **Closed 2026-12-07**; the file is gone and the catalogue
    is `docs/riode-lint.md` R17. Nineteen rules, warnings only. The last two were `manual-layout-motion`
    (a `use_layout(` site, because the engine glides a moved box itself) and the arity rule's `->`
@@ -184,14 +177,13 @@ Then the existing list, in this order and for these reasons:
 | `toolkit-system.md` | desktop/system integration — tray, notifications, polkit, store | 2026-12-02 | 5 | 0 | 10 | open, mostly deferred |
 | `animation.md` | the motion API — springs, transitions, the declared phases, presence | 2026-12-03 | 11 | 0 | 2 | open |
 | `gestures.md` | the named gesture — pinch, swipe, cancel, the press-and-hold family | 2026-12-07 | 0 | 0 | 1 | closed — every gesture landed; three/four-finger is the compositor's |
-| `animation-triggers.md` | what starts a motion without a `set` — layout, gestures, scroll, stagger | 2026-12-03 | 1 | 0 | 0 | open — the declared scroll-driven timeline is the last item |
 | `animation-engine.md` | the animation execution model — tracks, sampling, scheduling | 2026-12-03 | 5 | 0 | 1 | open |
-| `documentation.md` | the end-user documentation site, and the queue features feed page work into | 2026-12-03 | 25 | 0 | 0 | open — four gesture pages plus reorder autoscroll queued this week |
+| `documentation.md` | the end-user documentation site, and the queue features feed page work into | 2026-12-03 | 26 | 0 | 0 | open — four gesture pages, reorder autoscroll, the scroll timeline |
 | `scroll.md` | the viewport: publication, windowing, the components that leave | 2026-12-04 | 4 | 1 | 1 | open, Stage 4 half-built |
 | `never-crash.md` | the panic policy — what may panic and what must not | 2026-12-05 | 3 | 0 | 0 | policy + 3 open |
 | `seams.md` | the child-value boundary, doc pins, verification debt | 2026-12-05 | 9 | 1 | 0 | open |
 
-Totals: **245 open, 4 unverified, 51 deferred**. Twenty-two features; five closed.
+Totals: **245 open, 4 unverified, 51 deferred**. Twenty-one features; six closed.
 
 ## Reading these numbers
 

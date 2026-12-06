@@ -41,6 +41,7 @@ impl Parse for Grammar {
             "drag" => super::drag::parse_drag_decl(&content)?,
             // One grammar, two props: `exit=` and `enter=` read the same words.
             "phases" | "enter" | "exit" => super::paint_syntax::parse_phases(&content)?,
+            "timeline" => super::paint_syntax::parse_timeline(&content)?,
             "passthrough" => Grammar::Passthrough(content.parse()?),
             _ => return Err(syn::Error::new(grammar.span(), "unknown literal grammar")),
         };

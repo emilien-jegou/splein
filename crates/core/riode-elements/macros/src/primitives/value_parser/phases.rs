@@ -21,11 +21,18 @@ use syn::LitStr;
 /// through this function.
 pub(super) fn parse_phases(prop: &LitStr, input: &LitStr) -> syn::Result<TokenStream2> {
     let raw = input.value();
-    riode_grammar::phases::parse(&raw).map_err(|error| {
+    let failed = |error: riode_grammar::Error| {
         syn::Error::new(
             input.span(),
             format!("invalid value for `{}`: `{raw}`: {error}", prop.value()),
         )
-    })?;
+    };
+    // `from=` reads the same words as `exit=`/`enter=`, through the scrubbed rule: the band is
+    // the timing, so a duration or a stagger is refused at the literal instead of being dropped.
+    if prop.value() == "from" {
+        riode_grammar::phases::parse_scrubbed(&raw).map_err(failed)?;
+    } else {
+        riode_grammar::phases::parse(&raw).map_err(failed)?;
+    }
     Ok(quote! { #input })
 }

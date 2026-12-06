@@ -47,6 +47,10 @@ pub struct GroupDef {
     /// How this group animates IN on first mount (`enter=`). `None` — the
     /// default — mounts at its declared values.
     pub enter: Option<crate::dsl::presence::ExitDeclaration>,
+    /// A motion whose playhead is this box's own travel through the viewport
+    /// (`from=` + `timeline=`): the enter's twin with scroll position in place
+    /// of the clock. `None` — the default — the box just sits where it lands.
+    pub scroll_timeline: Option<crate::dsl::scroll_timeline::ScrollTimeline>,
     /// The shared-element identity (§5.2).
     pub layout_id: Option<String>,
     /// Whether a relayout of this box glides into place. `None` — the default —
@@ -98,7 +102,8 @@ impl CoreElement for GroupDef {
 }
 
 impl GroupDef {
-    /// Attaches the element and portal handles to the node, once its id exists.
+    /// Everything the arena has to be told about this group once its id exists: the element and
+    /// portal handles it attaches, and the fact that its motion is driven by its own scrolling.
     ///
     /// The element handle also hands its typed listener registry to the node: a subscription is a
     /// statement about where an element is, so it travels with the bind that says where that is.
@@ -107,7 +112,12 @@ impl GroupDef {
     /// portal that claims it, and a group writing that same list would erase the portaled nodes on
     /// every rebuild (and be erased by them in turn). The bind is refused rather than silently
     /// letting the two owners alternate.
-    fn bind_handles(&self, arena: &mut TreeArena, id: NodeId) {
+    fn attach_declarations(&self, arena: &mut TreeArena, id: NodeId) {
+        // Arming the timeline scan here — the one place reconcile hands the arena to a group's own
+        // declarations — is what lets the frame loop ask a single bool instead of walking the tree.
+        if self.scroll_timeline.is_some() {
+            arena.note_scroll_timeline();
+        }
         if let Some(handle) = &self.element_ref {
             handle.bind(id);
             arena.get_mut(id).state.input.typed = handle.listeners().clone();
@@ -151,6 +161,13 @@ impl GroupDef {
             node.style.layout_motion = motion;
         }
         node.style.paint = self.paint.clone();
+        // The timeline is the enter's twin, and it needs one thing apply_style alone can give it:
+        // the composite its fade rides over, read here because this is the one moment the paint is
+        // the *declared* paint and not a pose this type already wrote.
+        node.style.scroll_timeline = self.scroll_timeline.clone();
+        if let Some(timeline) = node.style.scroll_timeline.as_mut() {
+            timeline.capture(node.style.paint.composite.clone());
+        }
         self.core.apply_to_node(node);
         // A `clamp(...)` bound is the more specific of the two statements, so it lands last:
         // `w=clamp(280, "fill", 600)` and `w="fill" min_w=280 max_w=600` reach the same three fields,
@@ -254,7 +271,7 @@ impl GroupDef {
 
         self.apply_style(node);
 
-        self.bind_handles(arena, id);
+        self.attach_declarations(arena, id);
 
         arena.mark_dirty(
             id,
@@ -419,6 +436,7 @@ mod tests {
                 key: None,
                 exit: None,
             enter: None,
+            scroll_timeline: None,
             layout_id: None,
             layout_motion: None,
                 core: Default::default(),
@@ -503,6 +521,7 @@ mod tests {
                 key: Some(Key::from("mover")),
                 exit: None,
             enter: None,
+            scroll_timeline: None,
             layout_id: None,
             layout_motion: None,
                 core: Default::default(),
@@ -578,6 +597,7 @@ mod tests {
                 key: Some(Key::from("mover")),
                 exit: None,
             enter: None,
+            scroll_timeline: None,
             layout_id: None,
             layout_motion: None,
                 core: Default::default(),

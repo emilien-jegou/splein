@@ -80,6 +80,15 @@ pub struct TreeArena {
     /// Set when compile observed unfinished content glide; gates the idle
     /// settle walk so idle frames do not scan the whole arena.
     has_unsettled_content: bool,
+    /// Set when any node declares a scroll-driven timeline (`from=` + `timeline=`),
+    /// for the same reason `has_unsettled_content` exists: the timeline step scans
+    /// the slots to find them, and a tree with none must pay nothing for the scan.
+    ///
+    /// A flag rather than a list of ids — unlike `leavers`, a timeline lives for the
+    /// node's whole life, so a list would need registration on mount, deduplication on
+    /// every rebuild and pruning on purge: three places to get wrong, to save one scan
+    /// the page already pays for by scrolling.
+    has_scroll_timeline: bool,
     /// Frames remaining in the viewport-resize window. While non-zero,
     /// content measures against nearby size buckets instead of cold-shaping
     /// at every new width (see `MeasureCtx::resize_window`).
@@ -111,6 +120,7 @@ impl TreeArena {
             dirty_outbox: SmallVec::new(),
             tx_frame: 1,
             has_unsettled_content: false,
+            has_scroll_timeline: false,
             resize_window: 0,
             window: (0.0, 0.0),
             id: next_arena_id(),
@@ -283,6 +293,29 @@ impl TreeArena {
             }
         }
         out
+    }
+
+    /// Records that a node declares a scroll-driven timeline, arming the step's scan.
+    ///
+    /// Sticky on purpose: a node can stop declaring one on a later rebuild, and the scan
+    /// re-reads every slot anyway, so the flag only ever answers "is a scan worth doing".
+    pub fn note_scroll_timeline(&mut self) {
+        self.has_scroll_timeline = true;
+    }
+
+    /// Every live node declaring a scroll-driven timeline, in slot order.
+    ///
+    /// Empty without a scan when nothing in this arena ever declared one.
+    pub fn scroll_timeline_nodes(&self) -> SmallVec<[NodeId; 4]> {
+        if !self.has_scroll_timeline {
+            return SmallVec::new();
+        }
+        self.slots
+            .iter()
+            .enumerate()
+            .filter(|(_, slot)| slot.is_active && slot.node.style.scroll_timeline.is_some())
+            .map(|(index, slot)| NodeId::new(index as u32, slot.generation))
+            .collect()
     }
 
     /// Records that compilation left a content glide in flight.
@@ -642,6 +675,31 @@ impl TreeArena {
     /// The measurement counterpart to [`node_absolute_rect`](Self::node_absolute_rect):
     /// settled, it equals the stored layout box the snapshot publishes; in flight, it tracks
     /// the transform. Node queries use this so handles and the engine agree.
+    /// The box's own slot in window coordinates: ancestors' transforms applied, its own not.
+    ///
+    /// The difference from [`TreeArena::node_absolute_layout_rect`] is the whole reason this method
+    /// exists. A box that paints its own pose has two rectangles — the slot layout gave it and the
+    /// box it draws — and anything *measuring* such a box has to read the first. Measuring the
+    /// second makes the measurement depend on the answer it is used to produce: a scrub would chase
+    /// its own offset, one frame behind, for as long as the box stayed on screen.
+    ///
+    /// Ancestors still count, deliberately: a scrolling viewport moves its content through an
+    /// ancestor's transform, and that movement is exactly what a scroll-driven motion measures.
+    pub fn node_slot_rect(&self, id: NodeId) -> ResolvedRect {
+        if !self.is_valid(id) {
+            return ResolvedRect::ZERO;
+        }
+        let node = self.get(id);
+        let ancestor = self
+            .parent(id)
+            .map_or(Transform::IDENTITY, |parent| self.node_absolute_transform(parent));
+        let tx = ancestor.multiply(&Transform::from_translation(
+            node.resolved_rect.x,
+            node.resolved_rect.y,
+        ));
+        node.compute_layout_bounds(&tx)
+    }
+
     pub fn node_absolute_layout_rect(&self, id: NodeId) -> ResolvedRect {
         if !self.is_valid(id) {
             return ResolvedRect::ZERO;
