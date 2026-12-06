@@ -96,79 +96,48 @@ pub(super) fn expand(input: TokenStream2) -> syn::Result<TokenStream2> {
     }
 }
 
-/// Lowers one `place=` literal: one token sets both axes, two tokens are
-/// `<cross> <main>` (CSS `place-content` order). Each token is read through
-/// its own table, so an unknown or axis-mismatched word is a compile error
-/// naming the prop, the value, and the accepted vocabulary.
+/// Lowers one `place=` literal: one token sets both axes, two are `<cross> <main>`.
+///
+/// The words are `riode-grammar::place`'s, the same tables `Place::from_str`, `items=` and
+/// `justify=` read, so `place="end between"` and `justify=between` cannot disagree about what
+/// `between` means. What this function adds is the two enum paths and the span.
 fn parse_place_pair(prop: LitStr, value: LitStr) -> syn::Result<TokenStream2> {
-    const CROSS: &[(&str, &str)] = &[
-        ("start", "Alignment::Start"),
-        ("left", "Alignment::Start"),
-        ("top", "Alignment::Start"),
-        ("before", "Alignment::Start"),
-        ("center", "Alignment::Center"),
-        ("middle", "Alignment::Center"),
-        ("end", "Alignment::End"),
-        ("right", "Alignment::End"),
-        ("bottom", "Alignment::End"),
-        ("after", "Alignment::End"),
-        ("stretch", "Alignment::Stretch"),
-    ];
-    const MAIN: &[(&str, &str)] = &[
-        ("start", "Distribution::Start"),
-        ("left", "Distribution::Start"),
-        ("top", "Distribution::Start"),
-        ("before", "Distribution::Start"),
-        ("center", "Distribution::Center"),
-        ("middle", "Distribution::Center"),
-        ("end", "Distribution::End"),
-        ("right", "Distribution::End"),
-        ("bottom", "Distribution::End"),
-        ("after", "Distribution::End"),
-        ("between", "Distribution::SpaceBetween"),
-        ("space-between", "Distribution::SpaceBetween"),
-        ("around", "Distribution::Around"),
-        ("space-around", "Distribution::Around"),
-        ("evenly", "Distribution::Evenly"),
-        ("space-evenly", "Distribution::Evenly"),
-    ];
-    let read = |table: &[(&str, &'static str)], token: &str| -> Option<&'static str> {
-        table
-            .iter()
-            .find(|(name, _)| normalize(name) == normalize(token))
-            .map(|(_, path)| *path)
-    };
     let raw = value.value();
-    let tokens: Vec<&str> = raw.split_whitespace().collect();
-    let (cross, main) = match tokens.as_slice() {
-        [one] => {
-            let items = read(CROSS, one).ok_or_else(|| {
-                syn::Error::new(value.span(), format!("invalid value for `{}`: `{}`. Use a cross-axis word (start, center, end, stretch) or a distribution word (between, around, evenly).", prop.value(), raw))
-            })?;
-            let justify = read(MAIN, one).unwrap_or("Distribution::Start");
-            (items, justify)
-        }
-        [cross_token, main_token] => {
-            let items = read(CROSS, cross_token).ok_or_else(|| {
-                syn::Error::new(value.span(), format!("invalid cross value for `{}`: `{}`. Use start, center, end, or stretch.", prop.value(), cross_token))
-            })?;
-            let justify = read(MAIN, main_token).ok_or_else(|| {
-                syn::Error::new(value.span(), format!("invalid main value for `{}`: `{}`. Use start, center, end, between, around, or evenly.", prop.value(), main_token))
-            })?;
-            (items, justify)
-        }
-        _ => {
-            return Err(syn::Error::new(
-                value.span(),
-                format!(
-                    "invalid value for `{}`: `{}`. Use one value, or two: the cross value first, then the main value.",
-                    prop.value(),
-                    raw
-                ),
-            ))
-        }
-    };
-    let items = syn::parse_str::<syn::Path>(&format!("::riode::foundation::{cross}"))?;
-    let justify = syn::parse_str::<syn::Path>(&format!("::riode::foundation::{main}"))?;
+    let spec = riode_grammar::place::parse(&raw).map_err(|error| {
+        syn::Error::new(
+            value.span(),
+            format!("invalid value for `{}`: `{raw}`: {error}", prop.value()),
+        )
+    })?;
+    let items = alignment_path(spec.items);
+    let justify = distribution_path(spec.justify);
     Ok(quote! { ::riode::foundation::Place { items: #items, justify: #justify } })
+}
+
+/// The `Alignment` variant a cross-axis word means.
+fn alignment_path(alignment: riode_grammar::place::Alignment) -> syn::Path {
+    use riode_grammar::place::Alignment;
+    let variant = match alignment {
+        Alignment::Start => "Start",
+        Alignment::Center => "Center",
+        Alignment::End => "End",
+        Alignment::Stretch => "Stretch",
+    };
+    syn::parse_str(&format!("::riode::foundation::Alignment::{variant}"))
+        .expect("the alignment path is valid")
+}
+
+/// The `Distribution` variant a main-axis word means.
+fn distribution_path(distribution: riode_grammar::place::Distribution) -> syn::Path {
+    use riode_grammar::place::Distribution;
+    let variant = match distribution {
+        Distribution::Start => "Start",
+        Distribution::Center => "Center",
+        Distribution::End => "End",
+        Distribution::SpaceBetween => "SpaceBetween",
+        Distribution::Around => "Around",
+        Distribution::Evenly => "Evenly",
+    };
+    syn::parse_str(&format!("::riode::foundation::Distribution::{variant}"))
+        .expect("the distribution path is valid")
 }

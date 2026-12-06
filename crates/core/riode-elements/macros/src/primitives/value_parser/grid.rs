@@ -4,49 +4,25 @@ use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
 use syn::LitStr;
 
-/// `cols="3"`, `cols="repeat(auto-fit, 180)"` or `cols="repeat(auto-fill, 120)"` — the same
-/// grammar `grid-template-columns` repeats use, minus the tracks (no spans, no named lines).
+/// `cols="3"` or `cols="repeat(auto-fit, 180)"` → a `GridCols` expression.
 ///
-/// Parsed here rather than in `GridCols::from(&str)` so a wrong value is a compile error naming
-/// the prop and the accepted spellings, like every other literal grammar.
+/// The grammar is `riode-grammar::grid`'s — the same one `GridCols::from_str` reads — so the count,
+/// both repeat modes and the two refusals (a zero count, a non-finite minimum) are one answer. The
+/// run-time reader used to accept both refusals, which is the divergence that moved this.
 pub(super) fn parse_grid(prop: &LitStr, input: &LitStr) -> syn::Result<TokenStream2> {
     let raw = input.value();
-    let trimmed = raw.trim();
-    let invalid = |why: String| syn::Error::new(input.span(), format!("invalid value for `{}`: `{}`. {why}", prop.value(), raw));
-
-    if let Some(rest) = trimmed
-        .strip_prefix("repeat(")
-        .and_then(|rest| rest.strip_suffix(')'))
-    {
-        let (mode, min) = rest.split_once(',').ok_or_else(|| {
-            invalid(String::from("Use `repeat(auto-fit, <min>)` or `repeat(auto-fill, <min>)`."))
-        })?;
-        let min: f32 = min.trim().parse().map_err(|_| {
-            invalid(String::from("The repeat minimum must be a number of pixels."))
-        })?;
-        if !min.is_finite() {
-            return Err(invalid(String::from("The repeat minimum must be finite.")));
-        }
-        return Ok(match mode.trim() {
-            "auto-fit" => quote! { ::riode::foundation::GridCols::Fit { min: #min } },
-            "auto-fill" => quote! { ::riode::foundation::GridCols::Fill { min: #min } },
-            other => {
-                return Err(invalid(format!(
-                    "Use `auto-fit` or `auto-fill`, not `{other}`."
-                )))
-            }
-        });
-    }
-
-    let count: u32 = trimmed
-        .parse()
-        .map_err(|_| invalid(String::from("Use a count (`cols=\"3\"`) or `repeat(auto-fit, <min>)`.")))?;
-    if count == 0 {
-        return Err(invalid(String::from(
-            "A column count starts at 1.",
-        )));
-    }
-    Ok(quote! { ::riode::foundation::GridCols::Count(#count) })
+    let cols = quote! { ::riode::foundation::GridCols };
+    let spec = riode_grammar::grid::parse(&raw).map_err(|error| {
+        syn::Error::new(
+            input.span(),
+            format!("invalid value for `{}`: `{raw}`: {error}", prop.value()),
+        )
+    })?;
+    Ok(match spec {
+        riode_grammar::grid::Spec::Count(count) => quote! { #cols::Count(#count) },
+        riode_grammar::grid::Spec::Fit { min } => quote! { #cols::Fit { min: #min } },
+        riode_grammar::grid::Spec::Fill { min } => quote! { #cols::Fill { min: #min } },
+    })
 }
 
 #[cfg(test)]
@@ -87,22 +63,16 @@ mod grid_tests {
         assert!(grid(" repeat( auto-fit , 180 ) ").is_ok());
     }
 
-    /// Each rejection names the prop and the accepted spellings, because a literal grammar's
-    /// whole value is the error message it produces.
+    /// The vocabulary lives in `riode-grammar`, which tests it exhaustively; what this module owes
+    /// is that a failure names the *prop* the author wrote.
     #[test]
-    fn every_wrong_spelling_names_the_grammar() {
-        for (value, expected) in [
-            ("three", "Use a count"),
-            ("0", "starts at 1"),
-            ("repeat(auto, 180)", "Use `auto-fit` or `auto-fill`"),
-            ("repeat(auto-fit, wide)", "must be a number"),
-            ("repeat(auto-fit)", "Use `repeat(auto-fit, <min>)`"),
-        ] {
+    fn a_refusal_names_the_prop() {
+        for value in ["three", "0", "repeat(auto, 180)", "repeat(auto-fit, wide)"] {
             let error = grid(value).expect_err(&format!("`{value}` is refused"));
             let message = error.to_string();
             assert!(
-                message.contains("cols") && message.contains(expected),
-                "`{value}`: expected a message naming the grammar, got `{message}`"
+                message.contains("`cols`") && message.contains(value.trim()),
+                "`{value}`: expected a message naming the prop, got `{message}`"
             );
         }
     }

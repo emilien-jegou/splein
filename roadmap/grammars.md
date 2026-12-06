@@ -72,15 +72,14 @@ modifiers; `shadow` carries one colour while `fill` layers freely.
 
 - [ ] 🧱 **The rest of the grammars move onto `riode-grammar`.** *(Landed: `transition`, `drag`,
   `shadow`, `gap`, `box_spacing`, `phases`, `timeline`, `colour`, `filter`, `geometry` (`shape` +
-  `transform`) and `stroke` (both `stroke` and `outline`) — the macro renders a `Spec` and core
-  renders the same `Spec`.)* What is left is the three grammars that have **one** implementation
-  each and no twin to diverge from — `mask`, `grid`, `place` — so moving them buys the tokenizer's
-  byte offsets and nothing else. They are listed here rather than done because the move is a rewrite of a working parser
+  `transform`), `stroke` (both `stroke` and `outline`), `grid` and `place` — the macro renders a
+  `Spec` and core renders the same `Spec`.)* What is left is `mask`, the one grammar still written
+  with hand-rolled splitting, so moving it buys the tokenizer's byte offsets and nothing else. They are listed here rather than done because the move is a rewrite of a working parser
   with no defect behind it.
   - Why it was worth doing: three of the eight turned out to be real (#the per-prop colour copies,
     the `translate` panic, the `text:` holes), which is the argument for the layer — but the
     argument has now been made, and the residue is mechanical.
-  - Where: `macros/src/primitives/value_parser/{mask_expr,grid}.rs` and `expand.rs`'s `place` pair.
+  - Where: `macros/src/primitives/value_parser/mask_expr.rs`.
   - Gate: each grammar's tests run from `riode-grammar` alone, and the macro crate keeps only the
     token-emitting half with its `syn::Error`/`Span`.
   - Needs: the position question the hole feature forces — a parser that only returns a value cannot
@@ -156,8 +155,8 @@ what the compiler already knows:
 | `filter` | `ColorMatrix::saturate(…)` per function, no chain form | **`filter!` in**, and its `ColorMatrix::from_str` twin landed with the grammar's move |
 | `outline`, `stroke` | nothing | **`outline!`/`stroke!` in**, and `OutsetStroke`/`Stroke` gained their `FromStr` twins with the grammar's move |
 | `shape`, `mask`, `transform` | constructors per shape; no parser | **`shape!`/`mask!`/`transform!` in**; `Shape::parse` and `Transform::from_str` landed with `geometry`, `mask` still owes its twin |
-| `gap`, `place`, `items`, `justify`, `content` | `Gap::pair(…)`; six enum tables with no parser | the same words in a theme file as in a view |
-| `size` (`w`/`h`), `ratio`, `cols` | `Size::from("100vw")` works, `view!` refuses it | one authority — `w="100vw"` compiles |
+| `gap`, `place`, `items`, `justify`, `content` | `Gap::pair(…)`; six enum tables with no parser | **`place` and its two word tables landed** (`Alignment`/`Distribution`, read by `place=`, `Place::from_str` and core's `parse_alignment`/`parse_justify`); the `items=`/`justify=`/`content=` enum tables in the macro crate still restate the words and want the same treatment |
+| `size` (`w`/`h`), `ratio`, `cols` | `Size::from("100vw")` works, `view!` refuses it | one authority — `w="100vw"` compiles; **`cols` moved with `grid`, which also closed the two refusals the run-time reader used to accept** |
 | `p`, `margin`, box spacing | one value only | `p="10 20"` becomes a real spelling |
 | `enter`, `exit` | `ExitDeclaration::parse` — public, **run-time** (a typo panics in debug) | `enter!("opacity 0 y 20")` / `exit!` plus a `LITERAL` row on both props; `transition` already has the macro, the shared parser and the design pair |
 | `axis`, `cursor`, `role`, `position`, `display`, `hit_test`, `layout_presence`, text `align`/`wrap`/`overflow`/`decoration` | no parser (nine enum tables, macro-only) | `cursor!("grab")`, `role!("button")` in the code that builds an element by hand |

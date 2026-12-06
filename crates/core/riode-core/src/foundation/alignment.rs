@@ -86,30 +86,35 @@ impl From<u32> for GridCols {
     }
 }
 
+impl std::str::FromStr for GridCols {
+    type Err = String;
+
+    /// The `cols=` grammar, read as a value — the same parser the attribute uses.
+    ///
+    /// This was a second implementation, and it was the looser one: it accepted `cols="0"` (which
+    /// resolves to no columns) and a non-finite repeat minimum, both of which the attribute refused,
+    /// so a string in a theme file could build a layout the compiler would have rejected at the
+    /// literal. One parser now.
+    fn from_str(s: &str) -> Result<Self, String> {
+        Ok(match riode_grammar::grid::parse(s).map_err(|error| error.to_string())? {
+            riode_grammar::grid::Spec::Count(count) => GridCols::Count(count),
+            riode_grammar::grid::Spec::Fit { min } => GridCols::Fit { min },
+            riode_grammar::grid::Spec::Fill { min } => GridCols::Fill { min },
+        })
+    }
+}
+
 impl From<&str> for GridCols {
-    /// `"3"`, `"repeat(auto-fit, 180)"`, or `"repeat(auto-fill, 120)"` —
-    /// the same grammar CSS's `grid-template-columns` repeats use, minus
-    /// the tracks (T4.3 refuses spans and named tracks deliberately).
+    /// A malformed `cols` is a dev failure, never a silent count: it panics in debug and lays the
+    /// children out in one column in release. Silently guessing a grid is how a wrapped list reads as
+    /// a layout bug.
     fn from(s: &str) -> Self {
-        let s = s.trim();
-        if let Some(rest) = s.strip_prefix("repeat(").and_then(|r| r.strip_suffix(')')) {
-            let (mode, min) = rest
-                .split_once(',')
-                .unwrap_or_else(|| panic!("invalid cols `{s}`; use `repeat(auto-fit, min)`"));
-            let min: f32 = min
-                .trim()
-                .parse()
-                .unwrap_or_else(|_| panic!("invalid cols `{s}`; the minimum must be a number"));
-            match mode.trim() {
-                "auto-fit" => Self::Fit { min },
-                "auto-fill" => Self::Fill { min },
-                other => panic!("invalid cols `{s}`; use auto-fit or auto-fill, not `{other}`"),
+        match s.parse::<GridCols>() {
+            Ok(cols) => cols,
+            Err(message) => {
+                debug_assert!(false, "invalid cols `{s}`: {message}");
+                GridCols::Count(1)
             }
-        } else {
-            let n: u32 = s
-                .parse()
-                .unwrap_or_else(|_| panic!("invalid cols `{s}`; use a count or `repeat(auto-fit, min)`"));
-            Self::Count(n)
         }
     }
 }
@@ -219,13 +224,7 @@ fn parse_direction(s: &str) -> Option<Direction> {
 /// while compiling and this function is what a Rust caller reaches, and the two
 /// must accept the same words.
 fn parse_alignment(s: &str) -> Option<Alignment> {
-    match s.trim().to_lowercase().as_str() {
-        "start" | "left" | "top" | "before" => Some(Alignment::Start),
-        "center" | "middle" => Some(Alignment::Center),
-        "end" | "right" | "bottom" | "after" => Some(Alignment::End),
-        "stretch" => Some(Alignment::Stretch),
-        _ => None,
-    }
+    riode_grammar::place::alignment(s).map(alignment_from)
 }
 
 fn parse_flow_wrap(s: &str) -> Option<FlowWrap> {
@@ -247,6 +246,8 @@ pub struct Place {
 impl Place {
     /// One value: both axes share it. A cross-only word (`stretch`) carries
     /// no main-axis meaning and falls back to `Start` there.
+    ///
+    /// The words are `riode-grammar::place`'s — the tables `place=`, `items=` and `justify=` share.
     pub fn single(value: &str) -> Option<Self> {
         let items = parse_alignment(value)?;
         let justify = parse_justify(value).unwrap_or(Distribution::Start);
@@ -263,14 +264,57 @@ impl Place {
     }
 }
 
+impl std::str::FromStr for Place {
+    type Err = String;
+
+    /// The `place=` grammar, read as a value — the same parser the attribute uses.
+    ///
+    /// `From<&str>` used to fall back to `Place::default()` on *any* invalid value, which is the
+    /// silent half of the problem: a typo in a theme file laid the children out from the start and
+    /// said nothing. Here the rejection is a sentence naming the axis and the words, and `From<&str>`
+    /// keeps its policy — loud in debug, the default in release.
+    fn from_str(s: &str) -> Result<Self, String> {
+        let spec = riode_grammar::place::parse(s).map_err(|error| error.to_string())?;
+        Ok(Place {
+            items: alignment_from(spec.items),
+            justify: distribution_from(spec.justify),
+        })
+    }
+}
+
+/// The `Alignment` a grammar word names.
+fn alignment_from(alignment: riode_grammar::place::Alignment) -> Alignment {
+    match alignment {
+        riode_grammar::place::Alignment::Start => Alignment::Start,
+        riode_grammar::place::Alignment::Center => Alignment::Center,
+        riode_grammar::place::Alignment::End => Alignment::End,
+        riode_grammar::place::Alignment::Stretch => Alignment::Stretch,
+    }
+}
+
+/// The `Distribution` a grammar word names.
+fn distribution_from(distribution: riode_grammar::place::Distribution) -> Distribution {
+    match distribution {
+        riode_grammar::place::Distribution::Start => Distribution::Start,
+        riode_grammar::place::Distribution::Center => Distribution::Center,
+        riode_grammar::place::Distribution::End => Distribution::End,
+        riode_grammar::place::Distribution::SpaceBetween => Distribution::SpaceBetween,
+        riode_grammar::place::Distribution::Around => Distribution::Around,
+        riode_grammar::place::Distribution::Evenly => Distribution::Evenly,
+    }
+}
+
 impl From<&str> for Place {
-    /// One token sets both axes, two tokens are `<cross> <main>`. An
-    /// axis-mismatched word degenerates to `Start` on its axis, mirroring
-    /// the resolution rule documented on `PhysAlign`.
+    /// One token sets both axes, two tokens are `<cross> <main>`. A malformed value is a dev
+    /// failure: it panics in debug and lays the children out from the start in release.
     fn from(value: &str) -> Self {
-        Self::single(value)
-            .or_else(|| Self::pair(value))
-            .unwrap_or_default()
+        match value.parse::<Self>() {
+            Ok(place) => place,
+            Err(message) => {
+                debug_assert!(false, "invalid place `{value}`: {message}");
+                Place::default()
+            }
+        }
     }
 }
 
@@ -279,15 +323,7 @@ impl From<&str> for Place {
 /// This is the one distribution parser — `Distribution::from_str` is wired to it
 /// directly, so a word `view!` accepts cannot be one a Rust caller is refused.
 fn parse_justify(s: &str) -> Option<Distribution> {
-    match s.trim().to_lowercase().as_str() {
-        "start" | "left" | "top" | "before" => Some(Distribution::Start),
-        "center" | "middle" => Some(Distribution::Center),
-        "end" | "right" | "bottom" | "after" => Some(Distribution::End),
-        "between" | "space-between" | "spacebetween" => Some(Distribution::SpaceBetween),
-        "around" | "space-around" => Some(Distribution::Around),
-        "evenly" | "space-evenly" => Some(Distribution::Evenly),
-        _ => None,
-    }
+    riode_grammar::place::distribution(s).map(distribution_from)
 }
 
 // One parser per enum, one conversion policy for all five: `FromStr` reports the rejected
