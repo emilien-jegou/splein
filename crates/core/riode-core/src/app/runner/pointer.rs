@@ -161,6 +161,10 @@ impl PointerBridge {
             alt,
             ctrl,
             meta,
+            // winit reports no device kind for a cursor or a button, so the two axes a pen adds stay
+            // empty: the platform layer is where they come from.
+            kind: crate::input::PointerKind::Mouse,
+            force: None,
         });
         true
     }

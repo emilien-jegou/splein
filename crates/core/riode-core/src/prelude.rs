@@ -23,7 +23,7 @@ pub use crate::input::{
     CancelInfo, ClickInfo, ContextInfo, CursorIcon, DragInfo, FocusInfo, GesturePhase, HitTest,
     HoverInfo, KeyCode,
     KeyEvent, LongPressInfo, Mods,
-    PinchInfo, PointerButton, PointerEvent, PointerPhase, Propagation, SwipeDirection,
+    PinchInfo, PointerButton, PointerEvent, PointerKind, PointerPhase, Propagation, SwipeDirection,
     SwipeInfo, WheelInfo,
 };
 pub use crate::reactive::{

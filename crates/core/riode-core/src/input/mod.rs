@@ -136,6 +136,9 @@ mod focus_report_tests;
 #[path = "tap_contacts_tests.rs"]
 mod tap_contacts_tests;
 #[cfg(test)]
+#[path = "pen_kind_tests.rs"]
+mod pen_kind_tests;
+#[cfg(test)]
 #[path = "gesture_route_tests.rs"]
 mod gesture_route_tests;
 #[cfg(test)]
@@ -147,8 +150,8 @@ pub use click_burst::{ClickBurst, CLICK_BURST_SECS};
 pub use clipboard::{join_parts, CutPayload};
 pub use event::{
     CancelInfo, ClickInfo, ContextInfo, CursorIcon, DragInfo, FocusInfo, GesturePhase, HoverInfo,
-    LongPressInfo, PinchInfo, PointerButton, PointerEvent, PointerId, PointerPhase, SwipeDirection,
-    SwipeInfo, TrackerChange, WheelInfo,
+    LongPressInfo, PinchInfo, PointerButton, PointerEvent, PointerId, PointerKind, PointerPhase,
+    SwipeDirection, SwipeInfo, TrackerChange, WheelInfo,
 };
 pub use gesture::GestureTracker;
 pub use focus_request::request_content_focus;

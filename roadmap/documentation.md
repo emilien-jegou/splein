@@ -17,6 +17,20 @@ three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path
 
 ## Queued from features
 
+- [ ] 🧭 **A pen is not a mouse, and the page teaches the preview.** *(from `roadmap/gestures.md`,
+  whose `PointerKind::Pen` item landed — the last of the gesture vocabulary)* `PointerEvent` and
+  `HoverInfo` carry `kind: PointerKind` (`Mouse` / `Pen` / `Touch`) and `force: Option<f32>`. The
+  claim worth a page is why nothing new was needed for a stylus in proximity: hover is already
+  enter/leave, fired from position alone, so a pen 5 mm above the glass takes the same life as a
+  cursor — the kind is what a view reads to tell them apart. Its honest half must be stated too:
+  no current bridge can report a pen (they all say `Mouse`), so an app can write the preview today
+  and see it the day a platform layer says more.
+  - Why: a drawing app cannot show a brush preview as the pen approaches without this, and every
+    workaround treats `on:pointer-enter` as if a mouse were a pen.
+  - Where: the gesture page (queued above), in the pointer section beside `pointer-enter`.
+  - Gate: the page shows the enter handler gating on `kind.is_pen()`, states `force: None` means
+    "no pressure" rather than zero, and says which platforms can currently answer; the site builds.
+
 - [ ] 🧭 **One click, a finger count, and no smart-zoom prop.** *(from `roadmap/gestures.md`, whose
   `ClickInfo::contacts` item landed)* `on:click` fires once per tap and its payload carries
   `click_count` (how many in the burst) beside `contacts` (how many fingers). The page should show

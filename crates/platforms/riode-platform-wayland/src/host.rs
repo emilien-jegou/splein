@@ -270,6 +270,8 @@ impl OverlayHost {
             button: PointerButton::Primary,
             phase,
             click_count: 0,
+            kind: riode_shared::input::PointerKind::Mouse,
+            force: None,
             shift: false,
             alt: false,
             ctrl: false,

@@ -24,6 +24,8 @@ fn card() -> (TreeArena, NodeId) {
 
 fn event(id: u32, phase: PointerPhase, x: f32, y: f32) -> PointerEvent {
     PointerEvent {
+        kind: crate::input::PointerKind::Touch,
+        force: None,
         position: Point::new(x, y),
         button: PointerButton::Primary,
         phase,

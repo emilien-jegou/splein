@@ -1,6 +1,6 @@
-// Responsibility: Proof that `on:pinch`, `on:swipe`, `on:key-up` and `on:focus`/`on:blur`
-// reach the box — the namespace members the vocabulary gained, spelled in `view!` and
-// stored as handlers.
+// Responsibility: Proof that `on:pinch`, `on:swipe`, `on:key-up`, `on:focus`/`on:blur` and
+// a pen's hover reach the box — the namespace members the vocabulary gained, spelled in
+// `view!` and stored as handlers.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -76,6 +76,24 @@ fn the_swipe_member_is_spelled_on_the_box() {
         element.into_def()
     });
     assert!(def.handlers.swipe.is_some(), "`on:swipe` declares the slot");
+}
+
+/// A pen in proximity: the hover payload says what is pointing, so a preview can be a
+/// pen's preview without a `proximity` prop of its own.
+#[test]
+fn a_hover_payload_says_what_is_pointing() {
+    let def = built(|| {
+        let hovering = Rc::new(Cell::new(false));
+        let sink = Rc::clone(&hovering);
+        let element = view! {
+            <g on:pointer-enter={move |h: &HoverInfo| sink.set(h.kind.is_pen())} />
+        };
+        element.into_def()
+    });
+    assert!(
+        def.handlers.pointer_enter.is_some(),
+        "the enter slot carries the kind, which is the whole difference a pen needs"
+    );
 }
 
 /// The key release member, same shape — beside the press member, so a reader can see the

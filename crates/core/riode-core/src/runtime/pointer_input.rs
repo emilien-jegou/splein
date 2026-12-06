@@ -159,5 +159,9 @@ fn simple_event(x: f32, y: f32, phase: crate::input::PointerPhase) -> PointerEve
         alt: false,
         ctrl: false,
         meta: false,
+        // A window event with no device identity: the bridge cannot say more today, and a mouse is
+        // what "cannot say more" has always meant.
+        kind: crate::input::PointerKind::Mouse,
+        force: None,
     }
 }

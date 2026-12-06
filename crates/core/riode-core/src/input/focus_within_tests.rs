@@ -85,6 +85,8 @@ fn pressing_an_empty_editable_run_takes_focus() {
     router.press_selection(
         &mut arena,
         &super::PointerEvent {
+            kind: crate::input::PointerKind::Mouse,
+            force: None,
             position: crate::foundation::Point::new(10.0, 10.0),
             button: super::PointerButton::Primary,
             phase: super::PointerPhase::Down,

@@ -470,7 +470,7 @@ impl PointerRouter {
                 self.pending_collapse = None;
                 // The drag is over: a selection dragged as text lands here, or not at all.
                 handled |= self.drop_drag_source(arena, position);
-                handled |= self.update_hover(arena, position);
+                handled |= self.update_hover(arena, event);
             }
         }
 
@@ -734,7 +734,7 @@ impl PointerRouter {
         }
         self.press_chain.clear();
         self.release_selection(arena, click);
-        handled |= self.update_hover(arena, event.position);
+        handled |= self.update_hover(arena, event);
         handled
     }
 
@@ -785,7 +785,7 @@ impl PointerRouter {
     /// A separate body because it is entirely independent of the gesture state
     /// around it — the same walk runs whether or not a button is held.
     fn pointer_move(&mut self, arena: &mut TreeArena, event: &PointerEvent) -> bool {
-        let mut handled = self.update_hover(arena, event.position);
+        let mut handled = self.update_hover(arena, event);
         let origin = self.chain.first().map(|hit| hit.id);
         if self.typed_claims(&*arena, origin, event) {
             return true;
@@ -932,7 +932,7 @@ impl PointerRouter {
         }
     }
 
-    fn update_hover(&mut self, arena: &mut TreeArena, position: Point) -> bool {
+    fn update_hover(&mut self, arena: &mut TreeArena, event: &PointerEvent) -> bool {
         // Hover tracking is wider than press targeting: a box that only
         // styles itself on hover (`if @hovered { fill=... }`) has no handlers
         // and targets no press, but the pointer is still over it — a node
@@ -946,15 +946,21 @@ impl PointerRouter {
             return false;
         }
         let mut handled = false;
+        let position = event.position;
+        let hovering = HoverInfo {
+            position,
+            kind: event.kind,
+            force: event.force,
+        };
         if let Some(leaving) = self.hovered {
             if arena.is_valid(leaving) {
-                let info = HoverInfo { position };
+                let info = hovering;
                 handled |= fire(arena, leaving, |h| h.fire_pointer_leave(&info)).0;
                 handled |= write_axis_bit(arena, leaving, AxisTarget::Hovered, false);
             }
         }
         if let Some(entering) = next {
-            let info = HoverInfo { position };
+            let info = hovering;
             // Hover rides the typed channel too, so a tooltip or a hover-driven animation can listen
             // without declaring an `on_pointer_enter` slot it does not otherwise want.
             handled |= super::super::event::dispatch_up(arena, entering, &info)

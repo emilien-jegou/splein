@@ -2,11 +2,16 @@
 
 > `[ ]` open · `[!]` deferred, with the reason · `[?]` unverified · there is no `[~]` — see `.agents/roadmap-process.md`
 
-The engine publishes one occurrence per input *fact*: a press, a move, a wheel delta, a key. That
-layer is complete and it is not what an app author writes. What is missing is the layer above it —
-the recognisable gesture, named instead of derived. `on:drag-*` is the one gesture that exists (a
-press that passed the threshold, carrying position, delta and velocity), and it is the shape every
-item here copies: one prop, one payload, one phase.
+**Every gesture this file asked for has landed**, which is why it now holds one deferral and no
+work: `pinch` (scale, rotation and a two-finger pan are one event), `swipe`, `pointer-cancel`,
+`context-menu`, `long-press`, `key-up`, `focus`/`blur`, and a click whose `contacts` make every
+tap in the world one event. The stories are in `status.md`'s priority list and the pages are
+queued in `documentation.md`; what survives here is the platform fact that some gestures are the
+compositor's, and the table that says which is which.
+
+The engine publishes one occurrence per input *fact*: a press, a move, a wheel delta, a key. The
+layer above it — the recognisable gesture, named instead of derived — is what the landed items
+built, and the shape they all copy is `on:drag-*`: one prop, one payload, one phase.
 
 Two rules bind the file:
 
@@ -33,40 +38,6 @@ what decides which items are engine work and which are platform work):
 | touch screen contacts (iOS, Windows, Web, Android) | `Touch { id, phase, location, force }` |
 | three/four-finger swipe, pinch, hold | **nothing** — `zwp_pointer_gestures_v1` on Wayland, `WM_GESTURE` on Windows, and the compositor owns them |
 | smart magnify (macOS double-tap, two fingers) | `SmartMagnify` — a bare notification |
-
-## The gestures
-
-- [ ] 🧭 **A pen is not a mouse in proximity: `PointerKind`, and hover before contact.** A stylus
-  hovering 5 mm above the glass reports a position with **no button and no contact**, and the engine
-  cannot tell that from a mouse resting over a box: `PointerEvent` has no device kind, so a drawing
-  app cannot show a brush preview as the pen approaches, an eraser end reads as the same pen, and a
-  tablet that reports hover pressure has nowhere to put it.
-  - What it is: `PointerKind { Mouse, Pen, Touch }` on `PointerEvent` (default `Mouse`, so nothing
-    that exists today changes), and hover is already the right *life* — `on:pointer-enter` /
-    `on:pointer-leave` fire from position alone, so a pen in proximity needs no new phase, only the
-    kind to say what entered. `force: Option<f32>` rides along for the platforms that report hover
-    pressure (`Touch::force`, `TouchpadPressure`).
-  - Why: the alternative is a `proximity` event family, and it would duplicate enter/leave for the
-    one thing that is actually different about a pen — its identity.
-  - Platform note, recorded as fact: proximity is a **pen/tablet** capability. `winit` reports touch
-    and pressure but has no proximity event, so on the current bridges a hovering pen arrives as an
-    ordinary `CursorMoved` and the kind has to come from the platform layer (X11/Wayland tablet
-    protocols, Windows pointer types, macOS `NSEventSubtype`). That work has no gate this repo can
-    run; the vocabulary half does, and it is what this item is.
-  - Where: `input/event.rs`, `input/tracker.rs`, `input/router.rs`, and the platform bridges when
-    they can say more than "a pointer".
-  - Gate: a fixture declaring `PointerKind::Pen` fires enter then leave on the hovered node with no
-    contact and no click; a mouse fixture reports `Mouse`; `force` is `None` when the platform has
-    none, and a handler cannot tell a pen hovering from a pen pressing except by `force` and the
-    press phases.
-
-  ```rust
-  // before — a pen approaching is indistinguishable from a mouse over the box
-  <g on:pointer-enter={move |h: &HoverInfo| preview.set(Some(h.position))} />
-
-  // after — the kind is on the event, so the preview is a pen's preview
-  <g on:pointer-enter={move |h: &HoverInfo| if h.kind == PointerKind::Pen { preview.set(Some(h.position)) }} />
-  ```
 
 ## Deferred
 

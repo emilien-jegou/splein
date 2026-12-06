@@ -10,6 +10,8 @@ fn event(phase: PointerPhase) -> PointerEvent {
 
 fn event_for(button: PointerButton, phase: PointerPhase, position: Point) -> PointerEvent {
     PointerEvent {
+        kind: crate::input::PointerKind::Mouse,
+        force: None,
         position,
         button,
         phase,

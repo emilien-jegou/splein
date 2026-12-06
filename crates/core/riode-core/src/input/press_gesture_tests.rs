@@ -27,6 +27,8 @@ fn two_rows() -> (TreeArena, NodeId, NodeId, NodeId) {
 
 fn press_event(id: u32, phase: PointerPhase, x: f32, y: f32) -> PointerEvent {
     PointerEvent {
+        kind: crate::input::PointerKind::Touch,
+        force: None,
         position: Point::new(x, y),
         button: PointerButton::Primary,
         phase,

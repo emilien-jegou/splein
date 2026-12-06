@@ -37,6 +37,40 @@ pub enum PointerPhase {
     Drag,
 }
 
+/// What is pointing at the window.
+///
+/// The engine has always known a position and a button, and nothing else — so a stylus hovering
+/// five millimetres above the glass, reporting a position with no contact, was indistinguishable
+/// from a mouse resting over the same box. A drawing app could not show a brush preview as the pen
+/// approached, an eraser end read as the same pen, and a tablet that reports hover pressure had
+/// nowhere to put it.
+///
+/// This is the *identity* half of that; the geometry was always there. It is not a `proximity`
+/// event family: hover is already the right life (`on:pointer-enter` / `on:pointer-leave` fire from
+/// position alone), so what a pen in proximity needs is only the kind to say what entered.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]
+pub enum PointerKind {
+    /// A mouse or a trackpad: a position with no contact and no pressure.
+    #[default]
+    Mouse,
+    /// A stylus, which hovers before it touches and may report `force` while hovering.
+    ///
+    /// Proximity is a **pen** capability, and on the current bridges a hovering pen arrives as an
+    /// ordinary cursor move — the kind has to come from the platform layer (X11/Wayland tablet
+    /// protocols, Windows pointer types, macOS `NSEventSubtype`), which is where the work is.
+    Pen,
+    /// A finger on a touch surface: it never hovers, so it never produces enter/leave.
+    Touch,
+}
+
+impl PointerKind {
+    /// Whether this is a stylus, the one kind whose hover carries intent.
+    #[inline]
+    pub fn is_pen(&self) -> bool {
+        matches!(self, PointerKind::Pen)
+    }
+}
+
 /// A single pointer occurrence in absolute window coordinates.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct PointerEvent {
@@ -53,6 +87,16 @@ pub struct PointerEvent {
     pub alt: bool,
     pub ctrl: bool,
     pub meta: bool,
+    /// What is pointing: a mouse, a stylus, a finger.
+    ///
+    /// Defaults to [`PointerKind::Mouse`] wherever a bridge cannot say more, so nothing that
+    /// existed before this field changes behaviour — `kind` and `force` are the two axes a pen
+    /// adds, and a mouse is the absence of both.
+    pub kind: PointerKind,
+    /// Pressure, when the platform reports it: `0.0` is light, `1.0` is full.
+    ///
+    /// `None` is "this device has no pressure", which is not the same as `Some(0.0)`.
+    pub force: Option<f32>,
 }
 
 impl PointerEvent {
@@ -230,9 +274,17 @@ pub struct FocusInfo {
 }
 
 /// Data handed to a hover callback.
+///
+/// Hover is where a pen differs most from a mouse: it reports a position with no button and no
+/// contact, which is exactly the enter/leave life — so `kind` and `force` are what a view reads to
+/// tell "the pen is approaching" from "the cursor is over the box".
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct HoverInfo {
     pub position: Point,
+    /// What is hovering. [`PointerKind::Pen`] here is a stylus in proximity, not touching.
+    pub kind: PointerKind,
+    /// Hover pressure, for the tablets that report it: `None` when the device has none.
+    pub force: Option<f32>,
 }
 
 /// Where a wheel or touchpad scroll gesture is in its life.

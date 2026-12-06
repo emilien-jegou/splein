@@ -276,6 +276,8 @@ fn a_bubbling_typed_pointer_listener_leaves_the_press_to_the_slot() {
 
 fn press_at(x: f32, y: f32) -> PointerEvent {
     PointerEvent {
+        kind: crate::input::PointerKind::Mouse,
+        force: None,
         position: Point::new(x, y),
         button: PointerButton::Primary,
         phase: PointerPhase::Down,

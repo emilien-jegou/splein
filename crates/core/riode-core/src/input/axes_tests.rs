@@ -12,6 +12,8 @@ use super::HitTest;
 
 fn event(phase: PointerPhase, position: Point) -> PointerEvent {
     PointerEvent {
+        kind: crate::input::PointerKind::Mouse,
+        force: None,
         position,
         button: PointerButton::Primary,
         phase,
