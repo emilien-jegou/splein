@@ -13,7 +13,8 @@
 //! - [`Transport`]: where a request goes. `TcpTransport` speaks HTTP/1.1 over
 //!   `std::net`; TLS is a backend decision (`net-backend-tls`) that is not made
 //!   here, so `https` reports that honestly instead of failing obscurely.
-//! - [`use_online`]: connectivity as a signal, for `refetch_on_reconnect`.
+//! - [`use_online`]: connectivity as a signal — [`Reachability`], three answers
+//!   rather than a `bool`, so "cannot tell" is not reported as online.
 //!
 //! Deferred: `on_status` retry hooks, multipart bodies, cookie jars, compression
 //! and HTTP/2 — each is listed in `docs/research/desired-more-toolkit-api.md` §3.9.
@@ -72,7 +73,7 @@ pub mod wire;
 
 pub use body::{decode, Framing};
 pub use client::{use_http_client, ClientInner, Http, HttpClient};
-pub use connectivity::{use_online, OnlineProbe, RouteProbe};
+pub use connectivity::{route_table_reachability, use_online, OnlineProbe, Reachability, RouteProbe};
 pub use error::{NetError, NetResult, Phase};
 pub use header::{pair, HeaderName, HeaderValue};
 pub use request::Request;

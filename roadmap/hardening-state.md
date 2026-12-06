@@ -58,10 +58,6 @@ surgery on `Entry`.
   - Where: `crates/toolkit/riode-toolkit-monitor/src/head.rs:123-135`
   - Gate: `head.rs::a_zero_interval_yields_no_rates`
 
-- [ ] 🐛 **Connectivity has three answers, so "unknown" cannot be reported as online.** `default_route_present` answers `true` when `/proc/net/route` cannot be read at all, and callers use that answer to suppress offline handling and refetch policy, while a malformed line fails the other way. `Reachability { Online, Offline, Unknown }` replaces the `bool` in the probe's signature — there is no boolean left to conflate — computed by a pure `route_table_reachability(&str)`, and `use_online` holds its last answer instead of flapping.
-  - Where: `crates/toolkit/riode-toolkit-net/src/connectivity.rs:15,31-34,41-42,51-58`
-  - Gate: `connectivity.rs::an_unreadable_route_table_is_unknown_not_online`, `a_table_with_no_default_route_is_offline`
-
 - [ ] 🐛 **A duration in the grammar cannot be NaN, because the grammar has a `Finite` type.** `ease` re-checks with `text::finite`; `stagger` only tests `< 0.0`, which `NaN` passes, and the delay then never satisfies `elapsed >= duration`, so the node stays registered as an enterer forever. The root is `text::seconds`, whose `ms` and `s` arms bypass the `text::number` filter every other grammar uses. A `Finite` newtype with `TryFrom<&str>`/`new(f32) -> Option` becomes the type of every duration, ease, spring and axis value, so the hole closes in one place and cannot reopen in the next grammar.
   - Where: `crates/core/riode-grammar/src/text.rs:39,52-61`, `phases.rs:165-170`, `transition_timed.rs:81`, `riode-core/src/dsl/presence_exit.rs:152-161`
   - Gate: `text_tests::seconds_refuses_non_finite`, `phases_tests.rs::a_non_finite_stagger_is_refused`, `presence_stagger_tests.rs::a_nan_stagger_never_strands_an_enterer`
