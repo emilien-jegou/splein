@@ -126,7 +126,10 @@ impl Engine {
         if !joined {
             runtime.borrow_mut().begin_build_window();
         }
-        let root_id = reconcile(&runtime, &mut arena, &mut router, None, root);
+        let root_id = {
+            let mut ctx = crate::dsl::ReconcileCtx::new(&runtime, &mut arena, &mut router);
+            reconcile(&mut ctx, None, root)
+        };
         if !joined {
             runtime.borrow_mut().end_build_window(true);
         }
@@ -369,13 +372,12 @@ impl Engine {
                 "reload.reconcile",
                 format_args!("stage=begin key={key:?}"),
             );
-            reconcile(
+            let mut ctx = crate::dsl::ReconcileCtx::new(
                 &self.scheduler.runtime,
                 &mut self.scheduler.arena,
                 &mut self.scheduler.router,
-                Some(self.scheduler.root),
-                element,
-            )
+            );
+            reconcile(&mut ctx, Some(self.scheduler.root), element)
         });
         crate::runtime::frame_trace::event(
             "reload.reconcile",
@@ -501,13 +503,12 @@ impl Engine {
             self.scheduler.runtime.borrow_mut().begin_build_window();
         }
         let outcome = super::panic::boundary("set_root_at", || {
-            replace_child(
+            let mut ctx = crate::dsl::ReconcileCtx::new(
                 &self.scheduler.runtime,
                 &mut self.scheduler.arena,
                 &mut self.scheduler.router,
-                ChildSlot { parent, slot },
-                element,
-            )
+            );
+            replace_child(&mut ctx, ChildSlot { parent, slot }, element)
         });
         match outcome {
             Ok(_) => {

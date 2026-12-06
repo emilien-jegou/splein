@@ -3,6 +3,7 @@
 use crate::dsl::cleanup::purge_node;
 use crate::dsl::diff::{diff_children, ChildOp};
 use crate::dsl::element::Element;
+use crate::dsl::reconcile_ctx::ReconcileCtx;
 use crate::reactive::ReactiveRuntime;
 use crate::tree::SubscriberRouter;
 use crate::tree::TreeArena;
@@ -71,7 +72,7 @@ fn start_exit_run(arena: &mut TreeArena, stale: NodeId, declaration: &crate::dsl
     tracing::debug!("riode: presence keeping node {:?} for exit", &stale);
 }
 
-pub fn reconcile_children(
+pub(crate) fn reconcile_children(
     runtime: &Rc<RefCell<ReactiveRuntime>>,
     arena: &mut TreeArena,
     router: &mut SubscriberRouter,
@@ -189,7 +190,7 @@ pub fn reconcile_children(
     }
 }
 
-fn reconcile_guarded(
+pub(crate) fn reconcile_guarded(
     runtime: &Rc<RefCell<ReactiveRuntime>>,
     arena: &mut TreeArena,
     router: &mut SubscriberRouter,
@@ -198,7 +199,8 @@ fn reconcile_guarded(
 ) -> NodeId {
     let depth = runtime.borrow().observer_depth();
     match crate::runtime::panic::boundary("reconcile", || {
-        elem.reconcile(runtime, arena, router, existing)
+        let mut ctx = ReconcileCtx::new(runtime, arena, router);
+        elem.reconcile(&mut ctx, existing)
     }) {
         Ok(id) => id,
         Err(incident) => {

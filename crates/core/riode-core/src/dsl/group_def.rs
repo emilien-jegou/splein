@@ -5,6 +5,7 @@ use crate::dsl::core_props::{CoreElement, CoreProps, HasCoreProps};
 use crate::dsl::element::{Element, ElementNode, IntoElement};
 use crate::dsl::element_ref::ElementRef;
 use crate::dsl::reconcile_children::reconcile_children;
+use crate::dsl::reconcile_ctx::ReconcileCtx;
 #[cfg(test)]
 use crate::dsl::PropsWhen;
 use crate::dsl::ExposedAttribute;
@@ -13,10 +14,10 @@ use crate::input::handlers::NodeHandlers;
 use crate::input::{HandlerSet, HitTest};
 use crate::reactive::context::{CtxId, Provided, ProviderValue};
 use crate::reactive::Observer;
-use crate::reactive::ReactiveRuntime;
 use crate::tree::binding::{DynamicBindings, GroupLayoutTarget, NodeBindings};
-use crate::tree::{DirtyFlags, LayoutNode, NodeId, NodeKind, SubscriberRouter, TreeArena};
-use std::cell::RefCell;
+use crate::tree::{DirtyFlags, LayoutNode, NodeId, NodeKind, TreeArena};
+#[cfg(test)]
+use crate::tree::SubscriberRouter;
 use std::rc::Rc;
 
 /// The erased container element: layout constraints, paint chain, and child segments.
@@ -179,13 +180,10 @@ impl GroupDef {
         }
     }
 
-    pub fn reconcile(
-        &self,
-        runtime: &Rc<RefCell<ReactiveRuntime>>,
-        arena: &mut TreeArena,
-        router: &mut SubscriberRouter,
-        existing: Option<NodeId>,
-    ) -> NodeId {
+    pub fn reconcile(&self, ctx: &mut ReconcileCtx<'_>, existing: Option<NodeId>) -> NodeId {
+        // A group rebuilds its node and its provider map, which is the tree's own business: the
+        // privileged accessors exist for this, not for extension code.
+        let (runtime, arena, router) = ctx.parts_mut();
         let id = existing.unwrap_or_else(|| arena.insert(LayoutNode::default()));
         // NO clean_orphaned_children here: the key diff below reconciles
         // against the live children and purges exactly the stale keys
@@ -384,14 +382,8 @@ impl ElementNode for GroupDef {
     fn core_props(&self) -> &CoreProps {
         &self.core
     }
-    fn reconcile(
-        &self,
-        runtime: &Rc<RefCell<ReactiveRuntime>>,
-        arena: &mut TreeArena,
-        router: &mut SubscriberRouter,
-        existing: Option<NodeId>,
-    ) -> NodeId {
-        self.reconcile(runtime, arena, router, existing)
+    fn reconcile(&self, ctx: &mut ReconcileCtx<'_>, existing: Option<NodeId>) -> NodeId {
+        self.reconcile(ctx, existing)
     }
 }
 
@@ -476,10 +468,16 @@ mod tests {
             }
         };
 
-        let id = build_def().reconcile(&runtime, &mut arena, &mut router, None);
+        let id = {
+            let mut ctx = ReconcileCtx::new(&runtime, &mut arena, &mut router);
+            build_def().reconcile(&mut ctx, None)
+        };
         let subs_after_first = router.subscribers_of(id).len();
 
-        build_def().reconcile(&runtime, &mut arena, &mut router, Some(id));
+        {
+            let mut ctx = ReconcileCtx::new(&runtime, &mut arena, &mut router);
+            build_def().reconcile(&mut ctx, Some(id));
+        }
         let subs_after_second = router.subscribers_of(id).len();
 
         runtime.borrow_mut().end_build_window(true);

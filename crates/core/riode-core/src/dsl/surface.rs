@@ -2,6 +2,7 @@
 
 use crate::dsl::core_props::CoreProps;
 use crate::dsl::element::{Element, ElementNode};
+use crate::dsl::reconcile_ctx::ReconcileCtx;
 use crate::dsl::reconciler::evaluate_prop;
 use crate::foundation::{Anchor, Key, LayoutPresence, Margin, Position, Sizing, Transform, ZIndex};
 use crate::input::{
@@ -9,10 +10,8 @@ use crate::input::{
     Propagation, WheelInfo,
 };
 use crate::reactive::prop::Prop;
-use crate::reactive::ReactiveRuntime;
 use crate::tree::binding::NodeBindings;
-use crate::tree::{DirtyFlags, NodeId, SubscriberRouter, TreeArena};
-use std::cell::RefCell;
+use crate::tree::{DirtyFlags, NodeId};
 use std::rc::Rc;
 
 #[derive(Default, Clone)]
@@ -136,14 +135,9 @@ impl ElementNode for SurfaceElement {
         self.inner.core_props()
     }
 
-    fn reconcile(
-        &self,
-        runtime: &Rc<RefCell<ReactiveRuntime>>,
-        arena: &mut TreeArena,
-        router: &mut SubscriberRouter,
-        existing: Option<NodeId>,
-    ) -> NodeId {
-        let id = self.inner.reconcile(runtime, arena, router, existing);
+    fn reconcile(&self, ctx: &mut ReconcileCtx<'_>, existing: Option<NodeId>) -> NodeId {
+        let id = self.inner.reconcile(ctx, existing);
+        let (runtime, arena, router) = ctx.parts_mut();
         // Every Prop::Context below resolves against the retained ancestors of THIS node.
         let _eval_node = crate::reactive::context::enter_node(id, arena);
 

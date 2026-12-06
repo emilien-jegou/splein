@@ -20,7 +20,7 @@ pub use portal::portal;
 pub use portal_ref::{use_portal, PortalRef};
 pub use presence::ExitDeclaration;
 pub use presence_exit::{Base as PresenceBase, ExitRun};
-pub use reconciler::{reconcile, replace_child};
+pub use reconcile_ctx::ReconcileCtx;
 pub use ref_target::RefTarget;
 pub use scroll_timeline::ScrollTimeline;
 pub use splice::{view_child, IntoSplice, Run};
@@ -35,6 +35,7 @@ mod imports {
     };
     pub(super) use crate::dsl::element::{Element, IntoElement};
     pub(super) use crate::reactive::Computed;
+    pub(super) use crate::reactive::SubscriberId;
     pub(super) use crate::reactive::prop::{IntoProp, IntoPropValue, Prop};
     pub(super) use crate::foundation::{Chain, Geo, Key, LayerPaint, Pass, Position, ResolvedRect};
     #[cfg(test)]
@@ -112,6 +113,7 @@ pub mod prop;
 pub mod props_when;
 pub mod scroll_timeline;
 pub mod reconcile_children;
+pub mod reconcile_ctx;
 pub mod reconciler;
 pub mod reorder;
 pub mod splice;

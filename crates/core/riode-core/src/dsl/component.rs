@@ -2,10 +2,10 @@
 
 use crate::dsl::core_props::CoreProps;
 pub use crate::dsl::element::{Element, ElementNode, IntoElement};
-use crate::dsl::reconcile_children::reconcile_children;
+use crate::dsl::reconcile_ctx::ReconcileCtx;
 use crate::foundation::Key;
-use crate::reactive::{Cx, ReactiveRuntime};
-use crate::tree::{LayoutNode, NodeId, SubscriberRouter, TreeArena};
+use crate::reactive::Cx;
+use crate::tree::{LayoutNode, NodeId};
 use riode_macros::component;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -46,19 +46,14 @@ impl ElementNode for ProviderElement {
     fn core_props(&self) -> &CoreProps {
         &CoreProps::ZERO
     }
-    fn reconcile(
-        &self,
-        runtime: &Rc<RefCell<ReactiveRuntime>>,
-        arena: &mut TreeArena,
-        router: &mut SubscriberRouter,
-        existing: Option<NodeId>,
-    ) -> NodeId {
-        let id = existing.unwrap_or_else(|| arena.insert(LayoutNode::default()));
-        let node = arena.get_mut(id);
-        node.state.core.provided = Some(vec![(self.grant.id(), self.grant.reader())]);
-        let _descent =
-            crate::reactive::context::enter_descent(node.state.core.provided.as_ref().unwrap());
-        reconcile_children(runtime, arena, router, id, self.children.clone());
+    fn reconcile(&self, ctx: &mut ReconcileCtx<'_>, existing: Option<NodeId>) -> NodeId {
+        let id = existing.unwrap_or_else(|| ctx.insert(LayoutNode::default()));
+        let provided = vec![(self.grant.id(), self.grant.reader())];
+        ctx.node_mut(id).state.core.provided = Some(provided);
+        let _descent = crate::reactive::context::enter_descent(
+            ctx.arena().get(id).state.core.provided.as_ref().unwrap(),
+        );
+        ctx.reconcile_children(id, self.children.clone());
         id
     }
 }
@@ -140,21 +135,15 @@ impl ElementNode for NamedComponentBoundary {
         self.inner.0.core_props()
     }
 
-    fn reconcile(
-        &self,
-        runtime: &Rc<RefCell<ReactiveRuntime>>,
-        arena: &mut TreeArena,
-        router: &mut SubscriberRouter,
-        existing: Option<NodeId>,
-    ) -> NodeId {
+    fn reconcile(&self, ctx: &mut ReconcileCtx<'_>, existing: Option<NodeId>) -> NodeId {
         let owner = crate::tree::node::ComponentOwner {
             type_name: self.path,
             instance: self.instance.clone(),
         };
         let _component_reconcile_span =
             crate::runtime::frame_profile::component_work_span(Some(&owner), "reconcile");
-        let id = self.inner.reconcile(runtime, arena, router, existing);
-        arena.get_mut(id).component_owner = Some(owner);
+        let id = self.inner.reconcile(ctx, existing);
+        ctx.node_mut(id).component_owner = Some(owner);
         id
     }
 }

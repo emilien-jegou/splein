@@ -1,23 +1,18 @@
 // Single responsibility: Element reconciliation dispatch and reactive property evaluation.
 
 use crate::dsl::element::Element;
+use crate::dsl::reconcile_ctx::ReconcileCtx;
 use crate::reactive::prop::Prop;
 use crate::reactive::{Observer, ReactiveRuntime, SubscriberId};
-use crate::tree::{DirtyFlags, NodeId, SubscriberRouter, TreeArena};
+use crate::tree::{DirtyFlags, NodeId};
 use std::cell::RefCell;
 use std::rc::Rc;
 
 /// Self-contained reconciliation contract implemented by declarative elements.
 
 #[tracing::instrument(skip_all)]
-pub fn reconcile(
-    runtime: &Rc<RefCell<ReactiveRuntime>>,
-    arena: &mut TreeArena,
-    router: &mut SubscriberRouter,
-    existing: Option<NodeId>,
-    element: Element,
-) -> NodeId {
-    element.reconcile(runtime, arena, router, existing)
+pub(crate) fn reconcile(ctx: &mut ReconcileCtx<'_>, existing: Option<NodeId>, element: Element) -> NodeId {
+    element.reconcile(ctx, existing)
 }
 
 /// Replaces a single child slot of `parent` with a freshly built element.
@@ -30,16 +25,10 @@ pub struct ChildSlot {
     pub slot: usize,
 }
 
-pub fn replace_child(
-    runtime: &Rc<RefCell<ReactiveRuntime>>,
-    arena: &mut TreeArena,
-    router: &mut SubscriberRouter,
-    slot: ChildSlot,
-    element: Element,
-) -> NodeId {
+pub(crate) fn replace_child(ctx: &mut ReconcileCtx<'_>, slot: ChildSlot, element: Element) -> NodeId {
     let ChildSlot { parent, slot } = slot;
     let key = element.key();
-    let mut children: Vec<NodeId> = arena.children(parent).into_iter().collect();
+    let mut children: Vec<NodeId> = ctx.children(parent);
     assert!(
         slot <= children.len(),
         "replace_child slot {slot} exceeds child count {}",
@@ -47,20 +36,20 @@ pub fn replace_child(
     );
     let child = if slot < children.len() {
         let old = children[slot];
-        let id = reconcile(runtime, arena, router, Some(old), element);
+        let id = reconcile(ctx, Some(old), element);
         if id != old {
             children[slot] = id;
-            arena.set_children(parent, children);
+            ctx.set_children(parent, children);
         }
         id
     } else {
-        let id = reconcile(runtime, arena, router, None, element);
+        let id = reconcile(ctx, None, element);
         children.push(id);
-        arena.set_children(parent, children);
+        ctx.set_children(parent, children);
         id
     };
-    arena.bind_key(key, child);
-    arena.mark_dirty(parent, DirtyFlags::MEASURE | DirtyFlags::LAYOUT);
+    ctx.set_key(key, child);
+    ctx.mark_dirty(parent, DirtyFlags::MEASURE | DirtyFlags::LAYOUT);
     child
 }
 

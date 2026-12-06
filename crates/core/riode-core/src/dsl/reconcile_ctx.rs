@@ -1,0 +1,147 @@
+// Responsibility: The one handle an element gets while it reconciles — narrow verbs that keep the
+// tree's invariants, instead of the whole arena and router.
+
+//! `roadmap/audit.md` C1: reconciliation used to hand every element author `&mut TreeArena` and
+//! `&mut SubscriberRouter`, so `arena.get_mut(any_node)` could rewrite styles, dirty flags,
+//! `NodeState`, presence signals and subscriptions for nodes the caller does not own. The
+//! dirty-flag discipline, cache coherency and presence purge held by convention only.
+//!
+//! The ctx replaces that pair. Its constructor is `pub(crate)` — downstream code receives one, it
+//! cannot mint one — and its public verbs are purpose-shaped: each does one thing an element
+//! legitimately needs *and* the bookkeeping that thing implies (`mark_dirty` is what makes a style
+//! write visible; `remove_subtree` is the purge, not a raw remove). The tree's own element kinds
+//! still need to rebuild a node wholesale, so [`ReconcileCtx::parts_mut`] exists beside them, at
+//! `pub(crate)`: privileged access, not public reach-in.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use super::element::Element;
+use super::imports::*;
+
+/// What an element may do to the tree while it reconciles.
+pub struct ReconcileCtx<'a> {
+    runtime: &'a Rc<RefCell<ReactiveRuntime>>,
+    arena: &'a mut TreeArena,
+    router: &'a mut SubscriberRouter,
+}
+
+impl<'a> ReconcileCtx<'a> {
+    /// Built by the reconciler alone: an element receives one, it never mints one.
+    pub(crate) fn new(
+        runtime: &'a Rc<RefCell<ReactiveRuntime>>,
+        arena: &'a mut TreeArena,
+        router: &'a mut SubscriberRouter,
+    ) -> Self {
+        Self {
+            runtime,
+            arena,
+            router,
+        }
+    }
+
+    /// The reactive runtime, for an element that must read or observe a signal while it builds.
+    pub fn runtime(&self) -> &Rc<RefCell<ReactiveRuntime>> {
+        self.runtime
+    }
+
+    /// Mounts a fresh node at the end of the arena and returns its id.
+    pub fn insert(&mut self, node: LayoutNode) -> NodeId {
+        self.arena.insert(node)
+    }
+
+    /// Whether an id still names a live node — the check before reusing an `existing` slot.
+    pub fn is_valid(&self, id: NodeId) -> bool {
+        self.arena.is_valid(id)
+    }
+
+    /// The key a node is filed under, if it has one.
+    pub fn key_of(&self, id: NodeId) -> Option<Key> {
+        self.arena.get(id).key.clone()
+    }
+
+    /// Files a node under a key, or clears it. The one writer of tree identity.
+    pub fn set_key(&mut self, key: Option<Key>, id: NodeId) {
+        self.arena.bind_key(key, id);
+    }
+
+    /// A node's children, in order, as an owned list.
+    pub fn children(&self, id: NodeId) -> Vec<NodeId> {
+        self.arena.children(id).into_iter().collect()
+    }
+
+    /// Replaces a node's child list.
+    pub fn set_children(&mut self, parent: NodeId, children: Vec<NodeId>) {
+        self.arena.set_children(parent, children);
+    }
+
+    /// Marks a node dirty. Every style write an element makes goes through this, which is what
+    /// keeps the flag discipline from being a convention.
+    pub fn mark_dirty(&mut self, id: NodeId, flags: DirtyFlags) {
+        self.arena.mark_dirty(id, flags);
+    }
+
+    /// Subscribes a node to measure-domain invalidation, returning the subscriber id.
+    pub fn subscribe_measure(&mut self, id: NodeId) -> SubscriberId {
+        self.router.measure_sub(id, &mut self.runtime.borrow_mut())
+    }
+
+    /// Subscribes a node to paint-domain invalidation, returning the subscriber id.
+    pub fn subscribe_paint(&mut self, id: NodeId) -> SubscriberId {
+        self.router.paint_sub(id, &mut self.runtime.borrow_mut())
+    }
+
+    /// Removes a node and its subtree: subscribers disposed, spans filed for their key, presence
+    /// and layout bookkeeping settled. The only removal an element may perform.
+    pub fn remove_subtree(&mut self, id: NodeId) {
+        let (runtime, arena, router) = self.parts_mut();
+        super::cleanup::purge_node(runtime, arena, router, id);
+    }
+
+    /// Detaches every child of a node and purges them — a leaf or an empty element that is about to
+    /// install its own content.
+    pub fn clear_children(&mut self, id: NodeId) {
+        let (runtime, arena, router) = self.parts_mut();
+        super::cleanup::clean_orphaned_children(runtime, arena, router, id);
+    }
+
+    /// Reconciles a child list against what the node already holds: the diff, the presence runs and
+    /// the order all land here.
+    pub fn reconcile_children(&mut self, parent: NodeId, children: Vec<Element>) {
+        let (runtime, arena, router) = self.parts_mut();
+        super::reconcile_children::reconcile_children(runtime, arena, router, parent, children);
+    }
+
+    /// Reconciles one element into a slot, with the panic boundary around it.
+    pub fn reconcile(&mut self, existing: Option<NodeId>, element: Element) -> NodeId {
+        let (runtime, arena, router) = self.parts_mut();
+        super::reconcile_children::reconcile_guarded(runtime, arena, router, existing, element)
+    }
+
+    // --- privileged: the tree's own element kinds ---
+    //
+    // A group or a leaf rebuilds its node field by field — style, kind, leaf state, bindings,
+    // presence — and that is the tree's own business, not an extension point. These are
+    // `pub(crate)` so an element outside this crate sees the verbs above and nothing else.
+
+    /// The arena and router as the pair they are, for an element kind that rebuilds its node.
+    pub(crate) fn parts_mut(
+        &mut self,
+    ) -> (
+        &Rc<RefCell<ReactiveRuntime>>,
+        &mut TreeArena,
+        &mut SubscriberRouter,
+    ) {
+        (self.runtime, self.arena, self.router)
+    }
+
+    /// One node, read-only.
+    pub(crate) fn arena(&self) -> &TreeArena {
+        self.arena
+    }
+
+    /// One node, for an element kind that owns the node it is rebuilding.
+    pub(crate) fn node_mut(&mut self, id: NodeId) -> &mut LayoutNode {
+        self.arena.get_mut(id)
+    }
+}

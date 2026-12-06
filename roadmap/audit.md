@@ -18,21 +18,14 @@ the default. Fix order is at the bottom.
 
 ## Critical
 
-- [ ] 🔒 **C1 — `ElementNode::reconcile` hands `&mut TreeArena` + `&mut SubscriberRouter` to arbitrary downstream code** — every element/component author, and anyone calling the free `reconcile`/`replace_child`, gets mutable access to the whole arena and router. `arena.get_mut(any_node)` can rewrite styles, dirty flags, `NodeState`, presence signals and router subscriptions for nodes the caller does not own, so the dirty-flag discipline, cache coherency and presence purge hold only by convention.
-  - Why: it is the one hole that makes every other tree-domain invariant advisory; H1/H2/H3 are its amplifiers.
-  - Where: `crates/core/riode-core/src/dsl/element.rs:19-25` (trait), `:64,75` (`Element::reconcile`; `:75` clears `component_owner` via `get_mut`), `dsl/reconciler.rs:13,35`, `dsl/reconcile_children.rs:74`. Verified 2026-12-05: no `ReconcileCtx` type exists anywhere in `crates/` — the only hits are this file and `keep_dont_delete/archive/audit/` — and 24 `&mut TreeArena` parameters across `dsl/` still take the raw arena.
-  - Fix: `ElementNode::reconcile(ctx: &mut ReconcileCtx)` exposing only `insert`, `set_style_for(id)` (marks dirty), `remove_subtree`, `subscribe`; raw free fns become `pub(crate)`; macro-facing ones move under `internal`.
-  - Gate: `grep -r "&mut TreeArena" crates/core/riode-core/src/dsl` returns only the ctx implementation, and every element crate compiles against the ctx.
-
-  ```rust
-  // before — an element author takes the whole arena and the whole router
-  fn reconcile(&self, runtime: &Rc<RefCell<ReactiveRuntime>>,
-               arena: &mut TreeArena, router: &mut SubscriberRouter,
-               existing: Option<NodeId>) -> NodeId
-
-  // after — the ctx exposes insert / set_style_for / remove_subtree / subscribe
-  fn reconcile(&self, ctx: &mut ReconcileCtx) -> NodeId
-  ```
+Nothing open. C1 — the reconciler handing `&mut TreeArena` + `&mut SubscriberRouter` to element
+code — landed: `ElementNode::reconcile` now takes a `ReconcileCtx`, whose constructor is
+`pub(crate)` and whose public verbs are purpose-shaped (`insert`, `set_key`, `mark_dirty`,
+`remove_subtree`, `reconcile_children`, …). The free `reconcile`/`replace_child`/
+`reconcile_children`/`purge_node` are `pub(crate)`, so no public signature in `dsl/` takes the
+arena at all. **What C1 does not close is its amplifier:** `TreeArena::get_mut` is still `pub`
+(H2), so the same reach-in is one call away through `Engine::with_arena`. H1/H2/H3 remain the
+real gate.
 
 ## High
 

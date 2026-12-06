@@ -1,10 +1,9 @@
 // Responsibility: Polymorphic element contract, erased UI node handle, and child list conversion.
 
 use crate::dsl::core_props::{CoreProps, HasCoreProps};
+use crate::dsl::reconcile_ctx::ReconcileCtx;
 use crate::foundation::Key;
-use crate::reactive::ReactiveRuntime;
-use crate::tree::{LayoutNode, NodeId, SubscriberRouter, TreeArena};
-use std::cell::RefCell;
+use crate::tree::{LayoutNode, NodeId};
 use std::rc::Rc;
 
 pub trait ElementNode {
@@ -16,13 +15,9 @@ pub trait ElementNode {
     fn presence_mode(&self) -> Option<crate::dsl::presence::PresenceMode> {
         None
     }
-    fn reconcile(
-        &self,
-        runtime: &Rc<RefCell<ReactiveRuntime>>,
-        arena: &mut TreeArena,
-        router: &mut SubscriberRouter,
-        existing: Option<NodeId>,
-    ) -> NodeId;
+    /// Reconciles this element into `existing` (or a fresh slot) through the ctx, which is the only
+    /// handle it gets on the tree.
+    fn reconcile(&self, ctx: &mut ReconcileCtx<'_>, existing: Option<NodeId>) -> NodeId;
 }
 
 /// Anything that renders into an `Element`.
@@ -61,20 +56,14 @@ impl Element {
     }
 
     #[inline(always)]
-    pub fn reconcile(
-        &self,
-        runtime: &Rc<RefCell<ReactiveRuntime>>,
-        arena: &mut TreeArena,
-        router: &mut SubscriberRouter,
-        existing: Option<NodeId>,
-    ) -> NodeId {
-        if let Some(id) = existing.filter(|id| arena.is_valid(*id)) {
+    pub fn reconcile(&self, ctx: &mut ReconcileCtx<'_>, existing: Option<NodeId>) -> NodeId {
+        if let Some(id) = existing.filter(|id| ctx.is_valid(*id)) {
             // Component roots can be reconciled into a different element kind;
             // clear the previous boundary before the new element establishes
             // its own ownership (if any).
-            arena.get_mut(id).component_owner = None;
+            ctx.node_mut(id).component_owner = None;
         }
-        self.0.reconcile(runtime, arena, router, existing)
+        self.0.reconcile(ctx, existing)
     }
 
     pub fn with_key(self, key: impl Into<Key>) -> Self {
@@ -154,20 +143,14 @@ impl ElementNode for EmptyElement {
     fn core_props(&self) -> &CoreProps {
         &CoreProps::ZERO
     }
-    fn reconcile(
-        &self,
-        rt: &Rc<RefCell<ReactiveRuntime>>,
-        arena: &mut TreeArena,
-        router: &mut SubscriberRouter,
-        existing: Option<NodeId>,
-    ) -> NodeId {
-        let Some(id) = existing.filter(|id| arena.is_valid(*id)) else {
-            return arena.insert(LayoutNode::default());
+    fn reconcile(&self, ctx: &mut ReconcileCtx<'_>, existing: Option<NodeId>) -> NodeId {
+        let Some(id) = existing.filter(|id| ctx.is_valid(*id)) else {
+            return ctx.insert(LayoutNode::default());
         };
-        crate::dsl::cleanup::clean_orphaned_children(rt, arena, router, id);
-        let old_node = arena.get(id);
-        let key = old_node.key.clone();
-        let component_owner = old_node.component_owner.clone();
+        ctx.clear_children(id);
+        let key = ctx.key_of(id);
+        let (rt, arena, router) = ctx.parts_mut();
+        let component_owner = arena.get(id).component_owner.clone();
         let orphaned = router.unbind_node(id);
         {
             let mut runtime = rt.borrow_mut();
@@ -194,18 +177,12 @@ impl ElementNode for KeyedElement {
     fn core_props(&self) -> &CoreProps {
         self.inner.core_props()
     }
-    fn reconcile(
-        &self,
-        rt: &Rc<RefCell<ReactiveRuntime>>,
-        arena: &mut TreeArena,
-        r: &mut SubscriberRouter,
-        existing: Option<NodeId>,
-    ) -> NodeId {
-        if let Some(id) = existing.filter(|id| arena.is_valid(*id)) {
-            arena.get_mut(id).component_owner = None;
+    fn reconcile(&self, ctx: &mut ReconcileCtx<'_>, existing: Option<NodeId>) -> NodeId {
+        if let Some(id) = existing.filter(|id| ctx.is_valid(*id)) {
+            ctx.node_mut(id).component_owner = None;
         }
-        let id = self.inner.reconcile(rt, arena, r, existing);
-        arena.bind_key(Some(self.key.clone()), id);
+        let id = self.inner.reconcile(ctx, existing);
+        ctx.set_key(Some(self.key.clone()), id);
         id
     }
 }

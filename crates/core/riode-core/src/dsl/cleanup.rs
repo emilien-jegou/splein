@@ -9,7 +9,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 /// Detaches all children of a node and purges their retained resources and subscribers.
-pub fn clean_orphaned_children(
+pub(crate) fn clean_orphaned_children(
     runtime: &Rc<RefCell<ReactiveRuntime>>,
     arena: &mut TreeArena,
     router: &mut SubscriberRouter,
@@ -60,7 +60,7 @@ fn remember_spans(arena: &TreeArena, node: NodeId) {
 /// filed under (hooks allocate during the build, before the node exists), so the pairing was
 /// recorded at build time and is read back here, per purged node, so removing a whole list
 /// drops every row rather than only the container.
-pub fn purge_node(
+pub(crate) fn purge_node(
     runtime: &Rc<RefCell<ReactiveRuntime>>,
     arena: &mut TreeArena,
     router: &mut SubscriberRouter,

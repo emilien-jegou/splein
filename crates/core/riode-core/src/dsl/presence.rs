@@ -7,12 +7,12 @@
 // where it always was (`reconcile_children`'s Remove arm) — presence only
 // defers the purge.
 
-use super::imports::{Chain, Ctx, Ease, Geo, Key, Pass, ReactiveRuntime, Signal, Transition};
-use super::imports::{Context, SubscriberRouter, TreeArena};
+use super::imports::{Chain, Ctx, Ease, Geo, Key, Pass, Signal, Transition};
+use super::imports::Context;
 use super::core_props::{CoreProps, HasCoreProps};
 use super::element::{Element, ElementNode};
+use super::reconcile_ctx::ReconcileCtx;
 use std::any::Any;
-use std::cell::RefCell;
 use std::rc::Rc;
 
 /// How a removal composes with the leaver's exit.
@@ -58,11 +58,10 @@ impl ElementNode for PresenceWrapped {
 
     fn reconcile(
         &self,
-        runtime: &Rc<RefCell<ReactiveRuntime>>,
-        arena: &mut TreeArena,
-        router: &mut SubscriberRouter,
+        ctx: &mut ReconcileCtx<'_>,
         existing: Option<crate::tree::NodeId>,
     ) -> crate::tree::NodeId {
+        let runtime = ctx.runtime();
         // The leaving signal and the data slot are per-mount: a fresh signal
         // per reconcile is consistent because every context read below this
         // node re-resolves during the same rebuild; on exit nothing rebuilds,
@@ -79,8 +78,8 @@ impl ElementNode for PresenceWrapped {
         // The descent covers the inner reconcile: the subtree's context
         // resolution walks the ambient chain while it builds.
         let _descent = crate::reactive::context::enter_descent(&entries);
-        let id = self.inner.reconcile(runtime, arena, router, existing);
-        let node = arena.get_mut(id);
+        let id = self.inner.reconcile(ctx, existing);
+        let node = ctx.node_mut(id);
         node.state.core.leave_signal = Some(leaving);
         node.state.core.provided = Some(entries);
         id

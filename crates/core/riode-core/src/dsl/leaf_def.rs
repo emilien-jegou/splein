@@ -2,18 +2,18 @@
 
 use crate::dsl::cleanup::clean_orphaned_children;
 use crate::dsl::core_props::{CoreElement, CoreProps, HasCoreProps};
+use crate::dsl::reconcile_ctx::ReconcileCtx;
 use crate::dsl::element::IntoElement;
 use crate::dsl::element::{Element, ElementNode};
 use crate::dsl::leaf::{LeafBuilder, LeafProps};
 use crate::dsl::ExposedAttribute;
 use crate::foundation::{Size, Sizing, Transform, ZIndex};
-use crate::reactive::{Observer, ReactiveRuntime};
+use crate::reactive::Observer;
 use crate::tree::binding::{DynamicBindings, NodeBindings};
 use crate::tree::kind::LeafChange;
 use crate::tree::{
-    DirtyFlags, LayoutNode, NodeId, NodeKind, Primitive, SubscriberRouter, TreeArena,
+    DirtyFlags, LayoutNode, NodeId, NodeKind, Primitive, TreeArena,
 };
-use std::cell::RefCell;
 use std::rc::Rc;
 
 #[derive(Clone)]
@@ -78,13 +78,11 @@ impl ElementNode for LeafDef {
     fn core_props(&self) -> &CoreProps {
         &self.props.core
     }
-    fn reconcile(
-        &self,
-        runtime: &Rc<RefCell<ReactiveRuntime>>,
-        arena: &mut TreeArena,
-        router: &mut SubscriberRouter,
-        existing: Option<NodeId>,
-    ) -> NodeId {
+    fn reconcile(&self, ctx: &mut ReconcileCtx<'_>, existing: Option<NodeId>) -> NodeId {
+        // A leaf rebuilds its node field by field — kind, leaf state, selection, typed channel —
+        // which is the tree's own business. The privileged accessors exist for this, not for
+        // extension code.
+        let (runtime, arena, router) = ctx.parts_mut();
         let id = existing.unwrap_or_else(|| arena.insert(LayoutNode::default()));
         clean_orphaned_children(runtime, arena, router, id);
         let _eval_node = crate::reactive::context::enter_node(id, arena);

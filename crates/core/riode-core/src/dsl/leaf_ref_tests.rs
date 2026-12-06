@@ -2,6 +2,7 @@
 // the two halves that made a leaf ref subscribe into a void.
 
 use super::*;
+use super::reconcile_ctx::ReconcileCtx;
 use super::imports::*;
 use super::super::event::dispatch_up;
 use super::super::foundation::IntrinsicSize;
@@ -48,7 +49,10 @@ fn mount(handle: &ElementRef) -> (Rc<RefCell<ReactiveRuntime>>, TreeArena, NodeI
     let mut arena = TreeArena::default();
     let mut router = SubscriberRouter::new();
     let leaf = LeafDef::new(Stub).bind_ref(handle.clone()).into_element();
-    let id = leaf.reconcile(&runtime, &mut arena, &mut router, None);
+    let id = {
+        let mut ctx = ReconcileCtx::new(&runtime, &mut arena, &mut router);
+        leaf.reconcile(&mut ctx, None)
+    };
     (runtime, arena, id)
 }
 
@@ -84,7 +88,10 @@ fn an_unbound_leaf_has_no_typed_channel() {
     let mut arena = TreeArena::default();
     let mut router = SubscriberRouter::new();
     let leaf = LeafDef::new(Stub).into_element();
-    let id = leaf.reconcile(&runtime, &mut arena, &mut router, None);
+    let id = {
+        let mut ctx = ReconcileCtx::new(&runtime, &mut arena, &mut router);
+        leaf.reconcile(&mut ctx, None)
+    };
 
     assert!(arena.get(id).state.input.typed.is_empty());
 }

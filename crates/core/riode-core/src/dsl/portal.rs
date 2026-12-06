@@ -1,6 +1,5 @@
 // Responsibility: The `<portal>` element — declarative content routed into a portal anchor elsewhere in the tree.
 
-use std::cell::RefCell;
 use std::rc::Rc;
 
 use super::CoreProps;
@@ -8,6 +7,7 @@ use super::children::{ChildSegment, flatten_segments};
 use super::element::{Element, ElementNode, IntoElement};
 use super::imports::*;
 use super::portal_ref::PortalRef;
+use super::reconcile_ctx::ReconcileCtx;
 
 /// Renders `children` into the portal anchor `on` instead of here.
 ///
@@ -87,13 +87,10 @@ impl ElementNode for PortalElement {
         &CoreProps::ZERO
     }
 
-    fn reconcile(
-        &self,
-        runtime: &Rc<RefCell<ReactiveRuntime>>,
-        arena: &mut TreeArena,
-        _router: &mut SubscriberRouter,
-        existing: Option<NodeId>,
-    ) -> NodeId {
+    fn reconcile(&self, ctx: &mut ReconcileCtx<'_>, existing: Option<NodeId>) -> NodeId {
+        // A portal claims a node and hands its content to an anchor registry that speaks the tree's
+        // own primitives, so it takes the privileged accessors like a group does.
+        let (runtime, arena, _router) = ctx.parts_mut();
         let id = existing.unwrap_or_else(|| arena.insert(LayoutNode::default()));
         // The marker owns no content of its own, so it must not claim a slot:
         // a flow child in a `<col gap=8>` would insert a blank row's worth of

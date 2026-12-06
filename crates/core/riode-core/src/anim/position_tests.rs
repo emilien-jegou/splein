@@ -5,7 +5,7 @@ mod position_tests {
     use std::rc::Rc;
 
     use super::super::super::imports::*;
-    use super::super::super::{Position, Segment, TimelineHandle, Transition};
+    use super::super::super::{Position, Segment, TimelineHandle};
     use super::super::timeline;
 
     fn runtime() -> Rc<RefCell<ReactiveRuntime>> {
