@@ -26,66 +26,49 @@ The parser kit and the compile-time grammar authoring surface are `roadmap/dsl.m
 `{hole}` values stay in `roadmap/dsl.md` — they are a DSL feature that *consumes* this kit and
 constrains it (see the position rule below). Signatures are `roadmap/signatures.md`.
 
-## The spelling audit
+## The spelling audit — verdicts
 
-- [ ] 🧭 **Every shorthand is audited against the API it replaces.** *(Owner's call, 2026-12-07:
-  highest-priority item in this file.)* Eleven macros and twenty-odd attribute grammars landed in a
-  short window, and none of them has been checked against the rule that earned them: a shorthand may
-  not be **narrower** than the method it stands for, and it may not be a **hack** — a spelling that
-  works for the example in its test and falls over on the second thing an author tries.
+The audit is closed (2026-12-09). Every shorthand family has a row, and a row is only written down
+when all four hold:
 
-  The audit is one row per shorthand, and a row is only closed when all four hold:
+1. **Coverage** — every argument the Rust form takes has a word in the grammar, or the grammar says
+   why not. A missing word is either added or written down as refused, with the reason.
+2. **Defaults** — the omitted word behaves like the method's default, not like a third thing.
+   `transition="spring"` must mean what `Transition::snappy()` means.
+3. **Composition** — two shorthands on one element agree about the thing they both touch. This is
+   where the hacks were: `p="10 20"` beside `px={4}`, `fill` beside `shadow`, `enter` beside
+   `transition=`.
+4. **One obvious spelling** — an author who knows the Rust API can guess the string, and the error
+   message for a wrong guess names the word they wanted.
 
-  1. **Coverage** — every argument the Rust form takes has a word in the grammar, or the grammar
-     says why not. `shadow="0 8 24 #00000066"` covers a drop shadow; does it cover `inset`, a
-     spread, a layered stack, the bare-number elevation? A missing word is either added or written
-     down as refused, with the reason.
-  2. **Defaults** — the omitted word behaves like the method's default, not like a third thing.
-     `transition="spring"` must mean what `Transition::snappy()` means.
-  3. **Composition** — two shorthands on one element agree about the thing they both touch. This is
-     where the hacks are: `p="10 20"` and `px={4}` fight through a precedence rank, `fill` and
-     `shadow` fight through the stage order, `enter` and `transition` fight over the timing.
-  4. **One obvious spelling** — an author who knows the Rust API can guess the string, and the error
-     message for a wrong guess names the word they wanted.
+Five rows found real defects, all fixed and pinned by a test: the gap pair's physical order
+(`spacing_shorthand_probe.rs`), the per-prop colour copies, the multi-axis phase grammar
+(`presence_scale_tests.rs`), the `translate` panic (`grammar_macros.rs`), and the two `text:`
+namespace holes (`group/text_props_tests.rs`). The rest are recorded so the next reader can tell
+"checked and fine" from "nobody looked".
 
-  **Audited so far** — the spacing family, which is where the owner suspected an accident. The
-  instrument is `riode-facade/tests/spacing_shorthand_probe.rs`: one test per criterion, asserting
-  the attribute and the setter produce the same box, so a row cannot rot back into prose.
+| shorthand | the Rust form it replaces | verdict |
+| :-- | :-- | :-- |
+| `p`, `m` | `Padding`/`Margin`: `all`, `symmetric`, `sides` | all four arities covered; the rank (`all` < `axis` < `side`) survives composition in either write order; omitted means `ZERO` |
+| `px`/`py`/`pt`/`pb`/`pl`/`pr`, `mx`… | one `Px` number | **the asymmetry is a decision**: a one-axis name cannot take a four-sided value without ambiguity, and the four-sided spelling is `p`. Written down in the probe rather than left to be rediscovered |
+| `gap`, `gap_x`, `gap_y` | `Gap::Fixed` / `Gap::Split` | **failed criterion 4, fixed 2026-12-08**: the pair read as main/cross, so it flipped with the container's direction. It is physical now — rows first, then columns, like CSS and like `p` — and the direction is applied in one place (`Gap::along`) |
+| `fill` | `Paint::{Solid, Gradient, List}` | covered exactly: a colour, `linear-gradient(…)`, `radial-gradient(…)`, and the top-level-comma material list. **One note corrected**: `fill!("glass(12)")` was recorded as a compile error beside a working `Paint::glass(12.0)` — `Paint` has no `glass` variant at all (glass is its own primitive), so there was nothing to cover and nothing to fix |
+| `stroke`, `outline`, `shadow` | `StrokeProp::new`, `OutlineProp::new`, `Shadow::web_like` — each takes a `Color` | **failed criteria 1 and 4, fixed 2026-12-09**: the colour words were declared *per prop*, so `fill="white"` compiled and `stroke="1 white"` did not — `stroke` and `outline` additionally gated the colour on a leading `#`, and `shadow`'s grammar accepted any non-number token and then refused the word at expansion. The six words (`transparent`, `black`, `white`, `red`, `green`, `blue`) now live in the parser, once, and the three prop-level copies of the list are gone: a prop may still add a word, but the floor is the same everywhere. The refusal sentences name the words instead of only the hex form |
+| `transform` | `Transform::from_translation`/`from_scale`/`from_rotation_degrees` | **compiler panic, fixed 2026-12-09**: a one-number `translate` — CSS's `translate(tx)` — indexed the second number unconditionally, so `transform="translate 4"` *panicked the proc macro* instead of compiling or refusing. The y is `0` now, and a following op is not mistaken for it. Also fixed with it: a `px` suffix, which every other length in the DSL accepts (`p="10px"`, `stroke="1px white"`), was refused by this grammar and by `shape=`; both read numbers through one token reader, so they cannot diverge |
+| `sizing` (`w`/`h`) | `Size::{Fixed, Percent, Vw, Vh, Vmin, Vmax, Fit, Fill, Fold}` | passes all four: one word per variant, `fill`/`stretch` and `fold`/`fill-min` are the two spellings CSS has, a bare number is `Fixed` (the default), and the unit suffixes are the enum's own names |
+| `mask` | `Mask::new().union/intersect/subtract`, `MaskBox`/`MaskEllipse`/`MaskBand` (+`.feather`) | passes all four: three terms and three combinators, every constructor reachable including `feather`, and the refusal lists every form with its arguments |
+| `filter` | `ColorMatrix::{identity, brightness, saturate, grayscale, invert, contrast, hue_rotate}` + `compose` | passes all four: one word per constructor (7 of 7), `none` is `identity`, a comma list lowers to the same `compose` chain CSS means, and `hue-rotate 90deg` strips the CSS unit |
+| the `text:` namespace | the run's own attributes — `font-size`, `text_shadow`, `split`, … | **two holes, closed 2026-12-09**: `text:split=`/`text:mask=` had *no* grammar, so the one property in the namespace you could not spell was `text:split="words"` — a `cannot find split in syntax` compile error while `split={SplitGranularity::Words}` worked. They now read a word grammar, one word per variant plus the singular. And `<text text_shadow="…">` generated a bare `prop::<text_shadow>`, so the *marker struct* had to be imported to write an attribute; the path is absolute now, and the value is the same grammar the container's `text:text_shadow=` uses. The instrument is `src/group/text_props_tests.rs`, one test per door |
+| `transition` | `Transition::{ease, spring, snappy, bouncy, smooth}` | passes all four: `spring` is `snappy` (the default the method has), the three presets are the three names, physics are spellable by name or in order, and the timed branch reads `300ms`, `ease-out 300ms` and `cubic-bezier(…) 250ms`. One omission is a *decision*: `repeat`, `from` and `to` are playback modifiers, not a curve — they belong to a timeline handle, and a grammar that could state them would make `transition=` mean two things |
+| `drag` | `DragSpec` — axis, snap, bounds, momentum, elastic, release transition | passes all four: one word per field, `elastic=0` is the no-give default every pre-grammar drag has, and a repeated key is refused as a typo. One documented limit: a spec is whitespace-separated, so a *spaced* transition inside it must be written as one token (`transition=300ms`); a transition that needs spaces is stated once, as a value |
+| `cols`, `place` | `GridCols::{Count, Fit, Fill}`; `Alignment`/`Distribution` | pass all four: `cols="3"`, `repeat(auto-fit, 180)`, and the CSS placement words, with the count's floor (`1`) and the repeat mode (`auto-fit`/`auto-fill`) named in the refusals |
+| the scalar, enum and flag grammars (`px`, `number`, `integer`, `bool`, `enum`, `flags`, `stage_list`) | one constructor call per variant | pass trivially and *by construction*: the variants are declared in the prop's own schema, so the grammar cannot hold a word the setter does not take. They are not audited one by one for the same reason — there is nothing an audit could find that the declaration does not already refuse |
+| `enter`, `exit`, `from` | none — `Group::enter`/`exit`/`from` take `impl Into<String>`, so the grammar *is* the API | **failed criterion 1, fixed 2026-12-09**: three axes (`opacity`, `x`, `y`) could not say the one entrance an author reaches for after a fade — a box that pops in slightly small. `scale <factor>` is now a fourth axis, drawn about the box's own centre (never its corner), read by `enter=`, `exit=` and `from=` alike. A factor of zero or below is refused at the literal with the fix in the sentence. Composition passes: a phase with no `ease` rides the element's `transition=`, `ease` overrides it, and `from=` refuses the timing words outright, so there is one precedence rule and it is local to the declaration |
 
-  | shorthand | the Rust form it replaces | verdict |
-  | :-- | :-- | :-- |
-  | `p`, `m` | `Padding`/`Margin`: `all`, `symmetric`, `sides` | all four arities covered; the rank (`all` < `axis` < `side`) survives composition in either write order; omitted means `ZERO` |
-  | `px`/`py`/`pt`/`pb`/`pl`/`pr`, `mx`… | one `Px` number | **the asymmetry is a decision**: a one-axis name cannot take a four-sided value without ambiguity, and the four-sided spelling is `p`. Written down in the probe rather than left to be rediscovered |
-  | `gap`, `gap_x`, `gap_y` | `Gap::Fixed` / `Gap::Split` | **failed criterion 4, fixed 2026-12-08**: the pair read as main/cross, so it flipped with the container's direction. It is physical now — rows first, then columns, like CSS and like `p` — and the direction is applied in one place (`Gap::along`) |
-  | `fill` | `Paint::{Solid, Gradient, List}` | covered exactly: a colour, `linear-gradient(…)`, `radial-gradient(…)`, and the top-level-comma material list. **One note corrected**: `fill!("glass(12)")` was recorded as a compile error beside a working `Paint::glass(12.0)` — `Paint` has no `glass` variant at all (glass is its own primitive), so there was nothing to cover and nothing to fix |
-  | `stroke`, `outline`, `shadow` | `StrokeProp::new`, `OutlineProp::new`, `Shadow::web_like` — each takes a `Color` | **failed criteria 1 and 4, fixed 2026-12-09**: the colour words were declared *per prop*, so `fill="white"` compiled and `stroke="1 white"` did not — `stroke` and `outline` additionally gated the colour on a leading `#`, and `shadow`'s grammar accepted any non-number token and then refused the word at expansion. The six words (`transparent`, `black`, `white`, `red`, `green`, `blue`) now live in the parser, once, and the three prop-level copies of the list are gone: a prop may still add a word, but the floor is the same everywhere. The refusal sentences name the words instead of only the hex form |
-  | `transform` | `Transform::from_translation`/`from_scale`/`from_rotation_degrees` | **compiler panic, fixed 2026-12-09**: a one-number `translate` — CSS's `translate(tx)` — indexed the second number unconditionally, so `transform="translate 4"` *panicked the proc macro* instead of compiling or refusing. The y is `0` now, and a following op is not mistaken for it. Also fixed with it: a `px` suffix, which every other length in the DSL accepts (`p="10px"`, `stroke="1px white"`), was refused by this grammar and by `shape=`; both read numbers through one token reader, so they cannot diverge |
-  | `sizing` (`w`/`h`) | `Size::{Fixed, Percent, Vw, Vh, Vmin, Vmax, Fit, Fill, Fold}` | passes all four: one word per variant, `fill`/`stretch` and `fold`/`fill-min` are the two spellings CSS has, a bare number is `Fixed` (the default), and the unit suffixes are the enum's own names |
-  | `mask` | `Mask::new().union/intersect/subtract`, `MaskBox`/`MaskEllipse`/`MaskBand` (+`.feather`) | passes all four: three terms and three combinators, every constructor reachable including `feather`, and the refusal lists every form with its arguments |
-  | `filter` | `ColorMatrix::{identity, brightness, saturate, grayscale, invert, contrast, hue_rotate}` + `compose` | passes all four: one word per constructor (7 of 7), `none` is `identity`, a comma list lowers to the same `compose` chain CSS means, and `hue-rotate 90deg` strips the CSS unit |
-  | the `text:` namespace | the run's own attributes — `font-size`, `text_shadow`, `split`, … | **two holes, closed 2026-12-09**: `text:split=`/`text:mask=` had *no* grammar, so the one property in the namespace you could not spell was `text:split="words"` — a `cannot find split in syntax` compile error while `split={SplitGranularity::Words}` worked. They now read a word grammar, one word per variant plus the singular. And `<text text_shadow="…">` generated a bare `prop::<text_shadow>`, so the *marker struct* had to be imported to write an attribute; the path is absolute now, and the value is the same grammar the container's `text:text_shadow=` uses. The instrument is `src/group/text_props_tests.rs`, one test per door |
-  | `enter`, `exit`, `from` | none — `Group::enter`/`exit`/`from` take `impl Into<String>`, so the grammar *is* the API | **failed criterion 1, fixed 2026-12-09**: three axes (`opacity`, `x`, `y`) could not say the one entrance an author reaches for after a fade — a box that pops in slightly small. `scale <factor>` is now a fourth axis, drawn about the box's own centre (never its corner), read by `enter=`, `exit=` and `from=` alike. A factor of zero or below is refused at the literal with the fix in the sentence. Composition passes: a phase with no `ease` rides the element's `transition=`, `ease` overrides it, and `from=` refuses the timing words outright, so there is one precedence rule and it is local to the declaration |
-
-  - Why: a grammar that covers 80% of its method is worse than no grammar, because the 20% is
-    discovered at the worst moment — in the middle of a view, by someone who now has to rewrite the
-    element as a builder call. And an API family that grew one proposal at a time accumulates
-    spellings that are *nearly* symmetric (`p` takes a box, `px` does not; `m` takes a box,
-    `mx` does not) — the asymmetry has to be a decision, not an accident.
-  - Where: the eleven macros in `riode-facade/src/lib.rs` (`grammar`), the attribute grammars in
-    `riode-elements` (`group/syntax/*`, `text/syntax/*`), each `value_parser/*` that lowers them,
-    and the builder shorthands in `group/shorthands.rs`. The output is a table in
-    `docs/grammar-parity.md` (new) — one row per grammar, four columns for the four checks — plus
-    the code changes each gap implies.
-  - Gate: no row is blank; every gap is either fixed or carries its refusal; and the asymmetries
-    already known are decided rather than discovered later. Four are named today:
-    `p` takes a box and `px` does not; `m`/`mx` likewise; `enter`/`exit` timing versus the element's
-    `transition=`; `shadow` layering versus `fill` stage order. A fifth was found by compiling
-    (2026-12-07): **a text grammar reaches a container only through the `text:` prefix**, and
-    `text_shadow` is asymmetric inside that rule — `<col text:text_shadow="…">` takes the string,
-    while `<text text_shadow=…>` takes the value, and `text:split="word"` fails outright because
-    `split` has an element prop with no grammar wrapper. Fix or refuse, but do not leave it.
-  - Needs: nothing. It reads the tree that exists and writes down what it finds; each gap becomes its
-    own item once the table exists, so this is the cheapest first slice of the whole file.
+A shorthand is still the *narrower* of the two spellings when a word is missing, so each new grammar
+family is audited before it is published. The asymmetries that remain are decisions, not accidents:
+`p` takes a box and `px` does not; `transition` cannot state `repeat`/`from`/`to`, which are playback
+modifiers; `shadow` carries one colour while `fill` layers freely.
 
 - [ ] 🧱 **The rest of the grammars move onto `riode-grammar`.** The layer exists: `crates/core/riode-grammar`
   has the kit (`text`: tokens with byte offsets, finite numbers, `300ms`/`0.3s`/bare durations,

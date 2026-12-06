@@ -127,12 +127,14 @@ type. Gate: `crates/core/riode-elements/tests/namespace_probe.rs`. Page work: th
    because an eager brace is what makes `fill=tone {..paint}` read as the struct literal
    `tone { ..paint }` — `refuse_unbraced_struct_literal` errors and names `x={Foo { a: 1 }}`.
    The page work is the second item of `documentation.md`'s queue.
-4. **`grammars.md` — one parser, one grammar, and the spelling audit.** *(Owner's call, 2026-12-07:
-   the audit leads the file. Eleven macros and twenty-odd attribute grammars landed in a short
-   window; none has been checked against the rule that earned it — a shorthand may not be narrower
-   than the method it stands for, and it may not be a hack. `p` takes a box, `px` does not; `m`
-   takes a box, `mx` does not. Those asymmetries have to be decisions.)* Every attribute grammar is
-   now build-time (2026-12-07), and four of the seven compile-vs-runtime divergences are closed.
+4. **`grammars.md` — one parser, one grammar.** *(Owner's call, 2026-12-07. The spelling audit led
+   the file and is now **closed**, 2026-12-09: every shorthand family has a verdict and five rows
+   found real defects — the gap pair's direction, the per-prop colour copies, the missing `scale`
+   axis, a `translate` that panicked the proc macro, and two holes in the `text:` namespace.)* Every
+   attribute grammar is build-time, and all seven compile-vs-runtime divergences are closed. What is
+   left is mechanical: the grammars still written with hand-rolled splitting move onto
+   `riode-grammar`, the property→grammar inventory leaves the macro crate, and the `riode_grammar!`
+   kit lets a third-party prop own a grammar.
 5. **`signatures.md` — what a call site may look like.** *(Owner's call, 2026-12-07: a constructor
    takes the minimum argument, so `Transition::ease(1.0)` replaces `Transition::ease(1.0,
    Ease::Linear)`. It is the same rule as the audit, one level down: a default spelled out is a
@@ -171,7 +173,7 @@ Then the existing list, in this order and for these reasons:
 | `dsl.md` | the view macro, prop grammar and prop inventory | 2026-11-23 | 12 | 0 | 1 | open |
 | `dsl-deferred.md` | parked DSL surface, each with its reason | 2026-11-23 | 0 | 1 | 28 | deferred |
 | `dsl-control-flow.md` | Rust-style control flow (`if`/`match`/`for` as expressions) | 2026-11-23 | 15 | 0 | 0 | open |
-| `grammars.md` | one grammar, one parser, callable from `view!` and from Rust | 2026-12-05 | 5 | 0 | 0 | open — every grammar is build-time, all seven divergences are closed, and eleven shorthand rows are audited (the spacing family, `fill`, the paint props' colour words, `transform`, `sizing`, `mask`, `filter`, the phase axes — four rows found a real gap, one of them a compiler panic, and all four are closed) |
+| `grammars.md` | one grammar, one parser, callable from `view!` and from Rust | 2026-12-05 | 4 | 0 | 0 | open — every grammar is build-time, all seven divergences are closed, and the spelling audit is **closed**: every shorthand family has a verdict, and five rows found real defects, all fixed |
 | `signatures.md` | what a call site may look like — arity, flags, chains | 2026-12-05 | 6 | 0 | 0 | open — the constructor minimum leads |
 | `toolkit.md` | `crates/toolkit/` — the platform and service crates | 2026-12-01 | 25 | 0 | 0 | open |
 | `toolkit-system.md` | desktop/system integration — tray, notifications, polkit, store | 2026-12-02 | 5 | 0 | 10 | open, mostly deferred |
@@ -183,7 +185,7 @@ Then the existing list, in this order and for these reasons:
 | `never-crash.md` | the panic policy — what may panic and what must not | 2026-12-05 | 3 | 0 | 0 | policy + 3 open |
 | `seams.md` | the child-value boundary, doc pins, verification debt | 2026-12-05 | 9 | 1 | 0 | open |
 
-Totals: **247 open, 4 unverified, 51 deferred**. Twenty-one features; six closed.
+Totals: **246 open, 4 unverified, 51 deferred**. Twenty-one features; six closed.
 
 ## Reading these numbers
 
