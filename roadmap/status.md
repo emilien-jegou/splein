@@ -202,7 +202,7 @@ stopped competing with the spelling work an app author pays for today.
 | `never-crash.md` | the panic policy — what may panic and what must not | 2026-12-05 | 3 | 0 | 0 | policy + 3 open |
 | `seams.md` | the child-value boundary, doc pins, verification debt | 2026-12-05 | 6 | 1 | 0 | open |
 
-Totals: **210 open, 4 unverified, 53 deferred**. Twenty-one features; seven closed.
+Totals: **211 open, 4 unverified, 53 deferred**. Twenty-one features; seven closed.
 
 ## Reading these numbers
 
