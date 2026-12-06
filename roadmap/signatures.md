@@ -63,8 +63,11 @@ which is the shape every item below repeats, and the reason it went first.
   timeline.to(&o, 0.0, 1.0, Transition::spring(spring)).play();
   ```
 
-- [ ] 🧭 **The D-Bus triple is a value, not three arguments.** The last survivor of the record
-  sweep: `(destination, path, interface)` is re-spelled at four call sites
+- [!] 🧭 **The D-Bus triple is a value, not three arguments.** *(Deferred 2026-12-09: the four
+  sites are two `subscribe`/`subscribe_conn` pairs, and the object manager wants a
+  `(destination, path)` pair while the property group wants the triple — so "the address" is two
+  types, not one, and an internal toolkit crate does not pay that back. Revisit if a third head
+  appears.)* The last survivor of the record sweep: `(destination, path, interface)` is re-spelled at four call sites
   (`dbus/src/{object_manager,property_group}.rs:54,77,53,79`), and two of those four differ only by
   the fourth argument. *(The other three sites are done — `Notification::new` takes
   `NotificationFields`, `RawImage::validated` takes the record it validates, and
