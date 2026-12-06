@@ -97,7 +97,9 @@ impl Monitor {
     pub fn handle(&self, event: &MonitorEvent) {
         match event {
             MonitorEvent::Sample { cpu, mem, net, load } => {
+                // The first sample is what `ready` means: the source answered.
                 self.availability.set_available(true);
+                self.availability.set_ready(true);
                 if let Some(mem) = mem {
                     self.mem_usage.set(Some(mem.usage()));
                 }
@@ -114,7 +116,17 @@ impl Monitor {
                     self.load.set(*load);
                 }
             }
-            MonitorEvent::Gone => self.availability.set_available(false),
+            MonitorEvent::Gone => {
+                // A measurement from before the outage is not a measurement
+                // now. Clearing the retention baseline with the readings is
+                // what stops the next sample computing a rate across the gap.
+                self.availability.lost();
+                self.cpu_usage.set(None);
+                self.mem_usage.set(None);
+                self.net.set(Vec::new());
+                self.load.set((0.0, 0.0, 0.0));
+                *self.cpu.borrow_mut() = None;
+            }
         }
     }
 }
@@ -158,6 +170,56 @@ mod tests {
 
     fn runtime() -> Rc<RefCell<ReactiveRuntime>> {
         Rc::new(RefCell::new(ReactiveRuntime::new()))
+    }
+
+    /// One sample, so the tests below read as events rather than struct literals.
+    fn sample(monitor: &Monitor, stat: &str) {
+        monitor.handle(&MonitorEvent::Sample {
+            cpu: CpuSample::parse(stat),
+            mem: None,
+            net: Vec::new(),
+            load: None,
+        });
+    }
+
+    #[test]
+    fn gone_clears_every_measurement_and_readiness() {
+        let rt = runtime();
+        let _ambient = riode_core::reactive::ambient_guard(&rt);
+        let monitor = Monitor::new(rt);
+        sample(&monitor, "cpu  100 0 50 200 25 5 2 0 0 0");
+        assert!(monitor.availability().ready().get(), "a sample is what `ready` means");
+
+        monitor.handle(&MonitorEvent::Gone);
+
+        assert!(!monitor.availability().available().get());
+        assert!(!monitor.availability().ready().get(), "a gone source is not ready");
+        assert_eq!(monitor.cpu_usage().get(), None);
+        assert_eq!(monitor.mem_usage().get(), None);
+        assert!(monitor.net().get().is_empty());
+        assert_eq!(monitor.load().get(), (0.0, 0.0, 0.0));
+    }
+
+    #[test]
+    fn no_cpu_rate_spans_an_outage() {
+        let rt = runtime();
+        let _ambient = riode_core::reactive::ambient_guard(&rt);
+        let monitor = Monitor::new(rt);
+        sample(&monitor, "cpu  100 0 50 200 25 5 2 0 0 0");
+        sample(&monitor, "cpu  200 0 150 300 45 15 4 0 0 0");
+        assert!(monitor.cpu_usage().get().is_some(), "two samples make a rate");
+
+        // The source disappears, then comes back: the rate between the two is
+        // not a rate, it is the gap.
+        monitor.handle(&MonitorEvent::Gone);
+        sample(&monitor, "cpu  300 0 250 400 65 25 6 0 0 0");
+        assert_eq!(
+            monitor.cpu_usage().get(),
+            None,
+            "a sample after an outage has no baseline, so it reports no rate"
+        );
+        sample(&monitor, "cpu  400 0 350 500 85 35 8 0 0 0");
+        assert!(monitor.cpu_usage().get().is_some(), "the next pair is a rate again");
     }
 
     #[test]

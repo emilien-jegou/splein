@@ -40,7 +40,3 @@ half is `hardening-state.md`.
   - Where: `crates/toolkit/riode-toolkit-tray/src/host.rs:78,91`, `item.rs:31-38`, `menu.rs:103`, `dbus/src/property_group.rs:119`
   - Gate: `host.rs::unregistering_an_item_disposes_its_group`, `gone_disposes_every_group`
 
-- [ ] 🐛 **A head cannot report a measurement it no longer has, because a sample is a type that is either current or absent.** `Gone` flips `available` and nothing else: the measurements, the retention baseline and readiness all survive, so a later sample computes a rate across the outage — and `ready` is never set true at all, which is the same omission from the other side. `Availability::lost()` clears what it owns and the retention baseline is a field of the same value, so "available, ready, holding last week's number" has no representation.
-  - Where: `crates/toolkit/riode-toolkit-monitor/src/head.rs:87-109`
-  - Gate: `head.rs::gone_clears_every_measurement_and_readiness`, `no_cpu_rate_spans_an_outage`
-
