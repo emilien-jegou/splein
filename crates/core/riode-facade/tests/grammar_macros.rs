@@ -151,10 +151,12 @@ fn the_glyph_shadow_grammar_is_a_value() {
 /// twin does — including the viewport units `w="100vw"` used to refuse while
 /// `Size::from("100vw")` accepted them.
 #[test]
-fn the_size_grammar_matches_its_runtime_twin() {
-    // Literals, never variables: that is the macro's contract — a `&str` is
-    // what `Size::from` is for.
-    let cases: [(&str, Size); 8] = [
+fn the_size_macro_is_the_from_str_twin() {
+    // Literals, never variables: that is the macro's contract — a `&str` is what `Size::from_str` is
+    // for. Both read `riode-grammar::sizing`, so this asserts the *rendering*, not two parsers'
+    // agreement: the case that used to split them is `"100px"`, which the attribute accepted and the
+    // run-time reader refused.
+    let cases: [(&str, Size); 9] = [
         ("fill", Size::Fill),
         ("stretch", Size::Fill),
         ("fit", Size::Fit),
@@ -162,9 +164,10 @@ fn the_size_grammar_matches_its_runtime_twin() {
         ("fill-min", Size::Fold),
         ("50%", Size::Percent(0.5)),
         ("240", Size::Fixed(240.0)),
+        ("240px", Size::Fixed(240.0)),
         ("100vw", Size::Vw(1.0)),
     ];
-    let built: [Size; 8] = [
+    let built: [Size; 9] = [
         sizing!("fill"),
         sizing!("stretch"),
         sizing!("fit"),
@@ -172,18 +175,20 @@ fn the_size_grammar_matches_its_runtime_twin() {
         sizing!("fill-min"),
         sizing!("50%"),
         sizing!("240"),
+        sizing!("240px"),
         sizing!("100vw"),
     ];
     for ((literal, expected), built) in cases.into_iter().zip(built) {
         assert_eq!(built, expected, "{literal}");
-        assert_eq!(built, Size::from(literal), "{literal} disagrees with its twin");
+        assert_eq!(built, Size::from_str(literal).expect("the grammar's own answer"), "{literal} disagrees with its twin");
     }
-    assert_eq!(Size::from("60vh"), Size::Vh(0.6));
-    assert_eq!(Size::from("80vmin"), Size::Vmin(0.8));
-    assert_eq!(Size::from("50vmax"), Size::Vmax(0.5));
+    assert_eq!(Size::from_str("60vh").expect("vh"), Size::Vh(0.6));
+    assert_eq!(Size::from_str("80vmin").expect("vmin"), Size::Vmin(0.8));
+    assert_eq!(Size::from_str("50vmax").expect("vmax"), Size::Vmax(0.5));
     assert_eq!(sizing!("80vmin"), Size::Vmin(0.8));
-    assert_eq!(sizing!("50vmax"), Size::Vmax(0.5));
-    assert_eq!(sizing!("60vh"), Size::Vh(0.6));
+    // A refusal is a sentence naming the vocabulary, in both doors.
+    let error = Size::from_str("wide").expect_err("not a size");
+    assert!(error.contains("fill"), "{error}");
 }
 
 /// `exit=`/`enter=` is the one grammar whose build-time job is a check: the value

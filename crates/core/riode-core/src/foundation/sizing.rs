@@ -72,34 +72,40 @@ impl Size {
 
 crate::impl_value_from_number!(Size, Size::Fixed);
 
+impl FromStr for Size {
+    type Err = String;
+
+    /// The `w=`/`h=` grammar, read as a value — the same parser the attribute uses.
+    ///
+    /// This was a second implementation and it was the *stricter* one in the one place that hurt:
+    /// `w="100px"` compiled (every other length in the DSL takes a suffix) and `Size::from("100px")`
+    /// parsed the whole token as a number and panicked. One parser now, so a theme file and a view
+    /// cannot disagree about the most common size in the language.
+    fn from_str(s: &str) -> Result<Self, String> {
+        Ok(match riode_grammar::sizing::parse(s).map_err(|error| error.to_string())? {
+            riode_grammar::sizing::Spec::Fixed(px) => Size::Fixed(px),
+            riode_grammar::sizing::Spec::Percent(ratio) => Size::Percent(ratio),
+            riode_grammar::sizing::Spec::Vw(ratio) => Size::Vw(ratio),
+            riode_grammar::sizing::Spec::Vh(ratio) => Size::Vh(ratio),
+            riode_grammar::sizing::Spec::Vmin(ratio) => Size::Vmin(ratio),
+            riode_grammar::sizing::Spec::Vmax(ratio) => Size::Vmax(ratio),
+            riode_grammar::sizing::Spec::Fit => Size::Fit,
+            riode_grammar::sizing::Spec::Fill => Size::Fill,
+            riode_grammar::sizing::Spec::Fold => Size::Fold,
+        })
+    }
+}
+
 impl From<&str> for Size {
+    /// A malformed size is a dev failure, never a silent zero: it panics in debug and asks for the
+    /// content's size in release. A box that collapsed to nothing reads as a layout bug, which is the
+    /// reading this twin exists to prevent.
     fn from(s: &str) -> Self {
-        match s.trim() {
-            "fill" | "stretch" => Self::Fill,
-            "fit" => Self::Fit,
-            "fold" | "fill-min" => Self::Fold,
-            other => {
-                if let Some(units) = other.strip_suffix("vw").and_then(|n| n.parse::<f32>().ok()) {
-                    return Self::Vw(units / 100.0);
-                }
-                if let Some(units) = other.strip_suffix("vh").and_then(|n| n.parse::<f32>().ok()) {
-                    return Self::Vh(units / 100.0);
-                }
-                if let Some(units) = other.strip_suffix("vmin").and_then(|n| n.parse::<f32>().ok()) {
-                    return Self::Vmin(units / 100.0);
-                }
-                if let Some(units) = other.strip_suffix("vmax").and_then(|n| n.parse::<f32>().ok()) {
-                    return Self::Vmax(units / 100.0);
-                }
-                match other.strip_suffix('%').and_then(|n| n.parse::<f32>().ok()) {
-                    Some(pct) => Self::Percent(pct / 100.0),
-                    None => match other.parse::<f32>() {
-                        Ok(px) => Self::Fixed(px),
-                        Err(_) => panic!(
-                            "invalid size `{other}`; use fill, fit, fold, a pixel value, a percentage, or vw/vh/vmin/vmax"
-                        ),
-                    },
-                }
+        match s.parse::<Size>() {
+            Ok(size) => size,
+            Err(message) => {
+                debug_assert!(false, "invalid size `{s}`: {message}");
+                Size::Fit
             }
         }
     }

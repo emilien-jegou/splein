@@ -16,15 +16,14 @@ documented as a call-site form**: `transition!`, `drag!`, `filter!` and `text_sh
 `stroke`, `outline`, `shape`, `mask`, `transform`, `sizing`. The rest are simple enough that a macro
 would only rename them (see *Decisions that bind*).
 
-The audit is closed and **eleven of the thirteen grammars now live in `riode-grammar`**: each is a
+The audit is closed and **twelve of the thirteen grammars now live in `riode-grammar`**: each is a
 `Spec` the proc macro renders and the value type reads through its own `FromStr` (or, where the type
-belongs to another crate and its stages to this one, an inherent `parse`). `mask` was the eleventh,
+belongs to another crate and its stages to this one, an inherent `parse`). `mask` was the eleventh
 and its tokenizer is the only hand-written one in the crate, because parentheses are tokens and the
-kit drops separators. **Two are left, and they are the two with a run-time twin to honour rather
-than invent**: `paint` (`fill`, the gradients, the material list) and `sizing` (`w`/`h`), each of
-which already has a second implementation in core, pinned against the literal by a parity test
-rather than unified. Moving those is the remaining code work; the doc block each grammar item owes
-its reader, and the kit a third-party prop would need, follow it.
+kit drops separators; `sizing` was the twelfth, and it paid for itself immediately — its two
+implementations disagreed about `w="100px"`. **One is left**: `paint`, whose colour half already
+delegates to `riode-grammar::colour` and whose gradient half does not. The doc block each grammar
+item owes its reader, and the kit a third-party prop would need, follow it.
 
 The parser kit and the compile-time grammar authoring surface are `roadmap/dsl.md`'s
 `riode-macro-grammar` item, moved here because this file is what it exists for. `format!`-style
@@ -77,23 +76,21 @@ modifiers; `shadow` carries one colour while `fill` layers freely.
 
 ## The call sites
 
-- [ ] 🧱 **`paint` and `sizing` are the two grammars with two implementations.** *(The residue of the
-  migration above.)* `fill`'s parser is `macros/src/primitives/value_parser/{paint,gradient}.rs` and
-  `w`/`h`'s is `layout.rs`'s `parse_size`; each has a hand-written twin in core
-  (`Color::from_str`, `Size::from_str`) and a parity test
-  (`grammar_macros.rs::the_size_grammar_matches_its_runtime_twin`). Parity is asserted, not
-  structural, so the two can drift the moment one side gains a word — which is exactly what happened
-  to the seven grammars the divergence item closed.
-  - Why: the paint grammar is the largest vocabulary in the DSL (colours, two gradient forms, a
-    material list) and the size grammar is on every box; they are the two where a drift is most
-    expensive and least visible.
-  - Where: a `riode-grammar::paint` holding the colour/stop/gradient grammar and a
-    `riode-grammar::sizing` holding the keyword and unit table; consumers
-    `value_parser::{paint,gradient,layout}.rs` and `foundation::{color,sizing}.rs`.
-  - Gate: the parity tests become unnecessary — one parser, so they are deleted rather than kept in
-    step, and each grammar's tests run from `riode-grammar` alone.
-  - Needs: the stop/angle arithmetic to read the same in a gradient stop and a colour, which is the
-    hole the `format!`-style values in `roadmap/dsl.md` will force anyway.
+- [ ] 🧱 **`paint` is the last grammar with two implementations.** *(The residue of the migration
+  above; `sizing` landed 2026-12-10.)* `fill`'s parser is
+  `macros/src/primitives/value_parser/{paint,gradient}.rs` and its twin is `Color::from_str`, held in
+  step by `grammar_macros.rs`'s parity assertions. Two facts came out of doing `sizing` first: the
+  parity test was hiding a real divergence (`w="100px"` compiled while `Size::from("100px")` panicked),
+  and the colour half of `paint` already delegates to `riode-grammar::colour` — what is left is the
+  gradient and material-list half, which is the largest single grammar in the DSL.
+  - Why: `fill` is the most-written paint prop and its grammar is the only one whose literal and
+    run-time forms can still disagree about a whole material.
+  - Where: a `riode-grammar::paint` holding the stop list, the angle, the two gradient forms and the
+    top-level material split; consumers `value_parser/{paint,gradient}.rs` and
+    `foundation/color.rs`'s `FromStr`.
+  - Gate: `fill!("linear-gradient(90deg, red, blue)")` and a run-time string of the same build one
+    `Paint`, asserted by one test that no longer has two parsers to keep in step.
+  - Needs: nothing new — `sizing` proved the shape; the gradient's arithmetic is the only work.
 
 - [ ] 🧱 **Every grammar-bearing item says how it is built.** The wrappers carry one line of doc, if
   that; the parsers carry the vocabulary and the error policy in a module comment nobody can reach
