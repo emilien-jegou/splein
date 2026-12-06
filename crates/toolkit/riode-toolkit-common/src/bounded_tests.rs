@@ -38,7 +38,7 @@ fn the_line_terminator_is_not_part_of_the_record() {
 fn an_empty_read_is_an_end_of_stream() {
     let failure = read_record(&mut Cursor::new(&b""[..]), limits(64, 1024)).expect_err("eof");
     let ReadError::Io(error) = failure else { panic!("{failure:?}") };
-    assert_eq!(error.kind(), std::io::ErrorKind::UnexpectedEof);
+    assert_eq!(error.kind(), io::ErrorKind::UnexpectedEof);
 }
 
 #[test]

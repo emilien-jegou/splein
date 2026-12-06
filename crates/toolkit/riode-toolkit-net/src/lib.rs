@@ -85,12 +85,9 @@ pub use wire::{Method, WireRequest, WireResponse};
 pub mod backend;
 /// The `middleware` module.
 pub mod middleware;
-/// The `pool` module.
-pub mod pool;
 
 #[cfg(feature = "ureq")]
 pub use backend::UreqBackend;
 pub use middleware::{
     exchange_with_retry, parse_http_date, retry_after, MiddlewareError, Retry, RetryPolicy,
 };
-pub use pool::{Pool, PoolError};

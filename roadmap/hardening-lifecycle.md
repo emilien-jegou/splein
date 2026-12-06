@@ -6,7 +6,7 @@ The in-process half of the hardening effort. Every item here is a resource the p
 answer to something outside it — an OS thread per command, a collector thread and a bus match rule
 per watched object, a bridge registration per head — and a lifecycle that never ends it.
 
-The rule is the one in `hardening.md`: **an owner, not a call site**. Nine of these seventeen are the
+The rule is the one in `hardening.md`: **an owner, not a call site**. Nine of these are the
 same defect — a head registers a pump and throws the id away, so nothing can ever unregister it — and
 no amount of calling `dispose()` at the right moment fixes that, because the *next* call site forgets
 too. `Drop` is the only place that cannot be forgotten, which is why the guard comes first. Where an
@@ -16,21 +16,11 @@ caller must stop early; the ownership itself is the guard's.
 The shared rules, the primitive table and the four criticals are in `hardening.md`; the arithmetic
 half is `hardening-state.md`.
 
-## The two primitives
+## The primitives
 
 - [ ] 🧱 **A registered pump has an owner, so no call site can leak it.** `pump::register` returns a `Copy` `PumpId` that nobody owns; `PropertyGroup::dispose` unregisters unconditionally, so one clone's dispose kills every clone's drain; twelve hooks (media, monitor, network, notifications, polkit, power, sound, system, tray, xdg, desktop, display) discard the id entirely. A `Subscription` in `common` owning the id and the `Cancel`, `Rc`-shared so `Drop` runs on the reactive thread where the registry is thread-local, releasing on last drop. Then `PumpId` leaves the public surface entirely: a head that cannot hold the id cannot lose it, and the twelve leaks are compile errors rather than review findings.
   - Where: `crates/toolkit/riode-toolkit-common/src/` (new `subscription.rs`), `pump.rs:37,53`, `dbus/src/property_group.rs:119`, `object_manager.rs:106`
   - Gate: `pump.rs::clones_unregister_exactly_once`, `dbus/tests/object_manager.rs::a_clone_dispose_leaves_the_shared_pump_registered`
-
-- [ ] 🧱 **One door to a background job, and it is bounded.** `net`'s `Pool` already has a queue cap, an error type, per-job panic isolation and tests — and zero consumers, in the wrong crate (bluetooth, media and system do not depend on `net`). Move it to `common`, keep `net`'s re-export, add `executor_of(&Runtime)`/`set_executor` mirroring `spawn::spawner_of` so a test can inject a gated worker, and then delete `thread::spawn` from the toolkit daemons: with the executor as the only door, "unbounded thread per command" has no spelling. The `no-thread-spawn` lint row is what keeps it that way.
-  - Where: `crates/toolkit/riode-toolkit-net/src/pool.rs:76`, `common/src/spawn.rs:87`
-  - Gate: `pool.rs::a_zero_queue_capacity_builds_one_real_slot`, `plumbing.rs::an_injected_executor_runs_the_job_on_its_worker`
-
-- [ ] 🐛 **A pool cannot advertise a capacity it did not build.** `sync_channel(queue_cap)` but `Pool` stores `queue_cap.max(1)`, so a zero-capacity pool is rendezvous-only while `PoolError::Full` reports one slot — the diagnostic lies about the contract. One stored value, normalised before construction; better, do not store it at all and report what the channel is.
-  - Where: `crates/toolkit/riode-toolkit-net/src/pool.rs:77,91`
-  - Gate: `pool.rs::a_zero_queue_capacity_builds_one_real_slot`
-
-## The commands that spawn
 
 - [ ] 🐛 **BlueZ routes its commands through the executor.** Five call sites spawn a one-shot thread with no queue, cap, cancellation or retained handle, each opening a fresh blocking bus connection. The fix is the primitive above plus five submissions — and a full pool is a logged refusal, which is a state the reactive side can show rather than a thread count nobody watches.
   - Where: `crates/toolkit/riode-toolkit-bluetooth/src/device.rs:116,149,160,234,252`

@@ -18,6 +18,17 @@ hooks stay one shape across the family:
   what must survive a hot reload.
 - `use_cell`, `use_runtime`, `use_interval_once`: the hook-state floor
   every toolkit builds on.
+- `Executor` / `executor_of(runtime)`: the one door to a background job. A
+  fixed worker count and a bounded queue, `submit` refusing with
+  `ExecutorError::Full { capacity }` when the queue is full and `Closed` after
+  `close()` — a state the reactive side can render, unlike a thread count. A
+  panicking job is contained and its slot accounted for, so one bad command does
+  not shrink the pool. `set_executor` installs a gated worker through
+  `ExecutorSlot` for a test.
+- `bounded`: `ReadLimits` and the readers that own the bound —
+  `read_record` (one line, `Record` opaque), `read_capped_to_string` (a payload),
+  `push_capped` (a feed's window). Nothing here grows with what a peer chose to
+  send.
 
 ## The degrade rule
 

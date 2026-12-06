@@ -22,6 +22,10 @@
 //! - [`cancel`]: the token that travels into backend work, so an abandoned
 //!   request stops instead of being ignored.
 //! - [`pump`]: the host's single drain for every bridge on a runtime.
+//! - [`spawn`]: the injectable child-process spawner, so no test depends on an
+//!   installed binary.
+//! - [`executor`]: the one door to a background job — a bounded queue, a refusal
+//!   the caller can report, and a slot a test gates.
 //!
 //! The crate is engine-agnostic by contract: it depends on `riode-core`
 //! reactivity only, never on the engine, a renderer, or a platform crate. The
@@ -40,6 +44,8 @@ pub mod cancel;
 pub mod clock;
 /// The `equality` module.
 pub mod equality;
+/// The one door to a background job: a bounded worker pool, per runtime.
+pub mod executor;
 /// The `hook_state` module.
 pub mod hook_state;
 /// The `error` module.
@@ -67,6 +73,9 @@ pub use spawn::{
     SystemSpawner,
 };
 pub use equality::{set_eq, Equality, Same};
+pub use executor::{
+    executor_of, set_executor, Executor, ExecutorError, ExecutorSlot,
+};
 pub use hook_state::{use_cell, use_interval_once, use_runtime};
 pub use error::{HookError, HookResult};
 pub use key::{fingerprint_of, All, Exact, Key, KeyPattern, Pat};
