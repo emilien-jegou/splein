@@ -56,7 +56,7 @@ constrains it (see the position rule below). Signatures are `roadmap/signatures.
   | :-- | :-- | :-- |
   | `p`, `m` | `Padding`/`Margin`: `all`, `symmetric`, `sides` | all four arities covered; the rank (`all` < `axis` < `side`) survives composition in either write order; omitted means `ZERO` |
   | `px`/`py`/`pt`/`pb`/`pl`/`pr`, `mx`… | one `Px` number | **the asymmetry is a decision**: a one-axis name cannot take a four-sided value without ambiguity, and the four-sided spelling is `p`. Written down in the probe rather than left to be rediscovered |
-  | `gap` | `Gap::Fixed` / `Gap::Split` | **fails criterion 4** — see the item below |
+  | `gap`, `gap_x`, `gap_y` | `Gap::Fixed` / `Gap::Split` | **failed criterion 4, fixed 2026-12-08**: the pair read as main/cross, so it flipped with the container's direction. It is physical now — rows first, then columns, like CSS and like `p` — and the direction is applied in one place (`Gap::along`) |
 
   - Why: a grammar that covers 80% of its method is worse than no grammar, because the 20% is
     discovered at the worst moment — in the middle of a view, by someone who now has to rewrite the
@@ -78,35 +78,6 @@ constrains it (see the position rule below). Signatures are `roadmap/signatures.
     `split` has an element prop with no grammar wrapper. Fix or refuse, but do not leave it.
   - Needs: nothing. It reads the tree that exists and writes down what it finds; each gap becomes its
     own item once the table exists, so this is the cheapest first slice of the whole file.
-
-- [ ] 🧭 **`gap` measures an axis while every other spacing prop names a direction.** *(found by the
-  audit above, 2026-12-08)* `gap="8 16"` is **logical** — main axis then cross — while `px`, `py`,
-  `mx`, `my`, `gap_x` and `gap_y` are all **physical**. So on a `<col>`, `gap="8"` is vertical and
-  `gap_x="8"` is horizontal, and the two never meet; on a `<row>` the pair form flips
-  (`gap="8 16"` is horizontal then vertical) while `gap_x` does not. An author who has learned the
-  spacing family from `p`/`px`/`py` will read `gap="8 16"` as x-then-y and be wrong half the time,
-  which is the "one obvious spelling" criterion failing.
-  - Why: it is the only pair-valued spacing prop, and the only one whose numbers change meaning with
-    the container's direction. Everything else in the family is physical and stable.
-  - Where: `foundation/alignment.rs` (`LayoutConfig::gap` is the logical split, `gap_x`/`gap_y` the
-    physical overrides), `value_parser/gap.rs`, `riode-grammar::gap`, `group/shorthands.rs`.
-  - Gate: the pair form and the axis props agree about direction, asserted in
-    `spacing_shorthand_probe.rs`; `foundation/spacing.rs`'s `gap_grammar_tests` follows.
-  - Needs: the owner's call on which meaning wins — the proposal below keeps the logical split
-    reachable from Rust (`Gap::Split`) and makes the *strings* physical, because that is what the
-    rest of the family teaches.
-
-  ```rust
-  // before — the pair is main/cross, so these two say different things
-  <col gap="8 16" />     // 8 vertical (main), 16 horizontal (cross)
-  <col gap_x="16" />     // 16 horizontal — physical
-
-  // after — one family, physical everywhere, x first
-  <col gap="16 8" />     // horizontal 16, vertical 8
-  <col gap_x="16" />     // the same horizontal, on its own
-  ```
-
-## The parsers
 
 - [ ] 🧱 **The rest of the grammars move onto `riode-grammar`.** The layer exists: `crates/core/riode-grammar`
   has the kit (`text`: tokens with byte offsets, finite numbers, `300ms`/`0.3s`/bare durations,
@@ -261,6 +232,13 @@ what the compiler already knows:
   `&str` twin: `gap`, `colour`, `w`/`h`, `items`, `justify`/`content`, box spacing, `shadow`. The
   refusal that stays is the deliberate one: `grid` keeps a compile-time-only path because a compile
   error beats a startup panic — the same rule the other seven follow.
+- **Every spacing prop is physical** (owner's call, 2026-12-08: decide from what the author
+  expects). `gap="8 16"` is CSS's `gap: 8px 16px` — rows first, then columns — in a `<row>` as much
+  as in a `<col>`, and `p="10 20"` reads the same way one prop over. `justify`/`items` stay
+  flow-relative, because those are `justify-content`/`align-items` and the mental model transfers;
+  a *spacing* number that means something different depending on the container does not. The
+  flow-relative reading survives in one place, `Gap::along(direction)`, which is what the layout
+  passes ask.
 - **No grammar gains a second meaning for a prop.** `axis` is a scroll axis; `dsl/axis.rs`'s
   `@hovered` vocabulary is a different concept that happens to share a word, and it keeps its own
   name.

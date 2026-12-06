@@ -1,10 +1,10 @@
-// Responsibility: Lowers the `gap=` literal grammar — one value or a main/cross pair — at macro time.
+// Responsibility: Lowers the `gap=` literal grammar — one value or a rows/columns pair — at macro time.
 
 use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
 use syn::LitStr;
 
-/// `gap="8"` sets both axes; `gap="8 16"` is the positional pair, main first.
+/// `gap="8"` sets both axes; `gap="8 16"` is CSS's pair — rows first, then columns.
 ///
 /// Parsed in `riode-grammar`, by the *same* function `Gap::from` calls. The two
 /// paths used to disagree — the compiler stripped a `px` suffix off both tokens
@@ -19,10 +19,12 @@ pub(super) fn parse_gap(prop: &LitStr, input: &LitStr) -> syn::Result<TokenStrea
             format!("invalid value for `{}`: `{raw}`: {error}", prop.value()),
         )
     })?;
-    let main = spec.main;
-    Ok(match spec.cross {
-        None => quote! { ::riode::foundation::Gap::Fixed(#main) },
-        Some(cross) => quote! { ::riode::foundation::Gap::Split { main: #main, cross: #cross } },
+    let vertical = spec.vertical;
+    Ok(match spec.horizontal {
+        None => quote! { ::riode::foundation::Gap::Fixed(#vertical) },
+        Some(horizontal) => quote! {
+            ::riode::foundation::Gap::Split { vertical: #vertical, horizontal: #horizontal }
+        },
     })
 }
 
@@ -42,11 +44,11 @@ mod gap_tests {
     fn the_lowering_is_the_value_type_the_grammar_means() {
         assert_eq!(
             gap("8 16").expect("a pair parses"),
-            "::riode::foundation::Gap::Split{main:8f32,cross:16f32}"
+            "::riode::foundation::Gap::Split{vertical:8f32,horizontal:16f32}"
         );
         assert_eq!(
             gap("8px 16px").expect("a pair parses"),
-            "::riode::foundation::Gap::Split{main:8f32,cross:16f32}"
+            "::riode::foundation::Gap::Split{vertical:8f32,horizontal:16f32}"
         );
     }
 

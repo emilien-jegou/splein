@@ -175,20 +175,23 @@ impl LayoutConfig {
     /// a `col`'s `gap_x=16` spaces its children horizontally, never vertically
     /// (T5.5). An undeclared physical axis falls back to the `gap` value.
     pub fn effective_gap(&self) -> Gap {
-        let (horizontal, vertical) = match (self.gap_x, self.gap_y) {
-            (None, None) => return self.gap,
-            (x, y) => match self.direction {
-                Direction::Horizontal => (x, y),
-                Direction::Vertical => (y, x),
-            },
-        };
         let base = match self.gap {
-            Gap::Fixed(v) => Gap::Split { main: v, cross: v },
+            Gap::Fixed(v) => Gap::Split {
+                vertical: v,
+                horizontal: v,
+            },
             split => split,
         };
-        Gap::Split {
-            main: horizontal.unwrap_or_else(|| base.main_px()),
-            cross: vertical.unwrap_or_else(|| base.cross_px()),
+        match (self.gap_x, self.gap_y) {
+            // Nothing declarative to override: the `gap` pair stands as written.
+            (None, None) => base,
+            // A physical axis stated on its own wins over the pair it is part of — the same rank
+            // rule `px=` has over `p=`. Direction is not consulted: `gap_x` is horizontal in every
+            // container, which is the whole reason it exists.
+            (x, y) => Gap::Split {
+                horizontal: x.unwrap_or_else(|| base.horizontal_px()),
+                vertical: y.unwrap_or_else(|| base.vertical_px()),
+            },
         }
     }
 }

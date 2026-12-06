@@ -6,7 +6,7 @@ crate::__riode_define_literal_prop!(
     ratio { "aspect_ratio", }
 );
 
-// `gap` takes one value or a main/cross pair, which the px grammar cannot express.
+// `gap` takes one value or CSS's rows/columns pair, which the px grammar cannot express.
 crate::__riode_define_literal_prop!(gap, __riode_group_gap_prop, gap { gap, });
 
 // `exit="opacity 0 y -20"` and `enter="…"` read one grammar between them. The

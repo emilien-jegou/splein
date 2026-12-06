@@ -112,8 +112,7 @@ pub fn measure_group_intrinsic(
         dir,
     });
 
-    let gap_main = gap.main_px();
-    let gap_cross = gap.cross_px();
+    let (gap_main, gap_cross) = gap.along(dir);
 
     // Wrapped intrinsic: bucket mains into lines against the bounded axis.
     // Width is the widest line (capped by the offer); height stacks line

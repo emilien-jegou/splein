@@ -464,22 +464,28 @@ impl GroupShorthands for GroupElement {
 mod tests {
     use super::*;
 
+    /// The physical axes stay physical, and the pair form is physical too — so the *same* pair
+    /// means the same two gaps whatever direction the container flows in. This is the test that
+    /// fails if `gap` ever becomes logical again.
     #[test]
-    fn physical_gap_shorthands_mean_x_and_y_in_every_direction() {
+    fn every_gap_spelling_names_a_direction_rather_than_an_axis() {
         let col = GroupElement::default().col().gap(8.0).gap_x(16.0).gap_y(4.0);
         assert_eq!(col.layout.gap_x, Some(16.0));
         assert_eq!(col.layout.gap_y, Some(4.0));
-        // Folded: in a col, y is the main axis and x the cross one.
-        assert_eq!(col.layout.effective_gap().main_px(), 4.0);
-        assert_eq!(col.layout.effective_gap().cross_px(), 16.0);
+        // Folded against the direction: a col's main axis is vertical, so main is `gap_y`.
+        assert_eq!(col.layout.effective_gap().along(Direction::Vertical), (4.0, 16.0));
 
         let row = GroupElement::default().row().gap(8.0).gap_x(16.0);
-        assert_eq!(row.layout.effective_gap().main_px(), 16.0);
-        assert_eq!(row.layout.effective_gap().cross_px(), 8.0);
+        assert_eq!(row.layout.effective_gap().along(Direction::Horizontal), (16.0, 8.0));
 
         // An undeclared physical axis falls back to `gap`.
         let plain = GroupElement::default().col().gap(8.0);
-        assert_eq!(plain.layout.effective_gap().main_px(), 8.0);
-        assert_eq!(plain.layout.effective_gap().cross_px(), 8.0);
+        assert_eq!(plain.layout.effective_gap().along(Direction::Vertical), (8.0, 8.0));
+
+        // And the pair form does not flip with the direction: `gap="8 16"` is 8 between rows and
+        // 16 between columns in a `<col>` *and* in a `<row>`.
+        let pair = Gap::from("8 16");
+        assert_eq!(pair.along(Direction::Vertical), (8.0, 16.0));
+        assert_eq!(pair.along(Direction::Horizontal), (16.0, 8.0));
     }
 }

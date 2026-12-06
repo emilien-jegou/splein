@@ -2,7 +2,7 @@
 
 use smallvec::SmallVec;
 
-use crate::foundation::{Distribution, Gap};
+use crate::foundation::Distribution;
 
 /// Main-axis allocation plan containing resolved item sizes and gap interval.
 pub struct MainAllocPlan {
@@ -32,7 +32,7 @@ pub struct MainAxisItems<'a> {
 /// another item's box to zero and silently remove its content from the display list.
 pub fn allocate_main_axis(
     available_space: f32,
-    gap: Gap,
+    gap_main: f32,
     distribution: Distribution,
     items: &MainAxisItems<'_>,
 ) -> MainAllocPlan {
@@ -49,7 +49,7 @@ pub fn allocate_main_axis(
         .map(|i| if items.is_fill[i] { items.grow[i].max(1.0) } else { items.grow[i].max(0.0) })
         .collect();
     let weight_sum: f32 = weights.iter().sum();
-    let mut gap_px = gap.main_px();
+    let mut gap_px = gap_main.max(0.0);
     let total_fixed_gaps = (count - 1) as f32 * gap_px;
     let mut plan_sizes: SmallVec<[f32; 8]> = items.desired.iter().copied().collect();
 
@@ -158,7 +158,6 @@ fn distribute_shrink(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::foundation::Gap;
 
     fn allocate(
         available: f32,
@@ -171,7 +170,7 @@ mod tests {
         let margins = vec![0.0; desired.len()];
         let plan = allocate_main_axis(
             available,
-            Gap::Fixed(0.0),
+            0.0,
             Distribution::Start,
             &MainAxisItems {
                 desired,
@@ -263,7 +262,7 @@ mod tests {
         let margins = [0.0, 0.0];
         let plan = allocate_main_axis(
             300.0,
-            Gap::Fixed(0.0),
+            0.0,
             Distribution::SpaceBetween,
             &MainAxisItems {
                 desired: &[50.0, 50.0],
@@ -284,7 +283,7 @@ mod tests {
         let margins = [0.0, 0.0];
         let plan = allocate_main_axis(
             100.0,
-            Gap::Fixed(0.0),
+            0.0,
             Distribution::Start,
             &MainAxisItems {
                 desired: &[80.0, 0.0],

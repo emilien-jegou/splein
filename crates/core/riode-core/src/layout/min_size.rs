@@ -100,7 +100,7 @@ fn min_group_size(arena: &mut TreeArena, id: NodeId, axis: Direction) -> f32 {
                 Direction::Vertical => pad.vertical(),
             };
     }
-    let gap_px = gap.main_px();
+    let gap_px = gap.along(axis).0;
     let pad = arena.get(id).style.padding;
     sum + gap_px * (flow.len().saturating_sub(1)) as f32
         + match axis {

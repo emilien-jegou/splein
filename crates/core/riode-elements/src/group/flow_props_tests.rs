@@ -14,7 +14,7 @@ fn the_flow_bundle_carries_the_flow_vocabulary() {
         .items(Alignment::Center)
         .apply_to(row::build())
         .into_def();
-    assert_eq!(def.layout.gap.main_px(), 12.0, "`gap` reaches the layout");
+    assert_eq!(def.layout.gap.vertical_px(), 12.0, "`gap` reaches the layout");
     assert_eq!(def.layout.distribution, Distribution::Center, "`justify` too");
     assert_eq!(def.layout.alignment, Alignment::Center, "and `items`");
 }
@@ -26,7 +26,7 @@ fn a_spread_composes_in_authored_order() {
     let flow = flow_props().gap(12.0).justify(Distribution::Center);
     let def = view! { <col {..flow} gap=2.0 /> }.into_def();
     assert_eq!(
-        def.layout.gap.main_px(),
+        def.layout.gap.vertical_px(),
         2.0,
         "the attribute after the spread overrides it"
     );
@@ -49,7 +49,7 @@ fn the_literal_form_matches_the_builder_form() {
     let built = flow_props().gap(6.0).items(Alignment::End);
     let a = literal.apply_to(row::build()).into_def();
     let b = built.apply_to(row::build()).into_def();
-    assert_eq!(a.layout.gap.main_px(), b.layout.gap.main_px());
+    assert_eq!(a.layout.gap.vertical_px(), b.layout.gap.vertical_px());
     assert_eq!(a.layout.alignment, b.layout.alignment);
 }
 
@@ -77,7 +77,10 @@ fn every_flow_prop_accepts_its_string_spelling() {
     }
     .into_def()
     .layout;
-    assert_eq!(layout.gap, Gap::Split { main: 8.0, cross: 16.0 }, "the documented pair");
+    assert_eq!(layout.gap, Gap::Split {
+            vertical: 8.0,
+            horizontal: 16.0,
+        }, "the documented pair");
     assert_eq!(layout.cols, Some(GridCols::Fit { min: 180.0 }));
     assert_eq!(layout.content, Some(Distribution::SpaceBetween));
     assert_eq!(layout.distribution, Distribution::SpaceBetween);

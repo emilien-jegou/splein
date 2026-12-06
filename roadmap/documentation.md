@@ -42,9 +42,15 @@ three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path
   `p="10 20"` is rank `axis`, a named side is rank `side`, and the more specific one wins whatever
   the write order — which is why `px={4}` beside `p="10 20"` sets the horizontal inset and leaves the
   vertical alone.
+  The same page owes the one rule that covers the whole family: **every spacing number here is
+  physical**. `gap="8 16"` is rows first, then columns, in a `<row>` as much as in a `<col>`, exactly
+  as `p="10 20"` is vertical then horizontal — while `justify`/`items` stay flow-relative, because
+  those are `justify-content`/`align-items` and the mental model transfers.
   - Why: the shorthand is the first thing a CSS-trained author writes and the precedence rule is
-    invisible until two of them disagree.
-  - Where: `04MarginPadding.mdx`, which teaches the single value today.
+    invisible until two of them disagree; a pair that flipped with the container's direction was
+    the one place this family contradicted itself.
+  - Where: `04MarginPadding.mdx`, which teaches the single value today, plus the `gap` row of
+    `40PropReference.mdx`'s spacing table.
   - Gate: the page shows the four arities side by side, the rank order in one line, and the
     `p="10 20"` + `px={4}` pair resolving to `(10, 4)`; the site builds.
 

@@ -3,7 +3,7 @@
 use smallvec::SmallVec;
 
 use crate::foundation::{
-    Alignment, Constraints, Direction, Distribution, FlowWrap, Gap, Padding, Point, Position,
+    Alignment, Constraints, Direction, Distribution, FlowWrap, Padding, Point, Position,
     ResolvedRect, Size,
 };
 use crate::layout::allocate_absolute::resolve_absolute_child;
@@ -263,7 +263,7 @@ struct SingleLine<'a> {
     content: (f32, f32),
     avail_main: f32,
     dist: Distribution,
-    gap: Gap,
+    gap_main: f32,
     prep: &'a AxisPrep,
 }
 
@@ -281,12 +281,12 @@ fn place_single_line(
         content: (_content_w, content_h),
         avail_main,
         dist,
-        gap,
+        gap_main,
         prep,
     } = line;
     let plan = allocate_main_axis(
         avail_main,
-        gap,
+        gap_main,
         dist,
         &MainAxisItems {
             desired: &prep.desired_main,
@@ -672,8 +672,7 @@ fn perform_node_layout(
             l.content,
         )
     };
-    let gap_main = gap.main_px();
-    let gap_cross = gap.cross_px();
+    let (gap_main, gap_cross) = gap.along(dir);
     let wrapping = flow_wrap == FlowWrap::Wrap;
     let cols_mode = grid_col_count(dir, cols, content_w, gap_main);
     let avail_main = match dir {
@@ -724,7 +723,7 @@ fn perform_node_layout(
                 content: (content_w, content_h),
                 avail_main,
                 dist,
-                gap,
+                gap_main,
                 prep: &prep,
             },
             result,

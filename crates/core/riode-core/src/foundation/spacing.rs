@@ -208,41 +208,61 @@ impl From<Margin> for Padding {
 
 crate::impl_value_from_number!(Padding, Padding::all);
 
+/// The space between a container's children.
+///
+/// **Physical, in CSS's order**: `gap="8 16"` is eight points between rows and sixteen between
+/// columns — `row-gap` then `column-gap` — in every container, whatever `direction` its children
+/// flow in. That is what `gap: 8px 16px` means in CSS and what `p="10 20"` means one prop over, so
+/// an author who has learned one has learned all of them.
+///
+/// It used to be *logical* (`main`, `cross`), which read the same string as vertical-then-horizontal
+/// in a `<col>` and horizontal-then-vertical in a `<row>`: the only spacing prop in the family whose
+/// numbers changed meaning with the container. [`LayoutConfig::effective_gap`] resolves the two
+/// axes against the direction once, so the layout passes ask for main/cross and never have to know.
+///
+/// [`LayoutConfig::effective_gap`]: crate::foundation::LayoutConfig::effective_gap
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub enum Gap {
+    /// The same space in both directions.
     Fixed(f32),
-    Split { main: f32, cross: f32 },
+    /// Rows then columns — CSS's `<row-gap> <column-gap>`.
+    Split { vertical: f32, horizontal: f32 },
 }
 
 impl Gap {
-    pub fn main_px(self) -> f32 {
+    /// The same gap along both axes.
+    pub fn both(px: f32) -> Self {
+        Gap::Fixed(px)
+    }
+
+    /// The gap between rows, in logical px.
+    pub fn vertical_px(self) -> f32 {
         match self {
             Gap::Fixed(px) if px.is_finite() => px.max(0.0),
             Gap::Fixed(_) => 0.0,
-            Gap::Split { main, .. } if main.is_finite() => main.max(0.0),
+            Gap::Split { vertical, .. } if vertical.is_finite() => vertical.max(0.0),
             Gap::Split { .. } => 0.0,
         }
     }
 
-    pub fn cross_px(self) -> f32 {
+    /// The gap between columns, in logical px.
+    pub fn horizontal_px(self) -> f32 {
         match self {
             Gap::Fixed(px) if px.is_finite() => px.max(0.0),
             Gap::Fixed(_) => 0.0,
-            Gap::Split { cross, .. } if cross.is_finite() => cross.max(0.0),
+            Gap::Split { horizontal, .. } if horizontal.is_finite() => horizontal.max(0.0),
             Gap::Split { .. } => 0.0,
         }
     }
 
-    pub fn with_main(self, main: f32) -> Self {
-        Gap::Split {
-            main,
-            cross: self.cross_px(),
-        }
-    }
-    pub fn with_cross(self, cross: f32) -> Self {
-        Gap::Split {
-            main: self.main_px(),
-            cross,
+    /// The gap as the layout passes want it — `(main, cross)` for a flow in `direction`.
+    ///
+    /// The one place the physical pair becomes a flow-relative one, so the two axes cannot be
+    /// swapped in one pass and not the other.
+    pub fn along(self, direction: super::alignment::Direction) -> (f32, f32) {
+        match direction {
+            super::alignment::Direction::Horizontal => (self.horizontal_px(), self.vertical_px()),
+            super::alignment::Direction::Vertical => (self.vertical_px(), self.horizontal_px()),
         }
     }
 }
@@ -266,11 +286,11 @@ impl From<&str> for Gap {
     /// everything it could not read anyway.
     fn from(s: &str) -> Self {
         match riode_grammar::gap::parse(s) {
-            Ok(spec) => match spec.cross {
-                None => Gap::Fixed(spec.main),
-                Some(cross) => Gap::Split {
-                    main: spec.main,
-                    cross,
+            Ok(spec) => match spec.horizontal {
+                None => Gap::Fixed(spec.vertical),
+                Some(horizontal) => Gap::Split {
+                    vertical: spec.vertical,
+                    horizontal,
                 },
             },
             Err(error) => {
@@ -345,23 +365,23 @@ mod gap_grammar_tests {
         assert_eq!(
             Gap::from("8 16"),
             Gap::Split {
-                main: 8.0,
-                cross: 16.0
-            }
+            vertical: 8.0,
+            horizontal: 16.0,
+        }
         );
         assert_eq!(
             Gap::from("8px 16px"),
             Gap::Split {
-                main: 8.0,
-                cross: 16.0
-            }
+            vertical: 8.0,
+            horizontal: 16.0,
+        }
         );
         assert_eq!(
             Gap::from("8 16px"),
             Gap::Split {
-                main: 8.0,
-                cross: 16.0
-            }
+            vertical: 8.0,
+            horizontal: 16.0,
+        }
         );
     }
 

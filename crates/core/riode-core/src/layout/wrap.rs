@@ -9,7 +9,7 @@
 use smallvec::SmallVec;
 
 use crate::foundation::Constraints;
-use crate::foundation::{Alignment, Distribution, Gap, Padding, Point, ResolvedRect};
+use crate::foundation::{Alignment, Distribution, Padding, Point, ResolvedRect};
 use crate::layout::allocate_cross::{resolve_child_cross, CrossMargins};
 use crate::layout::allocate_main::{allocate_main_axis, MainAxisItems};
 use crate::layout::engine::layout_node_full;
@@ -154,7 +154,7 @@ pub(crate) fn layout_wrapped_horizontal(
             .map(|&(s, e)| {
                 let plan = allocate_main_axis(
                     content_w,
-                    Gap::Fixed(gap_main),
+                    gap_main,
                     dist,
                     &MainAxisItems {
                         desired: &desired[s..e],
@@ -197,7 +197,7 @@ pub(crate) fn layout_wrapped_horizontal(
         let n = e - s;
         let plan = allocate_main_axis(
             content_w,
-            Gap::Fixed(gap_main),
+            gap_main,
             dist,
             &MainAxisItems {
                 desired: &desired[s..e],
@@ -400,7 +400,7 @@ pub(crate) fn layout_wrapped_vertical(
         let n = e - s;
         let plan = allocate_main_axis(
             content_h,
-            Gap::Fixed(gap_main),
+            gap_main,
             dist,
             &MainAxisItems {
                 desired: &desired[s..e],

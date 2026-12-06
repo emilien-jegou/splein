@@ -240,7 +240,7 @@ The axis is the *tag*: `<col>` is the vertical main axis, `<row>` the horizontal
 | Prop | Values | Flex equivalent |
 | :--- | :--- | :--- |
 | `<col>` / `<row>` | the tag itself | `flex-direction: column` / `row` |
-| `gap` | px | `gap`, on both axes |
+| `gap` | px, or a pair `"8 16"` | CSS's `gap` — one value on both axes, or **rows first, then columns** |
 | `gap_x` | px | **physical horizontal** gap → `column-gap`, whatever the flow |
 | `gap_y` | px | **physical vertical** gap → `row-gap`, whatever the flow |
 | `justify` | `start` `center` `end` `between` `around` `evenly` | **main** distribution = `justify-content` |
@@ -251,7 +251,9 @@ The axis is the *tag*: `<col>` is the vertical main axis, `<row>` the horizontal
 `justify`/`items` are **flow-relative, not screen-relative** — in a `col`,
 `justify="end"` pushes children *down* and `items="center"` centres them *across*.
 That is exactly `justify-content`/`align-items`, so the mental model transfers;
-`gap_x`/`gap_y` are the opposite and are physical. For centring both ways,
+the whole spacing family — `gap`, its pair, `gap_x`/`gap_y` — is **physical**, while
+`justify`/`items` are flow-relative: the pair does not flip when the container does. For centring
+both ways,
 `place="center"` is direction-proof. The removed spellings (`align`, `align_h`,
 `align_v`) are refused with a hint naming the replacement.
 
@@ -1422,7 +1424,7 @@ through `NodeQuery` and plain Rust tests over view-builder output.
 | child paints outside the rounded card | nothing clips by default | §5.3 |
 | `justify="end"` moved things down | main axis, not screen axis | §3.1 |
 | `<g gap={8}>` will not compile | the flow vocabulary belongs to `<col>`/`<row>`; `<g>` is a content box | §7.5 |
-| `gap_x` spaced vertically | main axis again | §3.1 |
+| `gap="8 16"` spaced sideways | rows first, then columns, in every container — the pair is physical, never main/cross | §3.1 |
 | `w={320}` shrank to nothing | fixed size is a desire; the floor is min-content, and `clip` floors at 0 | §3.3 |
 | aspect ratio did nothing | height must be `fit`, width must be bounded | §3.6 |
 | `w="50%"` became 0 | the parent had no finite size on that axis | §3.5 |

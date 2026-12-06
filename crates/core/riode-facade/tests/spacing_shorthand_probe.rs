@@ -16,7 +16,7 @@
 //! ambiguity.
 
 use riode::dsl::{GroupDef, GroupElement};
-use riode::foundation::{Gap, Margin, Padding};
+use riode::foundation::{Direction, Gap, Margin, Padding};
 use riode::prelude::*;
 
 fn setter(with: impl FnOnce(GroupElement) -> GroupElement) -> GroupDef {
@@ -109,24 +109,37 @@ fn a_one_axis_name_cannot_take_a_four_sided_value() {
     assert_eq!(
         view! { <col gap="8 16" /> }.into_def().layout.gap,
         Gap::Split {
-            main: 8.0,
-            cross: 16.0
+            vertical: 8.0,
+            horizontal: 16.0,
         }
     );
 }
 
 #[test]
-fn gap_measures_an_axis_and_gap_x_names_a_direction() {
-    // Two different questions share the prefix, and the audit's finding is that the names do not say
-    // so. `gap="8 16"` is *logical* — main axis then cross, which is why it is a `Gap` — while
-    // `gap_x` is *physical*: a horizontal number that overrides the main/cross split on the x axis
-    // in every direction (`LayoutConfig::gap_x`). They do not meet: on a `<col>` the pair form's
-    // first number is vertical, and on a `<row>` it is horizontal, while `gap_x` is horizontal in
-    // both. So `gap="8"` and `gap_x="8"` are not two spellings of anything.
-    let logical = view! { <col gap="8 16" /> }.into_def();
-    assert_eq!(logical.layout.gap_x, None, "the pair form is not physical");
+fn the_gap_pair_names_rows_then_columns_in_every_container() {
+    // CSS's `gap: 8px 16px` is row-gap then column-gap, and `p="10 20"` one prop over is vertical
+    // then horizontal — so the pair must not change meaning with the container's direction, which is
+    // what it used to do (main/cross: 8 vertical on a `<col>`, 8 *horizontal* on a `<row>`).
+    let col = view! { <col gap="8 16" /> }.into_def();
+    let row = view! { <row gap="8 16" /> }.into_def();
+    for def in [&col, &row] {
+        assert_eq!(def.layout.gap.vertical_px(), 8.0, "rows are always first");
+        assert_eq!(def.layout.gap.horizontal_px(), 16.0, "columns second");
+    }
+    // Folded against the direction, which is the only place the two are allowed to swap.
+    assert_eq!(col.layout.gap.along(Direction::Vertical), (8.0, 16.0));
+    assert_eq!(row.layout.gap.along(Direction::Horizontal), (16.0, 8.0));
+}
 
-    let physical = view! { <col gap_x="8" /> }.into_def();
-    assert_eq!(physical.layout.gap, Gap::Fixed(0.0), "and neither is this");
-    assert_eq!(physical.layout.gap_x, Some(8.0));
+#[test]
+fn a_named_axis_wins_over_the_pair_it_belongs_to() {
+    // The same rank `px=` has over `p=`: `gap_x` states the horizontal spacing on its own and the
+    // pair's second number is what it replaces, in either container.
+    let overridden = view! { <col gap="8 16" gap_x="4" /> }.into_def();
+    assert_eq!(overridden.layout.effective_gap().horizontal_px(), 4.0);
+    assert_eq!(overridden.layout.effective_gap().vertical_px(), 8.0);
+
+    // And a single `gap` is both axes, which is `Fixed` rather than a pair.
+    let both = view! { <col gap="8" /> }.into_def();
+    assert_eq!(both.layout.gap, Gap::Fixed(8.0));
 }
