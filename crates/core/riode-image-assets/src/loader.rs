@@ -18,10 +18,19 @@ static IN_FLIGHT: Mutex<Option<HashSet<AssetId>>> = Mutex::new(None);
 mod tests;
 
 /// Resolves a compiled image artifact, with the development source/JIT fallback.
-pub fn load_asset(id: [u8; 16], width: u32, height: u32, rel_asset_dir: &Path) -> ImageSource {
+///
+/// The identity arrives as the canonical hex a build printed, not as sixteen loose bytes: an
+/// `AssetId` is the blake3 identity of `(input, transform, engine_version)` (`roadmap/audit.md` H9),
+/// and the only public ways to obtain one are computing it or parsing that hex. A string the macro
+/// emitted and this function would not parse is a broken build, and it says so with a placeholder
+/// rather than a panic on the paint path.
+pub fn load_asset(id: &str, width: u32, height: u32, rel_asset_dir: &Path) -> ImageSource {
     let base_dir = resolve_workspace_dir();
     let asset_dir = base_dir.join(rel_asset_dir);
-    let asset_id = AssetId::from_bytes(id);
+    let Ok(asset_id) = id.parse::<AssetId>() else {
+        tracing::error!(%id, "image asset id is not a canonical AssetId; painting a placeholder");
+        return ImageSource::empty_placeholder(width, height);
+    };
     let path = asset_dir.join(format!("{}.bin", asset_id.as_hex()));
 
     // 1. If artifact is already baked, read directly

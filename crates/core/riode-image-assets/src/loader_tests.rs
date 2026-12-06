@@ -6,6 +6,13 @@ use maio_core::AssetId;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+/// An identity from its canonical hex — the only public way to name one
+/// (`roadmap/audit.md` H9: bytes are crate-private, the journal owns the hash).
+fn asset_id(fill: u8) -> AssetId {
+    let hex = format!("{fill:02x}").repeat(16);
+    hex.parse().expect("a canonical id")
+}
+
 fn asset_dir() -> PathBuf {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let path = std::env::temp_dir().join(format!(
@@ -47,7 +54,7 @@ fn write_artifact(directory: &Path, id: AssetId, fixture: ArtifactFixture<'_>) {
 #[test]
 fn baked_premultiplied_pixels_load_unchanged() {
     let directory = asset_dir();
-    let id = AssetId::from_bytes([3; 16]);
+    let id = asset_id(3);
     let pixels = [100, 25, 0, 128];
     write_artifact(&directory, id, ArtifactFixture {
         kind: ArtifactKind::Image,
@@ -66,7 +73,7 @@ fn baked_premultiplied_pixels_load_unchanged() {
 #[test]
 fn straight_alpha_is_converted_to_the_scene_pixel_convention() {
     let directory = asset_dir();
-    let id = AssetId::from_bytes([4; 16]);
+    let id = asset_id(4);
     write_artifact(&directory, id, ArtifactFixture {
         kind: ArtifactKind::Image,
         alpha: AlphaKind::Straight,
@@ -83,14 +90,14 @@ fn straight_alpha_is_converted_to_the_scene_pixel_convention() {
 #[test]
 fn wrong_kind_or_malformed_pixels_keep_the_declared_placeholder_size() {
     let directory = asset_dir();
-    let wrong_kind = AssetId::from_bytes([5; 16]);
+    let wrong_kind = asset_id(5);
     write_artifact(&directory, wrong_kind, ArtifactFixture {
         kind: ArtifactKind::Shader,
         alpha: AlphaKind::Premultiplied,
         dimensions: (1, 1),
         pixels: &[0; 4],
     });
-    let malformed = AssetId::from_bytes([6; 16]);
+    let malformed = asset_id(6);
     write_artifact(&directory, malformed, ArtifactFixture {
         kind: ArtifactKind::Image,
         alpha: AlphaKind::Premultiplied,

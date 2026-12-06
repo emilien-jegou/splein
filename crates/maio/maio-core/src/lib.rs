@@ -39,7 +39,13 @@ impl AssetId {
     }
 
     /// Construct an AssetId from raw bytes.
-    pub const fn from_bytes(bytes: [u8; 16]) -> Self {
+    ///
+    /// Crate-only (`roadmap/audit.md` H9): the maio journal, its dedup and the artifact store all
+    /// trust an `AssetId` to *be* the blake3 identity of `(input, transform, engine_version)`, so a
+    /// public constructor for arbitrary bytes is a way to mint an identity that names nothing. The
+    /// two public mints are [`hash`](Self::hash), which computes one, and `FromStr`, which reads the
+    /// canonical hex a build printed.
+    pub(crate) const fn from_bytes(bytes: [u8; 16]) -> Self {
         Self(bytes)
     }
 

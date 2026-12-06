@@ -63,10 +63,6 @@ real gate.
   - Why: the write path is careful (removal-under-lock, atomic rename, injective escaping), but any crate can open another crate's data dir, collide on a key, or plant bytes `use_record` will later fail to parse.
   - Where: `crates/toolkit/riode-toolkit-store/src/storage.rs:48,84,89,96,107`.
   - Fix: `open(scope)` resolving the dir internally, a `Namespace` handle that prefixes keys, raw byte access `pub(crate)`, `dir()` debug-only.
-- [ ] 🔒 **H9 — `AssetId::from_bytes` forges content-addressed identity** — a `pub const` constructor bypassing `hash()`, so any crate (including `maio-macros`) can mint an id for bytes that were never hashed.
-  - Why: the whole maio journal, dedup and artifact store trust `AssetId` to be the blake3 identity of `(input, transform_params, engine_version)`.
-  - Where: `crates/maio/maio-core/src/lib.rs:42` (used by `FromStr` at `:92` and by `hash()` at `:38`).
-  - Fix: `pub(crate)`; the only public mints stay `hash()` and `FromStr`.
 - [ ] 🔒 **H10 — Engine raw GPU capability chain** — `device()`, `queue()`, `persistent()`, `persistent_view()`, `instance()`, `config()`, `adapter_info()` and `init_with_target(impl Into<wgpu::SurfaceTarget>)` expose the raw device, and `WgpuRenderer::gpu()` re-exports the whole context upward.
   - Why: the renderer's job is to *be* the wgpu domain; the platform crate is already wgpu-typed through `init_with_target` (`riode-platform-wayland/src/runner.rs:190`), bypassing the `Backend` seam, and `renderer.gpu().device()` reaches every `pub(crate)` cache two steps away.
   - Where: `crates/engines/riode-engine-wgpu/src/context.rs:647-691`, `:451`; `renderer/mod.rs:111`.
@@ -169,4 +165,4 @@ real gate.
 - The Zero-GPU contract is the proof that Cargo-enforced gates work here: core has no rasterizer dependency, backends arrive via `AppConfig::backend_factory` consuming only the `scene` display list. Do not weaken it for a convenience.
 - Fail-closed auth defaults are deliberate and stay: the thesis applies to *internal* invariants, not to guards against the external world that types cannot seal.
 - Wayland `delegate_noop!`/`unreachable!` traps are a documented exception: the protocol surface cannot be narrowed client-side.
-- Fix order (each step is small and test-first through the new API): (1) `TreeArena` pilot — private plumbing fields + verbs, `arena_tests.rs` rewritten through the public API; (2) thread `Runtime` explicitly and drop `ambient_guard` from the public path; (3) security gates at compile time (capped retries, sealed `Polkit.flow`/`AuthRequest`); (4) identity minting closed (`AssetId::from_bytes`, `Key`, `Signal::new`); (5) enumerated re-exports, de-glob or delete shims, stop the DSL re-exports in `riode-input`; (6) `Spawner`/`Clock`/fake-bus seams.
+- Fix order (each step is small and test-first through the new API): (1) `TreeArena` pilot — private plumbing fields + verbs, `arena_tests.rs` rewritten through the public API; (2) thread `Runtime` explicitly and drop `ambient_guard` from the public path; (3) security gates at compile time (capped retries, sealed `Polkit.flow`/`AuthRequest`); (4) identity minting closed (`Key`, `Signal::new`); (5) enumerated re-exports, de-glob or delete shims, stop the DSL re-exports in `riode-input`; (6) `Spawner`/`Clock`/fake-bus seams.

@@ -53,11 +53,13 @@ pub(crate) fn bake_image(
 
     track_dependencies(&[asset.abs(), registration.manifest.as_path()]);
 
-    let id = registration.id.as_bytes();
+    // The id leaves the macro as the canonical hex the journal prints, which is the only public
+    // way to name an existing identity (`roadmap/audit.md` H9).
+    let id = registration.id.as_hex();
     Ok(BakedAsset {
         tokens: quote! {
             ::riode::image::load_asset(
-                [#(#id),*],
+                #id,
                 #width,
                 #height,
                 ::std::path::Path::new("target/assets"),
