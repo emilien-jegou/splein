@@ -12,4 +12,4 @@ pub use loader::load_asset;
 pub use raster::ImageProcessor;
 
 /// Remote pictures: fetch + decode to the shared RGBA8 source (T4.6).
-pub use remote::{decode_image, fetch_image, fetch_image_with};
+pub use remote::{decode_image, fetch_image, fetch_image_with, Fetch, ImageLimits};

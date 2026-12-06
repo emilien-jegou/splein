@@ -83,10 +83,6 @@ per commit.
 
 ## High — the wire: untrusted bytes and fields
 
-- [ ] 🔒 **A compressed picture cannot be decoded into a gigabyte, because the decode is reached only through a checked header.** `fetch_image_with` passes `Limits::default()` and hands the whole body to `load_from_memory`, which decodes at header dimensions before `into_rgba8` allocates four bytes per pixel — a few-KB PNG at 40000² is 6.4 GB. `ImageLimits { transfer, max_pixels, max_dimension }` is a parameter of the fetch, the dimensions are read from the header first, and the `DynamicImage` is produced only after they pass, so there is no `load_from_memory(bytes)` call site left; `Cancel::never()` becomes the caller's token.
-  - Where: `crates/core/riode-image-assets/src/remote.rs:36,49-51`
-  - Gate: `remote_tests.rs::a_body_over_the_byte_cap_is_refused`, `a_picture_over_the_pixel_cap_is_refused_before_decoding`
-
 - [ ] 🐛 **An unsolicited PAM reply cannot be written, because answering consumes the prompt it answers.** `respond(&str)` dropped the `consumed` argument and no-ops unless a prompt is awaited — the defect is gone, but the guard is a `Signal<bool>` read at the top of the call, which is exactly the shape that can drift. `respond` takes the outstanding prompt *by value* (a `Prompt` token produced when a message arrives and consumed by the reply), so there is no call to make when nothing asked, and the gate becomes the type. The test is still owed either way.
   - Where: `crates/toolkit/riode-toolkit-auth/src/pam.rs:154-157,186-190`, `polkit/src/flow.rs:309-312`
   - Gate: `pam.rs::an_unsolicited_response_never_reaches_the_child` (stub script, no pump past the message, then assert the next reply is the one that lands)
