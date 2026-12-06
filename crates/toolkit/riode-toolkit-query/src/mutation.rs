@@ -1,6 +1,6 @@
 // Responsibility: use_mutation — one write, serialized, with its state exposed.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -13,6 +13,42 @@ use crate::status::MutationState;
 
 /// The work a mutation performs, shared with the worker that runs it.
 type Work<I, O> = Arc<dyn Fn(I, &Cancel) -> HookResult<O> + Send + Sync>;
+
+/// One run's right to publish its outcome.
+///
+/// A run does not publish because it finished; it publishes because it still
+/// holds the ticket. The slot below holds the live one, so `cancel` and `reset`
+/// retire a run by voiding its ticket — and a body that was already past its
+/// token check has nothing left to write with.
+///
+/// This replaces a generation counter compared by the apply step: a number
+/// every future writer had to remember to bump, which `reset` forgot, so the run
+/// it was hiding published `Success` over the `Idle` a frame later.
+#[derive(Clone)]
+struct RunTicket {
+    /// Whether this run may still publish. Shared, because retiring a run and
+    /// publishing its outcome happen on different threads.
+    alive: Rc<Cell<bool>>,
+}
+
+impl RunTicket {
+    /// A fresh ticket, live from the moment it is made.
+    fn new() -> Self {
+        Self {
+            alive: Rc::new(Cell::new(true)),
+        }
+    }
+
+    /// Whether this run may still publish.
+    fn is_live(&self) -> bool {
+        self.alive.get()
+    }
+
+    /// Retires the run, for good.
+    fn void(&self) {
+        self.alive.set(false);
+    }
+}
 
 /// A write's builder.
 pub struct UseMutation;
@@ -34,44 +70,43 @@ impl UseMutation {
         let state = use_signal(MutationState::<O>::Idle);
         // Hook-scoped, so a rebuild keeps the token of a run already in flight.
         let cancel_slot: Rc<RefCell<Option<Canceller>>> = use_cell(|| None);
-        // Bumped by `cancel`, compared by the apply step: a run whose token fired
-        // but whose body never polled it must not publish a result over the
-        // `Idle` a cancel just wrote, and must not be mistaken for the next run.
-        let generation: Rc<RefCell<u64>> = use_cell(|| 0u64);
+        // The run in flight, held so `cancel` and `reset` can retire it. Hook
+        // scoped: a rebuild must find the live ticket, or it would leave a run
+        // that can still publish with nobody able to void it.
+        let live: Rc<RefCell<Option<RunTicket>>> = use_cell(|| None);
         let work: Work<I, O> = Arc::new(work);
 
         let start: Rc<dyn Fn(I)> = {
             let runtime = Rc::clone(&runtime);
             let cancel_slot = Rc::clone(&cancel_slot);
-            let generation = Rc::clone(&generation);
+            let live = Rc::clone(&live);
             Rc::new(move |input: I| {
                 // Serialized per mutation: a double-click on "save" must not
                 // race itself into two writes with one winner.
                 if matches!(state.get(), MutationState::Pending) {
                     return;
                 }
-                let run_id = {
-                    let mut generation = generation.borrow_mut();
-                    *generation += 1;
-                    *generation
-                };
+                let ticket = RunTicket::new();
+                *live.borrow_mut() = Some(ticket.clone());
                 let (token, canceller) = cancel::channel();
                 *cancel_slot.borrow_mut() = Some(canceller);
                 state.set(MutationState::Pending);
 
                 let work = Arc::clone(&work);
                 let apply_slot = Rc::clone(&cancel_slot);
-                let apply_generation = Rc::clone(&generation);
+                let apply_live = Rc::clone(&live);
+                let apply_ticket = ticket;
                 spawn_task_with(
                     &runtime,
                     move || work(input, &token),
                     move |outcome: HookResult<O>| {
-                        // A superseded or cancelled run: its outcome is not this
-                        // mutation's news any more.
-                        if *apply_generation.borrow() != run_id {
+                        // A retired run — superseded, cancelled or reset: its
+                        // outcome is not this mutation's news any more.
+                        if !apply_ticket.is_live() {
                             return;
                         }
                         *apply_slot.borrow_mut() = None;
+                        *apply_live.borrow_mut() = None;
                         match outcome {
                             Ok(value) => state.set(MutationState::Success(value)),
                             // Cancelled is not a failure state: it means this
@@ -88,7 +123,7 @@ impl UseMutation {
             state,
             start,
             cancel_slot,
-            generation,
+            live,
         }
     }
 }
@@ -98,7 +133,8 @@ pub struct Mutation<I, O: Clone + 'static> {
     state: Signal<MutationState<O>>,
     start: Rc<dyn Fn(I)>,
     cancel_slot: Rc<RefCell<Option<Canceller>>>,
-    generation: Rc<RefCell<u64>>,
+    /// The run in flight, as the right to publish.
+    live: Rc<RefCell<Option<RunTicket>>>,
 }
 
 impl<I, O: Clone + 'static> Clone for Mutation<I, O> {
@@ -107,7 +143,7 @@ impl<I, O: Clone + 'static> Clone for Mutation<I, O> {
             state: self.state,
             start: Rc::clone(&self.start),
             cancel_slot: Rc::clone(&self.cancel_slot),
-            generation: Rc::clone(&self.generation),
+            live: Rc::clone(&self.live),
         }
     }
 }
@@ -130,13 +166,15 @@ impl<I, O: Clone + 'static> Mutation<I, O> {
 
     /// Abandons the in-flight run, leaving the mutation `Idle`.
     ///
-    /// Both halves matter. The token asks the work to stop; the bumped
-    /// generation makes the outcome void, because a blocking body may finish
-    /// anyway. And the state returns to `Idle` rather than staying `Pending`:
-    /// `run` ignores input while pending, so a stuck `Pending` would turn every
-    /// later save into a silent no-op.
+    /// Both halves matter. The ticket is voided first, so the outcome has
+    /// nowhere to land even though a blocking body may finish anyway; the token
+    /// then asks the work to stop. And the state returns to `Idle` rather than
+    /// staying `Pending`: `run` ignores input while pending, so a stuck
+    /// `Pending` would turn every later save into a silent no-op.
     pub fn cancel(&self) {
-        *self.generation.borrow_mut() += 1;
+        if let Some(ticket) = self.live.borrow_mut().take() {
+            ticket.void();
+        }
         if let Some(canceller) = self.cancel_slot.borrow_mut().take() {
             canceller.cancel();
         }
@@ -144,7 +182,14 @@ impl<I, O: Clone + 'static> Mutation<I, O> {
     }
 
     /// Returns to `Idle`, dropping any result on hand.
+    ///
+    /// The same supersession [`Self::cancel`] performs, because a result nobody
+    /// is waiting for is not a result: `reset` used to write `Idle` and nothing
+    /// else, so the run it was hiding published `Success` over it — and left an
+    /// orphan the next `run` started on top of. The two names are the caller's
+    /// intent, not two behaviours: `cancel` says "stop this", `reset` says
+    /// "forget it".
     pub fn reset(&self) {
-        self.state.set(MutationState::Idle)
+        self.cancel();
     }
 }

@@ -22,10 +22,6 @@ surgery on `Entry`.
 
 ## High
 
-- [ ] 🐛 **A reset run cannot publish over the reset, because publishing consumes a ticket the reset invalidates.** `reset()` only writes `Idle`; unlike `cancel()` it neither bumps the generation nor cancels, so the still-running run publishes `Success`/`Error` over it and the next `run` can start on top of an orphan. A one-shot `RunTicket` (the `ApplyTicket` already specified as `audit-defensive.md` D5) is what `apply` requires, and `reset`/`cancel` both supersede it — so the check at `flight.rs:71` stops being a generation comparison every future writer must remember.
-  - Where: `crates/toolkit/riode-toolkit-query/src/mutation.rs:40,71-80,138-149`
-  - Gate: `tests/mutation.rs::a_reset_voids_the_run_already_in_flight` (the crate has no test module today)
-
 - [ ] 🐛 **A loader cannot run for a navigation that did not commit, because warming requires the committed value.** Half the finding is already false — `Deny` and `Ask` never reach `commit` — but inside `commit` every loader runs before `stack.update` reports whether the stack moved, and `retire()` runs first, so pushing the current route starts loaders and cancels the previous navigation's warm for a navigation that does nothing. `commit` returns `Option<Committed<R>>` and only `Committed` has `warm()`, so the order is the type's rather than a line's; `resolve` and `restore` take the same pair.
   - Where: `crates/toolkit/riode-toolkit-router/src/router.rs:218-257`
   - Gate: `tests/navigation/main.rs::a_navigating_to_where_you_are_starts_no_loader_and_retires_no_warm`, `a_pending_confirmation_starts_no_loader`
