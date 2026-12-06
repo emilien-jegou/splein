@@ -14,7 +14,7 @@ fn rect(x: f32, y: f32) -> ResolvedRect {
 
 /// Every `animate` needs a hook scope; one ambient runtime + keyed scope
 /// per test, shared by the timeline helpers below.
-fn scoped<R>(key: &str, body: impl FnOnce() -> R) -> (Rc<RefCell<ReactiveRuntime>>, R) {
+fn scoped<R>(key: &'static str, body: impl FnOnce() -> R) -> (Rc<RefCell<ReactiveRuntime>>, R) {
     let rt = Rc::new(RefCell::new(ReactiveRuntime::default()));
     let _ambient = ambient_guard(&rt);
     let value = Cx::new(Rc::clone(&rt)).enter_keyed(key, body);

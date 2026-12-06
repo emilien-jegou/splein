@@ -11,7 +11,7 @@ use crate::reactive::computed::Computed;
 use crate::reactive::effect::Effect;
 use crate::reactive::readable::Readable;
 use crate::reactive::runtime::ReactiveRuntime;
-use crate::reactive::scope_identity::ScopeIdentity;
+use crate::reactive::scope_identity::{KeyId, ScopeIdentity, ScopeKey};
 use crate::reactive::signal::Signal;
 use crate::foundation::Viewport;
 use crate::reactive::ticker::Ticker;
@@ -152,8 +152,11 @@ impl Cx {
     /// changes on every rebuild; qualifying the key by it would hand every row a new identity
     /// each time and silently reset its hooks (FLIP included). An unstable parent promises no
     /// recall anyway, so the key alone is the strongest identity available.
-    pub fn enter_keyed<R>(&self, key: impl AsRef<str>, body: impl FnOnce() -> R) -> R {
-        let key = key.as_ref();
+    pub fn enter_keyed<R, K: ScopeKey>(&self, key: K, body: impl FnOnce() -> R) -> R {
+        // The key is a value, not its text: two keys that print alike are two
+        // instances, and a component whose key type changes cannot silently keep
+        // the other one's state.
+        let key = KeyId::new(key);
         let instance = CURRENT.with(|stack| {
             let stack = stack.borrow();
             match stack.last() {

@@ -1,7 +1,16 @@
 // Responsibility: Child segment representation, flat segment concatenation, and collection iterators.
 
-use crate::dsl::element::Element;
+use super::element::Element;
+use super::super::reactive::scope_identity::{KeyId, ScopeKey};
 use std::rc::Rc;
+
+/// The key a row has when the list is keyed by position.
+///
+/// A type of its own rather than a bare `usize`: an index-keyed list and a list
+/// keyed by an integer id would otherwise be one scope per number, and the two
+/// lists would share rows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct IndexKey(pub(crate) usize);
 
 #[derive(Clone)]
 pub enum ChildSegment {
@@ -16,7 +25,7 @@ impl ChildSegment {
     where
         R: IntoItems<S> + 'static,
         S: 'static,
-        K: ToString,
+        K: ScopeKey,
         KeyFn: Fn(&S) -> K + 'static,
         F: Fn(usize, S) -> Vec<ChildSegment> + 'static,
     {
@@ -25,7 +34,10 @@ impl ChildSegment {
                 .into_items()
                 .enumerate()
                 .flat_map(|(i, item)| {
-                    let identity = key_fn(&item).to_string();
+                    // The key is the item's identity, not its rendering: the key
+                    // type travels with the value, so two keys that read alike
+                    // are still two rows.
+                    let identity = KeyId::new(key_fn(&item));
                     let segments = match crate::reactive::Cx::current() {
                         Some(cx) => cx.enter_keyed(identity.clone(), || row(i, item)),
                         None => row(i, item),
@@ -57,7 +69,7 @@ impl ChildSegment {
                 .into_items()
                 .enumerate()
                 .flat_map(|(i, s)| match crate::reactive::Cx::current() {
-                    Some(cx) => cx.enter_keyed(format!("index-{i}"), || row(i, s)),
+                    Some(cx) => cx.enter_keyed(IndexKey(i), || row(i, s)),
                     None => row(i, s),
                 })
                 .collect();
@@ -130,3 +142,7 @@ impl<T: Clone + 'static> IntoItems<T> for crate::reactive::Computed<Vec<T>> {
         self.get().into_iter()
     }
 }
+
+#[cfg(test)]
+#[path = "children_keyed_tests.rs"]
+mod keyed_tests;
