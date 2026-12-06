@@ -16,31 +16,9 @@ means `crates/core/riode-elements/macros/` (there is no root `macros/`).
 
 ## Gestures
 
-- [ ] 🧭 **Two-pointer gestures, and a drag that starts on another element.** The drag phases are
-  already channels — `on:drag_start`/`on:drag_step`/`on:drag_end` in the group event table, with
-  `DragInfo`'s `position`/`delta`/`velocity`/`held` — so a one-pointer pan needs nothing. What is
-  absent is any notion of a *second* pointer: `input/` tracks one, `PointerEvent` has no count, so
-  there is no `on:pinch`, no `on:pan` carrying a centroid and a scale, and no `use_drag_controls`.
-  `ReorderState::grab`/`drag`/`release` (`dsl/reorder.rs`) stays the reorder-shaped equivalent of a
-  drag handle, not a general one.
-  - Why: a trackpad pinch or two-finger pan is the only zoom a shell has, and a drag handle, a slider
-    knob and "drag from the label" still need a drag captured by the element that owns the value.
-  - Where: `crates/core/riode-core/src/input/tracker.rs`, `input/event.rs` (`DragInfo`),
-    `crates/core/riode-elements/macros/src/schema/group.rs`, `crates/ui/riode-input/src/`,
-    `riode-core/src/dsl/reorder.rs` (the shape to generalise).
-  - Gate: a two-finger fixture reports a scale and a delta with the pointer centroid, and a gesture
-    starting on two nodes reports to their common ancestor; a pointer-down on one node starts a drag
-    whose motion lands on another, and release clears it.
-
-  ```rust
-  // before — nothing: the two pointers are tracked by hand off raw events
-  let pts = use_signal(Vec::<Point>::new());
-  <g on:pointer_down={move |e: &PointerEvent| pts.update(|p| p.push(e.position))}
-     on:pointer_move={move |e: &PointerEvent| span.set(spread(&pts.get(), e.position))}>
-
-  // after — the gesture exists, with the centroid and the scale it means
-  <g on:pinch={move |p: &PinchInfo| zoom.set(p.scale)}>
-  ```
+The gesture *vocabulary* is `roadmap/gestures.md`: two-pointer recognition (`pinch`, `swipe`), the
+cancel report, `context-menu`, `long-press`, `key-up` and focus. What stays here is what a *list*
+does with a gesture it already has.
 
 - [ ] 🐛 **Reorder's unported edge cases.** *(The keyboard half landed 2026-12-07:
   `ReorderState::nudge(label, delta)` is the no-pointer reorder — arithmetic on the current slot,

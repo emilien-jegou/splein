@@ -170,6 +170,17 @@ layout::transaction(|| {                   // the ordinary case the hook never h
 // the place it does it. The `on:` namespace itself is section 6.
 <g on:pinch={move |p: &PinchInfo| zoom.set(p.scale)}>
 
+// ── OPEN — the gesture vocabulary: one prop per recognisable gesture (roadmap/gestures.md) ──────
+// Samples are complete and they are not what an app writes. Only `on:drag-*` is a gesture today.
+<g on:pinch={move |p: &PinchInfo| zoom.set(p.scale)}>       // scale, rotation, and a two-finger
+                                                            // pan (scale == 1.0) are one event
+<g on:swipe={move |s: &SwipeInfo| if s.direction == Direction::Left { next() }} />  // fired once, at the end
+<g on:pointer-cancel={move |c: &CancelInfo| row.home()} />   // the gesture was taken away
+<g on:context-menu={move |c: &ContextInfo| menu.open_at(c.position)} />
+<g on:long-press={move |p: &LongPressInfo| peek.begin(p.position)} />   // held, not dragged
+<g on:key-up={move |k: &KeyEvent| peek.end()} />
+<g on:focus={…} on:blur={…} />
+
 // ── OPEN — a scroll-driven timeline, declared on the element ────────────────────────────────────
 <g from="opacity 0" timeline="view entry cover 40%" transition={spring} />
 

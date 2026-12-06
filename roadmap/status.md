@@ -42,7 +42,7 @@ thing after the flag, which is the position that matters.
 ## Highest priority
 
 The order is the owner's call of 2026-12-05, and it is about what the framework *is* rather than what
-is broken: the four items below change the spelling of every app written after them, so they get
+is broken: the items below change the spelling of every app written after them, so they get
 cheaper the sooner they land and more expensive the longer the current spellings are copied.
 **Closed 2026-12-06 — `namespace-props.md`.** A namespace is a prop group and a component may own
 one: `#[props(default_namespace = "on")]` on a `Props` record declares it, `on : member` from a call
@@ -55,7 +55,17 @@ type. Gate: `crates/core/riode-elements/tests/namespace_probe.rs`. Page work: th
 `documentation.md`'s queue.
 
 
-1. **`animation-triggers.md` — the gestures that are not a pointer yet.** *(FLIP landed 2026-12-06:
+1. **`gestures.md` — the gesture, named instead of derived.** *(Owner's call, 2026-12-07: high
+   priority, `pinch` first.)* The engine publishes samples — a press, a move, a wheel delta, a key —
+   and that layer is complete; what an app author writes is the layer above it, and only
+   `on:drag-*` exists. The file names the seven gestures that earn a prop: `pinch` (scale, rotation
+   and a two-finger pan are three readings of the same two points, so they are one event), `swipe`
+   (the commitment a gesture's end makes, fired once), `pointer-cancel` (a correctness bug before it
+   is a feature — the tracker already clears the state and reports nothing), `context-menu`,
+   `long-press`, `key-up`, and `focus`/`blur`. Two rules: a gesture reports what the samples cannot,
+   and a gesture's life is `GesturePhase` — one enum, shared with the wheel. The groundwork landed
+   the same day: `PointerEvent` carries a `PointerId`, and `ScrollPhase` became `GesturePhase`.
+2. **`animation-triggers.md` — the motion that follows a gesture, not a `set`.** *(FLIP landed 2026-12-06:
    the layout pass seeds the offset, the engine decays it, `painted_rect` is the one drawn box, and
    every claim is pinned by `pipeline/layout_motion_tests.rs`. The owner's call of 2026-12-07 then
    landed too, 2026-12-06: a layout write is a **transaction** — `layout::transaction(|| …)` with a
@@ -64,14 +74,14 @@ type. Gate: `crates/core/riode-elements/tests/namespace_probe.rs`. Page work: th
    through the same `riode_grammar::drag` parser `drag!(…)` calls. The scroll release landed too,
    2026-12-07: `Computed<bool>::once()` latches a reveal, and `TimelineHandle::snap_to_nearest_label`
    spends a spring landing a released playhead on a declared beat — the first consumer
-   `ScrollPhase::Ended` has ever had. The element-site stagger was verified the same day: the word
+   `GesturePhase::Ended` has ever had. The element-site stagger was verified the same day: the word
    `stagger <secs>` in `enter=` is the whole spelling, applied by child index, and it matches
    `Stagger` to the micron. The stagger grew its second dimension the same day: `Stagger::grid` counts
    rings from an anchor cell, and `stagger_each` computes each item's target when the timeline
-   plays.)* What leads the file now is the missing half of the input
-   layer: a second pointer. A trackpad pinch is the only zoom a shell has, and no event carries a
-   centroid or a scale.
-2. ~~`lint.md` — the best-practice lint.~~ **Closed 2026-12-07**; the file is gone and the catalogue
+   plays.)* What leads the file now is no longer a gesture — the vocabulary moved to `gestures.md`
+   on 2026-12-07 — but what a *list* does with one it already has: reorder's autoscroll wiring, and
+   the declared scroll timeline.
+3. ~~`lint.md` — the best-practice lint.~~ **Closed 2026-12-07**; the file is gone and the catalogue
    is `docs/riode-lint.md` R17. Nineteen rules, warnings only. The last two were `manual-layout-motion`
    (a `use_layout(` site, because the engine glides a moved box itself) and the arity rule's `->`
    blind spot, which turned out to be two flat bracket counts rather than one. The lint now gates no
@@ -85,13 +95,13 @@ type. Gate: `crates/core/riode-elements/tests/namespace_probe.rs`. Page work: th
    because an eager brace is what makes `fill=tone {..paint}` read as the struct literal
    `tone { ..paint }` — `refuse_unbraced_struct_literal` errors and names `x={Foo { a: 1 }}`.
    The page work is the second item of `documentation.md`'s queue.
-3. **`grammars.md` — one parser, one grammar, and the spelling audit.** *(Owner's call, 2026-12-07:
+4. **`grammars.md` — one parser, one grammar, and the spelling audit.** *(Owner's call, 2026-12-07:
    the audit leads the file. Eleven macros and twenty-odd attribute grammars landed in a short
    window; none has been checked against the rule that earned it — a shorthand may not be narrower
    than the method it stands for, and it may not be a hack. `p` takes a box, `px` does not; `m`
    takes a box, `mx` does not. Those asymmetries have to be decisions.)* Every attribute grammar is
    now build-time (2026-12-07), and four of the seven compile-vs-runtime divergences are closed.
-4. **`signatures.md` — what a call site may look like.** *(Owner's call, 2026-12-07: a constructor
+5. **`signatures.md` — what a call site may look like.** *(Owner's call, 2026-12-07: a constructor
    takes the minimum argument, so `Transition::ease(1.0)` replaces `Transition::ease(1.0,
    Ease::Linear)`. It is the same rule as the audit, one level down: a default spelled out is a
    decision the reader has to un-read.)* The hook half of that call is now its own feature and leads
@@ -100,20 +110,20 @@ type. Gate: `crates/core/riode-elements/tests/namespace_probe.rs`. Page work: th
 
 Then the existing list, in this order and for these reasons:
 
-5. `audit.md` — still the only Critical finding: `ElementNode::reconcile` hands `&mut TreeArena` and
+6. `audit.md` — still the only Critical finding: `ElementNode::reconcile` hands `&mut TreeArena` and
    `&mut SubscriberRouter` to arbitrary downstream code, so any element or component author can rewrite
    the style, dirty flags and presence signals of nodes they do not own. Re-audited 2026-12-05:
    `dsl/element.rs:19-25` still passes both, `:75` still writes `component_owner` through
    `arena.get_mut`, `ReconcileCtx` appears nowhere outside the roadmap, and `dsl/` still carries 24
-   `&mut TreeArena` parameters across 11 files. It falls from first to seventh only because nothing
+   `&mut TreeArena` parameters across 11 files. It falls from first to sixth only because nothing
    outside this repository can exploit it yet, while item 1 is paid for by every app written today.
-6. `seams.md` — the child seam is the surface users write every day; three of its ten items are
+7. `seams.md` — the child seam is the surface users write every day; three of its ten items are
    asymmetries that make the documented rule false in practice.
-7. `glass-renderer.md` — the engine still owns a `Pass::wgsl()` in core (the paint-ABI leak), which
+8. `glass-renderer.md` — the engine still owns a `Pass::wgsl()` in core (the paint-ABI leak), which
    contradicts the Zero-GPU contract that AGENTS.md calls invariant 1.
-8. `scroll.md` — Stage 4 is half-built (`VirtualList` shipped, `Sheet` and `Tiles` did not), so the
+9. `scroll.md` — Stage 4 is half-built (`VirtualList` shipped, `Sheet` and `Tiles` did not), so the
    framework carries a component the plan says should have moved to `examples/`.
-9. `documentation.md` — the docs are the product surface, and two of its open items are pages that do
+10. `documentation.md` — the docs are the product surface, and two of its open items are pages that do
    not exist while their nav entries do.
 
 ## Status
@@ -134,14 +144,15 @@ Then the existing list, in this order and for these reasons:
 | `toolkit.md` | `crates/toolkit/` — the platform and service crates | 2026-12-01 | 25 | 0 | 0 | open |
 | `toolkit-system.md` | desktop/system integration — tray, notifications, polkit, store | 2026-12-02 | 5 | 0 | 10 | open, mostly deferred |
 | `animation.md` | the motion API — springs, transitions, the declared phases, presence | 2026-12-03 | 11 | 0 | 2 | open |
-| `animation-triggers.md` | what starts a motion without a `set` — layout, gestures, scroll, stagger | 2026-12-03 | 3 | 0 | 0 | open — FLIP, the layout transaction, `drag="…"`, the scroll release, the element-site stagger, the stagger grid and the keyboard reorder landed; two-pointer gestures lead |
+| `gestures.md` | the named gesture — pinch, swipe, cancel, the press-and-hold family | 2026-12-07 | 7 | 0 | 2 | open — `pinch` leads |
+| `animation-triggers.md` | what starts a motion without a `set` — layout, gestures, scroll, stagger | 2026-12-03 | 2 | 0 | 0 | open — FLIP, the layout transaction, `drag="…"`, the scroll release, the element-site stagger, the stagger grid and the keyboard reorder landed; reorder's autoscroll wiring leads |
 | `animation-engine.md` | the animation execution model — tracks, sampling, scheduling | 2026-12-03 | 5 | 0 | 1 | open |
 | `documentation.md` | the end-user documentation site, and the queue features feed page work into | 2026-12-03 | 15 | 0 | 0 | open |
 | `scroll.md` | the viewport: publication, windowing, the components that leave | 2026-12-04 | 4 | 1 | 1 | open, Stage 4 half-built |
 | `never-crash.md` | the panic policy — what may panic and what must not | 2026-12-05 | 3 | 0 | 0 | policy + 3 open |
 | `seams.md` | the child-value boundary, doc pins, verification debt | 2026-12-05 | 9 | 1 | 0 | open |
 
-Totals: **238 open, 4 unverified, 50 deferred**. Twenty-one features; four closed.
+Totals: **244 open, 4 unverified, 52 deferred**. Twenty-two features; four closed.
 
 ## Reading these numbers
 
