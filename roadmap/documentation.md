@@ -17,6 +17,37 @@ three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path
 
 ## Queued from features
 
+- [ ] 🧭 **One shadow, in layers, and the two things the stage cannot draw.** *(from
+  `roadmap/grammars.md`, whose `shadow` divergence closed — the last of the seven)* `shadow=` and
+  `Shadow::from_str` now read one grammar, so the layered form is reachable from both:
+  `shadow="0 2 4 #00000033, 0 8 24"` is a stack, `inset` may lead a layer or sit anywhere inside it,
+  `4` alone is Material's elevation and `none` is the identity. The page owes the reader the two
+  limits that are the *stage's* and not CSS's, because a copied CSS snippet is what will hit them: a
+  shadow carries **one colour**, so only the first layer may name one, and only the first layer
+  carries a spread — the stage layers the falloff, not the box. It should also state the one
+  ambiguity CSS itself has, resolved the same way here: a fourth token is a spread when it reads as
+  a length and the colour when it does not.
+  - Why: `18Shadows.mdx` teaches a single shadow, so an author reproducing a two-layer CSS shadow
+    from memory discovers the one-colour rule as a build error with no page to explain it.
+  - Where: `18Shadows.mdx`, in the section that already shows the CSS-shaped form.
+  - Gate: the page shows the stacked form, both refusals quoted verbatim from the grammar's own
+    message, and the elevation/`none` pair; the site builds.
+
+- [ ] 🧭 **A box spacing is one to four numbers, whichever path you come from.** *(from
+  `roadmap/grammars.md`, whose box-spacing divergence closed)* `p="10 20"` and `m="10 20 30"` are
+  CSS's four-sided shorthand — one value for every side, two for vertical/horizontal, three for
+  top/horizontal/bottom, four running clockwise — and `Padding::from`/`Margin::from` now read them
+  too, where they used to take one value and silently answer zero. The page also owes the precedence
+  rule the arity buys, because it is the only way to predict which wins: `p="12"` is rank `all`,
+  `p="10 20"` is rank `axis`, a named side is rank `side`, and the more specific one wins whatever
+  the write order — which is why `px={4}` beside `p="10 20"` sets the horizontal inset and leaves the
+  vertical alone.
+  - Why: the shorthand is the first thing a CSS-trained author writes and the precedence rule is
+    invisible until two of them disagree.
+  - Where: `04MarginPadding.mdx`, which teaches the single value today.
+  - Gate: the page shows the four arities side by side, the rank order in one line, and the
+    `p="10 20"` + `px={4}` pair resolving to `(10, 4)`; the site builds.
+
 - [ ] 🧭 **A card reveals itself as you scroll, with no Rust at the call site.** *(from
   `roadmap/animation-triggers.md`, whose declared scroll-driven timeline landed — the last item of
   the file)* `from=` is the pose the motion starts from and `timeline=` is the band of the reader's
@@ -194,7 +225,7 @@ three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path
 
 - [ ] 🧭 **A reveal can latch and a stopped wheel can land, and no page shows either.** *(from
   `roadmap/animation-triggers.md`, whose scroll-release item landed)* Two verbs joined the motion
-  surface: `Computed<bool>::once()` — `use_viewport_progress(&r).map(|v| v >= 0.3).once()` reveals a
+  surface: `Computed<bool>::once()` — `r.viewport_progress().map(|v| v >= 0.3).once()` reveals a
   card the first time it is seen and never un-reveals it, because the question is "has this been
   seen", not "is it visible" — and `TimelineHandle::snap_to_nearest_label(seconds)` /
   `snap_to_label("beat", seconds)`, which spend a catch-up spring landing a scrubbed playhead on a
@@ -206,8 +237,8 @@ three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path
   - Where: whichever motion page owns timelines (the one showing `timeline().then(…).play()` and
     `seek`), plus the scroll page: the wheel handler
     `on:wheel={move |w: &WheelInfo| if w.phase == ScrollPhase::Ended { handle.snap_to_nearest_label(0.25) }}`
-    is the example to show. If a page shows `use_viewport_progress` without `.once()`, it now shows
-    the half that un-reveals.
+    is the example to show. If a page shows `r.viewport_progress()` without `.once()`, it shows the
+    half that un-reveals.
   - Gate: `grep -rn "snap_to" documentation/src` is non-empty and the page names both doors; the
     reveal example in the viewport section is latched; the site builds.
 
