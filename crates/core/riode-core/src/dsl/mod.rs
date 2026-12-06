@@ -53,6 +53,8 @@ mod imports {
         hooks::{current_scope, next_slot, no_scope, recall_value, remember_value},
     };
     #[cfg(test)]
+    pub(super) use crate::anim::Segment;
+    #[cfg(test)]
     pub(super) use crate::anim::timeline_seq::timeline;
     #[cfg(test)]
     pub(super) use crate::a11y::Accessibility;

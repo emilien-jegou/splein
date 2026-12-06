@@ -19,60 +19,24 @@ The rules this file implements, in the order they bite:
    is the fallback, not the first reach.
 
 `.agents/coding-style.md` §2 states rules 1, 2, 3 and 5 as house style. This file is the work that
-makes the codebase true against them: the rule was 5+ arguments and unenforced, so 84 functions sit
-over the current three. **The gate is not here** — rule 1 and rule 2 are enforced by
-`roadmap/lint.md`'s practices rule, which baselines the 84 and refuses new ones; this file is the
-redesign that makes the baseline reachable.
+makes the codebase true against them. **The gate is not here** — rules 1 and 2 are enforced by the
+lint's practices rule (`docs/riode-lint.md`), which baselines every wide signature and refuses new
+ones; this file is the redesign that makes the baseline reachable.
 
-The positional component constructors landed 2026-12-09: `ScrollView`, `Focusable` and `FocusScope`
-lost their file-level `#![allow(clippy::too_many_arguments)]` — the allow sits on the generated
-constructor with the reason — `ScrollView` documents the tag and the builder as the two spellings, and
-the prelude exports `ScrollViewPropsBuilder` beside `ScrollViewProps` so the by-hand form is reachable
-without a `view!`.
-
-The flag sweep landed 2026-12-09: every `bool` setter names its parameter `on` (`clip`,
-`scrollable`, `selectable`, `italic`, `reduced_motion`, `allow_repeat` had `c`, `s`, letter-for-method
-or a restatement of the method's own name), and `use_layout_id`'s discarded `_spring` went with the
-hook it belonged to.
-
-The constructor minimum landed 2026-12-09: `Transition::ease(d)` is linear, the curve is a chain
-(`.out_cubic()`, `.in_out_quint()`, …), and `ease_with(d, ease)` is the inner form the macro emits —
-59 call sites stopped naming `Ease::Linear`. The hook half of that call is `roadmap/hooks.md`.
-
-The census, from the tree: **84** public functions took more than three positional arguments, **114**
-take a bare `bool`/`Option`/`&[T]`/`Vec<T>` at three arguments or fewer, and **34** of those have a
-parameter whose meaning cannot be recovered from the call site. None of this is hidden — one file
-carries `#![allow(clippy::too_many_arguments)]` and admits it. One is gone: `use_drag_value`, the
-five-argument drag hook with zero call sites, is now `use_drag(spec)` with the spec built by `drag!` —
-which is the shape every item below repeats, and the reason it went first.
+Where the census stands: **115** public functions still take a bare `bool`/`Option`/`&[T]`/`Vec<T>`
+or sit over three positional arguments, down from 121 when the file was last counted. Each landed
+redesign is in the git log; what remains is two calls the tree cannot make on its own, and the
+baseline holds the rest from growing.
 
 ## The rule
-
-- [ ] 🧭 **The timeline segment is a `Tween`, not three loose values.** *(Landed 2026-12-09:
-  `ExitRun::start`/`start_entered` take a `Base` — the captured composite and declared transform as
-  one value — so four positional parameters became three, and the `Option<Chain>` that silently
-  toggled the fade can no longer be passed without its transform. `Transition::playback(from, to)`
-  was already ambient; the item's `playback(runtime, from, to)` claim was stale. `at`/`::stagger`
-  carry `#[builder]`, so the named spelling exists.)* What is left is the one the builder cannot
-  fix, because the values are read positionally inside the body: `TimelineBuilder::at`/
-  `::stagger` take `from`, `to` and a `Transition` that name the same three things a `Tween` does.
-  Either they take the `Tween` or the three stay — and the second is only honest if the item says
-  so.
-  - Why: three parameters that always travel together are one value the type could check.
-  - Where: `anim/timeline_seq.rs:66,115`; `Tween` (`anim/tween.rs`) already owns `from`/`to`/ease.
-  - Gate: one of the two is written down — the `Tween` argument, or the refusal, with the reason a
-    builder cannot state it.
 
 - [!] 🧭 **The D-Bus triple is a value, not three arguments.** *(Deferred 2026-12-09: the four
   sites are two `subscribe`/`subscribe_conn` pairs, and the object manager wants a
   `(destination, path)` pair while the property group wants the triple — so "the address" is two
   types, not one, and an internal toolkit crate does not pay that back. Revisit if a third head
-  appears.)* The last survivor of the record sweep: `(destination, path, interface)` is re-spelled at four call sites
-  (`dbus/src/{object_manager,property_group}.rs:54,77,53,79`), and two of those four differ only by
-  the fourth argument. *(The other three sites are done — `Notification::new` takes
-  `NotificationFields`, `RawImage::validated` takes the record it validates, and
-  `ShellPaths::from_homes` takes `HomeOverrides`, which also absorbed `with_config_home`. The
-  practice count fell from 125 to 122 wide functions.)*
+  appears.)* The last survivor of the record sweep: `(destination, path, interface)` is re-spelled at
+  four call sites (`dbus/src/{object_manager,property_group}.rs`), and two of those four differ only
+  by the fourth argument.
   - Why: three strings that must agree, spelled four times, is the shape that produces a call to the
     wrong interface — and the compiler cannot tell `interface` from `path`.
   - Where: the four call sites; `ObjectPath<'static>`/`InterfaceName<'static>` already exist in
@@ -81,36 +45,24 @@ which is the shape every item below repeats, and the reason it went first.
 
 - [!] 🧭 **Marker methods for the flags a builder is going to carry anyway.** *(Deferred 2026-12-09:
   Rust cannot overload, so emitting `.trap()` beside `.trap(bool)` is not an addition but a
-  replacement, and the setter is generated for every bool prop of every component. The call sites
-  in this tree use the tag form (`<FocusScope trap …>`), so the breakage is elsewhere: a
-  third-party builder. It needs the owner's call on whether `.trap()` replaces `.trap(true)`
-  outright or arrives as `.trap_on()` beside it.)* A `#[prop(default =
-  false)]` boolean field currently generates `fn trap(&mut self, trap: bool)`; four of them in a row
-  is how `FocusScope` reads today. The generator can emit `.trap()` (no argument) and
-  `.trap_if(cond)` beside it, which removes the boolean at the call site without losing the
-  conditional form.
+  replacement, and the setter is generated for every bool prop of every component. The call sites in
+  this tree use the tag form (`<FocusScope trap …>`), so the breakage is elsewhere: a third-party
+  builder. It needs the owner's call on whether `.trap()` replaces `.trap(true)` outright or arrives
+  as `.trap_on()` beside it.)* A `#[prop(default = false)]` boolean field currently generates
+  `fn trap(&mut self, trap: bool)`; four of them in a row is how `FocusScope` reads today.
   - Why: the argument exists only because the generator had nowhere else to put it.
   - Where: `riode-core/macros/src/engine/props.rs` (the setter emitter), consumers are every
     component with a bool prop.
   - Gate: no generated setter takes a `bool` named after itself; a conditional call site still reads
     as one line.
 
-## Where it hurts most
+  ```rust
+  // before — four booleans in a row, each one a comment nobody wrote
+  let scope = FocusScope::builder().trap(true).restore(true).wrap(false).build();
 
-The ten offenders whose call site is unreadable today, with the host each fix should use. This table
-is the work order for the items above.
-
-| Site | Args | Fix | Host |
-| :-- | --: | :-- | :-- |
-| `ScrollView` (`scroll/view.rs:27`) | 17 | builder is generated; stop advertising the fn | `ScrollViewPropsBuilder` |
-| `Focusable` (`focusable.rs:29`) | 13 | same, and the four `Option`s become named setters | `FocusablePropsBuilder` |
-| `Notification::new` (`notification.rs:42`) | 11 | record argument | `Notification` itself |
-| `FocusScope` (`focus_scope.rs:26`) | 9 | four marker methods, then the builder | `FocusScopePropsBuilder` |
-| `RawImage::from_hint` (`types.rs:66`) | 7 | take the wire struct it is unpacking | `ImageHint` |
-| `TimelineBuilder::at`/`::stagger` (`timeline_seq.rs:66,115`) | 6 | one `Tween` value instead of `from`/`to`/`transition` | `Tween` |
-| `settle_target` (`scroll/snap.rs:120`) | 5, ends in `&[f32]` | the slice becomes a type | `ScrollMotion` |
-| `ShellPaths::from_homes` (`paths.rs:34`) | 5, four `Option<String>` | record with named fallbacks | `ShellPaths` |
-| `ring_material` / `ring_shows` (`ring.rs:28,16`) | 5 / 3, two booleans | one `FocusVisibility` value | `SelectionTheme` |
+  // after — the flag is the method; the conditional form keeps its place
+  let scope = FocusScope::builder().trap().restore().wrap_if(wrapping).build();
+  ```
 
 ## Decisions that bind
 
@@ -123,5 +75,10 @@ is the work order for the items above.
 - **A slice parameter is a type that has not been written yet.** `&[f32]` snap points, `&[f32]` node
   volumes and `&[String]` tray addresses each have a name; using it also gives the length contract
   somewhere to live.
+- **The value the arguments belong to is the value the function takes.** Two landings of this rule are
+  the shape to copy: a timeline entry takes a `Segment` (from, to and the motion between) instead of
+  three loose arguments, and a scroll release takes a `Release` (regime, offset, speed, λ) instead of
+  four. Both were readable only with the signature open, and both had a stale-velocity bug waiting in
+  the gap the loose form left.
 - **Signature churn is not free:** every rename here touches call sites, so a change rides the item
   that needs it, never a sweep of its own.

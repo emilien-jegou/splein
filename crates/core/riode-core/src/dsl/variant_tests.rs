@@ -21,7 +21,7 @@ mod variant_tests {
             let machine = state.clone().variants([(
                 "go",
                 move || {
-                    timeline().then(0.0, 12.0, Transition::ease(0.1), {
+                    timeline().then(Segment::new(0.0, 12.0).ease(0.1), {
                         let x = Rc::clone(&x);
                         move |v| *x.borrow_mut() = v
                     })

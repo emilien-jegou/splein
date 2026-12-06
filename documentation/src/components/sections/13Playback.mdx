@@ -9,9 +9,7 @@ pub fn Spinner() -> impl IntoElement {
         let handle = timeline()
             .at()
             .position(0.0)
-            .from(0.0)
-            .to(6.283)
-            .transition(Transition::ease(1.2))
+            .segment(Segment::new(0.0, 6.283).ease(1.2))
             .write(move |radians| angle.set(radians))
             .call()                       // the builder ends, and the handle begins
             .play()                       // one pass, on the ambient runtime
@@ -33,15 +31,14 @@ pub fn Spinner() -> impl IntoElement {
 ## Timelines, not loops
 
 A timeline sequences writes behind one seekable cursor. Each step is one
-`at()` builder: a position, a from/to pair, a transition and the write it feeds.
+`at()` builder: a position, a `Segment` (from, to and the motion between) and the
+write it feeds.
 
 ```rust
 let handle = timeline()
     .at()
     .position(0.0)                              // seconds, or a position word
-    .from(0.0)
-    .to(6.283)
-    .transition(Transition::ease(1.2))
+    .segment(Segment::new(0.0, 6.283).ease(1.2))
     .write(move |radians| rotation.set(radians))
     .call()                                     // the builder ends
     .play()                                     // the handle starts the clock
@@ -72,13 +69,16 @@ offset:
 let handle = timeline()
     .stagger()
     .stagger(Stagger::new(5, 0.04))     // five items, 40 ms apart
-    .from(0.0)
-    .to(12.0)
-    .transition(Transition::ease(0.3))
+    .segment(Segment::new(0.0, 12.0).ease(0.3))
     .write(|index, value| y.set(index, Some(value)))
     .call()
     .play();
 ```
+
+A `Segment` is one entry's three facts in one value: where it starts, where it
+lands, and the motion between (`Segment::new(from, to)`, then `.ease(secs)` or
+`.transition(t)`). The same value is what `then`, `at` and `stagger` take, so a
+timeline says *what happens* instead of a run of loose numbers.
 
 `Stagger::new(count, delay)` is the one-row case. Two more spellings exist, and
 both are the reason the type is not just a pair of numbers:
@@ -96,18 +96,20 @@ both are the reason the type is not just a pair of numbers:
   let ripple = Stagger::grid(6, 8, 0.04, StaggerFrom::Center);
   ```
 
-- **`timeline().stagger_each().stagger(s).from(f).to(|index| …)`** — the per-item
-  *target*, when each item lands somewhere different. The `to` closure is called
-  **once per item, at play time — not at declaration** — so it may read state that
-  is only true when the animation begins. `stagger_tests.rs` pins exactly that: a
-  counter is `0` after declaring and `3` after `play()`, for a three-item run.
+- **`Segment::each(from, |index| …)`** — the per-item *target*, when each item
+  lands somewhere different. The closure is called **once per item, at play time —
+  not at declaration** — so it may read state that is only true when the animation
+  begins. `stagger_tests.rs` pins exactly that: a counter is `0` after declaring
+  and `3` after `play()`, for a three-item run. A run with one target and a run
+  with one target per item are the same call with a different landing, which is
+  why there is no second method.
 
   ```rust
   let handle = timeline()
-      .stagger_each()
+      .stagger()
       .stagger(Stagger::new(3, 0.08))
-      .from(0.0)
-      .to(|index| (index as f32 + 1.0) * 40.0)   // read when the run starts, not now
+      .segment(Segment::each(0.0, |index| (index as f32 + 1.0) * 40.0)
+          .ease(0.3))                          // read when the run starts, not now
       .write(|index, value| y.set(index, value))
       .call()
       .play();
@@ -138,10 +140,10 @@ one:
 
 ```rust
 let handle = timeline()
-    .at().position(0.0).from(0.0).to(1.0).transition(Transition::ease(0.4))
+    .at().position(0.0).segment(Segment::new(0.0, 1.0).ease(0.4))
         .write(|v| card.set(v))
     .label("cover")            // 0.4 — the fraction this position is
-    .at().position(">").from(0.0).to(1.0).transition(Transition::ease(0.4))
+    .at().position(">").segment(Segment::new(0.0, 1.0).ease(0.4))
         .write(|v| text.set(v))
     .label("read")
     .call()

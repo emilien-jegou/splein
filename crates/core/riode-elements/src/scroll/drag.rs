@@ -1,7 +1,7 @@
 // Responsibility: The drag gesture over both channels, and the snap release that ends it.
 
 use super::bindings::ScrollBindings;
-use super::motion::{Regime, LAMBDA_BRAKE};
+use super::motion::{LAMBDA_BRAKE, Regime, Release};
 use super::snap::{settle_target, ScrollSnap, SnapGeometry};
 use super::*;
 use riode_core::input::{DragInfo, Propagation};
@@ -103,10 +103,12 @@ impl ScrollBindings {
         .offsets(self.snap);
         // A fling lands on its closed-form asymptote; a stopped drag lands where it
         // stopped, so a stale velocity must not leak into the landing.
-        let regime = motion.regime;
-        let v = if regime == Regime::Drive { motion.v } else { 0.0 };
-        let lambda = if regime == Regime::Drive { motion.lambda } else { 1.0 };
-        if let Some(point) = settle_target(regime, motion.x, v, lambda, &points) {
+        let release = if motion.regime == Regime::Drive {
+            Release::fling(motion.x, motion.v, motion.lambda)
+        } else {
+            Release::stopped(motion.x)
+        };
+        if let Some(point) = settle_target(release, &points) {
             motion.aim(point, LAMBDA_BRAKE);
         }
     }

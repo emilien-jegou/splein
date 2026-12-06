@@ -12,9 +12,9 @@
 ///
 /// ```ignore
 /// timeline()
-///     .then(0.0, 100.0, fade, write_a)
-///     .at("<", 0.0, 50.0, slide, write_b)   // with the fade, not after it
-///     .at("-=0.3", 0.0, 1.0, glow, write_c) // 0.3 s before the slide ends
+///     .then(Segment::new(0.0, 100.0).transition(fade), write_a)
+///     .at().position("<").segment(Segment::new(0.0, 50.0).transition(slide)).write(write_b).call()
+///     .at().position("-=0.3").segment(Segment::new(0.0, 1.0).transition(glow)).write(write_c).call()
 /// ```
 #[derive(Clone, Debug, PartialEq)]
 pub enum Position {

@@ -137,7 +137,7 @@ mod scrub_tests {
     use super::*;
     use super::super::imports::*;
     use super::super::timeline_seq::animate_with;
-    use super::super::transition::Transition;
+    use super::super::segment::Segment;
     use std::cell::RefCell;
 
     fn runtime() -> Rc<RefCell<ReactiveRuntime>> {
@@ -152,7 +152,7 @@ mod scrub_tests {
         let _guard = ambient_guard(&rt);
         let cell = Rc::new(RefCell::new(0.0));
         let (handle, progress, _binding) = cx.enter_keyed("tl", || {
-            let handle = animate_with(0.0, 100.0, Transition::ease(1.0), {
+            let handle = animate_with(Segment::new(0.0, 100.0).ease(1.0), {
                 let cell = Rc::clone(&cell);
                 move |v| *cell.borrow_mut() = v
             });
@@ -188,7 +188,7 @@ mod scrub_tests {
         let _guard = ambient_guard(&rt);
         let cell = Rc::new(RefCell::new(0.0));
         let (handle, progress, _binding) = cx.enter_keyed("tl", || {
-            let handle = animate_with(0.0, 100.0, Transition::ease(1.0), {
+            let handle = animate_with(Segment::new(0.0, 100.0).ease(1.0), {
                 let cell = Rc::clone(&cell);
                 move |v| *cell.borrow_mut() = v
             });

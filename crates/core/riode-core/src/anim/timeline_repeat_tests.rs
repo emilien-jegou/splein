@@ -2,7 +2,7 @@
 
 mod timeline_repeat_tests {
     use super::super::super::imports::*;
-    use super::super::super::{TimelineHandle, Transition};
+    use super::super::super::{Segment, TimelineHandle};
     use super::super::{animate, animate_with};
     use std::cell::RefCell;
     use std::rc::Rc;
@@ -30,7 +30,7 @@ mod timeline_repeat_tests {
         let _ambient = ambient_guard(&rt);
         let seen = Rc::new(RefCell::new(Vec::new()));
         let handle = cx.enter_keyed("tl", || {
-            animate_with(0.0, 1.0, Transition::ease(0.1), {
+            animate_with(Segment::new(0.0, 1.0).ease(0.1), {
                 let seen = Rc::clone(&seen);
                 move |v| seen.borrow_mut().push(v)
             })

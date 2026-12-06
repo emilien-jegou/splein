@@ -67,6 +67,43 @@ pub enum Regime {
     Rubber,
 }
 
+/// A release the caller just created: what is steering, where it is, and how fast it is going.
+///
+/// The four values always travel together — a landing is meaningless without the regime that
+/// produced it, and a stale velocity is exactly the bug that a loose `(x, v)` pair invites — so they
+/// are one argument instead of four (`roadmap/signatures.md`, rule 1).
+#[derive(Copy, Clone, Debug)]
+pub struct Release {
+    /// What is steering: `Drive` for a fling, `Idle` for a stopped drag.
+    pub regime: Regime,
+    /// Content offset at the moment of release, in logical px.
+    pub at: f32,
+    /// Speed in logical px/s. Ignored unless `regime` is `Drive`.
+    pub velocity: f32,
+    /// Decay constant of the regime. Ignored unless `regime` is `Drive`.
+    pub lambda: f32,
+}
+
+impl Release {
+    /// A fling: the offset, its speed, and the λ that decays it.
+    pub const fn fling(at: f32, velocity: f32, lambda: f32) -> Self {
+        Self { regime: Regime::Drive, at, velocity, lambda }
+    }
+
+    /// A stopped drag: it lands where it stopped, whatever speed the tracker last saw.
+    pub const fn stopped(at: f32) -> Self {
+        Self { regime: Regime::Idle, at, velocity: 0.0, lambda: 1.0 }
+    }
+
+    /// Where the motion would come to rest on its own, ignoring the snap points.
+    pub fn landing(&self) -> f32 {
+        match self.regime {
+            Regime::Drive => self.at + self.velocity / self.lambda,
+            _ => self.at,
+        }
+    }
+}
+
 /// One axis of scroll motion.
 #[derive(Copy, Clone, Debug)]
 pub struct ScrollMotion {

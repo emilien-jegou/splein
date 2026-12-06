@@ -5,7 +5,7 @@
 //! a unit test. The one consumer is the drag release in `gesture.rs`: a released drag or fling
 //! settles on the nearest point to where the motion would land on its own.
 
-use super::motion::{Regime, EPS_X};
+use super::motion::{EPS_X, Release};
 use riode_core::foundation::{Direction, ResolvedRect};
 
 /// Where a snap point sits on each child.
@@ -110,18 +110,13 @@ impl SnapGeometry<'_> {
     }
 }
 
-/// Where a motion would land on its own, and the nearest snap point to it.
+/// Where a release would land on its own, and the nearest snap point to it.
 ///
-/// `regime`/`v`/`lambda` describe the release the caller just created: a fling (`Drive`) lands on
-/// its closed-form asymptote — the same point `step_drive` settles on, so the snap decision and
-/// the natural stop agree about where "here" is — and a stopped drag lands where it stopped
-/// (`v = 0`, any `lambda`). A landing already on a point (within the arrival epsilon) snaps
-/// nowhere.
-pub fn settle_target(regime: Regime, x: f32, v: f32, lambda: f32, points: &[f32]) -> Option<f32> {
-    let landing = match regime {
-        Regime::Drive => x + v / lambda,
-        _ => x,
-    };
+/// A fling (`Drive`) lands on its closed-form asymptote — the same point `step_drive` settles on, so
+/// the snap decision and the natural stop agree about where "here" is — and a stopped drag lands
+/// where it stopped. A landing already on a point (within the arrival epsilon) snaps nowhere.
+pub fn settle_target(release: Release, points: &[f32]) -> Option<f32> {
+    let landing = release.landing();
     let nearest = points
         .iter()
         .copied()

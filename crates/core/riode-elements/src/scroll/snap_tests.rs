@@ -75,20 +75,20 @@ fn none_produces_no_points() {
 fn a_fling_settles_on_the_point_nearest_its_landing() {
     // A fling at 800 px/s (λ = 10, the fling rate): asymptote 100 + 800/10 = 180,
     // and 0 is nearer than 320 — the hand was dragging left.
-    let target = settle_target(Regime::Drive, 100.0, 800.0, 10.0, &[0.0, 320.0, 640.0]);
+    let target = settle_target(Release::fling(100.0, 800.0, 10.0), &[0.0, 320.0, 640.0]);
     assert_eq!(target, Some(320.0), "asymptote 180: 320 is 140 away, 0 is 180 away");
 }
 
 /// A release already on a point does not snap: there is nowhere to go.
 #[test]
 fn a_release_on_a_point_snaps_nowhere() {
-    assert_eq!(settle_target(Regime::Idle, 320.0, 0.0, 1.0, &[0.0, 320.0, 640.0]), None);
+    assert_eq!(settle_target(Release::stopped(320.0), &[0.0, 320.0, 640.0]), None);
 }
 
 /// A stopped drag (no momentum) snaps from where the drag left the offset.
 #[test]
 fn a_stopped_drag_snaps_from_where_it_stopped() {
-    assert_eq!(settle_target(Regime::Idle, 280.0, 0.0, 1.0, &[0.0, 320.0, 640.0]), Some(320.0));
+    assert_eq!(settle_target(Release::stopped(280.0), &[0.0, 320.0, 640.0]), Some(320.0));
 }
 
 /// `parse` accepts exactly the vocabulary and names anything else.

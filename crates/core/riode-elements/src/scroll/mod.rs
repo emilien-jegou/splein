@@ -57,7 +57,7 @@ pub use tracks::{ScrollTrack, TrackEdit};
 pub use window::{Coord, CoordRange, Edge, Grow, Reach, ScrollWindow, Span};
 pub use report::{OnScroll, ScrollOffsets};
 pub use info::{ScrollInfo, ScrollInfoExt};
-pub use motion::{Regime, ScrollMotion};
+pub use motion::{Regime, Release, ScrollMotion};
 pub use snap::{ScrollSnap, SnapGeometry};
 pub use view::{ScrollView, ScrollViewProps, ScrollViewPropsBuilder};
 

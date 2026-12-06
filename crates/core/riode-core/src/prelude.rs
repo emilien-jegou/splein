@@ -1,7 +1,7 @@
 // Single responsibility: Convenient top-level re-exports for declarative application authoring.
 
 pub use crate::anim::{
-    ControllerHandle, Ease, Millis, PlayState, Repeat, Spring, Transition, Tween,
+    ControllerHandle, Ease, Millis, PlayState, Repeat, Segment, Spring, Transition, Tween,
 };
 pub use crate::app::{App, AppConfig, AppExtension, FpsLimit, OverlayCaps, OverlayPainter};
 pub use crate::computed;

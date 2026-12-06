@@ -104,14 +104,14 @@ pub fn bind_variants<K: Eq + Clone + 'static>(
 mod variant_tests {
     use super::*;
     use super::super::timeline_seq::timeline;
-    use super::super::transition::Transition;
+    use super::super::segment::Segment;
 
     fn runtime() -> Rc<RefCell<ReactiveRuntime>> {
         Rc::new(RefCell::new(ReactiveRuntime::default()))
     }
 
     fn scrub_x(cell: &Rc<RefCell<f32>>, to: f32) -> TimelineBuilder {
-        timeline().then(0.0, to, Transition::ease(0.1), {
+        timeline().then(Segment::new(0.0, to).ease(0.1), {
             let cell = Rc::clone(cell);
             move |v| *cell.borrow_mut() = v
         })

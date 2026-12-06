@@ -2,7 +2,7 @@
 
 mod timeline_tests {
     use super::super::super::imports::*;
-    use super::super::super::{TimelineHandle, Transition};
+    use super::super::super::{Ease, Segment, TimelineHandle, Transition};
     use super::super::{animate, animate_with, scrub, timeline};
     use std::cell::RefCell;
     use std::rc::Rc;
@@ -32,18 +32,14 @@ mod timeline_tests {
         let handle = cx.enter_keyed("tl", || {
             timeline()
                 .then(
-                    0.0,
-                    10.0,
-                    Transition::ease(0.1).out_cubic(),
+                    Segment::new(0.0, 10.0).ease(0.1).curve(Ease::OutCubic),
                     {
                         let cells = Rc::clone(&cells);
                         move |v| cells.borrow_mut().0 = v
                     },
                 )
                 .then(
-                    10.0,
-                    0.0,
-                    Transition::ease(0.1).out_cubic(),
+                    Segment::new(10.0, 0.0).ease(0.1).curve(Ease::OutCubic),
                     {
                         let cells = Rc::clone(&cells);
                         move |v| cells.borrow_mut().1 = v
@@ -67,8 +63,7 @@ mod timeline_tests {
         let handle = cx.enter_keyed("tl", || {
             timeline()
                 .at() .position(0.0)
-                .from(0.0) .to(100.0)
-                .transition(Transition::ease(1.0)) .write({
+                .segment(Segment::new(0.0, 100.0).ease(1.0)) .write({
                         let cell = Rc::clone(&cell);
                         move |v| *cell.borrow_mut() = v
                     })
@@ -87,7 +82,7 @@ mod timeline_tests {
         let cx = Cx::new(Rc::clone(&rt));
         let _ambient = ambient_guard(&rt);
         let handle = cx.enter_keyed("seek-finish", || {
-            animate_with(0.0, 1.0, Transition::ease(1.0), |_| {})
+            animate_with(Segment::new(0.0, 1.0).ease(1.0), |_| {})
         });
         handle.pause();
         handle.seek(1.0);
@@ -105,7 +100,7 @@ mod timeline_tests {
             Rc::new(RefCell::new(None));
         let handle = cx.enter_keyed("reentrant-write", || {
             timeline()
-                .then(0.0, 1.0, Transition::ease(1.0), {
+                .then(Segment::new(0.0, 1.0).ease(1.0), {
                     let handle_slot = Rc::clone(&handle_slot);
                     move |_| {
                         if let Some(handle) = handle_slot.borrow().as_ref() {
@@ -130,8 +125,7 @@ mod timeline_tests {
         let handle = cx.enter_keyed("rate", || {
             timeline()
                 .at() .position(0.0)
-                .from(0.0) .to(1.0)
-                .transition(Transition::ease(1.0)) .write({
+                .segment(Segment::new(0.0, 1.0).ease(1.0)) .write({
                     let cell = Rc::clone(&cell);
                     move |value| *cell.borrow_mut() = value
                 })
@@ -157,8 +151,8 @@ mod timeline_tests {
         let handle = cx.enter_keyed("slow-spring", || {
             timeline()
                 .at() .position(0.0)
-                .from(0.0) .to(1.0)
-                .transition(Transition::spring(crate::anim::Spring::new(4.0, 1.0, 1.0))) .write({
+                .segment(Segment::new(0.0, 1.0).transition(
+                    Transition::spring(crate::anim::Spring::new(4.0, 1.0, 1.0)))) .write({
                         let cell = Rc::clone(&cell);
                         move |value| *cell.borrow_mut() = value
                     })
@@ -187,8 +181,7 @@ mod timeline_tests {
         let handle = cx.enter_keyed("reverse-after-finish", || {
             timeline()
                 .at() .position(0.0)
-                .from(0.0) .to(1.0)
-                .transition(Transition::ease(0.1)) .write({
+                .segment(Segment::new(0.0, 1.0).ease(0.1)) .write({
                     let cell = Rc::clone(&cell);
                     move |value| *cell.borrow_mut() = value
                 })
@@ -230,7 +223,7 @@ mod timeline_tests {
         let _ambient = ambient_guard(&rt);
         let cell = Rc::new(RefCell::new(0.0));
         let (handle, progress, _binding) = cx.enter_keyed("tl", || {
-            let handle = animate_with(0.0, 100.0, Transition::ease(0.3), {
+            let handle = animate_with(Segment::new(0.0, 100.0).ease(0.3), {
                 let cell = Rc::clone(&cell);
                 move |v| *cell.borrow_mut() = v
             });

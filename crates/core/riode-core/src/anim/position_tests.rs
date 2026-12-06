@@ -5,7 +5,7 @@ mod position_tests {
     use std::rc::Rc;
 
     use super::super::super::imports::*;
-    use super::super::super::{Position, TimelineHandle, Transition};
+    use super::super::super::{Position, Segment, TimelineHandle, Transition};
     use super::super::timeline;
 
     fn runtime() -> Rc<RefCell<ReactiveRuntime>> {
@@ -98,15 +98,13 @@ mod position_tests {
         let cells = Rc::new(RefCell::new((0.0, 0.0)));
         let handle = cx.enter_keyed("tl", || {
             timeline()
-                .then(0.0, 10.0, Transition::ease(1.0), {
+                .then(Segment::new(0.0, 10.0).ease(1.0), {
                     let cells = Rc::clone(&cells);
                     move |v| cells.borrow_mut().0 = v
                 })
                 .at()
                 .position("<")
-                .from(0.0)
-                .to(100.0)
-                .transition(Transition::ease(1.0))
+                .segment(Segment::new(0.0, 100.0).ease(1.0))
                 .write({
                     let cells = Rc::clone(&cells);
                     move |v| cells.borrow_mut().1 = v
@@ -135,13 +133,11 @@ mod position_tests {
         let cell = Rc::new(RefCell::new(0.0));
         let handle: TimelineHandle = cx.enter_keyed("tl", || {
             timeline()
-                .then(0.0, 10.0, Transition::ease(1.0), |_| {})
+                .then(Segment::new(0.0, 10.0).ease(1.0), |_| {})
                 .label("mid")
                 .at()
                 .position("mid+=0.5")
-                .from(0.0)
-                .to(100.0)
-                .transition(Transition::ease(1.0))
+                .segment(Segment::new(0.0, 100.0).ease(1.0))
                 .write({
                         let cell = Rc::clone(&cell);
                         move |v| *cell.borrow_mut() = v
@@ -167,10 +163,10 @@ mod position_tests {
         let _ambient = ambient_guard(&rt);
         let nested = cx.enter_keyed("nested", || {
             timeline()
-                .at().position(2.0).from(0.0).to(1.0)
-                .transition(Transition::ease(1.0)).write(|_| {}).call()
-                .at().position(0.0).from(0.0).to(1.0)
-                .transition(Transition::ease(1.0)).write(|_| {}).call()
+                .at().position(2.0).segment(Segment::new(0.0, 1.0).ease(1.0))
+                .write(|_| {}).call()
+                .at().position(0.0).segment(Segment::new(0.0, 1.0).ease(1.0))
+                .write(|_| {}).call()
                 .play()
         });
         nested.total_time(2.0);
@@ -181,9 +177,7 @@ mod position_tests {
                 .add(&nested, "start")
                 .at()
                 .position(">")
-                .from(0.0)
-                .to(1.0)
-                .transition(Transition::ease(1.0))
+                .segment(Segment::new(0.0, 1.0).ease(1.0))
                 .write({
                     let after = Rc::clone(&after);
                     move |value| *after.borrow_mut() = value

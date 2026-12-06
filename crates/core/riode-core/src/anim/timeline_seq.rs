@@ -6,9 +6,11 @@ use bon::bon;
 
 use super::imports::*;
 use super::position::Position;
+use super::segment::{Landing, Segment};
 use super::stagger::Stagger;
 use super::timeline::{TimelineHandle, TimelineStep, StepKind};
-use super::transition::{Mode, Transition};
+use super::ease::Ease;
+use super::transition::Mode;
 
 /// Starts a timeline builder.
 pub fn timeline() -> TimelineBuilder {
@@ -42,21 +44,9 @@ pub struct TimelineBuilder {
 #[bon]
 impl TimelineBuilder {
     /// One segment, starting where the previous one ended.
-    pub fn then(
-        self,
-        from: f32,
-        to: f32,
-        transition: Transition,
-        write: impl Fn(f32) + 'static,
-    ) -> Self {
+    pub fn then(self, segment: Segment, write: impl Fn(f32) + 'static) -> Self {
         let cursor = self.cursor;
-        self.at()
-            .position(cursor)
-            .from(from)
-            .to(to)
-            .transition(transition)
-            .write(write)
-            .call()
+        self.at().position(cursor).segment(segment).write(write).call()
     }
 
     /// One segment at an explicit timeline position.
@@ -70,17 +60,30 @@ impl TimelineBuilder {
     pub fn at(
         mut self,
         position: impl Into<Position>,
-        from: f32,
-        to: f32,
-        transition: Transition,
+        segment: Segment,
         write: impl Fn(f32) + 'static,
     ) -> Self {
         let start = position.into().resolve(self.last, &self.labels);
-        let (duration, kind) = match transition.mode() {
+        let entry = self.push(start, &segment, Rc::new(write));
+        // One entry is item 0 of a run, which is what a per-item landing means here.
+        self.defer(entry, &segment, 0);
+        self
+    }
+
+    /// Pushes one entry and returns its index, so a deferred landing can find it again.
+    ///
+    /// A per-item landing is written as `0.0` here and replaced by [`play`](Self::play), which is
+    /// what "computed when the animation starts" means: the builder call is declaration time.
+    fn push(&mut self, start: f32, segment: &Segment, write: Rc<dyn Fn(f32)>) -> usize {
+        let (duration, kind) = match segment.timing().mode() {
             Mode::Timed(tween) => {
                 (tween.duration.max(f32::EPSILON), StepKind::Timed { ease: tween.ease })
             }
             Mode::Spring(spring) => (SPRING_SLOT, StepKind::Spring { spring }),
+        };
+        let to = match segment.landing() {
+            Landing::Value(to) => *to,
+            Landing::PerItem(_) => 0.0,
         };
         self.last = Some((start, duration));
         self.cursor = start + duration;
@@ -88,13 +91,21 @@ impl TimelineBuilder {
         self.steps.push(Rc::new(TimelineStep {
             start,
             duration,
-            from,
+            from: segment.from(),
             to,
             kind,
-            write: Rc::new(write),
+            write,
             spring_cache: std::cell::RefCell::new(None),
         }));
-        self
+        self.steps.len() - 1
+    }
+
+    /// Records a per-item landing to be resolved at play time; a value landing needs nothing.
+    fn defer(&mut self, entry: usize, segment: &Segment, index: usize) {
+        if let Landing::PerItem(landing) = segment.landing() {
+            let landing = Rc::clone(landing);
+            self.deferred.push((entry, Rc::new(move || landing(index))));
+        }
     }
 
     /// Names the time the next entry would start at.
@@ -109,19 +120,20 @@ impl TimelineBuilder {
 
     /// Adds one entry per item of a run, spaced by `stagger`.
     ///
-    /// The timeline form of the motion spec's stagger (§1.6): every entry
-    /// shares a segment and differs only by its delay, and `write` receives the
-    /// item's index so a view can address the row it is animating. The run is
-    /// placed from the current cursor, and the cursor ends up after the latest
-    /// entry — not after the last index, which is a different entry when the
-    /// run counts backwards.
+    /// The timeline form of the motion spec's stagger (§1.6): every entry shares a segment and
+    /// differs only by its delay, and `write` receives the item's index so a view can address the
+    /// row it is animating. The run is placed from the current cursor, and the cursor ends up after
+    /// the latest entry — not after the last index, which is a different entry when the run counts
+    /// backwards.
+    ///
+    /// A `Segment::each` landing is resolved here one index at a time, at play time, so a wall of
+    /// cells can land on a value its own row computes. The two used to be separate calls; they were
+    /// one declaration with a different landing.
     #[builder]
     pub fn stagger(
         mut self,
         stagger: Stagger,
-        from: f32,
-        to: f32,
-        transition: Transition,
+        segment: Segment,
         write: impl Fn(usize, f32) + 'static,
     ) -> Self {
         let base = self.cursor;
@@ -130,53 +142,9 @@ impl TimelineBuilder {
         for index in 0..stagger.count() {
             let start = base + stagger.offset(index);
             let shared = Rc::clone(&shared);
-            self = self
-                .at()
-                .position(start)
-                .from(from)
-                .to(to)
-                .transition(transition)
-                .write(move |v| shared(index, v))
-                .call();
-        }
-        self.seal_run(first)
-    }
-
-    /// Adds one entry per item of a run, each landing on a value its closure
-    /// computes **when the timeline starts playing**.
-    ///
-    /// The other half of `stagger`: a run of identical entries is one target
-    /// repeated, but a wall of cells wants each cell to land somewhere of its
-    /// own, and only the row knows where that is. `to` is called once per item
-    /// at play time — not here — so a closure may read state that is only true
-    /// when the animation begins, and a counter can prove the difference.
-    #[builder]
-    pub fn stagger_each(
-        mut self,
-        stagger: Stagger,
-        from: f32,
-        to: impl Fn(usize) -> f32 + 'static,
-        transition: Transition,
-        write: impl Fn(usize, f32) + 'static,
-    ) -> Self {
-        let base = self.cursor;
-        let first = self.steps.len();
-        let to: Rc<dyn Fn(usize) -> f32> = Rc::new(to);
-        let shared = Rc::new(write);
-        for index in 0..stagger.count() {
-            let start = base + stagger.offset(index);
-            let shared = Rc::clone(&shared);
-            self = self
-                .at()
-                .position(start)
-                .from(from)
-                .to(0.0)
-                .transition(transition)
-                .write(move |v| shared(index, v))
-                .call();
-            let compute = Rc::clone(&to);
-            self.deferred
-                .push((self.steps.len() - 1, Rc::new(move || compute(index))));
+            let write: Rc<dyn Fn(f32)> = Rc::new(move |value| shared(index, value));
+            let entry = self.push(start, &segment, write);
+            self.defer(entry, &segment, index);
         }
         self.seal_run(first)
     }
@@ -244,17 +212,12 @@ const SPRING_SLOT: f32 = 1.0;
 /// `animate` — the one-step timeline. The default transition is a 0.3 s
 /// out-cubic; pass a transition explicitly for anything else.
 pub fn animate(from: f32, to: f32, write: impl Fn(f32) + 'static) -> TimelineHandle {
-    animate_with(from, to, Transition::ease(0.3).out_cubic(), write)
+    animate_with(Segment::new(from, to).ease(0.3).curve(Ease::OutCubic), write)
 }
 
-/// `animate` with an explicit transition.
-pub fn animate_with(
-    from: f32,
-    to: f32,
-    transition: Transition,
-    write: impl Fn(f32) + 'static,
-) -> TimelineHandle {
-    timeline().then(from, to, transition, write).play()
+/// `animate` with an explicit segment.
+pub fn animate_with(segment: Segment, write: impl Fn(f32) + 'static) -> TimelineHandle {
+    timeline().then(segment, write).play()
 }
 
 /// Scrub — binds a timeline's progress to a scroll fraction, clamped.

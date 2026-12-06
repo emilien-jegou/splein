@@ -144,11 +144,13 @@ type. Gate: `crates/core/riode-elements/tests/namespace_probe.rs`. Page work: th
    `#[prop]` bundle names and the `&str` twin that reads the same table, which is the half of
    "a prop can own its grammar" that needs no parser. The half that does — a grammar with a shape —
    is `dsl.md`'s `riode-macro-grammar`, because a proc macro can only call a parser it links.
-5. **`signatures.md` — what a call site may look like.** *(Owner's call, 2026-12-07. The constructor
-   minimum landed 2026-12-09 — `Transition::ease(1.0)` is linear and the curve is a chain, which
-   retired `Ease::Linear` from 59 call sites.)* What remains is the arity baseline: 84 public
-   functions over the arity rule, 114 carrying a bare flag, `ScrollView` at 17 arguments, and the
-   record argument where the arguments are already a record.
+5. ~~`signatures.md` — what a call site may look like.~~ **Deferred 2026-12-09**: every redesign item
+   landed (the positional component constructors demoted to the generated builder, the bool sweep so
+   every flag setter names its parameter `on`, `Transition::ease(d)` plus a curve chain, the record
+   arguments, and the last two values — `Segment` for a timeline entry, `Release` for a scroll
+   release). The file now holds the two calls an agent cannot make alone: the D-Bus triple and the
+   marker methods for generated `bool` setters, both needing the owner to choose a spelling. The
+   lint's practices rule baselines the 115 remaining wide signatures and refuses new ones.
 
 Then the existing list, in this order and for these reasons:
 
@@ -189,7 +191,7 @@ stopped competing with the spelling work an app author pays for today.
 | `dsl-deferred.md` | parked DSL surface, each with its reason | 2026-11-23 | 0 | 1 | 28 | deferred |
 | `dsl-control-flow.md` | Rust-style control flow (`if`/`match`/`for` as expressions) | 2026-11-23 | 15 | 0 | 0 | open |
 | `grammars.md` | one grammar, one parser, callable from `view!` and from Rust | 2026-12-05 | 0 | 0 | 0 | closed — every attribute grammar is build-time and lives in `riode-grammar` with its `FromStr`/`parse` twin, all seven divergences are closed, the spelling audit is closed, every `grammar::` re-export carries its six-section doc under a probe, and `riode_grammar!` lets a prop outside the framework own a keyword table. Left the framework by design: a *shaped* third-party grammar is `dsl.md`'s `riode-macro-grammar` |
-| `signatures.md` | what a call site may look like — arity, flags, chains | 2026-12-05 | 1 | 0 | 2 | open — the constructor minimum, the flag sweep, three record arguments and the component constructors landed; two items deferred for an owner's call |
+| `signatures.md` | what a call site may look like — arity, flags, chains | 2026-12-05 | 0 | 0 | 2 | deferred — the redesign landed (the value the arguments belong to is the value the function takes: `Segment` for a timeline entry, `Release` for a scroll release); the baseline is 115 wide signatures, and the two left need an owner's call |
 | `toolkit.md` | `crates/toolkit/` — the platform and service crates | 2026-12-01 | 25 | 0 | 0 | open |
 | `toolkit-system.md` | desktop/system integration — tray, notifications, polkit, store | 2026-12-02 | 5 | 0 | 10 | open, mostly deferred |
 | `animation.md` | the motion API — springs, transitions, the declared phases, presence | 2026-12-03 | 12 | 0 | 2 | open |
@@ -200,7 +202,7 @@ stopped competing with the spelling work an app author pays for today.
 | `never-crash.md` | the panic policy — what may panic and what must not | 2026-12-05 | 3 | 0 | 0 | policy + 3 open |
 | `seams.md` | the child-value boundary, doc pins, verification debt | 2026-12-05 | 6 | 1 | 0 | open |
 
-Totals: **211 open, 4 unverified, 53 deferred**. Twenty-one features; seven closed.
+Totals: **210 open, 4 unverified, 53 deferred**. Twenty-one features; seven closed.
 
 ## Reading these numbers
 
