@@ -90,4 +90,6 @@ handlers! {
     on_wheel => wheel : WheelInfo,
     /// A key press while this box or its subtree owns focus.
     on_key => key : KeyEvent,
+    /// A key **release** while this box or its subtree owns focus.
+    on_key_up => key_up : KeyEvent,
 }

@@ -36,15 +36,6 @@ what decides which items are engine work and which are platform work):
 
 ## The gestures
 
-- [ ] 🧭 **`key-up`: a key release the app can see.** Only `on:key` (a down, repeated) exists, so a
-  hold-to-peek overlay, a walk that stops when the key lifts, and a shortcut layer that wants the
-  full chord cannot be written.
-  - Payload: `KeyEvent` with a `pressed: bool` — or a second `on:key-up` member taking the same
-    `KeyEvent`. One payload, one walk, the same `Propagation` rule.
-  - Where: `input/keyboard.rs` (`KeyEvent`), `input/router.rs` (`dispatch_key`), the `on:` member list.
-  - Gate: a down then an up fires `key` then `key-up` on the focused node; a repeat fires `key`
-    only; a modifier held across both reports the same modifiers.
-
 - [ ] 🧭 **`focus` / `blur`: the router owns focus and reports none of it.** Focus lands through
   `focus_request` and styling reads the `FOCUSED` axis bit, so a box can *look* focused but no
   handler can hear it — an input that opens a picker on focus, an accessible announcement, a

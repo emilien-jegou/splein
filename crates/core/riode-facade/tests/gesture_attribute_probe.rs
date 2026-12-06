@@ -1,5 +1,5 @@
-// Responsibility: Proof that `on:pinch` and `on:swipe` reach the box — the two
-// namespace members the vocabulary gained, spelled in `view!` and stored as
+// Responsibility: Proof that `on:pinch`, `on:swipe` and `on:key-up` reach the box —
+// the namespace members the vocabulary gained, spelled in `view!` and stored as
 // handlers.
 
 use std::cell::{Cell, RefCell};
@@ -76,6 +76,26 @@ fn the_swipe_member_is_spelled_on_the_box() {
         element.into_def()
     });
     assert!(def.handlers.swipe.is_some(), "`on:swipe` declares the slot");
+}
+
+/// The key release member, same shape — beside the press member, so a reader can see the
+/// pair is two words rather than one with a flag.
+#[test]
+fn the_key_release_member_is_spelled_on_the_box() {
+    let def = built(|| {
+        let element = view! {
+            <g
+                on:key={move |_: &KeyEvent| {}}
+                on:key-up={move |_: &KeyEvent| {}}
+            />
+        };
+        element.into_def()
+    });
+    assert!(def.handlers.key.is_some(), "`on:key` declares the press slot");
+    assert!(
+        def.handlers.key_up.is_some(),
+        "`on:key-up` declares the release slot, in the kebab spelling the DSL teaches"
+    );
 }
 
 /// A box that wants a swipe must be allowed to drag, or the flick never happens.

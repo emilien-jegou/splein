@@ -17,6 +17,18 @@ three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path
 
 ## Queued from features
 
+- [ ] 🧭 **A key has two ends, and the page teaches one `on:` word for each.** *(from
+  `roadmap/gestures.md`, whose `key-up` item landed)* `on:key` hears the press (and its repeats),
+  `on:key-up` the release; both take the same `KeyEvent`, and `pressed` is the only thing that
+  differs. The claim worth a page is *why they are two words*: a view that wants "while the key is
+  held" — a peek overlay, a walk that stops on lift — cannot be written from a handler that only
+  fires on the way down.
+  - Why: before this, `on:key` alone had to close the overlay on whatever arrived next, so a hold
+    ended on the following key rather than on the lift.
+  - Where: the gesture page (queued above), after `on:key`.
+  - Gate: the page shows the `on:key` / `on:key-up` pair in one snippet and states that a release
+    never types; the site builds.
+
 - [ ] 🧭 **A hold is a timer the engine owns, and the page should say why.** *(from
   `roadmap/gestures.md`, whose `long-press` item landed)* `on:long-press` takes
   `LongPressInfo { position, duration }`, fires **once**, and is disarmed by anything that ends the

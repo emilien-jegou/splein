@@ -80,6 +80,7 @@ fn wheel_with(dx: f32, dy: f32, phase: GesturePhase) -> WheelInfo {
 fn press(code: KeyCode) -> KeyEvent {
     KeyEvent {
         code,
+        pressed: true,
         shift: false,
         alt: false,
         ctrl: false,

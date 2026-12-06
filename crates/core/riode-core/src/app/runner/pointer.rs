@@ -7,10 +7,10 @@ use winit::keyboard::{Key, NamedKey};
 
 use crate::foundation::Point;
 use crate::input::{
-    Composition, KeyCode, KeyEvent, PointerButton, PointerEvent, PointerPhase, GesturePhase,
+    Composition, GesturePhase, KeyCode, KeyEvent, Mods, PointerButton, PointerEvent, PointerPhase,
     WheelInfo,
 };
-use crate::app::runner::clipboard::{clipboard_chord, ClipboardEdit};
+use super::clipboard::{clipboard_chord, ClipboardEdit};
 use crate::runtime::Engine;
 
 /// Bridges a platform's window events to the engine's pointer vocabulary.
@@ -201,22 +201,20 @@ impl PointerBridge {
     }
 
     fn on_keyboard(&mut self, event: &winit::event::KeyEvent, engine: &mut Engine) -> bool {
-        if event.state != ElementState::Pressed {
-            return false;
-        }
         let Some(code) = map_logical_key(&event.logical_key) else {
             return false;
         };
         // No focus gate: a key with no focus owner rises from the root, so an
         // application-level shortcut layer sees it without a prior pointer press.
         let (shift, alt, ctrl, meta) = self.modifier_flags();
-        engine.queue_key_event(KeyEvent {
-            code,
-            shift,
-            alt,
-            ctrl,
-            meta,
-            repeat: event.repeat,
+        // Both ends are forwarded, and the end is the only thing that differs: a release used to stop
+        // here, which made "the key is still held" unwritable — a hold-to-peek overlay closed on the
+        // repeat of the next key instead of on the lift.
+        let key = KeyEvent::from_mods(code, Mods { ctrl, alt, shift, meta })
+            .repeating(event.repeat);
+        engine.queue_key_event(match event.state {
+            ElementState::Pressed => key,
+            ElementState::Released => key.released(),
         });
         true
     }

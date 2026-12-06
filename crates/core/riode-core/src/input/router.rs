@@ -527,13 +527,23 @@ impl PointerRouter {
         false
     }
 
-    fn fire_key_chain(&mut self, arena: &mut TreeArena, key: &KeyEvent) -> bool {
+    /// Walks one key along the focus chain, to the slot its end of the press belongs to.
+    ///
+    /// `released` picks `key-up` over `key` (`HandlerSet::key_slot`), which is why the walk takes a
+    /// bool rather than existing twice: a focus chain that fired the wrong end on a release is
+    /// exactly the bug two copies of this loop would let through.
+    fn fire_key_chain(&mut self, arena: &mut TreeArena, key: &KeyEvent, released: bool) -> bool {
         // A key with no focus owner still rises from the root: an application-level
         // shortcut layer lives there, and gating the walk on a focused node would put
         // every global binding behind a pointer press.
         let start = match self.focused.filter(|n| arena.is_valid(*n)) {
             Some(focused) => Some(focused),
             None => self.root.filter(|n| arena.is_valid(*n)),
+        };
+        let budget = if released {
+            "input:key-up"
+        } else {
+            "input:key"
         };
         let mut id = start;
         while let Some(n) = id {
@@ -543,11 +553,11 @@ impl PointerRouter {
                 .input
                 .handlers
                 .get()
-                .map_or_else(Handler::default, |handlers| handlers.key.clone());
+                .map_or_else(Handler::default, |handlers| handlers.key_slot(released));
             if slot.is_some() {
                 let _eval_node = crate::reactive::context::enter_node(n, &*arena);
                 let propagation =
-                    crate::runtime::callback_budget::measure("input:key", || slot.invoke(key));
+                    crate::runtime::callback_budget::measure(budget, || slot.invoke(key));
                 // A handler that bubbles is not a handler that consumed: a scroll viewport on the
                 // focus path used to swallow every key — Ctrl+C included — by virtue of merely
                 // having a key slot, so the walk now continues and the key can still be typed,
@@ -952,27 +962,12 @@ impl PointerRouter {
         // root when nothing owns focus, so it must not depend on a pointer having
         // happened first.
         self.root = Some(root);
+        if !key.pressed {
+            return self.dispatch_key_release(arena, root, key);
+        }
         // A key can move or clear the band, so PRIMARY is read before it lands.
         self.refresh_primary(arena);
-        let route_to_handlers_first = matches!(
-            &key.code,
-            KeyCode::Escape
-                | KeyCode::Left
-                | KeyCode::Right
-                | KeyCode::Up
-                | KeyCode::Down
-                | KeyCode::Home
-                | KeyCode::End
-                | KeyCode::Insert
-                | KeyCode::PageUp
-                | KeyCode::PageDown
-                | KeyCode::Char(_)
-                | KeyCode::Text(_)
-                | KeyCode::Enter
-                | KeyCode::Backspace
-                | KeyCode::Delete
-                | KeyCode::Tab
-        );
+        let route_to_handlers_first = reaches_handlers_first(&key.code);
         // Typed listeners get first refusal: a subscription on an ancestor is an interceptor for keys
         // the way an `on_key_handled` attribute is for the element itself. A key is `'static` and
         // `Clone`, so it needs no special case to travel this channel — `subscribe::<KeyEvent>()` is
@@ -981,7 +976,7 @@ impl PointerRouter {
         if crate::event::dispatch_up(&*arena, origin, key) == Propagation::Stop {
             return true;
         }
-        let handler_fired = route_to_handlers_first && self.fire_key_chain(arena, key);
+        let handler_fired = route_to_handlers_first && self.fire_key_chain(arena, key, false);
         // Document-wide select-all is the page's action, not the focused run's: it answers Ctrl+A
         // wherever the pointer or focus happens to be, which is what a browser does. It used to be
         // the focused leaf's business, which quietly made Ctrl+A a paragraph action.
@@ -998,7 +993,7 @@ impl PointerRouter {
             return if route_to_handlers_first {
                 handler_fired
             } else {
-                self.fire_key_chain(arena, key)
+                self.fire_key_chain(arena, key, false)
             };
         };
 
@@ -1082,6 +1077,52 @@ impl PointerRouter {
         }
         self.apply_key_selection(arena, node, span)
     }
+
+    /// Routes a key release: the typed channel, then the `key-up` slots, then stop.
+    ///
+    /// Everything after the release branch in [`Self::dispatch_key`] is the *press* path — typing,
+    /// caret moves, clipboard chords, page scroll — and running any of it on a release would do the
+    /// work twice, because the platform sends both ends of every physical press. What a release can
+    /// legitimately do is end a state its press started: a peek overlay closing, a walk stopping, a
+    /// chord layering itself. That is exactly what `on:key-up` and a `pressed: false` subscriber are
+    /// for, so the path is the two walks and nothing else.
+    fn dispatch_key_release(&mut self, arena: &mut TreeArena, root: NodeId, key: &KeyEvent) -> bool {
+        // No `refresh_primary` here, unlike the press path: a release moves no caret and edits no
+        // content, so the band it would read is the one the press already left current.
+        let origin = self.focused.filter(|n| arena.is_valid(*n)).unwrap_or(root);
+        if crate::event::dispatch_up(&*arena, origin, key) == Propagation::Stop {
+            return true;
+        }
+        self.fire_key_chain(arena, key, true)
+    }
+}
+
+/// Whether a key is asked of the handlers before the content leaf acts on it.
+///
+/// The keys a leaf already understands — arrows, pages, editing, typing — are offered to the focus
+/// chain first, so a viewport or a field can claim them. Every other key has nothing a leaf would do
+/// with it, so the chain is asked after the content path rather than before: one walk either way,
+/// but the order decides who owns the key.
+fn reaches_handlers_first(code: &KeyCode) -> bool {
+    matches!(
+        code,
+        KeyCode::Escape
+            | KeyCode::Left
+            | KeyCode::Right
+            | KeyCode::Up
+            | KeyCode::Down
+            | KeyCode::Home
+            | KeyCode::End
+            | KeyCode::Insert
+            | KeyCode::PageUp
+            | KeyCode::PageDown
+            | KeyCode::Char(_)
+            | KeyCode::Text(_)
+            | KeyCode::Enter
+            | KeyCode::Backspace
+            | KeyCode::Delete
+            | KeyCode::Tab
+    )
 }
 
 #[inline]

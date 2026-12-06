@@ -3,6 +3,20 @@
 use super::incident::{default_registry, incidents, serial};
 use super::Engine;
 
+/// Every incident filed against one engine's run.
+///
+/// The registry is process-wide, so a test that asks "did *this* drop file anything" has to ask
+/// about its own run: `incidents().is_empty()` reads every other test's panics too, which is how
+/// this file became order-dependent — it passed alone and failed under a full run whenever a
+/// concurrent test filed an incident of its own.
+fn incidents_of(run: u64) -> Vec<String> {
+    incidents()
+        .into_iter()
+        .filter(|incident| incident.run == run)
+        .map(|incident| incident.message)
+        .collect()
+}
+
 #[test]
 fn dropping_a_mounted_engine_completes_and_files_nothing() {
     let _serial = serial();
@@ -11,14 +25,12 @@ fn dropping_a_mounted_engine_completes_and_files_nothing() {
     engine.mount(super::super::dsl::Element::empty());
     engine.advance(1.0 / 60.0);
     engine.frame();
+    let run = engine.run_id();
     // The tree, its handlers and the hot-reload watcher are torn down behind
     // `boundary("teardown", …)`; a clean one leaves no incident.
     drop(engine);
-    assert!(
-        incidents().is_empty(),
-        "a clean teardown files nothing: {:?}",
-        incidents()
-    );
+    let filed = incidents_of(run);
+    assert!(filed.is_empty(), "a clean teardown files nothing: {filed:?}");
 }
 
 #[test]
@@ -26,8 +38,9 @@ fn an_engine_can_be_dropped_without_ever_running_a_frame() {
     let _serial = serial();
     default_registry().clear();
     let engine = Engine::headless(64, 64);
+    let run = engine.run_id();
     drop(engine);
-    assert!(incidents().is_empty());
+    assert!(incidents_of(run).is_empty());
 }
 
 #[test]

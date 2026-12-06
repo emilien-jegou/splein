@@ -41,6 +41,13 @@
 //! everything else bubbles like pointer events. [`Propagation::Stop`] halts a bubble;
 //! the default lets it rise.
 //!
+//! A key has two ends and they are two events. `pressed: true` is the press (and its
+//! repeats): it walks to `on:key` and then to typing, carets and clipboard chords.
+//! `pressed: false` is the release: it walks to `on:key-up` and stops there, because
+//! typing the release of `a` would type it twice. The older spelling — one handler and an
+//! `if held` flag — needs the app to know both ends are coming, which is exactly the
+//! knowledge the namespace should carry.
+//!
 //! # Reading input in tests
 //!
 //! The `Harness` (`riode_tiny_skia::testing`) speaks this vocabulary for you:
@@ -58,7 +65,7 @@
 //! | [`router`] | [`PointerRouter`]: dispatch, capture, hover, focus, keyboard routing |
 //! | [`selection`] | Readonly content selection: press/extend/release, word snap, cross-node ranges, clipboard reads |
 //! | [`handlers`] | [`HandlerSet`]/[`NodeHandlers`]: per-node closure storage + [`Propagation`] |
-//! | [`keyboard`] | [`KeyEvent`], [`KeyCode`] |
+//! | [`keyboard`] | [`KeyEvent`], [`KeyCode`], [`Mods`] |
 //! | [`text_input`] | [`Composition`]: platform text input (input-method steps, clipboard paste) routed to the focused editable leaf |
 //!
 //! # Pitfalls
@@ -119,6 +126,9 @@ mod focus_within_tests;
 #[path = "router_propagation_tests.rs"]
 mod router_propagation_tests;
 #[cfg(test)]
+#[path = "key_up_tests.rs"]
+mod key_up_tests;
+#[cfg(test)]
 #[path = "gesture_route_tests.rs"]
 mod gesture_route_tests;
 #[cfg(test)]
@@ -138,7 +148,7 @@ pub use handler::Handler;
 pub use handlers::{HandlerSet, NodeHandlers, Propagation};
 pub use hit::{hit_chain, HitNode, HitTest};
 pub use text_input::Composition;
-pub use keyboard::{KeyCode, KeyEvent};
+pub use keyboard::{KeyCode, KeyEvent, Mods};
 pub use selection::CaretAffinity;
 pub use router::{PointerOutcome, PointerRouter};
 pub use tracker::{PointerTracker, TrackerChange, DRAG_THRESHOLD};

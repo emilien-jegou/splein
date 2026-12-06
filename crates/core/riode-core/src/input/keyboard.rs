@@ -172,10 +172,22 @@ impl Mods {
     }
 }
 
-/// A single key press in engine coordinates.
+/// A single key event in engine coordinates — the press or the release.
+///
+/// One struct for both ends of the press, the way a pointer has one struct: the platform reports a
+/// key going down and coming back up with the same code and the same modifiers, and a second type
+/// (or a second payload with three fields copied out of this one) would only exist to say which end
+/// it is. [`KeyEvent::pressed`] says that, and the `on:` namespace decides what each end means —
+/// `on:key` hears the press, `on:key-up` the release.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KeyEvent {
     pub code: KeyCode,
+    /// Whether this is the key going down (`true`) or coming back up (`false`).
+    ///
+    /// A release carries the modifiers held *at the release*, which is what a chord layer needs to
+    /// end the chord it started, and never carries [`Self::repeat`]: a platform repeats presses
+    /// only.
+    pub pressed: bool,
     /// Whether shift was held (extends the selection).
     pub shift: bool,
     /// Whether alt/option was held.
@@ -196,12 +208,47 @@ impl KeyEvent {
     pub fn new(code: KeyCode) -> Self {
         Self {
             code,
+            pressed: true,
             shift: false,
             alt: false,
             ctrl: false,
             meta: false,
             repeat: false,
         }
+    }
+
+    /// A press of `code` with a modifier set, for the bridge that has the flags and nothing else.
+    ///
+    /// The bridge never knows more than this: which key, what was held, and whether the platform
+    /// called it a repeat. Spelling the struct out at the call site instead is how a release ends up
+    /// carrying `repeat: true` — that flag belongs to the press and only the press.
+    pub fn from_mods(code: KeyCode, mods: Mods) -> Self {
+        Self {
+            code,
+            pressed: true,
+            shift: mods.shift,
+            alt: mods.alt,
+            ctrl: mods.ctrl,
+            meta: mods.meta,
+            repeat: false,
+        }
+    }
+
+    /// Marks this press as one the platform reported as an auto-repeat.
+    pub fn repeating(mut self, repeat: bool) -> Self {
+        self.repeat = repeat;
+        self
+    }
+
+    /// The same key, coming back up: same code, same modifiers, no repeat.
+    ///
+    /// Built from the press rather than written out at each call site, because a release that
+    /// disagreed with its press about the modifiers would leave a chord layer unable to match the
+    /// pair it started.
+    pub fn released(mut self) -> Self {
+        self.pressed = false;
+        self.repeat = false;
+        self
     }
 
     /// This press's modifier set, resolved for the platform.

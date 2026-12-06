@@ -93,6 +93,13 @@ pub struct HandlerSet {
     /// [`Propagation::Bubble`]: a scroll viewport is expected to stop the keys it scrolls with and
     /// let the rest through, so typing and app shortcuts still work inside a viewport.
     pub key: Handler<KeyEvent>,
+    /// Fired for a key release while this node (or its subtree) owns focus.
+    ///
+    /// A separate slot rather than a flag on the `key` handler, because the two ends are two
+    /// different promises: `on:key` is a click-like commitment (a shortcut ran, a step was typed)
+    /// and a release is a *state* the view held and now gives up — a peek overlay closing, a walk
+    /// stopping. Folding them would make every existing handler run twice per press.
+    pub key_up: Handler<KeyEvent>,
 }
 
 impl HandlerSet {
@@ -124,6 +131,7 @@ impl HandlerSet {
             self.long_press.is_some(),
             self.wheel.is_some(),
             self.key.is_some(),
+            self.key_up.is_some(),
         ]
         .into_iter()
     }
@@ -271,6 +279,25 @@ impl HandlerSet {
     #[inline]
     pub fn fire_key(&self, event: &KeyEvent) -> Propagation {
         self.key.invoke(event)
+    }
+
+    /// Invokes the `key-up` handler, or bubbles when this node declared none.
+    #[inline]
+    pub fn fire_key_up(&self, event: &KeyEvent) -> Propagation {
+        self.key_up.invoke(event)
+    }
+
+    /// The slot a key is walked to: presses and repeats to `key`, releases to `key_up`.
+    ///
+    /// One accessor for both so the walk in the router picks *which* handler to run in one place,
+    /// instead of two copies of the focus-chain loop that can drift apart.
+    #[inline]
+    pub fn key_slot(&self, released: bool) -> Handler<KeyEvent> {
+        if released {
+            self.key_up.clone()
+        } else {
+            self.key.clone()
+        }
     }
 
     /// Invokes the `pointer-enter` handler, or bubbles when this node declared none.

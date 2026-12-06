@@ -64,6 +64,7 @@ fn wheel_at(x: f32, y: f32) -> WheelInfo {
 fn press(code: KeyCode) -> KeyEvent {
     KeyEvent {
         code,
+        pressed: true,
         shift: false,
         alt: false,
         ctrl: false,
