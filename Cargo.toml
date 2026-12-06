@@ -3,6 +3,7 @@ resolver = "2"
 members = [
   "crates/core/riode-core",
   "crates/core/riode-grammar",
+  "crates/core/riode-grammar/macros",
   "crates/core/riode-devtools",
   "crates/core/riode-a11y",
   "crates/core/rstml",
@@ -55,6 +56,7 @@ default-members = [
   "crates/core/riode-primitives",
   "crates/core/riode-core",
   "crates/core/riode-grammar",
+  "crates/core/riode-grammar/macros",
   "crates/core/riode-facade",
   "crates/core/riode-core/macros",
   "crates/core/riode-shared",

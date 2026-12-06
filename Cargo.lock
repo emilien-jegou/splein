@@ -4319,6 +4319,16 @@ name = "riode-grammar"
 version = "0.2.0"
 
 [[package]]
+name = "riode-grammar-macros"
+version = "0.2.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "riode-grammar",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "riode-image-assets"
 version = "0.2.0"
 dependencies = [

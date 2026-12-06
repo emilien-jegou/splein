@@ -17,8 +17,8 @@ three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path
 
 ## Queued from features
 
-- [ ] 🧭 **Every grammar has a run-time door, and only three pages say so** (from
-  `grammars.md`) — the migration gave `filter`, `shape`, `transform`, `stroke`, `outline`,
+- [ ] 🧭 **Every grammar has a run-time door, and only three pages say so** (from the
+  closed `grammars.md`) — the migration gave `filter`, `shape`, `transform`, `stroke`, `outline`,
   `cols`, `place` and `mask` a parser Rust can call for a string that only exists at run time.
   Three pages were updated as the work landed (`48Effects.mdx` for `filter`, `11Transform.mdx`,
   `05FillStrokeRadius.mdx` for `Shape::parse`); the rest of the surface is silent, and the naming
@@ -36,6 +36,18 @@ three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path
     (`0.2 red`, and CSS's `red 20%`), and `Paint::from_str` is new — a theme file could not spell a
     gradient before it, so `05FillStrokeRadius.mdx`'s "the grammar as a value" section is now
     incomplete in the other direction.
+
+- [ ] 🧭 **A prop outside the framework can own its grammar** (from the closed `grammars.md`) — `riode_grammar!`
+  is new surface (`riode-grammar-macros`, `cargo doc -p riode-grammar-macros`): one word table emits
+  the build-time dispatch macro a `#[prop]` bundle names, and `parse_<name>` for the `&str` door. No
+  page mentions it, and the boundary it draws is the part a reader needs: a keyword table is the
+  kit's, a grammar with a *shape* (`"0 2 4 #00000033"`) stays in `riode-grammar` plus a renderer,
+  which is `dsl.md`'s `riode-macro-grammar`.
+  - Why: an extension author's only copyable example today is the framework's own `enum_prop!`,
+    which is `#[doc(hidden)]` and drags the property schema with it.
+  - Where: `28AppExtension.mdx` — the page that already teaches what an app may add.
+  - Gate: the page shows the declaration, both doors, and the compile error an undeclared word gets;
+    the example compiles.
 
 ## Pages that do not exist
 

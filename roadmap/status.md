@@ -117,8 +117,8 @@ type. Gate: `crates/core/riode-elements/tests/namespace_probe.rs`. Page work: th
    is `docs/riode-lint.md` R17. Nineteen rules, warnings only. The last two were `manual-layout-motion`
    (a `use_layout(` site, because the engine glides a moved box itself) and the arity rule's `->`
    blind spot, which turned out to be two flat bracket counts rather than one. The lint now gates no
-   spelling it has not learned, so the obligation passes to `grammars.md`: a new grammar arrives with
-   its rule.
+   spelling it has not learned, so the obligation passed to grammar work: a new grammar arrives
+   with its rule.
    ~~`props.md` — the value on the right of the `=`, and the name on the left.~~ **Closed
    2026-12-07**: a bare value is a rule in `.agents/dsl.md` and `.agents/coding-style.md`, an `on:`
    event takes its kebab name, `redundant-braces` and `prop-separator` report a copy that drifts back,
@@ -127,23 +127,23 @@ type. Gate: `crates/core/riode-elements/tests/namespace_probe.rs`. Page work: th
    because an eager brace is what makes `fill=tone {..paint}` read as the struct literal
    `tone { ..paint }` — `refuse_unbraced_struct_literal` errors and names `x={Foo { a: 1 }}`.
    The page work is the second item of `documentation.md`'s queue.
-4. **`grammars.md` — one parser, one grammar.** *(Owner's call, 2026-12-07. The spelling audit led
-   the file and is now **closed**, 2026-12-09: every shorthand family has a verdict and five rows
-   found real defects — the gap pair's direction, the per-prop colour copies, the missing `scale`
-   axis, a `translate` that panicked the proc macro, and two holes in the `text:` namespace.)* The
-   migration is almost done: every attribute grammar is build-time, eleven of the thirteen live in
-   `riode-grammar` as a `Spec`, and each value type reads it through `FromStr` (or an inherent
-   `parse` where the stages belong to another crate) — `filter`, `geometry`, `stroke`, `grid`,
-   `place` and `mask` were the last six, and the two run-time readers that had been the *looser* of
-   a pair (`cols`, `place`) are the proof the layer was worth building. `sizing` and `paint` were the
-   last two, and both were worth doing for their own sake: `w="100px"` compiled while
-   `Size::from("100px")` panicked (a parity test that never tried the case), and `paint` had no
-   run-time door at all, so `Paint::from_str` is new surface rather than a duplicate deleted. The property table now lives in
-   `riode-elements-schema` — its own crate for the reason the proc-macro crate cannot host it and
-   `riode-elements` cannot be hosted by it — so the registry the call-site macros read is reachable
-   from outside the macro crate, and `crates/core/riode-elements/tests/syntax_table_probe.rs` pins
-   it against the grammar wrappers in both directions. What is left is the doc block each grammar
-   item owes and the `riode_grammar!` kit a third-party prop would need.
+4. ~~`grammars.md` — one parser, one grammar.~~ **Closed 2026-12-09**; the file is gone. The
+   spelling audit led it and closed first — every shorthand family has a verdict and five rows found
+   real defects (the gap pair's direction, the per-prop colour copies, the missing `scale` axis, a
+   `translate` that panicked the proc macro, two holes in the `text:` namespace). Then the migration
+   finished: every attribute grammar is build-time, each lives in `riode-grammar` as a `Spec`, and
+   each value type reads it through `FromStr` (or an inherent `parse` where the stages belong to
+   another crate). The last ones each paid for themselves — `cols` and `place` had been the *looser*
+   of a pair, `w="100px"` compiled while `Size::from("100px")` panicked, and `paint` had no run-time
+   door at all, so `Paint::from_str` is new surface rather than a duplicate deleted. The property
+   table moved to `riode-elements-schema`, so the registry the call-site macros read is reachable
+   from outside the proc-macro crate, and `tests/syntax_table_probe.rs` pins it against the grammar
+   wrappers in both directions. `riode-facade/tests/grammar_docs_probe.rs` holds the six-section
+   doc block every `grammar::` re-export owes its reader. The last item, `riode_grammar!`, shipped as
+   its own crate (`riode-grammar-macros`): a word table declared once emits the build-time dispatch a
+   `#[prop]` bundle names and the `&str` twin that reads the same table, which is the half of
+   "a prop can own its grammar" that needs no parser. The half that does — a grammar with a shape —
+   is `dsl.md`'s `riode-macro-grammar`, because a proc macro can only call a parser it links.
 5. **`signatures.md` — what a call site may look like.** *(Owner's call, 2026-12-07. The constructor
    minimum landed 2026-12-09 — `Transition::ease(1.0)` is linear and the curve is a chain, which
    retired `Ease::Linear` from 59 call sites.)* What remains is the arity baseline: 84 public
@@ -188,7 +188,7 @@ stopped competing with the spelling work an app author pays for today.
 | `dsl.md` | the view macro, prop grammar and prop inventory | 2026-11-23 | 12 | 0 | 1 | open |
 | `dsl-deferred.md` | parked DSL surface, each with its reason | 2026-11-23 | 0 | 1 | 28 | deferred |
 | `dsl-control-flow.md` | Rust-style control flow (`if`/`match`/`for` as expressions) | 2026-11-23 | 15 | 0 | 0 | open |
-| `grammars.md` | one grammar, one parser, callable from `view!` and from Rust | 2026-12-05 | 1 | 0 | 0 | open — every grammar is build-time, all seven divergences are closed, the spelling audit is **closed**, every grammar lives in `riode-grammar` with its `FromStr`/`parse` twin, every `grammar::` re-export carries its six-section doc under a probe, and the property table is `riode-elements-schema`'s; left: the third-party kit |
+| `grammars.md` | one grammar, one parser, callable from `view!` and from Rust | 2026-12-05 | 0 | 0 | 0 | closed — every attribute grammar is build-time and lives in `riode-grammar` with its `FromStr`/`parse` twin, all seven divergences are closed, the spelling audit is closed, every `grammar::` re-export carries its six-section doc under a probe, and `riode_grammar!` lets a prop outside the framework own a keyword table. Left the framework by design: a *shaped* third-party grammar is `dsl.md`'s `riode-macro-grammar` |
 | `signatures.md` | what a call site may look like — arity, flags, chains | 2026-12-05 | 1 | 0 | 2 | open — the constructor minimum, the flag sweep, three record arguments and the component constructors landed; two items deferred for an owner's call |
 | `toolkit.md` | `crates/toolkit/` — the platform and service crates | 2026-12-01 | 25 | 0 | 0 | open |
 | `toolkit-system.md` | desktop/system integration — tray, notifications, polkit, store | 2026-12-02 | 5 | 0 | 10 | open, mostly deferred |
@@ -200,7 +200,7 @@ stopped competing with the spelling work an app author pays for today.
 | `never-crash.md` | the panic policy — what may panic and what must not | 2026-12-05 | 3 | 0 | 0 | policy + 3 open |
 | `seams.md` | the child-value boundary, doc pins, verification debt | 2026-12-05 | 6 | 1 | 0 | open |
 
-Totals: **212 open, 4 unverified, 53 deferred**. Twenty-one features; six closed.
+Totals: **211 open, 4 unverified, 53 deferred**. Twenty-one features; seven closed.
 
 ## Reading these numbers
 

@@ -11,8 +11,9 @@ The rules this file implements, in the order they bite:
 3. **Prefer a chain off a value to a page of arguments.** The house precedent is
    `r.viewport_progress().map(|v| v >= 0.3).once()` — one subject, then methods that name what
    they change.
-4. **A macro may shorten a spec; it may not be the only spelling.** `roadmap/grammars.md` owns the
-   string form; every one of them has a Rust-side builder or `FromStr` beside it.
+4. **A macro may shorten a spec; it may not be the only spelling.** The grammar layer owns the
+   string form (`grammars.md`, closed 2026-12-09); every one of them has a Rust-side builder or
+   `FromStr` beside it.
 5. **The house builder is `bon`** — `#[builder]` on a function, `#[bon]` on an `impl` — and for a
    `#[component]` the builder is already generated (`{Component}PropsBuilder`). A hand-rolled builder
    is the fallback, not the first reach.

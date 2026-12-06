@@ -1,0 +1,27 @@
+[package]
+name = "riode-grammar-macros"
+version = "0.2.0"
+edition = "2021"
+publish = true
+description = "The grammar authoring kit: `riode_grammar!` turns one declaration into a build-time dispatch macro and its run-time twin"
+license = "OSL-3.0"
+readme = "README.md"
+
+[lib]
+proc-macro = true
+
+# The kit depends on the grammar crate, never the other way round: a proc macro may not be a
+# dependency of a plain library, so `riode-grammar` stays a library with no dependencies at all
+# and this crate is one of its two renderers.
+[dependencies]
+proc-macro2 = "1"
+quote = "1"
+syn = { version = "2", features = ["full"] }
+riode-grammar = { path = "..", version = "0.2.0" }
+
+[dev-dependencies]
+proc-macro2 = "1"
+quote = "1"
+
+[lints]
+workspace = true

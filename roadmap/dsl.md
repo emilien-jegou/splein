@@ -61,8 +61,9 @@ diagnostics; `view!` lowering emits the property's macro path and knows nothing 
 
 ## Grammars: live values
 
-The grammar kit itself — one parser per grammar, the call-site macros, and user-authored
-grammars — is `roadmap/grammars.md`; these two items are the consumer it has to satisfy.
+The grammar kit itself — one parser per grammar and the call-site macros — landed with
+`grammars.md` (closed 2026-12-09); a user-authored *shaped* grammar is the item below, and these
+two items are the consumer it has to satisfy.
 
 - [ ] 🧭 **`format!`-style holes in grammar values** — `shadow="0 8 {blur} 0 #00000040"`,
   `fill="linear-gradient(90deg, #101014, {tint})"`. The literal splits on `{expr}` *before* the
