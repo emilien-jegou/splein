@@ -48,6 +48,16 @@ constrains it (see the position rule below). Signatures are `roadmap/signatures.
   4. **One obvious spelling** — an author who knows the Rust API can guess the string, and the error
      message for a wrong guess names the word they wanted.
 
+  **Audited so far** — the spacing family, which is where the owner suspected an accident. The
+  instrument is `riode-facade/tests/spacing_shorthand_probe.rs`: one test per criterion, asserting
+  the attribute and the setter produce the same box, so a row cannot rot back into prose.
+
+  | shorthand | the Rust form it replaces | verdict |
+  | :-- | :-- | :-- |
+  | `p`, `m` | `Padding`/`Margin`: `all`, `symmetric`, `sides` | all four arities covered; the rank (`all` < `axis` < `side`) survives composition in either write order; omitted means `ZERO` |
+  | `px`/`py`/`pt`/`pb`/`pl`/`pr`, `mx`… | one `Px` number | **the asymmetry is a decision**: a one-axis name cannot take a four-sided value without ambiguity, and the four-sided spelling is `p`. Written down in the probe rather than left to be rediscovered |
+  | `gap` | `Gap::Fixed` / `Gap::Split` | **fails criterion 4** — see the item below |
+
   - Why: a grammar that covers 80% of its method is worse than no grammar, because the 20% is
     discovered at the worst moment — in the middle of a view, by someone who now has to rewrite the
     element as a builder call. And an API family that grew one proposal at a time accumulates
@@ -68,6 +78,33 @@ constrains it (see the position rule below). Signatures are `roadmap/signatures.
     `split` has an element prop with no grammar wrapper. Fix or refuse, but do not leave it.
   - Needs: nothing. It reads the tree that exists and writes down what it finds; each gap becomes its
     own item once the table exists, so this is the cheapest first slice of the whole file.
+
+- [ ] 🧭 **`gap` measures an axis while every other spacing prop names a direction.** *(found by the
+  audit above, 2026-12-08)* `gap="8 16"` is **logical** — main axis then cross — while `px`, `py`,
+  `mx`, `my`, `gap_x` and `gap_y` are all **physical**. So on a `<col>`, `gap="8"` is vertical and
+  `gap_x="8"` is horizontal, and the two never meet; on a `<row>` the pair form flips
+  (`gap="8 16"` is horizontal then vertical) while `gap_x` does not. An author who has learned the
+  spacing family from `p`/`px`/`py` will read `gap="8 16"` as x-then-y and be wrong half the time,
+  which is the "one obvious spelling" criterion failing.
+  - Why: it is the only pair-valued spacing prop, and the only one whose numbers change meaning with
+    the container's direction. Everything else in the family is physical and stable.
+  - Where: `foundation/alignment.rs` (`LayoutConfig::gap` is the logical split, `gap_x`/`gap_y` the
+    physical overrides), `value_parser/gap.rs`, `riode-grammar::gap`, `group/shorthands.rs`.
+  - Gate: the pair form and the axis props agree about direction, asserted in
+    `spacing_shorthand_probe.rs`; `foundation/spacing.rs`'s `gap_grammar_tests` follows.
+  - Needs: the owner's call on which meaning wins — the proposal below keeps the logical split
+    reachable from Rust (`Gap::Split`) and makes the *strings* physical, because that is what the
+    rest of the family teaches.
+
+  ```rust
+  // before — the pair is main/cross, so these two say different things
+  <col gap="8 16" />     // 8 vertical (main), 16 horizontal (cross)
+  <col gap_x="16" />     // 16 horizontal — physical
+
+  // after — one family, physical everywhere, x first
+  <col gap="16 8" />     // horizontal 16, vertical 8
+  <col gap_x="16" />     // the same horizontal, on its own
+  ```
 
 ## The parsers
 
@@ -93,37 +130,6 @@ constrains it (see the position rule below). Signatures are `roadmap/signatures.
     splice `{blur}` mid-grammar, so the text layer has to report *where* each piece came from, not
     just what it parsed. `text::tokens` already returns `(offset, token)`, which is the shape that
     answer needs.
-
-- [ ] 🐛 **The two paths already disagree — pick one authority per grammar.** Three confirmed
-  divergences left, of seven; each is a spelling that works in `view!` and panics or misbehaves from
-  Rust, or the reverse. The four resolved ones are struck through and pinned by a fixture: `gap`
-  (one parser in `riode-grammar`, no panic), `colour` (the grammar learned `#RGB`), `w`/`h` (the
-  grammar learned the viewport units) and box spacing (the grammar learned the pair form).
-
-  | grammar | the compiler path | the Rust path |
-  | :-- | :-- | :-- |
-  | ~~`gap`~~ | **resolved 2026-12-07** — one parser in `riode-grammar::gap`; `Gap::from` delegates, tolerates `px` on each token, and degrades instead of panicking. Pinned by `foundation/spacing.rs`'s `gap_grammar_tests` | — |
-  | ~~`shadow`~~ | **resolved 2026-12-08** — one parser in `riode-grammar::shadow`; the attribute and `Shadow::from_str` read the same layers, and the stage's two limits (one colour, a spread on the first layer only) are refused there rather than by each caller; pinned input-for-input in `riode-facade/tests/grammar_macros.rs` | — |
-  | ~~colour~~ | **resolved 2026-12-07** — the literal grammar learned `#abc`/`#abcd`, so `fill="#f80"` compiles and equals `Color::from("#f80")`; pinned in `riode-facade/tests/grammar_macros.rs` | — |
-  | ~~`w`/`h`~~ | **resolved 2026-12-07** — the grammar learned `vw`/`vh`/`vmin`/`vmax` and `fill-min`, and both paths are now pinned against each other in `riode-facade/tests/grammar_macros.rs` | — |
-  | ~~`items`~~ | **resolved 2026-12-08** — `parse_alignment` learned `left`/`top`/`before`, `middle`, `right`/`bottom`/`after`, so the Rust path accepts the eleven words the attribute does; pinned word by word in `riode-elements/tests/flow_vocabulary_probe.rs` | — |
-  | ~~`justify`/`content`~~ | **resolved 2026-12-08** — one distribution parser: `Distribution::from_str` is wired to `parse_justify` directly, so the four-word table is gone; same fixture | — |
-  | ~~box spacing (`p`)~~ | **resolved 2026-12-08** — one parser in `riode-grammar::box_spacing`; the attribute and `Padding::from`/`Margin::from` read the same words, and the arity it reports is the precedence rank (`all` < axis < side), so `p="10 20"` still loses to a later `px=`; pinned by `foundation/spacing_grammar_tests.rs` | — |
-
-  **Every row is closed.** The table stays for the record of what the four disagreements were and
-  where each one's fixture lives; the item itself is now only the `grid` fork's written refusal,
-  which the *Why* below already states.
-
-  - Why: a grammar with two authorities is a grammar with no contract. The `grid` fork is the one
-    documented as deliberate (`model.rs:56` names the reason: a compile error beats a startup panic)
-    — that reason is the rule the other seven should follow, or refuse explicitly.
-  - Where: the pairs above; the policy worth adopting is `parse_string_enum!`
-    (`foundation/conversions.rs:26`), which already returns `Result` and lets each caller choose
-    between a span error and a log.
-  - Gate: one fixture per grammar, the same input list pushed through both entry points, asserting
-    agreement — or a written refusal saying which path owns it and why the other degraded.
-  - Needs: the text layer above, or the fixture will encode two implementations' worth of hand
-    migration.
 
 - [ ] 🧱 **The property→grammar inventory leaves the macro crate.** `GROUP_PROPERTIES` and
   `group_literal_property` (`macros/src/schema/group.rs:4,246`), `text_literal_prop` (`:179`) and
@@ -250,6 +256,11 @@ what the compiler already knows:
   `attribute-*` rule is retired with it. `transition=` did that to `attribute-transition`
   (2026-12-07); `fill`, `shadow`, `stroke` and `outline` had already done it to theirs, which is how
   five rules turned out to rest on a false premise. `enter`/`exit` keep theirs until they move.
+- **One authority per grammar, and the fixture is the proof** (closed 2026-12-08). All seven
+  grammars that had two implementations now have one, each pinned input-for-input against its
+  `&str` twin: `gap`, `colour`, `w`/`h`, `items`, `justify`/`content`, box spacing, `shadow`. The
+  refusal that stays is the deliberate one: `grid` keeps a compile-time-only path because a compile
+  error beats a startup panic — the same rule the other seven follow.
 - **No grammar gains a second meaning for a prop.** `axis` is a scroll axis; `dsl/axis.rs`'s
   `@hovered` vocabulary is a different concept that happens to share a word, and it keeps its own
   name.
