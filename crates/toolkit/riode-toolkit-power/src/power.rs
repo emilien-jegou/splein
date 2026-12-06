@@ -5,9 +5,8 @@ use riode_core::reactive::Computed;
 use riode_core::reactive::ReactiveRuntime;
 use riode_core::reactive::Signal;
 use riode_toolkit_common::Availability;
-use riode_toolkit_dbus::{DBusConnection, PropertyGroup};
+use riode_toolkit_dbus::{DBusConnection, GroupSet, PropertyGroup};
 use std::cell::RefCell;
-use std::collections::HashMap;
 use std::rc::Rc;
 
 /// Backend events, applied on the reactive thread via [`Power::handle`].
@@ -37,8 +36,8 @@ pub struct Power {
     display_device: Signal<Option<UpDevice>>,
     /// Every enumerated device.
     batteries: Signal<Vec<UpDevice>>,
-    /// One property group per known device path.
-    device_groups: Rc<RefCell<HashMap<String, PropertyGroup>>>,
+    /// One property group per known device path: removing one disposes it.
+    device_groups: GroupSet<String>,
     /// The attached connection, if any.
     conn: Option<DBusConnection>,
     /// Whether the backing service is present and synced.
@@ -63,7 +62,7 @@ impl Power {
             service_group,
             display_device: Signal::new(Rc::clone(&runtime), None),
             batteries: Signal::new(Rc::clone(&runtime), Vec::new()),
-            device_groups: Rc::new(RefCell::new(HashMap::new())),
+            device_groups: GroupSet::new(),
             conn: None,
             runtime,
             availability,
@@ -117,8 +116,8 @@ impl Power {
     /// Resolves (or creates) the reactive device for `path`, subscribing
     /// through the attached connection when there is one.
     fn device_for(&self, path: &str) -> UpDevice {
-        if let Some(existing) = self.device_groups.borrow().get(path) {
-            return UpDevice::new(Rc::clone(&self.runtime), path.to_string(), existing.clone());
+        if let Some(existing) = self.device_groups.get(&path.to_string()) {
+            return UpDevice::new(Rc::clone(&self.runtime), path.to_string(), existing);
         }
         let group = match &self.conn {
             Some(conn) => PropertyGroup::subscribe_conn(
@@ -130,10 +129,22 @@ impl Power {
             ),
             None => PropertyGroup::detached(Rc::clone(&self.runtime)),
         };
-        self.device_groups
-            .borrow_mut()
-            .insert(path.to_string(), group.clone());
+        self.device_groups.insert(path.to_string(), group.clone());
         UpDevice::new(Rc::clone(&self.runtime), path.to_string(), group)
+    }
+
+    /// The service went away: every collector behind it stops and the visible
+    /// state is wiped.
+    ///
+    /// One sequence because it is one event — the device groups, the service
+    /// group, the lists and both availability flags. `Gone` and a caller that
+    /// wants to give up early both go through here.
+    pub fn dispose(&self) {
+        self.availability.lost();
+        self.service_group.dispose();
+        self.device_groups.clear();
+        self.batteries.set(Vec::new());
+        self.display_device.set(None);
     }
 
     /// Applies one backend event. Runs on the reactive thread (bridge pump).
@@ -158,22 +169,17 @@ impl Power {
                 });
             }
             PowerEvent::DeviceRemoved(path) => {
-                if let Some(group) = self.device_groups.borrow_mut().remove(path) {
-                    // The collector would otherwise block on a dead path's
-                    // stream forever: one thread + one match rule per device.
-                    group.dispose();
-                }
+                // The set disposes the group, so the collector cannot be left
+                // blocking on a dead path's stream (one thread and one match
+                // rule per device).
+                self.device_groups.remove(path);
                 self.batteries
                     .set(self.batteries.get().into_iter().filter(|d| d.path() != path).collect());
                 if self.display_device.get().as_ref().is_some_and(|d| d.path() == path) {
                     self.display_device.set(None);
                 }
             }
-            PowerEvent::Gone => {
-                self.availability.set_available(false);
-                self.batteries.set(Vec::new());
-                self.display_device.set(None);
-            }
+            PowerEvent::Gone => self.dispose(),
         }
     }
 }

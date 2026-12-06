@@ -1,7 +1,9 @@
 // Responsibility: Hermetic tests for the UPower head — no engine, no bus.
 
 use riode_core::reactive::{ambient_guard, ReactiveRuntime};
+use riode_toolkit_dbus::PropertyEvent;
 use riode_toolkit_power::{Power, PowerEvent, PowerState};
+use std::collections::HashMap;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -106,4 +108,41 @@ fn on_battery_follows_the_service_property_group() {
         )]),
     ));
     assert!(power.on_battery().get());
+}
+
+#[test]
+fn a_gone_service_disposes_every_device_group() {
+    let (_rt, _ambient, power) = detached_power();
+    power.handle(&PowerEvent::Devices(vec![
+        "/battery0".into(),
+        "/battery1".into(),
+    ]));
+    let devices = power.devices().get();
+    assert_eq!(devices.len(), 2);
+
+    // A synced group is ready; only a disposal takes that back down, so `ready`
+    // is how a test sees the collector stop.
+    for device in &devices {
+        device.group().handle(&PropertyEvent::Sync(HashMap::new()));
+        assert!(device.group().availability().ready().get());
+    }
+
+    power.handle(&PowerEvent::Gone);
+
+    assert!(power.devices().get().is_empty());
+    assert!(!power.availability().available().get());
+    assert!(
+        !power.availability().ready().get(),
+        "a gone service is not a synced one"
+    );
+    for device in &devices {
+        assert!(
+            !device.group().availability().ready().get(),
+            "the device group was disposed with the service"
+        );
+    }
+
+    // Idempotent: a second loss finds an empty set and nothing to dispose.
+    power.handle(&PowerEvent::Gone);
+    assert!(power.devices().get().is_empty());
 }

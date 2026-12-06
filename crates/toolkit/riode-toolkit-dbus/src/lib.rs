@@ -28,6 +28,7 @@
 
 mod cancel;
 mod connection;
+mod group_set;
 mod managed;
 mod object_manager;
 mod object_collector;
@@ -35,6 +36,7 @@ mod property_collector;
 mod property_group;
 
 pub use connection::{BusKind, DBusConnection};
+pub use group_set::GroupSet;
 pub use managed::ManagedObject;
 pub use object_manager::{ManagedObjects, ObjectEvent, ObjectManager};
 // The escape hatch, as a bespoke integration would use it:

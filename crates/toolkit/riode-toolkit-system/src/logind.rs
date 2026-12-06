@@ -143,11 +143,27 @@ impl Logind {
             }
             LogindEvent::PrepareForSleep(starting) => self.sleeping.set(*starting),
             LogindEvent::PrepareForShutdown(_) => {}
-            LogindEvent::Gone => {
-                self.availability.set_available(false);
-                self.sessions.set(Vec::new());
-                self.addresses.set(Vec::new());
-            }
+            LogindEvent::Gone => self.dispose_all(),
+        }
+    }
+
+    /// logind went away: every session watch stops, the lists clear and both
+    /// availability flags drop — one call, because a `Gone` that clears the
+    /// lists and leaves the collectors (or `sleeping`) behind reports a state
+    /// the tree no longer has.
+    pub fn dispose_all(&self) {
+        self.availability.lost();
+        self.sleeping.set(false);
+        let gone: Vec<PropertyGroup> = self
+            .sessions
+            .get()
+            .iter()
+            .map(|session| session.group().clone())
+            .collect();
+        self.sessions.set(Vec::new());
+        self.addresses.set(Vec::new());
+        for group in gone {
+            group.dispose();
         }
     }
 

@@ -67,4 +67,14 @@ impl Availability {
     pub fn set_ready(&self, ready: bool) {
         self.ready.set(ready);
     }
+
+    /// Both flags at once: the daemon is gone *and* what it told us is stale.
+    ///
+    /// One call because the two are one state — a `Gone` arm that clears
+    /// `available` and forgets `ready` reports "absent but still synced", and
+    /// that is the half-implemented loss this exists to make unwritable.
+    pub fn lost(&self) {
+        self.set_available(false);
+        self.set_ready(false);
+    }
 }

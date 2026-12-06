@@ -38,14 +38,6 @@ half is `hardening-state.md`.
 
 ## The collectors nobody disposes
 
-- [ ] 🐛 **A `Gone` cannot be half-implemented, because the groups live in one type that knows how to go.** `LogindEvent::Gone` clears the lists and availability but never resets `sleeping`, and drops the session values without the `group.dispose()` that `SessionRemoved` performs one arm above. A `GroupSet<K>` in `riode-toolkit-dbus` whose `clear()` disposes what it holds, plus `Availability::lost()` clearing every signal it owns, makes `Gone` one call — and the same holds for the item below, which is the same defect in another crate.
-  - Where: `crates/toolkit/riode-toolkit-system/src/logind.rs:115-126,136-140`
-  - Gate: `tests/logind.rs::gone_resets_sleep_state_and_disposes_session_watches`
-
-- [ ] 🐛 **UPower service loss disposes its collectors, because the same `GroupSet` owns them.** `PowerEvent::Gone` empties the visible devices and the display device but leaves `device_groups` and `service_group` alive, while `DeviceRemoved` one arm above does it correctly. `GroupSet::clear()` plus a `Power::dispose()` — one sequence, written once, in the two places that need it.
-  - Where: `crates/toolkit/riode-toolkit-power/src/power.rs:41,151-155,162-166`
-  - Gate: `tests/power.rs::a_gone_service_disposes_every_device_group`
-
 - [ ] 🐛 **MPRIS discovery stops when its head goes, because the loop takes a cancellation and the head owns it.** `run_watcher` loops forever on two-second sleeps, `use_media_players` discards the `PumpId`, and the spawn is an `expect` on thread exhaustion — dropping the returned head stops nothing. A shared `common` tick loop (`poll_loop(lister, sender, cancel, period)`) that the tray watcher adopts too, a `Subscription` on the head, and a logged degrade where the `expect` was.
   - Where: `crates/toolkit/riode-toolkit-media/src/players.rs:119-135`, `lib.rs:43-50`
   - Gate: `tests/players.rs::the_watcher_stops_when_the_head_is_disposed`

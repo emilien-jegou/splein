@@ -11,6 +11,8 @@ hooks stay one shape across the family:
   signals directly.
 - `Poll` / `PollWarden`: refresh policy with observation counting —
   `lease()`, `observed()`; an unread poll hook costs nothing.
+- `Availability::lost()`: `available` and `ready` cleared as one state. A daemon
+  loss that clears only the first reports "absent but still synced".
 - `HookError` / `HookResult`: errors are values on the hook
   (`last_error: Signal<Option<HookError>>`), never panics or silent logs.
 - `shared(runtime, init)`: values allocated once per runtime — a cache, a
