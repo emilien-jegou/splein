@@ -1339,8 +1339,11 @@ impl Engine {
         &self.damage
     }
 
-    /// Identifies all layer-backed subtrees mutated during the current frame.
-    /// Accesses the underlying reactive execution runtime handle.
+    /// The reactive runtime this engine drives.
+    ///
+    /// Typically for a value that has to outlive a driven region: a toolkit head building its
+    /// signals in a hook, a probe reading a signal outside a frame. Signals made from it carry an
+    /// epoch, so using one under another engine panics by name rather than reading the wrong cell.
     pub fn runtime(&self) -> Rc<RefCell<ReactiveRuntime>> {
         Rc::clone(&self.scheduler.runtime)
     }

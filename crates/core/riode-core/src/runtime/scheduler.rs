@@ -49,7 +49,13 @@ impl<'a> Drop for ObserverGuard<'a> {
 pub struct FrameScheduler {
     pub arena: TreeArena,
     pub router: SubscriberRouter,
-    pub runtime: Rc<RefCell<ReactiveRuntime>>,
+    /// The runtime every signal in this tree resolves against.
+    ///
+    /// Crate-only: the public door is [`Engine::runtime`](crate::Engine::runtime), which hands out
+    /// the same handle with the doc that says what holding it means. A field anyone can read is a
+    /// second door nobody documented and nothing keeps in step — and a caller who kept the `Rc`
+    /// could outlive the engine's own borrow discipline without meeting a single check.
+    pub(crate) runtime: Rc<RefCell<ReactiveRuntime>>,
     pub root: NodeId,
     pub dirty_nodes_this_frame: SmallVec<[NodeId; 16]>,
     /// External (input/engine) marks recorded at commit: nodes no subscriber

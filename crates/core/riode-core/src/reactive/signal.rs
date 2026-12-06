@@ -44,7 +44,16 @@ impl<T: 'static> Clone for Signal<T> {
 impl<T: 'static> Copy for Signal<T> {}
 
 impl<T: Clone + 'static> Signal<T> {
-    /// Creates a new reactive signal with an initial value.
+    /// Creates a new reactive signal with an initial value, outside any hook.
+    ///
+    /// **Not the door a view takes.** A view calls [`use_signal`](crate::reactive::hooks::use_signal),
+    /// which owns the hook's ordinal slot: a signal created any other way has no slot, so it is
+    /// re-created on every build and its value is lost.
+    ///
+    /// It exists for the code that has a runtime and no component: a toolkit head building the
+    /// signals it hands to a hook, and a probe wanting a signal outside a frame. Such a signal
+    /// carries its runtime's epoch, so reading it under a different engine panics with both epochs.
+    #[doc(hidden)]
     pub fn new(runtime: Rc<RefCell<ReactiveRuntime>>, initial: T) -> Self {
         ambient::record_creation(&runtime);
         let id = runtime.borrow_mut().create_signal(Box::new(initial));

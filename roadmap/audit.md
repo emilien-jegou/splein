@@ -41,9 +41,6 @@ real gate.
 
 ## Medium
 
-- [ ] 🧱 **M3 — `Signal::new` takes a raw `Rc<RefCell<ReactiveRuntime>>`; `FrameScheduler.runtime` is a `pub` field** — anyone can construct signals against a runtime captured from a public field, hold the `Rc` past the engine's lifetime, or `borrow_mut()` mid-frame.
-  - Where: `crates/core/riode-core/src/reactive/signal.rs:48`, `runtime/scheduler.rs:52`.
-  - Fix: `Signal::new` `pub(crate)`/doc-hidden; `use_signal(cx, …)` with a scope token as the only creation path; hide `runtime` behind `Engine::with_reactive`.
 - [ ] 🧱 **M4 — `Key(pub String)` plus a blanket `From<S>` makes tree identity forgeable** — a colliding key merges or steals reconciliation and per-key hook state; `LayoutNode.key` is a `pub` field, so with H1/H2 identity can be rewritten outside `bind_key`.
   - Where: `crates/core/riode-core/src/foundation/key.rs:5-19`.
   - Fix: private field, string conversions only on the builder surface, `LayoutNode.key` private and written through `TreeArena::bind_key`.
