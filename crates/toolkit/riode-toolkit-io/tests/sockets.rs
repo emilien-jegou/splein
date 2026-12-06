@@ -43,7 +43,7 @@ fn a_client_receives_lines_and_can_send() {
     writeln!(client, "ping").unwrap();
 
     assert!(wait_for(|| server.pump(), Duration::from_secs(5), || !server.lines().get().is_empty()));
-    assert_eq!(server.lines().get()[0].1, "ping");
+    assert_eq!(server.lines().get().items()[0].1, "ping");
     std::fs::remove_file(&path).ok();
 }
 
@@ -175,7 +175,7 @@ fn an_oversized_record_is_dropped_and_the_peer_closed() {
         Duration::from_secs(5),
         || !_server.lines().get().is_empty()
     ));
-    assert_eq!(_server.lines().get()[0].1, "ping");
+    assert_eq!(_server.lines().get().items()[0].1, "ping");
     std::fs::remove_file(&path).ok();
 }
 

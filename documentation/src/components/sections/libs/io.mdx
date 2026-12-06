@@ -7,8 +7,12 @@ IO on a backend thread and marshals state through a
 
 - `Process::spawn(runtime, &[&str])`: child processes (argv, no shell).
   Output lines and the exit land as signals: `running()`, `stdout()`,
-  `stderr()`, `exit()`. An empty argv or a failed spawn degrades the hook
-  (unavailable) and logs `tracing::warn!` — it never panics.
+  `stderr()`, `exit()`. Both streams are read through
+  `riode_toolkit_common::bounded`'s record reader and held in a `Feed` — a
+  window of the most recent 512 lines — so a chatty child, or one that never
+  terminates a line, costs one record rather than the whole pipe. An empty argv
+  or a failed spawn degrades the hook (unavailable) and logs `tracing::warn!` —
+  it never panics.
 - `FileView::read(runtime, path)`: a small file as reactive text —
   `contents()`, `error()`, `availability()`, and an atomic `write()`. A
   failed read degrades silently (the error surfaces on `error()`); a failed
@@ -21,8 +25,8 @@ IO on a backend thread and marshals state through a
   Connect and bind failures log; `send()` while unavailable silently drops.
   Both readers take `riode_toolkit_common::bounded`'s record reader, so a peer
   that never sends a newline — or sends one record past 64 KiB — ends that one
-  connection instead of deciding how much this process allocates; the feed keeps
-  the most recent 256 lines.
+  connection instead of deciding how much this process allocates; `lines()`
+  holds a `Feed`, a window of the most recent 256 lines.
 - `use_wall_clock(runtime, Precision)`: wall time at a precision, UTC for
   now, ticking on boundaries. Returns `(Signal<WallTime>, WallClock)` — call
   `stop()` on the handle when the view unmounts, or the ticker thread leaks.

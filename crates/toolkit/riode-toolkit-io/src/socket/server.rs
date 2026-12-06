@@ -4,7 +4,7 @@ use super::SOCKET_LIMITS;
 use parking_lot::Mutex;
 use riode_core::reactive::ReactiveRuntime;
 use riode_core::reactive::signal::Signal;
-use riode_toolkit_common::{push_capped, read_record, Availability, Bridge, BridgeSender};
+use riode_toolkit_common::{read_record, Availability, Bridge, BridgeSender, Feed, Record};
 use std::cell::RefCell;
 use std::io::BufReader;
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -22,8 +22,9 @@ use std::time::Duration;
 /// handlers come with the IPC protocol work; this hook exposes the raw line
 /// feed.
 pub struct SocketServer {
-    /// Received lines with their connection id, in order.
-    lines: Signal<Vec<(u64, String)>>,
+    /// Received lines with their connection id, in a window that cannot grow
+    /// past its cap.
+    lines: Signal<Feed<(u64, String)>>,
     availability: Availability,
     listener: Arc<Mutex<Option<UnixListener>>>,
     path: PathBuf,
@@ -33,7 +34,8 @@ pub struct SocketServer {
 
 #[derive(Clone)]
 enum ServerEvent {
-    Line { conn: u64, line: String },
+    /// A record the reader already bounded.
+    Line { conn: u64, record: Record },
     Closed,
 }
 
@@ -43,14 +45,14 @@ impl SocketServer {
         let path = path.into();
         let (bridge, sender) = Bridge::channel();
         let availability = Availability::new(Rc::clone(&runtime));
-        let lines = Signal::new(Rc::clone(&runtime), Vec::new());
+        let lines = Signal::new(Rc::clone(&runtime), Feed::with_limits(SOCKET_LIMITS));
         let apply = move |event: &ServerEvent| match event {
-            ServerEvent::Line { conn, line } => {
+            ServerEvent::Line { conn, record } => {
                 // A peer streaming for an hour used to keep every line and re-clone the
                 // whole vector per line (O(n²) on the reactive thread). The feed is a
-                // window on recent traffic, and the cap is the contract.
+                // window on recent traffic, and its type is what keeps it one.
                 let mut received = lines.get();
-                push_capped(&mut received, (*conn, line.clone()), SOCKET_LIMITS);
+                received.push((*conn, record.as_str().to_string()));
                 lines.set(received);
             }
             // A `Closed` is one connection ending, never the server: the
@@ -110,7 +112,7 @@ impl SocketServer {
     }
 
     /// Every line received, in arrival order.
-    pub fn lines(&self) -> Signal<Vec<(u64, String)>> {
+    pub fn lines(&self) -> Signal<Feed<(u64, String)>> {
         self.lines
     }
 
@@ -172,7 +174,7 @@ fn accept_loop(sender: BridgeSender<ServerEvent>, listener: Arc<Mutex<Option<Uni
                     while let Ok(record) = read_record(&mut reader, SOCKET_LIMITS) {
                         sender.emit(ServerEvent::Line {
                             conn: conn_id,
-                            line: record.into_string(),
+                            record,
                         });
                     }
                     sender.emit(ServerEvent::Closed);

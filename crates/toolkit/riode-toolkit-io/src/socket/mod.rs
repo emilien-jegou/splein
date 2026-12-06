@@ -3,9 +3,7 @@
 use parking_lot::Mutex;
 use riode_core::reactive::ReactiveRuntime;
 use riode_core::reactive::signal::Signal;
-use riode_toolkit_common::{
-    push_capped, read_record, Availability, Bridge, BridgeSender, ReadLimits,
-};
+use riode_toolkit_common::{read_record, Availability, Bridge, BridgeSender, Feed, ReadLimits, Record};
 use std::cell::RefCell;
 use std::io::{BufReader, Write};
 use std::os::unix::net::UnixStream;
@@ -31,8 +29,8 @@ const SOCKET_LIMITS: ReadLimits = ReadLimits {
 /// A connected unix stream client as reactive state.
 #[derive(Clone)]
 pub struct Socket {
-    /// Received lines, in order (split on `\n`).
-    lines: Signal<Vec<String>>,
+    /// Received lines, in a window that cannot grow past its cap.
+    lines: Signal<Feed<String>>,
     /// Whether the stream is connected.
     connected: Signal<bool>,
     writer: Arc<Mutex<Option<UnixStream>>>,
@@ -42,7 +40,8 @@ pub struct Socket {
 }
 
 enum SocketEvent {
-    Line(String),
+    /// A record the reader already bounded.
+    Line(Record),
     Connected,
     Failed,
     Closed,
@@ -58,16 +57,16 @@ impl Socket {
         let path = path.into();
         let (bridge, sender) = Bridge::channel();
         let availability = Availability::new(Rc::clone(&runtime));
-        let lines = Signal::new(Rc::clone(&runtime), Vec::new());
+        let lines = Signal::new(Rc::clone(&runtime), Feed::with_limits(SOCKET_LIMITS));
         let connected = Signal::new(Rc::clone(&runtime), false);
         let writer: Arc<Mutex<Option<UnixStream>>> = Arc::new(Mutex::new(None));
 
         let apply = {
             let (lines, connected, availability) = (lines, connected, availability.clone());
             move |event: &SocketEvent| match event {
-                SocketEvent::Line(line) => {
+                SocketEvent::Line(record) => {
                     let mut received = lines.get();
-                    push_capped(&mut received, line.clone(), SOCKET_LIMITS);
+                    received.push(record.as_str().to_string());
                     lines.set(received);
                 }
                 SocketEvent::Connected => {
@@ -126,7 +125,10 @@ impl Socket {
     }
 
     /// Every line received, in arrival order.
-    pub fn lines(&self) -> Signal<Vec<String>> {
+    ///
+    /// A [`Feed`] and not a `Vec`: the history is a window by type, so a peer
+    /// that keeps talking cannot grow the state a view holds.
+    pub fn lines(&self) -> Signal<Feed<String>> {
         self.lines
     }
 
@@ -152,7 +154,7 @@ fn spawn_reader(sender: BridgeSender<SocketEvent>, stream: UnixStream) {
         // `read_record` is the bound: a peer that sends more than one record's
         // worth without a terminator ends the connection instead of growing it.
         while let Ok(record) = read_record(&mut reader, SOCKET_LIMITS) {
-            sender.emit(SocketEvent::Line(record.into_string()));
+            sender.emit(SocketEvent::Line(record));
         }
         sender.emit(SocketEvent::Closed);
     });

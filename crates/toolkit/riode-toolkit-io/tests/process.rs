@@ -41,7 +41,7 @@ fn stdout_lines_land_in_order_and_the_exit_follows() {
     let (process, _) = spawn(ScriptedChild::new("first\nsecond\n", "", 0));
     assert!(wait_for(|| process.pump(), || process.exit().get().is_some()));
     assert_eq!(
-        process.stdout().get(),
+        process.stdout().get().items().to_vec(),
         vec!["first".to_string(), "second".to_string()]
     );
     assert_eq!(process.exit().get().map(|e| e.code), Some(Some(0)));
@@ -59,7 +59,7 @@ fn a_nonzero_exit_is_the_process_exit_code() {
 fn stderr_lines_arrive_on_the_stderr_signal() {
     let (process, _) = spawn(ScriptedChild::new("", "oops\n", 0));
     assert!(wait_for(|| process.pump(), || !process.stderr().get().is_empty()));
-    assert_eq!(process.stderr().get(), vec!["oops".to_string()]);
+    assert_eq!(process.stderr().get().items().to_vec(), vec!["oops".to_string()]);
     assert!(
         process.stdout().get().is_empty(),
         "stderr never lands on stdout"
@@ -93,4 +93,30 @@ fn an_empty_argv_degrades_instead_of_panicking() {
     let process = Process::spawn(Rc::clone(&runtime), &[]);
     assert!(!process.running().get());
     assert!(!process.availability().available().get());
+}
+
+#[test]
+fn an_unterminated_record_is_bounded() {
+    // A child that never emits a newline used to grow the reader's `Vec` for as
+    // long as it talked. The record cap makes it one dropped record instead, and
+    // the feed is untouched.
+    let (process, _) = spawn(ScriptedChild::new(&"x".repeat(200_000), "", 0));
+    assert!(wait_for(|| process.pump(), || process.exit().get().is_some()));
+    assert!(
+        process.stdout().get().is_empty(),
+        "an overrun record never lands"
+    );
+}
+
+#[test]
+fn stdout_history_is_capped() {
+    // 600 lines into a 512-record window: the oldest are dropped, so a chatty
+    // child cannot grow the state a view holds.
+    let stream: String = (0..600).map(|index| format!("line{index}\n")).collect();
+    let (process, _) = spawn(ScriptedChild::new(&stream, "", 0));
+    let newest = || process.stdout().get().last().map(String::as_str) == Some("line599");
+    assert!(wait_for(|| process.pump(), newest));
+    let feed = process.stdout().get();
+    assert_eq!(feed.len(), 512, "the window is the cap, not the whole stream");
+    assert_eq!(feed.items().first().map(String::as_str), Some("line88"));
 }

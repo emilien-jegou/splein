@@ -83,10 +83,6 @@ per commit.
 
 ## High — the wire: untrusted bytes and fields
 
-- [ ] 🔒 **Child-process output cannot accumulate without limit, because the pipe is a bounded feed.** The readers use unbounded `lines()`, and pumping pushes into a `Signal<Vec<String>>` that is never capped — one unterminated record or a chatty child grows both the bridge and the retained state. The same record reader on the pipes, and one bounded `Vec` type (from `bounded::push_capped`) as the *type of the signal*, so the history cannot be uncapped by construction.
-  - Where: `crates/toolkit/riode-toolkit-io/src/process.rs:77,158`
-  - Gate: `tests/process.rs::an_unterminated_record_is_bounded`, `stdout_history_is_capped`
-
 - [ ] 🔒 **A file read cannot materialise an unbounded file, because the read goes through the bounded path.** `FileView::read` and the config watcher `read_to_string` the entire caller-selected file and queue the whole text; neither checks metadata, and a burst of edits queues superseded copies until the host pumps. `read_capped_to_string` (metadata pre-check, then `take(max + 1)`) is the only door, and the watcher records the mtime it last *emitted* so a second tick replaces rather than appends.
   - Where: `crates/toolkit/riode-toolkit-io/src/file_view.rs:64`, `config.rs:75,153`
   - Gate: `tests/files.rs::an_oversized_file_reports_an_error_not_memory`, `a_superseded_config_edit_queues_once`

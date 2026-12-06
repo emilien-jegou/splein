@@ -94,11 +94,28 @@ pub fn read_record(reader: &mut impl BufRead, limits: ReadLimits) -> Result<Reco
         }
     }
     if bytes.len() as u64 > max_record {
+        // The rest of the over-long record is swallowed here, not left in the
+        // stream: its tail would otherwise come back as records of its own, and
+        // one huge line would land as a dozen plausible-looking fragments.
+        skip_record(reader)?;
         return Err(ReadError::Overrun { limit: max_record });
     }
     String::from_utf8(bytes)
         .map(Record)
         .map_err(|_| ReadError::NotUtf8)
+}
+
+/// Discards up to the next terminator, a chunk at a time — the sink never holds
+/// more than one chunk, so skipping a record is as bounded as reading one.
+fn skip_record(reader: &mut impl BufRead) -> io::Result<()> {
+    let mut sink = Vec::new();
+    loop {
+        sink.clear();
+        let read = reader.by_ref().take(8 * 1024).read_until(b'\n', &mut sink)?;
+        if read == 0 || sink.last() == Some(&b'\n') {
+            return Ok(());
+        }
+    }
 }
 
 /// Reads a whole payload through the cap: a file, a config, an image URL body.
@@ -128,6 +145,74 @@ pub fn push_capped<T>(feed: &mut Vec<T>, item: T, limits: ReadLimits) {
     let excess = feed.len().saturating_sub(limits.max_records);
     if excess > 0 {
         feed.drain(..excess);
+    }
+}
+
+/// A window of records that cannot grow past its limit.
+///
+/// [`push_capped`] is a call a caller has to remember; this is a *value* whose
+/// only door is that call. A reactive feed typed `Signal<Feed<T>>` therefore
+/// cannot hold an unbounded history — the cap is in the type, not in the one
+/// call site that happened to remember it, and a second collection added later
+/// inherits the bound instead of the bug.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Feed<T> {
+    items: Vec<T>,
+    limits: ReadLimits,
+}
+
+impl<T> Feed<T> {
+    /// An empty window under `limits`.
+    pub fn with_limits(limits: ReadLimits) -> Self {
+        Self {
+            items: Vec::new(),
+            limits,
+        }
+    }
+
+    /// Adds one record, dropping the oldest past the limit.
+    pub fn push(&mut self, item: T) {
+        push_capped(&mut self.items, item, self.limits);
+    }
+
+    /// The records still in the window, oldest first.
+    pub fn items(&self) -> &[T] {
+        &self.items
+    }
+
+    /// The records still in the window, oldest first, as an iterator.
+    pub fn iter(&self) -> std::slice::Iter<'_, T> {
+        self.items.iter()
+    }
+
+    /// The newest record, when the window holds one.
+    pub fn last(&self) -> Option<&T> {
+        self.items.last()
+    }
+
+    /// How many records the window holds.
+    pub fn len(&self) -> usize {
+        self.items.len()
+    }
+
+    /// Whether the window is empty.
+    pub fn is_empty(&self) -> bool {
+        self.items.is_empty()
+    }
+}
+
+impl<T> Default for Feed<T> {
+    fn default() -> Self {
+        Self::with_limits(ReadLimits::default())
+    }
+}
+
+impl<'a, T> IntoIterator for &'a Feed<T> {
+    type Item = &'a T;
+    type IntoIter = std::slice::Iter<'a, T>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.items.iter()
     }
 }
 

@@ -34,9 +34,11 @@ hooks stay one shape across the family:
   by the last drop. Registrations are thread-local to the reactive thread, so a
   lease never crosses one.
 - `bounded`: `ReadLimits` and the readers that own the bound —
-  `read_record` (one line, `Record` opaque), `read_capped_to_string` (a payload),
-  `push_capped` (a feed's window). Nothing here grows with what a peer chose to
-  send.
+  `read_record` (one line, `Record` opaque; an over-long line is swallowed whole,
+  so its tail never returns as records of its own), `read_capped_to_string` (a
+  payload), `push_capped` (a feed's window) and `Feed` (that window as a *type*,
+  which is what a `Signal` holds, so a bounded feed cannot be reopened by
+  forgetting one call). Nothing here grows with what a peer chose to send.
 
 ## The degrade rule
 

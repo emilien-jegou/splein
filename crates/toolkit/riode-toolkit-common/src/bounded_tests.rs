@@ -29,6 +29,18 @@ fn a_record_exactly_at_the_limit_is_a_record() {
 }
 
 #[test]
+fn an_over_long_record_does_not_come_back_as_its_tail() {
+    // The overrun swallows the rest of the line, so the fragment past the cap is
+    // never reported as a record of its own — otherwise one huge line would land
+    // as a handful of plausible-looking ones.
+    let mut reader = Cursor::new(&b"xxxxxxxxxxxxxxxxxxxxTAIL\nafter\n"[..]);
+    let failure = read_record(&mut reader, limits(16, 1024)).expect_err("over the cap");
+    assert!(matches!(failure, ReadError::Overrun { limit: 16 }), "{failure:?}");
+    let next = read_record(&mut reader, limits(16, 1024)).expect("the next record");
+    assert_eq!(next.as_str(), "after");
+}
+
+#[test]
 fn the_line_terminator_is_not_part_of_the_record() {
     let record = read_record(&mut Cursor::new(&b"a\r\nb\n"[..]), limits(64, 1024)).expect("two records");
     assert_eq!(record.as_str(), "a");

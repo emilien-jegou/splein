@@ -81,7 +81,9 @@ pub mod watch;
 
 pub use answer::ask;
 pub use availability::Availability;
-pub use bounded::{push_capped, read_capped_to_string, read_record, ReadError, ReadLimits, Record};
+pub use bounded::{
+    push_capped, read_capped_to_string, read_record, Feed, ReadError, ReadLimits, Record,
+};
 pub use bridge::{Bridge, BridgeSender, WatcherId};
 pub use cancel::{Cancel, Canceller, Waiter};
 pub use clock::{clock_of, set_clock, Clock, ClockSlot, ManualClock, SystemClock};
