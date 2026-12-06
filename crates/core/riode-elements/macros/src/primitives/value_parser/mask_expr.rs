@@ -1,180 +1,135 @@
-// Responsibility: Parses the mask-expression literal grammar — terms over
-// box/ellipse/band composed by words — at macro time.
+// Responsibility: Renders the mask-expression grammar's `Spec` — terms over box/ellipse/band
+// composed by words — into `Mask` calls, at macro time.
 
-use super::geometry::{f32_token, word_tokens, words};
+use super::scalar::finite_number;
 use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
 use syn::LitStr;
 
 /// `mask="box(24) minus band(45, 40)"` → `Mask::new(..).subtract(..)`.
 ///
-/// Terms compose left to right through the words `plus` (union), `minus`
-/// (subtract) and `and` (intersect) — words because `|` is taken and
-/// operator precedence would need parentheses.
+/// The grammar is `riode-grammar::mask`'s — the shapes, their arities and the three combinators —
+/// the same one `primitives::mask::parse` reads at run time. What lives here is the rendering: the
+/// first term opens the `Mask`, each pair folds into it through `union`/`intersect`/`subtract`, and
+/// the order is the grammar's.
 pub(super) fn parse_mask_expr(prop: &LitStr, input: &LitStr) -> syn::Result<TokenStream2> {
-    let owned = word_tokens(prop, input)?;
-    let tokens = words(&owned);
     let mask = quote! { ::riode::foundation::Mask };
-    let mut rest: &[&str] = &tokens;
-    // The first term opens the Mask; the combinators fold the rest into it.
-    let first = term(prop, input, &mut rest)?;
+    let raw = input.value();
+    let spec = riode_grammar::mask::parse(&raw).map_err(|error| {
+        syn::Error::new(
+            input.span(),
+            format!("invalid value for `{}`: `{raw}`: {error}", prop.value()),
+        )
+    })?;
+    let first = render_term(prop, input, spec.first)?;
     let mut out = quote! { #mask::new(#first) };
-    while !rest.is_empty() {
-        let op = rest[0];
-        rest = &rest[1..];
-        let next = term(prop, input, &mut rest)?;
+    for (op, term) in spec.rest {
+        let term = render_term(prop, input, term)?;
         let method = match op {
-            "plus" | "union" => quote! { union },
-            "and" | "intersect" => quote! { intersect },
-            "minus" | "subtract" => quote! { subtract },
-            _ => {
-                return Err(syn::Error::new(
-                    input.span(),
-                    format!(
-                        "`{}=\"{}\"`: `{op}` is not a mask combinator — write `plus`, `minus`, or `and`.",
-                        prop.value(),
-                        input.value()
-                    ),
-                ))
-            }
+            riode_grammar::mask::Op::Union => quote! { union },
+            riode_grammar::mask::Op::Intersect => quote! { intersect },
+            riode_grammar::mask::Op::Subtract => quote! { subtract },
         };
-        out = quote! { #out.#method(#next) };
+        out = quote! { #out.#method(#term) };
     }
     Ok(out)
 }
 
-/// One mask term, consumed from the front of `rest`.
-fn term(
+/// One mask term as its stage constructor.
+fn render_term(
     prop: &LitStr,
     input: &LitStr,
-    rest: &mut &[&str],
+    term: riode_grammar::mask::Term,
 ) -> syn::Result<TokenStream2> {
-    let kind = *rest.first().ok_or_else(|| mask_error(prop, input))?;
-    *rest = &rest[1..];
     let boxed = quote! { ::riode_primitives::primitives::MaskBox };
     let ellipse = quote! { ::riode_primitives::primitives::MaskEllipse };
     let band = quote! { ::riode_primitives::primitives::MaskBand };
-    match kind {
-        "box" => {
-            let args = parenthesised(prop, input, rest)?;
-            if args.is_empty() || args.len() > 2 {
-                return Err(mask_error(prop, input));
-            }
-            let r = f32_token(&args[0], prop, input)?;
-            Ok(match args.get(1) {
+    let number = |value: f32| finite_number(value, input.span(), prop, input);
+    Ok(match term {
+        riode_grammar::mask::Term::Box { radius, feather } => {
+            let r = number(radius)?;
+            match feather {
                 Some(feather) => {
-                    let f = f32_token(feather, prop, input)?;
+                    let f = number(feather)?;
                     quote! { #boxed::new(#r).feather(#f) }
                 }
                 None => quote! { #boxed::new(#r) },
-            })
-        }
-        "ellipse" => {
-            // The feather is optional and so are the parentheses.
-            let args = if rest.first() == Some(&"(") {
-                parenthesised(prop, input, rest)?
-            } else {
-                Vec::new()
-            };
-            if args.len() > 1 {
-                return Err(mask_error(prop, input));
             }
-            Ok(match args.first() {
-                Some(feather) => {
-                    let f = f32_token(feather, prop, input)?;
-                    quote! { #ellipse::new().feather(#f) }
-                }
-                None => quote! { #ellipse::new() },
-            })
         }
-        "band" => {
-            let args = parenthesised(prop, input, rest)?;
-            if args.len() < 2 || args.len() > 3 {
-                return Err(mask_error(prop, input));
+        riode_grammar::mask::Term::Ellipse { feather } => match feather {
+            Some(feather) => {
+                let f = number(feather)?;
+                quote! { #ellipse::new().feather(#f) }
             }
-            let a = f32_token(&args[0], prop, input)?;
-            let w = f32_token(&args[1], prop, input)?;
-            Ok(match args.get(2) {
+            None => quote! { #ellipse::new() },
+        },
+        riode_grammar::mask::Term::Band {
+            angle,
+            width,
+            feather,
+        } => {
+            let a = number(angle)?;
+            let w = number(width)?;
+            match feather {
                 Some(feather) => {
-                    let f = f32_token(feather, prop, input)?;
+                    let f = number(feather)?;
                     quote! { #band::new(#a, #w).feather(#f) }
                 }
                 None => quote! { #band::new(#a, #w) },
-            })
+            }
         }
-        _ => Err(mask_error(prop, input)),
-    }
-}
-
-/// Reads `(a, b, …)` from the front of `rest`, returning the arguments.
-/// The arguments of one parenthesised list, owned — they are number tokens
-/// only, and owning them keeps the borrow of the slice simple.
-fn parenthesised(
-    prop: &LitStr,
-    input: &LitStr,
-    rest: &mut &[&str],
-) -> syn::Result<Vec<String>> {
-    if rest.first().ok_or_else(|| mask_error(prop, input))? != &"(" {
-        return Err(mask_error(prop, input));
-    }
-    *rest = &rest[1..];
-    let mut args = Vec::new();
-    loop {
-        let token = *rest.first().ok_or_else(|| mask_error(prop, input))?;
-        *rest = &rest[1..];
-        if token == ")" {
-            break;
-        }
-        if token != "," {
-            args.push(token.to_string());
-        }
-    }
-    Ok(args)
-}
-
-fn mask_error(prop: &LitStr, input: &LitStr) -> syn::Error {
-    syn::Error::new(
-        input.span(),
-        format!(
-            "`{}=\"{}\"` is not a mask: write terms over `box(r[, feather])`, `ellipse([feather])`, \
-             and `band(angle, width[, feather])`, combined with `plus`, `minus`, or `and` — \
-             e.g. `\"box(24) minus band(45, 40)\"`.",
-            prop.value(),
-            input.value()
-        ),
-    )
+    })
 }
 
 #[cfg(test)]
 mod mask_tests {
     use super::*;
 
-    fn mask(value: &str) -> Result<TokenStream2, syn::Error> {
+    fn mask(value: &str) -> Result<String, syn::Error> {
         parse_mask_expr(
             &LitStr::new("mask", proc_macro2::Span::call_site()),
             &LitStr::new(value, proc_macro2::Span::call_site()),
         )
+        .map(|tokens| tokens.to_string().replace(' ', ""))
     }
 
+    /// The rendering, asserted as tokens: a `Mask` opened by the first term and folded by each pair,
+    /// in the order the grammar gave. The strings are what a call site compiles, so a term that
+    /// rendered the wrong constructor fails a test rather than a downstream build.
     #[test]
-    fn a_single_box_term_parses() {
-        assert!(mask("box(24)").is_ok(), "{:?}", mask("box(24)").err().map(|e| e.to_string()));
-    }
-
-    #[test]
-    fn a_subtracted_band_parses() {
-        assert!(
-            mask("box(24) minus band(45, 40)").is_ok(),
-            "{:?}",
-            mask("box(24) minus band(45, 40)").err().map(|e| e.to_string())
+    fn each_term_renders_its_own_stage() {
+        assert_eq!(
+            mask("box(24)").expect("a box"),
+            "::riode::foundation::Mask::new(::riode_primitives::primitives::MaskBox::new(24.0))"
+        );
+        assert_eq!(
+            mask("box(24, 8)").expect("a feathered box"),
+            "::riode::foundation::Mask::new(::riode_primitives::primitives::MaskBox::new(24.0)\
+             .feather(8.0))"
+        );
+        assert_eq!(
+            mask("ellipse").expect("an ellipse"),
+            "::riode::foundation::Mask::new(::riode_primitives::primitives::MaskEllipse::new())"
         );
     }
 
     #[test]
-    fn feathers_and_the_other_combinators_parse() {
-        assert!(mask("box(24, 8)").is_ok());
-        assert!(mask("ellipse(6) and band(0, 12)").is_ok());
-        assert!(mask("ellipse plus box(4)").is_ok());
-        assert!(mask("box(4) xor box(4)").is_err(), "unknown combinator refused");
+    fn the_combinators_fold_left_to_right() {
+        let chain = mask("box(4) minus band(45, 40)").expect("a chain");
+        assert!(chain.starts_with("::riode::foundation::Mask::new("), "{chain}");
+        // The fold is applied to the mask, so the last pair is the outermost call.
+        assert!(chain.ends_with(".subtract(::riode_primitives::primitives::MaskBand::new(45.0,40.0))"), "{chain}");
+        assert!(mask("box(4) and ellipse").expect("intersect").contains(".intersect("));
+        assert!(mask("box(4) plus ellipse").expect("union").contains(".union("));
+    }
+
+    /// The vocabulary lives in `riode-grammar`, which tests it exhaustively; what this module owes is
+    /// that a failure names the *prop* the author wrote.
+    #[test]
+    fn a_refusal_names_the_prop() {
+        for value in ["blob(4)", "box(4) xor ellipse", "band(45)"] {
+            let error = mask(value).expect_err(&format!("`{value}` is refused"));
+            assert!(error.to_string().contains("`mask`"), "{error}");
+        }
     }
 }

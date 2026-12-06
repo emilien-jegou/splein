@@ -16,8 +16,11 @@ documented as a call-site form**: `transition!`, `drag!`, `filter!` and `text_sh
 `stroke`, `outline`, `shape`, `mask`, `transform`, `sizing`. The rest are simple enough that a macro
 would only rename them (see *Decisions that bind*).
 
-What is left is the *audit* (no shorthand has been checked against the rule that earned it), the
-migration of the grammars still written with hand-rolled splitting, the registry the call-site
+The audit is closed and **every attribute grammar now lives in `riode-grammar`**: each one is a
+`Spec` the proc macro renders and the value type reads through its own `FromStr` (or, where the type
+belongs to another crate and its stages to this one, an inherent `parse`). The `mask` expression was
+the last, and its tokenizer is the crate's only hand-written one, because parentheses are tokens and
+the kit drops separators. What is left is what the layer was *for*: the registry the call-site
 macros have to read, the doc block each grammar item owes its reader, and the kit a third-party prop
 would need to own a grammar of its own.
 
@@ -69,22 +72,6 @@ A shorthand is still the *narrower* of the two spellings when a word is missing,
 family is audited before it is published. The asymmetries that remain are decisions, not accidents:
 `p` takes a box and `px` does not; `transition` cannot state `repeat`/`from`/`to`, which are playback
 modifiers; `shadow` carries one colour while `fill` layers freely.
-
-- [ ] 🧱 **The rest of the grammars move onto `riode-grammar`.** *(Landed: `transition`, `drag`,
-  `shadow`, `gap`, `box_spacing`, `phases`, `timeline`, `colour`, `filter`, `geometry` (`shape` +
-  `transform`), `stroke` (both `stroke` and `outline`), `grid` and `place` — the macro renders a
-  `Spec` and core renders the same `Spec`.)* What is left is `mask`, the one grammar still written
-  with hand-rolled splitting, so moving it buys the tokenizer's byte offsets and nothing else. They are listed here rather than done because the move is a rewrite of a working parser
-  with no defect behind it.
-  - Why it was worth doing: three of the eight turned out to be real (#the per-prop colour copies,
-    the `translate` panic, the `text:` holes), which is the argument for the layer — but the
-    argument has now been made, and the residue is mechanical.
-  - Where: `macros/src/primitives/value_parser/mask_expr.rs`.
-  - Gate: each grammar's tests run from `riode-grammar` alone, and the macro crate keeps only the
-    token-emitting half with its `syn::Error`/`Span`.
-  - Needs: the position question the hole feature forces — a parser that only returns a value cannot
-    splice `{blur}` mid-grammar, so the text layer has to report *where* each piece came from.
-    `text::tokens` already returns `(offset, token)`, which is the shape that answer needs.
 
 - [ ] 🧱 **The property→grammar inventory leaves the macro crate.** `GROUP_PROPERTIES` and
   `group_literal_property` (`macros/src/schema/group.rs:4,246`), `text_literal_prop` (`:179`) and

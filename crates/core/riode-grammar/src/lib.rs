@@ -37,6 +37,7 @@ pub mod filter;
 pub mod gap;
 pub mod geometry;
 pub mod grid;
+pub mod mask;
 pub mod namespace;
 pub mod place;
 pub mod phases;

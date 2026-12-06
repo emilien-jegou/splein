@@ -24,26 +24,6 @@ pub(super) fn parse_two_literal(
     })
 }
 
-/// A number token, with an optional `px` suffix.
-///
-/// The suffix is accepted because every other length in the DSL takes one —
-/// `p="10px"`, `stroke="1px white"` — and a geometry grammar that refused it
-/// would be the one place a stylesheet-trained author's habit failed.
-pub(super) fn f32_token(token: &str, prop: &LitStr, input: &LitStr) -> syn::Result<TokenStream2> {
-    let bare = token.strip_suffix("px").unwrap_or(token).trim();
-    let value: f32 = bare.parse().map_err(|_| {
-        syn::Error::new(
-            input.span(),
-            format!(
-                "`{}=\"{}\"`: `{token}` is not a number.",
-                prop.value(),
-                input.value()
-            ),
-        )
-    })?;
-    Ok(quote! { #value })
-}
-
 /// `shape="rounded 4 8 16 8"` → `Shape::corners(4.0, 8.0, 16.0, 8.0)`.
 ///
 /// The grammar is `riode-grammar::geometry`'s — one word per `Shape` constructor, the `px` suffix
@@ -130,42 +110,6 @@ pub(super) fn parse_transform_list(prop: &LitStr, input: &LitStr) -> syn::Result
         });
     }
     built.ok_or_else(|| syn::Error::new(input.span(), "`transform=` is empty"))
-}
-
-/// The value's whitespace/comma-separated words. Owned, because they are
-/// carved out of the literal; call sites borrow them as `&str` slices.
-pub(super) fn word_tokens(prop: &LitStr, input: &LitStr) -> syn::Result<Vec<String>> {
-    let raw = input.value();
-    // Parens are their own words, so `box(24, 8)` reads as `box ( 24 , 8 )`.
-    let mut tokens: Vec<String> = Vec::new();
-    let mut word = String::new();
-    for c in raw.chars() {
-        if c == '(' || c == ')' || c == ',' || c.is_whitespace() {
-            if !word.is_empty() {
-                tokens.push(std::mem::take(&mut word));
-            }
-            if c == '(' || c == ')' {
-                tokens.push(c.to_string());
-            }
-        } else {
-            word.push(c);
-        }
-    }
-    if !word.is_empty() {
-        tokens.push(word);
-    }
-    if tokens.is_empty() {
-        return Err(syn::Error::new(
-            input.span(),
-            format!("`{}=` is empty", prop.value()),
-        ));
-    }
-    Ok(tokens)
-}
-
-/// Borrows the owned words as string slices for pattern matching.
-pub(super) fn words(owned: &[String]) -> Vec<&str> {
-    owned.iter().map(String::as_str).collect()
 }
 
 #[cfg(test)]

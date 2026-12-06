@@ -37,7 +37,12 @@ fn the_paint_grammars_lower_to_their_values() {
 
     assert_eq!(stroke.0, 1.0);
     assert_eq!(outline.0, 2.0);
-    let _ = (flat, gradient, shadow, transform, mask, shape);
+    // The mask has a run-time twin now, and it reads the same grammar: `mask!` and
+    // `primitives::mask::parse` build the same stage list.
+    let from_text = riode::__primitives::primitives::parse_mask("box(24) minus band(45, 40)");
+    assert_eq!(mask.stages().len(), from_text.stages().len());
+
+    let _ = (flat, gradient, shadow, transform, shape);
 }
 
 /// The two readers of the colour words — this macro and `Color::from_str` — are
