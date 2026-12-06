@@ -17,34 +17,6 @@ three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path
 
 ## Queued from features
 
-- [ ] 🧭 **A long row list scrolls while you drag it, and the page that explains why.** *(from
-  `roadmap/animation-triggers.md`, whose reorder edge cases landed)* `ReorderAutoscroll::new(handles)`
-  built once, then `.frame(&state, pointer, dt)` per frame: it crawls the innermost scroll viewport
-  under the pointer and re-asks the reorder with the same window position. The page should also
-  teach the rule that keeps a row's control usable — a press belongs to what it landed on, so a
-  checkbox or slider inside a row answers `Propagation::Stop` and the row's grab never starts.
-  - Why: a reorder list longer than its viewport is the first real use, and the "held row stays
-    behind while the list scrolls" bug is invisible in a demo that fits on screen.
-  - Where: the drag-reorder page (`16DragReorder.mdx`), in the section that already builds a list.
-  - Gate: the page shows the frame tick and the claim-a-press rule in one snippet; the site builds.
-
-- [ ] 🧭 **The drag page teaches the box's own spelling, and the tokens page the namespace form.**
-  *(from `roadmap/animation-triggers.md`, whose `drag=` item landed)* `16DragReorder.mdx` shows
-  `use_drag(spec)` and `attach={drag}`, which is now two statements where one word will do. The page
-  states: `drag="x snap=0,110,220 elastic=0.15 momentum"` on the box (parsed while compiling by the
-  same grammar `drag!(…)` reads, so a misspelling is a build error naming the vocabulary), and the
-  two cases the attribute cannot reach — a spec assembled from live data (`drag={spec}`), and a
-  grammar value bound to a variable when the same spec feeds two boxes.
-  - Why: the whole point of the item was that the words live on the box; a page that still teaches
-    the hook form is the reason someone writes it.
-  - Where: `16DragReorder.mdx` (the API table and both code blocks), and `01ViewMacro.mdx` if the
-    prop inventory there lists `attach=` without `drag=`.
-  - Gate: `grep -rn "use_drag" documentation/src` is empty; the drag page shows the literal form
-    first and the value forms after it; the site builds.
-  - Also from the same file, for whichever page owns layout motion: `layout::transaction(|| …)` and
-    `layout::forget(&r)` replace the `use_instant_layout` sketch that never shipped — if any page
-    mentions a begin/end layout hook, it is wrong.
-
 - [ ] 🧭 **A component may own a namespace, and no page says so.** *(from
   `roadmap/namespace-props.md`, whose four items all landed)* The pages teach `on:click` as "the
   engine's event namespace" and stop there. The rule is bigger: an attribute name splits at its colon

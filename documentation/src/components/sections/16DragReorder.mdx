@@ -2,12 +2,13 @@ import SectionShell from "../layout/SectionShell"
 
 export const code = `#[component]
 pub fn Page() -> impl IntoElement {
-    // The drag grammar is parsed while compiling: a typo is a build error here
-    // rather than a surprise the first time someone grabs the box.
-    let drag = drag!("x snap=0,110,220 elastic=0.15 momentum").bind();
+    // The words are on the box, and parsed while compiling: a typo is a build
+    // error here rather than a surprise the first time someone grabs it.
+    let value = use_signal(0.0);
     view! {
-        <g attach={drag} w={220} h={36} rounded={8} fill="#1C1C22">
-            {format!("{:.1}", drag.value.get())}
+        <g drag="x snap=0,110,220 elastic=0.15 momentum" w={220} h={36}
+           rounded={8} fill="#1C1C22">
+            {format!("{:.1}", value.get())}
         </g>
     }
 }
@@ -17,19 +18,37 @@ pub fn Page() -> impl IntoElement {
   description="1:1 drags with a hand-off release coast; lists reorder under the pointer with rows following by FLIP."
   code={code}>
 
-## Dragging one value: `drag!` and `.bind()`
+## Dragging one value: `drag=`
 
-`Drag::start(signal)` tracks the pointer by hand. `DragSpec::bind` is the composed
-primitive — a value dragged 1:1, released with inertia — and it takes one
-argument: a spec.
+The gesture the box owns is declared **where the box is**:
 
 ```rust
-let drag = drag!("x snap=0,110,220 bounds=0..220 elastic=0.15 momentum").bind();
-<g attach={drag} w={80} h={36}>{format!("{:.1}", drag.value.get())}</g>
+<g drag="x snap=0,110,220 elastic=0.15 momentum" w={220} h={36} />
 ```
 
-The spec is a plain value, so the same drag can be built, stored and handed
-around without a string in the middle:
+That literal is parsed while compiling by the same parser `drag!(…)` calls, so a
+misspelling is a build error naming the vocabulary, not a surprise the first time
+someone grabs the box. `drag=` binds the spec to the node, which is what
+`attach={…}` did by hand — in one word instead of two statements.
+
+Two cases the attribute cannot reach, and what to write instead:
+
+```rust
+// 1. a spec assembled from live data — a bound the user typed, a snap set from a theme
+let spec = DragSpec::default().axis(DragAxis::Y).bounds(0.0, limit.get()).momentum();
+<g drag={spec} w={80} h={36} />
+
+// 2. one spec feeding two boxes: parse once, clone per box (each bind owns a signal)
+let spec = drag!("x snap=0,110,220");
+<g drag={spec.clone()} w={80} h={36} />
+<g drag={spec} w={80} h={36} />
+```
+
+`drag!("…")` and `DragSpec::from_str("…")` read the same grammar too, so a spec
+kept in a config file behaves exactly like one written in the code.
+
+The spec as a plain builder chain is what `drag=` lowers to, and is the spelling
+for a spec that is computed rather than written:
 
 ```rust
 let spec = DragSpec::default()
@@ -37,11 +56,17 @@ let spec = DragSpec::default()
     .snap([0.0, 110.0, 220.0])
     .bounds(0.0, 220.0)
     .momentum();
-let drag = spec.bind();
+<g drag={spec} w={80} h={36} />
 ```
 
-`drag!("…")` and `DragSpec::from_str("…")` read the same grammar, so a spec kept
-in a config file behaves exactly like one written in the code.
+When you do need the value the drag is following — a label, a bound re-check —
+either take the signal yourself (`let value = use_signal(0.0)`) or bind the
+behaviour explicitly, which is the one case where the hook is still the answer:
+
+```rust
+let drag = drag!("x snap=0,110,220").bind();
+<g attach={drag} w={80} h={36}>{format!("{:.1}", drag.value.get())}</g>
+```
 
 | word | means |
 | :--- | :--- |
@@ -66,9 +91,76 @@ when `snap` is non-empty, otherwise along the velocity projection, clamped to
 ## Reordering lists
 
 `ReorderState` owns the slot geometry: `grab`, `drag`, `release` move a row
-through the slots, `on_reorder` hands you the move so your handler updates the
+through the slots, `on:reorder` hands you the move so your handler updates the
 array, and the tree reconciles. Rows follow by FLIP — the layout pass seeds the
 motion — so there is no separate animation state to keep in sync.
+
+## A list longer than its viewport: edge autoscroll
+
+The demo that fits on screen hides the bug that shows up first in a real list: the
+container has to crawl while the pointer sits still near an edge, and the held row
+has to keep being re-asked, or the list scrolls out from under the row and the row
+stays in the slot it grabbed.
+
+```rust
+let list = use_ref();
+let state = ReorderState::new(list.clone(), items);
+let autoscroll = ReorderAutoscroll::new(vec![viewport_handle]);   // built once, not per frame
+
+// in the drag's frame tick
+autoscroll.frame(&state, pointer_position, dt);
+```
+
+`frame` is two halves, and the second is why it is not just a `crawl`: it crawls
+the innermost viewport that can still move, **then re-asks the reorder with the
+same window position**. While the container moves under a stationary pointer no
+pointer sample ever asks again — the rows moved, the pointer did not — so asking
+with the same position is what lets the measurement see the content that moved.
+It returns whether the container is still crawling, which is how a caller knows to
+keep ticking.
+
+### A press belongs to what it landed on
+
+A checkbox, a slider or a link inside a row must still work. The rule is the one
+from [Hit testing](/docs/hit-test): the innermost handler hears the press first,
+and returning `Propagation::Stop` keeps it from reaching the row that would
+otherwise start a grab.
+
+```rust
+<row on:drag-start={move |_| state.grab(&id)}>
+    <g on:pointer-down={move |_| Propagation::Stop}>      // the control keeps its press
+        {checkbox}
+    </g>
+</row>
+```
+
+Without the stop, grabbing the checkbox drags the row instead — the failure reads
+as "the checkbox is broken", and it is the row's handler that took the press.
+
+## When a resize must not glide
+
+The builtin FLIP gives every moved box a glide, and a gesture-driven resize is the
+one case where that is wrong: the intermediate sizes the pointer passed through
+are not positions the box ever held on screen.
+
+```rust
+// one landing, and nothing it moved glides
+layout::transaction(|| {
+    width.set(320.0);
+    height.set(180.0);
+});
+
+// and when the box's "before" means nothing at all — a gesture just resized it
+layout::forget(&r);
+```
+
+`transaction` is one engine-wide window, so it is a function taking a closure, not
+a hook with `begin`/`end`: a closure cannot be left open by an early return or a
+`?`, and a panic closes it. Its scope is the frame it opened in — a frame lays out
+once, so everything written before the next layout is already one layout; what the
+window decides is that *that* layout is an arrival rather than an arrangement
+change. `forget` is queued, not applied: the frame drains it at the head of the
+layout pass, before a single delta is computed.
 
 ## In React terms
 
