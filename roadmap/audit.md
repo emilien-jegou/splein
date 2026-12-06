@@ -50,9 +50,6 @@ real gate.
 - [ ] 🔒 **M10 — `respond(&str, consumed: bool)` leaks PAM wire semantics and the first caller is already wrong** — `consumed` must mirror the prompt's echo style; `AuthFlow::submit` hardcodes `true` for visible prompts, and `respond` does not check `response_required`, so a caller can desynchronize the lockstep protocol.
   - Where: `crates/toolkit/riode-toolkit-auth/src/pam.rs:115`, `riode-toolkit-polkit/src/flow.rs` `submit`.
   - Fix: `respond(&self, value: &str)` deriving `consumed` from the stored `PamMessage`; no-op or queue when no prompt is awaited.
-- [ ] 🧱 **M11 — `QueryClient::find` hands out the live `Rc<Entry>` with all-pub signals** — any consumer can set `Success` with arbitrary data, flip `fetching` mid-flight, or corrupt `updated_at`; `set_data` needs no ownership proof.
-  - Where: `crates/toolkit/riode-toolkit-query/src/client.rs:141,204`, `src/entry.rs:16-30`.
-  - Fix: private `Entry` fields + read accessors, a narrow `seed`/`MutationHandle` write path, and a reader type instead of the live `Rc` out of `find`.
 - [ ] 🧱 **M12 — `net` vs `network` naming collision with two unrelated `Connectivity` types, and `ManagedObject` re-exported raw** — transport vs NetworkManager is the right split, but a wifi-picker file compiles or fails depending on which `Connectivity` import wins.
   - Where: `crates/toolkit/riode-toolkit-net/src/connectivity.rs:10` (`pub trait Connectivity`), `riode-toolkit-network/src/types.rs:5` (`pub enum Connectivity`), `riode-toolkit-network/src/lib.rs` (`pub use riode_toolkit_dbus::ManagedObject`).
   - Fix: rename one side (`riode-toolkit-nm`, or the trait → `OnlineProbe`); reshape `ManagedObject` into `WifiNetwork`/`WiredDevice` before it leaves the crate.
