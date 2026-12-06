@@ -2,19 +2,19 @@
 
 > `[ ]` open · `[!]` deferred · `[?]` unverified — see `.agents/roadmap-process.md`
 
-The mechanical residue of `hardening.md` and `hardening-state.md`: the few
+The mechanical residue of the closed `hardening.md` and `hardening-state.md`: the few
 shapes from that audit that are worth refusing **as a rule**. A rule here is a sentence that would be
 true in any Rust codebase — no crate name, no module path, no symbol of this repository in its
 definition. If a rule needs to know that `pump::register` exists, or that `riode-grammar` owns float
 parsing, it is not a guideline: it is one finding wearing a rule's clothes, and it is deleted on the
-next refactor. Those stay in the hardening files, where their repair lives.
+next refactor. Those stayed in the hardening files, where their repair lived.
 
 Landed 2026-12-06: the inline escape (`R18`), `vacuous-assertion` (`R19`), `unbounded-read` (`R20`)
 and the `display-as-identity` practice are in `crates/riode-lint`, documented in `docs/riode-lint.md`,
 and gated by `scan_tests: ["vacuous-assertion"]` in the workspace policy. Six of the audit's
 findings are now a build failure: the retry cap's tautological sibling, the three unbounded socket and
 pipe reads, the age cast, and the keyed identity. The rules also found one site the review missed —
-`riode-toolkit-auth`'s greetd reader — which is `hardening.md`'s socket item now.
+`riode-toolkit-auth`'s greetd reader, which `hardening.md`'s socket item closed.
 
 ## The filter, as it was applied
 

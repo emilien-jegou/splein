@@ -1,6 +1,7 @@
 // Responsibility: The PAM conversation head — start/respond/abort as reactive state.
 
 use crate::pam_fork::{pump_child, reap_if_exited, spawn_child, ChildHandle};
+use crate::pam_heads::Heads;
 use crate::pam_stack::PamStack;
 use crate::wire::{Frames, PamEvent, PamMessage, PamResult};
 use riode_core::reactive::{ReactiveRuntime, Signal};
@@ -14,10 +15,12 @@ use std::rc::Rc;
 /// `abort()` kills the child, `completed()` carries the final result.
 #[derive(Clone)]
 pub struct PamConversation {
-    active: Signal<bool>,
-    message: Signal<Option<PamMessage>>,
-    response_required: Signal<bool>,
-    result: Signal<Option<PamResult>>,
+    /// The reactive heads one event may change, shared with the bridge handler.
+    ///
+    /// A value and not the head: the pump thread may outlive the shell, so its
+    /// handler owns signals and counters rather than a back-reference to a
+    /// conversation nobody holds any more.
+    heads: Rc<Heads>,
     /// How many conversations this head has started.
     ///
     /// `active` says whether one is running, which cannot tell a restart from a
@@ -39,6 +42,27 @@ pub struct PamConversation {
     _lease: Option<Subscription>,
 }
 
+/// The outstanding prompt — and the licence to answer it.
+///
+/// Produced only by [`PamConversation::prompt`], and consumed by
+/// [`respond`](Self::respond). A caller that was never handed one has nothing to
+/// pass, so there is no call that can answer a prompt it did not see: that is the
+/// guard, a type rather than a `Signal<bool>` read a later edit could skip.
+///
+/// The ticket it carries is also the backstop: two tokens for one prompt are
+/// possible (the accessor is cheap), and only the first reply matches.
+pub struct Prompt {
+    head: PamConversation,
+    ticket: u64,
+}
+
+impl Prompt {
+    /// Answers this prompt, consuming it.
+    pub fn respond(self, response: &str) {
+        self.head.answer(self.ticket, response);
+    }
+}
+
 impl PamConversation {
     /// A fresh conversation head: idle, no child, no result.
     pub fn new(runtime: Rc<RefCell<ReactiveRuntime>>) -> Self {
@@ -51,10 +75,7 @@ impl PamConversation {
         }));
         Self {
             _lease: Some(lease),
-            active: Signal::new(Rc::clone(&runtime), false),
-            message: Signal::new(Rc::clone(&runtime), None),
-            response_required: Signal::new(Rc::clone(&runtime), false),
-            result: Signal::new(Rc::clone(&runtime), None),
+            heads: Rc::new(Heads::new(&runtime)),
             sessions: Signal::new(Rc::clone(&runtime), 0),
             child: Rc::new(RefCell::new(None)),
             bridge,
@@ -70,22 +91,36 @@ impl PamConversation {
 
     /// Whether a helper child is currently running.
     pub fn active(&self) -> Signal<bool> {
-        self.active
+        self.heads.active
     }
 
     /// The current prompt or error, if any.
     pub fn message(&self) -> Signal<Option<PamMessage>> {
-        self.message
+        self.heads.message
     }
 
-    /// Whether PAM currently awaits a response.
+    /// Whether PAM currently awaits a response — a *view*, for rendering.
+    ///
+    /// Answering goes through [`prompt`](Self::prompt): a boolean is something a
+    /// caller can read at the wrong moment, a token is not.
     pub fn response_required(&self) -> Signal<bool> {
-        self.response_required
+        self.heads.response_required
     }
 
     /// The final result, set exactly once.
     pub fn result(&self) -> Signal<Option<PamResult>> {
-        self.result
+        self.heads.result
+    }
+
+    /// The outstanding prompt, when PAM is waiting on an answer.
+    ///
+    /// The only way to obtain a [`Prompt`], and answering consumes it.
+    pub fn prompt(&self) -> Option<Prompt> {
+        let ticket = self.heads.prompt_ticket()?;
+        Some(Prompt {
+            head: self.clone(),
+            ticket,
+        })
     }
 
     /// How many conversations this head has started — the retry counter a
@@ -108,7 +143,7 @@ impl PamConversation {
     pub fn start(&self, stack: PamStack, user: &str) {
         self.sessions.set(self.sessions.get() + 1);
         if self.child.borrow().is_some() {
-            if self.active.get() {
+            if self.heads.active.get() {
                 return; // one conversation at a time
             }
             // Stale handle: the conversation ended (Exit event) but only the
@@ -122,16 +157,13 @@ impl PamConversation {
             self.finish(PamResult::StartFailed);
             return;
         };
-        self.active.set(true);
-        self.result.set(None);
+        self.heads.active.set(true);
+        self.heads.result.set(None);
         let (bridge, sender) = Bridge::channel();
-        // Signals are Copy — the pump owns them outright, no back-reference
-        // to the head (which the shell may have dropped).
-        let (message, response_required) = (self.message, self.response_required);
-        let (active, result) = (self.active, self.result);
-        bridge.on_event(move |event: &PamEvent| {
-            apply_event(&active, &message, &response_required, &result, event);
-        });
+        // The heads and not the head: the pump owns what it needs outright, so a
+        // conversation the shell dropped cannot be resurrected by an event.
+        let heads = Rc::clone(&self.heads);
+        bridge.on_event(move |event: &PamEvent| heads.apply(event));
         let pid = pair.pid;
         self.child.borrow_mut().replace(ChildHandle {
             pid,
@@ -150,19 +182,20 @@ impl PamConversation {
         self.bridge.borrow().as_ref().map_or(0, |bridge| bridge.pump())
     }
 
-    /// Answers the current prompt, and no-ops unless one is awaited.
+    /// Writes a reply for `ticket`, and only if that ticket is still the
+    /// outstanding prompt.
     ///
-    /// The guard is the protocol's, not politeness: the helper blocks in a
-    /// lockstep read, so a response written when nothing asked for it becomes the
-    /// answer to the *next* prompt — the user's password lands in the wrong field
-    /// and every later answer is off by one.
-    ///
-    /// The `consumed` flag that used to be a parameter is gone with the wire
-    /// field it fed: it claimed to mirror pam's `PAM_DISAUTHTOK` handling, no
-    /// helper ever read it (see `pam_child`), and the one caller hardcoded `true`
-    /// for a field that is `echo: false` by definition.
-    pub fn respond(&self, response: &str) {
-        if !self.response_required.get() {
+    /// The protocol is lockstep — the helper blocks in a read — so a reply
+    /// written when nothing asked becomes the answer to the *next* prompt: the
+    /// password lands in the wrong field and every later answer is off by one.
+    /// [`Prompt`] is what makes that unwritable in the ordinary case; this check
+    /// is the backstop for the one that remains (two tokens for one prompt).
+    fn answer(&self, ticket: u64, response: &str) {
+        if self.heads.prompt_ticket() != Some(ticket) {
+            tracing::warn!(
+                target: "riode::toolkit",
+                "pam: a prompt that was answered or superseded cannot be answered again"
+            );
             return;
         }
         let mut borrowed = self.child.borrow_mut();
@@ -175,7 +208,8 @@ impl PamConversation {
         if Frames::new(&mut handle._writer).write(&event).is_err() {
             tracing::warn!(target: "riode::toolkit", "pam: response write failed");
         }
-        self.response_required.set(false);
+        self.heads.clear_prompt();
+        self.heads.response_required.set(false);
     }
 
     /// Kills the child and finishes with [`PamResult::Aborted`] — quickshell's
@@ -195,35 +229,18 @@ impl PamConversation {
     fn finish(&self, result: PamResult) {
         self.child.borrow_mut().take();
         *self.bridge.borrow_mut() = None;
-        self.active.set(false);
-        self.response_required.set(false);
-        self.message.set(None);
-        self.result.set(Some(result));
+        self.heads.active.set(false);
+        self.heads.response_required.set(false);
+        self.heads.clear_prompt();
+        self.heads.message.set(None);
+        self.heads.result.set(Some(result));
     }
 }
 
-/// The event application, shared by the bridge pump and the head's own
-/// handle (tests).
-pub fn apply_event(
-    active: &Signal<bool>,
-    message: &Signal<Option<PamMessage>>,
-    response_required: &Signal<bool>,
-    result: &Signal<Option<PamResult>>,
-    event: &PamEvent,
-) {
-    match event {
-        PamEvent::Message(pam_message) => {
-            message.set(Some(pam_message.clone()));
-            response_required.set(pam_message.response_required);
-        }
-        PamEvent::Response(_) => {} // child→parent only
-        PamEvent::Exit(pam_result) => {
-            active.set(false);
-            response_required.set(false);
-            message.set(None);
-            result.set(Some(*pam_result));
-        }
-    }
+/// Applies one conversation event to `conversation` — the same path the bridge
+/// pump takes, exposed so a caller can drive a head without a child.
+pub fn apply_event(conversation: &PamConversation, event: &PamEvent) {
+    conversation.heads.apply(event);
 }
 
 #[cfg(test)]
@@ -247,15 +264,9 @@ mod tests {
     fn informational_pam_message_does_not_wait_for_a_response() {
         let rt = runtime();
         let _ambient = ambient_guard(&rt);
-        let active = Signal::new(Rc::clone(&rt), true);
-        let message = Signal::new(Rc::clone(&rt), None);
-        let response_required = Signal::new(Rc::clone(&rt), false);
-        let result = Signal::new(Rc::clone(&rt), None);
+        let pam = PamConversation::new(rt);
         apply_event(
-            &active,
-            &message,
-            &response_required,
-            &result,
+            &pam,
             &PamEvent::Message(PamMessage {
                 message: "Information".into(),
                 echo: false,
@@ -263,7 +274,52 @@ mod tests {
                 response_required: false,
             }),
         );
-        assert!(!response_required.get());
+        assert!(!pam.response_required().get());
+        assert!(pam.prompt().is_none(), "an information message asks nothing");
+    }
+
+    #[test]
+    fn an_unsolicited_response_never_reaches_the_child() {
+        // The defect this pins: a reply written when nothing asked becomes the
+        // answer to the next prompt. There is no call to make now — `prompt()`
+        // hands out a token only while a prompt waits, and answering consumes it.
+        let script = std::env::temp_dir()
+            .join(format!("riode-pam-unsolicited-{}", std::process::id()));
+        std::fs::write(
+            &script,
+            "{\"Message\":{\"message\":\"Password:\",\"echo\":false,\"error\":false,\"response_required\":true}}\n",
+        )
+        .expect("write stub script");
+        let rt = runtime();
+        let _ambient = ambient_guard(&rt);
+        let mut pam = PamConversation::new(rt);
+        pam.use_stub_script(&script);
+        pam.start(PamStack::Polkit, "emilien");
+
+        // Nothing has been pumped: no message, so no prompt, so nothing to answer.
+        assert!(
+            pam.prompt().is_none(),
+            "a reply cannot be written before the prompt is even seen"
+        );
+
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while pam.prompt().is_none() {
+            pam.pump();
+            assert!(std::time::Instant::now() < deadline, "child did not prompt");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+
+        // The one token answers; a second one for the same prompt is refused
+        // rather than written as the answer to whatever comes next.
+        let first = pam.prompt().expect("a prompt is waiting");
+        let second = pam.prompt().expect("the accessor is cheap");
+        first.respond("hunter2");
+        assert!(pam.prompt().is_none(), "answering consumes the prompt");
+        assert!(!pam.response_required().get());
+        second.respond("second answer");
+
+        pam.abort();
+        std::fs::remove_file(script).expect("remove stub script");
     }
 
     #[test]

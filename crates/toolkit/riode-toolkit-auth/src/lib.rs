@@ -6,6 +6,7 @@ mod pam;
 mod pam_child;
 mod pam_replies;
 mod pam_fork;
+mod pam_heads;
 mod pam_stack;
 mod wire;
 
@@ -43,7 +44,10 @@ pub const GREETD_TIMEOUT: Duration = Duration::from_secs(30);
 ///         println!("{} (echo: {})", message.message, message.echo);
 ///     }
 /// });
-/// pam.respond("hunter2");
+/// // The prompt is the licence to answer it: no prompt, no call.
+/// if let Some(prompt) = pam.prompt() {
+///     prompt.respond("hunter2");
+/// }
 /// pam.abort(); // kills the child, result becomes Aborted
 ///
 /// // greeter shells (which ARE the session manager) use greetd instead:

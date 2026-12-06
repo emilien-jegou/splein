@@ -321,9 +321,19 @@ impl AuthFlow {
     }
 
     /// The user submitted a response (typically a password).
+    ///
+    /// The reply goes through the conversation's [`Prompt`](riode_toolkit_auth::Prompt)
+    /// token, so a submit that arrives with nothing outstanding answers nothing —
+    /// it cannot become the reply to whichever prompt comes next.
     pub fn submit(&self, value: &str) {
         self.response_required.set(false);
-        self.pam.respond(value);
+        match self.pam.prompt() {
+            Some(prompt) => prompt.respond(value),
+            None => tracing::warn!(
+                target: "riode::toolkit",
+                "polkit: a submit with no prompt outstanding is not written"
+            ),
+        }
     }
 
     /// Cancelled — by the user or the authority.

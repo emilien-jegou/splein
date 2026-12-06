@@ -242,7 +242,7 @@ fn pam_events_route_through_the_conversation_head() {
     let _ambient = ambient_guard(&rt);
     let flow = AuthFlow::new(rt);
     flow.handle(&PolkitEvent::Begin(request()));
-    apply_event(&flow.pam.active(), &flow.pam.message(), &flow.pam.response_required(), &flow.pam.result(), &PamEvent::Message(PamMessage {
+    apply_event(&flow.pam, &PamEvent::Message(PamMessage {
         message: "Password: ".into(),
         echo: false,
         error: false,

@@ -44,19 +44,19 @@ thing after the flag, which is the position that matters.
 The order is the owner's call of 2026-12-05, and it is about what the framework *is* rather than what
 is broken: the items below change the spelling of every app written after them, so they get
 cheaper the sooner they land and more expensive the longer the current spellings are copied.
-**Owner's call, 2026-12-09 — highest priority: `hardening.md`.** Close every confirmed critical/high
-review finding, with external-interface inputs and bounded resource use first. None of its findings
-is considered resolved without a regression gate. Split 2026-12-06 into three files when the set
-outgrew one: `hardening.md` (the boundary; its two criticals closed 2026-12-09),
+**The hardening call is discharged: all three files are closed.** The owner's 2026-12-09 flag made
+every confirmed critical/high review finding the highest priority, with external-interface inputs and
+bounded resource use first, and none of it resolved without a regression gate. The set was split into
+three on 2026-12-06 when it outgrew one file, and each closed in turn: `hardening-lifecycle.md` (who
+owns the thread, the collector and the pump — 2026-12-09, last item the tray's group lease),
 `hardening-state.md` (state machines and arithmetic that must not report a wrong answer as true —
-closed, its eight remaining items landed as types: a finite number, a landing, a keyed identity, a
-read view, a run ticket) and
-`hardening-lifecycle.md` (who owns the thread, the collector and the pump — closed 2026-12-09, its last
-item the tray's group lease). Every finding was re-verified against the tree first:
-three are already repaired in code and survive only as their gate, their type, and one assertion
-that proves nothing. Every repair takes `never-crash.md`'s order — a type that makes the defect
-unwritable first, a guard at the boundary last — and a class that repeats earns a `riode-lint` row so
-its next instance is a build failure. That row is its own file, `lint-guidelines.md`, and its filter
+its eight remaining items landed as types: a finite number, a landing, a keyed identity, a read view,
+a run ticket) and `hardening.md` (the boundary — last items the URL's parsed parts, a bounded feed
+that is a type, a menu descent that carries its budget, an opaque trash id, the conversation's frame
+codec and reply block, and a picture decode reached only through a checked header).
+Every repair took `never-crash.md`'s order — a type that makes the defect unwritable first, a guard at
+the boundary last — and a class that repeats earns a `riode-lint` row so its next instance is a build
+failure. That row is its own file, `lint-guidelines.md`, and its filter
 is that a rule must be a sentence true in any Rust codebase: a silenced error, an unbounded read, an
 assertion that cannot fail, an identity taken from a rendering, a lossy cast. Ten of the fifty-eight
 findings are one of those shapes outright; the other forty-eight are type work, and a rule that needs
@@ -204,7 +204,6 @@ stopped competing with the spelling work an app author pays for today.
 
 | File | Feature | Created | Open | `[?]` | `[!]` | Status |
 | :--- | :--- | :--- | --: | --: | --: | :--- |
-| `hardening.md` | the boundary — untrusted bytes and fields | 2026-12-09 | 1 | 0 | 0 | open — highest priority; carries the shared path (five primitives, four commit constraints). No critical is open: the store pair landed 2026-12-06 (one queue, one `published`/`deleted`/`retained` report) and the wire pair 2026-12-09 (`header.rs` — a name and a value that cannot hold a CRLF; `body.rs` — one `Framing`/`decode` that no truncation can pass) |
 | `lint-guidelines.md` | the general rules the audit earned — five shapes, no package names | 2026-12-06 | 1 | 0 | 0 | open — highest priority; the escape, `vacuous-assertion`, `unbounded-read` and `display-as-identity` landed 2026-12-06 (docs/riode-lint.md R18-R20), six findings now fail the build; only the workspace `cast_*` lints remain, and they need one `--update` |
 | `audit.md` | domain isolation — capability surfaces, gates, re-exports | 2026-12-02 | 4 | 0 | 2 | open — C1, H1, H2, H3, H5, H6, H7, H8, H9, M1, M2 and M7 landed 2026-12-09 (the reconciler takes a ctx; `get_mut` is crate-only and outside code edits style through `edit_style`; the PAM stub is an argv argument, not an environment variable; an `AssetId` is minted only by `hash()` or `FromStr`; the keymap has one writer, `input.bind`; the tree's plumbing fields and `NodeState` groups are crate-only, read through `window_size`/`is_settling_presence`/`axes_of`; the polkit flow is read through `flow()` and its `handle` door is crate-only; a `Storage` is reached only through `use_storage`, its byte verbs are crate-only, and `namespace(name)` gives a crate its own key space; the prelude globs `foundation::authoring` rather than `foundation::*`, and `hot_reload` left it; the `internal` module is gone, its emitted paths now aim at the doc-hidden `__contract`; a macro that cannot resolve the runtime crate now says so instead of guessing `::riode`; and the renderer's ten `RIODE_*` dials are a `RenderOptions` value read once by the host, so two arms live in one process; the motion preference has one writer, `input.set_reduced_motion`, which sets its own window's reveals and publishes the engine's copy, the free setter gone; the scheduler's runtime handle is crate-only behind `Engine::runtime()`, with `Signal::new` doc-hidden as the head-and-probe door the views never take; the hot-reload image names its rasterizer as `backend` with an allow-list instead of aliasing the engine to `wgpu`; `riode-input` no longer re-exports the DSL or `view!`; identity is written only by the reconciler (`Key`'s field and `LayoutNode.key` are closed, read through `key()`); the online probe is `OnlineProbe` so it stops sharing a name with NetworkManager's enum; a PAM conversation names an installed stack instead of taking a `pam.d` directory, answers stop carrying the dead `consumed` flag and no-op unless a prompt is awaited, and a failed password stops re-prompting at the third attempt; the device chain is a `probe` feature and `WgpuRenderer::gpu()` is behind it; the dead XDG resolver and the SIMD swizzle kernels are deleted; `ChildHandle` is no longer `Clone`; and `riode-toolkit-io` fakes processes through a `Spawner` port instead of shelling out) L1, L4, L5, M3, M4, M8, M9, M10, M11, M12, M15, M16 and half of M13/H10 landed with it; M14 and L3 are deferred with reasons, H4's `hot_reload` feature and M13's typed proxy factory stay open; H1/H3 stay the amplifier |
 | `audit-defensive.md` | defensive gates — the defensive half of the same audit | 2026-12-02 | 17 | 0 | 2 | open |
@@ -227,7 +226,7 @@ stopped competing with the spelling work an app author pays for today.
 | `never-crash.md` | the panic policy — what may panic and what must not | 2026-12-05 | 3 | 0 | 0 | policy + 3 open |
 | `seams.md` | the child-value boundary, doc pins, verification debt | 2026-12-05 | 4 | 1 | 2 | open |
 
-Totals: **201 open, 4 unverified, 54 deferred**. Twenty-three features; nine closed.
+Totals: **200 open, 4 unverified, 54 deferred**. Twenty-two features; ten closed.
 
 ## Reading these numbers
 

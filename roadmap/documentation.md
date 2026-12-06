@@ -17,6 +17,34 @@ three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path
 
 ## Queued from features
 
+- [ ] 🧭 **The auth and xdg pages spell signatures that no longer exist** (from the closed
+  `hardening.md`) — `use_pam`'s row still says `start(config_dir, config, user)` and
+  `respond(response, consumed)`, and both are older than the tree: a conversation names an installed
+  `PamStack` (`start(PamStack::Polkit, user)`), and a reply is a token — `pam.prompt()` answers
+  `None` while nothing is asked, and `Prompt::respond(self, …)` consumes the licence to answer. The
+  `Trash` bullet says `restore(&TrashEntry)`; it is `restore(&TrashId)` now, and `TrashEntry::id` is
+  the opaque component `list()` issued, because a recorded `original_path` is a display value the
+  restore re-reads and checks rather than a destination a caller supplies.
+  - Why: a reader copying those lines writes code that does not compile, and the reason the reply is
+    a token — an answer written with nothing outstanding becomes the reply to the next prompt — is
+    exactly the sentence that page should carry.
+  - Where: `libs/auth.mdx` (the signature table), `libs/xdg.mdx` (the `Trash` bullet).
+  - Gate: both pages name the new spellings, and their examples compile — a doctest or a probe in
+    `crates/toolkit/riode-toolkit-auth/tests/`.
+- [ ] 🧭 **The net page never names its parsed types, and the picture loader names no limits** (from
+  the closed `hardening.md`) — `Url` is `Scheme` + `Authority` + `RequestTarget`, each reachable only
+  through `FromStr`, so `url.host()` and `url.target()` are accessors and a `Host` header cannot be
+  built from a string that skipped the grammar; `HttpDate` is the same shape for a date header.
+  `fetch_image_with` takes a `Fetch { url, limits, cancel }` whose `ImageLimits` cap the download and
+  the decode, and the decode asks the picture's header before allocating — a reader who passes a URL
+  straight to the loader does not learn that the caps exist.
+  - Why: a reader who builds a `Url` by assignment, or who assumes a remote picture is decoded at
+    whatever size it claims, will find out at run time instead of on the page.
+  - Where: `libs/net.mdx` (one line: the URL and its parts are parsed types), and the page that
+    teaches remote pictures (`libs/media.mdx` if that is where `ImageSource` lands, else a new page
+    in the `media.mdx` group) for `ImageLimits`/`Fetch`.
+  - Gate: `libs/net.mdx` names `Scheme`/`Authority`/`RequestTarget` as `FromStr`-only in one line;
+    the picture page names `ImageLimits` and its two decode caps.
 - [ ] 🧭 **Three toolkit spellings moved, and no page says so** (from the closed
   `hardening-state.md`) — `QueryClient::find` answers an `EntryRead`, whose accessors are
   `SignalRead` (`get`, never `set`), and `entry` is crate-only; `Cx::enter_keyed` and
