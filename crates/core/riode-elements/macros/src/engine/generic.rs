@@ -522,9 +522,13 @@ fn apply_attributes(
             continue;
         }
         if tag == "text" && is_text_named_prop(&key) {
+            // The marker is a type, and it lives in `text::props` — resolved absolutely, because a
+            // bare `prop::<text_shadow>` made the author import the marker struct to write the
+            // attribute at all. `view!` names the type; the author names the value.
             let prop = format_ident!("{}", key);
+            let elements = crate::runtime_paths::elements_path();
             let value = lower_prop_value(tag, &key, attr)?;
-            out = quote! { #out.prop::<#prop>(#value) };
+            out = quote! { #out.prop::<#elements::text::props::#prop>(#value) };
             continue;
         }
         let method = format_ident!("{}", method_name);

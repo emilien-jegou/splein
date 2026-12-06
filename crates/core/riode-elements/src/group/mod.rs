@@ -180,6 +180,10 @@ pub use marker_props::GroupMarkerProps;
 mod marker_props_tests;
 
 #[cfg(test)]
+#[path = "text_props_tests.rs"]
+mod text_props_tests;
+
+#[cfg(test)]
 #[path = "position_props_tests.rs"]
 mod position_props_tests;
 // The literal form, spelled `g::props! { x: 100.0 }` — the macro namespace

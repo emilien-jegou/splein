@@ -22,3 +22,5 @@ crate::__riode_define_prop_module!(max_lines, __riode_text_max_lines_prop);
 crate::__riode_define_prop_module!(selection_fill, __riode_text_selection_fill_prop);
 crate::__riode_define_prop_module!(caret_fill, __riode_text_caret_fill_prop);
 crate::__riode_define_prop_module!(font_family, __riode_text_font_family_prop);
+crate::__riode_define_prop_module!(split, __riode_text_split_prop);
+crate::__riode_define_prop_module!(mask, __riode_text_mask_prop);

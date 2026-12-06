@@ -144,7 +144,7 @@ pub(super) const GROUP_PROPERTIES: &[GroupProperty] = &[
     property!("text_italic", BUILTIN | LITERAL),
     property!("text_lh", BUILTIN | LITERAL),
     property!("text_ls", BUILTIN | LITERAL),
-    property!("text_mask", BUILTIN),
+    property!("text_mask", BUILTIN | LITERAL),
     property!("text_max_chars", BUILTIN | LITERAL),
     property!("text_max_lines", BUILTIN | LITERAL),
     property!("text_on_input", BUILTIN),
@@ -152,7 +152,7 @@ pub(super) const GROUP_PROPERTIES: &[GroupProperty] = &[
     property!("text_selectable", BUILTIN | LITERAL),
     property!("text_selection_fill", BUILTIN | LITERAL),
     property!("text_single_line", BUILTIN | LITERAL),
-    property!("text_split", BUILTIN),
+    property!("text_split", BUILTIN | LITERAL),
     property!("text_text_shadow", BUILTIN | LITERAL),
     property!("text_variations", BUILTIN | LITERAL),
     property!("text_wrap", BUILTIN | LITERAL),
@@ -180,10 +180,12 @@ pub(crate) fn text_literal_prop(name: &str) -> bool {
             | "ls"
             | "max_chars"
             | "max_lines"
+            | "mask"
             | "overflow"
             | "selectable"
             | "selection_fill"
             | "single_line"
+            | "split"
             | "text_shadow"
             | "variations"
             | "wrap"

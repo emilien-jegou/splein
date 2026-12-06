@@ -72,6 +72,42 @@ crate::__riode_define_prop_macro!(
     }
 );
 
+// `split=` and `mask=` are SplitText granularities, one word per variant.
+//
+// They used to have no grammar at all, which made them the one property in the `text:`
+// namespace an author could not spell: `<col text:split="words">` was a `cannot find split in
+// syntax` compile error while `split={SplitGranularity::Words}` was fine. The words are the
+// variants and the singular a stylesheet-trained author writes.
+crate::__riode_define_prop_macro!(
+    __riode_text_split_prop,
+    enum {
+        "split",
+        "Use `chars`, `words`, or `lines`.",
+        "chars" => ::riode_elements::text::SplitGranularity::Chars,
+        "char" => ::riode_elements::text::SplitGranularity::Chars,
+        "characters" => ::riode_elements::text::SplitGranularity::Chars,
+        "words" => ::riode_elements::text::SplitGranularity::Words,
+        "word" => ::riode_elements::text::SplitGranularity::Words,
+        "lines" => ::riode_elements::text::SplitGranularity::Lines,
+        "line" => ::riode_elements::text::SplitGranularity::Lines,
+    }
+);
+
+crate::__riode_define_prop_macro!(
+    __riode_text_mask_prop,
+    enum {
+        "mask",
+        "Use `chars`, `words`, or `lines`.",
+        "chars" => ::riode_elements::text::SplitGranularity::Chars,
+        "char" => ::riode_elements::text::SplitGranularity::Chars,
+        "characters" => ::riode_elements::text::SplitGranularity::Chars,
+        "words" => ::riode_elements::text::SplitGranularity::Words,
+        "word" => ::riode_elements::text::SplitGranularity::Words,
+        "lines" => ::riode_elements::text::SplitGranularity::Lines,
+        "line" => ::riode_elements::text::SplitGranularity::Lines,
+    }
+);
+
 crate::__riode_define_prop_macro!(__riode_text_fs_prop, px { "fs", });
 crate::__riode_define_prop_macro!(
     __riode_text_margin_prop,

@@ -171,7 +171,7 @@ Then the existing list, in this order and for these reasons:
 | `dsl.md` | the view macro, prop grammar and prop inventory | 2026-11-23 | 12 | 0 | 1 | open |
 | `dsl-deferred.md` | parked DSL surface, each with its reason | 2026-11-23 | 0 | 1 | 28 | deferred |
 | `dsl-control-flow.md` | Rust-style control flow (`if`/`match`/`for` as expressions) | 2026-11-23 | 15 | 0 | 0 | open |
-| `grammars.md` | one grammar, one parser, callable from `view!` and from Rust | 2026-12-05 | 5 | 0 | 0 | open — every grammar is build-time, all seven divergences are closed, and ten shorthand rows are audited (the spacing family, `fill`, the paint props' colour words, `transform`, `sizing`, `mask`, `filter`, the phase axes — four rows found a real gap, one of them a compiler panic, and all four are closed) |
+| `grammars.md` | one grammar, one parser, callable from `view!` and from Rust | 2026-12-05 | 5 | 0 | 0 | open — every grammar is build-time, all seven divergences are closed, and eleven shorthand rows are audited (the spacing family, `fill`, the paint props' colour words, `transform`, `sizing`, `mask`, `filter`, the phase axes — four rows found a real gap, one of them a compiler panic, and all four are closed) |
 | `signatures.md` | what a call site may look like — arity, flags, chains | 2026-12-05 | 6 | 0 | 0 | open — the constructor minimum leads |
 | `toolkit.md` | `crates/toolkit/` — the platform and service crates | 2026-12-01 | 25 | 0 | 0 | open |
 | `toolkit-system.md` | desktop/system integration — tray, notifications, polkit, store | 2026-12-02 | 5 | 0 | 10 | open, mostly deferred |
