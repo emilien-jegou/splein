@@ -266,8 +266,8 @@ mod curve_tests {
     #[test]
     fn a_transition_string_carries_a_curve_and_a_duration() {
         let t = Transition::parse("cubic-bezier(0.4, 0, 0.2, 1) 250ms").expect("curve + duration parses");
-        assert_eq!(t, Transition::ease(0.25, Ease::curve(0.4, 0.0, 0.2, 1.0)));
+        assert_eq!(t, Transition::ease(0.25).cubic_bezier(0.4, 0.0, 0.2, 1.0));
         let bare = Transition::parse("cubic-bezier(0.4, 0, 0.2, 1)").expect("a bare curve parses");
-        assert_eq!(bare, Transition::ease(0.3, Ease::curve(0.4, 0.0, 0.2, 1.0)));
+        assert_eq!(bare, Transition::ease(0.3).cubic_bezier(0.4, 0.0, 0.2, 1.0));
     }
 }

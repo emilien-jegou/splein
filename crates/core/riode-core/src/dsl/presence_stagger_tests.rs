@@ -56,7 +56,7 @@ fn entering_row(index: usize, declaration: &ExitDeclaration) -> Element {
 fn the_element_site_stagger_is_one_offset_per_child_index() {
     let declaration = ExitDeclaration::parse(
         "opacity 0 stagger 0.04",
-        Transition::ease(0.2, Ease::Linear),
+        Transition::ease(0.2),
     )
     .expect("the phase grammar takes the stagger word");
     assert_eq!(declaration.stagger, Some(0.04));

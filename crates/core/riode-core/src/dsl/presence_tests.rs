@@ -12,23 +12,23 @@ use std::rc::Rc;
 fn the_exit_grammar_parses_pairs_and_refuses_garbage() {
     let decl = ExitDeclaration::parse(
         "opacity 0 y -20",
-        Transition::ease(0.2, Ease::OutCubic),
+        Transition::ease(0.2).out_cubic(),
     )
     .expect("valid pairs parse");
     assert_eq!(decl.targets.opacity, Some(0.0));
     assert_eq!(decl.targets.y, Some(-20.0));
     assert_eq!(decl.targets.x, None);
-    assert!(ExitDeclaration::parse("opacity", Transition::ease(0.2, Ease::OutCubic)).is_none());
-    assert!(ExitDeclaration::parse("opacity gone", Transition::ease(0.2, Ease::OutCubic)).is_none());
-    assert!(ExitDeclaration::parse("spin 5", Transition::ease(0.2, Ease::OutCubic)).is_none());
-    assert!(ExitDeclaration::parse("", Transition::ease(0.2, Ease::OutCubic)).is_none());
+    assert!(ExitDeclaration::parse("opacity", Transition::ease(0.2).out_cubic()).is_none());
+    assert!(ExitDeclaration::parse("opacity gone", Transition::ease(0.2).out_cubic()).is_none());
+    assert!(ExitDeclaration::parse("spin 5", Transition::ease(0.2).out_cubic()).is_none());
+    assert!(ExitDeclaration::parse("", Transition::ease(0.2).out_cubic()).is_none());
 }
 
 #[test]
 fn the_grammar_takes_timing_words() {
     let decl = ExitDeclaration::parse(
         "opacity 0 y 20 ease 0.4 out stagger 0.05",
-        Transition::ease(0.2, Ease::Linear),
+        Transition::ease(0.2),
     )
     .expect("timing words parse");
     assert_eq!(decl.targets.y, Some(20.0));
@@ -41,22 +41,22 @@ fn the_grammar_takes_timing_words() {
     }
     assert_eq!(decl.stagger, Some(0.05));
     // The bare ease word keeps the linear curve.
-    let bare = ExitDeclaration::parse("opacity 1 ease 0.5", Transition::ease(0.2, Ease::Linear))
+    let bare = ExitDeclaration::parse("opacity 1 ease 0.5", Transition::ease(0.2))
         .expect("bare ease parses");
     match bare.transition.mode() {
         Mode::Timed(tween) => assert_eq!(tween.ease, Ease::Linear),
         Mode::Spring(_) => panic!(),
     }
     // Unknown timing words invalidate the whole declaration.
-    assert!(ExitDeclaration::parse("ease 0.3 sideways", Transition::ease(0.2, Ease::Linear)).is_none());
-    assert!(ExitDeclaration::parse("stagger", Transition::ease(0.2, Ease::Linear)).is_none());
+    assert!(ExitDeclaration::parse("ease 0.3 sideways", Transition::ease(0.2)).is_none());
+    assert!(ExitDeclaration::parse("stagger", Transition::ease(0.2)).is_none());
 }
 
 #[test]
 fn the_enter_run_glide_starts_at_the_target_and_lands_at_the_base() {
     let decl = ExitDeclaration::parse(
         "opacity 0 y 20",
-        Transition::ease(0.2, Ease::Linear),
+        Transition::ease(0.2),
     )
     .unwrap();
     let mut run = ExitRun::start_entered(
@@ -78,7 +78,7 @@ fn the_enter_run_glide_starts_at_the_target_and_lands_at_the_base() {
 
 #[test]
 fn stagger_delays_the_run() {
-    let decl = ExitDeclaration::parse("opacity 0", Transition::ease(0.2, Ease::Linear)).unwrap();
+    let decl = ExitDeclaration::parse("opacity 0", Transition::ease(0.2)).unwrap();
     let mut run = ExitRun::start_entered(
         decl.transition,
         decl.targets,
@@ -98,7 +98,7 @@ fn stagger_delays_the_run() {
 #[test]
 fn the_run_glides_from_the_sit_value_and_lands_on_the_target() {
     let mut run = ExitRun::start(
-        Transition::ease(0.2, Ease::Linear),
+        Transition::ease(0.2),
         ExitTargets {
             opacity: Some(0.0),
             x: None,
@@ -143,7 +143,7 @@ fn leaver_element() -> Element {
         layout_id: None,
         layout_motion: None,
         exit: EXIT_TEST.with(|e| e.get()).then(|| {
-            ExitDeclaration::parse("opacity 0 y -20", Transition::ease(0.2, Ease::OutCubic))
+            ExitDeclaration::parse("opacity 0 y -20", Transition::ease(0.2).out_cubic())
                 .unwrap()
         }),
         isolate_children: false,

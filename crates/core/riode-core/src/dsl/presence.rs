@@ -214,7 +214,7 @@ impl ExitDeclaration {
     /// `ease <secs> [curve]` overrides it; nothing else touches the timing.
     fn from_spec(spec: &riode_grammar::phases::Spec, transition: Transition) -> Self {
         let transition = match spec.ease {
-            Some((seconds, curve)) => Transition::ease(seconds, Ease::from(curve.ease())),
+            Some((seconds, curve)) => Transition::ease_with(seconds, Ease::from(curve.ease())),
             None => transition,
         };
         Self {

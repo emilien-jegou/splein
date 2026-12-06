@@ -5,7 +5,7 @@ mod stagger_tests {
     use std::rc::Rc;
 
     use super::super::super::imports::*;
-    use super::super::super::{Ease, Stagger, StaggerFrom, Transition};
+    use super::super::super::{Stagger, StaggerFrom, Transition};
     use super::super::timeline;
 
     fn runtime() -> Rc<RefCell<ReactiveRuntime>> {
@@ -63,7 +63,7 @@ mod stagger_tests {
                 .stagger(Stagger::new(3, 0.5))
                 .from(0.0)
                 .to(1.0)
-                .transition(Transition::ease(0.5, Ease::Linear))
+                .transition(Transition::ease(0.5))
                 .write({
                         let values = Rc::clone(&values);
                         move |index, v| values.borrow_mut()[index] = v
@@ -149,7 +149,7 @@ mod stagger_tests {
                     *counted.borrow_mut() += 1;
                     (index as f32 + 1.0) * 10.0
                 })
-                .transition(Transition::ease(0.5, Ease::Linear))
+                .transition(Transition::ease(0.5))
                 .write({
                     let values = Rc::clone(&values);
                     move |index, v| values.borrow_mut()[index] = v

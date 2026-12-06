@@ -98,7 +98,7 @@ pub(crate) fn render_transition(spec: transition::Spec) -> TokenStream2 {
         Mode::Timed { duration, ease } => {
             let duration = number(duration);
             let ease = render_ease(ease);
-            quote! { ::riode::anim::Transition::ease(#duration, #ease) }
+            quote! { ::riode::anim::Transition::ease_with(#duration, #ease) }
         }
     }
 }

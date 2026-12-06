@@ -1127,7 +1127,7 @@ impl GroupElement {
                 riode_core::dsl::presence::ExitDeclaration::parse(
                     &s,
                     declared_transition.unwrap_or_else(|| {
-                        riode_core::anim::Transition::ease(0.2, riode_core::anim::Ease::OutCubic)
+                        riode_core::anim::Transition::ease_with(0.2, riode_core::anim::Ease::OutCubic)
                     }),
                 )
             }),
@@ -1137,7 +1137,7 @@ impl GroupElement {
                 riode_core::dsl::presence::ExitDeclaration::parse(
                     &s,
                     declared_transition.unwrap_or_else(|| {
-                        riode_core::anim::Transition::ease(0.3, riode_core::anim::Ease::OutCubic)
+                        riode_core::anim::Transition::ease_with(0.3, riode_core::anim::Ease::OutCubic)
                     }),
                 )
             }),

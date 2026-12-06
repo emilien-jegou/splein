@@ -5,7 +5,6 @@ use std::rc::Rc;
 use bon::bon;
 
 use super::imports::*;
-use super::ease::Ease;
 use super::position::Position;
 use super::stagger::Stagger;
 use super::timeline::{TimelineHandle, TimelineStep, StepKind};
@@ -245,7 +244,7 @@ const SPRING_SLOT: f32 = 1.0;
 /// `animate` — the one-step timeline. The default transition is a 0.3 s
 /// out-cubic; pass a transition explicitly for anything else.
 pub fn animate(from: f32, to: f32, write: impl Fn(f32) + 'static) -> TimelineHandle {
-    animate_with(from, to, Transition::ease(0.3, Ease::OutCubic), write)
+    animate_with(from, to, Transition::ease(0.3).out_cubic(), write)
 }
 
 /// `animate` with an explicit transition.

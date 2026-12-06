@@ -3,7 +3,7 @@
 
 use super::super::imports::Transform;
 use super::super::presence_exit::ExitRun;
-use super::{Ease, ExitDeclaration, Transition};
+use super::{ExitDeclaration, Transition};
 
 /// A box 100 wide and 40 tall: a centre offset is then an exact number in an
 /// assertion, so a corner origin cannot pass as centred by luck.
@@ -20,7 +20,7 @@ fn box_of() -> crate::foundation::ResolvedRect {
 /// and is scaled about its own centre rather than its corner.
 #[test]
 fn a_scaled_entrance_grows_from_the_centre() {
-    let decl = ExitDeclaration::parse("opacity 0 scale 0.9", Transition::ease(0.2, Ease::Linear))
+    let decl = ExitDeclaration::parse("opacity 0 scale 0.9", Transition::ease(0.2))
         .expect("a scaled entrance parses");
     assert_eq!(decl.targets.scale, Some(0.9));
     let mut run = ExitRun::start_entered(

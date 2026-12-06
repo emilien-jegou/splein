@@ -80,14 +80,80 @@ impl Transition {
         self.mode
     }
 
-    /// Declares a fixed-duration transition under an easing curve.
-    pub const fn ease(duration: f32, ease: Ease) -> Self {
+    /// Declares a fixed-duration transition, linear by default.
+    ///
+    /// `Transition::ease(0.25)` *is* `Transition::ease(0.25).linear()`, and the curve is
+    /// named only when naming it is the point. It used to take the curve as a second
+    /// argument, which made every call site restate a default as if it were a decision —
+    /// `ease(1.0, Ease::Linear)` reads as three choices on one line, two of them not
+    /// choices. The curve methods below are the sweep that replaced it.
+    pub const fn ease(duration: f32) -> Self {
+        Self::ease_with(duration, Ease::Linear)
+    }
+
+    /// The same, with the curve stated up front — what `transition!` and
+    /// [`Transition::from_spec`] emit, and what a curve held in a variable needs.
+    ///
+    /// This is the *inner* form: it exists so a macro that already carries both values
+    /// does not have to spell a chain, not as the spelling an author reaches for.
+    pub const fn ease_with(duration: f32, ease: Ease) -> Self {
         Self {
             mode: Mode::Timed(Tween::new(duration, ease)),
             repeat: Repeat::Once,
             from: None,
             to: None,
         }
+    }
+
+    /// Bends a timed transition's progress along `ease`.
+    ///
+    /// A spring has no curve to bend — it is physics, and a shape applied to one would
+    /// have to be ignored — so this leaves a spring alone rather than pretending.
+    pub const fn curve(mut self, ease: Ease) -> Self {
+        if let Mode::Timed(tween) = self.mode {
+            self.mode = Mode::Timed(Tween::new(tween.duration, ease));
+        }
+        self
+    }
+
+    /// Unaccelerated — the shape `Transition::ease` already has.
+    pub const fn linear(self) -> Self {
+        self.curve(Ease::Linear)
+    }
+
+    /// Slow start, arriving at speed.
+    pub const fn in_cubic(self) -> Self {
+        self.curve(Ease::InCubic)
+    }
+
+    /// Fast start, decelerating into the target.
+    pub const fn out_cubic(self) -> Self {
+        self.curve(Ease::OutCubic)
+    }
+
+    /// Slow at both ends.
+    pub const fn in_out_cubic(self) -> Self {
+        self.curve(Ease::InOutCubic)
+    }
+
+    /// A sharper deceleration — the shape a snap wants.
+    pub const fn out_quint(self) -> Self {
+        self.curve(Ease::OutQuint)
+    }
+
+    /// The symmetric quintic.
+    pub const fn in_out_quint(self) -> Self {
+        self.curve(Ease::InOutQuint)
+    }
+
+    /// Almost all of the distance immediately, then a glide to rest.
+    pub const fn out_expo(self) -> Self {
+        self.curve(Ease::OutExpo)
+    }
+
+    /// A cubic-bezier of the author's own — CSS's `cubic-bezier(x1, y1, x2, y2)`.
+    pub const fn cubic_bezier(self, x1: f32, y1: f32, x2: f32, y2: f32) -> Self {
+        self.curve(Ease::Curve(crate::anim::ease::Curve { x1, y1, x2, y2 }))
     }
 
     /// Declares a physics-based transition that keeps velocity when interrupted.
@@ -202,7 +268,7 @@ impl Transition {
                 physics.damping,
                 physics.mass,
             )),
-            Parsed::Timed { duration, ease } => Self::ease(duration, Ease::from(ease)),
+            Parsed::Timed { duration, ease } => Self::ease_with(duration, Ease::from(ease)),
         }
     }
 

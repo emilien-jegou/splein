@@ -25,7 +25,7 @@ pub enum StaggerFrom {
 /// timeline().stagger(
 ///     Stagger::new(rows.len(), 0.05).starting_from(StaggerFrom::Last),
 ///     0.0, 1.0,
-///     Transition::ease(0.2, Ease::OutCubic),
+///     Transition::ease(0.2).out_cubic(),
 ///     move |index, opacity| rows[index].set_opacity(opacity),
 /// );
 /// ```

@@ -174,5 +174,5 @@ fn transitioning_timelines_report_not_finished_until_their_end() {
         1.0,
         "the console reads the shared cursor"
     );
-    let _ = Transition::ease(0.3, crate::anim::ease::Ease::OutCubic);
+    let _ = Transition::ease_with(0.3, crate::anim::ease::Ease::OutCubic);
 }

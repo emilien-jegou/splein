@@ -20,11 +20,11 @@ fn the_transition_macro_is_the_from_str_twin() {
     );
     assert_eq!(
         transition!("ease-out 300ms"),
-        Transition::ease(0.3, Ease::OutCubic)
+        Transition::ease(0.3).out_cubic()
     );
     assert_eq!(
         transition!("cubic-bezier(0.4, 0, 0.2, 1) 250ms"),
-        Transition::ease(0.25, Ease::curve(0.4, 0.0, 0.2, 1.0))
+        Transition::ease(0.25).cubic_bezier(0.4, 0.0, 0.2, 1.0)
     );
 }
 
@@ -191,7 +191,7 @@ fn the_phase_grammar_is_checked_while_compiling() {
     let parsed = ExitDeclaration::parse(literal, Transition::snappy()).expect("the same grammar");
 
     // `ease <secs> <curve>` overrides the element's transition.
-    assert_eq!(parsed.transition, Transition::ease(0.15, Ease::OutCubic));
+    assert_eq!(parsed.transition, Transition::ease(0.15).out_cubic());
     assert_eq!(parsed.targets.opacity, Some(0.0));
     assert_eq!(parsed.targets.y, Some(-20.0));
     assert_eq!(parsed.targets.x, None);

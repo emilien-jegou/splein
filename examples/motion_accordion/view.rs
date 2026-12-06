@@ -185,7 +185,7 @@ fn Header(
 #[component]
 fn PanelBody(index: usize, copy: &'static str, is_open: Computed<bool>) -> impl IntoElement {
     // The copy fades on the same clock as the box, so it never appears before the reveal.
-    let reveal = Transition::ease(180.0, Ease::OutCubic)
+    let reveal = Transition::ease(180.0).out_cubic()
         .bind(is_open.map(move |open| if open { 1.0 } else { 0.0 }));
     view! {
         <col

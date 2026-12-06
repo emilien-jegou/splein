@@ -45,7 +45,7 @@ pub fn parse_prop(tokens: TokenStream) -> TokenStream {
 /// parser the `transition="…"` attribute now lowers through — so a typo is a
 /// build error at whichever of the two the author wrote, never a panic in the
 /// app. Expands to the typed constructor a caller would have written:
-/// `Transition::snappy()`, `Transition::ease(0.3, …)`.
+/// `Transition::snappy()`, `Transition::ease(0.3).out_cubic()`.
 #[proc_macro]
 pub fn transition(tokens: TokenStream) -> TokenStream {
     grammar_entry(grammar::transition_macro(tokens.into()))

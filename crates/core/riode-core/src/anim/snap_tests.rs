@@ -5,7 +5,6 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use super::imports::*;
-use super::ease::Ease;
 use super::snap::nearest_label;
 use super::timeline::TimelineHandle;
 use super::timeline_seq::timeline;
@@ -29,11 +28,11 @@ fn two_beats() -> (
         let write_tail = tail.clone();
         let handle = timeline()
             .label("start")
-            .then(0.0, 50.0, Transition::ease(0.5, Ease::Linear), move |v| {
+            .then(0.0, 50.0, Transition::ease(0.5), move |v| {
                 write_head.set(v)
             })
             .label("middle")
-            .then(50.0, 100.0, Transition::ease(0.5, Ease::Linear), move |v| {
+            .then(50.0, 100.0, Transition::ease(0.5), move |v| {
                 write_tail.set(v)
             })
             .play();

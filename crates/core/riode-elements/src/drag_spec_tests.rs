@@ -2,7 +2,7 @@
 // same record.
 
 use super::*;
-use riode_core::anim::{Ease, Spring};
+use riode_core::anim::Spring;
 
 #[test]
 fn a_default_spec_is_the_plain_horizontal_drag() {
@@ -48,7 +48,7 @@ fn the_grammar_builds_the_same_record_as_the_chain() {
     );
     assert_eq!(
         "y transition=0.2s".parse::<DragSpec>().expect("parses").transition,
-        Some(Transition::ease(0.2, Ease::OutCubic))
+        Some(Transition::ease(0.2).out_cubic())
     );
 }
 
