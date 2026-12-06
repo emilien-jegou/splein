@@ -22,11 +22,22 @@
 ///
 /// | Path | Emitted by |
 /// | :--- | :--- |
+/// | `Element` | every `<tag>` builder's return type, and `Element::with_key` for a keyed child |
+/// | `IntoElement`, `IntoSplice` | a child expression's lowering (`into_element`, `splice_into`) |
+/// | `ChildSegment`, `flatten_segments` | a box's child list, static and dynamic segments alike |
+/// | `view_child` | an `<if>`/`<for>` arm's child slot |
+/// | `presence_wrap`, `PresenceMode` | a `<transition>`'s exit bookkeeping |
+/// | `component_scope_named` | `#[component]`'s body wrapper |
 /// | `Margin`, `Sizing` | the surface-setter table (`m`/`mx`/…/`w`/`h`) |
 /// | `Propagation` | a handled event setter (`on:click` returning `Propagation`) |
 /// | `ClickInfo`, `DragInfo`, `HoverInfo`, `KeyEvent`, `PointerEvent`, `WheelInfo` | the typed event setters, which bound a closure's parameter |
 #[doc(hidden)]
 pub mod __contract {
+    pub use crate::dsl::presence::{presence_wrap, PresenceMode};
+    pub use crate::dsl::{
+        component_scope_named, flatten_segments, view_child, ChildSegment, Element, IntoElement,
+        IntoSplice,
+    };
     pub use crate::foundation::authoring::{Margin, Sizing};
     pub use crate::input::{
         ClickInfo, DragInfo, HoverInfo, KeyEvent, PointerEvent, Propagation, WheelInfo,

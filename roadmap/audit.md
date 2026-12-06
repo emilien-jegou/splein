@@ -41,9 +41,6 @@ real gate.
 
 ## Medium
 
-- [ ] 🧱 **M1 — `pub mod internal` exports macro plumbing unhidden and ungated** — `component_scope`, `component_scope_named`, `view_child`, `presence_wrap`, `PresenceMode`, callable by any crate to mint component scopes or fabricate presence runs, bypassing hook-slot discipline.
-  - Where: `crates/core/riode-core/src/lib.rs:12`, `src/internal.rs` (verified: no `#[doc(hidden)]` on the module).
-  - Fix: `#[doc(hidden)]` + an unstable one-module contract (`__macro_contract`) that generated code alone targets; everything else `pub(crate)`.
 - [ ] 🧱 **M2 — `#[component]` emits a public raw body fn and silently guesses the runtime path** — the generated `__riode_component_body_*` keeps the original fn's visibility (`body_sig` cloned from `input.sig`), so a downstream crate can run hooks outside a `component_scope`; `runtime_path::resolve` falls back to `quote!(::riode)` when neither crate is found.
   - Where: `crates/core/riode-core/macros/src/lib.rs:98,124-135`, `macros/src/runtime_path.rs:19`.
   - Fix: emit the body with no `vis`; make `resolve` emit `compile_error!` with a dependency hint.

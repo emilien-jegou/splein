@@ -68,7 +68,7 @@ pub(crate) fn view_expand(tokens: TokenStream2) -> syn::Result<TokenStream2> {
                     let s = t.value_string();
                     let content = interpolate::text_child(&s);
                     let elements = crate::runtime_paths::elements_path();
-                    quote! { ::riode::internal::IntoElement::into_element(#elements::text::build().child(#content)) }
+                    quote! { ::riode::__contract::IntoElement::into_element(#elements::text::build().child(#content)) }
                 }
                 Node::Block(b) => {
                     let inner = match b {
@@ -77,7 +77,7 @@ pub(crate) fn view_expand(tokens: TokenStream2) -> syn::Result<TokenStream2> {
                         }
                         other => quote! { #other },
                     };
-                    quote! { ::riode::internal::IntoElement::into_element(#inner) }
+                    quote! { ::riode::__contract::IntoElement::into_element(#inner) }
                 }
                 _ => {
                     return Err(syn::Error::new_spanned(

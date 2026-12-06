@@ -197,6 +197,6 @@ pub(crate) fn expand(node: &MatchNode) -> syn::Result<TokenStream2> {
         }
     }
     Ok(quote! {
-        ::riode::internal::ChildSegment::Dynamic(::std::rc::Rc::new(move || match #scrut { #(#arms)* }))
+        ::riode::__contract::ChildSegment::Dynamic(::std::rc::Rc::new(move || match #scrut { #(#arms)* }))
     })
 }

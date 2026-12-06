@@ -148,12 +148,12 @@ fn expand_component(input: ItemFn, args: ScopeArgs) -> syn::Result<proc_macro2::
         wrapper_sig.output = syn::parse_quote!(-> impl IntoElement);
         quote! { #path(|| #body_name(#(#arg_names),*)) }
     } else {
-        wrapper_sig.output = syn::parse_quote!(-> #runtime::internal::Element);
+        wrapper_sig.output = syn::parse_quote!(-> #runtime::__contract::Element);
         let identity = match args.name {
             Some(n) => quote! { #n },
             None => quote! { ::std::concat!(::std::file!(), "::", ::std::stringify!(#name)) },
         };
-        quote! { #runtime::internal::component_scope_named(#identity, ::std::file!(), || #body_name(#(#call_args),*)) }
+        quote! { #runtime::__contract::component_scope_named(#identity, ::std::file!(), || #body_name(#(#call_args),*)) }
     };
 
     let wrapper = quote! {
@@ -185,7 +185,7 @@ fn expand_component(input: ItemFn, args: ScopeArgs) -> syn::Result<proc_macro2::
 
             impl #name {
                 #[allow(clippy::too_many_arguments)]
-                    #vis fn build(#inputs) -> #runtime::internal::Element {
+                    #vis fn build(#inputs) -> #runtime::__contract::Element {
                     #name(#(#call_args),*)
                 }
             }

@@ -37,8 +37,8 @@ pub(crate) fn children_vec(children: &[ViewNode], flow: &FlowTables) -> syn::Res
     let elements = crate::runtime_paths::elements_path();
     Ok(quote! {
         {
-            let mut __riode_kids: ::std::vec::Vec<::riode::internal::Element> = ::std::vec::Vec::new();
-            #(::riode::internal::IntoSplice::splice_into(
+            let mut __riode_kids: ::std::vec::Vec<::riode::__contract::Element> = ::std::vec::Vec::new();
+            #(::riode::__contract::IntoSplice::splice_into(
                 #items,
                 &mut __riode_kids,
                 &mut #elements::text::run,
@@ -69,14 +69,14 @@ pub(crate) fn child_segment(node: &ViewNode, flow: &FlowTables) -> syn::Result<T
     }
     let e = child_expr(node, flow)?;
     let e = flow.splice(e)?;
-    Ok(quote! { ::riode::internal::ChildSegment::Static(#e) })
+    Ok(quote! { ::riode::__contract::ChildSegment::Static(#e) })
 }
 
 pub(crate) fn child_expr(node: &ViewNode, flow: &FlowTables) -> syn::Result<TokenStream2> {
     match node {
         Node::Element(el) => {
             let e = element_expr(el, flow)?;
-            Ok(quote! { ::std::vec![::riode::internal::IntoElement::into_element(#e)] })
+            Ok(quote! { ::std::vec![::riode::__contract::IntoElement::into_element(#e)] })
         }
         Node::Text(t) => {
             // A text child with `{ident}` holes is an interpolation: the
@@ -85,7 +85,7 @@ pub(crate) fn child_expr(node: &ViewNode, flow: &FlowTables) -> syn::Result<Toke
             let content = super::interpolate::text_child(&t.value_string());
             let elements = crate::runtime_paths::elements_path();
             Ok(
-                quote! { ::std::vec![::riode::internal::IntoElement::into_element(#elements::text::build().child(#content))] },
+                quote! { ::std::vec![::riode::__contract::IntoElement::into_element(#elements::text::build().child(#content))] },
             )
         }
         Node::Block(b) => {
@@ -100,14 +100,14 @@ pub(crate) fn child_expr(node: &ViewNode, flow: &FlowTables) -> syn::Result<Toke
             };
             let elements = crate::runtime_paths::elements_path();
             Ok(quote! {
-                ::riode::internal::view_child(#inner, &mut #elements::text::run)
+                ::riode::__contract::view_child(#inner, &mut #elements::text::run)
             })
         }
         Node::Fragment(f) => {
             let kids = children_vec(&f.children, flow)?;
             let elements = crate::runtime_paths::elements_path();
             Ok(quote! {
-                ::riode::internal::view_child(#kids, &mut #elements::text::run)
+                ::riode::__contract::view_child(#kids, &mut #elements::text::run)
             })
         }
         _ => Err(syn::Error::new_spanned(

@@ -241,19 +241,19 @@ pub(crate) fn expand(node: &ForNode) -> TokenStream2 {
         .clone()
         .map(|i| quote! { #i })
         .unwrap_or_else(|| quote! { _i });
-    let row = quote! { move |#idx_pat: usize, #item| -> ::std::vec::Vec<::riode::internal::ChildSegment> { #row_vec } };
+    let row = quote! { move |#idx_pat: usize, #item| -> ::std::vec::Vec<::riode::__contract::ChildSegment> { #row_vec } };
     match &node.key {
         ForKey::Default | ForKey::Index => {
             quote! {
                 {
-                    ::riode::internal::ChildSegment::keyed_index(#items, #row)
+                    ::riode::__contract::ChildSegment::keyed_index(#items, #row)
                 }
             }
         }
         ForKey::DotChain(chain) => {
             quote! {
                 {
-                    ::riode::internal::ChildSegment::keyed(
+                    ::riode::__contract::ChildSegment::keyed(
                         #items,
                         |__riode_it| ::std::format!("for:{}:{}", #scope_id, __riode_it #chain),
                         #row
@@ -264,7 +264,7 @@ pub(crate) fn expand(node: &ForNode) -> TokenStream2 {
         ForKey::Closure(c) => {
             quote! {
                 {
-                    ::riode::internal::ChildSegment::keyed(
+                    ::riode::__contract::ChildSegment::keyed(
                         #items,
                         |__riode_it| ::std::format!("for:{}:{}", #scope_id, (#c)(__riode_it)),
                         #row
@@ -275,7 +275,7 @@ pub(crate) fn expand(node: &ForNode) -> TokenStream2 {
         ForKey::Path(p) => {
             quote! {
                 {
-                    ::riode::internal::ChildSegment::keyed(
+                    ::riode::__contract::ChildSegment::keyed(
                         #items,
                         |__riode_it| ::std::format!("for:{}:{}", #scope_id, #p(__riode_it)),
                         #row

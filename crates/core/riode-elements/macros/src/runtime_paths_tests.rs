@@ -12,7 +12,7 @@ fn replaces_all_runtime_crates_with_consumer_aliases() {
     };
     let output = rewrite_stream(
         quote! {
-            ::riode::internal::Element
+            ::riode::__contract::Element
             ::riode_elements::text::syntax::color::__prop!("red")
             ::riode_primitives::props::fill
             fn nested() { let _: ::riode::dsl::Element; }
@@ -21,7 +21,7 @@ fn replaces_all_runtime_crates_with_consumer_aliases() {
     )
     .to_string();
 
-    assert!(output.contains(":: aurora :: internal :: Element"));
+    assert!(output.contains(":: aurora :: __contract :: Element"));
     assert!(output.contains(":: widgets :: text :: syntax"));
     assert!(output.contains(":: paint :: props :: fill"));
     assert!(output.contains(":: aurora :: dsl :: Element"));
@@ -35,12 +35,12 @@ fn self_dependency_paths_become_crate_relative() {
         primitives: quote!(crate),
     };
     let output = rewrite_stream(
-        quote! { ::riode::internal::Element ::riode_elements::image::ImageElement },
+        quote! { ::riode::__contract::Element ::riode_elements::image::ImageElement },
         &paths,
     )
     .to_string();
 
-    assert!(output.contains("crate :: internal :: Element"));
+    assert!(output.contains("crate :: __contract :: Element"));
     assert!(output.contains("crate :: image :: ImageElement"));
     assert!(!output.contains(":: riode"));
 }
@@ -71,10 +71,10 @@ fn core_is_the_runtime_fallback_when_no_facade_is_a_direct_dependency() {
         Some(quote!(::paint)),
     );
     let output = rewrite_stream(
-        quote! { ::riode::internal::Element },
+        quote! { ::riode::__contract::Element },
         &paths,
     )
     .to_string();
 
-    assert!(output.contains(":: riode_core :: internal :: Element"));
+    assert!(output.contains(":: riode_core :: __contract :: Element"));
 }

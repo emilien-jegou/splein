@@ -191,13 +191,13 @@ mod presence_header_tests {
 pub(crate) fn expand(node: &IfNode) -> syn::Result<TokenStream2> {
     let cond = &node.cond;
     let mode = match node.presence {
-        IfPresence::Wait => quote! { ::riode::internal::PresenceMode::Wait },
-        IfPresence::Pop => quote! { ::riode::internal::PresenceMode::Pop },
+        IfPresence::Wait => quote! { ::riode::__contract::PresenceMode::Wait },
+        IfPresence::Pop => quote! { ::riode::__contract::PresenceMode::Pop },
     };
     // Every branch child rides in the presence transport so the engine mounts
     // it under this control tag's removal contract.
     let wrap = |body| {
-        quote! { ::riode::internal::flatten_segments(&{ #body }).into_iter().map(|e| ::riode::internal::presence_wrap(e, #mode)).collect::<::std::vec::Vec<_>>() }
+        quote! { ::riode::__contract::flatten_segments(&{ #body }).into_iter().map(|e| ::riode::__contract::presence_wrap(e, #mode)).collect::<::std::vec::Vec<_>>() }
     };
     let then_v = wrap(expand_children_vec(node.then_body.clone())?);
     let mut out = quote! { if #cond { #then_v } };
@@ -212,6 +212,6 @@ pub(crate) fn expand(node: &IfNode) -> syn::Result<TokenStream2> {
         out = quote! { #out else { ::std::vec![] } };
     }
     Ok(quote! {
-        ::riode::internal::ChildSegment::Dynamic(::std::rc::Rc::new(move || #out))
+        ::riode::__contract::ChildSegment::Dynamic(::std::rc::Rc::new(move || #out))
     })
 }

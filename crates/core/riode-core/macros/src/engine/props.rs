@@ -466,14 +466,14 @@ pub(crate) fn expand_props(
 
             #bundle_method
 
-            pub fn build(self) -> #runtime::internal::Element {
+            pub fn build(self) -> #runtime::__contract::Element {
                 let props_when = self.props_when;
                 let props = #public_props { #(#takes,)* key: self.key, surface: self.surface };
                 let axes_handle = self.axes.handle.clone();
                 let el = #runtime::dsl::component::IntoElement::into_element(#component_call);
                 let el = props.surface.apply(el);
                 match props.key {
-                    Some(__k) => #runtime::internal::Element::with_key(el, __k),
+                    Some(__k) => #runtime::__contract::Element::with_key(el, __k),
                     None => el,
                 }
             }
