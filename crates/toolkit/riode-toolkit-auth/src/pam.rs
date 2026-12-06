@@ -1,19 +1,13 @@
 // Responsibility: The PAM conversation head — start/respond/abort as reactive state.
 
 use crate::pam_fork::{pump_child, reap_if_exited, spawn_child, ChildHandle};
+use crate::pam_stack::PamStack;
 use crate::wire::{write_event, PamEvent, PamMessage, PamResult};
 use riode_core::reactive::{ReactiveRuntime, Signal};
 use riode_toolkit_common::{Bridge, Subscription};
 use std::cell::RefCell;
 use std::io::BufWriter;
 use std::rc::Rc;
-
-/// The directory every conversation resolves its stack in.
-///
-/// One constant, not a parameter: the helper runs with libpam linked in, so the
-/// directory decides which code PAM executes. A stack name from this directory is
-/// auditable (`dpkg -S /etc/pam.d/<service>`); a path from a caller is not.
-const PAM_DIR: &str = "/etc/pam.d";
 
 /// The conversation as reactive state. Mirrors quickshell's `Pam` hook:
 /// prompts surface one at a time, `respond()` answers the current prompt,
@@ -104,16 +98,15 @@ impl PamConversation {
     /// libpam linker lives there, never in the shell — quickshell's design).
     /// The child's events surface through the signals.
     ///
-    /// `service` names an **installed** stack (`/etc/pam.d/<service>`), and the
-    /// directory is not a parameter. It used to be: the helper runs in another
-    /// process with the libpam linker in it, so a caller that could name a
-    /// directory could point the conversation at a stack it wrote itself and have
-    /// it executed there. A greeter that ships its own file installs it like every
-    /// other service; when a real case needs another directory, it gets a named
-    /// variant on a [`PamStack`]-style argument rather than a free string.
-    pub fn start(&self, service: &str, user: &str) {
+    /// `stack` names an **installed** stack from the closed set [`PamStack`], so
+    /// neither the service name nor the directory is a caller's string. It used to
+    /// be a directory parameter: the helper runs in another process with the
+    /// libpam linker in it, so a caller that could name a directory could point
+    /// the conversation at a stack it wrote itself and have it executed there. A
+    /// stack that this crate does not ship is a variant to add, with the file it
+    /// names installed like every other service.
+    pub fn start(&self, stack: PamStack, user: &str) {
         self.sessions.set(self.sessions.get() + 1);
-        let config_dir = PAM_DIR;
         if self.child.borrow().is_some() {
             if self.active.get() {
                 return; // one conversation at a time
@@ -125,7 +118,7 @@ impl PamConversation {
                 reap_if_exited(handle.pid);
             }
         }
-        let Some(pair) = spawn_child(config_dir, service, user, self.stub_script.as_deref()) else {
+        let Some(pair) = spawn_child(stack, user, self.stub_script.as_deref()) else {
             self.finish(PamResult::StartFailed);
             return;
         };
@@ -243,6 +236,7 @@ mod tests {
     // nothing shared and no reason to take a lock.
     
     use super::*;
+
     use riode_core::reactive::ambient_guard;
 
     fn runtime() -> Rc<RefCell<ReactiveRuntime>> {
@@ -284,7 +278,7 @@ mod tests {
         let _ambient = ambient_guard(&rt);
         let mut pam = PamConversation::new(rt);
         pam.use_stub_script(&script);
-        pam.start("polkit-1", "emilien");
+        pam.start(PamStack::Polkit, "emilien");
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
         while pam.message().get().is_none() {
             pam.pump();
@@ -309,7 +303,7 @@ mod tests {
         let mut pam = PamConversation::new(rt);
         pam.use_stub_script(&script); // named on the helper's argv, not exported
         for round in 0..2 {
-            pam.start("polkit-1", "emilien");
+            pam.start(PamStack::Polkit, "emilien");
             assert!(pam.active().get(), "round {round}: conversation should be active");
             let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
             while pam.result().get().is_none() {

@@ -233,7 +233,7 @@ impl AuthFlow {
     }
 
     fn start_session(&self) {
-        let Some((user, config)) = self.session_config() else {
+        let Some(user) = self.session_config() else {
             self.failed.set(true);
             self.is_completed.set(true);
             self.response_required.set(false);
@@ -241,14 +241,17 @@ impl AuthFlow {
             self.supplementary_is_error.set(true);
             return;
         };
-        self.pam.start(&config, &user);
+        self.pam.start(riode_toolkit_auth::PamStack::Polkit, &user);
     }
 
-    /// The user name and PAM config for the selected identity. PolKit's
-    /// default is the `polkit-1` PAM stack for the requesting user; only
-    /// user identities can authenticate over PAM, so a group (or an
+    /// The user name for the selected identity. The PAM stack is not a
+    /// question: an authentication agent authenticates on `polkit-1`, and the
+    /// stack is named by a [`PamStack`](riode_toolkit_auth::PamStack) variant
+    /// rather than by a string this flow could compose.
+    ///
+    /// Only user identities can authenticate over PAM, so a group (or an
     /// unresolvable numeric id) falls back to the first user offered.
-    fn session_config(&self) -> Option<(String, String)> {
+    fn session_config(&self) -> Option<String> {
         let identity = self
             .selected_identity()
             .and_then(|i| i.pam_user())
@@ -257,7 +260,7 @@ impl AuthFlow {
                     request.identities.iter().find_map(|i| i.pam_user())
                 })
             });
-        identity.map(|user| (user, "polkit-1".to_string()))
+        identity
     }
 
     /// A PAM prompt arrived: forward it to the UI surface.

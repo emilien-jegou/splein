@@ -126,7 +126,3 @@ per commit.
 - [ ] 🐛 **An unsolicited PAM reply cannot be written, because answering consumes the prompt it answers.** `respond(&str)` dropped the `consumed` argument and no-ops unless a prompt is awaited — the defect is gone, but the guard is a `Signal<bool>` read at the top of the call, which is exactly the shape that can drift. `respond` takes the outstanding prompt *by value* (a `Prompt` token produced when a message arrives and consumed by the reply), so there is no call to make when nothing asked, and the gate becomes the type. The test is still owed either way.
   - Where: `crates/toolkit/riode-toolkit-auth/src/pam.rs:154-157,186-190`, `polkit/src/flow.rs:309-312`
   - Gate: `pam.rs::an_unsolicited_response_never_reaches_the_child` (stub script, no pump past the message, then assert the next reply is the one that lands)
-
-- [ ] 🧱 **A PAM conversation names an installed stack, not a directory.** No public entry point takes a directory any more (`spawn_child` is `pub(super)`), so the critical finding is closed — but the prescribed shape is a closed set, and a `&str` is still threaded `spawn_child` → argv → `Service.config_dir`. `enum PamStack { Polkit }` with `service()`/`dir()`, taken by `start`, so an arbitrary path has no spelling; fix the rustdoc at `auth/src/lib.rs:27`, which still documents the removed parameter.
-  - Where: `crates/toolkit/riode-toolkit-auth/src/pam.rs:16,98`, `pam_fork.rs:59,76`, `lib.rs:27`
-  - Gate: `pam.rs::a_conversation_names_an_installed_stack`

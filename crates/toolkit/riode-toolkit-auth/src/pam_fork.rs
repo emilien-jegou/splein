@@ -57,8 +57,7 @@ pub(super) struct ChildPair {
 }
 
 pub(super) fn spawn_child(
-    config_dir: &str,
-    config: &str,
+    stack: crate::pam_stack::PamStack,
     user: &str,
     stub_script: Option<&Path>,
 ) -> Option<ChildPair> {
@@ -74,9 +73,9 @@ pub(super) fn spawn_child(
         .arg("--fd")
         .arg(fd.to_string())
         .arg("--config-dir")
-        .arg(config_dir)
+        .arg(stack.dir())
         .arg("--service")
-        .arg(config)
+        .arg(stack.service())
         .arg("--user")
         .arg(user);
     if let Some(script) = stub_script {

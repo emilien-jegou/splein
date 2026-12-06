@@ -5,12 +5,14 @@ mod helper;
 mod pam;
 mod pam_child;
 mod pam_fork;
+mod pam_stack;
 mod wire;
 
 pub use greetd::{
     exchange, read_response, run_auth, GreetdRequest, GreetdResponse, GreetdStep, DEFAULT_SOCKET,
 };
 pub use pam::{apply_event, PamConversation};
+pub use pam_stack::PamStack;
 pub use wire::{PamEvent, PamMessage, PamResponse, PamResult};
 
 #[doc(hidden)]
@@ -24,17 +26,17 @@ use std::time::Duration;
 /// How long greetd waits for a reply per exchange.
 pub const GREETD_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// A fresh PAM conversation head. `start(config_dir, config, user)` forks
-/// the helper child; prompts surface through the message/response signals.
+/// A fresh PAM conversation head. `start(PamStack::Polkit, user)` forks the
+/// helper child; prompts surface through the message/response signals.
 /// A PAM conversation, as a lock screen would drive it:
 ///
 /// ```rust,no_run
-/// use riode_toolkit_auth::{use_pam, auth_greetd, GreetdStep};
+/// use riode_toolkit_auth::{use_pam, auth_greetd, GreetdStep, PamStack};
 /// use std::{cell::RefCell, rc::Rc};
 ///
 /// let runtime = Rc::new(RefCell::new(riode_core::reactive::ReactiveRuntime::new()));
 /// let pam = use_pam(runtime);
-/// pam.start("polkit-1", "emilien");
+/// pam.start(PamStack::Polkit, "emilien");
 /// pam.message().watch(|message| {
 ///     if let Some(message) = message {
 ///         println!("{} (echo: {})", message.message, message.echo);
