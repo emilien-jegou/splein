@@ -49,6 +49,21 @@ three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path
   - Gate: the page shows the declaration, both doors, and the compile error an undeclared word gets;
     the example compiles.
 
+- [ ] 🐛 **The pages quote source lines, and the lines move** — `52PanicBoundaries.mdx` shows a
+  real backtrace with `component.rs:92` and `reconcile_children.rs:203`, and `49Focus.mdx` quotes
+  `text_props.rs:102–107`-style ranges elsewhere; two of those already drifted when the reconciler
+  and the keymap were refactored on 2026-12-09. Nothing catches it: the `.mdx` examples are prose, not
+  doc-tests, so a page can name a line that now holds something else and no build says so.
+  - Why: a reader who follows a citation and finds unrelated code stops trusting the page, and the
+    audit-style prose is where this project puts the argument — the citations are load-bearing.
+  - Where: `52PanicBoundaries.mdx` (the `text` block), plus every `path:line` in
+    `documentation/src/components/sections/`. Keep the *path* always (it is the durable half);
+    make the line optional.
+  - Gate: a probe over the `.mdx` files either resolves every `path:line` to an existing file and
+    a line inside it, or the page states the range loosely (`component.rs`, no line). Which of the
+    two is the owner's call: a resolved-line probe needs a stable anchor (a symbol name, not a
+    number), so it may be cheaper to drop the numbers.
+
 ## Pages that do not exist
 
 - [ ] 🧭 **The editable text run** (plan page C4) — `editable` on a text run: the basic form, caret

@@ -1305,8 +1305,7 @@ impl Engine {
     /// Whether any animation still wants frames.
     pub fn has_active_motion(&self) -> bool {
         self.scheduler.runtime.borrow().has_active_tickers()
-            || !self.scheduler.arena.leavers.is_empty()
-            || !self.scheduler.arena.enterers.is_empty()
+            || self.scheduler.arena.is_settling_presence()
             || !self.scheduler.arena.layout_movers.is_empty()
     }
 

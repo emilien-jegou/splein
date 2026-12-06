@@ -154,15 +154,18 @@ type. Gate: `crates/core/riode-elements/tests/namespace_probe.rs`. Page work: th
 
 Then the existing list, in this order and for these reasons:
 
-6. `audit.md` — the tree's capability surface is closed and its amplifiers are not. C1 landed
-   2026-12-09: `ElementNode::reconcile` takes a `ReconcileCtx` whose constructor is `pub(crate)` and
-   whose public verbs are purpose-shaped, so no public signature in `dsl/` takes `&mut TreeArena`.
-   H2 landed with it: `TreeArena::get_mut` is `pub(crate)`, and an outside crate edits a node through
-   `edit_style`, which cannot reach identity, kind, reactive handles, leaf state or dirty flags. What
-   keeps this at sixth is that the *shapes* are still open by default — `H1` (public engine-plumbing
-   fields on `TreeArena`), `H3` (all-pub `NodeState` groups carrying a reactive handle) and the
-   re-export layers (`H4`) — plus thirty findings below them. Nothing outside this repository
-   exploits any of it today, while the spellings ahead of it are paid for by every app written now.
+6. `audit.md` — the tree is a closed domain now; what is left is the crates around it. Landed
+   2026-12-09: C1 (`ElementNode::reconcile` takes a `ReconcileCtx`, so no public signature in `dsl/`
+   takes `&mut TreeArena`), H2 (`TreeArena::get_mut` is crate-only; an outside crate edits a node's
+   *style* through `edit_style`), H1 (the damage list, the presence lists, the dirty outbox, the
+   transform epoch and the window are crate-only, read through `window_size` / `is_settling_presence`),
+   H3 (`NodeState`'s domain groups are crate-only; `leaf_state` stays public because it is the leaf
+   extension point, and `axes_of` answers the one question a probe or inspector asks), plus H5, H6 and
+   H9. What keeps this at sixth is the re-export layers (`H4`: the facade globs core, the prelude globs
+   `hot_reload`, every core module is `pub`), the remaining 🔒 rows — H7's public polkit flow, H8's
+   open storage vault, H10's raw GPU chain, M7's ten ambient `RIODE_*` vars — and the M tier below
+   them. Nothing outside this repository exploits any of it today, while the spellings ahead of it are
+   paid for by every app written now.
 7. `seams.md` — the child seam is the surface users write every day; three of its ten items are
    asymmetries that make the documented rule false in practice.
 8. `scroll.md` — Stage 4 is half-built (`VirtualList` shipped, `Sheet` and `Tiles` did not), so the
@@ -183,7 +186,7 @@ stopped competing with the spelling work an app author pays for today.
 
 | File | Feature | Created | Open | `[?]` | `[!]` | Status |
 | :--- | :--- | :--- | --: | --: | --: | :--- |
-| `audit.md` | domain isolation — capability surfaces, gates, re-exports | 2026-12-02 | 27 | 0 | 0 | open — C1, H2, H5, H6 and H9 landed 2026-12-09 (the reconciler takes a ctx; `get_mut` is crate-only and outside code edits style through `edit_style`; the PAM stub is an argv argument, not an environment variable; an `AssetId` is minted only by `hash()` or `FromStr`; the keymap has one writer, `input.bind`); H1/H3 stay the amplifier |
+| `audit.md` | domain isolation — capability surfaces, gates, re-exports | 2026-12-02 | 25 | 0 | 0 | open — C1, H1, H2, H3, H5, H6 and H9 landed 2026-12-09 (the reconciler takes a ctx; `get_mut` is crate-only and outside code edits style through `edit_style`; the PAM stub is an argv argument, not an environment variable; an `AssetId` is minted only by `hash()` or `FromStr`; the keymap has one writer, `input.bind`; the tree's plumbing fields and `NodeState` groups are crate-only, read through `window_size`/`is_settling_presence`/`axes_of`); H1/H3 stay the amplifier |
 | `audit-defensive.md` | defensive gates — the defensive half of the same audit | 2026-12-02 | 17 | 0 | 2 | open |
 | `glass.md` | the four upstream glass ports, shader for shader | 2026-11-29 | 26 | 0 | 0 | open |
 | `glass-renderer.md` | the effect execution model (capture → ordered pass chain) | 2026-12-04 | 16 | 0 | 5 | open, medium priority — below `documentation.md` until a frame-time baseline exists |
@@ -199,12 +202,12 @@ stopped competing with the spelling work an app author pays for today.
 | `animation.md` | the motion API — springs, transitions, the declared phases, presence | 2026-12-03 | 12 | 0 | 2 | open |
 | `gestures.md` | the named gesture — pinch, swipe, cancel, the press-and-hold family | 2026-12-07 | 0 | 0 | 1 | closed — every gesture landed; three/four-finger is the compositor's |
 | `animation-engine.md` | the animation execution model — tracks, sampling, scheduling | 2026-12-03 | 5 | 0 | 1 | open |
-| `documentation.md` | the end-user documentation site, and the queue features feed page work into | 2026-12-03 | 6 | 0 | 0 | open — three pages that do not exist yet, and the generated prop reference |
+| `documentation.md` | the end-user documentation site, and the queue features feed page work into | 2026-12-03 | 7 | 0 | 0 | open — three pages that do not exist yet, the generated prop reference, the grammar-door sweep, the kit page, and the drifted `path:line` citations |
 | `scroll.md` | the viewport: publication, windowing, the components that leave | 2026-12-04 | 4 | 1 | 1 | open, Stage 4 half-built |
 | `never-crash.md` | the panic policy — what may panic and what must not | 2026-12-05 | 3 | 0 | 0 | policy + 3 open |
 | `seams.md` | the child-value boundary, doc pins, verification debt | 2026-12-05 | 6 | 1 | 0 | open |
 
-Totals: **207 open, 4 unverified, 53 deferred**. Twenty-one features; seven closed.
+Totals: **206 open, 4 unverified, 53 deferred**. Twenty-one features; seven closed.
 
 ## Reading these numbers
 

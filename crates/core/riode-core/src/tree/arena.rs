@@ -47,13 +47,13 @@ pub struct TreeArena {
     slots: Vec<Slot>,
     free_indices: Vec<u32>,
     /// On-screen bounding boxes of nodes unmounted since the last paint pass.
-    pub removed_damage: Vec<ResolvedRect>,
+    pub(crate) removed_damage: Vec<ResolvedRect>,
     /// Nodes removed by reconciliation but kept mounted, running their exit
     /// (`exit=` + presence). The engine's presence step advances and purges
     /// them; entries for already-purged nodes are skipped by validity checks.
-    pub leavers: Vec<NodeId>,
+    pub(crate) leavers: Vec<NodeId>,
     /// Nodes running an enter declaration (first-mount animation).
-    pub enterers: Vec<NodeId>,
+    pub(crate) enterers: Vec<NodeId>,
     /// Nodes being drawn away from their slot while layout catches up: the
     /// layout-motion step advances these and retires the ones that arrive.
     ///
@@ -61,7 +61,7 @@ pub struct TreeArena {
     /// emptiness check, and the frame loop asks
     /// [`Engine::has_active_motion`](crate::runtime::Engine::has_active_motion)
     /// whether another frame is worth drawing from exactly these entries.
-    pub layout_movers: Vec<NodeId>,
+    pub(crate) layout_movers: Vec<NodeId>,
     /// Stable key index used to reach retained nodes across frames.
     keys: KeyRegistry,
     /// Every node marked dirty since the last frame commit, with its flags.
@@ -73,10 +73,10 @@ pub struct TreeArena {
     /// set, scene recompiled, pixels unchanged). `commit_frame` drains this
     /// alongside the reactive mutations and dedups. Entries for nodes
     /// removed mid-commit are skipped by validity checks downstream.
-    pub dirty_outbox: SmallVec<[(NodeId, DirtyFlags); 8]>,
+    pub(crate) dirty_outbox: SmallVec<[(NodeId, DirtyFlags); 8]>,
     /// Frame stamp for `LayoutNode::abs_tx` caching [STAGE1 #15].
     /// See `bump_tx_frame` for the invalidation discipline.
-    pub tx_frame: u64,
+    pub(crate) tx_frame: u64,
     /// Set when compile observed unfinished content glide; gates the idle
     /// settle walk so idle frames do not scan the whole arena.
     has_unsettled_content: bool,
@@ -96,7 +96,7 @@ pub struct TreeArena {
     /// The window surface in logical px, as `(w, h)`. Set by the scheduler each
     /// layout pass from the root constraints; `Position::Fixed` placement
     /// resolves its anchor against this instead of the parent's content box.
-    pub window: (f32, f32),
+    pub(crate) window: (f32, f32),
     /// Process-unique identity, assigned once at construction.
     ///
     /// Node ids are only unique *within* an arena, so anything that outlives one
@@ -131,6 +131,39 @@ impl TreeArena {
     #[inline(always)]
     pub fn arena_id(&self) -> u64 {
         self.id
+    }
+
+    /// The window surface in logical px, as `(w, h)`.
+    ///
+    /// The fields beside this one — the damage list, the presence lists, the dirty outbox, the
+    /// transform epoch, the window itself — are crate-only (`roadmap/audit.md` H1): they are the
+    /// scheduler's and the presence step's bookkeeping, and a crate outside the tree that wrote them
+    /// could make a frame skip work it still owes. What an outside reader legitimately wants is the
+    /// viewport, so that is the verb.
+    #[inline(always)]
+    pub fn window_size(&self) -> (f32, f32) {
+        self.window
+    }
+
+    /// The axes handle a node's element declared, with the bits the router has written into it.
+    ///
+    /// `None` for a node whose element declares no axes. A read verb because the axis mask is
+    /// otherwise part of `InputState`, which is crate-only (`roadmap/audit.md` H3) — and because the
+    /// question "what does this box react to" is one a probe, an inspector or a test can ask without
+    /// being handed the state group.
+    #[inline(always)]
+    pub fn axes_of(&self, id: NodeId) -> Option<&crate::dsl::axis::AxisBits> {
+        self.get(id).state.input.axes.as_ref()
+    }
+
+    /// Whether any presence work is in flight: a node running its exit (`leavers`) or its enter
+    /// (`enterers`).
+    ///
+    /// The frame loop asks this to decide whether another frame is worth drawing. It used to read
+    /// the two lists through public fields, which is how a caller could also *empty* them.
+    #[inline(always)]
+    pub fn is_settling_presence(&self) -> bool {
+        !self.leavers.is_empty() || !self.enterers.is_empty()
     }
 
     /// Opens (or refreshes) the viewport-resize window: content reshapes

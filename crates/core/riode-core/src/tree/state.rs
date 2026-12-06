@@ -17,25 +17,25 @@ use std::rc::Rc;
 #[derive(Default, Clone)]
 pub struct CoreState {
     /// Active invalidation flags for this node.
-    pub dirty: DirtyFlags,
+    pub(crate) dirty: DirtyFlags,
     /// Cached layout calculations.
-    pub cache: LayoutCache,
+    pub(crate) cache: LayoutCache,
     /// Dynamic property bindings.
-    pub bindings: NodeBindings,
+    pub(crate) bindings: NodeBindings,
     /// The transform this node was *declared* with, before pose components are folded in.
     ///
     /// `Node::transform` holds the composed value, so the declared part has to be kept
     /// separately: the reactive update path recomposes on every bound pose change and needs
     /// the declared transform to fold the pose into, not a value that already contains it.
-    pub declared_transform: Transform,
+    pub(crate) declared_transform: Transform,
     /// Layout footprint this node presents to its parent.
-    pub presence: LayoutPresence,
+    pub(crate) presence: LayoutPresence,
     /// Keys of the children this node last reconciled.
     ///
     /// Informational baseline (presence/`<leaving>` bookkeeping reads it);
     /// reconciliation itself runs on every segments rebuild — equal keys can
     /// still carry changed static props, which only the rebuilt defs know.
-    pub child_keys: Vec<Option<Key>>,
+    pub(crate) child_keys: Vec<Option<Key>>,
     /// Context values this node provides to its subtree: `(context id,
     /// erased signal reader)` pairs, nearest entry wins on lookup.
     ///
@@ -43,7 +43,7 @@ pub struct CoreState {
     /// providers appear and vanish with their nodes — no leaks, no stale
     /// entries), read by context resolution walks. `None` (the common case)
     /// costs one tag and is skipped outright.
-    pub provided: Option<
+    pub(crate) provided: Option<
         Vec<(
             crate::reactive::context::CtxId,
             crate::reactive::context::ProviderValue,
@@ -54,25 +54,25 @@ pub struct CoreState {
     /// `None` means unproven (recomputed bottom-up by the damage walk).
     /// Cleared on the node + ancestors whenever bindings, providers, or
     /// structure change (see `TreeArena::invalidate_static_up`).
-    pub subtree_static: Option<bool>,
+    pub(crate) subtree_static: Option<bool>,
     /// The exit run in flight, when presence is keeping this removed node
     /// mounted. Set by reconciliation's Remove arm, advanced by the engine's
     /// presence step, cleared when the node is purged.
-    pub leaving: Option<crate::dsl::presence_exit::ExitRun>,
+    pub(crate) leaving: Option<crate::dsl::presence_exit::ExitRun>,
     /// The enter run in flight, when the node declared `enter=` and mounted
     /// fresh. Started at mount (with the stagger delay), advanced by the
     /// engine's presence step, dropped when the axes land.
-    pub entering: Option<crate::dsl::presence_exit::ExitRun>,
+    pub(crate) entering: Option<crate::dsl::presence_exit::ExitRun>,
     /// The removal contract this node was mounted under: `Wait` keeps the
     /// leaver in flow until the exit lands, `Pop` takes it out of the child
     /// order the moment removal is decided. Set at mount from the element's
     /// presence-mode transport, read by reconciliation's Remove arm.
-    pub exit_mode: crate::dsl::presence::PresenceMode,
+    pub(crate) exit_mode: crate::dsl::presence::PresenceMode,
     /// The leaving signal the presence container published for its subtree:
     /// the engine's Remove arm sets it `true` the moment the exit run
     /// starts. `None` — the common case — for nodes mounted without a
     /// presence wrapper.
-    pub leave_signal: Option<crate::reactive::Signal<bool>>,
+    pub(crate) leave_signal: Option<crate::reactive::Signal<bool>>,
 }
 
 /// Opaque per-node state owned by a leaf implementation (cached layouts,
@@ -92,22 +92,22 @@ pub struct InputState {
     ///
     /// Kept beside the bindings because both are per-node closures that survive
     /// reconciliation behind one pointer clone.
-    pub handlers: NodeHandlers,
+    pub(crate) handlers: NodeHandlers,
     /// The axes handle this node's element declared, with the resolved bits
     /// the router writes. `None` for nodes whose element declares no axes.
-    pub axes: Option<crate::dsl::axis::AxisBits>,
+    pub(crate) axes: Option<crate::dsl::axis::AxisBits>,
     /// Typed event listeners this node carries, shared with the handle that declared them.
     ///
     /// Filled from an `ElementRef` at bind time and left alone by reconciliation: the `Rc` inside is
     /// the ref's, so re-installing it per rebuild re-installs the *same* listeners rather than a copy.
-    pub typed: crate::event::TypedListeners,
+    pub(crate) typed: crate::event::TypedListeners,
 }
 
 /// Retained paint output: owned by the scene domain.
 #[derive(Default, Clone)]
 pub struct SceneState {
     /// Retained Display List chunk for this node's stacking context (O(1) compile bypass).
-    pub retained_chunk: Option<SceneChunk>,
+    pub(crate) retained_chunk: Option<SceneChunk>,
 }
 
 /// Committed paint bounds: owned by the pipeline domain.
@@ -117,24 +117,29 @@ pub struct PaintState {
     ///
     /// Covers the union of where the box was drawn and where its content was laid out,
     /// so vacated pixels are always recoverable.
-    pub last_painted_bounds: Option<ResolvedRect>,
+    pub(crate) last_painted_bounds: Option<ResolvedRect>,
     /// Absolute bounds of the content itself on the last paint pass.
     ///
     /// Tracked separately because content can change inside a stationary box: an
     /// accordion item that is fully open re-lays its content out while its render box
     /// happens to sit still, and those pixels still need repainting.
-    pub last_painted_flow: Option<ResolvedRect>,
+    pub(crate) last_painted_flow: Option<ResolvedRect>,
     /// Bounding box enclosing this node and all of its visual descendants.
-    pub subtree_bounds: ResolvedRect,
+    pub(crate) subtree_bounds: ResolvedRect,
 }
 
 /// Internal engine runtime state attached to a retained arena node.
 #[derive(Default, Clone)]
 pub struct NodeState {
-    pub core: CoreState,
-    pub input: InputState,
+    pub(crate) core: CoreState,
+    pub(crate) input: InputState,
     /// Opaque state owned by the leaf implementation (see [`LeafStateSlot`]).
+    ///
+    /// Public on purpose, and the one field of this struct that is: a leaf outside this crate
+    /// (`riode-elements`' text run, an app's own primitive) stores its layout cache here, so the
+    /// slot is the *extension point*. Everything around it — the flags, the bindings, the presence
+    /// signals, the paint bounds — is the tree's, and crate-only (`roadmap/audit.md` H3).
     pub leaf_state: LeafStateSlot,
-    pub scene: SceneState,
-    pub paint: PaintState,
+    pub(crate) scene: SceneState,
+    pub(crate) paint: PaintState,
 }

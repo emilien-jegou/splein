@@ -44,7 +44,7 @@ fn declared_handle(engine: &Engine) -> (riode_core::dsl::axis::Axes, AxisBits) {
     engine.with_arena(|arena, root| {
         let mut stack = vec![root];
         while let Some(id) = stack.pop() {
-            if let Some(bits) = arena.get(id).state.input.axes.as_ref() {
+            if let Some(bits) = arena.axes_of(id) {
                 return (bits.handle.clone(), AxisBits {
                     handle: riode_core::dsl::axis::Axes::new(),
                     hovered: bits.hovered,

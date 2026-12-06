@@ -29,15 +29,6 @@ real gate.
 
 ## High
 
-- [ ] 🧱 **H1 — `TreeArena`'s engine-plumbing fields are `pub` mutable** — `removed_damage`, `leavers`, `enterers`, `dirty_outbox`, `tx_frame`, `window` are public while their neighbours (`slots`, `keys`, `has_unsettled_content`, `resize_window`, `id`) are private.
-  - Why: scheduler and presence bookkeeping is writable by anyone holding `&mut TreeArena`; the neighbouring private fields show the rule was known and applied inconsistently.
-  - Where: `crates/core/riode-core/src/tree/arena.rs:47-95`.
-  - Fix: private fields + verbs (`drain_dirty_outbox`, `window_size`, `leavers()`/`enterers()` slices, `bump_tx_frame`, `set_rect`).
-  - Gate: `arena_tests.rs` rewritten through those verbs only.
-- [ ] 🧱 **H3 — `NodeState` domain groups are all-pub, including a reactive handle inside tree state** — `CoreState`/`InputState`/`SceneState`/`PaintState` and every field are `pub`, and `CoreState.leave_signal` embeds `Signal<bool>`.
-  - Why: with H1/H2 any crate can write `core.dirty` or `core.leave_signal`, hijacking presence and dirty invariants; the tree module's own docs claim groups are private domains.
-  - Where: `crates/core/riode-core/src/tree/state.rs:18-139`.
-  - Fix: `pub(crate)` fields + narrow setters (`core.mark(flags)`, `set_leave_signal`); `LeafStateSlot`'s write-through-the-owner model is the template.
 - [ ] 🧱 **H4 — Open-by-default re-export surface across three layers** — the facade globs core (`pub use riode_core::*`), the prelude globs `hot_reload::*` (libloading/unsafe dev machinery) and `foundation::*`, and every module in core's `lib.rs` is `pub`.
   - Why: any new `pub` item in core becomes application API with no inclusion gate, and dynamic-code-loading internals sit in every app author's namespace.
   - Where: `crates/core/riode-facade/src/lib.rs:8`, `crates/core/riode-core/src/prelude.rs:20,21`, `crates/core/riode-core/src/lib.rs:3-20` (18 `pub mod`, `internal` and `hot_reload` among them).
@@ -152,4 +143,4 @@ real gate.
 - The Zero-GPU contract is the proof that Cargo-enforced gates work here: core has no rasterizer dependency, backends arrive via `AppConfig::backend_factory` consuming only the `scene` display list. Do not weaken it for a convenience.
 - Fail-closed auth defaults are deliberate and stay: the thesis applies to *internal* invariants, not to guards against the external world that types cannot seal.
 - Wayland `delegate_noop!`/`unreachable!` traps are a documented exception: the protocol surface cannot be narrowed client-side.
-- Fix order (each step is small and test-first through the new API): (1) `TreeArena` pilot — private plumbing fields + verbs, `arena_tests.rs` rewritten through the public API; (2) thread `Runtime` explicitly and drop `ambient_guard` from the public path; (3) security gates at compile time (capped retries, sealed `Polkit.flow`/`AuthRequest`); (4) identity minting closed (`Key`, `Signal::new`); (5) enumerated re-exports, de-glob or delete shims, stop the DSL re-exports in `riode-input`; (6) `Spawner`/`Clock`/fake-bus seams.
+- Fix order (each step is small and test-first through the new API): (1) ~~`TreeArena` pilot~~ — landed 2026-12-09 with H1/H2/H3; (2) thread `Runtime` explicitly and drop `ambient_guard` from the public path; (3) security gates at compile time (capped retries, sealed `Polkit.flow`/`AuthRequest`); (4) identity minting closed (`Key`, `Signal::new`); (5) enumerated re-exports, de-glob or delete shims, stop the DSL re-exports in `riode-input`; (6) `Spawner`/`Clock`/fake-bus seams.

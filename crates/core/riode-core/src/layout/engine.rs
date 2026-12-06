@@ -479,7 +479,7 @@ fn place_absolute(
         // A fixed box measures and anchors against the WINDOW surface, not the
         // parent's content box — so both the desired size and the anchor
         // resolution use the window dims (T3.2).
-        let (bw, bh) = if fixed { arena.window } else { (content_w, content_h) };
+        let (bw, bh) = if fixed { arena.window_size() } else { (content_w, content_h) };
         let d = compute_child_desired(
             arena,
             child,
@@ -780,8 +780,8 @@ fn resolve_node_bounds(
     // Viewport units resolve HERE, not at the style: the window is fresh every pass, so a
     // resize re-resolves a `vw`/`vh` box without a reconcile (T3.3).
     let (w_size, h_size) = (
-        promote_flex_fit(node.style.width.resolve_viewport(arena.window), flex),
-        promote_flex_fit(node.style.height.resolve_viewport(arena.window), flex),
+        promote_flex_fit(node.style.width.resolve_viewport(arena.window_size()), flex),
+        promote_flex_fit(node.style.height.resolve_viewport(arena.window_size()), flex),
     );
 
     let (mut w, mut h) = (
