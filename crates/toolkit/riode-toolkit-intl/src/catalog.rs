@@ -187,7 +187,16 @@ impl CatalogBuilder {
                 errors.len()
             );
         }
-        self.slots.push(Slot { locale, bundle });
+        // Keyed by locale, not appended: a second `add` for a locale the builder
+        // already holds *replaces* it. Appending made the second bundle dead
+        // weight — lookup takes the first match — so an app that shipped a base
+        // file and then overrode a few keys got its overrides silently ignored,
+        // and nothing in the type said which of the two answers.
+        let slot = Slot { locale, bundle };
+        match self.slots.iter_mut().find(|held| held.locale == slot.locale) {
+            Some(held) => *held = slot,
+            None => self.slots.push(slot),
+        }
         self
     }
 
@@ -228,6 +237,21 @@ mod tests {
     use super::*;
 
     const EN: &str = "mail-unread = { $count } unread";
+
+    #[test]
+    fn a_second_bundle_for_one_locale_replaces_the_first() {
+        let catalog = Catalog::builder(Locale::en())
+            .add(Locale::en(), "greeting = Hello")
+            .add(Locale::en(), "greeting = Hi there")
+            .build();
+        assert_eq!(
+            catalog.format(&Locale::en(), "greeting", None, None),
+            Some("Hi there".to_string()),
+            "the later bundle for a locale wins, instead of being dead weight behind it"
+        );
+        // One slot, not two: the catalog is keyed by locale.
+        assert_eq!(catalog.locales().len(), 1);
+    }
 
     #[test]
     fn a_dotted_key_folds_to_the_ftl_id() {

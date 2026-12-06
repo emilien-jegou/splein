@@ -46,10 +46,6 @@ surgery on `Entry`.
   - Where: `crates/toolkit/riode-toolkit-intl/src/datetime.rs:153-186`
   - Gate: `datetime.rs::both_extremes_bucket_without_wrapping` — `i64::MIN` and `i64::MAX`, direction preserved, count never negative
 
-- [ ] 🐛 **A duplicate locale cannot be shadowed, because the catalog is keyed by locale.** Every `add` appends a slot while lookup takes the first match, so a later catalog for the same locale is accepted, dead and unreported, and `locales()` lists it twice. The slots become a map keyed by `Locale` — insert replaces, duplicates are unrepresentable — and the builder counts the replacements it made (`conflicts()`, mirroring `failed`) so the override is visible rather than silent.
-  - Where: `crates/toolkit/riode-toolkit-intl/src/catalog.rs:139-145,163-192`
-  - Gate: `catalog.rs::a_locale_declared_twice_is_counted_and_the_later_catalog_wins`
-
 - [ ] 🐛 **A translation argument cannot be bound twice, because arguments are a map with one setter.** `arg` and `count` append, `build_args` re-`set`s, so the earlier binding is gone but still visible in `Debug` — and `count` is a coincidence of key naming rather than a rule. One `Args` type (an ordered map with `set`) is the storage, so a duplicate is a replacement by construction, and `count` becomes `set("count", …)` spelled once.
   - Where: `crates/toolkit/riode-toolkit-intl/src/text.rs:76,91,100,141-149`
   - Gate: `tests/hooks.rs::a_rebound_argument_keeps_the_last_value_and_one_slot`, in both binding orders
