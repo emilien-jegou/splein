@@ -47,8 +47,27 @@ optional colour — `stroke="1 #ffffff14"` — and paints **inside** the outline
 so the border eats into the box rather than growing it. `outline` is the outer
 ring: `outline="2 #6366F1 2"` (width, colour, gap) paints outside the box.
 
-The colour trap: `#rrggbb` or `#rrggbbaa` only — there is no `#rgb` shorthand,
-and a bare integer forces alpha to 1.
+### One colour vocabulary, in every paint prop
+
+A colour is written the same way wherever one is accepted — `fill`, `stroke`,
+`outline`, `shadow`, `tint`, and `Color::from("…")` in Rust. There is exactly one
+list, so a spelling that works in one prop works in all of them:
+
+| Written | Meaning |
+| :--- | :--- |
+| `#rgb` / `#rgba` | three or four digits, each doubled: `#f80` is `#ff8800` |
+| `#rrggbb` / `#rrggbbaa` | six or eight digits, verbatim |
+| `transparent`, `black`, `white`, `red`, `green`, `blue` | the six words, case-insensitive |
+
+```rust
+<g stroke="1 white" />                  // a word, in a prop that takes a colour *after* a width
+<g shadow="0 2 4 #00000033, 0 8 24" />  // a hex colour, in a shadow layer
+<g fill="transparent" />                // the absence of paint
+```
+
+This used to be per-prop copies of the same list, which is how `stroke="1 white"`
+came to fail while `fill="white"` worked. A bare integer still forces alpha to 1
+(`Color::hex(0x336699)`), because an integer carries no alpha channel to read.
 
 
 ## Two ways to write it
@@ -83,11 +102,8 @@ let cut = shape!("squircle 12 2.4");
 Each of these is parsed **while compiling**, so a typo is an error at the literal
 — the same vocabulary the attribute reads at startup, checked one step earlier.
 `fill!` is the macro's name because `fill` is the attribute's; inside
-`riode::grammar` the same macro is `paint`, the grammar's own name.
-
-The hex forms are the four every stylesheet takes — `#RGB`, `#RGBA`, `#RRGGBB`
-and `#RRGGBBAA` — because the literal grammar and `Color::from` are one list:
-`<g fill="#f80" />` and `Color::from("#f80")` are the same colour, and
-`fill!("#f808")` is `#FF880088`.
+`riode::grammar` the same macro is `paint`, the grammar's own name. The colour
+list does not fork either: `fill!("#f808")` is `#FF880088`, and
+`Color::from("#f80")` is the same `Color` the attribute would have built.
 
 </SectionShell>

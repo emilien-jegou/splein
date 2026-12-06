@@ -103,6 +103,10 @@ uses, and `transform` is the same thing in its general form.
 | `selectable`, `editable` | flags | off |
 | `variations` | `Variations::new().weight(…)` | — |
 | `features` | `"smcp, tabular-nums"` | — |
+| `decoration` | `"underline"`, `"line-through"`, `"overline"`, joined with `\|` | none |
+| `split` | `"chars"` / `"words"` / `"lines"` — one piece per unit, for staging | whole run |
+| `mask` | the same words — the same cut, carrying the reveal | — |
+| `text_shadow` | `"ox oy blur color"`, layered on commas | — |
 
 A container spells the same vocabulary namespaced — `text:fs`, `text:fw`, `text:color` — and
 those props style the *runs it owns directly*, never the containers nested inside it. The
@@ -122,11 +126,25 @@ namespace exists because `color` and `fill` on a box already mean paint. See [Gr
 | `filter` | the CSS filter-function grammar | Effects |
 | `transform` | `Transform::…` list | Transform |
 
+## Animation & presence props (every element)
+
+| Prop | Takes | Page |
+| :--- | :--- | :--- |
+| `transition` | `Transition::…`, or the string grammar `"spring:snappy"`, `"ease-out 250ms"` | Transitions |
+| `transition="…"` | a spring preset, a curve, a duration — parsed while compiling | Transitions |
+| `enter` | a phase — `"opacity 0 y 20"`, `"scale 0.94"` | Transitions |
+| `exit` | a phase, same vocabulary, plus `ease <secs> [curve]` and `stagger <secs>` | Transitions |
+| `from` + `timeline` | a scroll-driven pair: a phase pose (`from="opacity 0 y 24"`) and the band that drives it (`timeline="view entry 0% cover 40%"`). One without the other is a compile error | Scroll |
+| `layout_motion` | `"none"` opts one box out of the builtin FLIP | Transitions |
+
+`_when` exists for every animatable prop: `<g w_when={…}>` swaps the value and
+the box's `transition` animates the change.
+
 ## Handlers & identity (every element)
 
 | Prop | Takes |
 | :--- | :--- |
-| `on:click`, `on:pointer_down` | `impl Fn(&ClickInfo)` / `impl Fn(&PointerEvent)` |
+| `on:click`, `on:pointer-down` | `impl Fn(&ClickInfo)` / `impl Fn(&PointerEvent)` |
 | `on:key` | the root's `use_input` router (see Gotchas) |
 | `key` | a stable identity for the reconciler |
 | `bind_ref` | an `ElementRef` handle |
@@ -165,7 +183,7 @@ type you have to name. These are the ones that come up; all are in
 | `ImageFit` | `Cover` (default), `CenterCrop`, `Contain`, `Fill`, `None` |
 | `CursorIcon` | what `cursor="…"` lowers to |
 | `Ease` / `Tween` / `Millis` | `Ease::{Linear, InCubic, OutCubic, InOutCubic, OutQuint, InOutQuint, OutExpo, Curve}`; `Tween { duration, ease }`; `300.ms()` through the `Millis` trait |
-| `Spring` / `Transition` | `Spring::{snappy, bouncy, smooth, new(stiffness, damping, mass)}` with `.with_velocity(…)`; `Transition::spring(spring)`, `Transition::ease(duration, ease)`, plus the `snappy()`/`bouncy()`/`smooth()` shortcuts and `.repeat(…).from(…).to(…)` |
+| `Spring` / `Transition` | `Spring::{snappy, bouncy, smooth, new(stiffness, damping, mass)}` with `.with_velocity(…)`; `Transition::spring(spring)`, `Transition::ease(duration)` — linear — then a curve chain (`.linear()`, `.in_cubic()`, `.out_cubic()`, `.in_out_cubic()`, `.out_quint()`, `.in_out_quint()`, `.out_expo()`, `.curve(ease)`), plus the `snappy()`/`bouncy()`/`smooth()` shortcuts and `.repeat(…).from(…).to(…)` |
 | `PlayState` / `Repeat` / `ControllerHandle` | `Playing`/`Paused`/`Finished`; `Once`/`PingPong`/`Loop`; the handle `Transition::playback` returns |
 | `MotionConfig` / `MOTION_CONFIG` | the app-wide motion policy and its `Context` |
 | `AsyncValue` / `TaskHandle` | `Loading`/`Ready`/`Failed`, and a task's `cancel()` |

@@ -32,10 +32,12 @@ fn the_setters_lower_what_the_attributes_lower() {
     assert_eq!(declared.scroll_timeline, built.scroll_timeline);
 }
 
-/// Half a declaration is not a declaration: the macro refuses it rather than animating something
-/// nobody asked for. The docs page teaches the pair for this reason.
+/// Half a declaration is not a declaration, and `view!` refuses it at the literal — `from=` with
+/// no band never compiles, so this test can only reach the half-declaration through the hand-built
+/// element. That path drops it rather than animating something nobody asked for, because a box
+/// that silently does nothing is the hardest bug to see.
 #[test]
 fn a_pose_without_a_band_lowers_to_nothing() {
-    let def = view! { <g from="opacity 0" /> }.into_def();
+    let def = group::build().from("opacity 0").into_def();
     assert!(def.scroll_timeline.is_none());
 }

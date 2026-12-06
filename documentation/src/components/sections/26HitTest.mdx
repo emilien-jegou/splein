@@ -38,10 +38,10 @@ not a second attribute:
 
 ```rust
 // bubbles to the card, and to the card's own on:click
-<g on:pointer_down={move |_e: &PointerEvent| chip.set(true)} />
+<g on:pointer-down={move |_e: &PointerEvent| chip.set(true)} />
 
 // the chip takes the press and the card never hears it
-<g on:pointer_down={move |_e: &PointerEvent| { chip.set(true); Propagation::Stop }} />
+<g on:pointer-down={move |_e: &PointerEvent| { chip.set(true); Propagation::Stop }} />
 ```
 
 ## What can be hit

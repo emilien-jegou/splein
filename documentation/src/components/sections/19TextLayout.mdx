@@ -66,16 +66,20 @@ caps the content itself rather than the line count.
 Two props turn one run into staged pieces, and they take the same granularity:
 
 ```rust
-<text split="word">"each word arrives on its own"</text>
-<text mask="glyph">"revealed glyph by glyph"</text>
+<text split="words">"each word arrives on its own"</text>
+<text mask="lines">"revealed line by line"</text>
 ```
 
 `split` cuts the run into pieces the scene draws independently — the machinery behind a per-word
 entrance — and `mask` does the same cut but carries the reveal, so a piece can be drawn or withheld
-without re-shaping the line. The granularities are `glyph`, `word` and `line`; the pieces are
-contiguous by construction (each piece's rect starts where the previous one ends), which is what
-keeps a staged reveal from leaving a seam between two neighbours. The unit tests assert exactly
-that: `riode-elements/src/text/split_tests.rs` builds a three-word run and checks the three ranges
-and their adjoining rects, then does the same for lines and for a clustered (shaped) run.
+without re-shaping the line. Three granularities, each accepting its singular: `chars` (also `char`,
+`characters` — one piece per shaped cluster, so a ligature stays whole), `words` (also `word`), and
+`lines` (also `line`). The words are checked while compiling, on the run and through a container's
+`text:` prefix alike, so `<col text:split="words">` compiles where it used to be an unspellable
+namespace. The pieces are contiguous by construction (each piece's rect starts where the previous
+one ends), which is what keeps a staged reveal from leaving a seam between two neighbours. The unit
+tests assert exactly that: `riode-elements/src/text/split_tests.rs` builds a three-word run and
+checks the three ranges and their adjoining rects, then does the same for lines and for a clustered
+(shaped) run.
 
 </SectionShell>

@@ -84,6 +84,28 @@ Strings are for statics a designer pastes; the Rust value is for boxes whose
 sides come from signals or computation. There is no interpolation in the
 string — a live side is a value, not a hole.
 
+The string has a run-time twin, parsed by the same function, so a box that only
+exists at run time reads the same shorthand:
+
+```rust
+let card = Padding::from("10 20");      // vertical 10, horizontal 20 — rank axis
+let page = Margin::from("8 16 24 32");  // top right bottom left — rank sides
+```
+
+An unparseable string does not panic: it logs once and answers the zero box,
+because a spacing is not worth taking the process down for. The attribute is the
+spelling that is checked while compiling; `From` is for the config value.
+
+## Every spacing number here is physical
+
+`m` and `p` are physical — `top` is the top of the screen, whatever the box's
+direction. So is `gap`: `gap="8 16"` is rows first, then columns, in a `<row>`
+as much as in a `<col>`, and `gap_x` / `gap_y` name the physical axis.
+
+`justify` and `items` are the exception: those are `justify-content` and
+`align-items`, and they stay flow-relative, because that is the mental model
+that transfers from CSS.
+
 The two forms are one value with one precedence rank, so they compose: a pair
 written as `m="8 16"` is an *axis* declaration, and a later `mt={4}` still
 wins over its top side, exactly as `Margin::symmetric` would.

@@ -149,12 +149,12 @@ slots written next to it:
 
 | Dispatch | Typed event offered | Slot `Stop` pre-empts |
 | :--- | :--- | :--- |
-| press | `PointerEvent` with `PointerPhase::Down` | `on:pointer_down` |
-| release | `PointerEvent` with `Up`, then `ClickInfo` | `on:pointer_up`, `on:click` |
-| move | `PointerEvent` with `Move` | `on:pointer_move` |
-| drag | `DragInfo` — started, step, ended | `on:drag_start`, `on:drag_step`, `on:drag_end` |
+| press | `PointerEvent` with `PointerPhase::Down` | `on:pointer-down` |
+| release | `PointerEvent` with `Up`, then `ClickInfo` | `on:pointer-up`, `on:click` |
+| move | `PointerEvent` with `Move` | `on:pointer-move` |
+| drag | `DragInfo` — started, step, ended | `on:drag-start`, `on:drag-step`, `on:drag-end` |
 | wheel | `WheelInfo`, carrying its `ScrollPhase` | the viewport's own wheel handling |
-| hover | `HoverInfo` on the node entered | `on:pointer_enter` / `on:pointer_leave` |
+| hover | `HoverInfo` on the node entered | `on:pointer-enter` / `on:pointer-leave` |
 | key | `KeyEvent` | `on:key` |
 
 There is no separate `MouseDown`/`MouseUp` event: mousedown is a `PointerEvent`

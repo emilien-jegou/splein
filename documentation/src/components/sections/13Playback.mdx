@@ -7,7 +7,7 @@ pub fn Spinner() -> impl IntoElement {
         let progress = use_signal(0.0);
         let angle = use_signal(0.0);
         let handle = timeline()
-            .at(0.0, 0.0, 6.283, Transition::ease(1.2, Ease::Linear),
+            .at(0.0, 0.0, 6.283, Transition::ease(1.2),
                 |r| angle.set(r))
             .call()
             .play();
@@ -33,7 +33,7 @@ A timeline sequences writes behind one seekable cursor. Each step is one
 
 ```rust
 let handle = timeline()
-    .at(0.0, 0.0, 6.283, Transition::ease(1.2, Ease::Linear),
+    .at(0.0, 0.0, 6.283, Transition::ease(1.2),
         |r| rotation.set(r))
     .repeat_forever()
     .play();

@@ -168,6 +168,78 @@ a trackpad does:
 Only a key the viewport actually scrolls with is consumed. Everything else bubbles, so
 Ctrl+C, typing and app shortcuts keep working inside a scroller.
 
+## A box that reveals itself as you scroll
+
+The most common scroll-driven motion needs no Rust at the call site at all: a
+card declares the pose it starts from and the band of scrolling that drives it.
+
+```rust
+<scroll axis="vertical">
+    <col gap={16}>
+        <g from="opacity 0 y 24" timeline="view entry 0% cover 40%" />
+        <g from="scale 0.96 opacity 0" timeline="view entry 15% contain 20%" />
+        <g>"this one just sits there"</g>
+    </col>
+</scroll>
+```
+
+`from=` is the **phase** grammar — the same vocabulary `enter=` uses, so a card
+that fades up on arrival and one that fades up on scroll are written the same
+way. `timeline=` names the slice of the box's travel through the viewport to
+spread that pose over, in CSS's *view-timeline* words:
+
+| Written | Means |
+| :--- | :--- |
+| `view` | the whole crossing, entry through exit |
+| `view entry` | from the box first meeting the viewport to fully inside — the reveal |
+| `view contain` | while the box is entirely inside |
+| `view exit` | from the box passing the viewport's start edge until it is gone |
+| `view entry 20% cover 40%` | start 20% into the entry phase, finish 40% into the cover |
+
+Each word takes an optional percentage **of that phase**, and the defaults are the
+ones that make the words you must write the words that carry meaning: a start
+edge means its phase's beginning, an end edge its phase's end. `view` is written
+rather than assumed so a declaration says out loud what it is measured against —
+and so a second source (a scrolling ancestor, say) can arrive without re-reading
+every call site.
+
+The pair is checked while compiling, and **half a declaration is not a
+declaration**: `from=` with no band has no playhead, and a band with no pose has
+nothing to seek, so either one alone is a compile error — the macro refuses the
+pair at the literal, and a hand-built element that reaches the engine with only
+half of it says so once and drops the motion, because a box that silently does
+nothing is the hardest bug to see.
+
+The band **is** the timing, so the phase's timing words are refused there: a
+`from=` that names a duration or a stagger reads as if it did something.
+
+```text
+from="opacity 0 ease 0.2"     ^ `ease 0.2` has nothing to time here: the scroll position is the timing
+from="opacity 0 stagger 0.1"  ^ `stagger 0.1` has nothing to stagger here: the scroll position drives it
+```
+
+Two invariants are worth stating because they are easy to guess wrong:
+
+- **The motion is clamped.** Before the band the box holds the declared pose;
+  after it the box's own. Nothing overshoots on a fast flick, and a box already
+  scrolled past is not mid-animation.
+- **It is paint only.** The slot never moves — the box is measured through its
+  layout slot and the pose is drawn from there — so a reveal never reflows the
+  page it is scrolling.
+
+When the pose only exists at run time — a threshold computed from a theme, a
+state that must not un-reveal — the Rust twin is one hook:
+
+```rust
+let r = use_ref();
+let shown = r.viewport_progress().map(|v| v >= 0.3).once();   // latches: never un-reveals
+<g bind_ref={r} opacity={if shown.get() { 1.0 } else { 0.0 }} />
+```
+
+`once()` is what separates "revealed" from "currently on screen": without it the
+box hides again on the way out, which is the wrong answer for a card that has
+already been read.
+
 ## Driving it
 
 `ScrollHandle` (from `use_scroll(initial)`, or from the view's `handle` prop)

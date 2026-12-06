@@ -24,11 +24,48 @@ pub fn Page() -> impl IntoElement {
 | `shadow="0 8 24 0 #00000040"` | + spread (the fourth length) |
 | `shadow="inset 0 1 2 #ffffff20"` | inner shadow, drawn inward from the shape's edges |
 | `shadow="8"` | Material's one-number elevation form |
-| `shadow="0 2 4 #0002, 0 8 16 #0003"` | layered — one layer per comma |
+| `shadow="0 2 4 #0002, 0 8 16"` | layered — one layer per comma |
 | `shadow="none"` | no shadow |
 
 The lengths are logical px. A colour is `#rrggbb[aa]`, or taken from the layer
 below when a layer states only lengths.
+
+## Layers, and the two things this stage cannot draw
+
+A comma is a layer, and the layers stack in the order you wrote them — first at
+the bottom. A CSS snippet you already have usually needs no edit:
+
+```rust
+<g rounded={12} fill="#1C1C22" shadow="0 2 4 #00000033, 0 8 24 #0000004d" />
+```
+
+Two rules are this **stage's**, not CSS's, and both are refused while compiling
+because a shadow that silently differs from the CSS it was copied from is worse
+than a red build:
+
+- **A shadow carries one colour.** The stage draws the falloff once, tinted; it
+  cannot tint two falloffs differently. Only the first layer may name a colour:
+
+  ```text
+  shadow="0 2 4 #00000033, 0 8 24 #0000004d"
+        ^ layer 1 carries a colour — one shadow per node, one colour per shadow;
+          write the colour on the first layer
+  ```
+
+- **Only the first layer carries a spread.** The spread widens the shape the
+  falloff is drawn from, and there is one such shape per node:
+
+  ```text
+  shadow="0 2 4 1 #00000033, 0 8 24 2"
+        ^ layer 1 carries a spread — the stage layers the falloff only;
+          write the spread on the first layer
+  ```
+
+A later layer that states only lengths is the common case and always works; its
+colour is the shadow's colour. Everything else in a layer is CSS's: `inset` may
+lead the layer or sit anywhere inside it, and one token of ambiguity is resolved
+the way CSS resolves it — a fourth token is a spread when it reads as a length,
+and the colour when it does not.
 
 ## Where it paints
 
@@ -40,10 +77,10 @@ outer ring.
 
 ## The one that bites
 
-A node paints **one shadow colour** — a later layer may carry lengths only; a
-colour or spread on a second layer is a compile error that says so. And like
-every paint, the shadow follows the box's `shape` exactly: a rounded shadow
-means a rounded box, there is no radius mismatch to debug.
+A shadow follows the box's `shape` exactly: a rounded shadow means a rounded
+box, there is no radius mismatch to debug. And the one-colour / one-spread rule
+above is the whole cost of layering — a two-layer CSS shadow ports unchanged
+only when the second layer names neither.
 ## In React terms
 
 | riode | web |
@@ -62,9 +99,9 @@ rounded corners exactly — there is no separate border-radius mismatch to debug
 <g shadow={Shadow::drop((0, 8), 24, Color::hex_alpha(0x000000, 0.40))} />
 ```
 
-Stacks and tokens have both forms too: `shadow="0 2 4 #0002, 0 8 16 #0003"` is
-`Shadow::drops(&[(2, 4, 2.0), (8, 16, 3.0)])` plus colours, and
-`shadow="8"` — the bare-number elevation — is `Shadow::elevation(8.0)`.
+Stacks and tokens have both forms too: `shadow="0 2 4 #0002, 0 8 16"` is
+`Shadow::drop((0, 2), 4, Color::hex_alpha(0x000000, 0.13)).drops(&[(0, 8, 16)])`,
+and `shadow="8"` — the bare-number elevation — is `Shadow::elevation(8.0)`.
 `inset` is a flag on the same shadow, not a different pass.
 
 There is a third: the grammar as a value, for a shadow that lives in Rust —
@@ -90,11 +127,13 @@ letterforms — so it is its own prop, `text_shadow`, and its own value,
 <col text:text_shadow={text_shadow!("0 2 4 #00000066")}>"the same value"</col>
 ```
 
-On the `<text>` element itself the prop is `text_shadow`, and it takes the **value** — the string
-grammar reaches it only through a container's `text:` prefix:
+On the `<text>` element itself the prop is `text_shadow`, and it takes the same
+string — the literal is lowered while compiling, so nothing has to be imported to
+write it:
 
 ```rust
-<text text_shadow={text_shadow!("0 2 4 #00000066")}>"legible"</text>
+<text text_shadow="0 2 4 #00000066">"legible"</text>
+<text text_shadow={text_shadow!("0 2 4 #00000066")}>"the same value"</text>
 ```
 
 One colour for the whole shadow and layers of falloff, bottom first, so a soft

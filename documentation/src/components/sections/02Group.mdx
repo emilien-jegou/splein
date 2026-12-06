@@ -109,6 +109,31 @@ supplies the typography, because only it knows what it declared:
 <col gap={6}>{rows}</col>                                            // a Vec<Element>, as-is
 ```
 
+### The three shapes a `{…}` child takes
+
+A hole is not a string slot. What lands in the tree is decided by the value's
+type, and there are three answers:
+
+| You write | The child becomes | Stays reactive |
+| :--- | :--- | :--- |
+| `{count}` — a `Signal<T>` or `Computed<T>`, `T: Display` | one run of that container, repainted on change | yes — the run tracks the signal |
+| `{rows}` — a `Vec<T>`, `T: IntoElement` | every element, in order, spliced where the hole is | as each element is |
+| `{maybe}` — an `Option<T>` | `Some` splices what it holds, `None` splices nothing | — |
+| `{el}` — one element | that element | — |
+
+```rust
+<col gap={4} text:fs={13}>
+    {count}                              // a signal: a live run, not a rebuild
+    {rows}                               // Vec<Row> — the list, in one hole
+    {selected.map(|row| row.render())}   // Some renders, None leaves the box empty
+</col>
+```
+
+`None` splicing nothing is the point: an empty state and a missing state are the
+same element, so a `<col>` does not need a `<if>` around each optional row. And a
+signal through the seam rebinds the run's text rather than rebuilding the leaf,
+so the typography the container supplies survives every change.
+
 **"Directly inside" excludes control flow.** An `<if>` or `<for>` body is written inside the
 control node, and it is built there — a closure re-evaluated in the authoring scope — so the
 runs it makes start from the text element's defaults. A `<for>` in a 40 px column still paints

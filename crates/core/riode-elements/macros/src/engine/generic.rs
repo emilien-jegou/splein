@@ -728,12 +728,34 @@ pub(crate) fn expand(cx: EngineContext) -> syn::Result<TokenStream2> {
         quote! { #ident }
     };
     let scan = scan_attributes(&tag, cx.el)?;
-    let states_axis = cx.el.attributes().iter().any(|attribute| {
-        matches!(
-            attribute,
-            NodeAttribute::Attribute(attr) if node_name_string(&attr.key) == "axis"
-        )
-    });
+    let declares = |name: &str| {
+        cx.el.attributes().iter().any(|attribute| {
+            matches!(
+                attribute,
+                NodeAttribute::Attribute(attr) if node_name_string(&attr.key) == name
+            )
+        })
+    };
+    // `from=` and `timeline=` are two halves of one declaration — the pose, and the band of the
+    // reader's scrolling that drives it. Either alone is a box that does nothing, and a box that
+    // silently does nothing is the hardest bug in a view: refuse it at the literal, where the
+    // author can still see both attributes, instead of warning once at run time.
+    if declares("from") != declares("timeline") {
+        let (written, missing) = if declares("from") {
+            ("`from=`", "`timeline=`")
+        } else {
+            ("`timeline=`", "`from=`")
+        };
+        return Err(syn::Error::new(
+            cx.el.name().span(),
+            format!(
+                "view!: {written} needs {missing} — `from=\"opacity 0 y 24\"` is the pose a box \
+                 starts from and `timeline=\"view entry 0% cover 40%\"` is the band of scrolling \
+                 that drives it; a box with only one of the two never moves."
+            ),
+        ));
+    }
+    let states_axis = declares("axis");
     if tag == "scroll" && !states_axis {
         return Err(syn::Error::new(
             cx.el.name().span(),

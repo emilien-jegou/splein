@@ -40,10 +40,16 @@ Two spellings, same value:
 
 | Op / constructor | Notes |
 | :--- | :--- |
-| `translate x y` / `from_translation(x, y)` | logical px |
+| `translate x y` / `from_translation(x, y)` | logical px; **one number** is `(x, 0)` |
 | `scale sx sy` / `from_scale(sx, sy)` | one number is a uniform scale |
 | `rotate deg` / `from_rotation_degrees(deg)` | degrees, not radians |
 | `skew` | refused — the matrix has no skew yet |
+
+One number where two are expected is CSS's own reading, in both ops: `translate 4`
+is `(4, 0)` — the x, with the y filled in as zero — and `scale 1.2` is uniform. A
+`px` suffix is accepted on each value, so `translate 4px 8px` is the same list read
+the long way; the suffix says the unit the number already is, and it never changes
+the value.
 
 Because the ops compose left to right, `translate 4 8 rotate 6` and
 `rotate 6 translate 4 8` land the box in different places — the rotation turns

@@ -23,13 +23,43 @@ rides it:
 
 ```rust
 <g w={w.get()} h={h.get()} transition={Transition::spring(Spring::snappy())} />
-<g transition={Transition::ease(0.25, Ease::OutCubic)} />
+<g transition={Transition::ease(0.25)} />                  // 250 ms, linear
+<g transition={Transition::ease(0.25).out_cubic()} />      // the same, bent
 ```
 
-The value is either a spring (`Transition::spring(...)`) or a timed ease
-(`Transition::ease(duration, Ease::…)`). Layout props animate too — `w`, `h`,
-`gap` — but each frame re-measures and re-lays-out, so prefer the paint channel
-(`x`, `y`, `transform`, `opacity`) when resizing is not the point.
+The value is either a spring (`Transition::spring(...)`, or the presets
+`Transition::snappy()` / `::bouncy()` / `::smooth()`) or a timed ease. Layout
+props animate too — `w`, `h`, `gap` — but each frame re-measures and re-lays-out,
+so prefer the paint channel (`x`, `y`, `transform`, `opacity`) when resizing is
+not the point.
+
+### A timed ease is linear until you name a curve
+
+`Transition::ease(0.25)` *is* `Transition::ease(0.25).linear()`, so the curve is
+named only when naming it is the point. Each curve is a chain method, and each
+one keeps the duration:
+
+```rust
+Transition::ease(0.25).linear()          // constant rate — the default
+Transition::ease(0.25).in_cubic()        // slow start, arriving at speed
+Transition::ease(0.25).out_cubic()       // fast start, decelerating into place
+Transition::ease(0.25).in_out_cubic()    // slow at both ends
+Transition::ease(0.25).out_quint()       // a sharper deceleration — a snap
+Transition::ease(0.25).in_out_quint()    // the symmetric quintic
+Transition::ease(0.25).out_expo()        // almost all of it at once, then a glide
+Transition::ease(0.25).curve(Ease::OutCubic)                     // a curve you hold
+Transition::ease(0.25).curve(Ease::curve(0.4, 0.0, 0.2, 1.0))    // a custom bezier
+```
+
+Two things the chain will not do. A spring has no curve to bend — it is physics,
+and a shape applied to one would have to be ignored — so `.curve` on a spring
+answers the same spring. And `.curve` never changes a duration: the number stays
+the number you typed.
+
+`Transition::ease_with(duration, ease)` still exists as the *inner* form, the one
+`transition!("…")` and `Transition::from_str(…)` emit when both values are already
+in hand. It is not the spelling an author reaches for, because it makes a call site
+restate a default as though it were a decision.
 
 ### The same transition as a word
 
@@ -68,12 +98,21 @@ look like, in the same `name value` shorthand:
 
 ```rust
 <g enter="opacity 0 y 20" exit="opacity 0 y -20 ease 0.15 out" />
+<g enter="scale 0.94 opacity 0" exit="scale 1.04" />   // pops in small, leaves big
 ```
 
-- `opacity <0..1>`, `x <px>`, `y <px>` — one axis each, the value it lands on.
+- `opacity <0..1>`, `x <px>`, `y <px>`, `scale <factor>` — one axis each, the
+  value it lands on. A phase drives **four** axes, not three.
 - `ease <secs> [curve]` — this phase's own timing, overriding the element's
   `transition=`; the curve is `linear`, `in`, `out` or `inout`.
 - `stagger <secs>` — a per-child delay the engine applies by child index.
+
+`scale` is the factor the box is *drawn* at, about its **own centre** — so it grows
+and shrinks in place instead of sliding toward a corner, and the box's layout slot
+never changes. `0.94` is a card that pops in slightly small, `1.04` one that settles
+from a touch too big. `0` and negative factors are refused while compiling: a
+collapsed box is not a draw size, and a renderer handed one would paint a degenerate
+quad instead of saying so.
 
 The vocabulary is checked **while compiling**: `exit="opacity oops"` and
 `enter="ease 0.2"` (a declaration that targets nothing) are errors at the
