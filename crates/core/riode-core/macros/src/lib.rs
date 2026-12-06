@@ -18,7 +18,10 @@ use scope_args::{parse_scope_arg, ScopeArgs};
 /// Formats a template string with reactive holes, producing a computed value.
 #[proc_macro]
 pub fn use_format(input: TokenStream) -> TokenStream {
-    fmt_engine::format_impl_entry(input, runtime_path::resolve())
+    match runtime_path::resolve() {
+        Ok(runtime) => fmt_engine::format_impl_entry(input, runtime),
+        Err(err) => err.to_compile_error().into(),
+    }
 }
 
 /// Marks a function as a component with reactive hook scope and typed props builder.
@@ -102,7 +105,7 @@ fn expand_component(input: ItemFn, args: ScopeArgs) -> syn::Result<proc_macro2::
     let block = &input.block;
     let where_clause = &input.sig.generics.where_clause;
     let arg_names = call_arg_names(&input);
-    let runtime = runtime_path::resolve();
+    let runtime = runtime_path::resolve()?;
 
     let mut clean_sig = sig.clone();
     strip_prop_attrs(&mut clean_sig);
@@ -128,6 +131,11 @@ fn expand_component(input: ItemFn, args: ScopeArgs) -> syn::Result<proc_macro2::
 
     let mut body_sig = clean_sig.clone();
     body_sig.ident = body_name.clone();
+    // The body is emitted without a visibility, so it stays module-private however
+    // the component is declared: the wrapper is the API, and the body would
+    // otherwise be a way to run a component's hooks outside a `component_scope`
+    // (`roadmap/audit.md` M2). `body_sig` is a `Signature` and carries no
+    // visibility at all — `#body_fn` below is `#body_sig #block`, nothing more.
     let body_fn: ItemFn = syn::parse2(quote! {
         #[doc(hidden)]
         #[allow(non_snake_case)]

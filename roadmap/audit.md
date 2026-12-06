@@ -41,9 +41,6 @@ real gate.
 
 ## Medium
 
-- [ ] 🧱 **M2 — `#[component]` emits a public raw body fn and silently guesses the runtime path** — the generated `__riode_component_body_*` keeps the original fn's visibility (`body_sig` cloned from `input.sig`), so a downstream crate can run hooks outside a `component_scope`; `runtime_path::resolve` falls back to `quote!(::riode)` when neither crate is found.
-  - Where: `crates/core/riode-core/macros/src/lib.rs:98,124-135`, `macros/src/runtime_path.rs:19`.
-  - Fix: emit the body with no `vis`; make `resolve` emit `compile_error!` with a dependency hint.
 - [ ] 🧱 **M3 — `Signal::new` takes a raw `Rc<RefCell<ReactiveRuntime>>`; `FrameScheduler.runtime` is a `pub` field** — anyone can construct signals against a runtime captured from a public field, hold the `Rc` past the engine's lifetime, or `borrow_mut()` mid-frame.
   - Where: `crates/core/riode-core/src/reactive/signal.rs:48`, `runtime/scheduler.rs:52`.
   - Fix: `Signal::new` `pub(crate)`/doc-hidden; `use_signal(cx, …)` with a scope token as the only creation path; hide `runtime` behind `Engine::with_reactive`.
