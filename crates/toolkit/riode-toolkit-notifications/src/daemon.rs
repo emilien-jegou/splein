@@ -9,7 +9,7 @@ use zbus::zvariant::OwnedValue;
 
 use riode_toolkit_common::BridgeSender;
 
-use crate::notification::Notification;
+use crate::notification::{Notification, NotificationFields};
 use crate::types::{ServerCapabilities, ServerEvent};
 use crate::types::{NotificationAction, Urgency};
 
@@ -51,7 +51,7 @@ pub(crate) fn notification_from_wire(
         .get("desktop-entry")
         .and_then(|value| String::try_from(value.clone()).ok());
     let actions = NotificationAction::pairs(&actions);
-    Notification::new(
+    Notification::new(NotificationFields {
         id,
         app_name,
         app_icon,
@@ -63,7 +63,7 @@ pub(crate) fn notification_from_wire(
         expire_timeout,
         transient,
         desktop_entry,
-    )
+    })
 }
 
 fn expiration(milliseconds: i32) -> Option<std::time::Duration> {

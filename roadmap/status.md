@@ -173,7 +173,7 @@ Then the existing list, in this order and for these reasons:
 | `dsl-deferred.md` | parked DSL surface, each with its reason | 2026-11-23 | 0 | 1 | 28 | deferred |
 | `dsl-control-flow.md` | Rust-style control flow (`if`/`match`/`for` as expressions) | 2026-11-23 | 15 | 0 | 0 | open |
 | `grammars.md` | one grammar, one parser, callable from `view!` and from Rust | 2026-12-05 | 4 | 0 | 0 | open — every grammar is build-time, all seven divergences are closed, and the spelling audit is **closed**: every shorthand family has a verdict, and five rows found real defects, all fixed |
-| `signatures.md` | what a call site may look like — arity, flags, chains | 2026-12-05 | 4 | 0 | 0 | open — the constructor minimum and the flag sweep landed; the arity baseline is next |
+| `signatures.md` | what a call site may look like — arity, flags, chains | 2026-12-05 | 4 | 0 | 0 | open — the constructor minimum, the flag sweep and three of four record arguments landed; the arity baseline is next |
 | `toolkit.md` | `crates/toolkit/` — the platform and service crates | 2026-12-01 | 25 | 0 | 0 | open |
 | `toolkit-system.md` | desktop/system integration — tray, notifications, polkit, store | 2026-12-02 | 5 | 0 | 10 | open, mostly deferred |
 | `animation.md` | the motion API — springs, transitions, the declared phases, presence | 2026-12-03 | 11 | 0 | 2 | open |

@@ -192,7 +192,7 @@ impl NotificationServer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::notification::Notification;
+    use crate::notification::{Notification, NotificationFields};
     use crate::types::CloseReason;
     use riode_core::reactive::hooks::Cx;
 
@@ -207,19 +207,12 @@ mod tests {
     }
 
     fn sample(id: u32) -> Notification {
-        Notification::new(
+        Notification::new(NotificationFields {
             id,
-            "app".into(),
-            String::new(),
-            "summary".into(),
-            String::new(),
-            Default::default(),
-            Vec::new(),
-            Default::default(),
-            None,
-            false,
-            None,
-        )
+            app_name: "app".into(),
+            summary: "summary".into(),
+            ..Default::default()
+        })
     }
 
     #[test]

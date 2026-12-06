@@ -57,21 +57,28 @@ pub struct RawImage {
 }
 
 impl RawImage {
-    /// Reads the spec-2.1 `icon_data` hint layout: (w i32, h i32, rowstride
-    /// i32, has_alpha b, bits_per_sample i32, channels i32, data ay).
+    /// Validates a record the `icon_data` hint produced, or `None` when the
+    /// geometry cannot be backed by the pixel data.
     ///
-    /// Rejects geometry the pixel data cannot back — a malformed hint must not
-    /// hand the shell an image whose declared rows run past its buffer.
-    #[allow(clippy::too_many_arguments)] // the spec's icon_data layout is a 7-tuple
-    pub fn from_hint(
-        width: i32,
-        height: i32,
-        rowstride: i32,
-        has_alpha: bool,
-        bits_per_sample: i32,
-        channels: i32,
-        data: Vec<u8>,
-    ) -> Option<Self> {
+    /// Takes the record rather than the spec's seven positional values: this
+    /// type *is* that record, its fields are public, and a caller that builds
+    /// one names every field. The spec's order (`w`, `h`, `rowstride`,
+    /// `has_alpha`, `bits_per_sample`, `channels`, `data`) is what the hint
+    /// reader fills, and three of those are adjacent `i32`s no compiler could
+    /// tell apart if they arrived positionally.
+    ///
+    /// A malformed hint must not hand the shell an image whose declared rows
+    /// run past its buffer, so every geometry claim is checked against `data`.
+    pub fn validated(self) -> Option<Self> {
+        let Self {
+            width,
+            height,
+            rowstride,
+            has_alpha,
+            bits_per_sample,
+            channels,
+            data,
+        } = self;
         // Bits per sample and the channel count are part of the geometry; a
         // negative `channels` would otherwise make the row check trivially true.
         let bytes_per_pixel = (bits_per_sample / 8).max(0) as i64 * channels.max(0) as i64;
@@ -104,19 +111,32 @@ impl RawImage {
 mod tests {
     use super::*;
 
+    /// A hint as the wire reader fills it; a case overrides one field.
+    fn hint(width: i32, height: i32, bits_per_sample: i32, channels: i32, data: Vec<u8>) -> RawImage {
+        RawImage {
+            width,
+            height,
+            rowstride: 16,
+            has_alpha: true,
+            bits_per_sample,
+            channels,
+            data,
+        }
+    }
+
     #[test]
     fn a_malformed_icon_data_hint_is_rejected() {
         // A negative `channels` made the old row check trivially true.
-        assert!(RawImage::from_hint(4, 4, 16, true, 8, -1, vec![0; 16]).is_none());
+        assert!(hint(4, 4, 8, -1, vec![0; 16]).validated().is_none());
         // A non-byte-multiple of bits per sample is not a spec image.
-        assert!(RawImage::from_hint(4, 4, 16, true, 3, 4, vec![0; 16]).is_none());
+        assert!(hint(4, 4, 3, 4, vec![0; 16]).validated().is_none());
         // The data must back the declared rows: 3 rows of 16 bytes cannot
         // cover height 4.
-        assert!(RawImage::from_hint(4, 4, 16, true, 8, 4, vec![0; 3 * 16]).is_none());
+        assert!(hint(4, 4, 8, 4, vec![0; 3 * 16]).validated().is_none());
         // A well-formed hint passes, padded rowstride included.
-        assert!(RawImage::from_hint(4, 4, 16, true, 8, 4, vec![0; 4 * 16]).is_some());
+        assert!(hint(4, 4, 8, 4, vec![0; 4 * 16]).validated().is_some());
         // A padded last row (data longer than the minimum) passes too.
-        assert!(RawImage::from_hint(3, 2, 16, false, 8, 4, vec![0; 32]).is_some());
+        assert!(hint(3, 2, 8, 4, vec![0; 32]).validated().is_some());
     }
 }
 

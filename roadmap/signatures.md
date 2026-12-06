@@ -63,20 +63,18 @@ which is the shape every item below repeats, and the reason it went first.
   timeline.to(&o, 0.0, 1.0, Transition::spring(spring)).play();
   ```
 
-- [ ] 🧭 **A record argument where the arguments are already a record.** `Notification::new` takes
-  eleven positional arguments, five of them adjacent `String`s (`app_name`, `app_icon`, `summary`,
-  `body` — any two swapped still compile, `toolkit-notifications/src/notification.rs:42`).
-  `RawImage::from_hint` takes seven with a `bool` wedged between four `i32`s (`types.rs:66`).
-  `ShellPaths::from_homes` takes four `Option<String>` where each `None` means "fall back to the env
-  var of the same name" (`toolkit-util/src/paths.rs:34`). The D-Bus `(destination, path, interface)`
-  triple is re-spelled at four call sites (`dbus/src/{object_manager,property_group}.rs:54,77,53,79`)
-  — two of those four differ only by the fourth argument.
-  - Why: a record's field names are the documentation the positional form does not have, and the
-    compiler then catches the swap nobody would notice.
-  - Where: the four sites; each type already exists (a plain data struct), so the record needs no
-    machinery — `ImageHint` and a `HomeOverrides` value are the shape.
-  - Gate: the field names appear at every call site; the adjacent-`String` constructions no longer
-    compile in the wrong order.
+- [ ] 🧭 **The D-Bus triple is a value, not three arguments.** The last survivor of the record
+  sweep: `(destination, path, interface)` is re-spelled at four call sites
+  (`dbus/src/{object_manager,property_group}.rs:54,77,53,79`), and two of those four differ only by
+  the fourth argument. *(The other three sites are done — `Notification::new` takes
+  `NotificationFields`, `RawImage::validated` takes the record it validates, and
+  `ShellPaths::from_homes` takes `HomeOverrides`, which also absorbed `with_config_home`. The
+  practice count fell from 125 to 122 wide functions.)*
+  - Why: three strings that must agree, spelled four times, is the shape that produces a call to the
+    wrong interface — and the compiler cannot tell `interface` from `path`.
+  - Where: the four call sites; `ObjectPath<'static>`/`InterfaceName<'static>` already exist in
+    `zbus::names`, so the value is `BusTarget { destination, path, interface }`.
+  - Gate: the triple appears in one struct and one constructor; no call site passes three strings.
 
 - [ ] 🧱 **The positional component constructors must stop being the advertised spelling.** `ScrollView`
   takes 17 arguments, 13 of them `Option` (`scroll/view.rs:27`, with `#![allow(

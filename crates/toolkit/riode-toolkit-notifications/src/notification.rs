@@ -36,34 +36,54 @@ impl NotificationAction {
     }
 }
 
+/// The wire fields one `Notify` call carries.
+///
+/// A record rather than eleven positional arguments: five of them are adjacent
+/// `String`s, so any two swapped still compiled and the mistake surfaced as a
+/// notification whose summary was its app name. `Default` fills every field a
+/// caller does not care about with the spec's own default (`urgency` low,
+/// no actions, no hints, no deadline, not transient, no desktop entry).
+#[derive(Clone, Debug, Default)]
+pub struct NotificationFields {
+    /// The server-assigned id.
+    pub id: u32,
+    /// The sending application's name.
+    pub app_name: String,
+    /// The app icon name; empty when the client gave none.
+    pub app_icon: String,
+    /// The one-line summary.
+    pub summary: String,
+    /// The body text.
+    pub body: String,
+    /// How insistent the notification is.
+    pub urgency: Urgency,
+    /// The actions the client offered.
+    pub actions: Vec<NotificationAction>,
+    /// Raw `hints` the client sent.
+    pub hints: HashMap<String, zbus::zvariant::OwnedValue>,
+    /// The deadline, when the client gave a positive one.
+    pub expire_timeout: Option<Duration>,
+    /// Whether the notification should not be persisted.
+    pub transient: bool,
+    /// The `.desktop` file the client asked for.
+    pub desktop_entry: Option<String>,
+}
+
 impl Notification {
     /// Builds the reactive notification from a `Notify` call snapshot.
-    #[allow(clippy::too_many_arguments)] // mirrors the spec's wire fields 1:1
-    pub fn new(
-        id: u32,
-        app_name: String,
-        app_icon: String,
-        summary: String,
-        body: String,
-        urgency: Urgency,
-        actions: Vec<NotificationAction>,
-        hints: HashMap<String, zbus::zvariant::OwnedValue>,
-        expire_timeout: Option<Duration>,
-        transient: bool,
-        desktop_entry: Option<String>,
-    ) -> Self {
+    pub fn new(fields: NotificationFields) -> Self {
         Self {
-            id,
-            app_name,
-            app_icon,
-            summary,
-            body,
-            urgency,
-            actions,
-            hints,
-            expire_timeout,
-            transient,
-            desktop_entry,
+            id: fields.id,
+            app_name: fields.app_name,
+            app_icon: fields.app_icon,
+            summary: fields.summary,
+            body: fields.body,
+            urgency: fields.urgency,
+            actions: fields.actions,
+            hints: fields.hints,
+            expire_timeout: fields.expire_timeout,
+            transient: fields.transient,
+            desktop_entry: fields.desktop_entry,
             closed: None,
         }
     }

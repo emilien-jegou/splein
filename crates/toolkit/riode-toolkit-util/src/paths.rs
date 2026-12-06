@@ -16,6 +16,26 @@ pub struct ShellPaths {
     config_home_env: Option<String>,
 }
 
+/// Explicit xdg homes, for tests and for a caller that knows better than the environment.
+///
+/// A record rather than five positional values: every field is an `Option<String>`
+/// that means the same thing, so a swap compiled and produced paths that looked
+/// plausible while pointing at the wrong directory.
+#[derive(Clone, Debug, Default)]
+pub struct HomeOverrides {
+    /// `$HOME`, or `None` for no directories at all.
+    pub home: Option<String>,
+    /// `$XDG_DATA_HOME`.
+    pub data_home: Option<String>,
+    /// `$XDG_STATE_HOME`.
+    pub state_home: Option<String>,
+    /// `$XDG_CACHE_HOME`.
+    pub cache_home: Option<String>,
+    /// `$XDG_CONFIG_HOME` — invisible to [`ShellPaths::from_env`]'s argument list, so it
+    /// exists here as well as on the record it builds.
+    pub config_home: Option<String>,
+}
+
 impl ShellPaths {
     /// Reads the environment (prod).
     pub fn from_env(shell_id: &str) -> Self {
@@ -31,28 +51,16 @@ impl ShellPaths {
     }
 
     /// Builds from explicit homes (tests; `None` homes mean no dirs).
-    pub fn from_homes(
-        shell_id: &str,
-        home: Option<String>,
-        data_home_env: Option<String>,
-        state_home_env: Option<String>,
-        cache_home_env: Option<String>,
-    ) -> Self {
+    pub fn from_homes(shell_id: &str, overrides: HomeOverrides) -> Self {
+        let keep = |value: Option<String>| value.filter(|v| !v.is_empty());
         Self {
             shell_id: shell_id.to_string(),
-            home: home.filter(|v| !v.is_empty()),
-            data_home_env: data_home_env.filter(|v| !v.is_empty()),
-            state_home_env: state_home_env.filter(|v| !v.is_empty()),
-            cache_home_env: cache_home_env.filter(|v| !v.is_empty()),
-            config_home_env: None,
+            home: keep(overrides.home),
+            data_home_env: keep(overrides.data_home),
+            state_home_env: keep(overrides.state_home),
+            cache_home_env: keep(overrides.cache_home),
+            config_home_env: keep(overrides.config_home),
         }
-    }
-
-    /// Overrides `$XDG_CONFIG_HOME` for this instance, since [`Self::from_homes`]
-    /// cannot see it.
-    pub fn with_config_home(mut self, config_home_env: Option<String>) -> Self {
-        self.config_home_env = config_home_env.filter(|v| !v.is_empty());
-        self
     }
 
     /// `~/.local/share/<shell-id>` (or `$XDG_DATA_HOME/<shell-id>`).
@@ -107,10 +115,13 @@ mod tests {
     fn xdg_env_homes_win_over_the_default_layout() {
         let paths = ShellPaths::from_homes(
             "rio-shell",
-            Some("/home/em".into()),
-            Some("/xdg/data".into()),
-            Some("/xdg/state".into()),
-            Some("/xdg/cache".into()),
+            HomeOverrides {
+                home: Some("/home/em".into()),
+                data_home: Some("/xdg/data".into()),
+                state_home: Some("/xdg/state".into()),
+                cache_home: Some("/xdg/cache".into()),
+                ..Default::default()
+            },
         );
         assert_eq!(paths.data(), Some("/xdg/data/rio-shell".into()));
         assert_eq!(paths.state(), Some("/xdg/state/rio-shell".into()));
@@ -119,7 +130,13 @@ mod tests {
 
     #[test]
     fn without_env_the_default_layout_is_used() {
-        let paths = ShellPaths::from_homes("rio-shell", Some("/home/em".into()), None, None, None);
+        let paths = ShellPaths::from_homes(
+            "rio-shell",
+            HomeOverrides {
+                home: Some("/home/em".into()),
+                ..Default::default()
+            },
+        );
         assert_eq!(paths.data(), Some("/home/em/.local/share/rio-shell".into()));
         assert_eq!(paths.state(), Some("/home/em/.local/state/rio-shell".into()));
         assert_eq!(paths.cache(), Some("/home/em/.cache/rio-shell".into()));
@@ -127,7 +144,7 @@ mod tests {
 
     #[test]
     fn no_home_means_no_dirs() {
-        let paths = ShellPaths::from_homes("rio-shell", None, None, None, None);
+        let paths = ShellPaths::from_homes("rio-shell", HomeOverrides::default());
         assert_eq!(paths.data(), None);
         assert_eq!(paths.cache(), None);
     }
@@ -136,10 +153,11 @@ mod tests {
     fn empty_env_values_are_treated_as_unset() {
         let paths = ShellPaths::from_homes(
             "rio-shell",
-            Some("/home/em".into()),
-            Some(String::new()),
-            None,
-            None,
+            HomeOverrides {
+                home: Some("/home/em".into()),
+                data_home: Some(String::new()),
+                ..Default::default()
+            },
         );
         assert_eq!(paths.data(), Some("/home/em/.local/share/rio-shell".into()));
     }

@@ -2,11 +2,11 @@
 
 use riode_core::reactive::{ambient_guard, ReactiveRuntime};
 use riode_toolkit_notifications::{
+    NotificationFields,
     CloseReason, Notification, NotificationServer, ServerCapabilities, ServerEvent,
     Urgency,
 };
 use std::cell::RefCell;
-use std::collections::HashMap;
 use std::rc::Rc;
 
 fn server() -> (Rc<RefCell<ReactiveRuntime>>, impl Drop, NotificationServer) {
@@ -17,19 +17,14 @@ fn server() -> (Rc<RefCell<ReactiveRuntime>>, impl Drop, NotificationServer) {
 }
 
 fn notification(id: u32, urgency: Urgency) -> Notification {
-    Notification::new(
+    Notification::new(NotificationFields {
         id,
-        "app".into(),
-        "".into(),
-        "Summary".into(),
-        "Body".into(),
+        app_name: "app".into(),
+        summary: "Summary".into(),
+        body: "Body".into(),
         urgency,
-        Vec::new(),
-        HashMap::new(),
-        None,
-        false,
-        None,
-    )
+        ..Default::default()
+    })
 }
 
 #[test]

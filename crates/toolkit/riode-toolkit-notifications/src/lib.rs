@@ -5,7 +5,7 @@ mod notification;
 mod server;
 mod types;
 
-pub use notification::Notification;
+pub use notification::{Notification, NotificationFields};
 
 /// The wire `actions` array (`[id, label, …]`) as pairs. A dangling id is
 /// dropped — clients never send an odd count, but never trust it either.
