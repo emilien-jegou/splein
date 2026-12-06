@@ -198,18 +198,6 @@ pub(super) fn parse_length(token: &str) -> Option<f32> {
     token.strip_suffix("px").unwrap_or(token).trim().parse().ok()
 }
 
-pub(super) fn shadow_error(prop: &LitStr, input: &LitStr) -> syn::Error {
-    syn::Error::new(
-        input.span(),
-        format!(
-            "invalid value for `{}`: `{}`. Write CSS box-shadow offsets: \
-             `\"x y blur [spread] [#color]\"`, e.g. `\"0 8 32 0 #00000060\"`.",
-            prop.value(),
-            input.value()
-        ),
-    )
-}
-
 fn outline_error(prop: &LitStr, input: &LitStr) -> syn::Error {
     syn::Error::new(
         input.span(),

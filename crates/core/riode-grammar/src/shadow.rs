@@ -1,0 +1,201 @@
+// Responsibility: The box-shadow grammar — `none`, Material's elevation, and the layered CSS form —
+// parsed once into a `Spec` the proc macro renders and `Shadow::from_str` reads.
+
+//! The CSS `box-shadow` grammar, with the two additions this stage has.
+//!
+//! ```text
+//! shadow="none"
+//! shadow="4"                                // Material elevation: one number
+//! shadow="inset 0 1 1 #ffffff1a"
+//! shadow="0 2 4 #00000033, 0 8 24"          // a stack
+//! ```
+//!
+//! A layer is `x y blur [spread] [color]` — three to five whitespace-separated tokens, `px`
+//! optional on every length. A fourth token is a *spread* when it reads as a length and the
+//! *colour* when it does not, which is the only ambiguity CSS itself has, resolved the same way.
+//! `inset` may lead any layer and may be written once.
+//!
+//! Two limits are the stage's, not CSS's, and they are refused here rather than left to each
+//! caller: a shadow carries **one colour**, so only the first layer names one, and only the first
+//! layer carries a spread — the box stage layers the falloff, not the box.
+//!
+//! The colour is a *token*, not a value: this crate names no type of either consumer, so a colour
+//! reaches `Color` on the consumer's side. That is also why the mirror image of this grammar used
+//! to disagree with it: the parser on the Rust side split on commas *and* whitespace, so a stack
+//! could not survive both. One parser now.
+
+use super::error::{Error, Result};
+use super::text;
+
+/// One layer of a shadow stack, as written.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Layer {
+    /// Horizontal offset in logical px.
+    pub x: f32,
+    /// Vertical offset.
+    pub y: f32,
+    /// Blur radius.
+    pub blur: f32,
+    /// Spread, when the layer's fourth token read as a length.
+    pub spread: Option<f32>,
+    /// The colour token verbatim — `#00000060`, a named colour — for the consumer to resolve.
+    pub color: Option<String>,
+}
+
+/// A parsed shadow declaration.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Spec {
+    /// `none` — the identity, no shadow at all.
+    None,
+    /// Material's one-number form. `4` is an elevation, not an x offset.
+    Elevation(f32),
+    /// The CSS form: one or more layers, drawn as one shadow.
+    Layers {
+        /// Whether the whole shadow is drawn inside the box.
+        inset: bool,
+        /// The layers, first one carrying the colour and the spread.
+        layers: Vec<Layer>,
+    },
+}
+
+/// Parses one `shadow=` declaration.
+pub fn parse(input: &str) -> Result<Spec> {
+    let raw = input.trim();
+    if raw.is_empty() {
+        return Err(Error::new(
+            0,
+            "a shadow needs at least a length: `0 8 24 #00000060`, an elevation `4`, or `none`",
+        ));
+    }
+    if text::normalize(raw) == "none" {
+        return Ok(Spec::None);
+    }
+    // The elevation form is one number and nothing else; a comma means a stack.
+    if !raw.contains(',') {
+        if let Some(elevation) = text::number(raw) {
+            return Ok(Spec::Elevation(elevation));
+        }
+    }
+    let mut inset = false;
+    let mut layers: Vec<Layer> = Vec::new();
+    let mut at = 0usize;
+    for (index, piece) in raw.split(',').enumerate() {
+        let offset = at;
+        at += piece.len() + 1;
+        let trimmed = piece.trim();
+        if trimmed.is_empty() {
+            return Err(Error::new(offset, "an empty shadow layer"));
+        }
+        // `inset` may lead a layer, or sit anywhere else in it — CSS allows both, and the word does
+        // not mean anything different for the position. Removed here so the layer parser sees only
+        // its lengths and its colour.
+        let tokens = text::tokens(trimmed, &[]);
+        let mut body = Vec::with_capacity(tokens.len());
+        for token in tokens {
+            if text::normalize(token.1) == "inset" {
+                if inset {
+                    return Err(Error::new(offset, "`inset` is stated twice"));
+                }
+                inset = true;
+                continue;
+            }
+            body.push(token);
+        }
+        let layer = parse_layer(&body, offset, index)?;
+        layers.push(layer);
+    }
+    if layers.is_empty() {
+        return Err(Error::new(0, "a shadow needs at least one layer"));
+    }
+    Ok(Spec::Layers { inset, layers })
+}
+
+/// One layer's `x y blur [spread] [color]`.
+fn parse_layer(tokens: &[(usize, &str)], at: usize, index: usize) -> Result<Layer> {
+    let (Some(x), Some(y), Some(blur)) = (tokens.first(), tokens.get(1), tokens.get(2)) else {
+        return Err(Error::new(
+            at,
+            "a shadow layer is `x y blur [spread] [color]` — three tokens at least",
+        ));
+    };
+    let mut layer = Layer {
+        x: length(*x)?,
+        y: length(*y)?,
+        blur: length(*blur)?,
+        spread: None,
+        color: None,
+    };
+    match tokens.len() {
+        3 => {}
+        4 => {
+            let (offset, fourth) = tokens[3];
+            match length((offset, fourth)) {
+                Ok(spread) => layer.spread = Some(spread),
+                Err(_) if is_color(fourth) => layer.color = Some(fourth.to_string()),
+                Err(error) => return Err(error),
+            }
+        }
+        5 => {
+            layer.spread = Some(length(tokens[3])?);
+            let (offset, color) = tokens[4];
+            if !is_color(color) {
+                return Err(Error::new(offset, format!("`{color}` is not a colour")));
+            }
+            layer.color = Some(color.to_string());
+        }
+        _ => {
+            return Err(Error::new(
+                at,
+                "a shadow layer takes at most five tokens: `x y blur spread color`",
+            ))
+        }
+    }
+    // The stage's two limits. Refused here because they are facts about this engine's shadow, not
+    // about the grammar — and because two callers refusing them is two implementations of the rule.
+    if index > 0 {
+        if layer.color.is_some() {
+            return Err(Error::new(
+                at,
+                format!(
+                    "layer {index} carries a colour — one shadow per node, one colour per shadow; \
+                     write the colour on the first layer"
+                ),
+            ));
+        }
+        if layer.spread.is_some() {
+            return Err(Error::new(
+                at,
+                format!(
+                    "layer {index} carries a spread — the stage layers the falloff only; write \
+                     the spread on the first layer"
+                ),
+            ));
+        }
+    }
+    Ok(layer)
+}
+
+/// A length token: a number, `px` optional.
+fn length((offset, token): (usize, &str)) -> Result<f32> {
+    let bare = token.strip_suffix("px").unwrap_or(token).trim();
+    let value = text::number(bare).ok_or_else(|| {
+        Error::new(
+            offset,
+            format!("`{token}` is not a length: write pixels, e.g. `8` or `8px`"),
+        )
+    })?;
+    text::finite(value, offset, "a length")
+}
+
+/// Whether a token is meant as a colour: anything a length cannot read.
+///
+/// The same test both paths already used to resolve CSS's one ambiguity, now stated once — a
+/// fourth token is a spread if it reads as a length, and the colour if it does not.
+fn is_color(token: &str) -> bool {
+    let bare = token.strip_suffix("px").unwrap_or(token).trim();
+    text::number(bare).is_none()
+}
+
+#[cfg(test)]
+#[path = "shadow_grammar_tests.rs"]
+mod tests;

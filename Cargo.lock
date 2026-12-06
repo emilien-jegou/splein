@@ -4376,6 +4376,7 @@ dependencies = [
  "riode-core",
  "riode-elements",
  "riode-elements-macros",
+ "riode-grammar",
 ]
 
 [[package]]

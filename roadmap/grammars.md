@@ -99,15 +99,16 @@ constrains it (see the position rule below). Signatures are `roadmap/signatures.
   | grammar | the compiler path | the Rust path |
   | :-- | :-- | :-- |
   | ~~`gap`~~ | **resolved 2026-12-07** — one parser in `riode-grammar::gap`; `Gap::from` delegates, tolerates `px` on each token, and degrades instead of panicking. Pinned by `foundation/spacing.rs`'s `gap_grammar_tests` | — |
-  | `shadow` | splits layers on top-level commas (`shadow.rs:32`) | splits on commas *and* whitespace then expects 3/4/5 tokens (`primitives/shadow/parse.rs:50`) — a layered shadow cannot survive both |
+  | ~~`shadow`~~ | **resolved 2026-12-08** — one parser in `riode-grammar::shadow`; the attribute and `Shadow::from_str` read the same layers, and the stage's two limits (one colour, a spread on the first layer only) are refused there rather than by each caller; pinned input-for-input in `riode-facade/tests/grammar_macros.rs` | — |
   | ~~colour~~ | **resolved 2026-12-07** — the literal grammar learned `#abc`/`#abcd`, so `fill="#f80"` compiles and equals `Color::from("#f80")`; pinned in `riode-facade/tests/grammar_macros.rs` | — |
   | ~~`w`/`h`~~ | **resolved 2026-12-07** — the grammar learned `vw`/`vh`/`vmin`/`vmax` and `fill-min`, and both paths are now pinned against each other in `riode-facade/tests/grammar_macros.rs` | — |
   | ~~`items`~~ | **resolved 2026-12-08** — `parse_alignment` learned `left`/`top`/`before`, `middle`, `right`/`bottom`/`after`, so the Rust path accepts the eleven words the attribute does; pinned word by word in `riode-elements/tests/flow_vocabulary_probe.rs` | — |
   | ~~`justify`/`content`~~ | **resolved 2026-12-08** — one distribution parser: `Distribution::from_str` is wired to `parse_justify` directly, so the four-word table is gone; same fixture | — |
   | ~~box spacing (`p`)~~ | **resolved 2026-12-08** — one parser in `riode-grammar::box_spacing`; the attribute and `Padding::from`/`Margin::from` read the same words, and the arity it reports is the precedence rank (`all` < axis < side), so `p="10 20"` still loses to a later `px=`; pinned by `foundation/spacing_grammar_tests.rs` | — |
 
-  Every property is closed but `shadow` — the last row, and the one that needs the text layer (its
-  two parsers disagree about what a *layer* is, not about a word).
+  **Every row is closed.** The table stays for the record of what the four disagreements were and
+  where each one's fixture lives; the item itself is now only the `grid` fork's written refusal,
+  which the *Why* below already states.
 
   - Why: a grammar with two authorities is a grammar with no contract. The `grid` fork is the one
     documented as deliberate (`model.rs:56` names the reason: a compile error beats a startup panic)

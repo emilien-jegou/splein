@@ -14,6 +14,8 @@ use riode_toolkit_router::{Guard, Route};
 
 use harness::*;
 
+/// The missing attribute is the finding: the body was there and never ran.
+#[test]
 fn push_back_and_forward_move_the_location() {
     let (runtime, _ambient) = harness();
     let nav = router(&runtime);

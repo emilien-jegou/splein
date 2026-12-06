@@ -35,6 +35,7 @@ pub mod error;
 pub mod gap;
 pub mod namespace;
 pub mod phases;
+pub mod shadow;
 pub mod text;
 pub mod timeline;
 pub mod transition;

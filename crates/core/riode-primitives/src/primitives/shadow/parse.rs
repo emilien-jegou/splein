@@ -9,73 +9,39 @@ use super::types::Shadow;
 use riode::foundation::Color;
 use std::str::FromStr;
 
-/// One length token: a number, optionally suffixed with `px`.
-///
-/// `px` is the only unit the stage knows, so it is the only one accepted — `em` needs a font size
-/// this parser does not have, and treating it as pixels would be the same class of lie as parsing
-/// it to zero. A bare number is accepted because px *is* the unit.
-fn length(token: &str) -> Result<f32, String> {
-    token
-        .strip_suffix("px")
-        .unwrap_or(token)
-        .trim()
-        .parse::<f32>()
-        .map_err(|_| format!("`{token}` is not a length: write pixels, e.g. `8` or `8px`"))
-}
-
 impl FromStr for Shadow {
     type Err = String;
 
+    /// One parser, in `riode-grammar::shadow`, the same one the `shadow=` attribute uses.
+    ///
+    /// It used to be two, and they disagreed about what a *layer* is: this one split on commas
+    /// *and* whitespace, so `shadow="0 2 4 #333, 0 8 24"` compiled and `Shadow::from_str` of the
+    /// same string refused it. The stage's two limits — one colour, a spread on the first layer
+    /// only — are refused in the grammar, so both paths refuse the same strings for the same reason.
     fn from_str(s: &str) -> Result<Self, String> {
-        let s = s.trim();
-        if s.is_empty() {
-            return Err("empty".into());
-        }
-        let lower = s.to_lowercase();
-        if lower == "none" {
-            return Ok(Shadow::elevation(0.0));
-        }
-        let mut inset = false;
-        let mut rest = lower.as_str();
-        if let Some(stripped) = rest.strip_prefix("inset ") {
-            inset = true;
-            rest = stripped.trim();
-        }
-        // An elevation is one number and no other tokens: `4` is Material, not CSS.
-        if let Ok(elevation) = rest.parse::<f32>() {
-            let shadow = Shadow::elevation(elevation);
-            return Ok(if inset { shadow.inset() } else { shadow });
-        }
-        let parts: Vec<&str> = rest
-            .split(|c: char| c.is_whitespace() || c == ',')
-            .filter(|part| !part.is_empty())
-            .collect();
-        let shadow = match parts.as_slice() {
-            [ox, oy, blur] => {
-                Shadow::web_like(length(ox)?, length(oy)?, length(blur)?, 0.0, Color::BLACK)
+        let spec = riode_grammar::shadow::parse(s).map_err(|error| error.to_string())?;
+        let (inset, layers) = match spec {
+            riode_grammar::shadow::Spec::None => return Ok(Shadow::elevation(0.0)),
+            riode_grammar::shadow::Spec::Elevation(elevation) => {
+                return Ok(Shadow::elevation(elevation))
             }
-            // A fourth token is a spread if it reads as a length, and the colour if it does not —
-            // the only ambiguity CSS itself has, resolved by the same test.
-            [ox, oy, blur, fourth] => {
-                let (spread, color) = match length(fourth) {
-                    Ok(spread) => (spread, Color::BLACK),
-                    Err(_) => (0.0, Color::from(*fourth)),
-                };
-                Shadow::web_like(length(ox)?, length(oy)?, length(blur)?, spread, color)
-            }
-            [ox, oy, blur, spread, color] => Shadow::web_like(
-                length(ox)?,
-                length(oy)?,
-                length(blur)?,
-                length(spread)?,
-                Color::from(*color),
-            ),
-            _ => {
-                return Err(format!(
-                    "`{s}` is not a shadow: expected `x y blur [spread] [color]`"
-                ))
-            }
+            riode_grammar::shadow::Spec::Layers { inset, layers } => (inset, layers),
         };
+        let mut built: Option<Shadow> = None;
+        for layer in &layers {
+            let shadow = match &mut built {
+                // The first layer is the whole shadow: its colour is the stage's one colour, and
+                // a layer with none is drawn black, which is what CSS's initial value is.
+                None => {
+                    let color = layer.color.as_deref().map_or(Color::BLACK, Color::from);
+                    Shadow::web_like(layer.x, layer.y, layer.blur, layer.spread.unwrap_or(0.0), color)
+                }
+                // Later layers are lengths only, which the grammar has already enforced.
+                Some(base) => base.clone().add_layer(layer.x, layer.y, layer.blur),
+            };
+            built = Some(shadow);
+        }
+        let shadow = built.ok_or_else(|| "a shadow needs at least one layer".to_string())?;
         Ok(if inset { shadow.inset() } else { shadow })
     }
 }

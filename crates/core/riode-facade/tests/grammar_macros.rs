@@ -241,3 +241,51 @@ fn the_paint_grammars_lower_to_their_values() {
     assert_eq!(outline.0, 2.0);
     let _ = (flat, gradient, shadow, transform, mask, shape);
 }
+
+/// The shadow grammar's two entry points, on one input list. `shadow=` and
+/// `Shadow::from_str` disagreed for a year about what a *layer* is — the Rust side
+/// split on commas *and* whitespace, so a stack could not survive both. One parser
+/// now, so the fixture is the agreement rather than a migration.
+///
+/// The macro takes a literal, so the cases are written out: a loop would prove the
+/// twin agrees with itself.
+#[test]
+fn the_shadow_grammar_agrees_with_its_runtime_twin() {
+    use std::str::FromStr;
+    /// Both paths, one input, asserting they agree.
+    macro_rules! agrees {
+        ($($input:literal),+ $(,)?) => {$({
+            let twin = riode::__primitives::primitives::Shadow::from_str($input)
+                .unwrap_or_else(|error| panic!("`{}`: {error}", $input));
+            let attribute: riode::__primitives::primitives::Shadow =
+                riode::group::syntax::shadow::__prop!($input);
+            assert_eq!(attribute, twin, "the two paths disagreed on `{}`", $input);
+        })+};
+    }
+    agrees!(
+        "none",
+        "4",
+        "0 8 24 #00000060",
+        "inset 0 1 1 #ffffff1a",
+        "0 8px 24px 2 #00000060",
+        "0 2 4 #00000033, 0 8 24",
+    );
+}
+
+/// And they refuse the same strings. The stage's two limits on a stack — one colour,
+/// a spread on the first layer only — are the grammar's rules, not each caller's.
+#[test]
+fn the_shadow_grammar_refuses_what_its_twin_refuses() {
+    use std::str::FromStr;
+    for input in [
+        "0 8",
+        "0 2 4 #00000033, 0 8 24 #00000026",
+        "0 2 4, 0 8 24 2",
+        "0 8 wide",
+    ] {
+        assert!(
+            riode::__primitives::primitives::Shadow::from_str(input).is_err(),
+            "the twin accepted `{input}`"
+        );
+    }
+}

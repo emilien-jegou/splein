@@ -1,7 +1,7 @@
 // Responsibility: Parses the shadow literal grammar — plain, inset,
 // elevation, none, and layered — into a `Shadow` expression, at macro time.
 
-use super::paint::{parse_length, parse_single_color, shadow_error};
+use super::paint::parse_single_color;
 use super::scalar::finite_number;
 use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
@@ -22,98 +22,41 @@ pub(super) fn parse_shadow(
     // `base` is the shadow TYPE the grammar lowers to: the box stage's
     // `ShadowProp` chain for a box, `scene::glyph_shadow` for a run.
     let raw = input.value();
-    let trimmed = raw.trim();
-    if trimmed == "none" {
-        return Ok(quote! { #base::elevation(0.0) });
-    }
+    // One parser, in `riode-grammar`, the same one `Shadow::from_str` calls. The rules the stage
+    // imposes on a stack — one colour, a spread on the first layer only — are refused there, so
+    // the attribute and the `&str` twin cannot disagree about what a shadow is.
+    let spec = riode_grammar::shadow::parse(&raw).map_err(|error| {
+        syn::Error::new(
+            input.span(),
+            format!("invalid value for `{}`: `{raw}`: {error}", prop.value()),
+        )
+    })?;
     let shadow = base;
-    let mut inset = false;
-    let mut layers = Vec::new();
-    for piece in trimmed.split(',') {
-        let mut layer = piece.trim();
-        if let Some(rest) = layer.strip_prefix("inset ") {
-            if inset {
-                return Err(syn::Error::new(
-                    input.span(),
-                    format!("`{}=\"{}\"`: `inset` is stated twice", prop.value(), raw),
-                ));
-            }
-            inset = true;
-            layer = rest.trim();
+    let (inset, layers) = match spec {
+        riode_grammar::shadow::Spec::None => return Ok(quote! { #shadow::elevation(0.0) }),
+        riode_grammar::shadow::Spec::Elevation(elevation) => {
+            let elevation = finite_number(elevation, input.span(), prop, input)?;
+            return Ok(with_inset(
+                quote! { #shadow::elevation(#elevation) },
+                false,
+            ));
         }
-        layers.push(layer.to_string());
-    }
-    if layers.is_empty() {
-        return Err(shadow_error(prop, input));
-    }
-    // Material's one-number form: `4` is an elevation, not an x offset.
-    if layers.len() == 1 {
-        if let Ok(elevation) = layers[0].parse::<f32>() {
-            let base = quote! { #shadow::elevation(#elevation) };
-            return Ok(with_inset(base, inset));
-        }
-    }
+        riode_grammar::shadow::Spec::Layers { inset, layers } => (inset, layers),
+    };
     let mut parsed = Vec::new();
     for (index, layer) in layers.iter().enumerate() {
-        let tokens: Vec<&str> = layer
-            .split(|c: char| c.is_whitespace())
-            .filter(|t| !t.is_empty())
-            .collect();
-        let lengths = match tokens.as_slice() {
-            [ox, oy, blur] => (ox, oy, blur, None),
-            [ox, oy, blur, fourth] => match fourth.parse::<f32>() {
-                // The only ambiguity CSS itself has: a length is a spread;
-                // a colour is picked up from the layer below.
-                Ok(spread) => (ox, oy, blur, Some(spread)),
-                Err(_) if fourth.starts_with('#') => (ox, oy, blur, None),
-                Err(_) => return Err(shadow_error(prop, input)),
-            },
-            [ox, oy, blur, spread, color] if color.starts_with('#') => {
-                let spread = parse_length(spread).ok_or_else(|| shadow_error(prop, input))?;
-                (ox, oy, blur, Some(spread))
-            }
-            _ => return Err(shadow_error(prop, input)),
-        };
-        let (ox, oy, blur, spread) = lengths;
-        let ox = parse_length(ox).ok_or_else(|| shadow_error(prop, input))?;
-        let ox = finite_number(ox, input.span(), prop, input)?;
-        let oy = parse_length(oy).ok_or_else(|| shadow_error(prop, input))?;
-        let oy = finite_number(oy, input.span(), prop, input)?;
-        let blur = parse_length(blur).ok_or_else(|| shadow_error(prop, input))?;
-        let blur = finite_number(blur, input.span(), prop, input)?;
+        let ox = finite_number(layer.x, input.span(), prop, input)?;
+        let oy = finite_number(layer.y, input.span(), prop, input)?;
+        let blur = finite_number(layer.blur, input.span(), prop, input)?;
         if index == 0 {
-            let color = match layer_color(layer) {
+            let spread = layer.spread.unwrap_or(0.0);
+            let spread = finite_number(spread, input.span(), prop, input)?;
+            let color = match &layer.color {
                 Some(token) => parse_single_color(prop, input, token)?,
                 None => quote! { ::riode::foundation::Color::BLACK },
             };
-            let base = match spread {
-                Some(spread) => quote! { #shadow::web_like(#ox, #oy, #blur, #spread, #color) },
-                None => quote! { #shadow::web_like(#ox, #oy, #blur, 0.0, #color) },
-            };
-            parsed.push(base);
+            parsed.push(quote! { #shadow::web_like(#ox, #oy, #blur, #spread, #color) });
         } else {
-            if spread.is_some() {
-                return Err(syn::Error::new(
-                    input.span(),
-                    format!(
-                        "`{}=\"{}\"`: layer {index} carries a spread — the stage layers the \
-                         falloff only; write the spread on the first layer.",
-                        prop.value(),
-                        raw
-                    ),
-                ));
-            }
-            if layer_color(layer).is_some() {
-                return Err(syn::Error::new(
-                    input.span(),
-                    format!(
-                        "`{}=\"{}\"`: layer {index} carries a colour — one shadow per node, one \
-                         colour per shadow; write the colour on the first layer.",
-                        prop.value(),
-                        raw
-                    ),
-                ));
-            }
             parsed.push(quote! { .add_layer(#ox, #oy, #blur) });
         }
     }
@@ -122,11 +65,6 @@ pub(super) fn parse_shadow(
         out = quote! { #out #layer };
     }
     Ok(with_inset(out, inset))
-}
-
-/// The colour token of a layer, if it names one.
-fn layer_color(layer: &str) -> Option<&str> {
-    layer.split_whitespace().find(|t| t.starts_with('#'))
 }
 
 fn with_inset(base: TokenStream2, inset: bool) -> TokenStream2 {
