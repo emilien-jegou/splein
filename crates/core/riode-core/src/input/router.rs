@@ -4,8 +4,8 @@ use super::selection::{current_selection, selectable, ActiveSelection, PendingPr
 use crate::foundation::Key;
 use crate::foundation::Point;
 use crate::input::event::{
-    CancelInfo, ClickInfo, CursorIcon, GesturePhase, HoverInfo, PinchInfo, PointerEvent,
-    PointerPhase, WheelInfo,
+    CancelInfo, ClickInfo, ContextInfo, CursorIcon, GesturePhase, HoverInfo, PinchInfo, PointerButton,
+    PointerEvent, PointerPhase, WheelInfo,
 };
 use crate::input::handlers::Propagation;
 use crate::input::handler::Handler;
@@ -215,6 +215,43 @@ impl PointerRouter {
         handled
     }
 
+    /// Offers a `context-menu` to whatever is under the press.
+    ///
+    /// The press is still a press — focus, the selection ladder and a drag can all
+    /// follow it, as in the DOM — so this is a report, not a claim.
+    fn context_event(&mut self, arena: &mut TreeArena, position: Point) -> bool {
+        let info = ContextInfo { position };
+        let Some(target) = self.chain.first().map(|hit| hit.id).filter(|id| arena.is_valid(*id))
+        else {
+            return false;
+        };
+        let mut handled = self.typed_claims(&*arena, Some(target), &info);
+        if !handled {
+            let mut id = Some(target);
+            while let Some(node) = id {
+                let slot = arena
+                    .get(node)
+                    .state
+                    .input
+                    .handlers
+                    .get()
+                    .map_or_else(Handler::default, |handlers| handlers.context_menu.clone());
+                if slot.is_some() {
+                    let _eval_node = crate::reactive::context::enter_node(node, &*arena);
+                    let propagation = crate::runtime::callback_budget::measure("input:context", || {
+                        slot.invoke(&info)
+                    });
+                    handled = true;
+                    if propagation == Propagation::Stop {
+                        break;
+                    }
+                }
+                id = arena.parent(node);
+            }
+        }
+        handled
+    }
+
     /// Reports an abandoned gesture to the chain that was holding it.
     ///
     /// From the topmost node of the press outward — the same walk `pinch` uses, so
@@ -270,6 +307,12 @@ impl PointerRouter {
         let mut handled = false;
         match change {
             TrackerChange::Pressed => {
+                // The menu convention, stated once. A press that landed while a
+                // button was already held never reaches `Pressed` at all, so this
+                // cannot fire in the middle of a drag.
+                if event.button == PointerButton::Secondary {
+                    handled |= self.context_event(arena, event.position);
+                }
                 handled |= self.handle_press(arena, event);
             }
             TrackerChange::Moved => {

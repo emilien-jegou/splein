@@ -179,6 +179,7 @@ layout::transaction(|| {                   // the ordinary case the hook never h
 <g on:swipe={move |s: &SwipeInfo| if s.direction == SwipeDirection::Left { next() }} />
 // LANDED — the gesture was taken away (focus lost, pointer gone, compositor grab).
 <g on:pointer-cancel={move |c: &CancelInfo| row.home()} />
+// LANDED — the secondary press, named; fires while the press is still a press.
 <g on:context-menu={move |c: &ContextInfo| menu.open_at(c.position)} />
 <g on:long-press={move |p: &LongPressInfo| peek.begin(p.position)} />   // held, not dragged
 <g on:key-up={move |k: &KeyEvent| peek.end()} />

@@ -3,8 +3,8 @@
 
 use crate::group::GroupElement;
 use riode_core::input::{
-    CancelInfo, ClickInfo, DragInfo, Handler, HoverInfo, KeyEvent, PinchInfo, PointerEvent,
-    Propagation, SwipeInfo, WheelInfo,
+    CancelInfo, ClickInfo, ContextInfo, DragInfo, Handler, HoverInfo, KeyEvent, PinchInfo,
+    PointerEvent, Propagation, SwipeInfo, WheelInfo,
 };
 
 pub trait Behavior {
@@ -80,6 +80,8 @@ handlers! {
     on_pinch => pinch : PinchInfo,
     /// A gesture thrown fast enough to mean something — once, with a direction.
     on_swipe => swipe : SwipeInfo,
+    /// The secondary press — open a menu where it landed.
+    on_context_menu => context_menu : ContextInfo,
     /// A gesture the engine had to abandon — focus lost, pointer gone.
     on_pointer_cancel => pointer_cancel : CancelInfo,
     /// A wheel or touchpad scroll at the pointer's position.

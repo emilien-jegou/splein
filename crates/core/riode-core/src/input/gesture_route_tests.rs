@@ -3,8 +3,8 @@
 // also a click.
 
 use super::event::{
-    CancelInfo, ClickInfo, GesturePhase, PinchInfo, PointerButton, PointerEvent, PointerId,
-    PointerPhase, SwipeInfo,
+    CancelInfo, ClickInfo, ContextInfo, GesturePhase, PinchInfo, PointerButton, PointerEvent,
+    PointerId, PointerPhase, SwipeInfo,
 };
 use super::handler::Handler;
 use super::handlers::{HandlerSet, NodeHandlers};
@@ -241,4 +241,34 @@ fn an_abandoned_pinch_reports_its_cancellation_before_the_press() {
         "the geometry handler learns its gesture was taken away",
     );
     assert_eq!(cancels.borrow().len(), 1, "and so does the press");
+}
+
+#[test]
+fn a_secondary_press_opens_one_menu_and_a_primary_press_none() {
+    let (mut arena, root, _left, _right) = two_rows();
+    let menus: Rc<RefCell<Vec<ContextInfo>>> = Rc::new(RefCell::new(Vec::new()));
+    {
+        let hits = Rc::clone(&menus);
+        arena.get_mut(root).state.input.handlers = NodeHandlers::from_store(HandlerSet {
+            pointer_down: Handler::new(move |_: &PointerEvent| {}),
+            context_menu: Handler::new(move |info: &ContextInfo| hits.borrow_mut().push(*info)),
+            ..Default::default()
+        });
+    }
+
+    let mut router = PointerRouter::new();
+    let mut secondary = press_event(0, PointerPhase::Down, 40.0, 60.0);
+    secondary.button = PointerButton::Secondary;
+    router.dispatch(&mut arena, root, &secondary);
+    assert_eq!(menus.borrow().len(), 1, "one press, one menu");
+    assert_eq!(menus.borrow()[0].position, Point::new(40.0, 60.0));
+
+    // A press while the secondary button is still held is not a new press.
+    router.dispatch(&mut arena, root, &press_event(1, PointerPhase::Down, 40.0, 60.0));
+    assert_eq!(menus.borrow().len(), 1, "no double-fire inside a held button");
+
+    // A primary press never opens a menu.
+    let mut router = PointerRouter::new();
+    router.dispatch(&mut arena, root, &press_event(0, PointerPhase::Down, 40.0, 60.0));
+    assert_eq!(menus.borrow().len(), 1, "the primary button is not the menu button");
 }

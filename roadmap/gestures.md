@@ -36,16 +36,6 @@ what decides which items are engine work and which are platform work):
 
 ## The gestures
 
-- [ ] 🧭 **`context-menu`: a secondary press, named.** Today it is
-  `on:pointer-down` plus `if e.button == PointerButton::Secondary`, which every app writes and some
-  write twice. One event, `ContextInfo { position }`, fired on the secondary press (not release:
-  the menu must open where the press landed, and a long hold must be able to move it).
-  - Why: the context menu is a platform convention, not an app decision, and the press/release
-    ordering it implies is exactly the thing to state once.
-  - Where: `input/router.rs` (`handle_press`), `input/handlers.rs`, the `on:` member list.
-  - Gate: a secondary press fires `context-menu` once at the press position; a primary press never
-    does; a secondary press inside a drag does not double-fire.
-
 - [ ] 🧭 **`long-press`: held, without moving.** Fired once when a press has been held longer than a
   threshold **and** has not crossed the drag threshold; cancelled by movement past it, by release,
   and by a cancel. Payload `LongPressInfo { position, duration }`.

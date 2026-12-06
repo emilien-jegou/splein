@@ -3,7 +3,8 @@
 use std::rc::Rc;
 
 use crate::input::event::{
-    CancelInfo, ClickInfo, DragInfo, HoverInfo, PinchInfo, PointerEvent, SwipeInfo, WheelInfo,
+    CancelInfo, ClickInfo, ContextInfo, DragInfo, HoverInfo, PinchInfo, PointerEvent, SwipeInfo,
+    WheelInfo,
 };
 use crate::input::handler::Handler;
 use crate::input::keyboard::KeyEvent;
@@ -69,6 +70,8 @@ pub struct HandlerSet {
     /// says which. Unlike every other member this one is a decision rather than a
     /// sample: the engine makes it, so no handler re-derives the threshold.
     pub swipe: Handler<SwipeInfo>,
+    /// Fired on the secondary press — the menu convention, named once.
+    pub context_menu: Handler<ContextInfo>,
     /// Fired when a gesture is taken away rather than finished.
     ///
     /// The engine clears the capture, the press and the hover on focus loss or a
@@ -115,6 +118,7 @@ impl HandlerSet {
             self.pinch.is_some(),
             self.swipe.is_some(),
             self.pointer_cancel.is_some(),
+            self.context_menu.is_some(),
             self.wheel.is_some(),
             self.key.is_some(),
         ]
@@ -240,6 +244,12 @@ impl HandlerSet {
     #[inline]
     pub fn fire_pointer_cancel(&self, event: &CancelInfo) -> Propagation {
         self.pointer_cancel.invoke(event)
+    }
+
+    /// Invokes the `context-menu` handler, or bubbles when this node declared none.
+    #[inline]
+    pub fn fire_context_menu(&self, event: &ContextInfo) -> Propagation {
+        self.context_menu.invoke(event)
     }
 
     /// Invokes the `wheel` handler, or bubbles when this node declared none.

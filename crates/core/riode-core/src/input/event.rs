@@ -157,6 +157,18 @@ pub struct ClickInfo {
     pub click_count: u32,
 }
 
+/// Data handed to a `context-menu` callback.
+///
+/// Fired on the **secondary press**, not the release: the menu opens where the
+/// press landed, and a long press must still be able to move before it commits.
+/// A press that arrives while another button is already held never reaches here —
+/// the tracker drops it — so a context menu cannot open in the middle of a drag.
+#[derive(Copy, Clone, Debug, Default, PartialEq)]
+pub struct ContextInfo {
+    /// Where the press landed, in absolute window coordinates.
+    pub position: Point,
+}
+
 /// Data handed to a `pointer-cancel` callback.
 ///
 /// Fired when the engine gives up a gesture that the pointer never finished —

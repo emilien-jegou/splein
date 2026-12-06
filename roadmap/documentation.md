@@ -17,6 +17,17 @@ three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path
 
 ## Queued from features
 
+- [ ] 🧭 **The menu convention is an event now, and the page teaches the hand-rolled version.**
+  *(from `roadmap/gestures.md`, whose `context-menu` item landed)* `on:context-menu` takes
+  `ContextInfo { position }` and fires on the **secondary press** — not the release, so a menu opens
+  where the press landed. Two claims worth stating: it fires while the press is still a press (focus
+  and a drag can follow it, as in the DOM), and it cannot fire mid-drag because the tracker drops a
+  press that arrives while another button is held.
+  - Why: `on:pointer-down` plus `if e.button == Secondary` is the version people write, and it has
+    the press/release ordering wrong often enough to be worth naming once.
+  - Where: the gesture page (queued above), beside `pinch` / `swipe` / `pointer-cancel`.
+  - Gate: the page shows `on:context-menu` and stops teaching the button test; the site builds.
+
 - [ ] 🧭 **A page must say a gesture can be taken away, or nobody writes the recovery.** *(from
   `roadmap/gestures.md`, whose `pointer-cancel` item landed)* `on:pointer-cancel` takes
   `CancelInfo { position }` and fires when the engine gave the gesture up — window focus lost, the

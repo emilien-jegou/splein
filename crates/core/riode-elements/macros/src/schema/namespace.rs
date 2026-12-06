@@ -23,6 +23,7 @@ use riode_grammar::namespace::{flatten, Namespace};
 /// name.
 pub(crate) const ON_MEMBERS: &[&str] = &[
     "click",
+    "context-menu",
     "drag-end",
     "drag-start",
     "drag-step",
