@@ -177,13 +177,16 @@ layout::transaction(|| {                   // the ordinary case the hook never h
 let shown = card.viewport_progress().map(|v| v >= 0.3).once();
 scrub_with(handle, progress, Scrub::Snap);
 
-// ── OPEN — the stagger the grammar already has (not a constructor taking the index) ─────────────
+// ── LANDED — the stagger the grammar already has (not a constructor taking the index) ───────────
 <for row in rows key={|r| r.id}>
     <g enter="opacity 0 stagger 0.04" />   // the index exists here; the author should not name it
 </for>
 
-// ── OPEN — a 2-D stagger, and a per-item computed distance ──────────────────────────────────────
-let s = Stagger::grid(rows, cols, 0.05, StaggerFrom::Center);
+// ── LANDED — a 2-D stagger, and a per-item target computed at play time ─────────────────────────
+let s = Stagger::grid(rows, cols, 0.05, StaggerFrom::Center);   // rings, not indices
+timeline().stagger_each().stagger(s).from(0.0)
+    .to(|index| cells[index].offset)      // called at play, not at declaration
+    .transition(t).write(move |i, v| cells[i].set(v)).call().play();
 
 // ── OPEN — the element form of `animate`, and the steady-state prop ─────────────────────────────
 animate(&target, x, 100.0);

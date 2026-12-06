@@ -90,4 +90,79 @@ mod stagger_tests {
         assert_close(now[1], 1.0);
         assert_close(now[2], 1.0);
     }
+
+    #[test]
+    fn a_grid_measures_rings_not_indices() {
+        let grid = Stagger::grid(3, 4, 0.05, StaggerFrom::First);
+        assert_eq!(grid.count(), 12);
+        assert_close(grid.offset(0), 0.0);
+        assert_close(grid.offset(1), 0.05);
+        assert_close(grid.offset(3), 0.15);
+        // The second row starts under the first: a ring, not a running index.
+        assert_close(grid.offset(4), 0.05);
+        assert_close(grid.offset(5), 0.05);
+        assert_close(grid.offset(8), 0.10);
+        // (2, 3) is three rings out on the column axis, which is the larger.
+        assert_close(grid.offset(11), 0.15);
+    }
+
+    #[test]
+    fn a_grid_counts_from_the_centre_or_the_far_corner() {
+        let centred = Stagger::grid(3, 4, 0.05, StaggerFrom::Center);
+        // Anchor cell (1, 1).
+        assert_close(centred.offset(5), 0.0);
+        assert_close(centred.offset(0), 0.05);
+        assert_close(centred.offset(11), 0.10);
+        assert_close(centred.offset(2), 0.05);
+
+        let backwards = Stagger::grid(3, 4, 0.05, StaggerFrom::Last);
+        assert_close(backwards.offset(11), 0.0);
+        assert_close(backwards.offset(10), 0.05);
+        assert_close(backwards.offset(0), 0.15);
+    }
+
+    #[test]
+    fn a_grid_with_one_side_is_a_run() {
+        let row = Stagger::grid(0, 4, 0.1, StaggerFrom::First);
+        assert_eq!(row.count(), 4);
+        assert_close(row.offset(3), 0.3);
+        let column = Stagger::grid(3, 0, 0.1, StaggerFrom::First);
+        assert_eq!(column.count(), 3);
+        assert_close(column.offset(2), 0.2);
+    }
+
+    #[test]
+    #[ntest::timeout(30_000)]
+    fn a_per_item_target_is_computed_when_the_timeline_plays() {
+        let rt = runtime();
+        let cx = Cx::new(Rc::clone(&rt));
+        let _ambient = ambient_guard(&rt);
+        let values = Rc::new(RefCell::new([0.0; 3]));
+        let calls = Rc::new(RefCell::new(0usize));
+        let handle = cx.enter_keyed("tl", || {
+            let counted = Rc::clone(&calls);
+            let declared = timeline()
+                .stagger_each()
+                .stagger(Stagger::new(3, 0.0))
+                .from(0.0)
+                .to(move |index| {
+                    *counted.borrow_mut() += 1;
+                    (index as f32 + 1.0) * 10.0
+                })
+                .transition(Transition::ease(0.5, Ease::Linear))
+                .write({
+                    let values = Rc::clone(&values);
+                    move |index, v| values.borrow_mut()[index] = v
+                });
+            assert_eq!(*calls.borrow(), 0, "declaring a run computes nothing");
+            declared.call().play()
+        });
+        assert_eq!(*calls.borrow(), 3, "playing computes one target per item");
+        handle.pause();
+        handle.seek(1.0);
+        let now = *values.borrow();
+        assert_close(now[0], 10.0);
+        assert_close(now[1], 20.0);
+        assert_close(now[2], 30.0);
+    }
 }

@@ -75,22 +75,3 @@ in `crates/` wins any disagreement.
   // after — declared on the element, read by a designer, no Rust at the call site
   <g from="opacity 0" timeline="view entry cover 40%" transition={spring} />
   ```
-
-## Stagger
-
-- [ ] 🧭 **The grid form and per-item value closures.** `Stagger` (`anim/stagger.rs`) is 1-D by design
-  and documented so: `count`, `delay`, `StaggerFrom::{First, Last, Center}`. A two-dimensional
-  distance-from-centre grid and per-item values computed at animation start are both absent.
-  - Why: a wall of cells staggering from the centre is the grid case; per-item values are what let
-    one builder call place N different targets.
-  - Where: `anim/stagger.rs`, `anim/timeline_seq.rs` (`TimelineBuilder::stagger`).
-  - Gate: a rows×cols grid with `from: Center` produces the expected per-index offsets; a per-item
-    closure is evaluated at play time, not at declaration (assert with a counter).
-
-  ```rust
-  // before — 1-D by design: a grid's centre distance is faked with an index map
-  let s = Stagger::new(rows * cols, 0.05).starting_from(StaggerFrom::Center);
-
-  // after — the distance is two-dimensional, and a target can be computed per item
-  let s = Stagger::grid(rows, cols, 0.05, StaggerFrom::Center);
-  ```

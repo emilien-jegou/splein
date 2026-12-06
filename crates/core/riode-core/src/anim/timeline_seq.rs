@@ -19,6 +19,7 @@ pub fn timeline() -> TimelineBuilder {
         total: 0.0,
         last: None,
         labels: Vec::new(),
+        deferred: Vec::new(),
     }
 }
 
@@ -33,6 +34,10 @@ pub struct TimelineBuilder {
     pub(super) last: Option<(f32, f32)>,
     /// Named times, recorded where the next entry would start.
     pub(super) labels: Vec<(String, f32)>,
+    /// Targets a per-item closure will compute, as `(step index, compute)`.
+    /// Resolved in [`TimelineBuilder::play`], which is what "computed when the
+    /// animation starts" means — the builder call is declaration time.
+    deferred: Vec<(usize, Rc<dyn Fn() -> f32>)>,
 }
 
 #[bon]
@@ -135,9 +140,53 @@ impl TimelineBuilder {
                 .write(move |v| shared(index, v))
                 .call();
         }
-        // The run's end is its latest entry, which is the last index only when
-        // the run counts forwards. `>` after a backwards run must name the
-        // latest entry too, so both the cursor and `last` follow it.
+        self.seal_run(first)
+    }
+
+    /// Adds one entry per item of a run, each landing on a value its closure
+    /// computes **when the timeline starts playing**.
+    ///
+    /// The other half of `stagger`: a run of identical entries is one target
+    /// repeated, but a wall of cells wants each cell to land somewhere of its
+    /// own, and only the row knows where that is. `to` is called once per item
+    /// at play time — not here — so a closure may read state that is only true
+    /// when the animation begins, and a counter can prove the difference.
+    #[builder]
+    pub fn stagger_each(
+        mut self,
+        stagger: Stagger,
+        from: f32,
+        to: impl Fn(usize) -> f32 + 'static,
+        transition: Transition,
+        write: impl Fn(usize, f32) + 'static,
+    ) -> Self {
+        let base = self.cursor;
+        let first = self.steps.len();
+        let to: Rc<dyn Fn(usize) -> f32> = Rc::new(to);
+        let shared = Rc::new(write);
+        for index in 0..stagger.count() {
+            let start = base + stagger.offset(index);
+            let shared = Rc::clone(&shared);
+            self = self
+                .at()
+                .position(start)
+                .from(from)
+                .to(0.0)
+                .transition(transition)
+                .write(move |v| shared(index, v))
+                .call();
+            let compute = Rc::clone(&to);
+            self.deferred
+                .push((self.steps.len() - 1, Rc::new(move || compute(index))));
+        }
+        self.seal_run(first)
+    }
+
+    /// Closes a run: its end is its latest entry, which is the last index only
+    /// when the run counts forwards. `>` after a backwards run must name the
+    /// latest entry too, so both the cursor and `last` follow it, and the
+    /// timeline is measured against the whole run.
+    fn seal_run(mut self, first: usize) -> Self {
         let latest = self.steps[first..]
             .iter()
             .max_by(|a, b| (a.start + a.duration).total_cmp(&(b.start + b.duration)))
@@ -170,10 +219,20 @@ impl TimelineBuilder {
 
     /// Registers the timeline on the ambient runtime and hands back the
     /// cursor-owning handle, playing.
-    pub fn play(self) -> TimelineHandle {
+    pub fn play(mut self) -> TimelineHandle {
         let Some(scope) = current_scope() else {
             crate::reactive::hooks::no_scope()
         };
+        // A deferred target is resolved here, once, before the state owns the
+        // steps: the step is rebuilt rather than mutated in place, because the
+        // `Rc` may already have been shared by a `>`/`add` re-base.
+        for (index, compute) in std::mem::take(&mut self.deferred) {
+            if let Some(slot) = self.steps.get_mut(index) {
+                let mut step = (**slot).clone();
+                step.to = compute();
+                *slot = Rc::new(step);
+            }
+        }
         let runtime = Rc::clone(&scope.inner.borrow().runtime);
         TimelineHandle::start(runtime, self.steps, self.total, self.labels)
     }

@@ -17,6 +17,20 @@ three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path
 
 ## Queued from features
 
+- [ ] 🧭 **The stagger page shows a row, and the grid and the per-item target are new.** *(from
+  `roadmap/animation-triggers.md`, whose stagger-grid item landed)* `13Playback.mdx` teaches
+  `.stagger(...)` with one target repeated N times. Two spellings joined it: `Stagger::grid(rows,
+  cols, delay, StaggerFrom::Center)`, where the offset is the *ring* distance from the anchor cell
+  (Chebyshev — the larger axis, so a square ring shares one beat) rather than a running index; and
+  `timeline().stagger_each().stagger(s).from(v).to(|index| …)` whose `to` closure is called once per
+  item at play time, not at declaration.
+  - Why: a wall of cells is the case the 1-D form fakes with an index map, and "computed at play
+    time" is the part that cannot be guessed from a signature.
+  - Where: `13Playback.mdx`, the stagger section; the grid example should read as a ripple (say
+    which cells share a beat), and the per-item example should say *when* the closure runs.
+  - Gate: the section shows `Stagger::grid` and `stagger_each` and names the ring metric; the site
+    builds.
+
 - [ ] 🧭 **The phase page teaches `stagger` without the `for` it exists for.** *(from
   `roadmap/animation-triggers.md`, whose element-site stagger item was verified and closed)*
   `10Transitions.mdx` lists `stagger <secs>` as "a per-child delay the engine applies by child
