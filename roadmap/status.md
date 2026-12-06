@@ -42,21 +42,20 @@ thing after the flag, which is the position that matters.
 ## Highest priority
 
 The order is the owner's call of 2026-12-05, and it is about what the framework *is* rather than what
-is broken: the five items below change the spelling of every app written after them, so they get
+is broken: the four items below change the spelling of every app written after them, so they get
 cheaper the sooner they land and more expensive the longer the current spellings are copied.
+**Closed 2026-12-06 — `namespace-props.md`.** A namespace is a prop group and a component may own
+one: `#[props(default_namespace = "on")]` on a `Props` record declares it, `on : member` from a call
+site and `: member` from a component that resolved the name are the two doors, and any other
+namespace is refused with the one declared. `#[expand]` on a component argument takes the record
+whole, `#[expand(ns = "onv2")]` serves it under another name, and `riode-grammar::namespace` is the
+one resolution point both macro crates link. The element table lost its eleven `on_*` rows, so the
+member list exists once, and `Handler<T>` is now the storage type as well as the record's field
+type. Gate: `crates/core/riode-elements/tests/namespace_probe.rs`. Page work: the first item of
+`documentation.md`'s queue.
 
-1. **`namespace-props.md` — a namespace is a prop group, and a component may own one.** *(Owner's
-   call, 2026-12-08: `on:` must stay a namespace key rather than a prefix, so that
-   `#[props(ns = "on")] struct Listener { click, drag, … }` + `#[component] fn Card(#[expand] on:
-   Listener)` works when it lands. The `on:` collapse was written to that shape: attribute names
-   split into namespace and member at one resolution point, the members are declared once, and no
-   component-side mechanism has to be invented later.)* It leads because it is the last spelling
-   change to the surface every component author writes, and because the macro-side declaration is
-   the thing the other four macro items keep deferring. The sweep it grew out of is closed —
-   `hooks.md` is gone: `bind`/`drive`/`animate`, the ref and value methods, the gate chain, the
-   eleven `on:` props with the return type deciding propagation, and the `hook-subject` rule all
-   landed.
-2. **`animation-triggers.md` — the layout transaction, and the builtin FLIP it closes.** *(FLIP landed
+
+1. **`animation-triggers.md` — the layout transaction, and the builtin FLIP it closes.** *(FLIP landed
    2026-12-06 and is now out of the file: the layout pass seeds the offset, the engine decays it,
    `painted_rect` is the one drawn box, and every claim is pinned by `pipeline/layout_motion_tests.rs`
    — exact zero at 1× and 1.25×, the still-box no-op, retirement, resize, off by default. What leads
@@ -65,7 +64,7 @@ cheaper the sooner they land and more expensive the longer the current spellings
    that state belongs to an element.)* A move that glides is the framework's most-used
    animation, and a layout write that must land as one is the second: today the only way to say "these
    three writes are one layout" is to bind a follower and hope.
-3. ~~`lint.md` — the best-practice lint.~~ **Closed 2026-12-07**; the file is gone and the catalogue
+2. ~~`lint.md` — the best-practice lint.~~ **Closed 2026-12-07**; the file is gone and the catalogue
    is `docs/riode-lint.md` R17. Nineteen rules, warnings only. The last two were `manual-layout-motion`
    (a `use_layout(` site, because the engine glides a moved box itself) and the arity rule's `->`
    blind spot, which turned out to be two flat bracket counts rather than one. The lint now gates no
@@ -79,13 +78,13 @@ cheaper the sooner they land and more expensive the longer the current spellings
    because an eager brace is what makes `fill=tone {..paint}` read as the struct literal
    `tone { ..paint }` — `refuse_unbraced_struct_literal` errors and names `x={Foo { a: 1 }}`.
    The page work is the second item of `documentation.md`'s queue.
-4. **`grammars.md` — one parser, one grammar, and the spelling audit.** *(Owner's call, 2026-12-07:
+3. **`grammars.md` — one parser, one grammar, and the spelling audit.** *(Owner's call, 2026-12-07:
    the audit leads the file. Eleven macros and twenty-odd attribute grammars landed in a short
    window; none has been checked against the rule that earned it — a shorthand may not be narrower
    than the method it stands for, and it may not be a hack. `p` takes a box, `px` does not; `m`
    takes a box, `mx` does not. Those asymmetries have to be decisions.)* Every attribute grammar is
    now build-time (2026-12-07), and four of the seven compile-vs-runtime divergences are closed.
-5. **`signatures.md` — what a call site may look like.** *(Owner's call, 2026-12-07: a constructor
+4. **`signatures.md` — what a call site may look like.** *(Owner's call, 2026-12-07: a constructor
    takes the minimum argument, so `Transition::ease(1.0)` replaces `Transition::ease(1.0,
    Ease::Linear)`. It is the same rule as the audit, one level down: a default spelled out is a
    decision the reader has to un-read.)* The hook half of that call is now its own feature and leads
@@ -94,20 +93,20 @@ cheaper the sooner they land and more expensive the longer the current spellings
 
 Then the existing list, in this order and for these reasons:
 
-6. `audit.md` — still the only Critical finding: `ElementNode::reconcile` hands `&mut TreeArena` and
+5. `audit.md` — still the only Critical finding: `ElementNode::reconcile` hands `&mut TreeArena` and
    `&mut SubscriberRouter` to arbitrary downstream code, so any element or component author can rewrite
    the style, dirty flags and presence signals of nodes they do not own. Re-audited 2026-12-05:
    `dsl/element.rs:19-25` still passes both, `:75` still writes `component_owner` through
    `arena.get_mut`, `ReconcileCtx` appears nowhere outside the roadmap, and `dsl/` still carries 24
    `&mut TreeArena` parameters across 11 files. It falls from first to seventh only because nothing
    outside this repository can exploit it yet, while item 1 is paid for by every app written today.
-7. `seams.md` — the child seam is the surface users write every day; three of its ten items are
+6. `seams.md` — the child seam is the surface users write every day; three of its ten items are
    asymmetries that make the documented rule false in practice.
-8. `glass-renderer.md` — the engine still owns a `Pass::wgsl()` in core (the paint-ABI leak), which
+7. `glass-renderer.md` — the engine still owns a `Pass::wgsl()` in core (the paint-ABI leak), which
    contradicts the Zero-GPU contract that AGENTS.md calls invariant 1.
-9. `scroll.md` — Stage 4 is half-built (`VirtualList` shipped, `Sheet` and `Tiles` did not), so the
+8. `scroll.md` — Stage 4 is half-built (`VirtualList` shipped, `Sheet` and `Tiles` did not), so the
    framework carries a component the plan says should have moved to `examples/`.
-10. `documentation.md` — the docs are the product surface, and two of its open items are pages that do
+9. `documentation.md` — the docs are the product surface, and two of its open items are pages that do
    not exist while their nav entries do.
 
 ## Status
@@ -124,7 +123,6 @@ Then the existing list, in this order and for these reasons:
 | `dsl-deferred.md` | parked DSL surface, each with its reason | 2026-11-23 | 0 | 1 | 28 | deferred |
 | `dsl-control-flow.md` | Rust-style control flow (`if`/`match`/`for` as expressions) | 2026-11-23 | 15 | 0 | 0 | open |
 | `grammars.md` | one grammar, one parser, callable from `view!` and from Rust | 2026-12-05 | 6 | 0 | 0 | open — every attribute grammar is build-time, 4 of 7 divergences closed; the shorthand audit leads |
-| `namespace-props.md` | a namespace is a prop group, and a component may own one (`#[props(ns = "on")]`, `#[expand]`) | 2026-12-08 | 4 | 0 | 0 | open, highest priority — the resolution table and the `on:` collapse landed; the declaration and the component form are left |
 | `signatures.md` | what a call site may look like — arity, flags, chains | 2026-12-05 | 6 | 0 | 0 | open — the constructor minimum leads |
 | `toolkit.md` | `crates/toolkit/` — the platform and service crates | 2026-12-01 | 25 | 0 | 0 | open |
 | `toolkit-system.md` | desktop/system integration — tray, notifications, polkit, store | 2026-12-02 | 5 | 0 | 10 | open, mostly deferred |
@@ -136,7 +134,7 @@ Then the existing list, in this order and for these reasons:
 | `never-crash.md` | the panic policy — what may panic and what must not | 2026-12-05 | 3 | 0 | 0 | policy + 3 open |
 | `seams.md` | the child-value boundary, doc pins, verification debt | 2026-12-05 | 9 | 1 | 0 | open |
 
-Totals: **242 open, 4 unverified, 50 deferred**. Twenty-two features; three closed.
+Totals: **238 open, 4 unverified, 50 deferred**. Twenty-one features; four closed.
 
 ## Reading these numbers
 

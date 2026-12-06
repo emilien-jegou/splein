@@ -17,6 +17,34 @@ three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path
 
 ## Queued from features
 
+- [ ] 🧭 **A component may own a namespace, and no page says so.** *(from
+  `roadmap/namespace-props.md`, whose four items all landed)* The pages teach `on:click` as "the
+  engine's event namespace" and stop there. The rule is bigger: an attribute name splits at its colon
+  into a namespace and a member, the namespace owns its members, and a component declares one with
+  `#[props(default_namespace = "on")]` on a `Props` record plus `#[expand] on: Listener` on the
+  argument. Four things to state, once, with the same example:
+  - the declaration — `#[derive(Clone, Props)] #[props(default_namespace = "on")] struct Listener {
+    click: Option<Handler<ClickInfo>>, … }`, and that `Handler::new` takes the closure a view would
+    write (the record's generated setter does too);
+  - the component form — `#[component] fn Chip(#[expand] on: Listener, label: &str)`, why the
+    argument's name is the namespace it serves, and that the first `#[expand]` argument keeps the
+    flat surface (`{..bundle}`, and a bare `key = value`);
+  - the rename — `#[expand(ns = "onv2")]` serves one record under another name, so a legacy spelling
+    is a call site, not a second record;
+  - the errors — an unknown member names the members the record declares, an unknown namespace names
+    the ones that exist, and both are build errors (`schema::namespace` for the element vocabulary,
+    `bundle_namespace` for a record).
+  - Why: this is the one DSL rule a component author cannot discover by reading a page, and the
+    probe (`crates/core/riode-elements/tests/namespace_probe.rs`) is the only place it is written
+    down today.
+  - Where: `40PropReference.mdx` (the `on:` section states the split and links the component form),
+    `01ViewMacro.mdx` (the attribute grammar: `namespace:member`, the kebab member, the braces rule),
+    and `36Components.mdx` (`#[expand]`, next to the `{..bundle}` spread it shares a slot with).
+  - Gate: the site builds; the three pages show the same `Listener` example spelled the same way;
+    `grep -rn "default_namespace" documentation/src` finds at least the three pages above.
+  - Note for whoever writes it: two members cannot collide, because a member *is* a field name and
+    `pointer-down` is not a Rust field — the kebab spelling exists only at a call site.
+
 - [ ] 🧭 **The event pages teach one `on:` prop per event, and the return type as the stop.** *(from
   `roadmap/namespace-props.md`, whose collapse landed)* The `_handled` twins are gone from the schema,
   so every page that shows `on:key_handled={input.key_handler()}` or explains "the twins" is now

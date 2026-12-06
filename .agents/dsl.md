@@ -153,13 +153,40 @@ and the attribute that was meant to follow disappears into it.
 `x={Foo { a: 1 }}`. `crates/core/riode-elements/tests/attr_value_probe.rs` is
 the inventory: one prop per shape, with its braced twin.
 
-The one hyphenated name in the whole DSL is the event namespace: write
-`on:pointer-down`, not `on:pointer_down`. `attr_method` maps `-` and `:` to `_`
-before it resolves the setter, so all three spellings work, and the kebab form is
-the canonical one because an event name is not a Rust name — the vocabulary it
-belongs to (ARIA, CSS, DOM events) is hyphenated. Every other prop stays
-`snake_case`, because its value is a Rust expression and `align_self=Align::End`
-should read as Rust on both sides of the `=`.
+**A colon is a namespace, not a prefix.** `on:pointer-down` is two words: the
+namespace `on`, which owns a list of members, and the member `pointer-down`,
+which the namespace must accept. `riode-grammar::namespace` is the one resolution
+point (`split`, `normalize`, `flatten`) and both macro crates link it, so an
+element and a component resolve a namespaced name the same way:
+
+- `schema/namespace.rs` declares the element vocabulary: `on` states its members,
+  `text` derives them from its own property rows.
+- A component declares one with the record it takes whole:
+
+  ```rust
+  #[derive(Clone, Props)]
+  #[props(default_namespace = "on")]
+  struct Listener { click: Option<Handler<ClickInfo>>, … }
+
+  #[component]
+  fn Chip(#[expand] on: Listener, label: &str) -> impl IntoElement { … }
+
+  view! { <Chip on:click={move |i: &ClickInfo| …} /> }
+  ```
+
+  The argument's name is the namespace it serves; `#[expand(ns = "onv2")]` serves
+  the same record under another name; the first `#[expand]` argument keeps the
+  flat surface (`{..bundle}` and a bare `key = value`).
+- A member is hyphenated because an event name is not a Rust name — the
+  vocabulary it belongs to (ARIA, CSS, DOM events) is hyphenated — and
+  `normalize` maps `-` to `_` so the setter and the record's field are the same
+  word. Every other prop stays `snake_case`, because its value is a Rust
+  expression and `align_self=Align::End` should read as Rust on both sides of the
+  `=`.
+- An unknown member and an unknown namespace are **build errors that name what
+  exists**: the members a record declares, or the namespaces the engine does.
+  Nothing flattens into a property lookup that reports a name the author never
+  wrote.
 
 ---
 
@@ -796,15 +823,15 @@ coalesces several writes into one redraw instead of one per `set`.
 | Handler | Payload |
 | :--- | :--- |
 | `on:click` | `ClickInfo { position, click_count }` |
-| `on:pointer_down` | `PointerEvent { position, button, phase, click_count, shift, alt, ctrl, meta }` |
-| `on:pointer_up` | `PointerEvent` |
-| `on:pointer_move` | `PointerEvent` |
-| `on:pointer_enter` | `HoverInfo { position }` |
-| `on:pointer_leave` | `HoverInfo` |
+| `on:pointer-down` | `PointerEvent { position, button, phase, click_count, shift, alt, ctrl, meta }` |
+| `on:pointer-up` | `PointerEvent` |
+| `on:pointer-move` | `PointerEvent` |
+| `on:pointer-enter` | `HoverInfo { position }` |
+| `on:pointer-leave` | `HoverInfo` |
 | `on:wheel` | `WheelInfo { position, delta_x, delta_y, … }` |
-| `on:drag_start` | `DragInfo { position, delta, velocity, held }` |
-| `on:drag_step` | `DragInfo` |
-| `on:drag_end` | `DragInfo` |
+| `on:drag-start` | `DragInfo { position, delta, velocity, held }` |
+| `on:drag-step` | `DragInfo` |
+| `on:drag-end` | `DragInfo` |
 | `on:key` | `KeyEvent { code, shift, alt, ctrl, meta, repeat }` |
 
 One prop per event, and the handler's **return type** decides whether it continues:
@@ -815,17 +842,18 @@ type could say it.
 
 `on:` is a **namespace**, not a prefix: the name splits at the colon into
 namespace and member (`on` + `pointer_down`), and the namespace owns its members —
-`schema/namespace.rs` declares them once and a test keeps the property table in
-step. `on:pointer-down` and `on:pointer_down` are one member; `ref={…}` is stored
-as `bind_ref`. The colon is the spelling used everywhere because it reads as a
-namespace, which is also what lets a component declare one of its own later.
+`schema/namespace.rs` declares them for the engine, and a component declares its
+own with `#[props(default_namespace = "on")]` + `#[expand] on: Listener` (see §1).
+`on:pointer-down` and `on:pointer_down` are one member; `ref={…}` is stored as
+`bind_ref`. The kebab spelling is the canonical one, and the colon is what makes a
+namespace a first-class name rather than a string prefix.
 
 Stopping is the pointed case — a card whose inner chip should not also fire the
 card's click:
 
 ```rust
-<g on:pointer_down={move |_e: &PointerEvent| { chip.set(true); Propagation::Stop }} />
-<g on:pointer_down={move |_e: &PointerEvent| card.set(true)} />
+<g on:pointer-down={move |_e: &PointerEvent| { chip.set(true); Propagation::Stop }} />
+<g on:pointer-down={move |_e: &PointerEvent| card.set(true)} />
 ```
 
 `hit_test` decides whether a box can be hit at all: `"auto"` (default — only
@@ -842,8 +870,8 @@ declaring one only overrides where you say it.
 **Hover, active and focus are not pseudo-classes.** They are signals:
 
 ```
-<g on:pointer_enter={move |_| hov.set(true)}
-   on:pointer_leave={move |_| hov.set(false)}
+<g on:pointer-enter={move |_| hov.set(true)}
+   on:pointer-leave={move |_| hov.set(false)}
    fill={hov.map(|h| if h { 0xEEEEEE } else { 0xFFFFFF })} />
 ```
 
@@ -880,8 +908,8 @@ Keys are not handled by `Focusable`: the controller's root handler owns
 Tab/Shift+Tab/Enter/Space, which is why `on:key={input.key_handler()}` goes
 on the root. A `on_key` handler elsewhere only sees what reaches it.
 
-**Dragging has a builder.** Wiring `on:pointer_down` + `on:drag_step` +
-`on:drag_end` by hand is the long way; `Drag` does the state for you:
+**Dragging has a builder.** Wiring `on:pointer-down` + `on:drag-step` +
+`on:drag-end` by hand is the long way; `Drag` does the state for you:
 
 ```rust
 let at = use_gesture();                       // Signal<Option<Point>>, None when not held
@@ -941,12 +969,12 @@ dispatch, and only what it leaves unconsumed reaches the handler slots:
 
 | Dispatch | Typed event offered | Slot it pre-empts with `Stop` |
 | :--- | :--- | :--- |
-| press | `PointerEvent` (`PointerPhase::Down`) | `on:pointer_down` |
-| release | `PointerEvent` (`Up`), then `ClickInfo` | `on:pointer_up`, `on:click` |
-| move | `PointerEvent` (`Move`) | `on:pointer_move` |
-| drag | `DragInfo` — started / step / ended | `on:drag_start`, `on:drag_step`, `on:drag_end` |
+| press | `PointerEvent` (`PointerPhase::Down`) | `on:pointer-down` |
+| release | `PointerEvent` (`Up`), then `ClickInfo` | `on:pointer-up`, `on:click` |
+| move | `PointerEvent` (`Move`) | `on:pointer-move` |
+| drag | `DragInfo` — started / step / ended | `on:drag-start`, `on:drag-step`, `on:drag-end` |
 | wheel | `WheelInfo` (with `ScrollPhase`) | the viewport's wheel handling |
-| hover | `HoverInfo` on the node entered | `on:pointer_enter` / `on:pointer_leave` |
+| hover | `HoverInfo` on the node entered | `on:pointer-enter` / `on:pointer-leave` |
 | key | `KeyEvent` | `on:key` |
 
 There is no separate `MouseDown`/`MouseUp` type: mousedown *is* `PointerEvent` with phase `Down`,

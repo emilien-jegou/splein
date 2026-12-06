@@ -85,3 +85,7 @@ pub(crate) fn arms(name: &syn::Ident, served: &[Served]) -> TokenStream2 {
     });
     quote! { #(#arms)* }
 }
+
+#[cfg(test)]
+#[path = "namespace_tests.rs"]
+mod tests;

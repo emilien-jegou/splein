@@ -63,3 +63,7 @@ pub(crate) fn arms(name: &syn::Ident, namespace: Option<&str>) -> syn::Result<To
         };
     })
 }
+
+#[cfg(test)]
+#[path = "bundle_namespace_tests.rs"]
+mod tests;
