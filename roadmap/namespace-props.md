@@ -38,7 +38,7 @@
 > members, because the member is resolved inside the component's `*_attr!` expansion.
 >
 > **So the shape is: a namespace is a bundle whose dispatch is keyed by `namespace:member` instead of
-> by `key`.** `#[props(ns = "on")] struct Listener { click, drag, … }` emits the bundle the
+> by `key`.** `#[props(default_namespace = "on")] struct Listener { click, drag, … }` emits the bundle the
 > `#[expand]` path already consumes plus `NS_NAME`/`NS_MEMBERS` and a member-keyed dispatcher;
 > `#[expand] on: Listener` (with `#[expand(ns = "onv2")] on: Listener` renaming the namespace at the
 > component) tells `attr_dispatch` to emit the `on_click`-style arms as `ns_member` arms.
@@ -47,6 +47,14 @@
 > namespace is the argument's name, and `#[props(ns = …)]` declares which namespace its members
 > belong to. When the two disagree the `#[expand(ns = …)]` spelling wins at the call site, which is the
 > rename: one `Listener` type can be served under `on` on one component and `onv2` on another.
+
+> **The settled spelling (owner's call 2026-12-08).** One argument form, one word: `#[expand]` means
+> "this argument takes the record whole", and whether the record also answers to a namespace is the
+> record's own business — `#[props(default_namespace = "on")]` on the type declares the default,
+> `#[expand(ns = "onv2")]` on the argument overrides it for that component. There is no
+> `#[namespace]` argument form: a `Paint` bundle and a `Listener` namespace are expanded the same way
+> and differ only in whether a namespace was declared. The declaration is inert until an `#[expand]`
+> argument of that type exists, which is what makes it a default rather than a switch.
 
 > **The design constraint that decides everything below.** A component's namespace must resolve
 > through the *same* function as the engine's, and the member set must come from a declaration — a
