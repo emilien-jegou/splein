@@ -6552,7 +6552,7 @@ fn capture_stdout<T>(action: impl FnOnce() -> Result<T, String>) -> Result<(T, S
         // SAFETY: the read end is owned by this thread and closed on drop.
         let mut file = unsafe { fs::File::from_raw_fd(pipe_fds[0]) };
         let mut output = String::new();
-        file.read_to_string(&mut output).map(|_| output)
+        file.read_to_string(&mut output).map(|_| output) // riode-lint: allow(unbounded-read): a file the harness opened itself, not a peer
     });
     // SAFETY: redirects the still-owned pipe write end onto stdout.
     let redirected = unsafe { libc::dup2(pipe_fds[1], libc::STDOUT_FILENO) };

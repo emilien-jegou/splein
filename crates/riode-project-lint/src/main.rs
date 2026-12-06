@@ -96,6 +96,10 @@ fn riode_preset() -> Config {
         // Empty here too: a crate names itself in the RON file once it has
         // finished migrating, which makes the ratchet a project decision.
         practice_deny: Vec::new(),
+        // The only rule whose subject is the tests themselves: an assertion that
+        // cannot fail is a gate that reads as evidence, and it hides nothing in a
+        // fixture but everything in a regression test (`roadmap/lint-guidelines.md`).
+        scan_tests: vec!["vacuous-assertion".into()],
     }
 }
 

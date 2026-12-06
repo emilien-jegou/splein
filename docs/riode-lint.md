@@ -212,6 +212,7 @@ vocabulary is verified while compiling.
 | `flag-argument` | a call with two or more opaque arguments (`true`, `false`, `None`, `vec![]`, `Vec::new()`, `Default::default()`, `""`, `&[]`) | a marker method or a value type |
 | `hook-arity` | a `use_*` hook taking more than three positional arguments | the chain form, or one spec value |
 | `manual-layout-motion` | a `use_layout(…)` call site | nothing: the engine glides a moved box by itself (`layout_motion="none"` is the opt-out) |
+| `display-as-identity` | a type parameter bounded by `Display` or `ToString` (`K: ToString`, `+ Display`) | `Hash + Eq` for identity, `Display` for messages — two values can print alike and still be different keys |
 | `redundant-braces` | an attribute written `={…}` whose braces hold one literal or one path | the bare value — `gap=8`, not `gap={8}` |
 | `prop-separator` | an `on:` attribute whose event name is written with underscores | `on:pointer-down` — an event name is not a Rust name |
 | `hook-subject` | a hook whose first argument is the thing it is about (`use_transition(t, x)`, `use_flip(r, …)`) | the method on that value — `t.bind(x)`, `r.flip(…)`, `card.viewport_progress()` |
@@ -275,6 +276,54 @@ practice_deny: ["crates/ui/riode-ui-shell"],
 Prefix-matched on path components. Warnings for everyone else stay warnings:
 a brand-new rule over a large tree either drowns or blocks, and neither gets it
 adopted.
+
+### R18 — the escape is local, and it carries a reason
+
+A rule this blunt has to accept that some sites are right. The escape is a comment
+on the offending line:
+
+```rust
+for line in BufReader::new(&mut stream).lines() { // riode-lint: allow(unbounded-read): a record we framed ourselves
+```
+
+Three properties make it a mechanism rather than a loophole. It is **local** — it
+covers that line only, so it cannot drift into being about a package the way a
+config path list does. It is **in the code** — a reader of the site sees why, and
+the finding's ledger entry lives where the finding is. And it **requires a
+reason**: `allow(unbounded-read):` with nothing after the colon is not an
+allowance, because an escape with no argument is exactly the silence the rules
+exist to prevent. A rule may be named bare (`unbounded-read`) or with its family
+key (`practice:display-as-identity`).
+
+### R19 — an assertion that cannot fail is a gate that proves nothing
+
+`vacuous-assertion` refuses an `assert!`/`debug_assert!` whose condition contains
+`|| true`, or is a literal `true`. It reads as evidence — that is the danger — and
+in a regression test it is worse than no test, because the next reader trusts it.
+
+This is the one rule whose subject is the tests, so it needs the config key that
+says which rules may look at them:
+
+```ron
+// riode-project-lint.ron
+scan_tests: ["vacuous-assertion"],
+```
+
+Rules skip `tests/`, `*_tests.rs` and `#[cfg(test)]` modules by convention: a
+fixture legitimately builds the run-time form, and a test may read whatever it
+likes. A rule opts in **by rule id**, never by path, so the exemption stays about
+the rule.
+
+### R20 — a read that grows without a bound is the peer's decision
+
+`unbounded-read` refuses `read_line`, a reader's `read_to_string`, and `lines()`
+on a buffered reader. A `String` grown to the next newline the peer may never send
+is unbounded allocation decided by whoever is on the other end of the socket or
+the pipe — the shape of every memory-exhaustion report against a daemon.
+
+Two things it deliberately does not flag: `str::lines()`, which splits text
+already in memory and grows nothing, and `fs::read_to_string(path)`, which takes a
+path rather than a receiver.
 
 ## Review rules (not yet mechanically enforceable)
 

@@ -3,6 +3,7 @@
 
 use std::path::Path;
 
+use crate::allow::Allowed;
 use crate::baseline::Violations;
 use crate::calls;
 use crate::elements;
@@ -43,6 +44,7 @@ pub(crate) fn inspect(root: &Path, config: &Config) -> Violations {
             continue;
         }
         let lines = files::lines(&path);
+        let allowed = Allowed::read(&lines);
         let test_regions = files::cfg_test_regions(&lines);
         let in_test = |number: usize| {
             test_regions
@@ -59,6 +61,7 @@ pub(crate) fn inspect(root: &Path, config: &Config) -> Violations {
                     Matcher::Literal(needles) => needles
                         .iter()
                         .any(|needle| parses_a_literal(line, needle)),
+                    Matcher::DisplayIdentity => binds_identity_to_display(line),
                     Matcher::OpaqueArguments
                     | Matcher::HookArity
                     | Matcher::Call(_)
@@ -67,13 +70,13 @@ pub(crate) fn inspect(root: &Path, config: &Config) -> Violations {
                     | Matcher::PropSeparator => false,
                 };
                 if found {
-                    record(&mut violations, practice.id, &relative, number);
+                    record(&mut violations, &allowed, practice.id, &relative, number);
                 }
             }
         }
         for line in calls::wide_signatures(&lines, MAX_POSITIONAL) {
             if !in_test(line) {
-                record(&mut violations, "shorthand-arity", &relative, line);
+                record(&mut violations, &allowed, "shorthand-arity", &relative, line);
             }
         }
         for (start, text) in elements::view_blocks(&lines) {
@@ -83,7 +86,7 @@ pub(crate) fn inspect(root: &Path, config: &Config) -> Violations {
                     // line a human has to edit.
                     let line = start + text[..offset].matches('\n').count();
                     if !in_test(line) {
-                        record(&mut violations, practice.id, &relative, line);
+                        record(&mut violations, &allowed, practice.id, &relative, line);
                     }
                 }
             }
@@ -110,10 +113,11 @@ pub(crate) fn inspect(root: &Path, config: &Config) -> Violations {
                         Matcher::Literal(_)
                         | Matcher::TextChild
                         | Matcher::RedundantBraces
-                        | Matcher::PropSeparator => false,
+                        | Matcher::PropSeparator
+                        | Matcher::DisplayIdentity => false,
                     };
                     if found {
-                        record(&mut violations, practice.id, &relative, start);
+                        record(&mut violations, &allowed, practice.id, &relative, start);
                     }
                 }
             }
@@ -132,8 +136,39 @@ fn element_sites(matcher: &Matcher, text: &str) -> Vec<usize> {
     }
 }
 
-fn record(violations: &mut Violations, id: &str, relative: &str, line: usize) {
-    violations.insert((format!("practice:{id}"), format!("{relative}:{line}")));
+/// Records one finding, unless the line it sits on allows the rule.
+///
+/// The escape is read from the file the finding is in, so a rule can be blunt:
+/// the site that is right for a reason says so where a reader of the code will
+/// find it, and deleting the comment is what re-arms the rule.
+fn record(violations: &mut Violations, allowed: &Allowed, id: &str, relative: &str, line: usize) {
+    let check = format!("practice:{id}");
+    if allowed.permits(line, &check) {
+        return;
+    }
+    violations.insert((check, format!("{relative}:{line}")));
+}
+
+/// Whether `line` bounds a type parameter by `Display` or `ToString`.
+///
+/// The needle is the bound sign in front of the word, not the word: `fmt::Display`
+/// and `riode::Display` are paths, and a plain substring rule would report every
+/// one of them as an identity by rendering.
+fn binds_identity_to_display(line: &str) -> bool {
+    ["Display", "ToString"].iter().any(|word| {
+        line.match_indices(word).any(|(at, _)| {
+            let after = &line[at + word.len()..];
+            if after.starts_with(|c: char| c.is_alphanumeric() || c == '_') {
+                return false; // `DisplayList` is another word
+            }
+            let before = line[..at].trim_end();
+            match before.chars().next_back() {
+                Some('+') => true,
+                Some(':') => !before[..before.len() - 1].trim_end().ends_with(':'),
+                _ => false,
+            }
+        })
+    })
 }
 
 /// Whether `line` parses one of `needle`'s grammars from a string literal.

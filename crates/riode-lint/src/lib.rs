@@ -2,6 +2,7 @@
 
 #![allow(clippy::redundant_pub_crate)] // modules are intentionally private; items are crate-internal
 
+mod allow;
 mod baseline;
 mod calls;
 mod dependency;
@@ -10,6 +11,7 @@ pub mod cli;
 mod clippy;
 mod config;
 mod files;
+mod guards;
 mod panics;
 mod policy;
 mod practices;

@@ -155,7 +155,7 @@ fn stream_pipes(
     for (err, reader) in take_pipes(child) {
         let sender = bridge.sender();
         thread::spawn(move || {
-            for line in BufReader::new(reader).lines() {
+            for line in BufReader::new(reader).lines() { // riode-lint: allow(unbounded-read): roadmap/hardening.md — the bounded reader replaces this
                 match line {
                     Ok(line) => sender.emit(ProcessEvent::Line { err, line }),
                     Err(error) => {

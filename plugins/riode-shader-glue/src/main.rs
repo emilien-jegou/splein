@@ -24,7 +24,7 @@ fn main() {
     let input = if path == "-" {
         use std::io::Read;
         let mut s = String::new();
-        std::io::stdin().read_to_string(&mut s).expect("read stdin");
+        std::io::stdin().read_to_string(&mut s).expect("read stdin"); // riode-lint: allow(unbounded-read): a CLI reading what the developer piped
         s
     } else {
         std::fs::read_to_string(path).expect("read file")

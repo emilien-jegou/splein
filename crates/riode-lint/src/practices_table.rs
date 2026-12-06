@@ -21,6 +21,9 @@ pub(crate) enum Matcher {
     RedundantBraces,
     /// An `on:` attribute whose event name is written with underscores.
     PropSeparator,
+    /// A type parameter bounded by `Display`/`ToString`, which is a rendering
+    /// where an identity may be meant.
+    DisplayIdentity,
 }
 
 /// One preferred spelling: what the code says today, what it should say, and
@@ -141,6 +144,12 @@ pub(crate) const PRACTICES: &[Practice] = &[
         matcher: Matcher::Call(&["use_layout"]),
         preferred: "the builtin layout motion — delete the hook; `layout_motion=\"none\"` opts a box out",
         why: "the engine measures the box's move and springs it home; `use_layout` samples a frame late and needs a trigger the engine does not",
+    },
+    Practice {
+        id: "display-as-identity",
+        matcher: Matcher::DisplayIdentity,
+        preferred: "`Hash + Eq` for identity, `Display` for messages",
+        why: "two values can print alike and still be different keys, and a cache that shares a key shares its state",
     },
     Practice {
         id: "shorthand-arity",

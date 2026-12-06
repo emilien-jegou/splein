@@ -74,7 +74,7 @@ pub fn exchange(
 /// Reads one line-delimited JSON response from a buffered reader. EOF maps to an error.
 pub fn read_response(reader: &mut impl BufRead) -> std::io::Result<GreetdResponse> {
     let mut line = String::new();
-    let read = reader.read_line(&mut line)?;
+    let read = reader.read_line(&mut line)?; // riode-lint: allow(unbounded-read): roadmap/hardening.md — same greeting-socket record, same fix
     if read == 0 {
         return Err(std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "greetd closed"));
     }

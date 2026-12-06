@@ -87,6 +87,16 @@ pub(crate) fn statements(lines: &[String]) -> Vec<(usize, String)> {
     out
 }
 
+/// Collapses every run of whitespace to one space and trims the ends, so a
+/// matcher reads a statement's shape instead of its indentation.
+///
+/// A logical line keeps its newlines out — [`statements`] already joined them —
+/// but keeps the spacing inside them, because a needle like `let _ =` is two
+/// tokens and collapsing all whitespace would merge them.
+pub(crate) fn collapse(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 /// Whether every parenthesis in `text` is closed.
 fn parens_balanced(text: &str) -> bool {
     let mut depth = 0i32;

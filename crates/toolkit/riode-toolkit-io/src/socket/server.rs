@@ -166,7 +166,7 @@ fn accept_loop(sender: BridgeSender<ServerEvent>, listener: Arc<Mutex<Option<Uni
                 let sender = sender.clone();
                 let conn_id = NEXT_CONN.fetch_add(1, Ordering::Relaxed);
                 thread::spawn(move || {
-                    for line in BufReader::new(stream).lines() {
+                    for line in BufReader::new(stream).lines() { // riode-lint: allow(unbounded-read): roadmap/hardening.md — the bounded reader replaces this
                         match line {
                             Ok(line) => sender.emit(ServerEvent::Line { conn: conn_id, line }),
                             Err(_) => break,

@@ -150,7 +150,7 @@ impl Socket {
 
 fn spawn_reader(sender: BridgeSender<SocketEvent>, stream: UnixStream) {
     thread::spawn(move || {
-        for line in BufReader::new(stream).lines() {
+        for line in BufReader::new(stream).lines() { // riode-lint: allow(unbounded-read): roadmap/hardening.md — the bounded reader replaces this
             match line {
                 Ok(line) => sender.emit(SocketEvent::Line(line)),
                 Err(_) => break,

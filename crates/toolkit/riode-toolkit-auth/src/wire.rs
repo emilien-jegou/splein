@@ -63,7 +63,7 @@ pub(crate) fn write_event(
 
 pub(crate) fn read_event(stream: &mut impl std::io::BufRead) -> std::io::Result<PamEvent> {
     let mut line = String::new();
-    let read = stream.read_line(&mut line)?;
+    let read = stream.read_line(&mut line)?; // riode-lint: allow(unbounded-read): roadmap/hardening.md — the frame codec gains MAX_FRAME
     if read == 0 {
         // EOF: the child died mid-conversation
         return Ok(PamEvent::Exit(PamResult::Aborted));

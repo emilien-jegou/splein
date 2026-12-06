@@ -48,6 +48,14 @@ pub struct Config {
     /// that way — the same ratchet, one crate at a time.
     #[serde(default)]
     pub practice_deny: Vec<String>,
+    /// Rule ids that also scan test sources.
+    ///
+    /// Policy and practice rules skip `tests/`, `*_tests.rs` and `#[cfg(test)]`
+    /// modules by convention: a fixture legitimately builds the run-time form and
+    /// a test may read whatever it likes. A rule about *tests* has to opt in, and
+    /// it opts in by rule id rather than by path, so the exemption stays about
+    /// the rule instead of about a package. See [`Config::scans_tests`].
+    pub scan_tests: Vec<String>,
 }
 
 /// A direct dependency that must not appear in a package's normal dependencies.
@@ -73,11 +81,23 @@ impl Default for Config {
             panic_allow: Vec::new(),
             panic_skip: Vec::new(),
             practice_deny: Vec::new(),
+            scan_tests: Vec::new(),
         }
     }
 }
 
 impl Config {
+    /// Whether `rule` also scans test sources.
+    ///
+    /// Matched on the rule id with or without its family prefix, so a policy file
+    /// may name either `vacuous-assertion` or `practice:vacuous-assertion`.
+    pub fn scans_tests(&self, rule: &str) -> bool {
+        let bare = rule.rsplit(':').next().unwrap_or(rule);
+        self.scan_tests
+            .iter()
+            .any(|listed| listed == rule || listed == bare)
+    }
+
     /// Whether a best-practice finding in `relative` blocks the gate.
     ///
     /// Prefix-matched on path components, like `panic_skip`: `practice_deny:
@@ -121,6 +141,8 @@ struct Patch {
     panic_skip: Option<Vec<String>>,
     #[serde(default, deserialize_with = "some")]
     practice_deny: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "some")]
+    scan_tests: Option<Vec<String>>,
 }
 
 /// Accept a plain RON value for an optional field (`max_code_lines: 300`),
@@ -180,6 +202,9 @@ impl Config {
         }
         if let Some(deny) = patch.practice_deny {
             base.practice_deny = deny;
+        }
+        if let Some(rules) = patch.scan_tests {
+            base.scan_tests = rules;
         }
         Ok(base)
     }

@@ -6,6 +6,15 @@
 // rule ignores comments and `#[cfg(test)]` modules. A file joins this list only
 // for one of the classes `roadmap/never-crash.md` §2 already argues for.
 (
+    // Rules that also scan test sources (`roadmap/lint-guidelines.md`). Policy and
+    // practice rules skip `tests/`, `*_tests.rs` and `#[cfg(test)]` modules by
+    // convention; a rule about tests opts in here, by rule id and never by path.
+    scan_tests: [
+        // An assertion whose condition contains `|| true` asserts nothing, which
+        // in a regression test is worse than no test at all.
+        "vacuous-assertion",
+    ],
+
     panic_allow: [
         // Authoring grammars: a debug build names the typo, a release build logs
         // and falls back. Never reached by a correct program.

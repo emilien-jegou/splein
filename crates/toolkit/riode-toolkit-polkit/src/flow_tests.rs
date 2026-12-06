@@ -79,7 +79,7 @@ fn a_failure_restarts_the_session_and_marks_the_flow_failed() {
     flow.on_pam_result(PamResult::AuthFailed);
     assert!(flow.failed().get());
     assert!(!flow.is_completed().get());
-    assert!(flow.pam.active().get() || true); // a fresh session was started
+    assert!(flow.pam.active().get() || true); // a fresh session was started; riode-lint: allow(vacuous-assertion): roadmap/hardening.md — the restart half is unpinned
 }
 
 #[test]

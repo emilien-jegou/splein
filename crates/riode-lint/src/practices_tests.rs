@@ -275,3 +275,32 @@ fn a_string_child_is_not_a_site() {
 
     assert!(fixture.findings().is_empty());
 }
+
+/// A rendering is not an identity. The rule reports the bound and says which one
+/// to write instead, because only the author can say whether the key is meant to
+/// be the value — and every `fmt::Display` path is left alone, which is what an
+/// impl looks like.
+#[test]
+fn a_display_bound_is_flagged_and_a_path_is_not() {
+    let fixture = Fixture::new(&[(
+        "crates/app/src/lib.rs",
+        "pub fn keyed<K: ToString>(key: K) -> String {\n    key.to_string()\n}\n\nimpl fmt::Display for Key {\n    fn fmt(&self, f: &mut Formatter<'_>) -> Result {\n        write!(f, \"{}\", self.0)\n    }\n}\n",
+    )]);
+
+    assert_eq!(
+        fixture.checks(),
+        vec!["practice:display-as-identity".to_string()]
+    );
+}
+
+/// The escape is the point of the mechanism: a rule this blunt has to accept that
+/// some bounds are about messages, and the comment is where that is written down.
+#[test]
+fn an_allowance_clears_a_practice_site() {
+    let fixture = Fixture::new(&[(
+        "crates/app/src/lib.rs",
+        "pub fn label<D: Display>(value: D) -> String { // riode-lint: allow(display-as-identity): a message, not a key\n    value.to_string()\n}\n",
+    )]);
+
+    assert!(fixture.findings().is_empty());
+}
