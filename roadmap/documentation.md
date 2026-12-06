@@ -17,6 +17,18 @@ three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path
 
 ## Queued from features
 
+- [ ] 🧭 **One click, a finger count, and no smart-zoom prop.** *(from `roadmap/gestures.md`, whose
+  `ClickInfo::contacts` item landed)* `on:click` fires once per tap and its payload carries
+  `click_count` (how many in the burst) beside `contacts` (how many fingers). The page should show
+  the three spellings that fall out of it — a mouse double click is `(2, 1)`, a two-finger tap is
+  `(1, 2)`, macOS's smart zoom is `(2, 2)` — and say why the second field exists at all: a prop per
+  finger count per platform is what it replaces.
+  - Why: every trackpad user expects a two-finger tap to be a secondary click, and before this the
+    engine reported no click at all once a second finger landed.
+  - Where: the gesture page (queued above), in the pointer section beside `context-menu`.
+  - Gate: the page shows one `on:click` handling three `(click_count, contacts)` pairs, and the site
+    builds.
+
 - [ ] 🧭 **Focus has an event now, and the page teaches the bit instead.** *(from
   `roadmap/gestures.md`, whose `focus`/`blur` item landed)* `on:focus` / `on:blur` take
   `FocusInfo { focused: bool }`. Three claims worth stating: the handler fires **after** the

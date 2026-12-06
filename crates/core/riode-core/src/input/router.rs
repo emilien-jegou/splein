@@ -11,7 +11,8 @@ use crate::input::handlers::Propagation;
 use crate::input::handler::Handler;
 use crate::input::hit::{hit_chain, HitNode, HitTest};
 use crate::input::keyboard::{KeyCode, KeyEvent};
-use crate::input::tracker::{PointerTracker, TrackerChange};
+use crate::input::event::TrackerChange;
+use crate::input::tracker::PointerTracker;
 use crate::tree::NodeId;
 use crate::tree::TreeArena;
 
@@ -448,9 +449,9 @@ impl PointerRouter {
                 handled |= self.dispatch_gesture(arena, &info);
             }
             TrackerChange::GestureHeld => {}
-            TrackerChange::Released { click } => {
+            TrackerChange::Released { click, contacts } => {
                 self.hold = None;
-                handled |= self.handle_release(arena, event, click);
+                handled |= self.handle_release(arena, event, click, contacts);
             }
             TrackerChange::DragEnded => {
                 self.hold = None;
@@ -684,7 +685,13 @@ impl PointerRouter {
         handled
     }
 
-    fn handle_release(&mut self, arena: &mut TreeArena, event: &PointerEvent, click: u32) -> bool {
+    fn handle_release(
+        &mut self,
+        arena: &mut TreeArena,
+        event: &PointerEvent,
+        click: u32,
+        contacts: u8,
+    ) -> bool {
         let mut handled = false;
         let origin = self.press_chain.first().copied();
         let released = self.typed_claims(&*arena, origin, event);
@@ -692,6 +699,7 @@ impl PointerRouter {
         let click_info = ClickInfo {
             position: event.position,
             click_count: click,
+            contacts,
         };
         let clicked = click > 0 && self.typed_claims(&*arena, origin, &click_info);
         handled |= clicked;
@@ -709,6 +717,7 @@ impl PointerRouter {
                 let info = ClickInfo {
                     position: event.position,
                     click_count: click,
+                    contacts,
                 };
                 // Content clicks (span handlers, T5.3) fire innermost-first,
                 // before the node's own handler set — the DOM order.

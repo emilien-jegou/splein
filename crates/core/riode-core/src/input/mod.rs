@@ -59,7 +59,7 @@
 //!
 //! | Module | Holds |
 //! |--------|-------|
-//! | [`event`] | [`PointerEvent`], [`PointerPhase`], [`PointerButton`], [`ClickInfo`], [`DragInfo`], [`HoverInfo`], [`CursorIcon`] |
+//! | [`event`] | [`PointerEvent`], [`PointerPhase`], [`PointerButton`], [`ClickInfo`], [`DragInfo`], [`HoverInfo`], [`CursorIcon`], [`TrackerChange`] |
 //! | [`hit`] | [`hit_chain`], [`HitNode`], [`HitTest`] — painter-ordered resolution mirroring compile order, in reverse |
 //! | [`tracker`] | [`PointerTracker`]: the gesture state machine (thresholds, velocity, bursts) |
 //! | [`router`] | [`PointerRouter`]: dispatch, capture, hover, focus, keyboard routing |
@@ -99,6 +99,7 @@ mod imports {
     };
 }
 
+pub mod click_burst;
 pub mod clipboard;
 pub mod event;
 pub mod gesture;
@@ -132,6 +133,9 @@ mod key_up_tests;
 #[path = "focus_report_tests.rs"]
 mod focus_report_tests;
 #[cfg(test)]
+#[path = "tap_contacts_tests.rs"]
+mod tap_contacts_tests;
+#[cfg(test)]
 #[path = "gesture_route_tests.rs"]
 mod gesture_route_tests;
 #[cfg(test)]
@@ -139,11 +143,12 @@ mod gesture_route_tests;
 mod press_gesture_tests;
 pub mod tracker;
 
+pub use click_burst::{ClickBurst, CLICK_BURST_SECS};
 pub use clipboard::{join_parts, CutPayload};
 pub use event::{
     CancelInfo, ClickInfo, ContextInfo, CursorIcon, DragInfo, FocusInfo, GesturePhase, HoverInfo,
     LongPressInfo, PinchInfo, PointerButton, PointerEvent, PointerId, PointerPhase, SwipeDirection,
-    SwipeInfo, WheelInfo,
+    SwipeInfo, TrackerChange, WheelInfo,
 };
 pub use gesture::GestureTracker;
 pub use focus_request::request_content_focus;
@@ -154,4 +159,4 @@ pub use text_input::Composition;
 pub use keyboard::{KeyCode, KeyEvent, Mods};
 pub use selection::CaretAffinity;
 pub use router::{PointerOutcome, PointerRouter};
-pub use tracker::{PointerTracker, TrackerChange, DRAG_THRESHOLD};
+pub use tracker::{PointerTracker, DRAG_THRESHOLD};

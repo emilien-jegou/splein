@@ -36,38 +36,6 @@ what decides which items are engine work and which are platform work):
 
 ## The gestures
 
-- [ ] 🧭 **A tap is a tap whatever the finger count: `ClickInfo::contacts`, and the smart zoom for
-  free.** macOS's "smart zoom" — a double-tap with two fingers on the trackpad — has no standard
-  event anywhere (`winit` reports it as a bare `SmartMagnify`, Wayland and Windows do not produce it
-  at all), and adding a `smart-zoom` prop for one platform's double-tap would be a name to maintain
-  for a gesture the vocabulary already almost has.
-  - What it actually is: **a click burst with two contacts**. `ClickInfo` already carries
-    `click_count`, and the burst machinery (expiry, per-target reset, the drag that breaks a burst)
-    is already correct. The one missing dimension is how many fingers were down, so the payload
-    grows `contacts: u8` — 1 for a mouse click, 2 for a two-finger tap, 3 for a three-finger one —
-    and every N-finger tap in the world is the same event with a different count.
-  - Why: it is the same rule as `pinch` (three readings, one event). A named prop per finger count
-    is exactly the proliferation this file exists to avoid, and it also gives two-finger tap, which
-    every trackpad user expects to be a secondary click.
-  - Where: `input/event.rs` (`ClickInfo`), `input/tracker.rs` (the burst count is per *contact set*
-    now, not per node), `input/router.rs`, `crates/core/riode-elements/src/group/handlers.rs` if the
-    payload type changes.
-  - Gate: a two-finger double-tap reports `click_count: 2, contacts: 2`; a mouse double-click reports
-    `1`; a two-finger tap that moves past the threshold is a drag and fires no click; a
-    three-finger tap reports `3`.
-
-  ```rust
-  // before — smart zoom has no event, and a two-finger tap is a right click by convention only
-  <g on:pointer-down={move |e: &PointerEvent| if e.button == Secondary { … }} />
-
-  // after — one payload, N fingers, one burst rule
-  <g on:click={move |c: &ClickInfo| match (c.click_count, c.contacts) {
-      (2, 2) => toggle_zoom(),          // macOS smart zoom, on any platform that can tap twice
-      (1, 2) => open_menu(c.position),  // a two-finger tap, which every trackpad user expects
-      _ => {}
-  }} />
-  ```
-
 - [ ] 🧭 **A pen is not a mouse in proximity: `PointerKind`, and hover before contact.** A stylus
   hovering 5 mm above the glass reports a position with **no button and no contact**, and the engine
   cannot tell that from a mouse resting over a box: `PointerEvent` has no device kind, so a drawing

@@ -26,6 +26,13 @@ const MIN_SPAN: f32 = 1.0;
 /// decision rather than a distance.
 pub const SWIPE_SPEED: f32 = 500.0;
 
+/// How far a finger may drift, in logical pixels, and still be a tap.
+///
+/// A tap is not "a gesture that did nothing": it is the gesture where every contact stayed where it
+/// was put. The allowance is the same order as the drag threshold so a finger that travelled far
+/// enough to be a drag is never also a tap.
+const TAP_SLOP: f32 = 12.0;
+
 /// The shortest throw a swipe can be, in logical pixels.
 ///
 /// Speed alone would call a 2 px jitter a flick on a high-resolution pointer;
@@ -69,6 +76,8 @@ pub fn swipe(velocity: Point, distance: f32, contacts: u8) -> Option<SwipeInfo> 
 struct Contact {
     id: PointerId,
     position: Point,
+    /// Where this contact landed, so a tap can be told from a gesture that moved.
+    press: Point,
 }
 
 /// Recognises the gestures that need more than one contact.
@@ -112,6 +121,17 @@ pub struct GestureTracker {
     distance: f32,
     /// Whether a two-contact gesture is in flight.
     active: bool,
+    /// How many fingers have landed since the surface was last free, past
+    /// [`MAX_CONTACTS`] included.
+    ///
+    /// A third finger cannot change the geometry of the first two, and it is ignored for that
+    /// purpose — but it *can* be the difference between a two-finger tap and a three-finger one, so
+    /// it is counted even when it is not read.
+    fingers: u8,
+    /// Whether any contact has drifted past [`TAP_SLOP`] since it landed.
+    moved: bool,
+    /// Set when the gesture ended as a tap: how many fingers were down.
+    tap: Option<u8>,
 }
 
 impl GestureTracker {
@@ -148,12 +168,16 @@ impl GestureTracker {
                     contact.position = event.position;
                     return self.sample(GesturePhase::Moved, at);
                 }
+                // Counted before the geometry gate: the fourth finger is not geometry, it is a
+                // finger, and a tap's name depends on it.
+                self.fingers = self.fingers.saturating_add(1);
                 if self.contacts.len() >= MAX_CONTACTS {
                     return None;
                 }
                 self.contacts.push(Contact {
                     id: event.id,
                     position: event.position,
+                    press: event.position,
                 });
                 if self.contacts.len() == MAX_CONTACTS {
                     self.origin = Some(self.geometry());
@@ -180,6 +204,11 @@ impl GestureTracker {
             PointerPhase::Move | PointerPhase::Drag => {
                 let contact = self.contacts.iter_mut().find(|c| c.id == event.id)?;
                 contact.position = event.position;
+                // Travel from where *this* contact landed, not from the other one: a two-finger pan
+                // moves both, and a tap is the gesture neither finger left.
+                let drift = (event.position.x - contact.press.x)
+                    .hypot(event.position.y - contact.press.y);
+                self.moved |= drift > TAP_SLOP;
                 self.sample(GesturePhase::Moved, at)
             }
             PointerPhase::Up => {
@@ -188,15 +217,32 @@ impl GestureTracker {
                 if had_two && self.active {
                     self.active = false;
                     self.origin = None;
+                    // Decided here, while the count is still this gesture's: the fingers that just
+                    // ended it are the ones a tap is named after.
+                    self.tap = (!self.moved).then_some(self.fingers);
                     let mut ended = self.last?;
                     ended.phase = GesturePhase::Ended;
                     ended.delta = Point::ZERO;
                     ended.contacts = self.contacts();
                     return Some(ended);
                 }
+                if self.contacts.is_empty() {
+                    // The surface is free again: the next gesture counts its own fingers.
+                    self.fingers = 0;
+                    self.moved = false;
+                }
                 None
             }
         }
+    }
+
+    /// The tap the gesture that just ended was, if any: how many fingers.
+    ///
+    /// Read once, by the tracker that owns the click burst — a tap is a click with a finger count,
+    /// not a fourth gesture. `None` when the gesture moved (it was a pinch, a pan or a twist) or when
+    /// no gesture has ended since the last call.
+    pub fn take_tap(&mut self) -> Option<u8> {
+        self.tap.take()
     }
 
     /// Drops every contact without reporting, for a gesture the platform took
@@ -208,6 +254,10 @@ impl GestureTracker {
     pub fn cancel(&mut self) -> Option<PinchInfo> {
         self.contacts.clear();
         self.origin = None;
+        // An abandoned gesture is not a tap, and the next one counts its own fingers.
+        self.tap = None;
+        self.fingers = 0;
+        self.moved = false;
         let was_active = std::mem::replace(&mut self.active, false);
         let mut last = self.last.take()?;
         if !was_active {

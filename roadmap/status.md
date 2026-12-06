@@ -84,7 +84,12 @@ type. Gate: `crates/core/riode-elements/tests/namespace_probe.rs`. Page work: th
    half that made "the key is still held" unwritable. **`focus`/`blur` landed with it**: focus moved
    silently before — the router wrote the `focused` axis bit and told nobody — so `on:focus` and
    `on:blur` are the announcement, fired on the node itself with the bit already written, blur
-   first, and the typed channel is the bubbling half that gives a container its focusin. Two rules: a gesture reports what the samples cannot,
+   first, and the typed channel is the bubbling half that gives a container its focusin. **A tap
+   became a tap whatever the finger count**: `ClickInfo` grew `contacts`, so a two-finger tap and a
+   three-finger one are the same click event with a different count — macOS's smart zoom is
+   `(2, 2)` in the burst machinery that already existed, not a prop per platform. The recogniser
+   answers `take_tap()`, the burst carries the count across the gap between the gesture's end and
+   the press's end, and both live in `input/click_burst.rs`. Two rules: a gesture reports what the samples cannot,
    and a gesture's life is `GesturePhase` — one enum, shared with the wheel. The groundwork landed
    the same day: `PointerEvent` carries a `PointerId`, and `ScrollPhase` became `GesturePhase`.
 2. **`animation-triggers.md` — the motion that follows a gesture, not a `set`.** *(FLIP landed 2026-12-06:
@@ -166,7 +171,7 @@ Then the existing list, in this order and for these reasons:
 | `toolkit.md` | `crates/toolkit/` — the platform and service crates | 2026-12-01 | 25 | 0 | 0 | open |
 | `toolkit-system.md` | desktop/system integration — tray, notifications, polkit, store | 2026-12-02 | 5 | 0 | 10 | open, mostly deferred |
 | `animation.md` | the motion API — springs, transitions, the declared phases, presence | 2026-12-03 | 11 | 0 | 2 | open |
-| `gestures.md` | the named gesture — pinch, swipe, cancel, the press-and-hold family | 2026-12-07 | 2 | 0 | 1 | open — `ClickInfo::contacts` leads |
+| `gestures.md` | the named gesture — pinch, swipe, cancel, the press-and-hold family | 2026-12-07 | 1 | 0 | 1 | open — `PointerKind::Pen` is the last |
 | `animation-triggers.md` | what starts a motion without a `set` — layout, gestures, scroll, stagger | 2026-12-03 | 2 | 0 | 0 | open — FLIP, the layout transaction, `drag="…"`, the scroll release, the element-site stagger, the stagger grid and the keyboard reorder landed; reorder's autoscroll wiring leads |
 | `animation-engine.md` | the animation execution model — tracks, sampling, scheduling | 2026-12-03 | 5 | 0 | 1 | open |
 | `documentation.md` | the end-user documentation site, and the queue features feed page work into | 2026-12-03 | 20 | 0 | 0 | open |
@@ -174,7 +179,7 @@ Then the existing list, in this order and for these reasons:
 | `never-crash.md` | the panic policy — what may panic and what must not | 2026-12-05 | 3 | 0 | 0 | policy + 3 open |
 | `seams.md` | the child-value boundary, doc pins, verification debt | 2026-12-05 | 9 | 1 | 0 | open |
 
-Totals: **244 open, 4 unverified, 51 deferred**. Twenty-two features; four closed.
+Totals: **243 open, 4 unverified, 51 deferred**. Twenty-two features; four closed.
 
 ## Reading these numbers
 

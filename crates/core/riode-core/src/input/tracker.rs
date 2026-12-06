@@ -1,7 +1,10 @@
 // Single responsibility: Pointer gesture state: capture, drag recognition, and release velocity.
 
 use crate::foundation::Point;
-use crate::input::event::{DragInfo, PinchInfo, PointerButton, PointerEvent, PointerPhase};
+use crate::input::click_burst::ClickBurst;
+use crate::input::event::{
+    DragInfo, GesturePhase, PinchInfo, PointerButton, PointerEvent, PointerPhase, TrackerChange,
+};
 use crate::input::gesture::GestureTracker;
 use crate::tree::NodeId;
 
@@ -20,9 +23,6 @@ const VELOCITY_WINDOW_SECS: f32 = 0.1;
 /// Two samples 5 ms apart say nothing about intent — a click can deliver that — so a span under this
 /// reports zero, and a click becomes a click rather than a tiny fling.
 const MIN_SPAN_SECS: f32 = 0.016;
-
-/// Idle time after which a click burst expires, so two slow clicks are two single clicks.
-const CLICK_BURST_SECS: f32 = 0.4;
 
 /// How long a press must be held, without moving past [`DRAG_THRESHOLD`], before
 /// it is a long press.
@@ -67,17 +67,10 @@ pub struct PointerTracker {
     ///
     /// Cleared when the drag threshold is crossed, so a drag never also fires a click.
     click_armed: bool,
-    /// Clicks observed in the current burst, for double-click detection.
-    clicks: u32,
+    /// The run of clicks on this target, and the tap a gesture carried into it.
+    burst: ClickBurst,
     /// Button that owns the current press/drag sequence.
     button: Option<PointerButton>,
-    /// Wall time of the most recent completed click, for burst expiry.
-    ///
-    /// The engine clock is clamped and scaled for animation, so after an idle
-    /// stretch it can never report the gap that actually passed. The burst
-    /// would then never expire in an on-demand frame loop and every click
-    /// past the second would select a paragraph. Wall time has no clamp.
-    last_click_wall: f32,
     history: Vec<Sample>,
     /// The two-contact recogniser. It reads the same samples and answers the
     /// gestures a single pointer cannot be: a pinch, a two-finger pan, a twist.
@@ -122,7 +115,7 @@ impl PointerTracker {
     /// the release: 0 is a caret press, 1 a word press, 2+ a paragraph press.
     #[inline]
     pub fn burst_count(&self) -> u32 {
-        self.clicks
+        self.burst.count()
     }
 
     /// Drops the current burst, so the next press counts as a first click.
@@ -133,7 +126,7 @@ impl PointerTracker {
     /// alone cannot tell targets apart.
     #[inline]
     pub fn reset_burst(&mut self) {
-        self.clicks = 0;
+        self.burst.reset();
     }
 
     /// Whether releasing now would deliver a click.
@@ -196,6 +189,12 @@ impl PointerTracker {
         // while it lasts.
         if let Some(info) = self.gestures.feed(event, at) {
             self.hold_for_gesture();
+            // A gesture that stayed put is not a pinch, it is a tap with two fingers —
+            // the reading a trackpad user expects to be a secondary click, and the
+            // same event macOS calls smart zoom once it repeats.
+            if info.phase == GesturePhase::Ended {
+                self.burst.hold_tap(self.gestures.take_tap());
+            }
             return TrackerChange::Pinched(info);
         }
         if self.gestures.is_active() {
@@ -210,9 +209,7 @@ impl PointerTracker {
             _ => {}
         }
         // A burst expires on its own so a slow second click is a fresh single click.
-        if self.clicks > 0 && wall_now - self.last_click_wall > CLICK_BURST_SECS {
-            self.clicks = 0;
-        }
+        self.burst.expire(wall_now);
         self.cursor = Some(event.position);
         self.push_sample(event.position, at);
 
@@ -239,6 +236,8 @@ impl PointerTracker {
                     // with no drag handlers never becomes a drag, however far it moves.
                     // Without this, every click that drifts past the threshold dies —
                     // no click, and no drag handler observing anything either.
+                    // Gated on drag interest as well as distance: a press on content
+                    // with no drag handlers never becomes a drag, however far it moves.
                     if self.drag_enabled && !self.dragging && travel > DRAG_THRESHOLD {
                         self.dragging = true;
                         // Movement disqualifies the press as a click, so releasing after a
@@ -248,9 +247,14 @@ impl PointerTracker {
                         // completed as a click, so the next press must start
                         // fresh instead of inheriting a stale double-click
                         // count and selecting a word or a paragraph.
-                        self.clicks = 0;
+                        self.burst.reset();
                         self.last = event.position;
                         return TrackerChange::DragStarted;
+                    }
+                    // A press that travels is no longer the tap the gesture carried: a
+                    // click on release would fire at the end of a two-finger drag.
+                    if travel > DRAG_THRESHOLD {
+                        self.burst.forget_tap();
                     }
                 }
                 self.last = event.position;
@@ -273,17 +277,29 @@ impl PointerTracker {
                 self.capture = None;
                 self.last = event.position;
                 if self.click_armed {
-                    // Capped at triple: single caret, double word, triple paragraph.
-                    // Further presses in the burst hold the paragraph selection.
-                    self.clicks = self.clicks.saturating_add(1).min(3);
-                    self.last_click_wall = wall_now;
                     self.click_armed = false;
-                    return TrackerChange::Released { click: self.clicks };
+                    return TrackerChange::Released {
+                        click: self.burst.landed(wall_now),
+                        contacts: 1,
+                    };
+                }
+                // The press is over and it was a tap with more than one finger: the same
+                // event as a click, counted from the same burst, named by how many fingers
+                // made it. `click_armed` is false here — a gesture disarms it — which is
+                // exactly why the tap is carried across that gap.
+                if let Some(contacts) = self.burst.take_tap() {
+                    return TrackerChange::Released {
+                        click: self.burst.landed(wall_now),
+                        contacts,
+                    };
                 }
                 if was_dragging {
                     TrackerChange::DragEnded
                 } else {
-                    TrackerChange::Released { click: 0 }
+                    TrackerChange::Released {
+                        click: 0,
+                        contacts: 1,
+                    }
                 }
             }
         }
@@ -345,9 +361,8 @@ impl Default for PointerTracker {
             drag_enabled: true,
             dragging: false,
             click_armed: false,
-            clicks: 0,
+            burst: ClickBurst::new(),
             button: None,
-            last_click_wall: 0.0,
             history: Vec::new(),
             gestures: GestureTracker::new(),
         }
@@ -396,27 +411,3 @@ impl PointerTracker {
     }
 }
 
-/// What a tracker change means for dispatch.
-#[derive(Copy, Clone, Debug, PartialEq)]
-pub enum TrackerChange {
-    /// A button went down; the hit chain should capture the topmost interested node.
-    Pressed,
-    /// The pointer moved without a newly recognized drag.
-    ///
-    /// This can occur while a button is held (before the threshold, when
-    /// dragging is disabled, or for a mismatched release event).
-    Moved,
-    /// The press travelled far enough to become a drag.
-    DragStarted,
-    /// A drag is in progress.
-    Dragged,
-    /// The button came up, with the click count if one is owed.
-    Released { click: u32 },
-    /// A drag finished on release.
-    DragEnded,
-    /// A multi-contact gesture moved: a pinch, a two-finger pan, a twist.
-    Pinched(PinchInfo),
-    /// A sample arrived while a gesture was live and changed nothing about it —
-    /// a third finger, or a hover between two contacts. Consumed, not dispatched.
-    GestureHeld,
-}

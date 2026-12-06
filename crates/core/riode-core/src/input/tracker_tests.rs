@@ -31,14 +31,14 @@ fn pointer_motion_does_not_extend_a_click_burst() {
     );
     assert_eq!(
         tracker.feed(&event(PointerPhase::Up), 0.0, 0.0),
-        TrackerChange::Released { click: 1 }
+        TrackerChange::Released { click: 1, contacts: 1 }
     );
     tracker.feed(&event(PointerPhase::Move), 0.3, 0.3);
     tracker.feed(&event(PointerPhase::Down), 0.6, 0.6);
 
     assert_eq!(
         tracker.feed(&event(PointerPhase::Up), 0.6, 0.6),
-        TrackerChange::Released { click: 1 }
+        TrackerChange::Released { click: 1, contacts: 1 }
     );
 }
 
@@ -82,11 +82,11 @@ fn secondary_click_does_not_advance_the_primary_click_burst() {
             0.0,
             0.0
         ),
-        TrackerChange::Released { click: 0 }
+        TrackerChange::Released { click: 0, contacts: 1 }
     );
     tracker.feed(&event(PointerPhase::Down), 0.1, 0.1);
     assert_eq!(
         tracker.feed(&event(PointerPhase::Up), 0.1, 0.1),
-        TrackerChange::Released { click: 1 }
+        TrackerChange::Released { click: 1, contacts: 1 }
     );
 }

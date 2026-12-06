@@ -150,11 +150,25 @@ impl SwipeInfo {
 }
 
 /// Data handed to a click callback.
+///
+/// A click is a press and release on one target, and it is *one* event however it was
+/// made: `click_count` says how many landed in the burst, `contacts` says how many
+/// fingers made this one. Together they are every tap in the world — a double click
+/// is `(2, 1)`, macOS's smart zoom is `(2, 2)`, a two-finger tap for a context menu is
+/// `(1, 2)` — instead of a prop per finger count per platform.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct ClickInfo {
     pub position: Point,
     /// Number of clicks in the current burst, so a handler can react to a double click.
     pub click_count: u32,
+    /// How many fingers made this click: `1` for a mouse or a single touch, `2` for a
+    /// two-finger tap, `3` for a three-finger one.
+    ///
+    /// The engine's, not the platform's: a platform reports contacts, and which of them
+    /// made a *tap* is a recognition decision (they all landed close together, they
+    /// stayed put, they lifted). Past three fingers the count stops being a name anyone
+    /// uses, so it saturates.
+    pub contacts: u8,
 }
 
 /// Data handed to a `long-press` callback.
@@ -340,3 +354,40 @@ pub struct GlobalObserver {
 /// Which observers an event reaches: bit 0 = pointer observers, bit 1 = wheel.
 pub const POINTER_KIND: u8 = 1;
 pub const WHEEL_KIND: u8 = 2;
+
+/// What one pointer sample resolved to: the vocabulary a sample is dispatched as.
+///
+/// It lives beside the input events rather than beside the tracker because it is the *output*
+/// side of the same vocabulary — a `Pressed` is what a `PointerEvent` with phase `Down` became
+/// once the recogniser read it, and the router matches on one and constructs the other.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub enum TrackerChange {
+    /// A button went down; the hit chain should capture the topmost interested node.
+    Pressed,
+    /// The pointer moved without a newly recognized drag.
+    ///
+    /// This can occur while a button is held (before the threshold, when
+    /// dragging is disabled, or for a mismatched release event).
+    Moved,
+    /// The press travelled far enough to become a drag.
+    DragStarted,
+    /// A drag is in progress.
+    Dragged,
+    /// The button came up, with the click count if one is owed and how many
+    /// fingers made it.
+    ///
+    /// `contacts` is the finger count the click is named by: `1` for a mouse or a
+    /// single touch, `2` for a two-finger tap, `3` for a three-finger one. It is
+    /// carried here rather than inferred at the click site because the count is
+    /// only ever true *during* the press — by the time a handler runs, the fingers
+    /// are up.
+    Released { click: u32, contacts: u8 },
+    /// A drag finished on release.
+    DragEnded,
+    /// A multi-contact gesture moved: a pinch, a two-finger pan, a twist.
+    Pinched(PinchInfo),
+    /// A sample arrived while a gesture was live and changed nothing about it —
+    /// a third finger, or a hover between two contacts. Consumed, not dispatched.
+    GestureHeld,
+}
+
