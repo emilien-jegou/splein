@@ -208,9 +208,9 @@ stopped competing with the spelling work an app author pays for today.
 | `documentation.md` | the end-user documentation site, and the queue features feed page work into | 2026-12-03 | 7 | 0 | 0 | open — three pages that do not exist yet, the generated prop reference, the grammar-door sweep, the kit page, and the drifted `path:line` citations |
 | `scroll.md` | the viewport: publication, windowing, the components that leave | 2026-12-04 | 4 | 1 | 1 | open, Stage 4 half-built |
 | `never-crash.md` | the panic policy — what may panic and what must not | 2026-12-05 | 3 | 0 | 0 | policy + 3 open |
-| `seams.md` | the child-value boundary, doc pins, verification debt | 2026-12-05 | 5 | 1 | 0 | open |
+| `seams.md` | the child-value boundary, doc pins, verification debt | 2026-12-05 | 4 | 1 | 2 | open |
 
-Totals: **201 open, 4 unverified, 53 deferred**. Twenty-one features; seven closed.
+Totals: **200 open, 4 unverified, 54 deferred**. Twenty-one features; seven closed.
 
 ## Reading these numbers
 

@@ -26,6 +26,8 @@ impl GroupElement {
     /// beside the element's other children, carrying this element's `text:` typography. It is a
     /// child, never an inherited style — a nested element resolves its typography from its own
     /// defaults, so `<g text:fs=9><g>"x"</g></g>` leaves the inner run at its own size.
+    /// The run spends the template this element holds *at call time* — write the
+    /// `text:` setters first in a hand-written builder (see [`children`](Self::children)).
     pub fn text<P: IntoProp<String>>(self, content: P) -> Self {
         let run = self.text_run(content.into_prop());
         self.child(run)
@@ -41,6 +43,8 @@ impl GroupElement {
     ///
     /// Named for the trait it drives: a splice is a value flattened into the child list, the
     /// same word [`flatten_segments`](riode_core::dsl::flatten_segments) already uses.
+    /// The run spends the template this element holds *at call time* — write the
+    /// `text:` setters first in a hand-written builder (see [`children`](Self::children)).
     pub fn splice<C: IntoSplice>(self, c: C) -> Self {
         self.children(c)
     }
@@ -50,6 +54,14 @@ impl GroupElement {
     /// The one place a child list is built: [`child`](Self::child) and
     /// [`splice`](Self::splice) both come through here, so "which template does a
     /// computed child spend" has a single answer, and it is this element's.
+    ///
+    /// **Order matters for a hand-written builder**: the run is built *now*, from the
+    /// template this element holds at this moment, so a `text:` setter written after the
+    /// child styles nothing it already built. Write the typography first
+    /// (`card.text_fs(12).child(label)`), or rely on the `view!` macro, which always
+    /// emits props before children. `roadmap/seams.md` carries the deferred fix: the
+    /// segment would have to carry the `Prop<String>` so the run is built when the tree
+    /// is, which means a `ChildSegment` variant the container resolves in `into_def`.
     pub fn children<C: IntoSplice>(mut self, c: C) -> Self {
         let mut out = Vec::new();
         {

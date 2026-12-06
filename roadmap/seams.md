@@ -39,24 +39,19 @@ splices nothing — so `{maybe_label}` with `Option<String>` no longer needs an 
   view! { {data.data.get()} }
   ```
 
-- [ ] 🐛 **The template is read when the method is called, not when the tree is built** —
+- [!] 🐛 **The template is read when the method is called, not when the tree is built** —
   `.splice(x).text_fs(12)` paints at the default type; the props must come first. The macro always emits
   props first, so only hand-written builders hit it, and `.text()` already had the same order dependency
-  before the seam existed.
-  - Where: `group/text_props.rs` `splice`/`text_run`.
-  - Gate: a doc comment on both methods stating the order, or a deferred materialisation (the segment
-    carries the `Prop<String>` and `into_def` builds the run once the template is final).
-
-  ```rust
-  // before — the template is read when the method is called, so the order is the type
-  card.splice(label).text_fs(12)     // the default 14 px: the run was already built
-  card.text_fs(12).splice(label)     // 12 px
-
-  // after — the run is built when the tree is, so either order paints at 12
-  card.splice(label).text_fs(12)     // 12 px
-  card.text_fs(12).splice(label)     // 12 px — the spelling did not change, the moment did
-  ```
-
+  before the seam existed. **Deferred 2026-12-09**, with the order now stated at the two places that
+  matter (`children` explains the moment, `text`/`splice` point at it): the real fix is a deferred
+  materialisation, and it is not a local change — the segment would have to carry the `Prop<String>`
+  and be resolved in `into_def`, so `ChildSegment` grows a text variant, and `flatten_segments` (which
+  every count assertion uses) can no longer answer without a template. Cheap alternatives are worse: a
+  setter that walks `child_segments` re-styling runs cannot tell a run this box built from a text
+  element the caller passed in.
+  - Where: `group/text_props.rs` `children`/`text_run`.
+  - Reopens when: the child list gains a deferred variant for a reason of its own (the same shape would
+    serve the `<for>` rebuild path), at which point this becomes free.
 - [ ] 🧱 **The `on_unimplemented` message is never observed** — `IntoSplice` carries
   `#[diagnostic::on_unimplemented]`; nothing asserts that a wrong child actually prints it.
   - Where: `splice.rs`.
