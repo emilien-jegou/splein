@@ -1,5 +1,6 @@
 // Responsibility: The request and response as they cross a transport boundary.
 
+use crate::header::{HeaderName, HeaderValue};
 use crate::url::Url;
 
 /// The HTTP methods a shell actually uses.
@@ -48,8 +49,9 @@ pub struct WireRequest {
     pub method: Method,
     /// Absolute URL.
     pub url: Url,
-    /// Headers in send order.
-    pub headers: Vec<(String, String)>,
+    /// Headers in send order. Both halves are parsed types, so a value that
+    /// could break the request line has no way in.
+    pub headers: Vec<(HeaderName, HeaderValue)>,
     /// Body bytes, when the method carries one.
     pub body: Option<Vec<u8>>,
 }
@@ -57,24 +59,23 @@ pub struct WireRequest {
 impl WireRequest {
     /// Whether a header with this (case-insensitive) name is present.
     pub fn has_header(&self, name: &str) -> bool {
-        let wanted = name.to_ascii_lowercase();
-        self.headers
-            .iter()
-            .any(|(key, _)| key.to_ascii_lowercase() == wanted)
+        self.headers.iter().any(|(key, _)| key.is(name))
     }
 
     /// Replaces (or appends) a header.
-    pub fn set_header(&mut self, name: &str, value: &str) {
-        let wanted = name.to_ascii_lowercase();
+    ///
+    /// Takes the parsed pair, which is the whole point: a middleware cannot put
+    /// a control byte into a request, because it has no `HeaderValue` to put.
+    pub fn set_header(&mut self, name: HeaderName, value: HeaderValue) {
         if let Some((_, existing)) = self
             .headers
             .iter_mut()
-            .find(|(key, _)| key.to_ascii_lowercase() == wanted)
+            .find(|(key, _)| key.is(name.as_str()))
         {
-            *existing = value.to_string();
+            *existing = value;
             return;
         }
-        self.headers.push((name.to_string(), value.to_string()));
+        self.headers.push((name, value));
     }
 }
 
@@ -83,8 +84,8 @@ impl WireRequest {
 pub struct WireResponse {
     /// Status code.
     pub status: u16,
-    /// Headers, lowercase names, in arrival order.
-    pub headers: Vec<(String, String)>,
+    /// Headers, parsed, lowercase names, in arrival order.
+    pub headers: Vec<(HeaderName, HeaderValue)>,
     /// Body bytes after any transfer decoding.
     pub body: Vec<u8>,
     /// The URL that was actually requested (after resolution).
@@ -94,10 +95,9 @@ pub struct WireResponse {
 impl WireResponse {
     /// The first value of a (case-insensitive) header.
     pub fn header(&self, name: &str) -> Option<&str> {
-        let wanted = name.to_ascii_lowercase();
         self.headers
             .iter()
-            .find(|(key, _)| *key == wanted)
+            .find(|(key, _)| key.is(name))
             .map(|(_, value)| value.as_str())
     }
 }

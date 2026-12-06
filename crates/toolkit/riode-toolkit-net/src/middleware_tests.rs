@@ -1,16 +1,20 @@
 // Responsibility: Tests for the retry middleware — verdicts, Retry-After, exhaustion.
 
 use super::*;
+use crate::header::pair;
 use crate::url::Url;
 use crate::wire::Method;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
-fn response(status: u16, headers: Vec<(String, String)>) -> WireResponse {
+fn response(status: u16, headers: &[(&str, &str)]) -> WireResponse {
     WireResponse {
         status,
-        headers,
+        headers: headers
+            .iter()
+            .map(|(name, value)| pair(name, value).expect("a legal header"))
+            .collect(),
         body: Vec::new(),
         url: Url::parse("http://example.test/x").unwrap(),
     }
@@ -79,7 +83,7 @@ impl Transport for ScriptTransport {
 
 #[test]
 fn non_2xx_with_no_retry_is_a_value() {
-    let transport = ScriptTransport::new(vec![Ok(response(404, Vec::new()))]);
+    let transport = ScriptTransport::new(vec![Ok(response(404, &[]))]);
     let policy = RetryPolicy::new();
     let result = exchange_with_retry(&policy, &transport, &request(), &Cancel::never(), Limits::default());
     let response = result.expect("404 with Retry::None is a value, not an error");
@@ -89,10 +93,9 @@ fn non_2xx_with_no_retry_is_a_value() {
 
 #[test]
 fn second_retry_demand_yields_retries_exhausted() {
-    let retry = vec![("retry-after".to_string(), "1".to_string())];
     let transport = ScriptTransport::new(vec![
-        Ok(response(503, retry.clone())),
-        Ok(response(503, retry)),
+        Ok(response(503, &[("retry-after", "1")])),
+        Ok(response(503, &[("retry-after", "1")])),
     ]);
     let waits = Arc::new(AtomicUsize::new(0));
     let counter = Arc::clone(&waits);
@@ -107,8 +110,8 @@ fn second_retry_demand_yields_retries_exhausted() {
 #[test]
 fn one_retry_then_success_is_ok() {
     let transport = ScriptTransport::new(vec![
-        Ok(response(503, Vec::new())),
-        Ok(response(200, Vec::new())),
+        Ok(response(503, &[])),
+        Ok(response(200, &[])),
     ]);
     let policy = RetryPolicy::new().with_wait(Arc::new(|_| {}));
     let response = exchange_with_retry(&policy, &transport, &request(), &Cancel::never(), Limits::default())
@@ -118,7 +121,7 @@ fn one_retry_then_success_is_ok() {
 
 #[test]
 fn past_http_date_means_zero_delay() {
-    let past = response(503, vec![("retry-after".into(), "Wed, 21 Oct 2015 07:28:00 GMT".into())]);
+    let past = response(503, &[("retry-after", "Wed, 21 Oct 2015 07:28:00 GMT")]);
     let now = fixed_now(1_700_000_000);
     assert_eq!(retry_after(&past, &*now), Some(Duration::ZERO));
 }
@@ -126,10 +129,8 @@ fn past_http_date_means_zero_delay() {
 #[test]
 fn future_http_date_yields_epoch_minus_now() {
     let now_epoch = 1_700_000_000u64;
-    let later = response(503, vec![(
-        "retry-after".to_string(),
-        http_date(now_epoch + 90),
-    )]);
+    let stamped = http_date(now_epoch + 90);
+    let later = response(503, &[("retry-after", stamped.as_str())]);
     let now = fixed_now(now_epoch);
     assert_eq!(retry_after(&later, &*now), Some(Duration::from_secs(90)));
 }

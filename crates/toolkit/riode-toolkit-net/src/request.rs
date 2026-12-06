@@ -8,6 +8,7 @@ use serde::Serialize;
 
 use crate::client::ClientInner;
 use crate::error::{NetError, NetResult};
+use crate::header::{pair, HeaderName, HeaderValue};
 use crate::response::Response;
 use crate::url::{encode, Url};
 use crate::wire::{Method, WireRequest};
@@ -21,10 +22,11 @@ pub struct Request {
     inner: Arc<ClientInner>,
     method: Method,
     path: String,
-    headers: Vec<(String, String)>,
+    headers: Vec<(HeaderName, HeaderValue)>,
     query: Vec<(String, String)>,
     body: Option<Vec<u8>>,
     body_error: Option<NetError>,
+    header_error: Option<NetError>,
 }
 
 impl Request {
@@ -37,12 +39,22 @@ impl Request {
             query: Vec::new(),
             body: None,
             body_error: None,
+            header_error: None,
         }
     }
 
     /// Adds a header.
-    pub fn header(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
-        self.headers.push((name.into(), value.into()));
+    ///
+    /// A name or value the grammar refuses is remembered, like a body that did
+    /// not serialise, and [`build`](Self::build) reports it: a builder chain
+    /// that returns `Result` from every step is unusable, and the refusal has to
+    /// reach the caller *somewhere* before a socket exists. The stored pair is
+    /// parsed, so there is nothing left to re-check at the writer.
+    pub fn header(mut self, name: &str, value: &str) -> Self {
+        match pair(name, value) {
+            Ok(pair) => self.headers.push(pair),
+            Err(error) => self.header_error = self.header_error.or(Some(error)),
+        }
         self
     }
 
@@ -60,10 +72,11 @@ impl Request {
     }
 
     /// Sets `authorization: bearer …`.
-    pub fn bearer(mut self, token: &str) -> Self {
-        self.headers
-            .push(("authorization".to_string(), format!("bearer {token}")));
-        self
+    ///
+    /// Through the same door as any other header: a token is caller text, and a
+    /// token holding a newline is exactly the injection this crate refuses.
+    pub fn bearer(self, token: &str) -> Self {
+        self.header("authorization", &format!("bearer {token}"))
     }
 
     /// Sets a JSON body, remembered as an error rather than breaking the chain.
@@ -72,8 +85,7 @@ impl Request {
             Ok(bytes) => {
                 self.body = Some(bytes);
                 if !self.has_header("content-type") {
-                    self.headers
-                        .push(("content-type".to_string(), "application/json".to_string()));
+                    self = self.header("content-type", "application/json");
                 }
             }
             Err(error) => self.body_error = Some(NetError::Decode(error.to_string())),
@@ -94,15 +106,12 @@ impl Request {
     }
 
     fn has_header(&self, name: &str) -> bool {
-        let wanted = name.to_ascii_lowercase();
-        self.headers
-            .iter()
-            .any(|(key, _)| key.to_ascii_lowercase() == wanted)
+        self.headers.iter().any(|(key, _)| key.is(name))
     }
 
     /// Resolves everything into a transport-ready request.
     pub fn build(self) -> NetResult<WireRequest> {
-        if let Some(error) = self.body_error {
+        if let Some(error) = self.body_error.or(self.header_error) {
             return Err(error);
         }
 

@@ -1,16 +1,15 @@
 // Responsibility: The ureq-backed exchange implementation.
 
-use std::io::Read;
+use std::io::{BufReader, Read};
 
 use riode_toolkit_common::Cancel;
 
+use super::super::body::{decode, Framing};
 use super::super::error::{NetError, NetResult};
+use super::super::header::{pair, HeaderName, HeaderValue};
 use super::super::transport::{Limits, Transport};
 use super::super::url::Url;
 use super::super::wire::{Method, WireRequest, WireResponse};
-
-/// The hard cap on a buffered body: past it, the exchange fails loudly.
-const MAX_BODY: u64 = 8 * 1024 * 1024;
 
 /// How many hops a redirect chain may take before it is a loop.
 const MAX_REDIRECTS: usize = 10;
@@ -54,7 +53,7 @@ impl Transport for UreqBackend {
             cancel.check().map_err(|_| NetError::Cancelled)?;
             let mut call = agent.request(method.as_str(), &absolute(&url));
             for (name, value) in &headers {
-                call = call.set(name, value);
+                call = call.set(name.as_str(), value.as_str());
             }
             let sent = match (&body, method.has_body()) {
                 (Some(bytes), true) => call.send_bytes(bytes),
@@ -69,7 +68,7 @@ impl Transport for UreqBackend {
             };
             let status = response.status();
             if !is_redirect(status) {
-                return finish(response, &url);
+                return finish(response, &url, limits.max_body);
             }
             let location = response
                 .header("location")
@@ -103,16 +102,11 @@ fn map_error(error: ureq::Error) -> NetError {
     }
 }
 
-/// Buffers the body under the cap and collects every header value.
-fn finish(response: ureq::Response, url: &Url) -> NetResult<WireResponse> {
+/// Buffers the body under the client's cap and collects every header value.
+fn finish(response: ureq::Response, url: &Url, max_body: u64) -> NetResult<WireResponse> {
     let status = response.status();
     let headers = collect_headers(&response);
-    let mut body = Vec::new();
-    response
-        .into_reader()
-        .take(MAX_BODY)
-        .read_to_end(&mut body)
-        .map_err(|error| NetError::Protocol(error.to_string()))?;
+    let body = read_body(&headers, response.into_reader(), max_body)?;
     Ok(WireResponse {
         status,
         headers,
@@ -121,16 +115,46 @@ fn finish(response: ureq::Response, url: &Url) -> NetResult<WireResponse> {
     })
 }
 
+/// The body through the one decoder, under the client's cap.
+///
+/// `of_decoded`, not `of`: this reader has already been de-chunked by the
+/// backend, so `Transfer-Encoding` is a fact about the wire, not about the bytes
+/// left to read. The cap is the caller's, which is what the `.take(8 MiB)` it
+/// replaces could not be — it truncated a big body silently and ignored a
+/// smaller limit entirely.
+fn read_body(
+    headers: &[(HeaderName, HeaderValue)],
+    reader: impl Read,
+    max_body: u64,
+) -> NetResult<Vec<u8>> {
+    let framing = Framing::of_decoded(headers)?;
+    decode(framing, &mut BufReader::new(reader), max_body)
+}
+
 /// Every value per header name, in arrival order — duplicate `Set-Cookie`
 /// lines must all survive, so values are grouped, not collapsed.
-fn collect_headers(response: &ureq::Response) -> Vec<(String, String)> {
+fn collect_headers(response: &ureq::Response) -> Vec<(HeaderName, HeaderValue)> {
     response
         .headers_names()
         .into_iter()
         .flat_map(|name| {
-            response.all(&name).into_iter().map(move |value| (name.clone(), value.to_string()))
+            response
+                .all(&name)
+                .into_iter()
+                .map(move |value| (name.clone(), value.to_string()))
         })
+        .filter_map(parsed)
         .collect()
+}
+
+/// A header the backend produced, through the same grammar as any other.
+///
+/// `None` rather than an error: a header `ureq` handed us that our name grammar
+/// refuses is not something the caller can act on, and the response is still a
+/// response. Every field we *do* act on (`content-length`, `location`) is a
+/// token, so it survives this filter.
+fn parsed((name, value): (String, String)) -> Option<(HeaderName, HeaderValue)> {
+    pair(&name, &value).ok()
 }
 
 /// Whether the redirect status demands a hop.
@@ -159,11 +183,10 @@ fn redirect_method(status: u16, method: Method) -> Method {
 }
 
 /// The headers a new origin must not carry.
-fn is_credential(name: &str) -> bool {
-    matches!(
-        name.to_ascii_lowercase().as_str(),
-        "authorization" | "cookie" | "proxy-authorization"
-    )
+fn is_credential(name: &HeaderName) -> bool {
+    ["authorization", "cookie", "proxy-authorization"]
+        .iter()
+        .any(|credential| name.is(credential))
 }
 
 /// scheme + authority + target, as ureq expects it.
@@ -179,7 +202,7 @@ mod tests {
         WireRequest {
             method,
             url: Url::parse("https://a.example/x").unwrap(),
-            headers: vec![("authorization".to_string(), "Bearer t".to_string())],
+            headers: vec![pair("authorization", "Bearer t").unwrap()],
             body,
         }
     }
@@ -208,6 +231,23 @@ mod tests {
         let mut headers = sample(Method::Get, None).headers;
         headers.retain(|(name, _)| !is_credential(name));
         assert!(headers.is_empty());
+    }
+
+    #[test]
+    fn the_configured_limit_not_a_hardcoded_cap_bounds_the_body() {
+        // A 1 KiB body under a 128-byte limit is refused, not silently cut; the
+        // old `take(8 MiB)` could not tell "my limit" from "finished".
+        let headers = vec![pair("content-length", "1024").unwrap()];
+        let failure = read_body(&headers, std::io::repeat(b'x').take(1024), 128)
+            .expect_err("over the configured cap");
+        assert!(matches!(failure, NetError::BodyTooLarge { limit: 128 }), "{failure:?}");
+    }
+
+    #[test]
+    fn a_body_short_of_its_content_length_is_refused_by_the_backend_too() {
+        let headers = vec![pair("content-length", "16").unwrap()];
+        let failure = read_body(&headers, &b"short"[..], 1024).expect_err("truncated");
+        assert!(matches!(failure, NetError::Truncated { .. }), "{failure:?}");
     }
 
     #[test]

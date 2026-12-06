@@ -27,6 +27,30 @@ the kernel's routing table; where `/proc/net/route` is unreadable it reports
 online rather than guessing, so nothing blocks the render and no refetch is
 silently disabled.
 
+## The wire is typed
+
+Two types make the boundary unrepresentable-when-wrong, and neither is a check
+in the transport:
+
+- `HeaderName` and `HeaderValue` (`riode_toolkit_net::header`) are the only
+  things a header list holds, and the only door into either is a parse. A name
+  must be an RFC 7230 token and is stored lowercased; a value may not hold a
+  control byte. Header injection has no spelling, so the writer in `transport.rs`
+  formats the pair and checks nothing. `Request::header(name, value)` keeps its
+  text arguments and reports a refusal from `build()`, the same way a body that
+  fails to serialise is reported; `HttpClient::header` takes the parsed pair,
+  because installing a client has no error channel.
+- `Framing` and `decode` (`riode_toolkit_net::body`) are the only producer of
+  response-body bytes. `Framing::of` reads `Transfer-Encoding` then
+  `Content-Length` off the head (the coding wins when both are present, and two
+  conflicting lengths are a protocol error), and `decode` enforces what the
+  framing announced: a body shorter than its `Content-Length` is
+  `NetError::Truncated`, a chunk not terminated by CRLF or a zero chunk without
+  its trailer terminator is `NetError::Protocol`, and a body past the client's
+  `max_body` is `NetError::BodyTooLarge` — never a shorter body reported as a
+  whole one. Both backends read through it, so "hit the cap" and "finished" are
+  different answers everywhere.
+
 ## Example
 
 ```rust,no_run
@@ -45,7 +69,9 @@ use riode_toolkit_net::{use_http_client, NetError};
 # cx.enter_keyed("shell", || {
 let http = use_http_client()
 .base_url("https://api.example.com")
-.header("accept", "application/json")
+// A default header is a parsed pair: the builder installs a client and cannot
+// refuse one, so the only way to configure a header is to have parsed it.
+.header("accept".parse()?, "application/json".parse()?)
 .timeout(Duration::from_secs(10))
 .call();
 

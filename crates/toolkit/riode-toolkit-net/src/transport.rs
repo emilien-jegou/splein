@@ -1,11 +1,12 @@
 // Responsibility: The std/TCP HTTP/1.1 exchange behind the Transport trait.
 
-use std::io::{ErrorKind, Read, Write};
+use std::io::{Cursor, ErrorKind, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::time::Duration;
 
 use riode_toolkit_common::Cancel;
 
+use crate::body::{decode, Framing};
 use crate::error::{NetError, NetResult, Phase};
 use crate::parse;
 use crate::wire::{WireRequest, WireResponse};
@@ -106,7 +107,8 @@ impl Transport for TcpTransport {
 
         let bytes = read_capped(&mut stream, cancel, limits)?;
         let parsed = parse::head(&bytes)?;
-        let body = parse::body(&parsed)?;
+        let framing = Framing::of(&parsed.headers)?;
+        let body = decode(framing, &mut Cursor::new(parsed.rest), limits.max_body)?;
 
         Ok(WireResponse {
             status: parsed.status,
@@ -126,8 +128,13 @@ fn render_head(request: &WireRequest) -> String {
     ));
     head.push_str(&format!("host: {}\r\n", request.url.authority()));
     head.push_str("connection: close\r\n");
+    // No escaping and no re-checking: `HeaderName` and `HeaderValue` cannot hold
+    // a CRLF, so this loop is correct without looking.
     for (name, value) in &request.headers {
-        head.push_str(&format!("{name}: {value}\r\n"));
+        head.push_str(name.as_str());
+        head.push_str(": ");
+        head.push_str(value.as_str());
+        head.push_str("\r\n");
     }
     if let Some(body) = &request.body {
         head.push_str(&format!("content-length: {}\r\n", body.len()));

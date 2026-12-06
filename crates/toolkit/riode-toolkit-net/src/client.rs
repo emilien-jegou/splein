@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use riode_toolkit_common::{use_runtime, Shared};
 
+use crate::header::{HeaderName, HeaderValue};
 use crate::request::Request;
 use crate::transport::{Limits, TcpTransport, Transport};
 use crate::url::Url;
@@ -14,7 +15,7 @@ use crate::wire::{Method, WireRequest};
 /// Everything one client owns: where requests go and who may rewrite them.
 pub struct ClientInner {
     pub(crate) base: Option<Url>,
-    pub(crate) headers: Vec<(String, String)>,
+    pub(crate) headers: Vec<(HeaderName, HeaderValue)>,
     pub(crate) limits: Limits,
     pub(crate) transport: Arc<dyn Transport>,
     pub(crate) middleware: RwLock<Vec<Middleware>>,
@@ -110,7 +111,7 @@ impl Http {
 /// The client builder, returned by [`use_http_client`].
 pub struct HttpClient {
     base_url: Option<String>,
-    headers: Vec<(String, String)>,
+    headers: Vec<(HeaderName, HeaderValue)>,
     limits: Limits,
     transport: Option<Arc<dyn Transport>>,
 }
@@ -136,8 +137,13 @@ impl HttpClient {
     }
 
     /// Adds a default header to every request.
-    pub fn header(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
-        self.headers.push((name.into(), value.into()));
+    ///
+    /// Takes the parsed pair, because this builder has no error channel:
+    /// [`call`](Self::call) installs a client and cannot refuse one, so the only
+    /// way for a default header to be unrepresentable-when-wrong is for the
+    /// caller to have parsed it: `"accept".parse::<HeaderName>()`.
+    pub fn header(mut self, name: HeaderName, value: HeaderValue) -> Self {
+        self.headers.push((name, value));
         self
     }
 

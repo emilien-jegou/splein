@@ -34,7 +34,8 @@
 //! # cx.enter_keyed("shell", || {
 //! let http = use_http_client()
 //!     .base_url("https://api.example.com")
-//!     .header("accept", "application/json")
+//!     // A default header is parsed, not spelled: this builder cannot refuse.
+//!     .header("accept".parse()?, "application/json".parse()?)
 //!     .timeout(Duration::from_secs(10))
 //!     .call();
 //!
@@ -46,12 +47,16 @@
 //! # }).expect("the snippet compiles");
 //! ```
 
+/// The `body` module.
+pub mod body;
 /// The `client` module.
 pub mod client;
 /// The `connectivity` module.
 pub mod connectivity;
 /// The `error` module.
 pub mod error;
+/// The `header` module.
+pub mod header;
 /// The `parse` module.
 pub mod parse;
 /// The `request` module.
@@ -65,9 +70,11 @@ pub mod url;
 /// The `wire` module.
 pub mod wire;
 
+pub use body::{decode, Framing};
 pub use client::{use_http_client, ClientInner, Http, HttpClient};
 pub use connectivity::{use_online, OnlineProbe, RouteProbe};
 pub use error::{NetError, NetResult, Phase};
+pub use header::{pair, HeaderName, HeaderValue};
 pub use request::Request;
 pub use response::Response;
 pub use transport::{Limits, TcpTransport, Transport};

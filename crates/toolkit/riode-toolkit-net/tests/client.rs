@@ -42,6 +42,30 @@ fn serve(count: usize, status: u16, body: &'static str) -> SocketAddr {
     address
 }
 
+/// A one-shot server answering `response` verbatim, whatever it says about
+/// itself — the only way to send a head that lies about its body.
+fn serve_raw(response: &'static str) -> SocketAddr {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind loopback");
+    let address = listener.local_addr().expect("local address");
+    std::thread::spawn(move || {
+        for stream in listener.incoming().take(1) {
+            let Ok(mut stream) = stream else { continue };
+            let mut reader = BufReader::new(stream.try_clone().expect("clone"));
+            let mut line = String::new();
+            while reader.read_line(&mut line).unwrap_or(0) > 0 {
+                let end_of_head = line == "\r\n";
+                line.clear();
+                if end_of_head {
+                    break;
+                }
+            }
+            stream.write_all(response.as_bytes()).ok();
+            stream.flush().ok();
+        }
+    });
+    address
+}
+
 /// A client for `base`, built the way a component builds it.
 fn client(base: &str) -> Http {
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
@@ -97,6 +121,35 @@ fn a_failing_status_is_only_an_error_when_the_caller_asks() {
 
     let refused = response.error_for_status().expect_err("asked for an error");
     assert!(matches!(refused, NetError::Http { status: 500, .. }), "{refused:?}");
+}
+
+#[test]
+fn a_short_payload_is_not_a_response() {
+    // The head announces 64 bytes and the server closes after 10: the connection
+    // ending is not the body ending, and the old decoder called it `Ok`.
+    let address = serve_raw("HTTP/1.1 200 OK\r\ncontent-length: 64\r\nconnection: close\r\n\r\nten bytes!");
+    let http = client(&format!("http://{address}"));
+
+    let failure = http
+        .get("/short")
+        .send(&Cancel::never())
+        .expect_err("a truncated body is not a response");
+    assert!(matches!(failure, NetError::Truncated { .. }), "{failure:?}");
+}
+
+#[test]
+fn a_crlf_in_a_header_never_reaches_the_request_line() {
+    // Nothing listens on port 1: if the header were sent, this would be a
+    // `Connect` error. It is a `Header` one, so the refusal comes before any
+    // socket — and the writer has nothing to check, because the type it reads
+    // cannot hold the CRLF.
+    let http = client("http://127.0.0.1:1");
+    let failure = http
+        .get("/inject")
+        .header("x-evil", "a\r\nx-injected: 1")
+        .send(&Cancel::never())
+        .expect_err("a CRLF in a value is refused");
+    assert!(matches!(failure, NetError::Header(_)), "{failure:?}");
 }
 
 #[test]

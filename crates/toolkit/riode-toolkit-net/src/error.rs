@@ -45,6 +45,17 @@ pub enum NetError {
         /// The response body, when it was text.
         body: Option<String>,
     },
+    /// A header name or value that the grammar does not admit.
+    #[error("header: {0}")]
+    Header(String),
+    /// The peer stopped sending before the framing said it would.
+    #[error("truncated body: {received} of {expected} announced bytes")]
+    Truncated {
+        /// What the framing announced.
+        expected: u64,
+        /// What actually arrived.
+        received: u64,
+    },
     /// A body exceeded the cap the client allows.
     #[error("body too large: {limit} bytes")]
     BodyTooLarge {

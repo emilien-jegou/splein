@@ -13,7 +13,7 @@ use std::time::Duration;
 use riode_core::reactive::hooks::Cx;
 use riode_core::reactive::{ambient_guard, ReactiveRuntime};
 use riode_toolkit_common::Cancel;
-use riode_toolkit_net::{use_http_client, NetError, Url};
+use riode_toolkit_net::{use_http_client, HeaderName, HeaderValue, NetError, Url};
 
 fn main() {
     let address = serve(2);
@@ -64,7 +64,12 @@ fn live(address: SocketAddr) {
     let http = cx.enter_keyed("shell", || {
         use_http_client()
             .base_url(format!("http://{address}"))
-            .header("user-agent", "riode-example")
+            // A default header is a parsed pair: the builder cannot refuse one,
+            // so there is nothing here that could inject a line.
+            .header(
+                "user-agent".parse::<HeaderName>().expect("a token"),
+                "riode-example".parse::<HeaderValue>().expect("no control byte"),
+            )
             .timeout(Duration::from_secs(5))
             .call()
     });
