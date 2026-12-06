@@ -23,8 +23,20 @@ pub const AGENT_PATH: &str = "/org/freedesktop/PolicyKit1/AuthenticationAgent/ri
 /// system bus). The backend thread serves the agent interface, registers it
 /// with the authority and pumps events through a `Bridge`.
 pub struct Polkit {
-    pub flow: AuthFlow,
+    flow: AuthFlow,
     pub available: Availability,
+}
+
+impl Polkit {
+    /// The conversation head: what the dialog reads (`request`, `prompt`, `response_required`,
+    /// `is_successful`) and what answers it (`submit`, `cancel`).
+    ///
+    /// A reader, not a field (`roadmap/audit.md` H7): the flow's `handle` is the authority→UI door,
+    /// and a public field would put the whole state machine — including the cookie — one method away
+    /// from any crate. What a view does with it is read signals and answer prompts.
+    pub fn flow(&self) -> &AuthFlow {
+        &self.flow
+    }
 }
 
 /// A fresh polkit agent head. Without the system bus everything degrades
@@ -38,7 +50,7 @@ pub struct Polkit {
 /// let polkit = use_polkit(runtime);
 ///
 /// // the dialog surface reacts as the authority starts and cancels requests
-/// let flow = &polkit.flow;
+/// let flow = polkit.flow();
 /// flow.prompt().watch(|prompt| println!("prompt: {prompt}"));
 /// flow.submit("hunter2");            // answer the current PAM prompt
 /// flow.is_successful().get();        // true once the authority accepted

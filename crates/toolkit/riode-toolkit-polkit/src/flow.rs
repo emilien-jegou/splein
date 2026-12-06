@@ -166,7 +166,13 @@ impl AuthFlow {
     }
 
     /// Applies one authority event. Runs on the reactive thread.
-    pub fn handle(&self, event: &PolkitEvent) {
+    /// Applies an event the *backend* delivered.
+    ///
+    /// Crate-only (`roadmap/audit.md` H7): `handle(Begin(request))` is the door that makes a flow
+    /// believe the authority asked for something, and the invariant this module exists for is that
+    /// the authority hears a cookie only after a real PAM success. The one caller is the bridge the
+    /// agent thread owns.
+    pub(crate) fn handle(&self, event: &PolkitEvent) {
         match event {
             PolkitEvent::Begin(request) => self.begin(request.clone()),
             // Only the cookie the authority began may cancel this flow; other

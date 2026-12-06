@@ -162,8 +162,8 @@ Then the existing list, in this order and for these reasons:
    H3 (`NodeState`'s domain groups are crate-only; `leaf_state` stays public because it is the leaf
    extension point, and `axes_of` answers the one question a probe or inspector asks), plus H5, H6 and
    H9. What keeps this at sixth is the re-export layers (`H4`: the facade globs core, the prelude globs
-   `hot_reload`, every core module is `pub`), the remaining 🔒 rows — H7's public polkit flow, H8's
-   open storage vault, H10's raw GPU chain, M7's ten ambient `RIODE_*` vars — and the M tier below
+   `hot_reload`, every core module is `pub`), the remaining 🔒 rows — H8's open storage vault,
+   H10's raw GPU chain, M7's ten ambient `RIODE_*` vars — and the M tier below
    them. Nothing outside this repository exploits any of it today, while the spellings ahead of it are
    paid for by every app written now.
 7. `seams.md` — the child seam is the surface users write every day; three of its ten items are
@@ -186,7 +186,7 @@ stopped competing with the spelling work an app author pays for today.
 
 | File | Feature | Created | Open | `[?]` | `[!]` | Status |
 | :--- | :--- | :--- | --: | --: | --: | :--- |
-| `audit.md` | domain isolation — capability surfaces, gates, re-exports | 2026-12-02 | 25 | 0 | 0 | open — C1, H1, H2, H3, H5, H6 and H9 landed 2026-12-09 (the reconciler takes a ctx; `get_mut` is crate-only and outside code edits style through `edit_style`; the PAM stub is an argv argument, not an environment variable; an `AssetId` is minted only by `hash()` or `FromStr`; the keymap has one writer, `input.bind`; the tree's plumbing fields and `NodeState` groups are crate-only, read through `window_size`/`is_settling_presence`/`axes_of`); H1/H3 stay the amplifier |
+| `audit.md` | domain isolation — capability surfaces, gates, re-exports | 2026-12-02 | 24 | 0 | 0 | open — C1, H1, H2, H3, H5, H6, H7 and H9 landed 2026-12-09 (the reconciler takes a ctx; `get_mut` is crate-only and outside code edits style through `edit_style`; the PAM stub is an argv argument, not an environment variable; an `AssetId` is minted only by `hash()` or `FromStr`; the keymap has one writer, `input.bind`; the tree's plumbing fields and `NodeState` groups are crate-only, read through `window_size`/`is_settling_presence`/`axes_of`; the polkit flow is read through `flow()` and its `handle` door is crate-only); H1/H3 stay the amplifier |
 | `audit-defensive.md` | defensive gates — the defensive half of the same audit | 2026-12-02 | 17 | 0 | 2 | open |
 | `glass.md` | the four upstream glass ports, shader for shader | 2026-11-29 | 26 | 0 | 0 | open |
 | `glass-renderer.md` | the effect execution model (capture → ordered pass chain) | 2026-12-04 | 16 | 0 | 5 | open, medium priority — below `documentation.md` until a frame-time baseline exists |
@@ -207,7 +207,7 @@ stopped competing with the spelling work an app author pays for today.
 | `never-crash.md` | the panic policy — what may panic and what must not | 2026-12-05 | 3 | 0 | 0 | policy + 3 open |
 | `seams.md` | the child-value boundary, doc pins, verification debt | 2026-12-05 | 6 | 1 | 0 | open |
 
-Totals: **206 open, 4 unverified, 53 deferred**. Twenty-one features; seven closed.
+Totals: **205 open, 4 unverified, 53 deferred**. Twenty-one features; seven closed.
 
 ## Reading these numbers
 

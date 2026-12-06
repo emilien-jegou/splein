@@ -71,18 +71,46 @@ fn user_name_for_uid(uid: u32) -> Option<String> {
 
 /// One authentication request from the PolKit authority — the "enter your
 /// password to do X" dialog before any conversation starts.
+///
+/// What a dialog *reads* is the action, the message, the icon and the identities; what it must not
+/// reach is the **cookie**, the handle the authority answers by (`roadmap/audit.md` H7). The fields
+/// are therefore crate-only and the surface is the four accessors, so the invariant "the authority
+/// hears a cookie only after a real PAM success" stops resting on caller cooperation: the UI cannot
+/// read the token, let alone send one.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct AuthRequest {
     /// Machine-readable identifier of the action being authorized.
-    pub action_id: String,
+    pub(crate) action_id: String,
     /// The main message to present to the user.
-    pub message: String,
+    pub(crate) message: String,
     /// FreeDesktop icon name; may be empty.
-    pub icon_name: String,
-    /// Identifies this request across begin/cancel/response calls.
-    pub cookie: String,
+    pub(crate) icon_name: String,
+    /// Identifies this request across begin/cancel/response calls. The wire's, not the UI's.
+    pub(crate) cookie: String,
     /// Identities that may be used to authenticate.
-    pub identities: Vec<PolkitIdentity>,
+    pub(crate) identities: Vec<PolkitIdentity>,
+}
+
+impl AuthRequest {
+    /// Machine-readable identifier of the action being authorized.
+    pub fn action_id(&self) -> &str {
+        &self.action_id
+    }
+
+    /// The main message to present to the user.
+    pub fn message(&self) -> &str {
+        &self.message
+    }
+
+    /// FreeDesktop icon name; may be empty.
+    pub fn icon_name(&self) -> &str {
+        &self.icon_name
+    }
+
+    /// Identities that may be used to authenticate, in the authority's order.
+    pub fn identities(&self) -> &[PolkitIdentity] {
+        &self.identities
+    }
 }
 
 /// Agent events, marshalled from the DBus interface to the reactive thread.
