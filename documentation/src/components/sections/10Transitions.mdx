@@ -127,9 +127,10 @@ What it deliberately does **not** do:
 - The spring is the engine-wide one (`anim::config::set_layout_spring`,
   snappy by default), not the container's `transition=`.
 
-The hooks `use_flip` and `use_layout` remain as the escape hatch for a bespoke
-case: an explicit trigger, or a shared-element hand-off across an unmount and a
-mount (`use_layout_id`), where there is no rect delta to diff.
+`use_layout` remains as the escape hatch for a bespoke case: an explicit trigger
+rather than layout's own move. The shared-element hand-off across an unmount and
+a mount — the one arrival where there is no rect delta to diff — is
+`handle.shared_from("hero")`, one call after the flip.
 
 Each claim above is pinned by a test rather than by an eye:
 `pipeline/layout_motion_tests.rs` asserts the exact-zero landing at 1× **and at

@@ -1,4 +1,4 @@
-// Responsibility: Pins the call-site grammar macros — `transition!`, `drag!`, `use_drag!` — against
+// Responsibility: Pins the call-site grammar macros — `transition!`, `drag!` — against
 // the values core parses from the same words, and that they expand inside a component body.
 
 #![allow(dead_code)]
@@ -50,17 +50,17 @@ fn a_negative_coordinate_keeps_its_sign() {
     assert_eq!(drag!("x snap=-50,0,50").snap, vec![-50.0, 0.0, 50.0]);
 }
 
-/// The sugar has to expand where a hook does — a component body — not only where
-/// a value is built. Compile-only: a hook needs a scope, and the scope needs a
-/// running tree. Inside a module because `#[component]` exports a `Page_attr`
+/// The grammar has to expand where a hook does — a component body — not only where
+/// a value is built, and `.bind()` is what claims the slot there. Compile-only: a
+/// hook needs a scope, and the scope needs a running tree. Inside a module because `#[component]` exports a `Page_attr`
 /// macro, which cannot share the crate root with the test functions.
 mod snippets {
     use riode::prelude::*;
 
     #[component]
     pub fn Page() -> impl IntoElement {
-        let drag = use_drag!("x snap=0,110,220 elastic=0.15 momentum");
-        let eased = use_drag(drag!("y bounds=0..120 transition=spring:smooth"));
+        let drag = drag!("x snap=0,110,220 elastic=0.15 momentum").bind();
+        let eased = drag!("y bounds=0..120 transition=spring:smooth").bind();
         view! {
             <col p="10 20" gap={6} w="100vw" h="60vh">
                 <g attach={drag} w={220} h={36} />

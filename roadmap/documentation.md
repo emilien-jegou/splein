@@ -31,6 +31,13 @@ three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path
   - Gate: `grep -rn "use_transition\|use_animated\|use_spring\|use_velocity\|use_viewport_progress"
     documentation/src docs examples` is empty except where a page teaches the old spelling as
     history; the hooks table has a spelling column with no blank cells; the site builds.
+  - Also teaches, from the same sweep: `drag!("…").bind()` (`16DragReorder.mdx` — the drag page and
+    its API table still show `use_drag(spec)`, and there is no `use_drag!` any more),
+    `ScrollTrack::uniform(24.0).bind()`, `Transition::gates(0.0).gate(cond, value)….bind()` for a gated
+    follower (`10Transitions.mdx` shows the `Vec`-of-tuples shape nowhere yet, but names no gate form),
+    `Transition::playback(from, to)` with the runtime body spelled `playback_on`, and
+    `handle.shared_from("hero")` in place of `use_layout_id("hero", &target, &handle, spring)`. The
+    count in `63Hooks.mdx`'s prose drops by five names.
 
 - [ ] 🧭 **A prop value is written bare, and an `on:` event takes its kebab name.** *(from
   `roadmap/props.md`)* `01ViewMacro.mdx` currently says props are "plain Rust expressions — so a

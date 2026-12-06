@@ -4,7 +4,7 @@ export const code = `#[component]
 pub fn Page() -> impl IntoElement {
     // The drag grammar is parsed while compiling: a typo is a build error here
     // rather than a surprise the first time someone grabs the box.
-    let drag = use_drag(drag!("x snap=0,110,220 elastic=0.15 momentum"));
+    let drag = drag!("x snap=0,110,220 elastic=0.15 momentum").bind();
     view! {
         <g attach={drag} w={220} h={36} rounded={8} fill="#1C1C22">
             {format!("{:.1}", drag.value.get())}
@@ -17,14 +17,14 @@ pub fn Page() -> impl IntoElement {
   description="1:1 drags with a hand-off release coast; lists reorder under the pointer with rows following by FLIP."
   code={code}>
 
-## Dragging one value: `use_drag`
+## Dragging one value: `drag!` and `.bind()`
 
-`Drag::start(signal)` tracks the pointer by hand. `use_drag` is the composed
+`Drag::start(signal)` tracks the pointer by hand. `DragSpec::bind` is the composed
 primitive — a value dragged 1:1, released with inertia — and it takes one
 argument: a spec.
 
 ```rust
-let drag = use_drag(drag!("x snap=0,110,220 bounds=0..220 elastic=0.15 momentum"));
+let drag = drag!("x snap=0,110,220 bounds=0..220 elastic=0.15 momentum").bind();
 <g attach={drag} w={80} h={36}>{format!("{:.1}", drag.value.get())}</g>
 ```
 
@@ -37,7 +37,7 @@ let spec = DragSpec::default()
     .snap([0.0, 110.0, 220.0])
     .bounds(0.0, 220.0)
     .momentum();
-let drag = use_drag(spec);
+let drag = spec.bind();
 ```
 
 `drag!("…")` and `DragSpec::from_str("…")` read the same grammar, so a spec kept
@@ -75,7 +75,7 @@ motion — so there is no separate animation state to keep in sync.
 | riode | web |
 | :--- | :--- |
 | `drag!("x snap=0,110,220")` | a `snap` config object on a drag library |
-| `use_drag(spec)` | dnd-kit's `useDraggable`, without the library |
+| `drag!("…").bind()` | dnd-kit's `useDraggable`, without the library |
 | `<on:reorder>` / `ReorderState` | `framer-motion`'s `Reorder` component |
 | the FLIP follow | `layout` animations, built in |
 

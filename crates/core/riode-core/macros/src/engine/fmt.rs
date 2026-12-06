@@ -127,7 +127,7 @@ impl FormatCall {
             Ok((literal, holes)) => {
                 let args = holes.iter().map(|hole| &hole.expr);
                 quote! {
-                    #runtime::reactive::fmt::use_format_computed(move || {
+                    #runtime::reactive::Cx::expect_current().computed(move || {
                         use #runtime::reactive::fmt::FmtRead as _;
                         ::std::format!(#literal, #(#args),*)
                     })

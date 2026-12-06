@@ -6,8 +6,13 @@
 > **page** work is not here — it is queued in `roadmap/documentation.md`, under *Queued from features*,
 > because a site page is written once for every feature that touched it.
 >
-> **Landed 2026-12-07:** `ElementRef::viewport_progress` / `in_view` / `flip` / `follow` (the ref is
-> the query object, so the question is a method on it), `VelocityExt::velocity` on any readable
+> **Landed 2026-12-07:** `Transition::playback(from, to)` (the runtime-taking body is
+> `playback_on`), gates as a chain — `Transition::gates(fallback).gate(cond, value)….bind()` replaces
+> `use_gated_transition`'s four positional arguments and its `Vec` of tuples — `DragSpec::bind`,
+> `ScrollTrack::bind`, and `FlipHandle::shared_from` for the shared-element hand-off (the one arrival
+> the engine cannot diff), so `use_drag` / `use_drag!` / `use_scroll_tracks` / `use_layout_id` /
+> `use_format_computed` are gone. `ElementRef::viewport_progress` / `in_view` / `flip` / `follow`
+> (the ref is the query object, so the question is a method on it), `VelocityExt::velocity` on any readable
 > `f32`, `ScrollInfoExt::scroll_info` on an offset, `VariantsExt::variants` on a state, and the free
 > functions behind them are private helpers named `*_hook` — a hook that takes a value is a method
 > on that value, and there is no longer a public function that says its subject twice.
@@ -17,7 +22,7 @@
 > (was `use_animated` / `use_spring`), the `.drive(transition)` sugar on any readable, and the
 > `hook-subject` lint rule that names the method form at every remaining site. `Spring` answers all
 > three verbs through one `transition()` conversion, so "a spring is a transition" is stated once.
-> What is left below is the second half of the same sweep.
+> What is left below is the last item: the `on:` namespace.
 >
 > **The rule, and where it came from.** Owner's call 2026-12-07: a constructor takes the minimum
 > argument, and a hook whose first argument is the thing it is about becomes a method on that thing.
@@ -39,44 +44,6 @@
 > load-bearing on exactly those: it says *this line claims a hook slot*, so inserting a line above it
 > changes identity and reordering two of them is a bug. A hook that claims no slot but claims a
 > subject is a method instead. The full 36-row inventory lives in `dsl-change.md` §6.
-
-- [ ] 🧭 **`Transition::playback(from, to)`, and gates as a chain ending in `bind`.** The two
-    remaining transition hooks become methods. `use_gated_transition(transition, base, assignments,
-    default)` — four positional arguments, a `Vec` of pairs — becomes `.gate(state, value)` repeated,
-    with the `.initial(…)` replacing `default` and `None`-for-base disappearing into "you did not set
-    one".
-  - Why: the gate record is `(Rc<dyn Fn() -> bool>, Prop<f32>)` (`anim/gate.rs:10`); a method takes
-    exactly those two, so the pair stops being a tuple and starts being a sentence.
-  - Where: `reactive/hooks.rs:750` (`use_playback`), `anim/gate.rs:25`; the two `use_gated_transition`
-    call sites; `anim/transition.rs` gains `gate`/`initial`.
-  - Gate: gate resolution still means *last active condition wins, else base, else initial* — one test
-    per branch; `ExitRun::start`/`start_entered` (`dsl/presence_exit.rs:50,73`) keep their signature
-    in this item and are picked up by `roadmap/signatures.md`'s chain item.
-
-  ```rust
-  // before — four arguments, the third a Vec of tuples, and None meaning "no base"
-  let track = use_gated_transition(spring, None, vec![(hovered_fn, 0.0.into())], 0.0);
-  let (v, ctl) = use_playback(Transition::ease(0.4, Ease::OutCubic), 0.0, 1.0);
-
-  // after — the gates are the chain, the initial value is set, the terminal claims the slot
-  let track = spring.initial(0.0).gate(hovered, 0.0).gate(pressed, 6.0).bind();
-  let (v, ctl) = Transition::ease(0.4).out_cubic().playback(0.0, 1.0);
-  ```
-
-- [ ] 🧭 **The two bare-`bind()` tails, and the two hooks that should not exist.** `use_drag(spec)`
-    and `use_scroll_tracks(init)` have no subject *argument* — the spec is the subject — so they read
-    `spec.bind()` / `init.bind()`, where bare `bind()` means what `bind_ref` means: claim this node's
-    slots. `use_layout_id(id, target, handle, spring)` is deleted (its `spring` is accepted and
-    ignored, and the engine glides a moved box itself), and `use_format_computed` is deleted (it
-    duplicates `computed!`).
-  - Why: four fewer ways to say "state for this node", and the two deletions are duplicates of an
-    engine feature and a macro that already exist.
-  - Where: `riode-elements/src/drag_value.rs:118`, `scroll/tracks/hook.rs:17`,
-    `riode-core/src/dsl/layout_id.rs:53`, `reactive/fmt.rs:63`.
-  - Gate: the four names appear nowhere; `cargo lint`'s `manual-layout-motion` rule still passes on
-    the tree (it warns on `use_layout(`, and the deletion must not leave a call site behind).
-  - Needs: the decision on whether bare `.bind()` reads as one meaning or two. If it reads as two,
-    the two hooks keep `use_` and this item shrinks to the two deletions.
 
 - [ ] 🧭 **`on` means a callback fires: the `on:` namespace replaces the `on_*` props.** The group
     schema carries 22 `on_*` properties, half of them a `_handled` twin of the other half

@@ -869,7 +869,9 @@ impl GroupElement {
     }
     /// Names this holder a shared element (§5.2): its rect is recorded under
     /// `id` while mounted, and the next holder of the same id springs from
-    /// where it sat. Combine with `use_layout_id` on the mounting side.
+    /// where it sat. Combine with
+    /// [`FlipHandle::shared_from`](riode_core::dsl::FlipHandle::shared_from) on the mounting
+    /// side.
     pub fn layout_id(mut self, id: impl Into<String>) -> Self {
         self.layout_id = Some(id.into());
         self

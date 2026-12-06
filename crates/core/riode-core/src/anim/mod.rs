@@ -88,6 +88,10 @@ pub mod tween;
 #[path = "transition_tests.rs"]
 mod transition_tests;
 
+#[cfg(test)]
+#[path = "gate_tests.rs"]
+mod gate_tests;
+
 pub use clock::Clock;
 pub use ease::{Curve, Ease};
 pub use position::Position;

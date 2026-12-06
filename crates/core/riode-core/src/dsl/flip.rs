@@ -199,6 +199,54 @@ impl FlipHandle {
         FlipCell::refresh_ticker(cell, true);
     }
 
+    /// Travels from the previous holder of `layout_id` to wherever layout just put this
+    /// element — the shared-element hand-off, spelled as one call after the flip.
+    ///
+    /// The builtin glides a box whose slot moved, but a *mount* has no previous rect to
+    /// diff: the arriving node is new, and the box it replaces is already gone. That case is
+    /// why the registry exists — the unmounting holder records its rect under its
+    /// `layout_id=`, the arriving holder spends it — and it is the only part of FLIP the
+    /// engine cannot see on its own.
+    ///
+    /// The hand-off is once per cell: the flag lives on the cell, so a rebuild cannot
+    /// re-register the callback nor replay the travel.
+    ///
+    /// ```ignore
+    /// let (transform, handle) = target.flip(trigger, Spring::snappy());
+    /// handle.shared_from("hero");
+    /// ```
+    pub fn shared_from(&self, layout_id: impl Into<Box<str>>) {
+        if self.0.handoff.get() != HANDOFF_IDLE {
+            return;
+        }
+        self.0.handoff.set(HANDOFF_WAITING);
+        let layout_id = layout_id.into();
+        let handle = self.clone();
+        let cell = Rc::clone(&self.0);
+        cell.runtime().borrow_mut().register_post_layout(Box::new(
+            move |_dt| {
+                if cell.handoff.get() == HANDOFF_SPENT {
+                    return;
+                }
+                // Nothing recorded yet: the old holder has not unmounted, or there was never
+                // one. Keep polling — the first frame after the swap is the one that matters,
+                // and a hand-off that gave up on frame one would have skipped the travel.
+                let Some(rect) = crate::dsl::layout_id::take(&layout_id) else {
+                    return;
+                };
+                let Some(now) = cell.target.position() else {
+                    return;
+                };
+                cell.handoff.set(HANDOFF_SPENT);
+                // Old holder's centre to the new holder's centre, as a translation: the same
+                // delta `reseed` folds into the spring.
+                let dx = rect.x + rect.width * 0.5 - now.x;
+                let dy = rect.y + rect.height * 0.5 - now.y;
+                handle.reseed(Transform::from_translation(dx, dy));
+            },
+        ));
+    }
+
     /// Whether the displacement spring is still gliding.
     pub fn is_running(&self) -> bool {
         self.0.running.get()
@@ -239,6 +287,13 @@ impl From<u64> for Trigger {
     }
 }
 
+/// `FlipCell::handoff` — nobody asked for a shared-element hand-off.
+const HANDOFF_IDLE: u8 = 0;
+/// `FlipCell::handoff` — the callback is registered and still waiting for a recorded rect.
+const HANDOFF_WAITING: u8 = 1;
+/// `FlipCell::handoff` — a recorded rect was consumed; the hand-off is over for this cell.
+const HANDOFF_SPENT: u8 = 2;
+
 /// One element's FLIP state: the offset being animated, and the position it was last seen at.
 struct FlipCell {
     target: ElementRef,
@@ -278,6 +333,10 @@ struct FlipCell {
     any_move: Cell<bool>,
     /// Whether this cell's post-layout callback has been registered.
     registered: Cell<bool>,
+    /// The shared-element hand-off (`FlipHandle::shared_from`): `0` until it is asked for,
+    /// `WAITING` while the callback polls the registry, `SPENT` once it has consumed a rect.
+    /// On the cell, so a rebuild neither re-registers the callback nor re-arms the travel.
+    handoff: Cell<u8>,
     /// Build generation the keepalive ticker was last registered under (`None`
     /// for the initial untracked registration outside any window).
     ticker_gen: Cell<Option<u64>>,
@@ -308,6 +367,7 @@ impl FlipCell {
             paused: Cell::new(false),
             effect: RefCell::new(None),
             registered: Cell::new(false),
+            handoff: Cell::new(HANDOFF_IDLE),
             ticker_gen: Cell::new(None),
             any_move: Cell::new(any_move),
         }

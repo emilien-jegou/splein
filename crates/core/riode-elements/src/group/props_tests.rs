@@ -11,7 +11,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use riode_core::foundation::{Size, Sizing};
-use riode_core::reactive::{Cx, ReactiveRuntime, Signal, fmt::use_format_computed};
+use riode_core::reactive::{Cx, ReactiveRuntime, Signal};
 use super::imports::g as g_mod;
 // Non-builtin group prop markers are resolved in the caller's scope by `view!`
 // (see the paint shorthand in group/syntax): the grammar lives in primitives.
@@ -82,9 +82,7 @@ fn a_text_child_interpolates_its_holes() {
         };
         let _ = built;
         // The lowering by hand — the same expression the child lowers to.
-        let computed = use_format_computed(move || {
-            format!("0 {} 12", y.get())
-        });
+        let computed = Cx::expect_current().computed(move || format!("0 {} 12", y.get()));
         let leaf = text::build().child(computed).into_leaf();
         (leaf, y)
     });
