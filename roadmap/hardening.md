@@ -123,10 +123,6 @@ per commit.
   - Where: `crates/core/riode-image-assets/src/remote.rs:36,49-51`
   - Gate: `remote_tests.rs::a_body_over_the_byte_cap_is_refused`, `a_picture_over_the_pixel_cap_is_refused_before_decoding`
 
-- [ ] 🔒 **A view cannot forge an authority answer, because the transitions are not public.** `on_pam_message`, `on_pam_result` and `on_authority_events` are `pub`, so `use_polkit(..).flow().on_pam_result(PamResult::Success)` succeeds with no PAM behind it. All three have zero external callers: `pub(crate)`, with the public surface left at `submit`/`cancel`/`select_identity`. The cookie path then has exactly one producer — the flow's own success transition — and `AuthoritySink` replaces the bare `Sender` in any remaining position so it cannot be re-plumbed.
-  - Where: `crates/toolkit/riode-toolkit-polkit/src/flow.rs:219,252,265`
-  - Gate: `flow_tests.rs::the_authority_heard_a_cookie_only_after_pam_success` (visibility is the compile-time half; `flow_tests.rs:115` pins the one legitimate emission)
-
 - [ ] 🐛 **An unsolicited PAM reply cannot be written, because answering consumes the prompt it answers.** `respond(&str)` dropped the `consumed` argument and no-ops unless a prompt is awaited — the defect is gone, but the guard is a `Signal<bool>` read at the top of the call, which is exactly the shape that can drift. `respond` takes the outstanding prompt *by value* (a `Prompt` token produced when a message arrives and consumed by the reply), so there is no call to make when nothing asked, and the gate becomes the type. The test is still owed either way.
   - Where: `crates/toolkit/riode-toolkit-auth/src/pam.rs:154-157,186-190`, `polkit/src/flow.rs:309-312`
   - Gate: `pam.rs::an_unsolicited_response_never_reaches_the_child` (stub script, no pump past the message, then assert the next reply is the one that lands)

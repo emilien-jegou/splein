@@ -19,6 +19,18 @@ use std::sync::mpsc::Sender;
 const MAX_ATTEMPTS: u8 = 3;
 
 /// The per-request conversation head, modelled on quickshell's `AuthFlow`.
+///
+/// What a view may do is answer prompts: `submit`, `cancel`, `select_identity`,
+/// and read the signals. What it may not do is say what PAM concluded — the
+/// transitions that carry a cookie are the flow's own, so a view cannot forge an
+/// authority answer and the cookie has exactly one producer:
+///
+/// ```compile_fail
+/// // `on_pam_result` is the flow's own transition, not a public door: there is
+/// // no way to report a success that no PAM conversation reached.
+/// let flow: riode_toolkit_polkit::AuthFlow = unimplemented!();
+/// flow.on_pam_result(riode_toolkit_auth::PamResult::Success);
+/// ```
 #[derive(Clone)]
 pub struct AuthFlow {
     /// The in-flight request, `None` while idle.
@@ -216,7 +228,7 @@ impl AuthFlow {
 
     /// Hands the finished cookie to the agent backend (which reports
     /// `AuthenticationAgentResponse2`). No-op without a backend channel.
-    pub fn on_authority_events(&self, tx: Sender<PolkitEvent>) {
+    pub(crate) fn on_authority_events(&self, tx: Sender<PolkitEvent>) {
         *self.authority_tx.borrow_mut() = Some(tx);
     }
 
@@ -249,7 +261,7 @@ impl AuthFlow {
     }
 
     /// A PAM prompt arrived: forward it to the UI surface.
-    pub fn on_pam_message(&self, message: &riode_toolkit_auth::PamMessage) {
+    pub(crate) fn on_pam_message(&self, message: &riode_toolkit_auth::PamMessage) {
         if message.error {
             self.supplementary.set(message.message.clone());
             self.supplementary_is_error.set(true);
@@ -262,7 +274,7 @@ impl AuthFlow {
 
     /// The PAM conversation finished. `AuthFailed`/`MaxTries` restart the
     /// session (retry-on-failure); everything else completes the flow.
-    pub fn on_pam_result(&self, result: PamResult) {
+    pub(crate) fn on_pam_result(&self, result: PamResult) {
         match result {
             PamResult::Success => {
                 self.is_completed.set(true);
