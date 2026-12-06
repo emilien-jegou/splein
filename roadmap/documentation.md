@@ -60,8 +60,9 @@ three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path
   pose and after it the box's own, and it is *paint* only — the slot never moves, which is why the
   box is measured through its layout slot rather than through the box it draws. It should also show
   the Rust twin for a value that only exists at run time (`r.viewport_progress()` with `.once()` for
-  a reveal that must not un-reveal), and that the pair is a pair: a `from=` with no `timeline=` is
-  refused at the literal.
+  a reveal that must not un-reveal), and the two refusals that make the pair safe: a `from=` with no
+  `timeline=` is refused at the literal, and a `from=` that names a duration or a stagger is refused
+  too — the band *is* the timing, so an `ease` there would read as if it did something.
   - Why: the declarative form needs no Rust at the call site, which makes it the only version a
     designer can read, and the alternative — a `use_effect_post_layout` that writes a signal every
     frame — is both more code and a per-frame reactive churn.
