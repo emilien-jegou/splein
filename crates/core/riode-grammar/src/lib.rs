@@ -29,6 +29,7 @@
 //!
 //! [`Spec`]: transition::Spec
 
+pub mod box_spacing;
 pub mod drag;
 pub mod error;
 pub mod gap;

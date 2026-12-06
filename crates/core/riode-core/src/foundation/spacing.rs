@@ -283,24 +283,51 @@ impl From<&str> for Gap {
 
 crate::impl_from_string_via_str!(Gap);
 
-impl From<&str> for Margin {
-    fn from(s: &str) -> Self {
-        let s = s.trim();
-        if s.ends_with("px") {
-            let t = s.trim_end_matches("px").trim();
-            if let Ok(v) = t.parse::<f32>() {
-                return Margin::all(v);
+/// The run-time twin of `p=`/`m=` — one to four values, the same parser the attribute uses.
+///
+/// This used to take one value and answer `ZERO` for anything else, so `p="10 20"` compiled and
+/// `Padding::from("10 20")` silently lost the inset. The arity decides which constructor runs,
+/// because that is what carries the per-side precedence rank (`all` < axis < side) — the same rule
+/// that lets `p="10 20"` and `px={4}` disagree in a defined way.
+macro_rules! box_spacing_from_str {
+    ($name:ident) => {
+        impl From<&str> for $name {
+            fn from(s: &str) -> Self {
+                match riode_grammar::box_spacing::parse(s) {
+                    Ok(spec) => match spec.arity {
+                        riode_grammar::box_spacing::Arity::All => $name::all(spec.top),
+                        riode_grammar::box_spacing::Arity::Axis => {
+                            $name::symmetric(spec.top, spec.right)
+                        }
+                        riode_grammar::box_spacing::Arity::Sides => $name::sides(
+                            spec.top,
+                            spec.right,
+                            spec.bottom,
+                            spec.left,
+                        ),
+                    },
+                    Err(error) => {
+                        crate::foundation::conversions::warn_refused("box spacing", s, &error);
+                        $name::ZERO
+                    }
+                }
             }
         }
-        if let Ok(v) = s.parse::<f32>() {
-            return Margin::all(v);
-        }
-        Margin::ZERO
-    }
+
+    };
 }
 
+box_spacing_from_str!(Margin);
+box_spacing_from_str!(Padding);
+// The number/`String` sides are separate: `Padding`'s `f32`/`i32`/`u32` conversions are declared
+// where the type is, and re-emitting them here would be a second implementation of the same impl.
 crate::impl_value_from_number!(Margin, Margin::all);
 crate::impl_from_string_via_str!(Margin);
+crate::impl_from_string_via_str!(Padding);
+
+#[cfg(test)]
+#[path = "spacing_grammar_tests.rs"]
+mod box_spacing_tests;
 
 #[cfg(test)]
 mod gap_grammar_tests {
