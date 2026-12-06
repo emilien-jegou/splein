@@ -81,7 +81,37 @@ pub struct Text {
     i18n: I18n,
     key: String,
     attribute: Option<String>,
-    args: Vec<(String, ArgValue)>,
+    args: Args,
+}
+
+/// A message's arguments: an ordered map with one setter.
+///
+/// They used to be a `Vec` that `arg`/`count` *pushed* to, with `build_args`
+/// re-`set`ting each pair into Fluent's map later. Two bindings of one name both
+/// survived until that render, so the earlier value was gone from the output but
+/// still visible in `Debug`, and nothing in the type said which would win. One
+/// `set` means a duplicate is a replacement by construction.
+#[derive(Clone, Debug, Default)]
+struct Args(Vec<(String, ArgValue)>);
+
+impl Args {
+    /// Binds `key`, replacing a previous binding in place — a rebound argument
+    /// keeps its slot, so the order the catalog sees does not depend on which
+    /// binding was last.
+    fn set(&mut self, key: String, value: ArgValue) {
+        match self.0.iter_mut().find(|(held, _)| *held == key) {
+            Some(entry) => entry.1 = value,
+            None => self.0.push((key, value)),
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    fn iter(&self) -> std::slice::Iter<'_, (String, ArgValue)> {
+        self.0.iter()
+    }
 }
 
 impl Text {
@@ -90,7 +120,7 @@ impl Text {
             i18n,
             key: key.into(),
             attribute: None,
-            args: Vec::new(),
+            args: Args::default(),
         }
     }
 
@@ -100,13 +130,13 @@ impl Text {
         // `impl Into<ArgValue>`, not `i64`: the count a caller actually has is
         // `items.len()`, and a `usize` that does not compile here pushes people
         // onto `.arg("count", len)`, which selects no plural category at all.
-        self.args.push(("count".to_string(), count.into()));
+        self.args.set("count".to_string(), count.into());
         self
     }
 
     /// Binds a placeholder (`{ $app }`).
     pub fn arg(mut self, key: impl Into<String>, value: impl Into<ArgValue>) -> Self {
-        self.args.push((key.into(), value.into()));
+        self.args.set(key.into(), value.into());
         self
     }
 
@@ -147,7 +177,7 @@ impl Text {
             return None;
         }
         let mut args = FluentArgs::new();
-        for (key, value) in &self.args {
+        for (key, value) in self.args.iter() {
             let value = match value {
                 ArgValue::Text(text) => FluentValue::from(text.as_str()),
                 ArgValue::Int(number) => FluentValue::from(*number),

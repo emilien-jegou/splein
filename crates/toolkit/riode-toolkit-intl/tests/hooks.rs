@@ -245,6 +245,38 @@ fn the_zone_signal_answers_dst_correctly_for_the_date_asked() {
 }
 
 #[test]
+fn a_rebound_argument_keeps_the_last_value_and_one_slot() {
+    let (runtime, _ambient) = harness();
+    let cx = Cx::new(Rc::clone(&runtime));
+    let i18n = cx.enter_keyed("status", || {
+        use_i18n().catalog(Locale::en(), EN).call()
+    });
+    i18n.set_locale(Locale::en());
+
+    // Two bindings of one name: the later one wins, and the earlier one is not
+    // still sitting in the argument list — the render and the `Debug` view have
+    // to agree about that, or the next reader debugs a value nothing uses.
+    let text = i18n
+        .t("greeting")
+        .arg("name", "Ada")
+        .arg("name", "Grace");
+    assert_eq!(text.get(), "Hello, Grace");
+    assert_eq!(format!("{text:?}").matches("Ada").count(), 0, "{text:?}");
+    assert_eq!(format!("{text:?}").matches("Grace").count(), 1, "{text:?}");
+
+    // Both binding orders, for the name `count` is a coincidence of: `count`
+    // sets `$count`, so whichever of the two ran last is the value.
+    assert_eq!(
+        i18n.t("mail-unread").count(1).arg("count", 3).get(),
+        "3 unread messages"
+    );
+    assert_eq!(
+        i18n.t("mail-unread").arg("count", 3).count(1).get(),
+        "1 unread message"
+    );
+}
+
+#[test]
 fn an_out_of_range_timestamp_renders_instead_of_panicking() {
     let (runtime, _ambient) = harness();
     let cx = Cx::new(Rc::clone(&runtime));

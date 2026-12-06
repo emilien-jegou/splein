@@ -42,10 +42,6 @@ surgery on `Entry`.
   - Where: `crates/toolkit/riode-toolkit-router/src/router.rs:218-257`
   - Gate: `tests/navigation/main.rs::a_navigating_to_where_you_are_starts_no_loader_and_retires_no_warm`, `a_pending_confirmation_starts_no_loader`
 
-- [ ] 🐛 **A translation argument cannot be bound twice, because arguments are a map with one setter.** `arg` and `count` append, `build_args` re-`set`s, so the earlier binding is gone but still visible in `Debug` — and `count` is a coincidence of key naming rather than a rule. One `Args` type (an ordered map with `set`) is the storage, so a duplicate is a replacement by construction, and `count` becomes `set("count", …)` spelled once.
-  - Where: `crates/toolkit/riode-toolkit-intl/src/text.rs:76,91,100,141-149`
-  - Gate: `tests/hooks.rs::a_rebound_argument_keeps_the_last_value_and_one_slot`, in both binding orders
-
 - [ ] 🐛 **A duration in the grammar cannot be NaN, because the grammar has a `Finite` type.** `ease` re-checks with `text::finite`; `stagger` only tests `< 0.0`, which `NaN` passes, and the delay then never satisfies `elapsed >= duration`, so the node stays registered as an enterer forever. The root is `text::seconds`, whose `ms` and `s` arms bypass the `text::number` filter every other grammar uses. A `Finite` newtype with `TryFrom<&str>`/`new(f32) -> Option` becomes the type of every duration, ease, spring and axis value, so the hole closes in one place and cannot reopen in the next grammar.
   - Where: `crates/core/riode-grammar/src/text.rs:39,52-61`, `phases.rs:165-170`, `transition_timed.rs:81`, `riode-core/src/dsl/presence_exit.rs:152-161`
   - Gate: `text_tests::seconds_refuses_non_finite`, `phases_tests.rs::a_non_finite_stagger_is_refused`, `presence_stagger_tests.rs::a_nan_stagger_never_strands_an_enterer`
