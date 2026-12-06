@@ -59,12 +59,12 @@ pub fn use_monitor_at(runtime: Rc<RefCell<ReactiveRuntime>>, source: Source) -> 
     let (bridge, sender) = Bridge::channel();
     let monitor_pump = monitor.clone();
     bridge.on_event(move |event: &MonitorEvent| monitor_pump.handle(event));
-    riode_toolkit_common::pump::register(&runtime, Rc::new(move || bridge.pump()));
+    let lease = riode_toolkit_common::Subscription::new(&runtime, Rc::new(move || bridge.pump()));
     thread::Builder::new()
         .name("riode-monitor".into())
         .spawn(move || run_backend(source, sender))
         .expect("spawn monitor backend");
-    monitor
+    monitor.with_lease(lease)
 }
 
 fn read(path: &str) -> Option<String> {

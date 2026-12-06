@@ -52,11 +52,11 @@ pub fn use_display_at(
         move |event: &DisplayEvent| display.handle(event)
     };
     bridge.on_event(apply);
-    riode_toolkit_common::pump::register(&runtime, Rc::new(move || bridge.pump()));
+    let lease = riode_toolkit_common::Subscription::new(&runtime, Rc::new(move || bridge.pump()));
     let suffix = led_suffix.to_string();
     thread::Builder::new()
         .name("riode-display".into())
         .spawn(move || head::run_backend(backlight_dir, led_dir, &suffix, sender))
         .expect("spawn display backend");
-    display
+    display.with_lease(lease)
 }

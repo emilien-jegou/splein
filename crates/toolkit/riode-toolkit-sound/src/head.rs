@@ -24,12 +24,22 @@ pub struct Sound {
     default_sink: Signal<Option<String>>,
     default_source: Signal<Option<String>>,
     availability: Availability,
+    /// The pump registration, held for its `Drop`: the registration
+    /// ends when the head does.
+    _lease: Option<riode_toolkit_common::Subscription>,
 }
 
 impl Sound {
+    /// Takes the lease on this head's pump: the registration ends with the head.
+    pub(crate) fn with_lease(mut self, lease: riode_toolkit_common::Subscription) -> Self {
+        self._lease = Some(lease);
+        self
+    }
+
     /// The detached head: tests feed [`SoundEvent`]s through [`Sound::handle`].
     pub fn new(runtime: Rc<RefCell<ReactiveRuntime>>) -> Self {
         Self {
+            _lease: None,
             nodes: Signal::new(Rc::clone(&runtime), Vec::new()),
             default_sink: Signal::new(Rc::clone(&runtime), None),
             default_source: Signal::new(Rc::clone(&runtime), None),

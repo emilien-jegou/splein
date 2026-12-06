@@ -25,6 +25,12 @@ hooks stay one shape across the family:
   panicking job is contained and its slot accounted for, so one bad command does
   not shrink the pool. `set_executor` installs a gated worker through
   `ExecutorSlot` for a test.
+- `Subscription`: the lease on a registered pump. A head holds one
+  (`Option<Subscription>`) instead of a `Copy` `PumpId`, so the registration ends
+  when the head does rather than at a `dispose()` somebody has to remember.
+  `Clone` is another lease on the same registration — one registration, released
+  by the last drop. Registrations are thread-local to the reactive thread, so a
+  lease never crosses one.
 - `bounded`: `ReadLimits` and the readers that own the bound —
   `read_record` (one line, `Record` opaque), `read_capped_to_string` (a payload),
   `push_capped` (a feed's window). Nothing here grows with what a peer chose to

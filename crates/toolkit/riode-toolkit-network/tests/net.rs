@@ -124,7 +124,8 @@ fn saved_profiles_flow_through_the_pump() {
         let network = network.clone();
         move |event| network.handle(event)
     });
-    riode_toolkit_common::pump::register(&runtime, Rc::new(move || bridge.pump()));
+    let _lease =
+        riode_toolkit_common::Subscription::new(&runtime, Rc::new(move || bridge.pump()));
 
     let profile = SavedProfile {
         id: "home".into(),
@@ -148,7 +149,8 @@ fn a_failure_event_flows_through_the_pump() {
         let network = network.clone();
         move |event| network.handle(event)
     });
-    riode_toolkit_common::pump::register(&runtime, Rc::new(move || bridge.pump()));
+    let _lease =
+        riode_toolkit_common::Subscription::new(&runtime, Rc::new(move || bridge.pump()));
 
     sender.emit(NetworkEvent::Failed(riode_toolkit_network::FailReason::NoSecrets));
     assert_eq!(network.last_failure().get(), None, "unpumped events must not land");

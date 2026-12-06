@@ -49,12 +49,12 @@ pub fn use_sound(runtime: Rc<RefCell<ReactiveRuntime>>) -> Sound {
         move |event: &SoundEvent| sound.handle(event)
     };
     bridge.on_event(apply);
-    riode_toolkit_common::pump::register(&runtime, Rc::new(move || bridge.pump()));
+    let lease = riode_toolkit_common::Subscription::new(&runtime, Rc::new(move || bridge.pump()));
     thread::Builder::new()
         .name("riode-sound-dump".into())
         .spawn(move || run_dump_backend(sender))
         .expect("spawn sound dump backend");
-    sound
+    sound.with_lease(lease)
 }
 
 /// How long the backend waits after a failed tick before retrying. A

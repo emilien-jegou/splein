@@ -96,7 +96,8 @@ fn a_wire_notify_flows_through_the_pump() {
         let server = server.clone();
         move |event| server.apply(event)
     });
-    riode_toolkit_common::pump::register(&runtime, Rc::new(move || bridge.pump()));
+    let _lease =
+        riode_toolkit_common::Subscription::new(&runtime, Rc::new(move || bridge.pump()));
 
     sender.emit(ServerEvent::Notify {
         id: 7,

@@ -43,9 +43,18 @@ pub struct Power {
     conn: Option<DBusConnection>,
     /// Whether the backing service is present and synced.
     availability: Availability,
+    /// The pump registration, held for its `Drop`: the registration
+    /// ends when the head does.
+    _lease: Option<riode_toolkit_common::Subscription>,
 }
 
 impl Power {
+    /// Takes the lease on this head's pump: the registration ends with the head.
+    pub(crate) fn with_lease(mut self, lease: riode_toolkit_common::Subscription) -> Self {
+        self._lease = Some(lease);
+        self
+    }
+
     /// The detached head: nothing synced. Chain [`Power::on_connection`] to go live.
     pub fn new(runtime: Rc<RefCell<ReactiveRuntime>>) -> Self {
         let availability = Availability::new(Rc::clone(&runtime));
@@ -58,6 +67,7 @@ impl Power {
             conn: None,
             runtime,
             availability,
+            _lease: None,
         }
     }
 

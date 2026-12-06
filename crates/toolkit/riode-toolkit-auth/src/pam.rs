@@ -3,7 +3,7 @@
 use crate::pam_fork::{pump_child, reap_if_exited, spawn_child, ChildHandle};
 use crate::wire::{write_event, PamEvent, PamMessage, PamResult};
 use riode_core::reactive::{ReactiveRuntime, Signal};
-use riode_toolkit_common::{pump, Bridge};
+use riode_toolkit_common::{Bridge, Subscription};
 use std::cell::RefCell;
 use std::io::BufWriter;
 use std::rc::Rc;
@@ -34,20 +34,23 @@ pub struct PamConversation {
     /// `roadmap/audit.md` H6: the switch that turns authentication into a script is not something
     /// the ambient environment can flip.
     stub_script: Option<std::path::PathBuf>,
+    /// The pump registration, held for its `Drop`: the registration
+    /// ends when the head does.
+    _lease: Option<Subscription>,
 }
 
 impl PamConversation {
     /// A fresh conversation head: idle, no child, no result.
     pub fn new(runtime: Rc<RefCell<ReactiveRuntime>>) -> Self {
         let bridge = Rc::new(RefCell::new(None));
-        // Drain the conversation's bridge whenever the host pumps this runtime.
-        {
-            let slot = Rc::clone(&bridge);
-            pump::register(&runtime, Rc::new(move || {
-                slot.borrow().as_ref().map_or(0, |bridge: &Bridge<PamEvent>| bridge.pump())
-            }));
-        }
+        // Drain the conversation's bridge whenever the host pumps this runtime;
+        // the lease is held by the head, so the registration ends with it.
+        let slot = Rc::clone(&bridge);
+        let lease = Subscription::new(&runtime, Rc::new(move || {
+            slot.borrow().as_ref().map_or(0, |bridge: &Bridge<PamEvent>| bridge.pump())
+        }));
         Self {
+            _lease: Some(lease),
             active: Signal::new(Rc::clone(&runtime), false),
             message: Signal::new(Rc::clone(&runtime), None),
             response_required: Signal::new(Rc::clone(&runtime), false),

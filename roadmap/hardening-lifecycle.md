@@ -20,19 +20,6 @@ half is `hardening-state.md`.
 
 ## The primitives
 
-- [ ] 🧱 **Twelve heads lease their pump, so `PumpId` can leave the public surface.** `common::Subscription`
-  landed 2026-12-09 and the dbus pair adopted it, so the *shape* is settled — what is left is the
-  conversion. Twelve hooks still call `pump::register(..)` and let the `Subscription` fall: media,
-  monitor, network, notifications, polkit, power, sound, system, tray, xdg, desktop, display, plus
-  `tray/src/menu.rs` and `auth/src/pam.rs`. Each takes a `lease: Subscription` field on its head, and
-  then `pump::register`/`unregister`/`PumpId` become crate-private — a head that cannot hold the id
-  cannot lose it, and the twelve leaks are compile errors rather than review findings.
-  - Why: a registration nothing owns is a pump that outlives its head (or dies with it, when the
-    discard happens to unregister), and it reads as working code.
-  - Where: `crates/toolkit/riode-toolkit-{media,monitor,network,notifications,polkit,power,sound,system,tray,xdg,desktop,display}/src/`,
-    `tray/src/menu.rs:103`, `auth/src/pam.rs:46`, `common/src/pump.rs:29-60`
-  - Gate: `pump.rs::count` falls to zero when a head drops, one per converted crate; the last one
-    deletes `PumpId` from the public surface.
 - [ ] 🐛 **BlueZ routes its commands through the executor.** Five call sites spawn a one-shot thread with no queue, cap, cancellation or retained handle, each opening a fresh blocking bus connection. The fix is the primitive above plus five submissions — and a full pool is a logged refusal, which is a state the reactive side can show rather than a thread count nobody watches.
   - Where: `crates/toolkit/riode-toolkit-bluetooth/src/device.rs:116,149,160,234,252`
   - Gate: `tests/device.rs::commands_are_bounded_and_refused_jobs_log`

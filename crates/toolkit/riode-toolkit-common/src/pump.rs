@@ -27,14 +27,18 @@ struct PumpSlot {
 }
 
 /// Identifies one registered pump, for [`unregister`].
+///
+/// Crate-private on purpose: a `Copy` id is the easiest thing in the tree to
+/// lose, so what a head holds is a [`Subscription`](crate::Subscription) — the
+/// lease — and nothing outside this crate can own a registration it cannot free.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub struct PumpId(u64);
+pub(crate) struct PumpId(u64);
 
 /// Registers a drain for `runtime`, run by [`pump_all`] in registration order.
 ///
 /// The pump is a closure rather than a `Bridge` because `Bridge<E>` is generic
 /// over its event type; a hook registers `Rc::new(move || bridge.pump())`.
-pub fn register(runtime: &Runtime, pump: Rc<dyn Fn() -> usize>) -> PumpId {
+pub(crate) fn register(runtime: &Runtime, pump: Rc<dyn Fn() -> usize>) -> PumpId {
     let owner = Rc::downgrade(runtime);
     PUMPS.with(|pumps| {
         let mut pumps = pumps.borrow_mut();
@@ -50,7 +54,7 @@ pub fn register(runtime: &Runtime, pump: Rc<dyn Fn() -> usize>) -> PumpId {
 }
 
 /// Removes a pump (a hook that unmounted).
-pub fn unregister(runtime: &Runtime, id: PumpId) {
+pub(crate) fn unregister(runtime: &Runtime, id: PumpId) {
     let owner = Rc::downgrade(runtime);
     PUMPS.with(|pumps| {
         pumps.borrow_mut().retain(|slot| {

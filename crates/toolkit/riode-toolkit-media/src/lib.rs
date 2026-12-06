@@ -40,15 +40,13 @@ pub fn use_media_players(runtime: Rc<RefCell<ReactiveRuntime>>) -> MediaPlayers 
                 move |names: &Vec<String>| players.handle(names)
             };
             bridge.on_event(apply);
-            riode_toolkit_common::pump::register(&runtime, Rc::new(move || bridge.pump()));
+            let lease =
+                riode_toolkit_common::Subscription::new(&runtime, Rc::new(move || bridge.pump()));
             std::thread::Builder::new()
                 .name("riode-mpris-watcher".into())
-                .spawn({
-                    let players = players.clone();
-                    move || players.run_watcher(sender)
-                })
+                .spawn(move || MediaPlayers::run_watcher(sender))
                 .expect("spawn mpris watcher");
-            players
+            players.with_lease(lease)
         }
         Err(_) => {
             let players = MediaPlayers::new(Rc::clone(&runtime));

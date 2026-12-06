@@ -19,12 +19,21 @@ pub struct MediaPlayers {
     /// The live session bus, when there is one: player groups subscribe
     /// through it; `None` keeps every group detached (tests, no bus).
     conn: Option<riode_toolkit_dbus::DBusConnection>,
+    /// The pump registration, held for its `Drop`: the registration
+    /// ends when the head does.
+    _lease: Option<riode_toolkit_common::Subscription>,
 }
 
 /// The bus-name prefix every MPRIS player carries.
 pub const MPRIS_PREFIX: &str = "org.mpris.MediaPlayer2.";
 
 impl MediaPlayers {
+    /// Takes the lease on this head's pump: the registration ends with the head.
+    pub(crate) fn with_lease(mut self, lease: riode_toolkit_common::Subscription) -> Self {
+        self._lease = Some(lease);
+        self
+    }
+
     /// The detached head: no players. Tests feed name lists through [`MediaPlayers::handle`].
     pub fn new(runtime: Rc<RefCell<ReactiveRuntime>>) -> Self {
         Self::attached(runtime, None)
@@ -36,6 +45,7 @@ impl MediaPlayers {
         conn: Option<riode_toolkit_dbus::DBusConnection>,
     ) -> Self {
         Self {
+            _lease: None,
             players: Signal::new(Rc::clone(&runtime), Vec::new()),
             availability: Availability::new(Rc::clone(&runtime)),
             conn,
@@ -116,7 +126,7 @@ impl MediaPlayers {
     /// through the bridge. (NameOwnerChanged would be event-driven; polling is
     /// the v1 — the contract is identical.)
     #[instrument(skip_all, fields(service = "mpris"))]
-    pub fn run_watcher(&self, sender: riode_toolkit_common::BridgeSender<Vec<String>>) {
+    pub fn run_watcher(sender: riode_toolkit_common::BridgeSender<Vec<String>>) {
         let mut known: HashSet<String> = HashSet::new();
         loop {
             // A failed listing is no data, not an empty bus: skip the tick

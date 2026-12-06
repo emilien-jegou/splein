@@ -37,12 +37,22 @@ pub struct Logind {
     /// never a blocking connect inside [`Logind::handle`]).
     conn: Option<DBusConnection>,
     runtime: Rc<RefCell<ReactiveRuntime>>,
+    /// The pump registration, held for its `Drop`: the registration
+    /// ends when the head does.
+    _lease: Option<riode_toolkit_common::Subscription>,
 }
 
 impl Logind {
+    /// Takes the lease on this head's pump: the registration ends with the head.
+    pub(crate) fn with_lease(mut self, lease: riode_toolkit_common::Subscription) -> Self {
+        self._lease = Some(lease);
+        self
+    }
+
     /// The detached head: tests feed [`LogindEvent`]s through [`Logind::handle`].
     pub fn new(runtime: Rc<RefCell<ReactiveRuntime>>) -> Self {
         Self {
+            _lease: None,
             sessions: Signal::new(Rc::clone(&runtime), Vec::new()),
             addresses: Signal::new(Rc::clone(&runtime), Vec::new()),
             sleeping: Signal::new(Rc::clone(&runtime), false),

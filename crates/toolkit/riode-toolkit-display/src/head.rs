@@ -22,12 +22,22 @@ pub struct Display {
     backlights: Signal<Vec<Backlight>>,
     leds: Signal<Vec<Led>>,
     availability: Availability,
+    /// The pump registration, held for its `Drop`: the registration
+    /// ends when the head does.
+    _lease: Option<riode_toolkit_common::Subscription>,
 }
 
 impl Display {
+    /// Takes the lease on this head's pump: the registration ends with the head.
+    pub(crate) fn with_lease(mut self, lease: riode_toolkit_common::Subscription) -> Self {
+        self._lease = Some(lease);
+        self
+    }
+
     /// The detached head: tests feed [`DisplayEvent`]s through [`Display::handle`].
     pub fn new(runtime: Rc<RefCell<ReactiveRuntime>>) -> Self {
         Self {
+            _lease: None,
             backlights: Signal::new(Rc::clone(&runtime), Vec::new()),
             leds: Signal::new(Rc::clone(&runtime), Vec::new()),
             availability: Availability::new(runtime),

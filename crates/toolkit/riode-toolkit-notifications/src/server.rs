@@ -5,7 +5,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use riode_core::reactive::{ReactiveRuntime, Signal};
-use riode_toolkit_common::{pump, use_runtime, Availability, Bridge};
+use riode_toolkit_common::{use_runtime, Availability, Bridge, Subscription};
 use tracing::instrument;
 
 use crate::daemon::{DaemonCommand, NotificationsIface};
@@ -26,6 +26,11 @@ pub struct NotificationServer {
     /// Held rather than dropped: nothing sweeps an out-of-build watch, so the handle
     /// is the only thing that can stop the mirror when the server goes away.
     capability_watch: Rc<std::cell::RefCell<Option<riode_core::reactive::watch::Watch>>>,
+    /// The pump registration, leased when [`NotificationServer::register`] runs.
+    ///
+    /// A `RefCell` because registration happens on `&self` — and a second
+    /// `register` replaces the first lease instead of leaking it.
+    _lease: Rc<std::cell::RefCell<Option<Subscription>>>,
 }
 
 impl NotificationServer {
@@ -39,6 +44,7 @@ impl NotificationServer {
             availability: Availability::new(Rc::clone(&runtime)),
             commands: Arc::new(Mutex::new(None)),
             capability_watch: Rc::new(std::cell::RefCell::new(None)),
+            _lease: Rc::new(std::cell::RefCell::new(None)),
         }
     }
 
@@ -138,7 +144,9 @@ impl NotificationServer {
         bridge.on_event(move |event: &ServerEvent| head.apply(event));
         // The bridge lives inside its pump registration; without it the
         // receiver would die here and every client Notify would be dropped.
-        pump::register(&use_runtime(), Rc::new(move || bridge.pump()));
+        // The server holds the lease, so the registration ends with it.
+        let lease = Subscription::new(&use_runtime(), Rc::new(move || bridge.pump()));
+        *self._lease.borrow_mut() = Some(lease);
 
         // Capabilities stay live: the head's signal is watched on the reactive
         // thread, mirrored into the snapshot the iface reads per call.

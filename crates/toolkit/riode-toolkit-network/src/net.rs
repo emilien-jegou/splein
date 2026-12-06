@@ -36,12 +36,22 @@ pub struct Network {
     saved: Signal<Vec<SavedProfile>>,
     settings_connection: Option<DBusConnection>,
     settings_sender: Option<BridgeSender<NetworkEvent>>,
+    /// The pump registration, held for its `Drop`: the registration
+    /// ends when the head does.
+    _lease: Option<riode_toolkit_common::Subscription>,
 }
 
 impl Network {
+    /// Takes the lease on this head's pump: the registration ends with the head.
+    pub(crate) fn with_lease(mut self, lease: riode_toolkit_common::Subscription) -> Self {
+        self._lease = Some(lease);
+        self
+    }
+
     /// The detached head: nothing synced. Chain [`Network::on_connection`] to go live.
     pub fn new(runtime: Rc<RefCell<ReactiveRuntime>>) -> Self {
         Self {
+            _lease: None,
             manager: PropertyGroup::detached(Rc::clone(&runtime)),
             objects: ObjectManager::detached(Rc::clone(&runtime)),
             last_failure: Signal::new(Rc::clone(&runtime), None),

@@ -42,12 +42,22 @@ pub struct Monitor {
     availability: Availability,
     /// The previous CPU sample, for rate computation.
     cpu: RefCell<Option<CpuSample>>,
+    /// The pump registration, held for its `Drop`: the registration
+    /// ends when the head does.
+    _lease: Option<riode_toolkit_common::Subscription>,
 }
 
 impl Monitor {
+    /// Takes the lease on this head's pump: the registration ends with the head.
+    pub(crate) fn with_lease(mut self, lease: riode_toolkit_common::Subscription) -> Self {
+        self._lease = Some(lease);
+        self
+    }
+
     /// The detached head: no samples yet. Tests feed [`MonitorEvent`]s through [`Monitor::handle`].
     pub fn new(runtime: Rc<RefCell<ReactiveRuntime>>) -> Self {
         Self {
+            _lease: None,
             cpu_usage: Signal::new(Rc::clone(&runtime), None),
             mem_usage: Signal::new(Rc::clone(&runtime), None),
             net: Signal::new(Rc::clone(&runtime), Vec::new()),

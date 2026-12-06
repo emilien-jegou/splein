@@ -10,7 +10,7 @@ pub use types::{AuthRequest, PolkitEvent, PolkitIdentity};
 
 use parking_lot::Mutex;
 use riode_core::reactive::ReactiveRuntime;
-use riode_toolkit_common::{pump, Availability, Bridge, BridgeSender};
+use riode_toolkit_common::{Subscription, Availability, Bridge, BridgeSender};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::mpsc;
@@ -25,6 +25,9 @@ pub const AGENT_PATH: &str = "/org/freedesktop/PolicyKit1/AuthenticationAgent/ri
 pub struct Polkit {
     flow: AuthFlow,
     pub available: Availability,
+    /// The pump registration, held for its `Drop`: the registration
+    /// ends when the head does.
+    _lease: Option<Subscription>,
 }
 
 impl Polkit {
@@ -70,7 +73,7 @@ pub fn use_polkit(runtime: Rc<RefCell<ReactiveRuntime>>) -> Polkit {
         let available = available.clone();
         move |value| available.set_available(*value)
     });
-    pump::register(&runtime, Rc::new(move || {
+    let lease = Subscription::new(&runtime, Rc::new(move || {
         bridge.pump() + availability_bridge.pump()
     }));
 
@@ -86,7 +89,11 @@ pub fn use_polkit(runtime: Rc<RefCell<ReactiveRuntime>>) -> Polkit {
         .spawn(move || run_agent(sink, rx, sender, availability_sender, subject))
         .expect("spawn polkit agent thread");
 
-    Polkit { flow, available }
+    Polkit {
+        flow,
+        available,
+        _lease: Some(lease),
+    }
 }
 
 /// The backend conversation: serve the interface, register with the authority,

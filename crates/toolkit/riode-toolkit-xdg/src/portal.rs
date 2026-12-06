@@ -17,13 +17,23 @@ pub const APPEARANCE_NS: &str = "org.freedesktop.appearance";
 pub struct PortalSettings {
     appearance: Signal<Appearance>,
     available: Availability,
+    /// The pump registration, held for its `Drop`: the registration
+    /// ends when the head does.
+    _lease: Option<riode_toolkit_common::Subscription>,
 }
 
 impl PortalSettings {
+    /// Takes the lease on this head's pump: the registration ends with the head.
+    pub(crate) fn with_lease(mut self, lease: riode_toolkit_common::Subscription) -> Self {
+        self._lease = Some(lease);
+        self
+    }
+
     /// The detached head: defaults, unavailable. Tests feed [`XdgEvent`]s
     /// through [`PortalSettings::handle`].
     pub fn new(runtime: Rc<RefCell<ReactiveRuntime>>) -> Self {
         Self {
+            _lease: None,
             appearance: Signal::new(Rc::clone(&runtime), Appearance::default()),
             available: Availability::new(runtime),
         }

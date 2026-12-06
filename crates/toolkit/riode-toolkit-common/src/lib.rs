@@ -84,7 +84,7 @@ pub use hook_state::{use_cell, use_interval_once, use_runtime};
 pub use error::{HookError, HookResult};
 pub use key::{fingerprint_of, All, Exact, Key, KeyPattern, Pat};
 pub use poll::{Poll, PollLease, PollWarden};
-pub use pump::{pump_all, PumpId};
+pub use pump::pump_all;
 pub use shared::{carry_over, Runtime, Shared};
 pub use subscription::Subscription;
 pub use watch::MtimeWatch;

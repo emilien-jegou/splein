@@ -23,13 +23,23 @@ pub struct DesktopEntries {
     availability: Availability,
     /// The poller's lease: the thread exits when only its own clone remains.
     pub(crate) live: Arc<()>,
+    /// The pump registration, held for its `Drop`: the registration
+    /// ends when the head does.
+    _lease: Option<riode_toolkit_common::Subscription>,
 }
 
 impl DesktopEntries {
+    /// Takes the lease on this head's pump: the registration ends with the head.
+    pub(crate) fn with_lease(mut self, lease: riode_toolkit_common::Subscription) -> Self {
+        self._lease = Some(lease);
+        self
+    }
+
     /// The detached head: no entries. Tests feed [`DesktopEvent`]s through
     /// [`DesktopEntries::handle`].
     pub fn new(runtime: Rc<RefCell<ReactiveRuntime>>) -> Self {
         Self {
+            _lease: None,
             all: Signal::new(Rc::clone(&runtime), Vec::new()),
             availability: Availability::new(runtime),
             live: Arc::new(()),

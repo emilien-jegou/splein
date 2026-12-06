@@ -9,7 +9,7 @@ pub use trash::{Trash, TrashEntry};
 pub use types::{Appearance, ColorScheme, XdgEvent};
 
 use riode_core::reactive::ReactiveRuntime;
-use riode_toolkit_common::{pump, Bridge};
+use riode_toolkit_common::{Bridge, Subscription};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -25,7 +25,7 @@ pub fn use_portal_settings(runtime: Rc<RefCell<ReactiveRuntime>>) -> PortalSetti
     });
     // Keep the bridge alive and register its drain, or the portal's events
     // would queue into a dropped receiver and the head would never see them.
-    pump::register(&runtime, Rc::new(move || bridge.pump()));
+    let lease = Subscription::new(&runtime, Rc::new(move || bridge.pump()));
     let fallback = head.clone();
     let spawned = std::thread::Builder::new()
         .name("riode-xdg-portal".into())
@@ -53,7 +53,7 @@ pub fn use_portal_settings(runtime: Rc<RefCell<ReactiveRuntime>>) -> PortalSetti
         tracing::warn!("xdg: cannot start the portal thread; appearance is unavailable");
         fallback.handle(&XdgEvent::Gone);
     }
-    head
+    head.with_lease(lease)
 }
 
 /// The home trash, as plain operations (the shell wraps them in its own

@@ -1,7 +1,7 @@
 // Responsibility: The com.canonical.dbusmenu client — layout as reactive state, events as verbs.
 
 use riode_core::reactive::{ReactiveRuntime, Signal};
-use riode_toolkit_common::{pump, Availability, Bridge, BridgeSender};
+use riode_toolkit_common::{Availability, Bridge, BridgeSender, Subscription};
 use riode_toolkit_dbus::{BusKind, DBusConnection};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -67,13 +67,23 @@ pub struct DBusMenu {
     path: String,
     root: Signal<Option<MenuEntry>>,
     availability: Availability,
+    /// The pump registration, held for its `Drop`: the registration
+    /// ends when the head does.
+    _lease: Option<Subscription>,
 }
 
 impl DBusMenu {
+    /// Takes the lease on this head's pump: the registration ends with the head.
+    pub(crate) fn with_lease(mut self, lease: Subscription) -> Self {
+        self._lease = Some(lease);
+        self
+    }
+
     /// The detached head: tests feed [`MenuEvent`]s through [`DBusMenu::handle`].
     /// Without a bus/path the verbs are inert.
     pub fn new(runtime: Rc<RefCell<ReactiveRuntime>>) -> Self {
         Self {
+            _lease: None,
             bus: String::new(),
             path: String::new(),
             root: Signal::new(Rc::clone(&runtime), None),
@@ -100,12 +110,12 @@ impl DBusMenu {
         };
         bridge.on_event(apply);
         let runtime = head.root.runtime();
-        pump::register(&runtime, Rc::new(move || bridge.pump()));
+        let lease = Subscription::new(&runtime, Rc::new(move || bridge.pump()));
         let conn = conn.clone();
         let bus = bus.to_string();
         let path = path.to_string();
         thread::spawn(move || run_collector(&conn, &bus, &path, sender));
-        head
+        head.with_lease(lease)
     }
 
     /// Subscribes on the session bus directly (the common case).

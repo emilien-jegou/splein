@@ -51,14 +51,15 @@ pub fn use_power(runtime: std::rc::Rc<std::cell::RefCell<ReactiveRuntime>>) -> P
                 move |event: &PowerEvent| power.handle(event)
             };
             bridge.on_event(apply);
-            riode_toolkit_common::pump::register(&runtime, std::rc::Rc::new(move || bridge.pump()));
+            let lease =
+                riode_toolkit_common::Subscription::new(&runtime, std::rc::Rc::new(move || bridge.pump()));
             // The service conversation blocks (calls + signal iterators):
             // never on the reactive thread.
             std::thread::Builder::new()
                 .name("riode-upower-backend".into())
                 .spawn(move || backend::run(&conn, sender))
                 .expect("spawn upower backend");
-            power
+            power.with_lease(lease)
         }
         Err(_) => {
             power.handle(&PowerEvent::Gone);
