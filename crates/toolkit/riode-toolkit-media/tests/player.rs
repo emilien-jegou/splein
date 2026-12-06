@@ -117,3 +117,36 @@ fn identity_reads_the_root_interface() {
         player_with_root(&[], &[("Identity", Value::from("Test Player"))]);
     assert_eq!(player.identity().get(), "Test Player");
 }
+
+#[test]
+fn a_volume_drag_submits_one_coalesced_job() {
+    use riode_toolkit_common::{executor_of, set_executor, Executor};
+    use std::sync::mpsc;
+
+    let (runtime, _ambient, player) = player_with(&[]);
+    // One worker, a deep queue: the count of jobs the executor holds is the
+    // count of submissions, so the assertion is about the drag itself.
+    set_executor(&runtime, Executor::new(1, 64));
+    let executor = executor_of(&runtime);
+    let (release, gated) = mpsc::channel::<()>();
+    let (started, running) = mpsc::channel::<()>();
+    executor
+        .submit(move || {
+            started.send(()).ok();
+            gated.recv().ok();
+        })
+        .expect("the worker takes the gate");
+    running.recv().expect("the worker is gated");
+    assert_eq!(executor.handle().pending(), 1, "only the gate is in the pool");
+
+    // A hundred values during one gesture: last-write-wins, one job.
+    for step in 0..100 {
+        player.set_volume(f64::from(step) / 100.0);
+    }
+    assert_eq!(
+        executor.handle().pending(),
+        2,
+        "a drag is one job, not one per pixel"
+    );
+    release.send(()).ok();
+}

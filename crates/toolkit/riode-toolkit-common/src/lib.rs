@@ -30,6 +30,8 @@
 //!   the caller can report, and a slot a test gates.
 //! - [`answer`]: a question asked off the reactive thread, answered once onto a
 //!   signal by the host's pump, with a registration that ends with the answer.
+//! - [`latest`]: a last-write-wins value with at most one job draining it, so a
+//!   slider drag is one submission instead of one per pixel.
 //!
 //! The crate is engine-agnostic by contract: it depends on `riode-core`
 //! reactivity only, never on the engine, a renderer, or a platform crate. The
@@ -58,6 +60,8 @@ pub mod hook_state;
 pub mod error;
 /// The `key` module.
 pub mod key;
+/// A last-write-wins value with at most one job draining it.
+pub mod latest;
 /// The `poll` module.
 pub mod poll;
 /// The `pump` module.
@@ -88,6 +92,7 @@ pub use executor::{
 pub use hook_state::{use_cell, use_interval_once, use_runtime};
 pub use error::{HookError, HookResult};
 pub use key::{fingerprint_of, All, Exact, Key, KeyPattern, Pat};
+pub use latest::Latest;
 pub use poll::{Poll, PollLease, PollWarden};
 pub use pump::pump_all;
 pub use shared::{carry_over, Runtime, Shared};

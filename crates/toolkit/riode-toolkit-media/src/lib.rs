@@ -3,6 +3,7 @@
 mod player;
 mod players;
 mod types;
+mod wire;
 
 pub use player::MprisPlayer;
 pub use players::{MediaPlayers, MPRIS_PREFIX};

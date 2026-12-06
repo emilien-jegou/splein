@@ -1,21 +1,15 @@
 // Responsibility: An MPRIS player as typed reactive state over a property group.
 
 use crate::types::{LoopStatus, PlaybackStatus, TrackMeta};
+use crate::wire;
 use riode_core::reactive::Computed;
 use riode_core::reactive::ReactiveRuntime;
-use riode_toolkit_common::Availability;
+use riode_toolkit_common::{Availability, Latest};
 use riode_toolkit_dbus::PropertyGroup;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Duration;
-
-/// The object path MPRIS players serve.
-pub(crate) const PLAYER_PATH: &str = "/org/mpris/MediaPlayer2";
-/// The player control interface (playback state, verbs).
-pub(crate) const PLAYER_INTERFACE: &str = "org.mpris.MediaPlayer2.Player";
-/// The root interface (Identity, DesktopEntry).
-pub(crate) const ROOT_INTERFACE: &str = "org.mpris.MediaPlayer2";
 
 /// An MPRIS player (one `org.mpris.MediaPlayer2.*` name) as reactive state.
 /// Accessors are `Computed`s over the property group; commands run as
@@ -33,6 +27,8 @@ pub struct MprisPlayer {
     metadata: Computed<TrackMeta>,
     position: Computed<Option<Duration>>,
     availability: Availability,
+    /// The volume drag in flight, if any: one job writes the newest value.
+    drag: Latest<f64>,
 }
 
 /// The xesam metadata of one track, missing keys staying `None` (players lie
@@ -124,6 +120,7 @@ impl MprisPlayer {
                 }
             }),
             availability: group.availability(),
+            drag: Latest::new(),
         }
     }
 
@@ -235,24 +232,14 @@ impl MprisPlayer {
     }
 
     /// Volume 0.0..1.0; confirmed through the property update.
+    ///
+    /// A drag is one job, not one per pixel: the pending value is last-write-wins
+    /// and a single drain walks it forward, so a slider that calls this per pixel
+    /// submits once.
     pub fn set_volume(&self, volume: f64) {
-        let volume = volume.clamp(0.0, 1.0);
-        let name = self.name.clone();
-        std::thread::spawn(move || {
-            with_properties_proxy(&name, move |proxy| {
-                let call: zbus::Result<()> = proxy.call(
-                    "Set",
-                    &(
-                        "org.mpris.MediaPlayer2.Player",
-                        "Volume",
-                        zbus::zvariant::Value::from(volume),
-                    ),
-                );
-                if let Err(error) = call {
-                    tracing::warn!(target: "riode::toolkit", "set volume: {error}");
-                }
-            });
-        });
+        if self.drag.offer(volume.clamp(0.0, 1.0)) {
+            wire::drain_volume(&self.group.properties().runtime(), &self.name, &self.drag);
+        }
     }
 
     fn root_string(&self, name: &'static str) -> Computed<String> {
@@ -270,52 +257,6 @@ impl MprisPlayer {
     }
 
     fn call(&self, method: &'static str) {
-        let name = self.name.clone();
-        std::thread::spawn(move || {
-            with_player(&name, move |proxy| {
-                if let Err(error) = proxy.call::<&str, _, ()>(method, &()) {
-                    tracing::warn!(target: "riode::toolkit", "{method}: {error}");
-                }
-            });
-        });
+        wire::call(&self.group.properties().runtime(), &self.name, method);
     }
-}
-
-/// Runs `job` with a player proxy on its own thread; the connection outlives
-/// the proxy inside this scope.
-fn with_player(name: &str, job: impl FnOnce(&zbus::blocking::Proxy) + Send + 'static) {
-    let Ok(conn) = zbus::blocking::connection::Connection::session() else {
-        tracing::warn!(target: "riode::toolkit", "{name}: no session bus");
-        return;
-    };
-    let Ok(proxy) = zbus::blocking::Proxy::new(
-        &conn,
-        name,
-        "/org/mpris/MediaPlayer2",
-        "org.mpris.MediaPlayer2.Player",
-    ) else {
-        tracing::warn!(target: "riode::toolkit", "{name}: no player proxy");
-        return;
-    };
-    job(&proxy);
-}
-
-/// Runs `job` with a `org.freedesktop.DBus.Properties` proxy on its own
-/// thread — property *writes* (`Set`) live there, not on the player
-/// interface; the connection outlives the proxy inside this scope.
-fn with_properties_proxy(name: &str, job: impl FnOnce(&zbus::blocking::Proxy) + Send + 'static) {
-    let Ok(conn) = zbus::blocking::connection::Connection::session() else {
-        tracing::warn!(target: "riode::toolkit", "{name}: no session bus");
-        return;
-    };
-    let Ok(proxy) = zbus::blocking::Proxy::new(
-        &conn,
-        name,
-        "/org/mpris/MediaPlayer2",
-        "org.freedesktop.DBus.Properties",
-    ) else {
-        tracing::warn!(target: "riode::toolkit", "{name}: no properties proxy");
-        return;
-    };
-    job(&proxy);
 }

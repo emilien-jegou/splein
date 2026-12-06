@@ -20,10 +20,6 @@ half is `hardening-state.md`.
 
 ## The primitives
 
-- [ ] ⚡ **MPRIS commands go through the executor, and a slider drag is one job.** Every play/pause/skip routes through a `thread::spawn` that opens a new blocking session connection, so a drag is one thread per pixel. Submit to the shared executor, and make the pending value per player the *last write wins* state (`Cell<Option<f64>>` plus a dirty flag) so coalescing is a property of the queue rather than a caller's discipline.
-  - Where: `crates/toolkit/riode-toolkit-media/src/player.rs:241,274,286`
-  - Gate: `tests/player.rs::a_volume_drag_submits_one_coalesced_job`
-
 - [ ] ⚡ **A removed MPRIS player takes its two watches with it, because the player owns them.** Each player owns two `PropertyGroup`s and exposes neither a root accessor nor a dispose; `handle` diffs names and drops the values, so both collectors and their match rules keep watching a player that is no longer listed. The player holds a `Subscription` covering both groups, so dropping it is the disposal — and `handle` stops having a sequence to get wrong.
   - Where: `crates/toolkit/riode-toolkit-media/src/players.rs:58-81`, `player.rs:24-36`
   - Gate: `tests/players.rs::a_vanished_player_disposes_both_groups`
