@@ -75,7 +75,7 @@ fn an_element_valued_child_lands_beside_a_text_child_in_source_order() {
 fn the_container_without_typography_still_owns_the_run() {
     // No `text:` attribute: the run is minted from the default template rather than
     // being refused, so a bare `{message}` is text in any container.
-    let col = build().splice(String::from("Card panicked"));
+    let col = build().child(String::from("Card panicked"));
     assert_eq!(flatten_segments(&col.child_segments).len(), 1);
 }
 
@@ -144,6 +144,6 @@ fn child_still_accepts_element_collections() {
     let col = build().col().child([build().col(), build().col(), build().col()]);
     assert_eq!(flatten_segments(&col.child_segments).len(), 3);
 
-    let col = build().col().children(vec![build().col(), build().col()]);
+    let col = build().col().child(vec![build().col(), build().col()]);
     assert_eq!(flatten_segments(&col.child_segments).len(), 2);
 }

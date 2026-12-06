@@ -26,43 +26,41 @@ impl GroupElement {
     /// beside the element's other children, carrying this element's `text:` typography. It is a
     /// child, never an inherited style — a nested element resolves its typography from its own
     /// defaults, so `<g text:fs=9><g>"x"</g></g>` leaves the inner run at its own size.
+    /// The typed narrowing of [`child`](Self::child): this is definitely a run, so an
+    /// element is refused here and accepted there — and it takes any `IntoProp<String>`,
+    /// a wider set than the fixed list `IntoSplice` implements for text.
+    ///
     /// The run spends the template this element holds *at call time* — write the
-    /// `text:` setters first in a hand-written builder (see [`children`](Self::children)).
+    /// `text:` setters first in a hand-written builder (see [`child`](Self::child)).
     pub fn text<P: IntoProp<String>>(self, content: P) -> Self {
         let run = self.text_run(content.into_prop());
         self.child(run)
     }
 
-    /// Appends one raw child value — an element tree, or text this element owns.
+    /// Appends one child value — an element tree, or text this element owns.
     ///
-    /// The `view!` macro sends every `{…}` child through here, because only the type knows
-    /// which of the two it is: `<col>{message}</col>` and `<col>{some_element}</col>` are the
-    /// same spelling. Text lands exactly where a literal child lands — one run carrying this
-    /// element's `text:` typography — so `{message}` and `"message"` cannot drift apart, and
-    /// neither inherits into a nested element.
+    /// The one appending verb. A child is decided by its *type*, not by its spelling:
+    /// `<col>{message}</col>` and `<col>{some_element}</col>` reach here the same way,
+    /// and so does `col.child(message)` and `col.child(rows)`. Text lands exactly where
+    /// a literal child lands — one run carrying this element's `text:` typography — so
+    /// `{message}` and `"message"` cannot drift apart.
     ///
-    /// Named for the trait it drives: a splice is a value flattened into the child list, the
-    /// same word [`flatten_segments`](riode_core::dsl::flatten_segments) already uses.
-    /// The run spends the template this element holds *at call time* — write the
-    /// `text:` setters first in a hand-written builder (see [`children`](Self::children)).
-    pub fn splice<C: IntoSplice>(self, c: C) -> Self {
-        self.children(c)
-    }
-
-    /// Appends the children of one value — elements, or text this element owns.
-    ///
-    /// The one place a child list is built: [`child`](Self::child) and
-    /// [`splice`](Self::splice) both come through here, so "which template does a
-    /// computed child spend" has a single answer, and it is this element's.
+    /// It used to be three verbs with different bounds — `child` (elements only),
+    /// `children` (elements only, plural), `splice` (elements or text) — so the same
+    /// box accepted its own label or refused it depending on which name you reached
+    /// for (`roadmap/seams.md`). One verb is the honest count: the container owns the
+    /// typography, so it can build the run for whatever arrives.
     ///
     /// **Order matters for a hand-written builder**: the run is built *now*, from the
     /// template this element holds at this moment, so a `text:` setter written after the
     /// child styles nothing it already built. Write the typography first
     /// (`card.text_fs(12).child(label)`), or rely on the `view!` macro, which always
-    /// emits props before children. `roadmap/seams.md` carries the deferred fix: the
-    /// segment would have to carry the `Prop<String>` so the run is built when the tree
-    /// is, which means a `ChildSegment` variant the container resolves in `into_def`.
-    pub fn children<C: IntoSplice>(mut self, c: C) -> Self {
+    /// emits props before children. `roadmap/seams.md` carries the deferred fix.
+    ///
+    /// A list is one child value too — `Vec<T>`, `[T; N]` and a tuple of two to seven
+    /// elements all splice — so `col.child(rows)` and three `col.child(row)` calls mean
+    /// the same children; the segments differ, the flattened list does not.
+    pub fn child<C: IntoSplice>(mut self, c: C) -> Self {
         let mut out = Vec::new();
         {
             let mut run = |content: Prop<String>| self.text_run(content);
@@ -72,23 +70,10 @@ impl GroupElement {
         self
     }
 
-    /// Appends one child value — an element tree, or text this element owns.
-    ///
-    /// One name for both halves. `child` and [`splice`](Self::splice) used to take
-    /// different traits — `IntoChildList` (elements only) on `child`, `IntoSplice`
-    /// (elements or text) on `splice` — so two adjacent methods on one type disagreed
-    /// about whether text was a child: `card.child(label)` with a `Prop<String>` was an
-    /// error while `card.splice(label)` worked (`roadmap/seams.md`). The wider trait is
-    /// the right one, because the container owns the typography and can build the run
-    /// either way.
-    pub fn child<C: IntoSplice>(self, c: C) -> Self {
-        self.children(c)
-    }
-
     /// One content string → one leaf, carrying this element's `text:` typography.
     ///
     /// The single place a container's typography becomes a run: [`text`](Self::text) and
-    /// [`splice`](Self::splice) both go through it, so a literal child and a computed child
+    /// [`child`](Self::child) both go through it, so a literal child and a computed child
     /// can never disagree about which template they spent.
     fn text_run(&self, content: Prop<String>) -> Element {
         self.text

@@ -651,7 +651,7 @@ fn append_children(
                         rstml::node::NodeBlock::ValidBlock(block) => strip_braces(block),
                         other => quote! { #other },
                     };
-                    chain = quote! { #chain.splice(#inner) };
+                    chain = quote! { #chain.child(#inner) };
                 }
                 other => {
                     let segment = super::children::child_segment(other, flow)?;

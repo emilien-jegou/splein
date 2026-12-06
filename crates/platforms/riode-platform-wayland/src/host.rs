@@ -64,7 +64,7 @@ fn placeholder_root() -> impl IntoElement {
     group()
         .w(400.0)
         .h(100.0)
-        .children([text("building hot-ui…").into_element()])
+        .child([text("building hot-ui…").into_element()])
         .into_element()
 }
 
