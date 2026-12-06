@@ -152,12 +152,19 @@ Then the existing list, in this order and for these reasons:
    outside this repository can exploit it yet, while item 1 is paid for by every app written today.
 7. `seams.md` — the child seam is the surface users write every day; three of its ten items are
    asymmetries that make the documented rule false in practice.
-8. `glass-renderer.md` — the engine still owns a `Pass::wgsl()` in core (the paint-ABI leak), which
-   contradicts the Zero-GPU contract that AGENTS.md calls invariant 1.
-9. `scroll.md` — Stage 4 is half-built (`VirtualList` shipped, `Sheet` and `Tiles` did not), so the
+8. `scroll.md` — Stage 4 is half-built (`VirtualList` shipped, `Sheet` and `Tiles` did not), so the
    framework carries a component the plan says should have moved to `examples/`.
-10. `documentation.md` — the docs are the product surface, and three of its open items are pages the
+9. `documentation.md` — the docs are the product surface, and three of its open items are pages the
    plan maps and the site does not have yet.
+
+### Medium priority
+
+`glass-renderer.md` sits here for now — *(owner's call, demoted from the list above)*. Its headline
+item, the `Pass::wgsl()` still living in core (the paint-ABI leak against the Zero-GPU contract), is
+a structure fix nothing outside the engine observes; the thirteen ⚡ items under it want a frame-time
+baseline that `animation-engine.md`'s measurement has not produced yet, so landing them now would be
+guessing. It keeps its 16 open items and its `[!]` five; nothing about it became unreachable, it just
+stopped competing with the spelling work an app author pays for today.
 
 ## Status
 
@@ -166,7 +173,7 @@ Then the existing list, in this order and for these reasons:
 | `audit.md` | domain isolation — capability surfaces, gates, re-exports | 2026-12-02 | 32 | 0 | 0 | open, C1 still Critical |
 | `audit-defensive.md` | defensive gates — the defensive half of the same audit | 2026-12-02 | 17 | 0 | 2 | open |
 | `glass.md` | the four upstream glass ports, shader for shader | 2026-11-29 | 26 | 0 | 0 | open |
-| `glass-renderer.md` | the effect execution model (capture → ordered pass chain) | 2026-12-04 | 16 | 0 | 5 | open |
+| `glass-renderer.md` | the effect execution model (capture → ordered pass chain) | 2026-12-04 | 16 | 0 | 5 | open, medium priority — below `documentation.md` until a frame-time baseline exists |
 | `architecture.md` | workspace and engine structure — retention, placement, paint ABI | 2026-11-27 | 14 | 1 | 0 | open |
 | `architecture-text.md` | the glyph pipeline — atlas, bearing, shaping handoff | 2026-11-27 | 14 | 0 | 0 | open |
 | `dsl.md` | the view macro, prop grammar and prop inventory | 2026-11-23 | 12 | 0 | 1 | open |
