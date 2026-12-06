@@ -22,6 +22,7 @@ mod imports {
     };
     pub(super) use crate::command::{Batch, ChunkResources, LayerKey};
     pub(super) use crate::context::WgpuContext;
+    pub(super) use crate::options::RenderOptions;
     pub(super) use crate::glyph::atlas::GlyphAtlas;
     pub(super) use crate::glyph::raster::GlyphRasterizer;
     pub(super) use crate::image::ImageCache;
@@ -106,10 +107,24 @@ struct RendererGpuBytes {
 }
 
 impl WgpuRenderer {
-    /// Context for readback/diagnostics (device, queue, target size).
+    /// The context behind this renderer — device, queue, target size. `probe` only.
+    ///
+    /// Gated for the reason the context's own raw accessors are: a renderer that hands out its
+    /// device is one call away from every cache the engine books. A probe asks for it explicitly by
+    /// enabling the feature; code that only renders cannot name it.
+    #[cfg(feature = "probe")]
     #[must_use]
     pub fn gpu(&self) -> &WgpuContext {
         &self.gpu
+    }
+
+    /// The dials this renderer booted with.
+    ///
+    /// Ungated, unlike [`Self::gpu`]: a caller asking what the renderer decided is asking for an
+    /// answer, not for the device.
+    #[must_use]
+    pub fn options(&self) -> &RenderOptions {
+        self.gpu.options()
     }
 
     /// Current device scale factor used by the renderer.

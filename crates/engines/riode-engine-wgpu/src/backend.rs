@@ -148,7 +148,7 @@ impl Backend for WgpuBackend {
                 present: Duration::ZERO,
             });
         }
-        let scale = effective_scale(&self.window, self.renderer.gpu().options());
+        let scale = effective_scale(&self.window, self.renderer.options());
         if (scale - self.renderer.scale).abs() > f32::EPSILON {
             // Same physical size can still mean a new ratio (monitor swap).
             // Device-space caches and the persisted canvas assume the old one.

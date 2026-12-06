@@ -7,6 +7,20 @@ description = "Raw wgpu rasterization backend for the Aurora UI engine (analytic
 license = "OSL-3.0"
 readme = "README.md"
 
+[features]
+# The probe capability: the raw device, queue, surfaces and the renderer's context handle.
+#
+# Off by default because a renderer's job is to *be* the wgpu domain — an app that renders should
+# not be one method away from `device.create_texture(...)` and the caches behind it. A probe (a
+# readback that diffs pixels, a memory census) genuinely needs the device, so it opts in: the
+# crate's own `tests/` and the example probes enable this feature, and nothing else does.
+probe = []
+
+[dev-dependencies]
+# Enables `probe` for this crate's own integration tests and examples: they are separate crates, so
+# they see the library's public surface exactly as an embedder does, gated feature and all.
+riode-engine-wgpu = { path = ".", features = ["probe"] }
+
 [dependencies]
 riode = { package = "riode-core", path = "../../core/riode-core", version = "0.2.0" }
 riode-primitives = { path = "../../core/riode-primitives", version = "0.2.0" }
@@ -22,3 +36,7 @@ bon = "3.10.3"
 
 [lints]
 workspace = true
+
+[[example]]
+name = "memory_probe"
+required-features = ["probe"]

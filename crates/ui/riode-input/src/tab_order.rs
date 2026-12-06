@@ -162,7 +162,7 @@ mod tests {
     }
 
     fn names(entries: &[Entry]) -> Vec<String> {
-        entries.iter().map(|entry| entry.key.0.clone()).collect()
+        entries.iter().map(|entry| entry.key.as_str().to_string()).collect()
     }
 
     #[test]
@@ -190,7 +190,7 @@ mod tests {
         registry.register(entry("a", TabIndex::Auto, None));
         registry.register(entry("menu", TabIndex::Programmatic, None));
         registry.register(entry("b", TabIndex::Auto, None));
-        let only_a = registry.walk_order(|entry| entry.key.0 != "b");
+        let only_a = registry.walk_order(|entry| entry.key.as_str() != "b");
         assert_eq!(names(&only_a), ["a"]);
     }
 

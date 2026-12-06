@@ -614,43 +614,60 @@ impl WgpuContext {
         &self.options
     }
 
-    /// GPU device.
+    // The raw device chain: `probe` only (`roadmap/audit.md` H10).
+    //
+    // These four are the renderer's own plumbing handed out as an API — a caller reaches the
+    // textures, the caches and the instance two steps away, and the engine can no longer say what
+    // its GPU state is. A *probe* needs them for real (a raster replica, a memory census); an app
+    // that renders does not, so the feature is off by default and a build without it has no way to
+    // name a device at all. The purpose-named facts below (`persistent_bytes`,
+    // `pipeline_cache_seeded_bytes`, `options`) stay ungated: they answer a question instead of
+    // handing over the machine.
+
+    /// GPU device. `probe` only.
+    #[cfg(feature = "probe")]
     #[must_use]
     pub fn device(&self) -> &Device {
         &self.device
     }
 
-    /// GPU queue.
+    /// GPU queue. `probe` only.
+    #[cfg(feature = "probe")]
     #[must_use]
     pub fn queue(&self) -> &Queue {
         &self.queue
     }
 
-    /// Persistent scene target.
+    /// Persistent scene target. `probe` only.
+    #[cfg(feature = "probe")]
     #[must_use]
     pub fn persistent(&self) -> &Texture {
         &self.persistent
     }
 
-    /// View over the persistent scene target.
+    /// View over the persistent scene target. `probe` only.
+    #[cfg(feature = "probe")]
     #[must_use]
     pub fn persistent_view(&self) -> &TextureView {
         &self.persistent_view
     }
 
-    /// Retained instance handle (for diagnostics/tests).
+    /// Retained instance handle. `probe` only.
+    #[cfg(feature = "probe")]
     #[must_use]
     pub fn instance(&self) -> &Arc<Instance> {
         &self.instance
     }
 
-    /// Adapter facts (name, backend, device type).
+    /// Adapter facts (name, backend, device type). `probe` only.
+    #[cfg(feature = "probe")]
     #[must_use]
     pub fn adapter_info(&self) -> &wgpu::AdapterInfo {
         &self.adapter_info
     }
 
-    /// Active surface configuration (physical pixels).
+    /// Active surface configuration (physical pixels). `probe` only.
+    #[cfg(feature = "probe")]
     #[must_use]
     pub fn config(&self) -> &SurfaceConfiguration {
         &self.config
