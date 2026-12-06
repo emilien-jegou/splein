@@ -83,6 +83,25 @@ fn a_failure_restarts_the_session_and_marks_the_flow_failed() {
 }
 
 #[test]
+fn failures_stop_restarting_the_session_at_the_cap() {
+    let rt = runtime();
+    let _ambient = ambient_guard(&rt);
+    let flow = AuthFlow::new(rt);
+    flow.handle(&PolkitEvent::Begin(request()));
+    // Two failures restart; the third completes the flow instead of prompting
+    // again — an unbounded restart is a lock screen that never gives up.
+    flow.on_pam_result(PamResult::AuthFailed);
+    flow.on_pam_result(PamResult::MaxTries);
+    assert!(!flow.is_completed().get());
+    flow.on_pam_result(PamResult::AuthFailed);
+    assert!(flow.is_completed().get());
+    assert!(!flow.is_successful().get());
+    assert!(flow.failed().get());
+    assert_eq!(flow.supplementary().get(), "Too many failed attempts");
+    assert!(flow.supplementary_is_error().get());
+}
+
+#[test]
 fn success_completes_the_flow() {
     let rt = runtime();
     let _ambient = ambient_guard(&rt);

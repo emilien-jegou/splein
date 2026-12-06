@@ -44,9 +44,6 @@ real gate.
 - [ ] 🔒 **M8 — `PamConversation::start(config_dir, config, user)` accepts arbitrary PAM stacks** — a caller can point the conversation at any `pam.d`-shaped directory it controls.
   - Where: `crates/toolkit/riode-toolkit-auth/src/pam.rs:70`.
   - Fix: a `PamStack` enum (`Polkit`, `Greeter`, explicit `Path` constructor behind a feature); `config_dir` resolved inside the crate.
-- [ ] 🔒 **M9 — `MaxTries` is silently converted into unbounded session restarts** — `AuthFailed | MaxTries` both `start_session()` again, with no cap and no cooldown.
-  - Where: `crates/toolkit/riode-toolkit-polkit/src/flow.rs:256-260`.
-  - Fix: a bounded `Attempts(u8)` in the type and a cooldown; kill `switching: Rc<Cell<bool>>` in the same pass (see audit-defensive D4).
 - [ ] 🔒 **M10 — `respond(&str, consumed: bool)` leaks PAM wire semantics and the first caller is already wrong** — `consumed` must mirror the prompt's echo style; `AuthFlow::submit` hardcodes `true` for visible prompts, and `respond` does not check `response_required`, so a caller can desynchronize the lockstep protocol.
   - Where: `crates/toolkit/riode-toolkit-auth/src/pam.rs:115`, `riode-toolkit-polkit/src/flow.rs` `submit`.
   - Fix: `respond(&self, value: &str)` deriving `consumed` from the stored `PamMessage`; no-op or queue when no prompt is awaited.

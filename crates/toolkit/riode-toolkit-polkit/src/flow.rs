@@ -8,9 +8,17 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::mpsc::Sender;
 
+/// How many failed attempts one request gets before the flow completes.
+///
+/// The PAM conversation restarts on `AuthFailed` (the user may retry, which is
+/// quickshell's rule), but *unboundedly* restarting turns a wrong password into
+/// an infinite loop that re-prompts forever — the authority never cancels, so
+/// nothing else stops it. Three is PAM's own `PAM_MAXTRIES` shape and the
+/// cooldown's stand-in: after it, the flow completes as failed and a retry means
+/// a new request, which the caller makes on purpose.
+const MAX_ATTEMPTS: u8 = 3;
+
 /// The per-request conversation head, modelled on quickshell's `AuthFlow`.
-/// The PAM conversation underneath restarts on failure (the quickshell rule:
-/// the user may retry until the authority cancels).
 #[derive(Clone)]
 pub struct AuthFlow {
     /// The in-flight request, `None` while idle.
@@ -35,6 +43,12 @@ pub struct AuthFlow {
     is_cancelled: Signal<bool>,
     /// Whether at least one attempt failed during this request.
     failed: Signal<bool>,
+    /// Failed attempts in this request, capped by [`MAX_ATTEMPTS`].
+    ///
+    /// Shared across clones like `switching`: the watchers hold a clone of the
+    /// head, so a plain field would be a copy per clone and the cap would never
+    /// be reached.
+    attempts: Rc<Cell<u8>>,
     /// The PAM conversation driving the session.
     pub(crate) pam: PamConversation,
     /// Set while an identity switch aborts and restarts the session: the
@@ -65,6 +79,7 @@ impl AuthFlow {
             is_successful: fresh(&runtime),
             is_cancelled: fresh(&runtime),
             failed: fresh(&runtime),
+            attempts: Rc::new(Cell::new(0)),
             pam,
             switching: Rc::new(Cell::new(false)),
             authority_tx: RefCell::new(None),
@@ -188,6 +203,7 @@ impl AuthFlow {
 
     fn begin(&self, request: AuthRequest) {
         self.request.set(Some(request));
+        self.attempts.set(0);
         self.selected.set(0);
         self.is_completed.set(false);
         self.is_successful.set(false);
@@ -262,7 +278,19 @@ impl AuthFlow {
             PamResult::AuthFailed | PamResult::MaxTries => {
                 self.failed.set(true);
                 self.response_required.set(false);
-                self.start_session();
+                let attempts = self.attempts.get().saturating_add(1);
+                self.attempts.set(attempts);
+                if attempts >= MAX_ATTEMPTS {
+                    // The cap, not the authority, ends this conversation: an
+                    // unbounded restart loop re-prompts forever on a wrong
+                    // password and nothing above it ever cancels.
+                    self.is_completed.set(true);
+                    self.supplementary
+                        .set("Too many failed attempts".to_string());
+                    self.supplementary_is_error.set(true);
+                } else {
+                    self.start_session();
+                }
             }
             // An identity switch aborts and restarts the session itself;
             // that abort is not a cancellation.
