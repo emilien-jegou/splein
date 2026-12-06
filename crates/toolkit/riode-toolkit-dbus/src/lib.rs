@@ -34,6 +34,7 @@ mod object_manager;
 mod object_collector;
 mod property_collector;
 mod property_group;
+mod watch_stream;
 
 pub use connection::{BusKind, DBusConnection};
 pub use group_set::GroupSet;
@@ -49,4 +50,5 @@ pub use object_manager::{ManagedObjects, ObjectEvent, ObjectManager};
 // println!("UPower present: {up}");
 // ```
 pub use property_group::{GroupStop, PropertyEvent, PropertyGroup};
+pub use watch_stream::{WatchStop, WatchedMessages};
 pub use zbus::zvariant::OwnedValue;

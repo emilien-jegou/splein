@@ -14,9 +14,11 @@ items are a second copy of something the code already knows (a count next to a q
 next to the thing it caches, a generation next to a ticket), and the repair is deleting the copy
 rather than checking it.
 
-The shared rules, the primitive table and the four criticals are in `hardening.md`; the resource
-half is `hardening-lifecycle.md`. Two items here are prerequisites for others: the counter helper,
-and the single-flight state the cache entry should own — four items are one surgery on `Entry`.
+The shared rules, the primitive table and the four criticals are in `hardening.md`; the resource half
+was `hardening-lifecycle.md`, closed 2026-12-09, and its primitives (`Subscription`, `executor`,
+`answer`, `Latest`) are what several items here build on. Two items here are prerequisites for others:
+the counter helper, and the single-flight state the cache entry should own — four items are one
+surgery on `Entry`.
 
 ## High
 

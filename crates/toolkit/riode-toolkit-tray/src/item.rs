@@ -35,6 +35,27 @@ pub struct TrayItem {
     address: String,
     bus: String,
     path: String,
+    /// The group's watch, stopped when the last clone of this item drops.
+    _stop: Rc<ItemWatch>,
+}
+
+/// Ends an item's watch when the last clone of it goes.
+///
+/// The item's accessors are `Computed`s that capture a group clone, and the
+/// runtime keeps them — so dropping the item never disposes the group, and the
+/// collector thread and its match rule would keep watching an address the
+/// watcher has unregistered. This is the owner that ends them, in the same drop
+/// as the item.
+struct ItemWatch(PropertyGroup);
+
+impl Drop for ItemWatch {
+    fn drop(&mut self) {
+        // `stop_watch`, not `dispose`: this drop runs inside the head's own
+        // signal write (the item leaving `Signal<Vec<TrayItem>>`), where clearing
+        // another signal would panic on the runtime borrow. The watch is the
+        // leak; this ends it.
+        self.0.stop_watch();
+    }
 }
 
 impl TrayItem {
@@ -49,6 +70,7 @@ impl TrayItem {
     ) -> Self {
         Self {
             runtime,
+            _stop: Rc::new(ItemWatch(group.clone())),
             group,
             address,
             bus,

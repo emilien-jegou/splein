@@ -153,6 +153,43 @@ mod tests {
     }
 
     #[test]
+    fn unregistering_an_item_disposes_its_group() {
+        let tray = Tray::new(runtime());
+        tray.handle(&TrayEvent::Registered("org.kde.StatusNotifierItem-1-1".into()));
+        // The stop flag, not the item: holding the item would keep it alive.
+        let watch = {
+            let listed = tray.items().get();
+            listed
+                .first()
+                .expect("the item is listed")
+                .group()
+                .stop()
+        };
+        assert!(!watch.is_stopped(), "a listed item is still watched");
+        tray.handle(&TrayEvent::Unregistered("org.kde.StatusNotifierItem-1-1".into()));
+        assert!(
+            watch.is_stopped(),
+            "an item the watcher unregistered stops its collector and match rule"
+        );
+    }
+
+    #[test]
+    fn gone_disposes_every_group() {
+        let tray = Tray::new(runtime());
+        tray.sync(&["a".into(), "b".into()]);
+        let watches: Vec<_> = {
+            let listed = tray.items().get();
+            listed.iter().map(|item| item.group().stop()).collect()
+        };
+        assert_eq!(watches.len(), 2, "two items, two watches");
+        tray.handle(&TrayEvent::Gone);
+        assert!(
+            watches.iter().all(|watch| watch.is_stopped()),
+            "the watcher going away stops every item's watch, not just one"
+        );
+    }
+
+    #[test]
     fn sync_seeds_the_initial_items() {
         let tray = Tray::new(runtime());
         tray.sync(&["org.kde.StatusNotifierItem-1-1".into(), "nm-applet".into()]);

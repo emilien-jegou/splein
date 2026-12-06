@@ -12,9 +12,10 @@ those three was gated, so they survive here as a gate, a type, and an assertion 
 Every `Where:` below is the line as it stands now; the earlier citations had drifted by up to twenty
 lines, and two described code that no longer exists. **No item closes without a regression gate.**
 
-This feature is four files: `hardening-lifecycle.md` (who owns the thread, the collector and the pump)
-and `hardening-state.md` (state machines and numbers that must not lie) hold the in-process half, and
-`lint-guidelines.md` holds the general shapes a rule refuses — no package names in them. No critical
+This feature is three files now: `hardening-state.md` (state machines and numbers that must not lie)
+holds the in-process half, and `lint-guidelines.md` holds the general shapes a rule refuses — no
+package names in them. The resource half, `hardening-lifecycle.md` (who owns the thread, the collector
+and the pump), closed 2026-12-09. No critical
 is open: the store pair closed 2026-12-06 (one queue, one drain report) and the wire pair on
 2026-12-09 (`header.rs` and `body.rs` — a header that cannot hold a CRLF, and a body that has no `Ok`
 arm to fall into when its framing is incomplete).
@@ -35,7 +36,7 @@ put together:
 | Class | The one addition | What it makes unwritable |
 | :-- | :-- | :-- |
 | a duration or a spring parameter can be NaN | `riode_grammar::Finite` — a newtype whose only doors are `TryFrom<&str>` and `new(f32) -> Option`, held by every timed, eased, spring and axis value | `stagger`, `ease`, `timed`, `spring`, and every grammar written after them |
-| an untrusted peer sets the size of our memory | `common::bounded` — the *type that reads*, so `BufRead::lines()` and `read_to_string` stop appearing in a daemon crate's signatures | the five bounded-read items here and in `hardening-lifecycle.md` |
+| an untrusted peer sets the size of our memory | `common::bounded` — the *type that reads*, so `BufRead::lines()` and `read_to_string` stop appearing in a daemon crate's signatures | the five bounded-read items here |
 | a thread or a connection per command | `common::executor` — the only door to `thread::spawn` outside a test | the three spawn-per-command items, plus `network`'s three unwritten ones |
 | a resource with no owner | `common::Subscription` — `Drop` releases, so no call site can forget | the eight lifecycle items, plus the twelve hooks that drop their `PumpId` today |
 
@@ -77,10 +78,9 @@ Four constraints decide the commit boundaries:
   for the mutation reset and the shared flight, D6 (one queue owner) for the two store criticals.
   Land them there first, or move them here.
 
-Rough waves: all four criticals landed (store 2026-12-06, wire 2026-12-09); the rest of this file's
-items, one boundary per commit; then `hardening-lifecycle.md`, primitives first and then the eight
-`Gone`/removal paths; then `hardening-state.md`, the largest set and the only one that never touches
-an external interface.
+Rough waves: all four criticals landed (store 2026-12-06, wire 2026-12-09), and the lifecycle set with
+them (2026-12-09); the rest of this file's items, one boundary per commit; then `hardening-state.md`,
+the largest set and the only one that never touches an external interface.
 
 ## High — the wire: untrusted bytes and fields
 

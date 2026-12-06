@@ -2,7 +2,7 @@
 
 > `[ ]` open · `[!]` deferred · `[?]` unverified — see `.agents/roadmap-process.md`
 
-The mechanical residue of `hardening.md`, `hardening-lifecycle.md` and `hardening-state.md`: the few
+The mechanical residue of `hardening.md` and `hardening-state.md`: the few
 shapes from that audit that are worth refusing **as a rule**. A rule here is a sentence that would be
 true in any Rust codebase — no crate name, no module path, no symbol of this repository in its
 definition. If a rule needs to know that `pump::register` exists, or that `riode-grammar` owns float

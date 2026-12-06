@@ -2,7 +2,7 @@
 
 use riode_core::reactive::{ReactiveRuntime, Signal};
 use riode_toolkit_common::{Availability, Bridge, BridgeSender, Subscription};
-use riode_toolkit_dbus::{BusKind, DBusConnection};
+use riode_toolkit_dbus::{BusKind, DBusConnection, WatchStop, WatchedMessages};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::thread;
@@ -70,6 +70,21 @@ pub struct DBusMenu {
     /// The pump registration, held for its `Drop`: the registration
     /// ends when the head does.
     _lease: Option<Subscription>,
+    /// The collector's stop flag, stopped when the last clone of the head drops.
+    _stop: Rc<MenuStop>,
+}
+
+/// Stops a menu's collector thread when the last clone of the head goes.
+///
+/// Without it the thread parks on its signal stream until the peer speaks, which
+/// for an unregistered tray item is never: a thread and a bus match rule per
+/// dead menu, for the connection's lifetime.
+struct MenuStop(WatchStop);
+
+impl Drop for MenuStop {
+    fn drop(&mut self) {
+        self.0.stop();
+    }
 }
 
 impl DBusMenu {
@@ -88,6 +103,7 @@ impl DBusMenu {
             path: String::new(),
             root: Signal::new(Rc::clone(&runtime), None),
             availability: Availability::new(runtime),
+            _stop: Rc::new(MenuStop(WatchStop::default())),
         }
     }
 
@@ -114,7 +130,8 @@ impl DBusMenu {
         let conn = conn.clone();
         let bus = bus.to_string();
         let path = path.to_string();
-        thread::spawn(move || run_collector(&conn, &bus, &path, sender));
+        let stop = head.collector_stop();
+        thread::spawn(move || run_collector(&conn, &bus, &path, sender, stop));
         head.with_lease(lease)
     }
 
@@ -137,6 +154,11 @@ impl DBusMenu {
     /// The root entry (id 0), `None` until the first layout lands.
     pub fn root(&self) -> Signal<Option<MenuEntry>> {
         self.root
+    }
+
+    /// The collector's stop flag, and the head's guard on it.
+    fn collector_stop(&self) -> WatchStop {
+        self._stop.0.clone()
     }
 
     /// Whether the menu's DBusMenu peer is reachable.
@@ -224,7 +246,13 @@ where
 
 /// The collector: initial layout, then refetch on any menu signal. Blocks
 /// forever while the menu lives.
-fn run_collector(conn: &DBusConnection, bus: &str, path: &str, sender: BridgeSender<MenuEvent>) {
+fn run_collector(
+    conn: &DBusConnection,
+    bus: &str,
+    path: &str,
+    sender: BridgeSender<MenuEvent>,
+    stop: WatchStop,
+) {
     if !conn.is_p2p() && !conn.name_available(bus).unwrap_or(false) {
         sender.emit(MenuEvent::Gone);
         return;
@@ -239,12 +267,15 @@ fn run_collector(conn: &DBusConnection, bus: &str, path: &str, sender: BridgeSen
         .path(path)
         .expect("valid path")
         .build();
-    let Ok(stream) = zbus::blocking::MessageIterator::for_match_rule(rule, conn.raw(), None) else {
-        sender.emit(MenuEvent::Gone);
-        return;
+    let mut messages = match WatchedMessages::new(conn, rule, stop) {
+        Ok(messages) => messages,
+        Err(error) => {
+            tracing::warn!(target: "riode::toolkit", "menu watch: {error}");
+            sender.emit(MenuEvent::Gone);
+            return;
+        }
     };
-    for message in stream {
-        let Ok(message) = message else { continue };
+    while let Some(message) = messages.next_message() {
         let member = message
             .header()
             .member()
@@ -254,7 +285,11 @@ fn run_collector(conn: &DBusConnection, bus: &str, path: &str, sender: BridgeSen
             fetch_layout(conn, bus, path, &sender);
         }
     }
-    sender.emit(MenuEvent::Gone);
+    // A stopped watch is a head that went away: it already degraded itself, so
+    // a `Gone` here would only re-clear what it cleared.
+    if !messages.is_stopped() {
+        sender.emit(MenuEvent::Gone);
+    }
 }
 
 /// One `GetLayout(0, -1, [])` — the full tree — marshalled through the bridge.
