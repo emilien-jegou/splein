@@ -68,8 +68,13 @@ pub mod group_measure;
 pub mod measure;
 pub mod min_size;
 pub mod report;
+pub mod transaction;
 pub mod wrap;
 
+pub(crate) mod forget;
+
 pub use engine::{layout_node, layout_node_full};
+pub use forget::forget;
 pub use frozen::FrozenLayout;
 pub use report::LayoutResult;
+pub use transaction::transaction;

@@ -363,6 +363,23 @@ impl TreeArena {
         if !crate::anim::config::layout_motion() {
             return;
         }
+        self.seed_motion(id, dx, dy);
+    }
+
+    /// Seeding without the engine-wide flag: the transaction window, the
+    /// resize window, the box's own policy, and the write itself.
+    ///
+    /// Split from [`Self::seed_layout_offset`] so a test can hold the
+    /// engine-wide flag still and prove what the transaction window does — the
+    /// flag is a process global, and a test that toggled it would race every
+    /// other test in the binary.
+    pub(crate) fn seed_motion(&mut self, id: NodeId, dx: f32, dy: f32) {
+        // A layout transaction lands its writes: the boxes it moved were moved
+        // on purpose, in one step, and gliding them would draw the arrangement
+        // the author just ruled out (`crate::layout::transaction`).
+        if crate::layout::transaction::seeds_nothing() {
+            return;
+        }
         // A viewport resize moves every box at once and is not an arrangement
         // change; gliding through it would smear the layout across the window.
         // Refused here rather than cleared later so a resize cannot leave a
@@ -371,6 +388,13 @@ impl TreeArena {
             return;
         }
         let node = self.get_mut(id);
+        // `layout::forget(&r)` — the box was moved by something that owns it,
+        // so its previous slot is not a position it ever held on screen: this
+        // move is an arrival. The flag is consumed here, because "the next
+        // diff" is this one.
+        if std::mem::take(&mut node.forget_layout) {
+            return;
+        }
         // A box that is not drawn, or opted out with `layout="none"`, jumps.
         if !node.style.layout_motion || !node.contributes_paint() {
             return;

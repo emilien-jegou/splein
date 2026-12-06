@@ -330,6 +330,11 @@ pub fn run_frame_passes(pass: FramePass<'_>) -> (crate::runtime::FrameStats, Fra
     // in the other order would leave a stale entry readable for the whole layout pass.
     scheduler.runtime.borrow_mut().begin_geometry_frame();
 
+    // A box the app asked to read as new forgets its motion before placement
+    // measures a single origin — `layout::forget(&r)`, queued by the call site
+    // because a ref is not an arena.
+    crate::layout::forget::drain(&mut scheduler.arena);
+
     let (mut stats, t_react) = {
         let _span = tracing::info_span!("Pass::Layout").entered();
         let t_react = t_react0.elapsed();
@@ -338,6 +343,9 @@ pub fn run_frame_passes(pass: FramePass<'_>) -> (crate::runtime::FrameStats, Fra
             t_react,
         )
     };
+    // One layout pass consumes one `layout::transaction` window: the frame after
+    // it glides again.
+    crate::layout::transaction::end_layout_pass();
     crate::runtime::frame_trace::event(
         "layout",
         format_args!(

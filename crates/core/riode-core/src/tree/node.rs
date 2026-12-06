@@ -57,6 +57,9 @@ pub struct LayoutNode {
     /// keeps the placement arithmetic bit-identical to a build without the
     /// feature.
     pub layout_offset: Option<LayoutOffset>,
+    /// Set by [`crate::layout::forget`]: the next placement of this box reads it as new, so the
+    /// delta it would have glided from is not measured. Consumed by that placement.
+    pub forget_layout: bool,
 }
 
 impl LayoutNode {
@@ -74,6 +77,7 @@ impl LayoutNode {
             state: NodeState::default(),
             rect_settle: RectSettle::default(),
             layout_offset: None,
+            forget_layout: false,
         }
     }
 
