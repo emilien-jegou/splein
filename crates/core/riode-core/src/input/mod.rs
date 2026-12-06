@@ -121,9 +121,8 @@ pub mod tracker;
 
 pub use clipboard::{join_parts, CutPayload};
 pub use event::{
-    ScrollPhase,
-    ClickInfo, CursorIcon, DragInfo, HoverInfo, PointerButton, PointerEvent, PointerPhase,
-    WheelInfo,
+    GesturePhase, ClickInfo, CursorIcon, DragInfo, HoverInfo, PointerButton, PointerEvent,
+    PointerId, PointerPhase, WheelInfo,
 };
 pub use focus_request::request_content_focus;
 pub use handler::Handler;

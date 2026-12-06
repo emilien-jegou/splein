@@ -5,7 +5,7 @@ use super::event::WheelInfo;
 use super::handler::Handler;
 use super::handlers::{HandlerSet, NodeHandlers, Propagation};
 use super::imports::*;
-use super::event::{PointerButton, PointerEvent, PointerPhase, ScrollPhase};
+use super::event::{PointerButton, PointerEvent, PointerPhase, GesturePhase};
 use super::keyboard::{KeyCode, KeyEvent};
 use super::router::PointerRouter;
 use std::cell::RefCell;
@@ -53,7 +53,7 @@ fn wheel_at(x: f32, y: f32) -> WheelInfo {
         position: Point::new(x, y),
         delta_x: 0.0,
         delta_y: -40.0,
-        phase: ScrollPhase::Moved,
+        phase: GesturePhase::Moved,
         shift: false,
         alt: false,
         ctrl: false,
@@ -278,6 +278,7 @@ fn press_at(x: f32, y: f32) -> PointerEvent {
         position: Point::new(x, y),
         button: PointerButton::Primary,
         phase: PointerPhase::Down,
+        id: super::event::PointerId::PRIMARY,
         click_count: 0,
         shift: false,
         alt: false,

@@ -2,6 +2,20 @@
 
 use crate::foundation::Point;
 
+/// Which contact a pointer event belongs to.
+///
+/// `0` is the mouse, or the first finger of a touch. A second finger is a
+/// *different* id, which is the one fact the engine needs to tell "the pointer
+/// moved" from "two pointers now exist" — without it a pinch is
+/// indistinguishable from a very fast drag.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct PointerId(pub u32);
+
+impl PointerId {
+    /// The mouse, or a single finger.
+    pub const PRIMARY: Self = Self(0);
+}
+
 /// Which pointer button a press refers to.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 pub enum PointerButton {
@@ -29,6 +43,9 @@ pub struct PointerEvent {
     pub position: Point,
     pub button: PointerButton,
     pub phase: PointerPhase,
+    /// The contact this sample belongs to: the mouse is [`PointerId::PRIMARY`],
+    /// and each additional finger carries its own id for the length of the touch.
+    pub id: PointerId,
     /// Phase counters, so a handler can distinguish a double click from two clicks.
     pub click_count: u32,
     /// Whether the platform reported modifiers at the time of the event.
@@ -84,7 +101,7 @@ pub struct HoverInfo {
 /// as `Moved`, so the engine still leaves the gliding to its own settle; what `Ended` buys is the
 /// knowledge that no more intent is coming.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
-pub enum ScrollPhase {
+pub enum GesturePhase {
     /// The first delta of a streak.
     Started,
     /// A continuing streak: the ordinary case, and the default for a plain wheel notch.
@@ -96,7 +113,7 @@ pub enum ScrollPhase {
     Cancelled,
 }
 
-impl ScrollPhase {
+impl GesturePhase {
     /// Whether this phase closes a gesture.
     pub fn is_end(self) -> bool {
         matches!(self, Self::Ended | Self::Cancelled)
@@ -118,7 +135,7 @@ pub struct WheelInfo {
     /// Vertical wheel component, in window pixels.
     pub delta_y: f32,
     /// Where this gesture is in its life. `Moved` for a wheel notch, which has no phases.
-    pub phase: ScrollPhase,
+    pub phase: GesturePhase,
     /// Whether the platform reported modifiers at the time of the event.
     pub shift: bool,
     pub alt: bool,

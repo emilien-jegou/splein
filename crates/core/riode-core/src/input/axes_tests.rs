@@ -5,7 +5,7 @@
 use super::super::dsl::axis::{AxisBits, HOVERED, PRESSED};
 use super::super::foundation::{Point, ResolvedRect};
 use super::super::tree::{DirtyFlags, InputState, LayoutNode, NodeKind, NodeId, TreeArena};
-use super::event::{PointerButton, PointerEvent, PointerPhase};
+use super::event::{PointerButton, PointerEvent, PointerId, PointerPhase};
 use super::router::PointerRouter;
 use super::HitTest;
 
@@ -15,6 +15,7 @@ fn event(phase: PointerPhase, position: Point) -> PointerEvent {
         position,
         button: PointerButton::Primary,
         phase,
+        id: PointerId::PRIMARY,
         click_count: 0,
         shift: false,
         alt: false,

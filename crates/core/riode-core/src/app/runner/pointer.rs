@@ -7,7 +7,7 @@ use winit::keyboard::{Key, NamedKey};
 
 use crate::foundation::Point;
 use crate::input::{
-    Composition, KeyCode, KeyEvent, PointerButton, PointerEvent, PointerPhase, ScrollPhase,
+    Composition, KeyCode, KeyEvent, PointerButton, PointerEvent, PointerPhase, GesturePhase,
     WheelInfo,
 };
 use crate::app::runner::clipboard::{clipboard_chord, ClipboardEdit};
@@ -155,6 +155,7 @@ impl PointerBridge {
             position: p,
             button: PointerButton::Primary,
             phase,
+            id: crate::input::PointerId::PRIMARY,
             click_count: 0,
             shift,
             alt,
@@ -316,13 +317,13 @@ fn to_logical(position: winit::dpi::PhysicalPosition<f64>, scale: f64) -> Point 
 
 /// The platform's touch phase, in engine words.
 ///
-/// Kept here rather than on [`ScrollPhase`] so the input vocabulary stays backend-neutral: this file is
+/// Kept here rather than on [`GesturePhase`] so the input vocabulary stays backend-neutral: this file is
 /// the only place that is allowed to know winit exists.
-fn scroll_phase(phase: winit::event::TouchPhase) -> ScrollPhase {
+fn scroll_phase(phase: winit::event::TouchPhase) -> GesturePhase {
     match phase {
-        winit::event::TouchPhase::Started => ScrollPhase::Started,
-        winit::event::TouchPhase::Moved => ScrollPhase::Moved,
-        winit::event::TouchPhase::Ended => ScrollPhase::Ended,
-        winit::event::TouchPhase::Cancelled => ScrollPhase::Cancelled,
+        winit::event::TouchPhase::Started => GesturePhase::Started,
+        winit::event::TouchPhase::Moved => GesturePhase::Moved,
+        winit::event::TouchPhase::Ended => GesturePhase::Ended,
+        winit::event::TouchPhase::Cancelled => GesturePhase::Cancelled,
     }
 }

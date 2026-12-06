@@ -8,7 +8,7 @@ use super::snap::ScrollSnap;
 use super::*;
 use riode_core::dsl::element_ref::ElementRef;
 use riode_core::input::KeyCode;
-use riode_core::input::{ClickInfo, KeyEvent, Propagation, ScrollPhase, WheelInfo};
+use riode_core::input::{ClickInfo, KeyEvent, Propagation, GesturePhase, WheelInfo};
 use riode_core::reactive::Signal;
 use std::cell::Cell;
 use std::rc::Rc;
@@ -141,7 +141,7 @@ impl ScrollBindings {
         &self,
         channel: &ScrollAxisChannel,
         delta: f32,
-        phase: ScrollPhase,
+        phase: GesturePhase,
     ) -> bool {
         if !delta.is_finite() || delta == 0.0 {
             return false;
@@ -157,7 +157,7 @@ impl ScrollBindings {
         }
         let span = self.aim_span(channel.is_horizontal());
         let mut motion = channel.motion.borrow_mut();
-        if phase == ScrollPhase::Started && motion.regime == Regime::Smooth {
+        if phase == GesturePhase::Started && motion.regime == Regime::Smooth {
             // A fresh streak is a fresh intent: rebase the aim on the live offset, so a target left
             // over from the previous streak cannot swallow this gesture's first notch.
             motion.target = motion.x;

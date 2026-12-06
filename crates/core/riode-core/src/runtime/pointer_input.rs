@@ -149,6 +149,7 @@ fn simple_event(x: f32, y: f32, phase: crate::input::PointerPhase) -> PointerEve
         position: Point::new(x, y),
         button: crate::input::PointerButton::Primary,
         phase,
+        id: crate::input::PointerId::PRIMARY,
         click_count: 0,
         shift: false,
         alt: false,

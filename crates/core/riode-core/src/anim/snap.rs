@@ -91,7 +91,7 @@ impl TimelineHandle {
 
     /// Glides the playhead onto the declared label nearest where it is now.
     ///
-    /// This is what a stopped wheel is owed: the app hears `ScrollPhase::Ended`
+    /// This is what a stopped wheel is owed: the app hears `GesturePhase::Ended`
     /// in its own handler and says which beat to land on, and the engine spends
     /// `seconds` travelling there. The nearest label is read at *release*, so a
     /// hard throw still lands on a beat instead of between two. A travel already

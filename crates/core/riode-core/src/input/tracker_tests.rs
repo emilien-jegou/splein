@@ -2,7 +2,7 @@
 
 use super::{PointerTracker, TrackerChange};
 use super::super::imports::Point;
-use super::super::event::{PointerButton, PointerEvent, PointerPhase};
+use super::super::event::{PointerButton, PointerEvent, PointerId, PointerPhase};
 
 fn event(phase: PointerPhase) -> PointerEvent {
     event_for(PointerButton::Primary, phase, Point::ZERO)
@@ -13,6 +13,7 @@ fn event_for(button: PointerButton, phase: PointerPhase, position: Point) -> Poi
         position,
         button,
         phase,
+        id: PointerId::PRIMARY,
         click_count: 0,
         shift: false,
         alt: false,

@@ -4,7 +4,7 @@
 use super::*;
 use riode_core::dsl::element_ref::ElementRef;
 use riode_core::foundation::{Direction, Point};
-use riode_core::input::{DragInfo, KeyCode, KeyEvent, ScrollPhase, WheelInfo};
+use riode_core::input::{DragInfo, KeyCode, KeyEvent, GesturePhase, WheelInfo};
 use riode_core::reactive::{ReactiveRuntime, Signal};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -62,7 +62,7 @@ fn wheel(dx: f32, dy: f32) -> WheelInfo {
         position: Point::new(10.0, 10.0),
         delta_x: dx,
         delta_y: dy,
-        phase: ScrollPhase::Moved,
+        phase: GesturePhase::Moved,
         shift: false,
         alt: false,
         ctrl: false,
@@ -70,7 +70,7 @@ fn wheel(dx: f32, dy: f32) -> WheelInfo {
     }
 }
 
-fn wheel_with(dx: f32, dy: f32, phase: ScrollPhase) -> WheelInfo {
+fn wheel_with(dx: f32, dy: f32, phase: GesturePhase) -> WheelInfo {
     WheelInfo {
         phase,
         ..wheel(dx, dy)
@@ -174,7 +174,7 @@ fn an_ended_gesture_carries_no_intent() {
     let (b, x, y) = bindings(ScrollAxes::BOTH);
     let before = (x.motion.borrow().target, y.motion.borrow().target);
     assert_eq!(
-        b.wheel(&wheel_with(0.0, 0.0, ScrollPhase::Ended)),
+        b.wheel(&wheel_with(0.0, 0.0, GesturePhase::Ended)),
         Propagation::Bubble
     );
     assert_eq!((x.motion.borrow().target, y.motion.borrow().target), before);
@@ -190,7 +190,7 @@ fn a_new_streak_rebases_the_aim() {
         motion.regime = Regime::Smooth;
     }
     assert_eq!(
-        b.wheel(&wheel_with(0.0, -5.0, ScrollPhase::Started)),
+        b.wheel(&wheel_with(0.0, -5.0, GesturePhase::Started)),
         Propagation::Stop
     );
     assert_eq!(

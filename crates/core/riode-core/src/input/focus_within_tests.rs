@@ -88,6 +88,7 @@ fn pressing_an_empty_editable_run_takes_focus() {
             position: crate::foundation::Point::new(10.0, 10.0),
             button: super::PointerButton::Primary,
             phase: super::PointerPhase::Down,
+            id: super::event::PointerId::PRIMARY,
             click_count: 0,
             shift: false,
             alt: false,
