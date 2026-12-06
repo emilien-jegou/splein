@@ -87,9 +87,10 @@ real gate.
 - [ ] 🧱 **L1 — `unsafe` SIMD swizzle kernels live in core** — AVX2/SSSE3/NEON pixel math in a crate whose manifest deliberately depends on no rasterizer.
   - Where: `crates/core/riode-core/src/render/swizzle.rs:17-123` (verified: `swizzle_avx2` and friends still `unsafe`).
   - Fix: move to a `riode-raster-kernels` crate (or a core feature gate) so `unsafe` in core is zero.
-- [ ] 🧱 **L3 — `Availability` setters are public on the UI-facing head** — the read side and the write side ship together, so any UI code can claim or revoke availability.
-  - Where: `crates/toolkit/riode-toolkit-common/src/availability.rs:52,58`.
-  - Fix: `AvailabilityHandle` (backend: `set_*`) vs `Availability` (UI: `available()`/`ready()`), the `Bridge`/`BridgeSender` shape.
+- [!] 🧱 **L3 — `Availability` setters are public on the UI-facing head** — the read side and the write side ship together, so any UI code can claim or revoke availability.
+  - Where: `crates/toolkit/riode-toolkit-common/src/availability.rs`, every `*::handle(&self, event)` in `crates/toolkit/`.
+  - Deferred 2026-12-10, reason: splitting `Availability` alone would be cosmetic. The head a view holds is also the event sink — `use_power` returns one `Power`, and the bridge closure calls `power.handle(&PowerEvent::Gone)`, which sets availability just as directly as `set_available`. So the door the item names is one of two, and the second is the head's public API.
+  - The real seam is therefore the head's construction: `let (head, sink) = Power::new(…)`, the `Bridge`/`BridgeSender` shape one level up, with `handle`/`set_*` on the sink. That changes what an app author writes for every toolkit hook (~30 heads, all their callers and tests), so it is the owner's call on shape and timing rather than a sweep to run here.
 - [ ] 🧱 **L4 — `util::paths` violates util's own "no filesystem" contract and duplicates store/xdg resolution** — two crates own "where the shell's XDG dirs live" and resolve them differently (store per scope, util per shell id).
   - Where: `crates/toolkit/riode-toolkit-util/src/paths.rs:21-98` (`ShellPaths::from_env`, `use_paths`), vs `riode-toolkit-store/src/paths.rs`.
   - Fix: move `ShellPaths`/`use_paths` into `riode-toolkit-store` (or `riode-toolkit-xdg`).
