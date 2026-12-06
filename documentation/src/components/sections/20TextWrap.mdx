@@ -33,7 +33,7 @@ pub fn Page() -> impl IntoElement {
 ```rust
 <text wrap="balance">"a short display heading"</text>
 
-<text wrap={TextWrap::Wrap}>"break at word boundaries"</text>
+<text wrap=TextWrap::Wrap>"break at word boundaries"</text>
 ```
 
 - The **string literal** is what you write in a fixture or a design pass —
@@ -52,7 +52,7 @@ squeeze it below one line, and the *row* overflows instead.
 better when the lengths even out. Do not balance a paragraph: the evened
 lengths come from forcing breaks, and a long paragraph gets ragged.
 
-`max_lines={n}` with `overflow="ellipsis"` clamps a wrapped run; see
+`max_lines=n` with `overflow="ellipsis"` clamps a wrapped run; see
 [Text layout](/docs/text-layout).
 
 ## In React terms

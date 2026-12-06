@@ -27,7 +27,7 @@ pub fn Page() -> impl IntoElement {
 
 ```rust
 <g fill="#1C1C22" />                                    // a constant
-<g w={width} />                                         // a Signal<f32>
+<g w=width />                                         // a Signal<f32>
 <g fill={computed(move || if dark.get() { 0x101014 } else { 0xFFFFFF })} />
 ```
 

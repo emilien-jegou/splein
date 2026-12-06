@@ -28,7 +28,7 @@ and no child can escape it:
 <g opacity=0.5 rounded=12 fill="#1C1C22">"half-faded"</g>
 
 // a live fade: the prop is a signal, so a transition drives it
-<g opacity={fade} />            // fade = Transition::playback(0.0, 1.0).0
+<g opacity=fade />            // fade = Transition::playback(0.0, 1.0).0
 ```
 
 ## Two ways to write it
@@ -40,12 +40,12 @@ form is what a signal rides:
 <g opacity="0.5">"spelled as a literal"</g>
 <g opacity=0.5>"the same, as a value"</g>
 
-<g opacity={fade} />   // fade = Transition::playback(0.0, 1.0).0 — a live binding
+<g opacity=fade />   // fade = Transition::playback(0.0, 1.0).0 — a live binding
 ```
 
 - **The literal** (`opacity="0.5"`) is for a fixed fade pasted from a design.
 - **The value form** is everything dynamic — a signal, a `computed`, a playback
-  channel: `opacity={fade}`.
+  channel: `opacity=fade`.
 
 The one that bites: the value is clamped to `0.0..=1.0`, and **opacity is not
 presence** — `opacity=0.0` still takes its slot in the layout. See below.

@@ -9,7 +9,7 @@ pub fn Page() -> impl IntoElement {
         // 1. a value: set once, never changes
         <g w=320 />
         // 2. a signal: live for the prop's whole life
-        <g w={width_signal} />
+        <g w=width_signal />
         // 3. a closure/computed: re-evaluates when its reads change
         <g w={computed(move || if open.get() { 320.0 } else { 0.0 })} />
     }

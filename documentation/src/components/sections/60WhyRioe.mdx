@@ -115,14 +115,14 @@ itself — no re-mount, no state loss:
 ```rust
 view! {
     <g
-        @hovered={hover}
+        @hovered=hover
         fill="#ffffff"
 
         if @hovered {
             fill="#dddddd"
         }
     >
-        <if cond={open}>
+        <if cond=open>
             "hello"
         </if>
 

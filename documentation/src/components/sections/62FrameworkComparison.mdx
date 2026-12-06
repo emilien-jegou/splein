@@ -84,7 +84,7 @@ cargo run -p my_app        # edit the view — the dylib swaps, state stays
 ## Reading layout back
 
 gpui measures in a layout pass you do not directly poll mid-frame; dioxus on the
-web reads the DOM. In riode, `use_ref()` + `ref={handle}` gives a synchronous pull
+web reads the DOM. In riode, `use_ref()` + `ref=handle` gives a synchronous pull
 read: `handle.rect()`, `.size()`, `.center()` after the first layout — never
 before, and never reactively. Sample it from a gesture or `use_effect_post_layout`.
 

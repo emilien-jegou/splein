@@ -5,7 +5,7 @@ pub fn Measured() -> impl IntoElement {
     let r = use_ref();
 
     view! {
-        <g bind_ref={r}>
+        <g bind_ref=r>
             // the ref reads the box's resolved rect once laid out
         </g>
     }
@@ -82,8 +82,8 @@ the events routed to it, exactly as one on a `<g>` does:
 
 ```rust
 view! {
-    <text ref={label} fs=14>"click me"</text>
-    <img ref={avatar} src={avatar_source.clone()} />
+    <text ref=label fs=14>"click me"</text>
+    <img ref=avatar src={avatar_source.clone()} />
 }
 ```
 
@@ -112,7 +112,7 @@ pub fn Board() -> impl IntoElement {
     let last = done.latest();                   // a signal: the last payload
 
     view! {
-        <col bind_ref={board} text:fs=13>
+        <col bind_ref=board text:fs=13>
             <TaskCard id=1 />
             {format!("{label} done")}
         </col>
@@ -164,8 +164,8 @@ whose phase is `Down`. One type covers the whole press-drag-release run, so
 A subscription also makes the node a **target**. A box that has typed listeners
 absorbs the pointer even with no handler slot filled, so
 `ref.subscribe::<ClickInfo>()` fires on any box — a `<g>`, and equally a leaf.
-`ref=` is accepted everywhere `bind_ref` is: `<text ref={r}>`, `<img ref={r}>`,
-`<svg ref={r}>` and `<vec ref={r}>` bind exactly like `<g ref={r}>`, installing
+`ref=` is accepted everywhere `bind_ref` is: `<text ref=r>`, `<img ref=r>`,
+`<svg ref=r>` and `<vec ref=r>` bind exactly like `<g ref=r>`, installing
 both the node id and the listener table.
 
 The stream is signals, not a callback you must cancel: it lives as long as the

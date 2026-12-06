@@ -19,7 +19,7 @@ pub fn App() -> impl IntoElement {
 pub fn Content() -> impl IntoElement {
     // A marker, not a value: transform it, then bind it into a prop.
     let ink = THEME.map(|theme: Theme| theme.text);
-    view! { <text color={ink}>"themed"</text> }
+    view! { <text color=ink>"themed"</text> }
 }`
 
 <SectionShell

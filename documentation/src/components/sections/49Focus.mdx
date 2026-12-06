@@ -22,9 +22,9 @@ pub fn Dialog(on_close: Rc<dyn Fn()>) -> impl IntoElement {
     view! {
         // The root owns Tab, Shift+Tab, Enter and Space for the whole tree.
         <g w="fill" h="fill" on:key={input.key_handler()}>
-            <FocusScope input={input.clone()} scope={DIALOG}
+            <FocusScope input={input.clone()} scope=DIALOG
                         trap=true restore=true on_dismiss={Rc::clone(&on_close)}>
-                <Focusable input={input.clone()} name="ok" scope={DIALOG} on_activate={on_ok}>
+                <Focusable input={input.clone()} name="ok" scope=DIALOG on_activate=on_ok>
                     <text fs=13>"OK"</text>   // a component owns no typography: the run states it
                 </Focusable>
             </FocusScope>
@@ -43,7 +43,7 @@ pub fn Dialog(on_close: Rc<dyn Fn()>) -> impl IntoElement {
 
 ```rust
 let on_activate = Rc::new(move || save()) as Rc<dyn Fn()>;
-<Focusable input={input.clone()} name="save" on_activate={on_activate}>
+<Focusable input={input.clone()} name="save" on_activate=on_activate>
     "Save"
 </Focusable>
 ```
@@ -88,10 +88,10 @@ it on unmount, and wraps its children in a plain group so it imposes no layout.
 ```rust
 const DIALOG: ScopeId = 1;
 
-<FocusScope input={input.clone()} scope={DIALOG} trap restore autofocus
-            on_dismiss={close}>
-    <Focusable input={input.clone()} name="ok" scope={DIALOG}>…</Focusable>
-    <Focusable input={input.clone()} name="cancel" scope={DIALOG}>…</Focusable>
+<FocusScope input={input.clone()} scope=DIALOG trap restore autofocus
+            on_dismiss=close>
+    <Focusable input={input.clone()} name="ok" scope=DIALOG>…</Focusable>
+    <Focusable input={input.clone()} name="cancel" scope=DIALOG>…</Focusable>
 </FocusScope>
 ```
 
@@ -104,7 +104,7 @@ const DIALOG: ScopeId = 1;
 | `opaque` | the scope models an opaque overlay: presses behind it are not the page's |
 | `on_dismiss` | what Escape does; bound as a capture binding, so it wins over the page |
 
-A stop joins a scope by **declaring** it (`scope={DIALOG}`), never by
+A stop joins a scope by **declaring** it (`scope=DIALOG`), never by
 inheriting it — a riode component body builds before its parent, so there is no
 ambient scope to read. `Roving` + `input.focus_roving(&roving, &keys, forward)` is
 the third shape: one tab stop for a whole list (a toolbar, a segmented control),

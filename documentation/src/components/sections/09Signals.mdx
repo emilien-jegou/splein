@@ -149,7 +149,7 @@ pub fn InProps() -> impl IntoElement {
 
     view! {
         <col gap=8>
-            <g w={size} h={size} />
+            <g w=size h=size />
             <row gap=8>
                 <g on:click={size.increment}>"bigger"</g>
                 <g on:click={size.decrement}>"smaller"</g>

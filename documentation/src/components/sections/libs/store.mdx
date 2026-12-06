@@ -36,7 +36,7 @@ rather than swallowing the error.
 #[component]
 pub fn Page() -> impl IntoElement {
     let volume = use_stored("audio.volume", 0.8);
-    view! { <slider value={volume} /> }
+    view! { <slider value=volume /> }
 }
 ```
 

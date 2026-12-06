@@ -13,7 +13,7 @@ pub fn Page() -> impl IntoElement {
             <g ref={anchor.clone()} />
 
             // Declarative: declare here, land there.
-            <portal on={anchor}>
+            <portal on=anchor>
                 "Consumed the ref"
             </portal>
         </col>
@@ -52,14 +52,14 @@ fn SaveButton(label: Signal<String>) -> impl IntoElement {
             place="center"
             text:fs=14
             text:lh=18
-            text:color={INK}
+            text:color=INK
             on_pointer_enter={move |_: &HoverInfo| hovered.set(true)}
             on_pointer_leave={move |_: &HoverInfo| hovered.set(false)}
         >
             {label}
             <if hovered.get()>
-                <portal on={tip}>
-                    <text fs=12 lh=16 color={MUTED} y=26.0>"Click to save"</text>
+                <portal on=tip>
+                    <text fs=12 lh=16 color=MUTED y=26.0>"Click to save"</text>
                 </portal>
             </if>
         </col>
@@ -118,14 +118,14 @@ fn ToastProvider() -> impl IntoElement {
 fn ToastHost(toasts: Prop<PortalRef>) -> impl IntoElement {
     let anchor = toasts.evaluate();
     view! {
-        <col ref={anchor} x=24.0 y=900.0 gap=8 />
+        <col ref=anchor x=24.0 y=900.0 gap=8 />
     }
 }
 
 // Anywhere under the provider — no prop threading through intermediates:
 fn push_toast(toasts: &PortalRef, message: String) {
     toasts.mount(view! {
-        <col w=280.0 h=48.0 p=10.0 fill={SURFACE} exit="opacity 0 ease 0.15" text:fs=13.0 text:color={INK}>
+        <col w=280.0 h=48.0 p=10.0 fill=SURFACE exit="opacity 0 ease 0.15" text:fs=13.0 text:color=INK>
             {message}
         </col>
     });
@@ -161,7 +161,7 @@ pub fn Page() -> impl IntoElement {
         <col w="fill" gap=8>
             "Card title"
             <rows/>
-            <g ref={layer} w="fill" h=120.0 />
+            <g ref=layer w="fill" h=120.0 />
         </col>
     }
 }
@@ -175,7 +175,7 @@ pub fn Page() -> impl IntoElement {
   holds one portal whose content contains a second anchor.
 - Mounts before the anchor exists are buffered and applied on the first
   frame the anchor is bound — producer-first ordering just works.
-- The mounted portal keeps its own handle alive, so `on={anchor}` may be the
+- The mounted portal keeps its own handle alive, so `on=anchor` may be the
   last reference you hold: let the variable go and the content still renders.
   The handle is released when the portal goes away.
 - Click-through is `hit_test="passthrough"` on the portaled root; a modal

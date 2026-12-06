@@ -36,12 +36,12 @@ Two cases the attribute cannot reach, and what to write instead:
 ```rust
 // 1. a spec assembled from live data — a bound the user typed, a snap set from a theme
 let spec = DragSpec::default().axis(DragAxis::Y).bounds(0.0, limit.get()).momentum();
-<g drag={spec} w=80 h=36 />
+<g drag=spec w=80 h=36 />
 
 // 2. one spec feeding two boxes: parse once, clone per box (each bind owns a signal)
 let spec = drag!("x snap=0,110,220");
 <g drag={spec.clone()} w=80 h=36 />
-<g drag={spec} w=80 h=36 />
+<g drag=spec w=80 h=36 />
 ```
 
 `drag!("…")` and `DragSpec::from_str("…")` read the same grammar too, so a spec
@@ -56,7 +56,7 @@ let spec = DragSpec::default()
     .snap([0.0, 110.0, 220.0])
     .bounds(0.0, 220.0)
     .momentum();
-<g drag={spec} w=80 h=36 />
+<g drag=spec w=80 h=36 />
 ```
 
 When you do need the value the drag is following — a label, a bound re-check —
@@ -65,7 +65,7 @@ behaviour explicitly, which is the one case where the hook is still the answer:
 
 ```rust
 let drag = drag!("x snap=0,110,220").bind();
-<g attach={drag} w=80 h=36>{format!("{:.1}", drag.value.get())}</g>
+<g attach=drag w=80 h=36>{format!("{:.1}", drag.value.get())}</g>
 ```
 
 | word | means |

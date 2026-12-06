@@ -10,7 +10,7 @@ pub fn Button(label: String, on_press: impl Fn() + 'static) -> impl IntoElement 
 }
 
 // at the call site — props are positional or named, exactly like Rust:
-<Button label="Save" on_press={save} />`
+<Button label="Save" on_press=save />`
 
 <SectionShell
   description="A component is a function: its arguments are its props, its body is the view, and call sites look like every other tag."
@@ -33,7 +33,7 @@ pub fn Button(label: String, on_press: impl Fn() + 'static) -> impl IntoElement 
 Arguments are props; the body is the tree; the call site writes the tag:
 
 ```rust
-<Button label="Save" on_press={save} />
+<Button label="Save" on_press=save />
 ```
 
 ## Children: a component takes them with `children`

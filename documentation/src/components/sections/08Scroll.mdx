@@ -76,7 +76,7 @@ looking**. It publishes that to its whole subtree as a `ScrollArea`.
 
 ```rust
 view! {
-    <ScrollView width="fill" height="fill" handle={handle}>
+    <ScrollView width="fill" height="fill" handle=handle>
         <VirtualList len=100_000 cell={|i, _| view! { <text fs=13>{format!("row {i}")}</text> }} />
     </ScrollView>
 }
@@ -135,7 +135,7 @@ fn VirtualList(cell: CellFn, track: Option<ScrollTrack>, len: Option<usize>) -> 
         .span(0..len.unwrap_or(usize::MAX));
     let height = window.height();                 // the ratcheted extent, on an open axis
     let cells = window.segment(move |row, _| (cell.0)(row, 0));
-    view! { <g w="fill" h={height} /> }.child_segments(vec![cells])
+    view! { <g w="fill" h=height /> }.child_segments(vec![cells])
 }
 ```
 
@@ -237,7 +237,7 @@ state that must not un-reveal — the Rust twin is one hook:
 ```rust
 let r = use_ref();
 let shown = r.viewport_progress().map(|v| v >= 0.3).once();   // latches: never un-reveals
-<g bind_ref={r} opacity={if shown.get() { 1.0 } else { 0.0 }} />
+<g bind_ref=r opacity={if shown.get() { 1.0 } else { 0.0 }} />
 ```
 
 `once()` is what separates "revealed" from "currently on screen": without it the

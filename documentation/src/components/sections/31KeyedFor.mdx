@@ -20,7 +20,7 @@ pub fn Page() -> impl IntoElement {
 
 ```rust
 <for row in rows key={|row| row.id}>
-    <Row row={row} />
+    <Row row=row />
 </for>
 ```
 
@@ -41,7 +41,7 @@ from a removed row goes nowhere.
 ```rust
 #[component]
 pub fn Page() -> impl IntoElement {
-    items.map(|i| view! { <Row row={i} /> })   // a Vec<Element>, built once
+    items.map(|i| view! { <Row row=i /> })   // a Vec<Element>, built once
 }
 ```
 

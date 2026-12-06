@@ -7,7 +7,7 @@ pub fn Page() -> impl IntoElement {
         // mounted, only the value switches.
         <g p=8 rounded=8 fill="#2563eb"
            if @pressed { p=6 }
-           on:click={do_thing}>
+           on:click=do_thing>
             "press me"
         </g>
     }

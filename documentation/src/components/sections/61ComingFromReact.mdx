@@ -44,7 +44,7 @@ pub fn Page() -> impl IntoElement {
                 <text fs=13>"open"</text>
             </if>
             <for item in items key={|i| i.id}>
-                <Row item={item} />
+                <Row item=item />
             </for>
         </col>
     }
@@ -91,7 +91,7 @@ and `use_timeout(seconds, action)` fires once.
 
 Per-frame work goes through `AppExtension` hooks (e.g.
 `use_effect_post_layout`) instead of an effect with no dependency array.
-Refs are `use_ref()` bound with `ref={handle}` — a pull read, not reactive;
+Refs are `use_ref()` bound with `ref=handle` — a pull read, not reactive;
 `React.forwardRef` has no equivalent because a ref is just a `Copy` handle you
 pass down.
 
