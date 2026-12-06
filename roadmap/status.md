@@ -135,10 +135,10 @@ type. Gate: `crates/core/riode-elements/tests/namespace_probe.rs`. Page work: th
    `riode-grammar` as a `Spec`, and each value type reads it through `FromStr` (or an inherent
    `parse` where the stages belong to another crate) — `filter`, `geometry`, `stroke`, `grid`,
    `place` and `mask` were the last six, and the two run-time readers that had been the *looser* of
-   a pair (`cols`, `place`) are the proof the layer was worth building. `sizing` was the twelfth, and
-   it was worth doing for its own sake: `w="100px"` compiled and `Size::from("100px")` panicked, which
-   the parity test had been passing over. **One remains**: `paint`, whose colour half already
-   delegates to `riode-grammar::colour` and whose gradients and material list do not. The property table now lives in
+   a pair (`cols`, `place`) are the proof the layer was worth building. `sizing` and `paint` were the
+   last two, and both were worth doing for their own sake: `w="100px"` compiled while
+   `Size::from("100px")` panicked (a parity test that never tried the case), and `paint` had no
+   run-time door at all, so `Paint::from_str` is new surface rather than a duplicate deleted. The property table now lives in
    `riode-elements-schema` — its own crate for the reason the proc-macro crate cannot host it and
    `riode-elements` cannot be hosted by it — so the registry the call-site macros read is reachable
    from outside the macro crate, and `crates/core/riode-elements/tests/syntax_table_probe.rs` pins
@@ -188,7 +188,7 @@ stopped competing with the spelling work an app author pays for today.
 | `dsl.md` | the view macro, prop grammar and prop inventory | 2026-11-23 | 12 | 0 | 1 | open |
 | `dsl-deferred.md` | parked DSL surface, each with its reason | 2026-11-23 | 0 | 1 | 28 | deferred |
 | `dsl-control-flow.md` | Rust-style control flow (`if`/`match`/`for` as expressions) | 2026-11-23 | 15 | 0 | 0 | open |
-| `grammars.md` | one grammar, one parser, callable from `view!` and from Rust | 2026-12-05 | 2 | 0 | 0 | open — every grammar is build-time, all seven divergences are closed, the spelling audit is **closed**, twelve of thirteen grammars live in `riode-grammar` with their `FromStr`/`parse` twin, and the property table is `riode-elements-schema`'s; left: `paint`, the doc blocks, the third-party kit |
+| `grammars.md` | one grammar, one parser, callable from `view!` and from Rust | 2026-12-05 | 1 | 0 | 0 | open — every grammar is build-time, all seven divergences are closed, the spelling audit is **closed**, every grammar lives in `riode-grammar` with its `FromStr`/`parse` twin, and the property table is `riode-elements-schema`'s; left: the doc blocks each grammar item owes, and the third-party kit |
 | `signatures.md` | what a call site may look like — arity, flags, chains | 2026-12-05 | 1 | 0 | 2 | open — the constructor minimum, the flag sweep, three record arguments and the component constructors landed; two items deferred for an owner's call |
 | `toolkit.md` | `crates/toolkit/` — the platform and service crates | 2026-12-01 | 25 | 0 | 0 | open |
 | `toolkit-system.md` | desktop/system integration — tray, notifications, polkit, store | 2026-12-02 | 5 | 0 | 10 | open, mostly deferred |
@@ -200,7 +200,7 @@ stopped competing with the spelling work an app author pays for today.
 | `never-crash.md` | the panic policy — what may panic and what must not | 2026-12-05 | 3 | 0 | 0 | policy + 3 open |
 | `seams.md` | the child-value boundary, doc pins, verification debt | 2026-12-05 | 6 | 1 | 0 | open |
 
-Totals: **214 open, 4 unverified, 53 deferred**. Twenty-one features; six closed.
+Totals: **213 open, 4 unverified, 53 deferred**. Twenty-one features; six closed.
 
 ## Reading these numbers
 

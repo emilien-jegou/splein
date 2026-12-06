@@ -32,6 +32,10 @@ three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path
     `18Shadows.mdx` (already has `Shadow::from_str`), `48Effects.mdx` (mask next to filter).
   - Gate: each of those pages names its grammar's run-time door in one line, and the example
     compiles — a doc-test or a probe in `crates/core/riode-facade/tests/`.
+  - With it, two spelling facts the pages do not state: a gradient **stop takes either order**
+    (`0.2 red`, and CSS's `red 20%`), and `Paint::from_str` is new — a theme file could not spell a
+    gradient before it, so `05FillStrokeRadius.mdx`'s "the grammar as a value" section is now
+    incomplete in the other direction.
 
 ## Pages that do not exist
 

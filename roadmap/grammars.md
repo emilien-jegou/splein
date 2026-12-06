@@ -16,14 +16,14 @@ documented as a call-site form**: `transition!`, `drag!`, `filter!` and `text_sh
 `stroke`, `outline`, `shape`, `mask`, `transform`, `sizing`. The rest are simple enough that a macro
 would only rename them (see *Decisions that bind*).
 
-The audit is closed and **twelve of the thirteen grammars now live in `riode-grammar`**: each is a
-`Spec` the proc macro renders and the value type reads through its own `FromStr` (or, where the type
-belongs to another crate and its stages to this one, an inherent `parse`). `mask` was the eleventh
-and its tokenizer is the only hand-written one in the crate, because parentheses are tokens and the
-kit drops separators; `sizing` was the twelfth, and it paid for itself immediately — its two
-implementations disagreed about `w="100px"`. **One is left**: `paint`, whose colour half already
-delegates to `riode-grammar::colour` and whose gradient half does not. The doc block each grammar
-item owes its reader, and the kit a third-party prop would need, follow it.
+The audit is closed and **every attribute grammar lives in `riode-grammar`**: each is a `Spec` the
+proc macro renders and the value type reads through its own `FromStr` (or, where the type belongs to
+another crate and its stages to this one, an inherent `parse`). The last three each paid for
+themselves: `mask`'s tokenizer is the only hand-written one in the crate (parentheses are tokens and
+the kit drops separators), `sizing`'s two implementations disagreed about `w="100px"`, and `paint`
+had no run-time door at all — `Paint::from_str` is new surface, not a duplicate removed. What is
+left is what the layer was *for*: the doc block each grammar item owes its reader, and the kit a
+third-party prop would need to own a grammar of its own.
 
 The parser kit and the compile-time grammar authoring surface are `roadmap/dsl.md`'s
 `riode-macro-grammar` item, moved here because this file is what it exists for. `format!`-style
@@ -75,24 +75,6 @@ family is audited before it is published. The asymmetries that remain are decisi
 modifiers; `shadow` carries one colour while `fill` layers freely.
 
 ## The call sites
-
-- [ ] 🧱 **`paint` is the last grammar with two implementations.** *(The residue of the migration
-  above; `sizing` landed 2026-12-10.)* `fill`'s parser is
-  `macros/src/primitives/value_parser/{paint,gradient}.rs` and its twin is `Color::from_str`, held in
-  step by `grammar_macros.rs`'s parity assertions. Two facts came out of doing `sizing` first: the
-  parity test was hiding a real divergence (`w="100px"` compiled while `Size::from("100px")` panicked),
-  and the colour half of `paint` already delegates to `riode-grammar::colour` — what is left is the
-  gradient and material-list half, which is the largest single grammar in the DSL.
-  - Why: `fill` is the most-written paint prop and its grammar is the only one whose literal and
-    run-time forms can still disagree about a whole material.
-  - Where: a `riode-grammar::paint` holding the stop list, the angle, the two gradient forms and the
-    top-level material split; consumers `value_parser/{paint,gradient}.rs`, and — the part that makes
-    this the last item rather than a mechanical one — a **new** `Paint::from_str` in
-    `riode-primitives`, because `paint` is the only grammar with no run-time door to unify. `Color`
-    has one; a gradient, a stop list and a material list have nothing.
-  - Gate: `fill!("linear-gradient(90deg, red, blue)")` and a run-time string of the same build one
-    `Paint`, asserted by one test that no longer has two parsers to keep in step.
-  - Needs: nothing new — `sizing` proved the shape; the gradient's arithmetic is the only work.
 
 - [ ] 🧱 **Every grammar-bearing item says how it is built.** The wrappers carry one line of doc, if
   that; the parsers carry the vocabulary and the error policy in a module comment nobody can reach
