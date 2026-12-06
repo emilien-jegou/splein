@@ -1,5 +1,5 @@
-// Responsibility: Pins the call-site grammar macros — `transition!`, `drag!` — against
-// the values core parses from the same words, and that they expand inside a component body.
+// Responsibility: Pins the motion and geometry grammar macros — `transition!`, `drag!`,
+// `transform!`, the declared phases — against the values core parses from the same words.
 
 #![allow(dead_code)]
 
@@ -211,41 +211,6 @@ fn the_phase_grammar_is_checked_while_compiling() {
     let scaled = ExitDeclaration::parse(scaled, Transition::snappy()).expect("a scaled entrance");
     assert_eq!(scaled.targets.scale, Some(0.9), "the box is drawn at 90%");
     assert_eq!(scaled.targets.opacity, Some(0.0));
-}
-
-/// The short hex form: `Color::from("#abc")` always accepted it, `fill="#abc"`
-/// did not — the literal grammar was the narrower of the two. It is the
-/// authority, so it learned the spelling instead of the runtime losing it.
-#[test]
-fn the_short_hex_form_is_one_grammar() {
-    let via_macro: Color = fill!("#f80");
-    assert_eq!(via_macro, Color::hex(0xff8800));
-    assert_eq!(via_macro, Color::from("#f80"));
-    assert_eq!(via_macro, Color::from("#FF8800"));
-
-    // The four-digit form carries its alpha the same way.
-    let translucent: Color = fill!("#f808");
-    assert_eq!(translucent, Color::from("#FF880088"));
-    assert_ne!(translucent.a, 1.0);
-}
-
-/// The paint-side grammars are values too: a theme or a fixture spells the same
-/// literal a `view!` attribute does, and gets the same type back.
-#[test]
-fn the_paint_grammars_lower_to_their_values() {
-    let flat: Color = fill!("#ff0000");
-    let gradient: riode::__primitives::primitives::Gradient =
-        fill!("linear-gradient(90deg, #ff0000, #0000ff)");
-    let shadow: riode::__primitives::primitives::Shadow = shadow!("0 8 24 #00000066");
-    let stroke: (f32, Color) = stroke!("1 #FFFFFF11");
-    let outline: (f32, Color, f32) = outline!("2 #00000066");
-    let transform: Transform = transform!("translate 0 4");
-    let mask: Mask = mask!("box(24) minus band(45, 40)");
-    let shape = shape!("squircle 12 2.4");
-
-    assert_eq!(stroke.0, 1.0);
-    assert_eq!(outline.0, 2.0);
-    let _ = (flat, gradient, shadow, transform, mask, shape);
 }
 
 /// A one-number `translate` is CSS's `translate(tx)`, and a `px` suffix is

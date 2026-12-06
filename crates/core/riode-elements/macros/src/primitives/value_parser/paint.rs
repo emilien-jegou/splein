@@ -7,6 +7,14 @@ use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
 use syn::LitStr;
 
+/// A literal's words: whitespace or a comma separates, empties collapse.
+fn words(raw: &str) -> Vec<&str> {
+    riode_grammar::text::tokens(raw, &[','])
+        .into_iter()
+        .map(|(_, token)| token)
+        .collect()
+}
+
 /// `outline="2 #6366F1 2"` → `<ctor>(2.0, <color>, 2.0)`.
 ///
 /// Width, colour, optional offset gap — the CSS `outline`/`outline-offset`
@@ -14,10 +22,9 @@ use syn::LitStr;
 /// function `fill` uses, so a word that works in one prop works in all of them.
 pub(super) fn parse_outline(prop: &LitStr, input: &LitStr) -> syn::Result<TokenStream2> {
     let raw = input.value();
-    let tokens: Vec<&str> = raw
-        .split(|c: char| c.is_whitespace() || c == ',')
-        .filter(|t| !t.is_empty())
-        .collect();
+    // One tokenizer for the crate: whitespace or a comma separates, and the bytes are the grammar
+    // crate's (`riode_grammar::text`), not a second copy of the same three lines.
+    let tokens = words(&raw);
     if tokens.is_empty() || tokens.len() > 3 {
         return Err(outline_error(prop, input));
     }
@@ -47,10 +54,9 @@ pub(super) fn parse_outline(prop: &LitStr, input: &LitStr) -> syn::Result<TokenS
 /// other paint props take: a divider is `stroke="1 white"`.
 pub(super) fn parse_stroke(prop: &LitStr, input: &LitStr) -> syn::Result<TokenStream2> {
     let raw = input.value();
-    let tokens: Vec<&str> = raw
-        .split(|c: char| c.is_whitespace() || c == ',')
-        .filter(|t| !t.is_empty())
-        .collect();
+    // One tokenizer for the crate: whitespace or a comma separates, and the bytes are the grammar
+    // crate's (`riode_grammar::text`), not a second copy of the same three lines.
+    let tokens = words(&raw);
     if tokens.is_empty() || tokens.len() > 2 {
         return Err(stroke_error(prop, input));
     }

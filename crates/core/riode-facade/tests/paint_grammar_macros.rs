@@ -1,0 +1,65 @@
+// Responsibility: Pins the paint grammars' build-time values — `fill`, `stroke`, `outline`,
+// `shadow` — against the runtime readers of the same words.
+
+#![allow(dead_code)]
+
+use riode::prelude::*;
+
+/// The short hex form: `Color::from("#abc")` always accepted it, `fill="#abc"`
+/// did not — the literal grammar was the narrower of the two. It is the
+/// authority, so it learned the spelling instead of the runtime losing it.
+#[test]
+fn the_short_hex_form_is_one_grammar() {
+    let via_macro: Color = fill!("#f80");
+    assert_eq!(via_macro, Color::hex(0xff8800));
+    assert_eq!(via_macro, Color::from("#f80"));
+    assert_eq!(via_macro, Color::from("#FF8800"));
+
+    // The four-digit form carries its alpha the same way.
+    let translucent: Color = fill!("#f808");
+    assert_eq!(translucent, Color::from("#FF880088"));
+    assert_ne!(translucent.a, 1.0);
+}
+
+/// The paint-side grammars are values too: a theme or a fixture spells the same
+/// literal a `view!` attribute does, and gets the same type back.
+#[test]
+fn the_paint_grammars_lower_to_their_values() {
+    let flat: Color = fill!("#ff0000");
+    let gradient: riode::__primitives::primitives::Gradient =
+        fill!("linear-gradient(90deg, #ff0000, #0000ff)");
+    let shadow: riode::__primitives::primitives::Shadow = shadow!("0 8 24 #00000066");
+    let stroke: (f32, Color) = stroke!("1 #FFFFFF11");
+    let outline: (f32, Color, f32) = outline!("2 #00000066");
+    let transform: Transform = transform!("translate 0 4");
+    let mask: Mask = mask!("box(24) minus band(45, 40)");
+    let shape = shape!("squircle 12 2.4");
+
+    assert_eq!(stroke.0, 1.0);
+    assert_eq!(outline.0, 2.0);
+    let _ = (flat, gradient, shadow, transform, mask, shape);
+}
+
+/// The two readers of the colour words — this macro and `Color::from_str` — are
+/// one vocabulary.
+///
+/// `Color::from_str` is the runtime door (a theme file, a database row) and the
+/// macro is the build-time one; they were written separately, and the whole
+/// class of bug this file exists for is the two drifting apart. Six words, both
+/// readers, one answer.
+#[test]
+fn the_colour_words_agree_with_the_runtime_reader() {
+    use std::str::FromStr;
+    macro_rules! agree {
+        ($($word:literal),+ $(,)?) => {$( {
+            let attribute: Color = fill!($word);
+            let runtime = Color::from_str($word).unwrap_or_else(|error| panic!("`{}`: {error}", $word));
+            assert_eq!(attribute, runtime, "`{}` means one colour in both readers", $word);
+        } )+};
+    }
+    agree!("transparent", "black", "white", "red", "green", "blue");
+
+    // And case does not matter to either of them.
+    let upper: Color = fill!("WHITE");
+    assert_eq!(upper, Color::from_str("White").expect("the runtime reader folds case"));
+}

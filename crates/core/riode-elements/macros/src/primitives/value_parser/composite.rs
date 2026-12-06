@@ -12,11 +12,9 @@ pub(super) fn parse_flags(syntax: FlagsSyntax, input: &LitStr) -> syn::Result<To
         return Ok(quote! { #none });
     }
     let mut value: Option<TokenStream2> = None;
-    for token in input
-        .value()
-        .split(|character: char| character == '|' || character == ',' || character.is_whitespace())
-        .filter(|token| !token.is_empty())
-    {
+    // The flag separators are the grammar crate's: `|`, `,` or whitespace, one tokenizer for the
+    // whole crate rather than a second copy of the same loop.
+    for (_, token) in riode_grammar::text::tokens(&input.value(), &['|', ',']) {
         let normalized = normalize(token);
         let Some((_, flag)) = syntax
             .flags
