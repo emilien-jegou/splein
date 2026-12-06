@@ -8,13 +8,15 @@ mod glyph;
 mod image;
 pub(crate) mod layer_geometry;
 mod material_pipeline;
+mod options;
 mod pipeline;
 mod renderer;
 mod report;
 mod text_shadow;
 
 pub use backend::WgpuBackend;
-pub use context::{force_reference_mode, WgpuContext};
+pub use context::WgpuContext;
+pub use options::{PipelineCache, RenderOptions};
 pub use renderer::set_encode_census_enabled;
 pub use renderer::{EncodeCensus, FrameVerify, ReadbackBuffer, WgpuRenderer};
 pub use formats::intermediate_format;
@@ -69,7 +71,8 @@ impl From<renderer::graph::Census> for PlanCensus {
 /// - `frame_px` counts footprint that fell outside what this frame painted into the **frame
 ///   target**. That is legal only when the region was unchanged since the last frame, which is
 ///   `DamagePlan`'s claim and no structural check can confirm it. Non-zero is normal on a partial
-///   frame, and `RIODE_VERIFY_FRAMES` is the instrument that confirms the claim.
+///   frame; the `frame_coverage` check that runs at the end of every frame is the instrument that
+///   confirms the claim (there is no variable to set — it runs unconditionally).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct SourceCoverage {
     pub intermediate_px: f32,
@@ -88,5 +91,20 @@ pub fn create_backend(
     width: u32,
     height: u32,
 ) -> Result<Box<dyn riode::app::runner::backend::Backend>, BackendError> {
-    Ok(Box::new(WgpuBackend::new(window, width, height)?))
+    create_backend_with(window, width, height, RenderOptions::from_env())
+}
+
+/// The same, with the dials stated instead of taken from the environment.
+///
+/// This pair is the host boundary (`roadmap/audit.md` M7): a shell that wants `RIODE_SCALE=2` gets
+/// it through [`create_backend`], and anything that must *decide* what its frames mean — a probe
+/// rendering two arms, an app rendering into two windows — passes its own [`RenderOptions`] here
+/// and never touches the process's environment.
+pub fn create_backend_with(
+    window: Arc<winit::window::Window>,
+    width: u32,
+    height: u32,
+    options: RenderOptions,
+) -> Result<Box<dyn riode::app::runner::backend::Backend>, BackendError> {
+    Ok(Box::new(WgpuBackend::with_options(window, width, height, options)?))
 }

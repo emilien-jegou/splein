@@ -47,6 +47,21 @@ pub(crate) fn glyph_bind_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout 
 /// registry-backed test in `tests/gpu_memory.rs`.
 pub(crate) const RENDER_PIPELINE_COUNT: usize = 8;
 
+/// What the present blit is specialised on.
+///
+/// The three travel together — they are the shader's overridable constants, not three independent
+/// parameters — and they come from the context's [`RenderOptions`](crate::RenderOptions) and its
+/// swapchain, so a rebuild after a deferred surface configuration states all three again.
+#[derive(Clone, Copy)]
+pub(crate) struct BlitSpec {
+    /// The swapchain's format: decides whether the shader encodes for display.
+    pub format: wgpu::TextureFormat,
+    /// Samples per device pixel, which picks the resample policy.
+    pub render_scale: f32,
+    /// Whether the quantization is dithered.
+    pub dither: bool,
+}
+
 /// Builds the fullscreen blit pipeline for one swapchain format.
 ///
 /// Kept separate so a deferred surface configuration (window not mapped at
@@ -54,10 +69,14 @@ pub(crate) const RENDER_PIPELINE_COUNT: usize = 8;
 pub(crate) fn create_blit_pipeline(
     device: &wgpu::Device,
     blit_layout: &wgpu::BindGroupLayout,
-    swapchain_format: wgpu::TextureFormat,
-    render_scale: f32,
+    spec: BlitSpec,
     cache: Option<&wgpu::PipelineCache>,
 ) -> wgpu::RenderPipeline {
+    let BlitSpec {
+        format: swapchain_format,
+        render_scale,
+        dither,
+    } = spec;
     let resolve = Resample::for_ratio(render_scale);
     let blit_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("riode-wgpu-blit"),
@@ -94,7 +113,7 @@ pub(crate) fn create_blit_pipeline(
                     ),
                     (
                         "DITHER",
-                        if crate::formats::dither_enabled() { 1.0 } else { 0.0 },
+                        if dither { 1.0 } else { 0.0 },
                     ),
                     ("RESAMPLE_RATIO", f64::from(render_scale)),
                     ("RESAMPLE_TAPS", f64::from(resolve.taps())),
@@ -373,8 +392,7 @@ fn rect_pipelines(
 pub(crate) fn create_pipelines(
     device: &wgpu::Device,
     target_format: wgpu::TextureFormat,
-    swapchain_format: wgpu::TextureFormat,
-    render_scale: f32,
+    blit: BlitSpec,
     cache: Option<&wgpu::PipelineCache>,
 ) -> Pipelines {
     let build = super::PipelineBuild { device, cache };
@@ -388,8 +406,7 @@ pub(crate) fn create_pipelines(
     let (rect_replace_pipeline, rect_tint_pipeline) =
         rect_pipelines(build, &rect_shader, &ortho_layout, target_format);
     let blit_layout = blit_layout(device);
-    let blit_pipeline =
-        create_blit_pipeline(device, &blit_layout, swapchain_format, render_scale, cache);
+    let blit_pipeline = create_blit_pipeline(device, &blit_layout, blit, cache);
 
     // Glyph pipeline (coverage atlas -> persistent target).
     //
@@ -487,7 +504,7 @@ pub(crate) fn create_pipelines(
         ortho_layout,
         blit_layout,
         blit_pipeline,
-        blit_format: swapchain_format,
+        blit_format: blit.format,
         glyph_pipeline,
         glyph_layout,
         glyph_sampler_linear,

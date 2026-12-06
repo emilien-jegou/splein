@@ -208,8 +208,11 @@ impl ReadbackBuffer {
             let pipeline = crate::pipeline::create_blit_pipeline(
                 &gpu.device,
                 &layout,
-                DISPLAY,
-                gpu.render_scale,
+                BlitSpec {
+                    format: DISPLAY,
+                    render_scale: gpu.render_scale,
+                    dither: gpu.options().dither,
+                },
                 gpu.pipeline_cache.handle(),
             );
             self.resolve = Some(Resolve {

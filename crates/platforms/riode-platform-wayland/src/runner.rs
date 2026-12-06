@@ -187,11 +187,16 @@ pub fn overlay_run(cfg: &OverlayConfig) -> Result<(), Box<dyn std::error::Error>
     let dev = DevSupervisor::new(Box::new(runner));
 
     // The engine presents through a swapchain on this surface: physical px in, logical px laid out.
-    let gpu = pollster::block_on(WgpuContext::init_with_target(
+    // The environment is read here — at the host bootstrap, once, for the whole app — and the
+    // engine below never reads it again: a frame's picture must not depend on when a variable was
+    // consulted (`roadmap/audit.md` M7).
+    let options = riode_engine_wgpu::RenderOptions::from_env();
+    let gpu = pollster::block_on(WgpuContext::init_target(
         // SAFETY: `layer` and `conn` outlive the surface target (they outlive the loop).
         unsafe { surface_target(&conn, &layer) },
         width,
         height,
+        options,
     ))
     .map_err(|e| format!("{}: gpu init failed: {e}", cfg.namespace))?;
 

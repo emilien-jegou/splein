@@ -77,7 +77,7 @@ impl WgpuRenderer {
             self.clear_next = false;
             true
         } else {
-            damage.is_empty() || temp_full_clear()
+            damage.is_empty() || self.gpu.options().full_clear
         };
         riode::runtime::frame_trace::event(
             "raster.begin",
@@ -131,11 +131,4 @@ impl WgpuRenderer {
 
 }
 
-/// Whether the frame forces a full clear, read once per process.
-///
-/// This sat inline in the clear decision, so it allocated a `String` from the
-/// environment on every frame to answer a debug question that cannot change.
-fn temp_full_clear() -> bool {
-    static FLAG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *FLAG.get_or_init(|| std::env::var_os("RIODE_TEMP_FULL_CLEAR").is_some())
-}
+

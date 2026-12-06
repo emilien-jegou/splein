@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use tracing::instrument;
 
 use crate::context::WgpuContext;
+use crate::options::RenderOptions;
 use crate::renderer::WgpuRenderer;
 
 /// Device pixels per logical pixel this backend renders at.
@@ -23,12 +24,8 @@ use crate::renderer::WgpuRenderer;
 /// material stage is authored for the 2x-3x of a phone or a Mac: Android's highlight is
 /// `0.5.dp` wide, RN's edge line is 1 px, and their coverage AA is one pixel. At a 1x
 /// factor those features are sub-pixel, so they alias into dirt instead of drawing a rim.
-fn effective_scale(window: &winit::window::Window) -> f32 {
-    std::env::var("RIODE_SCALE")
-        .ok()
-        .and_then(|raw| raw.trim().parse::<f32>().ok())
-        .filter(|scale| scale.is_finite() && *scale > 0.0)
-        .unwrap_or_else(|| window.scale_factor() as f32)
+fn effective_scale(window: &winit::window::Window, options: &RenderOptions) -> f32 {
+    options.density(window.scale_factor() as f32)
 }
 
 pub struct WgpuBackend {
@@ -43,13 +40,30 @@ pub struct WgpuBackend {
 }
 
 impl WgpuBackend {
+    /// A backend with the default dials.
     pub fn new(
         window: Arc<winit::window::Window>,
         width: u32,
         height: u32,
     ) -> Result<Self, BackendError> {
-        let gpu = pollster::block_on(WgpuContext::init(Arc::clone(&window), width, height))
-            .map_err(BackendError::init)?;
+        Self::with_options(window, width, height, RenderOptions::default())
+    }
+
+    /// A backend with the dials stated — the shape a host and a probe both use.
+    pub fn with_options(
+        window: Arc<winit::window::Window>,
+        width: u32,
+        height: u32,
+        options: RenderOptions,
+    ) -> Result<Self, BackendError> {
+        let scale = options.density(window.scale_factor() as f32);
+        let gpu = pollster::block_on(WgpuContext::init_target(
+            Arc::clone(&window),
+            width,
+            height,
+            options,
+        ))
+        .map_err(BackendError::init)?;
         let mut startup_phases = gpu.startup_phases.clone();
         let device_kind = match gpu.adapter_info.device_type {
             wgpu::DeviceType::DiscreteGpu => "discrete GPU",
@@ -72,7 +86,7 @@ impl WgpuBackend {
             )),
             surface_width_px: Some(width),
             surface_height_px: Some(height),
-            scale_factor: Some(f64::from(effective_scale(&window))),
+            scale_factor: Some(f64::from(effective_scale(&window, gpu.options()))),
             software_rendering: gpu.adapter_info.device_type == wgpu::DeviceType::Cpu,
         };
         let build = WgpuRenderer::new_profiled(gpu);
@@ -91,7 +105,7 @@ impl WgpuBackend {
             .with_allocated_bytes(build.resources.allocated_bytes),
         );
         let mut renderer = build.renderer;
-        renderer.set_scale(effective_scale(&window));
+        renderer.set_scale(scale);
         Ok(Self {
             window,
             renderer,
@@ -135,7 +149,7 @@ impl Backend for WgpuBackend {
                 present: Duration::ZERO,
             });
         }
-        let scale = effective_scale(&self.window);
+        let scale = effective_scale(&self.window, self.renderer.gpu().options());
         if (scale - self.renderer.scale).abs() > f32::EPSILON {
             // Same physical size can still mean a new ratio (monitor swap).
             // Device-space caches and the persisted canvas assume the old one.

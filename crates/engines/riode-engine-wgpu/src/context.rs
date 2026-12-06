@@ -10,6 +10,7 @@ use wgpu::{
 };
 use winit::window::Window;
 
+use crate::options::RenderOptions;
 use crate::report::{texture_bytes, GpuAllocation};
 
 /// Retained GPU adapter, device, and surface swapchain container.
@@ -41,11 +42,14 @@ pub struct WgpuContext {
     /// renderer reads the size back from `config` instead of booking again:
     /// one texture, one booking.
     persistent_gpu: GpuAllocation,
-    /// Samples per device pixel. `RIODE_RENDER_SCALE`, clamped to `[0.25, 4]`.
+    /// The dials this context booted with — see [`RenderOptions`]. Held, not re-read: a frame's
+    /// picture must not depend on when the environment was consulted, and two contexts in one
+    /// process may carry different arms.
+    pub(crate) options: RenderOptions,
+    /// Samples per device pixel, resolved from [`RenderOptions::render_scale`]. Kept beside the
+    /// options because it is read per resize and per blit, not once.
     pub(crate) render_scale: f32,
-    /// The reference arm this context booted in, decided once from `RIODE_REFERENCE` and the
-    /// override. A *renderer* copies it and may override it per instance (see
-    /// `WgpuRenderer::set_reference_mode`); nothing reads a process-wide switch per frame.
+    /// The reference arm this context booted in, copied from the options.
     pub(crate) reference: bool,
     /// Size of the persistent target: the window size times `render_scale`.
     pub(crate) target: (u32, u32),
@@ -311,80 +315,6 @@ fn headless_configuration(width: u32, height: u32) -> SurfaceConfiguration {
     }
 }
 
-/// Supersampling factor applied on top of the density.
-///
-/// `RIODE_SCALE` decides how many device pixels one logical pixel is worth; this decides how
-/// many *samples* one device pixel is worth. They are orthogonal on purpose: a rim that
-/// aliases at density 1 is not fixed by rendering the UI bigger, and a UI that must stay its
-/// size needs somewhere to put the extra samples.
-/// `RIODE_GPU_TIME=0` turns the per-pass timestamp pairs off.
-///
-/// On by default where the hardware has `Features::TIMESTAMP_QUERY`: it is two writes per pass and
-/// no CPU cost, and without it the bench can only say how much GPU time a frame took in total,
-/// which is the one number that never says where to look.
-fn gpu_time_enabled() -> bool {
-    !matches!(
-        std::env::var("RIODE_GPU_TIME").as_deref(),
-        Ok("0") | Ok("off") | Ok("false")
-    )
-}
-
-fn render_scale_from_env(reference: bool) -> f32 {
-    // Reference mode is native resolution by definition: a probe comparing two schedules must not
-    // also be comparing two sample counts.
-    if reference {
-        return 1.0;
-    }
-    std::env::var("RIODE_RENDER_SCALE")
-        .ok()
-        .and_then(|raw| raw.trim().parse::<f32>().ok())
-        .filter(|scale| scale.is_finite() && *scale > 0.0)
-        .map_or(1.0, |scale| scale.clamp(0.25, 4.0))
-}
-
-/// Whether the renderer runs in reference mode: the conservative arm every equivalence probe
-/// compares against.
-///
-/// The halves are all "do the obvious thing": every pass materialises in a group of its own, the
-/// target is native, no layer is retained, no chunk is replayed from the compile cache, and every
-/// frame is a full repaint. Individually each is a small kindness to a probe; together they are the
-/// only rendering path that makes no claims.
-pub(crate) fn reference_mode() -> bool {
-    static REFERENCE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    match REFERENCE_OVERRIDE.load(std::sync::atomic::Ordering::Relaxed) {
-        1 => true,
-        0 => false,
-        _ => *REFERENCE.get_or_init(|| std::env::var_os("RIODE_REFERENCE").is_some()),
-    }
-}
-
-/// -1 until something forces an arm, then 0 or 1.
-static REFERENCE_OVERRIDE: std::sync::atomic::AtomicI8 = std::sync::atomic::AtomicI8::new(-1);
-
-/// Forces the reference arm on or off for contexts created from now on, ahead of the environment.
-///
-/// The environment is read once per process, which is the right answer for a *frame* — a picture
-/// must not depend on when the variable was consulted — and the wrong one for a probe that has to
-/// render both arms. This is the same shape as `WgpuRenderer::set_damage_overlay`, and for the same
-/// reason. It sets the *boot* arm only: a renderer copies it and can be flipped on its own with
-/// [`WgpuRenderer::set_reference_mode`](crate::WgpuRenderer::set_reference_mode), which is what
-/// keeps two renderers in one process from changing each other's mind.
-pub fn force_reference_mode(on: bool) {
-    REFERENCE_OVERRIDE.store(if on { 1 } else { 0 }, std::sync::atomic::Ordering::Relaxed);
-}
-
-/// Whether the damage overlay is on: every region this frame repaints is tinted after the
-/// frame is drawn.
-///
-/// Read from `RIODE_SHOW_DAMAGE` once, like reference mode, so a frame's own picture never
-/// depends on when the environment was consulted. A probe turns it on through
-/// [`WgpuRenderer::set_damage_overlay`](crate::WgpuRenderer::set_damage_overlay) instead, and
-/// that is also the only way to see both arms in one process.
-pub(crate) fn damage_overlay_from_env() -> bool {
-    static OVERLAY: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *OVERLAY.get_or_init(|| std::env::var_os("RIODE_SHOW_DAMAGE").is_some())
-}
-
 /// The render target's size for a window size and a supersampling factor.
 pub(crate) fn scaled_target(width: u32, height: u32, render_scale: f32) -> (u32, u32) {
     let scale = if render_scale.is_finite() && render_scale > 0.0 {
@@ -434,9 +364,23 @@ fn create_targets(
 }
 
 impl WgpuContext {
-    /// Initializes a context that presents into a window winit owns.
+    /// Initializes a context that presents into a window winit owns, with the default dials.
+    ///
+    /// A host that wants the environment's dials (a developer's `RIODE_SCALE=2`) calls
+    /// [`Self::init_with`] with [`RenderOptions::from_env`]; the render path itself never reads
+    /// the environment.
     pub async fn init(window: Arc<Window>, width: u32, height: u32) -> Result<Self, String> {
-        Self::init_with_target(window, width, height).await
+        Self::init_with(window, width, height, RenderOptions::default()).await
+    }
+
+    /// The same, with the dials stated.
+    pub async fn init_with(
+        window: Arc<Window>,
+        width: u32,
+        height: u32,
+        options: RenderOptions,
+    ) -> Result<Self, String> {
+        Self::init_target(window, width, height, options).await
     }
 
     /// Initializes a context that presents into a surface the *host* owns.
@@ -452,6 +396,16 @@ impl WgpuContext {
         target: impl Into<wgpu::SurfaceTarget<'static>>,
         width: u32,
         height: u32,
+    ) -> Result<Self, String> {
+        Self::init_target(target, width, height, RenderOptions::default()).await
+    }
+
+    /// The same, with the dials stated — the door a host bootstrap takes.
+    pub async fn init_target(
+        target: impl Into<wgpu::SurfaceTarget<'static>>,
+        width: u32,
+        height: u32,
+        options: RenderOptions,
     ) -> Result<Self, String> {
         use riode::app::runner::backend::{
             BackendStartupPhase as Phase, BackendStartupPhaseTiming,
@@ -491,8 +445,8 @@ impl WgpuContext {
         if !needs_configure {
             surface.configure(&device, &config);
         }
-        let reference = reference_mode();
-        let render_scale = render_scale_from_env(reference);
+        let reference = options.reference;
+        let render_scale = options.render_scale;
         let target = scaled_target(config.width, config.height, render_scale);
         let (persistent, persistent_view, persistent_gpu) =
             create_targets(&device, &config, render_scale);
@@ -502,12 +456,13 @@ impl WgpuContext {
             phase_started.elapsed(),
         ));
 
-        let pipeline_cache = crate::pipeline::PipelineCacheFile::open(&device, &adapter_info);
+        let pipeline_cache =
+            crate::pipeline::PipelineCacheFile::open(&device, &adapter_info, &options.pipeline_cache);
         let timing = crate::renderer::gpu_time::GpuTiming::new(
             &device,
             &queue,
             device.features(),
-            gpu_time_enabled(),
+            options.gpu_time,
         );
         Ok(Self {
             instance: Arc::new(instance),
@@ -522,6 +477,7 @@ impl WgpuContext {
             capture_dummy,
             _capture_dummy_gpu: capture_dummy_gpu,
             persistent_gpu,
+            options,
             render_scale,
             reference,
             target,
@@ -534,19 +490,32 @@ impl WgpuContext {
 
     /// Initializes a headless GPU context: adapter + device with no window surface.
     pub async fn init_headless(width: u32, height: u32) -> Result<Self, String> {
-        Self::init_headless_with_scale(width, height, render_scale_from_env(reference_mode())).await
+        Self::headless(width, height, RenderOptions::default()).await
     }
 
-    /// The same, with the supersampling factor stated rather than read from the environment.
+    /// The same, with one dial stated — the supersampling factor.
     ///
-    /// `RIODE_RENDER_SCALE` is read once per process, so a probe that wants to compare two
-    /// resolve policies in one run cannot get there through the environment. This is that door,
-    /// and it is the only one: the scale is a property of the context, so it is passed in when
-    /// the context is made.
+    /// A probe comparing two resolve policies in one run cannot get there through the
+    /// environment: the scale is a property of the context, so it is passed in when the context
+    /// is made. Kept beside [`Self::headless`] because it is the only dial a headless probe
+    /// usually wants.
     pub async fn init_headless_with_scale(
         width: u32,
         height: u32,
         render_scale: f32,
+    ) -> Result<Self, String> {
+        let options = RenderOptions {
+            render_scale,
+            ..RenderOptions::default()
+        };
+        Self::headless(width, height, options).await
+    }
+
+    /// A headless context with the dials stated.
+    pub async fn headless(
+        width: u32,
+        height: u32,
+        options: RenderOptions,
     ) -> Result<Self, String> {
         let (instance, backends) = create_instance();
         let adapter = select_best_adapter(&instance, None, backends)?;
@@ -557,16 +526,19 @@ impl WgpuContext {
         let queue = Arc::new(queue);
 
         let config = headless_configuration(width, height);
+        let reference = options.reference;
+        let render_scale = options.render_scale;
         let target = scaled_target(config.width, config.height, render_scale);
         let (persistent, persistent_view, persistent_gpu) =
             create_targets(&device, &config, render_scale);
         let (capture_dummy, capture_dummy_gpu) = create_capture_dummy(&device);
-        let pipeline_cache = crate::pipeline::PipelineCacheFile::open(&device, &adapter_info);
+        let pipeline_cache =
+            crate::pipeline::PipelineCacheFile::open(&device, &adapter_info, &options.pipeline_cache);
         let timing = crate::renderer::gpu_time::GpuTiming::new(
             &device,
             &queue,
             device.features(),
-            gpu_time_enabled(),
+            options.gpu_time,
         );
 
         Ok(Self {
@@ -582,8 +554,9 @@ impl WgpuContext {
             capture_dummy,
             _capture_dummy_gpu: capture_dummy_gpu,
             persistent_gpu,
+            options,
             render_scale,
-            reference: reference_mode(),
+            reference,
             target,
             startup_phases: Vec::new(),
             needs_configure: false,
@@ -640,6 +613,12 @@ impl WgpuContext {
         surface.configure(&self.device, &self.config);
         self.needs_configure = false;
         true
+    }
+
+    /// The dials this context booted with.
+    #[must_use]
+    pub fn options(&self) -> &RenderOptions {
+        &self.options
     }
 
     /// GPU device.

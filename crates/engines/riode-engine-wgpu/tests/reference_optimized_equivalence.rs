@@ -7,17 +7,17 @@
 //! half; this covers the picture.
 //!
 //! The mode used to be read from `RIODE_REFERENCE` once per process, which made "both arms in one
-//! probe" impossible. `force_reference_mode` is the same override shape `set_damage_overlay`
-//! already uses, and it carries the partition rule with it, so one process renders both arms and
-//! compares them directly instead of against a golden.
+//! probe" impossible — and then a process-wide override was added to paper over it. The arm is a
+//! value now ([`RenderOptions`]), so each arm is a context of its own and the probe compares them
+//! directly instead of against a golden.
 
 mod common;
 
-use common::{full_damage, paint, pixel, renderer, HEIGHT, WIDTH};
+use common::{full_damage, paint, pixel, renderer_with, HEIGHT, WIDTH};
 use riode::foundation::{Chain, Geo, LayerPaint, Needs, Pass, Point, ResolvedRect};
 use riode::scene::command::{LayerId, SceneCommand};
 use riode::scene::scene::Scene;
-use riode_engine_wgpu::force_reference_mode;
+use riode_engine_wgpu::RenderOptions;
 use riode_primitives::{Fill, GroupPhase};
 use riode_primitives::Fusion;
 
@@ -102,30 +102,28 @@ fn scene() -> Scene {
     scene
 }
 
-fn render() -> Vec<u8> {
+fn render(reference: bool) -> Vec<u8> {
     // One renderer per arm: the reference arm keeps no retained layer and no compiled chunk, and a
     // shared renderer would let the optimized arm's cache answer for it.
-    let (mut painted, mut readback) = renderer();
+    let (mut painted, mut readback) = renderer_with(RenderOptions {
+        reference,
+        ..RenderOptions::default()
+    });
     paint(&mut painted, &mut readback, &scene(), &full_damage())
 }
 
 #[test]
 fn the_reference_arm_and_the_optimized_one_draw_the_same_frame() {
-    force_reference_mode(false);
-    let optimized = render();
+    let optimized = render(false);
     let optimized_groups =
         riode_primitives::group_count(&paint_of_card(), GroupPhase::Composite, Fusion::Fused);
 
-    force_reference_mode(true);
-    let reference = render();
+    let reference = render(true);
     let reference_groups = riode_primitives::group_count(
         &paint_of_card(),
         GroupPhase::Composite,
         Fusion::OnePerPass,
     );
-
-    // Back to the default so anything else in this process sees the ordinary path.
-    force_reference_mode(false);
 
     // Non-vacuity: the two arms really did take different partitions, so equality below is about
     // the picture and not about two identical renders.

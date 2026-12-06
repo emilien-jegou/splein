@@ -70,8 +70,11 @@ impl WgpuRenderer {
         let pipes = create_pipelines(
             &gpu.device,
             crate::formats::INTERMEDIATE,
-            gpu.config.format,
-            gpu.render_scale,
+            BlitSpec {
+                format: gpu.config.format,
+                render_scale: gpu.render_scale,
+                dither: gpu.options().dither,
+            },
             gpu.pipeline_cache.handle(),
         );
         let pipelines = PhaseCost {
@@ -121,12 +124,12 @@ impl WgpuRenderer {
             clear_next: true,
             readback: ReadbackBuffer::new(),
             layers: LayerPool::new(),
-            plan_recording: std::env::var_os("RIODE_TRACE_FRAME").is_some(),
+            plan_recording: gpu.options().trace_frame,
             last_census: None,
             last_coverage: SourceCoverage::default(),
             last_encode: None,
             reference: gpu.reference,
-            damage_overlay: crate::context::damage_overlay_from_env(),
+            damage_overlay: gpu.options().show_damage,
             damage_tint: None,
             materials: MaterialPipelineCache::default().with_cache(gpu.pipeline_cache.handle()),
             scroll_scratch,
@@ -158,8 +161,11 @@ impl WgpuRenderer {
             self.pipes.blit_pipeline = crate::pipeline::create_blit_pipeline(
                 &self.gpu.device,
                 &self.pipes.blit_layout,
-                format,
-                self.gpu.render_scale,
+                BlitSpec {
+                    format,
+                    render_scale: self.gpu.render_scale,
+                    dither: self.gpu.options().dither,
+                },
                 self.gpu.pipeline_cache.handle(),
             );
             self.pipes.blit_format = format;

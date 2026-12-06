@@ -6,20 +6,26 @@
 //! second start. A cache that changed the image would be worse than no cache at all, and a cache
 //! that never writes is a bench row reporting a saving that never happened.
 //!
-//! `RIODE_PIPELINE_CACHE_DIR` points the write-back at a directory this test owns: the developer's
-//! real cache is not something a probe may read or overwrite.
+//! `PipelineCache::At(dir)` points the write-back at a directory this test owns: the developer's real
+//! cache is not something a probe may read or overwrite, and stating the directory as a value means
+//! the two arms of the comparison cannot see each other's environment reads.
 
 mod common;
 
-use common::{full_damage, paint, renderer};
+use common::{full_damage, paint, renderer_with};
+use riode_engine_wgpu::{PipelineCache, RenderOptions};
+use std::path::Path;
 use riode::foundation::{LayerPaint, Point, ResolvedRect};
 use riode::scene::scene::Scene;
 use riode_primitives::Fill;
 
 /// One process's worth of work: open a context, build the renderer (which compiles every base
 /// pipeline), render one frame, read it back.
-fn frame() -> (Vec<u8>, Option<u64>, Option<std::path::PathBuf>) {
-    let (mut renderer, mut readback) = renderer();
+fn frame(dir: &Path) -> (Vec<u8>, Option<u64>, Option<std::path::PathBuf>) {
+    let (mut renderer, mut readback) = renderer_with(RenderOptions {
+        pipeline_cache: PipelineCache::At(dir.to_path_buf()),
+        ..RenderOptions::default()
+    });
     let mut scene = Scene::new();
     let mut chunk = scene.new_chunk(
         ResolvedRect::new(0.0, 0.0, common::WIDTH as f32, common::HEIGHT as f32),
@@ -51,9 +57,7 @@ fn the_second_start_is_seeded_by_the_first_ones_write_back() {
             .map(|d| d.as_nanos())
             .unwrap_or_default()
     ));
-    std::env::set_var("RIODE_PIPELINE_CACHE_DIR", &dir);
-
-    let (cold_pixels, cold_seeded, path) = frame();
+    let (cold_pixels, cold_seeded, path) = frame(&dir);
     let Some(path) = path else {
         // No `Features::PIPELINE_CACHE` on this backend: the disk half is disabled, and that is
         // the answer, not a zero. A zero would be indistinguishable from "compiled nothing".
@@ -75,7 +79,7 @@ fn the_second_start_is_seeded_by_the_first_ones_write_back() {
         "the write-back produced an empty file"
     );
 
-    let (warm_pixels, warm_seeded, warm_path) = frame();
+    let (warm_pixels, warm_seeded, warm_path) = frame(&dir);
     assert_eq!(warm_path.as_deref(), Some(path.as_path()), "one file per adapter");
     assert_eq!(
         warm_seeded,

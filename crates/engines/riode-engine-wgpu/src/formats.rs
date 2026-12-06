@@ -32,32 +32,3 @@ pub fn intermediate_format() -> TextureFormat {
 pub(crate) fn encodes_for_display(format: TextureFormat) -> bool {
     !format.is_srgb()
 }
-
-/// Whether the present blit should dither its 8-bit quantization.
-///
-/// On by default. Large smooth gradients — a frost over a dark backdrop, a shadow falloff, a long
-/// linear ramp — are exactly where an 8-bit swapchain bands, and one LSB of ordered noise is
-/// invisible next to a visible band. `RIODE_DITHER=0` turns it off, because "invisible" is the
-/// viewer's call and not this function's: the A/B on screen is the argument.
-pub(crate) fn dither_enabled() -> bool {
-    dither_for(std::env::var("RIODE_DITHER").ok().as_deref())
-}
-
-fn dither_for(value: Option<&str>) -> bool {
-    !matches!(value, Some("0") | Some("off") | Some("false"))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::dither_for;
-
-    #[test]
-    fn dither_is_on_unless_explicitly_switched_off() {
-        assert!(dither_for(None));
-        assert!(dither_for(Some("1")));
-        assert!(dither_for(Some("on")));
-        assert!(!dither_for(Some("0")));
-        assert!(!dither_for(Some("off")));
-        assert!(!dither_for(Some("false")));
-    }
-}

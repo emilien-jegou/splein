@@ -1,18 +1,19 @@
 // Responsibility: Proves the damage overlay tints exactly the region a frame was told to repaint.
 
-//! `RIODE_SHOW_DAMAGE` exists because the damage system's claim — "only this changed" — is the
-//! one thing a frame cannot show about itself. The overlay is only worth having if it is
+//! The overlay exists because the damage system's claim — "only this changed" — is the one thing a
+//! frame cannot show about itself. The overlay is only worth having if it is
 //! honest, so the probe checks both halves of that: every pixel inside a damage rect is tinted,
 //! and no pixel outside one is. A tint that leaked past the rect would make an over-claiming
 //! plan look fine; a tint that stopped short would make an under-claiming one look fine.
 //!
-//! The switch is a renderer setting rather than an environment read, which is what lets one
-//! process render both arms of the same frame and diff them. `RIODE_SHOW_DAMAGE` still sets the
-//! initial value — see `damage_overlay_from_env` — so the demo needs no code.
+//! The switch is a renderer setting, and its boot value comes from `RenderOptions::show_damage`, so
+//! one process renders both arms of the same frame and diffs them, and `RIODE_SHOW_DAMAGE=1` still
+//! turns it on for a demo with no code.
 
 mod common;
 
-use common::{full_damage, paint, pixel, renderer, HEIGHT, WIDTH};
+use common::{full_damage, paint, pixel, renderer, renderer_with, HEIGHT, WIDTH};
+use riode_engine_wgpu::RenderOptions;
 use riode::foundation::{DamageRegion, LayerPaint, Point, ResolvedRect};
 use riode::scene::command::SceneCommand;
 use riode::scene::scene::Scene;
@@ -111,7 +112,7 @@ fn the_overlay_tints_exactly_the_rects_the_frame_was_given() {
     let (mut renderer, mut readback) = renderer();
     assert!(
         !renderer.damage_overlay(),
-        "the overlay must start off unless RIODE_SHOW_DAMAGE is set, and this binary does not set it"
+        "the overlay starts off: this renderer was built with the default options"
     );
     let scene = scene();
 
@@ -153,5 +154,21 @@ fn the_overlay_tints_exactly_the_rects_the_frame_was_given() {
         &full,
         &restored,
         "the frame after the overlay is not the frame before it: the tint left something behind",
+    );
+}
+
+/// The boot arm comes from the options, not from the environment.
+///
+/// This is the half that proves the dial *arrives*: the test above proves the overlay is off by
+/// default, and a default that nothing can change would pass it too.
+#[test]
+fn the_overlay_boots_on_when_the_options_say_so() {
+    let (renderer, _readback) = renderer_with(RenderOptions {
+        show_damage: true,
+        ..RenderOptions::default()
+    });
+    assert!(
+        renderer.damage_overlay(),
+        "show_damage in the options must reach the renderer's boot state"
     );
 }

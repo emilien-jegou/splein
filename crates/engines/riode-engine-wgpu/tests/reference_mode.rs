@@ -2,14 +2,14 @@
 //! rendering path that makes no claims: native resolution, no retained layer, no replayed chunk,
 //! every pass materialised, every frame a full repaint.
 //!
-//! This file is its own binary on purpose. The mode is read once from the environment, so a test
-//! that wants it on must own the process — which is exactly what one integration-test binary is.
-//! Testing it by *not* setting the variable (the default in every other binary) is what the rest
-//! of the suite already does.
+//! The arm is a value the context is built with (`RenderOptions { reference: true, .. }`), so this
+//! probe states it and needs no environment variable and no binary of its own — and the rest of the
+//! suite, which builds contexts with the defaults, keeps testing the optimized arm.
 
 mod common;
 
-use common::{full_damage, paint, pixel, renderer, HEIGHT, WIDTH};
+use common::{full_damage, paint, pixel, renderer_with, HEIGHT, WIDTH};
+use riode_engine_wgpu::RenderOptions;
 use riode::foundation::{Chain, DamageRegion, LayerPaint, Point, ResolvedRect};
 use riode::scene::command::{LayerId, SceneCommand};
 use riode::scene::scene::Scene;
@@ -64,19 +64,24 @@ fn tiny_damage() -> DamageRegion {
     damage
 }
 
+/// The reference arm, stated.
+fn reference() -> RenderOptions {
+    RenderOptions {
+        reference: true,
+        ..RenderOptions::default()
+    }
+}
+
 #[test]
 fn a_reference_frame_ignores_damage_and_matches_a_full_repaint() {
-    // The mode is read from the environment once; this binary exists to own that read.
-    std::env::set_var("RIODE_REFERENCE", "1");
-
-    let (mut painted, mut readback) = renderer();
+    let (mut painted, mut readback) = renderer_with(reference());
     paint(&mut painted, &mut readback, &scene(10.0), &full_damage());
     // The marker moves to x = 120, well outside the 14 px damage rect, and that rect is all the
     // frame is told about. A damage-respecting renderer would leave the old marker behind and
     // never draw the new one, which is exactly what this asserts does not happen.
     let partial = paint(&mut painted, &mut readback, &scene(120.0), &tiny_damage());
 
-    let (mut fresh, mut fresh_rb) = renderer();
+    let (mut fresh, mut fresh_rb) = renderer_with(reference());
     let full = paint(&mut fresh, &mut fresh_rb, &scene(120.0), &full_damage());
 
     let mut differing = 0usize;

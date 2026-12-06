@@ -54,12 +54,13 @@ a layer per row — frost the container instead.
 
 ## Measuring the shape of a frame
 
-The renderer has one conservative arm you can compare against. `RIODE_REFERENCE=1`
-boots it from the environment; `WgpuRenderer::set_reference_mode` flips it on a
-single renderer, so both arms can be drawn in one process. On that arm nothing is
-reused and nothing is fused: every pass is a draw of its own, no layer is
-retained, no chunk is replayed from the compile cache, and every frame repaints
-in full.
+The renderer has one conservative arm you can compare against, and it is a value:
+`RenderOptions { reference: true, .. }`, which `RIODE_REFERENCE=1` fills in at boot. On
+that arm nothing is reused and nothing is fused: every pass is a draw of its own, no
+layer is retained, no chunk is replayed from the compile cache, and every frame repaints
+in full. Because the arm belongs to the context, two arms in one process are two
+contexts — no global switch — and `WgpuRenderer::set_reference_mode` still flips a single
+renderer for a probe that wants to change its mind mid-run.
 
 That is the arm probes compare against, and the reason the fusion partition is a
 value (`Fusion`) rather than a switch: the composer and the draw loop must read

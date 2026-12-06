@@ -48,12 +48,39 @@ cargo run -p my_app -- --width 800 --fps 30
 
 ## The environment
 
-| Variable | What it does |
+The renderer's dials are a value — `RenderOptions` — not ambient state. A shell takes them
+from the environment once, at boot, through `create_backend`; the render path reads fields,
+so two renderers in one process can carry different arms and a probe says what it wants:
+
+```rust
+use riode_engine_wgpu::{create_backend_with, RenderOptions, PipelineCache};
+
+// what a host bootstrap does (RIODE_SCALE=2, RIODE_REFERENCE=1, …)
+App::config().backend_factory(riode_engine_wgpu::create_backend).run(Page);
+
+// what a probe does: the arm is stated, the environment is not touched
+let backend = create_backend_with(window, 800, 600, RenderOptions {
+    reference: true,
+    show_damage: true,
+    render_scale: 2.0,
+    pipeline_cache: PipelineCache::At(scratch_dir),
+    ..RenderOptions::default()
+});
+```
+
+| Variable | What it sets |
 | :--- | :--- |
-| `RIODE_TRACE_FRAME=1` | per-frame trace events on stderr |
-| `RIODE_SHOW_DAMAGE=1` | tints what each frame repainted |
-| `RIODE_CALLBACK_BUDGET_MS` | the per-frame callback time budget |
+| `RIODE_SCALE=2` | device pixels per logical pixel (not a zoom: layout stays logical) |
+| `RIODE_RENDER_SCALE=2` | samples per device pixel, clamped to `[0.25, 4]`; `1.0` in reference mode |
 | `RIODE_REFERENCE=1` | the reference arm: every reuse off (retention, caches), every pass its own draw, repaint-all |
+| `RIODE_SHOW_DAMAGE=1` | tints what each frame repainted |
+| `RIODE_DITHER=0` | no dither on the 8-bit present blit |
+| `RIODE_GPU_TIME=0` | no per-pass GPU timestamp pairs |
+| `RIODE_TRACE_FRAME=1` | per-frame trace events on stderr |
+| `RIODE_TEMP_FULL_CLEAR=1` | force a full clear instead of the incremental one |
+| `RIODE_PIPELINE_CACHE=off` | compile per process, nothing on disk |
+| `RIODE_PIPELINE_CACHE_DIR=<dir>` | put the cache in a directory you own |
+| `RIODE_CALLBACK_BUDGET_MS` | the per-frame callback time budget (core, not the renderer) |
 
 ## Hot reload
 

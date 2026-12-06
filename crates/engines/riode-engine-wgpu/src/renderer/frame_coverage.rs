@@ -20,8 +20,8 @@ use super::scene_build::{dependencies, Dependency};
 ///   probe asserts zero.
 /// - [`Self::frame_px`] is a **claim**: a pass read the frame target outside what this frame painted.
 ///   That is legal only because the region was unchanged since last frame, which is the damage
-///   plan's assertion to make and no structural check can confirm it. Reported, never asserted;
-///   `RIODE_VERIFY_FRAMES` is the instrument that does confirm it.
+///   plan's assertion to make and no structural check can confirm it. Reported, never asserted —
+///   and the check that follows a frame is what confirms it, unconditionally.
 pub(crate) struct FrameCoverage {
     /// The frame target, in logical px. Footprints are clamped to it: a pass that samples past the
     /// target reads nothing, and a full redraw reads nothing there either, so the two agree and

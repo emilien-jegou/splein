@@ -38,7 +38,11 @@ impl PipelineCacheFile {
     /// Absent `Features::PIPELINE_CACHE` the result is disabled rather than empty: a missing
     /// measurement and a zero must not look alike, and it is the same rule the GPU-time work
     /// follows.
-    pub(crate) fn open(device: &wgpu::Device, info: &wgpu::AdapterInfo) -> Self {
+    pub(crate) fn open(
+        device: &wgpu::Device,
+        info: &wgpu::AdapterInfo,
+        cache: &crate::options::PipelineCache,
+    ) -> Self {
         let started = Instant::now();
         let disabled = Self {
             cache: None,
@@ -48,10 +52,12 @@ impl PipelineCacheFile {
             last_write: AtomicU64::new(NEVER),
             started,
         };
-        if !device.features().contains(wgpu::Features::PIPELINE_CACHE) || cache_disabled() {
+        if !device.features().contains(wgpu::Features::PIPELINE_CACHE)
+            || matches!(cache, crate::options::PipelineCache::Off)
+        {
             return disabled;
         }
-        let path = cache_path(info);
+        let path = cache_path(info, cache);
         let data = path.as_deref().and_then(|path| std::fs::read(path).ok());
         let seeded = data.as_ref().map_or(0, |data| data.len() as u64);
         // SAFETY: the only writer of that file is `flush` below, so `data` is the output of a
@@ -120,23 +126,15 @@ impl PipelineCacheFile {
     }
 }
 
-/// `RIODE_PIPELINE_CACHE=off` turns the disk half off, leaving compilation per-process.
-fn cache_disabled() -> bool {
-    matches!(
-        std::env::var("RIODE_PIPELINE_CACHE").as_deref(),
-        Ok("off") | Ok("0") | Ok("false")
-    )
-}
-
 /// `$XDG_CACHE_HOME/riode/pipeline-cache/<adapter>-<driver>-<wgpu major>.bin`.
 ///
-/// `RIODE_PIPELINE_CACHE_DIR` overrides the directory: a probe that asserts the write-back has to
-/// own the file it inspects, and a test that wrote into the developer's real cache would be
-/// testing the wrong file half the time.
-fn cache_path(info: &wgpu::AdapterInfo) -> Option<PathBuf> {
-    let dir = match std::env::var_os("RIODE_PIPELINE_CACHE_DIR") {
-        Some(dir) => PathBuf::from(dir),
-        None => cache_dir()?.join("riode").join("pipeline-cache"),
+/// [`PipelineCache::At`] overrides the directory: a probe that asserts the write-back has to own
+/// the file it inspects, and a test that wrote into the developer's real cache would be testing
+/// the wrong file half the time.
+fn cache_path(info: &wgpu::AdapterInfo, cache: &crate::options::PipelineCache) -> Option<PathBuf> {
+    let dir = match cache {
+        crate::options::PipelineCache::At(dir) => dir.clone(),
+        _ => cache_dir()?.join("riode").join("pipeline-cache"),
     };
     let adapter = sanitize(&info.name);
     let driver = sanitize(info.driver_info.split(['(', ' ']).next().unwrap_or("driver"));

@@ -5,6 +5,7 @@ mod disk;
 mod vertex;
 
 pub(crate) use create::create_blit_pipeline;
+pub(crate) use create::BlitSpec;
 pub(crate) use create::create_pipelines;
 pub(crate) use create::glyph_bind_layout;
 pub(crate) use create::RENDER_PIPELINE_COUNT;

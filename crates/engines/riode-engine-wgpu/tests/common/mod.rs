@@ -6,7 +6,7 @@ use riode::foundation::{
     Chain, Color, DamageRegion, Geo, Needs, Outsets, Pass, Point, Reach, ResolvedRect,
 };
 use riode::scene::scene::Scene;
-use riode_engine_wgpu::{ReadbackBuffer, WgpuContext, WgpuRenderer};
+use riode_engine_wgpu::{ReadbackBuffer, RenderOptions, WgpuContext, WgpuRenderer};
 
 pub const WIDTH: u32 = 320;
 pub const HEIGHT: u32 = 200;
@@ -16,6 +16,12 @@ pub fn renderer() -> (WgpuRenderer, ReadbackBuffer) {
     renderer_at(WIDTH, HEIGHT)
 }
 
+/// A headless renderer carrying `options` — how a probe states its arm instead of exporting a
+/// variable and hoping nothing read it first.
+pub fn renderer_with(options: RenderOptions) -> (WgpuRenderer, ReadbackBuffer) {
+    renderer_at_with(WIDTH, HEIGHT, options)
+}
+
 /// A headless renderer on a surface of `width` x `height`.
 ///
 /// Probes want the small surface, where a fixture that draws a whole frame is cheap. The workload
@@ -23,7 +29,16 @@ pub fn renderer() -> (WgpuRenderer, ReadbackBuffer) {
 /// touch its neighbour's, or the damage widening that protects a distance-reading chunk cascades
 /// across the whole frame and the measurement describes a full repaint.
 pub fn renderer_at(width: u32, height: u32) -> (WgpuRenderer, ReadbackBuffer) {
-    let gpu = pollster::block_on(WgpuContext::init_headless(width, height))
+    renderer_at_with(width, height, RenderOptions::default())
+}
+
+/// The same, on a surface of `width` x `height`, with the dials stated.
+pub fn renderer_at_with(
+    width: u32,
+    height: u32,
+    options: RenderOptions,
+) -> (WgpuRenderer, ReadbackBuffer) {
+    let gpu = pollster::block_on(WgpuContext::headless(width, height, options))
         .expect("headless WGPU context");
     (WgpuRenderer::new(gpu), ReadbackBuffer::new())
 }

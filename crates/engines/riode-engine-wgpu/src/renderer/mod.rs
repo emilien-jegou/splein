@@ -27,7 +27,7 @@ mod imports {
     pub(super) use crate::image::ImageCache;
     pub(super) use crate::material_pipeline::MaterialPipelineCache;
     pub(super) use crate::pipeline::{
-        create_pipelines, GlyphVertex, ImageVertex, Pipelines, RectVertex,
+        create_pipelines, BlitSpec, GlyphVertex, ImageVertex, Pipelines, RectVertex,
     };
     pub(super) use crate::renderer::buffers::StagingBuffers;
     pub(super) use crate::renderer::encode_census;
