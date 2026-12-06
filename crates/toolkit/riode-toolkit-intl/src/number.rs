@@ -59,6 +59,22 @@ impl ByteUnit {
     /// Every rung, smallest first.
     pub const LADDER: [Self; 6] = [Self::B, Self::KiB, Self::MiB, Self::GiB, Self::TiB, Self::PiB];
 
+    /// The next rung up, `None` at the top of the ladder.
+    ///
+    /// One match rather than an index into `LADDER`: the walk below needs the
+    /// successor, and a position that has to be turned back into a rung is the
+    /// arithmetic that used to be an `as`.
+    pub fn next(self) -> Option<Self> {
+        match self {
+            Self::B => Some(Self::KiB),
+            Self::KiB => Some(Self::MiB),
+            Self::MiB => Some(Self::GiB),
+            Self::GiB => Some(Self::TiB),
+            Self::TiB => Some(Self::PiB),
+            Self::PiB => None,
+        }
+    }
+
     /// The catalog key holding this unit's label.
     pub fn key(self) -> &'static str {
         match self {
@@ -81,16 +97,28 @@ pub fn byte_parts(bytes: f64) -> (f64, ByteUnit) {
     if !bytes.is_finite() || bytes < 1024.0 {
         return (bytes.max(0.0), ByteUnit::B);
     }
-    let mut exponent = (bytes.log(1024.0).floor() as usize).min(ByteUnit::LADDER.len() - 1);
-    let mut scaled = round_to_one_decimal(bytes / 1024f64.powi(exponent as i32));
+    // The rung is walked by comparison, not taken from a `log` and cast back
+    // into an index: it is the last rung the count still reaches.
+    let mut unit = ByteUnit::B;
+    let mut divisor = 1.0;
+    while let Some(next) = unit.next() {
+        if bytes < divisor * 1024.0 {
+            break;
+        }
+        unit = next;
+        divisor *= 1024.0;
+    }
+    let mut scaled = round_to_one_decimal(bytes / divisor);
     // Rounding happens *before* the rung is final: 1_048_575.9 is not
     // "1024 KB", it is "1 MB", and a ladder that picks the rung from the
     // unrounded value prints the boundary case wrong every time.
-    if scaled >= 1024.0 && exponent + 1 < ByteUnit::LADDER.len() {
-        exponent += 1;
-        scaled = round_to_one_decimal(bytes / 1024f64.powi(exponent as i32));
+    if scaled >= 1024.0 {
+        if let Some(next) = unit.next() {
+            unit = next;
+            scaled = round_to_one_decimal(bytes / (divisor * 1024.0));
+        }
     }
-    (scaled, ByteUnit::LADDER[exponent])
+    (scaled, unit)
 }
 
 /// The mantissa as a size column shows it: one decimal place.

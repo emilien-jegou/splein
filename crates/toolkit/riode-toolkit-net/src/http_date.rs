@@ -72,9 +72,9 @@ impl HttpDate {
         let (year, month, day) = civil_from_days(days);
         format!(
             "{}, {:02} {} {:04} {:02}:{:02}:{:02} GMT",
-            WEEKDAYS[(days.rem_euclid(7) + 4) as usize % 7],
+            weekday_name(days),
             day,
-            MONTHS[(month - 1) as usize],
+            month_name(month),
             year,
             rem / 3_600,
             rem % 3_600 / 60,
@@ -123,12 +123,13 @@ impl std::str::FromStr for HttpDate {
         }
         let mut fields = rest.split(' ');
         let day = number(fields.next(), "a day of the month")?;
+        // The word's position is the month, one-based; `try_from` narrows the
+        // index the table already bounds instead of an `as` promising it.
         let month = fields
             .next()
-            .and_then(|word| MONTHS.iter().position(|month| *month == word))
-            .ok_or_else(|| BadDate::expected("a month name"))?
-            as i64
-            + 1;
+            .and_then(|word| MONTHS.iter().position(|name| *name == word))
+            .ok_or_else(|| BadDate::expected("a month name"))?;
+        let month = i64::try_from(month.saturating_add(1)).unwrap_or_default();
         let year = number(fields.next(), "a year")?;
         let clock = fields.next().ok_or_else(|| BadDate::expected("a time"))?;
         // Exhausted fields: a date that keeps talking after `HH:MM:SS` is not this
@@ -153,7 +154,7 @@ impl std::str::FromStr for HttpDate {
         // own word. A date that is not padded is not this format.
         let spelled = format!(
             "{day:02} {} {year:04} {hour:02}:{minute:02}:{second:02}",
-            MONTHS[(month - 1) as usize]
+            month_name(month)
         );
         if spelled != rest {
             return Err(BadDate::expected("a date in the IMF-fixdate spelling"));
@@ -168,6 +169,26 @@ impl std::str::FromStr for HttpDate {
         .ok_or_else(|| BadDate::expected("an instant this platform can hold"))?;
         Ok(Self { at })
     }
+}
+
+/// A month number as its IMF word, empty for a number no month has.
+///
+/// `get` rather than an index: `month - 1` was a position the renderer asserted
+/// with `as`, and a month outside 1..=12 gives no word rather than another
+/// month's name.
+fn month_name(month: i64) -> &'static str {
+    let index = usize::try_from(month.saturating_sub(1)).unwrap_or(MONTHS.len());
+    MONTHS.get(index).copied().unwrap_or("")
+}
+
+/// The weekday an epoch day falls on, as its IMF word.
+///
+/// 1970-01-01 was a Thursday, which is the `+ 4`; the remainder is the position
+/// and `get` is what makes an arithmetic slip a missing word rather than a
+/// different day.
+fn weekday_name(days: i64) -> &'static str {
+    let index = usize::try_from((days.rem_euclid(7) + 4) % 7).unwrap_or(WEEKDAYS.len());
+    WEEKDAYS.get(index).copied().unwrap_or("")
 }
 
 /// One field's number, or the refusal naming it.

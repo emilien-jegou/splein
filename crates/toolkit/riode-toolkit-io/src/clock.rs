@@ -42,9 +42,9 @@ impl WallTime {
             year,
             month,
             day,
-            hour: (seconds_of_day / 3600) as u8,
-            minute: ((seconds_of_day / 60) % 60) as u8,
-            second: (seconds_of_day % 60) as u8,
+            hour: bounded_byte(seconds_of_day / 3600, 23),
+            minute: bounded_byte(seconds_of_day / 60 % 60, 59),
+            second: bounded_byte(seconds_of_day % 60, 59),
         }
     }
 }
@@ -58,9 +58,20 @@ fn civil_from_days(days: i64) -> (i64, u8, u8) {
     let y = yoe + era * 400;
     let doy = doe - (365 * yoe + yoe / 4 - yoe / 100); // day of year [0, 365]
     let mp = (5 * doy + 2) / 153; // month index [0, 11] from March
-    let d = (doy - (153 * mp + 2) / 5 + 1) as u8; // day [1, 31]
-    let m = (if mp < 10 { mp + 3 } else { mp - 9 }) as u8; // month [1, 12]
+    let d = bounded_byte(doy - (153 * mp + 2) / 5 + 1, 31);
+    let m = bounded_byte(if mp < 10 { mp + 3 } else { mp - 9 }, 12);
     (if m <= 2 { y + 1 } else { y }, m, d)
+}
+
+/// A field whose range the arithmetic above already fixed, narrowed once.
+///
+/// Every caller passes a remainder or a small quotient of the epoch split — an
+/// hour below 24, a minute below 60, a day below 32 — so `try_from` never fails
+/// and the field's own maximum is what an impossible value becomes. The `as u8`
+/// this replaces promised the same range without saying it, and wrapped instead
+/// when the promise was wrong.
+fn bounded_byte(value: i64, domain_max: u8) -> u8 {
+    u8::try_from(value).unwrap_or(domain_max)
 }
 
 /// The wall clock at a precision: a signal of [`WallTime`], ticking on
