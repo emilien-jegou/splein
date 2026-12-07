@@ -125,15 +125,14 @@ impl GridCols {
     /// The column count this mode resolves to right now, from the content
     /// width and the main gap. Recomputed every layout pass — the count is
     /// an input to sizing, never a constant (T4.3).
-    pub fn column_count(self, avail: f32, gap: f32) -> usize {
+    pub fn column_count(self, avail: Px, gap: f32) -> usize {
         match self {
             Self::Count(n) => (n as usize).max(1),
             Self::Fit { min } | Self::Fill { min } => {
-                if !avail.is_finite() {
-                    return 1;
-                }
-                let min = if min.is_finite() { min.max(1.0) } else { 1.0 };
-                narrow::len(f64::from(avail.max(0.0) + gap) / f64::from(min + gap), Rounding::Floor)
+                // An unbounded content width cannot be a `Px`, so it arrives as zero and the floor
+                // below answers one column — the same answer the old `is_finite` early return gave.
+                let min = Px::from(min).at_least(1.0).get();
+                narrow::len(f64::from(avail.get() + gap) / f64::from(min + gap), Rounding::Floor)
                     .max(1)
             }
         }

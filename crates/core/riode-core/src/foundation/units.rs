@@ -70,6 +70,11 @@ impl Px {
         Self::from(self.0 * factor)
     }
 
+    /// At least `floor`, saturated into the type first: a floor that is not a length is zero.
+    pub fn at_least(self, floor: f32) -> Self {
+        self.max(Self::from(floor))
+    }
+
     /// No more than `ceiling` — which may be unbounded, in which case this length stays.
     ///
     /// The `f32` ceiling is the shape measurement constraints still hand over; it is read through

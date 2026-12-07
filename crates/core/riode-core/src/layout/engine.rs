@@ -632,7 +632,7 @@ fn grid_col_count(
     if dir != Direction::Horizontal {
         return None;
     }
-    cols.map(|c| c.column_count(content_w, gap_main))
+    cols.map(|c| c.column_count(crate::foundation::Px::from(content_w), gap_main))
 }
 
 // The hot inner dispatcher; most of its lines are the three placement
