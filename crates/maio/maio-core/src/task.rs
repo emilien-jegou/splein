@@ -27,6 +27,29 @@ pub enum TaskError {
 /// [`AssetSource::Path`] carries a *workspace-relative* path: the journal must
 /// survive a checkout moving on disk, and a second machine must be able to read
 /// it. The content hash beside it is freshness metadata, never identity.
+///
+/// # What a path's *name* means for identity
+///
+/// The identity of a file source is the path **as the task was registered**,
+/// byte for byte, and not a canonical form of it. Two consequences, both
+/// deliberate:
+///
+/// - `img/a.png` and `./img/a.png` are two identities for one file. The store
+///   keys on the name the code wrote, so it never has to ask the filesystem
+///   what a name means: no `stat`, no symlink resolution, no query at all —
+///   which is what keeps registration a compile-time-only step.
+/// - A relocation of the checkout does not move the identity, as long as the
+///   workspace-relative spelling is unchanged, because nothing absolute is
+///   hashed.
+///
+/// The cost is a duplicate bake for a differently spelled path, which is a cache
+/// entry and not a correctness question. Canonicalizing instead would make an
+/// identity depend on where the tree sits and which symlinks exist, so the same
+/// registration could name two different artifacts on two machines.
+///
+/// Neither form is portable across platforms (the path bytes are the platform's
+/// encoding), and that is fine: the journal and the artifact store are
+/// per-checkout.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AssetSource {
     Path {
@@ -129,6 +152,10 @@ impl AssetTask {
     /// engine version). Source *content* is deliberately absent: freshness is
     /// carried by the artifact header's recorded source hash, so an edited file
     /// maps onto the same id and the cached artifact is re-baked in place.
+    ///
+    /// "Source name" is the registered spelling, not a canonical path — see
+    /// [`AssetSource::Path`] for what that deliberately does and does not
+    /// promise; `tests/identity.rs` pins each arm.
     pub fn compute_id(&self, engine_version: &str) -> AssetId {
         let mut hasher = blake3::Hasher::new();
         hasher.update(&IDENTITY_SCHEME.to_le_bytes());

@@ -52,6 +52,18 @@ fn different_paths_do_not_collide() {
     assert_ne!(a.id(), b.id());
 }
 
+/// Two spellings of one file are two identities, on purpose: the store keys on
+/// the name the code wrote, so registration never asks the filesystem what a name
+/// means — no `stat`, no symlink resolution. The cost is a duplicate bake, not a
+/// wrong artifact; canonicalizing instead would make an id depend on where the
+/// tree sits.
+#[test]
+fn a_second_spelling_of_one_file_is_a_second_identity() {
+    let plain = path_task("assets/logo.png", [1; 16], 64);
+    let dotted = path_task("./assets/logo.png", [1; 16], 64);
+    assert_ne!(plain.id(), dotted.id());
+}
+
 #[test]
 fn parameters_are_part_of_the_identity() {
     let small = path_task("assets/logo.png", [1; 16], 64);

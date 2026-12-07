@@ -4,7 +4,7 @@
 > `.agents/roadmap-process.md`
 
 The source is `docs/bug-investigations/odds.md`: 60 negative or neutral entries scored out of 5. This
-file carries the 5 scoring **3/5 and above**, priority is the score, and the sections are ordered by
+file carries the 4 scoring **3/5 and above**, priority is the score, and the sections are ordered by
 it; the 27 below the line are `odds-deferred.md`.
 
 A heading is a triage band, not certainty: the audit's rule is inherited — *finding a source location
@@ -40,13 +40,6 @@ there, because the tree moved after the audit was written.
 
 ## 3/5 — slightly negative
 
-- [ ] 🧱 **Asset identity hashes a native path encoding** *(odds 27)* — the key includes OS path bytes,
-  so another spelling, or another platform, is another identity.
-  - Why: wrong only if portable identity is a promise — settle the contract, then match the key to it.
-  - Where: the asset identity builder — grep `hash` beside the spec revision and parameters in
-    `crates/maio`.
-  - Gate: the contract written down and two spellings resolving to one identity, or a doc line saying
-    they deliberately do not.
 - [ ] 🧱 **A generic compiler hard-codes image-artifact semantics** *(odds 28)* — image assumptions sit
   inside what presents itself as a general stage.
   - Why: either the abstraction is real and the assumptions are a bug, or the name is wrong.
