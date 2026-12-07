@@ -60,7 +60,7 @@ fn compiled(paragraph: Element) -> GlyphProbe {
     engine.advance(1.0 / 60.0);
     engine.frame();
     let mut probe = GlyphProbe::default();
-    for chunk in engine.scene().chunks.iter() {
+    for chunk in engine.scene().iter() {
         riode_core::scene::lower_chunk(&chunk.commands, &chunk_base(chunk), &mut probe);
     }
     probe

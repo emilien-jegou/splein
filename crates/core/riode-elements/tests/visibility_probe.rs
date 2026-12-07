@@ -64,7 +64,7 @@ fn column(hidden: bool) -> (usize, f32) {
     engine.advance(1.0 / 60.0);
     engine.frame();
     let mut sink = Images(0);
-    for chunk in engine.scene().chunks.iter() {
+    for chunk in engine.scene().iter() {
         lower_chunk(&chunk.commands, &chunk_base(chunk), &mut sink);
     }
     let y = marker.rect().expect("the marker was laid out").y;

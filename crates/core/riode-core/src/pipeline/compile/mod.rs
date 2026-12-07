@@ -139,7 +139,7 @@ pub(crate) fn compile_scene_instrumented(
     // lines this is the full per-frame pipeline story in one log.
     tracing::debug!(
         "riode: compile fresh_chunks={} cached={} commands={} layers={} mat_draws={} damage_rects={} shifts={}",
-        scene.chunks.iter().filter(|c| c.fresh).count(),
+        scene.iter().filter(|c| c.fresh).count(),
         cached_chunks,
         new_commands,
         counters.layers_opened,
@@ -147,7 +147,7 @@ pub(crate) fn compile_scene_instrumented(
         damage.rects().len(),
         damage.scroll_shifts().len(),
     );
-    for (index, chunk) in scene.chunks.iter().enumerate() {
+    for (index, chunk) in scene.iter().enumerate() {
         crate::runtime::frame_trace::event(
             "compile.chunk",
             format_args!(

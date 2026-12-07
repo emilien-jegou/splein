@@ -149,7 +149,7 @@ fn the_reference_arm_and_the_optimized_one_draw_the_same_frame() {
 /// fixture rather than a copy of it.
 fn paint_of_card() -> LayerPaint {
     let scene = scene();
-    for chunk in scene.chunks.iter() {
+    for chunk in scene.iter() {
         for command in chunk.commands.iter() {
             if let SceneCommand::BeginLayer { paint, .. } = command {
                 return paint.clone();

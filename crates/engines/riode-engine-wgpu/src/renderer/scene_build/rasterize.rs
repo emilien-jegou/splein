@@ -40,12 +40,12 @@ impl WgpuRenderer {
         // testing every chunk against every damage rect. Tile hits are
         // conservative; each candidate is then probed precisely.
         let (hits_damage, hits_stale) = if clear {
-            (vec![false; scene.chunks.len()], vec![false; scene.chunks.len()])
+            (vec![false; scene.len()], vec![false; scene.len()])
         } else {
             self.chunk_hits(scene, stale, repaint, viewport)
         };
 
-        for (index, chunk) in scene.chunks.iter().enumerate() {
+        for (index, chunk) in scene.iter().enumerate() {
             if !chunk.bounds.overlaps(&viewport) {
                 riode::runtime::frame_trace::event(
                     "raster.chunk",
@@ -92,11 +92,10 @@ impl WgpuRenderer {
         repaint: &DamageRegion,
         viewport: ResolvedRect,
     ) -> (Vec<bool>, Vec<bool>) {
-        let mut hits_damage = vec![false; scene.chunks.len()];
-        let mut hits_stale = vec![false; scene.chunks.len()];
+        let mut hits_damage = vec![false; scene.len()];
+        let mut hits_stale = vec![false; scene.len()];
         let tile_index = TileChunkIndex::build(
             scene
-                .chunks
                 .iter()
                 .enumerate()
                 .filter(|(_, chunk)| chunk.bounds.overlaps(&viewport))
@@ -128,7 +127,7 @@ impl WgpuRenderer {
                 hits_damage[chunk] = repaint
                     .rects()
                     .iter()
-                    .any(|rect| scene.chunks[chunk].bounds.overlaps(rect));
+                    .any(|rect| scene[chunk].bounds.overlaps(rect));
             }
         }
         candidates.clear();
@@ -138,7 +137,7 @@ impl WgpuRenderer {
             if !hits_stale[chunk] {
                 hits_stale[chunk] = stale_logical
                     .iter()
-                    .any(|rect| scene.chunks[chunk].bounds.overlaps(rect));
+                    .any(|rect| scene[chunk].bounds.overlaps(rect));
             }
         }
         (hits_damage, hits_stale)

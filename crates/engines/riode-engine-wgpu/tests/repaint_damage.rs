@@ -89,7 +89,7 @@ fn cached_chunk_with_a_backdrop_layer_repaints_stably() {
     let mut scene = scene_with_backdrop_layer_and_opacity();
     let mut previous = paint(&mut renderer, &mut readback, &scene, &full_damage());
 
-    scene.chunks[1].fresh = false;
+    scene.chunk_mut(1).expect("a second chunk").fresh = false;
     let mut damage = DamageRegion::new();
     damage.push(ResolvedRect::new(126.0, 86.0, 8.0, 8.0));
     for frame in 2..=4 {
@@ -123,7 +123,10 @@ fn orb_motion_over_effect_tile_keeps_the_tile_stable() {
     let mut at = (150.0, 55.0);
     let scene = |x: f32, y: f32| {
         let mut scene = scene_with_backdrop_layer_and_opacity();
-        scene.chunks[0].push(solid(ResolvedRect::new(x, y, ORB, ORB), 0xFF8C00));
+        scene
+            .chunk_mut(0)
+            .expect("a chunk to paint")
+            .push(solid(ResolvedRect::new(x, y, ORB, ORB), 0xFF8C00));
         scene
     };
     let mut previous = paint(&mut renderer, &mut readback, &scene(at.0, at.1), &full_damage());

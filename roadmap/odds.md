@@ -4,7 +4,7 @@
 > `.agents/roadmap-process.md`
 
 The source is `docs/bug-investigations/odds.md`: 60 negative or neutral entries scored out of 5. This
-file carries the 19 scoring **3/5 and above**, priority is the score, and the sections are ordered by
+file carries the 18 scoring **3/5 and above**, priority is the score, and the sections are ordered by
 it; the 27 below the line are `odds-deferred.md`.
 
 A heading is a triage band, not certainty: the audit's rule is inherited — *finding a source location
@@ -34,15 +34,6 @@ there, because the tree moved after the audit was written.
   - Where: `crates/core/riode-core/src/pipeline/compile/context.rs:213`
     (`chunk.rebase_to_local()`), `compile/stacking.rs:140`, the index type under `src/scene/`.
   - Gate: an out-of-range index asserting a checked failure rather than a silent wrong target.
-- [ ] 🐛 **Publicly mutable scene chunks bypass the methods that maintain their hash** *(odds 17)* —
-  `Scene.chunks` is a `pub Vec<SceneChunk>`, so geometry changes without the hash and bounds
-  following.
-  - Why: the cache keys on that hash, so a chunk edited around the setter is a stale hit the frame
-    cannot explain.
-  - Where: `crates/core/riode-core/src/scene/scene.rs:10` (`pub chunks`) and the hash-maintaining
-    methods beside it.
-  - Gate: the field crate-private behind `chunk_mut` (bumping the hash) and a `chunks()` slice, with
-    no `.chunks` mutation outside core.
 - [ ] 🐛 **Runtime teardown intentionally forgets the remaining closures** *(odds 20)* — leftovers are
   `mem::forget`ed rather than dropped, so anything they hold survives the runtime.
   - Why: it may be the right escape from re-entrant destruction, but "forgotten" is also "leaked" and

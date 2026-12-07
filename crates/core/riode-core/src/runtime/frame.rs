@@ -102,7 +102,7 @@ fn build_diagnostics(input: DiagnosticsInput<'_>) -> FrameDiagnostics {
             preserved_canvas_rect: preserved,
         },
         compile: CompileDiagnostics {
-            chunks_emitted: scene.chunks.len(),
+            chunks_emitted: scene.len(),
             cached_chunks: comp.cached_chunks_reused,
             stacking_contexts: comp.stacking_contexts_count,
             commands_emitted: comp.new_commands_emitted,
@@ -232,7 +232,7 @@ fn compile_pass(input: CompileInput<'_>) -> (bool, CompileResult, std::time::Dur
     let comp = if idle {
         CompileResult {
             new_commands_emitted: 0,
-            cached_chunks_reused: scene.chunks.len(),
+            cached_chunks_reused: scene.len(),
             stacking_contexts_count: 0,
             context_bounds: Vec::new(),
             layers_opened: 0,
@@ -255,8 +255,8 @@ fn compile_pass(input: CompileInput<'_>) -> (bool, CompileResult, std::time::Dur
         "compile",
         format_args!(
             "idle={idle} chunks={} fresh={} cached={} commands={} layers={} materials={}",
-            scene.chunks.len(),
-            scene.chunks.iter().filter(|c| c.fresh).count(),
+            scene.len(),
+            scene.iter().filter(|c| c.fresh).count(),
             comp.cached_chunks_reused,
             comp.new_commands_emitted,
             comp.layers_opened,

@@ -37,7 +37,7 @@ fn scene_with_layer(color: u32, revision: Option<u64>) -> Scene {
     chunk.push(SceneCommand::EndLayer { id });
     scene.push_chunk(chunk);
     if let Some(hash) = revision {
-        scene.chunks[0].content_hash = Some(hash);
+        scene.chunk_mut(0).expect("a chunk to stamp").content_hash = Some(hash);
     }
     scene
 }
@@ -63,7 +63,7 @@ fn unchanged_layer_content_reuses_retained_texture() {
         let mut readback = ReadbackBuffer::new();
 
         let first = scene_with_layer(0xFF0000, None);
-        let revision = first.chunks[0].content_hash;
+        let revision = first[0].content_hash;
         renderer
             .render_scene_offscreen(&first, Color::hex(0x000000), &full_damage())
             .expect("first render");

@@ -97,7 +97,7 @@ fn painted_in(build: impl FnOnce(&Rc<RefCell<ReactiveRuntime>>) -> Element) -> R
     engine.advance(1.0 / 60.0);
     engine.frame();
     let mut probe = RunProbe::default();
-    for chunk in engine.scene().chunks.iter() {
+    for chunk in engine.scene().iter() {
         riode_core::scene::lower_chunk(&chunk.commands, &chunk_base(chunk), &mut probe);
     }
     probe

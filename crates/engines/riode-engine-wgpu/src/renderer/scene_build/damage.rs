@@ -109,13 +109,13 @@ fn paint_box(extent: &ResolvedRect) -> ResolvedRect {
 /// A chunk leaves the worklist on the first pass it is covered or pushed, and a pass that
 /// removes nothing has reached the fixpoint, so this cannot spin on rounding.
 pub(crate) fn expand_unclipped_rebuilds(scene: &Scene, damage: &mut DamageRegion) {
-    let mut pending: Vec<usize> = (0..scene.chunks.len())
-        .filter(|&index| reads_at_a_distance(&scene.chunks[index]))
+    let mut pending: Vec<usize> = (0..scene.len())
+        .filter(|&index| reads_at_a_distance(&scene[index]))
         .collect();
     while !pending.is_empty() {
         let before = pending.len();
         pending.retain(|&index| {
-            let bounds = scene.chunks[index].bounds;
+            let bounds = scene[index].bounds;
             let known = damage.rects();
             if known.iter().any(|rect| rect.contains_rect(&bounds)) {
                 return false;

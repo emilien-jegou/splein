@@ -85,7 +85,7 @@ impl WgpuRenderer {
                 "clear={clear} scale={:.3} damage={:?} scene_chunks={}",
                 self.scale,
                 damage.rects(),
-                scene.chunks.len(),
+                scene.len(),
             ),
         );
 

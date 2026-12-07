@@ -277,7 +277,7 @@ fn virtual_raster_rows_vanish() {
 
             let mut line = format!(
                 "step={step:>2} off={s:>6.0} laid={laid} chunks={}",
-                scene.chunks.len()
+                scene.len()
             );
             for row in 0..ROWS {
                 let r = row_inked(&pixels, s, row, base_rgb);

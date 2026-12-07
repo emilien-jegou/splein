@@ -59,7 +59,7 @@ fn stamps(tint: Option<Color>) -> Vec<Color> {
     engine.advance(1.0 / 60.0);
     engine.frame();
     let mut sink = Images(Vec::new());
-    for chunk in engine.scene().chunks.iter() {
+    for chunk in engine.scene().iter() {
         lower_chunk(&chunk.commands, &chunk_base(chunk), &mut sink);
     }
     sink.0

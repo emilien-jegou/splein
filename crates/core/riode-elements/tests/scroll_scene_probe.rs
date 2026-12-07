@@ -111,7 +111,7 @@ fn rows_present(engine: &Engine, scroll: f32) -> (BTreeSet<usize>, BTreeSet<usiz
         glyphs: Default::default(),
         scroll,
     };
-    for chunk in engine.scene().chunks.iter() {
+    for chunk in engine.scene().iter() {
         riode_core::scene::lower_chunk(&chunk.commands, &chunk_base(chunk), &mut sink);
     }
     let band = |y: f32| y > -ROW_H && y < VIEW_H + ROW_H;

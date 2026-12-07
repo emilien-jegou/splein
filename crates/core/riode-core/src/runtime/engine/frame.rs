@@ -208,7 +208,7 @@ impl Engine {
         }
         // Everything present now is compiled content; extension overlays are
         // appended after this call and dropped by `begin_overlay` next frame.
-        self.presentation.overlay_base = self.presentation.scene.chunks.len();
+        self.presentation.overlay_base = self.presentation.scene.len();
 
         FrameReport { stats, diagnostics }
     }

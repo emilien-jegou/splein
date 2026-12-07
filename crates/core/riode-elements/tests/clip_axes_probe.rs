@@ -38,7 +38,7 @@ fn clip_axes(configure: impl FnOnce(GroupElement) -> GroupElement) -> Vec<ClipAx
     engine.advance(1.0 / 60.0);
     engine.frame();
     let mut axes = Vec::new();
-    for chunk in engine.scene().chunks.iter() {
+    for chunk in engine.scene().iter() {
         for command in chunk.commands.iter() {
             if let SceneCommand::PushClip { axes: a, .. } = command {
                 axes.push(*a);

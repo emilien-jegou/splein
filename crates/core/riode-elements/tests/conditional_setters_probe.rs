@@ -101,7 +101,7 @@ fn clip_pushes(condition: impl Fn() -> bool + 'static) -> usize {
     engine.advance(1.0 / 60.0);
     engine.frame();
     let mut count = 0;
-    for chunk in engine.scene().chunks.iter() {
+    for chunk in engine.scene().iter() {
         for command in chunk.commands.iter() {
             if matches!(command, SceneCommand::PushClip { .. }) {
                 count += 1;

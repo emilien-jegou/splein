@@ -33,7 +33,7 @@ impl SceneSink for MaterialProbe {
 
 fn compiled_materials(engine: &Engine) -> usize {
     let mut probe = MaterialProbe { materials: 0 };
-    for chunk in &engine.scene().chunks {
+    for chunk in engine.scene().iter() {
         riode_core::scene::lower_chunk(&chunk.commands, &chunk_base(chunk), &mut probe);
     }
     probe.materials

@@ -123,8 +123,8 @@ fn a_clamp_is_the_same_box_as_three_props() {
     assert_eq!(box_a.width, 160.0, "the cap wins over the 200-px split");
     assert_eq!((box_a.width, box_a.height), (box_b.width, box_b.height));
     assert_eq!(
-        engine_a.scene().chunks.len(),
-        engine_b.scene().chunks.len(),
+        engine_a.scene().len(),
+        engine_b.scene().len(),
         "the same box compiles to the same scene"
     );
 }

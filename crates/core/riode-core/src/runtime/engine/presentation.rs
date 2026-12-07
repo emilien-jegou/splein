@@ -107,7 +107,7 @@ impl Engine {
     /// Idle frames reuse the compiled scene instead of recompiling it, so without this an overlay
     /// appended every present would accumulate duplicate (and possibly stale) copies.
     pub fn begin_overlay(&mut self) {
-        let base = self.presentation.overlay_base.min(self.presentation.scene.chunks.len());
+        let base = self.presentation.overlay_base.min(self.presentation.scene.len());
         self.presentation.scene.chunks.truncate(base);
     }
 

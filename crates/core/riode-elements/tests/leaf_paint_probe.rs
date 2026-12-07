@@ -57,7 +57,7 @@ fn frames(configure: impl FnOnce(riode_elements::image::ImageElement) -> riode_e
     engine.advance(1.0 / 60.0);
     engine.frame();
     let mut sink = Frames::default();
-    for chunk in engine.scene().chunks.iter() {
+    for chunk in engine.scene().iter() {
         lower_chunk(&chunk.commands, &chunk_base(chunk), &mut sink);
     }
     sink

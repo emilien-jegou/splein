@@ -102,7 +102,7 @@ impl FrameCoverage {
     /// Called once per frame after rasterization. Nothing here changes a pixel; the numbers go to the
     /// trace line and to the renderer's counters, where a probe can assert on them.
     pub(crate) fn audit(&mut self, scene: &Scene) {
-        for chunk in &scene.chunks {
+        for chunk in scene.iter() {
             for dependency in dependencies(chunk) {
                 self.audit_one(&dependency);
             }

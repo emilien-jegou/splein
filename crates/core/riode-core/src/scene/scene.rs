@@ -7,7 +7,13 @@ use std::ops::Deref;
 /// Display list composed of discrete, bounded drawing chunks.
 #[derive(Default, Debug, Clone)]
 pub struct Scene {
-    pub chunks: Vec<SceneChunk>,
+    /// The chunks, oldest first. Crate-private: appending, draining and taking
+    /// `last_mut` have to keep the command pool and the memoized content hash
+    /// coherent (`push_chunk` hashes once, `clear` reclaims buffers only when the
+    /// chunk is uniquely owned), and a `pub Vec` lets a caller skip both. Reads go
+    /// through `Deref<Target = [SceneChunk]>`, which was already the shape every
+    /// caller used.
+    pub(crate) chunks: Vec<SceneChunk>,
     /// Pooled command buffers [STAGE0 #10]: Vecs reclaimed from uniquely-owned
     /// (non-retained) chunks on `clear()`, reused for fresh chunks. Capped to
     /// bound peak memory; shared (`Rc`-retained) chunks are never pooled.
@@ -93,10 +99,58 @@ impl Scene {
     }
 }
 
+impl Scene {
+    /// One chunk, mutably — for a caller that is editing the scene it was handed.
+    ///
+    /// The memoized content hash is cleared rather than recomputed: a chunk
+    /// edited in place is no longer the chunk that was hashed, so the next reader
+    /// must hash what is there now. This is deliberately the *only* mutable door
+    /// besides `push`/`push_chunk`/`clear`: appending to the vector and draining
+    /// it are what keep the command pool and the hash coherent, and a
+    /// `pub Vec<SceneChunk>` let any caller skip both.
+    pub fn chunk_mut(&mut self, index: usize) -> Option<&mut SceneChunk> {
+        let chunk = self.chunks.get_mut(index)?;
+        chunk.content_hash = None;
+        Some(chunk)
+    }
+}
+
 impl Deref for Scene {
     type Target = [SceneChunk];
     #[inline(always)]
     fn deref(&self) -> &Self::Target {
         &self.chunks
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The reason the field is private: a chunk edited around the append path is
+    /// not the chunk whose commands were hashed, so the memoized hash has to go.
+    #[test]
+    fn an_edited_chunk_loses_its_memoized_hash() {
+        let mut scene = Scene::new();
+        let mut chunk = scene.new_chunk(
+            crate::foundation::ResolvedRect::ZERO,
+            crate::foundation::Point::ZERO,
+        );
+        chunk.push(SceneCommand::PopTransform);
+        scene.push_chunk(chunk);
+        assert!(scene[0].content_hash.is_some(), "appending hashes once");
+
+        scene.chunk_mut(0).expect("the chunk just pushed").fresh = false;
+
+        assert!(
+            scene[0].content_hash.is_none(),
+            "an edited chunk must be hashed again, not reported as the old content"
+        );
+    }
+
+    #[test]
+    fn there_is_no_door_to_a_chunk_that_is_not_there() {
+        let mut scene = Scene::new();
+        assert!(scene.chunk_mut(0).is_none());
     }
 }

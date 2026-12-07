@@ -34,7 +34,7 @@ impl SceneSink for Bands {
 
 fn bands(engine: &Engine) -> Vec<(f32, f32)> {
     let mut sink = Bands(Vec::new());
-    for chunk in engine.scene().chunks.iter() {
+    for chunk in engine.scene().iter() {
         riode_core::scene::lower_chunk(&chunk.commands, &chunk_base(chunk), &mut sink);
     }
     sink.0
