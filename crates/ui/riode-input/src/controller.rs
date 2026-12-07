@@ -104,7 +104,7 @@ pub fn use_input() -> Rc<InputController> {
     // and `max` are only final after layout, so this is the only place a reveal can be computed.
     {
         let controller = Rc::clone(&controller);
-        use_effect_post_layout(move |dt| controller.frame(dt));
+        use_effect_post_layout(move |_dt| controller.frame());
     }
     controller
 }
@@ -243,10 +243,13 @@ impl InputController {
         self.active.set_if_changed(active);
     }
 
-    /// One frame of client state: the sequence clock, a deferred autofocus, then any reveal still
+    /// One frame of client state: sequence expiry, a deferred autofocus, then any reveal still
     /// settling.
-    pub(crate) fn frame(&self, dt: f32) {
-        self.dispatcher.tick(f64::from(dt) * 1000.0);
+    ///
+    /// No frame delta: the dispatcher reads its own clock (a [`Clock`](crate::Clock)), so a
+    /// sequence expires at the deadline rather than at whatever the frame loop accumulated.
+    pub(crate) fn frame(&self) {
+        self.dispatcher.tick();
         self.resolve_autofocus();
         self.reveal.resolve(&self.order);
     }

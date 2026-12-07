@@ -162,11 +162,36 @@ fn a_prefix_that_times_out_costs_one_press() {
     let (plain_hits, plain_handler) = counter();
     bind_on(&mut keymap, "Primary+K Primary+C", "compile", sequence);
     bind_on(&mut keymap, "Primary+C", "copy", plain_handler);
-    let dispatcher = KeyDispatcher::new();
+    let clock = std::rc::Rc::new(crate::clock::ManualClock::new());
+    let as_clock: std::rc::Rc<dyn crate::clock::Clock> = std::rc::Rc::clone(&clock) as _;
+    let dispatcher = KeyDispatcher::with_clock(as_clock);
     dispatcher.dispatch(&keymap, &press(KeyCode::Char('k')), &[]);
-    dispatcher.tick(DEFAULT_SEQUENCE_TIMEOUT_MS + 1.0);
+    clock.advance(DEFAULT_SEQUENCE_TIMEOUT_MS + 1.0);
     assert!(dispatcher.pending().is_empty());
     // The press after the timeout resolves as if no prefix were pending.
+    assert_eq!(
+        dispatcher.dispatch(&keymap, &press(KeyCode::Char('c')), &[]),
+        Outcome::Handled
+    );
+    assert_eq!((sequence_hits.get(), plain_hits.get()), (0, 1));
+}
+
+/// The gate for D17: expiry is a deadline, not an accumulation, so a dispatcher nobody ticked still
+/// expires. Before the clock port this test could not be written — the only way to move time was
+/// `tick(dt)` — and a client that forgot to call it kept a prefix alive forever.
+#[test]
+fn a_prefix_expires_without_a_single_frame() {
+    let mut keymap = Keymap::new();
+    let (sequence_hits, sequence) = counter();
+    let (plain_hits, plain_handler) = counter();
+    bind_on(&mut keymap, "Primary+K Primary+C", "compile", sequence);
+    bind_on(&mut keymap, "Primary+C", "copy", plain_handler);
+    let clock = std::rc::Rc::new(crate::clock::ManualClock::new());
+    let as_clock: std::rc::Rc<dyn crate::clock::Clock> = std::rc::Rc::clone(&clock) as _;
+    let dispatcher = KeyDispatcher::with_clock(as_clock);
+    dispatcher.dispatch(&keymap, &press(KeyCode::Char('k')), &[]);
+    clock.advance(DEFAULT_SEQUENCE_TIMEOUT_MS + 1.0);
+    // No `tick` between the two presses: the deadline is consulted by `dispatch` itself.
     assert_eq!(
         dispatcher.dispatch(&keymap, &press(KeyCode::Char('c')), &[]),
         Outcome::Handled

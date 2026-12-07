@@ -20,6 +20,7 @@
 mod autoscroll;
 mod binding_edit;
 mod chord;
+mod clock;
 mod controller;
 mod defaults;
 mod focus;
@@ -38,6 +39,7 @@ mod theme;
 
 pub use autoscroll::{drag_autoscroll, ReorderAutoscroll, MAX_STEP_SECS};
 pub use chord::{parse_sequence, Chord, ChordError};
+pub use clock::{Clock, ManualClock, SystemClock};
 pub use controller::{use_input, InputController};
 pub use focus::{FocusMode, TabIndex};
 pub use focus_scope::{FocusScope, FocusScopeProps};

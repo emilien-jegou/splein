@@ -22,7 +22,10 @@ closed enum whose unknown variant reads as *secret*, and neither it nor `PamMess
 carries a `serde(default)` any more — an omission is a bad frame, not a guess — landed 2026-12-10);
 D8 (`Keymap::bind` and `InputController::bind` return `Result<_, ChordError>`, so an unreadable
 spelling installs nothing instead of panicking in debug and leaving an inert binding in release —
-landed 2026-12-10, `keymap.rs` and `controller/keys.rs`); the per-frame re-negotiation of
+landed 2026-12-10, `keymap.rs` and `controller/keys.rs`); D17 (`riode-input` has a `Clock` port
+with a `ManualClock`, the dispatcher holds a deadline instead of an accumulated float, and
+`dispatch`/`pending` consult it themselves — so a prefix expires even when no frame ran, and
+sequence timing is a test fact rather than a sleep — landed 2026-12-10, `src/clock.rs`); the per-frame re-negotiation of
 surface format/present mode in `context.rs` (the `SurfaceConfiguration` is negotiated once per surface
 lifetime — at creation, `context.rs:266`, or once later by `ensure_configured` for a window that was
 unmapped at init), and the `expect("scene pass")` on the scene hot path (no `expect("scene pass")`
@@ -73,10 +76,6 @@ dials are one `RenderOptions` value read once by the host, `riode-engine-wgpu/sr
 - [ ] 🧱 **D16 — no rank type at all: the tiers are an inline tuple, and the roving cursor's nominal key may not exist** — tab order sorts on `(0|1, value, entry.order.unwrap_or(0))`, and roving focus does `keys.get(nominal).map(...).unwrap_or(false)`, so "unlinked" and "absent" both read as zero/false.
   - Where: `crates/ui/riode-input/src/tab_order.rs:73-76` (the tuple sort; `entry.order` is `Option<_>`), `controller.rs:190`, `focus.rs:19` (`TabIndex` — already an enum, so the missing piece is the mount-order fold, not the type).
   - Fix: give the entry a mount-order field that is not an `Option`, so the sort key is `TabIndex` itself rather than `(0|1, value, order.unwrap_or(0))` — and one roving cursor type that owns its membership.
-- [ ] 🧱 **D17 — no `Clock` seam under the key dispatcher's float clock** — `KeyDispatcher` keeps a float clock with `.max(0.0)` clamps and hand-rolled expiry, so time is not injectable and sequence timing is untestable without sleeping.
-  - Where: `crates/ui/riode-input/src/key_dispatch.rs` (`set_sequence_timeout_ms`, `tick`).
-  - Fix: a `Clock` port on this crate — the toolkit already has the shape to copy (`riode-toolkit-common/src/clock.rs`: `trait Clock` + `ManualClock` + a per-runtime slot), and `riode-input` cannot reach it; expiry becomes a deadline comparison, not accumulating clamp arithmetic.
-
 ## Deliberate exceptions
 
 - [!] 🧱 Wayland `delegate_noop!`/`unreachable!` traps in `platforms/riode-platform-wayland/src/handlers.rs` — the protocol surface genuinely cannot be narrowed client-side; document, do not fix.
