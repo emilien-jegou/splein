@@ -48,6 +48,18 @@ pub(crate) struct RevealQueue {
 }
 
 impl RevealQueue {
+    /// A queue that starts from the process-wide preference.
+    ///
+    /// A window opened after the boot asked the desktop agrees with it without asking again: the
+    /// controller is constructed per window, and one that started at "motion on" would contradict
+    /// the answer the rest of the process already honours.
+    pub(crate) fn from_platform() -> Self {
+        Self {
+            pending: RefCell::new(None),
+            reduced_motion: Cell::new(riode_core::foundation::reduced_motion()),
+        }
+    }
+
     /// Asks for a stop to be revealed, restarting the budget.
     pub(crate) fn request(&self, key: Key) {
         *self.pending.borrow_mut() = Some(Pending {

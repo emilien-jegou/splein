@@ -61,28 +61,6 @@ diagnostics; `view!` lowering emits the property's macro path and knows nothing 
   - Needs: the holes task; they are one change. The inventory migration they waited on landed
     2026-12-14, so the `Prop` unification starts here.
 
-## Engine-state gaps behind a prop
-
-- [ ] 🐛 **Read the OS reduced-motion preference** — nothing derives the preference from the
-  platform. The flag lives in `riode_core::foundation` (`set_reduced_motion`/`reduced_motion`,
-  `foundation/platform.rs:37,42`); `riode-input`'s `motion.rs` only reads it, and the sole writer
-  is `InputController::set_reduced_motion` (`controller.rs:263-265`), which no app bootstrap calls.
-  - Why: `use_reduced_motion()` answers whatever the last writer said, so a gesture or wheel effect
-    still animates for a user who asked the desktop for less motion.
-  - Where: `crates/core/riode-core/src/foundation/platform.rs` (the flag), `crates/ui/riode-input/src/controller.rs:263` (the one writer), and the app/window bootstrap that owes the platform query — winit exposes no portable API for it, so this is a per-platform read or an XDG/portal setting.
-  - Gate: with the desktop setting toggled, a fresh window reports the platform value before
-    the first frame; the value is a pull, not a subscription.
-
-  ```rust
-  // before — the answer is the app's own flag, so a user who asked the desktop for less
-  // motion still gets the spring; the hook is right, its source is empty
-  let glide = if use_reduced_motion() { x } else { spring.bind(x) };
-
-  // after — the same call site, and the platform's answer is already in place before the
-  // first frame
-  let glide = if use_reduced_motion() { x } else { spring.bind(x) };
-  ```
-
 ## Tooling surface the DSL has to expose
 
 - [ ] 🧭 **`#[component]` emits a `MANIFEST`** — name, kind and default per argument, read only by

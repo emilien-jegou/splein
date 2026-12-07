@@ -144,6 +144,15 @@ impl AppConfig {
     }
 
     pub fn run<E: IntoElement, F: Fn() -> E + 'static>(mut self, root_fn: F) {
+        // The desktop's motion preference is asked once, here, and before the host's own hooks: a
+        // host that sets the preference itself has the last word, and the platform's answer is the
+        // default rather than an override. Read before the window exists so no builder can glide
+        // ahead of the answer, and pulled rather than watched — winit exposes no portable signal for
+        // it, and a subscription to a file nobody is required to write would be a bigger promise
+        // than this makes.
+        if let Some(reduced) = super::motion::platform_reduced_motion() {
+            crate::foundation::set_reduced_motion(reduced);
+        }
         for before_run in std::mem::take(&mut self.before_run) {
             before_run(&self);
         }

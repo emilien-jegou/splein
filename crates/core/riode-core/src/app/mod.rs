@@ -2,6 +2,7 @@
 
 pub mod config;
 pub mod extension;
+pub mod motion;
 pub mod painter;
 #[cfg(feature = "desktop")]
 pub mod run;

@@ -87,7 +87,7 @@ pub fn use_input() -> Rc<InputController> {
                 focused,
                 mode,
                 revision,
-                reveal: RevealQueue::default(),
+                reveal: RevealQueue::from_platform(),
                 keymap: RefCell::new(Keymap::new()),
                 dispatcher: KeyDispatcher::new(),
                 scopes: RefCell::new(ScopeStack::new()),
