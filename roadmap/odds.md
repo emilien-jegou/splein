@@ -4,7 +4,7 @@
 > `.agents/roadmap-process.md`
 
 The source is `docs/bug-investigations/odds.md`: 60 negative or neutral entries scored out of 5. This
-file carries the 17 scoring **3/5 and above**, priority is the score, and the sections are ordered by
+file carries the 16 scoring **3/5 and above**, priority is the score, and the sections are ordered by
 it; the 27 below the line are `odds-deferred.md`.
 
 A heading is a triage band, not certainty: the audit's rule is inherited — *finding a source location
@@ -26,14 +26,9 @@ there, because the tree moved after the audit was written.
     `runner.rs:234` and `host.rs:141`.
   - Gate: a wrapper test injecting `EINTR`, a timeout and `EBADF` with three distinct outcomes, the
     terminal one reported rather than iterated.
+
 ## 4/5 — negative
 
-- [ ] 🐛 **Renderer cache index rebasing uses unchecked arithmetic** *(odds 11)* — the rebase relies on
-  invariants it does not check, so a breach targets the wrong geometry instead of failing.
-  - Why: a wrong index is a wrong picture with no error, and the frame still renders.
-  - Where: `crates/core/riode-core/src/pipeline/compile/context.rs:213`
-    (`chunk.rebase_to_local()`), `compile/stacking.rs:140`, the index type under `src/scene/`.
-  - Gate: an out-of-range index asserting a checked failure rather than a silent wrong target.
 - [ ] 🔒 **The Wayland unsafe `'static` surface target relies on an external lifetime** *(odds 35)* —
   the caller's lifetime is erased to hand wgpu a `'static` handle pair, so keeping the surface alive
   is prose.

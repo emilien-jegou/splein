@@ -143,16 +143,28 @@ impl SceneChunk {
     /// Called once at chunk finalization, before caching. Memoizes the
     /// content hash: the stream is complete here, so backends never re-walk
     /// it for an unchanged chunk.
-    pub fn rebase_to_local(&mut self) {
+    /// Answers whether the stream had the anchor the rebase needs.
+    ///
+    /// A chunk whose commands carry no `PushOffset` cannot be placed relative to
+    /// its origin — the distance is simply not in the stream — and the version of
+    /// this that returned nothing kept the *old* hash while the geometry it
+    /// described was no longer where the chunk would be painted. So the failure
+    /// is not only reported, it is made uncacheable: no anchor means no memoized
+    /// hash, and the backend re-walks the chunk instead of reusing an entry that
+    /// claims to be something else.
+    pub fn rebase_to_local(&mut self) -> bool {
         let (ox, oy) = (self.abs_origin.x, self.abs_origin.y);
+        let mut anchored = false;
         for cmd in Arc::make_mut(&mut self.commands).iter_mut() {
             if let SceneCommand::PushOffset(p) = cmd {
                 p.x -= ox;
                 p.y -= oy;
+                anchored = true;
                 break;
             }
         }
-        self.content_hash = Some(super::command::hash_commands(&self.commands));
+        self.content_hash = anchored.then(|| super::command::hash_commands(&self.commands));
+        anchored
     }
 
     #[inline(always)]
@@ -167,3 +179,7 @@ impl SceneChunk {
         self.commands.is_empty()
     }
 }
+
+#[cfg(test)]
+#[path = "chunk_tests.rs"]
+mod tests;

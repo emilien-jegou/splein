@@ -209,8 +209,16 @@ fn compile_fresh_chunk(
     );
 
     // Rebase to chunk-local: the root offset becomes (0,0), placement travels
-    // in `abs_origin` + `placement` instead of the stream.
-    chunk.rebase_to_local();
+    // in `abs_origin` + `placement` instead of the stream. A chunk with no anchor
+    // in its stream cannot be placed this way; it stays uncacheable and says so,
+    // which is cheaper than a cache entry pointing at the wrong geometry.
+    if !chunk.rebase_to_local() {
+        tracing::warn!(
+            target: "riode::scene",
+            node = ?ctx.node_id,
+            "chunk stream has no origin offset to rebase: it will not be cached"
+        );
+    }
     chunk.fresh = true;
     // Drawing commands only: chunk framing (push/pop state) is per-chunk overhead,
     // not work, and must not move when a subtree is culled.
