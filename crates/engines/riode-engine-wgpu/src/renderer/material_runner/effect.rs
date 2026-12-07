@@ -31,7 +31,8 @@ impl<'a> MaterialRunner<'a> {
         let started = encode_census::timer();
         encode_census::material();
         let (signature, composed) = materials.compose(paint, GroupPhase::Composite, group, self.fusion);
-        let entry = materials.get_or_create_effect(EffectPipelineSpec {
+        // Still compiling on the thread: draw nothing for this group; the frame is not presented.
+        let Some(entry) = materials.get_or_create_effect(EffectPipelineSpec {
             device: &self.gpu.device,
             ortho_buf: &self.buffers.ortho_buf,
             material_geo_buf: &self.buffers.material_geo_buf,
@@ -41,7 +42,9 @@ impl<'a> MaterialRunner<'a> {
             target_format: crate::formats::INTERMEDIATE,
             needs_accumulated: composed.input == riode_primitives::GroupInput::Accumulated,
             replace: !last,
-        });
+        }) else {
+            return;
+        };
 
         let Some((geo_offset, u_offset)) =
             self.upload_effect_data(

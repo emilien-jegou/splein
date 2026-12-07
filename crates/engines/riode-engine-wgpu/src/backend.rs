@@ -2,7 +2,7 @@
 
 use riode::app::runner::backend::{
     Backend, BackendStartupInfo, BackendStartupPhase, BackendStartupPhaseTiming, Present,
-    PresentReport,
+    PresentOutcome, PresentReport,
 };
 use riode::render::BackendError;
 use std::sync::Arc;
@@ -142,7 +142,7 @@ impl Backend for WgpuBackend {
     }
 
     #[instrument(skip_all, fields(needs_present = %self.needs_present))]
-    fn present(&mut self, frame: Present<'_>) -> Result<PresentReport, BackendError> {
+    fn present(&mut self, frame: Present<'_>) -> Result<PresentOutcome, BackendError> {
         let _frame_trace = riode::runtime::frame_trace::enter(frame.frame_index);
         self.present_interval = None;
         if !self.renderer.ensure_swapchain() {
@@ -151,7 +151,8 @@ impl Backend for WgpuBackend {
             return Ok(PresentReport {
                 raster: Duration::ZERO,
                 present: Duration::ZERO,
-            });
+            }
+            .into());
         }
         let scale = effective_scale(&self.window, self.renderer.renderer().options());
         if (scale - self.renderer.renderer().scale).abs() > f32::EPSILON {
@@ -179,7 +180,8 @@ impl Backend for WgpuBackend {
             return Ok(PresentReport {
                 raster: Duration::ZERO,
                 present: Duration::ZERO,
-            });
+            }
+            .into());
         }
         let t = Instant::now();
         riode::runtime::frame_trace::event(
@@ -216,9 +218,21 @@ impl Backend for WgpuBackend {
             cull.push_scroll_shift(shift.clip, shift.delta);
         }
 
-        self.renderer_counters =
-            self.renderer
-                .render_frame(frame.scene, frame.surface.background, &cull)?;
+        let counters = self
+            .renderer
+            .render_frame(frame.scene, frame.surface.background, &cull)?;
+        let Some(counters) = counters else {
+            // A pipeline this frame draws is still compiling on the material thread. Nothing was
+            // submitted, so the surface keeps the frame the display already shows, and the engine
+            // re-owes this one (`Engine::defer_present`).
+            riode::runtime::frame_trace::event(
+                "present.deferred",
+                format_args!("reason=material-compiling"),
+            );
+            self.needs_present = true;
+            return Ok(PresentOutcome::Deferred);
+        };
+        self.renderer_counters = counters;
         let completed = Instant::now();
         self.present_interval = self
             .last_present_completed
@@ -232,7 +246,8 @@ impl Backend for WgpuBackend {
         Ok(PresentReport {
             raster: t.elapsed(),
             present: Duration::ZERO,
-        })
+        }
+        .into())
     }
 
     fn renderer_counters(&self) -> riode::runtime::RendererCounters {

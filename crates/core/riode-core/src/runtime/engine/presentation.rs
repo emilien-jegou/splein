@@ -29,6 +29,8 @@ pub(super) struct Presentation {
     pub(super) pending_damage: DamageRegion,
     /// The reusable overlap of a resize, for the renderer's canvas preservation.
     pub(super) pending_preserved_canvas_rect: Option<ResolvedRect>,
+    /// Whether the backend kept the frame it had painted instead of presenting the last one.
+    pub(super) present_deferred: bool,
 }
 
 impl Presentation {
@@ -42,6 +44,7 @@ impl Presentation {
             damage: DamageRegion::new(),
             pending_damage: DamageRegion::new(),
             pending_preserved_canvas_rect: None,
+            present_deferred: false,
         }
     }
 
@@ -54,6 +57,8 @@ impl Presentation {
 
     /// Moves the damage banked between frames into the frame's own ring.
     pub(super) fn begin_frame_damage(&mut self) {
+        // A deferral belongs to the frame that reported it; the frame after it says for itself.
+        self.present_deferred = false;
         self.damage.clear();
         for rect in self.pending_damage.rects() {
             self.damage.push(*rect);
@@ -78,6 +83,27 @@ impl Engine {
     #[inline(always)]
     pub fn background(&self) -> Color {
         self.presentation.background
+    }
+
+    /// Records that the backend kept the frame it had already painted.
+    ///
+    /// Called for the backend's answer, not for its error: nothing was submitted, so the pixels this
+    /// frame would have drawn are still owed. They are re-banked as the *whole* viewport rather than
+    /// as the frame's own damage, because a backend that gave up mid-frame may already have painted
+    /// part of its canvas, and the only region sure to cover what it touched is all of it. This is
+    /// the same trade the panic path makes.
+    pub fn defer_present(&mut self) {
+        self.presentation.present_deferred = true;
+        self.presentation.mark_full_damage();
+    }
+
+    /// Whether the last present kept the previous frame instead of painting this one.
+    ///
+    /// A host pacing its own loop presents again while this is true: the frame it asked for has
+    /// not reached the screen yet.
+    #[inline(always)]
+    pub fn present_deferred(&self) -> bool {
+        self.presentation.present_deferred
     }
 
     /// Accesses the compiled display list scene from the most recent frame.

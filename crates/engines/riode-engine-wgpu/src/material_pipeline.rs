@@ -20,12 +20,19 @@ const MAX_COMPOSITIONS: usize = 768;
 
 #[path = "material_pipeline/lru.rs"]
 mod lru;
+#[path = "material_pipeline/compiled.rs"]
+mod compiled;
+#[path = "material_pipeline/lookup.rs"]
+mod lookup;
+#[path = "material_pipeline/prewarm.rs"]
+mod prewarm;
 mod bind_groups;
 use lru::Lru;
 mod create;
 pub(crate) use bind_groups::{CaptureGroupSpec, EffectGroupSpec};
 use bind_groups::BindGroupCache;
-use create::{create_effect_pipeline, create_material_pipeline};
+use compiled::{Compiled, PipelineKey};
+use prewarm::Prewarm;
 
 fn hash_pass(pass: &dyn riode::foundation::Pass, hasher: &mut rustc_hash::FxHasher) {
     pass.param_lanes().hash(hasher);
@@ -184,6 +191,16 @@ pub(crate) struct MaterialPipelineCache {
     /// material pipeline is compiled at the moment a new paint shape appears, deep inside the
     /// draw path, where no caller has the cache in hand.
     cache: Option<wgpu::PipelineCache>,
+    /// Pipelines the compile thread delivered that no draw has claimed yet.
+    ready: FxHashMap<PipelineKey, Compiled>,
+    /// The compile thread, once a device is known.
+    prewarm: Option<Prewarm>,
+    /// Whether this frame may hand a compile to the thread and draw nothing, instead of compiling
+    /// inline. False for an offscreen render: it has no previous frame to leave on screen and its
+    /// caller asked for pixels.
+    may_defer: bool,
+    /// Set when a draw of this frame gave up waiting for a pipeline.
+    deferred: bool,
 }
 
 impl Default for MaterialPipelineCache {
@@ -194,6 +211,10 @@ impl Default for MaterialPipelineCache {
             compositions: Lru::new(MAX_COMPOSITIONS),
             bind_groups: std::cell::RefCell::default(),
             cache: None,
+            ready: FxHashMap::default(),
+            prewarm: None,
+            may_defer: false,
+            deferred: false,
         }
     }
 }
@@ -204,80 +225,43 @@ impl MaterialPipelineCache {
         self.cache = cache.cloned();
         self
     }
+
+    /// The same cache, compiling what it misses on a thread of its own.
+    ///
+    /// Without this the cache compiles inline, which is what an offscreen render and a cache in a
+    /// unit test want: both asked for pixels, and neither has a previous frame to leave up.
+    pub(crate) fn with_prewarm(mut self, device: Arc<wgpu::Device>) -> Self {
+        self.prewarm = Some(Prewarm::new(device, self.cache.clone()));
+        self
+    }
+
+    /// Whether this frame may defer a pipeline instead of compiling it.
+    pub(crate) fn set_may_defer(&mut self, may_defer: bool) {
+        self.may_defer = may_defer;
+    }
+
+    /// Whether any draw of this frame gave up waiting for a pipeline.
+    ///
+    /// Clearing on read: the answer belongs to the frame that asked, and the frame after it says
+    /// for itself.
+    pub(crate) fn take_deferred(&mut self) -> bool {
+        std::mem::take(&mut self.deferred)
+    }
+
+    /// Files whatever the compile thread finished since the last call.
+    ///
+    /// Once per frame and before any draw: a pipeline that landed is only useful to a
+    /// `get_or_create` that can see it.
+    pub(crate) fn collect_compiled(&mut self) {
+        let Some(prewarm) = self.prewarm.as_mut() else {
+            return;
+        };
+        for compiled in prewarm.take_ready() {
+            self.ready.insert(compiled.key(), compiled);
+        }
+    }
 }
 
-impl MaterialPipelineCache {
-    /// Compiles (or reuses) the module for one fusion group of one phase.
-    pub(crate) fn compose(
-        &mut self,
-        paint: &LayerPaint,
-        phase: GroupPhase,
-        group: usize,
-        fusion: Fusion,
-    ) -> (u64, GroupComposition) {
-        let signature = composition_signature(paint, phase, group, fusion);
-        if let Some(cached) = self.compositions.get(&(phase, signature)) {
-            return (signature, cached);
-        }
-        let started = crate::renderer::encode_census::enabled().then(std::time::Instant::now);
-        let composed = Arc::new(riode_primitives::compose_group(paint, phase, group, fusion));
-        if let Some(started) = started {
-            crate::renderer::encode_census::composition(started.elapsed());
-        }
-        // The declaration is a property of the group, so it is announced where the group is
-        // born: once per composition, not once per draw.
-        if riode::runtime::frame_trace::enabled() {
-            riode::runtime::frame_trace::event(
-                "compose",
-                format_args!(
-                    "signature={signature:x} phase={phase:?} group={group} groups={} cached={} {}",
-                    riode_primitives::group_count(paint, phase, fusion),
-                    self.compositions.len(),
-                    composed.declaration(),
-                ),
-            );
-        }
-        self.compositions.insert((phase, signature), composed.clone());
-        (signature, composed)
-    }
-
-    /// The pipeline for one group of one phase, compiled on first use.
-    ///
-    /// Handed out as a shared handle so a caller can hold it while it borrows the cache again
-    /// for that draw's bind groups.
-    pub(crate) fn get_or_create(
-        &mut self,
-        spec: MaterialPipelineSpec<'_>,
-    ) -> Rc<MaterialPipelineEntry> {
-        let cache = self.cache.clone();
-        self.pipelines
-            .entry(spec.signature ^ u64::from(spec.replace))
-            .or_insert_with(|| Rc::new(create_material_pipeline(spec, cache.as_ref())))
-            .clone()
-    }
-
-    /// Drops the cached entries, whose bind groups pin the material ring buffers.
-    ///
-    /// Called when those buffers are replaced: the composed modules are kept (they are pure
-    /// functions of the paint), the pipelines and bind groups are rebuilt against the new
-    /// buffers on next use.
-    pub(crate) fn forget_dynamic_bind_groups(&mut self) {
-        self.pipelines.clear();
-        self.effects.clear();
-        self.bind_groups.borrow_mut().clear();
-    }
-
-    pub(crate) fn get_or_create_effect(
-        &mut self,
-        spec: EffectPipelineSpec<'_>,
-    ) -> Rc<EffectPipelineEntry> {
-        let cache = self.cache.clone();
-        self.effects
-            .entry(spec.signature)
-            .or_insert_with(|| Rc::new(create_effect_pipeline(spec, cache.as_ref())))
-            .clone()
-    }
-}
 
 #[cfg(test)]
 mod tests {

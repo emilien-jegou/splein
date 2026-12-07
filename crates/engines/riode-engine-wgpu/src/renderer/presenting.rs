@@ -83,13 +83,16 @@ impl Presenting {
     ///
     /// `damage` is a culling hint only: a swapchain presents the whole surface. The swaps of
     /// retained pixels scroll belongs to this acquired frame, so a failed acquire moves nothing.
+    ///
+    /// `None` means the frame was not painted: a pipeline it draws is still compiling, so the
+    /// acquired image is dropped rather than presented and the previous frame stays on screen.
     #[instrument(skip_all)]
     pub fn render_frame(
         &mut self,
         scene: &Scene,
         base_color: Color,
         damage: &DamageRegion,
-    ) -> Result<riode::runtime::RendererCounters, BackendError> {
+    ) -> Result<Option<riode::runtime::RendererCounters>, BackendError> {
         let frame = self.acquire()?;
         self.renderer.apply_scroll_shifts(damage.scroll_shifts());
         let view = frame
@@ -100,8 +103,13 @@ impl Presenting {
         let renderer =
             self.renderer
                 .render_scene_offscreen_inner(scene, base_color, damage, Some(&view))?;
+        let Some(renderer) = renderer else {
+            // Nothing was submitted, so nothing is presented: the frame the display shows is the
+            // frame it already showed, and the caller repaints on the next one.
+            return Ok(None);
+        };
         self.renderer.gpu.queue.present(frame);
-        Ok(renderer)
+        Ok(Some(renderer))
     }
 
     /// Acquires the next frame from the swapchain, reconfiguring once on a stale one.

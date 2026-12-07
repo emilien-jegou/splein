@@ -7,9 +7,7 @@ use super::imports::{narrow, Rounding};
 
 use crate::app::extension::{AppExtension, OverlayCaps};
 use crate::app::painter::OverlayPainter;
-use crate::app::runner::backend::{
-    Backend, Present, PresentReport, SurfaceRequest,
-};
+use crate::app::runner::backend::{Backend, Present, PresentOutcome, PresentReport, SurfaceRequest};
 use crate::foundation::ResolvedRect;
 use crate::render::BackendError;
 use crate::runtime::{Engine, FrameDiagnostics};
@@ -50,7 +48,14 @@ pub fn present_one(
         match crate::runtime::panic::boundary("present", || {
             present_frame(engine, backend, extensions, diag.frame_index)
         }) {
-            Ok(Ok(report)) => record_present(backend, &mut diag, report),
+            Ok(Ok(PresentOutcome::Presented(report))) => {
+                record_present(backend, &mut diag, report);
+            }
+            // The backend kept the frame it painted before, because something it needs was still
+            // being prepared off this frame. Nothing was submitted, so the whole frame is owed
+            // again — and as a whole viewport, not as its own damage: a backend that gave up
+            // mid-frame may already have painted part of its canvas.
+            Ok(Ok(PresentOutcome::Deferred)) => engine.defer_present(),
             Ok(Err(error)) => {
                 // A backend error is not a panic, but it belongs in the same
                 // place: one registry, one overlay row, one list to check.
@@ -152,7 +157,7 @@ fn present_frame(
     backend: &mut dyn Backend,
     extensions: &mut [Box<dyn AppExtension>],
     frame_index: u64,
-) -> Result<PresentReport, BackendError> {
+) -> Result<PresentOutcome, BackendError> {
     // Zone mirror of the present phase (see the engine span above).
     #[cfg(feature = "tracy")]
     let _present_span = tracy_client::span!("riode::present");
@@ -223,7 +228,9 @@ pub fn drive_frame(
     );
     FrameOutcome {
         compute,
-        wants_redraw,
+        // A deferred present is a request for the next frame: the pixels this one owed are
+        // still owed, and the loop has nothing else scheduled to draw them.
+        wants_redraw: wants_redraw || engine.present_deferred(),
     }
 }
 

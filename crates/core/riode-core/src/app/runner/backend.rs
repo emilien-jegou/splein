@@ -35,11 +35,45 @@ pub struct Present<'a> {
 }
 
 /// Records what a backend did while presenting one frame.
+#[derive(Clone, Copy, Debug, Default)]
 pub struct PresentReport {
     /// Time spent rasterizing the scene.
     pub raster: Duration,
     /// Time spent converting pixels and flipping the OS surface.
     pub present: Duration,
+}
+
+/// What one [`Backend::present`] call did with the frame it was handed.
+///
+/// The distinction exists because painting nothing is sometimes the *right* thing to do: a backend
+/// that would have to stall the present waiting for something (a material pipeline compiling off
+/// the frame, a device waiting on a fence) can keep the frame it already painted on screen and hand
+/// the new one back. That is a deferral, not a failure — the frame is owed again, as a full repaint,
+/// and the engine re-owes it (`Engine::defer_present`).
+///
+/// It is deliberately not a [`BackendError`]: errors are filed as incidents and shown in the
+/// console, and a warm-up frame that kept the previous pixels is the system working.
+pub enum PresentOutcome {
+    /// The frame reached the surface.
+    Presented(PresentReport),
+    /// Nothing was painted; the surface still shows the frame it showed before.
+    Deferred,
+}
+
+impl PresentOutcome {
+    /// The report of a presented frame; `None` when the frame was deferred.
+    pub fn reported(self) -> Option<PresentReport> {
+        match self {
+            Self::Presented(report) => Some(report),
+            Self::Deferred => None,
+        }
+    }
+}
+
+impl From<PresentReport> for PresentOutcome {
+    fn from(report: PresentReport) -> Self {
+        Self::Presented(report)
+    }
 }
 
 /// Backend facts available after renderer and device initialization.
@@ -131,8 +165,8 @@ pub trait Backend {
         None
     }
 
-    /// Rasterizes and presents exactly one frame.
-    fn present(&mut self, frame: Present<'_>) -> Result<PresentReport, BackendError>;
+    /// Rasterizes and presents exactly one frame, or keeps the last one it presented.
+    fn present(&mut self, frame: Present<'_>) -> Result<PresentOutcome, BackendError>;
 }
 
 /// Constructs a presentation backend for a window, implemented by backend crates.

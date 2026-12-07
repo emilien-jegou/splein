@@ -25,7 +25,7 @@ pub mod window_input;
 
 #[cfg(feature = "desktop")]
 pub use backend::BackendFactory;
-pub use backend::{Backend, BackendStartupInfo, Present, PresentReport, SurfaceRequest};
+pub use backend::{Backend, BackendStartupInfo, Present, PresentOutcome, PresentReport, SurfaceRequest};
 pub use pacing::FpsLimit;
 
 #[cfg(feature = "desktop")]

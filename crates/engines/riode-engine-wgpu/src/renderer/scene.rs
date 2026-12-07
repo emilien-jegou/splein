@@ -1,5 +1,9 @@
 use tracing::instrument;
 
+#[path = "scene/encode.rs"]
+mod encode;
+#[path = "scene/encoded.rs"]
+mod encoded;
 #[path = "scene/frame_setup.rs"]
 mod frame_setup;
 #[path = "scene/overlay.rs"]
@@ -10,6 +14,7 @@ mod ring_capacity;
 use super::imports::*;
 use super::scene_build::RasterOptions;
 use super::WgpuRenderer;
+use encoded::Encoded;
 
 fn to_wgpu(c: Color) -> wgpu::Color {
     wgpu::Color { r: c.r as f64, g: c.g as f64, b: c.b as f64, a: c.a as f64 }
@@ -58,15 +63,23 @@ impl WgpuRenderer {
         damage: &DamageRegion,
     ) -> Result<riode::runtime::RendererCounters, BackendError> {
         self.render_scene_offscreen_inner(scene, base_color, damage, None)
+            .and_then(|counters| {
+                // An offscreen render never defers (`may_defer` is false without a present view):
+                // it has no previous frame to leave on screen and its caller asked for pixels.
+                counters.ok_or_else(|| {
+                    BackendError::raster("offscreen frame deferred a material compile")
+                })
+            })
     }
 
+    /// Renders one frame; `None` means nothing was submitted because a pipeline is still compiling.
     pub(super) fn render_scene_offscreen_inner(
         &mut self,
         scene: &Scene,
         base_color: Color,
         damage: &DamageRegion,
         present_view: Option<&wgpu::TextureView>,
-    ) -> Result<riode::runtime::RendererCounters, BackendError> {
+    ) -> Result<Option<riode::runtime::RendererCounters>, BackendError> {
         let _raster_batch_probe =
             riode::runtime::semantic_probe(riode::runtime::Marker::RasterBatch);
         let cache_hits_before = self.chunks.hits;
@@ -121,13 +134,16 @@ impl WgpuRenderer {
             ),
         );
         let (upload_bytes, upload_cpu_ns) = self.flush_uploads(measure_renderer_timing);
-        let encode_submit_cpu_ns = self.encode_scene(
+        let encode_submit_cpu_ns = match self.encode_scene(
             base_color,
             setup.clear,
             present_view,
             measure_renderer_timing,
             damage,
-        );
+        ) {
+            Encoded::Submitted(ns) => ns,
+            Encoded::Deferred => return Ok(None),
+        };
         self.last_encode = encode_census::enabled().then(encode_census::take);
         // After the submit, never before: a pipeline compiled in this frame is only in the cache
         // once the frame that needed it has been encoded. Cheap when nothing was compiled.
@@ -150,7 +166,7 @@ impl WgpuRenderer {
                 self.last_encode.map_or(0, |census| census.capture_joins),
             ),
         );
-        Ok(riode::runtime::RendererCounters {
+        Ok(Some(riode::runtime::RendererCounters {
             scene_build_ns,
             upload_cpu_ns,
             encode_submit_cpu_ns,
@@ -174,7 +190,7 @@ impl WgpuRenderer {
             gpu_ns: self.gpu.timing.last().map(|(_, times)| times),
             gpu_ns_frame: self.gpu.timing.last().map(|(frame, _)| frame),
             glyph: Some(self.glyph_frame()),
-        })
+        }))
     }
 
     /// Decides clear vs damage, resets per-frame caches, and emits base quads.
@@ -190,112 +206,6 @@ impl WgpuRenderer {
         let upload_cpu_ns =
             upload_started.map(|started| counts::nanos(started.elapsed().as_nanos()));
         (upload_bytes, upload_cpu_ns)
-    }
-
-    /// Encodes the scene pass (and optional swapchain blit), then submits.
-    /// Emits the frame's execution plan to the trace, when a trace is being kept.
-    ///
-    /// One line per frame: nodes are draws, passes are authored work, `transient_bytes` is what
-    /// the plan declared. Two of these diffed are how a scheduling change is noticed without
-    /// looking at a single pixel.
-    #[allow(clippy::too_many_arguments)]
-    fn encode_scene(
-        &mut self,
-        base_color: Color,
-        clear: bool,
-        present_view: Option<&wgpu::TextureView>,
-        measure: bool,
-        damage: &DamageRegion,
-    ) -> Option<u64> {
-        let encode_submit_started = measure.then(std::time::Instant::now);
-        let mut enc = self
-            .gpu
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                label: Some("riode-frame"),
-            });
-        let load_op = if clear {
-            wgpu::LoadOp::Clear(to_wgpu_clear(base_color))
-        } else {
-            wgpu::LoadOp::Load
-        };
-        let mut plan = crate::renderer::graph::FramePlan::new(self.gpu.target.0.max(1), self.gpu.target.1.max(1));
-        plan.set_recording(self.plan_recording);
-        plan.set_fusion(self.fusion());
-        let mut capture_share = crate::renderer::scene_pass::CaptureShare::new();
-        // What the frame wrote, as the retains read it: the damage rects *and* the clips a scroll
-        // shift moved. A shift is a write with no rect — the retained-pixel blit moves every pixel
-        // inside its clip — so a cache that only read `rects()` saw an untouched backdrop under a
-        // moved one (II.5.3).
-        let writes: Vec<ResolvedRect> = damage
-            .rects()
-            .iter()
-            .chain(damage.scroll_shifts().iter().map(|shift| &shift.clip))
-            .copied()
-            .collect();
-        ScenePassExecutor {
-            gpu: &self.gpu,
-            pipes: &self.pipes,
-            batch: &self.batch,
-            buffers: &self.buffers,
-            layers: &mut self.layers,
-            materials: &mut self.materials,
-            atlas: &self.atlas,
-            scale: self.scale,
-            reference: self.reference,
-            sw: self.gpu.target.0.max(1),
-            sh: self.gpu.target.1.max(1),
-            plan: &mut plan,
-            record: self.plan_recording,
-            capture: &mut capture_share,
-            capture_plan: Default::default(),
-            damage: &writes,
-            culled_layers: 0,
-        }
-        .execute(&mut enc, load_op);
-        if let Some((start, count)) = self.damage_tint.take() {
-            self.encode_damage_tint(&mut enc, start, count);
-        }
-        self.trace_plan(&plan);
-        self.last_census = self.plan_recording.then(|| plan.census().into());
-
-        if let Some(view) = present_view {
-            let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("blit-pass"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                depth_slice: None,
-                    view,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: None,
-                occlusion_query_set: None,
-                timestamp_writes: self.gpu.timing.marks(GpuPhase::Blit),
-                multiview_mask: None,
-            });
-            pass.set_pipeline(&self.pipes.blit_pipeline);
-            pass.set_bind_group(0, &self.blit_bg, &[]);
-            pass.draw(0..6, 0..1);
-        }
-
-        let started = encode_census::timer();
-        self.buffers.flush_material(&self.gpu.queue);
-        self.buffers.flush_layer_uniforms(&self.gpu.queue);
-        encode_census::record(started, encode_census::flush_sink);
-        // Every pass has ended by now: resolve the frame's timestamp pairs into the buffer the
-        // next frame will map. After the finish, and the pairs would miss the submission.
-        self.gpu.timing.end_frame(&mut enc);
-        let started = encode_census::timer();
-        let finished = enc.finish();
-        encode_census::record(started, encode_census::finish_sink);
-        let started = encode_census::timer();
-        self.gpu.queue.submit(Some(finished));
-        encode_census::record(started, encode_census::submit_sink);
-        encode_submit_started
-            .map(|started| counts::nanos(started.elapsed().as_nanos()))
     }
 }
 

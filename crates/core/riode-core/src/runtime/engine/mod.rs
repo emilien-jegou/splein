@@ -39,6 +39,9 @@ pub use devtools::DevAxis;
 mod frame;
 mod input;
 mod presentation;
+#[cfg(test)]
+#[path = "presentation_tests.rs"]
+mod presentation_tests;
 mod probe;
 #[cfg(feature = "hot-reload")]
 mod reload;

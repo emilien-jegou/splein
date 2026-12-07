@@ -41,7 +41,9 @@ impl<'a> MaterialRunner<'a> {
         }
 
         let (signature, composed) = materials.compose(paint, phase, group, self.fusion);
-        let entry = materials.get_or_create(MaterialPipelineSpec {
+        // Still compiling on the thread: draw nothing for this group. The cache has already marked
+        // the frame unpresentable, so these missing pixels are never shown.
+        let Some(entry) = materials.get_or_create(MaterialPipelineSpec {
             device: &self.gpu.device,
             material_geo_buf: &self.buffers.material_geo_buf,
             material_uniform_buf: &self.buffers.material_uniform_buf,
@@ -52,7 +54,9 @@ impl<'a> MaterialRunner<'a> {
             needs_capture: composed.needs_capture,
             needs_accumulated: composed.input == riode_primitives::GroupInput::Accumulated,
             replace,
-        });
+        }) else {
+            return;
+        };
         let Some(geo) = self.stage_geo(&draw) else {
             return;
         };

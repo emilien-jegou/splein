@@ -12,7 +12,9 @@
 
 use std::time::{Duration, Instant};
 
-use riode_shared::app::runner::backend::{Backend, BackendStartupInfo, Present, PresentReport};
+use riode_shared::app::runner::backend::{
+    Backend, BackendStartupInfo, Present, PresentOutcome, PresentReport,
+};
 use riode_shared::render::DamageRegion;
 use riode_shared::render::BackendError;
 use riode_shared::backend::{Presenting, WgpuRenderer};
@@ -75,7 +77,7 @@ impl Backend for WaylandBackend {
         self.renderer_counters
     }
 
-    fn present(&mut self, frame: Present<'_>) -> Result<PresentReport, BackendError> {
+    fn present(&mut self, frame: Present<'_>) -> Result<PresentOutcome, BackendError> {
         let idle = PresentReport {
             raster: Duration::ZERO,
             present: Duration::ZERO,
@@ -83,14 +85,14 @@ impl Backend for WaylandBackend {
         if !self.renderer.ensure_swapchain() {
             // Configured but not mapped: no surface formats yet. Try again next frame.
             self.needs_present = true;
-            return Ok(idle);
+            return Ok(idle.into());
         }
         if frame.damage.is_empty()
             && frame.extra_damage.is_empty()
             && frame.damage.scroll_shifts().is_empty()
             && !self.needs_present
         {
-            return Ok(idle);
+            return Ok(idle.into());
         }
 
         let started = Instant::now();
@@ -110,9 +112,16 @@ impl Backend for WaylandBackend {
         }
 
         let rendered = Instant::now();
-        self.renderer_counters =
-            self.renderer
-                .render_frame(frame.scene, frame.surface.background, &cull)?;
+        let counters = self
+            .renderer
+            .render_frame(frame.scene, frame.surface.background, &cull)?;
+        let Some(counters) = counters else {
+            // A pipeline the frame draws is still compiling: nothing was submitted, the surface
+            // keeps the frame it shows, and the engine re-owes this one.
+            self.needs_present = true;
+            return Ok(PresentOutcome::Deferred);
+        };
+        self.renderer_counters = counters;
         let raster = rendered.saturating_duration_since(started);
         self.needs_present = false;
         Ok(PresentReport {
@@ -120,6 +129,7 @@ impl Backend for WaylandBackend {
             // The swapchain present is inside `render_frame`, so what is left outside it is
             // nothing: reporting zero says that rather than inventing a split.
             present: Duration::ZERO,
-        })
+        }
+        .into())
     }
 }

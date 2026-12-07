@@ -57,7 +57,7 @@ second backend. Domain-isolation findings keep their IDs in `audit.md`; defensiv
     **up** in a release build on a workload this harness cannot measure. Its first act is therefore a release
     run of `workload_baseline`, not a snapshot; the double-buffered scene and the content-id caches are the
     price once that number exists.
-- [ ] ⚡ **Uber-shader / precompiled material pipelines** — a material pipeline is still created on first use of a pass combination, and WGSL is composed per pass at that moment.
+- [?] ⚡ **Uber-shader / precompiled material pipelines** — a material pipeline is created on the compile thread at first use of a pass combination, and the frame that misses it is not presented. WGSL is still composed per pass, at that moment.
   - Why: first-use pipeline creation is a frame hitch, and string-composed shaders forbid a precompiled variant set.
   - Where: `crates/engines/riode-engine-wgpu/src/material_pipeline.rs`, `pipeline/`.
   - Gate: a steady-state run of every demo creates no pipeline after warmup (`gpu_memory_report` / pipeline counters flat).
@@ -155,6 +155,22 @@ second backend. Domain-isolation findings keep their IDs in `audit.md`; defensiv
     the old highlight one vsync longer; a steady-state app never enters the path.
   - Gate, restated for this shape: after warmup no frame answers `Deferred`, and the frames that do during warmup cost
     no more than a scene-compile frame instead of 13–50 ms; the pipeline counters stay flat as they do today.
+  - **Landed 2026-12-14, in `[?]` for the owner's run.** What the code does now: `MaterialPipelineCache` holds a
+    `Prewarm` (one compile thread, started in `renderer/init.rs` with the device) and a `ready` map; each encode
+    drains it, and `get_or_create`/`get_or_create_effect` answer `Option` — resident, just-landed (bind groups built
+    on this thread, `create/material.rs::material_entry`), in flight (return `None`, set `deferred`), or dispatched
+    now. A `None` makes the draw return early; `encode_scene` then drops the encoder **unsubmitted** and answers
+    `Encoded::Deferred`, so the swapchain image is acquired and released without a `present`. The backend answers
+    `PresentOutcome::Deferred`, `present_one` calls `Engine::defer_present()` (whole viewport re-banked, flag set) and
+    `drive_frame` folds the flag into `wants_redraw`. `may_defer` is `present_view.is_some()`: an offscreen render
+    has no previous frame to leave up, so it compiles inline and its counters stay exact — which is what keeps every
+    engine test meaningful.
+  - What clears the `[?]`: a run of the demos, watching that a first material shows one vsync later and nothing else
+    changes. `tests/material_cost.rs` cannot see this path (offscreen), and a presenting render needs a window.
+  - Two things the implementation learned that the plan did not have: the compile thread must be **joined**, not
+    detached — a detached one holds a device handle and the process tore the device down under it (SIGSEGV after 109
+    green tests), so `Prewarm::drop` closes the channel and waits; and the effect chain needs its `replace` flag in
+    the request, not just in the key, because the effect map is keyed by signature alone.
 
 ## Paint contract, identity, and owners
 
