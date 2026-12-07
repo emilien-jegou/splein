@@ -113,3 +113,18 @@ fn wrong_kind_or_malformed_pixels_keep_the_declared_placeholder_size() {
 
     std::fs::remove_dir_all(directory).unwrap();
 }
+
+#[test]
+fn a_claim_is_released_by_dropping_it() {
+    let id = AssetId::hash(b"claim", b"", "test");
+    let first = crate::loader::InFlight::claim(id).expect("the first claim wins");
+    assert!(
+        crate::loader::InFlight::claim(id).is_none(),
+        "a second bake of the same asset must be refused"
+    );
+    drop(first);
+    assert!(
+        crate::loader::InFlight::claim(id).is_some(),
+        "a released claim must be retryable: that is the whole point of the marker"
+    );
+}

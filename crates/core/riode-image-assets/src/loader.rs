@@ -13,6 +13,36 @@ use riode_elements_tasks::IMAGE_KIND;
 
 static IN_FLIGHT: Mutex<Option<HashSet<AssetId>>> = Mutex::new(None);
 
+/// One asset's claim on a background bake: dropping it clears the marker.
+///
+/// The marker used to be a bare insert before a `std::thread::spawn`, and
+/// `spawn` panics when the OS refuses a thread. One refused thread therefore
+/// left the id claimed for the life of the process, and the claim is the retry
+/// gate — the asset never baked again. A value that owns its own removal closes
+/// every road out of the set except a drop, including a failed spawn, which now
+/// drops the closure it never ran.
+struct InFlight(AssetId);
+
+impl InFlight {
+    /// Claim `asset_id`, or `None` when a bake already holds it.
+    fn claim(asset_id: AssetId) -> Option<Self> {
+        let mut guard = IN_FLIGHT.lock();
+        let set = guard.get_or_insert_with(HashSet::new);
+        if !set.insert(asset_id) {
+            return None;
+        }
+        Some(Self(asset_id))
+    }
+}
+
+impl Drop for InFlight {
+    fn drop(&mut self) {
+        if let Some(set) = IN_FLIGHT.lock().as_mut() {
+            set.remove(&self.0);
+        }
+    }
+}
+
 #[cfg(test)]
 #[path = "loader_tests.rs"]
 mod tests;
@@ -102,14 +132,20 @@ fn dev_load_source(base_dir: &Path, asset_id: AssetId) -> Option<ImageSource> {
 
 #[cfg(debug_assertions)]
 fn spawn_jit_bake(asset_id: AssetId, asset_dir: PathBuf, base_dir: PathBuf) {
-    let mut guard = IN_FLIGHT.lock();
-    let set = guard.get_or_insert_with(HashSet::new);
-    if !set.insert(asset_id) {
+    let Some(claim) = InFlight::claim(asset_id) else {
         return;
-    }
+    };
 
-    std::thread::spawn(move || {
-        let res = std::panic::catch_unwind(|| {
+    // `Builder::spawn` answers a `Result` where `spawn` panics: a refused thread
+    // is a logged failure and a released claim, not a permanent suppression.
+    let spawned = std::thread::Builder::new()
+        .name(format!("maio-bake-{}", asset_id.short_hex()))
+        .spawn(move || {
+            // The claim lives exactly as long as this bake, and its drop is the
+            // only thing that clears the marker — including on a panic that
+            // escapes the `catch_unwind` below.
+            let _claim = claim;
+            let res = std::panic::catch_unwind(|| {
             let db = match maio::Maiodb::open_workspace(&base_dir) {
                 Ok(db) => db,
                 Err(e) => {
@@ -153,11 +189,15 @@ fn spawn_jit_bake(asset_id: AssetId, asset_dir: PathBuf, base_dir: PathBuf) {
         if let Err(panic) = res {
             tracing::error!(?panic, "JIT bake thread panicked");
         }
+        });
 
-        if let Some(set) = IN_FLIGHT.lock().as_mut() {
-            set.remove(&asset_id);
-        }
-    });
+    if let Err(error) = spawned {
+        tracing::error!(
+            id = %asset_id.short_hex(),
+            %error,
+            "JIT bake: no thread; the asset will be retried on the next frame"
+        );
+    }
 }
 
 fn resolve_workspace_dir() -> PathBuf {

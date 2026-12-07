@@ -4,7 +4,7 @@
 > `.agents/roadmap-process.md`
 
 The source is `docs/bug-investigations/odds.md`: 60 negative or neutral entries scored out of 5. This
-file carries the 29 scoring **3/5 and above**, priority is the score, and the sections are ordered by
+file carries the 28 scoring **3/5 and above**, priority is the score, and the sections are ordered by
 it; the 27 below the line are `odds-deferred.md`.
 
 A heading is a triage band, not certainty: the audit's rule is inherited — *finding a source location
@@ -41,14 +41,6 @@ there, because the tree moved after the audit was written.
     `runner.rs:234` and `host.rs:141`.
   - Gate: a wrapper test injecting `EINTR`, a timeout and `EBADF` with three distinct outcomes, the
     terminal one reported rather than iterated.
-- [ ] 🐛 **An asset task is marked in-flight before a spawn that can panic** *(odds 7)* — a panicking
-  spawn leaves the marker set with no task, and the marker is the retry gate.
-  - Why: one skipped cleanup suppresses every later attempt — a permanent no-op a restart clears.
-  - Where: the asset dispatch (marker beside `spawn`) — grep `in_flight` in `crates/maio`; task kinds
-    in `crates/core/riode-core/src/reactive/task/pool.rs:26`.
-  - Gate: a panicking spawn asserting the marker is clear afterwards — a `Drop` guard clears it, or
-    it is set inside the task after the spawn succeeds.
-
 ## 4/5 — negative
 
 - [ ] 🐛 **Logind availability can stay false after the live signals say otherwise** *(odds 8)* — the
