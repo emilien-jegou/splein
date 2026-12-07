@@ -92,10 +92,8 @@ pub enum Position {
     /// Placed by its anchor against the parent, excluded from the flow.
     Absolute,
     /// Like `Absolute`, but anchored against the WINDOW surface rather than
-    /// the parent. The clip exemption T3.2 designs is not implemented:
-    /// `pipeline/compile/context.rs` inherits clips unconditionally, so a
-    /// fixed box lands at the window edge and is painted as if it did not
-    /// (tracked in `roadmap/dsl.md`).
+    /// the parent — and therefore outside its ancestors' clips, exactly as it
+    /// is outside their layout: see [`Position::is_fixed`].
     Fixed,
 }
 
@@ -104,5 +102,14 @@ impl Position {
     #[inline(always)]
     pub fn is_absolute(self) -> bool {
         matches!(self, Self::Absolute | Self::Fixed)
+    }
+
+    /// Whether the box is placed against the window surface rather than against its parent.
+    ///
+    /// The one fact paint has to agree with: a box anchored to the window is not inside the page
+    /// that scrolls under it, so its ancestors' clips do not describe anything it paints.
+    #[inline(always)]
+    pub fn is_fixed(self) -> bool {
+        matches!(self, Self::Fixed)
     }
 }

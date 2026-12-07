@@ -159,6 +159,15 @@ fn collect(
         return false;
     }
     let passthrough = arena.get(id).style.hit_test == HitTest::Passthrough;
+    // A box placed on the window is outside the page's clips, so it is reachable where it is drawn —
+    // the same rule the compile pass applies, read from the same predicate. Rebinding here rather
+    // than inside `node_bounds` is what makes the node's own containment test agree with the clip its
+    // children inherit: one answer, computed once, used by both.
+    let active_clip = if arena.get(id).escapes_ancestor_clips() {
+        None
+    } else {
+        active_clip
+    };
     let (child_tx, bounds, next_clip) = node_bounds(arena, id, parent_tx, active_clip);
     let ChildLayers { above, below, flow } = child_layers(arena, id);
     // The deepest hit found so far, and whether there was one at all. Only the first

@@ -121,14 +121,21 @@ pub(crate) fn build_stacking_tree(
 
             let effective_z = child.paint_layer().z();
             let mut child_ctx = StackingContext::new(child_id, effective_z, child_origin);
-            child_ctx.inherited_clips = child_inherited.clone();
+            // A box placed on the window is outside the page's clips, so what it inherits starts
+            // empty here rather than being narrowed on the way down.
+            let child_clips = if child.escapes_ancestor_clips() {
+                InheritedClips::new()
+            } else {
+                child_inherited.clone()
+            };
+            child_ctx.inherited_clips = child_clips.clone();
             build_stacking_tree(
                 arena,
                 child_id,
                 &mut child_ctx,
                 StackFrame {
                     parent_tx: child_tx.multiply(&child.effective_transform()),
-                    inherited: &child_inherited,
+                    inherited: &child_clips,
                 },
                 walk,
             );

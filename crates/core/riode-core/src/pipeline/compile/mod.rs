@@ -188,3 +188,7 @@ pub(crate) fn compile_scene_instrumented(
         counters,
     )
 }
+
+#[cfg(test)]
+#[path = "fixed_tests.rs"]
+mod fixed_tests;

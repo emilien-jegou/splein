@@ -198,6 +198,21 @@ impl LayoutNode {
         self.style.clip.any() || self.style.position.is_absolute()
     }
 
+    /// Whether this node's ancestors' clips describe nothing it paints.
+    ///
+    /// One case: a box placed against the window (`position="fixed"`). It is already outside the
+    /// page's layout, so it is outside the page's clips too — a toast anchored to the window edge is
+    /// not clipped by the scroll box it is written inside, which is the whole reason an author
+    /// chooses `fixed` over `absolute`. Everything else inherits: an inner box's clip is a promise
+    /// to its descendants.
+    ///
+    /// The compile pass, the recursive reference walk and the hit walk all read this, so paint and
+    /// reachability cannot disagree about which boxes the page's clips still reach.
+    #[inline(always)]
+    pub fn escapes_ancestor_clips(&self) -> bool {
+        self.style.position.is_fixed()
+    }
+
     #[inline]
     pub fn paint_layer(&self) -> PaintLayer {
         let z = if self.style.is_overlay {

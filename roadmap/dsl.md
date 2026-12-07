@@ -87,31 +87,6 @@ diagnostics; `view!` lowering emits the property's macro path and knows nothing 
 
 ## Engine-state gaps behind a prop
 
-- [ ] 🐛 **A `fixed` box must escape its ancestors' clips when painting** — placement is correct
-  (`Position::Fixed` resolves against `arena.window` in `layout/engine.rs:474`), but the chunk
-  is still clipped by an ancestor `<g clip>`, so a window-anchored bar disappears inside a
-  scrolling page.
-  - Why: `position="fixed" layer="overlay"` is the only way to anchor a toast/tooltip to the
-    window, and it half-works: the box lands right and paints wrong.
-  - Where: `riode-core/src/pipeline/compile` (the clip stack), `foundation`/`layout` for the
-    position, `ScrollView`'s clamp for the scroll half. The clip exemption is the half nothing
-    implements: `pipeline/compile/context.rs` asserts `inherited_clips` unconditionally and no
-    pass in `pipeline/compile` looks at `Position::Fixed`.
-  - Gate: a probe with `<g clip><g fixed bottom=0 …>` shows the fixed child fully painted and
-    hit-testable outside the parent's rect, while a sibling non-fixed child stays clipped.
-
-  ```rust
-  // before — the bar lands at the window edge and is then clipped away by the page
-  <scroll axis="vertical" clip>
-      <g fixed bottom=0 w="fill">"toast"</g>   // painted only while it stays inside the scroll box
-  </scroll>
-
-  // after — `fixed` escapes the ancestors' clips, not just their layout
-  <scroll axis="vertical" clip>
-      <g fixed bottom=0 w="fill">"toast"</g>   // painted at the window edge, hit-testable there
-  </scroll>
-  ```
-
 - [ ] 🐛 **Read the OS reduced-motion preference** — nothing derives the preference from the
   platform. The flag lives in `riode_core::foundation` (`set_reduced_motion`/`reduced_motion`,
   `foundation/platform.rs:37,42`); `riode-input`'s `motion.rs` only reads it, and the sole writer

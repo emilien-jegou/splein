@@ -101,6 +101,11 @@ impl Partition {
                 clips.extend(clips_imposed_by(node, tx.transform_point(Point::ZERO)));
             }
             let node = arena.get(root.node);
+            // A box placed on the window is outside the page's clips — the same rule the recursive
+            // walk applies when it hands a child its frame, and the reason `fixed` exists.
+            if node.escapes_ancestor_clips() {
+                clips = InheritedClips::new();
+            }
             let child_tx = tx.multiply(&place_of(node));
             let abs_origin = child_tx.transform_point(Point::ZERO);
             walk.bounds.push(ResolvedRect::new(

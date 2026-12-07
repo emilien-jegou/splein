@@ -517,6 +517,12 @@ fn resolve_spatial_and_damage(
 
     let node_abs = node_tx.transform_point(Point::new(0.0, 0.0));
     let full_bounds = arena.get(id).compute_paint_bounds(&node_tx, None);
+    // A box placed on the window is outside the page's clips: clipping its bounds here would
+    // withhold the repaint of everything the compile pass now paints for it.
+    let active_clip = match arena.get(id).escapes_ancestor_clips() {
+        true => None,
+        false => active_clip,
+    };
     let visual_bounds = active_clip.map_or(full_bounds, |clip| clip.restrict(&full_bounds));
     let mut subtree_bounds = visual_bounds;
     let flow_bounds = visual_bounds;
