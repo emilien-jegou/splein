@@ -6,6 +6,14 @@ The publication itself is in: `ScrollArea` (`riode-elements/src/scroll/area.rs`)
 (`scroll/tracks/`), `ScrollWindow` (`scroll/window/`), and two of the three example components
 (`examples/scroll_demo/windowed.rs`). Everything below is what they do not finish.
 
+One item left the file unanswered-by-code and settled by a decision (2026-12-10): stage 3's
+acceptance named a `window.update` trace event as the witness that "the window lands in the frame
+that moved". There is no trace, on purpose — the witness is
+`window/range_tests.rs::a_diagonal_pan_reports_both_edges_in_the_same_frame`, and a trace emitted
+from inside a `Computed` would report *evaluations*, not landings, because a computed may be
+re-evaluated several times in one frame. The window's states are already readable through
+`area.visible` and the segment it builds; a line nobody consumes is not a diagnostic.
+
 ## The prerequisite the publication rests on
 
 `<scroll>` publishes on the **viewport node itself**, and that node is a `GroupDef`. It cannot
@@ -25,42 +33,26 @@ is not an option for a node with absolutely positioned content.
 
 ## Publication
 
-- [?] 🔬 **The `window.update` trace event does not exist** — stage 3's acceptance was "the window
-  lands in the frame that moved", witnessed by a `grid.window`-shaped event renamed
-  `window.update`. `scroll/window/` traces nothing. The same-frame landing is covered by a test
-  instead (`window/range_tests.rs::a_diagonal_pan_reports_both_edges_in_the_same_frame`).
-  - Unverified: whether the trace was dropped on purpose. Decide before someone re-reads the
-    acceptance and adds one.
-
-- [ ] 🐛 **Read the area in the segment builder, never in a component body** —
-  `examples/scroll_demo/windowed.rs:32` and `:57` do
-  `area.unwrap_or_else(scroll_area).evaluate()` in the *body* of `VirtualList` / `VirtualTable`.
-  The plan's one rule is the opposite: a body read is per-rebuild and a frame late — the II.18.24
-  defect, relocated — which is exactly why `Window::segment` exists.
-  - Why: if the body read is a frame late, the mounted band trails the offset by one frame while
-    scrolling. It resolves at all only because the component body runs while the viewport's
-    `reconcile_children` holds the provider descent.
-  - Where: `examples/scroll_demo/windowed.rs` (`VirtualList`, `VirtualTable`);
-    `riode-elements/src/scroll/window/segment.rs`.
-  - Gate: the demo's `VirtualList`/`VirtualTable` take the **marker** and the window reads it at
-    drain time, asserted by a test: the band the segment builds is derived from the offset read
-    inside the closure, so a rebuild that changes the offset and the band in the same frame cannot
-    disagree. The visual check (no trailing band) then has nothing left to catch, because there is
-    no second read to be a frame behind.
-  - Note: this is not a "needs an eye" item — the plan's own rule says the body read is wrong, and
-    the fix is local. It was mis-filed as one.
-
-  ```rust
-  // before — the marker is resolved in the component body, which re-runs on rebuild, so the
-  // mounted band trails the offset by one frame
-  let area = area.unwrap_or_else(scroll_area).evaluate();
-  let cells = ScrollWindow::rows(area, track).segment(move |row, _col| (cell.0)(row, 0));
-
-  // after — the same two lines, resolved in the frame that drained the offset write: the
-  // spelling does not change, the frame does (the fix lands inside `window/segment.rs`)
-  let area = area.unwrap_or_else(scroll_area).evaluate();
-  let cells = ScrollWindow::rows(area, track).segment(move |row, _col| (cell.0)(row, 0));
-  ```
+- [ ] 🧱 **A window cannot be built at drain time, because `Computed::new` needs a scope** — the
+  correction first, because it changes what is left. The item here used to claim
+  `examples/scroll_demo/windowed.rs` read the area's *offsets* in a component body, a frame late.
+  It does not: `ScrollArea` is four `Signal`s and two `Rc` closures (`scroll/area.rs:33`), so
+  `area.unwrap_or_else(scroll_area).evaluate()` resolves a **provider**, not an offset; every
+  derived value reads `spec.area.visible.get()` *inside* its `Computed` closure
+  (`window/mod.rs:186,206,227`), and `segment()` calls `window.get()` inside the
+  `ChildSegment::Dynamic` closure the scheduler drains. Nothing in that path is a frame behind, and
+  `a_diagonal_pan_reports_both_edges_in_the_same_frame` is the proof.
+  - What *is* left, and is a lifetime question rather than a staleness one: `ScrollWindow::new`
+    calls `current_scope()` (`window/mod.rs:175`), so a window exists only where a reactive scope
+    does — a component body. A component that wanted to build its window from inside the drain
+    closure (where `Cx::current()` is available, as `segment::place` shows) has no spelling today.
+  - Why it is not urgent: the segment already reads the window at drain time, so the only thing a
+    drain-time *construction* would buy is a component that cannot resolve its provider in a body —
+    and today the provider sits on the viewport node the body is descended through.
+  - Where: `crates/core/riode-elements/src/scroll/window/mod.rs` (`new`, `segment`),
+    `scroll/window/segment.rs`.
+  - Gate: `ScrollWindow` buildable from a `Cx` (`Self::in_scope(cx, spec)`), with a test that a
+    window built inside a segment closure reports the same range as one built in a body.
 
 - [ ] 🐛 **The extent wire is measurement, so a sized wrapper silently kills `max`** — a virtualiser
   must be the content box the viewport measures. Wrapped in a sized `<g>`, the window's stated

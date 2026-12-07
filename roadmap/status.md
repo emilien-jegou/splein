@@ -104,8 +104,13 @@ What is left, in this order and for these reasons:
    nothing that compiled before stopped. Landed 2026-12-10: the child bound is pinned by a
    `compile_fail` doc test, eleven crates re-ran green, and the `{expr}` root is deferred with the
    count that settles it. What is left is the doc-pin harness and the engine's test run.
-3. `scroll.md` — Stage 4 is half-built (`VirtualList` shipped, `Sheet` and `Tiles` did not), so the
-   framework carries a component the plan says should have moved to `examples/`.
+3. `scroll.md` — Stage 4's deletions are done (nothing named `VirtualScrollView` survives in the
+   framework) and `VirtualList`/`VirtualTable` ship as example code; what is left is `Sheet` and
+   `Tiles` as further examples, the extent wire's silence, and the window's construction lifetime.
+   2026-12-10 settled the trace-event question (no trace; the same-frame test is the witness) and
+   corrected the "frame-late body read" item, whose premise the code contradicts:
+   `ScrollArea` is signals, every derived value reads them inside its `Computed`, and the segment
+   drains it.
 4. `documentation.md` — the docs are the product surface, and three of its open items are pages the
    plan maps and the site does not have yet.
 
@@ -165,11 +170,11 @@ opens that dependency. It sits at 249 of its 250 plan lines, so the next item it
 | `gestures.md` | the named gesture — pinch, swipe, cancel, the press-and-hold family | 2026-12-07 | 0 | 0 | 1 | closed — every gesture landed; three/four-finger is the compositor's |
 | `animation-engine.md` | the animation execution model — tracks, sampling, scheduling | 2026-12-03 | 5 | 0 | 1 | open |
 | `documentation.md` | the end-user documentation site, and the queue features feed page work into | 2026-12-03 | 9 | 0 | 0 | open — three pages that do not exist yet, the generated prop reference, the grammar-door sweep, the kit page, the drifted `path:line` citations, and the picture loader's page. The auth/xdg signature drift and `libs/net.mdx`'s parsed URL types are written |
-| `scroll.md` | the viewport: publication, windowing, the components that leave | 2026-12-04 | 4 | 1 | 1 | open, Stage 4 half-built |
+| `scroll.md` | the viewport: publication, windowing, the components that leave | 2026-12-04 | 3 | 0 | 1 | open — Stage 4's deletions landed; `Sheet` and `Tiles` are the examples still owed, plus the extent wire's silence and the window's drain-time construction. 2026-12-10 answered the `window.update` trace (none, by decision) and re-cut the body-read item around the lifetime it actually is |
 | `never-crash.md` | the panic policy — what may panic and what must not | 2026-12-05 | 3 | 0 | 0 | policy + 3 open |
 | `seams.md` | the child-value boundary, doc pins, verification debt | 2026-12-05 | 3 | 1 | 2 | open — 2026-12-10: the `{expr}` root is deferred on counted evidence (14 of the 17 `<text>` wrappers under `sections/` state a typography a root run cannot inherit), the child bound's mechanism is pinned by a `compile_fail,E0277` doc test (the message still needs a UI harness the workspace does not vendor), and eleven crates re-ran green — `riode-engine-wgpu` and the toolkit remainder still owe theirs |
 
-Totals: **185 open, 3 unverified, 56 deferred**. Nineteen features; eleven closed.
+Totals: **184 open, 2 unverified, 56 deferred**. Nineteen features; eleven closed.
 
 The three numbers are the column sums, counted from the files rather than carried forward by hand;
 the drift that had accumulated (a `documentation.md` row one short, a `seams.md` deferral double
