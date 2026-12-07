@@ -44,18 +44,34 @@ use presentation::Presentation;
 pub struct Engine {
     /// The session: the tree, the reactive runtime, the clock, and what is dirty.
     scheduler: FrameScheduler,
+    /// Everything a backend reads: the compiled scene, the window size, the clear colour, the
     /// device ratio, and the damage ring.
     presentation: Presentation,
     frame_counter: u64,
+    /// This engine's identity in the incident registry. Every boundary this engine
+    /// runs tags its incident with it, so [`Self::incidents`] answers about *this*
     /// engine instead of the process.
     run: u64,
     /// What the platform has handed the engine and it has not dispatched yet.
     input: InputQueue,
+    /// Panic message from the last frame that unwound, if any. Set when the
+    /// frame boundary catches a panic (binding eval, ticker, paint); cleared
+    /// on the next clean frame. Surfaces in the HUD and survives for
+    /// hot-reload loops to display. Surviving a frame is the point: a bad
     /// literal or a buggy handler drops one frame, never the app.
     last_frame_error: Option<String>,
+    /// Hot-reload orchestrator: queued rebuilds, component registry, file watcher.
+    ///
+    /// Dormant until used — with no factory and nothing queued, the per-frame drain is a
+    /// flag check. See [`crate::hot_reload`]. Absent without the `hot-reload` feature: a
     /// shipped app has nothing to swap in, so it carries no watcher and no factory slot.
     #[cfg(feature = "hot-reload")]
     hot_reload: HotReload,
+    /// Hot-reload failure staged for the end of the frame.
+    ///
+    /// A failed rebuild must stay visible in [`Self::last_frame_error`] for a full frame:
+    /// recording it in the drain and letting the pass below clear it would hide it inside
+    /// the same `frame()` call. Applied after the pass outcome so it wins over the clean
     /// slate, then clears on the next clean frame like any other frame error.
     #[cfg(feature = "hot-reload")]
     staged_reload_error: Option<String>,
@@ -156,8 +172,6 @@ impl Engine {
         Signal::new(self.runtime(), initial)
     }
 
-
-
     /// Sets the window device pixel ratio used by the active backend.
     ///
     /// The engine itself lays out in logical pixels; this is only consumed by
@@ -227,14 +241,6 @@ impl Engine {
 
 
 
-
-
-
-
-
-
-
-
     /// Panic message from the last frame that unwound, if any.
     ///
     /// `Some` means the most recent `frame()` call caught a panic and kept the
@@ -257,20 +263,6 @@ impl Engine {
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     /// Runs a read-only closure over the retained tree.
     ///
     /// Diagnostics need to walk nodes the public key API cannot reach — every sibling, every
@@ -279,8 +271,6 @@ impl Engine {
     pub fn with_arena<R>(&self, visit: impl FnOnce(&TreeArena, NodeId) -> R) -> R {
         self.nodes().with_arena(visit)
     }
-
-
 
 
 
