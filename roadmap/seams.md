@@ -18,26 +18,25 @@ splices without a hand-written flatten. Both are pinned in `group/splice_tests.r
 splices nothing — so `{maybe_label}` with `Option<String>` no longer needs an `<if>` and an
 `unwrap_or_default()`. Pinned beside the other two in `group/splice_tests.rs`.)*
 
-- [ ] 🧭 **A `{expr}` cannot be a view root** — `view! { {x} }` is not a spelling; only a literal root
-  (`view! { "x" }`) or an element is. That is why sixteen doc snippets under
-  `documentation/src/components/sections` still write `<text>{x}</text>`.
-  - Why: it is the one place "a child is decided by its type" stops, and the boundary is a construction
-    detail leaking into the surface.
-  - Where: `crates/core/riode-elements/macros/src/engine/mod.rs`, the root `Node::Block` arm passes the
-    block to `IntoElement::into_element` with no run factory.
-  - Gate: a root helper in `splice.rs` that splices through `text::run` and returns exactly one `Element`,
-    plus a decision recorded for the zero/many cases (a `Vec` at the root is a user error today; it must
-    stay one, with a message rather than a silent first-wins).
-  - Needs: a decision — `view! { {x} }` reads worse than `view! { <text>{x}</text> }` to me. If that holds,
-    close this as `[!]` with the reason and leave the eight snippets alone.
-
-  ```rust
-  // before — a run cannot be a view root, so it borrows a `<text>` it never wanted
-  view! { <text>{data.data.get()}</text> }
-
-  // after — a root helper splices through `text::run` and yields the one element
-  view! { {data.data.get()} }
-  ```
+- [!] 🧭 **A `{expr}` cannot be a view root** — `view! { {x} }` is not a spelling: the root
+  `Node::Block` arm lowers through `IntoElement::into_element`, so a `String`, a `Signal<f32>` or a
+  `Prop<String>` — every type the child seam accepts — cannot be a root. The wrapper
+  `<text>{x}</text>` is the only way in.
+  - **Deferred 2026-12-10, and the reason is the wrapper's own props.** The item said the fix would
+    retire sixteen doc snippets. Counted: seventeen `<text …>{…}</text>` occurrences under
+    `documentation/src/components/sections`, and **fourteen of them carry `fs`/`fw`/`color`** — they
+    are not wrappers around a run, they are the statement of a typography. A root run has no
+    container to own that, so `text::run`'s default is all it could carry, and `{x}` would quietly
+    replace `fs=13`. The three that carry no props (`43Toolkits`, `44QueryStore`, `46IntlUtil`) are
+    `match` arms whose root is already exactly one element — the capability would buy three lines.
+  - What would reopen it: a `view!` that *is* a container, i.e. a root whose props exist. Until a
+    root declares typography there is nothing for a root run to inherit, and the boundary the item
+    names is not leaking — it is doing what it says: the container decides how text looks, and a
+    root has no container.
+  - Where, if it reopens: `crates/core/riode-elements/macros/src/engine/mod.rs` (`Node::Block` arm)
+    and a `root_child` beside `view_child` in `crates/core/riode-core/src/dsl/splice.rs`. The
+    zero/many question answers itself there: one `Element` by construction, so a `Vec` at the root
+    stays a compile error through the trait's `on_unimplemented`, not a silent first-wins.
 
 - [!] 🐛 **The template is read when the method is called, not when the tree is built** —
   `.splice(x).text_fs(12)` paints at the default type; the props must come first. The macro always emits
@@ -52,11 +51,18 @@ splices nothing — so `{maybe_label}` with `Option<String>` no longer needs an 
   - Where: `group/text_props.rs` `children`/`text_run`.
   - Reopens when: the child list gains a deferred variant for a reason of its own (the same shape would
     serve the `<for>` rebuild path), at which point this becomes free.
-- [ ] 🧱 **The `on_unimplemented` message is never observed** — `IntoSplice` carries
-  `#[diagnostic::on_unimplemented]`; nothing asserts that a wrong child actually prints it.
-  - Where: `splice.rs`.
-  - Gate: a `compile_fail` doc test with `expected` on the message, or a `trybuild` case if the workspace
-    grows one.
+- [ ] 🧱 **The `on_unimplemented` *message* is still never observed** — `IntoSplice` carries
+  `#[diagnostic::on_unimplemented]`, and as of 2026-12-10 the *mechanism* is pinned: a
+  `compile_fail,E0277` doc test on the trait proves a value that is neither an element nor text is
+  refused at the child position. What is not pinned is the text a person reads.
+  - Why it still stands: asserting the rendered message needs a UI-test harness (`trybuild`,
+    `ui_test`), and this workspace vendors neither. A bare `compile_fail` cannot tell one E0277
+    from another, so the doc test is the honest ceiling without a new dev-dependency.
+  - Where: `crates/core/riode-core/src/dsl/splice.rs` (the trait's doc), and `splice_tests.rs` for
+    the positive half.
+  - Gate: a `trybuild` `.stderr` case naming the message — `cannot be a child` / `neither an
+    element nor text` — added when the workspace takes on a UI harness for its other compile-fail
+    probes too.
 
 ## Documentation pins
 
@@ -77,7 +83,12 @@ splices nothing — so `{maybe_label}` with `Option<String>` no longer needs an 
 
 ## Verification debt
 
-- [ ] 🧱 **No workspace-wide test run since the seam landed** — this session ran `riode-core`,
-  `riode-elements`, the `riode` pins and `cargo lint`. Roughly 25 crates have suites that were not
-  executed, notably `riode-engine-wgpu` (37 integration files) and the `riode-toolkit-*` family.
-  - Gate: `cargo test --workspace` green, or at least one run per crate that links `view!`.
+- [ ] 🧱 **Verification debt, half discharged** — run 2026-12-10 and green: `riode-core` (489 lib +
+  3 doc), `riode-elements` (242 + 13 integration files), `riode-primitives` (84), `riode-input` (55),
+  `riode-widgets` (9), `riode-a11y` (7), `riode-devtools` (9), `riode` (the page pins, 37), and
+  `riode-toolkit-{common,query,store,util}` (105). That covers every crate in the `view!` chain.
+  - What still owes a run: `riode-engine-wgpu` (37 integration files, the largest suite in the tree)
+    and the remaining `riode-toolkit-*` crates. Neither links `view!` — they are the frame's own
+    consumers, which is why they are second.
+  - Gate: `cargo test -p riode-engine-wgpu` plus the toolkit remainder green, then this leaves the
+    file. It is not `--workspace`: the workspace rule here is one crate per invocation.

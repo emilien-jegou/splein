@@ -28,6 +28,19 @@ pub type Run<'a> = &'a mut dyn FnMut(Prop<String>) -> Element;
     note = "a child is an element (`IntoElement`), a `Vec` of them, or text: `String`, `&'static str`, \
             `Prop<String>`, a number or a `bool`, and any `Signal`/`Computed` of a displayable value"
 )]
+///
+/// A value that is neither fails to compile, and the failure is this bound:
+///
+/// ```compile_fail,E0277
+/// use riode_core::dsl::IntoSplice;
+///
+/// fn container_child(_child: impl IntoSplice) {}
+/// container_child(std::time::Instant::now());
+/// ```
+///
+/// The error *code* is what this pins, not the message: the text below is what a person
+/// reads, and asserting it needs a UI-test harness (`trybuild`, `ui_test`) that this
+/// workspace does not vendor — a bare `compile_fail` cannot tell one E0277 from another.
 pub trait IntoSplice {
     /// Appends this value's elements to `out`, building any text through `run`.
     fn splice_into(self, out: &mut Vec<Element>, run: Run<'_>);
