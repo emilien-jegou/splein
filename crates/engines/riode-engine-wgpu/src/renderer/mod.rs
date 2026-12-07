@@ -37,6 +37,7 @@ mod imports {
     pub(super) use crate::renderer::frame_coverage::FrameCoverage;
     pub(super) use crate::renderer::gpu_time::GpuPhase;
     pub(super) use crate::renderer::layers::LayerPool;
+    pub(super) use crate::renderer::scene_build::SelectionIndex;
     pub(super) use crate::renderer::scene_pass::ScenePassExecutor;
     pub(super) use crate::report::{
         chain_levels_bytes, texture_bytes, GpuAllocation, GpuMemoryReport,
@@ -75,6 +76,9 @@ pub struct WgpuRenderer {
     pub(crate) images: ImageCache,
     pub(crate) scale: f32,
     pub(crate) chunks: ChunkCache,
+    /// The tile-to-chunk index the damage selection queries, retained across frames and rebuilt
+    /// only when the chunk set it describes changes (see `scene_build/selection.rs`).
+    selection: SelectionIndex,
     pub(crate) clear_next: bool,
     pub(crate) readback: ReadbackBuffer,
     pub(crate) layers: LayerPool,

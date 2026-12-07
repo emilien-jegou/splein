@@ -8,8 +8,12 @@ mod rasterize;
 
 #[path = "scene_build/cache_chunk.rs"]
 mod cache_chunk;
+
+#[path = "scene_build/selection.rs"]
+mod selection;
 pub(super) use damage::{dependencies, expand_unclipped_rebuilds, Dependency};
 pub(super) use rasterize::RasterOptions;
+pub(super) use selection::SelectionIndex;
 
 #[allow(clippy::too_many_arguments)]
 fn replay_cached_chunk(

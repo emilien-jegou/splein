@@ -8,6 +8,12 @@ fn rect(x: f32, y: f32, w: f32, h: f32) -> ResolvedRect {
     ResolvedRect::new(x, y, w, h)
 }
 
+/// The window the index is built against: large enough for every rect these tests place, so a
+/// chunk is bucketed rather than held as "outside the grid".
+fn viewport() -> ResolvedRect {
+    rect(0.0, 0.0, 1024.0, 1024.0)
+}
+
 #[test]
 fn aligned_edges_do_not_spill_into_the_next_tile() {
     let mut mask = TileMask::new();
@@ -71,7 +77,7 @@ fn index_queries_only_overlapping_chunks() {
         (1, rect(200.0, 0.0, 32.0, 32.0)),
         (2, rect(0.0, 400.0, 32.0, 32.0)),
     ];
-    let index = TileChunkIndex::build(chunks);
+    let index = TileChunkIndex::build(chunks.iter().copied(), viewport());
     let mask = TileMask::from_rects([rect(0.0, 0.0, 16.0, 16.0)]);
     let mut candidates = index.query(&mask);
     candidates.sort_unstable();
@@ -85,7 +91,7 @@ fn large_chunk_stays_a_candidate() {
         (0u32, rect(0.0, 0.0, TILE_SIZE * 8.0, TILE_SIZE * 8.0)),
         (1, rect(0.0, 0.0, 16.0, 16.0)),
     ];
-    let index = TileChunkIndex::build(chunks);
+    let index = TileChunkIndex::build(chunks.iter().copied(), viewport());
     assert_eq!(index.large_for_tests(), &[0]);
     let mask = TileMask::from_rects([rect(0.0, 0.0, 1.0, 1.0)]);
     let candidates = index.query(&mask);
@@ -110,7 +116,7 @@ fn tile_selection_matches_brute_force_with_precise_probe() {
         rect(300.0, 300.0, 20.0, 20.0),
     ]
     .to_vec();
-    let index = TileChunkIndex::build(chunks.iter().copied());
+    let index = TileChunkIndex::build(chunks.iter().copied(), viewport());
     let mask = TileMask::from_rects(damage.iter().copied());
     let mut candidates = index.query(&mask);
     candidates.sort_unstable();

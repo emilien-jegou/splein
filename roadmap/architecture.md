@@ -38,6 +38,13 @@ second backend. Domain-isolation findings keep their IDs in `audit.md`; defensiv
   - Where: `crates/engines/riode-engine-wgpu/src/command/sink.rs` (`device_tx` applied per op), `renderer/scene_build/rasterize.rs`, the chunk key in `cache.rs`, the vertex shaders under `src/shaders/`.
   - Gate: on an idle frame of `workload_baseline` (and a translate-only frame of `examples/motion_reorder`), 0 fresh chunks and 0 vertex uploads while the pixels still move.
   - Needs: a decided key contract — content hash + clip + scale stay in the key, placement becomes a per-chunk uniform.
+  - Landed the same day, because the measurement pointed somewhere else: the idle frame's cost was not the two
+    misses but the **tile index rebuilt per frame** — ~100 µs of that 133 µs `scene_build` for 25 chunks — so the
+    index is now retained across frames (`renderer/scene_build/selection.rs`: rebuilt only when the ordered chunk
+    bounds, the viewport or the scale change) and its buckets are a dense grid over the viewport instead of a map
+    keyed by tile (`scene/chunk_index.rs`). Idle `scene_build` went 133.1 µs → 37.8 µs and stopped scaling with
+    chunk count (1 card: 37.4 µs, 12 cards: 37.8 µs); the hover arm went 182 µs → 145–170 µs. What the item still
+    owns is the two misses below, now ~25 µs of an idle `scene_build` rather than the headline.
   - Re-measured 2026-12-14 through the headless `workload_baseline` (12 cards, 1024×600, `RIODE_BENCH_HOVER=idle`):
     2 chunk-cache misses and 1 hit on a frame where nothing changed, `scene_build` 137.7 µs of a 882 µs frame,
     `upload` 38.2 µs, 5 draws. `RIODE_TRACE_FRAME=1` says which two: chunk 0 is the **root chunk** (1024×600) and

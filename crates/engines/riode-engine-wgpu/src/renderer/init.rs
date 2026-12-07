@@ -122,6 +122,7 @@ impl WgpuRenderer {
             images: ImageCache::new(&gpu.device, std::sync::Arc::clone(&meter)),
             scale: 1.0,
             chunks: ChunkCache::default(),
+            selection: SelectionIndex::default(),
             clear_next: true,
             readback: ReadbackBuffer::new(),
             layers: LayerPool::new(std::sync::Arc::clone(&meter)),

@@ -86,7 +86,7 @@ impl WgpuRenderer {
     /// Tile hits are conservative; each candidate is then probed precisely. A `clear` frame
     /// selects everything, so the caller does not ask.
     fn chunk_hits(
-        &self,
+        &mut self,
         scene: &Scene,
         stale: &[ResolvedRect],
         repaint: &DamageRegion,
@@ -94,13 +94,7 @@ impl WgpuRenderer {
     ) -> (Vec<bool>, Vec<bool>) {
         let mut hits_damage = vec![false; scene.len()];
         let mut hits_stale = vec![false; scene.len()];
-        let tile_index = TileChunkIndex::build(
-            scene
-                .iter()
-                .enumerate()
-                .filter(|(_, chunk)| chunk.bounds.overlaps(&viewport))
-                .map(|(index, chunk)| (counts::fitted(index), chunk.bounds)),
-        );
+        let tile_index = self.selection.resolve(scene, viewport, self.scale);
         let stale_logical: Vec<ResolvedRect> = stale
             .iter()
             .map(|rect| {
