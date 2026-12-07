@@ -41,7 +41,10 @@ spellings of a conjured uniform offset are gone: the ortho and source-rect alloc
 the *surface’s* matrix — and the one legitimate slot-0 binding is named `UniformSlot::surface()`
 rather than written as a literal. The other two sites the review named, `graph/liveness.rs` and
 `verify.rs`, are `.max()` folds over fixed non-empty ranges, not absence — landed 2026-12-10,
-`renderer/buffers/uniforms.rs`); the per-frame re-negotiation of
+`renderer/buffers/uniforms.rs`); D6 (the store's flusher exits on a `stop` flag the store sets in
+its `Drop`, not on `Arc::strong_count(&queue) == 1` — the probe asked a question about ownership
+and answered one about the store only by accident, and the flag makes the ordering explicit —
+landed 2026-12-10, `riode-toolkit-store/src/storage.rs`); the per-frame re-negotiation of
 surface format/present mode in `context.rs` (the `SurfaceConfiguration` is negotiated once per surface
 lifetime — at creation, `context.rs:266`, or once later by `ensure_configured` for a window that was
 unmapped at init), and the `expect("scene pass")` on the scene hot path (no `expect("scene pass")`
@@ -65,11 +68,6 @@ dials are one `RenderOptions` value read once by the host, `riode-engine-wgpu/sr
   - Why: fields that can disagree force every reader to defend; the disagreement is also what lets `respond` write into a half-finished child.
   - Where: `crates/toolkit/riode-toolkit-polkit/src/flow.rs`, `riode-toolkit-auth/src/pam.rs`, `riode-toolkit-io/src/socket/mod.rs`.
   - Fix: one `ConversationState`/`AbortReason` enum per domain; the sentinel cells and their match guards delete.
-- [ ] 🧱 **D6 — the store's tombstone protocol and its `strong_count` exit probe** — the state machine is a type now; the flusher still decides it is done by counting references.
-  - Landed: one keyed `enum KeyState { Pending(Vec<u8>), Removed }` under a single mutex (`crates/toolkit/riode-toolkit-store/src/queue.rs:15-18,57-59`), so `{Absent, Pending, Removed}` is one enum instead of two maps with prose ordering.
-  - Why: the strong-count probe can strand a final write that races a late `enqueue`, and it is the last piece of the protocol that is a guess rather than a signal.
-  - Where: `crates/toolkit/riode-toolkit-store/src/storage.rs:258` (`if Arc::strong_count(&queue) == 1 { return; }`), softened by the `Drop` drain at `:240-242`.
-  - Remains: an explicit shutdown signal instead of the count probe.
 ## Engine and renderer sentinels
 
 - [ ] 🧱 **D13 — prose-enforced field lifecycles in `NodeState`** — the visibility half landed with H3; what is left is the protocols, not the permissions.

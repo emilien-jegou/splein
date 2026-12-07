@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
@@ -43,6 +43,14 @@ pub struct Storage {
     /// Identifies this storage's temp files against any other storage — another
     /// runtime, another scope's flusher — pointing at the same directory.
     id: u64,
+    /// Set when no writer can exist any more: the flusher's exit condition.
+    ///
+    /// A flag, not the `Arc::strong_count(&queue) == 1` probe it replaces. That probe asked
+    /// "does anyone else hold the queue?", which is a fact about ownership — it happened to answer
+    /// the flusher's real question only because its own `Arc` was the last other one, and it read
+    /// *nothing* about the store. The flusher now asks the store's owner, through the one signal
+    /// the owner controls, and the ordering is explicit rather than incidental.
+    stop: Arc<AtomicBool>,
 }
 
 /// Who carries a queued key to the disk.
@@ -107,7 +115,14 @@ impl Storage {
         };
         let queue = Arc::new(Queue::default());
         let id = next_storage_id();
-        let carrier = carrier(spawn_flusher(Arc::clone(&queue), dir.clone(), id, scope));
+        let stop = Arc::new(AtomicBool::new(false));
+        let carrier = carrier(spawn_flusher(
+            Arc::clone(&queue),
+            Arc::clone(&stop),
+            dir.clone(),
+            id,
+            scope,
+        ));
         Self {
             dir,
             scope,
@@ -115,6 +130,7 @@ impl Storage {
             writable,
             carrier,
             id,
+            stop,
         }
     }
 
@@ -234,30 +250,40 @@ pub fn use_storage(scope: Scope) -> Rc<Storage> {
     opened
 }
 
-/// The final synchronous drain: the flusher thread's arc-count check races
-/// any write that lands in its last 40 ms window — a write made between its
-/// drain and its exit would never reach the disk. Draining here (after which
-/// no writer can exist) closes that window.
+/// The final synchronous drain.
+///
+/// The shutdown signal and the drain are one act: the flag tells the flusher it will not be needed
+/// again, and the drain here covers writes that landed inside its last window. A write made between
+/// the flusher's drain and its exit used to be the one that never reached the disk — after this
+/// drop no writer can exist, so there is nothing left to race.
 impl Drop for Storage {
     fn drop(&mut self) {
+        self.stop.store(true, Ordering::Release);
         self.queue.drain(&self.dir, self.id);
     }
 }
 
 /// Starts the flusher that drains `queue` every [`FLUSH_WINDOW`].
 ///
-/// The handle is dropped rather than kept, and the loop stops on its own: it exits
-/// when the queue's last other owner is gone, and it drains before returning, so
-/// the last window of writes is not the one that is lost.
-fn spawn_flusher(queue: Arc<Queue>, dir: PathBuf, id: u64, scope: Scope) -> std::io::Result<()> {
+/// The handle is dropped rather than kept, and the loop stops on its own: it exits when the store
+/// that started it says no writer can exist any more, and it drains before returning, so the last
+/// window of writes is not the one that is lost.
+fn spawn_flusher(
+    queue: Arc<Queue>,
+    stop: Arc<AtomicBool>,
+    dir: PathBuf,
+    id: u64,
+    scope: Scope,
+) -> std::io::Result<()> {
     thread::Builder::new()
         .name(format!("riode-store-{scope:?}"))
         .spawn(move || loop {
             thread::sleep(FLUSH_WINDOW);
-            queue.drain(&dir, id);
-            if Arc::strong_count(&queue) == 1 {
+            if stop.load(Ordering::Acquire) {
+                queue.drain(&dir, id);
                 return;
             }
+            queue.drain(&dir, id);
         })
         .map(|_handle| ())
 }
@@ -330,6 +356,7 @@ mod tests {
             writable: true,
             carrier: Carrier::Inline,
             id: next_storage_id(),
+            stop: Arc::new(AtomicBool::new(false)),
         };
 
         storage.write("setting", b"value".to_vec());
