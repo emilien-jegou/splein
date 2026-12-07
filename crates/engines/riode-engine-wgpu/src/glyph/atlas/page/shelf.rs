@@ -3,7 +3,7 @@
 use super::AtlasEntry;
 use super::super::super::imports::*;
 
-pub(super) const ATLAS_SIZE: u32 = 2048;
+pub(crate) const ATLAS_SIZE: u32 = 2048;
 /// Transparent gutter around every cell so linear taps at borders read
 /// replicated edge texels instead of neighbor glyphs.
 pub(super) const GUTTER: u32 = 2;

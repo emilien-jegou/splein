@@ -6,7 +6,7 @@ use super::GlyphStats;
 use rustc_hash::FxHashMap;
 
 #[path = "atlas/page.rs"]
-mod page;
+pub(crate) mod page;
 
 pub(crate) use page::AtlasEntry;
 

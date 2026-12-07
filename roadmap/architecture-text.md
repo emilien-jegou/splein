@@ -149,10 +149,31 @@ and differenced per frame. What it settles, in the words the phases below use:
     coordinate space, scope (glyph/run/block), clip and damage bounds, colour and blending — the
     checklist the item carried, unchanged.
 
-- [ ] 🧱 **Phase 7 — capability integration and workload tuning** — integrate the selection policy with a capability table (GPU features/limits → preferred paths and fallbacks), keeping the coverage path wherever supported, and verify resource creation against actual device limits instead of a fixed atlas dimension.
-  - Why: the device requests only `PIPELINE_CACHE | TIMESTAMP_QUERY` (`context.rs:177-178`), `limits` comes from `downlevel_defaults()` (so `max_texture_dimension_2d` is 2048 while `ATLAS_SIZE` is a bare 2048 constant never compared to it, `glyph/atlas/page/shelf.rs`), and the atlas format is fixed; a second GPU class must degrade by policy, not by panic or by silent wrong pixels.
-  - Where: `crates/engines/riode-engine-wgpu/src/context.rs` (device request, limits), `glyph/atlas.rs`, `pipeline/`.
-  - Gate: measured large/changing workloads across the target GPU classes; budgets, preparation scheduling and fallback thresholds tuned only against those traces, with visual review kept separate from benchmarking.
+- [ ] 🧱 **Phase 7 — capability integration and workload tuning** — integrate the selection policy with
+  a capability table (GPU features/limits → preferred paths and fallbacks), keeping the coverage path
+  wherever supported, and verify resource creation against actual device limits instead of a fixed
+  atlas dimension.
+  - Why: the device requests only `PIPELINE_CACHE | TIMESTAMP_QUERY` (`context.rs`), `limits` comes
+    from `downlevel_defaults()`, and the atlas format is fixed; a second GPU class must degrade by
+    policy, not by panic or by silent wrong pixels.
+  - **Landed 2026-12-15: the atlas dimension is checked against the device.** `device_limits.rs` puts
+    the two facts in one place — `requested(adapter.limits())` is the limits Riode asks for, and
+    `atlas_fits(max_texture_dimension_2d)` is the one requirement it will not start without. The check
+    matters because `Limits::using_resolution` copies the adapter's resolution limits *as they are*,
+    down as well as up: an adapter whose largest texture is 1024 gets limits `request_device` accepts
+    happily, and the 2048 px atlas texture would only be refused later, at the first glyph. It now
+    fails the start, naming both numbers and the constant to lower. Pinned by
+    `device_limits_tests` — the boundary is `ATLAS_SIZE` itself, not a copy of it, and the small-adapter
+    case asserts that the request follows the adapter *and* that the atlas check is what refuses it.
+  - Remains: the capability table itself (features/limits → preferred paths and fallbacks), the atlas
+    *format* choice against `TextureFormat` support, and the workload tuning. All three want measured
+    traces across GPU classes and a visual pass, which is the owner's environment — the limits half
+    landed first because it is the half that can be wrong without anyone noticing.
+  - Where: `crates/engines/riode-engine-wgpu/src/context.rs` (device request), `device_limits.rs`
+    (the policy), `glyph/atlas.rs`, `pipeline/`.
+  - Gate: measured large/changing workloads across the target GPU classes; budgets, preparation
+    scheduling and fallback thresholds tuned only against those traces, with visual review kept
+    separate from benchmarking.
 
 ## Cross-cutting questions that gate the phases above
 

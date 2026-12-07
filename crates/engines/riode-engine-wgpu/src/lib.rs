@@ -4,6 +4,7 @@ mod clip;
 mod command;
 mod context;
 mod counts;
+mod device_limits;
 pub(crate) mod formats;
 mod glyph;
 mod image;

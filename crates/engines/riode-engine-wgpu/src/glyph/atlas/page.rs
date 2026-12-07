@@ -3,7 +3,7 @@
 use rustc_hash::FxHashMap;
 
 #[path = "page/shelf.rs"]
-mod shelf;
+pub(crate) mod shelf;
 
 #[path = "page/repack.rs"]
 mod repack;

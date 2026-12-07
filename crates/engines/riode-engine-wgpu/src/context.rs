@@ -175,8 +175,12 @@ fn select_best_adapter(
 }
 
 async fn create_device(adapter: &Adapter) -> Result<(Device, Queue), String> {
+    // What the renderer cannot degrade past, stated before a device is asked for anything: an
+    // adapter too small for the glyph atlas fails here, naming both numbers, instead of leaving the
+    // first glyph to create a texture the device refuses.
+    crate::device_limits::atlas_fits(adapter.limits().max_texture_dimension_2d)?;
     // Accommodate weak/older Intel iGPUs by capping requirements to downlevel defaults
-    let limits = wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits());
+    let limits = crate::device_limits::requested(adapter.limits());
 
     adapter
         .request_device(&DeviceDescriptor {
