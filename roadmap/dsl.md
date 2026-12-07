@@ -15,21 +15,40 @@ is a hint, the symbol is the claim.
 The direction already agreed and half-shipped: a prop owns its literal grammar and its
 diagnostics; `view!` lowering emits the property's macro path and knows nothing else.
 
-- [ ] 🧭 **`format!`-style holes in grammar values** — `shadow="0 8 {blur} 0 #00000040"`,
-  `fill="linear-gradient(90deg, #101014, {tint})"`. The literal splits on `{expr}` *before* the
-  grammar parses; fixed segments parse as today; hole contents splice in as Rust expression
-  tokens.
-  - Why: today a computed stop or radius has no string form, which is the one thing the
-    "strings are for statics, expressions stay first-class" rule promised.
-  - Where: `value_parser/`, `props_bundle.rs` (`#[grammar]` fields accept `Option<Prop<T>>`),
-    the dynamic paint path `prop_dynamic`.
-  - Gate: the holed shadow compiles; mutating `blur`'s signal re-evaluates only the holed
-    segment; hole-free literals emit byte-identical uniforms to today.
-  - Needs: grammar output becomes `Prop<T>`, `Prop::Static` for hole-free literals,
-    `Prop::Dynamic(Rc<dyn Fn() -> T>)` for holed ones. The routing this rides on landed
-    2026-12-14 (`aa893cd3`): `riode-elements-schema::group_grammar`/`text_grammar` answer with a
-    `Grammar` shape (`Group`, `Sized`, `Text`) carrying the arity, and the size vocabulary moved to
-    that crate with it — so a grammar change is one edit, in the crate that owns the grammar.
+- [ ] 🧭 **`format!`-style holes in grammar values, and the live value behind them** —
+  `shadow="0 8 {blur} 0 #00000040"`, `fill="linear-gradient(90deg, #101014, {tint})"`. One change, not
+  two: a hole whose value cannot be live is just a slower literal, and a live value with no hole has
+  no string form. **Worked out 2026-12-15 into an ordered four-step job, because the item as written
+  ("grammar output becomes `Prop<T>`") hides which end to start from.**
+  - *Step 1 — the sink.* Every paint setter takes `impl Into<T>` (`group/text_props.rs`'s declaration
+    table, `group/syntax/paint.rs`'s prop macros), so a `Prop<T>` has nowhere to land on an element;
+    only the `#[derive(Props)]` bundle path takes `Option<Prop<T>>`. Widen the paint setters (and the
+    group's, in the same table) to `impl IntoProp<T>` — mechanical, one row per prop, and it makes the
+    dynamic form reachable *before* any hole exists.
+  - *Step 2 — the emitters.* The lowering is entirely macro-time today:
+    `value_parser/shadow.rs` emits `ShadowProp::elevation(…)`/`css(…)`, `paint.rs` the gradient ops,
+    `filter.rs` the composed matrix. Each needs a dynamic twin that answers
+    `Prop::Dynamic(Rc::new(move || <T as FromStr>::from_str(&rendered_text).unwrap_or_default()))`.
+    That is one grammar at a time, each with its own `FromStr` already in `riode-grammar` — the same
+    parser the attribute uses, which is why the two cannot disagree about what the string means.
+  - *Step 3 — the split.* `view!` hands the literal to the property macro whole; a hole means the
+    macro must see `{expr}` segments. The split is at the *macro boundary*, not in `riode-grammar`:
+    the fixed segments still parse at expansion (a typo stays a build error), and only the holed ones
+    are formatted at read time. `PropsWhen`/`Prop` already carry the closure shape.
+  - *Step 4 — the gate the item names.* "Only the holed segment re-evaluates" is then about the
+    *rendering*, not the grammar: the static segments are compiled into the closure's format string
+    once, and a read costs one format plus one parse of the whole value. If that ever shows in a
+    frame, the fix is per-grammar (parse the fixed segments once, splice numbers), and it is a
+    grammar's decision to make, not this macro's.
+  - Why not started: steps 1–4 are one coherent change and step 2 alone is a dozen emitters. Half of
+    it (a widened sink with no dynamic emitter, or a holed shadow with nothing else) would be a second
+    way of writing one prop, which is the drift `roadmap/animation.md`'s `animate=` row was closed
+    for. It wants a whole turn with the paint setter table open.
+  - Where: `riode-elements/src/group/{text_props.rs,syntax/paint.rs,mod.rs}` (sinks),
+    `riode-elements/macros/src/primitives/value_parser/` (emitters), `props_bundle.rs`
+    (`#[grammar]` fields), the dynamic paint path `prop_dynamic`.
+  - Gate: the holed shadow compiles; mutating `blur`'s signal re-evaluates the hole and nothing else;
+    hole-free literals emit byte-identical uniforms to today.
 
   ```rust
   // before — a computed stop has no string form, so the whole shadow becomes a constructor
@@ -40,26 +59,6 @@ diagnostics; `view!` lowering emits the property's macro path and knows nothing 
   <g shadow="0 8 {blur} #00000066" />
   <g fill="linear-gradient(90deg, #101014, {tint})" />
   ```
-
-- [ ] 🧭 **Signal support through grammars** — the hole expression may read a `Signal<f32>`; the
-  emitted `Prop::Dynamic` closure reads it under the ambient subscriber, so the value is live.
-  - Why: `#[grammar]` fields carrying markers preserved liveness; string grammars currently
-    throw it away, so the same prop is live in one spelling and frozen in the other.
-  - Where: same as above; one rule for all grammars — output is always `Prop<T>`, "static" is
-    the hole-free case, so no call site has two paths.
-  - Gate: a bundle field driven by `shadow="0 8 {s.blur} 0 #a"` repaints when `s.blur` flips and
-    does not repaint when unrelated signals change.
-
-  ```rust
-  // before — live in one spelling, frozen in the other, for the same prop
-  <g filter={filter_chain} />          // a signal: live
-  <g filter="grayscale 1" />           // a literal: static, and a signal cannot enter it
-
-  // after — one rule, whichever spelling
-  <g filter="grayscale {amount}" />    // amount: Signal<f32> — live
-  ```
-  - Needs: the holes task; they are one change. The inventory migration they waited on landed
-    2026-12-14, so the `Prop` unification starts here.
 
 ## Tooling surface the DSL has to expose
 
