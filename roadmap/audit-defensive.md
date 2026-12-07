@@ -97,11 +97,17 @@ dials are one `RenderOptions` value read once by the host, `riode-engine-wgpu/sr
     (`foundation/clip_axes.rs:59-62`, an `f32::INFINITY` width with a `NEG_INFINITY` origin), and the
     clip stack folds those rects by `intersect`. A `Px` cannot hold an infinity — that is the point of
     it — so the conversion forces the question the sentinel was postponing. Order:
-    1. **The clip is a span per axis, not a rect.** `Option<(f32, Px)>` per axis (or a `Clip` with
-       `x: Option<Span>, y: Option<Span>`), narrowed axis by axis, so "unbounded" is a variant instead
-       of an infinity. Only `ClipAxes::bound`/`narrow` and the three consumers that `intersect` or
-       `contains` against `active_clip` change (`input/hit.rs`, `tree/node.rs`
-       `compute_visual_bounds`/`compute_layout_bounds`, `pipeline/damage.rs`) — seventeen call sites.
+    1. **The clip is a span per axis, not a rect.** `Option<ClipSpan>` per axis (a `Clip` value),
+       narrowed axis by axis, so "unbounded" is a variant instead of an infinity. Scope, counted on
+       2026-12-11 after the naive estimate of "seventeen call sites" proved wrong: the hit path is
+       plumbing (`input/hit.rs` `contains_clipped`, `tree/node.rs` `compute_visual_bounds` /
+       `compute_layout_bounds`), but `pipeline/damage.rs` uses the carried clip as a **rect**, not as
+       a bound — `DamageAccum::clip` intersects old and new boxes (lines 452-474), the shift merge
+       tests `a.clip.contains_rect(&b.clip)` and pushes `a.clip` into `plan.region` (294-295), and
+       `SpatialContext::clip` is threaded through the walk. So this half owns the damage pipeline's
+       clip arithmetic too: four files, not a rename. `Clip` should therefore answer the three
+       questions damage asks of a rect — `intersect(bounds)`, `contains_rect(other)`, and a way to
+       state a merge key — instead of exposing a rect to re-derive them.
     2. **Then the extent.** `ResolvedRect::new` takes `impl Into<Px>` for both, `is_finite` narrows to
        the origin, and `clamp_width`/`clamp_height` lose their last gate (that is D1's tail).
     Doing it the other way round lands a `Px::UNBOUNDED = f32::MAX` sentinel, which is the same
