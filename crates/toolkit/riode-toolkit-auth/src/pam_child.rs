@@ -42,6 +42,42 @@ pub(crate) struct Service<'a> {
     pub user: &'a str,
 }
 
+/// Why a [`Service`] cannot be handed to libpam.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ServiceError {
+    /// One of the three strings holds a NUL byte, which a C string cannot carry.
+    InteriorNul {
+        /// Which field, so the message names the argument rather than the call.
+        field: &'static str,
+    },
+}
+
+/// The three strings `pam_start_confdir` takes, as C strings, validated once.
+///
+/// `CString::new(text).unwrap_or_default()` used to sit at the call site, so a
+/// NUL in the user name or the service name reached libpam as the *empty*
+/// string: a start that fails for a reason nothing can read back, one layer
+/// above an argument that looked correct. Validating ahead of the FFI block
+/// leaves the call site no fallback to take.
+struct CService {
+    config_dir: CString,
+    config: CString,
+    user: CString,
+}
+
+impl CService {
+    fn new(service: &Service<'_>) -> Result<Self, ServiceError> {
+        let checked = |field: &'static str, text: &str| {
+            CString::new(text).map_err(|_| ServiceError::InteriorNul { field })
+        };
+        Ok(Self {
+            config_dir: checked("config_dir", service.config_dir)?,
+            config: checked("config", service.config)?,
+            user: checked("user", service.user)?,
+        })
+    }
+}
+
 /// The scripted stub: plays the script's events, reading one Response for
 /// every Message prompt, then exits with the script's final event.
 fn run_stub(script: &str, reader: &mut BufReader<UnixStream>, writer: &mut BufWriter<UnixStream>) {
@@ -165,15 +201,25 @@ fn run_pam(
         conv: conversation,
         appdata: state.as_ptr(),
     };
-    let c_string = |text: &str| CString::new(text).unwrap_or_default();
+    let service = match CService::new(service) {
+        Ok(service) => service,
+        Err(ServiceError::InteriorNul { field }) => {
+            tracing::error!(
+                target: "riode::toolkit",
+                "pam: the {field} holds a NUL byte, which libpam cannot read; refusing to start"
+            );
+            let _unused = Frames::new(&mut *writer).write(&PamEvent::Exit(PamResult::StartFailed)); // best-effort: the parent may be gone
+            return;
+        }
+    };
     let mut handle: PamHandle = std::ptr::null_mut();
     // SAFETY: FFI per libpam's contract; the child owns every allocation.
     let status = unsafe {
         (pam.start_confdir)(
-            c_string(service.config).as_ptr(),
-            c_string(service.user).as_ptr(),
+            service.config.as_ptr(),
+            service.user.as_ptr(),
             &conv,
-            c_string(service.config_dir).as_ptr(),
+            service.config_dir.as_ptr(),
             &mut handle,
         )
     };
@@ -252,3 +298,7 @@ extern "C" fn conversation(
     }
     0 // PAM_SUCCESS
 }
+
+#[cfg(test)]
+#[path = "pam_child_tests.rs"]
+mod tests;

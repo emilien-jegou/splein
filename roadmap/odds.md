@@ -4,7 +4,7 @@
 > `.agents/roadmap-process.md`
 
 The source is `docs/bug-investigations/odds.md`: 60 negative or neutral entries scored out of 5. This
-file carries the 7 scoring **3/5 and above**, priority is the score, and the sections are ordered by
+file carries the 6 scoring **3/5 and above**, priority is the score, and the sections are ordered by
 it; the 27 below the line are `odds-deferred.md`.
 
 A heading is a triage band, not certainty: the audit's rule is inherited — *finding a source location
@@ -40,12 +40,6 @@ there, because the tree moved after the audit was written.
 
 ## 3/5 — slightly negative
 
-- [ ] 🐛 **PAM turns invalid C strings into empty strings** *(odds 16)* — a value that is not a valid C
-  string becomes `""` at the FFI boundary instead of being rejected.
-  - Why: an empty password is a valid-looking value one layer up, so bad config reads as a failed
-    login.
-  - Where: `crates/toolkit/riode-toolkit-auth/src/pam.rs`, `wire.rs` (the conversions).
-  - Gate: each conversion with an embedded NUL and with invalid UTF-8, asserting a typed error.
 - [ ] 🐛 **Every DDC setter spawns a thread and enumerates monitors** *(odds 24)* — a brightness write
   re-enumerates the bus, so a drag queues behind enumeration.
   - Why: a fixed per-setter cost on the one path a person drags.
