@@ -20,11 +20,14 @@ diagnostics; `view!` lowering emits the property's macro path and knows nothing 
   two: a hole whose value cannot be live is just a slower literal, and a live value with no hole has
   no string form. **Worked out 2026-12-15 into an ordered four-step job, because the item as written
   ("grammar output becomes `Prop<T>`") hides which end to start from.**
-  - *Step 1 — the sink.* Every paint setter takes `impl Into<T>` (`group/text_props.rs`'s declaration
-    table, `group/syntax/paint.rs`'s prop macros), so a `Prop<T>` has nowhere to land on an element;
-    only the `#[derive(Props)]` bundle path takes `Option<Prop<T>>`. Widen the paint setters (and the
-    group's, in the same table) to `impl IntoProp<T>` — mechanical, one row per prop, and it makes the
-    dynamic form reachable *before* any hole exists.
+  - *Step 1 was a phantom — the sink exists, and it is now pinned.* `IntoPropValue` carries an
+    `Fn() -> T` impl (`reactive/prop.rs`), so `view!`'s attribute lowering accepts a producer today:
+    `<g fill={move || Paint::from(tint.get())} />` compiles, reaches the marker by name, and rides
+    `bindings.paint` — the dynamic path, re-evaluated under the subscriber — while a literal resolves
+    once into `paint.surface` and pays for no binding.
+    `riode-elements/tests/live_paint_probe.rs` pins both halves. Nothing has to be widened before the
+    emitters: a paint prop's live form is already spellable, which is why the holes' value is the
+    *string grammar* and only that.
   - *Step 2 — the emitters.* The lowering is entirely macro-time today:
     `value_parser/shadow.rs` emits `ShadowProp::elevation(…)`/`css(…)`, `paint.rs` the gradient ops,
     `filter.rs` the composed matrix. Each needs a dynamic twin that answers
@@ -40,13 +43,12 @@ diagnostics; `view!` lowering emits the property's macro path and knows nothing 
     once, and a read costs one format plus one parse of the whole value. If that ever shows in a
     frame, the fix is per-grammar (parse the fixed segments once, splice numbers), and it is a
     grammar's decision to make, not this macro's.
-  - Why not started: steps 1–4 are one coherent change and step 2 alone is a dozen emitters. Half of
-    it (a widened sink with no dynamic emitter, or a holed shadow with nothing else) would be a second
-    way of writing one prop, which is the drift `roadmap/animation.md`'s `animate=` row was closed
-    for. It wants a whole turn with the paint setter table open.
-  - Where: `riode-elements/src/group/{text_props.rs,syntax/paint.rs,mod.rs}` (sinks),
-    `riode-elements/macros/src/primitives/value_parser/` (emitters), `props_bundle.rs`
-    (`#[grammar]` fields), the dynamic paint path `prop_dynamic`.
+  - Why not started: steps 2–3 are one coherent change and step 2 alone is a dozen emitters. Half of
+    it (a holed shadow with nothing else, or a dynamic emitter with no hole to reach it) would be a
+    second way of writing one prop, which is the drift `roadmap/animation.md`'s `animate=` row was
+    closed for. It wants a whole turn with `value_parser/` open.
+  - Where: `riode-elements/macros/src/primitives/value_parser/` (emitters and the split),
+    `props_bundle.rs` (`#[grammar]` fields). The sink needs nothing.
   - Gate: the holed shadow compiles; mutating `blur`'s signal re-evaluates the hole and nothing else;
     hole-free literals emit byte-identical uniforms to today.
 

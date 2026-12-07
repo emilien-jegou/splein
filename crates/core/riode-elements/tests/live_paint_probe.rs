@@ -1,0 +1,55 @@
+// Responsibility: A paint attribute may be a live closure — the marker channel's dynamic leg, which
+// the grammar-hole work depends on and which nothing pinned.
+
+//! `fill={move || Paint::from(tint.get())}` reaches `GroupViewProp::Args` through `IntoPropValue`,
+//! which already carries an `Fn() -> T` impl. Two things are worth pinning. First, that the attribute
+//! lowering accepts a closure at all — `view!` resolves the marker by name and the value has to
+//! satisfy the prop's own bound, which is a compile-time claim. Second, that the entry it produces
+//! paints through the same marker a literal does: a closure is a value producer, not a different
+//! kind of prop.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use riode_core::dsl::IntoElement;
+use riode_core::foundation::Color;
+use riode_core::reactive::{ambient_guard, Cx, ReactiveRuntime, Signal};
+use riode_elements_macros::view;
+use riode_primitives::fill::{fill, Paint};
+
+/// The DSL claim, as a function that has to compile: the attribute takes a producer, and the marker
+/// is resolved by name from the same table a literal goes through.
+#[allow(dead_code)]
+fn live_fill(tint: Signal<Color>) -> impl IntoElement {
+    view! { <g fill={move || Paint::from(tint.get())} /> }
+}
+
+/// The live spelling and the literal spelling reach the same slot: one evaluates a producer, the
+/// other a value, and neither is a special case downstream.
+#[test]
+fn a_closure_fill_paints_like_a_literal() {
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::default()));
+    let _ambient = ambient_guard(&runtime);
+    let _cx = Cx::new(Rc::clone(&runtime));
+    let tint = Signal::new(Rc::clone(&runtime), Color::hex(0x00FF00));
+
+    let live = riode_elements::group::build()
+        .prop::<fill>(move || Paint::from(tint.get()))
+        .into_def();
+    let still = riode_elements::group::build()
+        .prop::<fill>(Paint::from(Color::hex(0xFF0000)))
+        .into_def();
+
+    assert!(
+        live.bindings.paint.is_some(),
+        "a producer rides the dynamic paint binding, which is re-evaluated under the subscriber"
+    );
+    assert!(
+        still.paint.surface.is_some(),
+        "a literal resolves now and stays in the static paint"
+    );
+    assert!(
+        still.bindings.paint.is_none(),
+        "and does not pay for a binding it does not need"
+    );
+}
