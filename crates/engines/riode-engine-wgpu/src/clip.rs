@@ -40,9 +40,9 @@ impl ClipStack {
 
     /// The folded region as a rect, for the scissor math downstream.
     ///
-    /// The infinite extent is the renderer's stand-in for "this axis is not clipped", and it is now
-    /// produced in one place instead of by every fold: `roadmap/audit-defensive.md` D2 step 2 owns
-    /// removing it.
+    /// The infinite extent is the renderer's stand-in for "this axis is not clipped", and it is
+    /// produced in one place instead of by every fold: `Clip::to_unbounded_rect`, which
+    /// `roadmap/audit-defensive.md` keeps for exactly this consumer.
     pub(crate) fn current(&self) -> Option<ResolvedRect> {
         self.region().map(Clip::to_unbounded_rect)
     }

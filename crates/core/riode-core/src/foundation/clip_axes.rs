@@ -3,8 +3,8 @@
 // Two halves of one question. `ClipAxes` is what an author writes (`clip`, `clip_x`, `clip_y`); `Clip`
 // is what a walk carries down, and it states "nothing cuts this axis" as a variant rather than as an
 // infinite extent. A rect cannot say that: `f32::INFINITY` is a number, so every consumer has to
-// remember that it is a sentinel, and a `Px` sitting on the same rect cannot hold it at all
-// (`roadmap/audit-defensive.md` D2).
+// remember that it is a sentinel. That is why the walk carries a `Clip` and the one scissor that
+// still wants a rect asks [`Clip::to_unbounded_rect`] for it (`roadmap/audit-defensive.md` D2).
 
 use super::geometry::{Point, ResolvedRect};
 
@@ -160,8 +160,10 @@ impl Clip {
     ///
     /// The one place the sentinel still exists, and it exists for one consumer: a scissor that has
     /// always been `min`/`max` against a rect and reads an infinity as "no bound". Everything that
-    /// walks the tree uses [`Clip::restrict`] instead. `roadmap/audit-defensive.md` D2 step 2 is
-    /// what deletes this, together with the `Px` extent of `ResolvedRect`.
+    /// walks the tree uses [`Clip::restrict`] instead.
+    ///
+    /// It stays: `roadmap/audit-defensive.md` records D2 step 2 — a `Px` extent on `ResolvedRect` —
+    /// as dropped by the owner, because a clamp no reader can observe is not worth its call sites.
     pub fn to_unbounded_rect(self) -> ResolvedRect {
         let (x, width) = self.x.as_rect_half((f32::NEG_INFINITY, f32::INFINITY));
         let (y, height) = self.y.as_rect_half((f32::NEG_INFINITY, f32::INFINITY));
