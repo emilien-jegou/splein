@@ -82,7 +82,7 @@ and differenced per frame. What it settles, in the words the phases below use:
   - Gate: a written wgpu-safe lifetime coordination argument (when queue uploads become visible, what cached geometry may reference) **before** implementation, plus measured churn/uploads/evictions/re-emission on a large changing workload. Human review if invalidation changes visibly.
   - Needs: a Riode equivalent of a GPU-safe reuse signal — the draw-token idea; without it, eviction is unsound.
 
-- [ ] 🐛 **Phase 5 — transform-scale policy** — state expected behavior separately for translation, device scale, uniform scale, non-uniform scale, rotation, shear and perspective (where supported), then make the remaining half of raster scale explicit.
+- [?] 🐛 **Phase 5 — transform-scale policy** — state expected behavior separately for translation, device scale, uniform scale, non-uniform scale, rotation, shear and perspective (where supported), then make the remaining half of raster scale explicit. **Landed 2026-12-14 on judgement, not on a benchmark**, and `[?]` because the visual pass that clears it is the owner's.
   - Landed: the quantized raster scale is in glyph identity and in the atlas slot, and transform compatibility is already in reuse validity — `exact_cache_key(…, q16(s))` (`glyph/raster.rs:533`), `scale_q16` in the slot, and the `Transform::is_translation` gate in chunk reuse (`cache.rs:105-108`, `renderer/scene_build/cache_chunk.rs:32-36`).
   - Why: scene transforms move quad geometry but the raster scale comes from device density × render scale (`renderer/init.rs:194`), so a uniformly scaled run stretches a device-scale raster; every candidate fix changes raster identity and cache pressure.
   - Where: `glyph/raster.rs` (the keys — identity lives here, not in `scene/glyph.rs`), `command/text.rs:110` (`quantize_raster_scale`), `renderer/init.rs:194`.
@@ -96,12 +96,27 @@ and differenced per frame. What it settles, in the words the phases below use:
   - What *does* re-raster under a transform is the subpixel phase, not the scale: a half-pixel
     translation re-rasterizes all fifteen cells, and the 2×/0.5×/rotate arms re-rasterize twelve only
     because multiplying the pen positions changes their fractions. The transform's cost is phase churn.
-  - So what is left for the review is a policy, not an investigation, in four questions: (i) does the
-    transform's uniform scale join `quantize_raster_scale(device × render_scale)`, and in what buckets;
-    (ii) what caps the raster size a 4× display run would ask for; (iii) does the 0.5× case release the
-    coverage it does not draw (the memory half); (iv) what happens to the phase key, since a scaled
-    *and* moving run would otherwise pay both rasterizations. Rotation and shear are not this item's:
-    no scale bucket corrects a stretched rotation, so they belong to Phase 1's selection policy.
+  - **The policy, decided and landed** (`command/text.rs`): raster scale = device scale ×
+    `sqrt|det|` of the placement, clamped to `[0.25, 4]`. Rotation and shear leave it at 1 — they
+    stretch coverage without needing more of it — a uniform 2× gives 2, and a non-uniform 2×/1× gives
+    `√2`, the geometric mean being the only answer one bitmap can give for two axes. The clamp is a
+    memory bound: a 100× run is stretched from a 4× raster rather than rasterized at 100×. The 0.5×
+    case releases the coverage it does not draw for the same reason the 2× case gains it. Pinned by
+    `command/text_tests.rs` (rotation, shear, translation and the identity all leave the scale alone;
+    a uniform scale reaches it; the mean is axis-symmetric; the clamp holds and a degenerate matrix
+    gives `0.25` rather than zero).
+  - Fixed with it: the phase residual is a *device*-px offset while the bitmap is *raster*-px, so
+    `glyph_quad` now takes both and converts before subtracting. At `|det| = 1` they are equal and the
+    arithmetic is byte-identical, which is why the ordinary path is untouched — and the engine's 39
+    test binaries confirm it.
+  - Deliberately not done: the phase grid stays on the device grid, so a 2× run quantizes its
+    subpixel phase four times coarser than its raster resolves. That is a refinement to revisit if
+    scaled text ever reads as phase-shifted rather than merely soft, not a defect.
+  - What clears the `[?]`: a human pass over the matrix at tiny, ordinary and large sizes — the
+    numbers above prove cache identity and that the identity case did not move; they cannot prove the
+    glyphs look right.
+  - Rotation and shear are still not this item's: no scale bucket corrects a stretched rotation, so
+    they remain Phase 1's selection question.
 
 - [ ] 🔬 **Phase 6 — text strokes and mask filters (scope decision first)** — decide whether these are requirements; if so, define effect semantics, coordinate space, scope (glyph/run/block), clip and damage bounds, color/blending and performance expectations.
   - Landed, for shadows only: `GlyphShadowLayer { dx, dy, sigma, spread, opacity }` with `outset()` (`scene/glyph_shadow.rs:21-40`), carried on `SceneCommand::DrawGlyphs` (`scene/command.rs:92`) and executed by a blur stage with its own cache (`src/text_shadow/`).

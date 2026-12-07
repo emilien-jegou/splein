@@ -118,28 +118,48 @@ transform, so anything the second frame re-does is the transform's doing. 16 px 
 | integer pens, 2× | **0** | **15 / 1 771** | **0** | 90 |
 | integer pens, 0.5× | **0** | **15 / 1 771** | **0** | 90 |
 
-**The scene transform does not enter raster identity.** The last three rows are the proof: with pens
-on integer boundaries, a 2× and a 0.5× placement perform zero rasterizations and keep exactly the
-identity arm's fifteen bitmaps. The quad is transformed; the coverage is not. A 2× run therefore
-draws a 16 px raster stretched to 32 px — half the linear resolution it should have — and a 0.5× run
-draws a 16 px raster squeezed to 8 px, four times the texels it needs.
+**The table above is the pre-policy reading, kept because it is what the policy was decided from.**
+It said: the scene transform does not enter raster identity — with pens on integer boundaries, a 2×
+and a 0.5× placement performed zero rasterizations and kept exactly the identity arm's fifteen
+bitmaps, so a 2× run drew a 16 px raster stretched to 32 px (half the linear resolution it should
+have) and a 0.5× run drew it squeezed to 8 px, four times the texels it needed. What a transform did
+re-raster was the subpixel phase: a half-pixel translation re-rasterized all fifteen cells, and the
+2× / 0.5× / rotate arms re-rasterized twelve only because multiplying the pen positions changed their
+fractions.
 
-**What a transform *does* re-raster is the subpixel phase.** A half-pixel translation re-rasterizes
-all fifteen cells, because the phase is in the glyph key. The 2× / 0.5× / rotate arms re-rasterize
-twelve only because multiplying the pen positions changes their fractions. So the cost of a
-transform is phase churn, not scale — which is also why the `churn` arm of the baseline above is the
-expensive one, and why *moving* text is expensive while *scaled* text is cheap and wrong.
+## The policy Phase 5 decided
 
-**Consequences for the policy Phase 5 has to state:**
+Decided on judgement rather than on a benchmark — the numbers say what the code does, not what it
+should do — and landed in `command/text.rs`:
 
-1. A uniform scale is currently free and blurry. Folding the transform's uniform scale into the
-   raster scale (`quantize_raster_scale(device × render_scale)` today) is what would make 2× text
-   sharp, and it costs a re-raster per new scale bucket — the same mechanism already paid for a
-   device-scale change.
-2. A 0.5× run carries four times the coverage it draws. That is the memory half of the same
-   decision.
-3. Rotation and shear are stretched from an axis-aligned raster, which is what a path/DF mode exists
-   to fix; no amount of raster-scale bucketing corrects a rotated stretch, so this is Phase 1's
-   selection question (a rotated subrun is a different mode), not Phase 5's scale question.
-4. Phase churn is orthogonal and already expensive: any subpixel motion re-rasterizes. A policy that
-   folds scale in must say what happens to the phase key, or a scaled *and* moving run pays both.
+**Raster scale = device scale × the placement's uniform scale, clamped.** The uniform part is
+`sqrt|det|`, the area-preserving magnitude of the matrix: rotation and shear leave it at 1 (they
+stretch coverage without needing more of it), a uniform 2× gives 2, a non-uniform 2×/1× gives `√2` —
+the geometric mean, which is the only answer one bitmap can give for two axes. The clamp is
+`[0.25, 4]` and it is a memory bound, not a quality one: a run scaled 100× is stretched from a 4×
+raster rather than rasterized at 100×.
+
+What changed in the same edit: the subpixel residual the phase does not absorb is a *device*-px
+offset while the bitmap's pixels are *raster*-px, so `glyph_quad` now takes both scales and converts
+before subtracting — at a 2× placement they differ by 2, and mixing them would misplace every glyph
+by up to a logical pixel. At `|det| = 1` the two scales are equal and the arithmetic is byte-identical
+to before, which is what keeps the ordinary path untouched.
+
+Measured after the change, same arms:
+
+| placement | raster calls | bitmap entries / bytes |
+|---|---|---|
+| integer pens, identity | 0 | 15 / 1 771 |
+| integer pens, 2× | **15** | 30 / **7 014** |
+| integer pens, 0.5× | **15** | 30 / 2 754 |
+| rotate 15° | 12 | 27 / 3 181 (unchanged — rotation is not a scale) |
+| shear x 0.5 | 0 | 15 / 1 815 (unchanged) |
+
+A 2× run now rasterizes its own 2× coverage — 7 014 B against 1 771 B, four times the area of a
+bitmap twice the linear size — and the cases whose uniform magnitude is 1 are bit-for-bit unchanged.
+
+Still open, and deliberately: **the phase grid stays on the device grid**, so a 2× run quantizes its
+subpixel phase four times coarser than its raster could resolve. It is a refinement, not a defect —
+the bitmap is already denser than the grid it is placed on — and it is the piece to revisit if
+scaled text ever looks phase-shifted rather than merely soft. **The visual pass is the owner's**: this
+document can prove identity arithmetic and cache identity; it cannot prove the glyphs look right.

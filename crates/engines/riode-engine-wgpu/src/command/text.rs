@@ -138,7 +138,13 @@ impl Batch {
         c: [f32; 4],
         offset_dev: (f32, f32),
     ) -> Vec<RunSegment> {
-        let q = quantize_raster_scale(self.scale);
+        // The raster scale is what the coverage is rasterized *at*, so it has to include the
+        // placement's own scale — a run drawn 2x is 2x the device pixels per logical pixel, and a
+        // device-scale raster stretched over it is half the resolution it should have. The
+        // transform's uniform magnitude is the area-preserving part of the matrix (`sqrt|det|`),
+        // which leaves rotation and shear at 1 and a 2x scale at 2.
+        let raster_scale = raster_scale(self.scale, t);
+        let q = quantize_raster_scale(raster_scale);
         let sq16 = texel::q16(q);
 
         // Screen-space motion inference, sharp pass only: a shadow layer's
@@ -186,7 +192,7 @@ impl Batch {
                     line.font_size,
                     qx,
                     qy,
-                    self.scale,
+                    raster_scale,
                     &mut |bmp: Option<crate::glyph::GlyphBitmap>| {
                         let Some(out) = bmp.and_then(|b| {
                             if b.width == 0 || b.height == 0 {
@@ -224,7 +230,7 @@ impl Batch {
                 if segment.is_none() {
                     segment = Some((vert_start, e.page));
                 }
-                for (pos, uv) in glyph_quad(e, bl, bt, (pen_x, pen_y), (fx, fy), q, t) {
+                for (pos, uv) in glyph_quad(e, bl, bt, (pen_x, pen_y), (fx, fy), self.scale, q, t) {
                     self.glyph_verts.push(GlyphVertex { pos, uv, color: c });
                 }
             }
@@ -249,6 +255,20 @@ fn shadow_layer_color(color: &Color, opacity: f32, op: f32) -> [f32; 4] {
     [lin.r, lin.g, lin.b, a]
 }
 
+/// The placement's uniform scale, clamped so one huge transform cannot ask the atlas for a
+/// billboard-sized raster.
+///
+/// `sqrt|det|` is the area-preserving magnitude: rotation and shear leave it at 1 (they stretch
+/// coverage without needing more of it), a uniform 2x gives 2, and a non-uniform 2x/1x gives
+/// `sqrt 2` — a compromise the raster cannot do better on, since one bitmap serves both axes.
+/// The clamp is a memory bound, not a quality one: above 4x the raster stops growing, so a run
+/// scaled to 10x is stretched from a 4x raster rather than rasterized at 10x.
+pub(super) fn raster_scale(device: f32, t: Transform) -> f32 {
+    let det = (t.a * t.d - t.b * t.c).abs();
+    let uniform = if det.is_finite() { det.sqrt() } else { 1.0 };
+    device * uniform.clamp(0.25, 4.0)
+}
+
 /// Builds the six vertices of one atlas glyph quad, in device space.
 #[allow(clippy::too_many_arguments)]
 fn glyph_quad(
@@ -257,14 +277,19 @@ fn glyph_quad(
     top: i32,
     pen: (f32, f32),
     frac: (f32, f32),
-    scale: f32,
+    device: f32,
+    raster: f32,
     t: Transform,
 ) -> [([f32; 2], [f32; 2]); 6] {
     let (pen_x, pen_y) = pen;
-    let (fx, fy) = frac;
-    let (bw, bh) = (entry.w as f32 / scale, entry.h as f32 / scale);
-    let lx0 = pen_x + (left as f32 - fx) / scale;
-    let ly0 = pen_y - (top as f32 + fy) / scale;
+    // The bitmap's pixels are *raster* px (`entry.w` of them per logical px of glyph), while the
+    // subpixel residual the phase did not absorb is a *device* px offset. Converting the residual
+    // into raster px before subtracting is what keeps the two from being mixed when the placement's
+    // scale makes them differ — at a 2x placement they differ by 2.
+    let (fx, fy) = (frac.0 * (raster / device), frac.1 * (raster / device));
+    let (bw, bh) = (entry.w as f32 / raster, entry.h as f32 / raster);
+    let lx0 = pen_x + (left as f32 - fx) / raster;
+    let ly0 = pen_y - (top as f32 + fy) / raster;
     let corners = [
         (lx0, ly0, entry.u0, entry.v0),
         (lx0 + bw, ly0, entry.u1, entry.v0),

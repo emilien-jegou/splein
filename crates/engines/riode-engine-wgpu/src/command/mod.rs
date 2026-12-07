@@ -25,6 +25,10 @@ use self::imports::*;
 #[cfg(test)]
 mod batch_tests;
 
+#[path = "text_tests.rs"]
+#[cfg(test)]
+mod text_tests;
+
 mod batch;
 mod draw;
 mod sink;
