@@ -41,7 +41,10 @@ second backend. Domain-isolation findings keep their IDs in `audit.md`; defensiv
   - Why: idle cores sit unused while large frames lengthen; it also blocks any UI/raster split.
   - Where: `crates/core/riode-core/src/runtime/frame.rs` (the pass sequence), `crates/engines/riode-engine-wgpu/src/glyph/raster.rs`, `renderer/scene_build/rasterize.rs`.
   - Gate: CPU frame time for the `demo3` mixed workload drops with core count, and no shared mutability is introduced into `TreeArena` (see `audit.md` H1/C1 — the arena must be read-only during parallel work).
-  - Needs: double-buffered scene snapshot; per-worker caches keyed by content id (see the `ContentId` row), not by pointer.
+  - Needs: per-worker caches keyed by content id (see the `ContentId` row), not by pointer. Not a scene snapshot: the
+    snapshot was only ever the *material worker's* head start, and that item now gets one from the present instead
+    (see it below). Lowering that appends chunks parallelises by writing per-worker ranges and splicing them in
+    order on the caller's thread, not by compiling a second scene.
   - **Re-measured 2026-12-14**, same harness and same arm names as the 2026-12-12 numbers above: `scene_build`
     38.5 µs idle / 85.6 µs hover, `upload` 43.8 / 90.5, `encode+submit` 668 / 3 164, renderer total
     ~750 / 3 341 µs. So the surface a pool could split is **82 µs idle and 124–176 µs hover**, down from the
@@ -102,16 +105,56 @@ second backend. Domain-isolation findings keep their IDs in `audit.md`; defensiv
   - **And the cheap prewarm does not work.** Composing and creating the frame's materials just before its encode,
     rather than during it, moves the cost inside the same frame and saves nothing — the only way to keep it off
     the frame is another thread. Recorded because it is the obvious idea and it is a no-op.
-  - **Decision (2026-12-14): warm it on a worker, do not precompile it.** The saving is in moving ~13 ms per signature off
-    the frame, and that is available without touching the paint ABI: compose and `create_render_pipeline` on a
-    worker, one frame ahead of the first draw that needs the material, keyed by the same signature the cache
-    already computes. Full precompilation (a build-time variant set) would reach the same saving and take the
+  - **Decision (2026-12-14, revised): warm it on a worker and skip that frame's present. Do not precompile, do not
+    double-buffer the scene.** The saving is in moving ~13 ms per signature off the frame, and that is available
+    without touching the paint ABI: compose and `create_render_pipeline` on a worker, keyed by the signature the
+    cache already computes. Full precompilation (a build-time variant set) would reach the same saving and take the
     chain extension door with it — `Pass::own_body()` returns WGSL linked at runtime, and a precompiled set cannot
     link arbitrary text, so a third-party primitive would have to register at build time instead of shipping a
-    shader. That is a DSL-level loss for a renderer-level win. What a worker needs: `MaterialPipelineCache`'
-    `compose`/`get_or_create` split (already two calls), the signature list of the compiled scene before its
-    first encode, and jank-free delivery of the resulting `Rc` (today the cache hands out `Rc`, which is not
-    `Send` — that is the one real obstacle, and it is a `Arc` or a hand-off queue question, not a design one).
+    shader. That is a DSL-level loss for a renderer-level win.
+  - **The worker's head start is the *present*, not a second scene.** An earlier draft of this item said the worker
+    needs the next frame's scene before the current one encodes, i.e. a double-buffered snapshot, and costed that at
+    one vsync of input latency on *every* frame. That price is not owed: `app/runner/frame_flow.rs::present_one`
+    already skips a present and leaves the last pixels up — it does exactly that for a frame whose passes panicked,
+    because the persistent canvas still holds the previous frame. So a frame whose materials are not resident
+    presents nothing, the canvas keeps the pixels already on screen, and the compile lands on a worker meanwhile.
+    The frame stays cheap instead of growing 13 ms; the changed UI appears one vsync later.
+  - Latency is not worse, which is the part worth stating plainly: a 13 ms compile inside a 16.6 ms budget misses the
+    vsync anyway, so the stalled frame's pixels also appear at the *next* vsync. The deferral pays the latency the
+    stall already pays, and keeps everything else at cadence instead of hitching. Above 60 Hz the stall cannot be
+    paid at all (13 ms > an 8.3 ms budget) and the deferral is the only option left.
+  - **The miss site is the discovery, so nothing has to walk the scene.** An earlier draft put the discovery behind a
+    `Backend` hook that enumerated a scene's paint chunks — but enumerating materials means reproducing the batch
+    planner's walk (`batch/plan`) to reach the `(paint, phase, group, fusion)` tuples `draw_surface` needs, which is a
+    second implementation of the frame's planning, kept in step by hand. The miss is already known exactly where it
+    happens: `MaterialPipelineCache::get_or_create` on a signature it does not hold, with the composed WGSL, the
+    uniform size and the capture/accumulated/replace flags in the spec it was handed.
+  - What it needs, in order: `get_or_create` (and `get_or_create_effect`) answer `Option<Rc<..>>` — `None` meaning
+    "not ready, do not draw this group"; on a miss it composes (µs), hands a job to a compile thread, records the
+    signature in an in-flight set so a second frame cannot enqueue it twice, and returns `None`; the draw that gets
+    `None` returns early, which already happens on other refusals. The cache drains its result channel at the top of
+    each encode: a landed job becomes a `MaterialPipelineEntry` (the renderer builds the bind groups, it has the ring
+    buffers) and the next `get_or_create` for that signature is a hit.
+  - The frame then has to say it painted nothing, which is the one new vocabulary: `present` answers
+    `PresentOutcome::Presented(PresentReport) | Deferred` instead of `PresentReport`. `Deferred` is not an error —
+    the encode was dropped before submit, so the canvas texture still holds the frame the display shows — and
+    `present_one` handles it beside the panic clause: bank the frame's damage back into `pending_damage` (a full
+    window: the aborted encode may have left partial pixels in the canvas texture, so the next frame repaints all of
+    it), set the engine's `present_deferred` flag, and let `drive_frame` fold that flag into `wants_redraw` so the
+    loop comes straight back. Two impls change: `riode-engine-wgpu` and `riode-platform-wayland`.
+  - Why not an error: `BackendError::Gpu` incidents are filed and shown in the console; a deferred frame is the
+    system working, and filing it as a GPU fault would make every warmup frame look like a failure. Why not a
+    defaulted trait method: a `materials_ready(&Scene)` on `Backend` whose only implementation is `true` would be a
+    seam with one answer, and the answer it keeps would be dead code.
+  - The `Rc` the cache hands out stays on the renderer's thread: the compile thread returns a `Send + Sync` bundle
+    (render pipeline plus the bind group layouts it was built against) through a channel, and the renderer stitches
+    the bind groups in — so the cache is still thread-confined and the "jank-free delivery of `Rc`" obstacle the
+    first draft named disappears with it.
+  - Which frames are exposed: only those using a signature that is neither resident nor already in flight, and only
+    once per signature per process (the disk cache covers later runs). A hover that introduces a new material shows
+    the old highlight one vsync longer; a steady-state app never enters the path.
+  - Gate, restated for this shape: after warmup no frame answers `Deferred`, and the frames that do during warmup cost
+    no more than a scene-compile frame instead of 13–50 ms; the pipeline counters stay flat as they do today.
 
 ## Paint contract, identity, and owners
 
