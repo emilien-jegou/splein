@@ -11,6 +11,21 @@ Everything shipped stays shipped: `dbus`, `io`, `xdg`, `desktop`, `power`, `netw
 `sound`'s CLI backend all exist under `crates/toolkit/` with end-user docs in
 `documentation/src/components/sections/libs/`. None of that is listed again here.
 
+## Reverify this file before working it
+
+- [ ] 🧱 **Reverify status** — written 2026-12-02, and `crates/toolkit/` has moved since: the L-tier
+  landed (`riode-toolkit-io` fakes processes through a `Spawner` port instead of shelling out, the online
+  probe is `OnlineProbe`, the device chain is a `probe` feature), the PAM conversation was reshaped, and
+  the end-user docs pages for the shipped crates exist. Read each item, open and deferred, against the
+  code before working one.
+  - Why: the deferred half is ten `[!]` rows whose reasons are the only thing keeping them parked; if a
+    reason has stopped being true the row is quietly shippable, and if a crate has appeared under
+    another name the row is a duplicate. "Not started" is the claim most likely to be wrong here.
+  - Where: `crates/toolkit/` (what exists), `docs/research/desired-toolkit-api.md` (the spec),
+    `documentation/src/components/sections/libs/` (what is already taught).
+  - Gate: every surviving item names a crate or `file:symbol` that exists today, each `[!]` still carries a
+    reason that is true, and the two "not started" crates are confirmed against the tree.
+
 ## riode-toolkit-wayland and riode-toolkit-compositor — not started
 
 - [ ] 🧱 **The whole `wayland` crate.** Neither `riode-toolkit-wayland` nor `riode-toolkit-compositor`

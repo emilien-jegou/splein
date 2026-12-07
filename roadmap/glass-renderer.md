@@ -118,6 +118,17 @@ not remove passes, copies or layers optimizes a phase already under 3 %.
     sites. Gate: a feature-dependent module must now fail validation; the allocator report totals at least
     our own layer-slot bytes for a known scene; (c) lands with a pass delta and an equality probe, or not.
 
+- [ ] 🐛⚡ **wgpu 31, the bump.** 31.0.0 shipped 2026-12-04; the engine pins `wgpu = "30"`, and this is
+  a major bump, not a lockfile edit. Read both changelogs whole, then work the rows that touch this tree:
+  `Queue::submit` returns `Option<SubmissionIndex>` (four shipped sites drop it, plus a test),
+  `wgpu::Rect` is public and its rect lists must be non-empty and inside the surface, `BufferUsages`
+  splits into WebGPU and WGPU halves where one round-trips through a `u32`, and the `parking_lot` feature
+  is gone (never named here — the row is only that it cannot come back). `VertexState::buffers` is
+  already `&[Option<…>]` here, so unbinding costs nothing.
+  - Why: a day now, a rewrite of the pass code after the next two findings land.
+  - Where: `Cargo.toml`, `context.rs`, `pipeline/create.rs`, `renderer/`.
+  - Gate: `cargo build -p riode-engine-wgpu --all-targets`; the engine's probes green at 31.
+
 ## Sampling and node shapes still missing
 
 - [ ] ⚡ **A coarse capture cannot be rendered small.** `LayerPaint::resolution` is honoured for a node's own

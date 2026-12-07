@@ -15,6 +15,23 @@ context creation, `context.rs:264`), and the `expect("scene pass")` on the scene
 (no `expect("scene pass")` remains in the engine). Ambient `RIODE_*` policy is finding M7 in
 `audit.md`, not duplicated here.
 
+## Reverify this file before working it
+
+- [ ] 🧱 **Reverify status** — written 2026-12-02, against a tree that has since closed the hardening
+  trio (twelve findings became types: a finite number, a landing, a keyed identity, a read view, a run
+  ticket), landed the capability pass (C1, H1, H2, H3), put `hot-reload` behind a feature and emptied
+  the clippy cast baseline. Read every `D` finding against the code before working one: delete what the
+  tree already answers, restate what changed shape, and keep only what is still true.
+  - Why: `D1` and `D2` ask for exactly the family `hardening-state` then built —
+    `crates/core/riode-grammar/src/finite.rs` is a `Finite`, so the question for every `is_finite()` and
+    `.max(0.0)` site is now "does this reader still defend a state the type forbids?". A stale gate is
+    worse than no gate: it hides the sites that still matter behind a hundred that no longer do.
+  - Where: `crates/core/riode-core/src/foundation/` (the `is_finite` read sites D1 names),
+    `crates/core/riode-grammar/src/finite.rs`, `crates/engines/riode-engine-wgpu/src/glyph/` (D15),
+    `crates/toolkit/` (D9, D10).
+  - Gate: every surviving item names a `file:symbol` that exists today, and no item describes a shape
+    the tree no longer has; the count in `status.md` is updated to what the read leaves.
+
 ## Values that admit garbage at construction
 
 - [ ] 🧱 **D1 — bare `f32` dimension fields admit NaN/∞, so every reader defends** — `is_finite()` appears 132 times across `riode-core`/`riode-elements`/`riode-primitives` (91/39/2; `constraints.rs`, `spacing.rs`, `alignment.rs:125`, `sizing.rs:116,130`, `viewport.rs:46`, `resample.rs:62`, `layer_paint.rs:104` are the read sites named by the review).

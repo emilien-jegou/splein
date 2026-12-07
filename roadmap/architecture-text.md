@@ -16,6 +16,22 @@ scene glyph IR in `crates/core/riode-core/src/scene/glyph.rs`; raster and CPU bi
 emission in `command/text.rs`; shader in `shaders/glyph.wgsl`; chunk reuse in
 `cache.rs` (engine root) + `cache/translate.rs` + `renderer/scene_build/`.
 
+## Reverify this file before working it
+
+- [ ] 🧱 **Reverify status** — written 2026-11-27 against `technical-roadmap.md`. Since then the text
+  layer became `riode::text` (the elements crate's module, one name for builder, shaping stack and
+  selection math), the two doors into a run's typography landed, and the engine's glyph pipeline moved
+  under `glyph/`. The "where the shapes live" paragraph below is the first thing to check, because every
+  phase item is scoped by it.
+  - Why: a phase scoped to a path that moved reads as work when it is a rename, and the reverse — a phase
+    that has quietly landed — is invisible. Phase 0 is the one that cannot be stale: nothing after it may
+    start until a baseline exists.
+  - Where: `crates/core/riode-elements/src/text/`, `crates/core/riode-core/src/scene/glyph.rs`,
+    `crates/engines/riode-engine-wgpu/src/glyph/` (`atlas.rs`, `raster.rs`, `glyph_cache.rs`),
+    `command/text.rs`, `shaders/glyph.wgsl`.
+  - Gate: every surviving item names a `file:symbol` that exists today, and Phase 0 is either still open
+    or deleted with the measurement that closed it.
+
 ## Baseline and requirements (must happen before any mode work)
 
 - [ ] 📊 **Phase 0 — pick the workloads and capture the baseline** — select representative cases per required capability (small UI labels, large display type, transformed text, color glyphs, text effects if in scope, low-capability GPUs, large/changing sets) and record current output as the reference.

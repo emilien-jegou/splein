@@ -7,6 +7,21 @@ Scope: the source list is `dsl-plan.md`, `dsl-shorthands.md`, `conditional-api.m
 `roadmap/dsl-deferred.md`. Anything not listed here has landed and is documented in
 `.agents/dsl.md` (1581 lines) and `docs/design-tokens.md`.
 
+## Reverify this file before working it
+
+- [ ] 🧱 **Reverify status** — written 2026-11-23, before `grammars.md` closed: every attribute grammar
+  is now build-time in `riode-grammar` with a `FromStr`/`parse` twin, the property table lives in
+  `riode-elements-schema`, `riode_grammar!` exists for a prop outside the framework, and `namespace-props`
+  plus the nine gestures landed. Read each item against the code before working one.
+  - Why: two items here were written against the pre-split macro crate — the inventory move names
+    `macros/src/schema/`, and "delete the dead `material`/`overlay`/`effect` branches in
+    `prop_value::lower`" names a file that no longer exists (what it became is under
+    `macros/src/engine/`). An item that points at deleted code is a claim nobody can check.
+  - Where: `crates/core/riode-elements/macros/src/` (`schema/`, `engine/`, `grammar.rs`),
+    `crates/core/riode-elements-schema/src/`, `crates/core/riode-grammar/src/`, `.agents/dsl.md`.
+  - Gate: every surviving item names a `file:symbol` that exists today, and what remains is ordered by
+    whether it is a defect or a design.
+
 ## Prop-owned value syntax
 
 The direction already agreed and half-shipped: a prop owns its literal grammar and its

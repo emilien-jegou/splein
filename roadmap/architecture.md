@@ -12,6 +12,22 @@ surface. What is left is the work those wins were blocked on, plus the two leaks
 second backend. Domain-isolation findings keep their IDs in `audit.md`; defensive gates are in
 `audit-defensive.md`.
 
+## Reverify this file before working it
+
+- [ ] 🧱 **Reverify status** — written 2026-11-27, and the module tree it complains about has moved
+  since: `__contract` holds the macro-named paths, the prelude globs an enumerated `foundation::authoring`
+  list, the tree's plumbing is crate-only behind `window_size`/`is_settling_presence`/`axes_of`, `app/mod.rs`
+  split into `app/run.rs`, the build notes moved to `runtime/instances.rs`, and `hot_reload` is behind a
+  feature. Read each item against the code before working one.
+  - Why: three items — "Split `Engine`", "Close core's module tree", "`imports` modules for core's worst
+    folders" — were written against a shape the isolation pass has partly answered, and an item that
+    describes work half-done in another file is how the same refactor gets scheduled twice. What
+    survives the read is the half a *second backend* waits on, which is the ranking that matters here.
+  - Where: `crates/core/riode-core/src/lib.rs` (the `pub mod` list), `runtime/engine.rs`, `app/run.rs`,
+    `foundation/`, and the paint ABI still inside `pipeline/` and `scene/`.
+  - Gate: every surviving item names a `file:symbol` that exists today, and the two leaks (the paint ABI,
+    the second backend's seam) are stated as the reason whatever is left is ordered the way it is.
+
 ## Frame pipeline
 
 - [ ] ⚡ **Retained stacking tree** — `build_stacking_tree` still walks the whole tree every compiled frame, allocating a `StackingContext` per z-child (`SmallVec<Box<…>>`) and cloning `InheritedClips` per node.
