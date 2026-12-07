@@ -1,23 +1,46 @@
 // Responsibility: Routes property values through their owning literal parser.
 
+use super::super::schema::Grammar;
 use crate::primitives::attr::{attr_method_at, attr_value, plain_method};
 use crate::runtime_paths::elements_path;
 use proc_macro2::TokenStream as TokenStream2;
 use quote::{format_ident, quote};
 use rstml::node::KeyedAttribute;
 
-fn property_call(
-    path: TokenStream2,
-    key: &str,
-    property: &str,
-    value: TokenStream2,
-) -> syn::Result<TokenStream2> {
+/// One grammar macro call, in the shape its family takes.
+///
+/// The arity is the grammar's, not the call site's: a size prop's macro takes the property's own
+/// name as well, because one macro serves both axes, while every other grammar takes just its
+/// literal. That difference is stated once, in `riode_elements_schema::Grammar`, so this function
+/// never has to know which prop it is lowering.
+fn property_call(grammar: Grammar, path: TokenStream2, property: &str, value: TokenStream2) -> TokenStream2 {
     let property = format_ident!("{}", property);
-    Ok(if super::super::schema::size_property(key).is_some() {
-        quote! { #path::#property::__prop!(#property, #value) }
-    } else {
-        quote! { #path::#property::__prop!(#value) }
-    })
+    match grammar {
+        Grammar::Sized => quote! { #path::#property::__prop!(#property, #value) },
+        Grammar::Group | Grammar::Text => quote! { #path::#property::__prop!(#value) },
+    }
+}
+
+/// Whether the attribute's value is a string literal, which is the only shape a grammar parses.
+fn string_literal(attr: &KeyedAttribute) -> bool {
+    matches!(
+        crate::primitives::attr::attr_expr(attr),
+        Some(syn::Expr::Lit(syn::ExprLit {
+            lit: syn::Lit::Str(_),
+            ..
+        }))
+    )
+}
+
+/// Lowers one attribute through the grammar `path` owns, at the method the attribute resolves to.
+fn grammar_call(
+    grammar: Grammar,
+    path: TokenStream2,
+    method: &str,
+    key: &str,
+    attr: &KeyedAttribute,
+) -> TokenStream2 {
+    property_call(grammar, path, method, attr_value(key, attr))
 }
 
 /// Refuses an integer colour that carries alpha it cannot carry.
@@ -81,49 +104,51 @@ pub(super) fn lower(target: &str, key: &str, attr: &KeyedAttribute) -> syn::Resu
     let method = attr_method_at(attr)?;
     crate::primitives::attr::refuse_unbraced_struct_literal(key, attr)?;
     if super::super::schema::is_group_tag(target) {
-        let is_string_literal = matches!(
-            crate::primitives::attr::attr_expr(attr),
-            Some(syn::Expr::Lit(syn::ExprLit {
-                lit: syn::Lit::Str(_),
-                ..
-            }))
-        );
+        let literal = string_literal(attr);
         // `text:` carries the text element's grammar: `text:color="#fff"` parses through
         // `text::syntax::color`, the same parser `<text color="#fff">` uses. One grammar,
         // two tags — a container cannot drift from its own text element.
         if let Some(name) = key.strip_prefix("text:") {
-            if is_string_literal && super::super::schema::text_literal_prop(name) {
-                let property = format_ident!("{}", plain_method(name));
-                let value = attr_value(key, attr);
+            let has_grammar = literal && super::super::schema::text_grammar(name).is_some();
+            if has_grammar {
                 let elements = elements_path();
-                return Ok(quote! { #elements::text::syntax::#property::__prop!(#value) });
+                return Ok(grammar_call(
+                    Grammar::Text,
+                    quote! { #elements::text::syntax },
+                    &plain_method(name),
+                    key,
+                    attr,
+                ));
             }
         }
         // A group prop is spelled either as a literal or as a value of its own type; there is no
         // third shape. `material`, `overlay` and `effect` used to be listed here as stage arrays and
         // closures, and no schema row can ever name them — `fill` is the slot now (T5.1) — so the
         // branch that matched them was unreachable code that read like a supported spelling.
-        let has_group_syntax = super::super::schema::group_literal_property(key)
-            || super::super::schema::group_literal_property(&method);
-        if has_group_syntax && is_string_literal {
-            let value = attr_value(key, attr);
+        let grammar = super::super::schema::group_grammar(key)
+            .or_else(|| super::super::schema::group_grammar(&method));
+        if let Some(grammar) = grammar.filter(|_| literal) {
             let elements = elements_path();
-            return property_call(quote! { #elements::group::syntax }, key, &method, value);
+            return Ok(grammar_call(
+                grammar,
+                quote! { #elements::group::syntax },
+                &method,
+                key,
+                attr,
+            ));
         }
     }
-    if target == "text" {
-        let is_literal = matches!(
-            crate::primitives::attr::attr_expr(attr),
-            Some(syn::Expr::Lit(syn::ExprLit {
-                lit: syn::Lit::Str(_),
-                ..
-            }))
-        );
-        if is_literal || key == "selection_fill" || key == "caret_fill" {
-            let value = attr_value(key, attr);
-            let elements = elements_path();
-            return property_call(quote! { #elements::text::syntax }, key, &method, value);
-        }
+    let text_grammar = string_literal(attr) || key == "selection_fill" || key == "caret_fill";
+    if target == "text" && text_grammar {
+        let elements = elements_path();
+        let grammar = super::super::schema::group_grammar(key).unwrap_or(Grammar::Group);
+        return Ok(grammar_call(
+            grammar,
+            quote! { #elements::text::syntax },
+            &method,
+            key,
+            attr,
+        ));
     }
     if matches!(target, "img" | "image") {
         if let Some(syn::Expr::Lit(syn::ExprLit {
@@ -131,8 +156,9 @@ pub(super) fn lower(target: &str, key: &str, attr: &KeyedAttribute) -> syn::Resu
             ..
         })) = crate::primitives::attr::attr_expr(attr)
         {
-            let target = format_ident!("{target}");
-            return property_call(quote! { #target }, key, &method, quote! { #value });
+            let path = format_ident!("{target}");
+            let grammar = super::super::schema::group_grammar(key).unwrap_or(Grammar::Group);
+            return Ok(property_call(grammar, quote! { #path }, &method, quote! { #value }));
         }
     }
     Ok(attr_value(key, attr))

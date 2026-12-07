@@ -21,6 +21,12 @@
 //! own text properties are attributes after the colon, and the namespace resolution is
 //! `riode-grammar::namespace`'s business, not this table's.
 
+mod route;
+mod sizes;
+
+pub use route::{group_grammar, text_grammar, Grammar};
+pub use sizes::{size, Size};
+
 /// The element implements this property itself.
 pub const BUILTIN: u8 = 1;
 /// The property takes a string grammar.

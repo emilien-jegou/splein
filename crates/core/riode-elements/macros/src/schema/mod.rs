@@ -1,24 +1,16 @@
-// Responsibility: Element attribute classification — the size literal props, the lookups over the
-// shared property table, and the namespaced half of a name. The table itself is
-// `riode-elements-schema`'s, so a call-site macro can ask the same questions.
+// Responsibility: Element attribute classification — the lookups over the shared property table, the
+// grammar each attribute's string literal lowers through, and the namespaced half of a name. The
+// table and the grammar answer are `riode-elements-schema`'s, so a call-site macro can ask the same
+// questions and a new grammar needs no edit here.
 
 mod group;
 pub(super) mod namespace;
-mod sizes;
 
 pub(crate) use namespace::{is_flat_member, is_namespaced, resolve};
 pub(crate) use group::{
-    axis_property, conditional_group_property, flow_property, group_builtin,
-    group_literal_property, text_literal_prop, viewport_property,
+    axis_property, conditional_group_property, flow_property, group_builtin, group_grammar,
+    text_grammar, viewport_property, Grammar,
 };
-pub(crate) use sizes::SizeProperty;
-
-pub(super) fn size_property(name: &str) -> Option<SizeProperty> {
-    SizeProperty::ALL
-        .iter()
-        .copied()
-        .find(|property| property.name() == name)
-}
 
 /// Whether a property's value is a colour, and therefore whether its literal grammar is `color`.
 ///

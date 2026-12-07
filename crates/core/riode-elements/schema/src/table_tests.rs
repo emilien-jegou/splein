@@ -90,3 +90,39 @@ fn the_text_grammar_list_names_the_text_properties() {
     }
     assert!(!text_literal("nonsense"));
 }
+
+/// The routing answer: which grammar macro a literal lowers through, and how it is called.
+///
+/// It is one question with three answers, and the difference between them is the arity of the macro
+/// call — a size prop's macro takes the property's name as well as the value, because one macro
+/// serves both axes. The distinction is worth a test because it used to be a boolean in the macro
+/// crate plus a second lookup its lowerer made by name, and the two could disagree.
+#[test]
+fn the_grammar_routes_are_one_question_with_three_answers() {
+    assert_eq!(group_grammar("fill"), Some(Grammar::Group));
+    assert_eq!(group_grammar("p"), Some(Grammar::Group));
+    assert_eq!(group_grammar("w"), Some(Grammar::Sized));
+    assert_eq!(group_grammar("h"), Some(Grammar::Sized));
+    assert_eq!(group_grammar("nonsense"), None);
+    // A row with no grammar is a value, not a literal to parse.
+    assert_eq!(group_grammar("on_click"), None);
+
+    assert_eq!(text_grammar("color"), Some(Grammar::Text));
+    assert_eq!(text_grammar("text_shadow"), Some(Grammar::Text));
+    assert_eq!(text_grammar("nonsense"), None);
+    // The `text:` namespace is a prefix on the attribute, not part of the name: a container's
+    // `text:color` and a `<text color=…>` ask the same question and get the same answer.
+    assert_eq!(text_grammar("w"), None, "a size is the container's grammar, not text's");
+}
+
+/// The size vocabulary is two names and no more, and it answers the conditional question itself.
+#[test]
+fn the_size_vocabulary_is_two_names() {
+    assert_eq!(Size::ALL.len(), 2);
+    for prop in Size::ALL {
+        assert_eq!(size(prop.name()), Some(*prop));
+        assert!(prop.supports_conditional_layout());
+        assert_eq!(prop.conditional_setter(), Some(prop.name()));
+    }
+    assert_eq!(size("nonsense"), None);
+}

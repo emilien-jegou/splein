@@ -781,11 +781,11 @@ pub(crate) fn expand(cx: EngineContext) -> syn::Result<TokenStream2> {
 #[cfg(test)]
 mod builtin_tests {
     use super::is_group_builtin;
-    use crate::schema::SizeProperty;
+    use riode_elements_schema::Size;
 
     #[test]
     fn builtin_and_custom_properties_remain_distinct() {
-        assert!(is_group_builtin(SizeProperty::W.name()));
+        assert!(is_group_builtin(Size::W.name()));
         assert!(!is_group_builtin("on_click"), "the namespace owns the event names now");
         assert!(crate::schema::is_flat_member("on_click"));
         assert!(!is_group_builtin("fill"));

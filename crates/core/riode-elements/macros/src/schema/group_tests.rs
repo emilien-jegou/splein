@@ -1,4 +1,5 @@
-// Responsibility: Verifies the join between the shared property table and the `w`/`h` size props.
+// Responsibility: Verifies the join between the shared property table and the `w`/`h` size props —
+// which is `riode-elements-schema`'s answer now, asked here to prove the join still holds.
 
 use super::*;
 
@@ -8,20 +9,20 @@ use super::*;
 fn the_size_props_answer_beside_the_table() {
     for name in ["w", "h"] {
         assert!(group_builtin(name), "`{name}` is built in");
-        assert!(group_literal_property(name), "`{name}` takes a grammar");
+        assert_eq!(group_grammar(name), Some(Grammar::Sized), "`{name}` takes a grammar");
         let conditional = conditional_group_property(name).expect("a size may be conditional");
         assert_eq!(conditional.setter, name);
         assert!(conditional.takes_value);
     }
     // A table row still answers through the join. `p` is builtin *and* literal; `fill` is literal
     // only — the paint grammar is decided at build time and the element does not re-implement it.
-    assert!(group_literal_property("p"));
+    assert_eq!(group_grammar("p"), Some(Grammar::Group));
     assert!(group_builtin("p"));
-    assert!(group_literal_property("fill"));
+    assert_eq!(group_grammar("fill"), Some(Grammar::Group));
     assert!(!group_builtin("fill"));
     assert!(conditional_group_property("shadow").is_none());
     // A name neither source knows is nothing.
-    assert!(!group_literal_property("nonsense"));
+    assert_eq!(group_grammar("nonsense"), None);
     assert!(!group_builtin("nonsense"));
 }
 
@@ -32,9 +33,9 @@ fn the_size_props_answer_beside_the_table() {
 #[test]
 fn the_retired_paint_slot_names_are_not_props() {
     for name in ["material", "overlay", "effect"] {
-        assert!(!group_literal_property(name), "`{name}` was retired");
+        assert_eq!(group_grammar(name), None, "`{name}` was retired");
         assert!(!group_builtin(name), "`{name}` was retired");
         assert!(conditional_group_property(name).is_none(), "`{name}` was retired");
     }
-    assert!(group_literal_property("fill"), "`fill` is the slot");
+    assert_eq!(group_grammar("fill"), Some(Grammar::Group), "`fill` is the slot");
 }
