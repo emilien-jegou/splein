@@ -53,6 +53,7 @@ pub(super) fn expand(input: TokenStream2) -> syn::Result<TokenStream2> {
                 &prop,
                 &value,
                 quote! { ::riode_primitives::primitives::Shadow },
+                Some(quote! { ::riode_primitives::primitives::Shadow::elevation(0.0) }),
             )
         }
         Grammar::GlyphShadow { prop, value } => {
@@ -60,6 +61,8 @@ pub(super) fn expand(input: TokenStream2) -> syn::Result<TokenStream2> {
                 &prop,
                 &value,
                 quote! { ::riode::scene::glyph_shadow::GlyphShadow },
+                // No run-time parser: the glyph shadow is built from the parsed ops at expansion.
+                None,
             )
         }
         Grammar::Filter { prop, value } => super::filter::parse_filter(&prop, &value),

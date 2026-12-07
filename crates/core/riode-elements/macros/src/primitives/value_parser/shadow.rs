@@ -18,10 +18,36 @@ pub(super) fn parse_shadow(
     prop: &LitStr,
     input: &LitStr,
     base: TokenStream2,
+    identity: Option<TokenStream2>,
 ) -> syn::Result<TokenStream2> {
     // `base` is the shadow TYPE the grammar lowers to: the box stage's
-    // `ShadowProp` chain for a box, `scene::glyph_shadow` for a run.
+    // `ShadowProp` chain for a box, `scene::glyph_shadow` for a run. `identity` is the same value in
+    // its no-shadow form, and it is what a holed literal falls back to when a run-time value does not
+    // parse — `None` means this grammar has no run-time parser at all, so it refuses holes instead of
+    // lowering them into something that would silently never work.
     let raw = input.value();
+    if let Some(segments) = super::holes::split(&raw, input)? {
+        let Some(identity) = identity else {
+            return Err(syn::Error::new(
+                input.span(),
+                format!(
+                    "`{}` has no run-time parser, so it cannot take a `{{hole}}`; write the value as                      an expression instead",
+                    prop.value()
+                ),
+            ));
+        };
+        let format = &segments.format;
+        let args = segments.args;
+        return Ok(quote! {
+            ::riode::reactive::prop::Prop::Dynamic(::std::rc::Rc::new(move || {
+                let rendered = ::std::format!(#format, #(#args),*);
+                match <#base as ::std::str::FromStr>::from_str(&rendered) {
+                    Ok(value) => value,
+                    Err(_) => #identity,
+                }
+            }))
+        });
+    }
     // One parser, in `riode-grammar`, the same one `Shadow::from_str` calls. The rules the stage
     // imposes on a stack — one colour, a spread on the first layer only — are refused there, so
     // the attribute and the `&str` twin cannot disagree about what a shadow is.
@@ -86,7 +112,28 @@ mod shadow_tests {
             &LitStr::new("shadow", proc_macro2::Span::call_site()),
             &LitStr::new(value, proc_macro2::Span::call_site()),
             quote! { ::riode_primitives::primitives::Shadow },
+            Some(quote! { ::riode_primitives::primitives::Shadow::elevation(0.0) }),
         )
+    }
+
+    /// A holed literal lowers to a live prop: the fixed text is a `format!` pattern, the hole is the
+    /// argument, and the value is re-parsed at read time — the shape the roadmap's `shadow="0 8
+    /// {blur} 0 #00000040"` names.
+    #[test]
+    fn a_hole_lowers_to_a_dynamic_prop() {
+        let lowered = shadow("0 8 {blur} 0 #00000040").expect("a holed shadow lowers").to_string();
+        assert!(
+            lowered.contains("Prop :: Dynamic"),
+            "the value is built at read time: {lowered}"
+        );
+        assert!(
+            lowered.contains("format !") && lowered.contains("blur"),
+            "the hole is the format argument: {lowered}"
+        );
+        assert!(
+            lowered.contains("FromStr") && lowered.contains("elevation (0.0)"),
+            "a run-time parse, falling back to no shadow: {lowered}"
+        );
     }
 
     #[test]

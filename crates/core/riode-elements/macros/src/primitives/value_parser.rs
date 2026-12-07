@@ -1,5 +1,14 @@
 // Responsibility: Exposes the generic property literal grammar engine.
 
+mod imports {
+    pub(super) use proc_macro2::{Group, Span, TokenStream as TokenStream2, TokenTree};
+    pub(super) use quote::quote;
+    pub(super) use syn::LitStr;
+
+    /// The crate's one brace scanner, which the holes split and `view!`'s text interpolation share.
+    pub(super) use super::super::super::holes;
+}
+
 mod color;
 mod composite;
 mod drag;
@@ -9,6 +18,7 @@ mod gap;
 mod gradient;
 mod grid;
 mod geometry;
+mod holes;
 mod mask_expr;
 mod grammar;
 mod paint;
@@ -45,5 +55,8 @@ pub(crate) fn text_shadow_value(input: &syn::LitStr) -> syn::Result<proc_macro2:
         &syn::LitStr::new("text_shadow", input.span()),
         input,
         base,
+        // The glyph shadow is built from parsed ops at expansion; it has no run-time parser to
+        // re-reach, so a hole is refused rather than lowered into something that cannot work.
+        None,
     )
 }

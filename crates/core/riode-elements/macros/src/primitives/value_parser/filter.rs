@@ -17,6 +17,22 @@ pub(super) fn parse_filter(prop: &LitStr, input: &LitStr) -> syn::Result<TokenSt
     let matrix: syn::Path = syn::parse_str("::riode_primitives::primitives::effects::ColorMatrix")
         .expect("the ColorMatrix path is valid");
     let raw = input.value();
+    // A holed filter keeps its fixed members and re-parses at read time — `ColorMatrix` is the one
+    // value type on this side of the crate with a runtime `FromStr`, so it is the second grammar the
+    // holes reach.
+    if let Some(segments) = super::holes::split(&raw, input)? {
+        let format = &segments.format;
+        let args = segments.args;
+        return Ok(quote! {
+            ::riode::reactive::prop::Prop::Dynamic(::std::rc::Rc::new(move || {
+                let rendered = ::std::format!(#format, #(#args),*);
+                match <#matrix as ::std::str::FromStr>::from_str(&rendered) {
+                    Ok(value) => value,
+                    Err(_) => #matrix::identity(),
+                }
+            }))
+        });
+    }
     let members = riode_grammar::filter::parse(&raw).map_err(|error| {
         syn::Error::new(
             input.span(),
@@ -63,4 +79,38 @@ pub(super) fn parse_filter(prop: &LitStr, input: &LitStr) -> syn::Result<TokenSt
             format!("`{}=\"{raw}\"`: an empty filter list", prop.value()),
         )
     })
+}
+
+#[cfg(test)]
+mod filter_hole_tests {
+    use super::*;
+    use proc_macro2::Span;
+
+    fn lowered(value: &str) -> String {
+        parse_filter(
+            &LitStr::new("filter", Span::call_site()),
+            &LitStr::new(value, Span::call_site()),
+        )
+        .expect("the filter lowers")
+        .to_string()
+    }
+
+    /// A holed filter re-parses at read time and falls back to the identity — the matrix that changes
+    /// nothing — so a value that stops parsing paints the box rather than vanishing it.
+    #[test]
+    fn a_hole_lowers_to_a_dynamic_matrix() {
+        let tokens = lowered("grayscale, saturate {amount}");
+        assert!(tokens.contains("Prop :: Dynamic"), "built at read time: {tokens}");
+        assert!(tokens.contains("FromStr"), "through the same parser: {tokens}");
+        assert!(tokens.contains("identity"), "falling back to no filter: {tokens}");
+    }
+
+    /// And a hole-free literal keeps the macro-time path: one constructor call per member, no
+    /// closure and no runtime parse.
+    #[test]
+    fn a_literal_stays_compile_time() {
+        let tokens = lowered("grayscale, saturate 0.5");
+        assert!(!tokens.contains("Prop :: Dynamic"), "no closure: {tokens}");
+        assert!(!tokens.contains("FromStr"), "no runtime parse: {tokens}");
+    }
 }

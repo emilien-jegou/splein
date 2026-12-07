@@ -16,12 +16,21 @@ use riode_core::foundation::Color;
 use riode_core::reactive::{ambient_guard, Cx, ReactiveRuntime, Signal};
 use riode_elements_macros::view;
 use riode_primitives::fill::{fill, Paint};
+use riode_primitives::props::shadow;
 
 /// The DSL claim, as a function that has to compile: the attribute takes a producer, and the marker
 /// is resolved by name from the same table a literal goes through.
 #[allow(dead_code)]
 fn live_fill(tint: Signal<Color>) -> impl IntoElement {
     view! { <g fill={move || Paint::from(tint.get())} /> }
+}
+
+/// And the same claim one level down: a *grammar* literal with a hole keeps the grammar's fixed text
+/// at compile time and takes the live part at read time, which is the whole point of the holes work —
+/// there is no expression form for "a shadow whose blur is live".
+#[allow(dead_code)]
+fn holed_shadow(blur: Signal<f32>) -> impl IntoElement {
+    view! { <g shadow="0 8 {blur.get()} 0 #00000040" /> }
 }
 
 /// The live spelling and the literal spelling reach the same slot: one evaluates a producer, the

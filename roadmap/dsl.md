@@ -15,42 +15,35 @@ is a hint, the symbol is the claim.
 The direction already agreed and half-shipped: a prop owns its literal grammar and its
 diagnostics; `view!` lowering emits the property's macro path and knows nothing else.
 
-- [ ] 🧭 **`format!`-style holes in grammar values, and the live value behind them** —
-  `shadow="0 8 {blur} 0 #00000040"`, `fill="linear-gradient(90deg, #101014, {tint})"`. One change, not
-  two: a hole whose value cannot be live is just a slower literal, and a live value with no hole has
-  no string form. **Worked out 2026-12-15 into an ordered four-step job, because the item as written
-  ("grammar output becomes `Prop<T>`") hides which end to start from.**
-  - *Step 1 was a phantom — the sink exists, and it is now pinned.* `IntoPropValue` carries an
-    `Fn() -> T` impl (`reactive/prop.rs`), so `view!`'s attribute lowering accepts a producer today:
-    `<g fill={move || Paint::from(tint.get())} />` compiles, reaches the marker by name, and rides
-    `bindings.paint` — the dynamic path, re-evaluated under the subscriber — while a literal resolves
-    once into `paint.surface` and pays for no binding.
-    `riode-elements/tests/live_paint_probe.rs` pins both halves. Nothing has to be widened before the
-    emitters: a paint prop's live form is already spellable, which is why the holes' value is the
-    *string grammar* and only that.
-  - *Step 2 — the emitters.* The lowering is entirely macro-time today:
-    `value_parser/shadow.rs` emits `ShadowProp::elevation(…)`/`css(…)`, `paint.rs` the gradient ops,
-    `filter.rs` the composed matrix. Each needs a dynamic twin that answers
-    `Prop::Dynamic(Rc::new(move || <T as FromStr>::from_str(&rendered_text).unwrap_or_default()))`.
-    That is one grammar at a time, each with its own `FromStr` already in `riode-grammar` — the same
-    parser the attribute uses, which is why the two cannot disagree about what the string means.
-  - *Step 3 — the split.* `view!` hands the literal to the property macro whole; a hole means the
-    macro must see `{expr}` segments. The split is at the *macro boundary*, not in `riode-grammar`:
-    the fixed segments still parse at expansion (a typo stays a build error), and only the holed ones
-    are formatted at read time. `PropsWhen`/`Prop` already carry the closure shape.
-  - *Step 4 — the gate the item names.* "Only the holed segment re-evaluates" is then about the
-    *rendering*, not the grammar: the static segments are compiled into the closure's format string
-    once, and a read costs one format plus one parse of the whole value. If that ever shows in a
-    frame, the fix is per-grammar (parse the fixed segments once, splice numbers), and it is a
-    grammar's decision to make, not this macro's.
-  - Why not started: steps 2–3 are one coherent change and step 2 alone is a dozen emitters. Half of
-    it (a holed shadow with nothing else, or a dynamic emitter with no hole to reach it) would be a
-    second way of writing one prop, which is the drift `roadmap/animation.md`'s `animate=` row was
-    closed for. It wants a whole turn with `value_parser/` open.
-  - Where: `riode-elements/macros/src/primitives/value_parser/` (emitters and the split),
-    `props_bundle.rs` (`#[grammar]` fields). The sink needs nothing.
-  - Gate: the holed shadow compiles; mutating `blur`'s signal re-evaluates the hole and nothing else;
-    hole-free literals emit byte-identical uniforms to today.
+- [ ] 🧭 **`format!`-style holes in grammar values** — `shadow="0 8 {blur} 0 #00000040"`,
+  `filter="grayscale, saturate {amount}"`. **Landed for the two grammars whose value type has a runtime
+  parser (2026-12-15); the rest is a table row each.**
+  - How it works now: the literal is scanned by `crate::holes` — the *same* brace scanner `view!`'s text
+    interpolation uses, so `{{` means one thing in this crate — and split at expansion
+    (`value_parser/holes.rs`). Fixed text stays a compile-time grammar parse, so a typo is still a build
+    error; each hole is parsed as a Rust **expression** at expansion and re-spanned onto the attribute,
+    because `syn::parse_str` answers tokens belonging to the proc macro and the name the hole reads
+    (`blur`) lives in the author's context — without the re-span it is a hygiene error, not a
+    resolution. The lowered value is `Prop::Dynamic(move || { let rendered = format!(…); T::from_str(…)
+    .unwrap_or(identity) })`, which the marker channel already carries: a live paint prop was spellable
+    all along (`IntoPropValue` has the `Fn() -> T` impl), pinned by
+    `riode-elements/tests/live_paint_probe.rs`.
+  - Done: `shadow` (with `Shadow::elevation(0.0)` as the identity) and `filter` (`ColorMatrix::identity`).
+    Pinned by `holes_tests` (split, order, escapes, three refusals), `shadow_tests::
+    a_hole_lowers_to_a_dynamic_prop`, `filter_hole_tests` (holed lowers dynamic, hole-free stays
+    compile-time), and a `view!` that compiles with a holed shadow.
+  - **Remains: one row per remaining grammar, and the blocker is the parser, not the macro.** A row
+    needs a `FromStr` on the *value* type and its identity: `paint`/`fill` (gradients),
+    `outline`, `stroke`, `shape`, `mask_expr`, `transform_list`, `phases`, `transition`, `drag`,
+    `timeline`. Today only `Shadow` and `ColorMatrix` have one in `riode-primitives`; the rest parse in
+    `riode-grammar` but their value types are built by constructors, so each row starts with a
+    `FromStr` in core or primitives — a small addition, and the honest place for it, since the string
+    form is already the grammar's.
+  - `text_shadow=` (`GlyphShadow`) is refused *by name* rather than lowered: it has no runtime parser,
+    and a hole that silently did nothing would be worse than an error. That is the rule for every
+    grammar until its row lands.
+  - Gate: `blur`'s signal re-evaluates the hole and nothing else; hole-free literals emit byte-identical
+    uniforms to today.
 
   ```rust
   // before — a computed stop has no string form, so the whole shadow becomes a constructor
@@ -58,8 +51,8 @@ diagnostics; `view!` lowering emits the property's macro path and knows nothing 
   <g shadow={Shadow::blur(blur.get())} />              // the value, restated by hand
 
   // after — the literal keeps its grammar and takes the live segment
-  <g shadow="0 8 {blur} #00000066" />
-  <g fill="linear-gradient(90deg, #101014, {tint})" />
+  <g shadow="0 8 {blur.get()} #00000066" />
+  <g filter="grayscale, saturate {amount}" />
   ```
 
 ## Tooling surface the DSL has to expose
