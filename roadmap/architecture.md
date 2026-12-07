@@ -82,12 +82,10 @@ second backend. Domain-isolation findings keep their IDs in `audit.md`; defensiv
   - Where: `crates/core/riode-core/src/lib.rs:3-22`, then `crates/core/riode-elements/src/lib.rs` (13 `pub mod`), `crates/core/riode-primitives/src/lib.rs:13-17` (4).
   - Gate: `unreachable_pub` clean for the three crates; examples and bench compile against the facades only.
   - Needs: narrow visibility *before* closing the tree — re-export what external code actually uses, then flip `pub mod` → `mod`.
-- [ ] 🧱 **SLAP: split the remaining oversized pass functions** — four of the seven named have been decomposed since; four are still over ~80 lines.
-  - Landed: `Engine::frame` (43-line body, `runtime/engine.rs:675`), `present_one` (`app/runner/frame_flow.rs:27`), `ScenePassExecutor::execute` (`renderer/scene_pass/mod.rs:948`), and `WgpuContext::init` (`context.rs:375`, a 3-line wrapper).
-  - Where the remainder is: `compile_stacking_context` (`pipeline/compile/context.rs:66`, ~111 lines), `rasterize_chunks` (`renderer/scene_build/rasterize.rs:18`, ~117), `emit_text` (`command/text.rs:11`, ~87), `WgpuContext::init_target` (`context.rs:401`, ~88).
-  - Why: these are the functions the pipeline work above has to edit; profiling per pass and photo-reviewable diffs both need them decomposed.
-  - Where the shape is: the research's `run_frame_passes` (281 lines) is gone — `runtime/frame.rs` is a sequence of named passes now, which is the shape to copy.
-  - Gate: soft CI warning on bodies over ~80 lines in `runtime`, `app`, `renderer`, `pipeline` (allowlist parsers and dispatchers).
+- [ ] 🧱 **SLAP: a size signal on the pass functions** — the eleven functions named across the earlier sweeps are decomposed (`compile_stacking_context`, `rasterize_chunks`, `emit_text`, `WgpuContext::init_target` among them); what was never built is the thing that would have caught them.
+  - Why: clippy's `too-many-lines` sits at 100 and nobody reads it, so the population regrows silently — a sweep of `runtime`, `app`, `renderer`, `pipeline` and `command` measures 26 bodies over 80 lines today (`scheduler::apply_node_binding` 143, `compile_node_hierarchy` 159, `pipeline::damage::compute` 122, `layer_ops::execute_begin_layer` 120, `frame::run_frame_passes` 174 — the pass sequence itself, and the reason to measure *before* splitting it).
+  - Where: the gate wants to live in `riode-project-lint` beside the responsibility and arity rules (`crates/riode-lint/src/`), not in clippy: the allowlist has to name parsers, dispatchers and generated arms, which a threshold cannot.
+  - Gate: a soft finding listing bodies over ~80 lines in those folders, allowlist-driven and warning-only, so a new 120-line pass shows up in the `cargo lint` summary rather than in a bisect six months later.
 - [ ] 🧱 **Finish the boundary guardrails in CI** — guardrail (a) landed as `riode-lint`'s import rules; three are missing.
   - Landed: the module-import rule (`crates/riode-lint/src/policy.rs:145,201`, documented `docs/riode-lint.md` and run by `cargo lint` from `.githooks/pre-commit`), with `module-import`, `mod-imports` and `internal-path` as its three findings.
   - Why: without the rest the tree re-leaks as soon as the next convenience accessor lands.

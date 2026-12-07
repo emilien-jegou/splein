@@ -23,23 +23,56 @@ impl Batch {
     ) {
         let lin = color.to_linear();
         let a = (lin.a * op).clamp(0.0, 1.0);
+        let c = [lin.r, lin.g, lin.b, a];
         let Some(shadow) = shadow else {
-            // A run without a shadow takes the exact pre-blur-stage path:
-            // no offscreen allocation, no extra pass.
-            if a <= 0.0 {
-                return;
-            }
-            let c = [lin.r, lin.g, lin.b, a];
-            self.emit_run_pass(origin, run, raster, atlas, device, queue, t, c, (0.0, 0.0));
+            self.emit_unshadowed_text(origin, run, raster, atlas, device, queue, t, c);
             return;
         };
+        self.emit_shadowed_text(origin, run, raster, atlas, device, queue, t, c, op, shadow);
+    }
+
+    /// A run without a shadow takes the exact pre-blur-stage path: no
+    /// offscreen allocation, no extra pass.
+    #[allow(clippy::too_many_arguments)]
+    fn emit_unshadowed_text(
+        &mut self,
+        origin: &Point,
+        run: &Arc<riode::scene::GlyphRun>,
+        raster: &GlyphRasterizer,
+        atlas: &mut GlyphAtlas,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        t: Transform,
+        c: [f32; 4],
+    ) {
+        if c[3] <= 0.0 {
+            return;
+        }
+        self.emit_run_pass(origin, run, raster, atlas, device, queue, t, c, (0.0, 0.0));
+    }
+
+    /// A run with a shadow: the sharp pass, then one op per shadow layer,
+    /// then the rotation that puts the shadow ops under the sharp ones.
+    #[allow(clippy::too_many_arguments)]
+    fn emit_shadowed_text(
+        &mut self,
+        origin: &Point,
+        run: &Arc<riode::scene::GlyphRun>,
+        raster: &GlyphRasterizer,
+        atlas: &mut GlyphAtlas,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        t: Transform,
+        c: [f32; 4],
+        op: f32,
+        shadow: &GlyphShadow,
+    ) {
         // Shadow layers paint first, under the sharp run. The sharp run's
         // vertices double as the blur stage's coverage source, so they are
         // pushed first and the shadow ops rotated before them — the pixel
         // order stays shadow-under-text. Even a transparent fill paints its
         // shadow (CSS `text-shadow` semantics).
         let ops_at = self.ops.len();
-        let c = [lin.r, lin.g, lin.b, a];
         let sharp_start = counts::fitted(self.glyph_verts.len());
         let segments =
             self.emit_run_pass(origin, run, raster, atlas, device, queue, t, c, (0.0, 0.0));

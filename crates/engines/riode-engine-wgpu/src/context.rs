@@ -370,6 +370,90 @@ fn create_targets(
     (persistent, persistent_view, persistent_gpu)
 }
 
+/// What the four timed startup phases hand back, before the renderer exists.
+///
+/// One named value rather than a seven-tuple: every field is a fact the tail of
+/// [`WgpuContext::init_target`] reads by name, and the phase timings travel with the objects they
+/// timed.
+struct SurfaceStartup {
+    instance: Instance,
+    adapter: Adapter,
+    adapter_info: wgpu::AdapterInfo,
+    device: Arc<Device>,
+    queue: Arc<Queue>,
+    surface: Surface<'static>,
+    config: SurfaceConfiguration,
+    needs_configure: bool,
+    phases: Vec<riode::app::runner::backend::BackendStartupPhaseTiming>,
+}
+
+/// The four phases a presented context needs, each timed into the startup report: instance and
+/// surface, adapter selection, device request, swapchain setup.
+///
+/// Split out of [`WgpuContext::init_target`] so that the swapchain's own quirks (a window that is
+/// not mapped yet exposes no formats) stay in one readable block instead of at the top of a door
+/// whose real subject is the dials.
+async fn surface_startup(
+    target: impl Into<wgpu::SurfaceTarget<'static>>,
+    extent: Extent,
+) -> Result<SurfaceStartup, String> {
+    let (width, height) = (extent.width, extent.height);
+    use riode::app::runner::backend::{
+        BackendStartupPhase as Phase, BackendStartupPhaseTiming,
+    };
+
+    let mut phases = Vec::with_capacity(4);
+    let phase_started = Instant::now();
+    let (instance, backends) = create_instance();
+    let surface = instance
+        .create_surface(target)
+        .map_err(|e| format!("Failed to create WGPU surface: {e:?}"))?;
+    phases.push(BackendStartupPhaseTiming::timed(
+        Phase::WgpuInstanceSurface,
+        phase_started.elapsed(),
+    ));
+
+    let phase_started = Instant::now();
+    let adapter = select_best_adapter(&instance, Some(&surface), backends)?;
+    let adapter_info = adapter.get_info();
+    phases.push(BackendStartupPhaseTiming::timed(
+        Phase::AdapterSelection,
+        phase_started.elapsed(),
+    ));
+
+    let phase_started = Instant::now();
+    let (device, queue) = create_device(&adapter).await?;
+    let device = Arc::new(device);
+    let queue = Arc::new(queue);
+    phases.push(BackendStartupPhaseTiming::timed(
+        Phase::DeviceRequest,
+        phase_started.elapsed(),
+    ));
+
+    let phase_started = Instant::now();
+    let caps = surface.get_capabilities(&adapter);
+    let (config, needs_configure) = surface_configuration(&caps, width, height);
+    if !needs_configure {
+        surface.configure(&device, &config);
+    }
+    phases.push(BackendStartupPhaseTiming::timed(
+        Phase::SurfaceSetup,
+        phase_started.elapsed(),
+    ));
+
+    Ok(SurfaceStartup {
+        instance,
+        adapter,
+        adapter_info,
+        device,
+        queue,
+        surface,
+        config,
+        needs_configure,
+        phases,
+    })
+}
+
 impl WgpuContext {
     /// Initializes a context that presents into a window winit owns, with the default dials.
     ///
@@ -408,55 +492,24 @@ impl WgpuContext {
         extent: Extent,
         options: RenderOptions,
     ) -> Result<Self, String> {
-        let (width, height) = (extent.width, extent.height);
-        use riode::app::runner::backend::{
-            BackendStartupPhase as Phase, BackendStartupPhaseTiming,
-        };
+        let SurfaceStartup {
+            instance,
+            adapter,
+            adapter_info,
+            device,
+            queue,
+            surface,
+            config,
+            needs_configure,
+            phases: startup_phases,
+        } = surface_startup(target, extent).await?;
 
-        let mut startup_phases = Vec::with_capacity(4);
-        let phase_started = Instant::now();
-        let (instance, backends) = create_instance();
-        let surface = instance
-            .create_surface(target)
-            .map_err(|e| format!("Failed to create WGPU surface: {e:?}"))?;
-        startup_phases.push(BackendStartupPhaseTiming::timed(
-            Phase::WgpuInstanceSurface,
-            phase_started.elapsed(),
-        ));
-
-        let phase_started = Instant::now();
-        let adapter = select_best_adapter(&instance, Some(&surface), backends)?;
-        let adapter_info = adapter.get_info();
-        startup_phases.push(BackendStartupPhaseTiming::timed(
-            Phase::AdapterSelection,
-            phase_started.elapsed(),
-        ));
-
-        let phase_started = Instant::now();
-        let (device, queue) = create_device(&adapter).await?;
-        let device = Arc::new(device);
-        let queue = Arc::new(queue);
-        startup_phases.push(BackendStartupPhaseTiming::timed(
-            Phase::DeviceRequest,
-            phase_started.elapsed(),
-        ));
-
-        let phase_started = Instant::now();
-        let caps = surface.get_capabilities(&adapter);
-        let (config, needs_configure) = surface_configuration(&caps, width, height);
-        if !needs_configure {
-            surface.configure(&device, &config);
-        }
         let reference = options.reference;
         let render_scale = options.render_scale;
         let target = scaled_target(config.width, config.height, render_scale);
         let (persistent, persistent_view, persistent_gpu) =
             create_targets(&device, &config, render_scale);
         let (capture_dummy, capture_dummy_gpu) = create_capture_dummy(&device);
-        startup_phases.push(BackendStartupPhaseTiming::timed(
-            Phase::SurfaceSetup,
-            phase_started.elapsed(),
-        ));
 
         let pipeline_cache =
             crate::pipeline::PipelineCacheFile::open(&device, &adapter_info, &options.pipeline_cache);

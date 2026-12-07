@@ -75,95 +75,70 @@ pub(crate) fn compile_stacking_context(
     counters: &mut CompileCounters,
 ) {
     let replay_state = resolve_replay(arena, ctx, viewport);
+    trace_context(arena, ctx, &replay_state);
     let replay = replay_state.replay;
-    if crate::runtime::frame_trace::enabled() {
-        let key = arena
-            .get(ctx.node_id)
-            .key
-            .as_ref()
-            .map(|key| key.as_str())
-            .unwrap_or("-");
-        crate::runtime::frame_trace::event(
-            "compile.context",
-            format_args!(
-                "node={} key={} cached={} clean={} clips_match={} stale={} complete={} bounds={:?}",
-                ctx.node_id.packed(),
-                key,
-                replay.is_some(),
-                replay_state.clean,
-                replay_state.clips_match,
-                replay_state.stale,
-                replay_state.complete,
-                arena.get(ctx.node_id).state.paint.subtree_bounds,
-            ),
-        );
-    }
 
-    for neg in &ctx.negative_z {
-        compile_stacking_context(
-            arena,
-            neg,
-            scene,
-            damage,
-            viewport,
-            new_commands,
-            cached_chunks,
-            resize_window,
-            counters,
-        );
-    }
+    compile_contexts(
+        &ctx.negative_z,
+        arena,
+        scene,
+        damage,
+        viewport,
+        new_commands,
+        cached_chunks,
+        resize_window,
+        counters,
+    );
 
     match replay {
         Some(replay) => {
             scene.push_chunk(replay);
             *cached_chunks += 1;
         }
-        None => {
-            let mut chunk = scene.new_chunk(
-                arena.get(ctx.node_id).state.paint.subtree_bounds,
-                ctx.abs_origin,
-            );
-            chunk.trace_owner = Some(ctx.node_id.packed());
-            let cmd_start = chunk.commands.len();
-
-            // Placement-time clips, not content: the chunk stream is origin-relative,
-            // so ancestor clips are stored absolute and applied by the consumer around
-            // the placed stream. This is what lets a moved chunk reuse its encoding.
-            chunk.inherited_clips = ctx.inherited_clips.clone();
-
-            compile_node_hierarchy(
-                arena,
-                ctx.node_id,
-                &mut chunk,
-                viewport,
-                Transform::from_translation(ctx.abs_origin.x, ctx.abs_origin.y),
-                true,
-                resize_window,
-                counters,
-            );
-
-            // Rebase to chunk-local: the root offset becomes (0,0), placement travels
-            // in `abs_origin` + `placement` instead of the stream.
-            chunk.rebase_to_local();
-            chunk.fresh = true;
-            // Drawing commands only: chunk framing (push/pop state) is per-chunk overhead,
-            // not work, and must not move when a subtree is culled.
-            *new_commands += chunk.commands[cmd_start..]
-                .iter()
-                .filter(|c| c.is_drawing())
-                .count();
-
-            arena.get_mut(ctx.node_id).state.scene.retained_chunk = Some(chunk.clone());
-            if chunk.bounds.overlaps(&viewport) {
-                scene.push_chunk(chunk);
-            }
-        }
+        None => compile_fresh_chunk(
+            arena,
+            ctx,
+            scene,
+            viewport,
+            new_commands,
+            resize_window,
+            counters,
+        ),
     }
 
-    for pos in &ctx.positive_z {
+    compile_contexts(
+        &ctx.positive_z,
+        arena,
+        scene,
+        damage,
+        viewport,
+        new_commands,
+        cached_chunks,
+        resize_window,
+        counters,
+    );
+}
+
+/// The same traversal, for one z-list of a context: negative z below it, positive z above it.
+///
+/// Painter's order is the reason the two lists are walked at all; keeping the walk in one place
+/// is what stops the two calls from drifting in argument order.
+#[allow(clippy::too_many_arguments)]
+fn compile_contexts(
+    contexts: &[Box<StackingContext>],
+    arena: &mut TreeArena,
+    scene: &mut Scene,
+    damage: &DamageRegion,
+    viewport: ResolvedRect,
+    new_commands: &mut usize,
+    cached_chunks: &mut usize,
+    resize_window: bool,
+    counters: &mut CompileCounters,
+) {
+    for context in contexts {
         compile_stacking_context(
             arena,
-            pos,
+            context.as_ref(),
             scene,
             damage,
             viewport,
@@ -172,5 +147,83 @@ pub(crate) fn compile_stacking_context(
             resize_window,
             counters,
         );
+    }
+}
+
+/// One `compile.context` trace line: why this context was, or was not, served from its chunk.
+fn trace_context(arena: &TreeArena, ctx: &StackingContext, replay_state: &ReplayState) {
+    if !crate::runtime::frame_trace::enabled() {
+        return;
+    }
+    let key = arena
+        .get(ctx.node_id)
+        .key
+        .as_ref()
+        .map(|key| key.as_str())
+        .unwrap_or("-");
+    crate::runtime::frame_trace::event(
+        "compile.context",
+        format_args!(
+            "node={} key={} cached={} clean={} clips_match={} stale={} complete={} bounds={:?}",
+            ctx.node_id.packed(),
+            key,
+            replay_state.replay.is_some(),
+            replay_state.clean,
+            replay_state.clips_match,
+            replay_state.stale,
+            replay_state.complete,
+            arena.get(ctx.node_id).state.paint.subtree_bounds,
+        ),
+    );
+}
+
+/// Compiles one context from scratch, and retains the chunk for the next frame's replay.
+#[allow(clippy::too_many_arguments)]
+fn compile_fresh_chunk(
+    arena: &mut TreeArena,
+    ctx: &StackingContext,
+    scene: &mut Scene,
+    viewport: ResolvedRect,
+    new_commands: &mut usize,
+    resize_window: bool,
+    counters: &mut CompileCounters,
+) {
+    let mut chunk = scene.new_chunk(
+        arena.get(ctx.node_id).state.paint.subtree_bounds,
+        ctx.abs_origin,
+    );
+    chunk.trace_owner = Some(ctx.node_id.packed());
+    let cmd_start = chunk.commands.len();
+
+    // Placement-time clips, not content: the chunk stream is origin-relative,
+    // so ancestor clips are stored absolute and applied by the consumer around
+    // the placed stream. This is what lets a moved chunk reuse its encoding.
+    chunk.inherited_clips = ctx.inherited_clips.clone();
+
+    compile_node_hierarchy(
+        arena,
+        ctx.node_id,
+        &mut chunk,
+        viewport,
+        Transform::from_translation(ctx.abs_origin.x, ctx.abs_origin.y),
+        true,
+        resize_window,
+        counters,
+    );
+
+    // Rebase to chunk-local: the root offset becomes (0,0), placement travels
+    // in `abs_origin` + `placement` instead of the stream.
+    chunk.rebase_to_local();
+    chunk.fresh = true;
+    // Drawing commands only: chunk framing (push/pop state) is per-chunk overhead,
+    // not work, and must not move when a subtree is culled.
+    *new_commands += chunk.commands[cmd_start..]
+        .iter()
+        .filter(|c| c.is_drawing())
+        .count();
+
+    arena.get_mut(ctx.node_id).state.scene.retained_chunk = Some(chunk.clone());
+    if chunk.bounds.overlaps(&viewport) {
+        scene.push_chunk(chunk);
     }
 }

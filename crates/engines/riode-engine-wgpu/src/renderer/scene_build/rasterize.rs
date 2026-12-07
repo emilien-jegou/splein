@@ -39,58 +39,11 @@ impl WgpuRenderer {
         // screen tile, so damage selection queries a few tiles instead of
         // testing every chunk against every damage rect. Tile hits are
         // conservative; each candidate is then probed precisely.
-        let mut hits_damage = vec![false; scene.chunks.len()];
-        let mut hits_stale = vec![false; scene.chunks.len()];
-        if !clear {
-            let tile_index = TileChunkIndex::build(
-                scene
-                    .chunks
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, chunk)| chunk.bounds.overlaps(&viewport))
-                    .map(|(index, chunk)| (counts::fitted(index), chunk.bounds)),
-            );
-            let stale_logical: Vec<ResolvedRect> = stale
-                .iter()
-                .map(|rect| {
-                    ResolvedRect::new(
-                        rect.x / self.scale,
-                        rect.y / self.scale,
-                        rect.width / self.scale,
-                        rect.height / self.scale,
-                    )
-                })
-                .collect();
-            // Clipped to the window: damage outside it cannot be drawn, and feeding a
-            // 200 000 px scroll item's rect to the mask is what produced an
-            // unenumerable one. The mask's overflow flag is the backstop, not the rule.
-            let damage_tiles =
-                TileMask::from_rects(repaint.rects().iter().filter_map(|r| clip(*r, viewport)));
-            let stale_tiles = TileMask::from_rects(
-                stale_logical.iter().filter_map(|r| clip(*r, viewport)),
-            );
-            let mut candidates = Vec::new();
-            tile_index.query_into(&damage_tiles, &mut candidates);
-            for &chunk in &candidates {
-                let chunk = chunk as usize;
-                if !hits_damage[chunk] {
-                    hits_damage[chunk] = repaint
-                        .rects()
-                        .iter()
-                        .any(|rect| scene.chunks[chunk].bounds.overlaps(rect));
-                }
-            }
-            candidates.clear();
-            tile_index.query_into(&stale_tiles, &mut candidates);
-            for chunk in candidates {
-                let chunk = chunk as usize;
-                if !hits_stale[chunk] {
-                    hits_stale[chunk] = stale_logical
-                        .iter()
-                        .any(|rect| scene.chunks[chunk].bounds.overlaps(rect));
-                }
-            }
-        }
+        let (hits_damage, hits_stale) = if clear {
+            (vec![false; scene.chunks.len()], vec![false; scene.chunks.len()])
+        } else {
+            self.chunk_hits(scene, stale, repaint, viewport)
+        };
 
         for (index, chunk) in scene.chunks.iter().enumerate() {
             if !chunk.bounds.overlaps(&viewport) {
@@ -124,6 +77,71 @@ impl WgpuRenderer {
             self.rasterize_one(chunk, &clips);
         }
         scene_build_started.map(|started| counts::nanos(started.elapsed().as_nanos()))
+    }
+
+    /// Which chunks the damage and the stale rects touch, one flag each.
+    ///
+    /// Tile index: chunks that survive viewport culling are bucketed by screen tile, so damage
+    /// selection queries a few tiles instead of testing every chunk against every damage rect.
+    /// Tile hits are conservative; each candidate is then probed precisely. A `clear` frame
+    /// selects everything, so the caller does not ask.
+    fn chunk_hits(
+        &self,
+        scene: &Scene,
+        stale: &[ResolvedRect],
+        repaint: &DamageRegion,
+        viewport: ResolvedRect,
+    ) -> (Vec<bool>, Vec<bool>) {
+        let mut hits_damage = vec![false; scene.chunks.len()];
+        let mut hits_stale = vec![false; scene.chunks.len()];
+        let tile_index = TileChunkIndex::build(
+            scene
+                .chunks
+                .iter()
+                .enumerate()
+                .filter(|(_, chunk)| chunk.bounds.overlaps(&viewport))
+                .map(|(index, chunk)| (counts::fitted(index), chunk.bounds)),
+        );
+        let stale_logical: Vec<ResolvedRect> = stale
+            .iter()
+            .map(|rect| {
+                ResolvedRect::new(
+                    rect.x / self.scale,
+                    rect.y / self.scale,
+                    rect.width / self.scale,
+                    rect.height / self.scale,
+                )
+            })
+            .collect();
+        // Clipped to the window: damage outside it cannot be drawn, and feeding a
+        // 200 000 px scroll item's rect to the mask is what produced an
+        // unenumerable one. The mask's overflow flag is the backstop, not the rule.
+        let damage_tiles =
+            TileMask::from_rects(repaint.rects().iter().filter_map(|r| clip(*r, viewport)));
+        let stale_tiles =
+            TileMask::from_rects(stale_logical.iter().filter_map(|r| clip(*r, viewport)));
+        let mut candidates = Vec::new();
+        tile_index.query_into(&damage_tiles, &mut candidates);
+        for &chunk in &candidates {
+            let chunk = chunk as usize;
+            if !hits_damage[chunk] {
+                hits_damage[chunk] = repaint
+                    .rects()
+                    .iter()
+                    .any(|rect| scene.chunks[chunk].bounds.overlaps(rect));
+            }
+        }
+        candidates.clear();
+        tile_index.query_into(&stale_tiles, &mut candidates);
+        for chunk in candidates {
+            let chunk = chunk as usize;
+            if !hits_stale[chunk] {
+                hits_stale[chunk] = stale_logical
+                    .iter()
+                    .any(|rect| scene.chunks[chunk].bounds.overlaps(rect));
+            }
+        }
+        (hits_damage, hits_stale)
     }
 
     /// Emits a chunk once per frame, then draws it under each damage scissor.
