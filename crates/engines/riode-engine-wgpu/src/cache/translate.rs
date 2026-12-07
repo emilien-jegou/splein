@@ -108,80 +108,34 @@ pub(super) fn translate_op(op: Op, translation: Option<Point>) -> Op {
     }
 }
 
-/// Narrows every cached draw's scissor to the frame's repaint clip. A cached
-/// stream is clip-free (one emission serves every damage rect), so replay is
-/// where the per-clip scissor list is applied.
-pub(super) fn clip_op(op: Op, clip: Option<ResolvedRect>) -> Op {
+/// Narrows every cached op's scissor to the frame's repaint clip.
+///
+/// A cached stream is clip-free — one emission serves every damage rect — so replay is where the
+/// per-clip scissor is applied. The rule is one line because the op enum already says which kinds
+/// carry a scissor: `BaseQuads` is the only draw without one, and the layer pair carries two
+/// different questions in the same field, which is why they are named below.
+pub(super) fn clip_op(mut op: Op, clip: Option<ResolvedRect>) -> Op {
     let Some(clip) = clip else {
         return op;
     };
-    let narrower =
-        |scissor: Option<ResolvedRect>| Some(scissor.map_or(clip, |rect| rect.intersect(&clip)));
-    match op {
-        Op::Glyphs {
-            start,
-            count,
-            scissor,
-            linear,
-            page,
-        } => Op::Glyphs {
-            start,
-            count,
-            scissor: narrower(scissor),
-            linear,
-            page,
-        },
-        Op::Images {
-            start,
-            count,
-            scissor,
-            bind,
-        } => Op::Images {
-            start,
-            count,
-            scissor: narrower(scissor),
-            bind,
-        },
-        Op::Path { start, count, scissor } => Op::Path {
-            start,
-            count,
-            scissor: narrower(scissor),
-        },
-        Op::SurfaceDirect {
-            region,
-            content,
-            paint,
-            scissor,
-        } => Op::SurfaceDirect {
-            region,
-            content,
-            paint,
-            scissor: narrower(scissor),
-        },
-        Op::Chain {
-            region,
-            paint,
-            scissor,
-        } => Op::Chain {
-            region,
-            paint,
-            scissor: narrower(scissor),
-        },
-        Op::EndLayer {
-            start,
-            count,
-            scissor,
-            region,
-            content,
-            paint,
-        } => Op::EndLayer {
-            start,
-            count,
-            scissor: narrower(scissor),
-            region,
-            content,
-            paint,
-        },
-        other => other,
+    let narrower = |scissor: &mut Option<ResolvedRect>| {
+        let current = scissor.take();
+        *scissor = Some(current.map_or(clip, |rect| rect.intersect(&clip)));
+    };
+    match &mut op {
+        Op::Glyphs { scissor, .. }
+        | Op::Images { scissor, .. }
+        | Op::Path { scissor, .. }
+        | Op::SurfaceDirect { scissor, .. }
+        | Op::Chain { scissor, .. } => narrower(scissor),
+        // `EndLayer`'s scissor bounds the composite, exactly like a draw.
+        Op::EndLayer { scissor, .. } => narrower(scissor),
+        // `BeginLayer`'s is the layer *cull*, not a draw bound: the executor binds it as
+        // `scissor: _` and decides "skip this layer outright" from it, so narrowing it here is what
+        // keeps a replayed layer that sits outside the damage from being captured at all. Capture
+        // itself is unscissored, which is what makes a retained composite reusable across clips.
+        Op::BeginLayer { scissor, .. } => narrower(scissor),
+        Op::BaseQuads { .. } => {}
     }
+    op
 }

@@ -139,24 +139,13 @@ impl WgpuRenderer {
 
     /// Emits a chunk once per frame, then draws it under each damage scissor.
     ///
-    /// Layer-bearing chunks still take the per-clip path: their target clear,
-    /// region, and composite bounds are baked into the op stream. Plain chunks
-    /// are emitted clip-free and cached under a clip-free key; each repaint
-    /// clip is then applied to the cached scissor stream at replay.
+    /// Every chunk is emitted clip-free and cached under a clip-free key; each
+    /// repaint clip is then applied to the cached scissor stream at replay
+    /// (`clip_op` narrows every op's scissor, layer pairs included). A layer's
+    /// region, content and composite bounds are device-space facts about the
+    /// box, not about the damage, so a clip-free stream replays under any clip.
     fn rasterize_one(&mut self, chunk: &riode::scene::SceneChunk, clips: &[Option<ResolvedRect>]) {
         if clips.is_empty() {
-            return;
-        }
-        let has_layers = chunk.commands.iter().any(|command| {
-            matches!(
-                command,
-                SceneCommand::BeginLayer { .. } | SceneCommand::EndLayer { .. }
-            )
-        });
-        if has_layers {
-            for clip in clips {
-                self.rasterize_one_clip(chunk, *clip);
-            }
             return;
         }
 

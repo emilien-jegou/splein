@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::{assert_stable, full_damage, paint, renderer};
+use common::{assert_stable, full_damage, paint, paint_counted, renderer};
 use riode::foundation::{Chain, Color, Geo, LayerPaint, Needs, Pass, Point, ResolvedRect};
 use riode::render::DamageRegion;
 use riode::scene::command::{LayerId, SceneCommand};
@@ -211,5 +211,41 @@ fn a_card_outside_the_damaged_clip_is_not_drawn() {
     assert_eq!(
         differing, 0,
         "skipping {culled} layer(s) outside the clip changed {differing} px"
+    );
+}
+
+/// A damage-only frame on a layer-bearing chunk replays it; it does not re-lower it.
+///
+/// This is what a cache key that carries the repaint clip costs: the same content, untouched, is
+/// lowered again for every clip the damage produces — the layer path used to take that per-clip
+/// route because its ops were emitted with the clip already baked in. A clip-free stream plus
+/// `clip_op` at replay makes the two frames one cache entry, and the second frame a hit.
+#[test]
+fn a_damage_only_frame_replays_a_layer_chunk_instead_of_re_lowering_it() {
+    let scene = scene_with(LayerPaint::default(), translucent_content());
+    let (mut renderer, _readback) = renderer();
+
+    let first = paint_counted(&mut renderer, &scene, &full_damage());
+    assert_eq!(
+        first.chunk_cache_misses,
+        Some(1),
+        "the first frame lowers the chunk"
+    );
+
+    // A repaint clip inside the layer's box: the chunk is damage-selected and its content is
+    // unchanged, so there is nothing to lower.
+    let mut one = DamageRegion::new();
+    one.push(ResolvedRect::new(90.0, 60.0, 40.0, 20.0));
+    let second = paint_counted(&mut renderer, &scene, &one);
+    assert_eq!(
+        second.chunk_cache_misses,
+        Some(0),
+        "an unchanged chunk was re-lowered under a repaint clip"
+    );
+    // A replay looks the entry up twice (the selection and the replay itself), so the count is not
+    // the number of clips — what matters is that the frame drew from the cache at all.
+    assert!(
+        second.chunk_cache_hits.unwrap_or(0) >= 1,
+        "the chunk replayed from the cache instead"
     );
 }

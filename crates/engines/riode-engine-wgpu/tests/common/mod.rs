@@ -15,6 +15,21 @@ pub fn renderer() -> (WgpuRenderer, ReadbackBuffer) {
     renderer_at(WIDTH, HEIGHT)
 }
 
+/// Paints one frame and hands back its counters — the arm a probe takes when its claim is about
+/// cache reuse rather than pixels.
+///
+/// `paint` drops them, because a probe that only diffs pixels should not carry a struct around;
+/// reading them back out of the frame trace instead would be a different measurement.
+pub fn paint_counted(
+    renderer: &mut WgpuRenderer,
+    scene: &Scene,
+    damage: &DamageRegion,
+) -> riode::runtime::RendererCounters {
+    renderer
+        .render_scene_offscreen_counted(scene, Color::hex(BASE), damage)
+        .expect("render")
+}
+
 /// A headless renderer carrying `options` — how a probe states its arm instead of exporting a
 /// variable and hoping nothing read it first.
 pub fn renderer_with(options: RenderOptions) -> (WgpuRenderer, ReadbackBuffer) {
