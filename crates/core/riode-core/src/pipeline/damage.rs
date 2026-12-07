@@ -112,18 +112,19 @@ impl DamagePlan {
 
         // Layout path: Full / boundary tree resolution with hierarchical pruning
         let root_node = arena.get(root);
+        let root_rect = ResolvedRect::new(
+            0.0,
+            0.0,
+            root_node.resolved_rect.width,
+            root_node.resolved_rect.height,
+        );
         let root_clip = if root_node.style.clip.any() {
-            Some(ResolvedRect::new(
-                0.0,
-                0.0,
-                root_node.resolved_rect.width,
-                root_node.resolved_rect.height,
-            ))
+            Some(root_node.style.clip.bound(&root_rect))
         } else {
             None
         };
         let root_viewport = if root_node.style.clip.any() && root_node.style.scrollable {
-            root_clip
+            Some(root_rect)
         } else {
             None
         };
@@ -300,11 +301,8 @@ fn expand_nested_shifts(plan: &mut DamagePlan) {
 /// not itself; the recursive walk threads it down via `next_clip`). The
 /// viewport half exists for Fast Path 2 roots, where the walk starts mid-tree
 /// and never passes the viewport node itself.
-fn ancestor_clipping(
-    arena: &TreeArena,
-    id: NodeId,
-) -> (Option<ResolvedRect>, Option<ResolvedRect>) {
-    let mut clip: Option<ResolvedRect> = None;
+fn ancestor_clipping(arena: &TreeArena, id: NodeId) -> (Option<Clip>, Option<ResolvedRect>) {
+    let mut clip: Option<Clip> = None;
     let mut viewport: Option<ResolvedRect> = None;
     let mut current = arena.parent(id);
     while let Some(parent) = current {
@@ -317,7 +315,8 @@ fn ancestor_clipping(
                 node.resolved_rect.width,
                 node.resolved_rect.height,
             );
-            clip = Some(clip.map_or(box_rect, |c| c.intersect(&box_rect)));
+            let axes = node.style.clip;
+            clip = Some(clip.map_or_else(|| axes.bound(&box_rect), |c| axes.narrow(c, &box_rect)));
             // Innermost wins: ancestors overwrite only when nothing closer set.
             if viewport.is_none() && node.style.scrollable {
                 viewport = Some(box_rect);
@@ -330,7 +329,7 @@ fn ancestor_clipping(
 
 #[derive(Clone, Copy)]
 struct SpatialContext {
-    clip: Option<ResolvedRect>,
+    clip: Option<Clip>,
     viewport: Option<ResolvedRect>,
     ancestor_shifted: bool,
     scale_factor: f32,
@@ -379,10 +378,7 @@ fn resolve_shift(
     let (true, Some(raw_viewport), Some(old)) = (transform_only, context.viewport, old) else {
         return false;
     };
-    let viewport = match context.clip {
-        Some(clip) => raw_viewport.intersect(&clip),
-        None => raw_viewport,
-    };
+    let viewport = context.clip.map_or(raw_viewport, |clip| clip.restrict(&raw_viewport));
     if viewport.is_empty() {
         return false;
     }
@@ -419,7 +415,7 @@ fn resolve_shift(
 struct DamageAccum<'a> {
     full: ResolvedRect,
     flow: ResolvedRect,
-    clip: Option<ResolvedRect>,
+    clip: Option<Clip>,
     shifted: bool,
     ancestor_shifted: bool,
     subtree: ResolvedRect,
@@ -449,8 +445,8 @@ fn accumulate_own_damage(node: &mut LayoutNode, acc: &mut DamageAccum<'_>) {
     {
         match acc.clip {
             Some(clip) => {
-                acc.damage.push(old.intersect(&clip));
-                acc.damage.push(acc.full.intersect(&clip));
+                acc.damage.push(clip.restrict(&old));
+                acc.damage.push(clip.restrict(&acc.full));
             }
             None => {
                 acc.damage.push(old);
@@ -469,7 +465,7 @@ fn accumulate_own_damage(node: &mut LayoutNode, acc: &mut DamageAccum<'_>) {
             acc.full
         };
         match acc.clip {
-            Some(clip) => acc.damage.push(damage_target.intersect(&clip)),
+            Some(clip) => acc.damage.push(clip.restrict(&damage_target)),
             None => acc.damage.push(damage_target),
         }
     }
@@ -505,7 +501,7 @@ fn resolve_spatial_and_damage(
         ancestor_shifted,
         scale_factor,
     } = context;
-    let (node_tx, is_clip, is_scroll_viewport, painted) = {
+    let (node_tx, clip_axes, is_scroll_viewport, painted) = {
         let node = arena.get(id);
         // The *drawn* box, not the slot: a box gliding towards its new position
         // must damage where it is painted, or every intermediate frame of the
@@ -516,20 +512,12 @@ fn resolve_spatial_and_damage(
         if local_tx != Transform::IDENTITY {
             tx = tx.multiply(&local_tx);
         }
-        (
-            tx,
-            node.style.clip.any(),
-            node.style.clip.any() && node.style.scrollable,
-            painted,
-        )
+        (tx, node.style.clip, node.style.clip.any() && node.style.scrollable, painted)
     };
 
     let node_abs = node_tx.transform_point(Point::new(0.0, 0.0));
     let full_bounds = arena.get(id).compute_paint_bounds(&node_tx, None);
-    let visual_bounds = match active_clip {
-        Some(clip) => full_bounds.intersect(&clip),
-        None => full_bounds,
-    };
+    let visual_bounds = active_clip.map_or(full_bounds, |clip| clip.restrict(&full_bounds));
     let mut subtree_bounds = visual_bounds;
     let flow_bounds = visual_bounds;
 
@@ -543,9 +531,9 @@ fn resolve_spatial_and_damage(
 
     let shifted = resolve_shift(arena, id, full_bounds, context, damage);
 
-    let next_clip = if is_clip {
+    let next_clip = if clip_axes.any() {
         let box_rect = ResolvedRect::new(node_abs.x, node_abs.y, painted.width, painted.height);
-        Some(active_clip.map_or(box_rect, |c| c.intersect(&box_rect)))
+        Some(active_clip.map_or_else(|| clip_axes.bound(&box_rect), |c| clip_axes.narrow(c, &box_rect)))
     } else {
         active_clip
     };

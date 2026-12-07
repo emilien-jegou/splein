@@ -1,6 +1,6 @@
 // Single responsibility: Intersecting scissor-rect clip stack.
 
-use riode::foundation::{ClipAxes, ResolvedRect};
+use riode::foundation::{Clip, ClipAxes, ResolvedRect};
 
 /// Intersecting square-clip stack. Rounded clips are approximated by their
 /// bounding box here; true rounded masking lands with the SDF pipeline.
@@ -26,16 +26,25 @@ impl ClipStack {
         self.stack.pop();
     }
 
-    /// The folded clip: every entry narrowed on its own axes, from an unbounded start.
-    pub(crate) fn current(&self) -> Option<ResolvedRect> {
-        let mut folded: Option<ResolvedRect> = None;
+    /// The folded region: every entry narrowed on its own axes, from an unbounded start.
+    pub(crate) fn region(&self) -> Option<Clip> {
+        let mut folded: Option<Clip> = None;
         for (rect, axes) in &self.stack {
             folded = Some(match folded {
-                Some(outer) => axes.narrow(&outer, rect),
+                Some(outer) => axes.narrow(outer, rect),
                 None => axes.bound(rect),
             });
         }
         folded
+    }
+
+    /// The folded region as a rect, for the scissor math downstream.
+    ///
+    /// The infinite extent is the renderer's stand-in for "this axis is not clipped", and it is now
+    /// produced in one place instead of by every fold: `roadmap/audit-defensive.md` D2 step 2 owns
+    /// removing it.
+    pub(crate) fn current(&self) -> Option<ResolvedRect> {
+        self.region().map(Clip::to_unbounded_rect)
     }
 }
 

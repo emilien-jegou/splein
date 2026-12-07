@@ -1,7 +1,7 @@
 // Single responsibility: Painter-ordered pointer hit resolution producing a bubbling hit chain.
 
 use crate::dsl::axis::AxisBits;
-use crate::foundation::{Point, ResolvedRect, Transform};
+use crate::foundation::{Clip, Point, ResolvedRect, Transform};
 use crate::tree::node::PaintLayer;
 use crate::tree::NodeId;
 use crate::tree::TreeArena;
@@ -56,7 +56,7 @@ pub fn hit_chain(arena: &TreeArena, root: NodeId, point: Point) -> Vec<HitNode> 
 /// view that has been clipped out of its parent from swallowing clicks meant for whatever is
 /// actually visible beneath it.
 #[inline]
-fn contains_clipped(bounds: &ResolvedRect, clip: Option<ResolvedRect>, point: Point) -> bool {
+fn contains_clipped(bounds: &ResolvedRect, clip: Option<Clip>, point: Point) -> bool {
     if bounds.is_empty() || !bounds.contains(point) {
         return false;
     }
@@ -64,7 +64,7 @@ fn contains_clipped(bounds: &ResolvedRect, clip: Option<ResolvedRect>, point: Po
     // clip that collapsed to nothing sitting exactly on the point would otherwise
     // answer yes — which is how a child scrolled entirely away stayed clickable on
     // the window's top-left pixel, stealing the click from whatever is really there.
-    clip.is_none_or(|c| !c.is_empty() && c.contains(point))
+    clip.is_none_or(|c| c.contains_point(point))
 }
 
 /// Appends `id`'s subtree to `out` in reverse painter order, stopping at the first hit.
@@ -75,7 +75,7 @@ fn contains_clipped(bounds: &ResolvedRect, clip: Option<ResolvedRect>, point: Po
 /// single node, and it is what lets a press bubble.
 struct HitQuery {
     point: Point,
-    clip: Option<ResolvedRect>,
+    clip: Option<Clip>,
 }
 
 struct ChildLayers {
@@ -88,8 +88,8 @@ fn node_bounds(
     arena: &TreeArena,
     id: NodeId,
     parent_tx: Transform,
-    active_clip: Option<ResolvedRect>,
-) -> (Transform, ResolvedRect, Option<ResolvedRect>) {
+    active_clip: Option<Clip>,
+) -> (Transform, ResolvedRect, Option<Clip>) {
     let node = arena.get(id);
     // Where the box is drawn: a gliding node must be clickable where the user
     // sees it, not where layout already put its slot.
@@ -104,10 +104,7 @@ fn node_bounds(
         // A clip that cuts one axis must stay reachable on the other: hit testing reads the same
         // axes the scissor does, or a shadow escaping a horizontally-clipped strip would be drawn
         // and not clickable.
-        Some(active_clip.map_or_else(
-            || axes.bound(&box_rect),
-            |c| axes.narrow(&c, &box_rect),
-        ))
+        Some(active_clip.map_or_else(|| axes.bound(&box_rect), |c| axes.narrow(c, &box_rect)))
     } else {
         active_clip
     };

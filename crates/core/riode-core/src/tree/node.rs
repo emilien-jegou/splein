@@ -1,6 +1,6 @@
 // Responsibility: Retained arena node aggregating style, geometry, and runtime state.
 
-use crate::foundation::{Geo, Key, Point, ResolvedRect, Size, Transform, ZIndex};
+use crate::foundation::{Clip, Geo, Key, Point, ResolvedRect, Size, Transform, ZIndex};
 use crate::pipeline::layout_motion::LayoutOffset;
 use crate::scene::RectSettle;
 use crate::tree::kind::NodeKind;
@@ -197,11 +197,7 @@ impl LayoutNode {
 
     pub const AA_PAD: f32 = 1.0;
 
-    pub fn compute_visual_bounds(
-        &self,
-        tx: &Transform,
-        active_clip: Option<ResolvedRect>,
-    ) -> ResolvedRect {
+    pub fn compute_visual_bounds(&self, tx: &Transform, active_clip: Option<Clip>) -> ResolvedRect {
         let (w, h) = (self.resolved_rect.width, self.resolved_rect.height);
         let corners = [
             Point::new(0.0, 0.0),
@@ -223,11 +219,7 @@ impl LayoutNode {
             (max_x - min_x) + 2.0 * Self::AA_PAD,
             (max_y - min_y) + 2.0 * Self::AA_PAD,
         );
-        if let Some(clip) = active_clip {
-            bounds.intersect(&clip)
-        } else {
-            bounds
-        }
+        active_clip.map_or(bounds, |clip| clip.restrict(&bounds))
     }
 
     /// Painted bounds: the node box grown by every outward-painting stage

@@ -72,33 +72,40 @@ dials are one `RenderOptions` value read once by the host, `riode-engine-wgpu/sr
 
 ## Values that admit garbage at construction
 
-- [ ] 🧱 **D2 — `.max(0.0)` re-clamping at use sites, plus a silent clamp inside `ResolvedRect::new`** — `ResolvedRect::new` clamps `width`/`height` to `>= 0` (`foundation/geometry.rs:44-52`), and clamps are still re-applied at use sites (`anim/clock.rs:94,112`, `anim/timeline_state.rs:37,62`, `layout/engine.rs:304,344,349,823-883`, `foundation/outsets.rs:44-47`, `positioning.rs:37-44`).
-  - Why: a clamp that cannot be observed at construction is a clamp every reader re-implements, and the layout pass's own comment admits double-clamping — a protocol kept in prose.
-  - Where: `foundation/geometry.rs`, `layout/engine.rs:35-36`, `foundation/{spacing,outsets,positioning,sizing}.rs`.
-  - Fix: `NonNeg`/`Length` newtypes whose constructors validate once; `Rect::new` becomes a `try_new` or takes the newtypes.
-  - **Sequencing, learned by attempting it 2026-12-11.** The `Px` pair for `ResolvedRect`'s extent was
-    written and compiled: 70 errors in `riode-core` alone, all mechanical (`f32 + Px` at ~50 read
-    sites, plus `to_bits`/`round`/unary `-`), and the patch pattern is `.get()` per read. It was
-    parked for one reason, and it is a design question rather than a volume one:
-    `ClipAxes::bound` spells "this axis is not clipped" as an **infinite extent**
-    (`foundation/clip_axes.rs:59-62`, an `f32::INFINITY` width with a `NEG_INFINITY` origin), and the
-    clip stack folds those rects by `intersect`. A `Px` cannot hold an infinity — that is the point of
-    it — so the conversion forces the question the sentinel was postponing. Order:
-    1. **The clip is a span per axis, not a rect.** `Option<ClipSpan>` per axis (a `Clip` value),
-       narrowed axis by axis, so "unbounded" is a variant instead of an infinity. Scope, counted on
-       2026-12-11 after the naive estimate of "seventeen call sites" proved wrong: the hit path is
-       plumbing (`input/hit.rs` `contains_clipped`, `tree/node.rs` `compute_visual_bounds` /
-       `compute_layout_bounds`), but `pipeline/damage.rs` uses the carried clip as a **rect**, not as
-       a bound — `DamageAccum::clip` intersects old and new boxes (lines 452-474), the shift merge
-       tests `a.clip.contains_rect(&b.clip)` and pushes `a.clip` into `plan.region` (294-295), and
-       `SpatialContext::clip` is threaded through the walk. So this half owns the damage pipeline's
-       clip arithmetic too: four files, not a rename. `Clip` should therefore answer the three
-       questions damage asks of a rect — `intersect(bounds)`, `contains_rect(other)`, and a way to
-       state a merge key — instead of exposing a rect to re-derive them.
-    2. **Then the extent.** `ResolvedRect::new` takes `impl Into<Px>` for both, `is_finite` narrows to
-       the origin, and `clamp_width`/`clamp_height` lose their last gate (that is D1's tail).
-    Doing it the other way round lands a `Px::UNBOUNDED = f32::MAX` sentinel, which is the same
-    compromise under a nicer name.
+- [ ] 🧱 **D2 — the `ResolvedRect` extent is still an `f32` that has to be re-clamped** —
+  `ResolvedRect::new` clamps `width`/`height` to `>= 0` (`foundation/geometry.rs:44-52`), unobservably,
+  and `.max(0.0)` is re-applied at use sites (`anim/clock.rs:94,112`, `anim/timeline_state.rs:37,62`,
+  `layout/engine.rs:304,344,349,823-883`, `foundation/outsets.rs:44-47`, `positioning.rs:37-44`).
+  A clamp nothing can observe is a clamp every reader writes again — the layout pass's own comment
+  admits double-clamping, which is a protocol kept in prose.
+  - Why: one constructor that validates once is the difference between a rule and a habit.
+  - Where: `foundation/geometry.rs`, `layout/engine.rs:35-36`,
+    `foundation/{spacing,outsets,positioning,sizing}.rs`.
+  - Fix: the `Px` pair for the extent. `ResolvedRect::new` takes `impl Into<Px>` for width and height,
+    `is_finite` narrows to the origin, and `clamp_width`/`clamp_height` lose their last gate (that is
+    D1's tail). 70 errors in `riode-core` alone, all mechanical: `f32 + Px` at ~50 read sites plus
+    `to_bits`/`round`/unary `-`, with `.get()` per read.
+  - **Step 1 landed 2026-12-13 — the clip is a span per axis, not a rect.** That was the precondition,
+    because `ClipAxes::bound` spelled "this axis is not clipped" as an infinite extent, and a `Px`
+    cannot hold one. `foundation/clip_axes.rs` now has `ClipSpan` (`Unbounded` | `Span { start, end }`)
+    and `Clip` (one span per axis), `ClipAxes::bound`/`narrow` build and narrow a region, and
+    `Clip::restrict`/`contains_point`/`contains_rect` are the three questions the walkers ask. The
+    axes travel inside the region, so no consumer re-derives an intersection and hopes it remembered
+    which axis was cut: `input/hit.rs`, `tree/node.rs::compute_visual_bounds`, and the whole damage
+    walk (`pipeline/damage.rs`: `ancestor_clipping`, `SpatialContext`, `DamageAccum`) read a `Clip`.
+    Two bugs fell out. `ancestor_clipping` had been intersecting rects regardless of axes, so a
+    horizontally clipped ancestor bounded damage vertically — the exact failure the axes feature
+    exists to prevent. And `hit.rs`'s empty-clip rule is now `ClipSpan::contains`, which refuses even
+    the edge a collapsed span sits on, instead of a special case at the call site.
+  - **What is left for step 2, and the one sentinel still standing.** `Clip::to_unbounded_rect` turns
+    a region back into a rect with `±INFINITY` on the uncut axes, for exactly one consumer: the
+    renderer's scissor stack (`riode-engine-wgpu/src/clip.rs`), which has always been `min`/`max`
+    against a rect. It is the last infinite extent in the tree and it goes when the extent becomes
+    `Px`. Doing step 2 the other way round — a `Px::UNBOUNDED = f32::MAX` sentinel — is the same
+    compromise under a nicer name, which is why step 1 came first.
+  - Gate: `cargo test -p riode-core` green with `ResolvedRect::new(px, px)` and no `.max(0.0)` left
+    in the eleven listed files; `clip_axes.rs`'s six tests and `hit_tests.rs`'s two clip tests pin the
+    span arithmetic either way.
 
 ## Engine and renderer sentinels
 
