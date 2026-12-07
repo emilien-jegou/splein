@@ -24,9 +24,9 @@ use std::time::{Duration, Instant};
 
 use riode_core::reactive::{ambient_guard, ReactiveRuntime};
 use riode_toolkit_common::pump_all;
-use riode_toolkit_dbus::{DBusConnection, PropertyGroup};
+use riode_toolkit_dbus::{DBusConnection, ManagedObjects, ObjectManager, PropertyGroup};
 use zbus::blocking;
-use zbus::zvariant::OwnedValue;
+use zbus::zvariant::{OwnedObjectPath, OwnedValue};
 
 /// The label a fixture service is addressed by. See the header: p2p resolves nothing.
 const PEER: &str = "org.riode.Fake";
@@ -60,6 +60,39 @@ impl FakePeer {
                 },
             )
             .expect("the interface is served");
+    }
+
+    /// Serves a BlueZ-shaped object tree: one object, one interface, one property.
+    fn serve_tree(&self) {
+        let mut objects = ManagedObjects::new();
+        objects.insert(
+            path("/org/riode/Device"),
+            HashMap::from([(
+                INTERFACE.to_string(),
+                HashMap::from([("Level".to_string(), owned(7u8))]),
+            )]),
+        );
+        self.server
+            .object_server()
+            .at("/org/riode", Tree { objects })
+            .expect("the object manager is served");
+    }
+
+    /// Announces a new object the way a daemon adding a device does.
+    fn announce_added(&self, at: &str, level: u8) {
+        let interfaces = HashMap::from([(
+            INTERFACE.to_string(),
+            HashMap::from([("Level".to_string(), owned(level))]),
+        )]);
+        self.server
+            .emit_signal(
+                None::<&str>,
+                "/org/riode",
+                "org.freedesktop.DBus.ObjectManager",
+                "InterfacesAdded",
+                &(path(at), interfaces),
+            )
+            .expect("the peer emits");
     }
 
     /// Announces `level` the way a real service does, on the interface the spec puts it on.
@@ -129,6 +162,26 @@ impl Device {
     fn name(&self) -> String {
         self.name.clone()
     }
+}
+
+/// The whole object tree of a service, as `GetManagedObjects` returns it.
+struct Tree {
+    objects: ManagedObjects,
+}
+
+#[zbus::interface(name = "org.freedesktop.DBus.ObjectManager")]
+impl Tree {
+    fn get_managed_objects(&self) -> ManagedObjects {
+        self.objects.clone()
+    }
+}
+
+fn path(at: &str) -> OwnedObjectPath {
+    OwnedObjectPath::try_from(at).expect("a valid object path")
+}
+
+fn owned<T: Into<OwnedValue>>(value: T) -> OwnedValue {
+    value.into()
 }
 
 /// Pumps the reactive registry until the backend has answered, or fails the test.
@@ -226,4 +279,31 @@ fn the_collector_syncs_then_follows_a_change() {
     peer.announce_level(9);
     pump_until(&runtime, || group.get::<u8>("Level") == Some(9));
     assert!(group.availability().ready().get(), "still live after a change");
+}
+
+#[test]
+fn the_object_manager_syncs_then_follows_the_tree() {
+    let (peer, conn) = fake_peer();
+    peer.serve_tree();
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    let _ambient = ambient_guard(&runtime);
+    let manager = ObjectManager::subscribe_conn(
+        Rc::clone(&runtime),
+        &conn,
+        peer.address(),
+        "/org/riode",
+    );
+
+    pump_until(&runtime, || manager.availability().ready().get());
+    assert!(
+        manager.objects().get().contains_key(&path("/org/riode/Device")),
+        "the initial GetManagedObjects landed as state"
+    );
+
+    // A device appears the way a daemon says it does: InterfacesAdded under the manager's
+    // namespace, which is the rule the collector watches.
+    peer.announce_added("/org/riode/Device2", 12);
+    pump_until(&runtime, || {
+        manager.objects().get().contains_key(&path("/org/riode/Device2"))
+    });
 }

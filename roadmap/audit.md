@@ -61,9 +61,9 @@ argument for the gate rather than a side effect of it.
   - This is one decision, not several: it is also the remaining half of M13 (`Network::manager()/objects()` exist because a test has to feed the head events), and it is why `Availability`'s setters cannot be closed alone.
 - [ ] 🧱 **L6 — 135 ambient runtime reads are the last missing test seam** — the `Clock` and `Spawner`
   ports landed, and the bus seam landed on 2026-12-13: `crates/toolkit/riode-toolkit-dbus/tests/fake_bus.rs`
-  is a fake peer on a `UnixStream::pair` — a served interface with typed properties, `GetAll`, `Get` and
-  `PropertiesChanged`, and the property collector syncing and then following a change, no daemon and no
-  desktop. What is left is the other half: 135 `ambient_guard` sites under `crates/toolkit/` take their
+  is a fake peer on a `UnixStream::pair` — a served interface with typed properties, `GetAll`, `Get`,
+  `PropertiesChanged`, `GetManagedObjects` and `InterfacesAdded`, and both collectors (the property
+  group and the object manager) syncing and then following a change, no daemon and no desktop. What is left is the other half: 135 `ambient_guard` sites under `crates/toolkit/` take their
   runtime from the thread rather than from a constructor, which is why a test cannot mount two heads of
   the same domain without them sharing an ambient stack.
   - Why: a constructor that takes its runtime would let a test own two runtimes, and the guard would
