@@ -64,11 +64,15 @@ pub fn Page() -> impl IntoElement {
     // The sequence spelling is whitespace-separated, and the pending prefix holds for 400 ms.
     {
         let top = rsc.clone();
-        input.bind("Primary+Home", "reveal-top", move || top.scroll_to(0.0));
+        input
+            .bind("Primary+Home", "reveal-top", move || top.scroll_to(0.0))
+            .expect("the literal Primary+Home spelling");
         let bottom = rsc.clone();
-        input.bind("Primary+K Primary+C", "reveal-end", move || {
-            bottom.scroll_to(bottom.max().get())
-        });
+        input
+            .bind("Primary+K Primary+C", "reveal-end", move || {
+                bottom.scroll_to(bottom.max().get())
+            })
+            .expect("the literal two-chord spelling");
     }
     let virtual_rows = VIRTUAL_ROW_COUNT;
     let copy = "Rows 1-3 drift at ~20px/s. Row 4 auto-scrolls a 24-row ScrollView; row 6 is a manually-driven virtual list over a published ScrollArea (wheel, drag, thumb, keys). The BOTH AXES pane is a 14x24 grid wider and taller than its viewport: a two-finger pan, a diagonal drag and both wheel deltas move both offsets at once, with a bar on each edge. VIRTUAL TABLE is the same thing on two axes: 100 000 rows of eight columns, both windowed — the grid asks for a position and gets a cell, so no row enumerates its columns. Row 5 is six tab stops spread through a ScrollView: Tab glides each into view, Cmd/Ctrl+Home jumps back to the top, and Cmd/Ctrl+K then C jumps to the end (a two-chord sequence). The SELECTION card is selectable text: drag for the band, double-click for a word, triple for a paragraph, quadruple for the whole document (as does Cmd/Ctrl+A). Ctrl+C copies, Ctrl+X cuts (Ctrl+Insert and Shift+Insert are the Windows spellings), and a drag that starts inside a band moves the text. Anything selected is also on PRIMARY, so middle-click pastes it. The caret blinks 530 ms on, 530 ms off, and restarts on every keystroke.";

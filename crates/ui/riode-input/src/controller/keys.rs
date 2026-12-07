@@ -20,18 +20,20 @@ impl InputController {
     /// `keymap_mut()` handed out a `RefMut<Keymap>`, which reaches every binding, can be held across
     /// a dispatch, and skips the chord parse and the conflict check `bind` performs. This returns
     /// the one row it created, chainable through the flags `Binding` names.
+    /// Fallible for the same reason the table is: an unreadable spelling is the caller's error,
+    /// and nothing is installed until it is read ([`Keymap::bind`]).
     pub fn bind(
         &self,
         sequence: &str,
         action: &'static str,
         handler: impl Fn() + 'static,
-    ) -> BindingEdit<'_> {
+    ) -> Result<BindingEdit<'_>, ChordError> {
         let index = {
             let mut keymap = self.keymap.borrow_mut();
-            keymap.bind(sequence, action, handler);
+            keymap.bind(sequence, action, handler)?;
             keymap.len().saturating_sub(1)
         };
-        BindingEdit::new(&self.keymap, index)
+        Ok(BindingEdit::new(&self.keymap, index))
     }
 
     /// Removes every binding of `action` filed under `scope`. A scope that added one on mount calls

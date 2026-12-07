@@ -1,6 +1,6 @@
 // Responsibility: The keymap — one table of chords to actions, with the scope, condition, repeat and capture policy a dispatcher resolves against.
 
-use crate::chord::{parse_sequence, Chord};
+use crate::chord::{parse_sequence, Chord, ChordError};
 use std::rc::Rc;
 
 /// What a binding does when it wins.
@@ -138,32 +138,21 @@ impl Keymap {
     /// Binds a sequence spelling — `"Primary+A"`, `"Ctrl+K Ctrl+C"` — to an action label.
     ///
     /// The label is a `&'static str` because it is an identity, not a caption: introspection,
-    /// remapping and conflict reports all key off it. An unreadable chord **panics in debug
-    /// builds** (naming the typo) and degrades to an inert binding in release, with a log: the
-    /// same no-crash contract as the foundation literals, because keymaps can also be built from
-    /// a user's own remapping file. An inert binding keeps an empty chord sequence, which no press
-    /// can ever match, so the chained `when`/`in_scope`/`capture` calls still apply to it.
-    #[track_caller]
+    /// remapping and conflict reports all key off it.
+    ///
+    /// **Fallible on purpose.** The unreadable-spelling arm used to panic in debug builds and
+    /// install an *inert* binding in release — an empty chord sequence no press can match — so a
+    /// typo in a user's remapping file was a key that silently did nothing, and the shell could not
+    /// tell that from a key the user chose deliberately. A spelling that cannot be read is now the
+    /// caller's error to handle ([`ChordError`]), and no binding exists until it is.
     pub fn bind(
         &mut self,
         sequence: &str,
         action: &'static str,
         handler: impl Fn() + 'static,
-    ) -> &mut Binding {
-        let chords = match parse_sequence(sequence) {
-            Ok(chords) => chords,
-            Err(why) => {
-                let msg = format!("keymap: cannot read `{sequence}` for `{action}`: {why}");
-                #[cfg(debug_assertions)]
-                panic!("{msg}");
-                #[cfg(not(debug_assertions))]
-                {
-                    tracing::error!("{msg}; the binding is inert");
-                    Vec::new()
-                }
-            }
-        };
-        self.bind_chords(chords, action, handler)
+    ) -> Result<&mut Binding, ChordError> {
+        let chords = parse_sequence(sequence)?;
+        Ok(self.bind_chords(chords, action, handler))
     }
 
     /// [`Keymap::bind`] for a sequence that was built rather than parsed.

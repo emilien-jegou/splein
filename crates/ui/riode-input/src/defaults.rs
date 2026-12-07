@@ -21,6 +21,7 @@ pub(crate) fn install(input: &Rc<InputController>) {
                 input.focus_next();
             }
         })
+        .expect("the built-in Tab spelling")
         // A held Tab is how a keyboard user crosses a long form: the repeat is the feature.
         .allow_repeat(true);
     let back_tab = weak.clone();
@@ -30,16 +31,21 @@ pub(crate) fn install(input: &Rc<InputController>) {
                 input.focus_prev();
             }
         })
+        .expect("the built-in Shift+Tab spelling")
         .allow_repeat(true);
     let enter = weak.clone();
-    input.bind("Enter", "activate", move || {
-        if let Some(input) = enter.upgrade() {
-            input.activate();
-        }
-    });
-    input.bind("Space", "activate", move || {
-        if let Some(input) = weak.upgrade() {
-            input.activate();
-        }
-    });
+    input
+        .bind("Enter", "activate", move || {
+            if let Some(input) = enter.upgrade() {
+                input.activate();
+            }
+        })
+        .expect("the built-in Enter spelling");
+    input
+        .bind("Space", "activate", move || {
+            if let Some(input) = weak.upgrade() {
+                input.activate();
+            }
+        })
+        .expect("the built-in Space spelling");
 }

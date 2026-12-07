@@ -10,6 +10,7 @@ mod keys;
 /// The pieces the key surface names but the controller itself does not.
 mod imports {
     pub(super) use crate::binding_edit::BindingEdit;
+    pub(super) use crate::chord::ChordError;
     pub(super) use crate::key_dispatch::Outcome;
     pub(super) use riode_core::input::handlers::Propagation;
     pub(super) use riode_core::input::keyboard::KeyEvent;

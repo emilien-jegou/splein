@@ -59,6 +59,7 @@ pub fn FocusScope(
                 let dismiss = Rc::clone(dismiss);
                 input
                     .bind("Escape", DISMISS_ACTION, move || dismiss())
+                    .expect("the literal Escape spelling")
                     .capture()
                     .in_scope(scope);
             }

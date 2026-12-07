@@ -19,7 +19,10 @@ landed 2026-12-10, `src/ticket.rs` and `flight_state_tests.rs`); D9 (the PAM ans
 left to take, and it prints as `<redacted>` where the old `String` was `Debug`-printed — landed
 2026-12-10, `crates/toolkit/riode-toolkit-auth/src/secret.rs`); D10 (greetd's message type is a
 closed enum whose unknown variant reads as *secret*, and neither it nor `PamMessage.response_required`
-carries a `serde(default)` any more — an omission is a bad frame, not a guess — landed 2026-12-10); the per-frame re-negotiation of
+carries a `serde(default)` any more — an omission is a bad frame, not a guess — landed 2026-12-10);
+D8 (`Keymap::bind` and `InputController::bind` return `Result<_, ChordError>`, so an unreadable
+spelling installs nothing instead of panicking in debug and leaving an inert binding in release —
+landed 2026-12-10, `keymap.rs` and `controller/keys.rs`); the per-frame re-negotiation of
 surface format/present mode in `context.rs` (the `SurfaceConfiguration` is negotiated once per surface
 lifetime — at creation, `context.rs:266`, or once later by `ensure_configured` for a window that was
 unmapped at init), and the `expect("scene pass")` on the scene hot path (no `expect("scene pass")`
@@ -48,19 +51,6 @@ dials are one `RenderOptions` value read once by the host, `riode-engine-wgpu/sr
   - Why: the strong-count probe can strand a final write that races a late `enqueue`, and it is the last piece of the protocol that is a guess rather than a signal.
   - Where: `crates/toolkit/riode-toolkit-store/src/storage.rs:258` (`if Arc::strong_count(&queue) == 1 { return; }`), softened by the `Drop` drain at `:240-242`.
   - Remains: an explicit shutdown signal instead of the count probe.
-- [ ] 🐛 **D8 — `Keymap::bind(&str)` panics on its own input type** — the `Chord` door exists and the string door is still open beside it.
-  - Landed: `bind_chords(Vec<Chord>, …)` (`crates/ui/riode-input/src/keymap.rs:170`), which is this item's own proposed "after".
-  - Where: `crates/ui/riode-input/src/keymap.rs:147-166` (`bind(&str)` parses, `panic!`s in debug, installs an inert `Vec::new()` in release), `:185` (`.expect("just pushed")`).
-  - Remains: delete the `&str` door and the `expect`, so a typo cannot be a release-time no-op. Pairs with H5 (`keymap_mut`) in `audit.md`.
-
-  ```rust
-  // before — a typo in the sequence is a debug panic and an inert binding in release
-  keymap.bind("Primary+SS", "save", move || save());
-
-  // after — the table takes parsed chords, so the typo is a `ChordError` the author must handle
-  keymap.bind_chords(parse_sequence("Primary+SS")?, "save", move || save());
-  ```
-
 ## Engine and renderer sentinels
 
 - [ ] 🐛 **D11 — `unwrap_or(0)` collapses genuine absence into a plausible zero** — still present in the pass encoder and its layer ops: `scene_pass/mod.rs:281,532`, `layer_ops/end.rs:158,243`, `renderer/graph/liveness.rs:130`, `renderer/verify.rs:104`.

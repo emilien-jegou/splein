@@ -5,6 +5,18 @@ use riode_core::input::keyboard::{KeyCode, Mods};
 use std::cell::Cell;
 use std::rc::Rc;
 
+/// Binds a literal chord, failing the *test* on a typo rather than the process: the same door an app
+/// uses, so the spelling under test is the spelling a caller writes.
+fn bind_on<'a>(
+    keymap: &'a mut Keymap,
+    sequence: &str,
+    action: &'static str,
+    handler: impl Fn() + 'static,
+) -> &'a mut Binding {
+    keymap.bind(sequence, action, handler).expect("the test's own literal chord")
+}
+
+
 fn press(code: KeyCode) -> KeyEvent {
     let mut event = KeyEvent::new(code);
     event.ctrl = !Mods::PRIMARY_IS_META;
@@ -26,7 +38,7 @@ fn counter() -> (Rc<Cell<u32>>, impl Fn() + 'static) {
 fn a_matching_chord_runs_its_action() {
     let mut keymap = Keymap::new();
     let (hits, handler) = counter();
-    keymap.bind("Primary+A", "select-all", handler);
+    bind_on(&mut keymap, "Primary+A", "select-all", handler);
     let dispatcher = KeyDispatcher::new();
     assert_eq!(
         dispatcher.dispatch(&keymap, &press(KeyCode::Char('a')), &[]),
@@ -46,7 +58,7 @@ fn typing_suppression_blocks_bare_letters_but_not_commands() {
     let mut keymap = Keymap::new();
     let (hits, bare) = counter();
     let (open_hits, open) = counter();
-    keymap.bind("J", "next-item", bare);
+    bind_on(&mut keymap, "J", "next-item", bare);
     let dispatcher = KeyDispatcher::new();
     dispatcher.set_suppress_printables(true);
     assert_eq!(
@@ -55,7 +67,7 @@ fn typing_suppression_blocks_bare_letters_but_not_commands() {
     );
     assert_eq!(hits.get(), 0);
     // A shortcut is not typing, so it survives the suppression.
-    keymap.bind("Primary+J", "open", open);
+    bind_on(&mut keymap, "Primary+J", "open", open);
     assert_eq!(
         dispatcher.dispatch(&keymap, &press(KeyCode::Char('j')), &[]),
         Outcome::Handled
@@ -69,16 +81,15 @@ fn an_inner_scope_wins_and_a_capture_binding_overrides_it() {
     let (root_hits, root) = counter();
     let (inner_hits, inner) = counter();
     let (capture_hits, capture) = counter();
-    keymap.bind("Escape", "root-dismiss", root);
-    keymap.bind("Escape", "inner-dismiss", inner).in_scope(1);
+    bind_on(&mut keymap, "Escape", "root-dismiss", root);
+    bind_on(&mut keymap, "Escape", "inner-dismiss", inner).in_scope(1);
     let dispatcher = KeyDispatcher::new();
     assert_eq!(
         dispatcher.dispatch(&keymap, &plain(KeyCode::Escape), &[1]),
         Outcome::Handled
     );
     assert_eq!((root_hits.get(), inner_hits.get()), (0, 1));
-    keymap
-        .bind("Escape", "global-dismiss", capture)
+    bind_on(&mut keymap, "Escape", "global-dismiss", capture)
         .capture()
         .in_scope(1);
     dispatcher.dispatch(&keymap, &plain(KeyCode::Escape), &[1]);
@@ -90,11 +101,10 @@ fn a_false_condition_falls_through_to_the_next_candidate() {
     let mut keymap = Keymap::new();
     let (disabled_hits, disabled) = counter();
     let (enabled_hits, enabled) = counter();
-    keymap
-        .bind("Primary+S", "save", disabled)
+    bind_on(&mut keymap, "Primary+S", "save", disabled)
         .when(|| false)
         .in_scope(1);
-    keymap.bind("Primary+S", "save-as", enabled);
+    bind_on(&mut keymap, "Primary+S", "save-as", enabled);
     let dispatcher = KeyDispatcher::new();
     assert_eq!(
         dispatcher.dispatch(&keymap, &press(KeyCode::Char('s')), &[1]),
@@ -108,7 +118,7 @@ fn a_repeat_consumes_the_press_without_running_the_action() {
     let mut keymap = Keymap::new();
     let (hits, quit) = counter();
     let (tab_hits, tab) = counter();
-    keymap.bind("Primary+Q", "quit", quit);
+    bind_on(&mut keymap, "Primary+Q", "quit", quit);
     let dispatcher = KeyDispatcher::new();
     let mut repeating = press(KeyCode::Char('q'));
     repeating.repeat = true;
@@ -118,7 +128,7 @@ fn a_repeat_consumes_the_press_without_running_the_action() {
     );
     assert_eq!(hits.get(), 0);
     // A movement binding that opts in does run again.
-    keymap.bind("Tab", "focus-next", tab).allow_repeat(true);
+    bind_on(&mut keymap, "Tab", "focus-next", tab).allow_repeat(true);
     let mut repeating_tab = plain(KeyCode::Tab);
     repeating_tab.repeat = true;
     dispatcher.dispatch(&keymap, &repeating_tab, &[]);
@@ -129,7 +139,7 @@ fn a_repeat_consumes_the_press_without_running_the_action() {
 fn a_two_chord_sequence_holds_its_prefix_and_then_fires() {
     let mut keymap = Keymap::new();
     let (hits, handler) = counter();
-    keymap.bind("Primary+K Primary+C", "compile", handler);
+    bind_on(&mut keymap, "Primary+K Primary+C", "compile", handler);
     let dispatcher = KeyDispatcher::new();
     assert_eq!(
         dispatcher.dispatch(&keymap, &press(KeyCode::Char('k')), &[]),
@@ -150,8 +160,8 @@ fn a_prefix_that_times_out_costs_one_press() {
     let mut keymap = Keymap::new();
     let (sequence_hits, sequence) = counter();
     let (plain_hits, plain_handler) = counter();
-    keymap.bind("Primary+K Primary+C", "compile", sequence);
-    keymap.bind("Primary+C", "copy", plain_handler);
+    bind_on(&mut keymap, "Primary+K Primary+C", "compile", sequence);
+    bind_on(&mut keymap, "Primary+C", "copy", plain_handler);
     let dispatcher = KeyDispatcher::new();
     dispatcher.dispatch(&keymap, &press(KeyCode::Char('k')), &[]);
     dispatcher.tick(DEFAULT_SEQUENCE_TIMEOUT_MS + 1.0);
@@ -169,8 +179,8 @@ fn a_chord_that_completes_nothing_dies_but_the_press_still_counts() {
     let mut keymap = Keymap::new();
     let (sequence_hits, sequence) = counter();
     let (plain_hits, plain_handler) = counter();
-    keymap.bind("Primary+K Primary+C", "compile", sequence);
-    keymap.bind("Primary+X", "cut", plain_handler);
+    bind_on(&mut keymap, "Primary+K Primary+C", "compile", sequence);
+    bind_on(&mut keymap, "Primary+X", "cut", plain_handler);
     let dispatcher = KeyDispatcher::new();
     dispatcher.dispatch(&keymap, &press(KeyCode::Char('k')), &[]);
     // Not the second chord of the sequence, but a bound chord in its own right.
@@ -186,7 +196,7 @@ fn a_chord_that_completes_nothing_dies_but_the_press_still_counts() {
 fn a_stale_prefix_is_abandoned_when_the_next_chord_is_unbound() {
     let mut keymap = Keymap::new();
     let (hits, handler) = counter();
-    keymap.bind("Primary+K Primary+C", "compile", handler);
+    bind_on(&mut keymap, "Primary+K Primary+C", "compile", handler);
     let dispatcher = KeyDispatcher::new();
     dispatcher.dispatch(&keymap, &press(KeyCode::Char('k')), &[]);
     assert_eq!(
