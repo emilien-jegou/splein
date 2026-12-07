@@ -91,6 +91,15 @@ argument for the gate rather than a side effect of it.
     reduced to `let runtime = use_runtime(); <Constructor>(&runtime, …)`, and nothing in an app's
     `view!` changes. Making even that ambient read disappear is the wider fork — the component handing
     its `cx` to every hook — and that is a `signals.md`-scale DSL change, not this item.
+  - **The `cx` already exists as a value (2026-12-13).** `dsl/component.rs:61` is
+    `let cx = Cx::expect_current(); cx.enter(body)` — the body of every component is invoked by a
+    function that is *holding* its `Cx`, and hands it to the body through a thread-local instead of
+    through the call. So the ambient scope is redundant with a value that already exists at the one
+    place it is needed, and the elegant shape of this item is `Cx::enter(|cx| …)`: the body takes the
+    context, every `use_*` head takes `&Cx`, `use_runtime()` and `no_scope()`'s panic arm disappear, and
+    a hook called outside a body becomes a compile error rather than a panic. `no_scope()`'s own text
+    already says so: "hook called outside a component body; take a `Cx` argument instead". If that fork
+    is taken, this sweep is deleted rather than performed — which is why the item is held, not started.
   - **What the bus fixture cost, kept because each line was a hang or a wrong answer (2026-12-13).** A
     p2p server's `build()` does not return until its peer's authentication handshake arrives, so it must
     be built on its own thread before the client half exists. A p2p server has no `unique_name()` and
