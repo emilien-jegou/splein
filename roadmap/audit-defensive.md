@@ -9,7 +9,9 @@ stay citable. One line to know before reading: **every gate below guards a state
 because a constructor, enum or ownership rule is missing** — so each fix deletes a class of
 `unwrap_or*`/`is_finite`/`expect` call sites, not one instance.
 
-Two items of the source review are gone and are not repeated here: the per-frame re-negotiation of
+Three items of the source review are gone and are not repeated here: D7 (the artifact header is one
+single-pass reader with a `TryFrom<u8>` per flag enum, so an unknown `alpha` is corruption rather
+than a silent `Straight` — landed 2026-12-10, `crates/maio/maio-compiler/src/artifact/`); the per-frame re-negotiation of
 surface format/present mode in `context.rs` (the `SurfaceConfiguration` is negotiated once per surface
 lifetime — at creation, `context.rs:266`, or once later by `ensure_configured` for a window that was
 unmapped at init), and the `expect("scene pass")` on the scene hot path (no `expect("scene pass")`
@@ -42,10 +44,6 @@ dials are one `RenderOptions` value read once by the host, `riode-engine-wgpu/sr
   - Why: the strong-count probe can strand a final write that races a late `enqueue`, and it is the last piece of the protocol that is a guess rather than a signal.
   - Where: `crates/toolkit/riode-toolkit-store/src/storage.rs:258` (`if Arc::strong_count(&queue) == 1 { return; }`), softened by the `Drop` drain at `:240-242`.
   - Remains: an explicit shutdown signal instead of the count probe.
-- [ ] 🐛 **D7 — fixed-width artifact decode falls back to a plausible default** — `ArtifactKind` now errors on an unknown byte, but `alpha` still decodes `_ => AlphaKind::Straight`, and the remaining `try_into().unwrap()`s assume `HEADER_SIZE` bounds rather than proving them.
-  - Why: a corrupt or future-version artifact decodes into plausible garbage instead of `ArtifactError::Corrupt`.
-  - Where: `crates/maio/maio-compiler/src/artifact.rs:60-100` (`:83-86` is the alpha arm).
-  - Fix: total `TryFrom<u8>` for `AlphaKind` (error on unknown), one single-pass header reader.
 - [ ] 🐛 **D8 — `Keymap::bind(&str)` panics on its own input type** — the `Chord` door exists and the string door is still open beside it.
   - Landed: `bind_chords(Vec<Chord>, …)` (`crates/ui/riode-input/src/keymap.rs:170`), which is this item's own proposed "after".
   - Where: `crates/ui/riode-input/src/keymap.rs:147-166` (`bind(&str)` parses, `panic!`s in debug, installs an inert `Vec::new()` in release), `:185` (`.expect("just pushed")`).
@@ -102,5 +100,10 @@ dials are one `RenderOptions` value read once by the host, `riode-engine-wgpu/sr
 ## Decisions that bind
 
 - The rule that deletes all of the above: *every gate guarding "this should be impossible" becomes a constructor or enum that makes it impossible; every "caller must call X after Y" prose rule becomes an owned token or guard type.*
-- Order: closed enums first (`AlphaKind`, greetd message type, the `From<&str>` impls) — cheap and behavior-visible; then the PAM `Secret` newtype; then the arena `SlotPhase` state machine, which is the largest and pairs with H1/H2.
+- Order: closed enums first — `AlphaKind` and the artifact header landed 2026-12-10; what is left
+  of that group is the greetd message type (D10) and the `From<&str>` impls (D3), whose blanket
+  deletion turned out not to be mechanical: `clamp(280, "fill", 600)` is a documented spelling that
+  *is* `impl Into<Size> for &str`, so D3's scope is a surface decision before it is a sweep. Then the
+  PAM `Secret` newtype; then the arena `SlotPhase` state machine, which is the largest and pairs
+  with H1/H2.
 - Media/pixel-math has no exception left to make: `render/swizzle.rs` is deleted, and `render/` is now `BackendError` plus `damage_tiles`, whose module doc argues tile planning is a frame question that outlives any one rasterizer.

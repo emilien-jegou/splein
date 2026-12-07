@@ -1,5 +1,7 @@
 // Single responsibility: Binary format layout, serialization, and disk I/O for baked asset artifacts.
 
+mod reader;
+
 use maio_core::{AssetId, MAIO_VERSION};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -57,41 +59,32 @@ impl ArtifactHeader {
         out
     }
 
+    /// Reads a header, refusing an unknown discriminant in every field.
+    ///
+    /// One pass over the bytes, in layout order, so a truncated file names the field it ran out
+    /// at — there is no length check up front for the same reason: "Header too short" cannot say
+    /// *which* field was short, and the reader always can.
     pub fn decode(bytes: &[u8]) -> Result<(Self, u64), ArtifactError> {
-        if bytes.len() < HEADER_SIZE {
-            return Err(ArtifactError::Corrupt("Header too short".into()));
-        }
-        if &bytes[0..4] != MAGIC {
+        let mut cursor = reader::Cursor::new(bytes);
+        if &cursor.array::<4>("magic")? != MAGIC {
             return Err(ArtifactError::Corrupt("Invalid magic bytes".into()));
         }
-        let version = u32::from_le_bytes(bytes[4..8].try_into().unwrap());
+        let version = cursor.u32("format version")?;
         if version != FORMAT_VERSION {
             return Err(ArtifactError::VersionMismatch {
                 expected: FORMAT_VERSION,
                 got: version,
             });
         }
-        let kind = match bytes[8] {
-            0 => ArtifactKind::Image,
-            1 => ArtifactKind::Shader,
-            2 => ArtifactKind::Font,
-            other => {
-                return Err(ArtifactError::Corrupt(format!(
-                    "Unknown artifact kind: {other}"
-                )))
-            }
-        };
-        let alpha = match bytes[9] {
-            0 => AlphaKind::Premultiplied,
-            _ => AlphaKind::Straight,
-        };
-        let width = u32::from_le_bytes(bytes[16..20].try_into().unwrap());
-        let height = u32::from_le_bytes(bytes[20..24].try_into().unwrap());
-        let mut source_hash = [0u8; 16];
-        source_hash.copy_from_slice(&bytes[24..40]);
-        let mut engine_hash = [0u8; 16];
-        engine_hash.copy_from_slice(&bytes[40..56]);
-        let payload_len = u64::from_le_bytes(bytes[56..64].try_into().unwrap());
+        let kind = ArtifactKind::try_from(cursor.u8("artifact kind")?)?;
+        let alpha = AlphaKind::try_from(cursor.u8("alpha kind")?)?;
+        // bytes 10..16 are reserved, and the slot is spent rather than skipped by offset.
+        cursor.take(6, "reserved header bytes")?;
+        let width = cursor.u32("width")?;
+        let height = cursor.u32("height")?;
+        let source_hash = cursor.array("source hash")?;
+        let engine_hash = cursor.array("engine hash")?;
+        let payload_len = cursor.u64("payload length")?;
 
         Ok((
             Self {
@@ -214,6 +207,52 @@ mod tests {
             Err(ArtifactError::Corrupt(_))
         ));
         assert_eq!(decode_payload(&bytes, 4).expect("payload").len(), 4);
+    }
+
+    fn header_bytes(kind: u8, alpha: u8) -> [u8; HEADER_SIZE] {
+        let mut bytes = [0u8; HEADER_SIZE];
+        bytes[0..4].copy_from_slice(MAGIC);
+        bytes[4..8].copy_from_slice(&FORMAT_VERSION.to_le_bytes());
+        bytes[8] = kind;
+        bytes[9] = alpha;
+        bytes[16..20].copy_from_slice(&40u32.to_le_bytes());
+        bytes[20..24].copy_from_slice(&24u32.to_le_bytes());
+        bytes[56..64].copy_from_slice(&(40u64 * 24 * 4).to_le_bytes());
+        bytes
+    }
+
+    /// The gate for D7: a flag byte nobody wrote is corruption, in *both* fields. `alpha` used to
+    /// read as `Straight`, so an artifact from a future writer decoded into plausible pixels with
+    /// the wrong alpha convention.
+    #[test]
+    fn an_unknown_discriminant_is_corrupt_in_every_field() {
+        let unknown_alpha = header_bytes(ArtifactKind::Image as u8, 2);
+        assert!(matches!(
+            ArtifactHeader::decode(&unknown_alpha),
+            Err(ArtifactError::Corrupt(_))
+        ));
+        let unknown_kind = header_bytes(3, AlphaKind::Straight as u8);
+        assert!(matches!(
+            ArtifactHeader::decode(&unknown_kind),
+            Err(ArtifactError::Corrupt(_))
+        ));
+        let both = header_bytes(ArtifactKind::Font as u8, AlphaKind::Premultiplied as u8);
+        let (header, payload_len) = ArtifactHeader::decode(&both).expect("a well-formed header");
+        assert_eq!(header.alpha, AlphaKind::Premultiplied);
+        assert_eq!((header.width, header.height), (40, 24));
+        assert_eq!(payload_len, 40 * 24 * 4);
+    }
+
+    /// A short file names the field it ran out at, rather than a bare "corrupt".
+    #[test]
+    fn a_truncation_names_the_field() {
+        let header = header_bytes(ArtifactKind::Image as u8, AlphaKind::Straight as u8);
+        match ArtifactHeader::decode(&header[..HEADER_SIZE - 3]) {
+            Err(ArtifactError::Corrupt(message)) => {
+                assert!(message.contains("payload length"), "named: {message}");
+            }
+            other => panic!("expected a corrupt header, got {other:?}"),
+        }
     }
 
     #[test]
