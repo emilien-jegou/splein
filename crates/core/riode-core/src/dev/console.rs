@@ -1,5 +1,10 @@
 // Responsibility: Human-readable development lifecycle output.
 
+// The build-progress half of this file prints what the code-swap loop is doing. Without the
+// `hot-reload` feature there is no loop, so those printers have no caller — which is the
+// absence meant, not a loose end: the display ships with the machinery that feeds it.
+#![cfg_attr(not(feature = "hot-reload"), allow(dead_code))]
+
 use super::imports::*;
 use std::io::{self, IsTerminal, Write};
 use std::path::{Path, PathBuf};

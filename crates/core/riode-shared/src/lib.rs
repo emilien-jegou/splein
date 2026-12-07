@@ -17,8 +17,12 @@ pub mod backend {
     };
 }
 
+#[cfg(feature = "hot-reload")]
 pub mod host;
+#[cfg(feature = "hot-reload")]
 pub mod selftest;
 
+#[cfg(feature = "hot-reload")]
 pub use host::devkit_run;
+#[cfg(feature = "hot-reload")]
 pub use selftest::devkit_selftest;

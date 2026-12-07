@@ -230,7 +230,7 @@ impl FrameScheduler {
     ) -> (RebuiltChildren, usize) {
         let runtime = Rc::clone(runtime);
         runtime.borrow_mut().begin_build_window();
-        let note_mark = crate::hot_reload::registry::pending_note_len();
+        let note_mark = crate::runtime::instances::pending_note_len();
         let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             crate::reactive::Cx::new(Rc::clone(&runtime))
                 .enter(|| crate::dsl::children::flatten_segments(&segments))
@@ -378,7 +378,7 @@ impl FrameScheduler {
         // elsewhere in the tree — including reload-installed ones — survive untouched.
         if rebuild_open {
             let rebuilt: rustc_hash::FxHashSet<Box<str>> =
-                crate::hot_reload::registry::peek_note_instances_since(note_mark)
+                crate::runtime::instances::peek_note_instances_since(note_mark)
                     .into_iter()
                     .collect();
             self.runtime.borrow_mut().close_rebuilt_window(&rebuilt);

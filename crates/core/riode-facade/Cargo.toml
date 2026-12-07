@@ -13,6 +13,9 @@ readme = "README.md"
 default = ["core-default"]
 core-default = ["riode-core/default"]
 tracy = ["riode-core/tracy"]
+# The dev loop's code swap, forwarded. Off means `riode::hot_reload` does not exist and
+# `Engine` carries no reload surface — a shipped app's build says what it cannot do.
+hot-reload = ["riode-core/hot-reload"]
 
 [dependencies]
 riode-core = { path = "../riode-core", version = "0.2.0", default-features = false }

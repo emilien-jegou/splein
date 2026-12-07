@@ -47,7 +47,7 @@
 
         // Startup: with no backend there is no app to run, and no window to
         // degrade into.
-        "crates/core/riode-core/src/app/mod.rs",
+        "crates/core/riode-core/src/app/run.rs",
 
         // Test scaffolding that lives beside the code it builds fixtures for.
         "crates/core/riode-primitives/src/foundation/composition/test_support.rs",

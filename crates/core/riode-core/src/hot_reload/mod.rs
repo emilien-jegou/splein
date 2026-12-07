@@ -3,6 +3,9 @@
 /// What a child of this module needs from outside it, gathered once.
 mod imports {
     pub(super) use crate::dev::{console, DevConsole};
+    pub(super) use crate::runtime::instances;
+    pub(super) use rustc_hash::{FxHashMap, FxHashSet};
+    pub(super) use std::path::{Path, PathBuf};
 }
 
 pub mod abi;

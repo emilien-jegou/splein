@@ -9,6 +9,7 @@ pub mod dev;
 pub mod dsl;
 pub mod event;
 pub mod foundation;
+#[cfg(feature = "hot-reload")]
 pub mod hot_reload;
 pub mod input;
 pub mod layout;

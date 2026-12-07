@@ -2,6 +2,7 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
+#[cfg(feature = "hot-reload")]
 use std::time::Duration;
 
 use crate::dsl::element::Element;
@@ -9,6 +10,7 @@ use crate::dsl::reconciler::reconcile;
 use crate::dsl::reconciler::{replace_child, ChildSlot};
 use crate::dsl::IntoElement;
 use crate::foundation::{Color, DamageRegion, Key, Point, ResolvedRect, Transform};
+#[cfg(feature = "hot-reload")]
 use crate::hot_reload::{HotReload, HotReloadStats, ReloadReport, SharedFactory};
 use crate::input::selection::ContentSpan;
 use crate::input::{
@@ -66,7 +68,9 @@ pub struct Engine {
     /// Hot-reload orchestrator: queued rebuilds, component registry, file watcher.
     ///
     /// Dormant until used — with no factory and nothing queued, the per-frame drain is a
-    /// flag check. See [`crate::hot_reload`].
+    /// flag check. See [`crate::hot_reload`]. Absent without the `hot-reload` feature: a
+    /// shipped app has nothing to swap in, so it carries no watcher and no factory slot.
+    #[cfg(feature = "hot-reload")]
     hot_reload: HotReload,
     /// Hot-reload failure staged for the end of the frame.
     ///
@@ -74,6 +78,7 @@ pub struct Engine {
     /// recording it in the drain and letting the pass below clear it would hide it inside
     /// the same `frame()` call. Applied after the pass outcome so it wins over the clean
     /// slate, then clears on the next clean frame like any other frame error.
+    #[cfg(feature = "hot-reload")]
     staged_reload_error: Option<String>,
 }
 
@@ -81,6 +86,7 @@ pub struct Engine {
 struct FrameContext {
     w: u32,
     h: u32,
+    #[cfg(feature = "hot-reload")]
     pending_report: Option<ReloadReport>,
 }
 
@@ -99,9 +105,14 @@ impl Drop for Engine {
     fn drop(&mut self) {
         let arena = std::mem::take(&mut self.scheduler.arena);
         let router = std::mem::take(&mut self.scheduler.router);
+        #[cfg(feature = "hot-reload")]
         let reload = std::mem::take(&mut self.hot_reload);
         drop(super::panic::boundary("teardown", move || {
-            drop((arena, router, reload));
+            drop((arena, router));
+            // The watcher's thread and the factory's closures are what make teardown
+            // worth a boundary at all; a shipped build has neither.
+            #[cfg(feature = "hot-reload")]
+            drop(reload);
         }));
     }
 }
@@ -158,7 +169,9 @@ impl Engine {
             queued_pastes: Vec::new(),
             queued_wheels: Vec::new(),
             last_frame_error: None,
+            #[cfg(feature = "hot-reload")]
             hot_reload: HotReload::new(),
+            #[cfg(feature = "hot-reload")]
             staged_reload_error: None,
         };
         // The window exists before the first frame, so a view's first build already reads it.
@@ -449,6 +462,7 @@ impl Engine {
         self.scheduler.runtime.borrow_mut().begin_build_window();
     }
 
+    #[cfg(feature = "hot-reload")]
     /// Installs (or swaps) the root factory re-run on every hot-reload.
     ///
     /// `AppConfig::run` installs the app's root builder; a dylib host swaps in a fresh
@@ -457,6 +471,7 @@ impl Engine {
         self.hot_reload.set_root_factory(factory);
     }
 
+    #[cfg(feature = "hot-reload")]
     /// Queues a state-preserving full rebuild for the start of the next frame.
     ///
     /// The root factory re-runs under the same stable `"root"` hook scope, so every
@@ -466,6 +481,7 @@ impl Engine {
         self.hot_reload.queue_full_reload();
     }
 
+    #[cfg(feature = "hot-reload")]
     /// Queues a reload scoped to one stable component identity.
     ///
     /// Resolves to a root rebuild reported under that identity — the reconciler still
@@ -474,16 +490,19 @@ impl Engine {
         self.hot_reload.queue_component_reload(instance);
     }
 
+    #[cfg(feature = "hot-reload")]
     /// Cumulative hot-reload telemetry.
     pub fn hot_reload_stats(&self) -> HotReloadStats {
         self.hot_reload.stats().clone()
     }
 
+    #[cfg(feature = "hot-reload")]
     /// Direct access to the hot-reload orchestrator (watcher registration, factory swap).
     pub fn hot_reload_mut(&mut self) -> &mut HotReload {
         &mut self.hot_reload
     }
 
+    #[cfg(feature = "hot-reload")]
     /// Direct read access to the hot-reload orchestrator.
     pub fn hot_reload(&self) -> &HotReload {
         &self.hot_reload
@@ -537,6 +556,7 @@ impl Engine {
     /// Returns the executed rebuild's report when one ran, with impact fields still zero:
     /// `frame()` fills them from the pass stats and records the report, so impact
     /// describes what the reload frame actually did.
+    #[cfg(feature = "hot-reload")]
     fn drain_hot_reload(&mut self) -> Option<ReloadReport> {
         self.hot_reload.drain_build_notes();
         let watched_changed = self.hot_reload.drain_watcher();
@@ -703,10 +723,12 @@ impl Engine {
         // Hot-reload rebuilds land before anything else: the new tree is reconciled first,
         // so this frame's tick, input, react, and layout passes all see it at once. A
         // returned report is completed from the pass stats below and recorded there.
+        #[cfg(feature = "hot-reload")]
         let pending_report = self.drain_hot_reload();
         FrameContext {
             w,
             h,
+            #[cfg(feature = "hot-reload")]
             pending_report,
         }
     }
@@ -801,6 +823,7 @@ impl Engine {
         );
         // A failed hot-reload rebuild stages its error here so it survives the clean pass
         // above and stays visible for exactly one presented frame.
+        #[cfg(feature = "hot-reload")]
         if let Some(msg) = self.staged_reload_error.take() {
             self.last_frame_error = Some(msg);
         }
@@ -810,6 +833,11 @@ impl Engine {
             self.scheduler.runtime.try_borrow_mut().is_ok(),
             "frame passes leaked a runtime borrow across unwind"
         );
+        // Without the loop there is no report to complete, so the frame's context is
+        // entirely spent by the pass section.
+        #[cfg(not(feature = "hot-reload"))]
+        let _ = context;
+        #[cfg(feature = "hot-reload")]
         if let Some(mut report) = context.pending_report {
             if self.last_frame_error.is_none() {
                 report.laid_out = stats.laid_out;

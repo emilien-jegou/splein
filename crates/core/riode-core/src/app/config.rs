@@ -3,6 +3,7 @@
 use super::extension::AppExtension;
 use super::runner::{BackendFactory, FpsLimit};
 use crate::foundation::Color;
+#[cfg(feature = "hot-reload")]
 use crate::hot_reload::builder::BuildRunner;
 use crate::reactive::ReactiveRuntime;
 use std::cell::RefCell;
@@ -23,7 +24,11 @@ pub struct AppConfig {
     pub(crate) extensions: Vec<Box<dyn AppExtension>>,
     pub(crate) runtime: Option<Rc<RefCell<ReactiveRuntime>>>,
     pub(crate) fps_limit: FpsLimit,
+    /// Whether to run the code-swap loop; absent when the feature is, because then there
+    /// is no loop to override.
+    #[cfg(feature = "hot-reload")]
     pub(crate) hot_reload_override: Option<bool>,
+    #[cfg(feature = "hot-reload")]
     pub(crate) hot_reload_runner: Option<Box<dyn BuildRunner>>,
     pub(crate) dev_console: Option<crate::dev::DevConsole>,
     pub(crate) before_run: Vec<BeforeRunHook>,
@@ -48,7 +53,9 @@ impl AppConfig {
             extensions: Vec::new(),
             runtime: None,
             fps_limit: FpsLimit::Auto,
+            #[cfg(feature = "hot-reload")]
             hot_reload_override: None,
+            #[cfg(feature = "hot-reload")]
             hot_reload_runner: None,
             dev_console: None,
             before_run: Vec::new(),
@@ -160,13 +167,16 @@ impl AppConfig {
     /// Overrides the development default for automatic hot reload.
     ///
     /// Hot reload is enabled automatically in development builds and disabled
-    /// in production builds. Use `.hot_reload(false)` to opt out.
+    /// in production builds. Use `.hot_reload(false)` to opt out. Absent without the
+    /// `hot-reload` feature: a build that cannot swap code has nothing to toggle.
+    #[cfg(feature = "hot-reload")]
     pub fn hot_reload(mut self, enabled: bool) -> Self {
         self.hot_reload_override = Some(enabled);
         self
     }
 
     /// Mounts hot-reload with a custom BuildRunner (e.g. BlazeRunner for Blaze/Bazel builds).
+    #[cfg(feature = "hot-reload")]
     pub fn hot_reload_with(mut self, runner: impl BuildRunner + 'static) -> Self {
         self.hot_reload_override = Some(true);
         self.hot_reload_runner = Some(Box::new(runner));
@@ -176,7 +186,8 @@ impl AppConfig {
     /// Configures the human-readable development console.
     ///
     /// Defaults to [`DevConsole::Normal`] in development builds and
-    /// [`DevConsole::Off`] in production builds.
+    /// [`DevConsole::Off`] in production builds. Not gated with `hot-reload`: the console
+    /// sets the tracing filter and prints the frame's failures, which a shipped app keeps.
     pub fn dev_console(mut self, mode: crate::dev::DevConsole) -> Self {
         self.dev_console = Some(mode);
         self

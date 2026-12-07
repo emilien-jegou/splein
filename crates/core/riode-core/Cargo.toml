@@ -8,13 +8,18 @@ license = "OSL-3.0"
 readme = "README.md"
 
 [features]
-default = ["os-clipboard", "desktop"]
+default = ["os-clipboard", "desktop", "hot-reload"]
 tracy = ["dep:tracy-client", "dep:tracing-tracy"]
 # Pushes Ctrl+C selections to the OS clipboard in real windows (arboard).
 # Opt out (`--no-default-features`) for display-less builds; the engine keeps
 # its internal clipboard either way and headless use never touches the OS.
 os-clipboard = ["dep:arboard"]
 desktop = ["dep:winit", "dep:crossterm"]
+# File watching plus dynamic-library code-swap: the dev loop's loop. On by default because
+# the loop is what a demo is built from; a shipped app turns it off (`default-features =
+# false`) and loses the watcher, the builder, the factory slot and every reload accessor on
+# `Engine` — a compile error at the call site, which is the honest spelling of "absent".
+hot-reload = ["dep:notify", "dep:libloading"]
 
 [dependencies]
 winit = { version = "0.29", default-features = false, features = ["rwh_06", "x11", "wayland"], optional = true }
@@ -43,8 +48,8 @@ tracy-client = { version = "0.19", features = ["enable"], optional = true }
 tracing-tracy = { version = "0.12", features = ["enable"], optional = true }
 
 # Hot-reload: file watching + dynamic library code-swap (dev loop only).
-notify = "8"
-libloading = "0.8"
+notify = { version = "8", optional = true }
+libloading = { version = "0.8", optional = true }
 
 [dev-dependencies]
 ntest = "0.9"

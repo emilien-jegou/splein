@@ -15,6 +15,10 @@ readme = "README.md"
 crate-type = ["dylib"]
 
 [features]
+default = ["hot-reload"]
+# This image exists for the reload host: `devkit_run` watches, builds and swaps a cdylib.
+# Off, the crate is the shared image alone — the backend and the re-exports, no devkit.
+hot-reload = ["riode/hot-reload"]
 tracy = ["riode/tracy"]
 
 [dependencies]

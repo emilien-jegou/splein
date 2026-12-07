@@ -100,6 +100,7 @@ pub mod boundary;
 pub(crate) mod callback_budget;
 pub mod clock;
 pub(crate) mod component_metrics;
+pub(crate) mod instances;
 pub mod diagnostics;
 pub mod engine;
 #[cfg(test)]

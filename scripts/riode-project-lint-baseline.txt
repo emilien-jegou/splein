@@ -99,7 +99,6 @@ internal-path	crates/core/riode-elements/src/text/overflow.rs
 internal-path	crates/core/riode-elements/src/text/runs.rs
 internal-path	crates/core/riode-elements/src/text/selection.rs
 internal-path	crates/core/riode-elements/src/text/shape.rs
-mod-imports	crates/core/riode-core/src/app/mod.rs
 mod-imports	crates/core/riode-core/src/app/runner/mod.rs
 mod-imports	crates/core/riode-core/src/pipeline/compile/mod.rs
 mod-imports	crates/core/riode-elements/src/group/syntax/mod.rs

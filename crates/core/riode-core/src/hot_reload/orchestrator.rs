@@ -1,6 +1,7 @@
 // Responsibility: Coordinates reload request queues, debouncing, and telemetry recording for the Engine.
 
-use super::registry::{take_build_notes, ComponentRegistry};
+use super::imports::instances::take_build_notes;
+use super::registry::ComponentRegistry;
 use super::telemetry::{HotReloadStats, ReloadReport};
 use super::watcher::FileWatcher;
 use crate::dsl::element::Element;

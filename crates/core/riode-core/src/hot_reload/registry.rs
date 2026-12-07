@@ -1,49 +1,6 @@
-// Responsibility: Tracks mounted component identities and provides reverse lookups to source files.
+// Responsibility: The reload loop's book of mounted components, by identity and by source file.
 
-use rustc_hash::{FxHashMap, FxHashSet};
-use std::cell::RefCell;
-use std::path::{Path, PathBuf};
-
-thread_local! {
-    static PENDING_NOTES: RefCell<Vec<BuildNote>> = const { RefCell::new(Vec::new()) };
-}
-
-#[derive(Clone)]
-pub(crate) struct BuildNote {
-    pub instance: Box<str>,
-    pub path: &'static str,
-    pub file: &'static str,
-}
-
-pub(crate) fn note_build(instance: Box<str>, path: &'static str, source_file: &'static str) {
-    PENDING_NOTES.with(|notes| {
-        notes.borrow_mut().push(BuildNote {
-            instance,
-            path,
-            file: source_file,
-        })
-    });
-}
-
-pub(crate) fn take_build_notes() -> Vec<BuildNote> {
-    PENDING_NOTES.with(|notes| std::mem::take(&mut *notes.borrow_mut()))
-}
-
-pub(crate) fn pending_note_len() -> usize {
-    PENDING_NOTES.with(|notes| notes.borrow().len())
-}
-
-pub(crate) fn peek_note_instances_since(mark: usize) -> Vec<Box<str>> {
-    PENDING_NOTES.with(|notes| {
-        let notes = notes.borrow();
-        notes
-            .get(mark..)
-            .unwrap_or(&[])
-            .iter()
-            .map(|note| note.instance.clone())
-            .collect()
-    })
-}
+use super::imports::{FxHashMap, FxHashSet, Path, PathBuf};
 
 #[derive(Default)]
 pub struct ComponentRegistry {
