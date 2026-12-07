@@ -280,9 +280,17 @@ fn slot_of<K: Key + Send, T: 'static>(key: &K) -> KeyId {
     }
 }
 
-/// The runtime's cache.
+/// The current body's cache.
 pub fn use_query_client() -> Shared<QueryClient> {
-    let runtime = use_runtime();
-    let clock: ClockSlot = ClockSlot::clone(&clock_of(&runtime));
-    Shared::with(&runtime, move || QueryClient::with_clock(clock))
+    query_client_of(&use_runtime())
+}
+
+/// `runtime`'s cache, created on first use.
+///
+/// The door [`use_query_client`] is the ambient shorthand for, named the way every other
+/// per-runtime lookup in the toolkit is (`clock_of`, `spawner_of`, `state_of`). A test that holds a
+/// runtime takes the cache without standing in a component body.
+pub fn query_client_of(runtime: &Runtime) -> Shared<QueryClient> {
+    let clock: ClockSlot = ClockSlot::clone(&clock_of(runtime));
+    Shared::with(runtime, move || QueryClient::with_clock(clock))
 }

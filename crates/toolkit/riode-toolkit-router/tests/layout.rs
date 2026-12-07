@@ -7,8 +7,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use riode_core::reactive::hooks::Cx;
-use riode_core::reactive::{ambient_guard, ReactiveRuntime};
+use riode_core::reactive::ReactiveRuntime;
 use riode_toolkit_router::{link_of, path_of, query_param, LinkError, Route, Router};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -72,29 +71,24 @@ enum Layout {
     Fullscreen,
 }
 
-fn harness() -> (Rc<RefCell<ReactiveRuntime>>, impl Drop) {
-    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
-    let ambient = ambient_guard(&runtime);
-    (runtime, ambient)
+/// A runtime of this test's own. Nothing else: the router's doors take it directly.
+fn harness() -> Rc<RefCell<ReactiveRuntime>> {
+    Rc::new(RefCell::new(ReactiveRuntime::new()))
 }
 
 fn router(runtime: &Rc<RefCell<ReactiveRuntime>>) -> Router<Test> {
-    let cx = Cx::new(Rc::clone(runtime));
-    cx.enter_keyed("shell", || riode_toolkit_router::use_router(Test::Bar).call())
+    riode_toolkit_router::use_router(Test::Bar).install(runtime)
 }
 
 #[test]
 fn the_layout_projection_only_changes_when_the_layout_does() {
-    let (runtime, _ambient) = harness();
-    let cx = Cx::new(Rc::clone(&runtime));
-    let shell = cx.enter_keyed("shell", || {
-        riode_toolkit_router::use_router(Test::Bar)
-            .layout(|route| match route {
-                Test::Settings { .. } | Test::Palette => Layout::Fullscreen,
-                Test::Bar | Test::Launcher { .. } => Layout::Bar,
-            })
-            .call()
-    });
+    let runtime = harness();
+    let shell = riode_toolkit_router::use_router(Test::Bar)
+        .layout(|route| match route {
+            Test::Settings { .. } | Test::Palette => Layout::Fullscreen,
+            Test::Bar | Test::Launcher { .. } => Layout::Bar,
+        })
+        .install(&runtime);
 
     assert_eq!(shell.layout().get(), Layout::Bar);
 
@@ -115,7 +109,7 @@ fn the_layout_projection_only_changes_when_the_layout_does() {
 
 #[test]
 fn a_deep_link_navigates_and_a_bad_one_is_an_error() {
-    let (runtime, _ambient) = harness();
+    let runtime = harness();
     let nav = router(&runtime);
 
     nav.push_uri("riode://launcher?query=firefox")
@@ -149,7 +143,7 @@ fn a_deep_link_navigates_and_a_bad_one_is_an_error() {
 
 #[test]
 fn an_overlay_is_a_stack_entry_so_back_closes_it() {
-    let (runtime, _ambient) = harness();
+    let runtime = harness();
     let nav = router(&runtime);
 
     nav.push(Test::Palette);
@@ -160,7 +154,7 @@ fn an_overlay_is_a_stack_entry_so_back_closes_it() {
 
 #[test]
 fn restoring_rebases_the_stack() {
-    let (runtime, _ambient) = harness();
+    let runtime = harness();
     let nav = router(&runtime);
 
     nav.push(Test::Palette);

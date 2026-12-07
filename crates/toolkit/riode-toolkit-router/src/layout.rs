@@ -22,10 +22,13 @@ pub struct LayoutRoute<R: Route, L: Clone + PartialEq + 'static> {
 }
 
 impl<R: Route, L: Clone + PartialEq + 'static> LayoutRoute<R, L> {
-    pub(crate) fn new(router: Router<R>, project: Rc<dyn Fn(&R) -> L>) -> Self {
+    pub(crate) fn new(
+        router: Router<R>,
+        project: Rc<dyn Fn(&R) -> L>,
+        runtime: &riode_toolkit_common::Runtime,
+    ) -> Self {
         let location = router.location();
-        let runtime = use_runtime();
-        let layout = Computed::new(runtime, move || project(&location.get()));
+        let layout = Computed::new(runtime.clone(), move || project(&location.get()));
         Self { router, layout }
     }
 
@@ -66,12 +69,20 @@ impl<R: Route, L: Clone + PartialEq + 'static> LayoutBuilder<R, L> {
         self
     }
 
-    /// Builds the layout-aware handle.
+    /// Builds the layout-aware handle for the current component body.
     pub fn call(self) -> crate::use_router::RouterWithLayout<R, L> {
-        let runtime = use_runtime();
-        let state = state_of(&runtime, self.inner);
-        let router = Router::new(state, riode_toolkit_query::use_query_client());
-        let route = LayoutRoute::new(router, self.project);
+        self.install(&use_runtime())
+    }
+
+    /// Builds the layout-aware handle for `runtime` — the door [`call`](Self::call) is the ambient
+    /// shorthand for.
+    pub fn install(
+        self,
+        runtime: &riode_toolkit_common::Runtime,
+    ) -> crate::use_router::RouterWithLayout<R, L> {
+        let state = state_of(runtime, self.inner);
+        let router = Router::new(state, riode_toolkit_query::query_client_of(runtime));
+        let route = LayoutRoute::new(router, self.project, runtime);
         crate::use_router::RouterWithLayout { route }
     }
 }

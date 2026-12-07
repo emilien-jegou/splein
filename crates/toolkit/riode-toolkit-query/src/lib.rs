@@ -66,7 +66,7 @@ pub mod retry;
 /// The `status` module.
 pub mod status;
 
-pub use client::{use_query_client, QueryClient};
+pub use client::{query_client_of, use_query_client, QueryClient};
 pub use entry::EntryRead;
 pub use mutation::{use_mutation, Mutation, UseMutation};
 pub use query::{use_query, Query, UseQuery, UseQueryCall};

@@ -9,7 +9,7 @@
 use std::rc::Rc;
 
 use riode_toolkit_common::{use_runtime, Canceller, Shared};
-use riode_toolkit_query::{use_query_client, QueryClient};
+use riode_toolkit_query::{query_client_of, QueryClient};
 
 use crate::guard::{Guard, GuardFn};
 use crate::history::DEFAULT_CAPACITY;
@@ -68,11 +68,19 @@ impl<R: Route> RouterBuilder<R> {
         LayoutBuilder::new(self, Rc::new(project))
     }
 
-    /// Builds the handle.
+    /// Builds the handle for the current component body.
     pub fn call(self) -> Router<R> {
-        let runtime = use_runtime();
-        let state = state_of(&runtime, self);
-        Router::new(state, use_query_client())
+        self.install(&use_runtime())
+    }
+
+    /// Builds the handle for `runtime`.
+    ///
+    /// The door [`call`](Self::call) is the ambient shorthand for: the router's state and the query
+    /// cache it resolves through are both per-runtime, so a test that holds a runtime builds one
+    /// without standing in a body.
+    pub fn install(self, runtime: &riode_toolkit_common::Runtime) -> Router<R> {
+        let state = state_of(runtime, self);
+        Router::new(state, query_client_of(runtime))
     }
 }
 
