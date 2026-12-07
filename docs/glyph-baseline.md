@@ -90,3 +90,56 @@ churning frame it reported 52 ms for glyphs that all hit the bitmap cache, and 6
 `labels` frame whose actual raster work was 3.5 ms. The probe now brackets only the two functions
 that produce pixels (`integrate_outline`, `render_swash` in `glyph/raster.rs`), so its call count is
 a count of rasterizations, not of lookups.
+
+## The transform matrix (Phase 5's input)
+
+`roadmap/architecture-text.md` Phase 5 asks for expected behaviour per transform kind, and its gate
+is a human review across that matrix. This is the input to that review: which transforms the glyph
+stack re-rasterizes and which it stretches. Reproduce with
+
+```bash
+direnv exec . cargo test -p riode-engine-wgpu --test glyph_transforms -- --nocapture
+```
+
+Each arm warms a renderer with the identity placement and then draws the *same* run under one
+transform, so anything the second frame re-does is the transform's doing. 16 px Inter, 15 glyphs,
+900×600-equivalent surface, debug build on a software rasterizer.
+
+| placement | raster calls | bitmap entries / bytes | atlas inserts | glyph quads |
+|---|---|---|---|---|
+| identity | 0 | 15 / 1 815 | 0 | 90 |
+| translate 0.5 px | 15 | 30 / 3 627 | 15 | 90 |
+| uniform 2× | 12 | 27 / 3 252 | 12 | 90 |
+| uniform 0.5× | 12 | 27 / 3 273 | 12 | 90 |
+| non-uniform 2×/1× | 12 | 27 / 3 252 | 12 | 90 |
+| rotate 15° | 12 | 27 / 3 181 | 12 | 90 |
+| shear x 0.5 | 0 | 15 / 1 815 | 0 | 90 |
+| integer pens, identity | 0 | 15 / 1 771 | 0 | 90 |
+| integer pens, 2× | **0** | **15 / 1 771** | **0** | 90 |
+| integer pens, 0.5× | **0** | **15 / 1 771** | **0** | 90 |
+
+**The scene transform does not enter raster identity.** The last three rows are the proof: with pens
+on integer boundaries, a 2× and a 0.5× placement perform zero rasterizations and keep exactly the
+identity arm's fifteen bitmaps. The quad is transformed; the coverage is not. A 2× run therefore
+draws a 16 px raster stretched to 32 px — half the linear resolution it should have — and a 0.5× run
+draws a 16 px raster squeezed to 8 px, four times the texels it needs.
+
+**What a transform *does* re-raster is the subpixel phase.** A half-pixel translation re-rasterizes
+all fifteen cells, because the phase is in the glyph key. The 2× / 0.5× / rotate arms re-rasterize
+twelve only because multiplying the pen positions changes their fractions. So the cost of a
+transform is phase churn, not scale — which is also why the `churn` arm of the baseline above is the
+expensive one, and why *moving* text is expensive while *scaled* text is cheap and wrong.
+
+**Consequences for the policy Phase 5 has to state:**
+
+1. A uniform scale is currently free and blurry. Folding the transform's uniform scale into the
+   raster scale (`quantize_raster_scale(device × render_scale)` today) is what would make 2× text
+   sharp, and it costs a re-raster per new scale bucket — the same mechanism already paid for a
+   device-scale change.
+2. A 0.5× run carries four times the coverage it draws. That is the memory half of the same
+   decision.
+3. Rotation and shear are stretched from an axis-aligned raster, which is what a path/DF mode exists
+   to fix; no amount of raster-scale bucketing corrects a rotated stretch, so this is Phase 1's
+   selection question (a rotated subrun is a different mode), not Phase 5's scale question.
+4. Phase churn is orthogonal and already expensive: any subpixel motion re-rasterizes. A policy that
+   folds scale in must say what happens to the phase key, or a scaled *and* moving run pays both.

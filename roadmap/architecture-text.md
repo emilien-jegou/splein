@@ -85,6 +85,20 @@ and differenced per frame. What it settles, in the words the phases below use:
   - Where: `glyph/raster.rs` (the keys — identity lives here, not in `scene/glyph.rs`), `command/text.rs:110` (`quantize_raster_scale`), `renderer/init.rs:194`.
   - Must specify: bucket quantization, fallback, maximum raster work/size, cache invalidation; do not copy Ganesh SDF thresholds — its selection is conditional on configuration, GPU support, paint and matrix.
   - Gate: human review across an explicit transform matrix at tiny, ordinary and large sizes.
+  - **Measured 2026-12-14** (`docs/glyph-baseline.md`, `tests/glyph_transforms.rs`), and the claim above
+    is exact: with pens on integer boundaries, a 2× and a 0.5× placement perform **zero**
+    rasterizations and keep the identity arm's fifteen bitmaps — the quad is transformed, the coverage
+    is not. A 2× run draws a 16 px raster stretched to 32 px; a 0.5× run draws it squeezed to 8 px,
+    four times the texels it needs.
+  - What *does* re-raster under a transform is the subpixel phase, not the scale: a half-pixel
+    translation re-rasterizes all fifteen cells, and the 2×/0.5×/rotate arms re-rasterize twelve only
+    because multiplying the pen positions changes their fractions. The transform's cost is phase churn.
+  - So what is left for the review is a policy, not an investigation, in four questions: (i) does the
+    transform's uniform scale join `quantize_raster_scale(device × render_scale)`, and in what buckets;
+    (ii) what caps the raster size a 4× display run would ask for; (iii) does the 0.5× case release the
+    coverage it does not draw (the memory half); (iv) what happens to the phase key, since a scaled
+    *and* moving run would otherwise pay both rasterizations. Rotation and shear are not this item's:
+    no scale bucket corrects a stretched rotation, so they belong to Phase 1's selection policy.
 
 - [ ] 🔬 **Phase 6 — text strokes and mask filters (scope decision first)** — decide whether these are requirements; if so, define effect semantics, coordinate space, scope (glyph/run/block), clip and damage bounds, color/blending and performance expectations.
   - Landed, for shadows only: `GlyphShadowLayer { dx, dy, sigma, spread, opacity }` with `outset()` (`scene/glyph_shadow.rs:21-40`), carried on `SceneCommand::DrawGlyphs` (`scene/command.rs:92`) and executed by a blur stage with its own cache (`src/text_shadow/`).
