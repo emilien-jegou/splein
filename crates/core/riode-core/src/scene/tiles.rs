@@ -2,6 +2,7 @@
 
 use rustc_hash::FxHashSet;
 
+use super::super::foundation::narrow::{self, Rounding};
 use super::super::foundation::ResolvedRect;
 
 /// Edge length of a damage/index tile in logical pixels.
@@ -39,8 +40,8 @@ impl Tile {
         {
             return None;
         }
-        let x0 = (rect.x / TILE_SIZE).floor() as i32;
-        let y0 = (rect.y / TILE_SIZE).floor() as i32;
+        let x0 = narrow::signed(rect.x / TILE_SIZE, Rounding::Floor);
+        let y0 = narrow::signed(rect.y / TILE_SIZE, Rounding::Floor);
         let x1 = last_tile(rect.x + rect.width);
         let y1 = last_tile(rect.y + rect.height);
         Some(TileSpan {
@@ -68,7 +69,7 @@ impl TileSpan {
         // makes the sign drop safe — `cast_unsigned` says so explicitly.
         let width = (i64::from(self.x1) - i64::from(self.x0) + 1).max(0).cast_unsigned();
         let height = (i64::from(self.y1) - i64::from(self.y0) + 1).max(0).cast_unsigned();
-        width.saturating_mul(height).min(u64::from(u32::MAX)) as u32
+        u32::try_from(width.saturating_mul(height)).unwrap_or(u32::MAX)
     }
 
     pub fn iter(self) -> impl Iterator<Item = Tile> {
@@ -79,7 +80,7 @@ impl TileSpan {
 /// Last tile touched by a rectangle whose far edge is `edge`. A far edge that
 /// lands exactly on a tile boundary belongs to the preceding tile.
 fn last_tile(edge: f32) -> i32 {
-    ((edge / TILE_SIZE).ceil() as i32).saturating_sub(1)
+    narrow::signed(edge / TILE_SIZE, Rounding::Ceil).saturating_sub(1)
 }
 
 /// Above this many tiles, one rectangle is treated as "everything" rather than

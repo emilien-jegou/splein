@@ -22,6 +22,7 @@ use winit::window::WindowBuilder;
 
 #[cfg(feature = "desktop")]
 use crate::dsl::element::IntoElement;
+use crate::foundation::narrow::{self, Rounding};
 #[cfg(feature = "desktop")]
 use crate::hot_reload::SharedFactory;
 use crate::hot_reload::{BuildRunner, CargoRunner, ComponentReloadExtension, DevConsole};
@@ -51,9 +52,12 @@ impl AppConfig {
         } else {
             1.0
         };
+        // A logical size is a physical one divided by the scale: `narrow` rounds it
+        // and clamps it into a `u32`, and the floor of one logical pixel keeps a
+        // window from reporting a zero-sized surface.
         let (lw, lh) = (
-            ((pw as f64 / scale).round() as u32).max(1),
-            ((ph as f64 / scale).round() as u32).max(1),
+            narrow::counted(pw as f64 / scale, u32::MAX, Rounding::Nearest).max(1),
+            narrow::counted(ph as f64 / scale, u32::MAX, Rounding::Nearest).max(1),
         );
         ((pw, ph), (lw, lh), scale)
     }

@@ -17,6 +17,7 @@
 //! It lives here rather than in a backend for the reason this module's header gives: two backends
 //! need it, and it is pixel math, not a platform.
 
+use super::super::foundation::narrow::{self, Rounding};
 use super::super::foundation::{DamageRegion, ResolvedRect};
 
 /// Clamped integer damage tile: origin plus extent, in buffer pixels.
@@ -46,13 +47,14 @@ pub fn damage_tiles(
 ) -> Vec<DamageTile> {
     let mut tiles = Vec::new();
     let mut push = |rect: &ResolvedRect| {
-        // Clamped in `f32` and converted once: the round trip through `i32` was
-        // there to saturate at zero, and it wrapped instead for anything past
-        // `i32::MAX` — a coordinate the box cannot hold either way.
-        let x = rect.x.floor().max(0.0) as u32;
-        let y = rect.y.floor().max(0.0) as u32;
-        let r = rect.right().ceil().max(0.0).min(w as f32) as u32;
-        let b = rect.bottom().ceil().max(0.0).min(h as f32) as u32;
+        // Near edges round out and far edges round in, and each is clamped to the
+        // frame it is drawn into — `narrow` is where that happens for every
+        // coordinate in the render path, so a rect that runs off the frame cannot
+        // wrap here.
+        let x = narrow::whole(rect.x, Rounding::Floor);
+        let y = narrow::whole(rect.y, Rounding::Floor);
+        let r = narrow::bounded(rect.right(), w, Rounding::Ceil);
+        let b = narrow::bounded(rect.bottom(), h, Rounding::Ceil);
         if r > x && b > y {
             tiles.push(DamageTile {
                 x,
