@@ -151,7 +151,7 @@ opens that dependency. It sits at 249 of its 250 plan lines, so the next item it
 | `architecture.md` | workspace and engine structure — retention, placement, paint ABI | 2026-11-27 | 15 | 0 | 0 | open — priority 6; the reverify ran 2026-12-07: the overlay `[?]` is answered (three producers, all through `OverlayPainter`), `imports` is 36 blocks with three folders left, guardrail (a) landed as `riode-lint`, and four of the seven SLAP names are already decomposed |
 | `architecture-text.md` | the glyph pipeline — atlas, bearing, shaping handoff | 2026-11-27 | 14 | 0 | 0 | open — priority 7; the reverify ran 2026-12-07: five phases turned out half-landed (key/phase/scale identity, the shadow effect, batched uploads, fallback identity, ink-outset), none fully, and Phase 0's baseline is still what everything after it waits on |
 | `dsl.md` | the view macro, prop grammar and prop inventory | 2026-11-23 | 12 | 0 | 1 | open — priority 8; the reverify ran 2026-12-07: the property table already moved to the shared crate (108 rows) and only the routing is left, `prop_value.rs` still exists where the item says, and the reduced-motion item was describing a flag that has since moved |
-| `dsl-deferred.md` | parked DSL surface, each with its reason | 2026-11-23 | 0 | 1 | 28 | deferred |
+| `dsl-deferred.md` | parked DSL surface, each with its reason | 2026-11-23 | 0 | 1 | 27 | deferred — the external `.rio` theme-file item was removed to be re-thought whole, not parked |
 | `dsl-control-flow.md` | Rust-style control flow (`if`/`match`/`for` as expressions) | 2026-11-23 | 15 | 0 | 0 | open |
 | `grammars.md` | one grammar, one parser, callable from `view!` and from Rust | 2026-12-05 | 0 | 0 | 0 | closed — every attribute grammar is build-time and lives in `riode-grammar` with its `FromStr`/`parse` twin, all seven divergences are closed, the spelling audit is closed, every `grammar::` re-export carries its six-section doc under a probe, and `riode_grammar!` lets a prop outside the framework own a keyword table. Left the framework by design: a *shaped* third-party grammar is `dsl.md`'s `riode-macro-grammar` |
 | `signatures.md` | what a call site may look like — arity, flags, chains | 2026-12-05 | 0 | 0 | 2 | deferred — the redesign landed (the value the arguments belong to is the value the function takes: `Segment` for a timeline entry, `Release` for a scroll release); the baseline is 115 wide signatures, and the two left need an owner's call |
@@ -165,7 +165,7 @@ opens that dependency. It sits at 249 of its 250 plan lines, so the next item it
 | `never-crash.md` | the panic policy — what may panic and what must not | 2026-12-05 | 3 | 0 | 0 | policy + 3 open |
 | `seams.md` | the child-value boundary, doc pins, verification debt | 2026-12-05 | 4 | 1 | 1 | open |
 
-Totals: **187 open, 3 unverified, 56 deferred**. Nineteen features; eleven closed.
+Totals: **187 open, 3 unverified, 55 deferred**. Nineteen features; eleven closed.
 
 The three numbers are the column sums, counted from the files rather than carried forward by hand;
 the drift that had accumulated (a `documentation.md` row one short, a `seams.md` deferral double

@@ -5,6 +5,12 @@
 Companion to `roadmap/dsl.md`. Every entry here is a real gap that has been *judged* and
 parked; none is a "someday" wish. Open work is in `roadmap/dsl.md`, not here.
 
+One thing is deliberately **not** parked here: external theme files, the `.rio` format. The
+item that stood here was deleted on 2026-12-07 to be re-thought whole rather than carried as a
+deferral — it presumes a file format, a selection syntax and a loading story that nothing else
+in the tree asks for yet. Do not resurrect it from the log; if theme files come back, they come
+back as a design, with a user.
+
 ## Parked because the engine half does not exist
 
 - [!] 🧭 **Per-element `sticky`** (`position="sticky" top=0`) — `ScrollView` already pins one
@@ -248,11 +254,6 @@ parked; none is a "someday" wish. Open work is in `roadmap/dsl.md`, not here.
   <g role="button" label="Close dialog" tab_index={0} />
   ```
 
-- [!] 🧭 **External `.rio` theme files** (constructors, hex literals, tokens, imports, type
-  conversion, selectors beyond `@` attributes, unmatched-selector diagnostics, theme ordering)
-  — do not begin until RSX prop identity and component scope settle. Everything the syntax
-  needs is already reachable from RSX, so an interpreter for it would be a second front end
-  with no user.
 - [!] 🧱 **A media element** (`<video src=… />`) — not a DSL gap: `examples/fixture_video` proves
   a third-party element resolves through `tag::build()`, so media is a crate, not a prop.
 
