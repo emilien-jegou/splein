@@ -33,7 +33,7 @@ splices nothing — so `{maybe_label}` with `Option<String>` no longer needs an 
     serve the `<for>` rebuild path), at which point this becomes free.
 ## Documentation pins
 
-- [ ] 🧱 **Only nine pages are compile-pinned** — `group`, `text`, `components`, `alignment`, `scroll`,
+- [!] 🧱 **Only nine pages are compile-pinned** — `group`, `text`, `components`, `alignment`, `scroll`,
   `auto grid`, `portal`, `signals` and `panic` have a pin under
   `crates/core/riode-facade/tests/*_page_snippets.rs`; four files carry them, and
   `group_page_snippets.rs` alone carries the first six. Every `libs/*` page and the remaining
@@ -42,6 +42,16 @@ splices nothing — so `{maybe_label}` with `Option<String>` no longer needs an 
     compiled them. They are fixed; the hole that let them survive is not.
   - Gate: a pin module per remaining page group, or one harness that extracts `rust` fences from the
     `.mdx` sources and compiles them; the gate is that breaking a documented snippet fails a test.
+  - **Deferred 2026-12-13** *(owner's call: "we don't care if rust doc is not type-checked")*. The
+    harness was built and measured before that call, so the price is known rather than guessed: a
+    throwaway crate whose `build.rs` turns each `rust` fence into a doc test, `cargo test --doc` as
+    the gate, 191 fences across 69 pages. It compiled 27 and failed 162 — the pages are written as
+    fragments, as DSL that is not Rust, and as programs that assume a prelude the doctest does not
+    inherit. Making the gate green means rewriting the documentation to suit the gate, which buys a
+    guarantee nobody asked for: a snippet that would not compile if pasted. The two broken `view!`
+    bodies that motivated the item were fixed by reading, and nothing guards the next one.
+  - Reopens when: a documented snippet ships broken a second time, and the fix is then the one that
+    cost only 27 rewrites — a pin for the page that broke.
 
 - [!] 🧱 **The platform crates are excluded from the workspace, so nothing gates them** — the six
   `crates/platforms/*` and seven `crates/shims/*` are `exclude`d in the root manifest, each with its
