@@ -17,6 +17,20 @@ three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path
 
 ## Queued from features
 
+- [ ] 🧭 **Four toolkit builders gained a runtime-taking door, and no page teaches it** (from the
+  closed `audit.md` L6) — `Storage::for_scope(runtime, scope)`, `HttpClient::install(runtime)`,
+  `query_client_of(runtime)`, `RouterBuilder::install(runtime)` and `LayoutBuilder::install(runtime)`
+  are what their `use_*` heads are ambient shorthand for: each builds one per-runtime resource and the
+  hook adds only the ambient read. `use_storage`, `use_http_client()…call()`, `use_query_client` and
+  `use_router(..).call()` are unchanged for an app.
+  - Why: a test that wants one of these domains currently fakes a component body — `ambient_guard`,
+    `Cx`, `enter_keyed` — just to name a runtime. The page that teaches the hook is the only place that
+    can say which door to reach for instead, and "the hook is the ambient shorthand for the door" is a
+    sentence an author needs before writing their first toolkit test.
+  - Where: `libs/store.mdx`, `libs/net.mdx`, `libs/query.mdx`, `libs/router.mdx`.
+  - Gate: each page names its door beside the hook, and says the hook adds the ambient read and
+    nothing else — the fact `crates/toolkit/riode-toolkit-store/tests/storage_door.rs` and
+    `crates/toolkit/riode-toolkit-router/tests/layout.rs` now assert by building with no guard at all.
 - [ ] 🧭 **A remote picture has no page, so its two caps are invisible** (from the closed
   `hardening.md`) — `libs/net.mdx` now names `Scheme`/`Authority`/`RequestTarget` and `HttpDate`, but
   nothing in the site teaches `riode-image-assets`: `fetch_image(url)` and

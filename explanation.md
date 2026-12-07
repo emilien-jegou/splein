@@ -130,6 +130,24 @@ fn two_runtimes_are_two_domains() {
 
 Nothing in lane 1 moves, no `Cx` is carried, no twin spelling appears, and providers are untouched.
 
+## What the sweep turned out to be
+
+Three doors, and the rest is by nature:
+
+| Domain | Door | Hook |
+| :--- | :--- | :--- |
+| store | `Storage::for_scope(runtime, scope)` | `use_storage(scope)` |
+| net | `HttpClient::install(runtime)` | `use_http_client()…call()` |
+| query | `query_client_of(runtime)` | `use_query_client()` |
+| router | `RouterBuilder::install(runtime)`, `LayoutBuilder::install(runtime)` | `use_router(..).call()` |
+
+The heads that did *not* get one are the ones that arm hook state — `use_i18n`, `use_query`,
+`use_mutation`, `use_persist`, `use_debounced`, `use_throttled`, `use_remembered`, `use_async`. A head
+whose body calls `use_cell`/`use_signal` needs a *scope*, not a runtime, so it cannot be built outside
+a component body at all. Its test builds a `Cx` and enters, which is the honest way to test a hook:
+the thing under test is the arming of a slot. That is why the `ambient_guard` count under
+`crates/toolkit/` stays where it is — the remaining sites are testing hooks, not domains.
+
 ## The rejected alternative, and why it is rejected
 
 Handing every component body its `Cx` — `Cx::enter(|cx| …)`, hooks taking `&Cx` — would delete the
