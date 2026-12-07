@@ -199,13 +199,6 @@ All five are named in `src/lib.rs`'s "Deferred" paragraph and specced in
   - Deferred 2026-12-12, conditionally: no crate or app in this tree depends on this one today
     (`grep` for dependents returns zero), so the failure it fixes has no instance yet. The deferral
     lapses on the first dependent — see the note at the top of this file.
-- [ ] ⚡ **`use_record` re-reads and re-migrates on every rebuild.** `UseRecord::call` (`src/record.rs`)
-  runs `load()` unconditionally — a file read plus every migration step — before it takes its
-  signals; `use_persist` guards the same read behind a `use_cell` flag (`src/persist.rs`) and pins it
-  with `a_rebuild_does_not_reload_the_file_over_a_fresh_edit`.
-  - Why: a v1→v3 migration run once per build for a value that cannot have changed.
-  - Where: `src/record.rs` (`call`, `load`), `src/persist.rs` (the guard to copy).
-  - Gate: a counter around the migration closure stays at one across three builds.
 
 ## riode-toolkit-common — the enablers
 

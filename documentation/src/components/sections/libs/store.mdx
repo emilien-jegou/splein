@@ -23,7 +23,8 @@ scope is the lifetime:
 - `use_persist`: attaches durability to a signal you already own.
 - `use_cached`: an entry with a TTL, absent after it.
 - `use_record`: a versioned record; a payload from a newer binary is refused,
-  never downgraded.
+  never downgraded, and the read (plus its migration chain) happens once per
+  mounted record — a rebuild never re-reads over an edit.
 - `use_storage(scope).namespace(name)`: a crate's own key space — same scope,
   same queue, prefixed keys, so two crates that both pick `theme.accent` stop
   sharing one file.

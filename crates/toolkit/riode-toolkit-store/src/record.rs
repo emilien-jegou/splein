@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use riode_core::reactive::hooks::{use_effect, use_signal, Teardown};
 use riode_core::reactive::signal::Signal;
+use riode_toolkit_common::use_cell;
 
 use crate::handle::Handle;
 use crate::scope::Scope;
@@ -79,20 +80,32 @@ where
 {
     /// Reads the record, migrating it to the current version.
     pub fn call(mut self) -> Record<T> {
-        let mut fallback = self.default.take();
+        // The read is a first-build fact, not a per-build one. A rebuild that re-read would pay a
+        // file read plus every migration step for a value that cannot have changed since, and it
+        // would race the write-behind this record's own signal queued — `use_persist` guards the
+        // same read behind the same flag. The signals are what survives a rebuild, so the
+        // placeholder a later build passes in is ignored by them.
+        let loaded = use_cell(|| false);
+        let first_build = !*loaded.borrow();
+        *loaded.borrow_mut() = true;
 
-        let (value, error) = match load(&self.handle, &self.key, self.version, &self.migrations) {
-            Ok(Some(value)) => (value, None),
-            Ok(None) => (fallback.take().map(|make| make()).unwrap_or_default(), None),
-            Err(failure) => {
-                // A record that cannot be read must not be overwritten: the
-                // user's data stays on disk until they write deliberately.
-                tracing::warn!(target: "riode::toolkit", key = self.key.as_str(), "store: {failure}");
-                (
-                    fallback.take().map(|make| make()).unwrap_or_default(),
-                    Some(failure),
-                )
+        let (value, error) = if first_build {
+            let mut fallback = self.default.take();
+            match load(&self.handle, &self.key, self.version, &self.migrations) {
+                Ok(Some(value)) => (value, None),
+                Ok(None) => (fallback.take().map(|make| make()).unwrap_or_default(), None),
+                Err(failure) => {
+                    // A record that cannot be read must not be overwritten: the
+                    // user's data stays on disk until they write deliberately.
+                    tracing::warn!(target: "riode::toolkit", key = self.key.as_str(), "store: {failure}");
+                    (
+                        fallback.take().map(|make| make()).unwrap_or_default(),
+                        Some(failure),
+                    )
+                }
             }
+        } else {
+            (T::default(), None)
         };
 
         let value = use_signal(value);
@@ -234,3 +247,7 @@ where
         .map(Some)
         .map_err(|e| format!("decode: {e}"))
 }
+
+#[cfg(test)]
+#[path = "record_tests.rs"]
+mod record_tests;
