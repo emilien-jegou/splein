@@ -175,7 +175,7 @@ fn Mixer(cx: &Cx) -> impl IntoElement {
 }
 ```
 
-It buys one thing: a handler cannot capture a `&Cx` into a `'static` closure, so the misuse above
-stops compiling instead of panicking mid-frame. It costs a parameter in every hook call, forever, and
-it deletes a dynamic scope the providers are built on. Ambient context is a feature, so the panic
-stays.
+Its only gain is a compile error on the line above — a hook called from a handler, which is a call
+nobody writes. Its cost is a parameter in every hook call, forever, and the dynamic scope the
+providers are built on. The panic stays: it is the right answer for a line that should not exist, and
+a frame-time panic on an impossible call is cheaper than an argument on every possible one.
