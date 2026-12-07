@@ -4,9 +4,11 @@
 
 Severity and IDs are the ones from `audit/report.md`, kept so the report and the per-domain
 reviews stay citable. Every item below was re-checked against the tree; each states what is
-still there, not what was once there. One finding of the report is fixed and is gone from this
+still there, not what was once there. Two findings of the report are fixed and are gone from this
 file: M5 (`force_one_group_per_pass` no longer exists — `force_reference_mode` now only sets the
-engine's own atomic, `engine-wgpu/src/context.rs:372`). The report's own counts are also wrong:
+engine's own atomic, `engine-wgpu/src/context.rs:372`) and H4 (the facade's `pub use riode_core::*`
+is an enumerated contract of twelve modules, and core's `pipeline`/`event` are crate-private with
+`layout` two verbs wide — landed 2026-12-10 in `dc6c8399`). The report's own counts are also wrong:
 it says "9 High, 11 Medium" while its tables list H1–H10 and M1–M16.
 
 The root pattern all of this comes from, stated once: **Riode is open-by-default wherever an
@@ -23,43 +25,20 @@ code — landed: `ElementNode::reconcile` now takes a `ReconcileCtx`, whose cons
 `pub(crate)` and whose public verbs are purpose-shaped (`insert`, `set_key`, `mark_dirty`,
 `remove_subtree`, `reconcile_children`, …). The free `reconcile`/`replace_child`/
 `reconcile_children`/`purge_node` are `pub(crate)`, so no public signature in `dsl/` takes the
-arena at all. **What C1 does not close is its amplifier:** `TreeArena::get_mut` is still `pub`
-(H2), so the same reach-in is one call away through `Engine::with_arena`. H1/H2/H3 remain the
-real gate.
+arena at all. The amplifier closed too: `TreeArena::get_mut` is `pub(crate)` (H2,
+`tree/arena.rs:386`), so an outside crate edits a node's *style* through `edit_style` and there is
+no second door. H1 and H3 are what is left of the trio — crate-only plumbing fields and `NodeState`
+groups, read through `window_size`/`is_settling_presence`/`axes_of`.
 
 ## High
 
-- [ ] 🧱 **H4 — Open-by-default re-export surface across three layers** — the prelude's half and the
-  reload module are closed; the facade still globs core. The prelude globs `foundation::authoring` (an
-  exhaustive, documented list of the values an app names — `Color`, `Sizing`, `Key`, `Transform`,
-  `Chain`, `Margin`…) instead of `foundation::*`, and `hot_reload::*` left it, so passes, invalidation
-  masks, snapshots, layer paint and `dlopen` machinery are not in every app author's glob.
-  - Why: any new `pub` item in core becomes application API with no inclusion gate.
-  - Where: `crates/core/riode-facade/src/lib.rs` (`pub use riode_core::*` — the facade forwards every
-    core module), and the demotion pass over `crates/core/riode-core/src/lib.rs`'s `pub mod` list.
-  - Done 2026-12-09 — step (1), `#[doc(hidden)] __contract`: `crates/core/riode-core/src/contract.rs`
-    holds the nine paths generated code names — `Margin`, `Sizing`, `Propagation` and the six event
-    types — and `riode-core/macros/src/engine/props.rs` emits `#runtime::__contract::…`, so a type
-    cannot enter an app author's glob by being needed by a macro.
-  - Done 2026-12-10 — step (2), `hot-reload`: `riode-core` declares
-    `hot-reload = ["dep:notify", "dep:libloading"]`, the facade forwards it, and `riode-shared`'s
-    devkit is gated on it. Two decisions were taken here rather than left open, both following the
-    item's own argument that silent absence is the shape this audit deletes: the feature is
-    **default-on** (the dev loop is what a demo is built from, so the loop is the default and a
-    shipped app says `default-features = false`), and the surface **disappears** without it rather
-    than no-opping — `pub mod hot_reload`, `Engine`'s orchestrator field and its six accessors, the
-    staged reload error, the frame report, and `AppConfig::hot_reload`/`hot_reload_with` are all
-    absent, so a build that cannot swap code has no call site to compile. `AppConfig::dev_console`
-    stays ungated: the console selects the tracing filter and prints the frame's failures, which a
-    shipped app keeps.
-  - What is left — step (3), the top layer: the facade replaces its glob with an enumerated contract,
-    and core's `lib.rs` demotes what no sibling crate names. Step (2) is what makes it tractable:
-    `hot_reload` no longer has to be enumerated, because without the feature it is not there.
-  - Measured with the step (2) pass: gating the module in `lib.rs` alone failed the no-feature build in
-    19 places, which is what named the three decouplings — the console and the logging were dev
-    tooling, not reload machinery, and now live in `crate::dev`; the build notes are the reconciler's
-    state, not the reload loop's, and now live in `runtime/instances.rs`; and the registry that maps
-    instances to source files went back to `hot_reload` where its only reader is.
+Nothing here about re-export surface: H4's three layers are closed (the prelude globs
+`foundation::authoring` only, `hot-reload` is a feature, and the facade's glob is now the twelve
+rows of `crates/core/riode-facade/src/lib.rs` — a module reaches an app by being named there with
+its reason, never by being `pub` in core). What that gate cost is in `dc6c8399`: demoting
+`layout`/`pipeline`/`event` named five dead items and a 446-line unwired feature, which is the
+argument for the gate rather than a side effect of it.
+
 - [ ] 🔒 **H10 — the surface target is still `wgpu`-typed at the seam** — `WgpuContext::init_target` takes `impl Into<wgpu::SurfaceTarget<'static>>`, so `riode-platform-wayland` names wgpu to build a layer surface and bypasses the `Backend` factory seam the facade otherwise enforces. The rest of this finding closed 2026-12-10: the device chain (`device`, `queue`, `persistent`, `persistent_view`, `instance`, `config`, `adapter_info`, `WgpuRenderer::gpu`) is behind the `probe` feature.
   - Why: a backend the facade does not own should be reachable only through the factory. Today a platform crate links wgpu itself to hand the engine a handle pair, which is one more crate that must track wgpu's major version.
   - Where: `crates/engines/riode-engine-wgpu/src/context.rs` (`init_target`), `crates/platforms/riode-platform-wayland/src/{surface_target.rs,runner.rs}`.
