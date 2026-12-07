@@ -81,7 +81,7 @@ impl GroupElement {
         gap: impl riode_core::dsl::prop::Px,
     ) -> Self {
         let gap = gap.px();
-        self.push_conditional_layout(condition, move |layout| layout.layout.gap = Gap::Fixed(gap));
+        self.push_conditional_layout(condition, move |layout| layout.layout.gap = Gap::both(gap));
         self
     }
     pub fn gap_x_when(

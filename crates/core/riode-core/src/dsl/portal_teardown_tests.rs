@@ -190,7 +190,7 @@ fn the_portal_marker_takes_no_slot_in_its_parent() {
         let mut col = group("col", 200.0, 300.0);
         col.layout = LayoutConfig {
             direction: Direction::Vertical,
-            gap: Gap::Fixed(10.0),
+            gap: Gap::both(10.0),
             ..Default::default()
         };
         let mut kids = vec![Element::new(group("a", 100.0, 20.0))];

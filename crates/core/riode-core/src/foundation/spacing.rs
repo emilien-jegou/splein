@@ -1,5 +1,7 @@
 // Single responsibility: External margin, internal padding, and inter-element gap spatial models.
 
+use super::units::Px;
+
 // ── Precedence, not "last non-zero" ─────────────────────────────────────────
 //
 // A side carries *how* it was declared, because zero is a value: `p=16 px=0` is a box with 16
@@ -224,34 +226,30 @@ crate::impl_value_from_number!(Padding, Padding::all);
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub enum Gap {
     /// The same space in both directions.
-    Fixed(f32),
+    Fixed(Px),
     /// Rows then columns — CSS's `<row-gap> <column-gap>`.
-    Split { vertical: f32, horizontal: f32 },
+    Split { vertical: Px, horizontal: Px },
 }
 
 impl Gap {
     /// The same gap along both axes.
-    pub fn both(px: f32) -> Self {
-        Gap::Fixed(px)
+    pub fn both(px: impl Into<Px>) -> Self {
+        Gap::Fixed(px.into())
     }
 
     /// The gap between rows, in logical px.
     pub fn vertical_px(self) -> f32 {
         match self {
-            Gap::Fixed(px) if px.is_finite() => px.max(0.0),
-            Gap::Fixed(_) => 0.0,
-            Gap::Split { vertical, .. } if vertical.is_finite() => vertical.max(0.0),
-            Gap::Split { .. } => 0.0,
+            Gap::Fixed(px) => px.get(),
+            Gap::Split { vertical, .. } => vertical.get(),
         }
     }
 
     /// The gap between columns, in logical px.
     pub fn horizontal_px(self) -> f32 {
         match self {
-            Gap::Fixed(px) if px.is_finite() => px.max(0.0),
-            Gap::Fixed(_) => 0.0,
-            Gap::Split { horizontal, .. } if horizontal.is_finite() => horizontal.max(0.0),
-            Gap::Split { .. } => 0.0,
+            Gap::Fixed(px) => px.get(),
+            Gap::Split { horizontal, .. } => horizontal.get(),
         }
     }
 
@@ -269,10 +267,10 @@ impl Gap {
 
 impl Default for Gap {
     fn default() -> Self {
-        Self::Fixed(0.0)
+        Self::Fixed(Px::ZERO)
     }
 }
-crate::impl_value_from_number!(Gap, Gap::Fixed);
+crate::impl_value_from_number!(Gap, Gap::both);
 
 impl From<&str> for Gap {
     /// The run-time twin of `gap="…"`, parsed by the same function the attribute
@@ -287,15 +285,15 @@ impl From<&str> for Gap {
     fn from(s: &str) -> Self {
         match riode_grammar::gap::parse(s) {
             Ok(spec) => match spec.horizontal {
-                None => Gap::Fixed(spec.vertical),
+                None => Gap::both(spec.vertical),
                 Some(horizontal) => Gap::Split {
-                    vertical: spec.vertical,
-                    horizontal,
+                    vertical: Px::from(spec.vertical),
+                    horizontal: Px::from(horizontal),
                 },
             },
             Err(error) => {
                 crate::foundation::conversions::warn_refused("gap", s, &error);
-                Gap::Fixed(0.0)
+                Gap::default()
             }
         }
     }
@@ -360,27 +358,27 @@ mod gap_grammar_tests {
     /// the divergence is gone.
     #[test]
     fn the_run_time_twin_reads_what_the_attribute_reads() {
-        assert_eq!(Gap::from("8"), Gap::Fixed(8.0));
-        assert_eq!(Gap::from("8px"), Gap::Fixed(8.0));
+        assert_eq!(Gap::from("8"), Gap::both(8.0));
+        assert_eq!(Gap::from("8px"), Gap::both(8.0));
         assert_eq!(
             Gap::from("8 16"),
             Gap::Split {
-            vertical: 8.0,
-            horizontal: 16.0,
+            vertical: Px::from(8.0),
+            horizontal: Px::from(16.0),
         }
         );
         assert_eq!(
             Gap::from("8px 16px"),
             Gap::Split {
-            vertical: 8.0,
-            horizontal: 16.0,
+            vertical: Px::from(8.0),
+            horizontal: Px::from(16.0),
         }
         );
         assert_eq!(
             Gap::from("8 16px"),
             Gap::Split {
-            vertical: 8.0,
-            horizontal: 16.0,
+            vertical: Px::from(8.0),
+            horizontal: Px::from(16.0),
         }
         );
     }
@@ -390,9 +388,9 @@ mod gap_grammar_tests {
     /// which cannot receive a bad value at all.
     #[test]
     fn an_unreadable_value_degrades_instead_of_panicking() {
-        assert_eq!(Gap::from("wide"), Gap::Fixed(0.0));
-        assert_eq!(Gap::from("8 16 24"), Gap::Fixed(0.0));
-        assert_eq!(Gap::from(""), Gap::Fixed(0.0));
+        assert_eq!(Gap::from("wide"), Gap::default());
+        assert_eq!(Gap::from("8 16 24"), Gap::default());
+        assert_eq!(Gap::from(""), Gap::default());
     }
 }
 

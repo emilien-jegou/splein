@@ -2,7 +2,7 @@
 // in authored order against a spread, and it leaves the tag's own axis alone.
 
 use super::{flow_props, row};
-use riode_core::foundation::{Alignment, Direction, Distribution, FlowWrap, Gap, GridCols};
+use riode_core::foundation::{Alignment, Direction, Distribution, FlowWrap, Gap, GridCols, Px};
 use riode_elements_macros::view;
 
 /// The bundle's whole job: the words a `<g>` refuses are here, applied in write order.
@@ -78,8 +78,8 @@ fn every_flow_prop_accepts_its_string_spelling() {
     .into_def()
     .layout;
     assert_eq!(layout.gap, Gap::Split {
-            vertical: 8.0,
-            horizontal: 16.0,
+            vertical: Px::from(8.0),
+            horizontal: Px::from(16.0),
         }, "the documented pair");
     assert_eq!(layout.cols, Some(GridCols::Fit { min: 180.0 }));
     assert_eq!(layout.content, Some(Distribution::SpaceBetween));

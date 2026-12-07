@@ -21,9 +21,12 @@ pub(super) fn parse_gap(prop: &LitStr, input: &LitStr) -> syn::Result<TokenStrea
     })?;
     let vertical = spec.vertical;
     Ok(match spec.horizontal {
-        None => quote! { ::riode::foundation::Gap::Fixed(#vertical) },
+        None => quote! { ::riode::foundation::Gap::both(#vertical) },
         Some(horizontal) => quote! {
-            ::riode::foundation::Gap::Split { vertical: #vertical, horizontal: #horizontal }
+            ::riode::foundation::Gap::Split {
+                vertical: ::riode::foundation::Px::from(#vertical),
+                horizontal: ::riode::foundation::Px::from(#horizontal),
+            }
         },
     })
 }
@@ -44,11 +47,11 @@ mod gap_tests {
     fn the_lowering_is_the_value_type_the_grammar_means() {
         assert_eq!(
             gap("8 16").expect("a pair parses"),
-            "::riode::foundation::Gap::Split{vertical:8f32,horizontal:16f32}"
+            "::riode::foundation::Gap::Split{vertical:::riode::foundation::Px::from(8f32),horizontal:::riode::foundation::Px::from(16f32)}"
         );
         assert_eq!(
             gap("8px 16px").expect("a pair parses"),
-            "::riode::foundation::Gap::Split{vertical:8f32,horizontal:16f32}"
+            "::riode::foundation::Gap::Split{vertical:::riode::foundation::Px::from(8f32),horizontal:::riode::foundation::Px::from(16f32)}"
         );
     }
 

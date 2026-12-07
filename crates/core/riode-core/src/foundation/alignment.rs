@@ -1,6 +1,7 @@
 // Main-axis direction, distribution, and cross-axis alignment models.
 
 use super::narrow::{self, Rounding};
+use super::units::Px;
 use crate::foundation::spacing::Gap;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Default)]
@@ -196,8 +197,8 @@ impl LayoutConfig {
             // rule `px=` has over `p=`. Direction is not consulted: `gap_x` is horizontal in every
             // container, which is the whole reason it exists.
             (x, y) => Gap::Split {
-                horizontal: x.unwrap_or_else(|| base.horizontal_px()),
-                vertical: y.unwrap_or_else(|| base.vertical_px()),
+                horizontal: Px::from(x.unwrap_or_else(|| base.horizontal_px())),
+                vertical: Px::from(y.unwrap_or_else(|| base.vertical_px())),
             },
         }
     }
@@ -205,7 +206,7 @@ impl LayoutConfig {
 
 impl Default for LayoutConfig {
     fn default() -> Self {
-        Self::new(Direction::Horizontal, Gap::Fixed(0.0), Alignment::Start)
+        Self::new(Direction::Horizontal, Gap::default(), Alignment::Start)
     }
 }
 
