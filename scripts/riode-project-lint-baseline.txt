@@ -208,7 +208,6 @@ responsibility	crates/engines/riode-engine-wgpu/src/pipeline/create.rs
 responsibility	crates/engines/riode-engine-wgpu/src/pipeline/vertex.rs
 responsibility	crates/engines/riode-engine-wgpu/src/renderer/material_runner/effect.rs
 responsibility	crates/engines/riode-engine-wgpu/src/renderer/mod.rs
-responsibility	crates/engines/riode-engine-wgpu/src/renderer/present.rs
 responsibility	crates/engines/riode-engine-wgpu/src/renderer/scene.rs
 responsibility	crates/engines/riode-engine-wgpu/src/renderer/scene_build.rs
 responsibility	crates/engines/riode-engine-wgpu/src/renderer/scroll.rs
