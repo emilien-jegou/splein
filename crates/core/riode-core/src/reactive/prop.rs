@@ -410,13 +410,15 @@ impl_display_prop!(f32, i32, u32, usize, isize, bool);
 /// unsuffixed literal defaults to `i32`, and `IntoPropValue` is a *local* trait
 /// so the cast is legal here (unlike `From<i32> for usize`, which the orphan
 /// rule forbids). Mirrors `impl_num_prop!`'s i32/u32 sources.
-macro_rules! impl_int_prop_value {
+/// A literal whose value already fits the destination: `From` is the proof, so there is no
+/// range to check and no cast to misplace.
+macro_rules! impl_widening_int_prop_value {
     ($($src:ty => $($dst:ty),*);* $(;)?) => {
         $(
             $(
                 impl IntoPropValue<$dst> for $src {
                     fn into_prop_value(self) -> Prop<$dst> {
-                        Prop::Static(self as $dst)
+                        Prop::Static(<$dst>::from(self))
                     }
                 }
             )*
@@ -424,9 +426,55 @@ macro_rules! impl_int_prop_value {
     };
 }
 
-impl_int_prop_value! {
-    i32 => u8, u16, u32, u64, u128, usize, i8, i16, i64, i128, isize;
-    u32 => u8, u16, u64, u128, usize, i8, i16, i32, i64, i128, isize;
+/// A signed literal that may not fit: an out-of-range value saturates at the end it ran past,
+/// where `as` wrapped — `count=-1` on a `Prop<u8>` was 255.
+macro_rules! impl_signed_int_prop_value {
+    ($($src:ty => $($dst:ty),*);* $(;)?) => {
+        $(
+            $(
+                impl IntoPropValue<$dst> for $src {
+                    fn into_prop_value(self) -> Prop<$dst> {
+                        Prop::Static(<$dst>::try_from(self).unwrap_or_else(|_| {
+                            if self < 0 {
+                                <$dst>::MIN
+                            } else {
+                                <$dst>::MAX
+                            }
+                        }))
+                    }
+                }
+            )*
+        )*
+    };
+}
+
+/// An unsigned literal that may not fit: it can only run past the top, so that is the end it
+/// saturates at.
+macro_rules! impl_unsigned_int_prop_value {
+    ($($src:ty => $($dst:ty),*);* $(;)?) => {
+        $(
+            $(
+                impl IntoPropValue<$dst> for $src {
+                    fn into_prop_value(self) -> Prop<$dst> {
+                        Prop::Static(<$dst>::try_from(self).unwrap_or(<$dst>::MAX))
+                    }
+                }
+            )*
+        )*
+    };
+}
+
+impl_widening_int_prop_value! {
+    i32 => i64, i128;
+    u32 => u64, u128, i64, i128;
+}
+
+impl_signed_int_prop_value! {
+    i32 => u8, u16, u32, u64, u128, usize, i8, i16, isize;
+}
+
+impl_unsigned_int_prop_value! {
+    u32 => u8, u16, i8, i16, i32, usize, isize;
 }
 
 macro_rules! impl_identity_int_prop_value {

@@ -25,15 +25,52 @@ use riode::reactive::{Cx, ReactiveRuntime};
 use riode::runtime::Engine;
 use scroll_demo::view::Page;
 
+/// A device length as the whole texel count the canvas holds.
+fn texel(value: f32) -> u32 {
+    u32::try_from(sample(value)).unwrap_or(u32::MAX)
+}
+
+/// A device position as the whole index the readback buffer addresses.
+fn sample(value: f32) -> usize {
+    if !value.is_finite() {
+        return 0;
+    }
+    let clamped = value.max(0.0).min(u32::MAX as f32);
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "clamped to 0..=u32::MAX one line up, so the cast is a floor"
+    )]
+    let whole = clamped as u32;
+    usize::try_from(whole).unwrap_or(usize::MAX)
+}
+
+/// A colour channel in `0..=1` as the byte the comparison uses.
+fn byte(value: f32) -> u8 {
+    if !value.is_finite() {
+        return 0;
+    }
+    let clamped = (value * 255.0).round().clamp(0.0, 255.0);
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "clamped to 0..=255 one line up, so the cast is the rounded byte"
+    )]
+    let whole = clamped as u8;
+    whole
+}
+
 fn main() {
     let scale = std::env::var("RIODE_PROBE_SCALE")
         .ok()
         .and_then(|v| v.parse::<f32>().ok())
         .unwrap_or(1.0);
 
+    // The probe's canvas is a device size: both sides are scaled and rounded to whole
+    // texels, never below one.
     let (w, h) = (
-        (960.0 * scale).round() as u32,
-        (1200.0 * scale).round() as u32,
+        texel(960.0 * scale),
+        texel(1200.0 * scale),
     );
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     runtime.borrow_mut().begin_build_window();
@@ -66,9 +103,9 @@ fn main() {
 
     let base = engine.background();
     let base_rgb = [
-        ((base.r) * 255.0) as u8,
-        ((base.g) * 255.0) as u8,
-        ((base.b) * 255.0) as u8,
+        byte(base.r),
+        byte(base.g),
+        byte(base.b),
     ];
 
     for step in 0..48 {
@@ -83,11 +120,8 @@ fn main() {
         let pixels = readback.readback_rgba8(renderer.gpu()).expect("readback");
 
         // Weigh the virtual row's band: how much of it is NOT background.
-        let (x0, x1) = ((110.0 * scale) as usize, (w as f32 - 24.0 * scale) as usize);
-        let (y0, y1) = (
-            (vsc_top * scale) as usize,
-            ((vsc_top + vsc_h) * scale) as usize,
-        );
+        let (x0, x1) = (sample(110.0 * scale), sample(w as f32 - 24.0 * scale));
+        let (y0, y1) = (sample(vsc_top * scale), sample((vsc_top + vsc_h) * scale));
         let mut inked = 0u32;
         let mut total = 0u32;
         for y in y0..y1.min(h as usize) {

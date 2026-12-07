@@ -192,9 +192,37 @@ pub trait Count {
     fn count(self) -> u32;
 }
 
-macro_rules! impl_count {
+/// Counts whose own type already fits a `u32`, widened by `From` so no range is involved.
+macro_rules! impl_count_widening {
     ($($t:ty),*) => {
-        $(impl Count for $t { fn count(self) -> u32 { self as u32 } })*
+        $(impl Count for $t {
+            fn count(self) -> u32 {
+                u32::from(self)
+            }
+        })*
+    };
+}
+
+/// Counts that are signed: a negative count is nothing to repeat, and a huge one is the largest
+/// repeat worth asking for. The `as` this replaces wrapped, so `-1` became 4 294 967 295 repeats.
+macro_rules! impl_count_signed {
+    ($($t:ty),*) => {
+        $(impl Count for $t {
+            fn count(self) -> u32 {
+                u32::try_from(self).unwrap_or_else(|_| if self < 0 { 0 } else { u32::MAX })
+            }
+        })*
+    };
+}
+
+/// Counts wider than a `u32`: saturating at the top, never wrapping into a small count.
+macro_rules! impl_count_narrowing {
+    ($($t:ty),*) => {
+        $(impl Count for $t {
+            fn count(self) -> u32 {
+                u32::try_from(self).unwrap_or(u32::MAX)
+            }
+        })*
     };
 }
 
@@ -204,7 +232,17 @@ impl Count for u32 {
     }
 }
 
-impl_count!(f32, i8, i16, i32, i64, isize, u8, u16, u64, usize);
+impl Count for f32 {
+    fn count(self) -> u32 {
+        // Truncating toward zero is what the DSL means by `count=2.7`, and `narrow` says so
+        // instead of leaving it to `as`.
+        crate::foundation::narrow::whole(self, crate::foundation::narrow::Rounding::Floor)
+    }
+}
+
+impl_count_widening!(u8, u16);
+impl_count_signed!(i8, i16, i32, i64, isize);
+impl_count_narrowing!(u64, usize);
 impl<P: Pass, const N: usize> IntoProp<Chain> for [P; N] {
     fn into_prop(self) -> Prop<Chain> {
         Prop::Static(Chain::collect(self))
