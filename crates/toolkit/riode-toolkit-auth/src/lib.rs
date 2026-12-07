@@ -8,6 +8,7 @@ mod pam_replies;
 mod pam_fork;
 mod pam_heads;
 mod pam_stack;
+mod secret;
 mod wire;
 
 pub use greetd::{
@@ -15,6 +16,7 @@ pub use greetd::{
 };
 pub use pam::{apply_event, PamConversation, Prompt};
 pub use pam_stack::PamStack;
+pub use secret::{Secret, SecretError};
 pub use wire::{PamEvent, PamMessage, PamResponse, PamResult};
 
 #[doc(hidden)]
@@ -33,7 +35,7 @@ pub const GREETD_TIMEOUT: Duration = Duration::from_secs(30);
 /// A PAM conversation, as a lock screen would drive it:
 ///
 /// ```rust,no_run
-/// use riode_toolkit_auth::{use_pam, auth_greetd, GreetdStep, PamStack};
+/// use riode_toolkit_auth::{use_pam, auth_greetd, GreetdStep, PamStack, Secret};
 /// use std::{cell::RefCell, rc::Rc};
 ///
 /// let runtime = Rc::new(RefCell::new(riode_core::reactive::ReactiveRuntime::new()));
@@ -46,7 +48,7 @@ pub const GREETD_TIMEOUT: Duration = Duration::from_secs(30);
 /// });
 /// // The prompt is the licence to answer it: no prompt, no call.
 /// if let Some(prompt) = pam.prompt() {
-///     prompt.respond("hunter2");
+///     prompt.respond(Secret::new("hunter2").expect("no NUL"));
 /// }
 /// pam.abort(); // kills the child, result becomes Aborted
 ///

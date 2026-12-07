@@ -3,6 +3,7 @@
 use crate::pam_fork::{pump_child, reap_if_exited, spawn_child, ChildHandle};
 use crate::pam_heads::Heads;
 use crate::pam_stack::PamStack;
+use crate::secret::Secret;
 use crate::wire::{Frames, PamEvent, PamMessage, PamResult};
 use riode_core::reactive::{ReactiveRuntime, Signal};
 use riode_toolkit_common::{Bridge, Subscription};
@@ -58,7 +59,11 @@ pub struct Prompt {
 
 impl Prompt {
     /// Answers this prompt, consuming it.
-    pub fn respond(self, response: &str) {
+    ///
+    /// The answer is a [`Secret`]: a `&str` here would have to decide what to do with a NUL, and
+    /// both decisions are wrong — `CString::new` at the far end used to answer the refusal with the
+    /// *empty* password, which PAM accepts as a real answer.
+    pub fn respond(self, response: Secret) {
         self.head.answer(self.ticket, response);
     }
 }
@@ -190,7 +195,7 @@ impl PamConversation {
     /// password lands in the wrong field and every later answer is off by one.
     /// [`Prompt`] is what makes that unwritable in the ordinary case; this check
     /// is the backstop for the one that remains (two tokens for one prompt).
-    fn answer(&self, ticket: u64, response: &str) {
+    fn answer(&self, ticket: u64, response: Secret) {
         if self.heads.prompt_ticket() != Some(ticket) {
             tracing::warn!(
                 target: "riode::toolkit",
@@ -202,9 +207,7 @@ impl PamConversation {
         let Some(handle) = borrowed.as_mut() else {
             return;
         };
-        let event = PamEvent::Response(crate::wire::PamResponse {
-            response: response.to_string(),
-        });
+        let event = PamEvent::Response(crate::wire::PamResponse { response });
         if Frames::new(&mut handle._writer).write(&event).is_err() {
             tracing::warn!(target: "riode::toolkit", "pam: response write failed");
         }
@@ -313,10 +316,10 @@ mod tests {
         // rather than written as the answer to whatever comes next.
         let first = pam.prompt().expect("a prompt is waiting");
         let second = pam.prompt().expect("the accessor is cheap");
-        first.respond("hunter2");
+        first.respond(Secret::new("hunter2").expect("no NUL"));
         assert!(pam.prompt().is_none(), "answering consumes the prompt");
         assert!(!pam.response_required().get());
-        second.respond("second answer");
+        second.respond(Secret::new("second answer").expect("no NUL"));
 
         pam.abort();
         std::fs::remove_file(script).expect("remove stub script");

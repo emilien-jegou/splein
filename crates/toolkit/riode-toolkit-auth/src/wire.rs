@@ -4,6 +4,8 @@ use serde::{Deserialize, Serialize};
 
 use riode_toolkit_common::{read_record, ReadError, ReadLimits};
 
+use crate::secret::Secret;
+
 /// How a PAM conversation ended.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PamResult {
@@ -38,7 +40,9 @@ pub struct PamMessage {
 /// it, and a wire field nobody reads is a second definition of the protocol.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PamResponse {
-    pub response: String,
+    /// The answer, as a [`Secret`]: NUL-free by construction, so the helper's FFI call has no
+    /// fallback to take, and redacted in `Debug`.
+    pub response: Secret,
 }
 
 /// One event over the socketpair. Line-delimited JSON: every frame is one

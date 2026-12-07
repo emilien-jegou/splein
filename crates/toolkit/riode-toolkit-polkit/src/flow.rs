@@ -2,7 +2,7 @@
 
 use crate::types::{AuthRequest, PolkitEvent, PolkitIdentity};
 use riode_core::reactive::{ReactiveRuntime, Signal};
-use riode_toolkit_auth::{PamConversation, PamResult};
+use riode_toolkit_auth::{PamConversation, PamResult, Secret};
 use std::cell::Cell;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -326,9 +326,20 @@ impl AuthFlow {
     /// token, so a submit that arrives with nothing outstanding answers nothing —
     /// it cannot become the reply to whichever prompt comes next.
     pub fn submit(&self, value: &str) {
+        // The reply is a `Secret`, and a value carrying a NUL cannot become one: refusing it here
+        // is what stops the FFI boundary answering the authority with an empty password, which is a
+        // real answer rather than an error.
+        let Ok(secret) = Secret::new(value) else {
+            self.response_required.set(false);
+            tracing::warn!(
+                target: "riode::toolkit",
+                "polkit: a response carrying a NUL byte is not sent"
+            );
+            return;
+        };
         self.response_required.set(false);
         match self.pam.prompt() {
-            Some(prompt) => prompt.respond(value),
+            Some(prompt) => prompt.respond(secret),
             None => tracing::warn!(
                 target: "riode::toolkit",
                 "polkit: a submit with no prompt outstanding is not written"

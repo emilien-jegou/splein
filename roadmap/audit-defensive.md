@@ -14,7 +14,10 @@ single-pass reader with a `TryFrom<u8>` per flag enum, so an unknown `alpha` is 
 than a silent `Straight` — landed 2026-12-10, `crates/maio/maio-compiler/src/artifact/`); D5 (one
 `ApplyTicket` in `riode-toolkit-common` is the token both the mutation and the flight path hold, so
 `settle` asks "am I still the live one" instead of comparing a counter somebody had to bump —
-landed 2026-12-10, `src/ticket.rs` and `flight_state_tests.rs`); the per-frame re-negotiation of
+landed 2026-12-10, `src/ticket.rs` and `flight_state_tests.rs`); D9 (the PAM answer is a `Secret`
+— validated NUL-free at construction and at frame decode, so the FFI boundary has no `unwrap_or_default`
+left to take, and it prints as `<redacted>` where the old `String` was `Debug`-printed — landed
+2026-12-10, `crates/toolkit/riode-toolkit-auth/src/secret.rs`); the per-frame re-negotiation of
 surface format/present mode in `context.rs` (the `SurfaceConfiguration` is negotiated once per surface
 lifetime — at creation, `context.rs:266`, or once later by `ensure_configured` for a window that was
 unmapped at init), and the `expect("scene pass")` on the scene hot path (no `expect("scene pass")`
@@ -56,11 +59,8 @@ dials are one `RenderOptions` value read once by the host, `riode-engine-wgpu/sr
   keymap.bind_chords(parse_sequence("Primary+SS")?, "save", move || save());
   ```
 
-## Fail-open sentinels on the auth and decode paths
+## Fail-open sentinels on the decode paths
 
-- [ ] 🔒 **D9 — empty-string sentinel on the PAM secret path** — `CString::new(...).unwrap_or_default()` turns a NUL-bearing password into `""` handed to PAM as a real answer: guaranteed `AuthFailed` at best, a confused deputy at worst.
-  - Where: `crates/toolkit/riode-toolkit-auth/src/pam_replies.rs:67` (`Replies::answer`). The `pam_child.rs` conversion now serves only `service`/`user`/`config_dir` (`:167-175`), where an empty string is harmless.
-  - Fix: a checked `Secret` newtype so a NUL-bearing secret is unrepresentable before the FFI boundary.
 - [ ] 🔒 **D10 — `serde(default)` makes protocol omissions indistinguishable from "visible prompt"** — greetd message fields and `PamMessage.response_required` default in, so a missing message type reads as non-secret (passwords could echo) and a missing `response_required` reads as "no response needed" (the conversation stalls).
   - Where: `crates/toolkit/riode-toolkit-auth/src/greetd.rs:32,34,40,42`, `src/wire.rs:27`.
   - Fix: closed enums with an explicit fail-closed `Unknown` variant; no `#[serde(default)]` on a security-relevant field.

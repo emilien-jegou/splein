@@ -1,7 +1,7 @@
 import SectionShell from "../../layout/SectionShell"
 
 export const code = `// The auth toolkit: PAM on a forked helper, greetd for greeters.
-use riode_toolkit_auth::{use_pam, auth_greetd, PamStack};
+use riode_toolkit_auth::{use_pam, auth_greetd, PamStack, Secret};
 use std::{cell::RefCell, rc::Rc};
 
 #[component]
@@ -13,9 +13,12 @@ pub fn Page() -> impl IntoElement {
     pam.start(PamStack::Polkit, "emilien");
 
     // Answering takes the prompt, because a reply with nothing outstanding would
-    // become the answer to the next prompt.
+    // become the answer to the next prompt — and it takes a `Secret`, because the
+    // helper hands the bytes to libpam as a C string: a NUL-bearing answer used to
+    // arrive there as the empty password, which PAM accepts as a real answer.
     if let Some(prompt) = pam.prompt() {
-        prompt.respond("hunter2");
+        let Ok(secret) = Secret::new(password) else { return };
+        prompt.respond(secret);
     }
 
     view! {

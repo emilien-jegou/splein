@@ -1,8 +1,7 @@
 // Responsibility: What one pam_conv callback may allocate, and the block it hands back.
 
-use std::ffi::CString;
-
 use crate::pam_child::PamResponseStr;
+use crate::secret::Secret;
 
 /// The most messages one PAM conversation may present at once.
 ///
@@ -60,11 +59,13 @@ impl Replies {
     /// Out of range is a no-op rather than a write: the index comes from the loop
     /// over `count`, so this is the backstop that keeps a slip a bug instead of
     /// memory corruption.
-    pub(crate) fn answer(&mut self, index: libc::c_int, response: &str) {
+    pub(crate) fn answer(&mut self, index: libc::c_int, response: &Secret) {
         if index < 0 || index >= self.count {
             return;
         }
-        let answer = CString::new(response).unwrap_or_default().into_raw();
+        // No fallback left to take: the answer is NUL-free by construction, so this is a clone of
+        // an already-validated C string rather than a conversion that can fail.
+        let answer = response.to_c_string().into_raw();
         // SAFETY: entry `index` of our own block; libpam owns (and frees) the
         // array and each `resp` string.
         #[allow(clippy::multiple_unsafe_ops_per_block)]
