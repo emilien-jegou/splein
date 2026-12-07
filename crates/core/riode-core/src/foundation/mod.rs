@@ -12,6 +12,9 @@ pub mod blend;
 pub mod chain;
 pub mod clip_axes;
 pub mod color;
+#[cfg(test)]
+#[path = "color_display_tests.rs"]
+mod color_display_tests;
 pub mod constraints;
 pub mod content;
 pub mod display;

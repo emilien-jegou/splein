@@ -71,6 +71,25 @@ pub(super) fn parse_paint(
     input: &LitStr,
 ) -> syn::Result<TokenStream2> {
     let raw = input.value();
+    // A holed paint keeps its fixed materials and re-parses at read time. `Paint` is one of the value
+    // types that already answers `FromStr` from this same grammar, so the run-time door and the
+    // attribute read one parser; a value that stops parsing paints nothing rather than painting
+    // something wrong.
+    if let Some(segments) = super::holes::split(&raw, input)? {
+        let format = &segments.format;
+        let args = segments.args;
+        let paint: syn::Path = syn::parse_quote!(::riode_primitives::primitives::fill::Paint);
+        let identity = quote! { #paint::List(::std::vec::Vec::new()) };
+        return Ok(quote! {
+            ::riode::reactive::prop::Prop::Dynamic(::std::rc::Rc::new(move || {
+                let rendered = ::std::format!(#format, #(#args),*);
+                match <#paint as ::std::str::FromStr>::from_str(&rendered) {
+                    Ok(value) => value,
+                    Err(_) => #identity,
+                }
+            }))
+        });
+    }
     let materials = riode_grammar::paint::parse(&raw).map_err(|error| {
         syn::Error::new(
             input.span(),
@@ -144,4 +163,47 @@ pub(super) fn parse_single_color(
         named: Vec::new(),
     };
     super::color::parse_color(syntax, &literal)
+}
+
+#[cfg(test)]
+mod paint_hole_tests {
+    use super::*;
+    use proc_macro2::Span;
+
+    fn syntax() -> ColorSyntax {
+        ColorSyntax {
+            prop: LitStr::new("fill", Span::call_site()),
+            hex: syn::parse_quote!(::riode::foundation::Color::hex),
+            rgba: syn::parse_quote!(::riode::foundation::Color::rgba),
+            named: Vec::new(),
+        }
+    }
+
+    fn lowered(value: &str) -> String {
+        parse_paint(
+            syntax(),
+            &syn::parse_quote!(::riode_primitives::primitives::fill::Gradient::linear),
+            &LitStr::new(value, Span::call_site()),
+        )
+        .expect("the paint lowers")
+        .to_string()
+    }
+
+    /// A holed gradient re-parses at read time through `Paint`'s own `FromStr` — the same parser the
+    /// attribute reads — and falls back to the empty list, which paints nothing.
+    #[test]
+    fn a_holed_gradient_lowers_to_a_dynamic_paint() {
+        let tokens = lowered("linear-gradient(90deg, #101014, {tint})");
+        assert!(tokens.contains("Prop :: Dynamic"), "built at read time: {tokens}");
+        assert!(tokens.contains("FromStr"), "through the same parser: {tokens}");
+        assert!(tokens.contains("Paint :: List"), "painting nothing on failure: {tokens}");
+    }
+
+    /// A hole-free paint keeps the macro-time path, one constructor per material.
+    #[test]
+    fn a_literal_paint_stays_compile_time() {
+        let tokens = lowered("linear-gradient(90deg, #101014, #202028)");
+        assert!(!tokens.contains("Prop :: Dynamic"), "no closure: {tokens}");
+        assert!(!tokens.contains("FromStr"), "no runtime parse: {tokens}");
+    }
 }

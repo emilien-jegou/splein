@@ -33,6 +33,13 @@ fn holed_shadow(blur: Signal<f32>) -> impl IntoElement {
     view! { <g shadow="0 8 {blur.get()} 0 #00000040" /> }
 }
 
+/// And the same for a paint: a gradient whose stop is live keeps the gradient's own grammar, which has
+/// no expression form at all — `linear-gradient(...)` is a string, not a constructor the DSL spells.
+#[allow(dead_code)]
+fn holed_gradient(tint: Signal<Color>) -> impl IntoElement {
+    view! { <g fill="linear-gradient(90deg, #101014, {tint.get()})" /> }
+}
+
 /// The live spelling and the literal spelling reach the same slot: one evaluates a producer, the
 /// other a value, and neither is a special case downstream.
 #[test]

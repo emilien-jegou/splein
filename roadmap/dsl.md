@@ -28,14 +28,20 @@ diagnostics; `view!` lowering emits the property's macro path and knows nothing 
     .unwrap_or(identity) })`, which the marker channel already carries: a live paint prop was spellable
     all along (`IntoPropValue` has the `Fn() -> T` impl), pinned by
     `riode-elements/tests/live_paint_probe.rs`.
-  - Done: `shadow` (with `Shadow::elevation(0.0)` as the identity) and `filter` (`ColorMatrix::identity`).
+  - Done: `shadow` (`Shadow::elevation(0.0)` as the identity), `filter` (`ColorMatrix::identity`) and
+    `fill` (`Paint::List(vec![])`, which paints nothing). A hole formats with `{}`, so the value has to
+    be `Display` — which is why `Color` grew the grammar's own spelling (`#RRGGBB`, `#RRGGBBAA` when it
+    is not opaque): `fill="linear-gradient(90deg, #101014, {tint.get()})"` needs the colour to print as
+    the string the grammar reads back, and printing it that way is worth having for a theme file or a
+    panel too.
     Pinned by `holes_tests` (split, order, escapes, three refusals), `shadow_tests::
-    a_hole_lowers_to_a_dynamic_prop`, `filter_hole_tests` (holed lowers dynamic, hole-free stays
-    compile-time), and a `view!` that compiles with a holed shadow.
+    a_hole_lowers_to_a_dynamic_prop`, `filter_hole_tests` and `paint_hole_tests` (holed lowers
+    dynamic, hole-free stays compile-time), `color_display_tests` (the print round-trips through the
+    parser), and a `view!` that compiles with a holed shadow and a holed gradient.
   - **Remains: one row per remaining grammar, and the blocker is the parser, not the macro.** A row
-    needs a `FromStr` on the *value* type and its identity: `paint`/`fill` (gradients),
-    `outline`, `stroke`, `shape`, `mask_expr`, `transform_list`, `phases`, `transition`, `drag`,
-    `timeline`. Today only `Shadow` and `ColorMatrix` have one in `riode-primitives`; the rest parse in
+    needs a `FromStr` on the *value* type and its identity: `outline`, `stroke`, `shape`,
+    `mask_expr`, `transform_list`, `phases`, `transition`, `drag`, `timeline`. `Shadow`,
+    `ColorMatrix` and `Paint` have one in `riode-primitives`; the rest parse in
     `riode-grammar` but their value types are built by constructors, so each row starts with a
     `FromStr` in core or primitives — a small addition, and the honest place for it, since the string
     form is already the grammar's.

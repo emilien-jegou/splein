@@ -228,6 +228,30 @@ impl From<&str> for Color {
 
 crate::impl_from_string_via_str!(Color);
 
+/// The colour as the grammar that reads it spells it: `#RRGGBB`, and `#RRGGBBAA` when it is not
+/// opaque.
+///
+/// This exists because a value has to be printable *as the string it parses from* — a theme file, a
+/// devtools panel, and a grammar hole (`fill="linear-gradient(90deg, #101014, {tint})"`) all need one
+/// spelling, and a `Debug`-shaped `Color { r: 0.06, … }` is not one. The 8-bit round trip is the
+/// grammar's own precision, so `Color::from_str(&color.to_string())` answers the colour it started
+/// from to the byte.
+impl std::fmt::Display for Color {
+    // The two casts are the clamp's consequence, not a shortcut: `clamp(0.0, 1.0)` bounds the value,
+    // so the round is in `0..=255` and `as u8` truncates nothing.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        fn channel(value: f32) -> u8 {
+            (value.clamp(0.0, 1.0) * 255.0).round() as u8
+        }
+        write!(f, "#{:02X}{:02X}{:02X}", channel(self.r), channel(self.g), channel(self.b))?;
+        match channel(self.a) {
+            255 => Ok(()),
+            alpha => write!(f, "{alpha:02X}"),
+        }
+    }
+}
+
 /// One sRGB-encoded channel → linear (piecewise IEC 61966-2-1, the exact
 /// transfer the sRGB formats encode/decode in hardware).
 pub fn srgb_to_linear(c: f32) -> f32 {
