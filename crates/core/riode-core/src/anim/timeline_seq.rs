@@ -21,6 +21,7 @@ pub fn timeline() -> TimelineBuilder {
         last: None,
         labels: Vec::new(),
         deferred: Vec::new(),
+        deferred_from: Vec::new(),
     }
 }
 
@@ -39,6 +40,9 @@ pub struct TimelineBuilder {
     /// Resolved in [`TimelineBuilder::play`], which is what "computed when the
     /// animation starts" means — the builder call is declaration time.
     deferred: Vec<(usize, Rc<dyn Fn() -> f32>)>,
+    /// The `from` half of the same idea: a target-first segment starts from the value its target
+    /// holds when the timeline plays, resolved in [`play`](Self::play) for the same reason.
+    pub(super) deferred_from: Vec<(usize, Rc<dyn Fn() -> f32>)>,
 }
 
 #[bon]
@@ -74,7 +78,7 @@ impl TimelineBuilder {
     ///
     /// A per-item landing is written as `0.0` here and replaced by [`play`](Self::play), which is
     /// what "computed when the animation starts" means: the builder call is declaration time.
-    fn push(&mut self, start: f32, segment: &Segment, write: Rc<dyn Fn(f32)>) -> usize {
+    pub(super) fn push(&mut self, start: f32, segment: &Segment, write: Rc<dyn Fn(f32)>) -> usize {
         let (duration, kind) = match segment.timing().mode() {
             Mode::Timed(tween) => {
                 (tween.duration.max(f32::EPSILON), StepKind::Timed { ease: tween.ease })
@@ -197,6 +201,13 @@ impl TimelineBuilder {
             if let Some(slot) = self.steps.get_mut(index) {
                 let mut step = (**slot).clone();
                 step.to = compute();
+                *slot = Rc::new(step);
+            }
+        }
+        for (index, compute) in std::mem::take(&mut self.deferred_from) {
+            if let Some(slot) = self.steps.get_mut(index) {
+                let mut step = (**slot).clone();
+                step.from = compute();
                 *slot = Rc::new(step);
             }
         }

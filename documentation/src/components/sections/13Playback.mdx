@@ -49,6 +49,23 @@ Each step is a builder call, because a step is five values and four positional
 arguments is a call site nobody can read: `position`, `from`, `to`, `transition`,
 `write`.
 
+When the step is "take this value to there", the subject is the value and two of
+those five are not choices at all:
+
+```rust
+timeline()
+    .to(&lift, 12.0, Transition::snappy())   // from = wherever `lift` is at play time
+    .to(&tilt, 0.0, Transition::ease(0.2))
+    .play();
+```
+
+`to` writes through the target — a `Signal<f32>`, or an `Animated` whose write
+retargets the follower it already owns — so a glide stays a glide and a plain
+signal jumps, exactly as those two do everywhere else. The start value is read
+**when the timeline plays**, not when the segment is declared, which is why a
+segment declared in a component body follows the value the last frame left
+behind.
+
 Positions are seconds or the position grammar — `"<"` starts where the
 previous entry started, `">"` where it ended, `"+="`/`"-="` offset from there,
 and `.label("name")` names a time.

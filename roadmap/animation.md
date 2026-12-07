@@ -61,38 +61,6 @@ are relative to `crates/core/riode-core/src/` unless they start with `crates/`, 
   anim.start(reveal).finished();
   ```
 
-- [ ] 🧭 **A target-first timeline segment.** `TimelineBuilder::then(from, to, transition, write)`
-  buries four meanings in positional arguments: the write closure is noise and `from` is usually
-  "the current value", which nothing can read as such.
-  - Why: once `from` defaults at play time, retargeting rules apply for free; today every segment
-    reads its own value out only to pass it back in.
-  - Where: `crates/core/riode-core/src/anim/timeline_seq.rs`.
-  - Gate: a two-segment timeline in the new spelling produces the same playhead schedule as the
-    `then` form, asserted by seeking both.
-  - Needs: a decision — replace `then`, or keep both against the one-primitive-per-concept rule.
-
-  ```rust
-  // before — four positional meanings, and `from` read out only to be passed back in
-  timeline().then(x.get(), 100.0, spring, move |v| x.set(v)).play();
-
-  // after — target-first; `from` defaults to the current value at play time
-  timeline().to(&x, 100.0, spring).play();
-  ```
-
-## Easing, springs and repeat
-
-- [!] 🧭 **A multi-point easing curve (an arbitrary stop list).** `Ease` now has `Steps(n)`,
-  `InBack`/`OutBack`/`InOutBack` and `Curve(Curve)`; what it still has no shape for is a curve
-  described by more than one cubic-bezier's worth of points.
-  - Why it waits: `Ease` is `Copy` because `Tween` and `Transition` are values — an authored
-    transition is copied into a prop, a cell and a variant. A `Vec<Curve>` stop list would make
-    `Ease` a heap value and change the semantics of every one of those copies; the shape that fits
-    is a fixed-cap `[(Finite, Finite); N]`, which is worth building only once an author asks for a
-    curve that one cubic-bezier cannot say. Nothing in the DSL asks for it today.
-  - Where if it is ever wanted: `anim/ease.rs` (`Ease::Points`), `riode-grammar`'s curve parser.
-
-## The declarative layer
-
 - [!] 🧭 **`transition=` reaches exactly the props that have an intermediate value.** The declared
   transition serves the gated `x_when`/`y_when` followers and the default timing of `enter=`/`exit=`;
   `w`, `h`, `gap` and `transform_when` snap. This was written as a plumbing gap ("width follows need
@@ -189,6 +157,10 @@ are relative to `crates/core/riode-core/src/` unless they start with `crates/`, 
   process-global atomic, which a parallel test binary breaks by construction: one test's setup
   silenced another test's animation. The flag is now thread-local — the reader is the thread that
   mounts — and `instant(body)` remains the form for a scope rather than a thread.
+- **`timeline().to(target, landing, transition)` keeps `then` beside it.** They are one concept and
+  two spellings because a segment that only needs a target should not restate its own reader and
+  writer: `to` takes the value as the subject and reads `from` at play time, while `then` stays the
+  general form for a computed start, a per-item landing and a write that is not a target's own.
 - **A Riode signal is the motion value.** No `MotionValue` type. `.watch` is *signal-scoped and
   untracked* and stays distinct from `use_effect` (body-scoped, tracked) and `spawn_task` (async).
 - **One primitive per concept, sugar short because it is the common case.** `t.bind(x)` /

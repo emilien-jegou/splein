@@ -75,6 +75,7 @@ pub mod ease;
 pub mod gate;
 pub mod position;
 pub mod spring;
+pub mod target;
 pub mod scrub;
 pub mod segment;
 pub mod scroll_range;
@@ -101,6 +102,10 @@ mod gate_tests;
 mod ease_tests;
 
 #[cfg(test)]
+#[path = "target_tests.rs"]
+mod target_tests;
+
+#[cfg(test)]
 #[path = "snap_tests.rs"]
 mod snap_tests;
 
@@ -111,6 +116,7 @@ pub use segment::Segment;
 pub use spring::{Spring, SpringState};
 pub use stagger::{Stagger, StaggerFrom};
 pub use track::{RectTrack, RectVector, ScalarTrack};
+pub use target::AnimTarget;
 pub use timeline::TimelineHandle;
 pub use scrub::{Scrub, scrub_with};
 pub use timeline_seq::{animate, animate_with, scrub, timeline};
