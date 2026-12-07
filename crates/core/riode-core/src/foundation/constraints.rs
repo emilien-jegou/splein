@@ -1,6 +1,13 @@
 // Single responsibility: Measurement constraints, definiteness checks, and panic-safe clamping.
 
+use super::units::{Bound, Px};
+
 /// Two-dimensional bounding box constraints for layout measurement passes.
+///
+/// The fields stay `f32` because the layout passes do arithmetic with them by the million; what
+/// changed is that no *constructor* can install a number that is not a length. A floor is a [`Px`],
+/// a ceiling is a [`Bound`], so "the maximum is NaN" and "the minimum is negative" stopped being
+/// states this type can be in.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct Constraints {
     /// Lower horizontal dimension bound in pixels.
@@ -23,35 +30,22 @@ impl Constraints {
     };
 
     /// Loose constraints with bounded maxima and zero minima.
-    pub fn loose(max_width: f32, max_height: f32) -> Self {
+    ///
+    /// A ceiling that is not a length — `f32::INFINITY`, a `NaN` from an unresolved window size —
+    /// is [`Bound::Unbounded`], which is what the caller meant.
+    pub fn loose(max_width: impl Into<Bound>, max_height: impl Into<Bound>) -> Self {
         Self {
             min_width: 0.0,
-            max_width: if max_width.is_finite() {
-                max_width.max(0.0)
-            } else {
-                f32::INFINITY
-            },
+            max_width: max_width.into().get(),
             min_height: 0.0,
-            max_height: if max_height.is_finite() {
-                max_height.max(0.0)
-            } else {
-                f32::INFINITY
-            },
+            max_height: max_height.into().get(),
         }
     }
 
     /// Tight constraints enforcing exact width and height dimensions.
-    pub fn tight(width: f32, height: f32) -> Self {
-        let w = if width.is_finite() {
-            width.max(0.0)
-        } else {
-            0.0
-        };
-        let h = if height.is_finite() {
-            height.max(0.0)
-        } else {
-            0.0
-        };
+    pub fn tight(width: impl Into<Px>, height: impl Into<Px>) -> Self {
+        let w = width.into().get();
+        let h = height.into().get();
         Self {
             min_width: w,
             max_width: w,
@@ -61,12 +55,8 @@ impl Constraints {
     }
 
     /// Exact width with unbounded height, for measuring main size at a known cross size.
-    pub fn tight_width(width: f32) -> Self {
-        let w = if width.is_finite() {
-            width.max(0.0)
-        } else {
-            f32::INFINITY
-        };
+    pub fn tight_width(width: impl Into<Px>) -> Self {
+        let w = width.into().get();
         Self {
             min_width: w,
             max_width: w,
@@ -85,35 +75,46 @@ impl Constraints {
         self.min_height >= self.max_height
     }
 
+    /// The horizontal bounds as the pair a clamp needs, normalised once.
+    ///
+    /// A floor that is not a length is a zero floor; a ceiling that is not one is no ceiling; and a
+    /// ceiling below its floor is the floor, so an inverted pair shrinks to nothing instead of
+    /// panicking inside `f32::clamp`.
+    fn width_range(&self) -> (f32, f32) {
+        let min = Px::from(self.min_width).get();
+        let max = match Bound::at(self.max_width) {
+            Bound::At(px) => px.max(Px::from(min)).get(),
+            Bound::Unbounded => f32::INFINITY,
+        };
+        (min, max)
+    }
+
+    /// The vertical twin of [`Self::width_range`].
+    fn height_range(&self) -> (f32, f32) {
+        let min = Px::from(self.min_height).get();
+        let max = match Bound::at(self.max_height) {
+            Bound::At(px) => px.max(Px::from(min)).get(),
+            Bound::Unbounded => f32::INFINITY,
+        };
+        (min, max)
+    }
+
     /// Clamps horizontal dimension within bounds without panic on inverted bounds or NaN.
+    ///
+    /// The `w` gate is the one this module keeps, and it is not the same question the constructors
+    /// answer: `w` is *measured content*, the single input no type here can vouch for — a leaf that
+    /// divides by a zero intrinsic size can still hand back a `NaN`. When leaves return a `Px`
+    /// (the rest of D1) even this gate goes.
     pub fn clamp_width(&self, w: f32) -> f32 {
-        let min = if self.min_width.is_finite() {
-            self.min_width.max(0.0)
-        } else {
-            0.0
-        };
-        let max = if self.max_width.is_finite() {
-            self.max_width.max(min)
-        } else {
-            f32::INFINITY
-        };
-        let val = if w.is_finite() { w } else { min };
+        let (min, max) = self.width_range();
+        let val = Px::from(w).get().max(min);
         val.clamp(min, max)
     }
 
     /// Clamps vertical dimension within bounds without panic on inverted bounds or NaN.
     pub fn clamp_height(&self, h: f32) -> f32 {
-        let min = if self.min_height.is_finite() {
-            self.min_height.max(0.0)
-        } else {
-            0.0
-        };
-        let max = if self.max_height.is_finite() {
-            self.max_height.max(min)
-        } else {
-            f32::INFINITY
-        };
-        let val = if h.is_finite() { h } else { min };
+        let (min, max) = self.height_range();
+        let val = Px::from(h).get().max(min);
         val.clamp(min, max)
     }
 }
@@ -127,6 +128,17 @@ pub struct IntrinsicSize {
     pub height: f32,
 }
 
+impl IntrinsicSize {
+    /// A content size built through the validating door: a leaf whose measurement came out as
+    /// `NaN` or negative reports a zero side, not a poisoned one.
+    pub fn of(width: impl Into<Px>, height: impl Into<Px>) -> Self {
+        Self {
+            width: width.into().get(),
+            height: height.into().get(),
+        }
+    }
+}
+
 /// Intermediate desired size requested by a layout node.
 #[derive(Copy, Clone, Debug, Default, PartialEq)]
 pub struct DesiredSize {
@@ -134,4 +146,46 @@ pub struct DesiredSize {
     pub width: f32,
     /// Desired vertical dimension.
     pub height: f32,
+}
+
+impl DesiredSize {
+    /// The validating twin of `IntrinsicSize::of`.
+    pub fn of(width: impl Into<Px>, height: impl Into<Px>) -> Self {
+        Self {
+            width: width.into().get(),
+            height: height.into().get(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod constraints_tests {
+    use super::*;
+
+    /// The old gates in this file, asserted as values instead of branches: no constructor can be
+    /// talked into a negative floor or a `NaN` ceiling.
+    #[test]
+    fn no_constructor_installs_a_number_that_is_not_a_length() {
+        let loose = Constraints::loose(-40.0, f32::NAN);
+        assert_eq!((loose.min_width, loose.max_width), (0.0, 0.0), "a negative ceiling collapses the box");
+        assert_eq!(Constraints::loose(f32::INFINITY, 600.0).max_width, f32::INFINITY, "an unresolved window is no ceiling");
+        let tight = Constraints::tight(-1.0, f32::INFINITY);
+        assert_eq!((tight.min_width, tight.max_width), (0.0, 0.0));
+        assert_eq!(Constraints::tight_width(f32::NAN).max_width, 0.0);
+        assert_eq!(Constraints::UNCONSTRAINED.max_height, f32::INFINITY);
+    }
+
+    #[test]
+    fn a_clamp_never_panics_and_never_returns_a_non_length() {
+        let inverted = Constraints {
+            min_width: 300.0,
+            max_width: 100.0,
+            min_height: f32::NAN,
+            max_height: f32::NAN,
+        };
+        assert_eq!(inverted.clamp_width(200.0), 300.0, "an inverted pair shrinks to its floor");
+        assert_eq!(inverted.clamp_height(f32::NAN), 0.0);
+        assert_eq!(Constraints::UNCONSTRAINED.clamp_width(f32::NAN), 0.0);
+        assert_eq!(Constraints::loose(400.0, 400.0).clamp_width(900.0), 400.0);
+    }
 }

@@ -37,6 +37,7 @@ pub mod sizing;
 pub mod snapshot;
 pub mod spacing;
 pub mod transform;
+pub mod units;
 pub mod viewport;
 pub mod z_index;
 
@@ -71,6 +72,7 @@ pub use flex::*;
 pub use snapshot::*;
 pub use spacing::*;
 pub use transform::*;
+pub use units::*;
 pub use viewport::*;
 pub use z_index::*;
 
