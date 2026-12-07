@@ -101,7 +101,12 @@ fn collect_sync(
     interface: &str,
 ) -> bool {
     let result = retry_sync(3, std::time::Duration::from_millis(100), || {
-        let proxy = blocking_proxy(conn, destination, path, interface)
+        // `GetAll` is a method of `org.freedesktop.DBus.Properties`, and the interface whose
+        // properties are wanted is its *argument*. Addressing it to the watched interface instead
+        // works on the GDBus-based services every desktop ships — they answer both spellings — and
+        // fails on a strict peer, which is what a fixture made of zbus's own object server is.
+        // Found by `tests/fake_bus.rs`, which is the reason that fixture exists.
+        let proxy = blocking_proxy(conn, destination, path, "org.freedesktop.DBus.Properties")
             .map_err(|error| error.to_string())?;
         proxy
             .call::<_, _, HashMap<String, OwnedValue>>("GetAll", &(interface))

@@ -59,8 +59,26 @@ argument for the gate rather than a side effect of it.
   - Deferred 2026-12-10, reason: splitting `Availability` alone would be cosmetic. The head a view holds is also the event sink — `use_power` returns one `Power`, and the bridge closure calls `power.handle(&PowerEvent::Gone)`, which sets availability just as directly as `set_available`. So the door the item names is one of two, and the second is the head's public API.
   - The real seam is therefore the head's construction: `let (head, sink) = Power::new(…)`, the `Bridge`/`BridgeSender` shape one level up, with `handle`/`set_*` on the sink. That changes what an app author writes for every toolkit hook (~30 heads, all their callers and tests), so it is the owner's call on shape and timing rather than a sweep to run here.
   - This is one decision, not several: it is also the remaining half of M13 (`Network::manager()/objects()` exist because a test has to feed the head events), and it is why `Availability`'s setters cannot be closed alone.
-- [ ] 🧱 **L6 — two test seams still missing: no fake bus, and 135 ambient runtime reads** — the `Clock` and `Spawner` ports landed (`riode-toolkit-common/src/{clock,spawn}.rs`, read through `clock_of`/`spawner_of` on the runtime), so a test can now state time and processes instead of inheriting them. What is left: `riode-toolkit-dbus` has no fake bus — its tests build `detached` managers and feed events, which pins the state machine but never the transport, so a `MessageIterator`/proxy call that misbehaves is only found in the field; and 135 `ambient_guard` sites under `crates/toolkit/` take their runtime from the thread rather than from a constructor, which is why a test cannot mount two heads of the same domain without them sharing an ambient stack.
-  - Why: the missing bus seam is structural, not test hygiene — the domain offers only "the real thing", so a test author has nothing else to plug in. The ambient reads are the second half: a constructor that takes its runtime would let a test own two runtimes, and the guard would stop being the way every head is assembled.
-  - Where: `crates/toolkit/riode-toolkit-dbus/tests/`, `crates/toolkit/riode-toolkit-common/src/{clock,spawn}.rs` (the shape to copy), 135 `ambient_guard(` call sites under `crates/toolkit/`.
-  - Fix: a `Bus` port beside `clock_of`/`spawner_of` (`bus_of(runtime)`, a `FakeBus` that answers calls and emits signals), then the ambient sweep crate by crate as each head's constructor starts taking the runtime it already receives.
-  - **Spike, 2026-12-12 (no code landed).** A `FakeBus` built on `UnixStream::pair` + `create_p2p` is the right shape — `connect_p2p` already exists for it and has no callers — but the call path needs one more fact than the plan has: `zbus::blocking::Connection::call_method` with `None` as the destination *hangs* against a socketpair peer (no reply is ever produced, and there is no default timeout), so the fixture must use a destination the peer answers on. The server half is built with `Builder::async_io_unix_stream(socket).server(Guid::generate()).p2p().build()`, so its unique name is the obvious candidate; confirm that `Proxy::new` accepts it before building the fixture, and give every fixture call a timeout so a mis-answer fails the test instead of hanging it. Also note `#[zbus::interface]` refuses non-async `#[zbus(signal)]` members in zbus 5, so a fake that declares signals needs the async form or must emit through `emit_signal`.
+- [ ] 🧱 **L6 — 135 ambient runtime reads are the last missing test seam** — the `Clock` and `Spawner`
+  ports landed, and the bus seam landed on 2026-12-13: `crates/toolkit/riode-toolkit-dbus/tests/fake_bus.rs`
+  is a fake peer on a `UnixStream::pair` — a served interface with typed properties, `GetAll`, `Get` and
+  `PropertiesChanged`, and the property collector syncing and then following a change, no daemon and no
+  desktop. What is left is the other half: 135 `ambient_guard` sites under `crates/toolkit/` take their
+  runtime from the thread rather than from a constructor, which is why a test cannot mount two heads of
+  the same domain without them sharing an ambient stack.
+  - Why: a constructor that takes its runtime would let a test own two runtimes, and the guard would
+    stop being the way every head is assembled. The bus half was structural for the same reason —
+    the domain offered only "the real thing", so a test author had nothing else to plug in.
+  - Where: 135 `ambient_guard(` call sites under `crates/toolkit/`, `crates/toolkit/riode-toolkit-common/src/{clock,spawn}.rs`
+    (the shape to copy).
+  - Fix: the ambient sweep crate by crate as each head's constructor starts taking the runtime it
+    already receives.
+  - **What the bus fixture cost, kept because each line was a hang or a wrong answer (2026-12-13).** A
+    p2p server's `build()` does not return until its peer's authentication handshake arrives, so it must
+    be built on its own thread before the client half exists. A p2p server has no `unique_name()` and
+    zbus's object server never reads a destination, so the address is a label — but a call with *no*
+    destination hangs, so some name must be there. And `GetAll` belongs to
+    `org.freedesktop.DBus.Properties`, with the watched interface as its argument: `collect_sync` was
+    addressing it to the watched interface, which the GDBus services on every desktop accept and a
+    strict peer refuses. That was a real defect the fixture found on its first run, which is the
+    argument for the seam.
