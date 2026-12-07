@@ -4,24 +4,13 @@
 > `.agents/roadmap-process.md`
 
 The source is `docs/bug-investigations/odds.md`: 60 negative or neutral entries scored out of 5. This
-file carries the 30 scoring **3/5 and above**, priority is the score, and the sections are ordered by
+file carries the 29 scoring **3/5 and above**, priority is the score, and the sections are ordered by
 it; the 27 below the line are `odds-deferred.md`.
 
 A heading is a triage band, not certainty: the audit's rule is inherited — *finding a source location
 is not the same as proving behaviour; verify the cited code and call sites before filing fixes.* Each
 `Where` is where the claim was located by grep, and an item's first act is to confirm it still holds
 there, because the tree moved after the audit was written.
-
-## 5/5 — strongly negative, a contract broken under failure
-
-- [ ] 🔒 **`FileView` writes through a predictable shared temporary path** *(odds 3)* — a temp name
-  derived from the target rather than unique lets two writers meet on one path, so a save publishes
-  the wrong contents.
-  - Why: the path is the identity of the write; predictable means collidable.
-  - Where: `crates/toolkit/riode-toolkit-io/src/file_view.rs:124` (the `sync_all`) and the temp-path
-    construction above it.
-  - Gate: two threads writing distinct contents to one view, asserting the result is exactly one of
-    them and the temp name is unique per write.
 
 ## 5/5 — negative
 

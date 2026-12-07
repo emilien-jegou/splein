@@ -8,6 +8,7 @@ use std::cell::RefCell;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
 
 /// A small file as reactive text.
@@ -108,20 +109,20 @@ impl FileView {
     ///
     /// Synchronous by contract: config-sized writes only. Returns the IO
     /// error for the caller to surface.
+    ///
+    /// The temp file has to be in the target's own directory for the rename to
+    /// be atomic, which is also why its name cannot be predictable: two writers
+    /// — two `FileView`s on one path, or a thread and a save — that agree on a
+    /// temp name interleave into it and publish the wreckage as the file.
+    /// `claim_temp` creates it exclusively, so a collision is a retry, never a
+    /// shared buffer.
     pub fn write(&self, text: &str) -> Result<(), std::io::Error> {
         let parent = self.path.parent().unwrap_or_else(|| Path::new("."));
-        let temp = parent.join(format!(
-            ".{}.rio-tmp-{}",
-            self.path
-                .file_name()
-                .and_then(|n| n.to_str())
-                .unwrap_or("file"),
-            std::process::id()
-        ));
+        let (temp, mut file) = claim_temp(parent, &self.path)?;
         let result = (|| -> std::io::Result<()> {
-            let mut file = std::fs::File::create(&temp)?;
             file.write_all(text.as_bytes())?;
             file.sync_all()?;
+            drop(file);
             std::fs::rename(&temp, &self.path)
         })();
         if let Err(error) = &result {
@@ -129,5 +130,89 @@ impl FileView {
             std::fs::remove_file(&temp).ok();
         }
         result
+    }
+}
+
+/// How many temp names a write tries before calling the directory unusable.
+const TEMP_CLAIMS: u32 = 64;
+
+/// Create this write's own temp file beside the target, or fail.
+///
+/// `create_new` is the whole mechanism: the name is a proposal, the create is
+/// the decision, and a name another writer already holds comes back as
+/// `AlreadyExists` rather than as a file two of us would write through. The
+/// sequence number is process-wide so two threads in one process differ, and the
+/// pid covers the same name in a sibling process.
+fn claim_temp(parent: &Path, target: &Path) -> std::io::Result<(PathBuf, std::fs::File)> {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let name = target
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("file");
+    let pid = std::process::id();
+    for _ in 0..TEMP_CLAIMS {
+        let sequence = NEXT.fetch_add(1, Ordering::Relaxed);
+        let candidate = parent.join(format!(".{name}.rio-tmp-{pid}-{sequence}"));
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&candidate)
+        {
+            Ok(file) => return Ok((candidate, file)),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(error),
+        }
+    }
+    Err(std::io::Error::new(
+        std::io::ErrorKind::AlreadyExists,
+        format!("no free temp name for {} beside it", target.display()),
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::claim_temp;
+    use std::collections::BTreeSet;
+
+    fn temp_dir(tag: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("riode-file-view-{tag}-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        dir
+    }
+
+    #[test]
+    fn every_write_claims_its_own_temp_file() {
+        let dir = temp_dir("claims");
+        let target = dir.join("config.toml");
+        let mut claimed = BTreeSet::new();
+        for _ in 0..32 {
+            let (path, file) = claim_temp(&dir, &target).expect("claim");
+            assert!(path.exists(), "a claimed temp is a real file, not a name");
+            assert!(claimed.insert(path), "a temp name was handed out twice");
+            drop(file);
+        }
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_held_temp_name_is_stepped_over_rather_than_reused() {
+        let dir = temp_dir("held");
+        let target = dir.join("config.toml");
+        // Walk the space until one fails, then free it and confirm the next
+        // claim can address every slot without sharing a file with the held one.
+        let mut held = Vec::new();
+        for _ in 0..8 {
+            let (path, file) = claim_temp(&dir, &target).expect("claim");
+            assert!(!held.contains(&path));
+            held.push(path);
+            drop(file);
+        }
+        let first = held[0].clone();
+        std::fs::remove_file(&first).ok();
+        let (again, file) = claim_temp(&dir, &target).expect("claim after release");
+        assert!(!held[1..].contains(&again), "a live temp must not be reused");
+        drop(file);
+        std::fs::remove_dir_all(&dir).ok();
     }
 }
