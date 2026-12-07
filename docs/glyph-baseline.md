@@ -31,18 +31,18 @@ Debug build, software rasterizer, 900×600. Frame 0 is a full repaint; "steady" 
 damage-only frame over an 8×8 sliver (the chunk is *selected*, its content unchanged). Counts are
 per frame — the renderer differences the caches' monotonic totals, so a rate is a rate.
 
-| arm | frame | glyphs | glyph verts | chunk hits/misses | bitmap hits/miss | bitmap entries / bytes | atlas hits/inserts | atlas slots / pages / repacks / bytes |
-|---|---|---|---|---|---|---|---|---|
-| labels 13 px | 0 (full) | 480 | 2880 | 0 / 1 | 480 / 0 | 32 / 2 969 | 448 / 32 | 32 / 1 / 0 / 1 689 |
-| labels 13 px | steady (damage) | 480 | 2880 | 2 / 0 | 0 / 0 | 32 / 2 969 | 0 / 0 | 32 / 1 / 0 / 0 |
-| display 48 px | 0 (full) | 30 | 180 | 0 / 1 | 30 / 0 | 10 / 7 213 | 20 / 10 | 10 / 1 / 0 / 6 813 |
-| display 48 px | steady (damage) | 30 | 180 | 2 / 0 | 0 / 0 | 10 / 7 213 | 0 / 0 | 10 / 1 / 0 / 0 |
-| churn 13 px | 0 (full) | 480 | 2880 | 0 / 1 | 480 / 0 | 32 / 2 969 | 448 / 32 | 32 / 1 / 0 / 1 689 |
-| churn 13 px | steady (damage) | 480 | 2880 | 1 / 1 | 480 / 0 | 768 / 70 824 | 448 / 32 | 768 / 1 / 0 / 1 710 |
+| arm | frame | glyphs | glyph verts | chunk hits/misses | bitmap hits/miss | bitmap entries / bytes | atlas hits/inserts | atlas slots / pages / repacks / bytes | raster calls / ns |
+|---|---|---|---|---|---|---|---|---|---|
+| labels 13 px | 0 (full) | 480 | 2 880 | 0 / 1 | 480 / 0 | 32 / 2 969 | 448 / 32 | 32 / 1 / 0 / 1 689 | 32 / 3 487 494 |
+| labels 13 px | steady (damage) | 480 | 2 880 | 2 / 0 | 0 / 0 | 32 / 2 969 | 0 / 0 | 32 / 1 / 0 / 0 | 0 / 0 |
+| display 48 px | 0 (full) | 30 | 180 | 0 / 1 | 30 / 0 | 10 / 7 213 | 20 / 10 | 10 / 1 / 0 / 6 813 | 10 / 18 965 843 |
+| display 48 px | steady (damage) | 30 | 180 | 2 / 0 | 0 / 0 | 10 / 7 213 | 0 / 0 | 10 / 1 / 0 / 0 | 0 / 0 |
+| churn 13 px | 0 (full) | 480 | 2 880 | 0 / 1 | 480 / 0 | 32 / 2 969 | 448 / 32 | 32 / 1 / 0 / 1 689 | 32 / 3 560 004 |
+| churn 13 px | steady (damage) | 480 | 2 880 | 1 / 1 | 480 / 0 | 768 / 70 824 | 448 / 32 | 768 / 1 / 0 / 1 710 | 32 / 3 570 015 |
 
-Per-glyph path time (`Marker::GlyphRaster` sample), for scale only — the hardware is a debug build
-on a software rasterizer, so read the shape, not the numbers: a full `labels` frame 60 ms, a full
-`display` frame 21 ms, the churning steady frame 52 ms.
+`raster calls / ns` is `Marker::GlyphRaster`, which brackets the two functions that produce pixels
+and nothing else. Read the shape, not the numbers: the device is a software rasterizer in a debug
+build, so an absolute microsecond here is not a target device's microsecond.
 
 ## What it says
 
@@ -70,16 +70,23 @@ needs an order of magnitude more distinct glyphs than this workload has. Phase 3
 is therefore not urgent on ordinary UI text — its condition is a large, *changing* set, and this
 baseline does not have one.
 
-**Large type is per-glyph expensive, per-frame cheap.** 48 px glyphs hold 721 B of bitmap each
-against 93 B at 13 px (7.7×), and a full frame of 30 of them costs a third of 480 small ones. A
-path/DF mode aimed at display type would be optimising 30 glyphs, not 480.
+**Large type is where the raster time is.** 48 px glyphs hold 721 B of bitmap each against 93 B at
+13 px (7.7×), and the raster figures are sharper than that: **10 large glyphs cost 19 ms against 32
+small ones for 3.5 ms** — ~1.9 ms per 48 px glyph against ~0.11 ms per 13 px one, 17× each, on the
+same device. A path/DF mode aimed at display type would be optimizing *few* glyphs, but each is the
+most expensive rasterization the stack does. That is the one place the baseline says a new mode has
+real work to take: not the 480 lookups on a small-text frame, which cost nothing measurable, but the
+handful of outlines behind display type.
 
-## Two gaps in the instrumentation, named rather than papered over
+## One gap in the instrumentation, named rather than papered over
 
-1. **`Marker::GlyphRaster` is not raster time.** The probe brackets `raster_exact_scaled` from entry
-   to return, so it includes the emit callback the caller passes in: on the churning frame it
-   reports 52 ms for glyphs that all hit the bitmap cache. A raster-only figure needs the probe
-   inside the raster calls. Do this before Phase 2 quotes a raster number anywhere.
-2. **There is no counter for "frames that miss chunk replay"**, which is the denominator of every
-   claim above. `chunk_cache_misses` is the closest, but a chunk can miss for reasons other than a
-   content change (scale, clip, eviction), so the two are not the same population.
+**There is no counter for "frames that miss chunk replay"**, which is the denominator of every claim
+above. `chunk_cache_misses` is the closest, but a chunk can miss for reasons other than a content
+change (scale, clip, eviction), so the two are not the same population.
+
+The gap this document was first written with is closed: `Marker::GlyphRaster` used to bracket
+`raster_exact_scaled` from entry to return, which included the caller's emit closure — on the
+churning frame it reported 52 ms for glyphs that all hit the bitmap cache, and 60 ms for a full
+`labels` frame whose actual raster work was 3.5 ms. The probe now brackets only the two functions
+that produce pixels (`integrate_outline`, `render_swash` in `glyph/raster.rs`), so its call count is
+a count of rasterizations, not of lookups.

@@ -37,17 +37,18 @@ and differenced per frame. What it settles, in the words the phases below use:
   glyph-path entries while 2 880 glyph vertices replay. So Phase 2's gate ("material emitted-glyph
   work on frames that miss chunk replay") is **answered yes, and only there**: emitted-glyph work is a
   re-lower cost, and the settled frame it would optimize is already free.
-- **Large type is per-glyph expensive and per-frame cheap** — 721 B of bitmap per 48 px glyph against
-  93 B at 13 px, yet a full frame of 30 of them costs a third of 480 small ones. A path/DF mode aimed
-  at display type is optimizing 30 glyphs, not 480.
+- **Large type is where the raster time is** — 10 glyphs at 48 px cost 19 ms of raster against 32
+  small ones for 3.5 ms (1.9 ms per glyph against 0.11, 17×), and 721 B of bitmap each against 93 B.
+  A path/DF mode aimed at display type would optimize *few* glyphs, each the most expensive
+  rasterization the stack does — which is the one place a new mode has real work to take.
 - **Phase 3's eviction policy is not urgent on ordinary text** — nothing was evicted in any arm and a
   repack was never reached; one page holds thousands of 13 px cells. Its condition is a large,
   *changing* set, which the baseline does not have.
 - **Colour glyphs have nothing to measure yet** — no representation exists (the non-mask payload is
   discarded, the page is R8), so Phase 4 is design-first rather than baseline-first.
-- Two instrumentation gaps are named there: `Marker::GlyphRaster` brackets the emit callback as well
-  as the raster calls, and no counter says "this frame missed chunk replay" (the denominator of every
-  claim above).
+- One instrumentation gap is named there and open: no counter says "this frame missed chunk replay",
+  the denominator of every claim above. The other — `Marker::GlyphRaster` bracketing the emit callback
+  as well as the raster calls — was found by the first run and closed with it.
 
 ## Representation and selection
 
