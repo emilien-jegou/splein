@@ -54,15 +54,60 @@ pub struct BuildArgs {
     pub jobs: Option<usize>,
 }
 
+/// What `maio list` shows.
+///
+/// A typed set rather than a string compared against two literals: an
+/// unrecognised filter used to fall through both comparisons and list
+/// everything, so a typo in a script produced a superset that looked like an
+/// answer. Clap refuses a value outside this enum and prints the ones it accepts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+pub enum Filter {
+    /// Every task in the journal.
+    All,
+    /// Tasks with no artifact yet.
+    Pending,
+    /// Tasks whose artifact is present.
+    Completed,
+}
+
 #[derive(Args, Debug)]
 pub struct ListArgs {
-    #[arg(
-        short,
-        long,
-        help = "Filter by status: pending | completed | all",
-        default_value = "all"
-    )]
-    pub filter: String,
+    #[arg(short, long, help = "Filter by status", default_value = "all")]
+    pub filter: Filter,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Cli, Command, Filter};
+    use clap::Parser;
+
+    fn list(filter: &str) -> Result<Command, clap::Error> {
+        Cli::try_parse_from(["maio", "list", "--filter", filter]).map(|cli| cli.command)
+    }
+
+    #[test]
+    fn the_three_filters_parse() {
+        for (text, expected) in [
+            ("all", Filter::All),
+            ("pending", Filter::Pending),
+            ("completed", Filter::Completed),
+        ] {
+            match list(text).expect(text) {
+                Command::List(args) => assert_eq!(args.filter, expected),
+                _ => panic!("`list` must parse as the list subcommand"),
+            }
+        }
+    }
+
+    #[test]
+    fn an_unknown_filter_is_a_parse_error_naming_the_set() {
+        let error = list("pendng").expect_err("a typo must not mean `all`");
+        let rendered = error.to_string();
+        assert!(
+            rendered.contains("pending") && rendered.contains("completed"),
+            "the refusal must name what is accepted, got: {rendered}"
+        );
+    }
 }
 
 #[derive(Args, Debug)]

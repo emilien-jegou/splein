@@ -1,6 +1,6 @@
 // Responsibility: Resolves workspace context and coordinates generic CLI subcommand execution.
 
-use crate::args::{BuildArgs, Cli, Command, InspectArgs, ListArgs, PruneArgs};
+use crate::args::{BuildArgs, Cli, Command, Filter, InspectArgs, ListArgs, PruneArgs};
 use maio::Maiodb;
 use maio_compiler::{Compiler, ProcessorRegistry};
 use maio_core::AssetId;
@@ -77,10 +77,12 @@ fn run_list(db: &Maiodb, args: ListArgs) -> Result<(), Box<dyn std::error::Error
 
     for (id, task) in &snap.tasks {
         let is_completed = snap.artifacts.contains_key(id);
-        if args.filter == "pending" && is_completed {
-            continue;
-        }
-        if args.filter == "completed" && !is_completed {
+        let wanted = match args.filter {
+            Filter::All => true,
+            Filter::Pending => !is_completed,
+            Filter::Completed => is_completed,
+        };
+        if !wanted {
             continue;
         }
 

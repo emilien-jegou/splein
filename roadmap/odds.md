@@ -4,7 +4,7 @@
 > `.agents/roadmap-process.md`
 
 The source is `docs/bug-investigations/odds.md`: 60 negative or neutral entries scored out of 5. This
-file carries the 26 scoring **3/5 and above**, priority is the score, and the sections are ordered by
+file carries the 25 scoring **3/5 and above**, priority is the score, and the sections are ordered by
 it; the 27 below the line are `odds-deferred.md`.
 
 A heading is a triage band, not certainty: the audit's rule is inherited — *finding a source location
@@ -62,11 +62,6 @@ there, because the tree moved after the audit was written.
   - Where: `crates/maio/maio-compiler/src/artifact/mod.rs`, the load path beside `:164`.
   - Gate: trailing bytes and truncation each a typed error, plus a recorded decision — extensions
     allowed or refused.
-- [ ] 🐛 **An unknown CLI filter silently means "all"** *(odds 13)* — a typo falls through to the
-  unfiltered result, so a script reports a superset while believing it asked a question.
-  - Why: silent and plausible is the worst pair for automation.
-  - Where: `crates/maio/maio-cli/src/args.rs` (parsing), `runner.rs` (application).
-  - Gate: an unrecognised filter is a parse error naming the accepted set, the filter a typed enum.
 - [ ] 🐛 **PAM ignores a descriptor-inheritance setup failure** *(odds 15)* — the helper's channel is
   set up without checking, so the child can start with no channel.
   - Why: the parent end of a two-process protocol; the failure resurfaces as a cause-less auth
