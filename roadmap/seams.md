@@ -104,6 +104,12 @@ splices nothing — so `{maybe_label}` with `Option<String>` no longer needs an 
   `riode-widgets` (9), `riode-a11y` (7), `riode-devtools` (9), `riode` (the page pins, 37),
   `riode-toolkit-{common,query,store,util}` (105), and `riode-engine-wgpu` (every integration file,
   run 2026-12-10 — the largest suite in the tree).
+  - Also green 2026-12-10: `riode-toolkit-auth` (24) and `riode-toolkit-polkit` (21 + 3 doc),
+    *once the PAM helper binary has been built* — `cargo build -p riode-toolkit-auth --bin
+    riode-pam-helper`. Without it the nine tests that fork a conversation fail with "child did not
+    prompt", which reads like a logic bug and is a missing binary (`RIODE_PAM_HELPER` names the
+    path explicitly when the helper is not where the test binary looks). That cost a diagnosis, so
+    it is written down here.
   - What still owes a run: the remaining `riode-toolkit-*` crates.
   - Gate: `cargo test -p riode-engine-wgpu` plus the toolkit remainder green, then this leaves the
     file. It is not `--workspace`: the workspace rule here is one crate per invocation.

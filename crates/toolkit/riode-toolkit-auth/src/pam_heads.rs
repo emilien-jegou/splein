@@ -45,13 +45,22 @@ impl Heads {
             }
             PamEvent::Response(_) => {} // child→parent only
             PamEvent::Exit(result) => {
-                self.active.set(false);
-                self.response_required.set(false);
-                self.prompt_ticket.set(None);
-                self.message.set(None);
+                self.reset();
                 self.result.set(Some(*result));
             }
         }
+    }
+
+    /// Clears the interaction surface without publishing a result.
+    ///
+    /// The half of [`PamEvent::Exit`]'s response that is about *this conversation*, and the whole
+    /// of a superseded one: a caller replacing a conversation with another has nobody to answer, so
+    /// it must not tell the previous session's observers that it was cancelled.
+    pub(crate) fn reset(&self) {
+        self.active.set(false);
+        self.response_required.set(false);
+        self.prompt_ticket.set(None);
+        self.message.set(None);
     }
 
     /// Issues the next prompt ticket.

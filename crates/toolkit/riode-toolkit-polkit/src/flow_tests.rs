@@ -181,7 +181,7 @@ fn switching_identity_is_not_a_cancellation() {
         id: "root".into(),
     });
     flow.handle(&PolkitEvent::Begin(request));
-    flow.select_identity(1); // aborts the session, restarts for the new identity
+    flow.select_identity(1); // supersedes the session and restarts for the new identity
     assert!(!flow.is_cancelled().get());
     assert!(!flow.is_completed().get());
 }

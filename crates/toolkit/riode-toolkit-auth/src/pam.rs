@@ -1,6 +1,6 @@
 // Responsibility: The PAM conversation head — start/respond/abort as reactive state.
 
-use crate::pam_fork::{pump_child, reap_if_exited, spawn_child, ChildHandle};
+use crate::pam_fork::{pump_child, spawn_child, ChildHandle};
 use crate::pam_heads::Heads;
 use crate::pam_stack::PamStack;
 use crate::secret::Secret;
@@ -147,16 +147,15 @@ impl PamConversation {
     /// names installed like every other service.
     pub fn start(&self, stack: PamStack, user: &str) {
         self.sessions.set(self.sessions.get() + 1);
+        // One conversation at a time, and the child's own handle is what says so.
+        //
+        // This used to be two facts: the handle, and the `active` signal beside it. A conversation
+        // that ended on its own left the handle behind and cleared only the signal, so `start` had a
+        // "stale handle" branch to recognise the pair disagreeing and reap by pid. The bridge below
+        // releases the handle on the event that ends the session, which is the same event that
+        // clears `active` — one fact, and `active` a view of it.
         if self.child.borrow().is_some() {
-            if self.heads.active.get() {
-                return; // one conversation at a time
-            }
-            // Stale handle: the conversation ended (Exit event) but only the
-            // signals observed it — clear the handle and reap the exited
-            // child, or no second conversation could ever start.
-            if let Some(handle) = self.child.borrow_mut().take() {
-                reap_if_exited(handle.pid);
-            }
+            return;
         }
         let Some(pair) = spawn_child(stack, user, self.stub_script.as_deref()) else {
             self.finish(PamResult::StartFailed);
@@ -168,7 +167,16 @@ impl PamConversation {
         // The heads and not the head: the pump owns what it needs outright, so a
         // conversation the shell dropped cannot be resurrected by an event.
         let heads = Rc::clone(&self.heads);
-        bridge.on_event(move |event: &PamEvent| heads.apply(event));
+        // The handler releases the helper *before* the heads publish the result: a watcher that
+        // reacts to `Exit` by starting the next conversation has to find the slot already empty, or
+        // `start` would refuse its own retry.
+        let child = Rc::clone(&self.child);
+        bridge.on_event(move |event: &PamEvent| {
+            if matches!(event, PamEvent::Exit(_)) {
+                child.borrow_mut().take();
+            }
+            heads.apply(event);
+        });
         let pid = pair.pid;
         self.child.borrow_mut().replace(ChildHandle {
             pid,
@@ -229,13 +237,25 @@ impl PamConversation {
     }
 
 
+    /// Kills the running helper and resets the surface, publishing **no** result.
+    ///
+    /// The difference from [`abort`](Self::abort) is the point of the method. An abort is an answer
+    /// to whoever asked — it publishes `Aborted`, which a flow may have to show — while a supersede
+    /// is the caller replacing one conversation with another, and it has nobody to answer.
+    ///
+    /// Polkit's identity switch used to call `abort` and then set a `switching` flag so its own
+    /// result watcher would skip the `Aborted` it had just caused. With the distinction in the type,
+    /// the flag, the cell it lived in and the match guard that read it all delete.
+    pub fn supersede(&self) {
+        self.child.borrow_mut().take();
+        *self.bridge.borrow_mut() = None;
+        self.heads.reset();
+    }
+
     fn finish(&self, result: PamResult) {
         self.child.borrow_mut().take();
         *self.bridge.borrow_mut() = None;
-        self.heads.active.set(false);
-        self.heads.response_required.set(false);
-        self.heads.clear_prompt();
-        self.heads.message.set(None);
+        self.heads.reset();
         self.heads.result.set(Some(result));
     }
 }
@@ -247,132 +267,5 @@ pub fn apply_event(conversation: &PamConversation, event: &PamEvent) {
 }
 
 #[cfg(test)]
-mod tests {
-    // The stub is a process-global env var, and tests run on parallel threads:
-    // the two stub sessions serialize on this lock or they race each other's
-    // forked children.
-    // The stub used to be a process-wide environment variable, so the two tests that play one had
-    // to be serialised. It is now a field on the head and an argument to the child, which leaves
-    // nothing shared and no reason to take a lock.
-    
-    use super::*;
-
-    use riode_core::reactive::ambient_guard;
-
-    fn runtime() -> Rc<RefCell<ReactiveRuntime>> {
-        Rc::new(RefCell::new(ReactiveRuntime::new()))
-    }
-
-    #[test]
-    fn informational_pam_message_does_not_wait_for_a_response() {
-        let rt = runtime();
-        let _ambient = ambient_guard(&rt);
-        let pam = PamConversation::new(rt);
-        apply_event(
-            &pam,
-            &PamEvent::Message(PamMessage {
-                message: "Information".into(),
-                echo: false,
-                error: false,
-                response_required: false,
-            }),
-        );
-        assert!(!pam.response_required().get());
-        assert!(pam.prompt().is_none(), "an information message asks nothing");
-    }
-
-    #[test]
-    fn an_unsolicited_response_never_reaches_the_child() {
-        // The defect this pins: a reply written when nothing asked becomes the
-        // answer to the next prompt. There is no call to make now — `prompt()`
-        // hands out a token only while a prompt waits, and answering consumes it.
-        let script = std::env::temp_dir()
-            .join(format!("riode-pam-unsolicited-{}", std::process::id()));
-        std::fs::write(
-            &script,
-            "{\"Message\":{\"message\":\"Password:\",\"echo\":false,\"error\":false,\"response_required\":true}}\n",
-        )
-        .expect("write stub script");
-        let rt = runtime();
-        let _ambient = ambient_guard(&rt);
-        let mut pam = PamConversation::new(rt);
-        pam.use_stub_script(&script);
-        pam.start(PamStack::Polkit, "emilien");
-
-        // Nothing has been pumped: no message, so no prompt, so nothing to answer.
-        assert!(
-            pam.prompt().is_none(),
-            "a reply cannot be written before the prompt is even seen"
-        );
-
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        while pam.prompt().is_none() {
-            pam.pump();
-            assert!(std::time::Instant::now() < deadline, "child did not prompt");
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
-
-        // The one token answers; a second one for the same prompt is refused
-        // rather than written as the answer to whatever comes next.
-        let first = pam.prompt().expect("a prompt is waiting");
-        let second = pam.prompt().expect("the accessor is cheap");
-        first.respond(Secret::new("hunter2").expect("no NUL"));
-        assert!(pam.prompt().is_none(), "answering consumes the prompt");
-        assert!(!pam.response_required().get());
-        second.respond(Secret::new("second answer").expect("no NUL"));
-
-        pam.abort();
-        std::fs::remove_file(script).expect("remove stub script");
-    }
-
-    #[test]
-    fn abort_kills_and_reaps_the_child_once() {
-        let script = std::env::temp_dir().join(format!("riode-pam-abort-{}", std::process::id()));
-        std::fs::write(
-            &script,
-            "{\"Message\":{\"message\":\"Password:\",\"echo\":false,\"error\":false,\"response_required\":true}}\n",
-        )
-        .expect("write stub script");
-        let rt = runtime();
-        let _ambient = ambient_guard(&rt);
-        let mut pam = PamConversation::new(rt);
-        pam.use_stub_script(&script);
-        pam.start(PamStack::Polkit, "emilien");
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        while pam.message().get().is_none() {
-            pam.pump();
-            assert!(std::time::Instant::now() < deadline, "child did not prompt");
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
-
-        pam.abort();
-        assert_eq!(pam.result().get(), Some(PamResult::Aborted));
-        assert!(!pam.active().get());
-        std::fs::remove_file(script).expect("remove stub script");
-    }
-
-    /// Regression: a conversation that ended on its own (Exit event) left the
-    /// child handle in place, so `start()` silently refused to ever run again.
-    #[test]
-    fn a_finished_conversation_allows_a_fresh_start() {
-        let script = std::env::temp_dir().join(format!("riode-pam-stub-{}", std::process::id()));
-        std::fs::write(&script, "{\"Exit\":\"Success\"}\n").expect("write stub script");
-        let rt = runtime();
-        let _ambient = ambient_guard(&rt);
-        let mut pam = PamConversation::new(rt);
-        pam.use_stub_script(&script); // named on the helper's argv, not exported
-        for round in 0..2 {
-            pam.start(PamStack::Polkit, "emilien");
-            assert!(pam.active().get(), "round {round}: conversation should be active");
-            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-            while pam.result().get().is_none() {
-                pam.pump(); // the host's pump_all drains through the registered pump
-                assert!(std::time::Instant::now() < deadline, "round {round}: never finished");
-                std::thread::sleep(std::time::Duration::from_millis(10));
-            }
-            assert_eq!(pam.result().get(), Some(PamResult::Success));
-            assert!(!pam.active().get());
-        }
-        std::fs::remove_file(script).expect("remove stub script");
-    }
-}
+#[path = "pam_tests.rs"]
+mod tests;

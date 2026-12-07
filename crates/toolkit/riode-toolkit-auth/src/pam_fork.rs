@@ -36,16 +36,6 @@ impl Drop for ChildHandle {
     }
 }
 
-/// Reaps the child if it has exited; never blocks. A child that just sent
-/// its final `Exit` event is gone by the time we look, so this clears the
-/// zombie; the `Ok(0)` (still running) case is left to `abort`/drop.
-pub(super) fn reap_if_exited(pid: libc::pid_t) {
-    // SAFETY: waitpid on the helper's pid, non-blocking.
-    unsafe {
-        libc::waitpid(pid, std::ptr::null_mut(), libc::WNOHANG);
-    }
-}
-
 
 /// The fork plumbing: the child either runs the real libpam conversation
 /// (dlopen at runtime) or the scripted stub its parent names on its argv

@@ -63,10 +63,6 @@ pub struct AuthFlow {
     attempts: Rc<Cell<u8>>,
     /// The PAM conversation driving the session.
     pub(crate) pam: PamConversation,
-    /// Set while an identity switch aborts and restarts the session: the
-    /// resulting `Aborted` result must not be read as a user cancellation.
-    /// Shared across clones (the watchers hold a clone of the head).
-    switching: Rc<Cell<bool>>,
     /// The agent backend's channel: a successful cookie is handed back so the
     /// backend can report `AuthenticationAgentResponse2` to the authority.
     authority_tx: RefCell<Option<Sender<PolkitEvent>>>,
@@ -93,7 +89,6 @@ impl AuthFlow {
             failed: fresh(&runtime),
             attempts: Rc::new(Cell::new(0)),
             pam,
-            switching: Rc::new(Cell::new(false)),
             authority_tx: RefCell::new(None),
         };
         // Route the PAM conversation's own signals into the flow surface.
@@ -140,10 +135,11 @@ impl AuthFlow {
             return;
         }
         self.selected.set(index);
-        self.switching.set(true);
-        self.pam.abort();
+        // A supersede, not an abort: the conversation is being *replaced*, so it has nobody to
+        // answer and publishes no result. The `Aborted` that used to arrive here — caused by this
+        // very call — is what the deleted `switching` cell existed to recognise.
+        self.pam.supersede();
         self.start_session();
-        self.switching.set(false);
     }
 
     /// Whether the conversation is waiting for user input.
@@ -307,9 +303,9 @@ impl AuthFlow {
                     self.start_session();
                 }
             }
-            // An identity switch aborts and restarts the session itself;
-            // that abort is not a cancellation.
-            PamResult::Aborted if self.switching.get() => {}
+            // `Aborted` here can only mean the authority (or the helper) ended the conversation:
+            // an identity switch supersedes the conversation instead of aborting it, so it cannot
+            // arrive at its own observer.
             PamResult::Aborted => self.cancel(),
             PamResult::StartFailed | PamResult::PamError => {
                 self.failed.set(true);

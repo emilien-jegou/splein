@@ -52,7 +52,12 @@ collapsed with `!= Some(true)`, and the arena owns the run protocol — `advance
 `tree/arena.rs`); D14 (the surface moved out of the context and into a `Presenting` — the only
 type that can acquire a frame — so "presenting needs a surface" is the type of the thing you
 hold, and `Presenting::new` returns `Err` for a headless context instead of a public entry
-point panicking on `expect` — landed 2026-12-10, `renderer/presenting.rs`); the per-frame re-negotiation of
+point panicking on `expect` — landed 2026-12-10, `renderer/presenting.rs`); D4 (the three parallel-boolean machines are one fact each: the socket's
+writer is cleared by the event that clears `connected`, the PAM head's child handle is released
+by the `Exit` event that clears `active` — so `start` no longer needs a "stale handle" reap
+branch — and a *supersede* (identity switch) publishes no result where an *abort* publishes
+`Aborted`, which is what polkit's `switching` cell existed to explain — landed 2026-12-10,
+`socket/mod.rs`, `pam.rs`, `polkit/flow.rs`); the per-frame re-negotiation of
 surface format/present mode in `context.rs` (the `SurfaceConfiguration` is negotiated once per surface
 lifetime — at creation, `context.rs:266`, or once later by `ensure_configured` for a window that was
 unmapped at init), and the `expect("scene pass")` on the scene hot path (no `expect("scene pass")`
@@ -72,11 +77,6 @@ dials are one `RenderOptions` value read once by the host, `riode-engine-wgpu/sr
 - [ ] 🧱 **D3 — total `From<&str>` into closed enums is a hidden fallback variant, with three different policies for one parse class** — `From<&str>` impls still exist for `Ease`, `Transition`, `Spring`, `Position`, `Size`, `Sizing`, `AspectRatio`, `ImageFit`; `conversions.rs` falls back silently, `ease.rs` uses a sentinel plus a log, `transition.rs` panics in debug but silently animates differently in release.
   - Where: `core/riode-core/src/anim/{ease.rs:202,transition.rs:335,spring.rs:184,position.rs:162}`, `foundation/{sizing.rs:75,171,245,content.rs:33}`, `foundation/conversions.rs`.
   - Fix: delete the total impls; keep fallible `FromStr` and compile-time checked literals. A closed enum must be closed.
-- [ ] 🧱 **D4 — parallel booleans and `Option`s encode one state machine** — polkit's `switching: Rc<Cell<bool>>` exists only so `PamResult::Aborted` is not misread as a user cancel (`flow.rs:263`); auth carries a `ChildHandle` plus an `active` signal with a "stale handle" reap dance (`pam.rs:71-80`).
-  - Landed: `io::Socket`'s transport is one fact — the event that clears `connected` also clears the writer, so `send` reads the same answer a view does and cannot write into a dead stream (landed 2026-12-10, `riode-toolkit-io/src/socket/mod.rs`, test `a_send_after_the_peer_hangs_up_is_dropped`).
-  - Why: fields that can disagree force every reader to defend; the disagreement is also what lets `respond` write into a half-finished child.
-  - Where: `crates/toolkit/riode-toolkit-polkit/src/flow.rs`, `riode-toolkit-auth/src/pam.rs`.
-  - Fix: one `ConversationState`/`AbortReason` enum per domain; the sentinel cells and their match guards delete.
 ## Engine and renderer sentinels
 
 ## Deliberate exceptions
