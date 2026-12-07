@@ -48,6 +48,9 @@ impl<'a> Drop for ObserverGuard<'a> {
 /// Frame scheduler coordinating reactive drainage, layout boundaries, and layout caches.
 pub struct FrameScheduler {
     pub arena: TreeArena,
+    /// The tree's chunk-root partition, retained across frames: the structural half of the compile
+    /// pass, rebuilt only when the tree's shape changes (see `pipeline::compile::partition`).
+    pub(crate) partition: crate::pipeline::compile::partition::Partition,
     pub router: SubscriberRouter,
     /// The runtime every signal in this tree resolves against.
     ///
@@ -75,6 +78,7 @@ impl FrameScheduler {
     ) -> Self {
         Self {
             arena,
+            partition: crate::pipeline::compile::partition::Partition::default(),
             router,
             runtime,
             root,

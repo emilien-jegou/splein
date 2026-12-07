@@ -241,16 +241,17 @@ fn compile_pass(input: CompileInput<'_>) -> (bool, CompileResult, std::time::Dur
         }
     } else {
         let _span = tracing::info_span!("Pass::Compile").entered();
-        CompileResult::compile(
-            &mut scheduler.arena,
+        CompileResult::compile(crate::pipeline::compile::CompileRequest {
+            arena: &mut scheduler.arena,
+            partition: &mut scheduler.partition,
             root,
             scene,
-            frame_damage,
-            crate::pipeline::compile::CompileView {
+            damage: frame_damage,
+            view: crate::pipeline::compile::CompileView {
                 viewport,
                 resize_window,
             },
-        )
+        })
     };
     crate::runtime::frame_trace::event(
         "compile",

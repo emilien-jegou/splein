@@ -1,0 +1,222 @@
+// Responsibility: Holds the retained partition to the recursive walk it replaced, over random trees
+// and the edits that make it rebuild.
+
+use super::super::imports::*;
+use super::super::stacking::build_stacking_tree;
+use super::*;
+
+/// A deterministic stand-in for randomness: a 64-bit LCG, so a failing case reproduces.
+struct Dice(u64);
+
+impl Dice {
+    fn next(&mut self) -> u32 {
+        self.0 = self.0.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+        (self.0 >> 33) as u32
+    }
+
+    fn chance(&mut self, one_in: u32) -> bool {
+        self.next() % one_in == 0
+    }
+
+    fn below(&mut self, bound: u32) -> u32 {
+        self.next() % bound.max(1)
+    }
+}
+
+/// A tree with random nesting, styles and geometry — both the shapes the walk's decision reads
+/// and the ones it only places.
+fn random_tree(dice: &mut Dice, count: usize) -> (TreeArena, NodeId) {
+    let mut arena = TreeArena::new();
+    let root = arena.insert(LayoutNode::default());
+    let mut live = vec![root];
+    for index in 0..count {
+        let mut node = LayoutNode::default();
+        node.resolved_rect = ResolvedRect::new(
+            dice.below(400) as f32,
+            dice.below(400) as f32,
+            10.0 + dice.below(90) as f32,
+            10.0 + dice.below(90) as f32,
+        );
+        if dice.chance(6) {
+            node.style.z_index = ZIndex::new(dice.below(7) as i32 - 3);
+        }
+        if dice.chance(9) {
+            node.style.is_overlay = true;
+        }
+        if dice.chance(7) {
+            node.style.isolate_children = true;
+        }
+        if dice.chance(8) {
+            node.style.clip = crate::foundation::ClipAxes::BOTH;
+        }
+        if dice.chance(9) {
+            node.style.position = crate::foundation::Position::Absolute;
+        }
+        if dice.chance(5) {
+            node.transform = Transform::from_translation(
+                dice.below(20) as f32 - 10.0,
+                dice.below(20) as f32 - 10.0,
+            );
+        }
+        let id = arena.insert(node);
+        let parent = live[(index + dice.below(live.len() as u32) as usize) % live.len()];
+        let mut children: Vec<NodeId> = arena.each_child(parent).collect();
+        children.insert(dice.below(children.len() as u32 + 1) as usize, id);
+        arena.set_children(parent, children);
+        live.push(id);
+    }
+    (arena, root)
+}
+
+fn same_contexts(expected: &StackingContext, actual: &StackingContext, path: &str) -> bool {
+    let same = expected.node_id == actual.node_id
+        && expected.z_index == actual.z_index
+        && expected.abs_origin == actual.abs_origin
+        && expected.inherited_clips == actual.inherited_clips
+        && expected.negative_z.len() == actual.negative_z.len()
+        && expected.positive_z.len() == actual.positive_z.len();
+    if !same {
+        eprintln!(
+            "{path}: expected node={:?} z={} origin={:?} clips={:?} -/{}/+{} | actual node={:?} z={} origin={:?} clips={:?} -/{}/+{}",
+            expected.node_id, expected.z_index, expected.abs_origin, expected.inherited_clips,
+            expected.negative_z.len(), expected.positive_z.len(),
+            actual.node_id, actual.z_index, actual.abs_origin, actual.inherited_clips,
+            actual.negative_z.len(), actual.positive_z.len(),
+        );
+        return false;
+    }
+    for (index, (a, b)) in expected
+        .negative_z
+        .iter()
+        .zip(actual.negative_z.iter())
+        .enumerate()
+    {
+        if !same_contexts(a, b, &format!("{path}/neg{index}")) {
+            return false;
+        }
+    }
+    for (index, (a, b)) in expected
+        .positive_z
+        .iter()
+        .zip(actual.positive_z.iter())
+        .enumerate()
+    {
+        if !same_contexts(a, b, &format!("{path}/pos{index}")) {
+            return false;
+        }
+    }
+    true
+}
+
+/// The reference walk's answer for one frame.
+fn walked(arena: &TreeArena, root: NodeId) -> (StackingContext, Vec<ResolvedRect>, usize) {
+    let mut ctx = StackingContext::new(root, 0, Point::ZERO);
+    let mut count = 0usize;
+    let mut bounds = Vec::new();
+    let clips = InheritedClips::new();
+    build_stacking_tree(
+        arena,
+        root,
+        &mut ctx,
+        StackFrame {
+            parent_tx: arena.get(root).effective_transform(),
+            inherited: &clips,
+        },
+        &mut StackWalk {
+            count: &mut count,
+            bounds: &mut bounds,
+        },
+    );
+    (ctx, bounds, count)
+}
+
+/// The retained partition's answer for one frame.
+fn placed(
+    partition: &mut Partition,
+    arena: &TreeArena,
+    root: NodeId,
+) -> (StackingContext, Vec<ResolvedRect>, usize) {
+    let mut ctx = StackingContext::new(root, 0, Point::ZERO);
+    let mut count = 0usize;
+    let mut bounds = Vec::new();
+    let clips = InheritedClips::new();
+    partition.resolve(arena, root);
+    partition.place(
+        arena,
+        &mut ctx,
+        StackFrame {
+            parent_tx: arena.get(root).effective_transform(),
+            inherited: &clips,
+        },
+        &mut StackWalk {
+            count: &mut count,
+            bounds: &mut bounds,
+        },
+    );
+    (ctx, bounds, count)
+}
+
+fn assert_agrees(arena: &TreeArena, root: NodeId, partition: &mut Partition, frame: &str) {
+    let (expected, expected_bounds, expected_count) = walked(arena, root);
+    let (actual, actual_bounds, actual_count) = placed(partition, arena, root);
+    assert!(
+        same_contexts(&expected, &actual, "root"),
+        "{frame}: the retained partition disagrees with the walk"
+    );
+    assert_eq!(expected_bounds, actual_bounds, "{frame}: bounds, in order");
+    assert_eq!(expected_count, actual_count, "{frame}: context count");
+}
+
+/// The whole point of the change: the partition is a cache, and it must answer exactly what the
+/// walk answers — before and after the edits that make it rebuild.
+#[test]
+fn the_retained_partition_matches_the_walk() {
+    for seed in 0..32u64 {
+        let mut dice = Dice(seed.wrapping_mul(2_654_435_761).wrapping_add(7));
+        let (mut arena, root) = random_tree(&mut dice, 60);
+        let mut partition = Partition::default();
+        assert_agrees(&arena, root, &mut partition, "fresh");
+        // A second frame with no change: the cached path, and the one every idle frame takes.
+        assert_agrees(&arena, root, &mut partition, "unchanged");
+
+        // Geometry only: the partition stays cached and must still place correctly.
+        let ids: Vec<NodeId> = arena.each_child(root).collect();
+        for id in ids.iter().take(3) {
+            let mut node_rect = arena.get(*id).resolved_rect;
+            node_rect.x += 3.0;
+            arena.get_mut(*id).resolved_rect = node_rect;
+        }
+        assert_agrees(&arena, root, &mut partition, "moved");
+
+        // Style: a z-index change rebuilds the partition, and changes the paint layer.
+        if let Some(id) = ids.first() {
+            arena.edit_style(*id, |style| style.z_index = ZIndex::new(-2));
+            assert_agrees(&arena, root, &mut partition, "z changed");
+        }
+        // Style: a clip makes a plain node a chunk root.
+        if let Some(id) = ids.last() {
+            arena.edit_style(*id, |style| style.clip = crate::foundation::ClipAxes::BOTH);
+            assert_agrees(&arena, root, &mut partition, "clipped");
+        }
+
+        // Structure: a new isolated child joins the tree, and one leaves it.
+        let mut extra = LayoutNode::default();
+        extra.resolved_rect = ResolvedRect::new(5.0, 5.0, 40.0, 40.0);
+        extra.style.isolate_children = true;
+        let extra_id = arena.insert(extra);
+        let mut children: Vec<NodeId> = arena.each_child(root).collect();
+        children.push(extra_id);
+        arena.set_children(root, children.clone());
+        assert_agrees(&arena, root, &mut partition, "inserted");
+
+        if let Some(id) = children.iter().rev().nth(1).copied() {
+            let kept: Vec<NodeId> = arena
+                .each_child(root)
+                .filter(|child| *child != id)
+                .collect();
+            arena.remove_with(id, |_, _| {});
+            arena.set_children(root, kept);
+            assert_agrees(&arena, root, &mut partition, "removed");
+        }
+    }
+}

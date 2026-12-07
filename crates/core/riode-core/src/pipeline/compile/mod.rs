@@ -5,6 +5,8 @@
 /// folder.
 mod imports {
     pub(super) use crate::foundation::{LayerPaint, Point, ResolvedRect, Transform};
+    #[cfg(test)]
+    pub(super) use crate::foundation::{ClipAxes, Position, ZIndex};
     pub(super) use crate::render::DamageRegion;
     pub(super) use crate::runtime::frame_profile::component_work_span;
     pub(super) use crate::runtime::frame_trace;
@@ -18,6 +20,7 @@ pub(crate) mod context;
 pub(crate) mod counters;
 pub(crate) mod emit;
 pub(crate) mod hierarchy;
+pub(crate) mod partition;
 pub(crate) mod stacking;
 
 use crate::foundation::{Point, ResolvedRect};
@@ -28,7 +31,7 @@ use crate::tree::NodeId;
 use crate::tree::TreeArena;
 use context::compile_stacking_context;
 use counters::CompileCounters;
-use stacking::{build_stacking_tree, StackFrame, StackWalk, StackingContext};
+use stacking::{StackFrame, StackWalk, StackingContext};
 
 /// Result of display list compilation detailing new work vs cached work.
 #[derive(Clone, Debug, Default)]
@@ -48,6 +51,20 @@ pub(crate) struct CompileResult {
     pub(crate) surface_draws: usize,
 }
 
+/// Everything a compilation pass reads and writes, in one place.
+///
+/// The pass grew past what a positional call can say: `arena`, the retained [`partition::Partition`],
+/// the subtree `root`, the `scene` it fills, the frame's `damage`, and the viewport intent. Named
+/// fields keep a call site honest about which of the six it is passing.
+pub(crate) struct CompileRequest<'a> {
+    pub(crate) arena: &'a mut TreeArena,
+    pub(crate) partition: &'a mut partition::Partition,
+    pub(crate) root: NodeId,
+    pub(crate) scene: &'a mut Scene,
+    pub(crate) damage: &'a DamageRegion,
+    pub(crate) view: CompileView,
+}
+
 /// Viewport intent for a compilation pass.
 #[derive(Clone, Copy)]
 pub(crate) struct CompileView {
@@ -62,20 +79,14 @@ impl CompileResult {
     /// frames; leaves use it to reuse nearby-shape buckets instead of cold
     /// shaping at every new width.
     #[tracing::instrument(name = "compile_scene", skip_all)]
-    pub(crate) fn compile(
-        arena: &mut TreeArena,
-        root: NodeId,
-        scene: &mut Scene,
-        damage: &DamageRegion,
-        view: CompileView,
-    ) -> Self {
+    pub(crate) fn compile(request: CompileRequest<'_>) -> Self {
         let (
             stacking_contexts_count,
             new_commands_emitted,
             cached_chunks_reused,
             context_bounds,
             counters,
-        ) = compile_scene_instrumented(arena, root, scene, damage, view);
+        ) = compile_scene_instrumented(request);
 
         Self {
             new_commands_emitted,
@@ -90,12 +101,16 @@ impl CompileResult {
 
 /// Instrumented compilation executing stacking tree extraction and chunk generation.
 pub(crate) fn compile_scene_instrumented(
-    arena: &mut TreeArena,
-    root: NodeId,
-    scene: &mut Scene,
-    damage: &DamageRegion,
-    view: CompileView,
+    request: CompileRequest<'_>,
 ) -> (usize, usize, usize, Vec<ResolvedRect>, CompileCounters) {
+    let CompileRequest {
+        arena,
+        partition,
+        root,
+        scene,
+        damage,
+        view,
+    } = request;
     let CompileView {
         viewport,
         resize_window,
@@ -110,9 +125,12 @@ pub(crate) fn compile_scene_instrumented(
 
     let root_tx = arena.get(root).effective_transform();
     let root_clips = InheritedClips::new();
-    build_stacking_tree(
+    // The structural half of the walk is retained: `resolve` rebuilds it only when the tree's shape
+    // changes, and `place` derives this frame's origins, bounds and clips from it. See
+    // `partition.rs` for why the cache is keyed on a signature rather than on a dirty flag.
+    partition.resolve(arena, root);
+    partition.place(
         arena,
-        root,
         &mut root_stack,
         StackFrame {
             parent_tx: root_tx,

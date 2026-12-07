@@ -36,7 +36,7 @@ impl StackingContext {
 /// Mirrors `enter_node_frame` exactly: a clipping node bounds its content with
 /// its render box, square. A descendant chunk therefore has to push whatever
 /// its parent pushed, or it paints outside a shrinking parent.
-fn clips_imposed_by(
+pub(super) fn clips_imposed_by(
     node: &LayoutNode,
     abs_origin: Point,
 ) -> InheritedClips {
@@ -50,7 +50,8 @@ fn clips_imposed_by(
     clips
 }
 
-/// Recursively builds the stacking context tree and sorts negative/positive contexts.
+/// The transform and clips a subtree inherits from its parent — what the walk threads down and what
+/// `Partition::place` replays from the retained chain.
 #[derive(Clone, Copy)]
 pub(crate) struct StackFrame<'a> {
     pub(crate) parent_tx: Transform,
@@ -62,6 +63,12 @@ pub(crate) struct StackWalk<'a> {
     pub(crate) bounds: &'a mut Vec<ResolvedRect>,
 }
 
+/// Recursively builds the stacking context tree and sorts negative/positive contexts.
+///
+/// The reference implementation: `partition` answers the same question by caching the structural half
+/// and is held to this walk by `partition::tests::the_retained_partition_matches_the_walk`, which is
+/// why this stays in the tree rather than being deleted with its last caller.
+#[cfg(test)]
 pub(crate) fn build_stacking_tree(
     arena: &TreeArena,
     parent_id: NodeId,
