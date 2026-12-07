@@ -82,11 +82,16 @@ fn select_backends() -> Backends {
 /// a half-filled table (seen as a SIGSEGV in `loader_scanned_icd_add`, e.g. a test suite opening
 /// two contexts in parallel). Instance creation happens once per context and never on the frame
 /// path, so serialising it costs nothing and removes the race.
-static INSTANCE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+///
+/// `parking_lot`, not `std::sync::Mutex`, and not only for the poisoned-guard convenience: a
+/// poisoned lock here would mean the *next* context creation panics, which is the frozen-window
+/// shape `roadmap/never-crash.md` §2.1 forbids. This lock exists because two threads can race, so
+/// it is exactly a lock a panic could leave poisoned.
+static INSTANCE_LOCK: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
 
 fn create_instance() -> (Instance, Backends) {
     let backends = select_backends();
-    let _guard = INSTANCE_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let _guard = INSTANCE_LOCK.lock();
     // Every field is spelled: wgpu 30 stopped giving `InstanceDescriptor` a `Default`, which is
     // the whole point of it — a new knob is a compile error rather than a silent default.
     let instance = Instance::new(InstanceDescriptor {
