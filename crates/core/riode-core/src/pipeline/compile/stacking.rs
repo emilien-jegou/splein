@@ -106,7 +106,7 @@ pub(crate) fn build_stacking_tree(
         // the row chunks the isolating content group had already spawned
         // (the thumb-behind-rows regression). A subtree root per sibling
         // keeps painter's order exactly: tree order, stable sort below.
-        let own_window = child.style.clip.any() || child.style.position.is_absolute();
+        let own_window = child.owns_paint_window();
         if child.creates_stacking_context() || isolate || own_window {
             *walk.count += 1;
             // The chunk origin is the child's rendered box origin, before its own transform.

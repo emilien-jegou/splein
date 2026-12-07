@@ -118,11 +118,7 @@ fn child_layers(arena: &TreeArena, id: NodeId) -> ChildLayers {
     let isolate = arena.get(id).style.isolate_children;
     for child_id in arena.each_child(id) {
         let child = arena.get(child_id);
-        if !(child.creates_stacking_context()
-            || isolate
-            || child.style.clip.any()
-            || child.style.position.is_absolute())
-        {
+        if !(child.creates_stacking_context() || isolate || child.owns_paint_window()) {
             flow.push(child_id);
             continue;
         }

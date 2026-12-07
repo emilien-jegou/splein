@@ -37,10 +37,7 @@ fn layer_decision(
 fn context_child(arena: &TreeArena, id: NodeId, isolates: bool) -> bool {
     arena.children(id).iter().any(|&child_id| {
         let child = arena.get(child_id);
-        child.creates_stacking_context()
-            || isolates
-            || child.style.clip.any()
-            || child.style.position.is_absolute()
+        child.creates_stacking_context() || isolates || child.owns_paint_window()
     })
 }
 
@@ -223,7 +220,7 @@ pub(crate) fn compile_node_hierarchy(
         let child_id = kids[i];
         let child = arena.get(child_id);
         let creates_context = child.creates_stacking_context();
-        let own_window = child.style.clip.any() || child.style.position.is_absolute();
+        let own_window = child.owns_paint_window();
         if !creates_context && !isolates && !own_window {
             compile_node_hierarchy(
                 arena,

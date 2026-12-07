@@ -181,6 +181,23 @@ impl LayoutNode {
         !self.style.z_index.is_auto() || self.style.is_overlay
     }
 
+    /// Whether this node paints in a window of its own — its own chunk — rather than inline into its
+    /// parent's stream.
+    ///
+    /// Two facts say so. A node that clips, or that hangs absolute, paints in a box the enclosing
+    /// chunk's bounds do not describe, so compiling it inline interleaves its pixels with whatever
+    /// else that chunk holds — a later-sibling scrollbar thumb compiled inline into the root chunk
+    /// painted under the rows a content group had already spawned.
+    ///
+    /// Every walk that decides chunk membership reads this one predicate: the two paint walks
+    /// (`Partition::collect`, `compile_node_hierarchy`, `build_stacking_tree`) and the hit walk
+    /// (`child_layers`), which must agree with them or a click lands on whatever the paint order
+    /// says is not there.
+    #[inline(always)]
+    pub fn owns_paint_window(&self) -> bool {
+        self.style.clip.any() || self.style.position.is_absolute()
+    }
+
     #[inline]
     pub fn paint_layer(&self) -> PaintLayer {
         let z = if self.style.is_overlay {

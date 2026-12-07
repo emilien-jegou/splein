@@ -147,7 +147,7 @@ fn collect(
     let isolate = arena.get(parent).style.isolate_children;
     for child in arena.each_child(parent) {
         let node = arena.get(child);
-        let own_window = node.style.clip.any() || node.style.position.is_absolute();
+        let own_window = node.owns_paint_window();
         if node.creates_stacking_context() || isolate || own_window {
             let layer = node.paint_layer();
             let slot = out.len();
