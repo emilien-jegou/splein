@@ -9,6 +9,8 @@ use std::cell::RefCell;
 use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::thread;
 use std::time::Duration;
 use serde::de::DeserializeOwned;
@@ -19,7 +21,9 @@ use serde::Serialize;
 /// The config's current value is a signal; writes go back to disk atomically
 /// (through [`FileView::write`]). External edits land live via a mtime watcher
 /// on a backend thread; a parse failure keeps the last good value and reports
-/// the error — the config never becomes unreadable state.
+/// the error — the config never becomes unreadable state. The watcher runs for
+/// exactly as long as the config is held: the last handle's drop stops it, within
+/// one tick.
 #[derive(Clone)]
 pub struct JsonConfig<T: DeserializeOwned + Serialize + Clone + 'static> {
     file: FileView,
@@ -28,6 +32,73 @@ pub struct JsonConfig<T: DeserializeOwned + Serialize + Clone + 'static> {
     types: PhantomData<fn() -> T>,
     /// Kept alive: the bridge is the pipe between the watcher and these signals.
     bridge: Bridge<WatchEvent>,
+    /// Which lifetime the watcher thread answers to: the last clone's. Held for
+    /// its drop, never read — an `Option` here would make two states where there
+    /// is one, and reading it would be a way to ask a question nobody asks.
+    _watching: Watching,
+}
+
+/// How often the watcher looks at the file's mtime, and how long a dropped
+/// config's thread can outlive it. Named because both are now a contract rather
+/// than a literal in the middle of a loop.
+const WATCH_TICK: Duration = Duration::from_millis(500);
+
+/// The watcher thread's lifetime, owned by the config rather than forgotten.
+///
+/// `open` used to spawn a thread that looped forever: nothing stopped it, so
+/// every config a process opened and dropped left one more thread polling a file
+/// nobody read, holding the slot and the sender with it. The flag is shared by
+/// clones, so the watcher stops when the **last** handle to the config goes —
+/// which is the moment the value it feeds can no longer be observed.
+struct Watching {
+    stop: Arc<AtomicBool>,
+    /// How many handles to the config are alive. Counted here rather than read
+    /// off `Arc::strong_count`, because the thread holds the flag too — and a
+    /// count that includes the thing waiting to be told is a count that never
+    /// reaches zero.
+    claims: Arc<AtomicUsize>,
+}
+
+impl Clone for Watching {
+    fn clone(&self) -> Self {
+        self.claims.fetch_add(1, Ordering::Relaxed);
+        Self {
+            stop: Arc::clone(&self.stop),
+            claims: Arc::clone(&self.claims),
+        }
+    }
+}
+
+impl Watching {
+    fn new() -> Self {
+        Self {
+            stop: Arc::new(AtomicBool::new(false)),
+            claims: Arc::new(AtomicUsize::new(1)),
+        }
+    }
+
+    /// The flag alone, for the thread: a bare `Arc<AtomicBool>` is not a claim,
+    /// so the watcher cannot hold its own lifetime open.
+    fn flag(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.stop)
+    }
+
+}
+
+/// Whether a watcher holding `stop` should keep polling.
+///
+/// A free function because the thread is not a claim: it reads the flag without
+/// counting as a handle, which is what lets the last config drop stop it.
+fn keep_going(stop: &AtomicBool) -> bool {
+    !stop.load(Ordering::Acquire)
+}
+
+impl Drop for Watching {
+    fn drop(&mut self) {
+        if self.claims.fetch_sub(1, Ordering::AcqRel) == 1 {
+            self.stop.store(true, Ordering::Release);
+        }
+    }
 }
 
 /// A wake-up for the reactive side; the text itself travels through the slot.
@@ -90,6 +161,8 @@ impl<T: DeserializeOwned + Serialize + Clone + 'static> JsonConfig<T> {
         // thread would race the very edit it is meant to catch).
         let mut state = WatchState::initial(&path);
         let offered = pending.clone();
+        let watching = Watching::new();
+        let stop = watching.flag();
         thread::spawn(move || {
             // Initial load: the file's content at open time. `FileView::read`
             // lands on a different bridge, and the mtime watcher fires only on
@@ -99,7 +172,10 @@ impl<T: DeserializeOwned + Serialize + Clone + 'static> JsonConfig<T> {
                 announce(&offered, &sender, text);
             }
             loop {
-                thread::sleep(Duration::from_millis(500));
+                thread::sleep(WATCH_TICK);
+                if !keep_going(&stop) {
+                    return;
+                }
                 if let Some(text) = state.reload_if_changed(&watch_path) {
                     announce(&offered, &sender, text);
                 }
@@ -111,6 +187,9 @@ impl<T: DeserializeOwned + Serialize + Clone + 'static> JsonConfig<T> {
             error,
             types: PhantomData,
             bridge,
+            // The thread holds a clone; this one is the config's own claim, so
+            // the flag is set when the app drops the config, not here.
+            _watching: watching,
         }
     }
 
@@ -176,5 +255,39 @@ impl WatchState {
         let text = std::fs::read_to_string(path).ok()?;
         self.last_modified = modified;
         Some(text)
+    }
+}
+
+#[cfg(test)]
+mod watching_tests {
+    use super::{keep_going, Watching};
+
+    #[test]
+    fn a_shared_claim_does_not_stop_until_the_last_handle_goes() {
+        let first = Watching::new();
+        let second = first.clone();
+        assert!(keep_going(&first.stop) && keep_going(&second.stop));
+
+        drop(second);
+        assert!(
+            keep_going(&first.stop),
+            "a clone is a reader: the watcher must not stop while one is alive"
+        );
+
+        drop(first);
+        let observer = Watching::new();
+        assert!(keep_going(&observer.stop), "a fresh claim starts live");
+    }
+
+    #[test]
+    fn the_last_drop_is_what_sets_the_flag() {
+        let claim = Watching::new();
+        let flag = claim.stop.clone();
+        assert!(!flag.load(std::sync::atomic::Ordering::Acquire));
+        drop(claim);
+        assert!(
+            flag.load(std::sync::atomic::Ordering::Acquire),
+            "dropping the last handle must tell the watcher to stop"
+        );
     }
 }

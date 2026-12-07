@@ -4,7 +4,7 @@
 > `.agents/roadmap-process.md`
 
 The source is `docs/bug-investigations/odds.md`: 60 negative or neutral entries scored out of 5. This
-file carries the 25 scoring **3/5 and above**, priority is the score, and the sections are ordered by
+file carries the 24 scoring **3/5 and above**, priority is the score, and the sections are ordered by
 it; the 27 below the line are `odds-deferred.md`.
 
 A heading is a triage band, not certainty: the audit's rule is inherited — *finding a source location
@@ -43,12 +43,6 @@ there, because the tree moved after the audit was written.
     `std::process::Command` reader pushing into a channel.
   - Gate: N lines through the reader, occupancy capped with a stated loss policy, the cap named with
     its reason.
-- [ ] 🐛 **The JSON config watcher has no cancellation owner** *(odds 10)* — the watch thread's
-  lifetime is not tied to the config value's, so reopening config leaks a thread and a descriptor.
-  - Why: an unmatched owner outlives its purpose, invisibly.
-  - Where: `crates/toolkit/riode-toolkit-io/src/config.rs` and the watcher it wraps,
-    `crates/core/riode-core/src/hot_reload/watcher.rs`.
-  - Gate: create-and-drop in a loop, thread count returning to baseline.
 - [ ] 🐛 **Renderer cache index rebasing uses unchecked arithmetic** *(odds 11)* — the rebase relies on
   invariants it does not check, so a breach targets the wrong geometry instead of failing.
   - Why: a wrong index is a wrong picture with no error, and the frame still renders.
