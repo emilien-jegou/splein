@@ -13,7 +13,7 @@ mod imports {
     pub(super) use crate::image::ImageGpu;
     pub(super) use crate::pipeline::{GlyphVertex, ImageVertex, RectVertex};
     pub(super) use riode::foundation::{Point, ResolvedRect};
-    pub(super) use riode::scene::chunk::SceneChunk;
+    pub(super) use riode::scene::chunk::{ChunkTag, SceneChunk};
     pub(super) use riode::scene::chunk_base;
     pub(super) use riode::scene::command::{hash_commands, transform_bits};
     pub(super) use rustc_hash::FxHashMap;
@@ -54,6 +54,13 @@ pub(crate) fn chunk_key(
     repaint_clip: Option<&ResolvedRect>,
 ) -> u64 {
     let mut h = rustc_hash::FxHasher::default();
+    // The producer is part of the identity: an overlay chunk with the same content as a tree chunk
+    // is still a different chunk (no node, no retained raster), and one producer's overlay must
+    // never replay another's.
+    std::mem::discriminant(&chunk.tag).hash(&mut h);
+    if let ChunkTag::Overlay(producer) = chunk.tag {
+        producer.hash(&mut h);
+    }
     // Memoized at chunk finalization (N4); the fallback covers hand-built
     // chunks that bypassed `push_chunk` (tests, ad-hoc scenes).
     chunk
@@ -285,3 +292,36 @@ impl ChunkCache {
 
 #[path = "cache/ops.rs"]
 mod ops;
+
+#[cfg(test)]
+mod tests {
+    use riode::foundation::Point;
+    use riode::scene::chunk::ChunkTag;
+    use riode::scene::command::SceneCommand;
+
+    use super::{chunk_key, SceneChunk};
+
+    fn chunk(tag: ChunkTag) -> SceneChunk {
+        let mut chunk = SceneChunk::new(riode::foundation::ResolvedRect::new(0.0, 0.0, 8.0, 8.0), Point::ZERO);
+        chunk.push(SceneCommand::PopTransform);
+        chunk.tag = tag;
+        chunk
+    }
+
+    /// An overlay chunk is not a tree chunk, even when its content is byte-identical: the cache key
+    /// has to say so, or one producer's overlay replays as another's (or as the tree's).
+    #[test]
+    fn the_producer_is_part_of_a_chunks_identity() {
+        let tree = chunk_key(&chunk(ChunkTag::Tree), 0, 1.0, None);
+        let first = chunk_key(&chunk(ChunkTag::Overlay(0)), 0, 1.0, None);
+        let second = chunk_key(&chunk(ChunkTag::Overlay(1)), 0, 1.0, None);
+
+        assert_ne!(tree, first, "a tree chunk and an overlay share a key");
+        assert_ne!(first, second, "two producers share a key");
+        assert_eq!(
+            first,
+            chunk_key(&chunk(ChunkTag::Overlay(0)), 0, 1.0, None),
+            "the same producer's identical content is the same entry"
+        );
+    }
+}

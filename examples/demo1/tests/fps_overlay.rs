@@ -54,7 +54,7 @@ fn render_counter() -> Vec<u8> {
         .push(ResolvedRect::new(0.0, 0.0, 10.0, 10.0));
 
     let mut counter = fps::Fps::new();
-    counter.render_overlay(&mut OverlayPainter::new(&mut scene), &caps, &diagnostics);
+    counter.render_overlay(&mut OverlayPainter::new(&mut scene, 0), &caps, &diagnostics);
 
     let gpu = pollster::block_on(WgpuContext::init_headless(W, H)).expect("headless context");
     let mut renderer = WgpuRenderer::new(gpu);
@@ -88,14 +88,14 @@ fn the_counter_repaints_only_when_its_text_changes() {
     let mut scene = Scene::new();
 
     // First frame: nothing has been drawn yet, so the box has to be painted once.
-    counter.render_overlay(&mut OverlayPainter::new(&mut scene), &caps, &damaged);
+    counter.render_overlay(&mut OverlayPainter::new(&mut scene, 0), &caps, &damaged);
     assert!(
         counter.overlay_damage().is_some(),
         "the first frame painted no counter"
     );
     // Same label, same place: no damage, so the app's frame stays as cheap as the app made it.
     scene.clear();
-    counter.render_overlay(&mut OverlayPainter::new(&mut scene), &caps, &damaged);
+    counter.render_overlay(&mut OverlayPainter::new(&mut scene, 0), &caps, &damaged);
     assert_eq!(
         counter.overlay_damage(),
         None,
@@ -104,7 +104,7 @@ fn the_counter_repaints_only_when_its_text_changes() {
     // A different label is a repaint even though the box sits still, which is what a frame rate
     // ticking from one digit count to another looks like.
     scene.clear();
-    counter.render_overlay(&mut OverlayPainter::new(&mut scene), &caps, &settled);
+    counter.render_overlay(&mut OverlayPainter::new(&mut scene, 0), &caps, &settled);
     assert!(
         counter.overlay_damage().is_some(),
         "a changed counter did not repaint itself"

@@ -21,6 +21,29 @@ pub struct InheritedClip {
 /// crosses a chunk boundary, which is what keeps a clipped parent's contents clipped.
 pub type InheritedClips = SmallVec<[InheritedClip; 2]>;
 
+/// Who produced a chunk.
+///
+/// The compile pass emits `Tree` chunks, one per layout boundary or layer; an extension's
+/// overlay is a chunk with none of that history — no node, no retained raster, appended after the
+/// frame compiled. Tagging says so, so the overlay's lifecycle is its own: `Scene::drop_overlays`
+/// removes exactly the tagged chunks and banks their bounds as damage, instead of truncating the
+/// display list at an index that a different chunk count invalidates.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub enum ChunkTag {
+    /// Emitted by the compile pass from the retained tree.
+    #[default]
+    Tree,
+    /// Recorded by an extension through `OverlayPainter`, `id` naming the producer.
+    Overlay(u32),
+}
+
+impl ChunkTag {
+    /// Whether this chunk belongs to the tree rather than to an overlay.
+    pub fn is_tree(self) -> bool {
+        matches!(self, Self::Tree)
+    }
+}
+
 /// A discrete, bounded slice of drawing commands belonging to a layout boundary or layer.
 ///
 /// Coordinate contract (chunk-local emission):
@@ -39,6 +62,8 @@ pub type InheritedClips = SmallVec<[InheritedClip; 2]>;
 #[derive(Clone, Debug, Default)]
 pub struct SceneChunk {
     pub bounds: ResolvedRect,
+    /// Who emitted this chunk: the compile pass or an overlay producer.
+    pub tag: ChunkTag,
     pub abs_origin: Point,
     /// Generational node identity that produced this chunk, for frame tracing.
     pub trace_owner: Option<u64>,
@@ -84,6 +109,7 @@ impl SceneChunk {
     pub fn new(bounds: ResolvedRect, abs_origin: Point) -> Self {
         Self {
             bounds,
+            tag: ChunkTag::Tree,
             abs_origin,
             trace_owner: None,
             commands: Arc::new(Vec::new()),
@@ -105,6 +131,7 @@ impl SceneChunk {
     ) -> Self {
         Self {
             bounds,
+            tag: ChunkTag::Tree,
             abs_origin,
             trace_owner: None,
             commands: Arc::new(commands),
@@ -122,6 +149,7 @@ impl SceneChunk {
     pub fn with_layer(bounds: ResolvedRect, abs_origin: Point, layer_id: LayerId) -> Self {
         Self {
             bounds,
+            tag: ChunkTag::Tree,
             abs_origin,
             trace_owner: None,
             commands: Arc::new(Vec::new()),

@@ -74,10 +74,6 @@ second backend. Domain-isolation findings keep their IDs in `audit.md`; defensiv
   - Why deferred: every remaining pointer key is a within-session identity *whose payload the key holder retains*, so nothing can be served wrongly today. A `ContentId` is only worth its hashing cost once something wants to share a cache across processes, persist it, or lower chunks on a worker pool — the threading item above is the trigger.
   - Where: `crates/engines/riode-engine-wgpu/src/{image.rs,glyph/raster.rs,command/batch.rs}`, `crates/core/riode-core/src/pipeline/compile/`.
   - Gate, when un-deferred: no cache key contains a raw address; the type exists and every key uses it.
-- [ ] 🧱 **Overlay contract: tagged overlay chunks** — overlays still arrive as appended raw chunks truncated by `overlay_base` at the start of the next frame, so an extension's overlay bypasses chunk cache, damage and lifecycle.
-  - Producers, verified: `riode-devtools/src/inspector.rs:175` and the two example HUDs (`examples/common/stats.rs:157`, `examples/common/fps.rs:177`), all through `app/extension.rs:72` and `app/painter.rs:26` (`OverlayPainter::record`). `riode-facade` contains no overlay producer.
-  - Where: `runtime/engine.rs:47-50` (`overlay_base`, set at `:869`; `begin_overlay` truncates at `:293-296`).
-  - Gate: an overlay is a first-class chunk with a cache key and a damage contribution, authored through one API — one API already exists, so the gate is the tagging, not the entry point.
 
 ## Module tree and function structure
 

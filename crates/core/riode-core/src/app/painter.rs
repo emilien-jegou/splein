@@ -7,13 +7,15 @@ use crate::scene::{Scene, SceneChunk};
 pub struct OverlayPainter<'s> {
     /// Frame display list the recorded chunks are appended to.
     scene: &'s mut Scene,
+    /// This producer's identity, stamped on every chunk it records.
+    producer: u32,
 }
 
 impl<'s> OverlayPainter<'s> {
     /// Constructs a painter appending chunks to the given display list.
     #[inline(always)]
-    pub fn new(scene: &'s mut Scene) -> Self {
-        Self { scene }
+    pub fn new(scene: &'s mut Scene, producer: u32) -> Self {
+        Self { scene, producer }
     }
 
     /// Records one overlay chunk bounded by `bounds`, discarding it when empty.
@@ -26,8 +28,6 @@ impl<'s> OverlayPainter<'s> {
     pub fn record(&mut self, bounds: ResolvedRect, draw: impl FnOnce(&mut SceneChunk)) {
         let mut chunk = SceneChunk::new(bounds, Point::ZERO);
         draw(&mut chunk);
-        if !chunk.is_empty() {
-            self.scene.push_chunk(chunk);
-        }
+        self.scene.push_overlay(self.producer, chunk);
     }
 }

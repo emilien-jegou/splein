@@ -196,6 +196,10 @@ too old). The edit is small; the verification is the developer's.
   `roadmap/architecture.md` with the "decisions that bind" bullet rewritten to match.
 - `Sheet` is **deferred**, owner's call 2026-12-07: a demo component, not a seam. `Tiles` already
   exercises the two-axis `ScrollWindow` path, so nothing in the framework waits on it.
+- Overlay chunks are **tagged** now (`ChunkTag::{Tree, Overlay(producer)}`, with a damage
+  contribution that only fires when an overlay's content or bounds change), and the GPU ledger is a
+  per-renderer `GpuMeter` rather than three process statics — both were on this list and both
+  landed.
 - D2's step 2 (the `ResolvedRect` extent becoming a `Px`) is **dropped**, owner's call 2026-12-07:
   `pub width: Px, pub height: Px` spends `.get()` on every read to buy a clamp no reader can
   observe. A clamp that matters belongs to the engine's frame arithmetic, where the numbers are

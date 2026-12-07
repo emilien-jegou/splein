@@ -206,9 +206,6 @@ impl Engine {
             );
             self.hot_reload.record_report(&report);
         }
-        // Everything present now is compiled content; extension overlays are
-        // appended after this call and dropped by `begin_overlay` next frame.
-        self.presentation.overlay_base = self.presentation.scene.len();
 
         FrameReport { stats, diagnostics }
     }

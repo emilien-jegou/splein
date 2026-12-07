@@ -27,11 +27,6 @@ pub(super) struct Presentation {
     /// Separate from `damage` because a resize, a background change or a backend swap can happen
     /// between two frames: the request must survive until a frame can act on it.
     pub(super) pending_damage: DamageRegion,
-    /// Scene chunk count at the end of the last compiled frame.
-    ///
-    /// Extension overlays are appended after that mark; truncating to it is what keeps idle
-    /// frames from accumulating stale overlay copies.
-    pub(super) overlay_base: usize,
     /// The reusable overlap of a resize, for the renderer's canvas preservation.
     pub(super) pending_preserved_canvas_rect: Option<ResolvedRect>,
 }
@@ -46,7 +41,6 @@ impl Presentation {
             scale_factor: 1.0,
             damage: DamageRegion::new(),
             pending_damage: DamageRegion::new(),
-            overlay_base: 0,
             pending_preserved_canvas_rect: None,
         }
     }
@@ -105,10 +99,20 @@ impl Engine {
     /// Drops overlay chunks injected by extensions in the previous frame.
     ///
     /// Idle frames reuse the compiled scene instead of recompiling it, so without this an overlay
-    /// appended every present would accumulate duplicate (and possibly stale) copies.
+    /// appended every present would accumulate duplicate (and possibly stale) copies. The drop is
+    /// by tag, not by index, and the bounds it freed are banked as damage: nothing in the tree
+    /// under an overlay changed, so the overlay's own disappearance is the only reason to repaint
+    /// those pixels.
     pub fn begin_overlay(&mut self) {
-        let base = self.presentation.overlay_base.min(self.presentation.scene.len());
-        self.presentation.scene.chunks.truncate(base);
+        self.presentation.scene.begin_overlays();
+    }
+
+    /// Closes the overlay pass: a producer that drew last frame and not this one is erased, so its
+    /// box is banked as damage.
+    ///
+    /// Must run after every extension recorded, before the frame presents.
+    pub fn end_overlay(&mut self) {
+        self.presentation.scene.end_overlays();
     }
 
     /// Marks the full viewport damaged on the next frame without resizing.

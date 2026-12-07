@@ -123,6 +123,9 @@ fn overlay_caps(engine: &Engine, backend: &dyn Backend) -> OverlayCaps {
 /// Drops last frame's injected overlays, then records this frame's. Idle frames
 /// reuse the compiled scene, so appending without the drop accumulates
 /// duplicate overlay chunks.
+///
+/// Each extension gets a stable producer id — its position in the list — so its chunks are
+/// recognised as its own and a frame that stops drawing drops exactly those.
 fn inject_overlays(
     engine: &mut Engine,
     extensions: &mut [Box<dyn AppExtension>],
@@ -130,9 +133,11 @@ fn inject_overlays(
     diag: &FrameDiagnostics,
 ) {
     engine.begin_overlay();
-    for ext in extensions.iter_mut() {
-        ext.render_overlay(&mut OverlayPainter::new(engine.scene_mut()), caps, diag);
+    for (producer, ext) in extensions.iter_mut().enumerate() {
+        let producer = u32::try_from(producer).unwrap_or(u32::MAX);
+        ext.render_overlay(&mut OverlayPainter::new(engine.scene_mut(), producer), caps, diag);
     }
+    engine.end_overlay();
 }
 
 fn collect_extra_damage(extensions: &[Box<dyn AppExtension>]) -> SmallVec<[ResolvedRect; 4]> {
@@ -152,7 +157,11 @@ fn present_frame(
     #[cfg(feature = "tracy")]
     let _present_span = tracy_client::span!("riode::present");
 
-    let extra_damage = collect_extra_damage(extensions);
+    // What the backend paints beyond the compiled scene: the extensions' own declarations, plus
+    // every region this frame's overlays touched (a tagged overlay chunk is not in the tree's
+    // damage, so it says so itself).
+    let mut extra_damage = collect_extra_damage(extensions);
+    extra_damage.extend_from_slice(engine.scene().overlay_damage());
     let damage = engine.current_damage().clone();
     let (lw, lh) = engine.logical_size();
     let frame = Present {
