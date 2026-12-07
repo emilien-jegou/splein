@@ -28,6 +28,12 @@ pub struct PointerRouter {
     pub(crate) tracker: PointerTracker,
     pub(crate) chain: Vec<HitNode>,
     pub(crate) hovered: Option<NodeId>,
+    /// Where the pointer was on the last event that had it inside a hovered box.
+    ///
+    /// A leave fires on the move that *exits*, so the event's own position is already outside the
+    /// box. A handler answering "which edge did I exit by" needs the point it was still inside, and
+    /// this is that point.
+    hover_position: Option<Point>,
     pub(crate) press_chain: Vec<NodeId>,
     /// The node a live multi-contact gesture belongs to: the common ancestor of
     /// the two contacts' targets, decided when the gesture starts.
@@ -79,6 +85,7 @@ impl PointerRouter {
             tracker: PointerTracker::new(),
             chain: Vec::new(),
             hovered: None,
+            hover_position: None,
             press_chain: Vec::new(),
             gesture_target: None,
             hold: None,
@@ -943,24 +950,31 @@ impl PointerRouter {
             .find(|hit| absorbs(arena, hit.id) || hovers(arena, hit.id))
             .map(|hit| hit.id);
         if next == self.hovered {
+            if next.is_some() {
+                self.hover_position = Some(event.position);
+            }
             return false;
         }
         let mut handled = false;
-        let position = event.position;
-        let hovering = HoverInfo {
-            position,
-            kind: event.kind,
-            force: event.force,
-        };
         if let Some(leaving) = self.hovered {
             if arena.is_valid(leaving) {
-                let info = hovering;
+                // The last position *inside*, not the destination: the move that reports the leave
+                // has already carried the pointer out of the box.
+                let info = HoverInfo {
+                    position: self.hover_position.unwrap_or(event.position),
+                    kind: event.kind,
+                    force: event.force,
+                };
                 handled |= fire(arena, leaving, |h| h.fire_pointer_leave(&info)).0;
                 handled |= write_axis_bit(arena, leaving, AxisTarget::Hovered, false);
             }
         }
         if let Some(entering) = next {
-            let info = hovering;
+            let info = HoverInfo {
+                position: event.position,
+                kind: event.kind,
+                force: event.force,
+            };
             // Hover rides the typed channel too, so a tooltip or a hover-driven animation can listen
             // without declaring an `on_pointer_enter` slot it does not otherwise want.
             handled |= super::super::event::dispatch_up(arena, entering, &info)
@@ -969,6 +983,7 @@ impl PointerRouter {
             handled |= write_axis_bit(arena, entering, AxisTarget::Hovered, true);
         }
         self.hovered = next;
+        self.hover_position = next.map(|_| event.position);
         handled
     }
 

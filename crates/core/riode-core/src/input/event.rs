@@ -100,9 +100,13 @@ pub struct PointerEvent {
 }
 
 impl PointerEvent {
-    /// Whether this event carries a held button, whether it moved or not.
+    /// Whether this event's phase is the drag one: the button is held *and* the pointer moved.
+    ///
+    /// Not "is a button held" — a `Down` that has not moved yet and an `Up` that has both answer
+    /// `false`, and the tracker is the thing that knows whether a drag is live
+    /// (`PointerTracker::is_dragging`). The name says which of the two questions this answers.
     #[inline(always)]
-    pub fn is_dragging(&self) -> bool {
+    pub fn is_drag_phase(&self) -> bool {
         matches!(self.phase, PointerPhase::Drag)
     }
 }

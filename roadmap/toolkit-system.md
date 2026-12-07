@@ -72,39 +72,6 @@ Everything shipped stays shipped: `dbus`, `io`, `xdg`, `desktop`, `power`, `netw
 
 ## riode-core input — carried over from the bug sweep
 
-- [ ] 🐛 **`PointerEvent::is_dragging` doc and impl disagree.**
-  `crates/core/riode-core/src/input/event.rs` documents "whether this event carries a held button,
-  whether it moved or not" and implements `matches!(self.phase, PointerPhase::Drag)`, so a `Down` or
-  `Up` with a held button answers `false`.
-  - Why: doc-only today (callers gate on tracker state separately) but a trap for the next caller.
-  - Where: `crates/core/riode-core/src/input/event.rs`.
-  - Gate: rename to `is_drag_phase`, or make the implementation match the doc; test over the four
-    phases.
-
-  ```rust
-  // before — the doc says "carries a held button"; the code answers the `Drag` phase only
-  on_pointer_move={move |e: &PointerEvent| if e.is_dragging() { at.set(e.position) }}
-
-  // after — the Gate's rename: the name answers the phase, not the button
-  on_pointer_move={move |e: &PointerEvent| if e.is_drag_phase() { at.set(e.position) }}
-  ```
-
-- [ ] 🐛 **`pointer_leave` receives the position the pointer moved _to_.**
-  `crates/core/riode-core/src/input/router.rs` (`update_hover`) fires `HoverInfo { position }` from
-  the enclosing move branch, so a leave handler wanting the last inside-position gets the
-  destination.
-  - Why: a handler computing "which edge did I exit by" is wrong on every diagonal exit.
-  - Where: `crates/core/riode-core/src/input/router.rs` (`update_hover`), the hover tracker.
-  - Gate: a leave handler asserts the last inside-position; test walks the pointer out diagonally.
-
-  ```rust
-  // before — `position` is the destination, so "which edge did I exit by" is wrong on every diagonal
-  on_pointer_leave={move |e: &HoverInfo| edge.set(edge_of(e.position))}
-
-  // after — the same handler reading the same field; the value is the last position inside
-  on_pointer_leave={move |e: &HoverInfo| edge.set(edge_of(e.position))}
-  ```
-
 ## Deferred, with reasons
 
 Every item below was researched in `docs/research/more-toolkid.md`. Most are out of scope until a

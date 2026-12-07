@@ -143,3 +143,47 @@ fn the_kind_defaults_to_a_mouse() {
     assert!(PointerKind::Pen.is_pen());
     assert!(!PointerKind::Touch.is_pen());
 }
+
+#[test]
+fn only_the_drag_phase_is_a_drag_phase() {
+    // The accessor answers the phase, not "is a button held": a press that has not moved and a
+    // release both answer false, and the tracker is what knows a drag is live.
+    let phases = [
+        (PointerPhase::Down, false),
+        (PointerPhase::Up, false),
+        (PointerPhase::Move, false),
+        (PointerPhase::Drag, true),
+    ];
+    for (phase, expected) in phases {
+        assert_eq!(
+            event(PointerKind::Mouse, phase, 10.0, 10.0).is_drag_phase(),
+            expected,
+            "{phase:?}"
+        );
+    }
+}
+
+#[test]
+fn a_leave_carries_the_last_position_inside() {
+    // The move that reports a leave has already carried the pointer out of the box, so its own
+    // position is the destination. A handler answering "which edge did I exit by" needs the point
+    // it was still inside.
+    let (mut arena, root) = card();
+    let log = Rc::new(RefCell::new(Vec::new()));
+    install_hover(&mut arena, root, Rc::clone(&log));
+
+    let mut router = PointerRouter::new();
+    router.dispatch(&mut arena, root, &event(PointerKind::Mouse, PointerPhase::Move, 20.0, 30.0));
+    router.dispatch(&mut arena, root, &event(PointerKind::Mouse, PointerPhase::Move, 190.0, 40.0));
+    // A diagonal exit: the destination is far outside on both axes.
+    router.dispatch(&mut arena, root, &event(PointerKind::Mouse, PointerPhase::Move, 400.0, 400.0));
+
+    let seen = log.borrow().clone();
+    assert_eq!(seen.len(), 2, "one enter and one leave: {seen:?}");
+    assert_eq!(seen[0].1.position, Point::new(20.0, 30.0), "the enter is where it came in");
+    assert_eq!(
+        seen[1].1.position,
+        Point::new(190.0, 40.0),
+        "the leave is the last position inside, not the destination"
+    );
+}
