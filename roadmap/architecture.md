@@ -31,9 +31,9 @@ second backend. Domain-isolation findings keep their IDs in `audit.md`; defensiv
   - Needs: a decided key contract — content hash + clip + scale stay in the key, placement becomes a per-chunk uniform.
   - Landed the same day, because the measurement pointed somewhere else: the idle frame's cost was not the two
     misses but the **tile index rebuilt per frame** — ~100 µs of that 133 µs `scene_build` for 25 chunks — so the
-    index is now retained across frames (`renderer/scene_build/selection.rs`: rebuilt only when the ordered chunk
-    bounds, the viewport or the scale change) and its buckets are a dense grid over the viewport instead of a map
-    keyed by tile (`scene/chunk_index.rs`). Idle `scene_build` went 133.1 µs → 37.8 µs and stopped scaling with
+    index is now retained across frames (`renderer/scene_build/selection.rs`, and as of the follow-up below it is
+    patched rather than rebuilt when a chunk moves) and its buckets are a dense grid over the viewport instead of a
+    map keyed by tile (`scene/chunk_index.rs`). Idle `scene_build` went 133.1 µs → 37.8 µs and stopped scaling with
     chunk count (1 card: 37.4 µs, 12 cards: 37.8 µs); the hover arm went 182 µs → 145–170 µs. What the item still
     owns is the two misses below, now ~25 µs of an idle `scene_build` rather than the headline.
   - Re-measured 2026-12-14 through the headless `workload_baseline` (12 cards, 1024×600, `RIODE_BENCH_HOVER=idle`):
@@ -47,15 +47,23 @@ second backend. Domain-isolation findings keep their IDs in `audit.md`; defensiv
     which is a chunk-boundary decision in the compile pass (an animated translate-only subtree as its own chunk),
     not a placement uniform. (a) alone turns one of the two misses into a hit; (b) is what makes the root chunk
     stop paying for a marker.
-  - Measured 2026-12-14 by trying (b) alone, and it is a **regression as things stand**: with the marker in a chunk
-    of its own (the harness mirroring what the split would produce), the idle arm's `scene_build` went 37.8 µs →
-    103.9 µs and the cache went 1 hit + 2 misses → 2 hits + 3 misses. Two reasons, both already named above:
-    (i) the retained selection index is keyed on the **ordered chunk bounds**, so a chunk that moves every frame
-    invalidates it every frame — ~66 µs of rebuild, which is more than the re-lowering the split saves; (ii) the
-    damage-selected chunk's `repaint_clip` is part of the chunk key (`cache.rs`), so a mover misses even when its
-    content is identical — that is (a), still open. So the order is forced: make the index tolerate a mover, then
-    take the damage clip out of the identity, and only then split the mover out of the enclosing chunk. Doing (b)
-    first pays ~66 µs to save ~25 µs.
+  - Measured 2026-12-14 by trying (b) alone, and it was a **regression as things stood**: with the marker in a
+    chunk of its own (the harness mirroring what the split would produce), the idle arm's `scene_build` went
+    37.8 µs → 103.9 µs. Two reasons: (i) the retained selection index was keyed on the **ordered chunk bounds**, so a
+    chunk that moves every frame invalidated it every frame — ~66 µs of rebuild; (ii) the damage-selected chunk's
+    `repaint_clip` is part of the chunk key, so a mover missed even when its content was identical — that is (a).
+    (i) is now fixed and no longer part of the item: `TileChunkIndex::update` patches the entries whose span moved
+    instead of rebuilding, so the same shape costs 48.5 µs instead of 103.9 and a still frame is one comparison per
+    chunk. What that leaves is the split's own residue — 48.5 against 37.8 for the unsplit scene, i.e. an extra
+    chunk's selection work — and a cache count of 2 hits + 2 misses rather than the 0 misses the split is for.
+  - Tried 2026-12-14: taking `repaint_clip` out of the chunk key, which is (a) in its cheapest form. It works on the
+    numbers — the idle arm's misses go 2 → 1 and its hits 1 → 2, because the card that nobody edited stops missing
+    on a damage rect that moved — and it is **wrong**: the emitted op stream bakes the scissor
+    (`Op::BeginLayer::scissor`, `Op::Glyphs::scissor`, …), the layer cull reads that baked rect at replay time, and
+    `a_card_outside_the_damaged_clip_is_not_drawn` fails the moment the clip stops being identity. Worse, the
+    reversal: a stream cached under a narrow scissor and replayed under a wide one would drop layers that should
+    paint. So (a) is not a key change; it is the scissor leaving the op stream — the cull moving to replay time,
+    where the current rect is known — and only then does the clip stop being part of the identity.
   - (b) also carries a paint-order consequence that needs the owner's eye before it ships: a node given its own
     window is a stacking context, so it paints after the parent's own stream — i.e. above a *later* flow sibling,
     where today it paints in tree order. Every existing window (clip, absolute) already has that property, and an
