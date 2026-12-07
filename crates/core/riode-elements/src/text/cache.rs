@@ -128,7 +128,20 @@ impl StyleKey {
             wrap: params.wrap,
             overflow: params.overflow,
             max_lines: params.max_lines,
-            max_width_bits: quantize_bits(params.constraints.max_width),
+            // A run that cannot break has one layout whatever width it is offered, and a start-aligned
+            // line sits where it would sit at any width. Keying on the width anyway is what made an
+            // animating card re-shape every run inside it, once per width bucket per frame.
+            //
+            // Center, end and justified alignments are the exception, and are excluded rather than
+            // special-cased: `apply_alignment` distributes lines across the box, so those runs really
+            // do have a different layout at every width. The sentinel is the one `quantize_bits` gives
+            // a non-finite width, so such a run shares a bucket with the unbounded shapes the
+            // min/max-content probes already take.
+            max_width_bits: if params.wrap.is_nowrap() && params.align == TextAlign::Start {
+                u32::MAX
+            } else {
+                quantize_bits(params.constraints.max_width)
+            },
             spans: params
                 .spans
                 .iter()
@@ -417,5 +430,55 @@ mod tests {
     fn degenerate_widths_share_one_bucket() {
         assert_eq!(quantize_bits(f32::INFINITY), quantize_bits(f32::NAN));
         assert_eq!(quantize_bits(0.0), quantize_bits(-0.0));
+    }
+
+    /// A run that cannot break has the same layout at every width, so a box that animates its width
+    /// must not re-shape the text inside it.
+    ///
+    /// This is the shape of the drag cliff: a card's width animates, every `fill` descendant's
+    /// available width changes, and a width-keyed cache misses wholesale — one Parley shape per run
+    /// per width bucket per frame, for a layout that cannot differ. Keying a no-break, start-aligned
+    /// run without its width is what makes the animation path a cache hit.
+    #[test]
+    fn a_run_that_cannot_break_is_one_entry_across_widths() {
+        let cache = ShapedTextCache::new();
+        let stored = dummy_layout();
+        let mut wide = params_for("hello", 400.0);
+        wide.wrap = TextWrap::NoWrap;
+        cache.store(&wide, Arc::clone(&stored));
+
+        for width in [40.0, 120.0, 399.0, 4_000.0] {
+            let mut narrow = params_for("hello", width);
+            narrow.wrap = TextWrap::NoWrap;
+            let hit = cache
+                .get(&narrow)
+                .unwrap_or_else(|| panic!("a no-break run at {width}px must hit the 400px entry"));
+            assert!(Arc::ptr_eq(&hit, &stored), "width {width}");
+        }
+    }
+
+    /// The two exceptions stay keyed on their width, because their layout really does depend on it.
+    #[test]
+    fn alignment_and_wrapping_still_key_on_the_width() {
+        let cache = ShapedTextCache::new();
+        cache.store(&params_for("hello", 400.0), dummy_layout());
+
+        // Wrapping: the width decides where the breaks are.
+        assert!(cache.get(&params_for("hello", 300.0)).is_none());
+
+        // Centred, end and justified runs place their lines across the box, so a narrower box is a
+        // different layout even when the run cannot break.
+        for align in [TextAlign::Center, TextAlign::End, TextAlign::Justify] {
+            let mut wide = params_for("hello", 400.0);
+            wide.wrap = TextWrap::NoWrap;
+            wide.align = align;
+            let mut narrow = params_for("hello", 300.0);
+            narrow.wrap = TextWrap::NoWrap;
+            narrow.align = align;
+            assert!(
+                StyleKey::from_params(&wide) != StyleKey::from_params(&narrow),
+                "{align:?} places lines across the box, so width is part of its layout"
+            );
+        }
     }
 }

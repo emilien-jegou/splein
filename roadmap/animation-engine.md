@@ -29,16 +29,20 @@ CPU-bound path by 10–20×, which reads as "really slow" with no defect at all.
 
 ## Branch B — the measure cliff
 
-- [ ] 🔬 **Check whether single-line text re-shapes under a width-only constraint change.** A card whose
-  width animates changes every `fill` descendant's available width, so the constraint-keyed layout
-  cache misses wholesale. If `layout/measure.rs` re-shapes non-wrapping text whose *available* width
-  changed, that is the cliff, and a shaping cache keyed on `(text, font, size)` — independent of
-  available width for non-wrapping text — is the single highest-value fix in this domain.
-  - Why: 0.25–1 µs per node × demo3's ~300 nodes is 75–300 µs per frame, which is the whole budget
-    at 120 Hz.
-  - Where: `crates/core/riode-core/src/layout/measure.rs`, `layout/engine.rs`.
-  - Gate: a width-only change on non-wrapping text makes zero shaping calls (counted), and a card
-    re-shapes only when its text or font actually changes.
+**Closed 2026-12-15, and the cliff was where the item said it would be.** The answer to its question
+is *yes*: a width-only constraint change did re-shape every non-wrapping run inside it. The intrinsic
+cache is keyed by `Constraints`, so an animating width misses it, re-enters the primitive's
+`measure`, and reached the shaping cache — whose key carried the available width
+(`cache.rs::StyleKey::max_width_bits`) for *every* run, including runs that cannot break. A no-break,
+start-aligned run has exactly one layout at any width, so the fix is the one the item named: that key
+no longer carries the width for those runs (`align` other than `Start`, and every wrapping policy,
+still do — `apply_alignment` distributes lines across the box, so their layouts really do differ per
+width). Two tests pin both sides, including that the four cases which must miss still miss.
+
+What remains under this heading is *not* shaping: a width change still misses the intrinsic cache, so
+each node walks its measure chain once per width bucket. That is a cheaper item than the one closed
+here and it is not listed until the mid-drag phase line (the first item) says layout is what
+dominates.
 
 ## Branch A — the full-frame drag path
 
