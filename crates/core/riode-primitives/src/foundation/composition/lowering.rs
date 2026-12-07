@@ -4,9 +4,17 @@ use riode::foundation::{Geo, Pass};
 
 use super::imports::*;
 
+/// The bytes a pass occupies in its group's uniform block, before alignment.
+///
+/// A pass counts lanes and the block is counted in bytes: this is the one place the two meet, so
+/// the count a pass reports and the room the block gives it cannot be decided separately.
+pub(super) fn pass_bytes(pass: &dyn Pass) -> usize {
+    pass.param_lanes() * 4
+}
+
 /// Marks a pass whose uniforms the composer must rebuild from whole vec4 lanes:
-/// `// pass-uniforms: Name` hands the pass one `vec4<f32>` argument per 16 bytes of
-/// `uniform_size`, in declaration order, as `Name(data[i], data[i + 1], …)`.
+/// `// pass-uniforms: Name` hands the pass one `vec4<f32>` argument per 16 bytes of its lanes,
+/// in declaration order, as `Name(data[i], data[i + 1], …)`.
 fn uniform_struct(src: &str) -> Option<&str> {
     src.lines()
         .find_map(|line| line.trim().strip_prefix("// pass-uniforms:"))
@@ -35,7 +43,7 @@ pub(super) fn push_indexed_declarations(
     let mut declared_shadow = false;
     for (offset, pass) in passes.iter().enumerate() {
         let idx = base + offset;
-        total += aligned(pass.uniform_size());
+        total += aligned(pass_bytes(*pass));
         let mut src = body_of(*pass).to_owned();
         if src.trim().is_empty() {
             continue;
@@ -88,7 +96,7 @@ pub(super) fn push_indexed_calls(
     let mut offset = start;
     for (index, pass) in passes.iter().enumerate() {
         let idx = base + index;
-        let size = pass.uniform_size();
+        let size = pass_bytes(*pass);
         let src = body_of(*pass);
         // A pass with no body is a marker: `BlendMode` lands the chain, it does not paint.
         // `push_declarations` skipped its WGSL, so calling it would name a function that was
@@ -187,14 +195,17 @@ pub(super) fn push_composite_epilogue(wgsl: &mut String, mode_id: i32) {
     }
 }
 
-/// Streams every pass's uniform bytes, in declaration order.
-pub(super) fn write_uniforms(passes: &[&dyn Pass], geo: &Geo, buffer: &mut [u8]) -> usize {
+/// Fills every pass's parameter lanes, in declaration order, and returns the lanes used.
+///
+/// The block is a slice of lanes and each pass gets exactly the ones it reported: the offset moves
+/// by the aligned byte width divided back into lanes, so `param_lanes` and this loop cannot drift.
+pub(super) fn write_params(passes: &[&dyn Pass], geo: &Geo, lanes: &mut [f32]) -> usize {
     let mut offset = 0;
     for pass in passes {
-        let size = pass.uniform_size();
-        if size > 0 {
-            pass.write_uniforms(geo, &mut buffer[offset..offset + size]);
-            offset += aligned(size);
+        let count = pass.param_lanes();
+        if count > 0 {
+            pass.params(geo, &mut lanes[offset..offset + count]);
+            offset += aligned(pass_bytes(*pass)) / 4;
         }
     }
     offset

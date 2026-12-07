@@ -18,12 +18,12 @@ impl<P: Pass> Pass for Tuned<P> {
         Some(body_of(&self.inner))
     }
 
-    fn uniform_size(&self) -> usize {
-        self.inner.uniform_size()
+    fn param_lanes(&self) -> usize {
+        self.inner.param_lanes()
     }
 
-    fn write_uniforms(&self, geo: &Geo, buffer: &mut [u8]) {
-        self.inner.write_uniforms(geo, buffer);
+    fn params(&self, geo: &Geo, lanes: &mut [f32]) {
+        self.inner.params(geo, lanes);
     }
 
     fn needs(&self) -> Needs {
@@ -60,10 +60,10 @@ impl Pass for Tap {
     fn own_body(&self) -> Option<&'static str> {
         Some(TAP_WGSL)
     }
-    fn uniform_size(&self) -> usize {
+    fn param_lanes(&self) -> usize {
         0
     }
-    fn write_uniforms(&self, _geo: &Geo, _buffer: &mut [u8]) {}
+    fn params(&self, _geo: &Geo, _buffer: &mut [f32]) {}
     fn needs(&self) -> Needs {
         Needs::backdrop(true)
     }

@@ -59,11 +59,11 @@ impl Pass for InvertGlowEffect {
         Some(INVERT_EFFECT_WGSL)
     }
 
-    fn uniform_size(&self) -> usize {
+    fn param_lanes(&self) -> usize {
         0
     }
 
-    fn write_uniforms(&self, _geo: &Geo, _buffer: &mut [u8]) {}
+    fn params(&self, _geo: &Geo, _buffer: &mut [f32]) {}
 }
 
 // ============================================================================
@@ -115,11 +115,11 @@ impl Pass for GoldBorderOverlay {
         Some(OVERLAY_WGSL)
     }
 
-    fn uniform_size(&self) -> usize {
+    fn param_lanes(&self) -> usize {
         0
     }
 
-    fn write_uniforms(&self, _geo: &Geo, _buffer: &mut [u8]) {}
+    fn params(&self, _geo: &Geo, _buffer: &mut [f32]) {}
 }
 
 // ============================================================================

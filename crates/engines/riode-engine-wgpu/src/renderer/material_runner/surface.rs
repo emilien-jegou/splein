@@ -121,7 +121,7 @@ impl<'a> MaterialRunner<'a> {
         entry.uniform_bind_group.as_ref()?;
         let size = composed.total_uniform_size.max(16);
         let offset = self.buffers.alloc_uniform_offset(size)?;
-        let mut bytes = vec![0u8; size];
+        let mut lanes = vec![0.0f32; size / 4];
         // Geometry comes from the content box, never the coverage quad: the quad is grown by
         // the paint outsets, and resolving a shape against it would inflate every silhouette
         // by that band.
@@ -135,10 +135,11 @@ impl<'a> MaterialRunner<'a> {
             draw.phase,
             draw.group,
             &geo,
-            &mut bytes,
+            &mut lanes,
             self.fusion,
         );
-        self.buffers.stage_uniform(offset, &bytes);
+        self.buffers
+            .stage_uniform(offset, bytemuck::cast_slice(&lanes));
         Some(offset)
     }
 

@@ -59,17 +59,17 @@ impl Pass for Body {
         Some(BODY_WGSL)
     }
 
-    fn uniform_size(&self) -> usize {
-        16
+    fn param_lanes(&self) -> usize {
+        4
     }
 
-    fn write_uniforms(&self, _geo: &Geo, buffer: &mut [u8]) {
+    fn params(&self, _geo: &Geo, lanes: &mut [f32]) {
         let op = match self.op {
             Op::Grey => 0.0f32,
             Op::Identity => 1.0,
             Op::Half => 2.0,
         };
-        buffer[..4].copy_from_slice(&op.to_ne_bytes());
+        lanes[0] = op;
     }
 
     fn needs(&self) -> Needs {

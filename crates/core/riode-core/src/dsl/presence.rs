@@ -263,12 +263,14 @@ impl Pass for ExitFade {
         crate::foundation::pass::StageId::of("exit-fade")
     }
 
-    fn uniform_size(&self) -> usize {
-        16
+    fn param_lanes(&self) -> usize {
+        4
     }
 
-    fn write_uniforms(&self, _geo: &Geo, buffer: &mut [u8]) {
-        buffer[0..4].copy_from_slice(&self.0.to_le_bytes());
+    fn params(&self, _geo: &Geo, lanes: &mut [f32]) {
+        if let Some(slot) = lanes.first_mut() {
+            *slot = self.0;
+        }
     }
 }
 

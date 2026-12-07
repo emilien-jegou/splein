@@ -124,11 +124,11 @@ impl Pass for Blur {
          \x20   (*payload).color = px;\n}\n")
     }
 
-    fn uniform_size(&self) -> usize {
+    fn param_lanes(&self) -> usize {
         0
     }
 
-    fn write_uniforms(&self, _geo: &Geo, _buffer: &mut [u8]) {}
+    fn params(&self, _geo: &Geo, _buffer: &mut [f32]) {}
 
     fn needs(&self) -> Needs {
         Needs::backdrop(true)

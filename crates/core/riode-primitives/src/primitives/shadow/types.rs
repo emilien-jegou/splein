@@ -364,19 +364,19 @@ fn pass_apply(payload: ptr<function, FragmentPayload>, uniforms: ShadowUniforms)
 }
 "#;
 
-const SHADOW_UNIFORM_BYTES: usize = 240;
+const SHADOW_PARAM_LANES: usize = 60;
 
 impl Pass for Shadow {
     fn stage(&self) -> riode::foundation::pass::StageId {
         riode::foundation::pass::StageId::of("shadow")
     }
 
-    fn uniform_size(&self) -> usize {
-        SHADOW_UNIFORM_BYTES
+    fn param_lanes(&self) -> usize {
+        SHADOW_PARAM_LANES
     }
 
-    fn write_uniforms(&self, geo: &Geo, buffer: &mut [u8]) {
-        let mut values = [0.0f32; SHADOW_UNIFORM_BYTES / 4];
+    fn params(&self, geo: &Geo, lanes: &mut [f32]) {
+        let mut values = [0.0f32; SHADOW_PARAM_LANES];
         let lin = self.color.to_linear();
         values[0..4].copy_from_slice(&[lin.r, lin.g, lin.b, lin.a]);
         values[4..8].copy_from_slice(&[
@@ -401,7 +401,7 @@ impl Pass for Shadow {
             ]);
             values[vector + 4..vector + 8].copy_from_slice(&[layer.opacity, 0.0, 0.0, 0.0]);
         }
-        write_lanes(buffer, 0, &values);
+        write_lanes(lanes, 0, &values);
     }
 
     fn reach(&self, _geo: &Geo) -> Reach {

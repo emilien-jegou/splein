@@ -62,15 +62,15 @@ impl Pass for Fill {
         }
     }
 
-    fn uniform_size(&self) -> usize {
+    fn param_lanes(&self) -> usize {
         match &self.paint {
             // A list is flattened at apply time and never compiles as one pass.
-            Paint::Solid(_) | Paint::List(_) => 16, // vec4<f32> (RGBA)
-            Paint::Gradient(gradient) => gradient.uniform_size(),
+            Paint::Solid(_) | Paint::List(_) => 4, // vec4<f32> (RGBA)
+            Paint::Gradient(gradient) => gradient.param_lanes(),
         }
     }
 
-    fn write_uniforms(&self, geo: &Geo, buffer: &mut [u8]) {
+    fn params(&self, geo: &Geo, lanes: &mut [f32]) {
         match &self.paint {
             Paint::List(_) => {}
             Paint::Solid(color) => {
@@ -78,9 +78,9 @@ impl Pass for Fill {
                 // sRGB-encoded author color converts once, here, at the CPU
                 // boundary); the sRGB-tagged render target re-encodes on store.
                 let lin = color.to_linear();
-                write_lanes(buffer, 0, &[lin.r, lin.g, lin.b, lin.a]);
+                write_lanes(lanes, 0, &[lin.r, lin.g, lin.b, lin.a]);
             }
-            Paint::Gradient(gradient) => gradient.write_uniforms(geo, buffer),
+            Paint::Gradient(gradient) => gradient.params(geo, lanes),
         }
     }
 }

@@ -142,21 +142,16 @@ impl Pass for Stroke {
         Reach::painting(Outsets::all((self.width * 0.5).ceil()))
     }
 
-    fn uniform_size(&self) -> usize {
-        // WGSL 16-byte alignment: vec4<f32> (16 bytes) + f32 + 12 bytes pad = 32 bytes
-        32
+    fn param_lanes(&self) -> usize {
+        8 // vec4<f32> colour, then the width in the next lane and three spent on alignment
     }
 
-    fn write_uniforms(&self, _geo: &Geo, buffer: &mut [u8]) {
-        // [0..16]: color (RGBA f32) — linear RGB (see fill::write_uniforms).
+    fn params(&self, _geo: &Geo, lanes: &mut [f32]) {
+        // Lanes 0..4: colour — linear RGB, converted once here (see `fill`).
         let lin = self.color.to_linear();
-        write_lanes(buffer, 0, &[lin.r, lin.g, lin.b, lin.a]);
-
-        // [16..20]: stroke width
-        write_lane(buffer, 4, self.width);
-
-        // [20..32]: zero padding for 16-byte struct alignment
-        buffer[20..32].fill(0);
+        write_lanes(lanes, 0, &[lin.r, lin.g, lin.b, lin.a]);
+        // Lane 4: stroke width. The rest is alignment, and arrives already zero.
+        write_lane(lanes, 4, self.width);
     }
 }
 

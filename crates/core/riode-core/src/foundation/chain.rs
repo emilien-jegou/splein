@@ -189,11 +189,11 @@ where
     fn stage(&self) -> StageId {
         (self.0)(&Geo::default()).stage()
     }
-    fn uniform_size(&self) -> usize {
-        (self.0)(&Geo::default()).uniform_size()
+    fn param_lanes(&self) -> usize {
+        (self.0)(&Geo::default()).param_lanes()
     }
-    fn write_uniforms(&self, geo: &Geo, buffer: &mut [u8]) {
-        (self.0)(geo).write_uniforms(geo, buffer);
+    fn params(&self, geo: &Geo, lanes: &mut [f32]) {
+        (self.0)(geo).params(geo, lanes);
     }
     fn needs(&self) -> Needs {
         (self.0)(&Geo::default()).needs()

@@ -61,6 +61,19 @@ three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path
   - Where: the toolkit query page (the `63Hooks.mdx` class) for the read view, the control-flow
     page for keyed lists.
   - Gate: each page names the new spelling in one line and its example compiles.
+- [ ] 🧭 **A custom paint is a stage name and a lane count, and no page says so** (from the
+  closed `architecture.md` paint ABI) — `Pass` is now the whole contract for writing a primitive:
+  `stage()` names the body, `own_body()` ships one when the paint carries its own WGSL,
+  `param_lanes()` says how many `f32` lanes it fills and `params(geo, lanes)` fills them. The
+  compositor owns the packing: a pass never sees a byte buffer, and `riode_primitives::stage_source`
+  is the one table a new stage registers in.
+  - Why: the trait's three former shader/byte hooks are the ones a reader copies from a primitive
+    that ships today (blur is the smallest: one stage name, one lane). Nothing on the site shows the
+    shape, so a custom pass is only learnable by reading `riode-primitives`.
+  - Where: the primitives page beside the paint/shape grammar, and wherever `filter`/`effects` teach
+    what a stage is.
+  - Gate: the page shows one `impl Pass` end to end — a stage name, a lane count, a `params` body —
+    and states that the composer writes the block, not the pass.
 - [ ] 🧭 **Every grammar has a run-time door, and only three pages say so** (from the
   closed `grammars.md`) — the migration gave `filter`, `shape`, `transform`, `stroke`, `outline`,
   `cols`, `place` and `mask` a parser Rust can call for a string that only exists at run time.

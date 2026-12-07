@@ -191,10 +191,10 @@ impl riode::foundation::Pass for OutwardPainter {
     fn own_body(&self) -> Option<&'static str> {
         Some("fn pass_apply(payload: ptr<function, FragmentPayload>) {}\n")
     }
-    fn uniform_size(&self) -> usize {
+    fn param_lanes(&self) -> usize {
         0
     }
-    fn write_uniforms(&self, _geo: &Geo, _buffer: &mut [u8]) {}
+    fn params(&self, _geo: &Geo, _buffer: &mut [f32]) {}
     fn reach(&self, _geo: &Geo) -> riode::foundation::Reach {
         riode::foundation::Reach::painting(Outsets::all(self.0))
     }

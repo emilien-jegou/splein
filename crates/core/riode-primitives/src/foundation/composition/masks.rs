@@ -1,7 +1,7 @@
 // Responsibility: Places a paint's mask in one phase and emits its coverage stages into that group.
 
 use super::GroupPhase;
-use super::lowering::{aligned, call_with};
+use super::lowering::{aligned, call_with, pass_bytes};
 use riode::foundation::{Geo, LayerPaint, Mask, MaskOp};
 
 /// Whether `phase` is the one a mask lands in, for this paint.
@@ -38,7 +38,7 @@ pub(super) fn push(wgsl: &mut String, mask: &Mask, base: usize, start: usize) {
         wgsl.push_str(&call_with(
             base + index,
             crate::foundation::stage::body_of(&*stage.pass),
-            stage.pass.uniform_size(),
+            pass_bytes(&*stage.pass),
             offset,
             "&mask_payload",
         ));
@@ -50,7 +50,7 @@ pub(super) fn push(wgsl: &mut String, mask: &Mask, base: usize, start: usize) {
             MaskOp::Subtract => "    mask_cov = mask_cov * (1.0 - mask_payload.color.a);\n",
         };
         wgsl.push_str(combine);
-        offset += aligned(stage.pass.uniform_size()) / 16;
+        offset += aligned(pass_bytes(&*stage.pass)) / 16;
     }
     // Premultiplied: scaling alpha alone would brighten what survives, so the colour scales too.
     wgsl.push_str("    payload.color = payload.color * clamp(mask_cov, 0.0, 1.0);\n");
@@ -65,21 +65,21 @@ pub(super) fn lane_offset(total: usize, mask: &Mask) -> usize {
 pub(super) fn uniform_bytes(mask: &Mask) -> usize {
     mask.stages()
         .iter()
-        .map(|stage| aligned(stage.pass.uniform_size()))
+        .map(|stage| aligned(pass_bytes(&*stage.pass)))
         .sum()
 }
 
-/// Streams a mask's stage uniforms after the phase's own passes and returns the bytes used.
+/// Fills a mask's stage parameters after the phase's own passes and returns the lanes used.
 ///
 /// The order and the alignment have to be the ones [`push`] numbered the lanes with: a mask stage
 /// reading its neighbour's parameters is the kind of bug a picture shows and a type never will.
-pub(super) fn write_uniforms(mask: &Mask, geo: &Geo, buffer: &mut [u8], start: usize) -> usize {
+pub(super) fn write_params(mask: &Mask, geo: &Geo, lanes: &mut [f32], start: usize) -> usize {
     let mut offset = start;
     for stage in mask.stages() {
-        let size = stage.pass.uniform_size();
-        if size > 0 {
-            stage.pass.write_uniforms(geo, &mut buffer[offset..offset + size]);
-            offset += aligned(size);
+        let count = stage.pass.param_lanes();
+        if count > 0 {
+            stage.pass.params(geo, &mut lanes[offset..offset + count]);
+            offset += aligned(pass_bytes(&*stage.pass)) / 4;
         }
     }
     offset

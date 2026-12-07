@@ -98,15 +98,16 @@ pub fn stages_for(paint: &LayerPaint, device: (f32, f32), scale: f32) -> Vec<Com
     (0..group_count(paint, GroupPhase::Composite, Fusion::Fused))
         .map(|group| {
             let composed = compose_group(paint, GroupPhase::Composite, group, Fusion::Fused);
-            let mut uniforms = vec![0u8; composed.total_uniform_size.max(16)];
+            let mut lanes = vec![0.0f32; composed.total_uniform_size.max(16) / 4];
             write_group_uniforms(
                 paint,
                 GroupPhase::Composite,
                 group,
                 &geo,
-                &mut uniforms,
+                &mut lanes,
                 Fusion::Fused,
             );
+            let uniforms: Vec<u8> = lanes.iter().flat_map(|lane| lane.to_ne_bytes()).collect();
             ComposedStage {
                 wgsl: composed.wgsl,
                 uniforms,

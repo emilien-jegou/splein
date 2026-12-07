@@ -69,11 +69,11 @@ impl Pass for LabAndroid {
         Some(WGSL)
     }
 
-    fn uniform_size(&self) -> usize {
-        64
+    fn param_lanes(&self) -> usize {
+        16
     }
 
-    fn write_uniforms(&self, geo: &Geo, buffer: &mut [u8]) {
+    fn params(&self, geo: &Geo, target: &mut [f32]) {
         let half_size = half_extents(geo);
         let short = geo.half_min();
         let lanes = [
@@ -98,7 +98,7 @@ impl Pass for LabAndroid {
                 RIM_WIDTH,
             ],
         ];
-        write_lanes(buffer, &lanes);
+        write_lanes(target, &lanes);
     }
 
     fn needs(&self) -> Needs {

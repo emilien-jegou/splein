@@ -53,12 +53,12 @@ impl Pass for RoundedRect {
         riode::foundation::pass::StageId::of("rounded-rect")
     }
 
-    fn uniform_size(&self) -> usize {
-        16 // vec4<f32>
+    fn param_lanes(&self) -> usize {
+        4 // vec4<f32>
     }
 
-    fn write_uniforms(&self, _geo: &Geo, buffer: &mut [u8]) {
-        write_lanes(buffer, 0, &self.radius);
+    fn params(&self, _geo: &Geo, lanes: &mut [f32]) {
+        write_lanes(lanes, 0, &self.radius);
     }
 
     fn resolve_geo(&self, geo: &mut Geo) {

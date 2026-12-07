@@ -9,14 +9,9 @@ fn geo() -> Geo {
 }
 
 fn check(stage: &dyn Pass, name: &str) {
-    let size = stage.uniform_size();
-    let mut buffer = vec![0u8; size];
-    stage.write_uniforms(&geo(), &mut buffer);
-    let (lanes, _) = buffer.as_chunks::<4>();
-    let nonzero = lanes
-        .iter()
-        .filter(|b| f32::from_ne_bytes(**b) != 0.0)
-        .count();
+    let mut lanes = vec![0.0f32; stage.param_lanes()];
+    stage.params(&geo(), &mut lanes);
+    let nonzero = lanes.iter().filter(|lane| **lane != 0.0).count();
     assert!(nonzero > 0, "{name}: writer produced an empty block");
 }
 

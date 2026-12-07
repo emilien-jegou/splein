@@ -222,21 +222,24 @@ pub fn compose_group(
     }
 }
 
-/// Streams one group's uniform bytes for `phase`, in declaration order.
+/// Fills one group's parameter lanes for `phase`, in declaration order.
+///
+/// Lanes and not bytes: a pass reports numbers and this hands it the room for them. The slice must
+/// be `total_uniform_size / 4` long, which is the same number the shader's uniform block declares.
 pub fn write_group_uniforms(
     paint: &LayerPaint,
     phase: GroupPhase,
     group: usize,
     geo: &Geo,
-    buffer: &mut [u8],
+    lanes: &mut [f32],
     fusion: Fusion,
 ) -> usize {
     let all = passes_of(paint, phase);
     let bounds = group_bounds(paint, phase, fusion);
-    let written = lowering::write_uniforms(&all[bounds[group].clone()], geo, buffer);
+    let written = lowering::write_params(&all[bounds[group].clone()], geo, lanes);
     let last = group + 1 == bounds.len();
     if let (Some(mask), true) = (masks::phase(paint, phase), last) {
-        return masks::write_uniforms(mask, geo, buffer, written);
+        return masks::write_params(mask, geo, lanes, written);
     }
     written
 }

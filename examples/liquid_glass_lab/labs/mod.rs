@@ -13,15 +13,16 @@ pub use mac27::LabMac27;
 
 use riode::foundation::Geo;
 
-/// Packs whole `vec4` lanes in declaration order.
+/// Writes whole `vec4` lanes in declaration order.
 ///
-/// The composite wire carries whole `vec4`s only, so every converted uniform block is
-/// reflowed into lanes here; the WGSL struct field order is the lane order.
-pub(super) fn write_lanes(buffer: &mut [u8], lanes: &[[f32; 4]]) {
+/// The converted shaders model their parameters as `vec4`s; the WGSL struct field order is the
+/// order they are laid down in.
+pub(super) fn write_lanes(target: &mut [f32], lanes: &[[f32; 4]]) {
     for (index, lane) in lanes.iter().enumerate() {
         for (axis, value) in lane.iter().enumerate() {
-            let at = (index * 4 + axis) * 4;
-            buffer[at..at + 4].copy_from_slice(&value.to_ne_bytes());
+            if let Some(slot) = target.get_mut(index * 4 + axis) {
+                *slot = *value;
+            }
         }
     }
 }

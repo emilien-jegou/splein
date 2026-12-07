@@ -55,12 +55,12 @@ impl Pass for Squircle {
         riode::foundation::pass::StageId::of("squircle")
     }
 
-    fn uniform_size(&self) -> usize {
-        16 // vec4<f32>: [radius, exponent, 0.0, 0.0]
+    fn param_lanes(&self) -> usize {
+        4 // vec4<f32>: [radius, exponent, 0.0, 0.0]
     }
 
-    fn write_uniforms(&self, _geo: &Geo, buffer: &mut [u8]) {
-        write_lanes(buffer, 0, &[self.radius, self.exponent, 0.0, 0.0]);
+    fn params(&self, _geo: &Geo, lanes: &mut [f32]) {
+        write_lanes(lanes, 0, &[self.radius, self.exponent, 0.0, 0.0]);
     }
 
     fn resolve_geo(&self, geo: &mut Geo) {

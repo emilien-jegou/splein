@@ -132,7 +132,7 @@ impl<'a> MaterialRunner<'a> {
             .stage_geo(geo_offset, bytemuck::cast_slice(&geo_data));
         let u_size = composed.total_uniform_size.max(16);
         let u_offset = self.buffers.alloc_uniform_offset(u_size)?;
-        let mut uniform_bytes = vec![0u8; u_size];
+        let mut uniform_lanes = vec![0.0f32; u_size / 4];
         let dpr = self.scale.max(f32::EPSILON);
         let geo =
             riode::foundation::Geo::new(region.width / dpr, region.height / dpr, [0.0; 4], 0.0);
@@ -151,10 +151,11 @@ impl<'a> MaterialRunner<'a> {
             GroupPhase::Composite,
             group,
             &paint.resolve_shape_geo(geo),
-            &mut uniform_bytes,
+            &mut uniform_lanes,
             self.fusion,
         );
-        self.buffers.stage_uniform(u_offset, &uniform_bytes);
+        self.buffers
+            .stage_uniform(u_offset, bytemuck::cast_slice(&uniform_lanes));
         Some((geo_offset, u_offset))
     }
 }

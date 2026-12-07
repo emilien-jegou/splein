@@ -137,17 +137,17 @@ impl Pass for Glass {
         }
     }
 
-    fn uniform_size(&self) -> usize {
+    fn param_lanes(&self) -> usize {
         match self.backend {
-            GlassBackend::Baseline => baseline::UNIFORM_SIZE,
-            GlassBackend::Verbatim => verbatim::UNIFORM_SIZE,
+            GlassBackend::Baseline => baseline::PARAM_LANES,
+            GlassBackend::Verbatim => verbatim::PARAM_LANES,
         }
     }
 
-    fn write_uniforms(&self, geo: &Geo, buffer: &mut [u8]) {
+    fn params(&self, geo: &Geo, lanes: &mut [f32]) {
         match self.backend {
-            GlassBackend::Baseline => baseline::write(self, geo, buffer),
-            GlassBackend::Verbatim => verbatim::write(self, geo, buffer),
+            GlassBackend::Baseline => baseline::write(self, geo, lanes),
+            GlassBackend::Verbatim => verbatim::write(self, geo, lanes),
         }
     }
 

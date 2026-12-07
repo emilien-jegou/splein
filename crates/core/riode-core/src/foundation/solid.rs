@@ -24,7 +24,7 @@ pub const DEFAULT_SELECTION_ALPHA: f32 = 0.30;
 
 /// A flat colour, as a [`Pass`].
 ///
-/// `uniform_size` is one `vec4<f32>` and `write_uniforms` converts to linear light once, at the CPU
+/// `param_lanes` is one `vec4<f32>` and `params` converts to linear light once, at the CPU
 /// boundary, exactly as the primitive stages do — the render target re-encodes on store.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Solid {
@@ -48,17 +48,14 @@ impl Pass for Solid {
         super::pass::StageId::of("solid")
     }
 
-    fn uniform_size(&self) -> usize {
-        16
+    fn param_lanes(&self) -> usize {
+        4
     }
 
-    fn write_uniforms(&self, _geo: &Geo, buffer: &mut [u8]) {
+    fn params(&self, _geo: &Geo, lanes: &mut [f32]) {
         let linear = self.color.to_linear();
-        for (lane, value) in [linear.r, linear.g, linear.b, linear.a].iter().enumerate() {
-            let at = lane * 4;
-            if let Some(slot) = buffer.get_mut(at..at + 4) {
-                slot.copy_from_slice(&value.to_le_bytes());
-            }
+        for (slot, value) in lanes.iter_mut().zip([linear.r, linear.g, linear.b, linear.a]) {
+            *slot = value;
         }
     }
 }
@@ -96,25 +93,25 @@ mod tests {
     #[test]
     fn the_solid_pass_writes_one_linear_vec4() {
         let pass = Solid::new(Color::hex_alpha(0xFFFFFF, 0.5));
-        assert_eq!(pass.uniform_size(), 16);
-        let mut buffer = [0u8; 16];
-        pass.write_uniforms(&Geo::default(), &mut buffer);
-        let lane = |at: usize| f32::from_le_bytes([buffer[at], buffer[at + 1], buffer[at + 2], buffer[at + 3]]);
+        assert_eq!(pass.param_lanes(), 4);
+        let mut lanes = [0.0f32; 4];
+        pass.params(&Geo::default(), &mut lanes);
         // White is white in linear light; the alpha crosses unchanged.
-        assert!((lane(0) - 1.0).abs() < 1e-5, "r = {}", lane(0));
-        assert!((lane(12) - 0.5).abs() < 1e-5, "a = {}", lane(12));
+        assert!((lanes[0] - 1.0).abs() < 1e-5, "r = {}", lanes[0]);
+        assert!((lanes[3] - 0.5).abs() < 1e-5, "a = {}", lanes[3]);
         // A mid grey is *not* its sRGB byte in linear light: that conversion is the whole contract.
-        let mut mid = [0u8; 16];
-        Solid::new(Color::hex(0x808080)).write_uniforms(&Geo::default(), &mut mid);
-        let linear = f32::from_le_bytes([mid[0], mid[1], mid[2], mid[3]]);
-        assert!(linear < 0.5, "0x80 must linearise below half, not stay at 0.502");
-        assert!(linear > 0.2);
+        let mut mid = [0.0f32; 4];
+        Solid::new(Color::hex(0x808080)).params(&Geo::default(), &mut mid);
+        assert!(mid[0] < 0.5, "0x80 must linearise below half, not stay at 0.502");
+        assert!(mid[0] > 0.2);
     }
 
-    /// A short buffer must not panic: uniform buffers are sized from `uniform_size`, but a caller
-    /// assembling one by hand is exactly the case that would find the panic in production.
+    /// A short slice must not panic: the composer always hands a pass `param_lanes()` of them, but
+    /// a lane write has no way to overrun one either, which is the point of counting lanes.
     #[test]
-    fn a_short_uniform_buffer_is_ignored_rather_than_fatal() {
-        Solid::new(Color::WHITE).write_uniforms(&Geo::default(), &mut [0u8; 6]);
+    fn a_short_lane_slice_is_filled_as_far_as_it_goes() {
+        let mut lanes = [0.0f32; 2];
+        Solid::new(Color::WHITE).params(&Geo::default(), &mut lanes);
+        assert_eq!(lanes, [1.0, 1.0]);
     }
 }

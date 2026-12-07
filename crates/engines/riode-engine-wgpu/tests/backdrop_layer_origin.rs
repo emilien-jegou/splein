@@ -1,6 +1,6 @@
 // Responsibility: Guards region-sized targets for backdrop-reading layers.
 
-use riode::foundation::{Chain, Color, LayerPaint, Needs, Point, ResolvedRect};
+use riode::foundation::{Chain, Color, Geo, LayerPaint, Needs, Point, ResolvedRect};
 use riode::render::DamageRegion;
 use riode::scene::command::{LayerId, SceneCommand};
 use riode::scene::scene::Scene;
@@ -31,10 +31,10 @@ impl riode::foundation::Pass for BackdropTint {
     fn own_body(&self) -> Option<&'static str> {
         Some("fn pass_apply(payload: ptr<function, FragmentPayload>) {\n    (*payload).color = vec4<f32>(1.0, 0.0, 1.0, 1.0);\n}\n")
     }
-    fn uniform_size(&self) -> usize {
+    fn param_lanes(&self) -> usize {
         0
     }
-    fn write_uniforms(&self, _geo: &riode::foundation::Geo, _buffer: &mut [u8]) {}
+    fn params(&self, _geo: &Geo, _buffer: &mut [f32]) {}
     fn needs(&self) -> Needs {
         Needs::backdrop(true)
     }

@@ -12,8 +12,8 @@ use super::Glass;
 
 pub const WGSL: &str = include_str!("verbatim_glass.wgsl");
 
-/// `optics`, `edge`.
-pub const UNIFORM_SIZE: usize = 32;
+/// `optics`, `edge`, in lanes.
+pub const PARAM_LANES: usize = 8;
 
 // The reference's constants, verbatim (`shaders/glass/refract.wgsl` and its
 // caller). Lengths are the reference's device px; the shader treats them as
@@ -30,7 +30,7 @@ const LENS_EDGE_DECAY: f32 = 0.6;
 /// corner instead of kinking where the arc meets the straight run.
 const NORMAL_RADIUS_SCALE: f32 = 1.55;
 
-pub fn write(glass: &Glass, geo: &Geo, buffer: &mut [u8]) {
+pub fn write(glass: &Glass, geo: &Geo, lanes: &mut [f32]) {
     // The reference models one corner radius; take the tightest, so an
     // asymmetric panel is bounded by its sharpest corner rather than a mean.
     let radius = geo.corners.iter().copied().fold(f32::INFINITY, f32::min);
@@ -44,6 +44,6 @@ pub fn write(glass: &Glass, geo: &Geo, buffer: &mut [u8]) {
         [LENS_EDGE, LENS_EDGE_DECAY, radius, NORMAL_RADIUS_SCALE],
     ];
     for (slot, values) in vec4s.iter().enumerate() {
-        write_lanes(buffer, slot * 4, values);
+        write_lanes(lanes, slot * 4, values);
     }
 }

@@ -29,11 +29,11 @@ impl Pass for Opacity {
         riode::foundation::pass::StageId::of("opacity")
     }
 
-    fn uniform_size(&self) -> usize {
-        16
+    fn param_lanes(&self) -> usize {
+        4
     }
 
-    fn write_uniforms(&self, _geo: &Geo, buffer: &mut [u8]) {
-        write_lane(buffer, 0, self.0);
+    fn params(&self, _geo: &Geo, lanes: &mut [f32]) {
+        write_lane(lanes, 0, self.0);
     }
 }

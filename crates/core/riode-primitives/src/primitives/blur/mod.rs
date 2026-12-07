@@ -28,12 +28,12 @@ impl Pass for Blur {
         riode::foundation::pass::StageId::of("blur")
     }
 
-    fn uniform_size(&self) -> usize {
-        16 // one f32 + 12 bytes WGSL uniform padding
+    fn param_lanes(&self) -> usize {
+        4 // one sigma, then three lanes of alignment
     }
 
-    fn write_uniforms(&self, _geo: &Geo, buffer: &mut [u8]) {
-        write_lane(buffer, 0, self.sigma);
+    fn params(&self, _geo: &Geo, lanes: &mut [f32]) {
+        write_lane(lanes, 0, self.sigma);
     }
 
     fn needs(&self) -> Needs {

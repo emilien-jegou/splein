@@ -49,12 +49,12 @@ impl Pass for BlurProbe {
         Some(BLUR_WGSL)
     }
 
-    fn uniform_size(&self) -> usize {
-        16
+    fn param_lanes(&self) -> usize {
+        4
     }
 
-    fn write_uniforms(&self, _geo: &Geo, buffer: &mut [u8]) {
-        buffer[..4].copy_from_slice(&self.sigma.to_ne_bytes());
+    fn params(&self, _geo: &Geo, lanes: &mut [f32]) {
+        lanes[0] = self.sigma;
     }
 
     fn needs(&self) -> Needs {

@@ -201,8 +201,19 @@ pub trait Pass: 'static {
     fn own_body(&self) -> Option<&'static str> {
         None
     }
-    fn uniform_size(&self) -> usize;
-    fn write_uniforms(&self, geo: &Geo, buffer: &mut [u8]);
+    /// The `f32` lanes this pass contributes to its group's uniform block.
+    ///
+    /// Lanes, not bytes: a parameter is a number, and how many bytes it becomes is the packer's
+    /// business (`riode-primitives`), not this crate's. The count and the slice in [`Pass::params`]
+    /// are the same fact, so a pass cannot declare one size and write another.
+    fn param_lanes(&self) -> usize;
+
+    /// Fills this pass's parameter lanes: `param_lanes()` of them, in declaration order.
+    ///
+    /// The slice is exactly as long as [`Pass::param_lanes`] reports and is pre-zeroed, so a pass
+    /// that leaves a lane alone leaves it at zero. Writing by lane index cannot overrun a buffer —
+    /// that is the whole reason this takes numbers and not bytes.
+    fn params(&self, geo: &Geo, lanes: &mut [f32]);
 
     fn needs(&self) -> Needs {
         Needs::NONE
@@ -238,10 +249,10 @@ pub trait Pass: 'static {
 /// to how the chain lands, which is what makes `composite=Blend::Multiply` expressible in
 /// the same container as a shader.
 impl Pass for BlendMode {
-    fn uniform_size(&self) -> usize {
+    fn param_lanes(&self) -> usize {
         0
     }
-    fn write_uniforms(&self, _geo: &Geo, _buffer: &mut [u8]) {}
+    fn params(&self, _geo: &Geo, _lanes: &mut [f32]) {}
     fn blend_mode(&self) -> BlendMode {
         *self
     }
@@ -257,11 +268,11 @@ impl<P: Pass> Pass for BlendedPass<P> {
     fn stage(&self) -> StageId {
         self.pass.stage()
     }
-    fn uniform_size(&self) -> usize {
-        self.pass.uniform_size()
+    fn param_lanes(&self) -> usize {
+        self.pass.param_lanes()
     }
-    fn write_uniforms(&self, geo: &Geo, buffer: &mut [u8]) {
-        self.pass.write_uniforms(geo, buffer);
+    fn params(&self, geo: &Geo, lanes: &mut [f32]) {
+        self.pass.params(geo, lanes);
     }
     fn needs(&self) -> Needs {
         let mut needs = self.pass.needs();

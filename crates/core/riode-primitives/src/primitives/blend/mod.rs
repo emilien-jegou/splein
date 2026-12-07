@@ -117,10 +117,10 @@ impl From<Blend> for BlendMode {
 
 /// A blend contribution: no body, no uniforms, only how the chain lands.
 impl Pass for Blend {
-    fn uniform_size(&self) -> usize {
+    fn param_lanes(&self) -> usize {
         0
     }
-    fn write_uniforms(&self, _geo: &Geo, _buffer: &mut [u8]) {}
+    fn params(&self, _geo: &Geo, _lanes: &mut [f32]) {}
     fn blend_mode(&self) -> BlendMode {
         self.mode
     }

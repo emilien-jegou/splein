@@ -116,11 +116,11 @@ impl Pass for Gradient {
         }
     }
 
-    fn uniform_size(&self) -> usize {
-        LANES * 16
+    fn param_lanes(&self) -> usize {
+        LANES * 4
     }
 
-    fn write_uniforms(&self, _geo: &Geo, buffer: &mut [u8]) {
+    fn params(&self, _geo: &Geo, lanes: &mut [f32]) {
         let params = match self.kind {
             GradientKind::Linear { angle_deg } => {
                 let (dir_x, dir_y) = direction_of(angle_deg);
@@ -130,17 +130,17 @@ impl Pass for Gradient {
                 [self.stops.len() as f32, center.0, center.1, radius]
             }
         };
-        write_lanes(buffer, 0, &params);
+        write_lanes(lanes, 0, &params);
         let mut alphas = [0.0f32; MAX_STOPS];
         for (index, (at, color)) in self.stops.iter().enumerate() {
             // Linear-light contract, as every other stage: the sRGB author colour converts once,
             // here, and the sRGB-tagged target re-encodes on store.
             let lin = color.to_linear();
-            write_lanes(buffer, 4 * (1 + index), &[*at, lin.r, lin.g, lin.b]);
+            write_lanes(lanes, 4 * (1 + index), &[*at, lin.r, lin.g, lin.b]);
             alphas[index] = lin.a;
         }
         for (pack, chunk) in alphas.chunks(4).enumerate() {
-            write_lanes(buffer, 4 * (1 + MAX_STOPS + pack), chunk);
+            write_lanes(lanes, 4 * (1 + MAX_STOPS + pack), chunk);
         }
     }
 }
@@ -156,12 +156,9 @@ mod tests {
     use super::*;
 
     fn shadow_uniforms(gradient: &Gradient) -> Vec<f32> {
-        let mut buffer = vec![0u8; gradient.uniform_size()];
-        gradient.write_uniforms(&Geo::default(), &mut buffer);
-        buffer
-            .chunks_exact(4)
-            .map(|lane| f32::from_le_bytes([lane[0], lane[1], lane[2], lane[3]]))
-            .collect()
+        let mut lanes = vec![0.0f32; gradient.param_lanes()];
+        gradient.params(&Geo::default(), &mut lanes);
+        lanes
     }
 
     /// The defect this stage replaces: one stop was painted and the rest were dropped.
@@ -230,7 +227,7 @@ mod tests {
             linear.stage(),
             "each kind walks its own stage"
         );
-        assert_eq!(radial.uniform_size(), linear.uniform_size(), "same lane layout");
+        assert_eq!(radial.param_lanes(), linear.param_lanes(), "same lane layout");
     }
 
     #[test]

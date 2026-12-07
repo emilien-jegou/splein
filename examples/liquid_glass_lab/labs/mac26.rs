@@ -100,11 +100,11 @@ impl Pass for LabMac26 {
         Some(WGSL)
     }
 
-    fn uniform_size(&self) -> usize {
-        448
+    fn param_lanes(&self) -> usize {
+        112
     }
 
-    fn write_uniforms(&self, geo: &Geo, buffer: &mut [u8]) {
+    fn params(&self, geo: &Geo, target: &mut [f32]) {
         let half_size = half_extents(geo);
         let lanes = [
             [
@@ -152,7 +152,7 @@ impl Pass for LabMac26 {
             // No HDR clamping: the demo composites SDR.
             [0.0, 1.0, 1.0, 1.0],
         ];
-        write_lanes(buffer, &lanes);
+        write_lanes(target, &lanes);
     }
 
     fn reach(&self, geo: &Geo) -> Reach {

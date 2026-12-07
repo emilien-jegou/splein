@@ -63,11 +63,11 @@ impl Pass for LabKit {
         Some(WGSL)
     }
 
-    fn uniform_size(&self) -> usize {
-        112
+    fn param_lanes(&self) -> usize {
+        28
     }
 
-    fn write_uniforms(&self, geo: &Geo, buffer: &mut [u8]) {
+    fn params(&self, geo: &Geo, target: &mut [f32]) {
         let half_size = half_extents(geo);
         let roundness = if geo.exponent > 0.0 { geo.exponent } else { 2.0 };
         let lanes = [
@@ -85,7 +85,7 @@ impl Pass for LabKit {
             // One rectangle: the smooth-union path stays wired but unused.
             [0.0, 0.0, 0.0, 0.0],
         ];
-        write_lanes(buffer, &lanes);
+        write_lanes(target, &lanes);
     }
 
     /// `blurRadius`, the MPS Gaussian the material runs over its capture. The pass asks the

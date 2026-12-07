@@ -90,11 +90,11 @@ impl Pass for LabMac27 {
         Some(WGSL)
     }
 
-    fn uniform_size(&self) -> usize {
-        416
+    fn param_lanes(&self) -> usize {
+        104
     }
 
-    fn write_uniforms(&self, geo: &Geo, buffer: &mut [u8]) {
+    fn params(&self, geo: &Geo, target: &mut [f32]) {
         let half_size = half_extents(geo);
         let lanes = [
             [
@@ -130,7 +130,7 @@ impl Pass for LabMac27 {
             SHADOW_CM[1],
             SHADOW_CM[2],
         ];
-        write_lanes(buffer, &lanes);
+        write_lanes(target, &lanes);
     }
 
     fn reach(&self, geo: &Geo) -> Reach {

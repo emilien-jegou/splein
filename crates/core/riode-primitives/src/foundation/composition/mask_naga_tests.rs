@@ -66,12 +66,12 @@ fn a_mask_numbers_its_lanes_after_the_passes() {
 
     // The lane the shader reads its first stage from is the byte offset the host writes it to.
     let lane = super::super::masks::lane_offset(group.total_uniform_size, mask);
-    let mut buffer = vec![0u8; group.total_uniform_size];
-    let written = write_group_uniforms(&paint, GroupPhase::Surface, 0, &Geo::default(), &mut buffer, Fusion::Fused);
+    let mut lanes = vec![0.0f32; group.total_uniform_size / 4];
+    let written = write_group_uniforms(&paint, GroupPhase::Surface, 0, &Geo::default(), &mut lanes, Fusion::Fused);
     assert_eq!(
         written,
-        group.total_uniform_size,
-        "the uniform bytes written must fill the block the shader declares"
+        group.total_uniform_size / 4,
+        "the lanes written must fill the block the shader declares"
     );
     assert_eq!(
         lane * 16,

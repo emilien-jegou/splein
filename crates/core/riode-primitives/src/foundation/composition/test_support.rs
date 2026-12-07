@@ -70,13 +70,11 @@ impl Probe {
 
 impl Pass for Probe {
 
-    fn uniform_size(&self) -> usize {
-        16
+    fn param_lanes(&self) -> usize {
+        4
     }
 
-    fn write_uniforms(&self, _geo: &Geo, buffer: &mut [u8]) {
-        buffer[..16].fill(0);
-    }
+    fn params(&self, _geo: &Geo, _lanes: &mut [f32]) {}
 
     fn needs(&self) -> Needs {
         self.needs

@@ -190,20 +190,20 @@ impl Pass for ColorMatrix {
     }
 
 
-    fn uniform_size(&self) -> usize {
-        96
+    fn param_lanes(&self) -> usize {
+        24 // four rows of `vec4<f32>`, then the offsets lane
     }
 
     fn space(&self) -> Space {
         Space::Gamma
     }
 
-    fn write_uniforms(&self, _geo: &Geo, buffer: &mut [u8]) {
+    fn params(&self, _geo: &Geo, lanes: &mut [f32]) {
         for (lane, row) in self.m.chunks_exact(5).enumerate() {
-            write_lanes(buffer, lane * 4, &[row[0], row[1], row[2], row[3]]);
+            write_lanes(lanes, lane * 4, &[row[0], row[1], row[2], row[3]]);
         }
         // The offsets lane sits after the four rows: each row's 5th entry.
-        write_lanes(buffer, 16, &[self.m[4], self.m[9], self.m[14], self.m[19]]);
+        write_lanes(lanes, 16, &[self.m[4], self.m[9], self.m[14], self.m[19]]);
     }
 }
 
@@ -290,12 +290,8 @@ mod color_matrix_tests {
     #[test]
     fn uniforms_pack_four_rows_of_four() {
         let m = ColorMatrix::brightness(2.0);
-        let mut buf = [0u8; 96];
-        m.write_uniforms(&Geo::default(), &mut buf);
-        let lanes: Vec<f32> = buf
-            .chunks_exact(4)
-            .map(|c| f32::from_le_bytes(c.try_into().unwrap()))
-            .collect();
+        let mut lanes = [0.0f32; 24];
+        m.params(&Geo::default(), &mut lanes);
         assert_eq!(lanes[0], 2.0, "row r, col r");
         assert_eq!(lanes[5], 2.0, "row g, col g");
         assert_eq!(lanes[10], 2.0, "row b, col b");

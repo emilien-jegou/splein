@@ -55,12 +55,12 @@ impl Pass for MaskBox {
         riode::foundation::pass::StageId::of("mask-box")
     }
 
-    fn uniform_size(&self) -> usize {
-        16
+    fn param_lanes(&self) -> usize {
+        4
     }
 
-    fn write_uniforms(&self, _geo: &Geo, buffer: &mut [u8]) {
-        write_lanes(buffer, 0, &[self.radius, self.feather, 0.0, 0.0]);
+    fn params(&self, _geo: &Geo, lanes: &mut [f32]) {
+        write_lanes(lanes, 0, &[self.radius, self.feather, 0.0, 0.0]);
     }
 }
 
@@ -110,12 +110,12 @@ impl Pass for MaskEllipse {
         riode::foundation::pass::StageId::of("mask-ellipse")
     }
 
-    fn uniform_size(&self) -> usize {
-        16
+    fn param_lanes(&self) -> usize {
+        4
     }
 
-    fn write_uniforms(&self, _geo: &Geo, buffer: &mut [u8]) {
-        write_lanes(buffer, 0, &[self.feather, 0.0, 0.0, 0.0]);
+    fn params(&self, _geo: &Geo, lanes: &mut [f32]) {
+        write_lanes(lanes, 0, &[self.feather, 0.0, 0.0, 0.0]);
     }
 
     fn approximations(&self) -> &'static [Approximation] {
@@ -171,12 +171,12 @@ impl Pass for MaskBand {
         riode::foundation::pass::StageId::of("mask-band")
     }
 
-    fn uniform_size(&self) -> usize {
-        16
+    fn param_lanes(&self) -> usize {
+        4
     }
 
-    fn write_uniforms(&self, _geo: &Geo, buffer: &mut [u8]) {
-        write_lanes(buffer, 0, &[self.angle, self.width, self.feather, 0.0]);
+    fn params(&self, _geo: &Geo, lanes: &mut [f32]) {
+        write_lanes(lanes, 0, &[self.angle, self.width, self.feather, 0.0]);
     }
 }
 

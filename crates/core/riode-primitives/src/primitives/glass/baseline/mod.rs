@@ -12,15 +12,15 @@ use super::Glass;
 
 pub const WGSL: &str = include_str!("figma_glass.wgsl");
 
-/// `controls_a`, `controls_b`, `radii`, `gauge`.
-pub const UNIFORM_SIZE: usize = 64;
+/// `controls_a`, `controls_b`, `radii`, `gauge`, in lanes.
+pub const PARAM_LANES: usize = 16;
 
 /// `splay`'s top of range, as a fraction of the distance along the edge from its
 /// own midpoint. Shared with the host so that the backdrop the stage samples and
 /// the displacement it writes agree on how far a splay can reach.
 pub const SPLAY_SPAN: f32 = 0.2;
 
-pub fn write(glass: &Glass, geo: &Geo, buffer: &mut [u8]) {
+pub fn write(glass: &Glass, geo: &Geo, lanes: &mut [f32]) {
     let values = [
         glass.light_angle,
         glass.light_intensity.clamp(0.0, 1.0),
@@ -41,5 +41,5 @@ pub fn write(glass: &Glass, geo: &Geo, buffer: &mut [u8]) {
         0.0,
         0.0,
     ];
-    write_lanes(buffer, 0, &values);
+    write_lanes(lanes, 0, &values);
 }

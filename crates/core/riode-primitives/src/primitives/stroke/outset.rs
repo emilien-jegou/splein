@@ -139,15 +139,15 @@ impl Pass for OutsetStroke {
         Reach::painting(Outsets::all((self.gap + self.width * 0.5).ceil()))
     }
 
-    fn uniform_size(&self) -> usize {
+    fn param_lanes(&self) -> usize {
         // Two vec4 lanes: the colour, then width / gap / radius / a spare.
-        32
+        8
     }
 
-    fn write_uniforms(&self, _geo: &Geo, buffer: &mut [u8]) {
+    fn params(&self, _geo: &Geo, lanes: &mut [f32]) {
         let lin = self.color.to_linear();
-        write_lanes(buffer, 0, &[lin.r, lin.g, lin.b, lin.a]);
-        write_lanes(buffer, 4, &[self.width, self.gap, self.radius, 0.0]);
+        write_lanes(lanes, 0, &[lin.r, lin.g, lin.b, lin.a]);
+        write_lanes(lanes, 4, &[self.width, self.gap, self.radius, 0.0]);
     }
 }
 

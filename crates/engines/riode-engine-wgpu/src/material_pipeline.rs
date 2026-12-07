@@ -28,7 +28,7 @@ use bind_groups::BindGroupCache;
 use create::{create_effect_pipeline, create_material_pipeline};
 
 fn hash_pass(pass: &dyn riode::foundation::Pass, hasher: &mut rustc_hash::FxHasher) {
-    pass.uniform_size().hash(hasher);
+    pass.param_lanes().hash(hasher);
     (pass.blend_mode() as u8).hash(hasher);
     pass.needs().bits().hash(hasher);
     riode_primitives::body_of(pass).hash(hasher);
@@ -290,10 +290,10 @@ mod tests {
         fn own_body(&self) -> Option<&'static str> {
             Some(self.0)
         }
-        fn uniform_size(&self) -> usize {
-            self.1
+        fn param_lanes(&self) -> usize {
+        self.1
         }
-        fn write_uniforms(&self, _geo: &Geo, _buffer: &mut [u8]) {}
+        fn params(&self, _geo: &Geo, _buffer: &mut [f32]) {}
     }
 
     fn paint(source: &'static str) -> LayerPaint {

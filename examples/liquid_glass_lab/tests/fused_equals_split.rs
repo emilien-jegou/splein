@@ -41,15 +41,13 @@ impl Pass for Tint {
         Some(TINT_WGSL)
     }
 
-    fn uniform_size(&self) -> usize {
-        16
+    fn param_lanes(&self) -> usize {
+        4
     }
 
-    fn write_uniforms(&self, _geo: &Geo, buffer: &mut [u8]) {
-        for (index, channel) in self.0.iter().enumerate() {
-            buffer[index * 4..index * 4 + 4].copy_from_slice(&channel.to_ne_bytes());
-        }
-        buffer[12..16].copy_from_slice(&1.0f32.to_ne_bytes());
+    fn params(&self, _geo: &Geo, lanes: &mut [f32]) {
+        lanes[..3].copy_from_slice(&self.0);
+        lanes[3] = 1.0;
     }
 }
 

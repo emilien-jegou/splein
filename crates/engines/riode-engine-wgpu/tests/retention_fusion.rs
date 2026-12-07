@@ -24,6 +24,7 @@ use riode::scene::command::{LayerId, SceneCommand};
 use riode::scene::scene::Scene;
 use riode::scene::SceneChunk;
 use riode_engine_wgpu::{set_encode_census_enabled, ReadbackBuffer, WgpuRenderer};
+use riode_primitives::foundation::uniform::write_lane;
 use riode_primitives::Fill;
 
 const CARD: (f32, f32, f32, f32) = (120.0, 80.0, 120.0, 90.0);
@@ -42,12 +43,12 @@ fn pass_apply(payload: ptr<function, FragmentPayload>, uniforms: vec4<f32>) {
 "#)
     }
 
-    fn uniform_size(&self) -> usize {
-        16
+    fn param_lanes(&self) -> usize {
+        4
     }
 
-    fn write_uniforms(&self, _geo: &Geo, buffer: &mut [u8]) {
-        buffer[..4].copy_from_slice(&1.0f32.to_ne_bytes());
+    fn params(&self, _geo: &Geo, lanes: &mut [f32]) {
+        write_lane(lanes, 0, 1.0);
     }
 
     fn needs(&self) -> Needs {

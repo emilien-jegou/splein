@@ -33,10 +33,10 @@ impl Pass for Halve {
     fn own_body(&self) -> Option<&'static str> {
         Some(HALVE_WGSL)
     }
-    fn uniform_size(&self) -> usize {
+    fn param_lanes(&self) -> usize {
         0
     }
-    fn write_uniforms(&self, _geo: &Geo, _buffer: &mut [u8]) {}
+    fn params(&self, _geo: &Geo, _buffer: &mut [f32]) {}
     fn needs(&self) -> Needs {
         Needs::default()
     }
@@ -56,10 +56,10 @@ impl Pass for AddRed {
     fn own_body(&self) -> Option<&'static str> {
         Some(ADD_RED_WGSL)
     }
-    fn uniform_size(&self) -> usize {
+    fn param_lanes(&self) -> usize {
         0
     }
-    fn write_uniforms(&self, _geo: &Geo, _buffer: &mut [u8]) {}
+    fn params(&self, _geo: &Geo, _buffer: &mut [f32]) {}
     fn needs(&self) -> Needs {
         Needs::default()
     }
