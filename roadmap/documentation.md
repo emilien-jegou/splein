@@ -75,23 +75,6 @@ three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path
   - Gate: the page shows the declaration, both doors, and the compile error an undeclared word gets;
     the example compiles.
 
-- [ ] 🐛 **The pages quote source lines, and the lines move** — the *existence* half is gated
-  2026-12-09 by `crates/core/riode-facade/tests/documentation_citations_probe.rs`: every
-  `file.rs:NN` (and `NN-MM`) citation in the pages must name a file that exists and a line inside
-  it, resolved from the workspace root when the path is spelled out (for a crate-relative
-  spelling, by suffix). A bare file name is deliberately not checked: a page printing a sample
-  backtrace writes `view.rs:88`, and `examples/demo1/view.rs` is a real file of that name.
-  Sample output — a panic backtrace from an app the reader writes, `crates/app/src/view.rs:88:9` —
-  is skipped, because a citation is a claim about this tree only when it starts with one of the
-  workspace's crate roots; that list is the probe's one assumption. Proven to bite: a citation
-  pointed at `component.rs:9999` fails with the file's real length.
-  - What it still cannot see: a line that is *in range and wrong*, which is what a refactor that
-    reorders a file produces. The remaining gate is editorial — cite a symbol beside the path
-    (`component.rs`, `component_scope_named`) wherever the citation is load-bearing, so a reader can
-    find the code even when the number is stale.
-  - Where: `52PanicBoundaries.mdx`, `49Focus.mdx` and every other `path:line` under
-    `documentation/src/components/sections/`.
-
 ## Pages that do not exist
 
 - [ ] 🧭 **The editable text run** (plan page C4) — `editable` on a text run: the basic form, caret
@@ -126,17 +109,6 @@ three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path
     two slots filled on one box.
 
 ## Depth passes
-
-- [ ] 🧭 **The layout ladder is thin** (plan pages B2–B6) — the pages exist as sections; the middle
-  rungs and the gotcha notes are missing, which is the part that answers "what do I write instead".
-  Missing rungs per the plan: the shorthand spellings and one named failure mode with its fix, plus
-  edge notes where a user actually hits them (empty input, zero, retargeting).
-  - Why: a page that lists knobs but no shorthand sends the reader to the prop reference for forms
-    the tag already accepts, and a page with no failure mode is the one they read after it breaks.
-  - Where: `04MarginPadding.mdx` (84 lines), `06Anchors.mdx` (61), `07Alignment.mdx` (63),
-    `34Visible.mdx` (58), `18Shadows.mdx` (70), and the sizing/`w`/`h` rungs in `02Group.mdx`.
-  - Gate: each named page carries at least the shorthand rung for its own feature and one gotcha
-    with symptom and fix; page order still follows showcase → ladder → edge notes.
 
 ## Reference integrity
 

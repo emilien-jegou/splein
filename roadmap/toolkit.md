@@ -8,6 +8,14 @@ wayland, sound, the core input fixes, and the whole deferred inventory — is `t
 `riode-toolkit-macros` does not exist and is no longer needed: `Key` is blanket-implemented for
 `Hash + Clone + Debug + 'static` (`riode-toolkit-common/src/key.rs`), so a key is a plain derive.
 
+**Why most of this file is deferred (2026-12-12).** A dependency sweep of the whole tree found that
+of the six crates, only `riode-toolkit-net` has an in-tree consumer (`riode-image-assets`, which uses
+`TcpTransport`), and even that path issues no request today; `query`, `store`, `intl`, `router` and
+`util` have zero dependents, as do the system halves in `toolkit-system.md`. So the hardenings below
+each fix a failure with no instance: they stay listed, with the reason, until something builds on
+the crate. The three that stay open are the ones where the crate's own truth is at stake — its
+`https` refusal, its retry policy sitting unreachable, and a rebuild that re-reads the file.
+
 ## riode-toolkit-net — the transport
 
 - [ ] 🐛 **A TLS-capable transport, or a recorded refusal.** `TcpTransport` answers `https` with
@@ -29,43 +37,14 @@ wayland, sound, the core input fixes, and the whole deferred inventory — is `t
   // after — the same call site: the spelling does not change, the transport does
   http.get("/status").send(&Cancel::never())?;
   ```
-- [ ] 🐛 **A truncated body must not read as `200`.** `parse::body` decodes
-  `Transfer-Encoding: chunked` but never compares the decoded length against `Content-Length`, and
-  `read_capped` returns on EOF — so a body cut mid-flight surfaces as a success with short bytes.
-  - Why: silent data loss in a decode path callers treat as authoritative.
-  - Where: `src/parse.rs` (`head`, `body`), `src/transport.rs` (`read_capped`).
-  - Gate: a fixture announcing `content-length: 100` and sending 40 bytes yields a protocol error,
-    not `Ok`; chunked equivalent.
-- [ ] 🐛 **A total timeout budget.** `Limits` carries `connect`, `read` and `max_body` only
+- [!] 🐛 **A total timeout budget.** `Limits` carries `connect`, `read` and `max_body` only
   (`src/transport.rs`; defaults 5 s / 30 s / 8 MiB), so a slow-drip server holds a request open for
   roughly `read × chunk-count`.
   - Why: a bounded pool (`src/pool.rs`) whose slots can be pinned indefinitely is not bounded.
   - Where: `src/transport.rs` (`Limits`, `exchange`), `src/client.rs`.
   - Gate: a fixture sending one byte just inside the read timeout per interval aborts with
     `NetError::Timeout { phase }` within the total budget.
-- [ ] 🔒 **Reject CRLF (and any control byte) in a header name or value.** `Request::header` pushes the
-  pair with no validation and `render_head` writes it straight into the request block.
-  - Why: header injection from anything interpolated in (a user id, a token echoed from config).
-  - Where: `src/request.rs` (`header`, `has_header`), `src/transport.rs` (`render_head`).
-  - Gate: `header("x", "a\r\nHost: evil")` is rejected; test in `src/request.rs`.
-- [ ] 🐛 **A complete URL parse, including fragment.** `Url::parse` splits scheme, authority, path and
-  query and has no fragment field, so a `#fragment` stays inside `path` — or inside `query` when a
-  `?` precedes it — and is sent on the request line.
-  - Why: an OAuth implicit-flow fragment or a copied deep link 404s.
-  - Where: `src/url.rs`.
-  - Gate: `Url::parse("http://h/a?b=1#c")` puts `/a` in `path`, `b=1` in `query`, nothing from `#c`
-    in `path`; round-trip test.
-
-  ```rust
-  // before — `#c` rides inside `query`, so a copied deep link 404s on the request line
-  let url = Url::parse("http://h/a?b=1#c")?;
-  url.query;                  // Some("b=1#c")
-
-  // after — the Gate's split: the fragment is its own field and is never sent
-  let url = Url::parse("http://h/a?b=1#c")?;
-  url.query;                  // Some("b=1")
-  url.fragment;               // Some("c") — the new field
-  ```
+  - Deferred 2026-12-12: no crate or app in this tree depends on this one (`grep` for dependents returns zero), so the failure it fixes has no instance yet; see the note at the top of this file.
 - [ ] 🐛 **Wire `RetryPolicy` into something, or delete it.** `src/middleware.rs` implements
   `RetryPolicy::verdict`, `retry_after`, `parse_http_date` and `exchange_with_retry`; nothing in
   `src/client.rs` calls any of them (`Http` holds a rewrite chain only).
@@ -74,7 +53,7 @@ wayland, sound, the core input fixes, and the whole deferred inventory — is `t
   - Where: `src/middleware.rs`, `src/client.rs`, `src/lib.rs` (crate doc "Deferred" line).
   - Gate: either an `Http` builder method installing the policy with a test that a 503 +
     `retry-after` produces two exchanges, or the module is gone and the crate doc says so.
-- [ ] 🐛 **Decide compression and multipart bodies.** Both are specced and neither exists: §3.8's
+- [!] 🐛 **Decide compression and multipart bodies.** Both are specced and neither exists: §3.8's
   transport table rows `gzip`/`brotli` behind `net-compression` (`flate2` / `brotli`), and §3.2's
   body row lists `.multipart(..)`. The crate doc instead files both under "Deferred … §3.9", a list
   that refuses async APIs, an interceptor registry, retry inside `send`, HTTP/2 + WebSockets and a
@@ -84,13 +63,14 @@ wayland, sound, the core input fixes, and the whole deferred inventory — is `t
   - Where: `src/lib.rs` crate doc, `docs/research/desired-more-toolkit-api.md` §3.2 and §3.8.
   - Gate: a `net-compression` feature round-trips a gzip fixture through `send`, and `.multipart(..)`
     frames a boundary body — or the two spec rows go and the crate doc stops naming them.
+  - Deferred 2026-12-12: no crate or app in this tree depends on this one (`grep` for dependents returns zero), so the failure it fixes has no instance yet; see the note at the top of this file.
 
 ## riode-toolkit-query — the request cache
 
 All five are named in `src/lib.rs`'s "Deferred" paragraph and specced in
 `docs/research/desired-more-toolkit-api.md` §4.3–§4.11.
 
-- [ ] 🐛 **Eviction, and a key index that survives a fingerprint collision.** The cache looks an entry
+- [!] 🐛 **Eviction, and a key index that survives a fingerprint collision.** The cache looks an entry
   up by 64-bit fingerprint and never compares the key (`src/client.rs`), and `gc_after` does not
   exist, so an unobserved entry lives until the process ends.
   - Why: two colliding keys serve each other's data, and a long-lived bar grows without bound.
@@ -99,10 +79,12 @@ All five are named in `src/lib.rs`'s "Deferred" paragraph and specced in
   - Gate: two hand-built colliding fingerprints get two entries (`HashMap<u64, Vec<Slot>>` + an
     `Any` comparison is the shape that works); a `ManualClock` test drops an unobserved entry past
     `gc_after`.
-- [ ] 🧭 **`use_infinite_query` — cursor-paged reads with a flattened view.**
+  - Deferred 2026-12-12: no crate or app in this tree depends on this one (`grep` for dependents returns zero), so the failure it fixes has no instance yet; see the note at the top of this file.
+- [!] 🧭 **`use_infinite_query` — cursor-paged reads with a flattened view.**
   - Why: every paginated list hand-rolls the concatenation and the done flag.
   - Where: new `src/infinite.rs`; `src/entry.rs` for the cursor.
   - Gate: §4.9's termination and flattening behaviour under a counting fetch closure.
+  - Deferred 2026-12-12: no crate or app in this tree depends on this one (`grep` for dependents returns zero), so the failure it fixes has no instance yet; see the note at the top of this file.
 
   ```rust
   // before — the append, the cursor and the done flag are the caller's, per list
@@ -118,10 +100,11 @@ All five are named in `src/lib.rs`'s "Deferred" paragraph and specced in
   feed.all_items.get();    // the flattened `<for>` input
   feed.next_page();        // `has_more` comes from the page's own cursor
   ```
-- [ ] 🧭 **`use_queries` — several queries at once, one status.**
+- [!] 🧭 **`use_queries` — several queries at once, one status.**
   - Why: §4.10; a pane with four independent reads composes four `status` signals by hand today.
   - Where: a new module beside `src/query.rs`.
   - Gate: per-key status aggregation, with one failing key not clearing the others' data.
+  - Deferred 2026-12-12: no crate or app in this tree depends on this one (`grep` for dependents returns zero), so the failure it fixes has no instance yet; see the note at the top of this file.
 
   ```rust
   // before — nothing: two reads, and "one status" is two signals compared by hand per frame
@@ -130,12 +113,13 @@ All five are named in `src/lib.rs`'s "Deferred" paragraph and specced in
   // after — the tuple is the whole API; `any_error` is a projection over it
   let pane = use_queries((use_query("a").fetch(load), use_query("b").fetch(load)));
   ```
-- [ ] 🧭 **The persistence adapter — cache entries to and from a store scope.** `riode-toolkit-query`
+- [!] 🧭 **The persistence adapter — cache entries to and from a store scope.** `riode-toolkit-query`
   has no `serde` dependency, so nothing bridges to `riode-toolkit-store`.
   - Why: §4.11's offline cold start is the whole reason `store`'s cache scope exists.
   - Where: new `src/persist.rs`, gated by `KeyPattern` and max age.
   - Gate: round-trip through a temp dir; an expired entry and a version-mismatched entry are both
     rejected rather than served.
+  - Deferred 2026-12-12: no crate or app in this tree depends on this one (`grep` for dependents returns zero), so the failure it fixes has no instance yet; see the note at the top of this file.
 
   ```rust
   // before — no bridge: each entry is read out and hand-encoded into a cache scope
@@ -150,11 +134,12 @@ All five are named in `src/lib.rs`'s "Deferred" paragraph and specced in
       .max_age(Duration::from_secs(86_400))
       .call();
   ```
-- [ ] 🧭 **Refetch policies: focus, reconnect, interval.** `stale_after` and `when` exist; the three
+- [!] 🧭 **Refetch policies: focus, reconnect, interval.** `stale_after` and `when` exist; the three
   triggers do not, and `use_online` (`riode-toolkit-net/src/connectivity.rs`) has no consumer.
   - Why: §4.3's `refetch_on_reconnect` is the documented answer to a laptop waking.
   - Where: new `src/policy.rs`, `src/client.rs`.
   - Gate: `ManualClock` interval tests, and a `use_online` flapping fixture for reconnect.
+  - Deferred 2026-12-12: no crate or app in this tree depends on this one (`grep` for dependents returns zero), so the failure it fixes has no instance yet; see the note at the top of this file.
 
   ```rust
   // before — nothing: `use_online` has no consumer, so the trigger is hand-wired
@@ -166,29 +151,25 @@ All five are named in `src/lib.rs`'s "Deferred" paragraph and specced in
 
 ## riode-toolkit-store — scoped persistence
 
-- [ ] 🧱 **External-edit watching.** The crate doc names `notify` + `MtimeWatch` as deferred; nothing in
+- [!] 🧱 **External-edit watching.** The crate doc names `notify` + `MtimeWatch` as deferred; nothing in
   `src/` reads an mtime, so a value edited outside the process never reaches a live signal.
   - Why: a settings file edited with `$EDITOR` is what separates "a file per config" from installed.
   - Where: new `src/watch.rs` over `riode-toolkit-common`'s `MtimeWatch`
     (`crates/toolkit/riode-toolkit-common/src/watch.rs`); `src/value.rs` for the live re-read.
   - Gate: a test writes the file out of band, pumps, and the signal updates once.
-- [ ] 🐛 **The cross-process writer lock.** Deferred by name in `src/lib.rs`; two shells writing one
+  - Deferred 2026-12-12: no crate or app in this tree depends on this one (`grep` for dependents returns zero), so the failure it fixes has no instance yet; see the note at the top of this file.
+- [!] 🐛 **The cross-process writer lock.** Deferred by name in `src/lib.rs`; two shells writing one
   scope interleave today.
   - Why: a half-written record is data loss, and "did the file change" has no cross-process answer.
   - Where: `src/storage.rs` alongside `src/backend/files.rs` (atomic replace already exists).
   - Gate: a forked second process writing the same scope serialises or reports contention.
-- [ ] 🐛 **LRU eviction under a byte budget for the cache scope.** `Scope::Cache` honours a TTL
+  - Deferred 2026-12-12: no crate or app in this tree depends on this one (`grep` for dependents returns zero), so the failure it fixes has no instance yet; see the note at the top of this file.
+- [!] 🐛 **LRU eviction under a byte budget for the cache scope.** `Scope::Cache` honours a TTL
   (`use_cached`) but no size budget.
   - Why: a cache with no ceiling is a disk leak on a long-lived bar.
   - Where: `src/scope.rs`, `src/storage.rs`.
   - Gate: a tiny byte budget evicts least-recently-used entries and never evicts a `Persistent` key.
-- [ ] 🐛 **A failed write is dropped while `flush()` still counts it.** `drain` (`src/store_drain.rs`)
-  `mem::take`s the whole pending map, `continue`s past a failed `std::fs::write` — dropping the value
-  — and returns the length it took before the loop, so `flush()` (`src/storage.rs`) reports every
-  queued key as landed.
-  - Why: a flush reporting more than it wrote makes a shutdown path lie.
-  - Where: `src/store_drain.rs` (`drain`), `src/storage.rs` (`flush`).
-  - Gate: a read-only directory makes `flush()` return 0 and keeps the value pending.
+  - Deferred 2026-12-12: no crate or app in this tree depends on this one (`grep` for dependents returns zero), so the failure it fixes has no instance yet; see the note at the top of this file.
 - [ ] ⚡ **`use_record` re-reads and re-migrates on every rebuild.** `UseRecord::call` (`src/record.rs`)
   runs `load()` unconditionally — a file read plus every migration step — before it takes its
   signals; `use_persist` guards the same read behind a `use_cell` flag (`src/persist.rs`) and pins it
@@ -199,44 +180,25 @@ All five are named in `src/lib.rs`'s "Deferred" paragraph and specced in
 
 ## riode-toolkit-common — the enablers
 
-- [ ] 🐛 **`Bridge::pending` cannot underflow.** The counter is incremented after the event is posted
-  visible to a pump, so a fast pump can observe the event first and decrement past zero.
-  - Why: an underflowed counter wraps or panics depending on the accessor, and every backend bridge
-    inherits it.
-  - Where: `crates/toolkit/riode-toolkit-common/src/bridge.rs`.
-  - Gate: a flood test pumping concurrently with the writer never sees a non-zero final count and
-    never underflows; the increment moves before the send.
-- [ ] 🐛 **`Shared::set` semantics, documented or fixed.** A handle taken before a `set` keeps the old
+- [!] 🐛 **`Shared::set` semantics, documented or fixed.** A handle taken before a `set` keeps the old
   value; only `set_clock` documents this, and `ClockSlot` is the write-through pattern to copy.
   - Why: any crate calling `Shared::with` can hold a stale `Rc` after a hot-reload swap.
   - Where: `crates/toolkit/riode-toolkit-common/src/shared.rs`, `src/clock.rs`.
   - Gate: either a `set` every existing handle sees, or one doc paragraph on `Shared::set` plus a
     test pinning the stale-handle behaviour.
-- [ ] 🐛 **`use_cell` returns a fresh cell in an unstable scope.** This is what makes
-  `use_interval_once` leak one ticker per rebuild.
-  - Why: a per-frame leak in a hook that looks idempotent; the shape recurs in every
-    `use_*_once`.
-  - Where: `crates/toolkit/riode-toolkit-common/src/hook_state.rs`, `src/poll.rs`.
-  - Gate: a rebuild loop inserting and removing a subtree leaves the runtime's ticker count
-    unchanged.
-
+  - Deferred 2026-12-12: no crate or app in this tree depends on this one (`grep` for dependents returns zero), so the failure it fixes has no instance yet; see the note at the top of this file.
 ## riode-toolkit-util — the trivial hooks
-
-- [ ] 🐛 **`timed` arms its ticker once.** `use_interval_when`'s ticker closure captures `window` /
-  `condition` at the mount that armed it, so a changed window or a re-armed condition is frozen.
-  - Why: `use_debounced(source, window)` silently keeps the first window for the scope's life.
-  - Where: `crates/toolkit/riode-toolkit-util/src/timed.rs`.
-  - Gate: a `ManualClock` test changes `window` through a signal and observes the new window.
 
 ## riode-toolkit-intl — messages, formats, zones
 
-- [ ] 🐛 **`TimeZone::system` must not name an unnamed zone `Etc/UTC`.** `src/zone.rs` falls back to the
+- [!] 🐛 **`TimeZone::system` must not name an unnamed zone `Etc/UTC`.** `src/zone.rs` falls back to the
   literal string, which then formats as if the host were on UTC.
   - Why: a wrong zone label is worse than an absent one, and the fallback hides a missing tz
     database.
   - Where: `crates/toolkit/riode-toolkit-intl/src/zone.rs` (`system`), `src/datetime.rs`.
   - Gate: an unnameable system zone yields `None` (or a documented "local" label) while the offset
     stays correct; asserted against a `posix/` `TZ` fixture.
+  - Deferred 2026-12-12: no crate or app in this tree depends on this one (`grep` for dependents returns zero), so the failure it fixes has no instance yet; see the note at the top of this file.
 
   ```rust
   // before — an unnamed zone is given the literal name `Etc/UTC`: the offset is right, the label
@@ -248,21 +210,17 @@ All five are named in `src/lib.rs`'s "Deferred" paragraph and specced in
   let zone = TimeZone::system();   // Option<TimeZone>
   zone.map(|zone| zone.name());    // None when the zone cannot be named
   ```
-- [ ] ⚡ **Stop allocating a locale tag `String` per formatter lookup.** Every decimal/datetime lookup
+- [!] ⚡ **Stop allocating a locale tag `String` per formatter lookup.** Every decimal/datetime lookup
   builds a fresh tag.
   - Why: a table of formatted numbers allocates once per cell per frame.
   - Where: `crates/toolkit/riode-toolkit-intl/src/formats.rs`, `src/formatting.rs`, `src/number.rs`.
   - Gate: a counting allocator over 1 000 `number(...)` reads allocates a constant number of times,
     not once per read.
+  - Deferred 2026-12-12: no crate or app in this tree depends on this one (`grep` for dependents returns zero), so the failure it fixes has no instance yet; see the note at the top of this file.
 
 ## riode-toolkit-router — typed navigation
 
-- [ ] 🐛 **A second `use_router` must not silently drop its `capacity`.** Guards and loaders are
-  documented first-wins; `capacity` has no such diagnostic.
-  - Why: two components calling `RouterBuilder::capacity` get whichever mounted first, silently.
-  - Where: `crates/toolkit/riode-toolkit-router/src/use_router.rs`, `src/history.rs`.
-  - Gate: a second `capacity` warns through `tracing` or returns an error; test asserts one.
-- [ ] 🧱 **Wire `Router::restore` to the session scope.** `restore(route)` exists (`src/router.rs`) and
+- [!] 🧱 **Wire `Router::restore` to the session scope.** `restore(route)` exists (`src/router.rs`) and
   the crate does not depend on `riode-toolkit-store`, so "reopen where I was" is entirely the
   caller's job.
   - Why: the history-capacity design assumes a persisted location; today every shell hand-rolls the
@@ -270,6 +228,7 @@ All five are named in `src/lib.rs`'s "Deferred" paragraph and specced in
   - Where: `crates/toolkit/riode-toolkit-router/src/router.rs`,
     `crates/toolkit/riode-toolkit-store/src/persist.rs` (`use_persist` is the intended join).
   - Gate: a headless example restores a location in a second runtime sharing one session scope.
+  - Deferred 2026-12-12: no crate or app in this tree depends on this one (`grep` for dependents returns zero), so the failure it fixes has no instance yet; see the note at the top of this file.
 
 ## Decisions that bind
 

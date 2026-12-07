@@ -72,25 +72,6 @@ dials are one `RenderOptions` value read once by the host, `riode-engine-wgpu/sr
 
 ## Values that admit garbage at construction
 
-- [ ] 🧱 **D1 — bare `f32` dimension fields admit NaN/∞, so every reader defends** — `is_finite()` appears 187 times tree-wide, 142 of them across `riode-core`/`riode-elements`/`riode-primitives` (99/39/4; `constraints.rs`, `spacing.rs`, `alignment.rs:131`, `sizing.rs:122,136`, `viewport.rs:46`, `resample.rs:64`, `layer_paint.rs:104` are the read sites named by the review). The count went **up** since the review, which is the finding: the gates are still the idiom.
-  - Why: one bad authored value silently degrades geometry instead of failing at the authored edge; the gates also hide which sites actually matter.
-  - Where: `crates/core/riode-core/src/foundation/` (`constraints.rs`, `spacing.rs`, `sizing.rs`, `alignment.rs`, `viewport.rs`), `crates/core/riode-primitives/src/`.
-  - Fix: `Px` / `Ratio` newtypes validated once at the authored surface; every `is_finite` gate dies.
-  - Landed so far: `foundation::units` holds `Px` (finite, non-negative, one private field,
-    `Display` as `12px`, `const Px::saturating` so the spacing builders stay `const`) and `Bound`
-    (`At(Px)` | `Unbounded` — the sentinel's replacement), with `Px::new` as the strict door and
-    `From<f32>` as the single documented saturation. It now backs `Constraints`, `IntrinsicSize`,
-    `DesiredSize`, `Gap`, `Margin`, `Padding` and `GridCols::column_count`, and the `Add<f32>` bridge
-    `Px` briefly carried is deleted now that both sides of an inset sum are lengths.
-  - `is_finite()` went 187 → 164 tree-wide, 142 → 127 in the three crates the review counted. What
-    is left there is not the idiom any more: `units.rs` and `narrow.rs` are the *narrowing* boundary
-    (a platform `f64` becoming an `f32`/`i32`, `riode-bench`'s configuration reader is the same
-    shape), and `geometry.rs`/`layout` are `ResolvedRect`, which is D2.
-  - Left: `ResolvedRect`'s `width`/`height` — the largest remaining piece, folded into D2 because it
-    is the same change (a validated `Px` pair instead of a clamp nothing can observe) and it is what
-    lets `Constraints::clamp_width`/`clamp_height` drop their last gate. It is sequenced *behind*
-    D2's clip spans, for the reason recorded there; then `Viewport::new`'s scale (a `Ratio`, not a
-    `Px`), `Size`'s payloads as `Ratio`, and the `riode-primitives` four.
 - [ ] 🧱 **D2 — `.max(0.0)` re-clamping at use sites, plus a silent clamp inside `ResolvedRect::new`** — `ResolvedRect::new` clamps `width`/`height` to `>= 0` (`foundation/geometry.rs:44-52`), and clamps are still re-applied at use sites (`anim/clock.rs:94,112`, `anim/timeline_state.rs:37,62`, `layout/engine.rs:304,344,349,823-883`, `foundation/outsets.rs:44-47`, `positioning.rs:37-44`).
   - Why: a clamp that cannot be observed at construction is a clamp every reader re-implements, and the layout pass's own comment admits double-clamping — a protocol kept in prose.
   - Where: `foundation/geometry.rs`, `layout/engine.rs:35-36`, `foundation/{spacing,outsets,positioning,sizing}.rs`.
@@ -123,7 +104,6 @@ dials are one `RenderOptions` value read once by the host, `riode-engine-wgpu/sr
 
 ## Deliberate exceptions
 
-- [!] 🧱 Wayland `delegate_noop!`/`unreachable!` traps in `platforms/riode-platform-wayland/src/handlers.rs` — the protocol surface genuinely cannot be narrowed client-side; document, do not fix.
 - [!] 🔒 Fail-closed auth defaults (`PamResult::default() == PamError`, EOF → `Aborted`, load-failure never overwrites a record) — defensive in the right direction: they guard the external world, which types cannot seal. Do not "simplify" them.
 
 ## Decisions that bind

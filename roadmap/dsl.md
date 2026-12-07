@@ -217,18 +217,6 @@ two items are the consumer it has to satisfy.
   - Gate: `riode-primitives`'s dependency tree contains no SVG/image crate; primitives' tests
     still expand `parse_prop!`.
 
-- [ ] 🧱 **Decide `riode-core/src/render/damage.rs`'s fate** — the pixel kernels are gone; one
-  file is left and the module doc argues for it.
-  - Landed: `swizzle.rs` is deleted, and `render/mod.rs:16` records why (its only consumer was an
-    engine that no longer builds).
-  - Where: `crates/core/riode-core/src/render/damage.rs` (135 lines, `damage_tiles`/`DamageTile`),
-    re-exported at `render/mod.rs:24`; the folder is 203 lines in total, not 351.
-  - Why: it has no caller outside its own tests, and `render/mod.rs:8-10` claims it as "planning
-    rather than pixel maths"; a public helper nobody calls is either API or residue, and the file
-    should say which.
-  - Gate: either a caller lands (the tile path in `scene/tiles.rs` is the obvious one) or the file
-    and its `pub use` go; `render::BackendError` resolves either way.
-
 ## Decisions that bind
 
 - `fill` is the name for the painted slot; `material` is rejected as a third name for it.

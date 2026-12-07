@@ -174,18 +174,6 @@ back as a design, with a user.
   <text fs={13} uppercase>{label}</text>
   ```
 
-- [!] 🧭 **`#rgb` / `#rgba` shorthand** (`fill="#fff"`) — three digits is a parsing nicety; the
-  8-digit form exists and the real problem (an alpha-dropping colour literal) is fixed. Strings
-  are the taught colour form, so this is a grammar line, not a prop.
-
-  ```rust
-  // before — six or eight digits only, so a tinted white is written out in full
-  <g fill="#ffffff66" />
-
-  // after — the same colour and alpha, four digits
-  <g fill="#fff6" />
-  ```
-
 - [!] 🧭 **`@hover` boolean shorthand** (`if @hover`) — never shipped, still undecided; the axis
   vocabulary is `hovered`/`pressed`/`focused`/`disabled`/`selected`, and a second spelling for
   a condition is how `@hovered` and `hovered=` start to diverge.
@@ -200,40 +188,11 @@ back as a design, with a user.
 
 ## Parked on a rule, not on effort
 
-- [!] 🧭 **`material` / `overlay` / `effect` as spellings** — rejected: `fill` is the name for the
-  painted slot, and a second name for one slot is the bug. `surface`/`underlay`/
-  `after_children`/`composite` survive only as aliases and builder paths.
-- [!] 🧭 **`calc()`** (`w="calc(100% - 24)"`) — refused: a value is a number or a signal;
-  arithmetic belongs in Rust where it is typed and testable. `let w = parent - 24.0` says it
-  better, and `w=clamp(280, "fill", 600)` covers the bounded case as a *function*.
-- [!] 🧭 **A `rounded=` / `shape=` shorthand on a leaf** — `riode-elements` cannot depend on
-  `riode-primitives` (cycle), so a leaf reaches paint through `LeafProps.clip` /
-  `LeafProps.paint` and `LeafBuilder::mask`/`paint`. Write `Shape::rounded(12.0)` or clip a
-  parent `<g>`.
 - [!] 🧭 **The `<g absolute>`-with-no-`w`/`h` lint** — the setter-audit lint shipped
   (`tests/conditional_setters_probe.rs`), the warning did not: a stable proc macro cannot emit
   warnings on today's Rust, and adding a compile *error* for code that works today violates the
   plan's eighth rule. One visitor away when `proc_macro_diagnostic` stabilises or the schema
   becomes a build-time generator.
-- [!] 🧱 **`text_shadow` on the layer chain** — glyphs are quads in a vertex buffer sampling the
-  atlas, not painted through the layer chain; the shadow had to land as its own subsystem.
-- [!] 🧭 **`#[component(variant = …)]` syntax** — decide once an editor exists to prove the shape;
-  an enum-typed prop is already the variant dimension, and what would list its values is the
-  component `MANIFEST`, still an open item in `roadmap/dsl.md`.
-
-  ```rust
-  // before — the variant is a string prop the body matches on; nothing lists its values
-  #[component]
-  fn Badge(tone: &'static str) -> impl IntoElement {
-      view! { <g fill={if tone == "ok" { 0x22C55E } else { 0xEF4444 }} /> }
-  }
-
-  // after — the same body over an enum, the dimension declared once on the component
-  #[component(variant = Tone)]
-  fn Badge(tone: Tone) -> impl IntoElement {
-      view! { <g fill={if tone == Tone::Ok { 0x22C55E } else { 0xEF4444 }} /> }
-  }
-  ```
 
 ## Parked behind another epic
 
@@ -253,6 +212,3 @@ back as a design, with a user.
   // after — identical spelling: the walk reads the value it already parses
   <g role="button" label="Close dialog" tab_index={0} />
   ```
-
-- [!] 🧱 **A media element** (`<video src=… />`) — not a DSL gap: `examples/fixture_video` proves
-  a third-party element resolves through `tag::build()`, so media is a crate, not a prop.

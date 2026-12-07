@@ -245,9 +245,6 @@ are relative to `crates/core/riode-core/src/` unless they start with `crates/`, 
 - [!] 🧭 **`use_cycle` and `use_unmount(callback)`.** A cycle is a `Signal<usize>` plus a map; add it
   only if views keep hand-rolling it. Teardown is drop-based — an `Effect` disposes when dropped,
   which is why `scrub` returns one to hold — so an effect in a slot is the idiom, not a callback.
-- [!] 🧭 **`will-change` and lazy feature loading.** Nothing to hint: a prop that animates is already
-  its own layer, and the binary is static so feature sets are never paid at runtime.
-
 ## Decisions that bind
 
 - **A Riode signal is the motion value.** No `MotionValue` type. `.watch` is *signal-scoped and

@@ -162,12 +162,6 @@ findable in `glass-shaders-findings.md` until that file is retired.
 
 ## Latent, cheap, no visual change at the recipe
 
-- [ ] 🐛 **A4/A5 — Android's two guards.** Dispersion strength is a 0/1 flag (`lens.wgsl:216-224`), not
-  upstream's `chromaticAberration` multiplier, so 0.3 cannot be expressed; and `saturation <= 0`
-  early-outs to identity (`:79-81`) where upstream's `ColorMatrix(saturation = 0)` is full desaturation
-  (only the guard is wrong; the matrix is right). Both inert at `DISPERSION = 0.0`, `saturation = 1.5`.
-- [ ] 🐛 **K3** — restore the two dropped lower clamps (`clamp(fresnelLch.x, 0, 100)` and
-  `clamp(glareLch.x, 0, 120)` became `min(…)` at `glass.wgsl:317/351`); inert at ≥0 intensities.
 - [ ] 🐛 **N2/N3/M2 — two missing radius-ramp terms.** `dBlur` (1.30, the middle of upstream's three
   staggered diffusion rates) is not computed (`glass.wgsl:286-287` computes two), so the port frosts at
   full strength from the first frame of a grow-in; and `blurRamp` was deleted rather than folded
