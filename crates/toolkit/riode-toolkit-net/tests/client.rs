@@ -10,8 +10,7 @@ use std::net::{SocketAddr, TcpListener};
 use std::rc::Rc;
 use std::time::Duration;
 
-use riode_core::reactive::hooks::Cx;
-use riode_core::reactive::{ambient_guard, ReactiveRuntime};
+use riode_core::reactive::ReactiveRuntime;
 use riode_toolkit_common::Cancel;
 use riode_toolkit_net::{use_http_client, Http, NetError, Url};
 
@@ -66,17 +65,17 @@ fn serve_raw(response: &'static str) -> SocketAddr {
     address
 }
 
-/// A client for `base`, built the way a component builds it.
+/// A client for `base`, installed on a runtime of this test's own.
+///
+/// The same call a component body makes, minus the body: `install` takes the runtime, so there is
+/// no `ambient_guard`, no `Cx` and no key to invent. One per test also means one client per runtime,
+/// which is the contract `call()` enforces with a warning it never has to print here.
 fn client(base: &str) -> Http {
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
-    let _ambient = ambient_guard(&runtime);
-    let cx = Cx::new(Rc::clone(&runtime));
-    cx.enter_keyed("shell", || {
-        use_http_client()
-            .base_url(Url::parse(base).expect("a test URL"))
-            .timeout(Duration::from_secs(5))
-            .call()
-    })
+    use_http_client()
+        .base_url(Url::parse(base).expect("a test URL"))
+        .timeout(Duration::from_secs(5))
+        .install(&runtime)
 }
 
 #[test]

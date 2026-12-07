@@ -1,10 +1,11 @@
 // Responsibility: The shared client, its configuration, and the hook that installs it.
 
 use parking_lot::RwLock;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use riode_toolkit_common::{use_runtime, Shared};
+use riode_toolkit_common::{use_runtime, Runtime, Shared};
 
 use crate::header::{HeaderName, HeaderValue};
 use crate::request::Request;
@@ -181,7 +182,17 @@ impl HttpClient {
 
     /// Installs the client on the current runtime, returning a handle.
     pub fn call(self) -> Http {
-        let runtime = use_runtime();
+        self.install(&use_runtime())
+    }
+
+    /// Installs the client on `runtime`, returning a handle.
+    ///
+    /// The door [`call`](Self::call) is the ambient shorthand for: a component body's only name for
+    /// its runtime is the context, and a test that holds one installs the client here with no guard.
+    /// One client per runtime — a second installation cannot apply, which is what the warning below
+    /// is about.
+    pub fn install(self, runtime: &Runtime) -> Http {
+        let runtime = Rc::clone(runtime);
         let base = self.base_url;
         if let Some(existing) = Shared::<Arc<ClientInner>>::of(&runtime) {
             // The client is shared, so a second configuration cannot apply —
