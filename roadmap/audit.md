@@ -81,6 +81,16 @@ argument for the gate rather than a side effect of it.
     `ambient_tests.rs` pins it). So after the sweep a test can still not read two heads' signals under
     one guard: what it gains is that building the second head no longer requires faking a component
     body. Read the item above as that, not as "two live heads share nothing".
+  - **No `*_in` twins (owner's call, 2026-12-13).** The runtime-taking door is the domain's own
+    constructor — `PropertyGroup::subscribe(runtime, …)`, `Storage::open(dir, scope)`, `Http::new` —
+    which is named for the thing it builds, not for the hook it shadows. A `use_stored_in(&runtime, …)`
+    beside `use_stored(…)` is two spellings for one job and is refused. Six of the fourteen ambient
+    heads cannot have a runtime-only door at all, because they recall hook state (`use_cell`/`is_stable`:
+    `query`, `mutation`, `persist`, `remembered`, `timed`): their environment is a scope, not a runtime,
+    so they keep `detached`-style constructors. The sweep's deliverable is therefore each head's body
+    reduced to `let runtime = use_runtime(); <Constructor>(&runtime, …)`, and nothing in an app's
+    `view!` changes. Making even that ambient read disappear is the wider fork — the component handing
+    its `cx` to every hook — and that is a `signals.md`-scale DSL change, not this item.
   - **What the bus fixture cost, kept because each line was a hang or a wrong answer (2026-12-13).** A
     p2p server's `build()` does not return until its peer's authentication handshake arrives, so it must
     be built on its own thread before the client half exists. A p2p server has no `unique_name()` and
