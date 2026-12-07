@@ -62,13 +62,14 @@ impl<K: Key + Send, T: Clone + Send + 'static> Flight<K, T> {
             if fetching.get() {
                 return;
             }
-            let (run_id, token) = flight.borrow_mut().start(Rc::clone(&owner));
+            let (ticket, token) = flight.borrow_mut().start(Rc::clone(&owner));
             fetching.set(true);
             if data.get().is_none() {
                 status.set(QueryStatus::Pending);
             }
 
             let apply_flight = Rc::clone(&flight);
+            let apply_ticket = ticket;
             let apply_clock = clock.clone();
             let work_fetch = Arc::clone(&fetch);
             let work_key = key.clone();
@@ -84,7 +85,7 @@ impl<K: Key + Send, T: Clone + Send + 'static> Flight<K, T> {
                     // `Idle` a cancel just wrote. `settle` is the entry's own
                     // answer to "is this still my flight", so no call site can
                     // disagree with it.
-                    if !apply_flight.borrow_mut().settle(run_id) {
+                    if !apply_flight.borrow_mut().settle(&apply_ticket) {
                         return;
                     }
                     fetching.set(false);

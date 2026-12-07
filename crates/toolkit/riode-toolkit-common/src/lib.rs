@@ -76,6 +76,7 @@ pub mod shared;
 pub mod spawn;
 /// The lease on a registered pump.
 pub mod subscription;
+pub mod ticket;
 /// The `watch` module.
 pub mod watch;
 
@@ -104,4 +105,5 @@ pub use poll::{Poll, PollLease, PollWarden};
 pub use pump::pump_all;
 pub use shared::{carry_over, Runtime, Shared};
 pub use subscription::Subscription;
+pub use ticket::ApplyTicket;
 pub use watch::MtimeWatch;

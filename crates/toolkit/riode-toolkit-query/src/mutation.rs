@@ -1,54 +1,20 @@
 // Responsibility: use_mutation — one write, serialized, with its state exposed.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
 use riode_core::reactive::hooks::use_signal;
 use riode_core::reactive::signal::Signal;
 use riode_core::reactive::spawn_task_with;
-use riode_toolkit_common::{cancel, use_cell, use_runtime, Cancel, Canceller, HookError, HookResult};
+use riode_toolkit_common::{
+    cancel, use_cell, use_runtime, ApplyTicket, Cancel, Canceller, HookError, HookResult,
+};
 
 use crate::status::MutationState;
 
 /// The work a mutation performs, shared with the worker that runs it.
 type Work<I, O> = Arc<dyn Fn(I, &Cancel) -> HookResult<O> + Send + Sync>;
-
-/// One run's right to publish its outcome.
-///
-/// A run does not publish because it finished; it publishes because it still
-/// holds the ticket. The slot below holds the live one, so `cancel` and `reset`
-/// retire a run by voiding its ticket — and a body that was already past its
-/// token check has nothing left to write with.
-///
-/// This replaces a generation counter compared by the apply step: a number
-/// every future writer had to remember to bump, which `reset` forgot, so the run
-/// it was hiding published `Success` over the `Idle` a frame later.
-#[derive(Clone)]
-struct RunTicket {
-    /// Whether this run may still publish. Shared, because retiring a run and
-    /// publishing its outcome happen on different threads.
-    alive: Rc<Cell<bool>>,
-}
-
-impl RunTicket {
-    /// A fresh ticket, live from the moment it is made.
-    fn new() -> Self {
-        Self {
-            alive: Rc::new(Cell::new(true)),
-        }
-    }
-
-    /// Whether this run may still publish.
-    fn is_live(&self) -> bool {
-        self.alive.get()
-    }
-
-    /// Retires the run, for good.
-    fn void(&self) {
-        self.alive.set(false);
-    }
-}
 
 /// A write's builder.
 pub struct UseMutation;
@@ -73,7 +39,7 @@ impl UseMutation {
         // The run in flight, held so `cancel` and `reset` can retire it. Hook
         // scoped: a rebuild must find the live ticket, or it would leave a run
         // that can still publish with nobody able to void it.
-        let live: Rc<RefCell<Option<RunTicket>>> = use_cell(|| None);
+        let live: Rc<RefCell<Option<ApplyTicket>>> = use_cell(|| None);
         let work: Work<I, O> = Arc::new(work);
 
         let start: Rc<dyn Fn(I)> = {
@@ -86,7 +52,7 @@ impl UseMutation {
                 if matches!(state.get(), MutationState::Pending) {
                     return;
                 }
-                let ticket = RunTicket::new();
+                let ticket = ApplyTicket::new();
                 *live.borrow_mut() = Some(ticket.clone());
                 let (token, canceller) = cancel::channel();
                 *cancel_slot.borrow_mut() = Some(canceller);
@@ -134,7 +100,7 @@ pub struct Mutation<I, O: Clone + 'static> {
     start: Rc<dyn Fn(I)>,
     cancel_slot: Rc<RefCell<Option<Canceller>>>,
     /// The run in flight, as the right to publish.
-    live: Rc<RefCell<Option<RunTicket>>>,
+    live: Rc<RefCell<Option<ApplyTicket>>>,
 }
 
 impl<I, O: Clone + 'static> Clone for Mutation<I, O> {

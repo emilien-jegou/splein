@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use riode_core::reactive::signal::Signal;
 use riode_core::reactive::SignalRead;
-use riode_toolkit_common::{cancel, Cancel, Canceller, HookError, Key, Runtime};
+use riode_toolkit_common::{cancel, ApplyTicket, Cancel, Canceller, HookError, Key, Runtime};
 
 use crate::status::QueryStatus;
 
@@ -57,11 +57,16 @@ pub(crate) type FlightSlot = Rc<RefCell<FlightState>>;
 /// there is one place that says who owns it: the canceller, the run the entry is
 /// on, and the call site that started it. Kept inside the entry so no call site
 /// can hold a stale copy.
+///
+/// The run is a [`ApplyTicket`], not a number: a generation counter had to be
+/// bumped by every writer, and the apply step had to remember to compare it. The
+/// ticket is voided by whoever supersedes the run, so `settle` asks the question
+/// the callback actually has — *am I still the live one* — and cannot be fooled by
+/// a counter that was not bumped.
 #[derive(Default)]
 pub(crate) struct FlightState {
-    /// Bumped by every start and every owner-cancel, so an apply step can tell
-    /// it has been superseded. A run id, not a clock.
-    run: u64,
+    /// The live run, held so its owner can retire it.
+    ticket: Option<ApplyTicket>,
     /// The token of the run in flight, held so its owner can cancel it.
     canceller: Option<Canceller>,
     /// The call site that started the run. Identity is the handle, not a name.
@@ -70,12 +75,16 @@ pub(crate) struct FlightState {
 
 impl FlightState {
     /// Starts a run for `owner`, superseding whatever was in flight.
-    pub(crate) fn start(&mut self, owner: Rc<()>) -> (u64, Cancel) {
-        self.run += 1;
+    pub(crate) fn start(&mut self, owner: Rc<()>) -> (ApplyTicket, Cancel) {
+        if let Some(superseded) = self.ticket.take() {
+            superseded.void();
+        }
+        let ticket = ApplyTicket::new();
         let (token, canceller) = cancel::channel();
+        self.ticket = Some(ticket.clone());
         self.canceller = Some(canceller);
         self.owner = Some(owner);
-        (self.run, token)
+        (ticket, token)
     }
 
     /// Ends the flight, but only the one `owner` started. Reports whether it did.
@@ -91,7 +100,9 @@ impl FlightState {
         if !ours {
             return false;
         }
-        self.run += 1;
+        if let Some(retired) = self.ticket.take() {
+            retired.void();
+        }
         self.owner = None;
         match self.canceller.take() {
             Some(canceller) => {
@@ -102,11 +113,15 @@ impl FlightState {
         }
     }
 
-    /// Settles the run `run`, if it is still the current one. Reports whether it was.
-    pub(crate) fn settle(&mut self, run: u64) -> bool {
-        if self.run != run {
+    /// Settles the run holding `ticket`, if it is still the live one. Reports whether it was.
+    ///
+    /// Settling spends the ticket, so the same run cannot publish twice.
+    pub(crate) fn settle(&mut self, ticket: &ApplyTicket) -> bool {
+        if !ticket.is_live() {
             return false;
         }
+        ticket.void();
+        self.ticket = None;
         self.canceller = None;
         self.owner = None;
         true
@@ -222,3 +237,7 @@ impl<K: Key + Send, T: Clone + 'static> EntryRead<K, T> {
         self.entry.is_stale(now)
     }
 }
+
+#[cfg(test)]
+#[path = "flight_state_tests.rs"]
+mod flight_state_tests;

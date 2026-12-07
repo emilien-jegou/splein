@@ -9,9 +9,12 @@ stay citable. One line to know before reading: **every gate below guards a state
 because a constructor, enum or ownership rule is missing** — so each fix deletes a class of
 `unwrap_or*`/`is_finite`/`expect` call sites, not one instance.
 
-Three items of the source review are gone and are not repeated here: D7 (the artifact header is one
+Four items of the source review are gone and are not repeated here: D7 (the artifact header is one
 single-pass reader with a `TryFrom<u8>` per flag enum, so an unknown `alpha` is corruption rather
-than a silent `Straight` — landed 2026-12-10, `crates/maio/maio-compiler/src/artifact/`); the per-frame re-negotiation of
+than a silent `Straight` — landed 2026-12-10, `crates/maio/maio-compiler/src/artifact/`); D5 (one
+`ApplyTicket` in `riode-toolkit-common` is the token both the mutation and the flight path hold, so
+`settle` asks "am I still the live one" instead of comparing a counter somebody had to bump —
+landed 2026-12-10, `src/ticket.rs` and `flight_state_tests.rs`); the per-frame re-negotiation of
 surface format/present mode in `context.rs` (the `SurfaceConfiguration` is negotiated once per surface
 lifetime — at creation, `context.rs:266`, or once later by `ensure_configured` for a window that was
 unmapped at init), and the `expect("scene pass")` on the scene hot path (no `expect("scene pass")`
@@ -35,10 +38,6 @@ dials are one `RenderOptions` value read once by the host, `riode-engine-wgpu/sr
   - Why: fields that can disagree force every reader to defend; the disagreement is also what lets `respond` write into a half-finished child.
   - Where: `crates/toolkit/riode-toolkit-polkit/src/flow.rs`, `riode-toolkit-auth/src/pam.rs`, `riode-toolkit-io/src/socket/mod.rs`.
   - Fix: one `ConversationState`/`AbortReason` enum per domain; the sentinel cells and their match guards delete.
-- [ ] 🧱 **D5 — hand-rolled generation-counter race guards in two crates** — the mutation path has landed a one-shot token; the flight path still keeps a bumped generation, takes a slot and re-checks the id before applying.
-  - Landed: `RunTicket` (`crates/toolkit/riode-toolkit-query/src/mutation.rs:27-51`), "replaces a generation counter" in its own words.
-  - Where: `crates/toolkit/riode-toolkit-query/src/entry.rs:61-131` (`FlightState { run: u64, .. }`, bumped in `start` and compared in `settle`).
-  - Remains: the flight path on the same token, and the token itself promoted to the shared `ApplyTicket` in `riode-toolkit-common` — it is private to `query` today, so the second crate cannot use it.
 - [ ] 🧱 **D6 — the store's tombstone protocol and its `strong_count` exit probe** — the state machine is a type now; the flusher still decides it is done by counting references.
   - Landed: one keyed `enum KeyState { Pending(Vec<u8>), Removed }` under a single mutex (`crates/toolkit/riode-toolkit-store/src/queue.rs:15-18,57-59`), so `{Absent, Pending, Removed}` is one enum instead of two maps with prose ordering.
   - Why: the strong-count probe can strand a final write that races a late `enqueue`, and it is the last piece of the protocol that is a guess rather than a signal.
