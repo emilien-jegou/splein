@@ -63,14 +63,30 @@ diagnostics; `view!` lowering emits the property's macro path and knows nothing 
 
 ## Tooling surface the DSL has to expose
 
-- [ ] 🧭 **`#[component]` emits a `MANIFEST`** — name, kind and default per argument, read only by
-  tools; an enum-typed argument is the variant dimension, so a panel gets a variant selector
-  with no new syntax.
+- [ ] 🧭 **`#[component]` emits a `MANIFEST`** — name, type, default, `children`, `#[expand]` and the
+  grammar per argument, read only by tools; an enum-typed argument is the variant dimension, so a
+  panel gets a variant selector with no new syntax.
   - Why: the resolved paint order and a component's own properties are the other half of an
     inspector; today `@` state is enumerable and a component's props are not.
-  - Where: `riode-core/macros/src` (component codegen), `riode-devtools/src/model.rs`.
-  - Gate: the inspector lists a component's arguments with defaults from `MANIFEST` and needs
-    no per-component code.
+  - **Landed 2026-12-15: the manifest itself.** `ComponentArg` (`dsl/component_manifest.rs`, exported
+    through `__contract`) is name / type / default / `children` / `expand` / grammar, and the
+    generated props type carries `pub const MANIFEST: &'static [ComponentArg]`. It is a *rendering* of
+    the signature rather than a second declaration — every entry is the author's own token text, so it
+    cannot drift from the arguments it names, and nothing interprets a type: `Option<T>`, an enum and
+    a bundle all read as their own text for a tool to decide. `token_text` normalises the token
+    spacing (`Option < String >` → `Option<String>`) because a panel reads these strings. Pinned by
+    `riode-elements/tests/component_manifest_probe.rs` — five argument shapes, their defaults as
+    written, and the children/grammar entries — plus `props_tests` for the renderer.
+  - Remains: the reader. The manifest hangs off the *props type*, and a node carries only its
+    component's name (`arena.component_owner`), so a panel cannot reach the manifest from a selected
+    node without a registry from name to `&'static [ComponentArg]` — a process-global table the macro
+    would register into, which is the one design this framework keeps refusing unless it is the only
+    option. Decide that registration (name → manifest, filled at first mount) before touching
+    `riode-devtools/src/model.rs`.
+  - Where: `riode-core/macros/src/engine/props.rs` (emission), `riode-core/src/dsl/component_manifest.rs`
+    (the type), `riode-devtools/src/model.rs` (the reader that waits).
+  - Gate: the inspector lists a component's arguments with defaults from `MANIFEST` and needs no
+    per-component code.
 
 - [!] 🧭 **A visual editor over the axes/manifest contract** — deferred: `#[component]`
   `variant = …` syntax should be decided once an editor exists to prove the shape. Do not add

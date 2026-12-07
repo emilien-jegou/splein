@@ -1,7 +1,7 @@
 // Single responsibility: `*Props` struct generation, argument binding, and facet-based surface passthrough.
 
 use proc_macro2::TokenStream as TokenStream2;
-use quote::{format_ident, quote};
+use quote::{format_ident, quote, ToTokens};
 use syn::{FnArg, ItemFn, Pat, Type};
 
 use super::namespace;
@@ -393,6 +393,7 @@ pub(crate) fn expand_props(
     let surface_setters = surface_setters(&skip, runtime);
 
     let wholesale_setters = wholesale_setters(passthrough.as_ref(), expand_field.as_ref(), &fields);
+    let manifest = manifest_lines(&fields, runtime);
     let dispatch = attr_dispatch(
         name,
         &fields,
@@ -435,6 +436,14 @@ pub(crate) fn expand_props(
                     props_when: ::core::default::Default::default(),
                 }
             }
+
+            /// This component's own arguments, as tools read them (`roadmap/dsl.md`).
+            ///
+            /// A rendering of the signature rather than a second declaration: every entry is the
+            /// author's own source text, so a panel can list a component's properties without a
+            /// line of per-component code, and the list cannot drift from the arguments it names.
+            #[allow(dead_code)]
+            pub const MANIFEST: &'static [#runtime::__contract::ComponentArg] = &[#(#manifest),*];
         }
 
         impl #impl_g #builder_name #ty_g #where_c {
@@ -1031,6 +1040,76 @@ fn direct_held(
     held
 }
 
+/// The `ComponentArg` entries a component publishes as `MANIFEST`.
+///
+/// Every entry is `stringify!` of what the author wrote — the name, the type as declared, the default
+/// expression, the grammar's module path — so the manifest is a rendering of the signature and cannot
+/// drift from it. Nothing here interprets a type: `Option<T>`, an enum, a bundle and a scalar all read
+/// as their own text, and the tool that consumes the list decides what they mean.
+fn manifest_lines(fields: &[Field], runtime: &TokenStream2) -> Vec<TokenStream2> {
+    fields
+        .iter()
+        .map(|f| {
+            let name = f.name.to_string();
+            let ty = token_text(&f.ty.to_token_stream());
+            let default = match &f.default {
+                Some(expr) => {
+                    let text = token_text(expr);
+                    quote! { ::core::option::Option::Some(#text) }
+                }
+                None => quote! { ::core::option::Option::None },
+            };
+            let children = f.is_children;
+            let expand = f.expand;
+            let grammar = match &f.grammar {
+                Some(path) => {
+                    let text = token_text(&path.to_token_stream());
+                    quote! { ::core::option::Option::Some(#text) }
+                }
+                None => quote! { ::core::option::Option::None },
+            };
+            quote! {
+                #runtime::__contract::ComponentArg {
+                    name: #name,
+                    ty: #ty,
+                    default: #default,
+                    children: #children,
+                    expand: #expand,
+                    grammar: #grammar,
+                }
+            }
+        })
+        .collect()
+}
+
+/// Tokens as one readable line.
+///
+/// `TokenStream::to_string` puts a space between *every* pair, so `Option<String>` renders as
+/// `Option < String >` — whitespace between tokens is not information, and a manifest is read by a
+/// panel, so the two tokens that would glue into a different token are the only pair that keeps a
+/// space (`Option Option` stays two words, `::std` and `<String>` do not become `::std` glued to a
+/// punct with a space in it).
+fn token_text(tokens: &TokenStream2) -> String {
+    let mut out = String::new();
+    for token in tokens.clone() {
+        let text = token.to_string();
+        let glues = match (out.chars().last(), text.chars().next()) {
+            (Some(a), Some(b)) => is_word(a) && is_word(b),
+            _ => false,
+        };
+        if glues {
+            out.push(' ');
+        }
+        out.push_str(&text);
+    }
+    out
+}
+
+/// Whether a character can be part of an identifier or a number — the pair that must not touch.
+fn is_word(c: char) -> bool {
+    c.is_alphanumeric() || c == '_'
+}
+
 /// The capitalized name stem the generated props types build on.
 fn type_stem_of(name: &syn::Ident) -> String {
     let s = name.to_string();
@@ -1107,3 +1186,7 @@ fn component_call(
     }
     quote! { #name(#(#call),*) }
 }
+
+#[cfg(test)]
+#[path = "props_tests.rs"]
+mod props_tests;

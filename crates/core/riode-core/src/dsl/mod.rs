@@ -81,6 +81,7 @@ pub mod children;
 pub mod children_list;
 pub mod cleanup;
 pub mod component;
+pub mod component_manifest;
 pub mod core_props;
 pub mod diff;
 pub mod element;

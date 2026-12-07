@@ -40,6 +40,7 @@
 //!   a call site.
 
 // The child and scope paths `view!` and `#[component]` write into.
+pub use crate::dsl::component_manifest::ComponentArg;
 pub use crate::dsl::presence::{presence_wrap, PresenceMode};
 pub use crate::dsl::{
     component_scope_named, flatten_segments, view_child, ChildSegment, Element, IntoElement,
