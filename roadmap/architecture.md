@@ -34,7 +34,7 @@ second backend. Domain-isolation findings keep their IDs in `audit.md`; defensiv
   - Re-open for a chunk whose *command count* is large, not whose area is: that is where a re-lower costs more than
     the selection work the extra chunk adds. `workload_baseline`'s root chunk is two solid quads and cannot show it.
 
-- [ ] ⚡ **Worker pool for chunk lowering, glyph raster, and hashing** — the frame is single-threaded: the threads core spawns serve other work (`reactive/task/pool.rs` for user tasks, `app/telemetry.rs`, the hot-reload builder), and no pass of `runtime/frame.rs` runs off the caller's thread.
+- [!] ⚡ **Worker pool for chunk lowering, glyph raster, and hashing** — the frame is single-threaded: the threads core spawns serve other work (`reactive/task/pool.rs` for user tasks, `app/telemetry.rs`, the hot-reload builder), and no pass of `runtime/frame.rs` runs off the caller's thread.
   - Measured 2026-12-12: the reachable surface is scene_build 139–200 µs plus upload 37–78 µs per frame against an
     882 µs–3.35 ms frame, so a pool is worth ~100–190 µs there. Real, but it is the *second* order of business
     behind chunk retention above, which removes the re-lowering outright instead of splitting it four ways.
@@ -56,7 +56,24 @@ second backend. Domain-isolation findings keep their IDs in `audit.md`; defensiv
     it and the frame is a few hundred µs, where 124–176 µs is a third to a half of it — the pool's value goes
     **up** in a release build on a workload this harness cannot measure. Its first act is therefore a release
     run of `workload_baseline`, not a snapshot; the double-buffered scene and the content-id caches are the
-    price once that number exists.
+    price once that number exists.  - **Deferred 2026-12-15, judged without the release number.** Two facts decide it, and neither is
+    the missing measurement. First, the surface shrank by 60 % under the item's feet: the
+    chunk-placement work landed and took idle `scene_build` from 139 to 38.5 µs, so what a pool
+    would divide is 82 µs idle / 124–176 µs hover — of a frame whose release total is a few hundred
+    µs, and of a frame whose *largest* cost (`encode+submit`) is wgpu's and not splittable at all.
+    Second, it is mutually blocked with `ContentId` above: a per-worker chunk cache cannot be shared
+    unless its key is a content id, and the hash is still `Arc::as_ptr` — so the pool's prerequisite
+    is an item whose own trigger is the pool. Breaking that circle needs a number that says the pair
+    is worth the two of them, and this harness cannot produce it: 16 of the hover frame's 17 passes
+    are ~170 µs of debug-profile wgpu overhead each, which buries the CPU split it would measure.
+  - The honest split, if it is ever reopened: glyph raster and hashing parallelise behind nothing
+    (an atlas staging area per worker, a content hash over a stream already built), while lowering
+    needs the per-worker ranges spliced in paint order plus the caches above. Do the two easy ones
+    first if a real workload shows the CPU half; do not start from the frame loop.
+  - Re-open when `scene_build` + `upload` on a *release* build of `workload_baseline` exceeds ~300 µs,
+    which is the threshold at which a third of it is worth two cores and a cache redesign.
+
+
 - [?] ⚡ **Uber-shader / precompiled material pipelines** — a material pipeline is created on the compile thread at first use of a pass combination, and the frame that misses it is not presented. WGSL is still composed per pass, at that moment.
   - Why: first-use pipeline creation is a frame hitch, and string-composed shaders forbid a precompiled variant set.
   - Where: `crates/engines/riode-engine-wgpu/src/material_pipeline.rs`, `pipeline/`.

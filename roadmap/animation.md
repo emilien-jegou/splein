@@ -126,23 +126,25 @@ are relative to `crates/core/riode-core/src/` unless they start with `crates/`, 
 
 ## The declarative layer
 
-- [ ] 🧭 **`transition=` animates two props, and the pages used to claim more.** The declared
-  transition reaches exactly two consumers: the gated `x_when`/`y_when` followers, and the default
-  timing of `enter=`/`exit=`. Everything else snaps — `w`, `h`, `gap` are re-measured, a plain
-  `x={…}` is not routed through the follower, and `transform_when` swaps instead of gliding.
-  `riode-elements/src/group/mod.rs::into_def` says so in a comment ("x and y are the surface the
-  follower supports today (`ScalarTrack` is scalar); width/transform followers are future work"),
-  and the docs said the opposite until 2026-12-06.
-  - Why: a box that declares `transition=` and then jumps reads as a broken engine, not as a
-    missing follower. The gap is either closed or named, and naming it in the docs is the cheap
-    half — this item is the expensive one.
-  - Where: `riode-elements/src/group/mod.rs` (`into_def`'s two gate blocks),
-    `riode-core/src/anim/gate.rs` (`Gates::bind` returns `Prop<f32>`), and the width/transform
-    side needs a non-scalar track — `Sizing` for `w`/`h`, `Transform` for `transform`.
-  - Gate: `<g w_when={…} transition="spring:snappy" />` glides rather than jumping, the same
-    `layout_motion_tests.rs`-style exact-zero landing holds for the follower, and
-    `10Transitions.mdx`'s "what it animates" list grows a third bullet instead of a paragraph of
-    exceptions.
+- [!] 🧭 **`transition=` reaches exactly the props that have an intermediate value.** The declared
+  transition serves the gated `x_when`/`y_when` followers and the default timing of `enter=`/`exit=`;
+  `w`, `h`, `gap` and `transform_when` snap. This was written as a plumbing gap ("width follows need
+  a non-scalar track"). It is not: three of the four have no intermediate value at all.
+  - `Size` (`foundation/sizing.rs`) is an *intent* — `Fixed`, `Percent`, `Vw`, `Vmin`, `Fit`, `Fill`,
+    `Fold`. `Fixed(100)` → `Percent(0.5)` has no midpoint, so a `w_when` follower would have to
+    branch on the variant per frame and snap for every cross-intent case — the gated `if` in the
+    value tree that this roadmap exists to avoid. `gap` is re-measured by layout, not painted, so it
+    is not the follower's surface either.
+  - `Transform` (`foundation/transform.rs`) is a **matrix** (a, b, c, d, tx, ty). Interpolating its
+    entries is not interpolating a transform: half of a 90° rotation is the zero matrix, and
+    `scale(0)` in the middle of a fade. The interpolable form is the op list (`TransformOp` in
+    `riode-grammar/src/geometry.rs`), which is what the *author* wrote and what the paint flattens
+    before it reaches this type — a follower would have to own the ops ahead of the flatten.
+  - So the honest scope is: x and y are the whole domain of a scalar follower, and the item closes
+    by recording that rather than by generalising the track. `documentation/.../10Transitions.mdx`
+    already says exactly this ("what it animates is narrow, and worth knowing"), so the two agree.
+  - Re-open only for the transform case, and only by moving the ops ahead of the flatten — a paint
+    ABI change, which belongs with `pipeline/`'s material work and not here.
 
 - [ ] 🧭 **A steady-state `animate=` prop.** The group schema
   (`crates/core/riode-elements/macros/src/schema/group.rs`) declares `enter`, `exit`, `transition`

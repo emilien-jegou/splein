@@ -1055,10 +1055,14 @@ impl GroupElement {
         let declared_transition = self.transition.take();
         // The gated-transition routing: with `transition=` armed, each gated
         // follower prop resolves through the animated layer instead of
-        // snapping. x and y are the surface the follower supports today
-        // (`ScalarTrack` is scalar); width/transform followers are future work.
-        // The chain is the same one an author writes by hand; the `x_when` list is
-        // handed over as data because that is how this builder holds it.
+        // snapping. x and y are the whole surface, and not for lack of a track:
+        // `Sizing` is an intent (`Fixed`/`Percent`/`Fit`) with no midpoint, and
+        // `Transform` is a matrix whose entries do not interpolate — half a 90°
+        // rotation is the zero matrix. A follower over either would have to
+        // branch on the variant per frame, so the scalar surfaces are the honest
+        // domain. The chain is the same one an author writes by hand; the
+        // `x_when` list is handed over as data because that is how this builder
+        // holds it.
         if let Some(transition) = declared_transition {
             if !self.conditional_x.is_empty() {
                 let fallback = self.x.take().unwrap_or(Prop::Static(0.0));
