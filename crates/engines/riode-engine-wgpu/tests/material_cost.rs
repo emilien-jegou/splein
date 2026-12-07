@@ -78,6 +78,50 @@ fn what_composing_a_chain_costs() {
     }
 }
 
+/// Is the compile a per-signature cost or a one-time one? Three arms, one renderer each, with
+/// 1, 2 and 4 *distinct* chains (1, 2 and 4 passes — a different pass count is a different
+/// composition, hence a different signature) drawn in one frame.
+#[test]
+fn whether_the_hitch_is_per_signature() {
+    riode::runtime::set_renderer_timing_enabled(true);
+    riode_engine_wgpu::set_encode_census_enabled(true);
+    for signatures in [1usize, 2, 4] {
+        let (mut renderer, _readback) = renderer_at(WIDTH, HEIGHT);
+        let scene = scene_of_many(signatures);
+        let first = paint_counted(&mut renderer, &scene, &full());
+        let second = paint_counted(&mut renderer, &scene, &full());
+        let (a, b) = (
+            first.encode_submit_cpu_ns.unwrap_or(0),
+            second.encode_submit_cpu_ns.unwrap_or(0),
+        );
+        println!(
+            "signatures: {signatures} -> identify {} µs then {} µs, delta {} µs for {} compositions ({} µs of it composing)",
+            a / 1000,
+            b / 1000,
+            (a.saturating_sub(b)) / 1000,
+            first.compositions.unwrap_or(0),
+            first.compose_cpu_ns.unwrap_or(0) / 1000,
+        );
+    }
+}
+
+/// A scene drawing `count` boxes, each with a chain of `1..=count` passes.
+fn scene_of_many(count: usize) -> Scene {
+    use riode::foundation::{Chain, Point};
+    let mut scene = Scene::new();
+    for index in 0..count {
+        let passes = index + 1;
+        let chain: Chain = (0..passes).fold(Chain::empty(), |chain, _| chain.with_pass(Fill::solid(0x101014)));
+        let paint = LayerPaint { surface: Some(chain), ..LayerPaint::default() };
+        let x = 8.0 + index as f32 * 40.0;
+        let rect = ResolvedRect::new(x, 8.0, 32.0, 32.0);
+        let mut chunk = scene.new_chunk(ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32), Point::ZERO);
+        chunk.push(SceneCommand::DrawSurface { rect, extent: rect, paint });
+        scene.push_chunk(chunk);
+    }
+    scene
+}
+
 /// Compiling a pipeline: the frame that first uses a material, against the frame that reuses it.
 #[test]
 fn what_compiling_a_pipeline_costs() {

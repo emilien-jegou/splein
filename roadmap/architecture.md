@@ -70,10 +70,29 @@ second backend. Domain-isolation findings keep their IDs in `audit.md`; defensiv
     optimising composition buys nothing worth an item while the creation hitch stands. Debug build on a software
     rasterizer, so 13 ms is not a target GPU's number; the *ratio* is structural, one side being a string build
     and the other a shader compile plus driver work.
-  - Both are cached, which sets the prize: composition is cached per `(phase, signature)` in-process, a pipeline
-    in-process *and* across runs by the disk cache. So the hitch scales with the number of distinct material
-    signatures an app cold-starts with, not with frames — ~30 signatures × 14 ms ≈ 400 ms of hitching against
-    ~1.2 ms of composition.
+  - **Scaling, verified** (three runs each, same test): 1 signature 13.7–14.7 ms, 2 signatures 22.4–28.3 ms, 4
+    signatures 48.1–52.1 ms — i.e. **~11–13 ms marginal per signature**, linear rather than one-time (an earlier
+    single reading of 68 ms at 2 signatures was a cold-build outlier and is not cited). Composition inside those
+    arms was 31–40 µs for the first signature and 143–154 µs for four.
+  - **What that number is and is not.** It is a debug build on a *software* rasterizer, where each pipeline means
+    naga → SPIR-V → lavapipe's LLVM JIT; ~12 ms per pipeline is that toolchain, not the engine and not a GPU
+    driver, where a graphics pipeline is typically ~0.1–2 ms. So the shape ("cost is per signature, paid at first
+    use") transfers and the absolute does not: 20–30 distinct signatures on screen is 2–60 ms on real hardware,
+    once, and nothing on later runs because the disk pipeline cache covers them. A number from
+    `system.startup_renderer_pipelines_ns` on the target GPU is what sizes the item; this harness cannot.
+  - Both are cached, which sets the shape of the prize: composition is cached per `(phase, signature)`
+    in-process, a pipeline in-process *and* across runs by the disk cache. The hitch therefore scales with the
+    number of distinct material signatures an app cold-starts with, not with frames or with the number of nodes
+    on screen — twenty nodes usually share a handful of signatures.
+  - **Asked and answered: can each stage be compiled independently and still chained?** Yes, and it already
+    exists — one pipeline per stage, chained by ping-ponging through intermediate targets, is exactly
+    `Fusion::OnePerPass`, the reference partition this cache already implements. What it costs is a render pass
+    and a target per stage instead of one fused draw, which is the cost the whole composition machinery exists to
+    buy back; the reference arm is measurably the slower arm for that reason. So the choice is not "independent
+    compilation, or composition" — it is "pay per-pass overhead on every frame, forever, to avoid a compile at
+    first use", and for a UI whose steady state is the same handful of chains, that is the wrong side of the
+    trade. The middle ground is what the decision below takes: keep fusion, compile the *signatures the app
+    actually uses* before they are needed.
   - **Decision (2026-12-14): warm it, do not precompile it.** The saving is in moving ~13 ms per signature off
     the frame, and that is available without touching the paint ABI: compose and `create_render_pipeline` on a
     worker, one frame ahead of the first draw that needs the material, keyed by the same signature the cache
