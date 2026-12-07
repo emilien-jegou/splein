@@ -42,6 +42,18 @@ second backend. Domain-isolation findings keep their IDs in `audit.md`; defensiv
   - Where: `crates/core/riode-core/src/runtime/frame.rs` (the pass sequence), `crates/engines/riode-engine-wgpu/src/glyph/raster.rs`, `renderer/scene_build/rasterize.rs`.
   - Gate: CPU frame time for the `demo3` mixed workload drops with core count, and no shared mutability is introduced into `TreeArena` (see `audit.md` H1/C1 — the arena must be read-only during parallel work).
   - Needs: double-buffered scene snapshot; per-worker caches keyed by content id (see the `ContentId` row), not by pointer.
+  - **Re-measured 2026-12-14**, same harness and same arm names as the 2026-12-12 numbers above: `scene_build`
+    38.5 µs idle / 85.6 µs hover, `upload` 43.8 / 90.5, `encode+submit` 668 / 3 164, renderer total
+    ~750 / 3 341 µs. So the surface a pool could split is **82 µs idle and 124–176 µs hover**, down from the
+    176–278 µs the item was written with — the chunk-placement work that landed since removed most of the idle
+    `scene_build` (139 → 38.5) a pool would have divided.
+  - What that is as a *share* cannot be settled here, and the direction is the opposite of the absolutes:
+    16 of the hover frame's 17 passes are wgpu overhead in a debug build (~170 µs each, the figure
+    `status.md` records from the single-empty-pass probe), so 3 164 µs of `encode+submit` is an artifact. Strip
+    it and the frame is a few hundred µs, where 124–176 µs is a third to a half of it — the pool's value goes
+    **up** in a release build on a workload this harness cannot measure. Its first act is therefore a release
+    run of `workload_baseline`, not a snapshot; the double-buffered scene and the content-id caches are the
+    price once that number exists.
 - [ ] ⚡ **Uber-shader / precompiled material pipelines** — a material pipeline is still created on first use of a pass combination, and WGSL is composed per pass at that moment.
   - Why: first-use pipeline creation is a frame hitch, and string-composed shaders forbid a precompiled variant set.
   - Where: `crates/engines/riode-engine-wgpu/src/material_pipeline.rs`, `pipeline/`.
