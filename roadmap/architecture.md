@@ -56,6 +56,25 @@ second backend. Domain-isolation findings keep their IDs in `audit.md`; defensiv
     which is a chunk-boundary decision in the compile pass (an animated translate-only subtree as its own chunk),
     not a placement uniform. (a) alone turns one of the two misses into a hit; (b) is what makes the root chunk
     stop paying for a marker.
+- [ ] ⚡ **The submit path's per-call overhead is now the frame** — an idle `workload_baseline` frame (12 cards,
+  1024×600) spends 700 µs of CPU, and the census splits it into `encoder finish` 339 µs, `queue.submit` 106 µs,
+  `uniform flush` 28 µs and `upload` 35 µs, against a `scene_build` that is down to 37 µs. Nothing here is data:
+  3 render passes and 5 draws carry 128 uploaded bytes. The lever is therefore the *number* of driver calls a
+  frame makes, not the bytes in them — one command buffer per target instead of one per layer (5 layer open
+  passes on the animated arm), one uniform ring instead of four (material geo, material uniform, ortho,
+  src-rect), and a vertex upload that is skipped when nothing moved.
+  - Why: this is 64 % of an idle frame and it is the term chunk retention and worker pools were competing with;
+    a µs saved here is saved on every frame, not only on frames that rebuild.
+  - Measured 2026-12-14, debug profile with the headless GPU, so read the shares rather than the absolutes. Two
+    of these already landed the same day: the selection index stopped being rebuilt (133 → 37 µs of
+    `scene_build`) and an unchanged uniform ring is no longer rewritten (65 → 28 µs). What is left is
+    `encoder finish` and `queue.submit`, which no local edit reaches — they scale with command-buffer count and
+    pass count, so the item is a pass/command-buffer merge, and it needs a release-profile measurement before it
+    is designed.
+  - Where: `crates/engines/riode-engine-wgpu/src/renderer/scene.rs` (`encode_frame`), `renderer/buffers.rs` (four
+    rings, four layouts), `renderer/scene_pass/`.
+  - Gate: an idle frame's `encoder finish` + `queue.submit` are one render pass and one submit, counted by the
+    census, and the pixels are unchanged.
 - [ ] ⚡ **Worker pool for chunk lowering, glyph raster, and hashing** — the frame is single-threaded: the threads core spawns serve other work (`reactive/task/pool.rs` for user tasks, `app/telemetry.rs`, the hot-reload builder), and no pass of `runtime/frame.rs` runs off the caller's thread.
   - Measured 2026-12-12: the reachable surface is scene_build 139–200 µs plus upload 37–78 µs per frame against an
     882 µs–3.35 ms frame, so a pool is worth ~100–190 µs there. Real, but it is the *second* order of business

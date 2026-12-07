@@ -158,18 +158,29 @@ impl StagingBuffers {
         Ok(UniformSlot(offset))
     }
 
-    /// Uploads used ortho/source-origin slots in one write each.
+    /// Uploads the used ortho/source-origin slots, skipping the bytes each buffer already holds.
     pub(crate) fn flush_layer_uniforms(&self, queue: &wgpu::Queue) -> u64 {
         let ortho_used = self.ortho_cursor.get() as usize;
         let src_used = self.src_origin_cursor.get() as usize;
+        let mut written = 0;
         if ortho_used > 0 {
             let shadow = self.ortho_shadow.borrow();
-            queue.write_buffer(&self.ortho_buf, 0, &shadow[..ortho_used]);
+            written += write_prefix(
+                queue,
+                &self.ortho_buf,
+                &mut self.ortho_uploaded.borrow_mut(),
+                &shadow[..ortho_used],
+            );
         }
         if src_used > 0 {
             let shadow = self.src_origin_shadow.borrow();
-            queue.write_buffer(&self.src_origin_buf, 0, &shadow[..src_used]);
+            written += write_prefix(
+                queue,
+                &self.src_origin_buf,
+                &mut self.src_origin_uploaded.borrow_mut(),
+                &shadow[..src_used],
+            );
         }
-        (ortho_used + src_used) as u64
+        written as u64
     }
 }

@@ -8,6 +8,11 @@ mod staging;
 #[path = "buffers/uniforms.rs"]
 mod uniforms;
 
+#[path = "buffers/dirty.rs"]
+mod dirty;
+
+pub(crate) use dirty::{write_dirty, write_prefix};
+
 pub(crate) use uniforms::{RingFull, UniformSlot};
 
 #[path = "buffers/grow.rs"]
@@ -48,9 +53,12 @@ pub(crate) struct StagingBuffers {
     pub ortho_bg: wgpu::BindGroup,
     ortho_cursor: Cell<u32>,
     ortho_shadow: RefCell<Vec<u8>>,
+    /// What the ortho buffer already holds, so a slot that did not change is not rewritten.
+    ortho_uploaded: RefCell<Vec<u8>>,
     pub src_origin_buf: wgpu::Buffer,
     src_origin_cursor: Cell<u32>,
     src_origin_shadow: RefCell<Vec<u8>>,
+    src_origin_uploaded: RefCell<Vec<u8>>,
     pub vert_buf: wgpu::Buffer,
     pub vert_cap: u64,
     pub glyph_buf: wgpu::Buffer,
@@ -67,7 +75,9 @@ pub(crate) struct StagingBuffers {
     pub material_uniform_cap: u64,
     pub material_uniform_cursor: Cell<u32>,
     material_geo_shadow: RefCell<Vec<u8>>,
+    material_geo_uploaded: RefCell<Vec<u8>>,
     material_uniform_shadow: RefCell<Vec<u8>>,
+    material_uniform_uploaded: RefCell<Vec<u8>>,
     /// The renderer these buffers book into.
     meter: std::sync::Arc<crate::report::GpuMeter>,
     /// GPU byte booking for all buffers above.
@@ -131,6 +141,7 @@ impl StagingBuffers {
             ortho_bg,
             ortho_cursor: Cell::new(0),
             ortho_shadow: RefCell::new(vec![0; 256 * 1024]),
+            ortho_uploaded: RefCell::new(Vec::new()),
             src_origin_buf: make_buffer(
                 device,
                 "riode-wgpu-src-origin-ring",
@@ -139,6 +150,7 @@ impl StagingBuffers {
             ),
             src_origin_cursor: Cell::new(0),
             src_origin_shadow: RefCell::new(vec![0; 256 * 1024]),
+            src_origin_uploaded: RefCell::new(Vec::new()),
             vert_buf,
             vert_cap,
             glyph_buf,
@@ -154,7 +166,9 @@ impl StagingBuffers {
             material_uniform_cap,
             material_uniform_cursor: Cell::new(0),
             material_geo_shadow: RefCell::new(vec![0; counts::as_len(material_geo_cap)]),
+            material_geo_uploaded: RefCell::new(Vec::new()),
             material_uniform_shadow: RefCell::new(vec![0; counts::as_len(material_uniform_cap)]),
+            material_uniform_uploaded: RefCell::new(Vec::new()),
             _gpu: GpuAllocation::buffer(
                 &meter,
                 (vert_cap * size_of::<RectVertex>() as u64).max(256)
