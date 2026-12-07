@@ -73,6 +73,14 @@ argument for the gate rather than a side effect of it.
     (the shape to copy).
   - Fix: the ambient sweep crate by crate as each head's constructor starts taking the runtime it
     already receives.
+  - **Read the "why" precisely (2026-12-13).** The ambient runtime has two jobs and the sweep can only
+    take one. A head's *construction* asks the thread which runtime it is on — `use_runtime()` is
+    `current_scope().runtime()` — and that is what a constructor taking the runtime it already receives
+    fixes. A head's *result* is a `Copy` `Signal<T>`, and every `get`/`set` on it resolves its runtime
+    ambiently too (`reactive/ambient.rs` panics "signals cannot cross engines" when the epochs differ;
+    `ambient_tests.rs` pins it). So after the sweep a test can still not read two heads' signals under
+    one guard: what it gains is that building the second head no longer requires faking a component
+    body. Read the item above as that, not as "two live heads share nothing".
   - **What the bus fixture cost, kept because each line was a hang or a wrong answer (2026-12-13).** A
     p2p server's `build()` does not return until its peer's authentication handshake arrives, so it must
     be built on its own thread before the client half exists. A p2p server has no `unique_name()` and
