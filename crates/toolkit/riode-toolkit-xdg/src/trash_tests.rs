@@ -172,3 +172,73 @@ fn restore_refuses_a_relative_original_path() {
     );
     fs::remove_dir_all(&root).ok();
 }
+
+#[test]
+fn an_existing_record_claims_the_name_before_any_file_is_moved() {
+    let (root, trash) = temp_root("claim-record");
+    let file = root.parent().unwrap().join("claimable.txt");
+    fs::write(&file, "hello").expect("write");
+    // A record with no file beside it: what a crash between the two steps leaves.
+    fs::create_dir_all(root.join("info")).expect("mkdir");
+    fs::write(root.join("info").join("claimable.txt.trashinfo"), "stale").expect("write");
+
+    let entry = trash.trash(&file).expect("trash");
+    assert_eq!(
+        entry.id.as_str(),
+        "claimable.2.txt",
+        "the record file is the claim, so a taken name is taken even with no file"
+    );
+    assert!(root.join("files").join("claimable.2.txt").exists());
+    fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn a_leftover_file_without_a_record_is_not_overwritten() {
+    let (root, trash) = temp_root("claim-orphan");
+    let file = root.parent().unwrap().join("orphaned.txt");
+    fs::write(&file, "new").expect("write");
+    fs::create_dir_all(root.join("files")).expect("mkdir");
+    fs::write(root.join("files").join("orphaned.txt"), "earlier casualty").expect("write");
+
+    let entry = trash.trash(&file).expect("trash");
+    assert_eq!(entry.id.as_str(), "orphaned.2.txt");
+    assert_eq!(
+        fs::read_to_string(root.join("files").join("orphaned.txt")).expect("read"),
+        "earlier casualty",
+        "an unlistable orphan is still somebody's file"
+    );
+    fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn two_threads_trashing_one_name_never_land_on_the_same_entry() {
+    let (root, trash) = temp_root("claim-race");
+    let a = root.parent().unwrap().join("raced-a");
+    let b = root.parent().unwrap().join("raced-b");
+    fs::create_dir_all(&a).expect("mkdir");
+    fs::create_dir_all(&b).expect("mkdir");
+    fs::write(a.join("same.txt"), "one").expect("write");
+    fs::write(b.join("same.txt"), "two").expect("write");
+
+    let barrier = std::sync::Arc::new(std::sync::Barrier::new(2));
+    let mut handles = Vec::new();
+    for path in [a.join("same.txt"), b.join("same.txt")] {
+        let trash = trash.clone();
+        let barrier = barrier.clone();
+        handles.push(std::thread::spawn(move || {
+            barrier.wait();
+            trash.trash(&path).expect("trash").id.as_str().to_string()
+        }));
+    }
+    let ids: Vec<String> = handles
+        .into_iter()
+        .map(|handle| handle.join().expect("join"))
+        .collect();
+
+    assert_ne!(ids[0], ids[1], "both threads believe they own one name: {ids:?}");
+    for id in &ids {
+        assert!(root.join("files").join(id).exists(), "{id} has no file");
+    }
+    assert_eq!(trash.list().len(), 2, "two entries, two records");
+    fs::remove_dir_all(&root).ok();
+}

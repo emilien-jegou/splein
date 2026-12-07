@@ -1,6 +1,7 @@
 // Responsibility: The freedesktop Trash spec — list, trash, restore, empty.
 
 use serde::{Deserialize, Serialize};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
@@ -76,23 +77,35 @@ impl Trash {
     }
 
     /// Moves a file or directory into the trash. Returns the entry name used.
+    ///
+    /// The name is not chosen by looking and then used by renaming: the record
+    /// file *is* the claim. `claim_entry` creates `info/<id>.trashinfo` with
+    /// `O_EXCL`, so two processes trashing `a.txt` at the same moment cannot
+    /// both believe they hold `a.txt` — the loser gets `AlreadyExists` and takes
+    /// the next counter. A rename that overwrites is only possible for a name
+    /// this process claimed, which is why a lost entry needs no cleanup path
+    /// beyond removing the claim on failure.
     pub fn trash(&self, path: &Path) -> std::io::Result<TrashEntry> {
-        std::fs::create_dir_all(self.root.join("files"))?;
-        std::fs::create_dir_all(self.root.join("info"))?;
-        let name = unique_name(&self.root.join("files"), path)?;
         // Absolute WITHOUT resolving symlinks: the spec's `Path=` is the file
         // as it was before deletion — a trashed symlink must restore to its
         // own location, not to its target's.
         let original_path = absolute_path(path);
-        // The info record goes down first: a rename that succeeds without a
-        // matching .trashinfo would strand the file as an unlistable orphan.
+        let (name, mut record) = claim_entry(&self.root, path)?;
         let info_path = self.root.join("info").join(format!("{name}.trashinfo"));
         let info = format!(
             "[Trash Info]\nPath={}\nDeletionDate={}\n",
             percent_encode(&original_path.to_string_lossy()),
             timestamp()
         );
-        std::fs::write(&info_path, info)?;
+        // The record is flushed before the move: a rename that succeeds without
+        // a readable record strands the file as an unlistable orphan, and a
+        // record that is only in the page cache can lose that race to a crash.
+        if let Err(error) = record.write_all(info.as_bytes()).and_then(|()| record.sync_all()) {
+            drop(record);
+            std::fs::remove_file(&info_path).ok(); // release the claim
+            return Err(error);
+        }
+        drop(record);
         if let Err(error) = std::fs::rename(path, self.root.join("files").join(&name)) {
             std::fs::remove_file(&info_path).ok(); // no orphan record
             return Err(error);
@@ -193,7 +206,24 @@ fn absolute_path(path: &Path) -> PathBuf {
     }
 }
 
-fn unique_name(files_dir: &Path, source: &Path) -> std::io::Result<String> {
+/// How many names a trash attempt will try before giving up. Bounded because the
+/// loop is a retry over a contended directory, not a search: a trash holding ten
+/// thousand entries all spelled `a.txt` is a broken trash root, not a busy one.
+const MAX_CLAIMS: u32 = 10_000;
+
+/// Claim an entry name by creating its record file exclusively.
+///
+/// The name and the claim are the same act: `O_EXCL` on
+/// `info/<id>.trashinfo` is the only thing that decides who owns an id, so
+/// there is no window between "the name is free" and "the name is mine". A
+/// leftover `files/<id>` with no record — the two-step move interrupted by a
+/// crash — is still skipped rather than overwritten, since the caller cannot
+/// see it and would be writing over someone's earlier casualty.
+fn claim_entry(root: &Path, source: &Path) -> std::io::Result<(String, std::fs::File)> {
+    let files_dir = root.join("files");
+    let info_dir = root.join("info");
+    std::fs::create_dir_all(&files_dir)?;
+    std::fs::create_dir_all(&info_dir)?;
     let file_name = source
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -209,13 +239,36 @@ fn unique_name(files_dir: &Path, source: &Path) -> std::io::Result<String> {
         .extension()
         .map(|e| format!(".{}", e.to_string_lossy()))
         .unwrap_or_default();
-    let mut name = format!("{stem}{extension}");
-    let mut counter = 1u32;
-    while files_dir.join(&name).exists() {
-        counter += 1;
-        name = format!("{stem}.{counter}{extension}");
+    for counter in 1..=MAX_CLAIMS {
+        // Spec: the counter goes before the extension (foo.txt -> foo.2.txt).
+        let name = if counter == 1 {
+            format!("{stem}{extension}")
+        } else {
+            format!("{stem}.{counter}{extension}")
+        };
+        let record_path = info_dir.join(format!("{name}.trashinfo"));
+        let record = match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&record_path)
+        {
+            Ok(record) => record,
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(error),
+        };
+        if files_dir.join(&name).exists() {
+            drop(record);
+            std::fs::remove_file(&record_path).ok();
+            continue;
+        }
+        return Ok((name, record));
     }
-    Ok(name)
+    Err(std::io::Error::new(
+        std::io::ErrorKind::AlreadyExists,
+        format!(
+            "no free trash name for `{file_name}` after {MAX_CLAIMS} attempts"
+        ),
+    ))
 }
 
 fn timestamp() -> String {

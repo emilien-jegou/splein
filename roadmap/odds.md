@@ -4,7 +4,7 @@
 > `.agents/roadmap-process.md`
 
 The source is `docs/bug-investigations/odds.md`: 60 negative or neutral entries scored out of 5. This
-file carries the 31 scoring **3/5 and above**, priority is the score, and the sections are ordered by
+file carries the 30 scoring **3/5 and above**, priority is the score, and the sections are ordered by
 it; the 27 below the line are `odds-deferred.md`.
 
 A heading is a triage band, not certainty: the audit's rule is inherited — *finding a source location
@@ -14,13 +14,6 @@ there, because the tree moved after the audit was written.
 
 ## 5/5 — strongly negative, a contract broken under failure
 
-- [ ] 🔒 **The trash's name check is followed by a replace-capable rename** *(odds 2)* — a check then
-  an overwriting rename is a TOCTOU race with an entry on the losing side and no record of it.
-  - Why: two trashes, or a trash and a second process, pick the same name.
-  - Where: `crates/toolkit/riode-toolkit-xdg/src/trash_path.rs` (the id's contract), `trash.rs` (the
-    check and the rename) — the id is opaque now, so read the current door first.
-  - Gate: a probe interleaving two trashes on one name asserting neither is replaced; a no-replace
-    rename or exclusive claim is the fix, and the gate fails on a plain `fs::rename`.
 - [ ] 🔒 **`FileView` writes through a predictable shared temporary path** *(odds 3)* — a temp name
   derived from the target rather than unique lets two writers meet on one path, so a save publishes
   the wrong contents.
