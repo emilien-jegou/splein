@@ -4,7 +4,7 @@
 > `.agents/roadmap-process.md`
 
 The source is `docs/bug-investigations/odds.md`: 60 negative or neutral entries scored out of 5. This
-file carries the 23 scoring **3/5 and above**, priority is the score, and the sections are ordered by
+file carries the 22 scoring **3/5 and above**, priority is the score, and the sections are ordered by
 it; the 27 below the line are `odds-deferred.md`.
 
 A heading is a triage band, not certainty: the audit's rule is inherited — *finding a source location
@@ -28,13 +28,6 @@ there, because the tree moved after the audit was written.
     terminal one reported rather than iterated.
 ## 4/5 — negative
 
-- [ ] 🐛 **A bounded display feed sits behind an unbounded process-output queue** *(odds 9)* — the UI
-  keeps N lines; the queue in front of it has no bound.
-  - Why: bounding the visible slice is the cheap half, and the producer decides memory.
-  - Where: child readers around `crates/core/riode-core/src/hot_reload/builder/mod.rs:62` and any
-    `std::process::Command` reader pushing into a channel.
-  - Gate: N lines through the reader, occupancy capped with a stated loss policy, the cap named with
-    its reason.
 - [ ] 🐛 **Renderer cache index rebasing uses unchecked arithmetic** *(odds 11)* — the rebase relies on
   invariants it does not check, so a breach targets the wrong geometry instead of failing.
   - Why: a wrong index is a wrong picture with no error, and the frame still renders.

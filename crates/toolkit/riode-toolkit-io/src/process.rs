@@ -3,7 +3,7 @@
 use parking_lot::Mutex;
 use riode_core::reactive::ReactiveRuntime;
 use riode_core::reactive::signal::Signal;
-use riode_toolkit_common::{
+use riode_toolkit_common::{Backlog,
     read_record, spawner_of, Availability, Bridge, BridgeSender, ChildProcess, Feed, ReadError,
     ReadLimits, Record,
 };
@@ -45,15 +45,21 @@ pub struct Process {
     availability: Availability,
     /// Kept alive: the bridge is the pipe between backend threads and these signals.
     bridge: Bridge<ProcessEvent>,
+    /// The lines the reader threads have produced and the pump has not yet
+    /// taken. Bounded by the same record cap as the windows, so a child that
+    /// prints faster than the frame rate costs a capped queue and a drop count
+    /// instead of a growing one.
+    lines: Backlog<(bool, Record)>,
     /// Kept alive: every `Copy` handle resolves through the ambient last-active
     /// record, which only holds a weak reference to this runtime.
     _runtime: Rc<RefCell<ReactiveRuntime>>,
 }
 
 enum ProcessEvent {
-    /// A record the reader already bounded — the size was checked where it was
-    /// read, so this arm has no `String` that arrived unbounded.
-    Line { err: bool, record: Record },
+    /// New records are waiting in the backlog. One event per burst, not per
+    /// line: the reader announces the transition from empty, and the drain takes
+    /// everything it has.
+    Lines,
     Exited(ProcessExit),
 }
 
@@ -78,6 +84,7 @@ impl Process {
         let child: Arc<Mutex<Option<Box<dyn ChildProcess>>>> = Arc::new(Mutex::new(None));
 
         let (bridge, sender) = Bridge::channel();
+        let lines: Backlog<(bool, Record)> = Backlog::with_capacity(PIPE_LIMITS.max_records);
         // An empty argv is malformed input, not a panic: the spawner takes the
         // same degraded path as any other spawn failure.
         let spawn = spawner_of(&runtime).spawn(command);
@@ -87,12 +94,40 @@ impl Process {
                 *child.lock() = Some(spawned);
                 let apply = {
                     let (running, stdout, stderr, exit) = (running, stdout, stderr, exit);
+                    let lines = lines.clone();
                     move |event: &ProcessEvent| match event {
-                        ProcessEvent::Line { err, record } => {
-                            let target = if *err { &stderr } else { &stdout };
-                            let mut lines = target.get();
-                            lines.push(record.as_str().to_string());
-                            target.set(lines);
+                        ProcessEvent::Lines => {
+                            let (fresh, dropped) = lines.drain();
+                            if dropped > 0 {
+                                tracing::warn!(
+                                    target: "riode::toolkit",
+                                    dropped,
+                                    "process output outran the pump; the oldest records are gone"
+                                );
+                            }
+                            let (mut out, mut errs) = (stdout.get(), stderr.get());
+                            // A flag per window, not a length comparison: a
+                            // saturated window keeps its length while every new
+                            // record replaces an old one, so "did it grow" is the
+                            // wrong question and would drop the last batch.
+                            let (mut out_moved, mut err_moved) = (false, false);
+                            for (err, record) in fresh {
+                                if err {
+                                    errs.push(record.into_string());
+                                    err_moved = true;
+                                } else {
+                                    out.push(record.into_string());
+                                    out_moved = true;
+                                }
+                            }
+                            // Only touch a signal whose window actually moved: a
+                            // wake-up that carried nothing must not re-render.
+                            if out_moved {
+                                stdout.set(out);
+                            }
+                            if err_moved {
+                                stderr.set(errs);
+                            }
                         }
                         ProcessEvent::Exited(status) => {
                             running.set(false);
@@ -101,7 +136,7 @@ impl Process {
                     }
                 };
                 bridge.on_event(apply);
-                stream_pipes(&bridge, &child);
+                stream_pipes(&bridge, &lines, &child);
                 reap(sender, child.clone());
                 availability.set_available(true);
                 availability.set_ready(true);
@@ -120,6 +155,7 @@ impl Process {
             child,
             availability,
             bridge,
+            lines,
             _runtime: runtime,
         }
     }
@@ -127,6 +163,13 @@ impl Process {
     /// Whether the child process is alive.
     pub fn running(&self) -> Signal<bool> {
         self.running
+    }
+
+    /// How many output records this child produced faster than the pump could
+    /// take, in its lifetime. Zero on a well-behaved child; a number a UI can
+    /// show rather than a fact only the log knows.
+    pub fn lost(&self) -> u64 {
+        self.lines.lost()
     }
 
     /// The child's stdout, split into lines as they arrive.
@@ -168,18 +211,26 @@ impl Process {
 
 fn stream_pipes(
     bridge: &Bridge<ProcessEvent>,
+    lines: &Backlog<(bool, Record)>,
     child: &Arc<Mutex<Option<Box<dyn ChildProcess>>>>,
 ) {
-    // Stdout and stderr each get a reader thread; records post through the
-    // bridge. `read_record` is the bound: a child that never terminates a line
-    // costs one record, not the whole pipe.
+    // Stdout and stderr each get a reader thread; records land in the bounded
+    // backlog and one wake-up is posted per burst. `read_record` is the bound on
+    // one record, the backlog's capacity the bound on the queue, and the Feed
+    // windows behind it the bound on what a view holds — three caps, each at the
+    // layer that can enforce it.
     for (err, reader) in take_pipes(child) {
         let sender = bridge.sender();
+        let lines = lines.clone();
         thread::spawn(move || {
             let mut reader = BufReader::new(reader);
             loop {
                 match read_record(&mut reader, PIPE_LIMITS) {
-                    Ok(record) => sender.emit(ProcessEvent::Line { err, record }),
+                    Ok(record) => {
+                        if lines.push((err, record)) {
+                            sender.emit(ProcessEvent::Lines);
+                        }
+                    }
                     // One over-long record is dropped and the reader carries on
                     // with the rest of the stream: a chatty child is not an
                     // error the shell can act on.

@@ -10,7 +10,11 @@ IO on a backend thread and marshals state through a
   `stderr()`, `exit()`. Both streams are read through
   `riode_toolkit_common::bounded`'s record reader and held in a `Feed` — a
   window of the most recent 512 lines — so a chatty child, or one that never
-  terminates a line, costs one record rather than the whole pipe. An empty argv
+  terminates a line, costs one record rather than the whole pipe. Between the
+  reader thread and the pump sits a bounded inbox, so a child that prints faster
+  than the frame rate costs a capped queue instead of a growing one: the oldest
+  records are dropped, `Process::lost()` counts them, and one wake-up per burst
+  carries the whole batch. An empty argv
   or a failed spawn degrades the hook (unavailable) and logs `tracing::warn!` —
   it never panics.
 - `FileView::read(runtime, path)`: a small file as reactive text —

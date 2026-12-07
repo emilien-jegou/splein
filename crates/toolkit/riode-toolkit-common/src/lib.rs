@@ -44,6 +44,8 @@
 pub mod answer;
 /// Whether the backing service is present and synced.
 pub mod availability;
+/// A bounded inbox between a backend thread and the pump.
+pub mod backlog;
 /// The one door for text whose size a peer chose.
 pub mod bounded;
 /// The `bridge` module.
@@ -82,6 +84,7 @@ pub mod watch;
 
 pub use answer::ask;
 pub use availability::Availability;
+pub use backlog::Backlog;
 pub use bounded::{
     push_capped, read_capped_to_string, read_record, Feed, ReadError, ReadLimits, Record,
 };
