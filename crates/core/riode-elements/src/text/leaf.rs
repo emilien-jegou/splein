@@ -753,7 +753,7 @@ impl Primitive for TextLeaf {
         );
 
         let pad = style.padding;
-        let run_y = ctx.abs_origin_y() + pad.top;
+        let run_y = ctx.abs_origin_y() + pad.top.get();
         let adj = slot
             .borrow_mut()
             .placement
@@ -767,8 +767,8 @@ impl Primitive for TextLeaf {
         ctx.mark_has_glyph_runs();
         ctx.and_settled(slot.borrow().placement.is_settled());
         ctx.and_settled(slot.borrow().props.is_settled(config.color));
-        if pad.left != 0.0 || pad.top != 0.0 {
-            ctx.command(SceneCommand::PushOffset(Point::new(pad.left, pad.top)));
+        if pad.left.get() != 0.0 || pad.top.get() != 0.0 {
+            ctx.command(SceneCommand::PushOffset(Point::new(pad.left.get(), pad.top.get())));
         }
         if adj != 0.0 {
             ctx.command(SceneCommand::PushOffset(Point::new(0.0, adj)));
@@ -800,7 +800,7 @@ impl Primitive for TextLeaf {
         if adj != 0.0 {
             ctx.command(SceneCommand::PopOffset);
         }
-        if pad.left != 0.0 || pad.top != 0.0 {
+        if pad.left.get() != 0.0 || pad.top.get() != 0.0 {
             ctx.command(SceneCommand::PopOffset);
         }
     }

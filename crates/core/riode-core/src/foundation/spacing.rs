@@ -16,7 +16,7 @@ const SIDE: u8 = 3;
 
 /// One side's winner: the incoming value when it was declared at least as specifically as the one
 /// already there.
-const fn pick(mine: f32, my_rank: u8, theirs: f32, their_rank: u8) -> f32 {
+const fn pick(mine: Px, my_rank: u8, theirs: Px, their_rank: u8) -> Px {
     if their_rank >= my_rank && their_rank > UNSET {
         theirs
     } else {
@@ -27,12 +27,18 @@ const fn pick(mine: f32, my_rank: u8, theirs: f32, their_rank: u8) -> f32 {
 macro_rules! four_sided {
     ($name:ident, $doc:literal) => {
         #[doc = $doc]
+        ///
+        /// The four sides are [`Px`], so an inset that is `NaN` or negative is not representable:
+        /// the `f32` constructors saturate through [`Px::saturating`], and the entry points a view
+        /// reaches (`p=`, `px=`, a theme string, a stored preference) all come through them. What
+        /// the layout passes consume is [`Self::horizontal`] and [`Self::vertical`] — the same
+        /// values, already validated, as the floats the arithmetic runs on.
         #[derive(Copy, Clone, Debug, Default)]
         pub struct $name {
-            pub top: f32,
-            pub right: f32,
-            pub bottom: f32,
-            pub left: f32,
+            pub top: Px,
+            pub right: Px,
+            pub bottom: Px,
+            pub left: Px,
             /// How each side was declared, top/right/bottom/left. Deliberately outside equality:
             /// re-declaring the same geometry must not read as a change.
             rank: [u8; 4],
@@ -40,14 +46,15 @@ macro_rules! four_sided {
 
         impl $name {
             pub const ZERO: Self = Self {
-                top: 0.0,
-                right: 0.0,
-                bottom: 0.0,
-                left: 0.0,
+                top: Px::ZERO,
+                right: Px::ZERO,
+                bottom: Px::ZERO,
+                left: Px::ZERO,
                 rank: [UNSET; 4],
             };
 
             pub const fn all(val: f32) -> Self {
+                let val = Px::saturating(val);
                 Self {
                     top: val,
                     right: val,
@@ -58,6 +65,7 @@ macro_rules! four_sided {
             }
 
             pub const fn symmetric(y: f32, x: f32) -> Self {
+                let (y, x) = (Px::saturating(y), Px::saturating(x));
                 Self {
                     top: y,
                     right: x,
@@ -72,28 +80,30 @@ macro_rules! four_sided {
             }
 
             pub const fn x(val: f32) -> Self {
+                let val = Px::saturating(val);
                 Self {
-                    top: 0.0,
+                    top: Px::ZERO,
                     right: val,
-                    bottom: 0.0,
+                    bottom: Px::ZERO,
                     left: val,
                     rank: [UNSET, AXIS, UNSET, AXIS],
                 }
             }
 
             pub const fn y(val: f32) -> Self {
+                let val = Px::saturating(val);
                 Self {
                     top: val,
-                    right: 0.0,
+                    right: Px::ZERO,
                     bottom: val,
-                    left: 0.0,
+                    left: Px::ZERO,
                     rank: [AXIS, UNSET, AXIS, UNSET],
                 }
             }
 
             pub const fn top(val: f32) -> Self {
                 Self {
-                    top: val,
+                    top: Px::saturating(val),
                     ..Self::ZERO
                 }
                 .with_rank(0)
@@ -101,7 +111,7 @@ macro_rules! four_sided {
 
             pub const fn right(val: f32) -> Self {
                 Self {
-                    right: val,
+                    right: Px::saturating(val),
                     ..Self::ZERO
                 }
                 .with_rank(1)
@@ -109,7 +119,7 @@ macro_rules! four_sided {
 
             pub const fn bottom(val: f32) -> Self {
                 Self {
-                    bottom: val,
+                    bottom: Px::saturating(val),
                     ..Self::ZERO
                 }
                 .with_rank(2)
@@ -117,7 +127,7 @@ macro_rules! four_sided {
 
             pub const fn left(val: f32) -> Self {
                 Self {
-                    left: val,
+                    left: Px::saturating(val),
                     ..Self::ZERO
                 }
                 .with_rank(3)
@@ -130,10 +140,10 @@ macro_rules! four_sided {
 
             pub const fn sides(top: f32, right: f32, bottom: f32, left: f32) -> Self {
                 Self {
-                    top,
-                    right,
-                    bottom,
-                    left,
+                    top: Px::saturating(top),
+                    right: Px::saturating(right),
+                    bottom: Px::saturating(bottom),
+                    left: Px::saturating(left),
                     rank: [SIDE; 4],
                 }
             }
@@ -172,16 +182,22 @@ macro_rules! four_sided {
             }
 
             pub fn horizontal(&self) -> f32 {
-                self.left + self.right
+                self.left.get() + self.right.get()
             }
 
             pub fn vertical(&self) -> f32 {
-                self.top + self.bottom
+                self.top.get() + self.bottom.get()
             }
 
-            /// The same four values, as a tuple — what a caller wants when it only measures.
+            /// The same four values as the floats layout arithmetic runs on — this is the one place
+            /// an inset re-enters `f32`, and it does so having already been validated.
             pub fn to_array(&self) -> [f32; 4] {
-                [self.top, self.right, self.bottom, self.left]
+                [
+                    self.top.get(),
+                    self.right.get(),
+                    self.bottom.get(),
+                    self.left.get(),
+                ]
             }
         }
 
@@ -414,11 +430,11 @@ mod precedence_tests {
         let written_first = Padding::ZERO
             .merged(Padding::top(4.0))
             .merged(Padding::all(16.0));
-        assert_eq!(written_first.top, 4.0, "an `all` written later cannot reach a side");
+        assert_eq!(written_first.top.get(), 4.0, "an `all` written later cannot reach a side");
         let written_last = Padding::ZERO
             .merged(Padding::all(16.0))
             .merged(Padding::top(4.0));
-        assert_eq!(written_last.top, 4.0);
+        assert_eq!(written_last.top.get(), 4.0);
     }
 
     #[test]
@@ -426,7 +442,7 @@ mod precedence_tests {
         let padding = Padding::ZERO
             .merged(Padding::x(8.0))
             .merged(Padding::x(0.0));
-        assert_eq!(padding.right, 0.0);
+        assert_eq!(padding.right.get(), 0.0);
     }
 
     /// Equality is geometry, not provenance: re-declaring the same box must not read as a change.

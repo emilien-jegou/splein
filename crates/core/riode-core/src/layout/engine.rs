@@ -198,12 +198,12 @@ fn prepare_axis(input: AxisInput<'_>) -> AxisPrep {
                     width_intent,
                     intrinsic_cross,
                     CrossMargins {
-                        start: m.left,
-                        end: m.right,
+                        start: m.left.get(),
+                        end: m.right.get(),
                     },
                 );
                 prep.cross_content.push(content);
-                prep.cross_offset.push(pad.left + offset);
+                prep.cross_offset.push(pad.left.get() + offset);
                 let d = compute_child_desired(
                     arena,
                     child,
@@ -322,12 +322,12 @@ fn place_single_line(
                 height_intent,
                 intrinsic_cross,
                 CrossMargins {
-                    start: m.top,
-                    end: m.bottom,
+                    start: m.top.get(),
+                    end: m.bottom.get(),
                 },
             );
             cross_content[i] = content;
-            cross_offset[i] = pad.top + offset;
+            cross_offset[i] = pad.top.get() + offset;
         }
     }
     let total_used = if !plan.sizes.is_empty() {
@@ -397,8 +397,8 @@ fn place_main_children(
         let main_m_start = {
             let n = arena.get(child);
             match dir {
-                Direction::Horizontal => n.style.margin.left,
-                Direction::Vertical => n.style.margin.top,
+                Direction::Horizontal => n.style.margin.left.get(),
+                Direction::Vertical => n.style.margin.top.get(),
             }
         };
         let content_cross = cross_content[i].max(0.0);
@@ -406,14 +406,14 @@ fn place_main_children(
         let main_len = (main_alloc - prep.margins[i]).max(0.0);
         let rect = match dir {
             Direction::Horizontal => ResolvedRect::new(
-                pad.left + cursor + main_m_start,
+                pad.left.get() + cursor + main_m_start,
                 offset_cross,
                 main_len,
                 content_cross,
             ),
             Direction::Vertical => ResolvedRect::new(
                 offset_cross,
-                pad.top + cursor + main_m_start,
+                pad.top.get() + cursor + main_m_start,
                 content_cross,
                 main_len,
             ),
@@ -450,8 +450,8 @@ fn place_collapsed(
     let CollapsedFlow { dir, pad, flow_end } = flow;
     for &child in collapsed {
         let rect = match dir {
-            Direction::Vertical => ResolvedRect::new(pad.left, pad.top + flow_end, 0.0, 0.0),
-            Direction::Horizontal => ResolvedRect::new(pad.left + flow_end, pad.top, 0.0, 0.0),
+            Direction::Vertical => ResolvedRect::new(pad.left.get(), pad.top.get() + flow_end, 0.0, 0.0),
+            Direction::Horizontal => ResolvedRect::new(pad.left.get() + flow_end, pad.top.get(), 0.0, 0.0),
         };
         place_child(arena, child, rect);
         layout_node_full(arena, child, Constraints::tight(0.0, 0.0), result, node_abs);
@@ -502,7 +502,7 @@ fn place_absolute(
             )
         } else {
             (
-                ResolvedRect::new(pad.left + slot.x, pad.top + slot.y, slot.width, slot.height),
+                ResolvedRect::new(pad.left.get() + slot.x, pad.top.get() + slot.y, slot.width, slot.height),
                 node_abs,
             )
         };

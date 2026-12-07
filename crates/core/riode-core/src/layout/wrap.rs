@@ -222,9 +222,9 @@ pub(crate) fn layout_wrapped_horizontal(
             let (m_start, m_top, m_bottom, height_intent) = {
                 let c = arena.get(child);
                 (
-                    c.style.margin.left,
-                    c.style.margin.top,
-                    c.style.margin.bottom,
+                    c.style.margin.left.get(),
+                    c.style.margin.top.get(),
+                    c.style.margin.bottom.get(),
                     c.style.height,
                 )
             };
@@ -244,8 +244,8 @@ pub(crate) fn layout_wrapped_horizontal(
                 },
             );
             let rect = ResolvedRect::new(
-                pad.left + cursor + m_start,
-                pad.top + line_y + offset,
+                pad.left.get() + cursor + m_start,
+                pad.top.get() + line_y + offset,
                 (plan.sizes[k] - margins[idx]).max(0.0),
                 content.max(0.0),
             );
@@ -282,7 +282,7 @@ fn horizontal_band(
         let child = layout.normal[idx];
         let (m_top, m_bottom, height_intent) = {
             let c = arena.get(child);
-            (c.style.margin.top, c.style.margin.bottom, c.style.height)
+            (c.style.margin.top.get(), c.style.margin.bottom.get(), c.style.height)
         };
         let intrinsic = if height_intent.is_fit() {
             let assigned_w = (*size - layout.margins[idx]).max(0.0);
@@ -330,7 +330,7 @@ fn vertical_band(
         let child = layout.normal[idx];
         let (m_left, m_right, width_intent) = {
             let c = arena.get(child);
-            (c.style.margin.left, c.style.margin.right, c.style.width)
+            (c.style.margin.left.get(), c.style.margin.right.get(), c.style.width)
         };
         let intrinsic = if width_intent.is_fit() {
             let assigned_w = (sizes[k] - layout.margins[idx]).max(0.0);
@@ -427,9 +427,9 @@ pub(crate) fn layout_wrapped_vertical(
             let (m_top, m_left, m_right, width_intent) = {
                 let c = arena.get(child);
                 (
-                    c.style.margin.top,
-                    c.style.margin.left,
-                    c.style.margin.right,
+                    c.style.margin.top.get(),
+                    c.style.margin.left.get(),
+                    c.style.margin.right.get(),
                     c.style.width,
                 )
             };
@@ -450,8 +450,8 @@ pub(crate) fn layout_wrapped_vertical(
                 },
             );
             let rect = ResolvedRect::new(
-                pad.left + col_x + offset,
-                pad.top + cursor + m_top,
+                pad.left.get() + col_x + offset,
+                pad.top.get() + cursor + m_top,
                 content.max(0.0),
                 (plan.sizes[k] - margins[idx]).max(0.0),
             );

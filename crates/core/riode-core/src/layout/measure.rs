@@ -44,8 +44,8 @@ pub(crate) fn compute_intrinsic(
     if let (Size::Fixed(w), Size::Fixed(h)) = (style.width, style.height) {
         let pad = style.padding;
         let intrinsic = IntrinsicSize::of(
-            Px::from(w) + pad.horizontal(),
-            Px::from(h) + pad.vertical(),
+            Px::from(w + pad.horizontal()),
+            Px::from(h + pad.vertical()),
         );
         arena
             .get_mut(node_id)
@@ -132,8 +132,8 @@ fn measure_intrinsic_uncached(
 
     let pad = style.padding;
     let mut intrinsic = IntrinsicSize::of(
-        raw.width + pad.horizontal(),
-        raw.height + pad.vertical(),
+        Px::from(raw.width.get() + pad.horizontal()),
+        Px::from(raw.height.get() + pad.vertical()),
     );
     if let Some(height) = aspect_fit_height(&style, constraints) {
         intrinsic.height = height.at_most(constraints.max_height);

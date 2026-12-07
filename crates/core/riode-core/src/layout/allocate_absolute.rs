@@ -49,8 +49,8 @@ pub(crate) fn resolve_absolute_child(
         Anchor::BottomRight => (Align1D::End, Align1D::End),
     };
 
-    let x = resolve_axis_1d(parent_width, desired_w, m.left, m.right, h_align);
-    let y = resolve_axis_1d(parent_height, desired_h, m.top, m.bottom, v_align);
+    let x = resolve_axis_1d(parent_width, desired_w, m.left.get(), m.right.get(), h_align);
+    let y = resolve_axis_1d(parent_height, desired_h, m.top.get(), m.bottom.get(), v_align);
 
     ResolvedRect::new(x, y, desired_w, desired_h)
 }
@@ -64,8 +64,7 @@ mod tests {
     fn oversized_end_anchored_child_stays_at_the_start_margin() {
         let mut node = LayoutNode::default();
         node.style.anchor = Some(Anchor::BottomRight);
-        node.style.margin.left = 4.0;
-        node.style.margin.top = 6.0;
+        node.style.margin = crate::foundation::Margin::sides(6.0, 0.0, 0.0, 4.0);
 
         let rect = resolve_absolute_child(&node, 20.0, 20.0, 30.0, 40.0);
 

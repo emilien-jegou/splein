@@ -22,6 +22,16 @@ impl Px {
     /// No length at all.
     pub const ZERO: Self = Self(0.0);
 
+    /// The same saturation as `From<f32>`, as a `const fn`, so the spacing types can keep their
+    /// `const` builders (`Padding::all(16.0)`) while their fields are still lengths.
+    pub const fn saturating(value: f32) -> Self {
+        if value.is_finite() && value > 0.0 {
+            Self(value)
+        } else {
+            Self::ZERO
+        }
+    }
+
     /// A length, or `None` when the number is not one.
     ///
     /// The strict door: `NaN`, both infinities and every negative are rejected rather than
@@ -81,11 +91,7 @@ impl Px {
 /// silently-floored box reads as a visual quirk nobody investigates.
 impl From<f32> for Px {
     fn from(value: f32) -> Self {
-        if value.is_finite() && value > 0.0 {
-            Self(value)
-        } else {
-            Self::ZERO
-        }
+        Self::saturating(value)
     }
 }
 
@@ -120,28 +126,6 @@ impl Sub for Px {
     /// `2` wide leaves nothing to distribute, not minus two.
     fn sub(self, other: Self) -> Self {
         Self::from(self.0 - other.0)
-    }
-}
-
-/// A length plus an inset that is still a bare `f32` — a margin, a gap, a border width.
-///
-/// The bridge exists because the spacing types (`Padding`, `Margin`, `Gap`) are the next slice of
-/// D1, not because mixing the two is good: it is one direction only, it saturates like every other
-/// `Px` sum, and `spacing.rs` converts the callers off it.
-impl Add<f32> for Px {
-    type Output = Self;
-
-    fn add(self, other: f32) -> Self {
-        Self::from(self.0 + other)
-    }
-}
-
-/// The reverse of [`Add<f32> for Px`]: a length less an inset, saturated at zero.
-impl Sub<f32> for Px {
-    type Output = Self;
-
-    fn sub(self, other: f32) -> Self {
-        Self::from(self.0 - other)
     }
 }
 

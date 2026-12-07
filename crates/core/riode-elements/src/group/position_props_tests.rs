@@ -26,7 +26,7 @@ fn BundleCard(props: GroupPositionProps) -> impl IntoElement {
     // The body applies the same bundle its box receives, and records the
     // resulting def for the test to inspect — the spread site is the box.
     let def = props.clone().apply_to(crate::group::build()).into_def();
-    *CAPTURED.lock().unwrap() = Some((def.width, def.core.margin.left, def.position));
+    *CAPTURED.lock().unwrap() = Some((def.width, def.core.margin.left.get(), def.position));
     view! { <g {..props} h=64.0 /> }
 }
 
@@ -61,6 +61,6 @@ fn the_bundle_writes_the_same_fields_the_attributes_write() {
     });
     assert_eq!(def.width, Some(Sizing::of(Size::Fixed(320.0))));
     assert_eq!(def.height, Some(Sizing::of(Size::Fixed(120.0))));
-    assert_eq!(def.core.margin.left, 4.0);
-    assert_eq!(def.core.margin.right, 4.0);
+    assert_eq!(def.core.margin.left.get(), 4.0);
+    assert_eq!(def.core.margin.right.get(), 4.0);
 }
