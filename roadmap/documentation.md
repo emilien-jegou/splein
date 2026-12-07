@@ -23,10 +23,14 @@ three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path
   are what their `use_*` heads are ambient shorthand for: each builds one per-runtime resource and the
   hook adds only the ambient read. `use_storage`, `use_http_client()…call()`, `use_query_client` and
   `use_router(..).call()` are unchanged for an app.
-  - Why: a test that wants one of these domains currently fakes a component body — `ambient_guard`,
-    `Cx`, `enter_keyed` — just to name a runtime. The page that teaches the hook is the only place that
-    can say which door to reach for instead, and "the hook is the ambient shorthand for the door" is a
-    sentence an author needs before writing their first toolkit test.
+  - Why: a `use_*` head is the *only* spelling on the page today, so an author writing anything without
+    a component body — a backend thread that reports into the engine, an extension that owns a store, a
+    probe — is told the resource exists and given no way to name it. "The hook is the ambient shorthand
+    for the door" is the sentence that fixes that, and it is the fact the page is missing.
+  - **Recorded honestly:** in this tree the four doors have no non-test caller yet — the only call sites
+    outside their own one-line hooks are `tests/`. That is why this is a page item, not a proposal: the
+    doors are public surface whose consumer is still hypothetical, and the page must say who that is or
+    the doors should go back to `pub(crate)` and take their proof tests in-crate with them.
   - Where: `libs/store.mdx`, `libs/net.mdx`, `libs/query.mdx`, `libs/router.mdx`.
   - Gate: each page names its door beside the hook, and says the hook adds the ambient read and
     nothing else — the fact `crates/toolkit/riode-toolkit-store/tests/storage_door.rs` and

@@ -60,6 +60,12 @@ gate names the page. Deleting the queue item is what makes the page's promise "d
 and the rule for choosing one are in `roadmap/status.md` under *Tags*; read them before adding an
 item, because a mis-tagged item is filed where nobody looking for that kind of work will find it.
 
+An item that adds public surface — a constructor, a hook, a builder door, a method — names the caller
+that is **not** a test. Test ergonomics is never the reason: if the only caller is a test, the door is
+`pub(crate)` and the test moves in-crate, because public API is a promise to every app written after it
+and a suite is not an app. A door added for a test is how an API gets shaped by whatever made the test
+convenient that week.
+
 `Why` is what stops the item being dropped by the next person. `Gate` is what makes "done" a fact
 rather than an opinion: a named test, a measurement, or — for anything visual — the developer's eye.
 
