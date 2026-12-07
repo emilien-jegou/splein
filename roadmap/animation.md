@@ -81,23 +81,15 @@ are relative to `crates/core/riode-core/src/` unless they start with `crates/`, 
 
 ## Easing, springs and repeat
 
-- [ ] 🧭 **`Ease::steps(n)`, the back/anticipate family, and a multi-point curve.** `anim/ease.rs` has
-  exactly `Linear`, `InCubic`, `OutCubic`, `InOutCubic`, `OutQuint`, `InOutQuint`, `OutExpo` and
-  `Curve(Curve)` — one cubic-bezier, no step quantiser, no arbitrary point list.
-  - Why: a ticking clock, a marquee and a stepped counter are all `steps`; a multi-point curve cannot
-    be expressed as one cubic-bezier.
-  - Where: `anim/ease.rs`, `anim/transition.rs` (`Transition::from_str` must accept the new words).
-  - Gate: `Ease::steps(5)` holds each step and never interpolates between them; a five-point curve
-    passes its control points within epsilon; both parse from the string form.
-
-  ```rust
-  // before — no step quantiser: the author eases by hand over a linear tween
-  let ticks = Transition::ease(1.0).bind(target);
-  let shown = (ticks.get() * 5.0).floor();
-
-  // after — the shape is named, and the transition grammar takes the new words
-  let ticks = Transition::ease(1.0).curve(Ease::steps(5)).bind(target);
-  ```
+- [!] 🧭 **A multi-point easing curve (an arbitrary stop list).** `Ease` now has `Steps(n)`,
+  `InBack`/`OutBack`/`InOutBack` and `Curve(Curve)`; what it still has no shape for is a curve
+  described by more than one cubic-bezier's worth of points.
+  - Why it waits: `Ease` is `Copy` because `Tween` and `Transition` are values — an authored
+    transition is copied into a prop, a cell and a variant. A `Vec<Curve>` stop list would make
+    `Ease` a heap value and change the semantics of every one of those copies; the shape that fits
+    is a fixed-cap `[(Finite, Finite); N]`, which is worth building only once an author asks for a
+    curve that one cubic-bezier cannot say. Nothing in the DSL asks for it today.
+  - Where if it is ever wanted: `anim/ease.rs` (`Ease::Points`), `riode-grammar`'s curve parser.
 
 - [ ] 🧭 **Spring `bounce`/`duration` sugar.** `Spring` offers `new`, `snappy`, `bouncy`, `smooth`,
   `with_velocity` and `parse`; Motion's `{ bounce, duration }` pair (author the feel, get

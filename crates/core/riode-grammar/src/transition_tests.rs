@@ -142,6 +142,23 @@ fn ease_aliases_are_the_same_curve() {
     );
 }
 
+/// The step count is a whole number of steps and the back family is spelled, both by
+/// name. `n` is a `Finite`, not a `f32`: a quantiser with a fractional step count has no
+/// step to hold, so the grammar refuses the word rather than rounding it at the call site.
+#[test]
+fn a_step_curve_takes_a_whole_count_and_the_back_family_is_named() {
+    assert_eq!(Ease::parse("steps(5)"), Some(Ease::Steps { count: 5 }));
+    assert_eq!(Ease::parse("Steps(12)"), Some(Ease::Steps { count: 12 }));
+
+    assert_eq!(Ease::parse("in-back"), Some(Ease::InBack));
+    assert_eq!(Ease::parse("out_back"), Some(Ease::OutBack), "`_` reads as `-`");
+    assert_eq!(Ease::parse("inoutback"), Some(Ease::InOutBack));
+
+    assert_eq!(Ease::parse("steps(0)"), None, "zero steps does not quantise");
+    assert_eq!(Ease::parse("steps(2.5)"), None, "a step count is whole");
+    assert_eq!(Ease::parse("steps()"), None, "a step count is required");
+}
+
 /// A spring is an integrator, and a non-finite parameter is a frame that never
 /// settles: the position goes to `NaN` on the first step and the node repaints
 /// forever. `check` used to test inequalities only, which `NaN` passes — the

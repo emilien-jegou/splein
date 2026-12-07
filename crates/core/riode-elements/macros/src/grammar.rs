@@ -118,6 +118,10 @@ fn render_ease(ease: Ease) -> TokenStream2 {
         Ease::OutQuint => quote! { ::riode::anim::Ease::OutQuint },
         Ease::InOutQuint => quote! { ::riode::anim::Ease::InOutQuint },
         Ease::OutExpo => quote! { ::riode::anim::Ease::OutExpo },
+        Ease::Steps { count } => quote! { ::riode::anim::Ease::Steps(#count) },
+        Ease::InBack => quote! { ::riode::anim::Ease::InBack },
+        Ease::OutBack => quote! { ::riode::anim::Ease::OutBack },
+        Ease::InOutBack => quote! { ::riode::anim::Ease::InOutBack },
         Ease::Curve { x1, y1, x2, y2 } => {
             let (x1, y1, x2, y2) = (
                 number(x1.get()),
@@ -165,4 +169,31 @@ pub(crate) fn render_drag(spec: drag::Spec) -> TokenStream2 {
 /// and built from the bare value so a negative coordinate keeps its sign.
 fn number(value: f32) -> Literal {
     Literal::f32_suffixed(value)
+}
+
+#[cfg(test)]
+mod render_ease_tests {
+    use super::*;
+
+    /// The macro half of the curve vocabulary: a curve the grammar parses must expand to the
+    /// value that means it, or an author's `transition="steps(4) 1s"` compiles into a different
+    /// animation from the one their string named.
+    #[test]
+    fn a_step_curve_expands_to_its_own_steps() {
+        let rendered = render_ease(Ease::parse("steps(4)").expect("the grammar parses it")).to_string();
+        assert!(rendered.contains("Steps"), "got {rendered}");
+        assert!(rendered.contains('4'), "the count travels: got {rendered}");
+    }
+
+    #[test]
+    fn the_back_family_expands_to_its_own_variants() {
+        for (word, variant) in [
+            ("in-back", "InBack"),
+            ("out-back", "OutBack"),
+            ("in-out-back", "InOutBack"),
+        ] {
+            let rendered = render_ease(Ease::parse(word).expect("the grammar parses it")).to_string();
+            assert!(rendered.contains(variant), "{word} gave {rendered}");
+        }
+    }
 }

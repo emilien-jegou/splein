@@ -12,6 +12,10 @@ fn quintic_in(t: f32) -> f32 {
     t * t * t * t * t
 }
 
+/// The overshoot constant shared by the back family: the `1.70158` of the CSS
+/// `cubic-bezier` shorthand, which is what makes the settle read as a wind-up and not a wobble.
+const BACK: f32 = 1.701_58;
+
 /// Folds a one-directional curve into a symmetric accelerate-then-decelerate curve.
 #[inline]
 fn in_out(t: f32, curve: impl Fn(f32) -> f32) -> f32 {
@@ -104,6 +108,18 @@ pub enum Ease {
     InOutQuint,
     /// Covers most of the distance almost immediately, then glides to rest.
     OutExpo,
+    /// Holds `count` discrete steps, never interpolating between them — CSS's `steps(n)`.
+    ///
+    /// The quantiser an authored ticking counter or marquee needs: `(t * n).floor() / n` gives the
+    /// step the clock is in, and the last step lands exactly on 1, so a stepped animation does not
+    /// stop one short of its target.
+    Steps(u32),
+    /// Winds back past the start before accelerating.
+    InBack,
+    /// Overshoots past the target, then settles.
+    OutBack,
+    /// Anticipates through the first half, overshoots through the second.
+    InOutBack,
     /// A custom cubic-bezier — CSS's `cubic-bezier(...)` (A4).
     Curve(Curve),
 }
@@ -128,6 +144,35 @@ impl Ease {
                     1.0
                 } else {
                     1.0 - (-10.0 * t).exp2()
+                }
+            }
+            Ease::Steps(count) => {
+                if count == 0 {
+                    // Not a step curve; the grammar refuses `steps(0)`, and a value built by hand
+                    // degrades to the smooth curve rather than to a division by zero.
+                    return t;
+                }
+                let steps = count as f32;
+                (t * steps).floor() / steps
+            }
+            Ease::InBack => {
+                let c = BACK;
+                (c + 1.0) * t * t * t - c * t * t
+            }
+            Ease::OutBack => {
+                let shifted = t - 1.0;
+                1.0 + (BACK + 1.0) * shifted * shifted * shifted + BACK * shifted * shifted
+            }
+            Ease::InOutBack => {
+                // The symmetric fold uses its own constant: the same overshoot over half the
+                // distance would be twice as far, which reads as a bounce rather than a wind-up.
+                let c = BACK * 1.525;
+                if t < 0.5 {
+                    let doubled = t * 2.0;
+                    doubled * doubled * ((c + 1.0) * doubled - c) * 0.5
+                } else {
+                    let doubled = (t - 1.0) * 2.0;
+                    (doubled * doubled * ((c + 1.0) * doubled + c) + 2.0) * 0.5
                 }
             }
             Ease::Curve(curve) => curve.sample(t),
@@ -161,6 +206,13 @@ impl Ease {
     pub fn parse(s: &str) -> Option<Self> {
         riode_grammar::transition::Ease::parse(s).map(Self::from)
     }
+
+    /// The curves [`Ease::parse`] accepts, as one sentence.
+    ///
+    /// Sourced from the grammar rather than restated here: the diagnostics below name every
+    /// curve a `view!` attribute accepts, so adding a curve cannot leave a refusal message
+    /// pointing at a vocabulary the grammar no longer has.
+    const EXPECTED: &'static str = riode_grammar::transition::Ease::VOCABULARY;
 }
 
 /// Renders a parsed curve. The custom one goes through [`Ease::curve`] so the
@@ -177,6 +229,10 @@ impl From<riode_grammar::transition::Ease> for Ease {
             Parsed::OutQuint => Self::OutQuint,
             Parsed::InOutQuint => Self::InOutQuint,
             Parsed::OutExpo => Self::OutExpo,
+            Parsed::Steps { count } => Self::Steps(count),
+            Parsed::InBack => Self::InBack,
+            Parsed::OutBack => Self::OutBack,
+            Parsed::InOutBack => Self::InOutBack,
             Parsed::Curve { x1, y1, x2, y2 } => {
                 Self::curve(x1.get(), y1.get(), x2.get(), y2.get())
             }
@@ -190,6 +246,7 @@ impl PartialEq for Ease {
             (Self::Curve(a), Self::Curve(b)) => {
                 a.x1 == b.x1 && a.y1 == b.y1 && a.x2 == b.x2 && a.y2 == b.y2
             }
+            (Self::Steps(a), Self::Steps(b)) => a == b,
             _ => core::mem::discriminant(self) == core::mem::discriminant(other),
         }
     }
@@ -198,7 +255,8 @@ impl PartialEq for Ease {
 impl std::str::FromStr for Ease {
     type Err = String;
     fn from_str(s: &str) -> Result<Self, String> {
-        Self::parse(s).ok_or_else(|| format!("invalid ease `{s}`; expected linear, in-cubic, out-cubic, in-out-cubic, out-quint, in-out-quint, or out-expo"))
+        Self::parse(s)
+            .ok_or_else(|| format!("invalid ease `{s}`; expected {}", Self::EXPECTED))
     }
 }
 
@@ -209,67 +267,12 @@ impl From<&str> for Ease {
             // Same no-crash contract as foundation literals: sentinel +
             // loud log. Never panics, in any profile.
             None => {
-                tracing::error!("riode: invalid ease `{s}`; expected linear, in-cubic, out-cubic, in-out-cubic, out-quint, in-out-quint, or out-expo; using out-cubic");
+                tracing::error!(
+                    "riode: invalid ease `{s}`; expected {}; using out-cubic",
+                    Self::EXPECTED
+                );
                 Self::default()
             }
         }
-    }
-}
-
-#[cfg(test)]
-mod curve_tests {
-    use super::*;
-    use super::super::transition::Transition;
-
-    #[test]
-    fn anchors_hold_at_the_ends() {
-        let e = Ease::curve(0.4, 0.0, 0.2, 1.0);
-        assert_eq!(e.sample(0.0), 0.0);
-        assert_eq!(e.sample(1.0), 1.0);
-        assert_eq!(e.sample(-0.5), 0.0);
-        assert_eq!(e.sample(1.5), 1.0);
-    }
-
-    #[test]
-    fn the_material_curve_matches_its_published_anchors() {
-        // CSS's `cubic-bezier(0.4, 0, 0.2, 1)`: slow start, fast middle,
-        // gentle settle. At midpoint progress the curve is near 0.8.
-        let mid = Ease::curve(0.4, 0.0, 0.2, 1.0).sample(0.5);
-        assert!((0.68..=0.88).contains(&mid), "midpoint was {mid}");
-    }
-
-    #[test]
-    fn an_overshooting_y_leaves_the_unit_interval() {
-        // `cubic-bezier(0.34, 1.56, 0.64, 1)` — the material "bounce" curve.
-        let e = Ease::curve(0.34, 1.56, 0.64, 1.0);
-        assert!(
-            e.sample(0.8) > 1.0,
-            "an overshooting curve exceeds 1 before settling: {}",
-            e.sample(0.8)
-        );
-        assert_eq!(e.sample(1.0), 1.0, "it still lands exactly");
-    }
-
-    #[test]
-    fn x_clamps_but_y_does_not() {
-        let clamped = Ease::curve(1.7, 0.0, 0.2, 1.0);
-        assert_eq!(clamped, Ease::curve(1.0, 0.0, 0.2, 1.0));
-        assert_ne!(Ease::curve(0.0, 1.7, 0.0, 1.0), Ease::curve(0.0, 1.0, 0.0, 1.0));
-    }
-
-    #[test]
-    fn parse_accepts_the_css_spelling() {
-        let e = Ease::parse("cubic-bezier(0.4, 0, 0.2, 1)").expect("the css spelling parses");
-        assert_eq!(e, Ease::curve(0.4, 0.0, 0.2, 1.0));
-        assert!(Ease::parse("cubic-bezier(0.4, 0, 0.2)").is_none(), "three numbers are not a curve");
-        assert!(Ease::parse("cubic-bezier(0.4, 0, 0.2, 1, 9)").is_none(), "five numbers are not a curve");
-    }
-
-    #[test]
-    fn a_transition_string_carries_a_curve_and_a_duration() {
-        let t = Transition::parse("cubic-bezier(0.4, 0, 0.2, 1) 250ms").expect("curve + duration parses");
-        assert_eq!(t, Transition::ease(0.25).curve(Ease::curve(0.4, 0.0, 0.2, 1.0)));
-        let bare = Transition::parse("cubic-bezier(0.4, 0, 0.2, 1)").expect("a bare curve parses");
-        assert_eq!(bare, Transition::ease(0.3).curve(Ease::curve(0.4, 0.0, 0.2, 1.0)));
     }
 }

@@ -97,6 +97,10 @@ mod transition_tests;
 mod gate_tests;
 
 #[cfg(test)]
+#[path = "ease_tests.rs"]
+mod ease_tests;
+
+#[cfg(test)]
 #[path = "snap_tests.rs"]
 mod snap_tests;
 
