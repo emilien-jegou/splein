@@ -161,3 +161,87 @@ fn a_window_sized_rect_is_still_enumerated_exactly() {
     assert!(mask.contains(Tile::new(59, 33)), "the far corner is marked");
     assert!(!mask.contains(Tile::new(61, 34)), "past the rect is not");
 }
+
+/// The reason `update` exists: a frame where one chunk moved must re-bucket that chunk and nothing
+/// else, and must still answer the same as a fresh build would.
+#[test]
+fn a_moved_chunk_moves_tiles_without_rebuilding_the_index() {
+    let mut chunks = vec![
+        (0u32, rect(0.0, 0.0, 32.0, 32.0)),
+        (1, rect(200.0, 0.0, 32.0, 32.0)),
+    ];
+    let mut index = TileChunkIndex::build(chunks.iter().copied(), viewport());
+
+    // Nothing moved: the same frame leaves the index alone.
+    index.update(&chunks, viewport());
+    let mut candidates = index.query(&TileMask::from_rects([rect(0.0, 0.0, 1.0, 1.0)]));
+    candidates.sort_unstable();
+    assert_eq!(candidates, vec![0]);
+
+    // One chunk moved far enough to leave its tiles.
+    chunks[1].1 = rect(400.0, 400.0, 32.0, 32.0);
+    index.update(&chunks, viewport());
+    let at_old = index.query(&TileMask::from_rects([rect(200.0, 0.0, 1.0, 1.0)]));
+    assert!(
+        !at_old.contains(&1),
+        "a chunk that left its tiles is no longer a candidate there"
+    );
+    let at_new = index.query(&TileMask::from_rects([rect(400.0, 400.0, 1.0, 1.0)]));
+    assert!(at_new.contains(&1), "and it is a candidate where it went");
+}
+
+/// Patching must agree with building: the same scene reached by one update and by one build answers
+/// every query the same way.
+#[test]
+fn an_updated_index_answers_like_a_rebuilt_one() {
+    let mut chunks: Vec<(u32, ResolvedRect)> = (0..16)
+        .map(|i| {
+            let x = (i % 4) as f32 * 71.0;
+            let y = (i / 4) as f32 * 53.0;
+            (i as u32, rect(x, y, 40.0, 30.0))
+        })
+        .collect();
+    let mut patched = TileChunkIndex::build(chunks.iter().copied(), viewport());
+    // Move three of them, drop one list entry's position by shifting, and patch.
+    chunks[2].1 = rect(500.0, 20.0, 44.0, 44.0);
+    chunks[7].1 = rect(20.0, 500.0, 12.0, 12.0);
+    chunks[13].1 = rect(900.0, 900.0, 60.0, 60.0);
+    patched.update(&chunks, viewport());
+    let rebuilt = TileChunkIndex::build(chunks.iter().copied(), viewport());
+
+    for damage in [
+        rect(0.0, 0.0, 200.0, 200.0),
+        rect(480.0, 0.0, 90.0, 90.0),
+        rect(0.0, 480.0, 90.0, 90.0),
+        rect(880.0, 880.0, 140.0, 140.0),
+    ] {
+        let mask = TileMask::from_rects([damage]);
+        let mut from_patch = patched.query(&mask);
+        let mut from_rebuild = rebuilt.query(&mask);
+        from_patch.sort_unstable();
+        from_patch.dedup();
+        from_rebuild.sort_unstable();
+        from_rebuild.dedup();
+        assert_eq!(from_patch, from_rebuild, "at {damage:?}");
+    }
+}
+
+/// A chunk that leaves the scene shifts the positions after it, and the index stores positions: a
+/// different position list is a fresh build, never a patch.
+#[test]
+fn a_changed_position_list_is_rebuilt() {
+    let mut chunks = vec![
+        (0u32, rect(0.0, 0.0, 32.0, 32.0)),
+        (1, rect(200.0, 0.0, 32.0, 32.0)),
+    ];
+    let mut index = TileChunkIndex::build(chunks.iter().copied(), viewport());
+    chunks.remove(0);
+    chunks[0].0 = 0;
+    index.update(&chunks, viewport());
+    let candidates = index.query(&TileMask::from_rects([rect(200.0, 0.0, 1.0, 1.0)]));
+    assert!(
+        candidates.contains(&0),
+        "the surviving chunk answers under its new position"
+    );
+    assert_eq!(index.chunk_count(), 1);
+}

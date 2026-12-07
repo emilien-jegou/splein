@@ -94,7 +94,7 @@ impl WgpuRenderer {
     ) -> (Vec<bool>, Vec<bool>) {
         let mut hits_damage = vec![false; scene.len()];
         let mut hits_stale = vec![false; scene.len()];
-        let tile_index = self.selection.resolve(scene, viewport, self.scale);
+        let tile_index = self.selection.resolve(scene, viewport);
         let stale_logical: Vec<ResolvedRect> = stale
             .iter()
             .map(|rect| {

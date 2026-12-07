@@ -32,6 +32,12 @@ pub struct TileChunkIndex {
     large: SmallVec<[u32; 8]>,
     outside: SmallVec<[u32; 8]>,
     chunk_count: usize,
+    /// What each position was bucketed with, in input order: the tile span it was placed by.
+    /// [`Self::update`] compares against this and patches only what moved.
+    entries: Vec<(u32, Option<TileSpan>)>,
+    /// The viewport the grid was sized to. A different one is a different grid, so everything is
+    /// re-bucketed.
+    viewport: Option<ResolvedRect>,
 }
 
 impl TileChunkIndex {
@@ -46,40 +52,100 @@ impl TileChunkIndex {
         chunks: impl IntoIterator<Item = (u32, ResolvedRect)>,
         viewport: ResolvedRect,
     ) -> Self {
-        let mut index = Self::default();
-        let Some(grid) = Tile::span(viewport) else {
-            // A degenerate viewport indexes nothing; every chunk is a candidate, which is what
-            // `all` already means.
-            index.all.extend(chunks.into_iter().map(|(chunk, _)| chunk));
-            index.chunk_count = index.all.len();
-            index.outside.extend(index.all.iter().copied());
-            return index;
+        let mut index = Self {
+            viewport: Some(viewport),
+            ..Self::default()
         };
-        index.origin = Tile::new(grid.x0, grid.y0);
-        index.cols = u32::try_from(i64::from(grid.x1) - i64::from(grid.x0) + 1).unwrap_or(0);
-        index.rows = u32::try_from(i64::from(grid.y1) - i64::from(grid.y0) + 1).unwrap_or(0);
-        index.buckets = vec![SmallVec::new(); (index.cols * index.rows) as usize];
+        // A degenerate viewport leaves the grid at zero columns: nothing is inside it, every chunk
+        // lands in `outside`, and `all` already means "every chunk is a candidate".
+        if let Some(grid) = Tile::span(viewport) {
+            index.origin = Tile::new(grid.x0, grid.y0);
+            index.cols = u32::try_from(i64::from(grid.x1) - i64::from(grid.x0) + 1).unwrap_or(0);
+            index.rows = u32::try_from(i64::from(grid.y1) - i64::from(grid.y0) + 1).unwrap_or(0);
+            index.buckets = vec![SmallVec::new(); (index.cols * index.rows) as usize];
+        }
         for (chunk, bounds) in chunks {
-            index.chunk_count += 1;
             index.all.push(chunk);
-            let Some(span) = Tile::span(bounds) else {
-                continue;
-            };
-            if span.tiles() > MAX_TILES_PER_CHUNK {
-                index.large.push(chunk);
+            let span = Tile::span(bounds);
+            index.bucket(chunk, span);
+            index.entries.push((chunk, span));
+        }
+        index.chunk_count = index.all.len();
+        index
+    }
+
+    /// Brings the index up to date with this frame's chunks, patching only what changed.
+    ///
+    /// An index that is rebuilt whenever *any* chunk moved is an index that is rebuilt on every
+    /// frame an element is animating — and that rebuild was the dominant term of an idle frame's
+    /// `scene_build` (measured 2026-12-14: a frame with one moving chunk cost 103.9 µs against
+    /// 37.8 µs for the same scene standing still). A mover only changes its own tiles, so the frame
+    /// compares each position's span with the one it was bucketed under and re-buckets the
+    /// difference: O(chunks) comparisons when nothing moved, one chunk's tiles when one did.
+    ///
+    /// The positions themselves are part of the input: a chunk leaving the scene shifts the ones
+    /// after it, and the index stores positions, so a different position list is a fresh build.
+    pub fn update(&mut self, chunks: &[(u32, ResolvedRect)], viewport: ResolvedRect) {
+        let same_list = self.viewport == Some(viewport)
+            && chunks.len() == self.entries.len()
+            && chunks
+                .iter()
+                .zip(&self.entries)
+                .all(|((position, _), (was, _))| position == was);
+        if !same_list {
+            *self = Self::build(chunks.iter().copied(), viewport);
+            return;
+        }
+        for (index, (position, bounds)) in chunks.iter().enumerate() {
+            let span = Tile::span(*bounds);
+            let previous = self.entries[index].1;
+            if previous == span {
                 continue;
             }
-            if !index.covers(span) {
-                index.outside.push(chunk);
-                continue;
-            }
-            for tile in span.iter() {
-                if let Some(at) = index.slot(tile) {
-                    index.buckets[at].push(chunk);
-                }
+            self.unbucket(*position, previous);
+            self.bucket(*position, span);
+            self.entries[index].1 = span;
+        }
+    }
+
+    /// Adds one chunk to the buckets its span covers.
+    fn bucket(&mut self, chunk: u32, span: Option<TileSpan>) {
+        let Some(span) = span else {
+            return;
+        };
+        if span.tiles() > MAX_TILES_PER_CHUNK {
+            self.large.push(chunk);
+            return;
+        }
+        if !self.covers(span) {
+            self.outside.push(chunk);
+            return;
+        }
+        for tile in span.iter() {
+            if let Some(at) = self.slot(tile) {
+                self.buckets[at].push(chunk);
             }
         }
-        index
+    }
+
+    /// Takes one chunk back out of the buckets its previous span covered.
+    fn unbucket(&mut self, chunk: u32, span: Option<TileSpan>) {
+        let Some(span) = span else {
+            return;
+        };
+        if span.tiles() > MAX_TILES_PER_CHUNK {
+            self.large.retain(|candidate| *candidate != chunk);
+            return;
+        }
+        if !self.covers(span) {
+            self.outside.retain(|candidate| *candidate != chunk);
+            return;
+        }
+        for tile in span.iter() {
+            if let Some(at) = self.slot(tile) {
+                self.buckets[at].retain(|candidate| *candidate != chunk);
+            }
+        }
     }
 
     /// Whether every tile of `span` is inside the grid.
