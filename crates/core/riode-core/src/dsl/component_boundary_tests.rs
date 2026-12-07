@@ -6,7 +6,8 @@ mod component_boundary_tests {
     use super::super::component::{component_scope, component_scope_named};
     use super::super::element::Element;
     use super::super::imports::{
-        ambient_guard, default_registry, incidents, serial, Cx, IncidentKind, ReactiveRuntime,
+        ambient_guard, default_registry, incidents, serial, Cx, Engine, IncidentKind,
+        ReactiveRuntime,
     };
     use std::rc::Rc;
 
@@ -55,7 +56,7 @@ mod component_boundary_tests {
         let cx = Cx::new(Rc::clone(&runtime));
 
         let element: Element = cx.enter_keyed("card", || {
-            component_scope_named("Card", "component_boundary_tests.rs", || -> Element {
+            component_scope_named("Card", "component_boundary_tests.rs", &[], || -> Element {
                 panic!("named component boom")
             })
         });
@@ -84,7 +85,7 @@ mod component_boundary_tests {
         let cx = Cx::new(Rc::clone(&runtime));
 
         let element: Element = cx.enter_keyed("fine", || {
-            component_scope_named("Fine", "component_boundary_tests.rs", Element::empty)
+            component_scope_named("Fine", "component_boundary_tests.rs", &[], Element::empty)
         });
         assert_eq!(element.summarize(), Element::empty().summarize());
         assert!(
@@ -92,5 +93,53 @@ mod component_boundary_tests {
             "a clean build files nothing: {:?}",
             incidents()
         );
+    }
+
+    /// The manifest a component publishes rides its node. The props type's `MANIFEST` is in scope at
+    /// the boundary the wrapper creates, so the reader asks the node what the component's arguments
+    /// are — no name → manifest registry, and no per-component code in the tool.
+    #[test]
+    fn a_component_node_carries_its_manifest() {
+        use super::super::component_manifest::ComponentArg;
+
+        const ARGS: &[ComponentArg] = &[ComponentArg {
+            name: "volume",
+            ty: "f32",
+            default: Some("0.8"),
+            children: false,
+            expand: false,
+            grammar: Some("number"),
+        }];
+
+        let _serial = fresh_registry();
+        let runtime = Rc::new(std::cell::RefCell::new(ReactiveRuntime::new()));
+        runtime.borrow_mut().begin_build_window();
+        let root: Element = {
+            let cx = Cx::new(Rc::clone(&runtime));
+            cx.enter_keyed("root", || {
+                component_scope_named("Mixer", "component_boundary_tests.rs", ARGS, || -> Element {
+                    Element::new(super::super::portal_teardown_tests::group("mixer", 40.0, 20.0))
+                })
+            })
+        };
+        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 100, 100);
+        runtime.borrow_mut().end_build_window(true);
+        engine.advance(1.0 / 60.0);
+        engine.frame();
+
+        let (name, manifest) = engine.with_arena(|arena, root| {
+            let mut stack = vec![root];
+            while let Some(id) = stack.pop() {
+                if let Some(owner) = arena.component_owner(id) {
+                    return (owner.type_name, owner.manifest);
+                }
+                stack.extend(arena.children(id));
+            }
+            panic!("the boundary stowed no component owner");
+        });
+        assert_eq!(name, "Mixer");
+        assert_eq!(manifest.len(), 1, "the whole manifest travels: {manifest:?}");
+        assert_eq!(manifest[0].name, "volume");
+        assert_eq!(manifest[0].default, Some("0.8"));
     }
 }

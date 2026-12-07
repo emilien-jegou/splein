@@ -151,6 +151,7 @@ fn expand_component(input: ItemFn, args: ScopeArgs) -> syn::Result<proc_macro2::
         call_args.push(quote! { axes });
     }
     let custom_scope = args.path.is_some();
+    let (props_surface, manifest) = published_props(&input, &runtime, declares_axes, custom_scope)?;
     let mut wrapper_sig = clean_sig.clone();
     let scope_call = if let Some(path) = args.path {
         wrapper_sig.output = syn::parse_quote!(-> impl IntoElement);
@@ -161,7 +162,12 @@ fn expand_component(input: ItemFn, args: ScopeArgs) -> syn::Result<proc_macro2::
             Some(n) => quote! { #n },
             None => quote! { ::std::concat!(::std::file!(), "::", ::std::stringify!(#name)) },
         };
-        quote! { #runtime::__contract::component_scope_named(#identity, ::std::file!(), || #body_name(#(#call_args),*)) }
+        quote! { #runtime::__contract::component_scope_named(
+            #identity,
+            ::std::file!(),
+            #manifest,
+            || #body_name(#(#call_args),*),
+        ) }
     };
 
     let wrapper = quote! {
@@ -173,10 +179,9 @@ fn expand_component(input: ItemFn, args: ScopeArgs) -> syn::Result<proc_macro2::
         }
     };
 
-    let props_tokens = if custom_scope {
-        quote! {}
-    } else {
-        engine::props::expand_props(&input, &runtime, declares_axes)?.unwrap_or_else(|| quote! {})
+    let props_tokens = match custom_scope {
+        true => quote! {},
+        false => props_surface.unwrap_or_else(|| quote! {}),
     };
 
     let axes_tokens = axes_tokens(&name, &axe, &runtime);
@@ -207,6 +212,32 @@ fn expand_component(input: ItemFn, args: ScopeArgs) -> syn::Result<proc_macro2::
         #build_tokens
         #axes_tokens
     })
+}
+
+/// The props surface a component publishes, and the manifest the wrapper names.
+///
+/// Both are expanded before the wrapper because the wrapper's scope call takes the manifest: a
+/// component that publishes arguments publishes them at its own boundary, so a reader asks the node
+/// what it is instead of consulting a name → manifest table. A custom-scope or generic component
+/// publishes nothing and hands over the empty slice.
+fn published_props(
+    input: &ItemFn,
+    runtime: &proc_macro2::TokenStream,
+    declares_axes: bool,
+    custom_scope: bool,
+) -> syn::Result<(Option<proc_macro2::TokenStream>, proc_macro2::TokenStream)> {
+    let surface = match custom_scope {
+        true => None,
+        false => engine::props::expand_props(input, runtime, declares_axes)?,
+    };
+    let manifest = match (&surface, input.sig.generics.params.is_empty()) {
+        (Some(_), true) => {
+            let props_ty = engine::props::props_type(&input.sig.ident);
+            quote! { #props_ty::MANIFEST }
+        }
+        _ => quote! { &[] },
+    };
+    Ok((surface, manifest))
 }
 
 fn call_arg_names(input: &ItemFn) -> Vec<proc_macro2::TokenStream> {

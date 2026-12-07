@@ -1,5 +1,6 @@
 // Responsibility: The inspector's data model — what one inspected box is, how boxes are sampled from the arena, and how a hover point picks one.
 
+use riode_core::dsl::component_manifest::ComponentArg;
 use riode_core::dsl::AppliedProp;
 use riode_core::foundation::{Chain, Color, Key, ResolvedRect};
 use riode_core::tree::{NodeKind, NodeId, TreeArena};
@@ -16,6 +17,13 @@ pub struct InspectedBox {
     /// The props this box applied, in `(ORDER, NAME)` order — the layering decision the tag does
     /// not show, with ties marked where `ORDER` alone did not settle it.
     pub props: Vec<AppliedProp>,
+    /// The arguments the box's own component declares, as its `#[component]` wrote them — the other
+    /// half of the inspector's surface, beside the `@` state and the applied props.
+    ///
+    /// Read off the node, not looked up: the component boundary stows its props type's `MANIFEST`
+    /// where it lands, so naming a component needs no registry and a component's own arguments cost
+    /// no per-component code. Empty for a box that is not a component's root.
+    pub manifest: &'static [ComponentArg],
 }
 
 /// The boxes an overlay frame outlines: non-empty, inside the viewport, in paint order.
@@ -38,6 +46,10 @@ fn visit(arena: &TreeArena, id: NodeId, viewport: ResolvedRect, out: &mut Vec<In
             role: role_of(arena, id, node.key()),
             fill: fill_of(node.style.paint.surface.as_ref()),
             props: node.style.props.clone(),
+            manifest: node
+                .component_owner
+                .as_ref()
+                .map_or(&[], |owner| owner.manifest),
         });
     }
     for child in arena.children(id) {

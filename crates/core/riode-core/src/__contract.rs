@@ -20,7 +20,7 @@
 //! | `ChildSegment`, `flatten_segments` | a box's child list, static and dynamic segments alike |
 //! | `view_child` | an `<if>`/`<for>` arm's child slot |
 //! | `presence_wrap`, `PresenceMode` | a `<transition>`'s exit bookkeeping |
-//! | `component_scope_named` | `#[component]`'s body wrapper |
+//! | `component_scope_named` | `#[component]`'s body wrapper, which hands it the props type's `MANIFEST` |
 //! | `Margin`, `Sizing` | the surface-setter table (`m`/`mx`/…/`w`/`h`) |
 //! | `Propagation` | a handled event setter (`on:click` returning `Propagation`) |
 //! | `ClickInfo`, `DragInfo`, `HoverInfo`, `KeyEvent`, `PointerEvent`, `WheelInfo` | the typed event setters, which bound a closure's parameter |

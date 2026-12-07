@@ -14,10 +14,18 @@ use std::{
 
 /// Named component boundary retained on its root layout node for downstream
 /// work attribution. `instance` is the hook-scope identity, when available.
+///
+/// `manifest` is the component's own [`ComponentArg`](crate::dsl::component_manifest::ComponentArg)
+/// list — the props its tag accepts, as its `#[component]` wrote them. It rides here rather than in a
+/// name → manifest registry because the wrapper names its props type, so the constant is in scope at
+/// the boundary: the reader asks the *node* what it is, and the answer travels with the instance. A
+/// component with no props (a custom scope, a generic one) carries the empty slice, which costs
+/// nothing.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ComponentOwner {
     pub type_name: &'static str,
     pub instance: Option<Rc<str>>,
+    pub manifest: &'static [crate::dsl::component_manifest::ComponentArg],
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]

@@ -17,6 +17,26 @@ three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path
 
 ## Queued from features
 
+- [ ] 🧭 **A component's own arguments are readable now, and no page says where** (from the closed
+  `dsl.md` `MANIFEST` item) — every `#[component]` publishes `PropsType::MANIFEST`, a
+  `&'static [ComponentArg]` of name / type / default / `children` / `#[expand]` / grammar, each entry
+  the author's own token text. It is a *rendering* of the signature, not a second declaration, so it
+  cannot drift from the arguments it names, and nothing interprets a type: `Option<T>`, an enum and a
+  bundle read as their own text for a tool to decide. The boundary stows it on the node it owns
+  (`ComponentOwner::manifest`), so the inspector answers "what does this box take" from the box: the
+  hover reads `volume: f32 = 0.8 · children: Vec<Element> (children)` — no name-to-manifest registry
+  and no per-component code in the tool.
+  - Why: `@` state and the applied prop list were enumerable and a component's own arguments were
+    not, which is the one question a panel exists to answer. The page also has to say the manifest is
+    for *tools*: it is `stringify!` text, and an app that parsed it to drive its own behaviour would
+    be reading a debug format.
+  - Where: `63Hooks.mdx` (the component contract) and whichever page teaches the inspector badge — it
+    draws the badge, the applied props and now the argument list, one line each.
+  - Gate: the page shows the `MANIFEST` const beside the signature it renders, names
+    `ComponentOwner::manifest` as the node half, and states that `riode-devtools`'s hover report is
+    its one reader — pinned by `component_manifest_probe` (five argument shapes),
+    `a_component_node_carries_its_manifest` (core) and `a_sampled_box_carries_its_component_manifest`
+    (devtools).
 - [ ] 🧭 **Four toolkit builders gained a runtime-taking door, and no page teaches it** (from the
   closed `audit.md` L6) — `Storage::for_scope(runtime, scope)`, `HttpClient::install(runtime)`,
   `query_client_of(runtime)`, `RouterBuilder::install(runtime)` and `LayoutBuilder::install(runtime)`

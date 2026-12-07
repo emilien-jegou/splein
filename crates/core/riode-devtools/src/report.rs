@@ -46,6 +46,36 @@ pub fn props(box_: &InspectedBox) -> String {
     entries.join(" ")
 }
 
+/// The component arguments one box's `MANIFEST` publishes: `volume: f32 = 0.8 · muted: bool`.
+///
+/// The default is the author's own text, and `children` / `#[expand]` are named rather than implied,
+/// because a panel drawing the list has to know which entry is the child slot. A box that is not a
+/// component's root publishes nothing and reports `manifest none`.
+pub fn manifest(box_: &InspectedBox) -> String {
+    if box_.manifest.is_empty() {
+        return "manifest none".to_string();
+    }
+    let entries: Vec<String> = box_
+        .manifest
+        .iter()
+        .map(|arg| {
+            let mut text = format!("{}: {}", arg.name, arg.ty);
+            if let Some(default) = arg.default {
+                text.push_str(" = ");
+                text.push_str(default);
+            }
+            if arg.children {
+                text.push_str(" (children)");
+            }
+            if arg.expand {
+                text.push_str(" (expand)");
+            }
+            text
+        })
+        .collect();
+    entries.join(" · ")
+}
+
 /// The status line for one frame's diagnostics: `frame 1204 · 3 damaged`.
 pub fn status(diagnostics: &riode_core::runtime::FrameDiagnostics) -> String {
     format!(

@@ -74,6 +74,7 @@ pub fn component_scope<T: IntoElement>(body: impl FnOnce() -> T) -> Element {
 pub fn component_scope_named<T: IntoElement>(
     path: &'static str,
     source_file: &'static str,
+    manifest: &'static [crate::dsl::component_manifest::ComponentArg],
     body: impl FnOnce() -> T,
 ) -> Element {
     let cx = Cx::expect_current();
@@ -104,6 +105,7 @@ pub fn component_scope_named<T: IntoElement>(
     match result {
         Ok(built) => Element::new(NamedComponentBoundary {
             path,
+            manifest,
             instance: instance.borrow().clone(),
             inner: built.into_element(),
         }),
@@ -113,6 +115,9 @@ pub fn component_scope_named<T: IntoElement>(
 
 struct NamedComponentBoundary {
     path: &'static str,
+    /// The component's own argument list, stowed on the node it owns — see
+    /// [`ComponentOwner::manifest`](crate::tree::node::ComponentOwner).
+    manifest: &'static [crate::dsl::component_manifest::ComponentArg],
     instance: Option<Rc<str>>,
     inner: Element,
 }
@@ -130,6 +135,7 @@ impl ElementNode for NamedComponentBoundary {
         let owner = crate::tree::node::ComponentOwner {
             type_name: self.path,
             instance: self.instance.clone(),
+            manifest: self.manifest,
         };
         let _component_reconcile_span =
             crate::runtime::frame_profile::component_work_span(Some(&owner), "reconcile");

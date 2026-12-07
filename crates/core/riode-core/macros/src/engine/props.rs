@@ -1120,6 +1120,14 @@ fn type_stem_of(name: &syn::Ident) -> String {
     }
 }
 
+/// The props type a component's name generates — `Mixer` owns `MixerProps`.
+///
+/// The wrapper names it to publish `MANIFEST` at the boundary it creates, so the name is the
+/// contract between the two halves of one expansion; it lives here, beside the type it names.
+pub(crate) fn props_type(name: &syn::Ident) -> syn::Ident {
+    format_ident!("{}Props", type_stem_of(name))
+}
+
 /// The axes support an axes-declaring component's builder carries: the
 /// initialized `AxisBits` field and the two support methods.
 fn axes_support(

@@ -43,12 +43,14 @@ fn picks_the_topmost_box_containing_the_point() {
             role: "root".into(),
             fill: None,
             props: Vec::new(),
+            manifest: &[],
         },
         InspectedBox {
             rect: ResolvedRect::new(10.0, 10.0, 50.0, 50.0),
             role: "child".into(),
             fill: None,
             props: Vec::new(),
+            manifest: &[],
         },
     ];
     // Inside both: the later (topmost) box wins.
@@ -65,8 +67,9 @@ fn reports_size_role_and_fill() {
         rect: ResolvedRect::new(0.0, 0.0, 128.0, 32.0),
         role: "Button".into(),
         fill: Some(Color::hex(0x1C1C22)),
-            props: Vec::new(),
-        };
+        props: Vec::new(),
+        manifest: &[],
+    };
     let text = crate::report::label(&inspected);
     assert!(text.contains("128"), "size missing: {text}");
     assert!(text.contains("32"), "size missing: {text}");
@@ -79,8 +82,9 @@ fn reports_fill_none_without_a_solid_pass() {
         rect: ResolvedRect::new(0.0, 0.0, 128.0, 32.0),
         role: "group".into(),
         fill: None,
-            props: Vec::new(),
-        };
+        props: Vec::new(),
+        manifest: &[],
+    };
     let text = crate::report::label(&inspected);
     assert!(text.contains("fill none"), "fill none missing: {text}");
 }
@@ -153,5 +157,58 @@ fn a_sampled_box_carries_its_applied_props_with_the_tie_marked() {
         crate::report::props(&boxes[1]),
         "props none",
         "a box with no named props says so"
+    );
+}
+
+/// The other half of a box's surface: the component arguments its `MANIFEST` publishes. Sampling reads
+/// them off the node, so the report needs no per-component code and no name -> manifest table.
+#[test]
+fn a_sampled_box_carries_its_component_manifest() {
+    use riode_core::dsl::component_manifest::ComponentArg;
+    use riode_core::tree::node::ComponentOwner;
+
+    const ARGS: &[ComponentArg] = &[
+        ComponentArg {
+            name: "volume",
+            ty: "f32",
+            default: Some("0.8"),
+            children: false,
+            expand: false,
+            grammar: Some("number"),
+        },
+        ComponentArg {
+            name: "children",
+            ty: "Vec<Element>",
+            default: None,
+            children: true,
+            expand: false,
+            grammar: None,
+        },
+    ];
+
+    let mut arena = TreeArena::new();
+    let mut root = LayoutNode::new(riode_core::tree::NodeKind::Group);
+    root.absolute_rect = ResolvedRect::new(0.0, 0.0, 100.0, 100.0);
+    root.component_owner = Some(ComponentOwner {
+        type_name: "Mixer",
+        instance: None,
+        manifest: ARGS,
+    });
+    let root_id = arena.insert(root);
+    let mut plain = LayoutNode::new(riode_core::tree::NodeKind::Group);
+    plain.absolute_rect = ResolvedRect::new(10.0, 10.0, 50.0, 50.0);
+    let plain_id = arena.insert(plain);
+    arena.set_children(root_id, vec![plain_id]);
+
+    let boxes = sample_boxes(&arena, root_id, ResolvedRect::new(0.0, 0.0, 200.0, 200.0));
+    assert_eq!(
+        crate::report::manifest(&boxes[0]),
+        "volume: f32 = 0.8 · children: Vec<Element> (children)",
+        "the arguments and their defaults, as the component wrote them"
+    );
+    assert_eq!(
+        crate::report::manifest(&boxes[1]),
+        "manifest none",
+        "a box that is not a component's root publishes nothing"
     );
 }

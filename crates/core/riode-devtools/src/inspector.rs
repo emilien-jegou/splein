@@ -117,26 +117,30 @@ impl Inspector {
                 chunk.push(command);
             }
         });
-        // A second line under the badge, not a longer one: the applied props are the layering
-        // decision, and a `(ORDER, NAME)` list beside `128×32 · Button` would push the badge across
-        // the window. Below it, the two read as one report and neither clips the other.
-        let props = report::props(inspected);
-        let Some((run, width, _)) = shape_text(&props) else {
-            return;
-        };
-        let below = report::label_rect(
-            &props,
-            width,
-            logical.x,
-            logical.y + height + report::LABEL_PAD,
-            caps.viewport,
-        );
-        paint.record(below, |chunk| {
-            let origin = Point::new(below.x + report::LABEL_PAD, below.y + report::LABEL_PAD);
-            for command in commands::label(below, origin, run, Color::hex(BADGE), Color::hex(INK)) {
-                chunk.push(command);
-            }
-        });
+        // Lines under the badge, not a longer one: the applied props are the layering decision and
+        // the component's own arguments are its `MANIFEST`, and either list beside `128×32 · Button`
+        // would push the badge across the window. Stacked, they read as one report and neither clips
+        // the other.
+        let mut readouts = vec![report::props(inspected)];
+        if !inspected.manifest.is_empty() {
+            readouts.push(report::manifest(inspected));
+        }
+        let mut top = logical.y + height + report::LABEL_PAD;
+        for readout in &readouts {
+            let Some((run, width, readout_height)) = shape_text(readout) else {
+                continue;
+            };
+            let below = report::label_rect(readout, width, logical.x, top, caps.viewport);
+            paint.record(below, |chunk| {
+                let origin = Point::new(below.x + report::LABEL_PAD, below.y + report::LABEL_PAD);
+                for command in
+                    commands::label(below, origin, run, Color::hex(BADGE), Color::hex(INK))
+                {
+                    chunk.push(command);
+                }
+            });
+            top = below.y + readout_height + report::LABEL_PAD;
+        }
         self.damage = Some(match self.damage {
             Some(previous) => previous.union(&logical),
             None => logical,
