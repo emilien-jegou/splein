@@ -1140,9 +1140,68 @@ impl Drop for ReactiveRuntime {
         // half-dropped struct. In normal operation the registry is already
         // empty (every handle disposes on drop), so forgetting a leftover
         // only abandons teardown-time state the process is exiting anyway.
-        if !self.computed_recompute.is_empty() {
-            let leftover = std::mem::take(&mut self.computed_recompute);
-            std::mem::forget(leftover);
+        let abandoned = self.abandon_leftovers();
+        if abandoned > 0 {
+            // Not silent any more. The ordinary path is zero; a number here
+            // means a handle outlived the runtime that owns it, and the count is
+            // the size of what teardown could not reclaim. What those closures
+            // hold is a computed's recompute body — a signal graph's own nodes,
+            // never a file, a socket or a lock — which is why abandoning them is
+            // safe at exit and why it is worth knowing rather than assuming.
+            tracing::warn!(
+                target: "riode::reactive",
+                abandoned,
+                "runtime teardown abandoned recompute closures: handles outlived their runtime"
+            );
         }
+    }
+}
+
+impl ReactiveRuntime {
+    /// Takes the leftover recompute closures and answers how many there were.
+    ///
+    /// Split out of `Drop` so the ordinary case is assertable: a test can ask a
+    /// live runtime how many it would abandon, which is a fact about the graph,
+    /// instead of an untestable silence in a destructor.
+    pub(crate) fn abandon_leftovers(&mut self) -> usize {
+        let leftover = std::mem::take(&mut self.computed_recompute);
+        let count = leftover.len();
+        std::mem::forget(leftover);
+        count
+    }
+}
+
+#[cfg(test)]
+mod teardown_tests {
+    use super::*;
+
+    /// The ordinary case: every handle disposed, so teardown reclaims everything
+    /// and has nothing to abandon. This is the claim the `Drop` comment made and
+    /// nobody could check.
+    #[test]
+    fn a_runtime_whose_handles_disposed_abandons_nothing() {
+        let mut runtime = ReactiveRuntime::new();
+        assert_eq!(runtime.abandon_leftovers(), 0);
+        assert_eq!(
+            runtime.abandon_leftovers(),
+            0,
+            "taking nothing twice is still nothing"
+        );
+    }
+
+    /// And the exceptional one is counted rather than silent, so a log line says
+    /// how much teardown could not reclaim.
+    #[test]
+    fn a_handle_that_outlived_the_runtime_is_counted() {
+        let mut runtime = ReactiveRuntime::new();
+        let body: Rc<dyn Fn() -> Box<dyn std::any::Any>> = Rc::new(|| Box::new(()) as Box<_>);
+        runtime
+            .computed_recompute
+            .insert(SignalId::new(0, 0), body);
+        assert_eq!(runtime.abandon_leftovers(), 1);
+        assert!(
+            runtime.computed_recompute.is_empty(),
+            "the registry is empty afterwards: a second drop abandons nothing"
+        );
     }
 }
