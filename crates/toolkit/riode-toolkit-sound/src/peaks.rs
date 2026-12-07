@@ -4,9 +4,12 @@ use riode_core::reactive::{ReactiveRuntime, Signal};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-/// One peak sample from a node. The CLI backend reads `pw-top -b`, which
-/// reports a single peak per node; the (reserved) native `pipewire` backend
-/// reports real per-channel taps. The head takes levels as given.
+/// One peak sample from a node: one level per channel, `0.0..=1.0`.
+///
+/// Nothing in this crate produces one yet. The CLI snapshot backend cannot — `pw-top -b` carries no
+/// peak column, which the note at the foot of this file records against a live daemon — so samples
+/// arrive only with the native `pipewire` feature (real per-channel meter taps). The head itself is
+/// backend-agnostic: it is fed, it does not ask.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PeakSample {
     pub node_id: u32,
@@ -96,3 +99,7 @@ impl Drop for Observation {
 // CLI backend cannot feed this head. Peaks land with the reserved native
 // `pipewire` feature (real per-channel meter taps); the head and the
 // observation guard are backend-agnostic and fully testable now.
+
+#[cfg(test)]
+#[path = "peaks_tests.rs"]
+mod peaks_tests;

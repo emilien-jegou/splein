@@ -1,26 +1,17 @@
-//! Tests for the peaks head and the pw-top row parser.
+//! Tests for the peaks head: the observation guard, and the node filter that keeps one tap's samples
+//! out of another's.
+//!
+//! Nothing here parses a `pw-top -b` row. That parser is gone with the branch that assumed the batch
+//! output carries a peak column; the note at the foot of `peaks.rs` records what the live daemon
+//! actually prints, and the comment on `PeakSample` used to contradict it.
 
-use crate::peaks::{parse_pw_top_row, PeakSample, Peaks};
+use crate::peaks::{PeakSample, Peaks};
 use riode_core::reactive::{ambient_guard, ReactiveRuntime};
 use std::cell::RefCell;
 use std::rc::Rc;
 
 fn runtime() -> Rc<RefCell<ReactiveRuntime>> {
     Rc::new(RefCell::new(ReactiveRuntime::new()))
-}
-
-#[test]
-fn a_batch_row_parses_into_a_sample() {
-    let sample = parse_pw_top_row("R  56  1024  48000  0.1  0.2  0.42 alsa_output").expect("row");
-    assert_eq!(sample.node_id, 56);
-    assert_eq!(sample.levels, vec![0.42]);
-}
-
-#[test]
-fn unknown_peaks_and_headers_are_skipped() {
-    assert!(parse_pw_top_row("S  ID  QUANT  RATE  WAIT  BUSY  PEAK  NAME").is_none());
-    assert!(parse_pw_top_row("R  57  1024  48000  0.1  0.2  --  alsa_input").is_none());
-    assert!(parse_pw_top_row("").is_none());
 }
 
 #[test]
