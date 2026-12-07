@@ -52,11 +52,26 @@ and differenced per frame. What it settles, in the words the phases below use:
 
 ## Representation and selection
 
-- [ ] 🔬 **Phase 1 — a capability-driven selection policy and subrun splitting** — design the rendering decision system before adding isolated glyph modes: an explicit, inspectable policy that partitions shaped text into compatible drawing units and picks a path per unit.
+- [?] 🔬 **Phase 1 — a capability-driven selection policy and subrun splitting** — design the rendering decision system before adding isolated glyph modes: an explicit, inspectable policy that partitions shaped text into compatible drawing units and picks a path per unit.
   - Why: every later mode (color, transformed masks, path/DF) needs a place to be selected and a defined fallback; adding them one at a time without it produces the "one underspecified cache" failure the reference renderers avoid.
   - Where: new selection module beside `crates/core/riode-core/src/scene/glyph.rs`; consumed by `glyph/raster.rs` and `command/text.rs`.
   - Must decide: selection granularity (representation, font/strike identity, paint/effects, transform compatibility, scale, GPU support); path candidates and their eligibility, quality/perf tradeoffs, resource needs and fallback; subrun identity and reuse — kept separate from shaped-layout identity, bitmap identity, atlas locator validity and scene-chunk reuse; which paint properties belong in raster keys versus draw time; batching/ordering that preserves compositing order; fallback for unsupported formats/transforms/GPUs/atlas pressure/oversized glyphs; and per-subrun diagnostics naming the chosen mode and fallback reason.
   - Gate: a written decision table and data-flow sketch (shaping → subrun selection → resource preparation → atlas/path resolution → drawing → invalidation) reviewed before any new mode is implemented; the current coverage path stays a valid fallback throughout.
+  - **Written 2026-12-14** (`docs/glyph-selection-policy.md`) — the decision table, the data-flow, and
+    what it rules out, decided on judgement rather than left as options: the unit is a **subrun** (maximal
+    contiguous span agreeing on a five-field key: font identity, quantized size, raster-scale bucket,
+    transform class, policy version) — not a glyph, not the run; the transform class is
+    `Aligned | UniformScale | Affine`, which is the existing `GlyphRaster` plus one variant and is why a
+    uniform scale needs no new mode at all now that the raster-scale policy folds `sqrt|det|` in; the four
+    caches keep four keys (shaped layout, subrun selection, atlas locator, chunk reuse) and no mode may
+    couple two of them; mode choice is coverage → colour → path/DF, ranked by what coverage *cannot* do
+    rather than by preference; the fallback chain always ends at coverage, so no mode is ever required; a
+    segment flushes on mode change as it already does on atlas page change; every subrun reports `(mode,
+    reason)` so a fallback that fires is visible.
+  - **What clears the `[?]`**: the owner's read. And the seam the document describes (a key, a mode, a
+    reason) is deliberately **not** to be built before a second mode exists: a split with one possible
+    answer is machinery no test can tell from no split, so it lands with Phase 4's colour path, in the
+    change that gives it a second answer.
 
 - [!] ⚡ **Phase 2 — quality-preserving resident glyph fast path** — store bitmap `left`/`top` bearings in atlas cell metadata alongside dimensions and UVs (preserved through repack), and probe the atlas *before* the CPU bitmap cache. **Deferred 2026-12-14 on the baseline it was conditional on**, and the condition it wrote went the wrong way.
   - Landed: the exact key, the phase and the quantized scale — `GlyphRasterizer::atlas_key` (`glyph/raster.rs:176`), `sq16 = texel::q16(q)` (`command/text.rs:111`), and the slot `(u16, u64, u8, u16)` (`glyph/atlas.rs:12`).
