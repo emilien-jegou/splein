@@ -93,7 +93,16 @@ second backend. Domain-isolation findings keep their IDs in `audit.md`; defensiv
     first use", and for a UI whose steady state is the same handful of chains, that is the wrong side of the
     trade. The middle ground is what the decision below takes: keep fusion, compile the *signatures the app
     actually uses* before they are needed.
-  - **Decision (2026-12-14): warm it, do not precompile it.** The saving is in moving ~13 ms per signature off
+  - **The disk cache is a partial mitigation, not the fix** (measured, `tests/material_cost.rs`): with a
+    `PipelineCache::At` directory, a cold process's first frame costs 26.3 ms and its second 0.64 ms; a process
+    started from the 140 KB seed the first one wrote costs **16.0 ms** on its first frame — ~40 % off, still an
+    order of magnitude above a hit. So `wgpu` does replay some of it, and most of the compile is not in the part
+    it replays. Note the variance: the same cold arm measured 13.7 ms and 26.3 ms in two runs of one binary, so
+    read the ratios here, not the milliseconds.
+  - **And the cheap prewarm does not work.** Composing and creating the frame's materials just before its encode,
+    rather than during it, moves the cost inside the same frame and saves nothing — the only way to keep it off
+    the frame is another thread. Recorded because it is the obvious idea and it is a no-op.
+  - **Decision (2026-12-14): warm it on a worker, do not precompile it.** The saving is in moving ~13 ms per signature off
     the frame, and that is available without touching the paint ABI: compose and `create_render_pipeline` on a
     worker, one frame ahead of the first draw that needs the material, keyed by the same signature the cache
     already computes. Full precompilation (a build-time variant set) would reach the same saving and take the

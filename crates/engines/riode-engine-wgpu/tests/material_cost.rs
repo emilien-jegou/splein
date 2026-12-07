@@ -21,7 +21,7 @@ use riode_primitives::{compose_group, Fill, Fusion, GroupPhase};
 
 mod common;
 
-use common::{paint_counted, renderer_at};
+use common::{full_damage, paint_counted, renderer_at, renderer_with};
 
 const WIDTH: u32 = 256;
 const HEIGHT: u32 = 192;
@@ -148,4 +148,56 @@ fn what_compiling_a_pipeline_costs() {
             second.compose_cpu_ns.unwrap_or(0) / 1000,
         );
     }
+}
+
+/// Does the disk cache actually remove the compile? Two processes' worth of work: one writes the
+/// cache, the next starts seeded from it. If the seed is honoured, the second process's first
+/// frame should not pay the ~13 ms the cold one does.
+#[test]
+fn whether_a_seeded_cache_removes_the_compile() {
+    use riode_engine_wgpu::{PipelineCache, RenderOptions};
+    riode::runtime::set_renderer_timing_enabled(true);
+    riode_engine_wgpu::set_encode_census_enabled(true);
+    let dir = std::env::temp_dir().join(format!(
+        "riode-material-cost-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or_default()
+    ));
+    let paint = paint(1);
+
+    let cold = {
+        let (mut renderer, _readback) = renderer_with(RenderOptions {
+            pipeline_cache: PipelineCache::At(dir.clone()),
+            ..RenderOptions::default()
+        });
+        let scene = scene_of(&paint);
+        let first = paint_counted(&mut renderer, &scene, &full());
+        let second = paint_counted(&mut renderer, &scene, &full());
+        let seeded = renderer.gpu().pipeline_cache_seeded_bytes();
+        (
+            first.encode_submit_cpu_ns.unwrap_or(0) / 1000,
+            second.encode_submit_cpu_ns.unwrap_or(0) / 1000,
+            seeded,
+        )
+    };
+
+    let warm = {
+        let (mut renderer, _readback) = renderer_with(RenderOptions {
+            pipeline_cache: PipelineCache::At(dir.clone()),
+            ..RenderOptions::default()
+        });
+        let scene = scene_of(&paint);
+        let first = paint_counted(&mut renderer, &scene, &full());
+        let seeded = renderer.gpu().pipeline_cache_seeded_bytes();
+        (first.encode_submit_cpu_ns.unwrap_or(0) / 1000, seeded)
+    };
+
+    let _ = std::fs::remove_dir_all(&dir);
+    println!(
+        "seeded: cold frame1 {} µs (seeded {:?}), cold frame2 {} µs; warm-start frame1 {} µs (seeded {:?})",
+        cold.0, cold.2, cold.1, warm.0, warm.1
+    );
 }
