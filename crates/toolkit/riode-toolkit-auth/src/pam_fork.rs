@@ -55,9 +55,14 @@ pub(super) fn spawn_child(
     let (child_end, parent_end) = UnixStream::pair().ok()?;
     let fd = child_end.as_raw_fd();
     // The helper inherits this descriptor: clear close-on-exec so it survives the
-    // exec, and name it in argv so the child knows which one it is.
-    // SAFETY: fcntl on our own descriptor, before the spawn, in the same process.
-    unsafe { libc::fcntl(fd, libc::F_SETFD, 0) };
+    // exec, and name it in argv so the child knows which one it is. Checked —
+    // the failure it used to swallow is the one that matters most.
+    if let Err(error) = inherit(fd) {
+        complain(&format!(
+            "pam helper: cannot hand the socket to the child ({error})"
+        ));
+        return None;
+    }
     let mut command = std::process::Command::new(helper);
     command
         .arg("--fd")
@@ -148,6 +153,21 @@ fn helper_path() -> Option<PathBuf> {
 /// diagnose, so it is never left to a tracing subscriber that may not exist: the
 /// line is written directly, and its write error dropped (`eprintln!` panics when
 /// stderr is gone, which would turn a failed login into a crash).
+/// Clear `FD_CLOEXEC` on `fd` so a child inherits it across `exec`.
+///
+/// `fcntl` answers a value, not a convention. Ignoring it left the descriptor
+/// close-on-exec, so the helper started with no socket at all: it then blocked on
+/// a read that could never arrive, or died on its first write, and what the parent
+/// reported was a login that timed out — with nothing in it about the cause.
+fn inherit(fd: std::os::fd::RawFd) -> std::io::Result<()> {
+    // SAFETY: fcntl on our own descriptor, before the spawn, in the same process.
+    let cleared = unsafe { libc::fcntl(fd, libc::F_SETFD, 0) };
+    if cleared < 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(())
+}
+
 fn complain(problem: &str) {
     tracing::error!(target: "riode::toolkit", "{problem}");
     use std::io::Write;
@@ -178,3 +198,24 @@ pub(super) fn pump_child(mut reader: BufReader<UnixStream>, sender: BridgeSender
     }
 }
 
+#[cfg(test)]
+mod inherit_tests {
+    use super::inherit;
+    use std::os::fd::AsRawFd;
+
+    #[test]
+    fn inheriting_a_live_descriptor_clears_close_on_exec() {
+        let (stream, _peer) = std::os::unix::net::UnixStream::pair().expect("pair");
+        inherit(stream.as_raw_fd()).expect("inherit");
+        // SAFETY: F_GETFD on a descriptor this test owns.
+        let flags = unsafe { libc::fcntl(stream.as_raw_fd(), libc::F_GETFD) };
+        assert!(flags >= 0);
+        assert_eq!(flags & libc::FD_CLOEXEC, 0, "the child must inherit it");
+    }
+
+    #[test]
+    fn inheriting_a_descriptor_that_is_not_there_is_an_error() {
+        let error = inherit(-1).expect_err("there is no descriptor -1");
+        assert_eq!(error.raw_os_error(), Some(libc::EBADF));
+    }
+}
