@@ -8,7 +8,7 @@ file-length	crates/core/riode-core/src/dsl/group_def.rs
 file-length	crates/core/riode-core/src/dsl/surface.rs
 file-length	crates/core/riode-core/src/foundation/geometry.rs
 file-length	crates/core/riode-core/src/foundation/spacing.rs
-file-length	crates/core/riode-core/src/hot_reload/console.rs
+file-length	crates/core/riode-core/src/dev/console.rs
 file-length	crates/core/riode-core/src/hot_reload/supervisor.rs
 file-length	crates/core/riode-core/src/input/router.rs
 file-length	crates/core/riode-core/src/input/selection.rs
@@ -121,7 +121,6 @@ module-import	crates/core/riode-core/src/dsl/prop.rs
 module-import	crates/core/riode-core/src/dsl/view_prop.rs
 module-import	crates/core/riode-core/src/hot_reload/abi.rs
 module-import	crates/core/riode-core/src/hot_reload/component.rs
-module-import	crates/core/riode-core/src/hot_reload/console.rs
 module-import	crates/core/riode-core/src/hot_reload/orchestrator.rs
 module-import	crates/core/riode-core/src/hot_reload/window.rs
 module-import	crates/core/riode-core/src/input/event.rs

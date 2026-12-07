@@ -22,7 +22,8 @@ use wayland_client::{Connection, Proxy};
 use riode_shared::foundation::Color;
 use riode_shared::hot_reload::builder::cargo::CargoRunner;
 use riode_shared::hot_reload::builder::BuildRunner;
-use riode_shared::hot_reload::{DevConsole, DevSupervisor, DylibReloader, HotWindowInfo};
+use riode_shared::dev::DevConsole;
+use riode_shared::hot_reload::{DevSupervisor, DylibReloader, HotWindowInfo};
 use riode_shared::hot_reload::contract::LoadedUiContract;
 use riode_shared::prelude::*;
 use riode_shared::reactive::{Cx, ReactiveRuntime};
@@ -93,7 +94,7 @@ pub fn overlay_run(cfg: &OverlayConfig) -> Result<(), Box<dyn std::error::Error>
     // runs before this runner returns. Set before any thread starts, so the
     // `set_var` stays on the single-threaded side of the boot.
     std::env::set_var("RIODE_COMPOSITOR_GLASS", "1");
-    riode_shared::hot_reload::init_dev_logging(DevConsole::Normal);
+    riode_shared::dev::init_dev_logging(DevConsole::Normal);
 
     // The workspace is a build input, not a guess: an overlay launched from a
     // desktop entry or a systemd unit has `/` as its working directory, and

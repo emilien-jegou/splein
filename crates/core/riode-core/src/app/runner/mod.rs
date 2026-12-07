@@ -62,7 +62,7 @@ fn handle_console_commands(
     commands: Vec<console_input::ConsoleKey>,
     elwt: &winit::event_loop::EventLoopWindowTarget<()>,
     extensions: &mut [Box<dyn AppExtension>],
-    dev_console: crate::hot_reload::DevConsole,
+    dev_console: crate::dev::DevConsole,
 ) {
     for command in commands {
         match command {
@@ -72,14 +72,14 @@ fn handle_console_commands(
                     .iter_mut()
                     .any(|extension| extension.on_console_reload());
                 if !handled {
-                    crate::hot_reload::console::reload_failed(
+                    crate::dev::console::reload_failed(
                         dev_console,
                         "Hot reload is not enabled for this app.",
                     );
                 }
             }
             console_input::ConsoleKey::ToggleSummary => {
-                crate::hot_reload::console::toggle_summary_mode();
+                crate::dev::console::toggle_summary_mode();
             }
         }
     }
@@ -96,12 +96,12 @@ pub fn run_event_loop(
     mut backend: Box<dyn Backend>,
     mut extensions: Vec<Box<dyn AppExtension>>,
     fps_limit: FpsLimit,
-    dev_console: crate::hot_reload::DevConsole,
+    dev_console: crate::dev::DevConsole,
     hot_reload: bool,
 ) {
     let console_input = console_input::ConsoleInput::start(
         event_loop.create_proxy(),
-        dev_console != crate::hot_reload::DevConsole::Off,
+        dev_console != crate::dev::DevConsole::Off,
         hot_reload,
     );
     let mut pending_resize: Option<(u32, u32)> = None;
@@ -198,7 +198,7 @@ pub fn run_event_loop(
                 window.request_redraw();
             }
             Event::LoopExiting => {
-                crate::hot_reload::console::session_ended();
+                crate::dev::console::session_ended();
             }
             _ => {}
         })

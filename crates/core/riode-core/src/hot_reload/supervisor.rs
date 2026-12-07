@@ -7,7 +7,7 @@ use super::events::{SupervisorEvent, SupervisorState};
 use super::freshness::{decide_freshness, max_mtime_under, FreshDecision};
 use super::noise::is_temp_noise;
 use super::watcher::{is_build_trigger, FileWatcher};
-use super::{console, DevConsole};
+use super::imports::{console, DevConsole};
 use std::path::PathBuf;
 use std::time::{Duration, Instant, SystemTime};
 

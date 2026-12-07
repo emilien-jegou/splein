@@ -25,7 +25,7 @@ pub struct AppConfig {
     pub(crate) fps_limit: FpsLimit,
     pub(crate) hot_reload_override: Option<bool>,
     pub(crate) hot_reload_runner: Option<Box<dyn BuildRunner>>,
-    pub(crate) dev_console: Option<crate::hot_reload::DevConsole>,
+    pub(crate) dev_console: Option<crate::dev::DevConsole>,
     pub(crate) before_run: Vec<BeforeRunHook>,
 }
 
@@ -177,7 +177,7 @@ impl AppConfig {
     ///
     /// Defaults to [`DevConsole::Normal`] in development builds and
     /// [`DevConsole::Off`] in production builds.
-    pub fn dev_console(mut self, mode: crate::hot_reload::DevConsole) -> Self {
+    pub fn dev_console(mut self, mode: crate::dev::DevConsole) -> Self {
         self.dev_console = Some(mode);
         self
     }

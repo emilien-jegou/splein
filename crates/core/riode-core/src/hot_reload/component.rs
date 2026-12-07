@@ -2,12 +2,11 @@
 
 use super::builder::BuildRunner;
 use super::chrome::HotWindowInfo;
-use super::console;
 use super::contract::LoadedUiContract;
 use super::events::SupervisorEvent;
 use super::supervisor::DevSupervisor;
 use super::window::ComponentRootFn;
-use super::DevConsole;
+use super::imports::{console, DevConsole};
 use crate::app::extension::AppExtension;
 use crate::foundation::Color;
 use crate::runtime::Engine;

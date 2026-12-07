@@ -8,6 +8,14 @@ use riode_core::runtime::panic::{install_surface, PanicSurface};
 use riode_primitives::props::fill;
 use std::sync::Arc;
 
+// The rest of the developer surface, forwarded: core's `dev` module owns the console, the
+// tracing setup it selects and the timeline scrubber, and this module is the name an app
+// already reaches for. Without the forward the glob below loses the whole module, because a
+// local `dev` shadows the re-exported one.
+pub use riode_core::dev::{
+    console, init_dev_logging, DevConsole, DevScrubber, ScrubberLayout, ScrubberMetrics, TrackView,
+};
+
 /// A box naming the failure, mounted in the slot of a component that panicked.
 ///
 /// The engine files the incident and keeps the app alive; this is what the *screen*

@@ -25,7 +25,8 @@ use crate::dsl::element::IntoElement;
 use crate::foundation::narrow::{self, Rounding};
 #[cfg(feature = "desktop")]
 use crate::hot_reload::SharedFactory;
-use crate::hot_reload::{BuildRunner, CargoRunner, ComponentReloadExtension, DevConsole};
+use crate::dev::{console, DevConsole};
+use crate::hot_reload::{BuildRunner, CargoRunner, ComponentReloadExtension};
 #[cfg(feature = "desktop")]
 use crate::reactive::Cx;
 use crate::reactive::ReactiveRuntime;
@@ -147,7 +148,7 @@ impl AppConfig {
         } else {
             DevConsole::Verbose
         };
-        crate::hot_reload::init_dev_logging(tracing_mode);
+        crate::dev::init_dev_logging(tracing_mode);
         report_startup_phase(
             &mut self.extensions,
             StartupPhase::Logging,
@@ -217,7 +218,7 @@ impl AppConfig {
                 extension.on_backend_startup_phase(timing);
             }
         }
-        crate::hot_reload::console::startup(crate::hot_reload::console::StartupInfo {
+        console::startup(console::StartupInfo {
             mode: dev_console,
             title: &self.title,
             build_engine,
