@@ -19,6 +19,7 @@ const fn digits(bytes: &[u8], start: usize, end: usize) -> Option<u32> {
             Some(value) => value,
             None => return None,
         };
+        // `u8 as u32` widens, so no range is being promised; `u32::from` is not const yet.
         value = match value.checked_add((byte - b'0') as u32) {
             Some(value) => value,
             None => return None,
@@ -130,5 +131,12 @@ fn civil_from_days(days: i64) -> (u32, u32, u32) {
     let day = day_of_year - (153 * month_prime + 2) / 5 + 1;
     let month = month_prime + if month_prime < 10 { 3 } else { -9 };
     year += i64::from(month <= 2);
-    (year as u32, month as u32, day as u32)
+    // A calendar year, month and day are what the arithmetic above produced: `try_from` is
+    // the proof, and an impossible value lands on the end of the range rather than wrapping
+    // into a different date.
+    (
+        u32::try_from(year).unwrap_or(u32::MAX),
+        u32::try_from(month).unwrap_or_default(),
+        u32::try_from(day).unwrap_or_default(),
+    )
 }

@@ -3,6 +3,7 @@
 use crate::commands;
 use crate::model::{self, InspectedBox};
 use crate::report;
+use crate::scalar::logical;
 use crate::toggle::inspector_toggle;
 use riode_core::app::{AppExtension, OverlayCaps, OverlayPainter};
 use riode_core::foundation::{Color, Constraints, Point, ResolvedRect};
@@ -62,7 +63,7 @@ impl Inspector {
     /// The box under the cursor, if the cursor is over any sampled box.
     fn hovered(&self) -> Option<usize> {
         let (x, y) = self.cursor_physical?;
-        model::pick_at(&self.boxes, (x / self.scale as f64) as f32, (y / self.scale as f64) as f32)
+        model::pick_at(&self.boxes, logical(x / self.scale as f64), logical(y / self.scale as f64))
     }
 
     /// Draws one line of HUD text on a dark badge whose top-left is `at`.
@@ -103,8 +104,8 @@ impl Inspector {
         let logical = report::label_rect(
             &text,
             width,
-            (cursor_x / self.scale as f64) as f32 + CURSOR_OFFSET,
-            (cursor_y / self.scale as f64) as f32 + CURSOR_OFFSET,
+            logical(cursor_x / self.scale as f64) + CURSOR_OFFSET,
+            logical(cursor_y / self.scale as f64) + CURSOR_OFFSET,
             caps.viewport,
         );
         let origin = Point::new(

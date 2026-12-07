@@ -15,8 +15,8 @@ pub const LABEL_PAD: f32 = 4.0;
 pub fn label(box_: &InspectedBox) -> String {
     format!(
         "{}×{} · {} · {}",
-        box_.rect.width.round() as i32,
-        box_.rect.height.round() as i32,
+        crate::scalar::whole(box_.rect.width),
+        crate::scalar::whole(box_.rect.height),
         box_.role,
         fill_text(box_.fill),
     )
@@ -36,7 +36,7 @@ fn fill_text(fill: Option<Color>) -> String {
     let Some(color) = fill else {
         return "fill none".to_string();
     };
-    let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+    let byte = crate::scalar::byte;
     format!("#{:02X}{:02X}{:02X}", byte(color.r), byte(color.g), byte(color.b))
 }
 

@@ -221,7 +221,9 @@ fn strip_visibility(line: &str) -> &str {
 }
 
 fn brace_delta(line: &str) -> i32 {
-    line.matches('{').count() as i32 - line.matches('}').count() as i32
+    let opening = i32::try_from(line.matches('{').count()).unwrap_or(i32::MAX);
+    let closing = i32::try_from(line.matches('}').count()).unwrap_or(i32::MAX);
+    opening - closing
 }
 
 fn has_header(path: &Path, config: &Config) -> bool {

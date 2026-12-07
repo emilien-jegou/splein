@@ -4,6 +4,7 @@ pub mod commands;
 pub mod inspector;
 pub mod model;
 pub mod report;
+mod scalar;
 pub mod toggle;
 
 #[cfg(test)]

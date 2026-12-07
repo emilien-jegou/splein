@@ -62,23 +62,26 @@ pub struct Hex {
 impl Hex {
     /// The four channels as `0..=255`, alpha `255` when the spelling carried none.
     pub fn channels(self) -> (u8, u8, u8, u8) {
-        let (r, g, b, a) = if self.has_alpha {
+        // A shift and a mask already leave eight bits, so the narrowing is the mask's own
+        // statement of range: `& 0xff` *is* the `u8`, and `as` was repeating it four times.
+        let value = self.value;
+        if self.has_alpha {
             (
-                (self.value >> 24) & 0xff,
-                (self.value >> 16) & 0xff,
-                (self.value >> 8) & 0xff,
-                self.value & 0xff,
+                byte(value >> 24),
+                byte(value >> 16),
+                byte(value >> 8),
+                byte(value),
             )
         } else {
-            (
-                (self.value >> 16) & 0xff,
-                (self.value >> 8) & 0xff,
-                self.value & 0xff,
-                0xff,
-            )
-        };
-        (r as u8, g as u8, b as u8, a as u8)
+            (byte(value >> 16), byte(value >> 8), byte(value), 0xff)
+        }
     }
+}
+
+/// The low eight bits of `value` as the byte they are.
+fn byte(value: u32) -> u8 {
+    // Truncating to the low byte is what `& 0xff` meant; `to_le_bytes` says it without a cast.
+    value.to_le_bytes()[0]
 }
 
 /// A parsed colour.

@@ -27,6 +27,23 @@ impl Rounding {
     }
 }
 
+/// A window's scale factor, or any display quantity, as the `f32` the tree holds it in.
+///
+/// A winit scale factor is a `f64` and every transform here is `f32`. The narrowing is one
+/// place, clamped to the `f32` range, instead of a cast at each door a window comes in by.
+pub(crate) fn factor(value: f64) -> f32 {
+    if !value.is_finite() {
+        return 1.0;
+    }
+    let clamped = value.clamp(-(f64::from(f32::MAX)), f64::from(f32::MAX));
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "clamped to the f32 range one line up, and no float has a fallible narrowing"
+    )]
+    let narrowed = clamped as f32;
+    narrowed
+}
+
 /// A device-space coordinate as a whole signed number.
 ///
 /// Rust's float-to-integer `as` already saturates, so this is not about wrapping: what the

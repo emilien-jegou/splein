@@ -46,9 +46,8 @@ impl FalloffCurve {
                 if samples.is_empty() {
                     return t;
                 }
-                let idx =
-                    ((t * (samples.len() - 1) as f32).round() as usize).min(samples.len() - 1);
-                samples[idx].clamp(0.0, 1.0)
+                let last = samples.len() - 1;
+                samples[sample_index(t, last)].clamp(0.0, 1.0)
             }
         }
     }
@@ -57,7 +56,7 @@ impl FalloffCurve {
     pub fn lut(&self) -> [u8; 256] {
         let mut out = [0u8; 256];
         for (i, v) in out.iter_mut().enumerate() {
-            *v = (self.shape(i as f32 / 255.0) * 255.0).round() as u8;
+            *v = coverage_byte(self.shape(i as f32 / 255.0));
         }
         out
     }
@@ -67,4 +66,42 @@ impl Default for FalloffCurve {
     fn default() -> Self {
         Self::EaseOut
     }
+}
+
+/// The sample a curve position `t` lands on, out of `last + 1`.
+///
+/// `t` is a curve position in `0..=1` and the sample list is not: the product is clamped to
+/// the sample range before the cast, so a curve asked for a position past its end answers its
+/// last sample rather than an index past the array.
+fn sample_index(t: f32, last: usize) -> usize {
+    if !t.is_finite() || last == 0 {
+        return 0;
+    }
+    let span = last as f32;
+    let clamped = (t * span).round().clamp(0.0, span);
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "clamped to 0..=last one line up, so the cast is the rounded sample index"
+    )]
+    let index = clamped as usize;
+    index.min(last)
+}
+
+/// A coverage in `0..=1` as the byte a LUT holds.
+///
+/// Eight bits is the LUT's own resolution: the multiply and the rounding are the conversion,
+/// and a value outside the range is the end it runs past.
+fn coverage_byte(value: f32) -> u8 {
+    if !value.is_finite() {
+        return 0;
+    }
+    let clamped = (value * 255.0).round().clamp(0.0, 255.0);
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "clamped to 0..=255 one line up, so the cast is the rounded byte itself"
+    )]
+    let byte = clamped as u8;
+    byte
 }

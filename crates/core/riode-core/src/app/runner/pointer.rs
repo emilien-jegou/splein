@@ -5,6 +5,7 @@ use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::keyboard::ModifiersKeyState;
 use winit::keyboard::{Key, NamedKey};
 
+use crate::foundation::narrow;
 use crate::foundation::Point;
 use crate::input::{
     Composition, GesturePhase, KeyCode, KeyEvent, Mods, PointerButton, PointerEvent, PointerPhase,
@@ -181,7 +182,7 @@ impl PointerBridge {
         };
         let (dx, dy) = match delta {
             MouseScrollDelta::LineDelta(x, y) => (x * 48.0, y * 48.0),
-            MouseScrollDelta::PixelDelta(pos) => ((pos.x / scale) as f32, (pos.y / scale) as f32),
+            MouseScrollDelta::PixelDelta(pos) => (narrow::factor(pos.x / scale), narrow::factor(pos.y / scale)),
         };
         let phase = scroll_phase(phase);
         // A zero-delta event is normally noise, but an ended gesture carries no delta and is the only
@@ -314,7 +315,7 @@ pub fn map_logical_key(key: &Key) -> Option<KeyCode> {
 /// The engine lays out in logical pixels (`physical / dpr`); winit reports
 /// pointer positions in physical pixels, so they are divided here to match.
 fn to_logical(position: winit::dpi::PhysicalPosition<f64>, scale: f64) -> Point {
-    Point::new((position.x / scale) as f32, (position.y / scale) as f32)
+    Point::new(narrow::factor(position.x / scale), narrow::factor(position.y / scale))
 }
 
 /// The platform's touch phase, in engine words.

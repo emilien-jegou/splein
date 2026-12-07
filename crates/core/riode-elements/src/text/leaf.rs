@@ -618,7 +618,11 @@ fn next_span(input: NavInput<'_>) -> Option<(Option<(usize, usize)>, bool)> {
             };
             let (line, x) = caret_line_col_at(layout, content, caret, affinity)?;
             let gx = goal_x.unwrap_or(x);
-            let target = (line as i32 + dir).clamp(0, layout.lines.len() as i32 - 1) as usize;
+            // A caret step is signed and the line list is not: the step saturates at both
+            // ends instead of wrapping into the other end of the document.
+            let last = layout.lines.len().saturating_sub(1);
+            let step = isize::try_from(dir).unwrap_or(0);
+            let target = line.saturating_add_signed(step).min(last);
             let f = offset_at_visual_line(layout, content, target, gx)?;
             keep_goal = true;
             Some(extend(anchor, f))

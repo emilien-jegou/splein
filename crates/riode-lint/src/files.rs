@@ -98,8 +98,8 @@ pub(crate) fn cfg_test_regions(lines: &[String]) -> Vec<(usize, usize)> {
         let mut cursor = index;
         let mut opened = false;
         while cursor < lines.len() {
-            depth += lines[cursor].matches('{').count() as i32;
-            depth -= lines[cursor].matches('}').count() as i32;
+            depth += i32::try_from(lines[cursor].matches('{').count()).unwrap_or(i32::MAX);
+            depth -= i32::try_from(lines[cursor].matches('}').count()).unwrap_or(i32::MAX);
             if depth > 0 {
                 opened = true;
             }
