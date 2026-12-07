@@ -94,3 +94,17 @@ fn each_axis_keeps_its_own_arm() {
     let (_, fired) = crossings([None, Some(Side::End)], [Some(Side::End), Some(Side::End)]);
     assert_eq!(fired, [Some((0, Side::End)), None]);
 }
+
+/// The silent failure this exists for: a sized wrapper becomes the box the viewport measures, so a
+/// claim above the measured height is a claim that never arrived.
+#[test]
+fn a_claim_the_viewport_did_not_measure_is_reported() {
+    // 100 000 rows at 20 px claimed; the viewport measured 480 px of a 400 px pane.
+    assert!(wire_eaten(2_000_000.0, 80.0, 400.0));
+    // The same claim, measured: `max` is everything past the pane and the claim agrees with it.
+    assert!(!wire_eaten(2_000_000.0, 1_999_600.0, 400.0));
+    // Sub-pixel rounding at the far end of a long track is not a wrapper.
+    assert!(!wire_eaten(2_000_000.0, 1_999_599.5, 400.0));
+    // Nothing scrolls: the measured height is not recoverable, so nothing is claimed either way.
+    assert!(!wire_eaten(2_000_000.0, 0.0, 400.0));
+}

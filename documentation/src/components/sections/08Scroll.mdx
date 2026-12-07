@@ -144,6 +144,12 @@ The box's stated height **is** the extent: the viewport measures the content and
 works — and why the components are examples (`examples/scroll_demo/windowed.rs`), not
 elements.
 
+Which also means a sized box *around* the window breaks it, silently: the wrapper becomes
+what the viewport measures, so the stated extent never arrives, `max` comes out short and
+the tail of the list is unreachable. Nothing throws, so the window says it once —
+`RIODE_TRACE_FRAME=1` prints a `scroll.extent` line naming the two heights and the wrapper.
+Drop the wrapper; size the window's own box.
+
 **Fixed sizes are the window's assumption, not the viewport's.** An axis needs a stated
 track size to map a pixel to an index, which is why a virtual axis takes a `ScrollTrack`
 and a plain `ScrollView` takes measured children. `ScrollTrack` is f64, so a million rows

@@ -5,6 +5,7 @@ use super::area::ScrollArea;
 use super::tracks::ScrollTrack;
 use riode_core::dsl::element::Element;
 use riode_core::dsl::ChildSegment;
+use riode_core::foundation::ResolvedRect;
 use riode_core::reactive::computed::Computed;
 use riode_core::reactive::hooks::{current_scope, no_scope};
 use std::cell::{Cell, RefCell};
@@ -22,7 +23,7 @@ use range::{clamp_range, index_range};
 
 mod units;
 
-use units::{axis_extent, AxisExtent};
+use units::{axis_extent, wire_eaten, AxisExtent};
 
 /// A scroll extent as the `f32` a computed property publishes.
 ///
@@ -37,6 +38,39 @@ fn extents(value: f64) -> f32 {
 }
 
 pub use units::{Coord, CoordRange, Edge, Grow, Reach, Span};
+
+/// Says the sized-wrapper mistake once, if the viewport's measurement contradicts the window's claim.
+///
+/// Silent otherwise: the content still scrolls, `max` is short, the tail is unreachable, and nothing
+/// in the frame says why (see `units::wire_eaten` for the rule). Once per window, because the answer
+/// cannot change without the tree being rebuilt.
+fn report_eaten_wire(
+    spec: &Spec,
+    stated: (f64, f64),
+    visible: ResolvedRect,
+    warned: &Cell<bool>,
+) {
+    if warned.get() {
+        return;
+    }
+    let max = spec.area.max.get();
+    let (rows, cols) = stated;
+    let rows_eaten = wire_eaten(rows, max.y, visible.height);
+    let cols_eaten = spec.cols.is_some() && wire_eaten(cols, max.x, visible.width);
+    if !(rows_eaten || cols_eaten) {
+        return;
+    }
+    warned.set(true);
+    riode_core::runtime::frame_trace::event(
+        "scroll.extent",
+        format_args!(
+            "stated={rows:.0}x{cols:.0} measured={:.0}x{:.0} — the content box the viewport measured \
+             is not the window's, so the stated extent never arrived (drop the sized wrapper)",
+            f64::from(max.y) + f64::from(visible.height),
+            f64::from(max.x) + f64::from(visible.width),
+        ),
+    );
+}
 
 /// The window configuration, kept behind a `RefCell` so the fluent builders can run after the
 /// computeds exist rather than rebuilding them.
@@ -182,9 +216,11 @@ impl ScrollWindow {
         let runtime = scope.runtime();
         let spec = Rc::new(RefCell::new(spec));
         let claimed = Rc::new(Cell::new((0.0f64, 0.0f64)));
+        let warned = Rc::new(Cell::new(false));
         let extent = {
             let spec = Rc::clone(&spec);
             let claimed = Rc::clone(&claimed);
+            let warned = Rc::clone(&warned);
             Computed::new(runtime.clone(), move || {
                 let spec = spec.borrow();
                 let visible = spec.area.visible.get();
@@ -211,6 +247,7 @@ impl ScrollWindow {
                     None => visible.width as f64,
                 };
                 claimed.set((rows, cols));
+                report_eaten_wire(&spec, (rows, cols), visible, &warned);
                 (rows, cols)
             })
         };

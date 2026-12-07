@@ -31,29 +31,6 @@ fact on the group node, not a child:
 Any other node that has to publish to its subtree inherits this shape. A child `Provider` element
 is not an option for a node with absolutely positioned content.
 
-## Publication
-
-- [ ] 🐛 **The extent wire is measurement, so a sized wrapper silently kills `max`** — a virtualiser
-  must be the content box the viewport measures. Wrapped in a sized `<g>`, the window's stated
-  height never reaches the viewport and `max` is whatever the wrapper said.
-  - Why: the failure is silent. Content still scrolls, `max` is short, the tail is unreachable,
-    and nothing logs.
-  - Where: `riode-elements/src/scroll/window/mod.rs` (module doc states the rule);
-    `documentation/src/components/sections/08Scroll.mdx:138` (landed — "the box's stated height
-    **is** the extent" reads there).
-  - Gate: a demo case with a window inside a sized `<g>` emits one trace line naming the mistake.
-    The documentation half is done; the silence is what is left.
-
-  ```rust
-  // before — the sized wrapper is what the viewport measures, so the window's stated
-  // extent never arrives: `max` is 480, the tail is unreachable, and nothing says so
-  <g h=480><VirtualList len={100_000} cell={cell} /></g>
-
-  // after — the same box, now one trace line naming the mistake; the fix is the wrapper
-  // going away, not the spelling changing
-  <g h=480><VirtualList len={100_000} cell={cell} /></g>
-  ```
-
 ## Components become examples
 
 Both write ordinary app code against `ScrollArea` + `ScrollWindow` in

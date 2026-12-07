@@ -145,3 +145,21 @@ pub(super) fn axis_extent(args: AxisExtent<'_>) -> f64 {
     let need = args.offset + args.viewport * (1.0 + args.lead.max(0.0) as f64);
     ratchet(args.claimed, need, args.viewport, quantum)
 }
+
+/// Whether a viewport measured less content than the window claims for it — the sized-wrapper
+/// mistake, said out loud.
+///
+/// The up channel is measurement: the content box states the extent [`axis_extent`] computed, the
+/// viewport measures that box, and `max` falls out of the difference. A sized `<g>` between the two
+/// becomes the measured box, so the statement never arrives: `max` comes out short, the tail of a
+/// virtual list is unreachable, and nothing anywhere says so.
+///
+/// `max + viewport` is the height the viewport *did* measure, so a claim above it is a claim that
+/// did not arrive. Only asked when `max > 0`, because that is the only case where the measured
+/// height is recoverable from it — a wrapper shorter than its viewport fits, and an unfitted wrapper
+/// is visible on screen rather than silent.
+pub(super) fn wire_eaten(stated: f64, measured_max: f32, viewport: f32) -> bool {
+    // Sub-pixel slack: rounding at the edges of a long track is not a wrapper.
+    const SLACK: f64 = 1.0;
+    measured_max > 0.0 && stated > f64::from(measured_max + viewport) + SLACK
+}
