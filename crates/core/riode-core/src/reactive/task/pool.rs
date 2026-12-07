@@ -1,5 +1,16 @@
 // Responsibility: Bounded shared worker pool for off-thread user tasks.
 
+//! Contract: a submitted job runs on a pool worker whenever one exists and the
+//! queue has room. When neither holds — no thread could be started, or the queue
+//! is saturated — the job runs on the thread that submitted it instead.
+//!
+//! That is deliberate: a task is never lost, and the backlog is never unbounded.
+//! It also means the fallback is not a pipeline detail a caller can ignore —
+//! submission may block the caller for the length of its own job, and code that
+//! assumed "a worker thread" (blocking socket reads, thread affinity, anything
+//! that would deadlock against the UI thread) must tolerate running there. The
+//! pool says so once, at warn, when it has to degrade.
+
 use super::super::imports::boundary;
 use parking_lot::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -96,9 +107,20 @@ fn spawn_worker(pool: &Pool) -> bool {
     spawned
 }
 
+/// Forces every submission inline, so the fallback's contract is asserted
+/// rather than hoped for: a test cannot fail a thread spawn, but it can ask for
+/// the same decision the failure produces.
+#[cfg(test)]
+pub(super) static FORCE_INLINE: AtomicBool = AtomicBool::new(false);
+
 pub(super) fn submit(job: Job) {
     let pool = pool();
     let run = crate::runtime::incident::current_run();
+    #[cfg(test)]
+    if FORCE_INLINE.load(Ordering::Relaxed) {
+        inline(run, job);
+        return;
+    }
     if pool.live.load(Ordering::Relaxed) == 0 && !spawn_worker(pool) {
         inline(run, job);
         return;

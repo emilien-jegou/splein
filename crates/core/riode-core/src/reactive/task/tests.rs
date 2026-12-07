@@ -6,12 +6,18 @@ use super::*;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::sync::mpsc;
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use super::pool::{submit as submit_job, QUEUE_CAP};
+use super::pool::{submit as submit_job, FORCE_INLINE, QUEUE_CAP};
+
+/// The forced-inline hook is process-global, so the tests that care which
+/// thread ran a job take this lock.
+static POOL_MODE: Mutex<()> = Mutex::new(());
 
 #[test]
 fn result_is_applied_on_the_pumping_thread() {
+    let _mode = POOL_MODE.lock().unwrap_or_else(|poison| poison.into_inner());
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     let _ambient = ambient_guard(&runtime);
     let output = Signal::new(Rc::clone(&runtime), 0u32);
@@ -179,4 +185,39 @@ fn results_apply_in_production_order() {
 
     assert_eq!(pump_tasks(&runtime), 2);
     assert_eq!(*order.borrow(), vec![2, 1]);
+}
+
+/// Submission may run the work on the thread that submitted it, and the result
+/// still reaches its applier on the pumping thread.
+///
+/// The fallback is a documented contract, not an accident: when no worker can
+/// start (or the queue is saturated), running inline is the choice that never
+/// loses a task. A caller that assumes "a worker" is what breaks, so the shape
+/// is pinned here.
+#[test]
+fn the_fallback_runs_the_work_on_the_submitting_thread() {
+    let _mode = POOL_MODE.lock().unwrap_or_else(|poison| poison.into_inner());
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    let _ambient = ambient_guard(&runtime);
+    let output = Signal::new(Rc::clone(&runtime), 0u32);
+    let submitting = std::thread::current().id();
+
+    FORCE_INLINE.store(true, Ordering::Relaxed);
+    let handle = spawn_task(
+        move || (11u32, std::thread::current().id()),
+        move |(value, worker_thread)| {
+            assert_eq!(
+                worker_thread, submitting,
+                "the fallback runs the job on the thread that submitted it"
+            );
+            output.set(value);
+        },
+    );
+    FORCE_INLINE.store(false, Ordering::Relaxed);
+
+    assert!(!handle.is_cancelled());
+    // The work already ran, but the *result* still waits for the pump: the
+    // fallback changes which thread does the work, never when it is applied.
+    assert_eq!(pump_tasks(&runtime), 1);
+    assert_eq!(output.get(), 11);
 }
