@@ -203,12 +203,9 @@ pub(crate) fn reconcile_guarded(
         elem.reconcile(&mut ctx, existing)
     }) {
         Ok(id) => id,
-        Err(incident) => {
+        Err(_incident) => {
+            // The incident block is the narration; this arm mounts the blank node and returns.
             runtime.borrow_mut().truncate_observer_stack(depth);
-            tracing::error!(
-                "riode: child reconcile failed ({}); mounting blank node",
-                incident.headline()
-            );
             existing.unwrap_or_else(|| arena.insert(LayoutNode::default()))
         }
     }

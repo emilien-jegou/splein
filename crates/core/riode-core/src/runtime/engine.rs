@@ -411,7 +411,6 @@ impl Engine {
                     self.scheduler.runtime.borrow_mut().end_build_window(false);
                 }
                 let msg = incident.message;
-                tracing::error!("riode: set_root panicked ({msg}); keeping previous root");
                 self.last_frame_error = Some(msg);
                 let (w, h) = self.logical_size;
                 self.pending_damage
@@ -541,7 +540,6 @@ impl Engine {
                     self.scheduler.runtime.borrow_mut().end_build_window(false);
                 }
                 let msg = incident.message;
-                tracing::error!("riode: set_root_at panicked ({msg}); keeping previous subtree");
                 self.last_frame_error = Some(msg);
                 let (w, h) = self.logical_size;
                 self.pending_damage
@@ -644,10 +642,9 @@ impl Engine {
             }
             Err(incident) => {
                 self.scheduler.runtime.borrow_mut().end_build_window(false);
+                // The boundary printed the incident; the reload report is where this build's
+                // failure is recorded, so nothing is restated here.
                 let msg = incident.message;
-                tracing::error!(
-                    "riode: hot-reload rebuild panicked ({msg}); keeping previous tree"
-                );
                 self.staged_reload_error = Some(msg.clone());
                 report.error = Some(msg);
                 report.duration = t0.elapsed();
@@ -697,10 +694,6 @@ impl Engine {
             self.pump_input_and_damage();
         }) {
             let msg = incident.message;
-            tracing::error!(
-                "riode: frame {} input panicked ({msg})",
-                self.frame_counter
-            );
             self.last_frame_error = Some(msg);
             self.pending_damage.push(ResolvedRect::new(
                 0.0,
@@ -786,10 +779,6 @@ impl Engine {
                 // every distinct failure, with its location and stack, and the
                 // registry counts the repeats. This arm only decides the aftermath.
                 let msg = incident.message;
-                tracing::error!(
-                    "riode: frame {} panicked ({msg}); keeping last good scene",
-                    self.frame_counter
-                );
                 self.last_frame_error = Some(msg);
                 // The tree may hold partial pass state; repaint everything
                 // next frame so recovery starts from a consistent tree.

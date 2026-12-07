@@ -12,6 +12,16 @@ transparent 1×1, `elements/scroll/snap.rs` on the no-crash contract, `dsl/porta
 `claim_declarative`). The design of the boundaries themselves is on the documentation site under
 *Panic boundaries* (`documentation/src/components/sections/52PanicBoundaries.mdx`).
 
+The visible half of a degradation is the **error box**, and it is opt-in: `riode::dev::install_error_box()`
+(`crates/core/riode-facade/src/dev.rs`) installs a `PanicSurface` that mounts, in the failed component's
+slot, what failed, what it said and where — and it installs nothing in a release build
+(`cfg!(debug_assertions)`), because a shipped app does not paint its own bugs on the screen. With no
+surface installed every boundary below still degrades identically: the component becomes an empty node
+and the frame keeps the last good scene. What the box adds is the only half a developer can *see*; it
+stays opt-in because a surface's `render` runs while a boundary is unwinding a failed component, so it
+must not panic itself (that would cost the parent too) and must enter its own reactive scope — an app
+that does not want that machinery in its build is not left with a hole it cannot diagnose.
+
 ## 1. The one rule
 
 > A panic is acceptable only when the condition is **unreachable by construction**, or is a
@@ -135,43 +145,6 @@ Section numbers are kept as they were because they are cited from outside this f
 §3 and §4 held the audit's work list; they are closed and gone.
 
 ## Open
-
-- [ ] 🐛 **One rendering of one event** — the boundaries still restate a caught panic in their own
-  words on top of the block the engine already printed: `dsl/component.rs:74`
-  `component body panicked (…); mounting a panic surface`, `dsl/reconcile_children.rs:207`
-  `child reconcile failed (…); mounting blank node`, `runtime/engine.rs:767`
-  `frame N panicked (…); keeping last good scene`, `app/runner/frame_flow.rs:63`
-  `present skipped (…)`, plus the `set_root` / `set_root_at` / `hot_reload` / `input` arms.
-  - Why: two renderings of one event is the duplicated, unstructured narration the incident format
-    exists to replace; a boundary should decide the aftermath (blank element, keep last scene, skip
-    present) and stop there.
-  - Where: the sites above; a structured-field sink if a line is still wanted.
-  - Gate: a caught panic prints the incident block once and nothing else — `grep` for `mounting
-    blank`, `keeping last good scene`, `present skipped`, `component body panicked` returns nothing.
-
-  ```rust
-  // before — one caught panic prints the block once, then the boundary restates the event
-  //   riode: component body panicked (Card); mounting a panic surface
-
-  // after — the boundary decides the aftermath (blank element, last scene, skipped present)
-  // and returns; the incident block is the only narration
-  ```
-
-- [ ] 🐛 **This policy never names the error box** — the decision fell on opt-in, and only two of the
-  three places say so. `riode-facade/src/dev.rs:24–38` installs `ErrorBox` for debug builds only
-  (`cfg!(debug_assertions)`) and calls it "one line at startup"; `52PanicBoundaries.mdx:30` states
-  "blank unless the app installed `riode::dev::install_error_box`"; nothing but that doc example and
-  the page's pin calls it. This file — the policy record `riode-lint`'s `panic-site` rule cites —
-  never mentions the surface at all, so the archived plan's "the facade installs it once" is
-  neither adopted nor refused in writing.
-  - Why: the box is the only visible half of the degradation; a reader of this policy cannot tell
-    whether a blank slot in a debug build is the design or an oversight.
-  - Where: this file, beside the `claim_declarative` reference in the preamble.
-  - Gate: one sentence here stating that the surface is opt-in, or a decision to install it from the
-    facade — either closes it.
-  - Constraints on any implementation: `render` runs while a boundary unwinds a failed component, so
-    it must not panic — that would cost the parent too — and it runs outside the component's `Cx`,
-    so it must enter its own scope.
 
 - [ ] 📊 **The build and test surface** — none of it exists yet: `assert_no_incidents()` so a swallowed
   panic fails the suite by default, an exit summary (`riode: 3 distinct failures, 412 total`) for

@@ -61,9 +61,8 @@ pub fn present_one(
                 );
                 tracing::error!(%error, "frame presentation failed");
             }
-            Err(incident) => {
-                tracing::error!("riode: present skipped ({})", incident.headline())
-            }
+            // The boundary printed the incident; skipping this present is the whole aftermath.
+            Err(_incident) => {}
         }
     }
 

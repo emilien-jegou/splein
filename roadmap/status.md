@@ -99,15 +99,14 @@ What is left, in this order and for these reasons:
    GPU chain) and the M tier below them.
    Nothing outside this repository exploits any of it today, but it is the last of the capability work
    the hardening call named, and the spellings it fixes are the ones every app inherits.
-2. `never-crash.md` — the policy, and the three items it still owes its own rule. A panic here is
-   not a crash, it is a frozen window: the engine catches at every boundary, so a bad panic is worse
-   than in a program that aborts, and a *persistent* one — a corrupted invariant, a poisoned lock —
-   is the worst failure this codebase can produce, because the app stays up and says nothing. What
-   is open is the policy's own integrity rather than new ground: the boundaries restate a caught
-   panic in their own words on top of the block the engine already printed, so one event has two
-   renderings; the file never names the error box the facade installs, so the decision on the one
-   surface a *user* sees is neither adopted nor refused in writing; and none of the build/test
-   surface exists, which is what lets a suite pass while the component it exercises renders nothing.
+2. `never-crash.md` — the policy, and the one item it still owes its own rule. A panic here is not a
+   crash, it is a frozen window: the engine catches at every boundary, so a bad panic is worse than
+   in a program that aborts, and a *persistent* one — a corrupted invariant, a poisoned lock — is the
+   worst failure this codebase can produce, because the app stays up and says nothing. The two
+   integrity items closed on 2026-12-11: the boundaries now decide the aftermath and print nothing
+   (one caught panic, one incident block), and the file names the error box as what it is — opt-in,
+   debug-only, one line from the facade. What is left is the build/test surface, which is what lets
+   a suite pass while the component it exercises renders nothing.
    Ranked second because every other item here can be wrong loudly, and this one cannot.
 3. `seams.md` — the child seam is the surface users write every day. Landed 2026-12-09: `.child()`
    and `.splice()` take the same trait (`IntoSplice`), so text is a child through either name and
@@ -185,10 +184,10 @@ opens that dependency. It sits at 249 of its 250 plan lines, so the next item it
 | `animation-engine.md` | the animation execution model — tracks, sampling, scheduling | 2026-12-03 | 5 | 0 | 1 | open |
 | `documentation.md` | the end-user documentation site, and the queue features feed page work into | 2026-12-03 | 9 | 0 | 0 | open — priority 7; three pages that do not exist yet, the generated prop reference, the grammar-door sweep, the kit page, the drifted `path:line` citations, and the picture loader's page. The auth/xdg signature drift and `libs/net.mdx`'s parsed URL types are written |
 | `scroll.md` | the viewport: publication, windowing, the components that leave | 2026-12-04 | 4 | 0 | 1 | open — priority 6; Stage 4's deletions landed; `Sheet` and `Tiles` are the examples still owed, plus the extent wire's silence and the window's drain-time construction. 2026-12-10 answered the `window.update` trace (none, by decision) and re-cut the body-read item around the lifetime it actually is |
-| `never-crash.md` | the panic policy — what may panic and what must not | 2026-12-05 | 3 | 0 | 0 | policy + 3 open — priority 2, one rendering of one event, the error box it never names, and the build/test surface |
+| `never-crash.md` | the panic policy — what may panic and what must not | 2026-12-05 | 1 | 0 | 0 | policy + 1 open — priority 2, the build/test surface |
 | `seams.md` | the child-value boundary, doc pins, verification debt | 2026-12-05 | 3 | 1 | 2 | open — priority 3; 2026-12-10: the `{expr}` root is deferred on counted evidence (14 of the 17 `<text>` wrappers under `sections/` state a typography a root run cannot inherit), and the child bound's mechanism is pinned by a `compile_fail,E0277` doc test (the message still needs a UI harness the workspace does not vendor). The verification debt closed the same day: every crate in the `view!` chain, every `riode-toolkit-*` crate and `riode-engine-wgpu`'s whole suite re-ran green. What is left is new: the excluded platform and shim crates are gated by nothing, and `riode-platform-wayland` has drifted to the point of not compiling against `riode-shared` |
 
-Totals: **171 open, 2 unverified, 56 deferred**. Nineteen features; eleven closed.
+Totals: **169 open, 2 unverified, 56 deferred**. Nineteen features; eleven closed.
 
 The three numbers are the column sums, counted from the files rather than carried forward by hand;
 the drift that had accumulated (a `documentation.md` row one short, a `seams.md` deferral double

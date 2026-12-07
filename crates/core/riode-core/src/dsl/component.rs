@@ -64,13 +64,10 @@ pub fn component_scope<T: IntoElement>(body: impl FnOnce() -> T) -> Element {
     // built element is dropped with the unwind, so nothing below it mounts.
     match crate::runtime::panic::boundary("component", || cx.enter(body)) {
         Ok(built) => built.into_element(),
-        Err(incident) => {
-            tracing::error!(
-                "riode: component body panicked ({}); mounting a panic surface",
-                incident.headline()
-            );
-            crate::runtime::panic::placeholder(&incident)
-        }
+        // No line here: the boundary that caught the panic already printed its incident block,
+        // and a second rendering of one event is what the block replaces. This arm decides the
+        // aftermath — the component becomes a panic surface — and stops.
+        Err(incident) => crate::runtime::panic::placeholder(&incident),
     }
 }
 
@@ -110,13 +107,7 @@ pub fn component_scope_named<T: IntoElement>(
             instance: instance.borrow().clone(),
             inner: built.into_element(),
         }),
-        Err(incident) => {
-            tracing::error!(
-                "riode: component `{path}` panicked ({}); mounting a panic surface",
-                incident.headline()
-            );
-            crate::runtime::panic::placeholder(&incident)
-        }
+        Err(incident) => crate::runtime::panic::placeholder(&incident),
     }
 }
 
