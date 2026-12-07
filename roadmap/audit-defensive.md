@@ -44,7 +44,12 @@ rather than written as a literal. The other two sites the review named, `graph/l
 `renderer/buffers/uniforms.rs`); D6 (the store's flusher exits on a `stop` flag the store sets in
 its `Drop`, not on `Arc::strong_count(&queue) == 1` — the probe asked a question about ownership
 and answered one about the store only by accident, and the flag makes the ordering explicit —
-landed 2026-12-10, `riode-toolkit-store/src/storage.rs`); the per-frame re-negotiation of
+landed 2026-12-10, `riode-toolkit-store/src/storage.rs`); D13 (the node-local lifecycles are
+types: `subtree_static` is a three-state `StaticProof` instead of an `Option<bool>` every reader
+collapsed with `!= Some(true)`, and the arena owns the run protocol — `advance_leaving` /
+`advance_entering` return the run and whether it landed in one borrow, so the
+`expect("just checked")` re-borrows are gone — landed 2026-12-10, `tree/state.rs` and
+`tree/arena.rs`); the per-frame re-negotiation of
 surface format/present mode in `context.rs` (the `SurfaceConfiguration` is negotiated once per surface
 lifetime — at creation, `context.rs:266`, or once later by `ensure_configured` for a window that was
 unmapped at init), and the `expect("scene pass")` on the scene hot path (no `expect("scene pass")`
@@ -70,13 +75,10 @@ dials are one `RenderOptions` value read once by the host, `riode-engine-wgpu/sr
   - Fix: one `ConversationState`/`AbortReason` enum per domain; the sentinel cells and their match guards delete.
 ## Engine and renderer sentinels
 
-- [ ] 🧱 **D13 — prose-enforced field lifecycles in `NodeState`** — the visibility half landed with H3; what is left is the protocols, not the permissions.
-  - Landed: the fields are `pub(crate)` and `NodeState` is grouped into `core`/`input`/`scene`/`paint`, with only `leaf_state` public (`crates/core/riode-core/src/tree/state.rs:133-145`).
-  - Where: `tree/state.rs:57` (`subtree_static: Option<bool>`, a tri-state), `:61`/`:65` (`leaving`/`entering: Option<ExitRun>`, "set by X, advanced by Y, cleared by Z"), `runtime/presence_step.rs:30,50` (the `.expect("just checked")` re-borrows).
-  - Remains: computed proof enums for the `leaving`/`entering`/`subtree_static` tri-states, so the fields stop being writable rather than just unreadable from outside. The slot phase they fed is derived now (`tree/slot_phase.rs`, D12), so what is left is the node-local lifecycle, not the arena's.
 - [ ] 🧱 **D14 — `Option` + `expect` on the present path** — `render_frame` does `self.gpu.surface.as_ref().expect("render_frame requires a presentation surface")`, so "presenting needs a surface" is a panic on a public entry point instead of a type.
   - Where: `crates/engines/riode-engine-wgpu/src/renderer/present.rs:23-25`.
   - Fix: two-phase constructors (`Renderer<NoSurface>` → `Renderer<Surface>`), or a `PresentSurface` guard passed into `render_frame`.
+  - Why not a `Result`: the swapchain lives inside `WgpuContext` as an `Option`, and `render_frame` needs `&mut self`, so a guard borrowed from `self.gpu` cannot be held across the frame. `WgpuRenderer` appears in twenty `impl` blocks across three crates (the engine, `riode-shared`, the wayland platform), so a type parameter on it is a crate-wide change: it wants its own pass, not a corner of one. What that pass has to do is move the surface out of the context and into the renderer, so the present half is a field of the thing that presents.
 ## Deliberate exceptions
 
 - [!] 🧱 Wayland `delegate_noop!`/`unreachable!` traps in `platforms/riode-platform-wayland/src/handlers.rs` — the protocol surface genuinely cannot be narrowed client-side; document, do not fix.

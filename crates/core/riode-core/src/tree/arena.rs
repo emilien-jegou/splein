@@ -7,7 +7,9 @@ use crate::tree::id::NodeId;
 use crate::tree::invalidation::mark_node_dirty;
 use crate::tree::node::LayoutNode;
 use crate::tree::registry::KeyRegistry;
+use crate::dsl::presence_exit::ExitRun;
 use crate::tree::slot_phase::{SlotPhase, WorkKind};
+use crate::tree::state::StaticProof;
 use smallvec::SmallVec;
 
 /// Frames the viewport-resize window stays open after a resize (see
@@ -616,18 +618,37 @@ impl TreeArena {
 
     /// Starts a node's exit run: the store-and-count half of "keep this node mounted until it
     /// lands".
-    pub(crate) fn begin_leave(&mut self, id: NodeId, run: crate::dsl::presence_exit::ExitRun) {
+    pub(crate) fn begin_leave(&mut self, id: NodeId, run: ExitRun) {
         self.edit_runs(id, |node| node.state.core.leaving = Some(run));
     }
 
     /// Starts a node's enter run.
-    pub(crate) fn begin_enter(&mut self, id: NodeId, run: crate::dsl::presence_exit::ExitRun) {
+    pub(crate) fn begin_enter(&mut self, id: NodeId, run: ExitRun) {
         self.edit_runs(id, |node| node.state.core.entering = Some(run));
     }
 
     /// Ends a node's enter run: the axes landed, so the node is plain live again.
     pub(crate) fn end_enter(&mut self, id: NodeId) {
         self.edit_runs(id, |node| node.state.core.entering = None);
+    }
+
+    /// Advances a node's exit run by `dt`, returning the run and whether it has landed.
+    ///
+    /// `None` when the node is not leaving — a teardown got there first. One borrow, one answer: the
+    /// version this replaces advanced the run through `get_mut`, then borrowed the node *again* to
+    /// clone it, with an `expect("just checked")` standing in for the promise that nothing had
+    /// changed in between.
+    pub(crate) fn advance_leaving(&mut self, id: NodeId, dt: f32) -> Option<(ExitRun, bool)> {
+        let run = self.get_mut(id).state.core.leaving.as_mut()?;
+        let done = run.advance(dt);
+        Some((run.clone(), done))
+    }
+
+    /// Advances a node's enter run by `dt`, returning the run and whether its axes have landed.
+    pub(crate) fn advance_entering(&mut self, id: NodeId, dt: f32) -> Option<(ExitRun, bool)> {
+        let run = self.get_mut(id).state.core.entering.as_mut()?;
+        let done = run.advance(dt);
+        Some((run.clone(), done))
     }
 
     /// Records a node's reconciliation key and indexes it for stable lookup.
@@ -689,7 +710,7 @@ impl TreeArena {
             if !self.is_valid(n) {
                 break;
             }
-            self.slots[n.index as usize].node.state.core.subtree_static = None;
+            self.slots[n.index as usize].node.state.core.subtree_static = StaticProof::Unproven;
             curr = self.slots[n.index as usize].parent;
         }
     }

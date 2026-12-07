@@ -115,4 +115,5 @@ pub use registry::KeyRegistry;
 pub use router::SubscriberRouter;
 pub(crate) use slot_phase::SlotPhase;
 pub use state::{CoreState, InputState, LeafStateSlot, NodeState, PaintState, SceneState};
+pub(crate) use state::StaticProof;
 pub use style::NodeStyle;

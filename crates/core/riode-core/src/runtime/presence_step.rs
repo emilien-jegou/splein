@@ -29,13 +29,9 @@ pub fn run_presence_step(scheduler: &mut FrameScheduler, dt: f32) {
         if !scheduler.arena.is_valid(id) {
             continue;
         }
-        let done = {
-            let Some(run) = scheduler.arena.get_mut(id).state.core.leaving.as_mut() else {
-                continue;
-            };
-            run.advance(dt)
+        let Some((run, done)) = scheduler.arena.advance_leaving(id, dt) else {
+            continue;
         };
-        let run = scheduler.arena.get(id).state.core.leaving.clone().expect("just checked");
         apply_run(scheduler, id, &run);
         if done {
             settled.push(id);
@@ -53,13 +49,9 @@ pub fn run_presence_step(scheduler: &mut FrameScheduler, dt: f32) {
     // in interaction and in layout — and simply drops off the list when the
     // axes land, returning the declared composite and transform.
     for id in scheduler.arena.nodes_in_phase(SlotPhase::Entering) {
-        let done = {
-            let Some(run) = scheduler.arena.get_mut(id).state.core.entering.as_mut() else {
-                continue;
-            };
-            run.advance(dt)
+        let Some((run, done)) = scheduler.arena.advance_entering(id, dt) else {
+            continue;
         };
-        let run = scheduler.arena.get(id).state.core.entering.clone().expect("just checked");
         apply_run(scheduler, id, &run);
         if done {
             tracing::debug!("riode: presence enter complete on {:?}", id);

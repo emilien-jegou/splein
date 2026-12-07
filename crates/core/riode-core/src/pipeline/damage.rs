@@ -2,7 +2,7 @@
 
 use crate::foundation::{DamageRegion, Point, ResolvedRect, Transform};
 use crate::tree::TreeArena;
-use crate::tree::{DirtyFlags, NodeId};
+use crate::tree::{DirtyFlags, NodeId, StaticProof};
 
 /// Damage calculation plan containing aggregated damaged regions and removed node bounds.
 #[derive(Clone, Debug, Default)]
@@ -269,7 +269,7 @@ fn refresh_ancestor_bounds(arena: &mut TreeArena, dirty_nodes: &[NodeId]) {
             let node = arena.get_mut(parent);
             node.state.paint.subtree_bounds = bounds;
             // The static proof was not re-derived this frame.
-            node.state.core.subtree_static = None;
+            node.state.core.subtree_static = StaticProof::Unproven;
             current = arena.parent(parent);
         }
     }
@@ -340,7 +340,7 @@ struct SpatialContext {
 
 fn frozen_subtree(arena: &TreeArena, id: NodeId, full: ResolvedRect, flow: ResolvedRect) -> bool {
     let node = arena.get(id);
-    if node.state.core.subtree_static != Some(true) {
+    if node.state.core.subtree_static != StaticProof::Static {
         return false;
     }
     if node.state.core.dirty.intersects(
@@ -359,7 +359,7 @@ fn frozen_subtree(arena: &TreeArena, id: NodeId, full: ResolvedRect, flow: Resol
         return false;
     }
     for child in arena.each_child(id) {
-        if arena.get(child).state.core.subtree_static != Some(true) {
+        if arena.get(child).state.core.subtree_static != StaticProof::Static {
             return false;
         }
     }
@@ -485,7 +485,7 @@ fn mark_static_proof(arena: &mut TreeArena, id: NodeId) -> bool {
     let mut proven = own_static;
     if proven {
         for child in arena.each_child(id) {
-            if arena.get(child).state.core.subtree_static != Some(true) {
+            if arena.get(child).state.core.subtree_static != StaticProof::Static {
                 proven = false;
                 break;
             }
@@ -596,6 +596,6 @@ fn resolve_spatial_and_damage(
     n.state.paint.last_painted_bounds = Some(full_bounds);
     n.state.paint.last_painted_flow = Some(flow_bounds);
     n.state.paint.subtree_bounds = subtree_bounds;
-    n.state.core.subtree_static = Some(proven);
+    n.state.core.subtree_static = if proven { StaticProof::Static } else { StaticProof::Dynamic };
     subtree_bounds
 }

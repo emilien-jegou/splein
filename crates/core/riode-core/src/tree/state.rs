@@ -49,12 +49,12 @@ pub struct CoreState {
             crate::reactive::context::ProviderValue,
         )>,
     >,
-    /// Memoized static-subtree proof [S2-2]: `Some(true)` iff this node has
-    /// no live bindings, provides no context, and every child is static.
-    /// `None` means unproven (recomputed bottom-up by the damage walk).
-    /// Cleared on the node + ancestors whenever bindings, providers, or
-    /// structure change (see `TreeArena::invalidate_static_up`).
-    pub(crate) subtree_static: Option<bool>,
+    /// Memoized static-subtree proof [S2-2]: what the damage walk has established about this
+    /// node's subtree.
+    ///
+    /// Cleared on the node + ancestors whenever bindings, providers, or structure change (see
+    /// `TreeArena::invalidate_static_up`).
+    pub(crate) subtree_static: StaticProof,
     /// The exit run in flight, when presence is keeping this removed node
     /// mounted. Set by reconciliation's Remove arm, advanced by the engine's
     /// presence step, cleared when the node is purged.
@@ -84,6 +84,24 @@ pub struct CoreState {
 /// which are replaced whenever their declaration changes), and a leaf whose
 /// type does not match simply replaces the slot.
 pub type LeafStateSlot = Option<Rc<dyn std::any::Any>>;
+
+/// What the damage walk has established about a node's subtree [S2-2].
+///
+/// The `Option<bool>` this replaces wrote the third state as `None` and then every reader asked
+/// `!= Some(true)`, collapsing "not proven yet" and "proven dynamic" into the same answer. Naming
+/// the three states is what lets a reader mean what it says: the walk descends on
+/// [`Self::Unproven`] and [`Self::Dynamic`], and only [`Self::Static`] skips a subtree.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum StaticProof {
+    /// Not re-derived this frame — the ancestor-bounds refresh clears it back to this.
+    #[default]
+    Unproven,
+    /// No live bindings, no provided context, and every child is [`Self::Static`]: nothing below
+    /// can change without a structural write, so the walk may skip it.
+    Static,
+    /// Something below it can change: the walk must descend.
+    Dynamic,
+}
 
 /// Pointer interaction state: owned by the input domain.
 #[derive(Default, Clone)]
