@@ -4,7 +4,7 @@
 > `.agents/roadmap-process.md`
 
 The source is `docs/bug-investigations/odds.md`: 60 negative or neutral entries scored out of 5. This
-file carries the 15 scoring **3/5 and above**, priority is the score, and the sections are ordered by
+file carries the 14 scoring **3/5 and above**, priority is the score, and the sections are ordered by
 it; the 27 below the line are `odds-deferred.md`.
 
 A heading is a triage band, not certainty: the audit's rule is inherited — *finding a source location
@@ -61,12 +61,6 @@ there, because the tree moved after the audit was written.
     `crates/core/riode-core/src/dsl/element.rs:111` (an owner that does dispose).
   - Gate: churn a runtime and assert slot occupancy returns to baseline — or the audit closes and the
     rule is written in the runtime's doc.
-- [ ] 🐛 **Observer unwind cleanup can be skipped when the try-borrow fails** *(odds 21)* — the cleanup
-  sits behind a `try_borrow_mut` that can fail during unwinding.
-  - Why: this path only runs after a panic, so a defect here hides in another defect's aftermath.
-  - Where: `crates/core/riode-core/src/reactive/computed.rs:219,243`, `runtime.rs:50`.
-  - Gate: a panic inside an observer while the runtime is borrowed, asserting consistent bookkeeping
-    after — cleanup that needs no borrow (a queue drained later) is the fix.
 - [ ] 🧱 **The pool's startup fallback runs jobs synchronously** *(odds 23)* — when the worker cannot
   start, the job runs on the submitting thread: latency and affinity both change.
   - Why: a reasonable availability intent, and a hidden change of thread for code that assumed a

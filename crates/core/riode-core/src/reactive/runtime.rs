@@ -20,8 +20,49 @@ static NEXT_EPOCH: AtomicU64 = AtomicU64::new(1);
 
 /// Restores observer-stack depth when user evaluation unwinds.
 pub(crate) struct ObserverGuard {
-    runtime: Rc<RefCell<ReactiveRuntime>>,
+    stack: Rc<ObserverStack>,
     depth: usize,
+}
+
+/// The observer stack, in a cell of its own so unwinding can always release it.
+///
+/// Observer push/pop pairs are manual, so a panic between them leaves a stale
+/// entry that misattributes every later read. The release therefore cannot be
+/// made to depend on borrowing the runtime: during unwinding the runtime is
+/// exactly what the panicking frame may still be holding, and a release that
+/// bails out when it is busy silently keeps the stale observer — a defect
+/// hidden in another defect's aftermath.
+///
+/// Its own cell makes that impossible rather than unlikely. Nothing borrows the
+/// stack across user code, so the guard's release always has it, and the failure
+/// mode this replaces has no way to occur.
+pub(crate) struct ObserverStack(RefCell<Vec<Observer>>);
+
+impl ObserverStack {
+    fn new() -> Self {
+        Self(RefCell::new(Vec::new()))
+    }
+
+    /// Pushes `observer` and answers the depth before it — the value the guard
+    /// truncates back to.
+    fn push(&self, observer: Observer) -> usize {
+        let mut stack = self.0.borrow_mut();
+        let depth = stack.len();
+        stack.push(observer);
+        depth
+    }
+
+    fn last(&self) -> Option<Observer> {
+        self.0.borrow().last().copied()
+    }
+
+    fn depth(&self) -> usize {
+        self.0.borrow().len()
+    }
+
+    fn truncate(&self, depth: usize) {
+        self.0.borrow_mut().truncate(depth);
+    }
 }
 
 /// The observer callbacks registered for one event kind.
@@ -32,24 +73,15 @@ impl ObserverGuard {
         runtime: &Rc<RefCell<ReactiveRuntime>>,
         observer: Observer,
     ) -> Self {
-        let depth = {
-            let mut runtime = runtime.borrow_mut();
-            let depth = runtime.observer_depth();
-            runtime.push_observer(observer);
-            depth
-        };
-        Self {
-            runtime: Rc::clone(runtime),
-            depth,
-        }
+        let stack = Rc::clone(&runtime.borrow().observer_stack);
+        let depth = stack.push(observer);
+        Self { stack, depth }
     }
 }
 
 impl Drop for ObserverGuard {
     fn drop(&mut self) {
-        if let Ok(mut runtime) = self.runtime.try_borrow_mut() {
-            runtime.truncate_observer_stack(self.depth);
-        }
+        self.stack.truncate(self.depth);
     }
 }
 
@@ -112,7 +144,7 @@ pub struct ReactiveRuntime {
     /// keeps teardown of large graphs linear rather than quadratic.
     /// Recorded in `track_read` whenever the reading observer is a derivation.
     pub(crate) computed_sources: FxHashMap<SignalId, FxHashSet<SignalId>>,
-    observer_stack: Vec<Observer>,
+    observer_stack: Rc<ObserverStack>,
     dirty_subscribers: FxHashSet<SubscriberId>,
     pending_subscribers: FxHashSet<SubscriberId>,
     batch_depth: usize,
@@ -294,7 +326,7 @@ impl ReactiveRuntime {
             computed_dirty: FxHashSet::default(),
             computed_recompute: FxHashMap::default(),
             computed_sources: FxHashMap::default(),
-            observer_stack: Vec::new(),
+            observer_stack: Rc::new(ObserverStack::new()),
             dirty_subscribers: FxHashSet::default(),
             pending_subscribers: FxHashSet::default(),
             batch_depth: 0,
@@ -931,12 +963,12 @@ impl ReactiveRuntime {
         }
     }
 
-    pub fn push_observer(&mut self, observer: Observer) {
-        self.observer_stack.push(observer);
+    pub fn push_observer(&self, observer: Observer) -> usize {
+        self.observer_stack.push(observer)
     }
 
-    pub fn pop_observer(&mut self) -> Option<Observer> {
-        self.observer_stack.pop()
+    pub fn pop_observer(&self) -> Option<Observer> {
+        self.observer_stack.0.borrow_mut().pop()
     }
 
     /// Depth of the observer stack, for panic recovery.
@@ -946,16 +978,16 @@ impl ReactiveRuntime {
     /// would misattribute every later read. Catch sites record the depth
     /// before risky evaluation and truncate back on unwind.
     pub fn observer_depth(&self) -> usize {
-        self.observer_stack.len()
+        self.observer_stack.depth()
     }
 
     /// Drops observer entries pushed after `depth`. See [`Self::observer_depth`].
-    pub fn truncate_observer_stack(&mut self, depth: usize) {
+    pub fn truncate_observer_stack(&self, depth: usize) {
         self.observer_stack.truncate(depth);
     }
 
     pub fn track_read(&mut self, id: SignalId) {
-        if let Some(&current) = self.observer_stack.last() {
+        if let Some(current) = self.observer_stack.last() {
             let subs = self.subscribers.entry(id).or_default();
             if !subs.contains(&current) {
                 subs.push(current);

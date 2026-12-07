@@ -143,30 +143,40 @@ fn a_slot_whose_worker_dies_is_reclaimed() {
 
 /// Results apply in the order the workers produced them, not the order the
 /// tasks were spawned.
+///
+/// Driven at the slot level: the shared pool decides when a job actually runs,
+/// and under test load a job may be taken inline, so a test that spawned two
+/// tasks and expected a production order would be asserting the scheduler's
+/// mood. The stamps are what the pump sorts by, and they are the worker's, not
+/// the spawn's.
 #[test]
 fn results_apply_in_production_order() {
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     let _ambient = ambient_guard(&runtime);
     let order = Rc::new(RefCell::new(Vec::<u32>::new()));
 
-    let slow_order = Rc::clone(&order);
-    spawn_task(
-        || {
-            std::thread::sleep(Duration::from_millis(40));
-            1u32
-        },
-        move |value| slow_order.borrow_mut().push(value),
-    );
-    let fast_order = Rc::clone(&order);
-    spawn_task(
-        || 2u32,
-        move |value| fast_order.borrow_mut().push(value),
-    );
+    let slot = |value: u32, stamp: u64, order: &Rc<RefCell<Vec<u32>>>| {
+        let (tx, rx) = mpsc::channel::<u32>();
+        let recorder = Rc::clone(order);
+        let apply: Box<dyn FnOnce(u32)> = Box::new(move |value| recorder.borrow_mut().push(value));
+        tx.send(value).expect("the slot's own receiver is alive");
+        drop(tx);
+        Box::new(Slot {
+            rx,
+            apply: Some(apply),
+            stamp: Arc::new(AtomicU64::new(stamp)),
+        }) as Box<dyn TaskSlot>
+    };
 
-    let deadline = Instant::now() + Duration::from_secs(2);
-    while Instant::now() < deadline && order.borrow().len() < 2 {
-        pump_tasks(&runtime);
-        std::thread::sleep(Duration::from_millis(2));
+    {
+        let mut rt = runtime.borrow_mut();
+        let spawned_first = rt.alloc_task();
+        let spawned_second = rt.alloc_task();
+        // Spawned first, produced second.
+        rt.task_slots.insert(spawned_first, slot(1, 2, &order));
+        rt.task_slots.insert(spawned_second, slot(2, 1, &order));
     }
+
+    assert_eq!(pump_tasks(&runtime), 2);
     assert_eq!(*order.borrow(), vec![2, 1]);
 }

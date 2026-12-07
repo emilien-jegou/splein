@@ -4,6 +4,7 @@ use super::computed::Computed;
 use super::effect::Effect;
 use super::signal::Signal;
 use super::observer::Observer;
+use super::runtime::ObserverGuard;
 use super::{ambient_guard, ReactiveRuntime};
 use super::batch::batch;
 use std::cell::{Cell, RefCell};
@@ -97,6 +98,28 @@ fn panicking_effect_and_computed_restore_the_observer_stack() {
         Computed::new(computed_runtime, || -> u32 { panic!("computed failure") });
     }))
     .is_err());
+    assert_eq!(runtime.borrow().observer_depth(), 0);
+}
+
+/// The observer stack is released even when the runtime is borrowed at the
+/// moment the guard drops — the shape a panic leaves behind, where the frame
+/// that still holds the borrow unwinds after the guard does.
+///
+/// Releasing through the runtime itself (the version this replaces) bails out
+/// when the borrow is busy and silently keeps the stale observer, which is how a
+/// defect ends up hidden in another defect's aftermath.
+#[test]
+fn the_observer_stack_is_released_while_the_runtime_is_borrowed() {
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    let _ambient = ambient_guard(&runtime);
+    let guard = ObserverGuard::push(&runtime, Observer::Effect(crate::reactive::id::SubscriberId(1)));
+    assert_eq!(runtime.borrow().observer_depth(), 1);
+
+    {
+        let _held = runtime.borrow();
+        drop(guard);
+    }
+
     assert_eq!(runtime.borrow().observer_depth(), 0);
 }
 
