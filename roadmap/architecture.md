@@ -23,30 +23,29 @@ second backend. Domain-isolation findings keep their IDs in `audit.md`; defensiv
     headless path, so the share of a frame this pass owns is unmeasured; measure it before building the retention.
     The 12-card overlay workload puts *all* renderer-side lowering at 200 µs, which is the scale to expect. The
     `Engine` split is done, so the other prerequisite is met.
-- [!] ⚡ **GPU-side chunk placement** — a translate-only move already keeps its chunk (the base translation is
+- [ ] ⚡ **GPU-side chunk placement** — a translate-only move already keeps its chunk (the base translation is
   normalized out of the key, `cache.rs:104-107`, and replay rebases the ops in `cache/translate.rs`), but the
   vertices are still shifted one at a time in `CachedChunk::append` and re-uploaded whole, and any scale or
   rotation misses the key and re-lowers the command stream into new vertices.
-  - Measured 2026-12-12, and it is why the item is deferred: on the overlay-shaped workload (`workload_baseline`,
-    12 cards, 22 ops, 1024×600) the whole renderer-side lowering is **200 µs of a 3.35 ms frame**, and the upload
-    it would save is **1200 bytes per frame** — about 1 KB. Even at the item's best case (every translate-only
-    move keeping its chunk, turning the 4.2 misses/frame into hits) the saving is ~100 µs, or **0.6% of a 60 Hz
-    frame**. That is the "3× on 1 µs" shape: the multiplier is large and the quantity is not worth multiplying.
-  - Why deferred, not dropped: the reason it exists is really *draw-call and pipeline churn per moved chunk*, and
-    the census reports 17 draws / 17 passes per frame for a 12-card overlay — nothing a uniform would fix. It
-    revives only if a workload with hundreds of chunks shows lowering above ~1 ms.
+  - Measured 2026-12-12 (`workload_baseline`, 12 cards, 1024×600), and the measurement is why this is now the
+    first ⚡ item rather than a deferred one: a frame in which **nothing changed** still lowers two chunks and
+    uploads 128 bytes — 139 µs + 37 µs of a 882 µs frame, ~20% of it — because the repaint region forces those
+    chunks to be drawn again. One element moving adds a further 61 µs of lowering and 41 µs of upload. None of
+    that content changed. The prize is "never re-lower a chunk whose content did not change", and it is the
+    fixed cost, not the marginal one.
+  - Why: the GPU never sees a retained, movable chunk; every animated position change, and every damage-driven
+    redraw of unchanged content, pays a full re-lower plus a vertex upload.
   - Where: `crates/engines/riode-engine-wgpu/src/command/sink.rs` (`device_tx` applied per op), `renderer/scene_build/rasterize.rs`, the chunk key in `cache.rs`, the vertex shaders under `src/shaders/`.
-  - Gate, when revived: on a translate-only frame of `examples/motion_reorder`, 0 fresh chunks and 0 vertex uploads while the pixels move.
-- [!] ⚡ **Worker pool for chunk lowering, glyph raster, and hashing** — the frame is single-threaded: the threads core spawns serve other work (`reactive/task/pool.rs` for user tasks, `app/telemetry.rs`, the hot-reload builder), and no pass of `runtime/frame.rs` runs off the caller's thread.
-  - Measured 2026-12-12, and it is why the item is deferred: the entire surface a pool could parallelise is
-    **scene_build 200 µs + upload 78 µs per frame** on the same workload, against a 3.35 ms frame. A perfect 4×
-    on all of it saves 190 µs (**1.1% of a 60 Hz frame**), and a pool round-trip costs tens of µs before any work
-    moves. An annotation overlay draws a handful of shapes; there is no large document to lower.
-  - Why deferred, not dropped: the item is the *precondition* of several later ones (the arena must be read-only
-    during parallel work, and the caches must key on content ids), so it does not get cheaper by being needed
-    late. It revives when a single frame's lowering crosses ~1 ms — measured, not guessed.
+  - Gate: on an idle frame of `workload_baseline` (and a translate-only frame of `examples/motion_reorder`), 0 fresh chunks and 0 vertex uploads while the pixels still move.
+  - Needs: a decided key contract — content hash + clip + scale stay in the key, placement becomes a per-chunk uniform.
+- [ ] ⚡ **Worker pool for chunk lowering, glyph raster, and hashing** — the frame is single-threaded: the threads core spawns serve other work (`reactive/task/pool.rs` for user tasks, `app/telemetry.rs`, the hot-reload builder), and no pass of `runtime/frame.rs` runs off the caller's thread.
+  - Measured 2026-12-12: the reachable surface is scene_build 139–200 µs plus upload 37–78 µs per frame against an
+    882 µs–3.35 ms frame, so a pool is worth ~100–190 µs there. Real, but it is the *second* order of business
+    behind chunk retention above, which removes the re-lowering outright instead of splitting it four ways.
+  - Why: idle cores sit unused while large frames lengthen; it also blocks any UI/raster split.
   - Where: `crates/core/riode-core/src/runtime/frame.rs` (the pass sequence), `crates/engines/riode-engine-wgpu/src/glyph/raster.rs`, `renderer/scene_build/rasterize.rs`.
-  - Gate, when revived: CPU frame time for the `demo3` mixed workload drops with core count, and no shared mutability is introduced into `TreeArena` (see `audit.md` H1/C1 — the arena must be read-only during parallel work).
+  - Gate: CPU frame time for the `demo3` mixed workload drops with core count, and no shared mutability is introduced into `TreeArena` (see `audit.md` H1/C1 — the arena must be read-only during parallel work).
+  - Needs: double-buffered scene snapshot; per-worker caches keyed by content id (see the `ContentId` row), not by pointer.
 - [ ] ⚡ **Uber-shader / precompiled material pipelines** — a material pipeline is still created on first use of a pass combination, and WGSL is composed per pass at that moment.
   - Why: first-use pipeline creation is a frame hitch, and string-composed shaders forbid a precompiled variant set.
   - Where: `crates/engines/riode-engine-wgpu/src/material_pipeline.rs`, `pipeline/`.
@@ -111,10 +110,13 @@ second backend. Domain-isolation findings keep their IDs in `audit.md`; defensiv
 
 ## Measurement (the gate for everything above)
 
-- **An optimisation item survives only if its target is a measurable share of the budget it improves.** The
-  rule the 2026-12-12 measurement pass adopted: state the metric, state the share, and drop the item when the
-  best case is a large multiplier on a small quantity (`workload_baseline` put two of these items at 0.6% and
-  1.1% of a 60 Hz frame, which is why they are deferred).
+- **An optimisation is weighed against the frame it actually runs in, in µs, and the wins are summed.** Two
+  corrections the 2026-12-12 pass had to make on itself: the 60 Hz cap (16.6 ms) is not the budget — an overlay
+  animates continuously while it is drawn, and a responsive engine aims well under the cap, so a 100 µs win is
+  11% of an 882 µs frame, not 0.6% of the cap; and *fixed* per-frame cost outranks marginal cost, which is how
+  the same measurement that first deferred two items promoted one of them (an idle frame that lowers unchanged
+  content). A large multiplier on a small quantity is only dismissible when the quantity is small *and* the
+  change is invasive; cheap local wins are taken on their µs.
 - Counters before/after, per frame: chunks (fresh vs replayed), layers opened, root-layer clears, render passes, draw calls, pipeline switches, scissor changes, bytes uploaded, atlas repacks, material pipelines created, damage rects and damaged area / window area, emitted vertices per damaged pixel.
 - Probes already in the tree: `frame_profile`, `frame_trace`, `RIODE_VERIFY_FRAMES`, `PlanCensus`, `gpu_memory_report`, GPU timestamp queries. Add only what a decision needs.
 - Demos to profile: `motion_reorder` (transform motion + layers), `motion_accordion` (layout motion + layers), `scroll_demo` (scroll blit fast path), `liquid_glass` (backdrop), `demo3` (mixed/text).
