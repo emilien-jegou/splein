@@ -20,6 +20,18 @@ mod units;
 
 use units::{axis_extent, AxisExtent};
 
+/// A scroll extent as the `f32` a computed property publishes.
+///
+/// An extent arrives as `f64` from the track and is drawn as `f32`: the narrowing is the
+/// grammar's own precision, stated once instead of at each of the two axes.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "the layout grammar's extents are `f32` and this is the one door into it"
+)]
+fn extents(value: f64) -> f32 {
+    value as f32
+}
+
 pub use units::{Coord, CoordRange, Edge, Grow, Reach, Span};
 
 /// The window configuration, kept behind a `RefCell` so the fluent builders can run after the
@@ -239,11 +251,11 @@ impl ScrollWindow {
         };
         let height = {
             let extent = extent.clone();
-            Computed::new(runtime.clone(), move || extent.get().0 as f32)
+            Computed::new(runtime.clone(), move || extents(extent.get().0))
         };
         let width = Computed::new(runtime, {
             let extent = extent.clone();
-            move || extent.get().1 as f32
+            move || extents(extent.get().1)
         });
         Self {
             spec,

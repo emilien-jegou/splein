@@ -1,5 +1,6 @@
 // Optional, per-frame attribution for named component body construction.
 
+use super::imports::narrow;
 use std::{
     cell::RefCell,
     collections::BTreeMap,
@@ -60,7 +61,7 @@ pub(crate) fn record(name: &'static str, duration: Duration) {
     if !enabled() {
         return;
     }
-    let ns = duration.as_nanos().min(u64::MAX as u128) as u64;
+    let ns = narrow::nanos(duration.as_nanos());
     FRAME.with(|frame| {
         let mut frame = frame.borrow_mut();
         let entry = frame.entry(name).or_default();

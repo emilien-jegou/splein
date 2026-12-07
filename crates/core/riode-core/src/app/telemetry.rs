@@ -210,7 +210,13 @@ impl RollingStats {
         }
         let mut sorted: Vec<f64> = self.totals.iter().copied().collect();
         sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-        let idx = ((sorted.len() as f64 * 0.95).ceil() as usize).clamp(1, sorted.len()) - 1;
+        // Nearest rank in whole numbers: which sample stands at the 95th is an index.
+        let idx = sorted
+            .len()
+            .saturating_mul(95)
+            .div_ceil(100)
+            .clamp(1, sorted.len())
+            - 1;
         sorted[idx]
     }
 }

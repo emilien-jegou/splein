@@ -1,5 +1,7 @@
 // Responsibility: The resampler policy: how a sampled grid is reconstructed onto another grid.
 
+use super::narrow::{self, Rounding};
+
 /// How a source grid is reconstructed onto a destination grid.
 ///
 /// The presentation blit is where a supersampled frame meets the swapchain, and a filtered tap is
@@ -62,7 +64,7 @@ impl Resample {
         if !(ratio.is_finite() && ratio > Self::TAP_RATIO) {
             return Self::Bilinear;
         }
-        let taps = (ratio.ceil() + 1.0).min(Self::MAX_TAPS as f32) as u32;
+        let taps = narrow::bounded(ratio + 1.0, Self::MAX_TAPS, Rounding::Ceil);
         Self::Box { taps }
     }
 

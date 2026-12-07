@@ -260,7 +260,11 @@ fn percent_decode(text: &str) -> String {
         if byte == b'%' {
             let hi = bytes.next().unwrap_or(b'0');
             let lo = bytes.next().unwrap_or(b'0');
-            let hex = |b: u8| (b as char).to_digit(16).unwrap_or(0) as u8;
+            // A hex digit is a nibble: `to_digit` already answered `0..=15`.
+            let hex = |b: u8| {
+                let nibble = char::from(b).to_digit(16).unwrap_or(0);
+                u8::try_from(nibble).unwrap_or(0)
+            };
             out.push(hex(hi) * 16 + hex(lo));
         } else {
             out.push(byte);

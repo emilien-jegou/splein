@@ -59,6 +59,7 @@ mod imports {
         Animated, Computed, Effect, IntoProp, Prop, Readable, ReactiveRuntime, Signal, Ticker,
     };
     pub(super) use crate::reactive::hooks::current_scope;
+    pub(super) use crate::foundation::narrow::{self, Rounding};
     #[cfg(test)]
     pub(super) use crate::reactive::{ambient_guard, tick, use_signal};
     #[cfg(test)]

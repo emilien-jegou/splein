@@ -48,7 +48,7 @@ impl WgpuRenderer {
                     .iter()
                     .enumerate()
                     .filter(|(_, chunk)| chunk.bounds.overlaps(&viewport))
-                    .map(|(index, chunk)| (index as u32, chunk.bounds)),
+                    .map(|(index, chunk)| (counts::fitted(index), chunk.bounds)),
             );
             let stale_logical: Vec<ResolvedRect> = stale
                 .iter()
@@ -123,7 +123,7 @@ impl WgpuRenderer {
             coverage.record_chunk(chunk, &clips);
             self.rasterize_one(chunk, &clips);
         }
-        scene_build_started.map(|started| started.elapsed().as_nanos().min(u64::MAX as u128) as u64)
+        scene_build_started.map(|started| counts::nanos(started.elapsed().as_nanos()))
     }
 
     /// Emits a chunk once per frame, then draws it under each damage scissor.

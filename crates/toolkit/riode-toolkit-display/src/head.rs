@@ -125,7 +125,25 @@ fn read_max(class_dir: &str, device: &str) -> Option<u32> {
 /// The level fraction scaled to a device's raw range: clamped, rounded,
 /// never past max.
 pub fn scale_brightness(level: f32, max: u32) -> u32 {
-    (level.clamp(0.0, 1.0) * max as f32).round() as u32
+    scaled(level, max)
+}
+
+/// A `0..=1` level as the raw value a device's `brightness` file takes.
+///
+/// The product is clamped to `max` before the conversion, so a level past one cannot ask for
+/// a brightness the device cannot hold.
+fn scaled(level: f32, max: u32) -> u32 {
+    if !level.is_finite() {
+        return 0;
+    }
+    let clamped = (level.clamp(0.0, 1.0) * max as f32).round().clamp(0.0, max as f32);
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "clamped to 0..=max one line up, so the cast is the rounded level"
+    )]
+    let raw = clamped as u32;
+    raw.min(max)
 }
 
 /// logind's `SetBrightness` lives on the caller's session object; resolve

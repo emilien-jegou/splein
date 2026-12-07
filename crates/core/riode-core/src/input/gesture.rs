@@ -152,7 +152,7 @@ impl GestureTracker {
     /// How many contacts are down, up to [`MAX_CONTACTS`].
     #[inline]
     pub fn contacts(&self) -> u8 {
-        self.contacts.len() as u8
+        u8::try_from(self.contacts.len()).unwrap_or(u8::MAX)
     }
 
     /// Folds one pointer sample in, answering a reading when the sample changed
@@ -291,7 +291,7 @@ impl GestureTracker {
             delta: Point::new(position.x - previous.x, position.y - previous.y),
             velocity: self.velocity(at),
             phase,
-            contacts: self.contacts.len() as u8,
+            contacts: u8::try_from(self.contacts.len()).unwrap_or(u8::MAX),
         };
         self.last = Some(info);
         Some(info)

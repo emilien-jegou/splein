@@ -194,7 +194,7 @@ impl TreeArena {
             slot.next_sibling = None;
             NodeId::new(idx, slot.generation)
         } else {
-            let idx = self.slots.len() as u32;
+            let idx = u32::try_from(self.slots.len()).unwrap_or(u32::MAX);
             self.slots.push(Slot {
                 node,
                 generation: 1,
@@ -347,7 +347,7 @@ impl TreeArena {
             .iter()
             .enumerate()
             .filter(|(_, slot)| slot.is_active && slot.node.style.scroll_timeline.is_some())
-            .map(|(index, slot)| NodeId::new(index as u32, slot.generation))
+            .map(|(index, slot)| NodeId::new(u32::try_from(index).unwrap_or(u32::MAX), slot.generation))
             .collect()
     }
 

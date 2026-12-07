@@ -57,6 +57,24 @@ impl Geometry {
     /// track nobody can see.
     ///
     /// The search is a binary search over the *index*, using [`Geometry::start_of`] as the key, so it
+    /// The largest track index a device position can reach, as a whole count.
+    ///
+    /// The search bound is `ceil(px / unit)`, which is a count: the clamp is what keeps a
+    /// pathological px (a scroll extent past `usize`) from landing at the top of the range.
+    fn bound(tracks: f64) -> usize {
+        if !tracks.is_finite() {
+            return 0;
+        }
+        let clamped = tracks.ceil().clamp(0.0, usize::MAX as f64);
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "clamped to 0..=usize::MAX one line up, so the cast is the ceiling"
+        )]
+        let whole = clamped as usize;
+        whole
+    }
+
     /// costs `O(log n · log k)` rather than building an inverse table. An axis whose default is zero
     /// — every track hidden — has no meaningful answer and returns `0`.
     pub(super) fn index_at(&mut self, px: f64) -> usize {
@@ -68,7 +86,7 @@ impl Geometry {
         let overrides = self.overrides.len();
         // Every hidden track is an override, and every other track is at least `unit` wide, so the
         // answer sits below `ceil(px / unit) + overrides` — no unbounded scan.
-        let mut hi = (px / unit).ceil() as usize + overrides + 2;
+        let mut hi = Self::bound(px / unit) + overrides + 2;
         let mut lo = 0usize;
         while lo < hi {
             let mid = lo + (hi - lo).div_ceil(2);

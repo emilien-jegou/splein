@@ -94,7 +94,7 @@ impl RawImage {
             && channels > 0
             && rowstride as i64 >= width as i64 * bytes_per_pixel
             && !data.is_empty()
-            && data.len() as i64 >= needed;
+            && i64::try_from(data.len()).unwrap_or(i64::MAX) >= needed;
         valid.then_some(Self {
             width,
             height,

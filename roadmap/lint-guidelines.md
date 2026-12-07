@@ -38,10 +38,10 @@ rule that has to wait for every site to be clean never lands.
 - [ ] 🧱 **The sign-changing and width-changing casts are counted, and now they drain.** The rule
   landed: `cast_sign_loss`, `cast_possible_wrap` and `cast_possible_truncation` are in
   `[workspace.lints.clippy]`, inherited by every crate that says `workspace = true`, and the ratchet
-  records what the tree already owes — **85 warnings: 66 truncation, 2 wrap, 17 sign loss**
-  (`scripts/riode-project-lint-clippy-baseline.json`), down from 533 when the rule landed. A new one
-  fails `cargo lint`; that part is done. The ratchet counts `cargo clippy --workspace`, so `tests/`
-  and `#[cfg(test)]` code is out of the debt: what is left is shipped code. What is left is the debt itself, and it is type work, not `#[allow]` work: each site is
+  records what the tree already owes — **zero warnings** (`scripts/riode-project-lint-clippy-baseline.json`),
+  down from 533 when the rule landed. A new one fails `cargo lint`; that part is done. The ratchet
+  counts `cargo clippy --workspace`, so `tests/` and `#[cfg(test)]` code is out of the debt: the
+  debt was shipped code. It drained as type work, not `#[allow]` work: each site is
   narrowed where the value is produced (`u32::try_from(width).unwrap_or(u32::MAX)`,
   `Even`-flavoured arithmetic, or a `usize` that never came from a float), so the cast stops being
   a promise about a range nobody checked.

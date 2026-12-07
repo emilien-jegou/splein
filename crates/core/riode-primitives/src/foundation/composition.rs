@@ -248,7 +248,7 @@ pub fn write_group_uniforms(
 pub fn group_pass_counts(paint: &LayerPaint, phase: GroupPhase, fusion: Fusion) -> Vec<u32> {
     group_bounds(paint, phase, fusion)
         .into_iter()
-        .map(|range| range.len() as u32)
+        .map(|range| u32::try_from(range.len()).unwrap_or(u32::MAX))
         .collect()
 }
 

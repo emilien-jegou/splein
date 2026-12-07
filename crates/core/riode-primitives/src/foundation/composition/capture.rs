@@ -30,7 +30,7 @@ pub const CAPTURE_SIGMA: f32 = 1.154_700_5 * sqrt(TAP_SPACING * TAP_SPACING + 0.
 
 const _: () = assert!(TAP_SPACING >= 3.0, "a level under sigma 1.5 texels is not band-limited");
 const _: () = assert!(
-    (TAP_SPACING as u32) % 2 == 1,
+    TAP_SPACING % 2.0 == 1.0,
     "an even tap spacing skips every other source texel"
 );
 

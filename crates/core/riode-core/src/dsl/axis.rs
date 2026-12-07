@@ -178,7 +178,16 @@ pub const fn declares(axes: &[AxisSpec], name: &str) -> bool {
 /// so the message is built in the macro and passed as a literal.
 pub const fn bit(axes: &[AxisSpec], name: &str) -> u8 {
     match find(axes, name) {
-        Some(index) if index < AXIS_CAPACITY => index as u8,
+        Some(index) if index < AXIS_CAPACITY => {
+            // The guard is the proof: `AXIS_CAPACITY` is eight, and a `const fn` has no
+            // `try_from` to say so.
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "guarded by `index < AXIS_CAPACITY` in this arm"
+            )]
+            let bit = index as u8;
+            bit
+        }
         _ => panic!("riode: axis bit requested for an undeclared or over-capacity axis"),
     }
 }
@@ -241,7 +250,15 @@ impl AxisBits {
     /// Resolves the router-written bits against an element's declaration.
     pub fn from_specs(specs: &'static [AxisSpec]) -> Self {
         let resolve = |name: &str| match find(specs, name) {
-            Some(index) if index < AXIS_CAPACITY => index as u8,
+            Some(index) if index < AXIS_CAPACITY => {
+                // The guard is the proof, as in `bit`: eight axes, one `u8`.
+                #[expect(
+                    clippy::cast_possible_truncation,
+                    reason = "guarded by `index < AXIS_CAPACITY` in this arm"
+                )]
+                let bit = index as u8;
+                bit
+            }
             _ => Self::UNDECLARED,
         };
         Self {

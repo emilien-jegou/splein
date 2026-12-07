@@ -60,14 +60,26 @@ struct Slot {
     h: f32,
 }
 
+/// A slot coordinate as the `f32` the layout grammar takes.
+///
+/// Slots are placed in `f64` and drawn in `f32`: the narrowing is the DSL's own precision, and
+/// it is stated once instead of at each of the four places a slot's coordinate is read.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "the layout grammar's positions are `f32` and this is the one door into it"
+)]
+fn position(value: f64) -> f32 {
+    value as f32
+}
+
 fn place(slot: Slot, build: &impl Fn(usize, usize) -> Element) -> Element {
     let key = format!("cell-{}-{}", slot.row, slot.col);
     let child = build(slot.row, slot.col);
-    let ty = slot.y as f32;
+    let ty = position(slot.y);
     let element = match (slot.x, slot.w) {
         // Two axes: the slot is the column's width, positioned in content space.
         (Some(x), Some(w)) => view! {
-            <g key={key.clone()} absolute=true ml={x as f32} mt=ty w=w h={slot.h} clip>{child}</g>
+            <g key={key.clone()} absolute=true ml={position(x)} mt=ty w=w h={slot.h} clip>{child}</g>
         }
         .into_element(),
         // One axis: the row fills the viewport's width.

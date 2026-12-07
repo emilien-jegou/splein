@@ -72,7 +72,7 @@ impl PathStroke {
         for (slot, len) in self.dash.iter_mut().zip(pattern.iter().take(4)) {
             *slot = *len;
         }
-        self.dash_len = pattern.len().min(4) as u8;
+        self.dash_len = u8::try_from(pattern.len().min(4)).unwrap_or(4);
     }
 }
 

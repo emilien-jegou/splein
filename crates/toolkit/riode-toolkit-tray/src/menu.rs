@@ -161,7 +161,7 @@ impl DBusMenu {
         let event = event.to_string();
         let timestamp = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_secs() as u32)
+            .map(|d| u32::try_from(d.as_secs()).unwrap_or(u32::MAX))
             .unwrap_or_default();
         thread::spawn(move || {
             let data = zbus::zvariant::Value::new(0u32);

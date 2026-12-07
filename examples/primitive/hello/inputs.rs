@@ -61,11 +61,18 @@ where
 }
 
 fn float_age(age: f64) -> BirthDateSpec {
-    if age.is_finite() && age >= 0.0 && age.fract() == 0.0 && age <= u32::MAX as f64 {
-        BirthDateSpec::Age(age as u32)
-    } else {
-        BirthDateSpec::Unavailable
+    // `u32::MAX` is exact in `f64`, so the bound is compared where the input lives.
+    const MAX_AGE: f64 = 4_294_967_295.0;
+    if !(age.is_finite() && age >= 0.0 && age.fract() == 0.0 && age <= MAX_AGE) {
+        return BirthDateSpec::Unavailable;
     }
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "the guard above proved 0 <= age <= u32::MAX and age.fract() == 0"
+    )]
+    let years = age as u32;
+    BirthDateSpec::Age(years)
 }
 
 #[derive(Clone)]

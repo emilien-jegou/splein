@@ -51,7 +51,7 @@ pub struct PlanCensus {
 impl From<renderer::graph::Census> for PlanCensus {
     fn from(census: renderer::graph::Census) -> Self {
         Self {
-            nodes: census.nodes as u32,
+            nodes: counts::fitted(census.nodes),
             passes: census.passes,
             transient_bytes: census.bytes,
             groups: census.groups.map(u32::from),

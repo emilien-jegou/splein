@@ -82,7 +82,7 @@ fn fixed(reader: &mut impl BufRead, length: u64, max_body: u64) -> NetResult<Vec
     if length > max_body {
         return Err(NetError::BodyTooLarge { limit: max_body });
     }
-    let mut body = Vec::with_capacity(length as usize);
+    let mut body = Vec::with_capacity(usize::try_from(length).unwrap_or(0));
     reader
         .take(length)
         .read_to_end(&mut body)
@@ -110,7 +110,7 @@ fn chunked(reader: &mut impl BufRead, max_body: u64) -> NetResult<Vec<u8>> {
         if size > max_body || body.len() as u64 + size > max_body {
             return Err(NetError::BodyTooLarge { limit: max_body });
         }
-        let mut chunk = vec![0u8; size as usize];
+        let mut chunk = vec![0u8; usize::try_from(size).unwrap_or(0)];
         read_full(reader, &mut chunk)?;
         body.extend_from_slice(&chunk);
         // The two bytes after a chunk are CRLF or the framing is broken; the

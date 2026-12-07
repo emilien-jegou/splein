@@ -6,6 +6,7 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
     time::Instant,
 };
+use super::imports::narrow;
 use tracing::{
     field::{Field, Visit},
     span::Id,
@@ -193,7 +194,7 @@ where
                 return;
             };
             let active = stack.remove(position);
-            let elapsed = active.started.elapsed().as_nanos().min(u64::MAX as u128) as u64;
+            let elapsed = narrow::nanos(active.started.elapsed().as_nanos());
             record_span(active, elapsed, &mut stack);
         });
     }
@@ -204,7 +205,7 @@ fn finish_open_spans(scope: u64) {
         let mut stack = stack.borrow_mut();
         while let Some(position) = stack.iter().rposition(|span| span.scope == scope) {
             let active = stack.remove(position);
-            let elapsed = active.started.elapsed().as_nanos().min(u64::MAX as u128) as u64;
+            let elapsed = narrow::nanos(active.started.elapsed().as_nanos());
             record_span(active, elapsed, &mut stack);
         }
     });

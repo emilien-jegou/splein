@@ -6,6 +6,7 @@ use std::sync::Arc;
 use super::resources::{FilterCall, filter_params, offscreen, params_buffer, view};
 use super::ShadowPipelines;
 use super::super::super::command::RunSegment;
+use super::super::counts;
 use super::super::texel::{self, Rounding};
 use super::super::super::glyph::atlas::GlyphAtlas;
 use super::super::super::image::ImageGpu;
@@ -103,12 +104,12 @@ impl ShadowPipelines {
             let blur_ctx = FilterCtx { device, queue, pipeline: &self.filter_r8, label: "blur" };
             self.filter_pass(&mut enc, &FilterJob {
                 src: dilated, dst: &tmp_view,
-                params: filter_params(FilterCall { dir: [1.0, 0.0], half_width: half as u32, mode: 0, premult: 0 }, [0.0; 4], &weights),
+                params: filter_params(FilterCall { dir: [1.0, 0.0], half_width: counts::fitted(half), mode: 0, premult: 0 }, [0.0; 4], &weights),
             }, &blur_ctx);
             let out_ctx = FilterCtx { device, queue, pipeline: &self.filter_rgba8, label: "blur-v" };
             self.filter_pass(&mut enc, &FilterJob {
                 src: &tmp_view, dst: &out_view,
-                params: filter_params(FilterCall { dir: [0.0, 1.0], half_width: half as u32, mode: 0, premult: 1 }, tint, &weights),
+                params: filter_params(FilterCall { dir: [0.0, 1.0], half_width: counts::fitted(half), mode: 0, premult: 1 }, tint, &weights),
             }, &out_ctx);
         } else {
             let out_ctx = FilterCtx { device, queue, pipeline: &self.filter_rgba8, label: "premultiply" };

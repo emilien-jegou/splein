@@ -17,7 +17,13 @@ use std::sync::Arc;
 use super::imports::counts;
 
 /// Bytes one timestamp occupies in a resolved buffer. Fixed by the spec, not by the backend.
-const TIMESTAMP_SIZE: u64 = 8;
+/// One timestamp, in bytes — the width a mapped readback buffer is chunked by.
+///
+/// A const generic needs a `usize`, and the constant it comes from is a byte size: stating it
+/// as both keeps the cast out of the loop.
+const TIMESTAMP_WORDS: usize = 8;
+
+const TIMESTAMP_SIZE: u64 = TIMESTAMP_WORDS as u64;
 
 /// Passes per frame that can be instrumented. A frame opens 17 on the busiest workload measured so
 /// far; this is headroom, not a budget, and a frame that exceeds it silently stops recording rather
@@ -270,7 +276,7 @@ impl GpuTiming {
         let buffer = self.readable[slot].as_ref()?;
         let periods = {
             let view = buffer.get_mapped_range(..).ok()?;
-            let (ticks, _) = view.as_chunks::<{ TIMESTAMP_SIZE as usize }>();
+            let (ticks, _) = view.as_chunks::<TIMESTAMP_WORDS>();
             ticks
                 .iter()
                 .map(|tick| u64::from_le_bytes(*tick))

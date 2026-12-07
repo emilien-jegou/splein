@@ -35,7 +35,15 @@ impl BlendMode {
     }
 
     pub const fn from_uniform_id(id: f32) -> Self {
-        match id as i32 {
+        // A `const fn` cannot call `try_from` and no other const float-to-integer conversion
+        // exists: `as` saturates, and an id outside the table is not a blend mode either way,
+        // so it lands on the default arm.
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "a const fn has no fallible alternative, and the value is a 1..=16 id"
+        )]
+        let id = id as i32;
+        match id {
             1 => Self::Multiply,
             2 => Self::Screen,
             3 => Self::Overlay,

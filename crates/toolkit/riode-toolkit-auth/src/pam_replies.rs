@@ -43,7 +43,11 @@ impl Replies {
         // SAFETY: libpam frees the array (with each entry's `resp` string, per
         // its contract); calloc zeroes the retcode fields we never touch.
         let block = unsafe {
-            libc::calloc(count as usize, size_of::<PamResponseStr>()) as *mut PamResponseStr
+            libc::calloc(
+                usize::try_from(count).unwrap_or(0),
+                size_of::<PamResponseStr>(),
+            )
+            .cast::<PamResponseStr>()
         };
         if block.is_null() {
             return None;

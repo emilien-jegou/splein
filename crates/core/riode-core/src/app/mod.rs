@@ -178,7 +178,7 @@ impl AppConfig {
         let root = cx.enter_keyed("root", || root_factory()).into_element();
         let ((pw, ph), (lw, lh), scale) = Self::logical_size(&window);
         let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, lw, lh);
-        engine.set_scale_factor(scale as f32);
+        engine.set_scale_factor(narrow::factor(scale));
         engine.set_background(self.background);
         engine.set_root_factory(Rc::clone(&root_factory));
         runtime.borrow_mut().end_build_window(true);

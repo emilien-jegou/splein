@@ -27,6 +27,32 @@ impl Rounding {
     }
 }
 
+/// A count of things as the `usize` a collection is indexed with.
+///
+/// A track count, a sample count: the same clamp as `whole`, one width up, because the
+/// collection it indexes is a `usize` and the number that produced it was a `f64`.
+pub(crate) fn len(value: f64, rounding: Rounding) -> usize {
+    if !value.is_finite() {
+        return 0;
+    }
+    let clamped = rounding.apply(value).clamp(0.0, usize::MAX as f64);
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "clamped to 0..=usize::MAX one line up, so the cast is the rounded value"
+    )]
+    let whole = clamped as usize;
+    whole
+}
+
+/// A duration in nanoseconds as the `u64` a profiling field holds.
+///
+/// `Duration::as_nanos` is a `u128` and every counter here is a `u64`: 585 years of frame
+/// time is the ceiling, which is a long session rather than a wrapped stopwatch.
+pub(crate) fn nanos(value: u128) -> u64 {
+    u64::try_from(value).unwrap_or(u64::MAX)
+}
+
 /// A window's scale factor, or any display quantity, as the `f32` the tree holds it in.
 ///
 /// A winit scale factor is a `f64` and every transform here is `f32`. The narrowing is one

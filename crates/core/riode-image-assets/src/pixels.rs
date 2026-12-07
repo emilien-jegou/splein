@@ -3,11 +3,21 @@
 /// Premultiplies the sRGB-encoded RGB channels by each pixel's alpha in place.
 pub(crate) fn premultiply_rgba8(pixels: &mut [u8]) {
     for pixel in pixels.as_chunks_mut::<4>().0 {
-        let alpha = pixel[3] as u32;
-        pixel[0] = ((pixel[0] as u32 * alpha) / 255) as u8;
-        pixel[1] = ((pixel[1] as u32 * alpha) / 255) as u8;
-        pixel[2] = ((pixel[2] as u32 * alpha) / 255) as u8;
+        let alpha = u32::from(pixel[3]);
+        // Multiply in `u32` so the product cannot overflow a byte, then narrow: the quotient
+        // is `0..=255` by construction, which `try_from` states.
+        pixel[0] = scale_channel(pixel[0], alpha);
+        pixel[1] = scale_channel(pixel[1], alpha);
+        pixel[2] = scale_channel(pixel[2], alpha);
     }
+}
+
+/// One channel premultiplied by an alpha in `0..=255`.
+///
+/// The product fits a `u32` and the quotient fits a byte: `try_from` is the statement, and the
+/// channel maximum is what an impossible value would become.
+fn scale_channel(channel: u8, alpha: u32) -> u8 {
+    u8::try_from(u32::from(channel) * alpha / 255).unwrap_or(u8::MAX)
 }
 
 #[cfg(test)]

@@ -1,6 +1,8 @@
 // Single responsibility: Frame rate pacing policy and JIT late-latch frame deadline calculation.
 
 use std::time::{Duration, Instant};
+
+use super::imports::{narrow, Rounding};
 #[cfg(feature = "desktop")]
 use winit::window::Window;
 
@@ -38,7 +40,7 @@ pub fn compute_target_interval(limit: FpsLimit, window: &Window) -> Option<Durat
         FpsLimit::Auto => window
             .current_monitor()
             .and_then(|m| m.refresh_rate_millihertz())
-            .map(|mhz| (mhz as f64 / 1000.0).round() as u32)
+            .map(|mhz| narrow::counted(f64::from(mhz) / 1000.0, u32::MAX, Rounding::Nearest))
             .or(Some(240)),
         FpsLimit::Custom(fps) => Some(fps),
         FpsLimit::Uncapped => None,

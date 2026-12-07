@@ -1,5 +1,6 @@
 // Main-axis direction, distribution, and cross-axis alignment models.
 
+use super::narrow::{self, Rounding};
 use crate::foundation::spacing::Gap;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Default)]
@@ -131,7 +132,8 @@ impl GridCols {
                     return 1;
                 }
                 let min = if min.is_finite() { min.max(1.0) } else { 1.0 };
-                (((avail.max(0.0) + gap) / (min + gap)).floor() as usize).max(1)
+                narrow::len(f64::from(avail.max(0.0) + gap) / f64::from(min + gap), Rounding::Floor)
+                    .max(1)
             }
         }
     }

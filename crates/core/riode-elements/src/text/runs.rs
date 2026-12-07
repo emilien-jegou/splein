@@ -162,7 +162,7 @@ pub(crate) fn extract_lines(engine: &ParleyEngine, x: &Extraction<'_>) -> (Vec<S
                 let start = cluster.text_range().start;
                 starts.extend(cluster.glyphs().map(|_| start));
             }
-            run_clusters.insert(run.index() as u32, starts);
+            run_clusters.insert(u32::try_from(run.index()).unwrap_or(u32::MAX), starts);
         }
         let mut consumed: FxHashMap<u32, usize> = FxHashMap::default();
 
@@ -172,7 +172,7 @@ pub(crate) fn extract_lines(engine: &ParleyEngine, x: &Extraction<'_>) -> (Vec<S
                 continue;
             };
             let run = glyph_run.run();
-            let run_idx = run.index() as u32;
+            let run_idx = u32::try_from(run.index()).unwrap_or(u32::MAX);
             // Quantized raster identity (see `raster_size_bits`); shaping and
             // layout keep full precision.
             let font_size_bits = raster_size_bits(run.font_size());
@@ -401,7 +401,7 @@ pub(crate) fn build_glyph_run_if(
                             fonts.len() - 1
                         }
                     };
-                    idx as u16
+                    u16::try_from(idx).unwrap_or(u16::MAX)
                 }
                 None => u16::MAX, // unresolvable: the renderer skips the glyph
             };

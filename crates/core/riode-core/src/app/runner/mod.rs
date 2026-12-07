@@ -5,6 +5,7 @@ mod imports {
     pub(super) use crate::app::extension::AppExtension;
     pub(super) use crate::input::CursorIcon;
     pub(super) use crate::runtime::Engine;
+    pub(super) use crate::foundation::narrow::{self, Rounding};
 }
 
 pub mod backend;

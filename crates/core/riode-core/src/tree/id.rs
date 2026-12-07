@@ -21,6 +21,14 @@ impl NodeId {
     /// identity the reactive layer hands back at publication time.
     #[inline(always)]
     pub const fn unpack(packed: u64) -> Self {
-        Self::new(packed as u32, (packed >> 32) as u32)
+        // Splitting a `u64` into its two halves is what `as` says exactly — the low thirty-two
+        // bits and the high ones, with no range left to check. A `const fn` has no `try_from`
+        // to reach for, so the cast stays and says why.
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "the low and high halves of a u64 are a u32 each, by construction"
+        )]
+        let (index, generation) = (packed as u32, (packed >> 32) as u32);
+        Self::new(index, generation)
     }
 }

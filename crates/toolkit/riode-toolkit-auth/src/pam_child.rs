@@ -238,7 +238,7 @@ extern "C" fn conversation(
         if style != 3 && style != 4 {
             match Frames::new(&mut state.reader).read() {
                 Ok(PamEvent::Response(PamResponse { response, .. })) => {
-                    replies.answer(index as libc::c_int, &response);
+                    replies.answer(libc::c_int::try_from(index).unwrap_or(libc::c_int::MAX), &response);
                 }
                 _ => return 4, // PAM_CONV_ERR (libpam frees the array)
             }

@@ -27,7 +27,7 @@ impl Backoff {
                 let shift = attempt.min(16);
                 let millis = base.as_millis().saturating_mul(1u128 << shift);
                 let capped = millis.min(cap.as_millis());
-                Duration::from_millis(capped as u64)
+                Duration::from_millis(u64::try_from(capped).unwrap_or(u64::MAX))
             }
         }
     }

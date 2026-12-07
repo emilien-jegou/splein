@@ -54,7 +54,7 @@ impl Batch {
             .iter()
             .position(|existing| Arc::ptr_eq(existing, &gpu))
         {
-            Some(index) => index as u32,
+            Some(index) => counts::fitted(index),
             None => {
                 let index = counts::fitted(self.image_binds.len());
                 self.image_binds.push(gpu);

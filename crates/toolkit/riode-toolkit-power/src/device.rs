@@ -160,12 +160,24 @@ impl UpDevice {
         self.time_to_full.clone()
     }
 
+/// A daemon capacity in `0..=100` as the fraction the model publishes.
+///
+/// The daemon reports whole percent; the model publishes `0..=1` as `f32`, and the one
+/// narrowing is here.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a percentage is a `f32` fraction and this is the one door into it"
+)]
+fn percent(capacity: f64) -> f32 {
+    (capacity / 100.0) as f32
+}
+
     /// Battery health as a fraction of original capacity (`Capacity`, 0..100
     /// normalized). `None` until the daemon reports a usable value.
     pub fn health(&self) -> Computed<Option<f32>> {
         self.capacity.map(|capacity| {
             if capacity > 0.0 && capacity <= 100.0 {
-                Some((capacity / 100.0) as f32)
+                Some(Self::percent(capacity))
             } else {
                 None
             }

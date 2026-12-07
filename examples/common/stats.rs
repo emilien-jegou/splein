@@ -123,6 +123,25 @@ fn rebuilt(diagnostics: &FrameDiagnostics) -> bool {
         || ms(diagnostics.timings.raster) > WORK_RASTER_MS
 }
 
+/// The sample a quantile `q` names out of `last + 1`.
+///
+/// The rank is a position, so the product is clamped to the window before the narrowing and
+/// the cast says it is the whole sample.
+fn rank(q: f64, last: usize) -> usize {
+    if !q.is_finite() || last == 0 {
+        return 0;
+    }
+    let span = last as f64;
+    let clamped = (q.clamp(0.0, 1.0) * span).round().clamp(0.0, span);
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "clamped to 0..=last one line up, so the cast is the rounded rank"
+    )]
+    let index = clamped as usize;
+    index
+}
+
 /// Nearest-rank percentile of an unsorted window; `0.0` for an empty one.
 fn percentile(samples: &[f64], q: f64) -> f64 {
     if samples.is_empty() {
@@ -131,10 +150,7 @@ fn percentile(samples: &[f64], q: f64) -> f64 {
     let mut sorted = samples.to_vec();
     sorted.sort_by(|a, b| a.total_cmp(b));
     // Nearest rank, in whole numbers: the sample a quantile names is an index.
-    let last = sorted.len() - 1;
-    let rank = (q.clamp(0.0, 1.0) * last as f64).round();
-    let index = usize::try_from(rank as u64).unwrap_or(last).min(last);
-    sorted[index]
+    sorted[rank(q, sorted.len() - 1)]
 }
 
 impl AppExtension for Stats {

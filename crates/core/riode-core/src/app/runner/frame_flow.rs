@@ -3,6 +3,8 @@
 use smallvec::SmallVec;
 use std::time::{Duration, Instant};
 
+use super::imports::{narrow, Rounding};
+
 use crate::app::extension::{AppExtension, OverlayCaps};
 use crate::app::painter::OverlayPainter;
 use crate::app::runner::backend::{
@@ -87,13 +89,14 @@ fn sync_viewport(
     } else {
         1.0
     };
-    engine.set_scale_factor(scale as f32);
+    engine.set_scale_factor(narrow::factor(scale));
     let Some((pw, ph)) = resize_to else {
         return;
     };
     // Winit reports the surface in physical pixels; layout and input live in
     // logical pixels. The backend keeps the physical size.
-    let logical = |value: u32| ((value as f64 / scale).round() as u32).max(1);
+    let logical =
+        |value: u32| narrow::counted(f64::from(value) / scale, u32::MAX, Rounding::Nearest).max(1);
     backend.resize(pw.max(1), ph.max(1));
     engine.resize(logical(pw), logical(ph));
 }

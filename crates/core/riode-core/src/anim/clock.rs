@@ -2,6 +2,8 @@
 
 use std::time::Instant;
 
+use super::imports::{narrow, Rounding};
+
 /// Longest measured delta accepted, so a stall cannot teleport an animation.
 const MAX_DELTA_SECS: f32 = 0.1;
 
@@ -147,7 +149,8 @@ impl Clock {
         let timed_steps = if self.accumulated < FIXED_STEP_SECS {
             0
         } else {
-            ((self.accumulated / FIXED_STEP_SECS).floor() as u32).min(MAX_STEPS_PER_FRAME)
+            narrow::whole(self.accumulated / FIXED_STEP_SECS, Rounding::Floor)
+                .min(MAX_STEPS_PER_FRAME)
         };
         if timed_steps == 0 && self.step_requests == 0 {
             return (0, 0.0);

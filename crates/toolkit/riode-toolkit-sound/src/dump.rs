@@ -19,6 +19,18 @@ pub enum DumpError {
     Json(String),
 }
 
+/// A JSON number as the `f32` a publication property holds.
+///
+/// PipeWire's properties are `f64` in JSON and `f32` in the model; the narrowing is the
+/// model's own precision, stated once.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "the publication model is `f32` and this is the one door into it"
+)]
+fn widened(value: f64) -> f32 {
+    value as f32
+}
+
 /// Parses a `pw-dump` JSON document into audio nodes (anything with a
 /// media.class; the shell filters).
 ///
@@ -38,8 +50,8 @@ pub fn parse_dump(dump: &str) -> Result<Vec<SoundNode>, DumpError> {
 fn parse_node(object: &Json) -> Option<SoundNode> {
     let info = &object["info"];
     let props = &info["props"];
-    let id = object["id"].as_u64()? as u32;
-    let serial = props["object.serial"].as_u64()? as u32;
+    let id = u32::try_from(object["id"].as_u64()?).ok()?;
+    let serial = u32::try_from(props["object.serial"].as_u64()?).ok()?;
     let media_class = props["media.class"].as_str().unwrap_or_default();
     let volume = parse_props_param(&info["params"]["Props"]);
     Some(SoundNode {
@@ -67,7 +79,7 @@ fn parse_props_param(param: &Json) -> VolumeProps {
         mute: props["mute"].as_bool().unwrap_or(false),
         volume_step: props["channelVolumes.step"]
             .as_f64()
-            .map(|step| step as f32)
+            .map(widened)
             .unwrap_or(-1.0),
     }
 }
@@ -87,7 +99,7 @@ fn string_list(value: &Json) -> Vec<String> {
 fn float_list(value: &Json) -> Vec<f32> {
     value
         .as_array()
-        .map(|array| array.iter().filter_map(Json::as_f64).map(|v| v as f32).collect())
+        .map(|array| array.iter().filter_map(Json::as_f64).map(widened).collect())
         .unwrap_or_default()
 }
 

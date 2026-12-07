@@ -113,9 +113,9 @@ impl FrozenLayout {
         buf.extend_from_slice(&VERSION.to_le_bytes());
         buf.extend_from_slice(&self.viewport_w.to_le_bytes());
         buf.extend_from_slice(&self.viewport_h.to_le_bytes());
-        buf.extend_from_slice(&(entries.len() as u32).to_le_bytes());
+        buf.extend_from_slice(&u32::try_from(entries.len()).unwrap_or(u32::MAX).to_le_bytes());
         for e in entries {
-            buf.extend_from_slice(&(e.path.len() as u32).to_le_bytes());
+            buf.extend_from_slice(&u32::try_from(e.path.len()).unwrap_or(u32::MAX).to_le_bytes());
             buf.extend_from_slice(e.path.as_bytes());
             for v in [
                 e.constraints.min_width,

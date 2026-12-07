@@ -5,6 +5,7 @@
 //! current frame; different markers are independent and must not be summed as
 //! if they were mutually exclusive phases.
 
+use super::imports::narrow;
 use std::{
     cell::Cell,
     marker::PhantomData,
@@ -126,7 +127,7 @@ impl Drop for Probe {
         let Some(started) = self.started.take() else {
             return;
         };
-        let elapsed = started.elapsed().as_nanos().min(u64::MAX as u128) as u64;
+        let elapsed = narrow::nanos(started.elapsed().as_nanos());
         let index = self.marker as usize;
         FRAME_SAMPLES.with(|samples| {
             let mut current = samples.get();

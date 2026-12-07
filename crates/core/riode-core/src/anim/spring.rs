@@ -1,7 +1,7 @@
 // Single responsibility: Spring parameters and the stateful simulation that settles them.
 
 use super::transition::Transition;
-use super::imports::{Animated, Readable, Signal};
+use super::imports::{narrow, Animated, Readable, Rounding, Signal};
 
 /// Longest frame delta simulated, so a stalled frame cannot teleport a spring.
 pub(super) const MAX_DELTA_SECS: f32 = 0.1;
@@ -25,7 +25,7 @@ pub(crate) fn stable_substeps(spring: Spring, dt: f32) -> (u32, f32) {
     } else {
         dt
     };
-    let steps = (dt / budgeted).ceil().clamp(1.0, MAX_STEPS as f32) as u32;
+    let steps = narrow::bounded(dt / budgeted, MAX_STEPS, Rounding::Ceil).max(1);
     (steps, dt / steps as f32)
 }
 

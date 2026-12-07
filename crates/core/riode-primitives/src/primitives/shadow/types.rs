@@ -53,7 +53,14 @@ impl IntoF32 for f32 {
 }
 impl IntoF32 for f64 {
     fn into_f32(self) -> f32 {
-        self as f32
+        // A shadow radius and a blur sigma are authored as `f64` and shaded as `f32`; the
+        // narrowing is the pipeline's precision, stated once here.
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "the shading pipeline is `f32` and this is the one door into it"
+        )]
+        let narrowed = self as f32;
+        narrowed
     }
 }
 impl IntoF32 for i32 {

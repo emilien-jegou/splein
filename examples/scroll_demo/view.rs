@@ -9,18 +9,30 @@ use super::selection::*;
 use riode::prelude::*;
 use riode::riode_input::use_input;
 
+/// Seconds for one full sweep of the page's translation.
+const PERIOD_SECS: f64 = 16.0;
+
+/// The triangle wave the page rides, as the `f32` the transform is built in.
+///
+/// The clock is `f64`; this is the one narrowing into the layout's precision.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "the transform pipeline is `f32` and this is the one door into it"
+)]
+fn triangle(secs: f64) -> f32 {
+    let phase = (secs % PERIOD_SECS) / PERIOD_SECS;
+    let tri = if phase < 0.5 {
+        phase * 2.0
+    } else {
+        2.0 - phase * 2.0
+    };
+    tri as f32
+}
+
 #[component(name = "scroll_demo::Page")]
 pub fn Page() -> impl IntoElement {
     let clock = use_frame_clock();
-    let t = clock.map(|secs| {
-        let phase = (secs % 16.0) / 16.0;
-        let tri = if phase < 0.5 {
-            phase * 2.0
-        } else {
-            2.0 - phase * 2.0
-        };
-        tri as f32
-    });
+    let t = clock.map(triangle);
 
     let x = t.clone().map(|v| v * TRAVEL);
     let y = t.clone().map(|v| v * TRAVEL);

@@ -47,8 +47,21 @@ struct Slot {
 /// Scattered placement has to be reproducible: a benchmark that lays its elements out differently
 /// every run measures a different frame. This is a hash, not a random number generator, so the
 /// layout is a pure function of `(index, salt)` and a rerun replays it exactly.
+/// A frame clock's seconds as the `f32` an animation angle is computed in.
+///
+/// The clock is `f64` and the geometry is `f32`; the narrowing is the engine's own precision,
+/// stated once here.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "the animation pipeline is `f32` and this is the one door into it"
+)]
+fn seconds_of(seconds: f64) -> f32 {
+    seconds as f32
+}
+
 fn jitter(index: usize, salt: u32) -> f32 {
-    let mut x = (index as u32).wrapping_mul(0x9E37_79B9) ^ salt.wrapping_mul(0x85EB_CA6B);
+    let mut x = u32::try_from(index).unwrap_or(u32::MAX).wrapping_mul(0x9E37_79B9)
+        ^ salt.wrapping_mul(0x85EB_CA6B);
     x ^= x >> 16;
     x = x.wrapping_mul(0x7FEB_352D);
     x ^= x >> 15;
@@ -97,7 +110,7 @@ pub fn Page() -> impl IntoElement {
     // One clock for every moving thing, so the backdrop is a deterministic function of the frame
     // and a rerun of the same scenario replays the same animation.
     let clock = use_frame_clock();
-    let angle = clock.map(|seconds| seconds as f32 * std::f32::consts::TAU * MOTION_HZ);
+    let angle = clock.map(|seconds| seconds_of(seconds) * std::f32::consts::TAU * MOTION_HZ);
     let sweep = |amplitude: f32, speed: f32, phase: f32| {
         angle.map(move |angle| amplitude * (angle * speed + phase).sin())
     };
