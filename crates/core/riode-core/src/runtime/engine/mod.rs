@@ -34,6 +34,7 @@ mod frame;
 mod input;
 mod presentation;
 mod probe;
+#[cfg(feature = "hot-reload")]
 mod reload;
 mod roots;
 mod selection;
