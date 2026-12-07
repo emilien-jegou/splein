@@ -92,11 +92,6 @@ splices nothing — so `{maybe_label}` with `Option<String>` no longer needs an 
     trait, the prelude, `Presenting` as the thing it wraps.
   - Needs: a decision on where that gate runs, since it cannot be `cargo lint`.
 
-- [?] 🔬 **`docs/` still shows the old wrapper** — 37 `<text` occurrences under `docs/` (research and design
-  notes). Not verified whether these describe the current surface or are historical records.
-  - Gate: a decision — either they are records and stay as written, or the ones that describe today's
-    surface are corrected.
-
 ## Verification debt
 
 Discharged 2026-12-10. Every crate in the `view!` chain re-ran green after the defensive audit's
