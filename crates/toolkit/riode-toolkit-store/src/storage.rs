@@ -12,7 +12,8 @@ use riode_toolkit_common::{use_runtime, Shared};
 
 use crate::handle::Handle;
 use crate::namespace::Namespace;
-use crate::naming::{decode, file_name};
+use crate::entries;
+use crate::naming::file_name;
 use crate::scope::Scope;
 
 #[path = "queue.rs"]
@@ -169,8 +170,9 @@ impl Storage {
     /// `write` let any crate plant bytes no reader understands, which is not a
     /// corruption the store can report — `use_record` reports "parse" and the
     /// value the user had is already overwritten.
-    pub(crate) fn read(&self, key: &str) -> Option<Vec<u8>> {
-        std::fs::read(self.path_for(key)).ok()
+    /// Reads one key's bytes, keeping "absent" and "unreadable" apart.
+    pub fn read(&self, key: &str) -> std::io::Result<Option<Vec<u8>>> {
+        entries::read_key(&self.path_for(key), key)
     }
 
     /// Enqueues a key's bytes; the flusher or [`Storage::flush`] writes them.
@@ -196,19 +198,10 @@ impl Storage {
         self.queue.drain(&self.dir, self.id)
     }
 
-    /// Every key present on disk.
-    pub fn keys(&self) -> Vec<String> {
-        let Ok(entries) = std::fs::read_dir(&self.dir) else {
-            return Vec::new();
-        };
-        entries
-            .flatten()
-            .filter_map(|entry| {
-                let name = entry.file_name().to_string_lossy().into_owned();
-                let stem = name.strip_suffix(".json")?;
-                decode(stem)
-            })
-            .collect()
+    /// Every key present on disk; an unreadable directory is an error, not an
+    /// empty store.
+    pub fn keys(&self) -> std::io::Result<Vec<String>> {
+        entries::keys_in(&self.dir)
     }
 
     /// Deletes a key, from disk and from the queue.
@@ -316,9 +309,18 @@ mod tests {
 
         storage.flush();
 
-        assert_eq!(storage.read("one").as_deref(), Some(b"1".as_slice()));
-        assert_eq!(storage.read("two").as_deref(), Some(b"2".as_slice()));
-        assert!(storage.read("gone").is_none(), "a removal must not publish");
+        assert_eq!(
+            storage.read("one").expect("read").as_deref(),
+            Some(b"1".as_slice())
+        );
+        assert_eq!(
+            storage.read("two").expect("read").as_deref(),
+            Some(b"2".as_slice())
+        );
+        assert!(
+            storage.read("gone").expect("read").is_none(),
+            "a removal must not publish"
+        );
         assert_eq!(storage.queue.len(), 0, "nothing may stay queued");
         std::fs::remove_dir_all(&dir).ok();
     }
@@ -340,7 +342,10 @@ mod tests {
             storage.flush_report().retained <= 1,
             "a retain is reported, never a publish"
         );
-        assert!(storage.read("setting").is_none());
+        assert!(
+            storage.read("setting").is_err(),
+            "a path that cannot be a file is unreadable, not absent"
+        );
         std::fs::remove_dir_all(&root).ok();
     }
 

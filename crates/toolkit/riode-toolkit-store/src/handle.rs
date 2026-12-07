@@ -48,15 +48,16 @@ impl Handle {
     }
 
     /// This handle's own keys, prefix stripped.
-    pub(crate) fn keys(&self) -> Vec<String> {
-        self.storage
-            .keys()
+    pub(crate) fn keys(&self) -> std::io::Result<Vec<String>> {
+        Ok(self
+            .storage
+            .keys()?
             .into_iter()
             .filter_map(|key| key.strip_prefix(&self.prefix).map(str::to_string))
-            .collect()
+            .collect())
     }
 
-    pub(crate) fn read(&self, key: &str) -> Option<Vec<u8>> {
+    pub(crate) fn read(&self, key: &str) -> std::io::Result<Option<Vec<u8>>> {
         self.storage.read(&self.full(key))
     }
 

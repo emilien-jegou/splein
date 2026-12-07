@@ -55,9 +55,20 @@ where
     let loaded = use_cell(|| false);
     if !*loaded.borrow() {
         *loaded.borrow_mut() = true;
-        if let Some(bytes) = handle.read(&key) {
-            if let Ok(stored) = serde_json::from_slice::<T>(&bytes) {
-                signal.set(stored);
+        match handle.read(&key) {
+            Ok(Some(bytes)) => {
+                if let Ok(stored) = serde_json::from_slice::<T>(&bytes) {
+                    signal.set(stored);
+                }
+            }
+            Ok(None) => {}
+            Err(error) => {
+                tracing::warn!(
+                    target: "riode::toolkit",
+                    key = %key,
+                    %error,
+                    "store: persisted value unreadable; keeping the in-memory one"
+                );
             }
         }
     }
@@ -172,7 +183,7 @@ mod tests {
         // And the edit still lands on disk.
         storage.flush();
         assert_eq!(
-            storage.read("filter").as_deref(),
+            storage.read("filter").expect("read").as_deref(),
             Some(&b"\"new\""[..]),
             "the edit must still land on disk"
         );

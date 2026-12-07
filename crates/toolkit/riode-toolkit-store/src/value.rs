@@ -39,10 +39,17 @@ pub(crate) fn scoped_in<T>(handle: Handle, key: String, default: T) -> Signal<T>
 where
     T: Serialize + DeserializeOwned + Clone + 'static,
 {
-    let initial = handle
-        .read(&key)
-        .and_then(|bytes| serde_json::from_slice::<T>(&bytes).ok())
-        .unwrap_or(default);
+    // Absent and unreadable both leave the default in the signal, and only one of
+    // them is ordinary: a stored value this process may not read is a warning, not
+    // a reason to pretend the key was never set.
+    let initial = match handle.read(&key) {
+        Ok(Some(bytes)) => serde_json::from_slice::<T>(&bytes).unwrap_or(default),
+        Ok(None) => default,
+        Err(error) => {
+            tracing::warn!(target: "riode::toolkit", key = %key, %error, "store: falling back to the default");
+            default
+        }
+    };
     let value = use_signal(initial);
 
     // Every write re-serializes and enqueues. The queue coalesces, so a slider
@@ -151,9 +158,14 @@ pub(crate) fn cached_in<T>(handle: Handle, key: String, ttl: Duration) -> Cached
 where
     T: Serialize + DeserializeOwned + Clone + 'static,
 {
-    let loaded = handle
-        .read(&key)
-        .and_then(|bytes| serde_json::from_slice::<StoredEnvelope<T>>(&bytes).ok());
+    let loaded = match handle.read(&key) {
+        Ok(Some(bytes)) => serde_json::from_slice::<StoredEnvelope<T>>(&bytes).ok(),
+        Ok(None) => None,
+        Err(error) => {
+            tracing::warn!(target: "riode::toolkit", key = %key, %error, "store: cache entry unreadable");
+            None
+        }
+    };
 
     let (value, stored_at) = match loaded {
         Some(envelope) if now_secs().saturating_sub(envelope.stored_at) <= ttl.as_secs() => {

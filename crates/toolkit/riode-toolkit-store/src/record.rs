@@ -206,7 +206,7 @@ fn load<T>(
 where
     T: DeserializeOwned,
 {
-    let Some(bytes) = handle.read(key) else {
+    let Some(bytes) = handle.read(key).map_err(|error| format!("read: {error}"))? else {
         return Ok(None);
     };
     let envelope: Envelope = serde_json::from_slice(&bytes).map_err(|e| format!("parse: {e}"))?;

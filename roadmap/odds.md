@@ -4,7 +4,7 @@
 > `.agents/roadmap-process.md`
 
 The source is `docs/bug-investigations/odds.md`: 60 negative or neutral entries scored out of 5. This
-file carries the 28 scoring **3/5 and above**, priority is the score, and the sections are ordered by
+file carries the 27 scoring **3/5 and above**, priority is the score, and the sections are ordered by
 it; the 27 below the line are `odds-deferred.md`.
 
 A heading is a triage band, not certainty: the audit's rule is inherited — *finding a source location
@@ -22,13 +22,6 @@ there, because the tree moved after the audit was written.
     branch), `wire.rs` (ownership).
   - Gate: a forced start failure asserting the box is dropped (a `Drop` counter), or ownership on a
     guard so the branch cannot skip it.
-- [ ] 🐛 **Storage reads turn every I/O failure into absence** *(odds 5)* — permission, device and
-  missing-file errors all collapse into `None`, so "cannot read" is reported as "no data".
-  - Why: absence is an answer the caller acts on — it writes a default over the data it was about.
-  - Where: the read helpers swallowing `io::Error` into `Option` in `crates/toolkit/riode-toolkit-io`
-    and `riode-toolkit-store` — grep `ErrorKind::NotFound`, `unwrap_or_default`.
-  - Gate: `NotFound` and `PermissionDenied` distinguishable at the caller (`io::Result<Option<T>>` or
-    a typed absence), default-writing moved to the `NotFound` arm.
 - [?] 🐛 **Wayland poll errors become idle timeouts** *(odds 6)* — a poll failure was treated as
   "nothing happened", so a dead connection was retried as if the compositor were quiet. Landed as a
   `Readiness` enum (`Readable`/`Idle`/`Interrupted`/`Failed`) with four classifier tests in

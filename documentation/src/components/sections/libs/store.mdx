@@ -64,6 +64,12 @@ scope's coalescing queue and flusher, so it costs nothing extra, and `keys()`,
 `remove(key)` and `flush()` on it only ever see its own keys. A library should
 take a namespace named after itself; an application's own keys need none.
 
+`keys()` answers `io::Result<Vec<String>>`, not a bare list, and the same
+distinction runs through the typed layers: a key that is *not there* is the only
+"no stored value", and one the process may not read is an error it warns about.
+That matters at the one moment it can bite — a default written over a value the
+process merely failed to read is data loss wearing the mask of a first run.
+
 The raw byte verbs (`read`, `write`) are not part of the public surface: a store
 value is written and read by the typed layers above, each of which writes a shape
 its own reader can parse, so nobody can plant bytes no reader understands. Where a

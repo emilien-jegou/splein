@@ -57,7 +57,10 @@ impl Namespace {
     }
 
     /// Every key this namespace owns, with the prefix stripped.
-    pub fn keys(&self) -> Vec<String> {
+    ///
+    /// An unreadable scope is an error, not an empty one: a caller about to write
+    /// a default over "no keys" has to see the difference.
+    pub fn keys(&self) -> std::io::Result<Vec<String>> {
         self.handle.keys()
     }
 

@@ -46,12 +46,12 @@ fn two_crates_with_one_key_do_not_share_a_value() {
     storage.namespace("collide-settings").flush();
 
     assert_eq!(
-        storage.namespace("collide-settings").keys(),
+        storage.namespace("collide-settings").keys().expect("keys"),
         vec!["theme.accent".to_string()],
         "the namespace reports its own keys, unprefixed"
     );
     assert_eq!(
-        storage.namespace("collide-plugin").keys(),
+        storage.namespace("collide-plugin").keys().expect("keys"),
         vec!["theme.accent".to_string()]
     );
     assert_eq!(settings.get(), "red");
@@ -82,9 +82,9 @@ fn a_namespace_removes_only_its_own_key() {
     assert_eq!(settings_space.name(), "remove-settings");
 
     assert!(settings_space.remove("accent"));
-    assert!(settings_space.keys().is_empty());
+    assert!(settings_space.keys().expect("keys").is_empty());
     assert_eq!(
-        storage.namespace("remove-plugin").keys(),
+        storage.namespace("remove-plugin").keys().expect("keys"),
         vec!["accent".to_string()],
         "removing one crate's key must not touch another's"
     );
@@ -115,7 +115,7 @@ fn a_key_that_reads_like_a_prefix_does_not_cross_the_boundary() {
     assert_eq!(root.get(), "", "the namespace's write must not reach the root");
     assert_eq!(namespaced.get(), "namespace-value");
     assert_eq!(
-        storage.namespace("boundary").keys(),
+        storage.namespace("boundary").keys().expect("keys"),
         vec!["accent".to_string()],
         "the namespace must not claim the root space's `boundary/accent`"
     );
@@ -123,7 +123,7 @@ fn a_key_that_reads_like_a_prefix_does_not_cross_the_boundary() {
     root.set("root-value".to_string());
     storage.flush();
     assert_eq!(
-        storage.namespace("boundary").keys(),
+        storage.namespace("boundary").keys().expect("keys"),
         vec!["accent".to_string()],
         "a root write must not appear inside the namespace"
     );
@@ -154,7 +154,7 @@ fn a_namespaced_cache_does_not_write_the_root_key() {
     );
 
     cache.invalidate();
-    assert!(storage.namespace("cache-search").keys().is_empty());
+    assert!(storage.namespace("cache-search").keys().expect("keys").is_empty());
 }
 
 #[test]

@@ -47,6 +47,7 @@
 pub mod backend;
 /// The `clock` module.
 pub mod clock;
+mod entries;
 /// The `namespace` module.
 pub mod namespace;
 
