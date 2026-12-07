@@ -126,15 +126,6 @@ module-import	crates/core/riode-core/src/input/hit.rs
 module-import	crates/core/riode-core/src/input/router.rs
 module-import	crates/core/riode-core/src/input/selection.rs
 module-import	crates/core/riode-core/src/input/tracker.rs
-module-import	crates/core/riode-core/src/layout/allocate_absolute.rs
-module-import	crates/core/riode-core/src/layout/allocate_cross.rs
-module-import	crates/core/riode-core/src/layout/allocate_main.rs
-module-import	crates/core/riode-core/src/layout/engine.rs
-module-import	crates/core/riode-core/src/layout/group_measure.rs
-module-import	crates/core/riode-core/src/layout/measure.rs
-module-import	crates/core/riode-core/src/layout/min_size.rs
-module-import	crates/core/riode-core/src/layout/report.rs
-module-import	crates/core/riode-core/src/layout/wrap.rs
 module-import	crates/core/riode-core/src/pipeline/compile/context.rs
 module-import	crates/core/riode-core/src/pipeline/compile/emit.rs
 module-import	crates/core/riode-core/src/pipeline/compile/hierarchy.rs

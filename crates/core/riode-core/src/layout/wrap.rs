@@ -8,14 +8,12 @@
 
 use smallvec::SmallVec;
 
-use crate::foundation::Constraints;
-use crate::foundation::{Alignment, Distribution, Padding, Point, ResolvedRect};
-use crate::layout::allocate_cross::{resolve_child_cross, CrossMargins};
-use crate::layout::allocate_main::{allocate_main_axis, MainAxisItems};
-use crate::layout::engine::layout_node_full;
-use crate::layout::desired::{compute_child_desired, compute_child_desired_for_height};
-use crate::layout::report::LayoutResult;
-use crate::tree::{DirtyFlags, NodeId, TreeArena};
+use super::imports::*;
+use super::allocate_cross::{resolve_child_cross, CrossMargins};
+use super::allocate_main::{allocate_main_axis, MainAxisItems};
+use super::engine::layout_node_full;
+use super::desired::{compute_child_desired, compute_child_desired_for_height};
+use super::report::LayoutResult;
 
 /// Index ranges (`start..end`) of children per line, in order.
 pub(crate) fn plan_lines(desired: &[f32], avail: f32, gap_main: f32) -> Vec<(usize, usize)> {
@@ -230,7 +228,7 @@ pub(crate) fn layout_wrapped_horizontal(
             };
             // Percent resolves against the container; everything else bands.
             let parent = match height_intent {
-                crate::foundation::Size::Percent(_) => content_h,
+                Size::Percent(_) => content_h,
                 _ => band_outer,
             };
             let (content, offset) = resolve_child_cross(
@@ -300,12 +298,12 @@ fn horizontal_band(
         };
         intrinsics.push(intrinsic);
         let drive = match height_intent {
-            crate::foundation::Size::Fit => intrinsic + m_top + m_bottom,
-            crate::foundation::Size::Fixed(v) => v.max(0.0) + m_top + m_bottom,
-            crate::foundation::Size::Percent(r) if layout.content_h.is_finite() => {
+            Size::Fit => intrinsic + m_top + m_bottom,
+            Size::Fixed(v) => v.max(0.0) + m_top + m_bottom,
+            Size::Percent(r) if layout.content_h.is_finite() => {
                 (layout.content_h * r).max(0.0)
             }
-            crate::foundation::Size::Fill | crate::foundation::Size::Fold
+            Size::Fill | Size::Fold
                 if layout.content_h.is_finite() =>
             {
                 layout.content_h
@@ -348,12 +346,12 @@ fn vertical_band(
         };
         intrinsics.push(intrinsic);
         let drive = match width_intent {
-            crate::foundation::Size::Fit => intrinsic + m_left + m_right,
-            crate::foundation::Size::Fixed(v) => v.max(0.0) + m_left + m_right,
-            crate::foundation::Size::Percent(r) if layout.content_w.is_finite() => {
+            Size::Fit => intrinsic + m_left + m_right,
+            Size::Fixed(v) => v.max(0.0) + m_left + m_right,
+            Size::Percent(r) if layout.content_w.is_finite() => {
                 (layout.content_w * r).max(0.0)
             }
-            crate::foundation::Size::Fill | crate::foundation::Size::Fold
+            Size::Fill | Size::Fold
                 if layout.content_w.is_finite() =>
             {
                 layout.content_w
@@ -434,7 +432,7 @@ pub(crate) fn layout_wrapped_vertical(
                 )
             };
             let parent = match width_intent {
-                crate::foundation::Size::Percent(_) => content_w,
+                Size::Percent(_) => content_w,
                 _ => band_outer,
             };
             // `resolve_child_cross` is axis-agnostic: parent band, intent,

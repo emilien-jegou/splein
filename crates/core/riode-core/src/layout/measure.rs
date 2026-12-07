@@ -1,10 +1,7 @@
 // Single responsibility: Intrinsic sizing and content-leaf measurement.
 
-use crate::foundation::{Constraints, IntrinsicSize, Px, Size};
-use crate::layout::group_measure::measure_group_intrinsic;
-use crate::tree::kind::MeasureCtx;
-use crate::tree::NodeId;
-use crate::tree::TreeArena;
+use super::imports::*;
+use super::group_measure::measure_group_intrinsic;
 
 pub(crate) fn resolve_desired_dimension(size: Size, intrinsic: Px, parent_dim: Option<f32>) -> Px {
     match size {
@@ -18,9 +15,9 @@ pub(crate) fn resolve_desired_dimension(size: Size, intrinsic: Px, parent_dim: O
 /// The width an aspect fit may reason from, if the constraints give one: an unbounded axis has no
 /// width to derive a height from, which is `None` rather than a zero-height box.
 fn ceiling(width: f32) -> Option<Px> {
-    match crate::foundation::Bound::at(width) {
-        crate::foundation::Bound::At(px) => Some(px),
-        crate::foundation::Bound::Unbounded => None,
+    match Bound::at(width) {
+        Bound::At(px) => Some(px),
+        Bound::Unbounded => None,
     }
 }
 
@@ -94,7 +91,7 @@ fn measure_intrinsic_uncached(
     constraints: Constraints,
     for_height: bool,
 ) -> IntrinsicSize {
-    let _component_measure_span = crate::runtime::frame_profile::component_work_span(
+    let _component_measure_span = component_work_span(
         arena.get(node_id).component_owner.as_ref(),
         "intrinsic_measure",
     );
@@ -146,7 +143,7 @@ fn measure_intrinsic_uncached(
 }
 
 pub(crate) fn aspect_fit_height(
-    style: &crate::tree::NodeStyle,
+    style: &NodeStyle,
     constraints: Constraints,
 ) -> Option<Px> {
     let ratio = style
@@ -166,8 +163,8 @@ pub(crate) fn aspect_fit_height(
 
 #[cfg(test)]
 mod tests {
+    use super::super::imports::*;
     use super::*;
-    use crate::tree::NodeStyle;
 
     #[test]
     fn aspect_fit_height_derives_leaf_height_from_fixed_width() {

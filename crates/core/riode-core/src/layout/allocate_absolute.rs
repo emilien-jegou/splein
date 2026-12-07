@@ -1,7 +1,6 @@
 // Single responsibility: Immediate-parent absolute anchoring incorporating external child margins.
 
-use crate::foundation::{Anchor, ResolvedRect};
-use crate::tree::LayoutNode;
+use super::imports::*;
 
 #[derive(Copy, Clone)]
 enum Align1D {
@@ -58,13 +57,13 @@ pub(crate) fn resolve_absolute_child(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::foundation::Anchor;
+    use super::super::imports::*;
 
     #[test]
     fn oversized_end_anchored_child_stays_at_the_start_margin() {
         let mut node = LayoutNode::default();
         node.style.anchor = Some(Anchor::BottomRight);
-        node.style.margin = crate::foundation::Margin::sides(6.0, 0.0, 0.0, 4.0);
+        node.style.margin = Margin::sides(6.0, 0.0, 0.0, 4.0);
 
         let rect = resolve_absolute_child(&node, 20.0, 20.0, 30.0, 40.0);
 

@@ -1,13 +1,10 @@
 // Responsibility: Proves `layout::forget` — a box whose next move is an arrival, not a glide.
 
-use super::{drain, forget};
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use super::super::super::dsl::ElementRef;
-use super::super::super::reactive::ReactiveRuntime;
-use super::super::super::foundation::ResolvedRect;
-use super::super::super::tree::{LayoutNode, NodeId, NodeKind, TreeArena};
+use super::super::imports::*;
+use super::{drain, forget};
 
 /// A box, mid-glide, bound to a handle.
 fn a_gliding_box() -> (TreeArena, ElementRef) {

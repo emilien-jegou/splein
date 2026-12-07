@@ -2,7 +2,7 @@
 
 use smallvec::SmallVec;
 
-use crate::foundation::Distribution;
+use super::imports::*;
 
 /// Main-axis allocation plan containing resolved item sizes and gap interval.
 pub(crate) struct MainAllocPlan {

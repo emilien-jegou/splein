@@ -58,6 +58,27 @@
 //!   resolves cross sizes first for exactly this reason. Custom [`Primitive`](crate::tree::Primitive)s must
 //!   honor the same order in `measure` or wrapped content above them mismeasures.
 
+/// Outside dependencies, gathered for the passes beside this one — the module-boundary rule: a
+/// pass reaches its crate-level imports through here, never through `crate::` from inside the
+/// folder.
+mod imports {
+    pub(super) use crate::foundation::{
+        Alignment, Anchor, Bound, Constraints, DesiredSize, Direction, Distribution, Flex,
+        FlowWrap, GridCols, IntrinsicSize, LayoutPresence, Padding, Point, Position, Px,
+        ResolvedRect, Size,
+    };
+    pub(super) use crate::tree::kind::MeasureCtx;
+    pub(super) use crate::tree::{DirtyFlags, LayoutCache, LayoutNode, NodeId, NodeStyle, TreeArena};
+    pub(super) use crate::runtime::frame_profile::component_work_span;
+    pub(super) use crate::dsl::ElementRef;
+    #[cfg(test)]
+    pub(super) use crate::foundation::Margin;
+    #[cfg(test)]
+    pub(super) use crate::reactive::ReactiveRuntime;
+    #[cfg(test)]
+    pub(super) use crate::tree::NodeKind;
+}
+
 pub(crate) mod allocate_absolute;
 pub(crate) mod allocate_cross;
 pub(crate) mod allocate_main;

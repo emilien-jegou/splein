@@ -11,8 +11,7 @@
 
 use std::cell::RefCell;
 
-use super::super::dsl::ElementRef;
-use super::super::tree::TreeArena;
+use super::imports::*;
 
 thread_local! {
     /// Handles queued since the last drain. The engine is single-threaded by construction, so one

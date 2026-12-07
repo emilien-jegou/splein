@@ -1,6 +1,6 @@
 // Single responsibility: Cross-axis alignment and bounded allocation preserving explicit child sizes.
 
-use crate::foundation::{Alignment, Size};
+use super::imports::*;
 
 /// Resolves a child's final cross-axis content size and offset from its sizing intent.
 ///

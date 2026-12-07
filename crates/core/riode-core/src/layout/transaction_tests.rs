@@ -1,9 +1,8 @@
 // Responsibility: Proves the layout transaction window — one landing, nesting as one window, and a
 // panic that still closes it.
 
+use super::super::imports::*;
 use super::{end_layout_pass, seeds_nothing, transaction};
-use super::super::super::foundation::ResolvedRect;
-use super::super::super::tree::{LayoutNode, NodeId, NodeKind, TreeArena};
 
 /// A box a placement could move.
 fn arena_with_one_box() -> (TreeArena, NodeId) {

@@ -2,22 +2,17 @@
 
 use smallvec::SmallVec;
 
-use crate::foundation::{
-    Alignment, Constraints, Direction, Distribution, FlowWrap, Padding, Point, Position,
-    ResolvedRect, Size,
-};
-use crate::layout::allocate_absolute::resolve_absolute_child;
-use crate::layout::allocate_cross::{resolve_child_cross, CrossMargins};
-use crate::layout::allocate_main::{allocate_main_axis, MainAllocPlan, MainAxisItems};
-use crate::layout::desired::{compute_child_desired, refit_leaf_to_width};
-use crate::layout::measure::{
+use super::imports::*;
+use super::allocate_absolute::resolve_absolute_child;
+use super::allocate_cross::{resolve_child_cross, CrossMargins};
+use super::allocate_main::{allocate_main_axis, MainAllocPlan, MainAxisItems};
+use super::desired::{compute_child_desired, refit_leaf_to_width};
+use super::measure::{
     compute_intrinsic, compute_intrinsic_with_constraints,
 };
-use crate::layout::min_size::compute_min_size;
-use crate::layout::report::LayoutResult;
-use crate::layout::wrap::{layout_wrapped_horizontal, layout_wrapped_vertical, WrapLayout};
-use crate::tree::TreeArena;
-use crate::tree::{DirtyFlags, NodeId};
+use super::min_size::compute_min_size;
+use super::report::LayoutResult;
+use super::wrap::{layout_wrapped_horizontal, layout_wrapped_vertical, WrapLayout};
 
 /// Assigns a child's slot rect, marking it for layout when the slot changed.
 ///
@@ -68,7 +63,7 @@ pub(crate) fn layout_node_full(
     result: &mut LayoutResult,
     parent_abs: Point,
 ) {
-    let _component_layout_span = crate::runtime::frame_profile::component_work_span(
+    let _component_layout_span = component_work_span(
         arena.get(node_id).component_owner.as_ref(),
         "layout",
     );
@@ -625,14 +620,14 @@ fn place_wrapped(
 /// statement (T4.3). The count recomputes from the content width every pass.
 fn grid_col_count(
     dir: Direction,
-    cols: Option<crate::foundation::GridCols>,
+    cols: Option<GridCols>,
     content_w: f32,
     gap_main: f32,
 ) -> Option<usize> {
     if dir != Direction::Horizontal {
         return None;
     }
-    cols.map(|c| c.column_count(crate::foundation::Px::from(content_w), gap_main))
+    cols.map(|c| c.column_count(Px::from(content_w), gap_main))
 }
 
 // The hot inner dispatcher; most of its lines are the three placement
@@ -757,7 +752,7 @@ fn perform_node_layout(
     });
 }
 
-fn promote_flex_fit(size: Size, flex: crate::foundation::Flex) -> Size {
+fn promote_flex_fit(size: Size, flex: Flex) -> Size {
     if size.is_fit() && flex.takes_free_space(false) {
         Size::Fill
     } else {
@@ -796,7 +791,7 @@ fn resolve_node_bounds(
         // a row keeps max-content so rows shrink-to-floor or overflow exactly
         // as before — narrowing re-wraps through the tight follow-up pass.
         // Retained for the height fast path below.
-        let mut width_intrinsic: Option<crate::foundation::IntrinsicSize> = None;
+        let mut width_intrinsic: Option<IntrinsicSize> = None;
         if w_size.is_fit() && !constraints.is_tight_width() {
             let intrinsic = compute_intrinsic(arena, node_id, constraints, false);
             w = intrinsic.width.at_most(constraints.max_width).get();
@@ -885,7 +880,7 @@ fn resolve_axis(size: Size, bound: f32, is_tight: bool) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::promote_flex_fit;
-    use crate::foundation::{Flex, Size};
+    use super::super::imports::*;
 
     #[test]
     fn flex_grow_promotes_fit_independently_of_axis() {
