@@ -29,30 +29,37 @@ real gate.
 
 ## High
 
-- [ ] 🧱 **H4 — Open-by-default re-export surface across three layers** — the prelude's half is done 2026-12-09: it globs `foundation::authoring` (an exhaustive, documented list of the values an app names — `Color`, `Sizing`, `Key`, `Transform`, `Chain`, `Margin`…) instead of `foundation::*`, and `hot_reload::*` left it, so passes, invalidation masks, snapshots, layer paint and `dlopen` machinery are no longer in every app author's glob. Three layers still leak:
+- [ ] 🧱 **H4 — Open-by-default re-export surface across three layers** — the prelude's half and the
+  reload module are closed; the facade still globs core. The prelude globs `foundation::authoring` (an
+  exhaustive, documented list of the values an app names — `Color`, `Sizing`, `Key`, `Transform`,
+  `Chain`, `Margin`…) instead of `foundation::*`, and `hot_reload::*` left it, so passes, invalidation
+  masks, snapshots, layer paint and `dlopen` machinery are not in every app author's glob.
   - Why: any new `pub` item in core becomes application API with no inclusion gate.
-  - Where: `crates/core/riode-facade/src/lib.rs:8` (`pub use riode_core::*` — the facade forwards all 18 core modules), `crates/core/riode-core/src/lib.rs:3-20` (18 `pub mod`, `internal` and `hot_reload` among them), `crates/core/riode-core/src/prelude.rs` (a second, now-bare `hot_reload` mention would re-add the machinery).
-  - Done 2026-12-09: step (1), the `#[doc(hidden)] __contract` module (`crates/core/riode-core/src/contract.rs`) holding the nine paths generated code names — `Margin`, `Sizing`, `Propagation` and the six event types — with `riode-core/macros/src/engine/props.rs` emitting `#runtime::__contract::…` instead of `#runtime::prelude::…`, so a type can no longer enter an app author's glob by being needed by a macro.
-  - Open, in the order the layers stack: (2) `hot_reload` behind a feature (`hot-reload`, on for the dev loop and off for a shipped app), with `riode-shared`/`dev` gated on it; (3) the facade replacing its glob with an enumerated contract, and core's `lib.rs` moving `internal` into `__contract` and demoting what no sibling crate needs.
-  - **Measured with this pass — step (2) is three decouplings, not one `cfg`.** Gating the module in
-    `lib.rs` alone fails the no-feature build in 19 places, and the errors name where the machinery
-    actually lives: `runtime/engine.rs:12` holds `HotReload`, `HotReloadStats`, `ReloadReport` and
-    `SharedFactory` as *engine state*, so a shipped build would lose `Engine`'s reload surface;
-    `app/runner/mod.rs` threads `DevConsole` through `run_event_loop` and
-    `console_input::ConsoleInput::start`, so the console is in the frame loop, not in the module; and
-    `app/config.rs` carries `hot_reload_runner: Option<Box<dyn BuildRunner>>` and
-    `dev_console: Option<DevConsole>` as *builder fields*. Two other crates name the paths
-    (`riode-shared/src/host.rs:6`, `riode-platform-wayland/src/runner.rs:25`). The order that keeps
-    every step compiling: (a) `console.rs` and `init_dev_logging` leave `hot_reload` for `crate::dev`
-    (its `mod imports` gathers them, and the `file-length` baseline entry moves with the file), with
-    `hot_reload` re-exporting both so no path breaks; (b) `Engine`'s reload state becomes an
-    `Option`-free trait the feature fills in, or is gated with its accessors; (c) the feature
-    declares, `pub mod hot_reload` is gated, and `riode-shared`'s `dev` is gated on it.
-    Two decisions are the owner's and neither is inferable from the tree: whether `hot-reload` is a
-    *default* feature (on for the dev loop, off for a shipped app — the item's words) or opt-in for
-    the dev loop; and what `AppConfig::hot_reload(bool)` means when the feature is off — gone (a
-    compile error at the call site, which is the honest door) or a no-op that records intent (which
-    is the silent-absence shape this audit exists to delete).
+  - Where: `crates/core/riode-facade/src/lib.rs` (`pub use riode_core::*` — the facade forwards every
+    core module), and the demotion pass over `crates/core/riode-core/src/lib.rs`'s `pub mod` list.
+  - Done 2026-12-09 — step (1), `#[doc(hidden)] __contract`: `crates/core/riode-core/src/contract.rs`
+    holds the nine paths generated code names — `Margin`, `Sizing`, `Propagation` and the six event
+    types — and `riode-core/macros/src/engine/props.rs` emits `#runtime::__contract::…`, so a type
+    cannot enter an app author's glob by being needed by a macro.
+  - Done 2026-12-10 — step (2), `hot-reload`: `riode-core` declares
+    `hot-reload = ["dep:notify", "dep:libloading"]`, the facade forwards it, and `riode-shared`'s
+    devkit is gated on it. Two decisions were taken here rather than left open, both following the
+    item's own argument that silent absence is the shape this audit deletes: the feature is
+    **default-on** (the dev loop is what a demo is built from, so the loop is the default and a
+    shipped app says `default-features = false`), and the surface **disappears** without it rather
+    than no-opping — `pub mod hot_reload`, `Engine`'s orchestrator field and its six accessors, the
+    staged reload error, the frame report, and `AppConfig::hot_reload`/`hot_reload_with` are all
+    absent, so a build that cannot swap code has no call site to compile. `AppConfig::dev_console`
+    stays ungated: the console selects the tracing filter and prints the frame's failures, which a
+    shipped app keeps.
+  - What is left — step (3), the top layer: the facade replaces its glob with an enumerated contract,
+    and core's `lib.rs` demotes what no sibling crate names. Step (2) is what makes it tractable:
+    `hot_reload` no longer has to be enumerated, because without the feature it is not there.
+  - Measured with the step (2) pass: gating the module in `lib.rs` alone failed the no-feature build in
+    19 places, which is what named the three decouplings — the console and the logging were dev
+    tooling, not reload machinery, and now live in `crate::dev`; the build notes are the reconciler's
+    state, not the reload loop's, and now live in `runtime/instances.rs`; and the registry that maps
+    instances to source files went back to `hot_reload` where its only reader is.
 - [ ] 🔒 **H10 — the surface target is still `wgpu`-typed at the seam** — `WgpuContext::init_target` takes `impl Into<wgpu::SurfaceTarget<'static>>`, so `riode-platform-wayland` names wgpu to build a layer surface and bypasses the `Backend` factory seam the facade otherwise enforces. The rest of this finding closed 2026-12-10: the device chain (`device`, `queue`, `persistent`, `persistent_view`, `instance`, `config`, `adapter_info`, `WgpuRenderer::gpu`) is behind the `probe` feature.
   - Why: a backend the facade does not own should be reachable only through the factory. Today a platform crate links wgpu itself to hand the engine a handle pair, which is one more crate that must track wgpu's major version.
   - Where: `crates/engines/riode-engine-wgpu/src/context.rs` (`init_target`), `crates/platforms/riode-platform-wayland/src/{surface_target.rs,runner.rs}`.
