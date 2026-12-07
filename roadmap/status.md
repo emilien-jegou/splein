@@ -174,7 +174,7 @@ opens that dependency. It sits at 249 of its 250 plan lines, so the next item it
 | `never-crash.md` | the panic policy — what may panic and what must not | 2026-12-05 | 3 | 0 | 0 | policy + 3 open |
 | `seams.md` | the child-value boundary, doc pins, verification debt | 2026-12-05 | 3 | 1 | 2 | open — 2026-12-10: the `{expr}` root is deferred on counted evidence (14 of the 17 `<text>` wrappers under `sections/` state a typography a root run cannot inherit), and the child bound's mechanism is pinned by a `compile_fail,E0277` doc test (the message still needs a UI harness the workspace does not vendor). The verification debt closed the same day: every crate in the `view!` chain, every `riode-toolkit-*` crate and `riode-engine-wgpu`'s whole suite re-ran green. What is left is new: the excluded platform and shim crates are gated by nothing, and `riode-platform-wayland` has drifted to the point of not compiling against `riode-shared` |
 
-Totals: **179 open, 2 unverified, 56 deferred**. Nineteen features; eleven closed.
+Totals: **171 open, 2 unverified, 56 deferred**. Nineteen features; eleven closed.
 
 The three numbers are the column sums, counted from the files rather than carried forward by hand;
 the drift that had accumulated (a `documentation.md` row one short, a `seams.md` deferral double
