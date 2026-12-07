@@ -82,12 +82,30 @@ dials are one `RenderOptions` value read once by the host, `riode-engine-wgpu/sr
     shape), and `geometry.rs`/`layout` are `ResolvedRect`, which is D2.
   - Left: `ResolvedRect`'s `width`/`height` — the largest remaining piece, folded into D2 because it
     is the same change (a validated `Px` pair instead of a clamp nothing can observe) and it is what
-    lets `Constraints::clamp_width`/`clamp_height` drop their last gate; then `Viewport::new`'s scale
-    (a `Ratio`, not a `Px`), `Size`'s payloads as `Ratio`, and the `riode-primitives` four.
+    lets `Constraints::clamp_width`/`clamp_height` drop their last gate. It is sequenced *behind*
+    D2's clip spans, for the reason recorded there; then `Viewport::new`'s scale (a `Ratio`, not a
+    `Px`), `Size`'s payloads as `Ratio`, and the `riode-primitives` four.
 - [ ] 🧱 **D2 — `.max(0.0)` re-clamping at use sites, plus a silent clamp inside `ResolvedRect::new`** — `ResolvedRect::new` clamps `width`/`height` to `>= 0` (`foundation/geometry.rs:44-52`), and clamps are still re-applied at use sites (`anim/clock.rs:94,112`, `anim/timeline_state.rs:37,62`, `layout/engine.rs:304,344,349,823-883`, `foundation/outsets.rs:44-47`, `positioning.rs:37-44`).
   - Why: a clamp that cannot be observed at construction is a clamp every reader re-implements, and the layout pass's own comment admits double-clamping — a protocol kept in prose.
   - Where: `foundation/geometry.rs`, `layout/engine.rs:35-36`, `foundation/{spacing,outsets,positioning,sizing}.rs`.
   - Fix: `NonNeg`/`Length` newtypes whose constructors validate once; `Rect::new` becomes a `try_new` or takes the newtypes.
+  - **Sequencing, learned by attempting it 2026-12-11.** The `Px` pair for `ResolvedRect`'s extent was
+    written and compiled: 70 errors in `riode-core` alone, all mechanical (`f32 + Px` at ~50 read
+    sites, plus `to_bits`/`round`/unary `-`), and the patch pattern is `.get()` per read. It was
+    parked for one reason, and it is a design question rather than a volume one:
+    `ClipAxes::bound` spells "this axis is not clipped" as an **infinite extent**
+    (`foundation/clip_axes.rs:59-62`, an `f32::INFINITY` width with a `NEG_INFINITY` origin), and the
+    clip stack folds those rects by `intersect`. A `Px` cannot hold an infinity — that is the point of
+    it — so the conversion forces the question the sentinel was postponing. Order:
+    1. **The clip is a span per axis, not a rect.** `Option<(f32, Px)>` per axis (or a `Clip` with
+       `x: Option<Span>, y: Option<Span>`), narrowed axis by axis, so "unbounded" is a variant instead
+       of an infinity. Only `ClipAxes::bound`/`narrow` and the three consumers that `intersect` or
+       `contains` against `active_clip` change (`input/hit.rs`, `tree/node.rs`
+       `compute_visual_bounds`/`compute_layout_bounds`, `pipeline/damage.rs`) — seventeen call sites.
+    2. **Then the extent.** `ResolvedRect::new` takes `impl Into<Px>` for both, `is_finite` narrows to
+       the origin, and `clamp_width`/`clamp_height` lose their last gate (that is D1's tail).
+    Doing it the other way round lands a `Px::UNBOUNDED = f32::MAX` sentinel, which is the same
+    compromise under a nicer name.
 - [ ] 🧱 **D3 — total `From<&str>` into closed enums is a hidden fallback variant, with three different policies for one parse class** — `From<&str>` impls still exist for `Ease`, `Transition`, `Spring`, `Position`, `Size`, `Sizing`, `AspectRatio`, `ImageFit`; `conversions.rs` falls back silently, `ease.rs` uses a sentinel plus a log, `transition.rs` panics in debug but silently animates differently in release.
   - Where: `core/riode-core/src/anim/{ease.rs:202,transition.rs:335,spring.rs:184,position.rs:162}`, `foundation/{sizing.rs:75,171,245,content.rs:33}`, `foundation/conversions.rs`.
   - Fix: delete the total impls; keep fallible `FromStr` and compile-time checked literals. A closed enum must be closed.
