@@ -7,6 +7,7 @@
 !bacon.toml
 !CHANGELOG.md
 !optimization_plan.md
+!odds.md
 !benchmark.md
 !dsl-change.md
 !bugs.md
@@ -93,3 +94,9 @@ core.[0-9]*
 # Excluded crates build standalone and write their own lockfile
 crates/platforms/*/Cargo.lock
 crates/shims/*/Cargo.lock
+
+# Build output, wherever a build puts it. `!crates/**/*` above un-ignores
+# everything under `crates/`, and that included the `target/` trees: 4022 files
+# and 1.2 GB of `target/debug` for the excluded wayland crate once sat in the
+# index, invisibly, because no rule had ever said otherwise.
+crates/**/target/
