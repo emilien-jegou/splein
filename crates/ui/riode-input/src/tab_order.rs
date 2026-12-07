@@ -232,6 +232,28 @@ mod tests {
         assert_eq!(names(&registry.walk_order(|_| true)), ["c", "b", "a", "d"]);
     }
 
+    /// The tier is a lane of its own, not a number the value tier could collide with: a positive
+    /// `tabindex` and `tabindex="0"` both hoist nothing but a positive one, and the document tier
+    /// keeps mount order behind it.
+    #[test]
+    fn the_document_tier_never_outranks_a_hoisted_value() {
+        let registry = Registry::default();
+        registry.register(entry("auto", TabIndex::Auto, Some(-9)));
+        registry.register(entry("hoisted", TabIndex::Value(0), Some(9)));
+        assert_eq!(names(&registry.walk_order(|_| true)), ["hoisted", "auto"]);
+    }
+
+    /// The declared order corrects a container whose mount order is not its visual order, inside
+    /// one tier — that is what the rank keeps, and what the tuple's shared `i32` lane lost.
+    #[test]
+    fn the_declared_order_sorts_inside_its_own_tier() {
+        let registry = Registry::default();
+        registry.register(entry("a", TabIndex::Auto, Some(2)));
+        registry.register(entry("b", TabIndex::Auto, None));
+        registry.register(entry("c", TabIndex::Auto, Some(1)));
+        assert_eq!(names(&registry.walk_order(|_| true)), ["b", "c", "a"]);
+    }
+
     #[test]
     fn programmatic_stops_are_skipped_and_unreachable_ones_filtered() {
         let registry = Registry::default();
