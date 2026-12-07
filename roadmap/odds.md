@@ -4,7 +4,7 @@
 > `.agents/roadmap-process.md`
 
 The source is `docs/bug-investigations/odds.md`: 60 negative or neutral entries scored out of 5. This
-file carries the 16 scoring **3/5 and above**, priority is the score, and the sections are ordered by
+file carries the 15 scoring **3/5 and above**, priority is the score, and the sections are ordered by
 it; the 27 below the line are `odds-deferred.md`.
 
 A heading is a triage band, not certainty: the audit's rule is inherited — *finding a source location
@@ -40,11 +40,6 @@ there, because the tree moved after the audit was written.
 
 ## 3/5 — slightly negative
 
-- [ ] 🐛 **A task result downcast mismatch disappears silently** *(odds 14)* — a completed job whose
-  result type does not match the handle's drops the value and leaves the state pending.
-  - Why: an invariant breach becomes a hang with no log line; the cheapest fix in this file.
-  - Where: `crates/core/riode-core/src/reactive/task/` (completion path and its `downcast`).
-  - Gate: a forced mismatch reporting loudly and resolving as an error rather than staying pending.
 - [ ] 🐛 **PAM turns invalid C strings into empty strings** *(odds 16)* — a value that is not a valid C
   string becomes `""` at the FFI boundary instead of being rejected.
   - Why: an empty password is a valid-looking value one layer up, so bad config reads as a failed

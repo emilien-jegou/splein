@@ -5,11 +5,10 @@ mod pool;
 
 use super::ambient;
 use super::runtime::ReactiveRuntime;
-use std::any::Any;
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{mpsc, Arc};
 
 /// State published by [`crate::reactive::hooks::use_async`].
 #[derive(Clone, Debug, PartialEq)]
@@ -23,14 +22,68 @@ pub enum AsyncValue<T> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct TaskId(pub(crate) u64);
 
-/// Result envelope crossing the worker/main-thread boundary.
-pub(crate) struct TaskResult {
-    pub(crate) id: TaskId,
-    pub(crate) value: Box<dyn Any + Send>,
+/// A completion stamp meaning "this worker has not produced anything yet".
+const UNSENT: u64 = 0;
+
+/// A task's result slot: the typed channel its worker sends on, and the closure
+/// that consumes whatever arrives.
+///
+/// Both are created together in [`spawn_task_with`], from a single `T`, so the
+/// value the worker produces and the argument the applier takes cannot disagree.
+/// The version this replaces erased the value into a `Box<dyn Any + Send>` and
+/// downcast it when the applier ran: a mismatch there dropped the value on the
+/// floor, leaving the hook's state pending forever with nothing in the log. The
+/// fix is not a louder check — it is removing the erased value, so there is no
+/// disagreement to detect. A wrong-type handoff is not expressible.
+pub(crate) struct Slot<T> {
+    rx: mpsc::Receiver<T>,
+    apply: Option<Box<dyn FnOnce(T)>>,
+    stamp: Arc<AtomicU64>,
 }
 
-/// Main-thread closure that consumes a task result and writes it into UI state.
-pub(crate) type TaskApply = Box<dyn FnOnce(Box<dyn Any + Send>)>;
+/// What one drain of a [`TaskSlot`] found.
+pub(crate) enum Progress {
+    /// The worker produced a value: the thunk applies it, and the slot is spent.
+    Ready(Box<dyn FnOnce()>),
+    /// Nothing yet; the slot stays registered.
+    Waiting,
+    /// The worker is gone without having produced anything — cancelled or
+    /// panicked — so waiting longer would leave a slot nobody reclaims.
+    Spent,
+}
+
+/// What `pump_tasks` needs to know about an in-flight task, without knowing its
+/// result type.
+pub(crate) trait TaskSlot {
+    /// Takes the produced value if there is one, as a thunk that applies it.
+    ///
+    /// Returned rather than applied so the caller can run it with no runtime
+    /// borrow held: appliers write signals, which borrow the runtime again.
+    fn progress(&mut self) -> Progress;
+
+    /// When the worker produced its value, or [`UNSENT`] while it is still
+    /// working. Stamped by the worker, so it orders *production*, not spawning.
+    fn stamp(&self) -> u64;
+}
+
+impl<T: 'static> TaskSlot for Slot<T> {
+    fn progress(&mut self) -> Progress {
+        match self.rx.try_recv() {
+            Ok(value) => match self.apply.take() {
+                Some(apply) => Progress::Ready(Box::new(move || apply(value))),
+                // Unreachable: a slot is spent by the same call that takes its
+                // applier, and is dropped right after.
+                None => Progress::Spent,
+            },
+            Err(mpsc::TryRecvError::Empty) => Progress::Waiting,
+            Err(mpsc::TryRecvError::Disconnected) => Progress::Spent,
+        }
+    }
+
+    fn stamp(&self) -> u64 {
+        self.stamp.load(Ordering::Acquire)
+    }
+}
 
 pub(crate) struct TaskControl {
     cancelled: AtomicBool,
@@ -61,7 +114,7 @@ impl TaskHandle {
     pub fn cancel(&self) {
         self.control.cancelled.store(true, Ordering::Release);
         if let Some(runtime) = self.runtime.upgrade() {
-            runtime.borrow_mut().task_appliers.remove(&self.id);
+            runtime.borrow_mut().task_slots.remove(&self.id);
         }
     }
 
@@ -91,20 +144,22 @@ where
     F: FnOnce() -> T + Send + 'static,
     A: FnOnce(T) + 'static,
 {
-    let (id, sender, control) = {
+    let (tx, rx) = mpsc::channel::<T>();
+    let stamp = Arc::new(AtomicU64::new(UNSENT));
+    let (id, clock, control) = {
         let mut rt = runtime.borrow_mut();
         let id = rt.alloc_task();
-        let sender = rt.task_sender();
+        let clock = Arc::clone(&rt.task_clock);
         let control = Arc::new(TaskControl::new());
-        rt.task_appliers.insert(
+        rt.task_slots.insert(
             id,
-            Box::new(move |value: Box<dyn Any + Send>| {
-                if let Ok(value) = value.downcast::<T>() {
-                    apply(*value);
-                }
+            Box::new(Slot {
+                rx,
+                apply: Some(Box::new(apply)),
+                stamp: Arc::clone(&stamp),
             }),
         );
-        (id, sender, control)
+        (id, clock, control)
     };
 
     let work_control = Arc::clone(&control);
@@ -113,13 +168,10 @@ where
             return;
         }
         let value = work();
-        if work_control.is_cancelled() {
-            return;
-        }
-        drop(sender.send(TaskResult {
-            id,
-            value: Box::new(value),
-        }));
+        // Stamped before the send and counted from one, so `UNSENT` stays a
+        // value no completed worker can hold.
+        stamp.store(clock.fetch_add(1, Ordering::AcqRel) + 1, Ordering::Release);
+        drop(tx.send(value));
     }));
 
     TaskHandle {
@@ -149,12 +201,23 @@ where
 /// The caller must not hold a `ReactiveRuntime` borrow. Returns the number of
 /// results applied.
 pub fn pump_tasks(runtime: &Rc<RefCell<ReactiveRuntime>>) -> usize {
-    let work = runtime.borrow_mut().take_ready_tasks();
-    let count = work.len();
-    for (apply, value) in work {
-        apply(value);
+    let mut ready = Vec::new();
+    let mut waiting = Vec::new();
+    for (id, mut slot) in runtime.borrow_mut().take_task_slots() {
+        match slot.progress() {
+            Progress::Ready(apply) => ready.push((slot.stamp(), apply)),
+            Progress::Waiting => waiting.push((id, slot)),
+            Progress::Spent => {}
+        }
     }
-    count
+    let applied = ready.len();
+    ready.sort_by_key(|(stamp, _)| *stamp);
+    // Appliers run with the borrow released: a `Signal::set` borrows again.
+    for (_, apply) in ready {
+        apply();
+    }
+    runtime.borrow_mut().restore_task_slots(waiting);
+    applied
 }
 
 impl ReactiveRuntime {
@@ -164,14 +227,12 @@ impl ReactiveRuntime {
         id
     }
 
-    pub(crate) fn take_ready_tasks(&mut self) -> Vec<(TaskApply, Box<dyn Any + Send>)> {
-        let mut work = Vec::new();
-        while let Ok(result) = self.task_rx.try_recv() {
-            if let Some(apply) = self.task_appliers.remove(&result.id) {
-                work.push((apply, result.value));
-            }
-        }
-        work
+    pub(crate) fn take_task_slots(&mut self) -> Vec<(TaskId, Box<dyn TaskSlot>)> {
+        self.task_slots.drain().collect()
+    }
+
+    pub(crate) fn restore_task_slots(&mut self, waiting: Vec<(TaskId, Box<dyn TaskSlot>)>) {
+        self.task_slots.extend(waiting);
     }
 }
 

@@ -5,6 +5,7 @@ use super::super::signal::Signal;
 use super::*;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use super::pool::{submit as submit_job, QUEUE_CAP};
@@ -107,4 +108,65 @@ fn a_burst_past_the_queue_cap_runs_every_job() {
         QUEUE_CAP * 3,
         "every submitted job runs, whether it was queued or taken inline"
     );
+}
+
+/// A worker that never produces a value must not leave its slot registered: the
+/// slot is the only thing holding the applier, and the pump is the only thing
+/// that reclaims it.
+#[test]
+fn a_slot_whose_worker_dies_is_reclaimed() {
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    let _ambient = ambient_guard(&runtime);
+    let applied = Rc::new(std::cell::Cell::new(0u32));
+    let counter = Rc::clone(&applied);
+    let (tx, rx) = mpsc::channel::<u32>();
+    let id = {
+        let mut rt = runtime.borrow_mut();
+        let id = rt.alloc_task();
+        rt.task_slots.insert(
+            id,
+            Box::new(Slot {
+                rx,
+                apply: Some(Box::new(move |_| counter.set(counter.get() + 1))),
+                stamp: Arc::new(AtomicU64::new(UNSENT)),
+            }),
+        );
+        id
+    };
+
+    drop(tx);
+
+    assert_eq!(pump_tasks(&runtime), 0, "nothing was produced, so nothing applies");
+    assert_eq!(runtime.borrow().task_slots.get(&id).is_none(), true);
+    assert_eq!(applied.get(), 0);
+}
+
+/// Results apply in the order the workers produced them, not the order the
+/// tasks were spawned.
+#[test]
+fn results_apply_in_production_order() {
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    let _ambient = ambient_guard(&runtime);
+    let order = Rc::new(RefCell::new(Vec::<u32>::new()));
+
+    let slow_order = Rc::clone(&order);
+    spawn_task(
+        || {
+            std::thread::sleep(Duration::from_millis(40));
+            1u32
+        },
+        move |value| slow_order.borrow_mut().push(value),
+    );
+    let fast_order = Rc::clone(&order);
+    spawn_task(
+        || 2u32,
+        move |value| fast_order.borrow_mut().push(value),
+    );
+
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while Instant::now() < deadline && order.borrow().len() < 2 {
+        pump_tasks(&runtime);
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert_eq!(*order.borrow(), vec![2, 1]);
 }

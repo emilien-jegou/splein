@@ -233,12 +233,17 @@ pub struct ReactiveRuntime {
     /// are ordinary client code: the engine runs them in a defined order because that order is
     /// part of the frame's contract, not because it wants to know what they do.
     post_layout: RefCell<PostLayout>,
-    /// Results sent by worker tasks, drained by [`crate::reactive::pump_tasks`].
-    task_tx: std::sync::mpsc::Sender<crate::reactive::task::TaskResult>,
-    pub(crate) task_rx: std::sync::mpsc::Receiver<crate::reactive::task::TaskResult>,
-    /// Main-thread appliers for in-flight tasks, keyed by task id.
-    pub(crate) task_appliers:
-        FxHashMap<crate::reactive::task::TaskId, crate::reactive::task::TaskApply>,
+    /// In-flight tasks, keyed by task id, drained by
+    /// [`crate::reactive::pump_tasks`].
+    ///
+    /// Each entry owns the channel its worker sends on *and* the closure that
+    /// consumes what arrives, so a result can only ever reach the applier that
+    /// asked for it — there is no erased value to match against an id.
+    pub(crate) task_slots:
+        FxHashMap<crate::reactive::task::TaskId, Box<dyn crate::reactive::task::TaskSlot>>,
+    /// Handed to workers as their completion stamp, so results apply in the
+    /// order they were produced rather than the order they were spawned.
+    pub(crate) task_clock: std::sync::Arc<AtomicU64>,
     pub(crate) next_task_id: u64,
 }
 
@@ -278,7 +283,6 @@ impl PostLayout {
 
 impl ReactiveRuntime {
     pub fn new() -> Self {
-        let (task_tx, task_rx) = std::sync::mpsc::channel();
         Self {
             epoch: NEXT_EPOCH.fetch_add(1, Ordering::Relaxed),
             values: Vec::new(),
@@ -323,15 +327,10 @@ impl ReactiveRuntime {
             snapshot: GeometrySnapshot::new(),
             watched: FxHashSet::default(),
             post_layout: RefCell::new(PostLayout::new()),
-            task_tx: task_tx.clone(),
-            task_rx,
-            task_appliers: FxHashMap::default(),
+            task_slots: FxHashMap::default(),
+            task_clock: std::sync::Arc::new(AtomicU64::new(0)),
             next_task_id: 0,
         }
-    }
-
-    pub(crate) fn task_sender(&self) -> std::sync::mpsc::Sender<crate::reactive::task::TaskResult> {
-        self.task_tx.clone()
     }
 
     /// The frame's geometry table, shared with every element handle on this runtime.
