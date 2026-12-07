@@ -32,6 +32,7 @@
 //! on a path that does not already handle an error.
 
 mod registry;
+mod report;
 mod sink;
 mod value;
 #[cfg(test)]
@@ -60,6 +61,7 @@ pub(crate) fn serial() -> parking_lot::MutexGuard<'static, ()> {
     static SERIAL: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
     SERIAL.lock()
 }
+pub use report::{assert_no_incidents, summary, totals};
 pub use sink::{current, incidents, install_sink, record, Sink};
 pub use value::{current_run, with_run, Incident, IncidentId, IncidentKind, Site};
 

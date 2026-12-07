@@ -199,6 +199,11 @@ pub fn run_event_loop(
             }
             Event::LoopExiting => {
                 crate::dev::console::session_ended();
+                // The incident blocks were printed when each failure happened, which may be a
+                // scrollback ago; a run that ends silently reads as a clean run.
+                if let Some(line) = crate::runtime::incident::summary() {
+                    tracing::warn!("{line}");
+                }
             }
             _ => {}
         })

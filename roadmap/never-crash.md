@@ -146,15 +146,10 @@ Section numbers are kept as they were because they are cited from outside this f
 
 ## Open
 
-- [ ] 📊 **The build and test surface** — none of it exists yet: `assert_no_incidents()` so a swallowed
-  panic fails the suite by default, an exit summary (`riode: 3 distinct failures, 412 total`) for
-  output that has scrolled away, and `Incident::report()` for a bug report (`detail` already carries
-  the stack).
-  - Why: an incident nobody reads is a silent freeze with a log line. Without the assert, a test
-    suite passes while the component it exercises renders nothing.
-  - Where: `runtime/incident/mod.rs`, `runtime/incident/registry.rs`, `runtime/incident/value.rs`.
-    `RunScope` is already there (`incident/mod.rs:74`, used at `runtime/engine.rs:666`) and
-    `Registry::suppressed()` already counts what was folded away — both are unused by any assertion
-    or summary.
-  - Gate: a test whose component panics fails with the incident named; the exit summary prints the
-    distinct and total counts; `Incident::report()` returns a pasteable report containing the stack.
+Nothing. Every rule in this file is now held by the tree: the boundaries decide the aftermath and
+print nothing (one caught panic, one incident block), the error box is named above as what it is,
+and the build/test surface — `assert_no_incidents()`, the exit `summary()`, and `Incident::report()`
+— is in `runtime/incident/report.rs`, documented on the *Panic boundaries* page under *Reading it
+after the fact*. A file that kept the policy as well as its work list outlived its work: what
+remains here is the policy, cited by `riode-project-lint.ron`'s `panic-site` rule and by the tool
+`Cargo.toml` names.

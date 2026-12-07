@@ -213,6 +213,38 @@ Repeats do not grow the list: a handler that panics every frame is one entry
 with `count: 412`. The registry is bounded at 64 distinct incidents and counts
 what it drops, so a runaway cannot become the leak that kills the app.
 
+### Reading it after the fact
+
+Three surfaces exist because the block is printed when the failure happens — often
+thousands of frames and a scrollback ago.
+
+| You want | Call |
+| :--- | :--- |
+| the whole failure as text for a bug report | `incident.report()` — every coordinate, plus `detail`, the captured stack |
+| the counts, without the list | `riode::runtime::incident::totals()` → `(distinct, total)`, and `summary()` → `riode: 3 distinct failure(s), 412 total` |
+| a test that fails when something was swallowed | `riode::runtime::incident::assert_no_incidents()` |
+
+The last one is the point of the whole registry. A swallowed panic is *invisible*
+by design: the frame keeps its last good scene and the component renders nothing,
+so a suite that only asserts on what it expected to see passes. Call
+`assert_no_incidents()` at the end of any test that exercises a path allowed to
+degrade, and degrading instead of panicking is noticed:
+
+```rust
+#[test]
+fn a_bad_row_mounts_a_blank_node_instead_of_dying() {
+    let engine = mount_card_with_a_bad_row();
+    // The card and its children did not mount: the slot is blank, the frame is fine.
+    assert!(engine.scene().is_empty());
+    // And the panic nobody would otherwise see fails the test, by name.
+    riode::runtime::incident::assert_no_incidents();
+}
+```
+
+A run that ends with failures in the registry also says so once, on the way out
+(`riode: N distinct failure(s), M total`), for the same reason: a run that ends
+silently reads as a clean run.
+
 ## How it is put together
 
 Four layers, one question each. Useful to know if you write your own boundary, a
