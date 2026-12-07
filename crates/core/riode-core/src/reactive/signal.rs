@@ -13,10 +13,17 @@ type SignalMarker<T> = (fn() -> T, Cell<()>);
 /// Reactive variable handle enabling tracked reads and notifications on write.
 ///
 /// A `Copy` arena handle, not an `Rc`: the id names the slot (generationally),
-/// the epoch names the runtime. Resolution goes through the ambient runtime —
-/// the driven region's stack top, or the last-active record for external access —
-/// with every mismatch panicking loudly. Copy one freely into closures and
-/// props; there is nothing to clone.
+/// the epoch names the runtime. Copy one freely into closures and props; there is
+/// nothing to clone.
+///
+/// # Which runtime a handle means
+///
+/// Resolution is *ambient*, and the rule lives in one place:
+/// [`crate::reactive::ambient`]. In short — the driven region's stack top wins,
+/// the last runtime created or guarded on the thread serves access outside one,
+/// and any epoch mismatch panics naming both engines rather than guessing. One
+/// thread has one ambient engine; a handle under a different one is an error,
+/// not a second meaning.
 pub struct Signal<T: 'static> {
     id: SignalId,
     epoch: u64,
@@ -28,7 +35,8 @@ pub struct Signal<T: 'static> {
     // thread-locals are per-thread, so another thread finds no ambient runtime.
     // Full `!Send` is unrepresentable alongside `Copy` (no such std marker
     // exists, and `derive(Copy)` would demand `T: Copy` anyway); the runtime
-    // panic is the backstop, covered by a regression test.
+    // panic is the backstop, and `reactive::ambient_tests` pins every arm of it:
+    // foreign engine, dropped engine, nested regions, and no runtime at all.
     //
     // `Clone`/`Copy` are implemented by hand: `derive` would add a `T: Copy`
     // bound the fields do not need, silently un-`Copy`ing `Signal<String>`.

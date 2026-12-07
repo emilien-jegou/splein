@@ -15,19 +15,24 @@ use super::pool::{submit as submit_job, FORCE_INLINE, QUEUE_CAP};
 /// thread ran a job take this lock.
 static POOL_MODE: Mutex<()> = Mutex::new(());
 
+/// The work may run on a pool worker *or* inline on the submitter (the documented
+/// fallback), but the result is applied on the pumping thread either way. That split
+/// is the contract; asserting the work left this thread would be asserting the
+/// pool's load.
 #[test]
 fn result_is_applied_on_the_pumping_thread() {
     let _mode = POOL_MODE.lock().unwrap_or_else(|poison| poison.into_inner());
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     let _ambient = ambient_guard(&runtime);
     let output = Signal::new(Rc::clone(&runtime), 0u32);
+    let pumping = std::thread::current().id();
     let handle = spawn_task(
         move || {
             std::thread::sleep(Duration::from_millis(5));
-            (42u32, std::thread::current().id())
+            42u32
         },
-        move |(value, worker_thread)| {
-            assert_ne!(worker_thread, std::thread::current().id());
+        move |value| {
+            assert_eq!(std::thread::current().id(), pumping);
             output.set(value);
         },
     );

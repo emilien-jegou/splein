@@ -4,7 +4,7 @@
 > `.agents/roadmap-process.md`
 
 The source is `docs/bug-investigations/odds.md`: 60 negative or neutral entries scored out of 5. This
-file carries the 13 scoring **3/5 and above**, priority is the score, and the sections are ordered by
+file carries the 12 scoring **3/5 and above**, priority is the score, and the sections are ordered by
 it; the 27 below the line are `odds-deferred.md`.
 
 A heading is a triage band, not certainty: the audit's rule is inherited — *finding a source location
@@ -46,14 +46,6 @@ there, because the tree moved after the audit was written.
     login.
   - Where: `crates/toolkit/riode-toolkit-auth/src/pam.rs`, `wire.rs` (the conversions).
   - Gate: each conversion with an embedded NUL and with invalid UTF-8, asserting a typed error.
-- [ ] 🧱 **A thread-local "last runtime" makes `Copy` signals context-ambient** *(odds 18)* — a `Copy`
-  signal resolves its runtime from a thread-local, so one value means different engines on different
-  threads.
-  - Why: epoch checks mitigate it, but a value whose meaning depends on the calling thread is how
-    "works in the example" happens.
-  - Where: `crates/core/riode-core/src/reactive/runtime.rs` (the thread-local and its accessor).
-  - Gate: the public usage audited and written down — a documented single-engine contract with a loud
-    multi-engine probe, or the owner carried in the value.
 - [ ] 🧱 **Manual disposal of `Copy` signals accepts abandoned slots** *(odds 19)* — nothing disposes on
   drop, so a slot whose owner forgot grows for the runtime's life.
   - Why: not automatically a leak, but the rule is spread over every owner instead of being one.

@@ -7,6 +7,28 @@
 // use *outside* driven regions (tests asserting, setup code writing), as long
 // as its epoch matches the handle. Every mismatch panics loudly — resolution
 // here never guesses silently.
+//
+// # The contract, in one place
+//
+// One thread, one ambient engine. Handles are values but their *meaning* is
+// ambient: a `Signal<T>` read under a different engine is not a different
+// signal, it is an error. So the rule is stated once, here, and the rest of the
+// reactive API inherits it:
+//
+// - Inside a driven region (a frame, a dispatch, an `engine.guard`), the stack
+//   top resolves every handle. Nesting is fine; the innermost wins, and popping
+//   restores the outer engine.
+// - Outside one, the last runtime created or guarded *on that thread* resolves
+//   handles whose epoch matches, which is what lets setup code and assertions
+//   touch a signal without wrapping everything.
+// - Every other case panics, naming both epochs and the remedy: foreign engine,
+//   engine already dropped, or no runtime ever seen on this thread. There is no
+//   fallback that "just works" under the wrong engine.
+//
+// Threading falls out of this: the records are thread-locals, so a handle moved
+// to another thread finds no runtime there and panics deterministically rather
+// than resolving against an engine on the wrong thread. Multi-engine use is a
+// probe, not a silent second meaning — `ambient_tests.rs` pins each arm.
 
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
@@ -37,9 +59,21 @@ pub struct AmbientGuard {
 
 impl Drop for AmbientGuard {
     fn drop(&mut self) {
-        STACK.with(|stack| {
-            stack.borrow_mut().pop();
+        let outer = STACK.with(|stack| {
+            let mut stack = stack.borrow_mut();
+            stack.pop();
+            stack.last().cloned()
         });
+        // Nesting restores the engine that was outer; a region that empties the
+        // stack leaves its own engine recorded, which is what keeps handles
+        // usable outside a frame (`Engine` drives in short guards, and code
+        // between frames still reads its signals).
+        if let Some(outer) = outer {
+            let epoch = outer.borrow().epoch;
+            LAST.with(|last| {
+                *last.borrow_mut() = Some((epoch, Rc::downgrade(&outer)));
+            });
+        }
     }
 }
 
@@ -107,3 +141,7 @@ pub(crate) fn resolve(epoch: u64) -> Rc<RefCell<ReactiveRuntime>> {
         ),
     }
 }
+
+#[cfg(test)]
+#[path = "ambient_tests.rs"]
+mod tests;
