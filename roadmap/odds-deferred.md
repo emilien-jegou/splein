@@ -12,7 +12,7 @@ rather than remembered.
 None of them is a correctness claim. The audit says so itself: *finding a source location is not the
 same as proving behaviour or impact.* Two classes are folded rather than repeated — the platform
 support-claim group (odds 29, 31 and 44, one documentation decision) and the PAM startup-leak
-observation (odds 45, which is `roadmap/odds.md`'s item 4 and adds nothing to it).
+observation (odds 45, which was item 4 of `roadmap/odds.md` and is fixed there).
 
 ## Deferred — cost without a demonstrated defect
 

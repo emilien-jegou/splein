@@ -3,6 +3,7 @@
 mod greetd;
 mod helper;
 mod pam;
+mod pam_appdata;
 mod pam_child;
 mod pam_replies;
 mod pam_fork;

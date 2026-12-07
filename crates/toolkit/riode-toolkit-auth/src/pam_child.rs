@@ -1,5 +1,6 @@
 // Responsibility: The PAM helper child — dlopen libpam and run the conversation.
 
+use crate::pam_appdata::AppData;
 use crate::pam_replies::Replies;
 use crate::wire::{Frames, PamEvent, PamMessage, PamResult, PamResponse};
 use std::ffi::{CStr, CString};
@@ -156,13 +157,13 @@ fn run_pam(
         let _unused = Frames::new(&mut *writer).write(&PamEvent::Exit(PamResult::StartFailed)); // best-effort: the parent may be gone
         return;
     };
-    let state = Box::into_raw(Box::new(Conversation {
+    let state = AppData::new(Conversation {
         reader: BufReader::new(reader.get_ref().try_clone().expect("fd clone")),
         writer: BufWriter::new(writer.get_ref().try_clone().expect("fd clone")),
-    }));
+    });
     let conv = PamConvStruct {
         conv: conversation,
-        appdata: state,
+        appdata: state.as_ptr(),
     };
     let c_string = |text: &str| CString::new(text).unwrap_or_default();
     let mut handle: PamHandle = std::ptr::null_mut();

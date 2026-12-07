@@ -4,7 +4,7 @@
 > `.agents/roadmap-process.md`
 
 The source is `docs/bug-investigations/odds.md`: 60 negative or neutral entries scored out of 5. This
-file carries the 27 scoring **3/5 and above**, priority is the score, and the sections are ordered by
+file carries the 26 scoring **3/5 and above**, priority is the score, and the sections are ordered by
 it; the 27 below the line are `odds-deferred.md`.
 
 A heading is a triage band, not certainty: the audit's rule is inherited — *finding a source location
@@ -14,14 +14,6 @@ there, because the tree moved after the audit was written.
 
 ## 5/5 — negative
 
-- [ ] 🐛 **PAM's conversation box is leaked on startup failure** *(odds 4)* — the conversation handed
-  to the start call is not reclaimed on the error branch.
-  - Why: bounded by the child's lifetime, so it is a slow drain — on the path taken when something is
-    already wrong.
-  - Where: `crates/toolkit/riode-toolkit-auth/src/pam_child.rs`, `pam.rs` (start call, error
-    branch), `wire.rs` (ownership).
-  - Gate: a forced start failure asserting the box is dropped (a `Drop` counter), or ownership on a
-    guard so the branch cannot skip it.
 - [?] 🐛 **Wayland poll errors become idle timeouts** *(odds 6)* — a poll failure was treated as
   "nothing happened", so a dead connection was retried as if the compositor were quiet. Landed as a
   `Readiness` enum (`Readable`/`Idle`/`Interrupted`/`Failed`) with four classifier tests in
