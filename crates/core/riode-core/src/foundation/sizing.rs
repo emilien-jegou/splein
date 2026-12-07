@@ -172,17 +172,6 @@ impl FromStr for AspectRatio {
     }
 }
 
-/// The infallible conversion panics rather than falling back: an aspect ratio has no neutral
-/// value, so a misspelling is a bug in the view, not a default.
-impl From<&str> for AspectRatio {
-    fn from(s: &str) -> Self {
-        parse_aspect_ratio(s)
-            .unwrap_or_else(|| panic!("invalid aspect ratio `{s}`; use a number, `a/b`, or `a:b`"))
-    }
-}
-
-crate::impl_from_string_via_str!(AspectRatio);
-
 /// A size with the bounds it must respect: what `w=clamp(280, "fill", 600)` produces.
 ///
 /// One value rather than three props because the three are one decision — how big is this box —

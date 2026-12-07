@@ -16,7 +16,7 @@
 //! ambiguity.
 
 use riode::dsl::{GroupDef, GroupElement};
-use riode::foundation::{Direction, Gap, Margin, Padding};
+use riode::foundation::{Direction, Gap, Margin, Padding, Px};
 use riode::prelude::*;
 
 fn setter(with: impl FnOnce(GroupElement) -> GroupElement) -> GroupDef {
@@ -109,8 +109,8 @@ fn a_one_axis_name_cannot_take_a_four_sided_value() {
     assert_eq!(
         view! { <col gap="8 16" /> }.into_def().layout.gap,
         Gap::Split {
-            vertical: 8.0,
-            horizontal: 16.0,
+            vertical: Px::from(8.0),
+            horizontal: Px::from(16.0),
         }
     );
 }
@@ -141,5 +141,5 @@ fn a_named_axis_wins_over_the_pair_it_belongs_to() {
 
     // And a single `gap` is both axes, which is `Fixed` rather than a pair.
     let both = view! { <col gap="8" /> }.into_def();
-    assert_eq!(both.layout.gap, Gap::Fixed(8.0));
+    assert_eq!(both.layout.gap, Gap::both(8.0));
 }

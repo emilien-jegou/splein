@@ -209,18 +209,6 @@ impl std::str::FromStr for Spring {
     }
 }
 
-impl From<&str> for Spring {
-    fn from(s: &str) -> Self {
-        match Self::parse(s) {
-            Some(v) => v,
-            // Same no-crash contract as foundation literals.
-            None => {
-                tracing::error!("riode: invalid spring `{s}`; expected snappy, bouncy, smooth, or `stiffness damping [mass]`; using snappy");
-                Self::snappy()
-            }
-        }
-    }
-}
 
 #[cfg(test)]
 mod spring_tests {

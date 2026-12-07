@@ -115,6 +115,24 @@ dials are one `RenderOptions` value read once by the host, `riode-engine-wgpu/sr
 - [ ] 🧱 **D3 — total `From<&str>` into closed enums is a hidden fallback variant, with three different policies for one parse class** — `From<&str>` impls still exist for `Ease`, `Transition`, `Spring`, `Position`, `Size`, `Sizing`, `AspectRatio`, `ImageFit`; `conversions.rs` falls back silently, `ease.rs` uses a sentinel plus a log, `transition.rs` panics in debug but silently animates differently in release.
   - Where: `core/riode-core/src/anim/{ease.rs:202,transition.rs:335,spring.rs:184,position.rs:162}`, `foundation/{sizing.rs:75,171,245,content.rs:33}`, `foundation/conversions.rs`.
   - Fix: delete the total impls; keep fallible `FromStr` and compile-time checked literals. A closed enum must be closed.
+  - **Counted by deleting them, 2026-12-11.** The blanket sweep is not mechanical, and the reason is
+    the one the review suspected: three *different* doorways consume these impls, and a doorway is a
+    surface decision, not an implementation detail.
+    | Type | What consumes `From<&str>` | Verdict |
+    | :--- | :--- | :--- |
+    | `Size`, `Sizing` | `impl_str_prop!` (`dsl/prop.rs:88-105`) — the dynamic-string prop door, `w={some_string}` | keep; its *policy* is the open question |
+    | `Transition`, `Position` | builder setters taking `impl Into<T>` — `.transition("0.2s ease-out")`, `.position("<")`, used by `gate_tests.rs` and `position_tests.rs` | keep; same policy question |
+    | `ImageFit` | `ImageConfig::fit(impl Into<ImageFit>)` | keep; same policy question |
+    | `Ease` | two call sites fed by a **grammar-validated** string (`anim/transition.rs:272`, `dsl/presence.rs:218`) | keep — an `unwrap_or` at both would be the same fallback written twice |
+    | `Spring`, `AspectRatio` | **nothing** — no prop door, no builder, no call site | **deleted 2026-12-11** (`AspectRatio` was also the only one that `panic!`ed in release) |
+    What is left is therefore not "delete eight impls" but one decision with a shape: *what does a
+    malformed string do at each of the four doorways?* Today: `Ease` logs and uses `OutCubic`,
+    `Size` `debug_assert!`s and asks for `Fit`, `Transition` panics in debug and animates differently
+    in release, `ImageFit` silently answers `Cover`, and `impl_str_prop!` inherits whatever the type
+    does. `never-crash.md` §5.6 already names the house answer for authoring grammars (debug panic,
+    release log + fallback) — so the item reduces to applying §5.6 at `impl_str_prop!` and at
+    `ImageFit`, and giving `Transition` a release path to match. Nothing else to decide.
+
 ## Engine and renderer sentinels
 
 ## Deliberate exceptions
