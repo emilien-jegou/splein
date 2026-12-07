@@ -4,7 +4,7 @@
 > `.agents/roadmap-process.md`
 
 The source is `docs/bug-investigations/odds.md`: 60 negative or neutral entries scored out of 5. This
-file carries the 32 scoring **3/5 and above**, priority is the score, and the sections are ordered by
+file carries the 31 scoring **3/5 and above**, priority is the score, and the sections are ordered by
 it; the 27 below the line are `odds-deferred.md`.
 
 A heading is a triage band, not certainty: the audit's rule is inherited — *finding a source location
@@ -14,14 +14,6 @@ there, because the tree moved after the audit was written.
 
 ## 5/5 — strongly negative, a contract broken under failure
 
-- [ ] 🔒 **A store acknowledgement promises crash durability without syncing** *(odds 1)* — a write
-  reported durable before the bytes and the directory entry are on the medium is lost by a crash,
-  and the caller has already dropped its copy.
-  - Why: the one class here whose loss is unrecoverable, promised where nothing can be retried.
-  - Where: `crates/maio/maio/src/store.rs`, `journal.rs`; the comparison is
-    `crates/maio/maio-compiler/src/artifact/mod.rs:164` (`file.sync_all()`), the one syncing site.
-  - Gate: a probe through an injected failing writer, plus a doc line stating what "durable" covers
-    (data, metadata, directory) — or the verb renamed to say what it does not.
 - [ ] 🔒 **The trash's name check is followed by a replace-capable rename** *(odds 2)* — a check then
   an overwriting rename is a TOCTOU race with an entry on the losing side and no record of it.
   - Why: two trashes, or a trash and a second process, pick the same name.

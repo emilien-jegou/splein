@@ -31,7 +31,7 @@ impl Sink for Recorder {
 
 fn record() -> Record {
     Record::Complete {
-        id: maio_core::AssetId::from_bytes([7; 16]),
+        id: maio_core::AssetId::hash(b"frame", b"", "test"),
         meta: ArtifactMeta {
             source_hash: [1; 16],
             size: 4,
