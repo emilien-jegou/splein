@@ -47,6 +47,22 @@ second backend. Domain-isolation findings keep their IDs in `audit.md`; defensiv
     which is a chunk-boundary decision in the compile pass (an animated translate-only subtree as its own chunk),
     not a placement uniform. (a) alone turns one of the two misses into a hit; (b) is what makes the root chunk
     stop paying for a marker.
+  - Measured 2026-12-14 by trying (b) alone, and it is a **regression as things stand**: with the marker in a chunk
+    of its own (the harness mirroring what the split would produce), the idle arm's `scene_build` went 37.8 µs →
+    103.9 µs and the cache went 1 hit + 2 misses → 2 hits + 3 misses. Two reasons, both already named above:
+    (i) the retained selection index is keyed on the **ordered chunk bounds**, so a chunk that moves every frame
+    invalidates it every frame — ~66 µs of rebuild, which is more than the re-lowering the split saves; (ii) the
+    damage-selected chunk's `repaint_clip` is part of the chunk key (`cache.rs`), so a mover misses even when its
+    content is identical — that is (a), still open. So the order is forced: make the index tolerate a mover, then
+    take the damage clip out of the identity, and only then split the mover out of the enclosing chunk. Doing (b)
+    first pays ~66 µs to save ~25 µs.
+  - (b) also carries a paint-order consequence that needs the owner's eye before it ships: a node given its own
+    window is a stacking context, so it paints after the parent's own stream — i.e. above a *later* flow sibling,
+    where today it paints in tree order. Every existing window (clip, absolute) already has that property, and an
+    isolating parent is the escape hatch, but a translated element that overlaps a following sibling would visibly
+    move in front of it. The rule to add is one clause — a node placed by a pure translation, `places_itself()` —
+    and the predicate it belongs in, `LayoutNode::owns_paint_window`, now exists so the four walks that read it
+    cannot disagree.
 - [ ] ⚡ **Worker pool for chunk lowering, glyph raster, and hashing** — the frame is single-threaded: the threads core spawns serve other work (`reactive/task/pool.rs` for user tasks, `app/telemetry.rs`, the hot-reload builder), and no pass of `runtime/frame.rs` runs off the caller's thread.
   - Measured 2026-12-12: the reachable surface is scene_build 139–200 µs plus upload 37–78 µs per frame against an
     882 µs–3.35 ms frame, so a pool is worth ~100–190 µs there. Real, but it is the *second* order of business
