@@ -96,6 +96,10 @@ fn riode_preset() -> Config {
         // Empty here too: a crate names itself in the RON file once it has
         // finished migrating, which makes the ratchet a project decision.
         practice_deny: Vec::new(),
+        // Empty here: which modules are backend-neutral is a project fact, so it
+        // lives in the RON file beside the reason (it names the three core
+        // modules the Zero-GPU contract is about).
+        neutral_roots: Vec::new(),
         // The only rule whose subject is the tests themselves: an assertion that
         // cannot fail is a gate that reads as evidence, and it hides nothing in a
         // fixture but everything in a regression test (`roadmap/lint-guidelines.md`).

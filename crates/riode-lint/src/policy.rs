@@ -121,6 +121,7 @@ fn collect(root: &Path, config: &Config) -> Violations {
     violations.extend(crate::dependency::inspect(root, config));
     violations.extend(crate::guards::inspect(root, config));
     violations.extend(crate::panics::inspect(root, config));
+    violations.extend(crate::neutrals::inspect(root, config));
     for path in files::rust_files(root, config) {
         let relative = files::relative(root, &path);
         inspect_module(&path, &relative, &mut violations);

@@ -48,6 +48,14 @@ pub struct Config {
     /// that way — the same ratchet, one crate at a time.
     #[serde(default)]
     pub practice_deny: Vec<String>,
+    /// Paths (or directory prefixes) that are backend-neutral.
+    ///
+    /// A module here may not name a rasterizer: no `wgpu`, no swapchain, no bind group. This is the
+    /// Zero-GPU contract as a check rather than as a review pass — core depends on no backend, and
+    /// the way that stops being true is one convenient type name at a time.
+    /// See `roadmap/architecture.md` guardrail (c).
+    #[serde(default)]
+    pub neutral_roots: Vec<String>,
     /// Rule ids that also scan test sources.
     ///
     /// Policy and practice rules skip `tests/`, `*_tests.rs` and `#[cfg(test)]`
@@ -81,6 +89,7 @@ impl Default for Config {
             panic_allow: Vec::new(),
             panic_skip: Vec::new(),
             practice_deny: Vec::new(),
+            neutral_roots: Vec::new(),
             scan_tests: Vec::new(),
         }
     }
@@ -96,6 +105,20 @@ impl Config {
         self.scan_tests
             .iter()
             .any(|listed| listed == rule || listed == bare)
+    }
+
+    /// Whether `relative` is one of the backend-neutral paths.
+    ///
+    /// Prefix-matched on path components, like `panic_skip`: `crates/core/riode-core/src/scene`
+    /// covers the module and does not cover `crates/core/riode-core/src/scene_tools`.
+    pub fn is_neutral(&self, relative: &str) -> bool {
+        self.neutral_roots.iter().any(|prefix| {
+            let prefix = prefix.trim_end_matches('/');
+            relative == prefix
+                || relative
+                    .strip_prefix(prefix)
+                    .is_some_and(|rest| rest.starts_with('/'))
+        })
     }
 
     /// Whether a best-practice finding in `relative` blocks the gate.
@@ -141,6 +164,8 @@ struct Patch {
     panic_skip: Option<Vec<String>>,
     #[serde(default, deserialize_with = "some")]
     practice_deny: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "some")]
+    neutral_roots: Option<Vec<String>>,
     #[serde(default, deserialize_with = "some")]
     scan_tests: Option<Vec<String>>,
 }
@@ -199,6 +224,9 @@ impl Config {
         }
         if let Some(skip) = patch.panic_skip {
             base.panic_skip = skip;
+        }
+        if let Some(neutral) = patch.neutral_roots {
+            base.neutral_roots = neutral;
         }
         if let Some(deny) = patch.practice_deny {
             base.practice_deny = deny;

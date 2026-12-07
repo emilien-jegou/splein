@@ -15,6 +15,15 @@
         "vacuous-assertion",
     ],
 
+    // Backend-neutral modules (`roadmap/architecture.md` guardrail (c)): a module here may not
+    // name a rasterizer, because core depends on no backend and the way that stops being true is
+    // one convenient type name at a time. `wgsl` joins the vocabulary when `Pass::wgsl` leaves core.
+    neutral_roots: [
+        "crates/core/riode-core/src/foundation",
+        "crates/core/riode-core/src/scene",
+        "crates/core/riode-core/src/layout",
+    ],
+
     panic_allow: [
         // Authoring grammars: a debug build names the typo, a release build logs
         // and falls back. Never reached by a correct program.
