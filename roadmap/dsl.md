@@ -15,33 +15,6 @@ is a hint, the symbol is the claim.
 The direction already agreed and half-shipped: a prop owns its literal grammar and its
 diagnostics; `view!` lowering emits the property's macro path and knows nothing else.
 
-- [ ] 🧱 **Move the `<g>` literal-property inventory out of the macro crate** — the remaining
-  half of `agent-roadmap/05-prop-value-syntax.md`. The names left the macro crate; the *routing*
-  did not.
-  - Landed: `GROUP_PROPERTIES` (108 rows) and `text_literal(name)` are in the shared crate
-    (`crates/core/riode-elements/schema/src/lib.rs:76,261`), so a call-site macro can ask the same
-    questions. Parsers were already property-owned
-    (`elements/src/group/syntax/{flow,paint,spacing,values}.rs`, each exposing `__prop!`).
-  - Remains: lowering still asks by *name lookup* rather than building tag+prop's `__prop!` path —
-    `group_literal_property`/`text_literal_prop` wrappers (`macros/src/schema/group.rs:9,28`),
-    `color_property`/`size_property` (`schema/mod.rs:20,34`), `SizeProperty`
-    (`schema/sizes.rs:7`), all read at `engine/prop_value.rs:16,71,78-79`. Only `<img>`/`<image>`
-    takes the tag+prop path today (`engine/prop_value.rs:110-118`), which is the shape to copy.
-  - Why: a new grammar today needs an edit in the prop crate *and* a row in a macro-crate
-    table, so the two can drift and a user grammar cannot plug in at all. It is also the
-    precondition for a user-authored grammar (see the kit below).
-  - Where: `crates/core/riode-elements/macros/src/schema/{group,sizes,mod}.rs`,
-    `macros/src/engine/prop_value.rs`, `src/group/syntax/*`, `src/text/syntax.rs`.
-  - Gate: no `group_literal_property` / `text_literal_prop` / `size_property` symbol in
-    `macros/src/schema/`; `examples/demo1/view.rs` probes (enum strings, unit strings, colour
-    strings, stage arrays, `<text align=center>` as a typed expression) and the conditional
-    group probe still compile, and every string literal in `examples/` and `crates/toolkit/`
-    still parses.
-  - Needs: a decision on the table's *other* job. `BUILTIN`/`CONDITIONAL`/`FLOW`/`AXIS`/
-    `VIEWPORT` flags also drive refusals (`align` on `<g>` points at `place`, `justify` on a
-    non-flow box, a static `row`) and the `*_when` setter lookup. Only `LITERAL` routing
-    moves; the refusal table stays and should be documented as such.
-
 - [ ] 🧭 **`format!`-style holes in grammar values** — `shadow="0 8 {blur} 0 #00000040"`,
   `fill="linear-gradient(90deg, #101014, {tint})"`. The literal splits on `{expr}` *before* the
   grammar parses; fixed segments parse as today; hole contents splice in as Rust expression
@@ -52,8 +25,11 @@ diagnostics; `view!` lowering emits the property's macro path and knows nothing 
     the dynamic paint path `prop_dynamic`.
   - Gate: the holed shadow compiles; mutating `blur`'s signal re-evaluates only the holed
     segment; hole-free literals emit byte-identical uniforms to today.
-  - Needs: the structural change below — grammar output becomes `Prop<T>`, `Prop::Static` for
-    hole-free literals, `Prop::Dynamic(Rc<dyn Fn() -> T>)` for holed ones.
+  - Needs: grammar output becomes `Prop<T>`, `Prop::Static` for hole-free literals,
+    `Prop::Dynamic(Rc<dyn Fn() -> T>)` for holed ones. The routing this rides on landed
+    2026-12-14 (`aa893cd3`): `riode-elements-schema::group_grammar`/`text_grammar` answer with a
+    `Grammar` shape (`Group`, `Sized`, `Text`) carrying the arity, and the size vocabulary moved to
+    that crate with it — so a grammar change is one edit, in the crate that owns the grammar.
 
   ```rust
   // before — a computed stop has no string form, so the whole shadow becomes a constructor
@@ -82,8 +58,8 @@ diagnostics; `view!` lowering emits the property's macro path and knows nothing 
   // after — one rule, whichever spelling
   <g filter="grayscale {amount}" />    // amount: Signal<f32> — live
   ```
-  - Needs: the holes task; they are one change and land after the inventory migration so the
-    `Prop` unification touches the kit, not the prototype.
+  - Needs: the holes task; they are one change. The inventory migration they waited on landed
+    2026-12-14, so the `Prop` unification starts here.
 
 ## Engine-state gaps behind a prop
 
