@@ -55,9 +55,95 @@ impl DBusConnection {
         self.p2p
     }
 
-    /// The raw blocking connection, for proxies on backend threads.
-    pub fn raw(&self) -> &zbus::blocking::Connection {
+    /// The blocking connection itself, for this crate's collectors.
+    ///
+    /// Crate-only on purpose. Handing a `&zbus::Connection` to every consumer
+    /// let any of them issue arbitrary calls on either bus, which is how a
+    /// hand-rolled write bypasses the collector that keeps a service's state
+    /// coherent — a direct `Set` on a manager's proxy leaves the object tree's
+    /// signals describing something else. What a consumer actually needs from a
+    /// bus is one of three things: a *proxy* to call, a *match rule* to watch,
+    /// or an *interface* to serve. Those are the three doors below.
+    pub(crate) fn connection(&self) -> &zbus::blocking::Connection {
         &self.inner
+    }
+
+    /// A proxy for one object of one service — the way to reach a peer.
+    ///
+    /// Owned, so the proxy can be kept beside the handler that uses it instead
+    /// of borrowing the connection. Presence questions belong to
+    /// [`DBusConnection::name_available`], not to a proxy's constructor.
+    pub fn proxy(
+        &self,
+        destination: &str,
+        path: &str,
+        interface: &str,
+    ) -> Result<zbus::blocking::Proxy<'static>, HookError> {
+        blocking_proxy(self, destination, path, interface)
+    }
+
+    /// A blocking iterator over the messages one match rule selects.
+    ///
+    /// The rule is the caller's — a hook watches what its service emits — and
+    /// the connection only decides which bus that watch happens on.
+    pub fn message_iter(
+        &self,
+        rule: zbus::MatchRule<'_>,
+    ) -> Result<zbus::blocking::MessageIterator, HookError> {
+        zbus::blocking::MessageIterator::for_match_rule(rule, &self.inner, None)
+            .map_err(dbus_error)
+    }
+
+    /// Claims `name` on this bus, answering whether this process now owns it.
+    ///
+    /// The other power a proxy cannot give: a hook that must *be* the service —
+    /// the fallback status-notifier watcher on a session with no daemon.
+    /// `Ok(false)` means the name belongs to someone else, which on a desktop
+    /// session is the normal case rather than a failure.
+    pub fn request_name(&self, name: &str) -> Result<bool, HookError> {
+        match self.inner.request_name(name) {
+            Ok(()) => Ok(true),
+            // Someone else owns the name — on a desktop session that is a real
+            // watcher already running, which is the normal case, not a failure.
+            Err(zbus::Error::NameTaken) => Ok(false),
+            Err(error) => Err(dbus_error(error)),
+        }
+    }
+
+    /// Emits a signal from an object this connection serves.
+    ///
+    /// The third power serving needs: an object that registered something has to
+    /// be able to say it went away.
+    pub fn emit_signal<B>(
+        &self,
+        path: &str,
+        interface: &str,
+        member: &str,
+        body: &B,
+    ) -> Result<(), HookError>
+    where
+        B: serde::Serialize + zbus::zvariant::DynamicType,
+    {
+        self.inner
+            .emit_signal(None::<&str>, path, interface, member, body)
+            .map_err(dbus_error)
+    }
+
+    /// Hosts an interface at `path` on this connection.
+    ///
+    /// The one power a proxy cannot give: a service that must *answer* — the
+    /// polkit agent, which the authority calls back — has to serve an object.
+    /// Expressed as "serve this interface here" rather than "here is the
+    /// object server", so the object tree still has one way in.
+    pub fn serve<I>(&self, path: &str, iface: I) -> Result<(), HookError>
+    where
+        I: zbus::object_server::Interface,
+    {
+        self.inner
+            .object_server()
+            .at(path, iface)
+            .map(|_| ())
+            .map_err(dbus_error)
     }
 
     /// Whether a service currently owns its name on this bus.
@@ -105,7 +191,7 @@ impl DBusConnection {
             .add_arg(name)
             .expect("valid arg")
             .build();
-        let Ok(stream) = zbus::blocking::MessageIterator::for_match_rule(rule, &self.inner, None)
+        let Ok(stream) = self.message_iter(rule)
         else {
             return false;
         };
@@ -158,7 +244,7 @@ pub(crate) fn blocking_proxy(
     interface: &str,
 ) -> Result<zbus::blocking::Proxy<'static>, HookError> {
     zbus::blocking::Proxy::new_owned(
-        conn.raw().clone(),
+        conn.connection().clone(),
         destination.to_string(),
         path.to_string(),
         interface.to_string(),
@@ -172,13 +258,13 @@ pub(crate) fn blocking_proxy(
 /// Reads one property through `org.freedesktop.DBus.Properties.Get`.
 pub(crate) fn fetch_property(conn: &DBusConnection, destination: &str, path: &str, interface: &str, name: &str) -> Option<OwnedValue> {
     let properties = "org.freedesktop.DBus.Properties".to_string();
-    let proxy = zbus::blocking::Proxy::new_owned(conn.raw().clone(), destination.to_string(), path.to_string(), properties).ok()?;
+    let proxy = zbus::blocking::Proxy::new_owned(conn.connection().clone(), destination.to_string(), path.to_string(), properties).ok()?;
     proxy.call::<_, _, OwnedValue>("Get", &(interface, name)).ok()
 }
 
 pub(crate) fn manager_proxy(conn: &DBusConnection, destination: &str, path: &str) -> Result<zbus::blocking::Proxy<'static>, HookError> {
     let manager = "org.freedesktop.DBus.ObjectManager".to_string();
-    zbus::blocking::Proxy::new_owned(conn.raw().clone(), destination.to_string(), path.to_string(), manager).map_err(|e| {
+    zbus::blocking::Proxy::new_owned(conn.connection().clone(), destination.to_string(), path.to_string(), manager).map_err(|e| {
         tracing::warn!(target: "riode::toolkit", "object manager proxy: {e}");
         HookError::Backend(format!("object manager proxy: {e}"))
     })

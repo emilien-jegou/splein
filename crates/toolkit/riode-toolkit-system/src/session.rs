@@ -116,12 +116,7 @@ impl LoginSession {
             // The connect itself is blocking system-bus I/O: it belongs on
             // the backend thread, never on the caller (reactive thread).
             let Ok(conn) = DBusConnection::connect(BusKind::System) else { return };
-            let Ok(proxy) = zbus::blocking::Proxy::new_owned(
-                conn.raw().clone(),
-                "org.freedesktop.login1".to_string(),
-                path,
-                SESSION_INTERFACE.to_string(),
-            ) else {
+            let Ok(proxy) = conn.proxy("org.freedesktop.login1", &path, SESSION_INTERFACE) else {
                 return;
             };
             if let Err(error) = proxy.call_noreply("SetLocked", &(locked,)) {
@@ -137,12 +132,7 @@ impl LoginSession {
         std::thread::spawn(move || {
             // The connect is blocking system-bus I/O: backend thread only.
             let Ok(conn) = DBusConnection::connect(BusKind::System) else { return };
-            let Ok(proxy) = zbus::blocking::Proxy::new_owned(
-                conn.raw().clone(),
-                "org.freedesktop.login1".to_string(),
-                path,
-                SESSION_INTERFACE.to_string(),
-            ) else {
+            let Ok(proxy) = conn.proxy("org.freedesktop.login1", &path, SESSION_INTERFACE) else {
                 return;
             };
             if let Err(error) = proxy.call_noreply(method.as_str(), &()) {

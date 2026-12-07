@@ -14,6 +14,7 @@ tracing = { workspace = true }
 thiserror = { workspace = true }
 async-io = "2"
 futures-lite = "2"
+serde = { workspace = true }
 
 [lints]
 workspace = true

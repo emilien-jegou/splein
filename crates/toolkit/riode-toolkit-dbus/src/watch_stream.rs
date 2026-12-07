@@ -46,7 +46,7 @@ impl WatchedMessages {
     ) -> Result<Self, HookError> {
         let stream = zbus::block_on(zbus::MessageStream::for_match_rule(
             rule,
-            conn.raw().inner(),
+            conn.connection().inner(),
             None,
         ))
         .map_err(|error| HookError::Backend(format!("match rule: {error}")))?;

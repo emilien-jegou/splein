@@ -74,20 +74,26 @@ fn item_startswith(item: &str, owner: &str) -> bool {
 /// sessions), registers the object, and watches `NameOwnerChanged` to drop
 /// dead items. Blocks forever; call on a daemon thread.
 pub fn serve_fallback_watcher(conn: &riode_toolkit_dbus::DBusConnection) -> bool {
-    let conn = conn.raw();
-    if conn.request_name(crate::WATCHER_NAME).is_err() {
-        tracing::debug!(target: "riode::toolkit", "tray: a watcher already exists");
-        return false;
+    match conn.request_name(crate::WATCHER_NAME) {
+        Ok(true) => {}
+        Ok(false) => {
+            tracing::debug!(target: "riode::toolkit", "tray: a watcher already exists");
+            return false;
+        }
+        Err(error) => {
+            tracing::warn!(target: "riode::toolkit", "tray: cannot claim the watcher name: {error}");
+            return false;
+        }
     }
     let state = Arc::new(Mutex::new(WatcherState::default()));
-    if let Err(error) = conn.object_server().at(
+    if let Err(error) = conn.serve(
         crate::WATCHER_PATH,
         WatcherIface {
             state: Arc::clone(&state),
         },
     ) {
-        // The name is already taken; a tray daemon that cannot register its object
-        // has nothing to serve, and that is a `false`, not a crash.
+        // The name is ours but the object would not register: a tray daemon with
+        // nothing to serve is a `false`, not a crash.
         tracing::warn!(target: "riode::toolkit", "tray: cannot serve the watcher object: {error}");
         return false;
     }
@@ -104,7 +110,7 @@ pub fn serve_fallback_watcher(conn: &riode_toolkit_dbus::DBusConnection) -> bool
 
 /// Watches `NameOwnerChanged` and reaps items/hosts whose owner left.
 fn watch_name_owner_changes(
-    conn: zbus::blocking::Connection,
+    conn: riode_toolkit_dbus::DBusConnection,
     state: Arc<Mutex<WatcherState>>,
 ) {
     let rule = zbus::MatchRule::builder()
@@ -116,7 +122,7 @@ fn watch_name_owner_changes(
         .member("NameOwnerChanged")
         .expect("valid member")
         .build();
-    let Ok(stream) = zbus::blocking::MessageIterator::for_match_rule(rule, &conn, None) else {
+    let Ok(stream) = conn.message_iter(rule) else {
         return;
     };
     for message in stream {
@@ -133,7 +139,7 @@ fn watch_name_owner_changes(
     }
 }
 
-fn reap(conn: &zbus::blocking::Connection, state: &Mutex<WatcherState>, owner: &str) {
+fn reap(conn: &riode_toolkit_dbus::DBusConnection, state: &Mutex<WatcherState>, owner: &str) {
     let (items, was_host) = state.lock().remove_for_owner(owner);
     for item in items {
         tracing::debug!(target: "riode::toolkit", "tray: reaped item {item}");
@@ -144,17 +150,11 @@ fn reap(conn: &zbus::blocking::Connection, state: &Mutex<WatcherState>, owner: &
     }
 }
 
-fn emit_watcher_signal<B>(conn: &zbus::blocking::Connection, member: &str, body: &B)
+fn emit_watcher_signal<B>(conn: &riode_toolkit_dbus::DBusConnection, member: &str, body: &B)
 where
     B: serde::Serialize + zbus::zvariant::DynamicType,
 {
-    if let Err(error) = conn.emit_signal(
-        None::<&str>,
-        crate::WATCHER_PATH,
-        crate::WATCHER_INTERFACE,
-        member,
-        body,
-    ) {
+    if let Err(error) = conn.emit_signal(crate::WATCHER_PATH, crate::WATCHER_INTERFACE, member, body) {
         tracing::warn!(target: "riode::toolkit", "watcher signal {member}: {error}");
     }
 }

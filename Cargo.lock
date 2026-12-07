@@ -4473,6 +4473,7 @@ dependencies = [
  "futures-lite",
  "riode-core",
  "riode-toolkit-common",
+ "serde",
  "thiserror 2.0.21",
  "tracing",
  "zbus",

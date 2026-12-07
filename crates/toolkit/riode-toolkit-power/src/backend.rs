@@ -32,9 +32,8 @@ pub(crate) fn run(conn: &DBusConnection, sender: BridgeSender<PowerEvent>) {
     watch_device_signals(conn, "DeviceRemoved", PowerEvent::DeviceRemoved, sender);
 }
 
-fn service_proxy<'c>(conn: &'c DBusConnection) -> zbus::blocking::Proxy<'c> {
-    zbus::blocking::Proxy::new(
-        conn.raw(),
+fn service_proxy(conn: &DBusConnection) -> zbus::blocking::Proxy<'static> {
+    conn.proxy(
         "org.freedesktop.UPower",
         "/org/freedesktop/UPower",
         "org.freedesktop.UPower",
@@ -70,13 +69,13 @@ fn watch_device_signals(
 ) {
     let conn = conn.clone();
     thread_build(move || {
-        let proxy = zbus::blocking::Proxy::new(
-            conn.raw(),
-            "org.freedesktop.UPower",
-            "/org/freedesktop/UPower",
-            "org.freedesktop.UPower",
-        )
-        .expect("signal proxy");
+        let proxy = conn
+            .proxy(
+                "org.freedesktop.UPower",
+                "/org/freedesktop/UPower",
+                "org.freedesktop.UPower",
+            )
+            .expect("signal proxy");
         let stream = proxy.receive_signal(name).expect("signal stream");
         for message in stream {
             let Ok((path,)) = message.body().deserialize::<(OwnedObjectPath,)>() else {

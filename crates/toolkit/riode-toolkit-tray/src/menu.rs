@@ -194,12 +194,7 @@ where
     let Ok(conn) = DBusConnection::connect(BusKind::Session) else {
         return;
     };
-    let Ok(proxy) = zbus::blocking::Proxy::new_owned(
-        conn.raw().clone(),
-        bus.to_string(),
-        path.to_string(),
-        MENU_INTERFACE.to_string(),
-    ) else {
+    let Ok(proxy) = conn.proxy(bus, path, MENU_INTERFACE) else {
         return;
     };
     if let Err(error) = proxy.call_noreply(method, body) {
@@ -257,12 +252,7 @@ fn run_collector(
 
 /// One `GetLayout(0, -1, [])` — the full tree — marshalled through the bridge.
 fn fetch_layout(conn: &DBusConnection, bus: &str, path: &str, sender: &BridgeSender<MenuEvent>) {
-    let Ok(proxy) = zbus::blocking::Proxy::new_owned(
-        conn.raw().clone(),
-        bus.to_string(),
-        path.to_string(),
-        MENU_INTERFACE.to_string(),
-    ) else {
+    let Ok(proxy) = conn.proxy(bus, path, MENU_INTERFACE) else {
         return;
     };
     let result: Result<(u32, zbus::zvariant::OwnedValue), _> =

@@ -5,7 +5,9 @@ use parking_lot::Mutex;
 use std::ffi::CString;
 use std::sync::mpsc::Sender;
 use std::sync::Arc;
-use zbus::zvariant::{ObjectPath, OwnedValue, Value};
+use riode_toolkit_common::HookError;
+use riode_toolkit_dbus::DBusConnection;
+use zbus::zvariant::{OwnedValue, Value};
 
 pub(crate) const AUTHORITY_DEST: &str = "org.freedesktop.PolicyKit1.Authority";
 pub(crate) const AUTHORITY_PATH: &str = "/org/freedesktop/PolicyKit1/Authority";
@@ -98,33 +100,28 @@ impl AgentIface {
     }
 }
 
-/// Serves the agent interface at `path` on an existing (async-backed) connection.
-pub(crate) fn serve(conn: &zbus::blocking::Connection, path: &str, sink: EventSink) -> zbus::Result<()> {
-    let iface = AgentIface { sink };
-    conn.object_server().at(path, iface)?;
-    Ok(())
+/// Serves the agent interface at `path` on the connection.
+pub(crate) fn serve(
+    conn: &DBusConnection,
+    path: &str,
+    sink: EventSink,
+) -> Result<(), HookError> {
+    conn.serve(path, AgentIface { sink })
 }
 
 /// Registers the agent with the authority (the authority only speaks to
 /// registered agents).
 pub(crate) fn register(
-    conn: &zbus::blocking::Connection,
+    conn: &DBusConnection,
     subject: &str,
     locale: &str,
     path: &str,
-) -> zbus::Result<()> {
-    let uid = parse_uid(subject)
-        .ok_or_else(|| zbus::Error::Failure("subject does not identify a local user".into()))?;
-    let proxy = zbus::blocking::Proxy::new(
-        conn,
-        AUTHORITY_DEST,
-        ObjectPath::try_from(AUTHORITY_PATH).expect("authority path"),
-        AUTHORITY_DEST,
-    )?;
-    proxy.call(
-        "RegisterAuthenticationAgent",
-        &(subject_variant(uid), locale, path),
-    )
+) -> Result<(), HookError> {
+    let uid = parse_uid(subject).ok_or_else(no_local_user)?;
+    let proxy = conn.proxy(AUTHORITY_DEST, AUTHORITY_PATH, AUTHORITY_DEST)?;
+    proxy
+        .call("RegisterAuthenticationAgent", &(subject_variant(uid), locale, path))
+        .map_err(authority_error)
 }
 
 /// Reports a completed authentication back to the authority. PolKit expects
@@ -137,23 +134,30 @@ pub(crate) fn register(
 /// cookie is skipped in the span because it is a credential, not a name.
 #[tracing::instrument(skip_all, fields(uid, subject = %subject))]
 pub(crate) fn authentication_response(
-    conn: &zbus::blocking::Connection,
+    conn: &DBusConnection,
     uid: u32,
     cookie: &str,
     subject: &str,
-) -> zbus::Result<()> {
-    let subject_uid = parse_uid(subject)
-        .ok_or_else(|| zbus::Error::Failure("subject does not identify a local user".into()))?;
-    let proxy = zbus::blocking::Proxy::new(
-        conn,
-        AUTHORITY_DEST,
-        ObjectPath::try_from(AUTHORITY_PATH).expect("authority path"),
-        AUTHORITY_DEST,
-    )?;
-    proxy.call(
-        "AuthenticationAgentResponse2",
-        &(uid, cookie, subject_variant(subject_uid)),
-    )
+) -> Result<(), HookError> {
+    let subject_uid = parse_uid(subject).ok_or_else(no_local_user)?;
+    let proxy = conn.proxy(AUTHORITY_DEST, AUTHORITY_PATH, AUTHORITY_DEST)?;
+    proxy
+        .call(
+            "AuthenticationAgentResponse2",
+            &(uid, cookie, subject_variant(subject_uid)),
+        )
+        .map_err(authority_error)
+}
+
+/// A subject string that does not parse: the one failure the authority cannot
+/// describe, because it never saw the argument.
+fn no_local_user() -> HookError {
+    HookError::Backend("polkit: subject does not identify a local user".into())
+}
+
+/// The authority answered with an error, or the call itself failed.
+fn authority_error(error: zbus::Error) -> HookError {
+    HookError::Backend(format!("polkit: {error}"))
 }
 
 fn parse_uid(subject: &str) -> Option<u32> {

@@ -106,12 +106,7 @@ fn watch_once(conn: &DBusConnection, host: &str, sender: &BridgeSender<TrayEvent
     if !conn.name_available(WATCHER_NAME).unwrap_or(true) {
         serve_fallback_watcher(conn);
     }
-    let Ok(proxy) = zbus::blocking::Proxy::new_owned(
-        conn.raw().clone(),
-        WATCHER_NAME.to_string(),
-        WATCHER_PATH.to_string(),
-        WATCHER_INTERFACE.to_string(),
-    ) else {
+    let Ok(proxy) = conn.proxy(WATCHER_NAME, WATCHER_PATH, WATCHER_INTERFACE) else {
         return;
     };
     if proxy
@@ -130,7 +125,7 @@ fn watch_once(conn: &DBusConnection, host: &str, sender: &BridgeSender<TrayEvent
         .interface(WATCHER_INTERFACE)
         .expect("valid interface")
         .build();
-    let Ok(stream) = zbus::blocking::MessageIterator::for_match_rule(rule, conn.raw(), None) else {
+    let Ok(stream) = conn.message_iter(rule) else {
         return;
     };
     // Initial items — `RegisteredStatusNotifierItems` is a PROPERTY, not a

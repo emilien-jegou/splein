@@ -212,12 +212,7 @@ impl Logind {
 
 /// The backend pump: ListSessions, then the manager signals. Blocks forever.
 pub(crate) fn run_backend(sender: BridgeSender<LogindEvent>, conn: &DBusConnection) {
-    let Ok(proxy) = zbus::blocking::Proxy::new_owned(
-        conn.raw().clone(),
-        "org.freedesktop.login1".to_string(),
-        MANAGER_PATH.to_string(),
-        MANAGER_INTERFACE.to_string(),
-    ) else {
+    let Ok(proxy) = conn.proxy("org.freedesktop.login1", MANAGER_PATH, MANAGER_INTERFACE) else {
         sender.emit(LogindEvent::Gone);
         return;
     };
@@ -240,7 +235,7 @@ pub(crate) fn run_backend(sender: BridgeSender<LogindEvent>, conn: &DBusConnecti
         .path(MANAGER_PATH)
         .expect("valid path")
         .build();
-    let Ok(stream) = zbus::blocking::MessageIterator::for_match_rule(rule, conn.raw(), None) else {
+    let Ok(stream) = conn.message_iter(rule) else {
         sender.emit(LogindEvent::Gone);
         return;
     };

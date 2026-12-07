@@ -36,12 +36,7 @@ pub fn power(action: PowerAction) {
         let Ok(conn) = DBusConnection::connect(BusKind::System) else {
             return;
         };
-        let Ok(proxy) = zbus::blocking::Proxy::new_owned(
-            conn.raw().clone(),
-            "org.freedesktop.login1".to_string(),
-            MANAGER_PATH.to_string(),
-            MANAGER_INTERFACE.to_string(),
-        ) else {
+        let Ok(proxy) = conn.proxy("org.freedesktop.login1", MANAGER_PATH, MANAGER_INTERFACE) else {
             return;
         };
         if let Err(error) = proxy.call_noreply(action.method(), &(true,)) {
@@ -117,12 +112,7 @@ impl Inhibitor {
                 return None;
             }
         };
-        let proxy = match zbus::blocking::Proxy::new_owned(
-            conn.raw().clone(),
-            "org.freedesktop.login1".to_string(),
-            MANAGER_PATH.to_string(),
-            MANAGER_INTERFACE.to_string(),
-        ) {
+        let proxy = match conn.proxy("org.freedesktop.login1", MANAGER_PATH, MANAGER_INTERFACE) {
             Ok(proxy) => proxy,
             Err(error) => {
                 tracing::warn!(target: "riode::toolkit", "inhibit: no login1 manager: {error}");

@@ -123,11 +123,11 @@ fn run_agent(
         return;
     };
     availability.emit(true);
-    if agent::serve(conn.raw(), AGENT_PATH, sink).is_err() {
+    if agent::serve(&conn, AGENT_PATH, sink).is_err() {
         availability.emit(false);
         return;
     }
-    if agent::register(conn.raw(), &subject, "C", AGENT_PATH).is_err() {
+    if agent::register(&conn, &subject, "C", AGENT_PATH).is_err() {
         tracing::warn!("polkit: RegisterAuthenticationAgent failed");
     }
     for event in rx {
@@ -137,7 +137,7 @@ fn run_agent(
             PolkitEvent::Authenticated { cookie } => {
                 if let Err(error) =
                     authentication_response(
-                        conn.raw(),
+                        &conn,
                         // SAFETY: getuid takes no arguments and cannot fail.
                         unsafe { libc::getuid() },
                         cookie,

@@ -251,12 +251,7 @@ impl TrayItem {
         let method = method.to_string();
         std::thread::spawn(move || {
             let Ok(conn) = DBusConnection::connect(BusKind::Session) else { return };
-            let Ok(proxy) = zbus::blocking::Proxy::new_owned(
-                conn.raw().clone(),
-                bus,
-                path,
-                ITEM_INTERFACE.to_string(),
-            ) else {
+            let Ok(proxy) = conn.proxy(&bus, &path, ITEM_INTERFACE) else {
                 return;
             };
             if let Err(error) = proxy.call_noreply(method.as_str(), &body) {

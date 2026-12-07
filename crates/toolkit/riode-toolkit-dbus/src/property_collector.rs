@@ -84,7 +84,7 @@ fn changes_stream(
     }
     zbus::block_on(zbus::MessageStream::for_match_rule(
         builder.build(),
-        conn.raw().inner(),
+        conn.connection().inner(),
         None,
     ))
     .map_err(|e| {

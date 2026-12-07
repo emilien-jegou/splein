@@ -101,13 +101,9 @@ fn parse_accent(value: &zbus::zvariant::OwnedValue) -> Option<(f64, f64, f64)> {
 pub fn read_appearance(
     conn: &riode_toolkit_dbus::DBusConnection,
 ) -> Result<Appearance, riode_toolkit_common::HookError> {
-    let proxy = zbus::blocking::Proxy::new(
-        conn.raw(),
-        PORTAL_DEST,
-        zbus::zvariant::ObjectPath::try_from(PORTAL_PATH).expect("portal path"),
-        SETTINGS_IFACE,
-    )
-    .map_err(|e| riode_toolkit_common::HookError::Backend(format!("portal proxy: {e}")))?;
+    let proxy = conn
+        .proxy(PORTAL_DEST, PORTAL_PATH, SETTINGS_IFACE)
+        .map_err(|e| riode_toolkit_common::HookError::Backend(format!("portal proxy: {e}")))?;
     let namespaces: std::collections::HashMap<String, Vec<String>> =
         [(APPEARANCE_NS.to_string(), vec![
             "color-scheme".to_string(),
@@ -146,7 +142,7 @@ pub fn watch_settings(
         .member("SettingChanged")
         .expect("valid member")
         .build();
-    let Ok(stream) = zbus::blocking::MessageIterator::for_match_rule(rule, conn.raw(), None) else {
+    let Ok(stream) = conn.message_iter(rule) else {
         // Without the subscription the head would freeze "available" forever
         // (the initial sync already landed) — degrade instead.
         sender.emit(XdgEvent::Gone);
