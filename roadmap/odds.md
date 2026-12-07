@@ -4,7 +4,7 @@
 > `.agents/roadmap-process.md`
 
 The source is `docs/bug-investigations/odds.md`: 60 negative or neutral entries scored out of 5. This
-file carries the 6 scoring **3/5 and above**, priority is the score, and the sections are ordered by
+file carries the 5 scoring **3/5 and above**, priority is the score, and the sections are ordered by
 it; the 27 below the line are `odds-deferred.md`.
 
 A heading is a triage band, not certainty: the audit's rule is inherited — *finding a source location
@@ -40,11 +40,6 @@ there, because the tree moved after the audit was written.
 
 ## 3/5 — slightly negative
 
-- [ ] 🐛 **Every DDC setter spawns a thread and enumerates monitors** *(odds 24)* — a brightness write
-  re-enumerates the bus, so a drag queues behind enumeration.
-  - Why: a fixed per-setter cost on the one path a person drags.
-  - Where: `crates/toolkit/riode-toolkit-display/src/ddc.rs` (setter, spawn, enumeration).
-  - Gate: a measurement over a 30-step drag — one enumeration instead of thirty, no thread per call.
 - [ ] 🧱 **Asset identity hashes a native path encoding** *(odds 27)* — the key includes OS path bytes,
   so another spelling, or another platform, is another identity.
   - Why: wrong only if portable identity is a promise — settle the contract, then match the key to it.
