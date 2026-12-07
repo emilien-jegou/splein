@@ -9,6 +9,10 @@ pub mod tree;
 #[cfg(test)]
 mod tree_tests;
 
+#[cfg(all(test, feature = "atspi"))]
+#[path = "socket_tests.rs"]
+mod socket_tests;
+
 pub use extension::AccessibilityExtension;
 #[cfg(feature = "atspi")]
 pub use socket::{AtspiSocket, Item};

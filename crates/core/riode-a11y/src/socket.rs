@@ -38,6 +38,9 @@ fn items_of(tree: &AtspiTree) -> Vec<Item> {
 /// The root object AT-SPI clients walk: `/org/a11y/atspi/accessible/root`,
 /// one `org.a11y.atspi.Accessible` method (`GetItems`) over the current
 /// snapshot. Re-sampling swaps the snapshot, the object stays.
+///
+/// It serves exactly the members in [`EXPOSED`] and nothing else — see that
+/// constant for what a client will *not* find here.
 struct Root {
     tree: parking_lot::Mutex<AtspiTree>,
 }
@@ -72,6 +75,30 @@ fn bus_address(session: &zbus::blocking::Connection) -> Option<String> {
 }
 
 const ROOT_PATH: &str = "/org/a11y/atspi/accessible/root";
+
+/// The D-Bus members this object registers, and therefore the whole surface a
+/// client may rely on.
+///
+/// AT-SPI's `org.a11y.atspi.Accessible` contract is far larger than this. A
+/// client that walks an application the usual way asks every object for
+/// `GetRoleName`, `GetName`, `GetChildAtIndex`, `GetChildren`, `GetState`,
+/// `GetInterfaces`, `GetRelations` and the `Parent` property, and finds none of
+/// them registered here. What exists is one flat walk from the root, `GetItems`
+/// — the *Registry*'s method, served on an `Accessible` object path — plus the
+/// `RegisterApplication` announcement.
+///
+/// Note what that means for relations in particular: no `GetRelations` member
+/// exists, so a client gets no labelled-by, no description-for and no
+/// member-of. Relations are not "sometimes present" or "partially filled"; the
+/// method that would carry them is absent, which is the difference between a
+/// staged bridge and a lying one.
+///
+/// Being a subset is fine. Being a *silent* subset is not: a client that assumes
+/// the full interface cannot tell an unsupported accessor from an empty one.
+/// This list is the contract, `Root`'s doc points at it, and `socket_tests`
+/// asserts it equals what the interface actually declares so the two cannot
+/// drift apart.
+pub const EXPOSED: &[&str] = &["GetItems"];
 
 impl AtspiSocket {
     /// Registers the tree on the session bus's accessibility bus and

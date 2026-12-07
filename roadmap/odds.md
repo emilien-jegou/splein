@@ -4,7 +4,7 @@
 > `.agents/roadmap-process.md`
 
 The source is `docs/bug-investigations/odds.md`: 60 negative or neutral entries scored out of 5. This
-file carries the 3 scoring **3/5 and above**, priority is the score, and the sections are ordered by
+file carries the 2 scoring **3/5 and above**, priority is the score, and the sections are ordered by
 it; the 27 below the line are `odds-deferred.md`.
 
 A heading is a triage band, not certainty: the audit's rule is inherited — *finding a source location
@@ -37,12 +37,3 @@ there, because the tree moved after the audit was written.
     (`-> wgpu::SurfaceTarget<'static>`) and its callers in `runner.rs`.
   - Gate: the obligation unmissable — a guard type owning the handles, or a `# Safety` section — with
     every caller audited; the crate is `exclude`d, so the gate names the manual build.
-
-## 3/5 — slightly negative
-
-- [ ] 🧭 **AT-SPI registration exposes only a partial surface** *(odds 30)* — a subset of roles and
-  relations is registered with nothing telling a client which subset.
-  - Why: staged implementation is fine; a client assuming completeness is not.
-  - Where: `crates/core/riode-a11y/src/bridge.rs`, `tree.rs` (registration, mapping), `socket.rs`.
-  - Gate: the exposed surface enumerated in the bridge's doc, with a probe asserting the registration
-    equals it.
