@@ -94,23 +94,6 @@ diagnostics; `view!` lowering emits the property's macro path and knows nothing 
   - Gate: the inspector lists a component's arguments with defaults from `MANIFEST` and needs
     no per-component code.
 
-- [ ] 🧭 **Inspector shows resolved paint order** — order ties (two props with the same `order`
-  across crates) break by name and nothing displays the result.
-  - Why: paint order became a property of the prop, so layering is no longer visible in the
-    tag; a tie is invisible and silently reorders a surface.
-  - Where: `riode-devtools/src/inspector.rs` (228 lines, samples boxes in paint order but does
-    not show prop entries or ties).
-  - Gate: the inspector prints each node's applied props in `(ORDER, NAME)` with a tie marked.
-  - Needs: the `(ORDER, NAME)` list has to be *retained* — the builder sorts it in
-    `resolve_paint` and throws it away — and every obvious home was measured 2026-12-14 and
-    refused. A field on `LayerPaint` reaches 151 struct literals and makes provenance part of paint
-    equality; a field on `GroupDef` reaches every test literal and, being `#[cfg]`-gated, breaks
-    core's own test targets under workspace feature unification. The shape that works is a
-    `devtools`-gated method on `ElementNode` with a `Vec::new()` default (`applied_props`), written
-    by the reconciler into a gated `LayoutNode` field — no literal churn, no release cost, and the
-    only impl is the elements crate's group builder, which is the one place that has the sorted
-    list. The `devtools` feature this rides on exists as of `25ad1179`.
-
 - [!] 🧭 **A visual editor over the axes/manifest contract** — deferred: `#[component]`
   `variant = …` syntax should be decided once an editor exists to prove the shape. Do not add
   it speculatively; the staging (S1 engine bits, S2 fixtures, S3 pinned writes, S4 manifest)
