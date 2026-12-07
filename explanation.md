@@ -1,12 +1,12 @@
-# Is it only for tests? No — and the code says it better than prose
+# The ambient context stays. Here is the shape that keeps it and costs nothing.
 
-`roadmap/audit.md` L6 is confusing because it names one mechanism (the ambient runtime) and three
-different audiences feel it. This file is one program, written in three lanes, that shows who touches
-what. Lane 1 is an app author. Lane 2 is whoever writes a toolkit head. Lane 3 is a test. Only lane 3
-is a test; lanes 1 and 2 are the reason the ambient exists, and the fork `Cx::enter(|cx| …)` changes
-lane 1 too.
+`roadmap/audit.md` L6 kept reading as a choice between two bad options: carry a `Cx` through every
+signature, or keep a shim twin. It is neither. Ambient context is the framework's dynamic scope — it
+is what providers *are* — and the answer is to let one type own it and to stop every head from
+reaching past it.
 
-Everything below is the tree's real spelling today unless it says `after the fork`.
+This file is one program in three lanes: an app body, the head that builds the domain, and the test
+that mounts it. Lane 1 never changes. Lane 2 loses a thread-local read. Lane 3 loses its ceremony.
 
 ```rust
 // ═══════════════════════════════════════════════════════════════════════════════════════════════
@@ -17,125 +17,124 @@ Everything below is the tree's real spelling today unless it says `after the for
 use riode::prelude::*;
 
 // ───────────────────────────────────────────────────────────────────────────────────────────────
-// LANE 1 — the app author. Never names a runtime, never sees a thread-local.
+// LANE 1 — the app author. Frozen. Never names a runtime, never sees a thread-local.
 // ───────────────────────────────────────────────────────────────────────────────────────────────
 
 #[component]
 pub fn Mixer() -> impl IntoElement {
-    // A head. It returns a Copy handle. It found its runtime by asking the thread.
-    let volume = use_stored("audio.volume", 0.8);
-    // A core hook. Same answer, from the same place.
-    let muted = use_signal(false);
+    let volume = use_stored("audio.volume", 0.8);   // ambient shorthand, unchanged
+    let muted = use_signal(false);                  // ditto
+    let theme = use_context::<Theme>();             // providers are ambient too, unchanged
 
     view! {
         <col gap=8>
             <slider value={volume} />
-            // A handler is NOT a component body: it runs on a later click, long after the body
-            // returned. Reading `volume` here is fine — the handle is a value, and this thread has
-            // one runtime on it.
             <g on:click={move |_| muted.toggle()}>"mute"</g>
         </col>
     }
-
-    // ── what LANE 1 cannot do today, and why the ambient is a footgun here ──
-    //
-    //     <g on:click={move |_| { let x = use_signal(0); }}>"boom"</g>
-    //
-    // A hook allocates a slot in the *body's* scope. A handler has no scope. Today that compiles and
-    // panics at click time, mid-frame:
-    //
-    //     hook called outside a component body; take a `Cx` argument instead     // hooks.rs:346
-    //
-    // The panic message already tells you the design: take a `Cx`. Nothing in lane 1 can take one,
-    // because a component body is not given one — see lane 2's `component_scope`.
 }
 
 // ───────────────────────────────────────────────────────────────────────────────────────────────
-// LANE 2 — whoever writes a head or a component. This is where the ambient is *created*.
+// LANE 2 — the head. This is where ambient is *read*, and the only thing that changes.
 // ───────────────────────────────────────────────────────────────────────────────────────────────
 
-// The head, from riode-toolkit-store. One line of it matters:
+// Today, a head reads a thread-local of its own to find the runtime, then builds the domain inline:
 pub fn use_storage(scope: Scope) -> Rc<Storage> {
-    let runtime = use_runtime();   // ← hook_state.rs:21 — `current_scope().runtime()`
+    let runtime = use_runtime();                     // ← current_scope().runtime()
     let map = Shared::with(&runtime, ScopeMap::default);
-    // …open the scope's file, hand back the Rc…
+    if let Some(existing) = map.opened.borrow().get(&scope) {
+        return Rc::clone(existing);
+    }
+    let dir = Paths::detect().dir(scope).to_path_buf();
+    let opened = Rc::new(Storage::open(dir, scope));
+    map.opened.borrow_mut().insert(scope, Rc::clone(&opened));
+    opened
 }
 
-// And the thing that puts a scope on the thread in the first place, from dsl/component.rs:61:
-pub fn component_scope<T: IntoElement>(body: impl FnOnce() -> T) -> Element {
-    let cx = Cx::expect_current();     // ← the context is HERE, as a value, in a variable
-    cx.enter(body)                     // ← and it reaches `body` through a thread-local instead
-}
+// The fix is a move, not a new spelling: the body above becomes the domain's *public constructor*,
+// and the head becomes the ambient shorthand for it — one ambient read, through `Cx`, which is the
+// one type that owns the contract and already carries the runtime (`Inner.runtime`).
+//
+//     impl Storage {
+//         pub fn for_scope(runtime: &Runtime, scope: Scope) -> Rc<Storage> { /* the body above */ }
+//     }
+//
+//     pub fn use_storage(scope: Scope) -> Rc<Storage> {
+//         Storage::for_scope(&Cx::expect_current().runtime(), scope)
+//     }
+//
+// Two properties make this the right shape rather than a rename:
+//   · nothing is carried — a component body still writes `use_storage(Scope::Persistent)`;
+//   · nothing is shadowed — `for_scope` is named for the resource it builds and is the tested door,
+//     while `use_storage` is one line that adds nothing but the ambient read. There is no
+//     `use_storage_in`, no twin, no second public spelling.
 
-// So the thread-local is not storing something that does not exist. It is storing something the
-// caller is already holding. That is the whole finding: the ambient scope un-invents a parameter.
+// And the ambient itself is untouched. Three thread-locals carry dynamic scope, and all three
+// survive, because each is the *only* way to answer its question:
 //
-// after the fork — three lines, and both problems in this file go away:
+//     CURRENT   hooks.rs   which component body is running (hook slots, `Cx::current`)
+//     DESCENT   context.rs which providers are in scope        (this is what providers ARE)
+//     STACK/LAST ambient.rs which runtime resolves a Copy handle (deliberate, pinned by tests)
 //
-//     pub fn use_storage(cx: &Cx, scope: Scope) -> Rc<Storage> { /* cx.runtime(), no thread-local */ }
-//     pub fn enter<R>(&self, body: impl FnOnce(&Cx) -> R) -> R                    // core
-//     let volume = use_stored(cx, "audio.volume", 0.8);                            // lane 1, one word more
+// `Cx` is the handle onto the first and holds the runtime; `use_runtime()` becomes
+// `Cx::expect_current().runtime()`, so a head asks one owner instead of a raw thread-local.
 
 // ───────────────────────────────────────────────────────────────────────────────────────────────
-// LANE 3 — a test. This is the lane L6's item talks about, and it is the only one that is a test.
+// LANE 3 — the test. It stops faking a component body, because it never needed one.
 // ───────────────────────────────────────────────────────────────────────────────────────────────
 
 #[test]
-fn today_the_test_fakes_a_component_body() {
-    // Three lines of ceremony before a single assertion, because a head will not build without a
-    // scope, and a scope only exists on the thread.
+fn today_a_test_has_to_be_inside_a_body() {
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
-    let _ambient = ambient_guard(&runtime);            // pretend a frame is running
-    let cx = Cx::new(Rc::clone(&runtime));             // build the context the frame would have had
-
-    // And only inside `enter_keyed` can a head be called at all:
+    let _ambient = ambient_guard(&runtime);        // pretend a frame is running
+    let cx = Cx::new(Rc::clone(&runtime));         // the context the frame would have had
     let volume = cx.enter_keyed("mixer", || use_stored("audio.volume", 0.8));
-    assert_eq!(volume.get(), 0.8);                     // resolves: the guard put this runtime on top
+    assert_eq!(volume.get(), 0.8);
 }
 
 #[test]
-fn today_two_runtimes_collide() {
-    let first = Rc::new(RefCell::new(ReactiveRuntime::new()));
-    let _guard = ambient_guard(&first);
-    let volume = Cx::new(Rc::clone(&first)).enter_keyed("a", || use_stored("audio.volume", 0.8));
-
-    let second = Rc::new(RefCell::new(ReactiveRuntime::new()));
-    let _other = ambient_guard(&second);               // the stack top is now a different engine
-    volume.get();
-    //     panicked: signal used under the wrong engine (ambient epoch 1, handle epoch 0);
-    //     signals cannot cross engines — allocate from the engine that owns them
-    //
-    // That panic is deliberate. `Signal<T>` is Copy, so nothing in the handle keeps or names its
-    // runtime; "which runtime" is a property of the thread at each read, and a handle that silently
-    // resolved under the wrong one would be a wrong answer instead of an error.
-    // `ambient_tests.rs::a_handle_used_under_another_engine_names_both_epochs` pins it.
-}
-
-#[test]
-fn after_the_fork_the_test_builds_a_context() {
+fn after_the_sweep_the_test_opens_the_domain() {
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
-    let cx = Cx::new(Rc::clone(&runtime));             // no guard, no fake frame, no key
+    // No guard, no `Cx`, no key: the runtime is an argument, and the constructor is the door.
+    let store = Storage::for_scope(&runtime, Scope::Persistent);
+    let volume = stored(&store, "audio.volume", 0.8);
+    assert_eq!(volume.get(), 0.8);                 // created on this runtime, so LAST resolves it
+}
 
-    let volume = use_stored(&cx, "audio.volume", 0.8); // the same call the app body makes
-    assert_eq!(volume.get(), 0.8);                     // one runtime on this thread: the
-                                                       // last-active record resolves it (ambient.rs:93)
+#[test]
+fn two_runtimes_are_two_domains() {
+    let first = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    let second = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    let a = Storage::for_scope(&first, Scope::Persistent);
+    let b = Storage::for_scope(&second, Scope::Persistent);
+    assert!(!Rc::ptr_eq(&a, &b), "the per-runtime map is what keeps them apart");
+
+    // Reads are the part that stays ambient, and that is not a defect being papered over:
+    // `Signal<T>` is a Copy handle, so a read under a foreign runtime still panics by design
+    // (`ambient.rs`, pinned by `ambient_tests.rs::a_handle_used_under_another_engine_names_both_epochs`).
+    // A test with two live runtimes guards around the read; a test with one does not, because the
+    // signal's creation recorded its runtime as last-active.
 }
 ```
 
-## Who feels it, in one table
+## What the sweep is, then
 
-| Lane | Today | After `Cx::enter(\|cx\| …)` | What it is |
-| :--- | :--- | :--- | :--- |
-| app author, in a body | `use_stored("k", d)` | `use_stored(cx, "k", d)` | one more word, and the hook can no longer be called where there is no context |
-| app author, in a handler | compiles, panics at click | does not compile | the footgun becomes a type error — this is the part that is *not* about tests |
-| toolkit head author | `use_runtime()`, a private twin if a test needs a runtime | takes `&Cx` | no shim, no second spelling |
-| test | `ambient_guard` + `Cx::new` + `enter_keyed` | `Cx::new` | the ceremony goes; reads keep working because one runtime is the last-active one |
+1. Each domain gets its public constructor back — `Storage::for_scope(runtime, scope)`,
+   `PropertyGroup::subscribe(runtime, …)`, `Http::new(…)`. Most already exist; the ones that exist as
+   `pub(crate)` become public, named for the resource.
+2. Each `use_*` head becomes one line: `Ctor::…(&Cx::expect_current().runtime(), …)`.
+3. `use_runtime()` is defined as `Cx::expect_current().runtime()`, so the ambient contract has one
+   owner and one panic message.
+4. Tests that only need a domain call the constructor and drop `ambient_guard`; tests that need a
+   *body* (hook slots, keyed recall) still build a `Cx` and `enter`, because that is what a body is.
 
-Two things this file is deliberately precise about, because both were wrong in earlier drafts:
+Nothing in lane 1 moves, no `Cx` is carried, no twin spelling appears, and providers are untouched.
 
-1. **It is not "tests only".** The ambient scope is read on every hook call, so it is app code that
-   pays for it — the cost is just invisible until a hook is called outside a body or a second runtime
-   exists.
-2. **The fork does not make two runtimes one engine.** `Signal<T>` stays a Copy handle, so a read
-   under a foreign runtime still panics. The fork removes the *scope* thread-local, not the runtime
-   one; `ambient.rs` and its five pinned arms survive either way.
+## The rejected alternative, and why it is rejected
+
+Handing every component body its `Cx` — `Cx::enter(|cx| …)`, hooks taking `&Cx` — would delete the
+`CURRENT` thread-local and turn "hook called outside a body" into a compile error. It was rejected on
+the owner's call (2026-12-13): ambient context is a feature, and a framework whose hooks need the
+context threaded through every call site has traded a dynamic scope for a parameter that appears
+everywhere. The panic in `no_scope()` stays the loud, correct answer for the one case that has no
+context: a handler calling a hook.

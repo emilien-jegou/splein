@@ -91,15 +91,17 @@ argument for the gate rather than a side effect of it.
     reduced to `let runtime = use_runtime(); <Constructor>(&runtime, …)`, and nothing in an app's
     `view!` changes. Making even that ambient read disappear is the wider fork — the component handing
     its `cx` to every hook — and that is a `signals.md`-scale DSL change, not this item.
-  - **The `cx` already exists as a value (2026-12-13).** `dsl/component.rs:61` is
-    `let cx = Cx::expect_current(); cx.enter(body)` — the body of every component is invoked by a
-    function that is *holding* its `Cx`, and hands it to the body through a thread-local instead of
-    through the call. So the ambient scope is redundant with a value that already exists at the one
-    place it is needed, and the elegant shape of this item is `Cx::enter(|cx| …)`: the body takes the
-    context, every `use_*` head takes `&Cx`, `use_runtime()` and `no_scope()`'s panic arm disappear, and
-    a hook called outside a body becomes a compile error rather than a panic. `no_scope()`'s own text
-    already says so: "hook called outside a component body; take a `Cx` argument instead". If that fork
-    is taken, this sweep is deleted rather than performed — which is why the item is held, not started.
+  - **The shape, settled 2026-12-13 (owner's call: ambient stays).** Providers *are* ambient, so a
+    framework whose hooks take their context as a parameter has traded a dynamic scope for an argument
+    on every call. The sweep therefore keeps all three thread-locals (`CURRENT` for hook slots,
+    `DESCENT` for providers, `STACK`/`LAST` for `Copy` handle resolution) and changes only where a head
+    reads them: `Cx` owns the runtime already (`Inner.runtime`), so a head asks the context once and
+    hands the result to the domain's **public constructor** — `Storage::for_scope(runtime, scope)`,
+    `PropertyGroup::subscribe(runtime, …)` — with the head reduced to one line. No `_in` twin, no
+    carried `Cx`, nothing in a `view!` moves. First slice landed: `Cx::runtime()` and
+    `use_runtime()` defined through it, so the ambient read has one owner and one panic message.
+    Rejected: `Cx::enter(|cx| …)` handing every body its context (a compile error instead of a panic,
+    at the price of a parameter everywhere), and the `use_stored_in` twin above.
   - **What the bus fixture cost, kept because each line was a hang or a wrong answer (2026-12-13).** A
     p2p server's `build()` does not return until its peer's authentication handshake arrives, so it must
     be built on its own thread before the client half exists. A p2p server has no `unique_name()` and

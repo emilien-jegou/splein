@@ -240,6 +240,15 @@ impl Cx {
         Cx::current().expect("hook called outside a component body; take a `Cx` argument instead")
     }
 
+    /// The runtime every signal this body allocates lands on.
+    ///
+    /// The one fact a toolkit head needs for a domain that keeps its own state: the context
+    /// already carries the runtime, so a head asks the ambient scope once and hands this to the
+    /// domain's constructor, instead of reading a thread-local of its own.
+    pub fn runtime(&self) -> Rc<RefCell<ReactiveRuntime>> {
+        Rc::clone(&self.0.borrow().runtime)
+    }
+
     /// Allocates a signal in this context.
     pub fn signal<T: Clone + 'static>(&self, initial: T) -> Signal<T> {
         Signal::new(self.0.borrow().runtime.clone(), initial)

@@ -9,7 +9,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use riode_core::reactive::hooks::{
-    current_scope, next_slot, no_scope, recall_value, remember_value, use_interval,
+    current_scope, next_slot, no_scope, recall_value, remember_value, use_interval, Cx,
 };
 
 use crate::shared::Runtime;
@@ -17,12 +17,11 @@ use crate::shared::Runtime;
 /// The runtime the current component body runs on.
 ///
 /// Panics outside a component body, with the same message core uses — a hook
-/// called from a handler or an effect is a bug, not a degradation.
+/// called from a handler or an effect is a bug, not a degradation. The read goes
+/// through `Cx`, the one type that owns the ambient contract, so a head never
+/// consults a thread-local of its own.
 pub fn use_runtime() -> Runtime {
-    let Some(scope) = current_scope() else {
-        no_scope()
-    };
-    scope.runtime()
+    Cx::expect_current().runtime()
 }
 
 /// Whether the current body's identity is reproducible, so state can be recalled.
