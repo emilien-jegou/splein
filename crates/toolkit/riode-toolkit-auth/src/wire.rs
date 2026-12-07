@@ -28,7 +28,10 @@ pub struct PamMessage {
     /// An error message, not a prompt.
     pub error: bool,
     /// Whether PAM waits for a response to this message.
-    #[serde(default)]
+    ///
+    /// No `serde(default)`: a frame that omits it would read as "no response needed", and the
+    /// conversation would wait forever for a reply nobody was asked for. The parent always writes
+    /// it, so a frame without it is a protocol this side does not understand.
     pub response_required: bool,
 }
 
@@ -120,6 +123,19 @@ impl<S: std::io::BufRead> Frames<S> {
 mod tests {
     use super::*;
     use std::io::BufReader;
+
+    /// The gate for D10: an omission this side cannot interpret is a bad frame, not a guess.
+    #[test]
+    fn a_message_without_response_required_is_refused() {
+        let decoded: Result<PamMessage, _> =
+            serde_json::from_str(r#"{"message":"Password:","echo":false,"error":false}"#);
+        assert!(decoded.is_err(), "a missing `response_required` is not a silent false");
+        let complete: PamMessage = serde_json::from_str(
+            r#"{"message":"Password:","echo":false,"error":false,"response_required":true}"#,
+        )
+        .expect("the whole shape decodes");
+        assert!(complete.response_required);
+    }
 
     #[test]
     fn default_authentication_result_is_fail_closed() {

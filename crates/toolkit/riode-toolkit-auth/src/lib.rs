@@ -12,7 +12,8 @@ mod secret;
 mod wire;
 
 pub use greetd::{
-    exchange, read_response, run_auth, GreetdRequest, GreetdResponse, GreetdStep, DEFAULT_SOCKET,
+    exchange, read_response, run_auth, GreetdMessageType, GreetdRequest, GreetdResponse, GreetdStep,
+    DEFAULT_SOCKET,
 };
 pub use pam::{apply_event, PamConversation, Prompt};
 pub use pam_stack::PamStack;

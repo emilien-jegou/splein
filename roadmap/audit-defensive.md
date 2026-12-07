@@ -17,7 +17,9 @@ than a silent `Straight` — landed 2026-12-10, `crates/maio/maio-compiler/src/a
 landed 2026-12-10, `src/ticket.rs` and `flight_state_tests.rs`); D9 (the PAM answer is a `Secret`
 — validated NUL-free at construction and at frame decode, so the FFI boundary has no `unwrap_or_default`
 left to take, and it prints as `<redacted>` where the old `String` was `Debug`-printed — landed
-2026-12-10, `crates/toolkit/riode-toolkit-auth/src/secret.rs`); the per-frame re-negotiation of
+2026-12-10, `crates/toolkit/riode-toolkit-auth/src/secret.rs`); D10 (greetd's message type is a
+closed enum whose unknown variant reads as *secret*, and neither it nor `PamMessage.response_required`
+carries a `serde(default)` any more — an omission is a bad frame, not a guess — landed 2026-12-10); the per-frame re-negotiation of
 surface format/present mode in `context.rs` (the `SurfaceConfiguration` is negotiated once per surface
 lifetime — at creation, `context.rs:266`, or once later by `ensure_configured` for a window that was
 unmapped at init), and the `expect("scene pass")` on the scene hot path (no `expect("scene pass")`
@@ -58,12 +60,6 @@ dials are one `RenderOptions` value read once by the host, `riode-engine-wgpu/sr
   // after — the table takes parsed chords, so the typo is a `ChordError` the author must handle
   keymap.bind_chords(parse_sequence("Primary+SS")?, "save", move || save());
   ```
-
-## Fail-open sentinels on the decode paths
-
-- [ ] 🔒 **D10 — `serde(default)` makes protocol omissions indistinguishable from "visible prompt"** — greetd message fields and `PamMessage.response_required` default in, so a missing message type reads as non-secret (passwords could echo) and a missing `response_required` reads as "no response needed" (the conversation stalls).
-  - Where: `crates/toolkit/riode-toolkit-auth/src/greetd.rs:32,34,40,42`, `src/wire.rs:27`.
-  - Fix: closed enums with an explicit fail-closed `Unknown` variant; no `#[serde(default)]` on a security-relevant field.
 
 ## Engine and renderer sentinels
 

@@ -1,7 +1,7 @@
 // Responsibility: The greetd client — the unix-socket JSON IPC of a greeter session.
 
 use riode_toolkit_common::{read_record, ReadLimits};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
 use std::time::Duration;
@@ -29,12 +29,15 @@ pub enum GreetdResponse {
     /// greetd uses the same wire type for both.
     Success,
     /// An auth message to show, awaiting a response.
+    ///
+    /// The type and the error flag carry no `serde(default)`: a greetd that omits them is a
+    /// protocol the client does not understand, and guessing "a visible prompt, no error" is the
+    /// guess that puts a password on screen.
     AuthMessage {
         #[serde(default)]
         auth_message: String,
-        #[serde(default)]
-        auth_message_type: String,
-        #[serde(default, rename = "auth_message_error")]
+        auth_message_type: GreetdMessageType,
+        #[serde(rename = "auth_message_error")]
         auth_message_error: bool,
     },
     Error {
@@ -43,6 +46,50 @@ pub enum GreetdResponse {
         #[serde(default)]
         description: String,
     },
+}
+
+/// What kind of message greetd is showing.
+///
+/// A closed set, read fail-closed. `auth_message_type` is a free string on the wire, so before this
+/// an unrecognized value decoded as "not secret" — which is a password prompt rendered with echo on.
+/// An unknown type is [`Unknown`](Self::Unknown), and an unknown prompt is never echoed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GreetdMessageType {
+    /// A password or another secret: never echo it.
+    Secret,
+    /// A plain question, echoed back.
+    Visible,
+    /// Informational only — no response is expected.
+    Info,
+    /// A type this client does not know, treated as a secret.
+    #[default]
+    Unknown,
+}
+
+impl GreetdMessageType {
+    /// Whether a reply to this message would be a secret, so it is never echoed.
+    #[must_use]
+    pub fn is_secret(self) -> bool {
+        !matches!(self, Self::Visible | Self::Info)
+    }
+}
+
+impl From<String> for GreetdMessageType {
+    fn from(value: String) -> Self {
+        match value.as_str() {
+            "secret" => Self::Secret,
+            "visible" => Self::Visible,
+            "info" => Self::Info,
+            _ => Self::Unknown,
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for GreetdMessageType {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Ok(Self::from(String::deserialize(deserializer)?))
+    }
 }
 
 /// One greetd conversation step.
@@ -130,7 +177,7 @@ pub fn run_auth(
                 auth_message_type,
                 auth_message_error,
             } => {
-                let secret = auth_message_type == "secret";
+                let secret = auth_message_type.is_secret();
                 if auth_message_error {
                     return GreetdStep::Message {
                         message: auth_message,
