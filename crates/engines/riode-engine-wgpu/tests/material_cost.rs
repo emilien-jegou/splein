@@ -1,0 +1,107 @@
+// Responsibility: What one material signature costs — composing its chain, versus compiling its pipeline.
+//
+// `roadmap/architecture.md`'s precompiled-material item and a runtime-composition optimisation are
+// competing answers to "a material's first use is expensive". This measures both halves so the
+// comparison is in one unit: µs per signature for composing a chain into WGSL, and µs (or ms) per
+// signature for turning that WGSL into a pipeline.
+//
+// The two are cached differently, which matters for the reading: a composition is cached in-process
+// per `(phase, signature)`, a pipeline is cached in-process *and* on disk across runs. So the
+// composition cost is paid once per process per signature, and the pipeline cost once per signature
+// per cold cache.
+
+use std::time::Instant;
+
+use riode::foundation::{Chain, Color, LayerPaint};
+use riode::render::DamageRegion;
+use riode::foundation::ResolvedRect;
+use riode::scene::scene::Scene;
+use riode::scene::SceneCommand;
+use riode_primitives::{compose_group, Fill, Fusion, GroupPhase};
+
+mod common;
+
+use common::{paint_counted, renderer_at};
+
+const WIDTH: u32 = 256;
+const HEIGHT: u32 = 192;
+
+/// A `surface` chain of `passes` fills — the composition shape without needing a primitive's
+/// parameters: what the composer does with a chain does not depend on which stages it chains.
+fn paint(passes: usize) -> LayerPaint {
+    let chain: Chain = (0..passes).fold(Chain::empty(), |chain, _| chain.with_pass(Fill::solid(0x101014)));
+    LayerPaint {
+        surface: Some(chain),
+        ..LayerPaint::default()
+    }
+}
+
+fn scene_of(paint: &LayerPaint) -> Scene {
+    let mut scene = Scene::new();
+    let bounds = ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32);
+    let mut chunk = scene.new_chunk(bounds, riode::foundation::Point::ZERO);
+    chunk.push(SceneCommand::DrawSurface {
+        rect: bounds,
+        extent: bounds,
+        paint: paint.clone(),
+    });
+    scene.push_chunk(chunk);
+    scene
+}
+
+fn full() -> DamageRegion {
+    let mut damage = DamageRegion::new();
+    damage.push(ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32));
+    damage
+}
+
+/// Composing a chain into WGSL: pure CPU, no device.
+#[test]
+fn what_composing_a_chain_costs() {
+    for passes in [1usize, 3, 6] {
+        let paint = paint(passes);
+        // Warm the allocator, then time enough calls for a stable per-call figure.
+        let _ = compose_group(&paint, GroupPhase::Surface, 0, Fusion::Fused);
+        let runs = 200;
+        let started = Instant::now();
+        let mut bytes = 0usize;
+        for _ in 0..runs {
+            let composed = compose_group(&paint, GroupPhase::Surface, 0, Fusion::Fused);
+            bytes += composed.wgsl.len();
+        }
+        let per_call = started.elapsed().as_nanos() / runs as u128;
+        println!(
+            "compose: {passes} passes -> {per_call} ns/composition ({} B of WGSL, {} groups)",
+            bytes / runs,
+            riode_primitives::group_count(&paint, GroupPhase::Surface, Fusion::Fused),
+        );
+    }
+}
+
+/// Compiling a pipeline: the frame that first uses a material, against the frame that reuses it.
+#[test]
+fn what_compiling_a_pipeline_costs() {
+    riode::runtime::set_renderer_timing_enabled(true);
+    riode_engine_wgpu::set_encode_census_enabled(true);
+    for passes in [1usize, 3] {
+        let paint = paint(passes);
+        let (mut renderer, _readback) = renderer_at(WIDTH, HEIGHT);
+        let scene = scene_of(&paint);
+        let first = paint_counted(&mut renderer, &scene, &full());
+        let second = paint_counted(&mut renderer, &scene, &full());
+        let (a, b) = (
+            first.encode_submit_cpu_ns.unwrap_or(0),
+            second.encode_submit_cpu_ns.unwrap_or(0),
+        );
+        println!(
+            "compile: {passes} passes -> encode+submit {} µs then {} µs (delta {} µs); compositions {} then {}; compose_cpu {} µs then {} µs",
+            a / 1000,
+            b / 1000,
+            (a.saturating_sub(b)) / 1000,
+            first.compositions.unwrap_or(0),
+            second.compositions.unwrap_or(0),
+            first.compose_cpu_ns.unwrap_or(0) / 1000,
+            second.compose_cpu_ns.unwrap_or(0) / 1000,
+        );
+    }
+}

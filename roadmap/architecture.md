@@ -61,6 +61,29 @@ second backend. Domain-isolation findings keep their IDs in `audit.md`; defensiv
   - Needs: one number first — `system.startup_renderer_pipelines_ns` against `system.process_start_to_first_render_ns`
     on the startup scenario. A hitch that is 3 ms of a 40 ms start is worth precompiling; 0.3 ms of 40 ms is not.
     Then the paint-ABI extraction below; do not attempt it first.
+  - **Measured 2026-12-14** (`tests/material_cost.rs`): the two halves of "first use is expensive" are three
+    orders of magnitude apart, and the item's premise is the expensive one. Composing a chain into WGSL costs
+    **15.7 / 38.4 / 82.3 µs** for 1 / 3 / 6 passes (10.1–12.7 KB of WGSL, ~15 µs of prelude plus ~13 µs per
+    pass). Compiling the pipeline costs **13.0 / 14.7 ms** per signature — first frame minus second frame of
+    `encode+submit` on one drawn surface, with `compose_cpu_ns` inside it at 32 / 55 µs, i.e. composition is a
+    rounding error in the 13 ms. So: **pipeline creation ≈ 300–350× the cost of the chain it compiles**, and
+    optimising composition buys nothing worth an item while the creation hitch stands. Debug build on a software
+    rasterizer, so 13 ms is not a target GPU's number; the *ratio* is structural, one side being a string build
+    and the other a shader compile plus driver work.
+  - Both are cached, which sets the prize: composition is cached per `(phase, signature)` in-process, a pipeline
+    in-process *and* across runs by the disk cache. So the hitch scales with the number of distinct material
+    signatures an app cold-starts with, not with frames — ~30 signatures × 14 ms ≈ 400 ms of hitching against
+    ~1.2 ms of composition.
+  - **Decision (2026-12-14): warm it, do not precompile it.** The saving is in moving ~13 ms per signature off
+    the frame, and that is available without touching the paint ABI: compose and `create_render_pipeline` on a
+    worker, one frame ahead of the first draw that needs the material, keyed by the same signature the cache
+    already computes. Full precompilation (a build-time variant set) would reach the same saving and take the
+    chain extension door with it — `Pass::own_body()` returns WGSL linked at runtime, and a precompiled set cannot
+    link arbitrary text, so a third-party primitive would have to register at build time instead of shipping a
+    shader. That is a DSL-level loss for a renderer-level win. What a worker needs: `MaterialPipelineCache`'
+    `compose`/`get_or_create` split (already two calls), the signature list of the compiled scene before its
+    first encode, and jank-free delivery of the resulting `Rc` (today the cache hands out `Rc`, which is not
+    `Send` — that is the one real obstacle, and it is a `Arc` or a hand-off queue question, not a design one).
 
 ## Paint contract, identity, and owners
 
