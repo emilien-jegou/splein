@@ -6,6 +6,10 @@ use riode_toolkit_common::HookError;
 /// need different fixes, so the phase is carried rather than guessed at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Phase {
+    /// Turning the host into addresses. Named separately from [`Phase::Connect`]
+    /// because it is the step a connect deadline cannot interrupt, so when it
+    /// eats the budget the reader should look at name resolution, not at the socket.
+    Resolve,
     /// Establishing the TCP connection.
     Connect,
     /// Sending the request (head or body) to the server.

@@ -4,7 +4,7 @@
 > `.agents/roadmap-process.md`
 
 The source is `docs/bug-investigations/odds.md`: 60 negative or neutral entries scored out of 5. This
-file carries the 11 scoring **3/5 and above**, priority is the score, and the sections are ordered by
+file carries the 7 scoring **3/5 and above**, priority is the score, and the sections are ordered by
 it; the 27 below the line are `odds-deferred.md`.
 
 A heading is a triage band, not certainty: the audit's rule is inherited — *finding a source location
@@ -51,18 +51,6 @@ there, because the tree moved after the audit was written.
   - Why: a fixed per-setter cost on the one path a person drags.
   - Where: `crates/toolkit/riode-toolkit-display/src/ddc.rs` (setter, spawn, enumeration).
   - Gate: a measurement over a 30-step drag — one enumeration instead of thirty, no thread per call.
-- [ ] 🧱 **The HTTP retry policy classifies by parsing display strings** *(odds 25)* — status and error
-  decisions match text the backend is free to reword.
-  - Why: a wording change turns a retryable error terminal, silently.
-  - Where: `crates/toolkit/riode-toolkit-net/src/middleware.rs` (`verdict`, `retry_after`,
-    `parse_http_date`), `client.rs`.
-  - Gate: classification onto the typed status, with a status → verdict table no string appears in.
-- [ ] 🐛 **The HTTP client discards an invalid base URL** *(odds 26)* — `.base_url(…)` parses lazily, so
-  a parse failure becomes "no base URL" and surfaces at the first request.
-  - Why: the failure belongs at construction, where the message can name the argument.
-  - Where: `crates/toolkit/riode-toolkit-net/src/client.rs:97,113,177` (accessor, field, lazy parse).
-  - Gate: the builder returns a `Result` (or holds a parsed `Url`); `base_url("not a url")` fails at
-    the call.
 - [ ] 🧱 **Asset identity hashes a native path encoding** *(odds 27)* — the key includes OS path bytes,
   so another spelling, or another platform, is another identity.
   - Why: wrong only if portable identity is a promise — settle the contract, then match the key to it.
@@ -82,17 +70,3 @@ there, because the tree moved after the audit was written.
   - Where: `crates/core/riode-a11y/src/bridge.rs`, `tree.rs` (registration, mapping), `socket.rs`.
   - Gate: the exposed surface enumerated in the bridge's doc, with a probe asserting the registration
     equals it.
-- [ ] 🐛 **DNS resolution is not bounded by the connect timeout** *(odds 33)* — the budget starts after
-  resolution, so a blocking resolver overruns the promise.
-  - Why: a timeout that excludes the slowest step lies, and resolution is where a broken network
-    hangs.
-  - Where: `crates/toolkit/riode-toolkit-net/src/transport.rs:86` (`.to_socket_addrs()`), the
-    `Limits` carrying `connect`.
-  - Gate: a resolver blocking past the budget aborting within the total budget with
-    `NetError::Timeout { phase }` naming resolution.
-- [ ] 🐛 **The TCP transport tries only the first resolved address** *(odds 34)* — a stale AAAA or a
-  `::1`/`127.0.0.1` pair fails a host that would connect on the second.
-  - Why: the transport either promises happy-eyeballs-class behaviour or says it dials one address.
-  - Where: `crates/toolkit/riode-toolkit-net/src/transport.rs:86` (iterator and single connect).
-  - Gate: a two-address fixture whose first refuses and second accepts, asserting the exchange
-    succeeds.

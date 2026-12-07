@@ -1,7 +1,8 @@
 // Responsibility: The std/TCP HTTP/1.1 exchange behind the Transport trait.
 
 use std::io::{Cursor, ErrorKind, Read, Write};
-use std::net::{Shutdown, TcpStream, ToSocketAddrs};
+use std::net::{Shutdown, SocketAddr, TcpStream, ToSocketAddrs};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use riode_toolkit_common::Cancel;
@@ -14,7 +15,15 @@ use crate::wire::{WireRequest, WireResponse};
 /// The limits one exchange runs under.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limits {
-    /// How long a TCP connect may take.
+    /// How long reaching a peer may take, resolution included.
+    ///
+    /// The budget covers the whole attempt — resolving the host, then every
+    /// address the resolver returned — because a deadline for "connect" that
+    /// starts after the slowest step is a promise the transport does not keep.
+    /// Resolution cannot be interrupted (`std`'s resolver is a blocking call
+    /// with no deadline of its own), so an overrun there is *reported* as
+    /// [`Phase::Resolve`] rather than silently charged to the connect that
+    /// follows it.
     pub connect: Duration,
     /// How long a single read may block (headers and each body chunk).
     pub read: Duration,
@@ -53,7 +62,51 @@ pub trait Transport: Send + Sync + 'static {
 /// HTTP/2, and no TLS. `https` reports that a TLS backend is not configured
 /// rather than pretending to connect — the backend choice is an open decision,
 /// and guessing it here would hard-code it for every caller.
-pub struct TcpTransport;
+pub struct TcpTransport {
+    resolver: Arc<dyn Resolver>,
+}
+
+impl Default for TcpTransport {
+    fn default() -> Self {
+        Self {
+            resolver: Arc::new(SystemResolver),
+        }
+    }
+}
+
+impl TcpTransport {
+    /// A transport that resolves through the system resolver.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// A transport whose name resolution is someone else's.
+    ///
+    /// The seam exists because resolution is the one step a connect budget
+    /// cannot control: `std`'s resolver blocks, so the only way to test what
+    /// happens when it blocks past the deadline — or to make a two-address host
+    /// reachable in a test at all — is to be able to hand one in.
+    pub fn with_resolver(resolver: impl Resolver + 'static) -> Self {
+        Self {
+            resolver: Arc::new(resolver),
+        }
+    }
+}
+
+/// Turning a host into the addresses worth trying, in preference order.
+pub trait Resolver: Send + Sync + 'static {
+    /// Resolves `host:port`. Blocking, by nature.
+    fn resolve(&self, host: &str, port: u16) -> std::io::Result<Vec<SocketAddr>>;
+}
+
+/// The resolver the platform gives us.
+pub struct SystemResolver;
+
+impl Resolver for SystemResolver {
+    fn resolve(&self, host: &str, port: u16) -> std::io::Result<Vec<SocketAddr>> {
+        (host, port).to_socket_addrs().map(Iterator::collect)
+    }
+}
 
 impl Transport for TcpTransport {
     #[tracing::instrument(
@@ -77,74 +130,100 @@ impl Transport for TcpTransport {
         }
         cancel.check().map_err(|_| NetError::Cancelled)?;
 
-        // Resolution is part of the connect budget, not a free step before it:
-        // `Limits::connect` says how long a connect may take, and a resolver
-        // that blocks for a minute would make that a promise this transport
-        // does not keep.
+        let host = request.url.host();
         let started = Instant::now();
-        let address = (request.url.host(), request.url.effective_port())
-            .to_socket_addrs()
-            .map_err(|error| NetError::Dns(error.to_string()))?
-            .next()
-            .ok_or_else(|| NetError::Dns(format!("no address for {}", request.url.host())))?;
+        let addresses = self
+            .resolver
+            .resolve(host, request.url.effective_port())
+            .map_err(|error| NetError::Dns(error.to_string()))?;
         cancel.check().map_err(|_| NetError::Cancelled)?;
-        let budget = limits.connect.saturating_sub(started.elapsed());
-        if budget.is_zero() {
+        // Resolution is inside the budget, so an overrun is named for what it
+        // was. Charging it to the connect would point the reader at the socket
+        // when the time went to the resolver.
+        if started.elapsed() >= limits.connect {
             return Err(NetError::Timeout {
-                phase: Phase::Connect,
+                phase: Phase::Resolve,
             });
         }
 
-        let mut stream = TcpStream::connect_timeout(&address, budget).map_err(|error| {
-            match error.kind() {
-                ErrorKind::TimedOut | ErrorKind::WouldBlock => NetError::Timeout {
+        // Every address the resolver returned, in its order. A host with a stale
+        // AAAA ahead of a working A is not a failure to connect: it is the first
+        // of two attempts, and the second one connects.
+        let mut attempts = Vec::with_capacity(addresses.len());
+        let mut failure = None;
+        for address in &addresses {
+            let budget = limits.connect.saturating_sub(started.elapsed());
+            if budget.is_zero() {
+                failure = Some(NetError::Timeout {
                     phase: Phase::Connect,
-                },
-                _ => NetError::Connect(error.to_string()),
+                });
+                break;
             }
-        })?;
-        stream
-            .set_read_timeout(Some(limits.read))
-            .map_err(|error| NetError::Connect(error.to_string()))?;
-        stream
-            .set_write_timeout(Some(limits.read))
-            .map_err(|error| NetError::Connect(error.to_string()))?;
-
-        // The transport owns the interrupt, so no read or write site has to
-        // remember it: a cancellation shuts the socket down, which wakes a
-        // blocked `read` with EOF and a blocked `write` with EPIPE — both then
-        // reported as `Cancelled` rather than as a peer that went quiet.
-        if let Ok(interrupt) = stream.try_clone() {
-            cancel.on_cancel(move || {
-                interrupt.shutdown(Shutdown::Both).ok();
-            });
+            match TcpStream::connect_timeout(address, budget) {
+                Ok(stream) => return exchange_over(stream, request, cancel, limits),
+                Err(error) => {
+                    attempts.push(format!("{address}: {error}"));
+                    failure = Some(match error.kind() {
+                        ErrorKind::TimedOut | ErrorKind::WouldBlock => NetError::Timeout {
+                            phase: Phase::Connect,
+                        },
+                        _ => NetError::Connect(error.to_string()),
+                    });
+                }
+            }
         }
-
-        let head = render_head(request);
-        stream
-            .write_all(head.as_bytes())
-            .map_err(|error| write_error(error, cancel))?;
-        if let Some(body) = &request.body {
-            stream
-                .write_all(body)
-                .map_err(|error| write_error(error, cancel))?;
-        }
-        stream
-            .flush()
-            .map_err(|error| write_error(error, cancel))?;
-
-        let bytes = read_capped(&mut stream, cancel, limits)?;
-        let parsed = parse::head(&bytes)?;
-        let framing = Framing::of(&parsed.headers)?;
-        let body = decode(framing, &mut Cursor::new(parsed.rest), limits.max_body)?;
-
-        Ok(WireResponse {
-            status: parsed.status,
-            headers: parsed.headers,
-            body,
-            url: request.url.clone(),
-        })
+        Err(failure.unwrap_or_else(|| NetError::Dns(format!("no address for {host}"))))
     }
+}
+
+/// The exchange itself, once a connection exists.
+fn exchange_over(
+    mut stream: TcpStream,
+    request: &WireRequest,
+    cancel: &Cancel,
+    limits: Limits,
+) -> NetResult<WireResponse> {
+    stream
+        .set_read_timeout(Some(limits.read))
+        .map_err(|error| NetError::Connect(error.to_string()))?;
+    stream
+        .set_write_timeout(Some(limits.read))
+        .map_err(|error| NetError::Connect(error.to_string()))?;
+
+    // The transport owns the interrupt, so no read or write site has to
+    // remember it: a cancellation shuts the socket down, which wakes a
+    // blocked `read` with EOF and a blocked `write` with EPIPE — both then
+    // reported as `Cancelled` rather than as a peer that went quiet.
+    if let Ok(interrupt) = stream.try_clone() {
+        cancel.on_cancel(move || {
+            interrupt.shutdown(Shutdown::Both).ok();
+        });
+    }
+
+    let head = render_head(request);
+    stream
+        .write_all(head.as_bytes())
+        .map_err(|error| write_error(error, cancel))?;
+    if let Some(body) = &request.body {
+        stream
+            .write_all(body)
+            .map_err(|error| write_error(error, cancel))?;
+    }
+    stream
+        .flush()
+        .map_err(|error| write_error(error, cancel))?;
+
+    let bytes = read_capped(&mut stream, cancel, limits)?;
+    let parsed = parse::head(&bytes)?;
+    let framing = Framing::of(&parsed.headers)?;
+    let body = decode(framing, &mut Cursor::new(parsed.rest), limits.max_body)?;
+
+    Ok(WireResponse {
+        status: parsed.status,
+        headers: parsed.headers,
+        body,
+        url: request.url.clone(),
+    })
 }
 
 fn render_head(request: &WireRequest) -> String {
@@ -229,3 +308,7 @@ fn write_error(error: std::io::Error, cancel: &Cancel) -> NetError {
         _ => NetError::Connect(error.to_string()),
     }
 }
+
+#[cfg(test)]
+#[path = "transport_tests.rs"]
+mod tests;

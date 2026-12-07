@@ -63,7 +63,7 @@ fn live(address: SocketAddr) {
     let cx = Cx::new(Rc::clone(&runtime));
     let http = cx.enter_keyed("shell", || {
         use_http_client()
-            .base_url(format!("http://{address}"))
+            .base_url(Url::parse(&format!("http://{address}")).expect("a loopback URL"))
             // A default header is a parsed pair: the builder cannot refuse one,
             // so there is nothing here that could inject a line.
             .header(
@@ -104,7 +104,7 @@ fn dead() -> NetError {
     let cx = Cx::new(Rc::clone(&runtime));
     let http = cx.enter_keyed("shell", || {
         use_http_client()
-            .base_url("http://127.0.0.1:1")
+            .base_url(Url::parse("http://127.0.0.1:1").expect("a loopback URL"))
             .connect_timeout(Duration::from_millis(250))
             .call()
     });

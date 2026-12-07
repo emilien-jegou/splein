@@ -35,7 +35,7 @@ use riode_toolkit_net::{use_http_client, NetError};
 # struct Health { ok: bool }
 # cx.enter_keyed("shell", || {
 let http = use_http_client()
-.base_url("https://api.example.com")
+.base_url(Url::parse("https://api.example.com").expect("a literal url"))
 .header("accept", "application/json")
 .timeout(Duration::from_secs(10))
 .call();

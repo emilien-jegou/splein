@@ -104,7 +104,7 @@ use riode_toolkit_net::{use_http_client, NetError};
 # struct Health { ok: bool }
 # cx.enter_keyed("shell", || {
 let http = use_http_client()
-.base_url("https://api.example.com")
+.base_url(Url::parse("https://api.example.com").expect("a literal url"))
 // A default header is a parsed pair: the builder installs a client and cannot
 // refuse one, so the only way to configure a header is to have parsed it.
 .header("accept".parse()?, "application/json".parse()?)

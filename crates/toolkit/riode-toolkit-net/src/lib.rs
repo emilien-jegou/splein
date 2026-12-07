@@ -25,7 +25,7 @@
 //! # use riode_core::reactive::hooks::Cx;
 //! # use riode_core::reactive::{ambient_guard, ReactiveRuntime};
 //! use riode_toolkit_common::Cancel;
-//! use riode_toolkit_net::{use_http_client, NetError};
+//! use riode_toolkit_net::{use_http_client, NetError, Url};
 //! # let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
 //! # let _ambient = ambient_guard(&runtime);
 //! # let cx = Cx::new(Rc::clone(&runtime));
@@ -34,7 +34,7 @@
 //! # struct Health { ok: bool }
 //! # cx.enter_keyed("shell", || {
 //! let http = use_http_client()
-//!     .base_url("https://api.example.com")
+//!     .base_url(Url::parse("https://api.example.com").expect("a literal url"))
 //!     // A default header is parsed, not spelled: this builder cannot refuse.
 //!     .header("accept".parse()?, "application/json".parse()?)
 //!     .timeout(Duration::from_secs(10))

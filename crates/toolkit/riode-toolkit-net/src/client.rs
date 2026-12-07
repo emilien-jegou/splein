@@ -110,7 +110,7 @@ impl Http {
 
 /// The client builder, returned by [`use_http_client`].
 pub struct HttpClient {
-    base_url: Option<String>,
+    base_url: Option<Url>,
     headers: Vec<(HeaderName, HeaderValue)>,
     limits: Limits,
     transport: Option<Arc<dyn Transport>>,
@@ -131,8 +131,16 @@ pub fn use_http_client() -> HttpClient {
 
 impl HttpClient {
     /// Sets the prefix every relative path resolves against.
-    pub fn base_url(mut self, url: impl Into<String>) -> Self {
-        self.base_url = Some(url.into());
+    ///
+    /// Takes the parsed URL, for the same reason [`HttpClient::header`] takes a
+    /// parsed header name: this builder has no error channel, so a string door
+    /// could only store something it might fail to understand. It used to do
+    /// exactly that — the text was kept and parsed at installation, and a URL
+    /// that did not parse became "no base URL", so every relative request quietly
+    /// stopped being relative and failed somewhere else. Parsing at the call is
+    /// where the failure can still name the argument.
+    pub fn base_url(mut self, url: Url) -> Self {
+        self.base_url = Some(url);
         self
     }
 
@@ -174,7 +182,7 @@ impl HttpClient {
     /// Installs the client on the current runtime, returning a handle.
     pub fn call(self) -> Http {
         let runtime = use_runtime();
-        let base = self.base_url.as_deref().and_then(|text| Url::parse(text).ok());
+        let base = self.base_url;
         if let Some(existing) = Shared::<Arc<ClientInner>>::of(&runtime) {
             // The client is shared, so a second configuration cannot apply —
             // warn about any part that differs, not just the base URL, or the
@@ -199,7 +207,7 @@ impl HttpClient {
             limits: self.limits,
             transport: self
                 .transport
-                .unwrap_or_else(|| Arc::new(TcpTransport)),
+                .unwrap_or_else(|| Arc::new(TcpTransport::new())),
             middleware: RwLock::new(Vec::new()),
         };
         let shared = Shared::with(&runtime, move || Arc::new(inner));

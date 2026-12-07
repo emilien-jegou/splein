@@ -73,7 +73,7 @@ fn client(base: &str) -> Http {
     let cx = Cx::new(Rc::clone(&runtime));
     cx.enter_keyed("shell", || {
         use_http_client()
-            .base_url(base)
+            .base_url(Url::parse(base).expect("a test URL"))
             .timeout(Duration::from_secs(5))
             .call()
     })

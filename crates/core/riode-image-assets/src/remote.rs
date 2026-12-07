@@ -81,7 +81,7 @@ impl Default for Fetch<'_> {
 /// let img = use_async(move || fetch_image(&url));   // Signal<AsyncValue<ImageSource>>
 /// ```
 pub fn fetch_image(url: &str) -> Result<ImageSource, String> {
-    fetch_image_with(&TcpTransport, Fetch::new(url))
+    fetch_image_with(&TcpTransport::new(), Fetch::new(url))
 }
 
 /// `fetch_image` against an explicit transport — the seam tests (and a caller
