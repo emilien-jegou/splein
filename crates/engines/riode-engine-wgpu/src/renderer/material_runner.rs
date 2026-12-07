@@ -8,7 +8,7 @@ mod imports {
         MaterialPipelineSpec,
     };
     pub(super) use riode_primitives::{Fusion, GroupPhase};
-    pub(super) use crate::renderer::buffers::StagingBuffers;
+    pub(super) use crate::renderer::buffers::{StagingBuffers, UniformSlot};
     pub(super) use crate::renderer::layers::LayerTarget;
     pub(super) use crate::texel::{self, Rounding};
     pub(super) use super::{CaptureRect, MaterialRunner};

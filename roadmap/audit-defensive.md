@@ -35,7 +35,13 @@ holds none, so a glyph range or a shadow segment naming an uncreated page is dro
 instead of drawn against page 0's coverage — landed 2026-12-10, `glyph/atlas.rs`); D16 (the tab
 walk sorts on a `Rank` whose tier is an enum rather than a `0|1` lane shared with `tabindex="0"`,
 and the roving cursor re-states its membership from the key list in hand (`Roving::reshape`), so
-"the nominal stop is not in this list" stops being answerable — landed 2026-12-10); the per-frame re-negotiation of
+"the nominal stop is not in this list" stops being answerable — landed 2026-12-10); D11 (the two
+spellings of a conjured uniform offset are gone: the ortho and source-rect allocators return a
+`UniformSlot` or a `RingFull`, and every caller skips the draw instead of binding slot 0, which is
+the *surface’s* matrix — and the one legitimate slot-0 binding is named `UniformSlot::surface()`
+rather than written as a literal. The other two sites the review named, `graph/liveness.rs` and
+`verify.rs`, are `.max()` folds over fixed non-empty ranges, not absence — landed 2026-12-10,
+`renderer/buffers/uniforms.rs`); the per-frame re-negotiation of
 surface format/present mode in `context.rs` (the `SurfaceConfiguration` is negotiated once per surface
 lifetime — at creation, `context.rs:266`, or once later by `ensure_configured` for a window that was
 unmapped at init), and the `expect("scene pass")` on the scene hot path (no `expect("scene pass")`
@@ -66,10 +72,6 @@ dials are one `RenderOptions` value read once by the host, `riode-engine-wgpu/sr
   - Remains: an explicit shutdown signal instead of the count probe.
 ## Engine and renderer sentinels
 
-- [ ] 🐛 **D11 — `unwrap_or(0)` collapses genuine absence into a plausible zero** — still present in the pass encoder and its layer ops: `scene_pass/mod.rs:281,532`, `layer_ops/end.rs:158,243`, `renderer/graph/liveness.rs:130`, `renderer/verify.rs:104`.
-  - Why: a missing `ContentHash`/`ResourceId`/buffer slot becomes a valid-looking `0`, which is silent-corruption fuel rather than a loud failure.
-  - Where: as listed; the data types are `scene/cache.rs`, `renderer/buffers.rs`.
-  - Fix: non-optional `ContentHash`, `ResourceId::try_new`, typed buffer allocation results.
 - [ ] 🧱 **D13 — prose-enforced field lifecycles in `NodeState`** — the visibility half landed with H3; what is left is the protocols, not the permissions.
   - Landed: the fields are `pub(crate)` and `NodeState` is grouped into `core`/`input`/`scene`/`paint`, with only `leaf_state` public (`crates/core/riode-core/src/tree/state.rs:133-145`).
   - Where: `tree/state.rs:57` (`subtree_static: Option<bool>`, a tri-state), `:61`/`:65` (`leaving`/`entering: Option<ExitRun>`, "set by X, advanced by Y, cleared by Z"), `runtime/presence_step.rs:30,50` (the `.expect("just checked")` re-borrows).

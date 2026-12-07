@@ -18,7 +18,7 @@ pub(super) struct CompositeChain<'a> {
     pub count: u32,
     pub child: LayerTarget,
     pub parent: LayerTarget,
-    pub parent_ortho: u32,
+    pub parent_ortho: UniformSlot,
 }
 
 /// Draws a composite chain, and returns the pass left open on the parent.
@@ -41,7 +41,7 @@ pub(super) fn run<'p>(
     runner: &MaterialRunner<'_>,
     first: wgpu::RenderPass<'p>,
     draw: CompositeChain<'_>,
-) -> Option<(wgpu::RenderPass<'p>, u32)> {
+) -> Option<(wgpu::RenderPass<'p>, UniformSlot)> {
     let groups = riode_primitives::group_count(draw.paint, GroupPhase::Composite, runner.fusion);
     let depth = layers.stack.len();
     let mut slot: Option<wgpu::RenderPass<'p>> = Some(first);

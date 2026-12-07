@@ -47,7 +47,7 @@ impl WgpuRenderer {
         count: u32,
     ) {
         let (width, height) = (self.gpu.target.0.max(1), self.gpu.target.1.max(1));
-        let Some(ortho) = self.buffers.alloc_ortho(width as f32, height as f32, Point::ZERO) else {
+        let Ok(ortho) = self.buffers.alloc_ortho(width as f32, height as f32, Point::ZERO) else {
             return;
         };
         let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -67,7 +67,7 @@ impl WgpuRenderer {
             multiview_mask: None,
         });
         pass.set_pipeline(&self.pipes.rect_tint_pipeline);
-        pass.set_bind_group(0, &self.buffers.ortho_bg, &[ortho]);
+        pass.set_bind_group(0, &self.buffers.ortho_bg, &[ortho.offset()]);
         pass.set_vertex_buffer(0, self.buffers.vert_buf.slice(..));
         encode_census::draw();
         pass.draw(start..start + count, 0..1);

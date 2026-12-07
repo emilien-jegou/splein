@@ -8,7 +8,7 @@ mod imports {
     pub(super) use crate::glyph::atlas::GlyphAtlas;
     pub(super) use crate::material_pipeline::MaterialPipelineCache;
     pub(super) use crate::pipeline::{GlyphVertex, Pipelines, RectVertex};
-    pub(super) use crate::renderer::buffers::StagingBuffers;
+    pub(super) use crate::renderer::buffers::{StagingBuffers, UniformSlot};
     pub(super) use crate::texel::{self, Rounding};
     pub(super) use crate::renderer::graph::{
         BackdropRead, Format, FramePlan, ResourceId, ResourceSpec, Role, Target,
@@ -78,7 +78,7 @@ fn begin_scene_pass<'a>(
     enc_ptr: *mut wgpu::CommandEncoder,
     view: &'a wgpu::TextureView,
     load: wgpu::LoadOp<wgpu::Color>,
-    ortho_offset: u32,
+    ortho_offset: UniformSlot,
     marks: Option<wgpu::RenderPassTimestampWrites<'a>>,
 ) -> DrawState<'a> {
     encode_census::pass();
@@ -183,7 +183,7 @@ struct DrawState<'a> {
     group0: Option<*const wgpu::BindGroup>,
     group1: Option<*const wgpu::BindGroup>,
     /// Dynamic-offset slot of the current target's ortho uniform.
-    ortho_offset: u32,
+    ortho_offset: UniformSlot,
     /// Which census region the open pass's teardown belongs to.
     ///
     /// Ending a pass is where wgpu does the work — the pass is recorded into a command list
@@ -276,10 +276,9 @@ impl<'a> ScenePassExecutor<'a> {
             tracing::debug!("riode-wgpu: layer opened without a content target; body skipped");
             return true;
         };
-        let ortho = self
-            .buffers
-            .alloc_ortho(target.device_width, target.device_height, target.origin)
-            .unwrap_or(0);
+        let Some(ortho) = self.layer_ortho(&target) else {
+            return true;
+        };
         state.ortho_offset = ortho;
         let started = encode_census::timer();
         encode_census::layer_pass();
@@ -331,17 +330,35 @@ impl<'a> ScenePassExecutor<'a> {
     }
 
     /// Clears an open layer target over its full extent, before its body draws.
+    /// The ortho slot a layer target draws through, or `None` when this frame's ring is out.
+    ///
+    /// A target with no slot is not drawn in window coordinates: it is not drawn at all. The ring is
+    /// a per-frame budget, and the alternative binds slot 0 — the *surface's* matrix — into a
+    /// smaller target, which reads as broken geometry rather than a skipped layer.
+    fn layer_ortho(&self, target: &LayerTarget) -> Option<UniformSlot> {
+        match self
+            .buffers
+            .alloc_ortho(target.device_width, target.device_height, target.origin)
+        {
+            Ok(slot) => Some(slot),
+            Err(_) => {
+                tracing::debug!("riode-wgpu: ortho ring is out; this layer body is skipped");
+                None
+            }
+        }
+    }
+
     fn clear_layer(
         &self,
         pass: &mut wgpu::RenderPass<'_>,
         target: &LayerTarget,
-        ortho: u32,
+        ortho: UniformSlot,
         range: (u32, u32),
     ) {
         let (start, count) = range;
         pass.set_scissor_rect(0, 0, target.width, target.height);
         pass.set_pipeline(&self.pipes.rect_replace_pipeline);
-        pass.set_bind_group(0, &self.buffers.ortho_bg, &[ortho]);
+        pass.set_bind_group(0, &self.buffers.ortho_bg, &[ortho.offset()]);
         pass.set_vertex_buffer(0, self.buffers.vert_buf.slice(..));
         pass.draw(start..start + count, 0..1);
     }
@@ -527,10 +544,14 @@ impl<'a> ScenePassExecutor<'a> {
             });
             // Reopen on the parent so the next op has a pass to draw into. Charged to the
             // composite's sink: it stands in for the draws this frame did not have to make.
-            let ortho = self
+            let Ok(ortho) = self
                 .buffers
                 .alloc_ortho(self.sw as f32, self.sh as f32, Point::new(0.0, 0.0))
-                .unwrap_or(0);
+            else {
+                tracing::debug!("riode-wgpu: no ortho slot to reopen the scene pass; ops will skip");
+                state.reset_caches();
+                return;
+            };
             match begin_scene_pass(
                 enc_ptr,
                 &self.gpu.persistent_view,
@@ -643,7 +664,7 @@ impl<'a> ScenePassExecutor<'a> {
             p,
             0,
             &buffers.ortho_bg,
-            &[state.ortho_offset],
+            &[state.ortho_offset.offset()],
             &mut state.group0,
         );
         p.set_vertex_buffer(0, buffers.vert_buf.slice(..));
@@ -718,7 +739,7 @@ impl<'a> ScenePassExecutor<'a> {
                 p,
                 0,
                 &buffers.ortho_bg,
-                &[state.ortho_offset],
+                &[state.ortho_offset.offset()],
                 &mut state.group0,
             );
             apply_bind_group_cached(
@@ -764,7 +785,7 @@ impl<'a> ScenePassExecutor<'a> {
                 p,
                 0,
                 &buffers.ortho_bg,
-                &[state.ortho_offset],
+                &[state.ortho_offset.offset()],
                 &mut state.group0,
             );
             p.set_vertex_buffer(0, buffers.path_buf.slice(..));
@@ -805,7 +826,7 @@ impl<'a> ScenePassExecutor<'a> {
                     p,
                     0,
                     &buffers.ortho_bg,
-                    &[state.ortho_offset],
+                    &[state.ortho_offset.offset()],
                     &mut state.group0,
                 );
                 apply_bind_group_cached(p, 1, &img.bind, &[], &mut state.group1);
@@ -989,7 +1010,7 @@ impl<'a> ScenePassExecutor<'a> {
                 enc_ptr,
                 &self.gpu.persistent_view,
                 scene_load,
-                0,
+                UniformSlot::surface(),
                 self.gpu.timing.marks(GpuPhase::Scene),
             );
         self.run_ops(

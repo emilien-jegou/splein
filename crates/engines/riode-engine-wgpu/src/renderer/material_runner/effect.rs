@@ -21,7 +21,7 @@ impl<'a> MaterialRunner<'a> {
         /// an absolute position into a texel of it, its ratio into a level of its chain.
         capture: CaptureRect,
         /// Dynamic ortho slot for the parent target.
-        parent_ortho: u32,
+        parent_ortho: UniformSlot,
         /// Which fusion group of the chain this is, and where the one before it landed.
         group: usize,
         accumulated: Option<&wgpu::TextureView>,
@@ -58,7 +58,7 @@ impl<'a> MaterialRunner<'a> {
         };
         pass.set_pipeline(&entry.pipeline);
         pass.set_vertex_buffer(0, self.buffers.vert_buf.slice(..));
-        pass.set_bind_group(0, &entry.geo_bind_group, &[parent_ortho, geo_offset]);
+        pass.set_bind_group(0, &entry.geo_bind_group, &[parent_ortho.offset(), geo_offset]);
 
         let bind_started = encode_census::timer();
         let built = materials.with_effect_bind_group(

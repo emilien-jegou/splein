@@ -8,6 +8,8 @@ mod staging;
 #[path = "buffers/uniforms.rs"]
 mod uniforms;
 
+pub(crate) use uniforms::{RingFull, UniformSlot};
+
 #[path = "buffers/grow.rs"]
 mod grow;
 

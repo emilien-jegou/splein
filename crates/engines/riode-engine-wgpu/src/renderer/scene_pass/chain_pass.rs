@@ -27,7 +27,7 @@ pub(super) fn start_pass<'p>(
     gpu: &WgpuContext,
     buffers: &StagingBuffers,
     pass: ChainPass,
-) -> Option<(wgpu::RenderPass<'p>, u32)> {
+) -> Option<(wgpu::RenderPass<'p>, UniformSlot)> {
     let ChainPass {
         enc,
         which,
@@ -47,8 +47,8 @@ pub(super) fn start_pass<'p>(
             .map_or(&gpu.persistent_view, |slot| &slot.render_view),
     };
     let ortho = match buffers.alloc_ortho(target.device_width, target.device_height, target.origin) {
-        Some(ortho) => ortho,
-        None => {
+        Ok(ortho) => ortho,
+        Err(crate::renderer::buffers::RingFull { .. }) => {
             encode_census::record(started, encode_census::start_pass_sink);
             return None;
         }
@@ -79,7 +79,7 @@ pub(super) fn start_pass<'p>(
 
 impl<'a> ScenePassExecutor<'a> {
     /// Starts a pass on one target of a chain, and returns it with its ortho slot.
-    fn chain_pass<'p>(&self, pass: ChainPass) -> Option<(wgpu::RenderPass<'p>, u32)> {
+    fn chain_pass<'p>(&self, pass: ChainPass) -> Option<(wgpu::RenderPass<'p>, UniformSlot)> {
         start_pass(self.layers, self.gpu, self.buffers, pass)
     }
 

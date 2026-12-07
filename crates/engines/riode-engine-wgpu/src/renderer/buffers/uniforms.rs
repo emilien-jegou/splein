@@ -2,6 +2,42 @@
 
 use super::*;
 
+/// A live dynamic-uniform slot: the 256-byte-aligned offset a bind must pass.
+///
+/// Not a bare `u32`. `unwrap_or(0)` used to stand in for a slot the ring could not hand out, and
+/// offset 0 is the *surface's* ortho — so a target that ran out of ring was silently drawn in window
+/// coordinates instead of not drawn at all, which reads as a geometry bug three modules away. Only
+/// the allocators below mint one of these, so a caller cannot manufacture an offset.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub(crate) struct UniformSlot(u32);
+
+impl UniformSlot {
+    /// The byte offset a dynamic bind passes.
+    pub(crate) fn offset(self) -> u32 {
+        self.0
+    }
+
+    /// Slot 0: the surface's own matrix, rewritten once per frame by `reset_material_cursors`
+    /// with the window's size.
+    ///
+    /// The one slot that is never allocated, because it is not per-draw — it is the matrix of a draw
+    /// whose target *is* the window. Naming it here is what keeps a bare `0` from being the thing a
+    /// caller writes when an allocation fails.
+    pub(crate) fn surface() -> Self {
+        UniformSlot(0)
+    }
+}
+
+/// The ring could not hand out a slot for this frame's draw count.
+///
+/// A returned error rather than a fallback: the caller's only correct move is to skip the draw, and
+/// the alternative — binding slot 0 — draws the target through the window's matrix.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub(crate) struct RingFull {
+    /// Which ring ran out, for the one log line the caller writes.
+    pub(crate) ring: &'static str,
+}
+
 impl StagingBuffers {
     /// Slot 0 of the ring is written per frame by [`Self::reset_material_cursors`], which
     /// is where the window size belongs — so this takes no dimensions at all instead of
@@ -74,23 +110,28 @@ impl StagingBuffers {
     }
 
     /// Allocates a 256-byte ortho slot for a target covering `width x height` **device px**, whose
-    /// device-space origin is `origin`. Returns `None` when the ring is full
-    /// (the caller then falls back to slot 0, i.e. surface coordinates).
+    /// device-space origin is `origin`.
     ///
     /// Device px, not texels: the composed vertex stage divides a device position by this extent
     /// to reach clip space, so a target materialised at fewer texels than it covers normalises
     /// exactly like a 1:1 one (II.7.4).
-    pub(crate) fn alloc_ortho(&self, width: f32, height: f32, origin: Point) -> Option<u32> {
+    pub(crate) fn alloc_ortho(
+        &self,
+        width: f32,
+        height: f32,
+        origin: Point,
+    ) -> Result<UniformSlot, RingFull> {
         let offset = self.ortho_cursor.get();
-        let next = offset.checked_add(256)?;
+        let next = offset.checked_add(256).ok_or(RingFull { ring: "ortho" })?;
         if next as usize > self.ortho_shadow.borrow().len() {
-            return None;
+            warn_ring_overflow("ortho", self.ortho_shadow.borrow().len() as u64);
+            return Err(RingFull { ring: "ortho" });
         }
         let data = [width, height, origin.x, origin.y];
         let mut shadow = self.ortho_shadow.borrow_mut();
         shadow[offset as usize..offset as usize + 16].copy_from_slice(bytemuck::cast_slice(&data));
         self.ortho_cursor.set(next);
-        Some(offset)
+        Ok(UniformSlot(offset))
     }
 
     /// Allocates a 256-byte source-rect slot: the source's device-space origin, and the device
@@ -99,17 +140,22 @@ impl StagingBuffers {
     /// A zero extent means the source holds one texel per device pixel and the composite reads it
     /// texel-exact. A non-zero one means the source was materialised at a node's declared
     /// resolution (II.7.4) and the composite has to reconstruct it over that extent.
-    pub(crate) fn alloc_src_rect(&self, origin: Point, extent: (f32, f32)) -> Option<u32> {
+    pub(crate) fn alloc_src_rect(
+        &self,
+        origin: Point,
+        extent: (f32, f32),
+    ) -> Result<UniformSlot, RingFull> {
         let offset = self.src_origin_cursor.get();
-        let next = offset.checked_add(256)?;
+        let next = offset.checked_add(256).ok_or(RingFull { ring: "src-rect" })?;
         if next as usize > self.src_origin_shadow.borrow().len() {
-            return None;
+            warn_ring_overflow("src-rect", self.src_origin_shadow.borrow().len() as u64);
+            return Err(RingFull { ring: "src-rect" });
         }
         let data = [origin.x, origin.y, extent.0, extent.1];
         let mut shadow = self.src_origin_shadow.borrow_mut();
         shadow[offset as usize..offset as usize + 16].copy_from_slice(bytemuck::cast_slice(&data));
         self.src_origin_cursor.set(next);
-        Some(offset)
+        Ok(UniformSlot(offset))
     }
 
     /// Uploads used ortho/source-origin slots in one write each.

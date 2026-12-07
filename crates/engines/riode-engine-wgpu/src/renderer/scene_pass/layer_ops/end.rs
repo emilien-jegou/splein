@@ -20,7 +20,7 @@ pub(crate) struct CompositeEnd<'a> {
 
 /// The plain composite's inputs: where it lands, what it reads, and which quad it draws.
 struct PlainComposite<'a> {
-    parent_ortho: u32,
+    parent_ortho: UniformSlot,
     child: LayerTarget,
     layer: &'a LayerSlot,
     range: (u32, u32),
@@ -30,7 +30,7 @@ impl<'a> ScenePassExecutor<'a> {
     pub(crate) fn execute_end_layer(
         &mut self,
         end: CompositeEnd<'_>,
-    ) -> Option<(wgpu::RenderPass<'a>, u32)> {
+    ) -> Option<(wgpu::RenderPass<'a>, UniformSlot)> {
         let CompositeEnd {
             enc,
             runner,
@@ -148,15 +148,19 @@ impl<'a> ScenePassExecutor<'a> {
             range: (start, count),
         } = quad;
         pass.set_pipeline(&self.pipes.composite_pipeline);
-        pass.set_bind_group(0, &self.buffers.ortho_bg, &[parent_ortho]);
+        pass.set_bind_group(0, &self.buffers.ortho_bg, &[parent_ortho.offset()]);
         pass.set_vertex_buffer(0, self.buffers.vert_buf.slice(..));
         let extent = if child.is_scaled() {
             (child.device_width, child.device_height)
         } else {
             (0.0, 0.0)
         };
-        let src_offset = self.buffers.alloc_src_rect(child.origin, extent).unwrap_or(0);
-        pass.set_bind_group(1, &layer.composite_bg, &[src_offset]);
+        // No source-rect slot means no composite this frame: a quad with no source matrix reads
+        // the wrong texels, which is a wrong picture rather than a missing one.
+        let Ok(src_offset) = self.buffers.alloc_src_rect(child.origin, extent) else {
+            return;
+        };
+        pass.set_bind_group(1, &layer.composite_bg, &[src_offset.offset()]);
         encode_census::draw();
         pass.draw(start..start + count, 0..1);
     }
@@ -170,7 +174,7 @@ impl<'a> ScenePassExecutor<'a> {
         &mut self,
         enc: *mut wgpu::CommandEncoder,
         key: LayerKey,
-    ) -> Option<(wgpu::RenderPass<'a>, u32)> {
+    ) -> Option<(wgpu::RenderPass<'a>, UniformSlot)> {
         encode_census::copy();
         let started = encode_census::timer();
         // SAFETY: `enc` is exclusively borrowed for this call; no pass is open here, because the
@@ -183,7 +187,8 @@ impl<'a> ScenePassExecutor<'a> {
         let parent = self.composite_parent();
         let ortho = self
             .buffers
-            .alloc_ortho(parent.device_width, parent.device_height, parent.origin)?;
+            .alloc_ortho(parent.device_width, parent.device_height, parent.origin)
+            .ok()?;
         let view = self.layers.parent_view(&self.gpu.persistent_view);
         // SAFETY: one pass, finished with before the encoder is touched again.
         let begin = unsafe {
@@ -235,12 +240,14 @@ impl<'a> ScenePassExecutor<'a> {
         open: &OpenLayer,
         paint: &LayerPaint,
         content: &ResolvedRect,
-    ) -> Option<(LayerTarget, u32)> {
+    ) -> Option<(LayerTarget, UniformSlot)> {
         let parent = self.composite_parent();
+        // A composite target that cannot be placed has no ortho: the layer is left uncomposited
+        // rather than drawn through the window's matrix into a smaller target.
         let ortho = self
             .buffers
             .alloc_ortho(parent.device_width, parent.device_height, parent.origin)
-            .unwrap_or(0);
+            .ok()?;
         // The plan decides the composite chain, as it does every other: the target each group
         // writes, and — from `open.backdrop` — the level its passes sample the snapshot at.
         let target = open.target;
