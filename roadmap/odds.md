@@ -4,7 +4,7 @@
 > `.agents/roadmap-process.md`
 
 The source is `docs/bug-investigations/odds.md`: 60 negative or neutral entries scored out of 5. This
-file carries the 20 scoring **3/5 and above**, priority is the score, and the sections are ordered by
+file carries the 19 scoring **3/5 and above**, priority is the score, and the sections are ordered by
 it; the 27 below the line are `odds-deferred.md`.
 
 A heading is a triage band, not certainty: the audit's rule is inherited — *finding a source location
@@ -50,13 +50,6 @@ there, because the tree moved after the audit was written.
   - Where: `crates/core/riode-core/src/reactive/runtime.rs:1145` (`std::mem::forget(leftover)`).
   - Gate: a runtime dropped with a closure holding a counting resource, asserting a known count, plus
     a `debug_assert` that ordinary teardown leaves nothing.
-- [ ] 🐛 **The worker pool's job queue is unbounded** *(odds 22)* — a fixed worker count bounds
-  concurrency, not backlog; a burst queues without limit.
-  - Why: unbounded queues turn a slow consumer into an OOM kill, under load, when reporting is
-    hardest.
-  - Where: `crates/core/riode-core/src/reactive/task/pool.rs` (queue and submit verb).
-  - Gate: N jobs on one worker with a stated policy at the cap (typed refusal, or per-key
-    coalescing).
 - [ ] 🔒 **The Wayland unsafe `'static` surface target relies on an external lifetime** *(odds 35)* —
   the caller's lifetime is erased to hand wgpu a `'static` handle pair, so keeping the surface alive
   is prose.

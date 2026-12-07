@@ -14,8 +14,17 @@ type Job = Box<dyn FnOnce() + Send>;
 /// otherwise `Engine::incidents` reports the failures of a component it never ran.
 type Tagged = (u64, Job);
 
+/// How many jobs may wait before the submitter becomes a worker.
+///
+/// A worker count bounds concurrency, not backlog: an unbounded channel turns a
+/// burst — or a slow job ahead of a fast one — into heap growth, and it does it
+/// under load, when the process is least able to report it. At the cap the
+/// submitter runs the job itself, which is the same rule the no-worker fallback
+/// already uses: a task is never lost, and the queue is never unbounded.
+pub(super) const QUEUE_CAP: usize = 256;
+
 struct Pool {
-    sender: mpsc::Sender<Tagged>,
+    sender: mpsc::SyncSender<Tagged>,
     receiver: Arc<Mutex<mpsc::Receiver<Tagged>>>,
     live: Arc<AtomicUsize>,
     warned: AtomicBool,
@@ -25,7 +34,7 @@ static POOL: OnceLock<Pool> = OnceLock::new();
 
 fn pool() -> &'static Pool {
     POOL.get_or_init(|| {
-        let (sender, receiver) = mpsc::channel::<Tagged>();
+        let (sender, receiver) = mpsc::sync_channel::<Tagged>(QUEUE_CAP);
         let pool = Pool {
             sender,
             receiver: Arc::new(Mutex::new(receiver)),
@@ -91,8 +100,20 @@ pub(super) fn submit(job: Job) {
     let pool = pool();
     let run = crate::runtime::incident::current_run();
     if pool.live.load(Ordering::Relaxed) == 0 && !spawn_worker(pool) {
-        drop(crate::runtime::incident::with_run(run, || boundary("task", job)));
+        inline(run, job);
         return;
     }
-    drop(pool.sender.send((run, job)));
+    match pool.sender.try_send((run, job)) {
+        Ok(()) => {}
+        // Full is backpressure and disconnected is a pool with no receiver; both
+        // mean there is no room, so the submitter does the work. Same outcome as
+        // the fallback above: run, never drop, never grow without bound.
+        Err(mpsc::TrySendError::Full((run, job)))
+        | Err(mpsc::TrySendError::Disconnected((run, job))) => inline(run, job),
+    }
+}
+
+/// Runs one job on whatever thread is asking, inside its run's incident list.
+fn inline(run: u64, job: Job) {
+    drop(crate::runtime::incident::with_run(run, || boundary("task", job)));
 }
