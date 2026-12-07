@@ -4,7 +4,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use super::imports::Transition;
+use super::imports::{Transition, TransitionCell};
 use super::hooks::{current_scope, next_slot, no_scope, recall_value, remember_value};
 use super::Readable;
 use super::ReactiveRuntime;
@@ -20,12 +20,25 @@ use super::Signal;
 pub struct Animated {
     target: Signal<f32>,
     out: Signal<f32>,
+    /// The follower that owns the position and velocity. A write to `out` alone would be
+    /// overwritten by the next pump gliding from wherever this still is.
+    cell: Rc<TransitionCell>,
 }
 
 impl Animated {
     /// Writes the target; the output glides toward it.
     pub fn set(&self, value: f32) {
         self.target.set(value);
+    }
+
+    /// Writes the target *and* lands on it now, leaving the transition armed.
+    ///
+    /// The one write that must not glide: a test asserting a position, a resize handing a new
+    /// layout, a drag start adopting the pointer. Motion is not disarmed — the next `set` glides
+    /// from here, which is the difference between this and swapping in an `instant()` transition.
+    pub fn jump_to(&self, value: f32) {
+        self.target.set(value);
+        self.cell.snap_to(value);
     }
 
     /// The animated value as it is right now.
@@ -72,8 +85,8 @@ pub(crate) fn animate_value(initial: f32, transition: Transition) -> Animated {
     }
 
     let target = Signal::new(scope.runtime(), initial);
-    let out = transition.track(target);
-    let animated = Animated { target, out };
+    let (out, cell) = transition.track_with_cell(target);
+    let animated = Animated { target, out, cell };
     if scope.stable {
         remember_value(&scope, slot, &animated);
     }
@@ -137,6 +150,41 @@ mod tests {
         let mid = first.get();
         let second = cx.enter_keyed("row", || crate::anim::Spring::snappy().animate(0.0));
         assert_eq!(second.get(), mid, "the recalled follower keeps its position");
+    }
+
+    /// A jump lands before the next frame, and does not disarm the transition.
+    #[test]
+    #[ntest::timeout(30_000)]
+    fn a_jump_lands_now_and_leaves_the_glide_armed() {
+        let rt = Rc::new(RefCell::new(ReactiveRuntime::default()));
+        let cx = Cx::new(Rc::clone(&rt));
+        let _ambient = ambient_guard(&rt);
+        let x = cx.enter_keyed("row", || crate::anim::Spring::snappy().animate(0.0));
+
+        x.jump_to(400.0);
+        assert_eq!(x.get(), 400.0, "a jump is on screen before any pump");
+
+        // The next write is a glide again: the transition was never disarmed, and the jump landed
+        // the track as well as the output, so the frame after it starts from 400.
+        x.set(0.0);
+        assert_eq!(x.get(), 400.0, "the write retargets, it does not jump");
+        tick(&rt, 1.0 / 60.0);
+        let after = x.get();
+        assert!(after < 400.0 && after > 0.0, "it glides from where the jump left it, got {after}");
+    }
+
+    /// `instant()` is spent before it starts, so one pump is all it takes.
+    #[test]
+    #[ntest::timeout(30_000)]
+    fn an_instant_transition_lands_on_the_first_pump() {
+        let rt = Rc::new(RefCell::new(ReactiveRuntime::default()));
+        let cx = Cx::new(Rc::clone(&rt));
+        let _ambient = ambient_guard(&rt);
+        let x = cx.enter_keyed("instant", || crate::anim::Transition::instant().animate(0.0));
+        x.set(400.0);
+        assert_eq!(x.get(), 0.0, "the write still retargets rather than jumping");
+        tick(&rt, 1.0 / 60.0);
+        assert_eq!(x.get(), 400.0, "a zero-duration transition is done when it starts");
     }
 }
 

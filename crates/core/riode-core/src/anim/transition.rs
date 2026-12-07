@@ -91,6 +91,15 @@ impl Transition {
         Self::ease_with(duration, Ease::Linear)
     }
 
+    /// The same, with a duration of zero: every write lands before the next frame.
+    ///
+    /// Not a fourth mode — a timed transition whose duration is already spent, which is why the
+    /// transition stays armed: the next `set` gets the same zero-duration answer, and a caller who
+    /// wants the gliding back reaches for the transition they actually meant.
+    pub const fn instant() -> Self {
+        Self::ease_with(0.0, Ease::Linear)
+    }
+
     /// The same, with the curve stated up front — what `transition!` and
     /// [`Transition::from_spec`] emit, and what a curve held in a variable needs.
     ///
@@ -298,10 +307,22 @@ impl Transition {
     /// same operation plus the slot, and the difference is the whole reason the two verbs
     /// exist. `on` is reserved for callbacks that fire.
     pub fn track(self, target: impl Readable<f32> + 'static) -> Signal<f32> {
+        self.track_with_cell(target).0
+    }
+
+    /// [`track`](Self::track), and the cell driving it.
+    ///
+    /// The cell is what a caller holding the animated value needs in order to *land* it: the
+    /// position and velocity live there, so a write to the output signal alone would be overwritten
+    /// by the next pump that glided from wherever the track still was.
+    pub(crate) fn track_with_cell(
+        self,
+        target: impl Readable<f32> + 'static,
+    ) -> (Signal<f32>, Rc<TransitionCell>) {
         let reader: Rc<dyn Readable<f32>> = Rc::from(Box::new(target) as Box<dyn Readable<f32>>);
         let cell = Rc::new(TransitionCell::new(self.mode, Rc::clone(&reader)));
         reader.attach(Box::new(TargetTicker(Rc::clone(&cell))));
-        cell.out()
+        (cell.out(), cell)
     }
 
     /// The transition hook: tracks `target`, and **recalls its cell across rebuilds**.
@@ -598,6 +619,24 @@ impl TransitionCell {
     /// Whether the last advance arrived.
     pub fn settled(&self) -> bool {
         self.settled.get()
+    }
+
+    /// Lands the present on `value` now, with no velocity, without re-aiming the transition.
+    ///
+    /// The spelling for "this write must be on screen before the next frame" — a drag start, a
+    /// resize, a test. A track is rebuilt rather than nudged: advancing it by hand and hoping the
+    /// integration lands exactly on `value` is the arithmetic this exists to remove from call sites.
+    /// Every integration mode is reset, so a timed transition does not replay from where it was
+    /// either.
+    pub fn snap_to(&self, value: f32) {
+        let spring = self.mode.spring();
+        *self.track.borrow_mut() = ScalarTrack::new(spring, value, value);
+        self.track.borrow_mut().velocity = 0.0;
+        self.last_goal.set(value);
+        self.segment_from.set(value);
+        self.elapsed.set(0.0);
+        self.settled.set(true);
+        self.out.set_if_changed(value);
     }
 
     /// Integrates one frame toward the target's current value.

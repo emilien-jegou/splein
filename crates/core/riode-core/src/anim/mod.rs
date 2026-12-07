@@ -110,6 +110,6 @@ pub use track::{RectTrack, RectVector, ScalarTrack};
 pub use timeline::TimelineHandle;
 pub use scrub::{Scrub, scrub_with};
 pub use timeline_seq::{animate, animate_with, scrub, timeline};
-pub use transition::{ControllerHandle, PlayState, Repeat, Transition};
+pub use transition::{ControllerHandle, PlayState, Repeat, Transition, TransitionCell};
 pub use variant::{VariantFactory, VariantMachine, bind_variants};
 pub use tween::{Millis, Tween};

@@ -132,23 +132,6 @@ are relative to `crates/core/riode-core/src/` unless they start with `crates/`, 
   timeline().then(0.0, 1.0, pulse, move |v| o.set(v)).play().repeat(3).delay(0.2);
   ```
 
-- [ ] 🧭 **`Transition::instant()` and `Signal::jump_to`.** No zero-duration transition exists, and
-  nothing on `Signal` writes an animated value without crossing its transition.
-  - Why: a test, a resize, a drag start, or one update that must land now while the rest keep gliding
-    has no spelling except raw epsilon arithmetic at the call site.
-  - Where: `anim/transition.rs`, `reactive/animated.rs`.
-  - Gate: an `instant()` transition reaches its target on the first pump; `x.jump_to(v)` leaves the
-    transition armed for the next `set`.
-
-  ```rust
-  // before — nothing lands a write now: every `set` crosses the transition
-  let x = Spring::snappy().animate(0.0);
-  x.set(400.0);                    // glides there over the spring
-
-  // after — this update lands, and the transition stays armed for the next one
-  x.jump_to(400.0);
-  ```
-
 ## The declarative layer
 
 - [ ] 🧭 **`transition=` animates two props, and the pages used to claim more.** The declared

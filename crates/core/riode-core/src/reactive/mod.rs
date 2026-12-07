@@ -97,7 +97,7 @@ pub mod watch;
 
 mod imports {
     pub(super) use crate::runtime::panic::boundary;
-    pub(super) use crate::anim::transition::Transition;
+    pub(super) use crate::anim::transition::{Transition, TransitionCell};
     pub(super) use crate::dsl::element_ref::ElementRef;
     #[cfg(test)]
     pub(super) use crate::dsl::{ChildSegment, Element};
