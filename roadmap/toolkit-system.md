@@ -89,13 +89,6 @@ Everything shipped stays shipped: `dbus`, `io`, `xdg`, `desktop`, `power`, `netw
   on_pointer_move={move |e: &PointerEvent| if e.is_drag_phase() { at.set(e.position) }}
   ```
 
-- [ ] 🐛 **`contains_clipped` admits a zero-sized clip at exactly (0,0).**
-  `crates/core/riode-core/src/input/hit.rs` rejects empty bounds then trusts
-  `clip.is_none_or(|c| c.contains(point))`, and `contains` is inclusive at the edge — so a child
-  scrolled entirely away stays clickable on the window's top-left pixel.
-  - Why: a phantom hit steals a click from whatever is actually there.
-  - Where: `crates/core/riode-core/src/input/hit.rs` (`contains_clipped`).
-  - Gate: a zero-sized clip at `(0, 0)` reports a miss; test beside the existing hit tests.
 - [ ] 🐛 **`pointer_leave` receives the position the pointer moved _to_.**
   `crates/core/riode-core/src/input/router.rs` (`update_hover`) fires `HoverInfo { position }` from
   the enclosing move branch, so a leave handler wanting the last inside-position gets the

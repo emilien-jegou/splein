@@ -27,3 +27,29 @@ fn clip_bounds_project_the_node_scale() {
 
     assert_eq!(clip, ResolvedRect::new(0.0, -10.0, 40.0, 90.0));
 }
+
+/// A clip that admits no area admits no hit, even when the point sits exactly on its
+/// edge: `contains` is inclusive, so an empty clip collapsed onto `(0, 0)` used to
+/// answer yes and leave a fully-scrolled-away child clickable on one pixel.
+#[test]
+fn an_empty_clip_at_the_point_is_a_miss() {
+    let bounds = ResolvedRect::new(-50.0, -50.0, 100.0, 100.0);
+    let collapsed = ResolvedRect::new(0.0, 0.0, 0.0, 0.0);
+
+    assert!(bounds.contains(Point::ZERO), "the bounds do cover the origin");
+    assert!(
+        !contains_clipped(&bounds, Some(collapsed), Point::ZERO),
+        "an empty clip cannot contain the point it collapsed onto"
+    );
+}
+
+/// The same clip one pixel away is still a miss, and a real clip still hits — so the
+/// guard is about emptiness, not about refusing clips.
+#[test]
+fn a_non_empty_clip_still_admits_its_inside() {
+    let bounds = ResolvedRect::new(-50.0, -50.0, 100.0, 100.0);
+    let clip = ResolvedRect::new(-10.0, -10.0, 20.0, 20.0);
+
+    assert!(contains_clipped(&bounds, Some(clip), Point::ZERO));
+    assert!(!contains_clipped(&bounds, Some(clip), Point::new(40.0, 0.0)));
+}

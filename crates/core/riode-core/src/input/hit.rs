@@ -60,7 +60,11 @@ fn contains_clipped(bounds: &ResolvedRect, clip: Option<ResolvedRect>, point: Po
     if bounds.is_empty() || !bounds.contains(point) {
         return false;
     }
-    clip.is_none_or(|c| c.contains(point))
+    // A clip with no area admits nothing. `contains` is inclusive at the edge, so a
+    // clip that collapsed to nothing sitting exactly on the point would otherwise
+    // answer yes — which is how a child scrolled entirely away stayed clickable on
+    // the window's top-left pixel, stealing the click from whatever is really there.
+    clip.is_none_or(|c| !c.is_empty() && c.contains(point))
 }
 
 /// Appends `id`'s subtree to `out` in reverse painter order, stopping at the first hit.
