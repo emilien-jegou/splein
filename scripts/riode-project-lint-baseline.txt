@@ -18,7 +18,6 @@ file-length	crates/core/riode-core/src/pipeline/damage.rs
 file-length	crates/core/riode-core/src/reactive/hooks.rs
 file-length	crates/core/riode-core/src/reactive/prop.rs
 file-length	crates/core/riode-core/src/reactive/runtime.rs
-file-length	crates/core/riode-core/src/runtime/engine.rs
 file-length	crates/core/riode-core/src/runtime/frame.rs
 file-length	crates/core/riode-core/src/runtime/frame_profile.rs
 file-length	crates/core/riode-core/src/runtime/scheduler.rs
@@ -131,7 +130,6 @@ module-import	crates/core/riode-core/src/reactive/prop.rs
 module-import	crates/core/riode-core/src/reactive/runtime.rs
 module-import	crates/core/riode-core/src/runtime/boundary.rs
 module-import	crates/core/riode-core/src/runtime/diagnostics.rs
-module-import	crates/core/riode-core/src/runtime/engine.rs
 module-import	crates/core/riode-core/src/runtime/frame.rs
 module-import	crates/core/riode-core/src/runtime/node_query.rs
 module-import	crates/core/riode-core/src/runtime/pointer_input.rs

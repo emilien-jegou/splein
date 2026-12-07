@@ -1,0 +1,299 @@
+// Single responsibility: Encapsulated UI engine orchestrating layout, scene compilation, and invalidations.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+/// Outside dependencies, gathered for the parts beside this one — the module-boundary rule: a part
+/// reaches its crate-level imports through here, never through `crate::` from inside the folder.
+mod imports {
+    pub(super) use crate::dsl::element::Element;
+    pub(super) use crate::dsl::reconciler::{reconcile, replace_child, ChildSlot};
+    pub(super) use crate::dsl::IntoElement;
+    pub(super) use crate::foundation::{Color, DamageRegion, Key, Point, ResolvedRect, Transform};
+    #[cfg(feature = "hot-reload")]
+    pub(super) use crate::hot_reload::{HotReload, HotReloadStats, ReloadReport, SharedFactory};
+    pub(super) use crate::input::selection::ContentSpan;
+    pub(super) use crate::input::{
+        Composition, CursorIcon, KeyEvent, PointerEvent, PointerOutcome, WheelInfo,
+    };
+    pub(super) use crate::reactive::{Cx, ReactiveRuntime, Signal};
+    pub(super) use crate::runtime::diagnostics::EngineDiagnostics;
+    pub(super) use crate::runtime::frame::{run_frame_passes, FramePass};
+    pub(super) use crate::runtime::node_query::NodeQuery;
+    pub(super) use crate::runtime::pointer_input::PointerInput;
+    pub(super) use crate::runtime::scheduler::{FrameScheduler, FrameStats};
+    pub(super) use crate::runtime::{FrameDiagnostics, FrameReport};
+    pub(super) use crate::scene::Scene;
+    pub(super) use crate::tree::{DirtyFlags, NodeId, SubscriberRouter, TreeArena};
+}
+
+use self::imports::*;
+
+mod frame;
+mod input;
+mod presentation;
+mod probe;
+mod reload;
+mod roots;
+mod selection;
+
+use input::InputQueue;
+use presentation::Presentation;
+
+/// Single-point facade managing the UI tree, reactive runtime, and scene compilation.
+pub struct Engine {
+    /// The session: the tree, the reactive runtime, the clock, and what is dirty.
+    scheduler: FrameScheduler,
+    /// device ratio, and the damage ring.
+    presentation: Presentation,
+    frame_counter: u64,
+    /// engine instead of the process.
+    run: u64,
+    /// What the platform has handed the engine and it has not dispatched yet.
+    input: InputQueue,
+    /// literal or a buggy handler drops one frame, never the app.
+    last_frame_error: Option<String>,
+    /// shipped app has nothing to swap in, so it carries no watcher and no factory slot.
+    #[cfg(feature = "hot-reload")]
+    hot_reload: HotReload,
+    /// slate, then clears on the next clean frame like any other frame error.
+    #[cfg(feature = "hot-reload")]
+    staged_reload_error: Option<String>,
+}
+
+/// cannot.
+impl Drop for Engine {
+    fn drop(&mut self) {
+        let arena = std::mem::take(&mut self.scheduler.arena);
+        let router = std::mem::take(&mut self.scheduler.router);
+        #[cfg(feature = "hot-reload")]
+        let reload = std::mem::take(&mut self.hot_reload);
+        drop(crate::runtime::panic::boundary("teardown", move || {
+            drop((arena, router));
+            // The watcher's thread and the factory's closures are what make teardown
+            // worth a boundary at all; a shipped build has neither.
+            #[cfg(feature = "hot-reload")]
+            drop(reload);
+        }));
+    }
+}
+
+impl Engine {
+    /// Creates an engine instance configured with an existing reactive runtime.
+    pub fn with_runtime(
+        runtime: Rc<RefCell<ReactiveRuntime>>,
+        root: Element,
+        width: u32,
+        height: u32,
+    ) -> Self {
+        // The initial reconcile runs builders, which may read captured signals.
+        let _ambient = crate::reactive::ambient_guard(&runtime);
+        let (mut arena, mut router) = (TreeArena::new(), SubscriberRouter::new());
+        let root_key = root.key();
+        // Join-only when the caller opened a build window (AppConfig::run spans the
+        // factory and this reconcile under one generation); otherwise open and commit
+        // our own, so the initial tree's registrations are sweepable by later reloads.
+        // Standalone use with no window behaves exactly as before (untracked).
+        let joined = runtime.borrow().build_window_open();
+        if !joined {
+            runtime.borrow_mut().begin_build_window();
+        }
+        let root_id = {
+            let mut ctx = crate::dsl::ReconcileCtx::new(&runtime, &mut arena, &mut router);
+            reconcile(&mut ctx, None, root)
+        };
+        if !joined {
+            runtime.borrow_mut().end_build_window(true);
+        }
+        // The root's key has to be registered here as well as on re-mount, or a keyed root
+        // would be unreachable from every key-based lookup while its own subtree worked.
+        arena.bind_key(root_key, root_id);
+        let engine = Self {
+            scheduler: FrameScheduler::new(arena, router, runtime, root_id),
+            presentation: Presentation::new(width, height),
+            frame_counter: 0,
+            run: {
+                static NEXT_RUN: std::sync::atomic::AtomicU64 =
+                    std::sync::atomic::AtomicU64::new(1);
+                NEXT_RUN.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+            },
+            input: InputQueue::new(),
+            last_frame_error: None,
+            #[cfg(feature = "hot-reload")]
+            hot_reload: HotReload::new(),
+            #[cfg(feature = "hot-reload")]
+            staged_reload_error: None,
+        };
+        // The window exists before the first frame, so a view's first build already reads it.
+        engine.publish_viewport();
+        // Every boundary from here on can attribute what it catches: the hook
+        // supplies the panic's own location and stack, once per distinct failure.
+        crate::runtime::panic::install();
+        engine
+    }
+
+    /// Constructs an engine instance with a fresh reactive runtime.
+    pub fn new(root_element: Element, width: u32, height: u32) -> Self {
+        Self::with_runtime(
+            Rc::new(RefCell::new(ReactiveRuntime::new())),
+            root_element,
+            width,
+            height,
+        )
+    }
+
+    pub fn headless(width: u32, height: u32) -> Self {
+        Self::new(Element::empty(), width, height)
+    }
+
+    /// Mounts a declarative element as the root of the UI tree.
+    pub fn mount(&mut self, element: impl IntoElement) {
+        self.set_root(element.into_element());
+    }
+
+    /// Allocates a reactive signal bound to this engine instance.
+    pub fn signal<T: Clone + 'static>(&self, initial: T) -> Signal<T> {
+        Signal::new(self.runtime(), initial)
+    }
+
+
+
+    /// Sets the window device pixel ratio used by the active backend.
+    ///
+    /// The engine itself lays out in logical pixels; this is only consumed by
+    /// damage decisions that have to agree with device-space backend work.
+    pub fn set_scale_factor(&mut self, scale_factor: f32) {
+        let next = if scale_factor.is_finite() && scale_factor > 0.0 {
+            scale_factor
+        } else {
+            1.0
+        };
+        if (next - self.presentation.scale_factor).abs() > f32::EPSILON {
+            self.presentation.scale_factor = next;
+            // Publish it: element builders size intrinsic assets from it, and they run
+            // with no engine handle in scope.
+            crate::foundation::set_scale_factor(next);
+            self.publish_viewport();
+            // Cached device-space geometry and the retained canvas are stale at the new ratio.
+            self.presentation.mark_full_damage();
+        }
+    }
+
+    /// The window device pixel ratio last reported by the platform.
+    #[inline(always)]
+    pub fn scale_factor(&self) -> f32 {
+        self.presentation.scale_factor
+    }
+
+    /// Resizes engine viewport dimensions and records perimeter damage.
+    ///
+    /// A resize pushes the FULL new viewport as damage, not just the exposed
+    /// strips. Resizing reallocates the backend surface, so no previously
+    /// presented pixel can be trusted — a fresh buffer's validity is governed
+    /// solely by the swapchain age, and a stale nonzero age would leave the
+    /// "preserved" region unpainted (tear). One full repaint per resize event
+    /// is the only safe assumption. This mirrors the backends' own convention
+    /// (`WaylandBackend::needs_full`, vello's present-unconditionally-after-
+    /// reconfigure) at the engine level so every present path agrees.
+    /// `pending_preserved_canvas_rect` still reports the reusable overlap for
+    /// diagnostics and for the renderer's canvas-pixel preservation, which is
+    /// a separate concern from surface-buffer validity.
+    pub fn resize(&mut self, width: u32, height: u32) {
+        let (nw, nh) = (width.max(1), height.max(1));
+        if self.presentation.logical_size == (nw, nh) {
+            return;
+        }
+        let (ow, oh) = self.presentation.logical_size;
+        self.presentation.logical_size = (nw, nh);
+        self.publish_viewport();
+        // A size change starts the resize window: content measures against
+        // nearby widths for the next few frames, during which nearby-bucket
+        // reuse replaces cold reshapes.
+        self.scheduler.arena.note_viewport_resize();
+        self.presentation.pending_preserved_canvas_rect = Some(ResolvedRect::new(
+            0.0,
+            0.0,
+            ow.min(nw) as f32,
+            oh.min(nh) as f32,
+        ));
+        self.presentation.mark_full_damage();
+    }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    /// Panic message from the last frame that unwound, if any.
+    ///
+    /// `Some` means the most recent `frame()` call caught a panic and kept the
+    /// previous scene: skip presenting and show this instead (the HUD reads
+    /// it). Cleared by the next clean frame.
+    pub fn last_frame_error(&self) -> Option<&str> {
+        self.last_frame_error.as_deref()
+    }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    /// Runs a read-only closure over the retained tree.
+    ///
+    /// Diagnostics need to walk nodes the public key API cannot reach — every sibling, every
+    /// unclipped overflow, every ancestor chain. This hands out an immutable view rather than
+    /// the arena itself, so a diagnostic cannot mutate the tree behind the engine's back.
+    pub fn with_arena<R>(&self, visit: impl FnOnce(&TreeArena, NodeId) -> R) -> R {
+        self.nodes().with_arena(visit)
+    }
+
+
+
+
+
+
+    /// Runs `f` with this engine's runtime ambient.
+    ///
+    /// Needed for signal access outside driven regions (frames, dispatch, mounts):
+    /// test assertions, setup writes, event-loop callbacks. Inside driven regions
+    /// the engine pushes its own guard, so this is only for external code — and
+    /// only when another engine was active more recently on this thread.
+    pub fn guard<R>(&self, f: impl FnOnce() -> R) -> R {
+        let _guard = crate::reactive::ambient_guard(&self.runtime());
+        f()
+    }
+
+}
