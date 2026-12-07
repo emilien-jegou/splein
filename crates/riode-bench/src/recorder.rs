@@ -957,7 +957,7 @@ impl AppExtension for BenchExtension {
                     .filter(|value| *value > 0.0)
                     .unwrap_or(display_hz);
                 let budget_hz = display_hz.min(pacing_hz);
-                self.startup_frame_limit = budget_hz.round() as u64;
+                self.startup_frame_limit = crate::stats::whole(budget_hz.round());
                 drop(self.handle.set_metadata("display_refresh_hz", display_hz));
                 drop(
                     self.handle
@@ -978,10 +978,20 @@ impl AppExtension for BenchExtension {
         let started = *ramp.started.get_or_insert_with(Instant::now);
         let progress =
             (started.elapsed().as_secs_f64() / ramp.duration.as_secs_f64()).clamp(0.0, 1.0);
+        // The ramp's ends are pixel sizes and the interpolation is a widening
+        // `f64`; coming back is the one narrowing in this function, clamped to a
+        // pixel before the cast.
         let interpolate = |from: u32, to: u32| {
-            (from as f64 + (to as f64 - from as f64) * progress)
+            let value = (f64::from(from) + (f64::from(to) - f64::from(from)) * progress)
                 .round()
-                .clamp(1.0, u32::MAX as f64) as u32
+                .clamp(1.0, f64::from(u32::MAX));
+            #[expect(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "clamped to 1..=u32::MAX one line up, so the cast is a floor"
+            )]
+            let pixels = value as u32;
+            pixels
         };
         let size = (
             interpolate(ramp.from.0, ramp.to.0),
@@ -2244,9 +2254,10 @@ fn process_cpu_times_ns() -> Option<(u64, u64)> {
         // SAFETY: `getrusage` succeeded, so `usage` is fully initialized.
         let usage = unsafe { usage.assume_init() };
         let to_ns = |time: libc::timeval| {
-            (time.tv_sec.max(0) as u64)
-                .saturating_mul(1_000_000_000)
-                .saturating_add((time.tv_usec.max(0) as u64).saturating_mul(1_000))
+            let secs = u64::try_from(time.tv_sec.max(0)).unwrap_or(u64::MAX);
+            let micros = u64::try_from(time.tv_usec.max(0)).unwrap_or(u64::MAX);
+            secs.saturating_mul(1_000_000_000)
+                .saturating_add(micros.saturating_mul(1_000))
         };
         Some((to_ns(usage.ru_utime), to_ns(usage.ru_stime)))
     }
@@ -2381,7 +2392,7 @@ fn numeric_value(value: Option<&BenchValue>) -> Option<f64> {
 }
 
 fn duration_ns(duration: Duration) -> u64 {
-    duration.as_nanos().min(u64::MAX as u128) as u64
+    u64::try_from(duration.as_nanos()).unwrap_or(u64::MAX)
 }
 
 #[cfg(test)]

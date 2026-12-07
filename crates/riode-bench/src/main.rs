@@ -4079,8 +4079,11 @@ fn record_reference_runs(runs: ReferenceRuns<'_>) -> Result<(Vec<String>, Vec<St
     // Recording opens its own `BenchStore` in this process; drop the
     // session's exclusive handle before handing the store to the runner.
     session.close();
-    let mut reference_runs = Vec::with_capacity(current_scenario.repetitions as usize);
-    let mut candidate_runs = Vec::with_capacity(current_scenario.repetitions as usize);
+    // A repetition count is a capacity, so a count past `usize` reserves what it
+    // can and grows; the runs still happen either way.
+    let repetitions = usize::try_from(current_scenario.repetitions).unwrap_or_default();
+    let mut reference_runs = Vec::with_capacity(repetitions);
+    let mut candidate_runs = Vec::with_capacity(repetitions);
     let group_nonce = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_err(|error| error.to_string())?
@@ -4915,8 +4918,10 @@ fn bootstrap_paired_median_ci(values: &[f64], label: &str) -> (f64, f64) {
         medians.push(median(&mut sample));
     }
     medians.sort_by(f64::total_cmp);
-    let lower = ((RESAMPLES as f64 * 0.025).floor() as usize).min(RESAMPLES - 1);
-    let upper = ((RESAMPLES as f64 * 0.975).ceil() as usize - 1).min(RESAMPLES - 1);
+    let lower = RESAMPLES.saturating_mul(25) / 1_000;
+    let upper = RESAMPLES.saturating_mul(975).div_ceil(1_000).saturating_sub(1);
+    let lower = lower.min(RESAMPLES - 1);
+    let upper = upper.min(RESAMPLES - 1);
     (medians[lower], medians[upper])
 }
 
@@ -6274,8 +6279,8 @@ fn validate_declared_timeseries(
         let max_points = declaration["max_points"]
             .as_u64()
             .filter(|max| *max > 0)
-            .ok_or_else(|| format!("timeseries {metric:?} has invalid max_points"))?
-            as usize;
+            .and_then(|max| usize::try_from(max).ok())
+            .ok_or_else(|| format!("timeseries {metric:?} has invalid max_points"))?;
         let points = stored
             .get(metric)
             .and_then(serde_json::Value::as_array)
@@ -6286,8 +6291,10 @@ fn validate_declared_timeseries(
                 points.len()
             ));
         }
-        let expected_count =
-            (sampled_frame_ids.len() as u64 / every_frames).min(max_points as u64) as usize;
+        let sampled = u64::try_from(sampled_frame_ids.len()).unwrap_or(u64::MAX);
+        let expected_count = sampled / every_frames;
+        let expected_count = usize::try_from(expected_count.min(u64::try_from(max_points).unwrap_or(u64::MAX)))
+            .unwrap_or(usize::MAX);
         // WGPU skips presents when a frame has no damage, so present intervals
         // can be absent at any measured sample, not only the first one.
         let sparse_present_intervals = metric == "frame.present_interval_ns" && every_frames == 1;
@@ -7300,7 +7307,7 @@ mod tests {
         let store = session.store().unwrap();
         store.ensure_run("partial-run").unwrap();
         store
-            .finish_run("partial-run", br#"{\"dropped_records\":1}"#, 1)
+            .finish_run("partial-run", br#"{"dropped_records":1}"#, 1)
             .unwrap();
         assert_eq!(
             prune_candidates(&store, 0).unwrap(),

@@ -31,19 +31,54 @@ pub(crate) fn distribution(values: &[f64]) -> Distribution {
     }
     let mut sorted = values.to_vec();
     sorted.sort_by(f64::total_cmp);
-    let percentile = |p: f64| {
-        let index = ((sorted.len() as f64 * p).ceil() as usize).clamp(1, sorted.len()) - 1;
-        sorted[index]
+    let at = |numerator, denominator| {
+        sorted
+            .get(sample_position(sorted.len(), numerator, denominator))
+            .copied()
+            .unwrap_or(f64::NAN)
     };
     Distribution {
         mean: sorted.iter().sum::<f64>() / sorted.len() as f64,
         min: sorted[0],
-        p50: percentile(0.50),
-        p90: percentile(0.90),
-        p95: percentile(0.95),
-        p99: percentile(0.99),
+        p50: at(1, 2),
+        p90: at(90, 100),
+        p95: at(95, 100),
+        p99: at(99, 100),
         max: sorted[sorted.len() - 1],
     }
+}
+
+/// A float as the whole number it stands for, clamped into `u64`.
+///
+/// `f64` has no fallible conversion into an integer, so the harness's counts from
+/// measurements — nanoseconds, refresh rates, frame budgets — come through here:
+/// a negative or `NaN` value is zero, anything past `u64::MAX` is `u64::MAX`, and
+/// the one cast in the crate sits behind both checks with its reason.
+pub(crate) fn whole(value: f64) -> u64 {
+    if !value.is_finite() {
+        return 0;
+    }
+    let clamped = value.clamp(0.0, u64::MAX as f64);
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "clamped to 0..=u64::MAX one line up, so the cast is a floor"
+    )]
+    let rounded = clamped as u64;
+    rounded
+}
+
+/// The index of the `numerator/denominator` quantile in a sorted sample.
+///
+/// Nearest-rank, whole-number in and whole-number out: which sample stands at the
+/// p90 is an index, and asking it as `len as f64 * 0.9` only to cast the answer
+/// back was two chances to be off by one.
+pub(crate) fn sample_position(len: usize, numerator: usize, denominator: usize) -> usize {
+    let rank = len
+        .saturating_mul(numerator)
+        .div_ceil(denominator.max(1))
+        .clamp(1, len.max(1));
+    rank - 1
 }
 
 /// Deterministic two-sample circular block bootstrap for the median delta.
@@ -75,8 +110,13 @@ pub(crate) fn bootstrap_median_delta_ci(
         deltas.push(median(&mut baseline_sample) - median(&mut candidate_sample));
     }
     deltas.sort_by(f64::total_cmp);
-    let lower = ((RESAMPLES as f64 * 0.025).floor() as usize).min(RESAMPLES - 1);
-    let upper = ((RESAMPLES as f64 * 0.975).ceil() as usize - 1).min(RESAMPLES - 1);
+    // The interval's ends are positions in the sorted deltas: thousandths, floored
+    // at the low end and ceilinged at the high one, which is the whole of the
+    // 2.5th and 97.5th percentiles.
+    let lower = RESAMPLES.saturating_mul(25) / 1_000;
+    let upper = RESAMPLES.saturating_mul(975).div_ceil(1_000).saturating_sub(1);
+    let lower = lower.min(RESAMPLES - 1);
+    let upper = upper.min(RESAMPLES - 1);
     // Convert candidate-minus-baseline, matching the headline p50 delta.
     (-deltas[upper], -deltas[lower])
 }
@@ -102,11 +142,13 @@ pub(crate) fn bootstrap_paired_run_median_ci(deltas: &[f64], metric: &str) -> (f
         estimates.push(distribution(&sample).p50);
     }
     estimates.sort_by(f64::total_cmp);
-    let percentile = |p: f64| {
-        let index = ((estimates.len() as f64 * p).ceil() as usize).clamp(1, estimates.len()) - 1;
-        estimates[index]
+    let at = |numerator, denominator| {
+        estimates
+            .get(sample_position(estimates.len(), numerator, denominator))
+            .copied()
+            .unwrap_or(f64::NAN)
     };
-    (percentile(0.025), percentile(0.975))
+    (at(25, 1_000), at(975, 1_000))
 }
 
 pub(crate) fn sample_blocks(
@@ -150,7 +192,11 @@ impl BootstrapRng {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 7;
         self.0 ^= self.0 << 17;
-        (self.0 as usize) % len.max(1)
+        // The modulus is the sample's own length, so the remainder is an index:
+        // `try_from` at both ends keeps a 32-bit target from silently truncating
+        // the draw instead of folding it.
+        let span = u64::try_from(len.max(1)).unwrap_or(u64::MAX);
+        usize::try_from(self.0 % span).unwrap_or_default()
     }
 }
 

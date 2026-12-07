@@ -628,21 +628,18 @@ mod tests {
             .find(|scenario| !scenario.parameters.is_empty())
             .unwrap();
         let expanded = expand_repetitions(scenario);
+        // A repetition count is small and positive by construction; the test's own
+        // fixture says so, and `try_from` is where the arithmetic says it.
+        let repetitions = usize::try_from(scenario.repetitions).unwrap_or(1);
         assert_eq!(
             expanded.len(),
-            scenario.parameters.values().next().unwrap().len() * scenario.repetitions as usize
+            scenario.parameters.values().next().unwrap().len() * repetitions
         );
         let dimension_name = scenario.parameters.keys().next().unwrap();
         let values = scenario.parameters.get(dimension_name).unwrap();
         for (index, (parameters, repetition)) in expanded.iter().enumerate() {
-            assert_eq!(
-                parameters[dimension_name],
-                values[index / scenario.repetitions as usize]
-            );
-            assert_eq!(
-                *repetition,
-                (index % scenario.repetitions as usize + 1) as u64
-            );
+            assert_eq!(parameters[dimension_name], values[index / repetitions]);
+            assert_eq!(*repetition, u64::try_from(index % repetitions + 1).unwrap_or(1));
         }
     }
 

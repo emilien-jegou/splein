@@ -867,8 +867,8 @@ fn validate_scenario_series(
                 series.metric.id()
             ));
         }
-        let maximum_possible =
-            (scenario.sample_frames / series.every_frames).min(usize::MAX as u64) as usize;
+        let sampled = scenario.sample_frames / series.every_frames;
+        let maximum_possible = usize::try_from(sampled).unwrap_or(usize::MAX);
         if series.max_points > maximum_possible {
             return Err(format!(
                 "scenario {:?} timeseries {} max_points {} exceeds the sampled window bound {}",
@@ -1341,8 +1341,8 @@ fn apply_capture_profiles(manifest: &mut Manifest) -> Result<(), String> {
             .map(|metric| TimeseriesDeclaration {
                 metric,
                 every_frames: profile.every_frames,
-                max_points: (scenario.sample_frames / profile.every_frames).min(usize::MAX as u64)
-                    as usize,
+                max_points: usize::try_from(scenario.sample_frames / profile.every_frames)
+                    .unwrap_or(usize::MAX),
             })
             .collect();
     }

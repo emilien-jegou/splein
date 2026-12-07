@@ -216,7 +216,7 @@ fn project_report(
                         .map(|percentile| {
                             (
                                 format!("p{percentile}"),
-                                quantile(&values, *percentile as f64 / 100.0),
+                                quantile(&values, usize::from(*percentile), 100),
                             )
                         })
                         .collect();
@@ -227,8 +227,8 @@ fn project_report(
                         BTreeMap::new()
                     } else {
                         BTreeMap::from([
-                            ("p50".into(), quantile(&shares, 0.5)),
-                            ("p95".into(), quantile(&shares, 0.95)),
+                            ("p50".into(), quantile(&shares, 1, 2)),
+                            ("p95".into(), quantile(&shares, 95, 100)),
                         ])
                     };
                     ReportMetricProjection {
@@ -478,20 +478,20 @@ fn timeseries_frames_view(summary: &session::SummaryView) -> Vec<ReportFrame> {
             });
             frame.metrics.insert(metric.clone(), value);
             match metric.as_str() {
-                "frame.total_ns" => frame.record.total_ns = value as u64,
-                "frame.reactivity_ns" => frame.record.reactivity_ns = value as u64,
-                "frame.layout_ns" => frame.record.layout_ns = value as u64,
-                "frame.spatial_ns" => frame.record.spatial_ns = value as u64,
-                "frame.compile_ns" => frame.record.compile_ns = value as u64,
-                "frame.raster_ns" => frame.record.raster_ns = value as u64,
-                "frame.present_ns" => frame.record.present_ns = value as u64,
+                "frame.total_ns" => frame.record.total_ns = whole(value),
+                "frame.reactivity_ns" => frame.record.reactivity_ns = whole(value),
+                "frame.layout_ns" => frame.record.layout_ns = whole(value),
+                "frame.spatial_ns" => frame.record.spatial_ns = whole(value),
+                "frame.compile_ns" => frame.record.compile_ns = whole(value),
+                "frame.raster_ns" => frame.record.raster_ns = whole(value),
+                "frame.present_ns" => frame.record.present_ns = whole(value),
                 "frame.present_interval_ns" => {
-                    frame.record.present_interval_ns = Some(value as u64)
+                    frame.record.present_interval_ns = Some(whole(value))
                 }
-                "frame.scene_build_ns" => frame.record.scene_build_ns = Some(value as u64),
-                "frame.upload_cpu_ns" => frame.record.upload_cpu_ns = Some(value as u64),
+                "frame.scene_build_ns" => frame.record.scene_build_ns = Some(whole(value)),
+                "frame.upload_cpu_ns" => frame.record.upload_cpu_ns = Some(whole(value)),
                 "frame.encode_submit_cpu_ns" => {
-                    frame.record.encode_submit_cpu_ns = Some(value as u64)
+                    frame.record.encode_submit_cpu_ns = Some(whole(value))
                 }
                 _ => {}
             }
@@ -578,12 +578,11 @@ pub(crate) fn report_metric_values(
     (values, shares)
 }
 
-pub(crate) fn quantile(values: &[f64], q: f64) -> f64 {
+pub(crate) fn quantile(values: &[f64], numerator: usize, denominator: usize) -> f64 {
     let mut values = values.to_vec();
     values.sort_by(f64::total_cmp);
-    let index =
-        ((values.len() as f64 * q.clamp(0.0, 1.0)).ceil() as usize).clamp(1, values.len()) - 1;
-    values[index]
+    let index = sample_position(values.len(), numerator, denominator);
+    values.get(index).copied().unwrap_or(f64::NAN)
 }
 
 fn report_duration_unit(metric: &ReportMetricProjection) -> Option<DurationUnit> {
@@ -610,8 +609,8 @@ mod projection_tests {
 
     #[test]
     fn report_quantiles_follow_summary_nearest_rank_policy() {
-        assert_eq!(quantile(&[1.0, 2.0, 3.0, 4.0], 0.50), 2.0);
-        assert_eq!(quantile(&[1.0, 2.0, 3.0, 4.0], 0.95), 4.0);
+        assert_eq!(quantile(&[1.0, 2.0, 3.0, 4.0], 50, 100), 2.0);
+        assert_eq!(quantile(&[1.0, 2.0, 3.0, 4.0], 95, 100), 4.0);
     }
 
     #[test]
