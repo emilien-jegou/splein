@@ -18,34 +18,17 @@ That word is the whole argument, so it carries the expiry: **the deferral lapses
 dependent**, not on a date or a review. A crate or app whose manifest names one of these crates, or a
 `use` that reaches one, and the item is open again with an instance to point at — the same sweep that
 deferred them answers the question in one `grep`. Between now and then the item stays listed rather
-than deleted, because the defect is in the code, not in the roadmap: `https` is still refused by a
-feature no manifest declares, `RetryPolicy` is still unreachable, a rebuild still re-reads the file.
+than deleted, because the defect is in the code, not in the roadmap.
 
-The three that stay open are the ones where the crate's own truth is at stake regardless of who
-calls it — its `https` refusal, its retry policy sitting unreachable, and a rebuild that re-reads
-the file.
+**The three that were open are landed (2026-12-15),** and they were the ones where the crate's own
+truth was at stake regardless of who calls it — a `https` refusal naming a feature no manifest ever
+declared, a `RetryPolicy` nobody could reach, and a rebuild that re-read the file every time. Each
+one was a contradiction between the code and its own documentation, which is why none of them waited
+for a dependent: the first dependent would have inherited the lie. What is left below is the
+deferred tail, and it is still conditional on that first dependent.
 
 ## riode-toolkit-net — the transport
 
-- [ ] 🐛 **A TLS-capable transport, or a recorded refusal.** `TcpTransport` answers `https` with
-  `NetError::Url("https needs a TLS backend; enable net-backend-tls")`, but no such feature exists —
-  `crates/toolkit/riode-toolkit-net/Cargo.toml` declares only `default` and `ureq`, and ureq's own
-  `tls` feature (rustls) is the only path to a TLS origin.
-  - Why: the crate's own doc example uses `https://api.example.com`, so the documented usage cannot
-    run through the std transport.
-  - Where: `crates/toolkit/riode-toolkit-net/src/transport.rs` (the `https` guard, ~line 68),
-    `src/backend/ureq.rs`, `src/backend/mod.rs`, `Cargo.toml`.
-  - Gate: a loopback TLS fixture round-trips through the chosen backend
-    (`cargo test -p riode-toolkit-net`), plus a test pinning the std transport's refusal message.
-  - Needs: the decision — `rustls` only, or `native-tls` as a second feature. Nothing picks one.
-
-  ```rust
-  // before — the crate's own example, refused: the message names a feature Cargo.toml never had
-  http.get("/status").send(&Cancel::never())?;   // Err(NetError::Url("…net-backend-tls"))
-
-  // after — the same call site: the spelling does not change, the transport does
-  http.get("/status").send(&Cancel::never())?;
-  ```
 - [!] 🐛 **A total timeout budget.** `Limits` carries `connect`, `read` and `max_body` only
   (`src/transport.rs`; defaults 5 s / 30 s / 8 MiB), so a slow-drip server holds a request open for
   roughly `read × chunk-count`.

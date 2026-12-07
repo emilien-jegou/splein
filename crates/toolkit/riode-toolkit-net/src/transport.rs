@@ -59,9 +59,11 @@ pub trait Transport: Send + Sync + 'static {
 /// HTTP/1.1 over `std::net::TcpStream`, one connection per request.
 ///
 /// Deliberately the smallest implementation that is honest: no keep-alive, no
-/// HTTP/2, and no TLS. `https` reports that a TLS backend is not configured
-/// rather than pretending to connect — the backend choice is an open decision,
-/// and guessing it here would hard-code it for every caller.
+/// HTTP/2, and no TLS. `https` reports the door it needs rather than pretending
+/// to connect — this transport is TLS-free by construction, and the crate's TLS
+/// path is a *different* transport: [`UreqBackend`](crate::UreqBackend) behind
+/// the `ureq` feature, which brings rustls. Keeping the two apart is the point:
+/// a std-only build links no TLS stack at all.
 pub struct TcpTransport {
     resolver: Arc<dyn Resolver>,
 }
@@ -125,7 +127,8 @@ impl Transport for TcpTransport {
     ) -> NetResult<WireResponse> {
         if request.url.scheme().is_secure() {
             return Err(NetError::Url(
-                "https needs a TLS backend; enable net-backend-tls".to_string(),
+                "https needs a TLS transport: enable the `ureq` feature and install UreqBackend"
+                    .to_string(),
             ));
         }
         cancel.check().map_err(|_| NetError::Cancelled)?;

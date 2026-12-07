@@ -15,8 +15,9 @@
 //!   response back. Installed with `HttpClient::retry`, off by default because
 //!   a retried request is a request the server sees twice.
 //! - [`Transport`]: where a request goes. `TcpTransport` speaks HTTP/1.1 over
-//!   `std::net`; TLS is a backend decision (`net-backend-tls`) that is not made
-//!   here, so `https` reports that honestly instead of failing obscurely.
+//!   `std::net` and links no TLS stack, so `https` reports the transport it needs
+//!   rather than failing obscurely. `UreqBackend` (feature `ureq`) is that
+//!   transport, rustls included.
 //! - [`use_online`]: connectivity as a signal — [`Reachability`], three answers
 //!   rather than a `bool`, so "cannot tell" is not reported as online.
 //!

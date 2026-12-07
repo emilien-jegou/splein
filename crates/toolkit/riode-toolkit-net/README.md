@@ -13,8 +13,9 @@ thread in this family.
 - [`Response`]: a non-2xx status is *not* an error unless the caller asks
 with `error_for_status()`.
 - [`Transport`]: where a request goes. `TcpTransport` speaks HTTP/1.1 over
-`std::net`; TLS is a backend decision (`net-backend-tls`) that is not made
-here, so `https` reports that honestly instead of failing obscurely.
+`std::net`; it links no TLS stack, so `https` reports the transport it needs
+rather than failing obscurely. `UreqBackend` (feature `ureq`) is that transport,
+rustls included.
 - [`use_online`]: connectivity as a signal, for `refetch_on_reconnect`.
 
 Deferred: `on_status` retry hooks, multipart bodies, cookie jars, compression

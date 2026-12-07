@@ -132,3 +132,33 @@ fn a_resolver_that_eats_the_budget_names_resolution() {
         "the phase names the step that ate the budget"
     );
 }
+
+/// `https` on the std transport names the transport it needs, and the name is real.
+///
+/// The old message pointed at a `net-backend-tls` feature that this crate has never declared: a
+/// reader following it found nothing. The crate's TLS path is `UreqBackend` behind the `ureq`
+/// feature, so that is what the refusal has to say.
+#[test]
+fn https_names_the_transport_that_can_carry_it() {
+    let url = Url::parse("https://example.test/x").expect("a literal url");
+    let request = WireRequest {
+        method: Method::Get,
+        url,
+        headers: Vec::new(),
+        body: None,
+    };
+    let error = TcpTransport::new()
+        .exchange(&request, &Cancel::never(), Limits::default())
+        .expect_err("the std transport has no TLS stack");
+    let NetError::Url(message) = error else {
+        panic!("a missing TLS transport is a url error, got {error:?}");
+    };
+    assert!(
+        message.contains("ureq"),
+        "the refusal must name the door that exists: {message}"
+    );
+    assert!(
+        !message.contains("net-backend-tls"),
+        "and never the one that does not: {message}"
+    );
+}
