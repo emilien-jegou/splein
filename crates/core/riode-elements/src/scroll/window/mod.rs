@@ -14,6 +14,10 @@ mod range;
 mod reach;
 mod segment;
 
+#[cfg(test)]
+#[path = "scope_tests.rs"]
+mod scope_tests;
+
 use range::{clamp_range, index_range};
 
 mod units;

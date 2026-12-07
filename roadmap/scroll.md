@@ -33,27 +33,6 @@ is not an option for a node with absolutely positioned content.
 
 ## Publication
 
-- [ ] 🧱 **A window cannot be built at drain time, because `Computed::new` needs a scope** — the
-  correction first, because it changes what is left. The item here used to claim
-  `examples/scroll_demo/windowed.rs` read the area's *offsets* in a component body, a frame late.
-  It does not: `ScrollArea` is four `Signal`s and two `Rc` closures (`scroll/area.rs:33`), so
-  `area.unwrap_or_else(scroll_area).evaluate()` resolves a **provider**, not an offset; every
-  derived value reads `spec.area.visible.get()` *inside* its `Computed` closure
-  (`window/mod.rs:186,206,227`), and `segment()` calls `window.get()` inside the
-  `ChildSegment::Dynamic` closure the scheduler drains. Nothing in that path is a frame behind, and
-  `a_diagonal_pan_reports_both_edges_in_the_same_frame` is the proof.
-  - What *is* left, and is a lifetime question rather than a staleness one: `ScrollWindow::new`
-    calls `current_scope()` (`window/mod.rs:175`), so a window exists only where a reactive scope
-    does — a component body. A component that wanted to build its window from inside the drain
-    closure (where `Cx::current()` is available, as `segment::place` shows) has no spelling today.
-  - Why it is not urgent: the segment already reads the window at drain time, so the only thing a
-    drain-time *construction* would buy is a component that cannot resolve its provider in a body —
-    and today the provider sits on the viewport node the body is descended through.
-  - Where: `crates/core/riode-elements/src/scroll/window/mod.rs` (`new`, `segment`),
-    `scroll/window/segment.rs`.
-  - Gate: `ScrollWindow` buildable from a `Cx` (`Self::in_scope(cx, spec)`), with a test that a
-    window built inside a segment closure reports the same range as one built in a body.
-
 - [ ] 🐛 **The extent wire is measurement, so a sized wrapper silently kills `max`** — a virtualiser
   must be the content box the viewport measures. Wrapped in a sized `<g>`, the window's stated
   height never reaches the viewport and `max` is whatever the wrapper said.
