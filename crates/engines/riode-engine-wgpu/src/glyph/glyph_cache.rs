@@ -264,10 +264,10 @@ impl Inner {
     }
 }
 
-#[cfg(test)]
 impl GlyphBitmapCache {
-    /// `(hits, misses, entries, bytes, evictions)` for test assertions.
-    fn stats(&self) -> (u64, u64, usize, usize, u64) {
+    /// `(hits, misses, entries, bytes, evictions)` — the bitmap half of a frame's glyph counts,
+    /// and what the cache's own tests assert on.
+    pub(crate) fn stats(&self) -> (u64, u64, usize, usize, u64) {
         let i = self.inner.lock();
         (i.hits, i.misses, i.entries.len(), i.bytes, i.evictions)
     }

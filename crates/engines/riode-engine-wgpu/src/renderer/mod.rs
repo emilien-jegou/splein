@@ -8,6 +8,7 @@ pub(crate) mod scene_pass;
 pub(crate) mod encode_census;
 pub(crate) mod gpu_time;
 mod frame_coverage;
+mod glyph_stats;
 mod init;
 mod presenting;
 mod scene;
@@ -101,6 +102,10 @@ pub struct WgpuRenderer {
     /// The tint rects this frame appended to the rect batch, as a vertex range.
     pub(crate) damage_tint: Option<(u32, u32)>,
     pub(crate) materials: MaterialPipelineCache,
+    /// The previous frame's absolute glyph totals, so a frame reports deltas: the caches are
+    /// monotonic counters, and "11520 bitmap hits" is not an answer to what one frame did.
+    /// Occupancy fields are copied through, not differenced — a byte count is a state, not a rate.
+    pub(crate) last_glyph: crate::glyph::GlyphStats,
     scroll_scratch: wgpu::Texture,
     /// GPU byte booking for the texture whose handle this struct owns. Driver
     /// objects still belong to wgpu; the booking only keeps the process total

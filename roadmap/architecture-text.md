@@ -28,11 +28,26 @@ blur stage in `src/text_shadow/`; chunk reuse in `cache.rs` (engine root) + `cac
 
 ## Baseline and requirements (must happen before any mode work)
 
-- [ ] 📊 **Phase 0 — pick the workloads and capture the baseline** — select representative cases per required capability (small UI labels, large display type, transformed text, color glyphs, text effects if in scope, low-capability GPUs, large/changing sets) and record current output as the reference.
-  - Why: every phase below is conditional on measured cost, and none of them may change raster output for the ordinary coverage path.
-  - Where: `bench/`, `examples/`, `riode-bench`.
-  - Gate: a written list of required capabilities + workloads, and per-workload metrics: chunk cache hits/misses and glyph-bearing invalidations by atlas generation, emitted glyph count on chunk misses, CPU bitmap cache hits/misses/bytes/evictions, atlas hits/inserts/entries/repacks and upload bytes, raster time and glyph vertex count where instrumentation exists.
-  - Needs: inspect existing counters first; add only the missing measurements. Do not touch raster keys, quantization or capacity policy in this phase.
+**Phase 0 landed 2026-12-14.** The baseline is `docs/glyph-baseline.md`, reproducible with
+`cargo test -p riode-engine-wgpu --test glyph_baseline -- --nocapture`; the counters behind it are
+`RendererCounters::glyph` (`riode::runtime::GlyphCounters`), filled by the bitmap cache and the atlas
+and differenced per frame. What it settles, in the words the phases below use:
+
+- **A replayed chunk never touches the glyph stack** — zero bitmap lookups, zero atlas lookups, zero
+  glyph-path entries while 2 880 glyph vertices replay. So Phase 2's gate ("material emitted-glyph
+  work on frames that miss chunk replay") is **answered yes, and only there**: emitted-glyph work is a
+  re-lower cost, and the settled frame it would optimize is already free.
+- **Large type is per-glyph expensive and per-frame cheap** — 721 B of bitmap per 48 px glyph against
+  93 B at 13 px, yet a full frame of 30 of them costs a third of 480 small ones. A path/DF mode aimed
+  at display type is optimizing 30 glyphs, not 480.
+- **Phase 3's eviction policy is not urgent on ordinary text** — nothing was evicted in any arm and a
+  repack was never reached; one page holds thousands of 13 px cells. Its condition is a large,
+  *changing* set, which the baseline does not have.
+- **Colour glyphs have nothing to measure yet** — no representation exists (the non-mask payload is
+  discarded, the page is R8), so Phase 4 is design-first rather than baseline-first.
+- Two instrumentation gaps are named there: `Marker::GlyphRaster` brackets the emit callback as well
+  as the raster calls, and no counter says "this frame missed chunk replay" (the denominator of every
+  claim above).
 
 ## Representation and selection
 

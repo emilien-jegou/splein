@@ -103,6 +103,46 @@ pub struct RendererCounters {
     pub gpu_ns: Option<GpuPassTimes>,
     /// Which frame `gpu_ns` describes.
     pub gpu_ns_frame: Option<u64>,
+    /// What the glyph path did this frame. Absent on backends with no glyph stack.
+    ///
+    /// `roadmap/architecture-text.md` Phase 0 asks for these numbers before any glyph mode is
+    /// designed: whether a mode is worth building depends on how much of a frame is spent rasterizing
+    /// glyphs and how often an atlas repack invalidates cached text. Reported per frame because the
+    /// answer is a shape (raster work on frames that miss chunk replay), not a total.
+    pub glyph: Option<GlyphCounters>,
+}
+
+/// The glyph stack's per-frame counts.
+///
+/// Three groups, and the reason they sit together: the bitmap cache, the atlas and the rasterizer
+/// are one pipeline with three failure modes — a miss that rasterizes, a slot that is not resident,
+/// and a repack that invalidates every cached vertex. A cost attributed to "text" without all three
+/// cannot be acted on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct GlyphCounters {
+    /// CPU bitmap cache lookups that found the glyph at the requested phase.
+    pub bitmap_hits: u64,
+    /// Lookups that did not, and went on to rasterize or to the atlas.
+    pub bitmap_misses: u64,
+    /// Bitmaps held at report time.
+    pub bitmap_entries: u64,
+    /// Bytes those bitmaps occupy against the adaptive cap.
+    pub bitmap_bytes: u64,
+    /// Bitmaps evicted to stay under the cap.
+    pub bitmap_evictions: u64,
+    /// Atlas slot lookups that found the slot live.
+    pub atlas_hits: u64,
+    /// Coverage bitmaps written into a page.
+    pub atlas_inserts: u64,
+    /// Slots the atlas holds, across every page.
+    pub atlas_entries: u64,
+    /// Pages allocated; each 2048² R8 is 4 MB.
+    pub atlas_pages: u64,
+    /// Times every page was full and the newest one was repacked — the generation bump that
+    /// invalidates every cached glyph vertex.
+    pub atlas_repacks: u64,
+    /// Coverage bytes queued for upload to the atlas this frame.
+    pub atlas_upload_bytes: u64,
 }
 
 /// GPU time one frame's render passes took, by kind of pass.

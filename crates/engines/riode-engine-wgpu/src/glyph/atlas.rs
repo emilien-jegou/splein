@@ -2,6 +2,7 @@
 
 use super::imports::*;
 use super::raster::GlyphKey;
+use super::GlyphStats;
 use rustc_hash::FxHashMap;
 
 #[path = "atlas/page.rs"]
@@ -31,6 +32,15 @@ pub(crate) struct GlyphAtlas {
     nearest: std::sync::Arc<wgpu::Sampler>,
     frame: u64,
     gen: u64,
+    /// Slot lookups that found the slot live (including the ones `insert` makes to avoid
+    /// re-uploading a cell it already holds).
+    hits: u64,
+    /// Coverage bitmaps written into a page.
+    inserts: u64,
+    /// Times every page was full and the newest one was repacked.
+    repacks: u64,
+    /// Coverage bytes queued for this frame's flush.
+    upload_bytes: u64,
 }
 
 impl GlyphAtlas {
@@ -50,6 +60,10 @@ impl GlyphAtlas {
             nearest,
             frame: 0,
             gen: 0,
+            hits: 0,
+            inserts: 0,
+            repacks: 0,
+            upload_bytes: 0,
         };
         atlas.push_page(device);
         atlas
@@ -111,9 +125,27 @@ impl GlyphAtlas {
 
     pub(crate) fn get(&mut self, key: GlyphKey, phase: u8, scale_q16: u16) -> Option<AtlasEntry> {
         let page = *self.by_key.get(&(key.0, phase, scale_q16))?;
-        self.pages
-            .get_mut(page as usize)?
-            .get((key.0, phase, scale_q16), self.frame)
+        let slot = (key.0, phase, scale_q16);
+        let entry = self.pages.get_mut(page as usize)?.get(slot, self.frame)?;
+        self.hits += 1;
+        Some(entry)
+    }
+
+    /// The atlas half of a frame's glyph counts; the bitmap half stays at `Default`.
+    ///
+    /// `entries` and `pages` are occupancy at report time rather than per-frame counts — the gate
+    /// `roadmap/architecture-text.md` Phase 0 writes asks for both, because a hit rate means
+    /// nothing without knowing how much of an atlas it was earned against.
+    pub(crate) fn stats(&self) -> GlyphStats {
+        GlyphStats {
+            atlas_hits: self.hits,
+            atlas_inserts: self.inserts,
+            atlas_entries: self.by_key.len() as u64,
+            atlas_pages: self.pages.len() as u64,
+            atlas_repacks: self.repacks,
+            atlas_upload_bytes: self.upload_bytes,
+            ..GlyphStats::default()
+        }
     }
 
     /// Flushes every page's dirty cells accumulated this frame.
@@ -156,10 +188,13 @@ impl GlyphAtlas {
                     self.by_key.remove(&dropped);
                 }
                 self.gen += 1;
+                self.repacks += 1;
                 index
             }
         };
         let entry = self.pages[index].insert(queue, slot, w, h, data, self.frame)?;
+        self.inserts += 1;
+        self.upload_bytes += u64::from(w) * u64::from(h);
         self.by_key.insert(slot, counts::small(index));
         Some(entry)
     }

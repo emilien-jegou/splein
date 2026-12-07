@@ -28,6 +28,7 @@ pub(crate) use riode::scene::snap::{quantize_y, GLYPH_QUANTA_Y};
 use super::analytic;
 use super::imports::*;
 use super::glyph_cache::{CachedBitmap, GlyphBitmapCache, GlyphCacheBudget};
+use super::GlyphStats;
 
 /// Rasterized pixel buffer and metrics for an individual glyph.
 pub(crate) struct GlyphBitmap<'a> {
@@ -153,6 +154,24 @@ impl GlyphRasterizer {
             scaler: Mutex::new(ScaleContext::new()),
             bitmaps: GlyphBitmapCache::with_budget(budget),
             retained_fonts: Mutex::new(Vec::new()),
+        }
+    }
+
+    /// The bitmap half of a frame's glyph counts, taken straight from the cache.
+    ///
+    /// Raster *time* is not here: `Marker::GlyphRaster` already brackets every raster call for the
+    /// semantic sample, so a second clock would be a second answer
+    /// (`riode::runtime::MarkerSamples::duration_ns`).
+    pub(crate) fn stats(&self) -> GlyphStats {
+        let (bitmap_hits, bitmap_misses, bitmap_entries, bitmap_bytes, bitmap_evictions) =
+            self.bitmaps.stats();
+        GlyphStats {
+            bitmap_hits,
+            bitmap_misses,
+            bitmap_entries: bitmap_entries as u64,
+            bitmap_bytes: bitmap_bytes as u64,
+            bitmap_evictions,
+            ..GlyphStats::default()
         }
     }
 

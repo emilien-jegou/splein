@@ -12,12 +12,7 @@ use super::scene_build::RasterOptions;
 use super::WgpuRenderer;
 
 fn to_wgpu(c: Color) -> wgpu::Color {
-    wgpu::Color {
-        r: c.r as f64,
-        g: c.g as f64,
-        b: c.b as f64,
-        a: c.a as f64,
-    }
+    wgpu::Color { r: c.r as f64, g: c.g as f64, b: c.b as f64, a: c.a as f64 }
 }
 
 /// Clear color for the sRGB-tagged persistent target. wgpu passes clear
@@ -178,6 +173,7 @@ impl WgpuRenderer {
             // to avoid. `gpu_ns_frame` says which frame the numbers describe.
             gpu_ns: self.gpu.timing.last().map(|(_, times)| times),
             gpu_ns_frame: self.gpu.timing.last().map(|(frame, _)| frame),
+            glyph: Some(self.glyph_frame()),
         })
     }
 

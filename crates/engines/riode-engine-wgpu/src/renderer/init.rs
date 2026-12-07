@@ -134,6 +134,7 @@ impl WgpuRenderer {
             damage_overlay: gpu.options().show_damage,
             damage_tint: None,
             materials: MaterialPipelineCache::default().with_cache(gpu.pipeline_cache.handle()),
+            last_glyph: crate::glyph::GlyphStats::default(),
             scroll_scratch,
             gpu_bytes,
             gpu,
