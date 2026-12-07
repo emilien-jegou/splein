@@ -35,12 +35,17 @@ pub(super) fn parse_gap(prop: &LitStr, input: &LitStr) -> syn::Result<TokenStrea
 mod gap_tests {
     use super::*;
 
+    /// The lowered tokens, as one string with its spacing removed — the shape a caller reads.
+    ///
+    /// `TokenStream::to_string` renders a trailing comma where `quote!` happens to leave one, so the
+    /// trailing `,}` is trimmed too: what this test is about is the value type the grammar means,
+    /// not which build of `proc-macro2` printed it.
     fn gap(value: &str) -> syn::Result<String> {
         parse_gap(
             &LitStr::new("gap", proc_macro2::Span::call_site()),
             &LitStr::new(value, proc_macro2::Span::call_site()),
         )
-        .map(|tokens| tokens.to_string().replace(' ', ""))
+        .map(|tokens| tokens.to_string().replace(' ', "").replace(",}", "}"))
     }
 
     #[test]
