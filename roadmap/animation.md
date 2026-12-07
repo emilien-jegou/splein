@@ -172,18 +172,6 @@ are relative to `crates/core/riode-core/src/` unless they start with `crates/`, 
       <g exit="opacity 0 y -8">"tab"</g>
   ```
 
-## Test-mode policy
-
-- [ ] 🐛 **Retire or justify the global `skip_animations` flag.** `anim/config.rs` exposes
-  `skip_animations()` / `set_skip_animations(bool)` as process-global state — exactly the design the
-  API rejected, because a test-mode toggle on engine-global state races between parallel test
-  runtimes (the runtime under test is created while the flag is set, and so is every other test's).
-  `instant(body)` is the scoped form and is the one to keep.
-  - Why: one test that forgets to reset it silently disables animation for the rest of the binary.
-  - Where: `anim/config.rs`.
-  - Gate: `cargo test -p riode-core` with the flag set and never reset leaves the other animation
-    tests passing — or the global goes away and `instant` + `Transition::instant()` cover the case.
-
 ## Deferred, with reasons
 
 - [!] 🧭 **`use_cycle` and `use_unmount(callback)`.** A cycle is a `Signal<usize>` plus a map; add it
@@ -191,6 +179,10 @@ are relative to `crates/core/riode-core/src/` unless they start with `crates/`, 
   which is why `scrub` returns one to hold — so an effect in a slot is the idiom, not a callback.
 ## Decisions that bind
 
+- **Test mode is thread-scoped, and `instant` is its body-scoped twin.** `skip_animations` was a
+  process-global atomic, which a parallel test binary breaks by construction: one test's setup
+  silenced another test's animation. The flag is now thread-local — the reader is the thread that
+  mounts — and `instant(body)` remains the form for a scope rather than a thread.
 - **A Riode signal is the motion value.** No `MotionValue` type. `.watch` is *signal-scoped and
   untracked* and stays distinct from `use_effect` (body-scoped, tracked) and `spawn_task` (async).
 - **One primitive per concept, sugar short because it is the common case.** `t.bind(x)` /

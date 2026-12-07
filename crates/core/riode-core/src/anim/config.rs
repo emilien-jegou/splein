@@ -1,10 +1,11 @@
 // Single responsibility: The engine-wide motion configuration — test mode flag.
 //
-// Test mode is per-test-binary and global by nature (test setup runs before
-// any view mounts); consumers are the follower cells and phase runs. Kept to
-// one flag with no pending/adoption machinery: the previous take-once model
-// raced between parallel test runtimes, and test mode has exactly one honest
-// consumer pattern — set it in setup, before creating the runtime under test.
+// Test mode is read by the thread that mounts (the follower cells and phase runs adopt
+// their transition there), so that thread is its scope — not the process. The flag used
+// to be a process-global `AtomicBool`, which is exactly the design a parallel test binary
+// breaks: one test sets it in setup, another test's runtime on another thread reads it
+// mid-run and silently skips its animation. `instant` remains the scoped form for a body;
+// this is the form for "everything this thread mounts from here on".
 //
 // Layout FLIP is here for the same reason (see `roadmap/animation-triggers.md`):
 // whether a moved box glides is a *frame-pass* fact, read by the layout pass
@@ -18,19 +19,25 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::spring::Spring;
 
-static SKIP_ANIMATIONS: AtomicBool = AtomicBool::new(false);
 static LAYOUT_MOTION: AtomicBool = AtomicBool::new(false);
+
+thread_local! {
+    /// Whether this thread's animations land instantly. Thread-local because the reader is
+    /// the thread that mounts: see the module note on why the process is the wrong scope.
+    static SKIP_ANIMATIONS: Cell<bool> = const { Cell::new(false) };
+}
 
 /// Whether animated values must land instantly (test mode, or inside
 /// [`instant`]'s scope).
 pub fn skip_animations() -> bool {
-    SKIP_ANIMATIONS.load(Ordering::Relaxed) || INSTANT_DEPTH.with(|depth| depth.get() > 0)
+    SKIP_ANIMATIONS.with(Cell::get) || INSTANT_DEPTH.with(|depth| depth.get() > 0)
 }
 
-/// Turns test mode on or off. Set it in test setup, before the runtime that
-/// must adopt it is created.
+/// Turns test mode on or off for the calling thread. Set it in test setup, before the runtime
+/// that must adopt it is created — and on the thread that creates that runtime, because the flag
+/// does not cross threads.
 pub fn set_skip_animations(skip: bool) {
-    SKIP_ANIMATIONS.store(skip, Ordering::Relaxed);
+    SKIP_ANIMATIONS.with(|flag| flag.set(skip));
 }
 
 /// Whether a box whose layout moved it glides into its new slot instead of
@@ -93,3 +100,7 @@ pub fn instant<R>(body: impl FnOnce() -> R) -> R {
     INSTANT_DEPTH.with(|depth| depth.set(depth.get().saturating_sub(1)));
     out
 }
+
+#[cfg(test)]
+#[path = "config_tests.rs"]
+mod config_tests;
