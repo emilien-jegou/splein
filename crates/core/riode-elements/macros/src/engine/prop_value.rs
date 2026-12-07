@@ -52,7 +52,31 @@ fn refuse_alpha_digit_color(key: &str, attr: &KeyedAttribute) -> syn::Result<()>
     ))
 }
 
+/// The three spellings the paint slot used to have. `fill` is the slot now (T5.1), and a retired
+/// name that reaches the macro must say so rather than fall through to an unknown-method error.
+const RETIRED_PAINT_KEYS: [&str; 3] = ["material", "overlay", "effect"];
+
+/// Refuses a retired paint-slot name, naming the one that replaced it.
+///
+/// These used to be stage arrays and closures in the branch below; no schema row names them any
+/// more, so the branch that read them was unreachable — a spelling that looked supported and could
+/// not be. An error here is the only place the retirement can be explained while the author is
+/// looking at the attribute.
+fn refuse_retired_paint_key(key: &str, attr: &KeyedAttribute) -> syn::Result<()> {
+    if !RETIRED_PAINT_KEYS.contains(&key) {
+        return Ok(());
+    }
+    Err(syn::Error::new_spanned(
+        attr,
+        format!(
+            "`{key}=` is not a prop: the painted slot is `fill=` — `<g fill=\"frosted\">` for a \
+             material name, or `<g fill={{Paint::glass(12.0)}}>` for a value"
+        ),
+    ))
+}
+
 pub(super) fn lower(target: &str, key: &str, attr: &KeyedAttribute) -> syn::Result<TokenStream2> {
+    refuse_retired_paint_key(key, attr)?;
     refuse_alpha_digit_color(key, attr)?;
     let method = attr_method_at(attr)?;
     crate::primitives::attr::refuse_unbraced_struct_literal(key, attr)?;
@@ -75,19 +99,13 @@ pub(super) fn lower(target: &str, key: &str, attr: &KeyedAttribute) -> syn::Resu
                 return Ok(quote! { #elements::text::syntax::#property::__prop!(#value) });
             }
         }
+        // A group prop is spelled either as a literal or as a value of its own type; there is no
+        // third shape. `material`, `overlay` and `effect` used to be listed here as stage arrays and
+        // closures, and no schema row can ever name them — `fill` is the slot now (T5.1) — so the
+        // branch that matched them was unreachable code that read like a supported spelling.
         let has_group_syntax = super::super::schema::group_literal_property(key)
             || super::super::schema::group_literal_property(&method);
-        let is_stage_array = matches!(key, "material" | "overlay" | "effect")
-            && matches!(
-                crate::primitives::attr::attr_expr(attr),
-                Some(syn::Expr::Array(_))
-            );
-        let is_material_closure = key == "material"
-            && matches!(
-                crate::primitives::attr::attr_expr(attr),
-                Some(syn::Expr::Closure(_))
-            );
-        if has_group_syntax && (is_string_literal || is_stage_array || is_material_closure) {
+        if has_group_syntax && is_string_literal {
             let value = attr_value(key, attr);
             let elements = elements_path();
             return property_call(quote! { #elements::group::syntax }, key, &method, value);

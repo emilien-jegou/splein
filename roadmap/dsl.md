@@ -42,35 +42,6 @@ diagnostics; `view!` lowering emits the property's macro path and knows nothing 
     non-flow box, a static `row`) and the `*_when` setter lookup. Only `LITERAL` routing
     moves; the refusal table stays and should be documented as such.
 
-- [ ] 🧱 **Delete the dead `material` / `overlay` / `effect` branches in `prop_value::lower`** —
-  `engine/prop_value.rs:80-89` still special-cases `is_stage_array` for those three keys and
-  `is_material_closure` for `material`, but `GROUP_PROPERTIES` in
-  `crates/core/riode-elements/schema/src/lib.rs` has no row for any of them and the macro crate's
-  own `schema/` holds only wrappers, so `group_literal_property` is false for all three and the
-  branch cannot be reached.
-  - Why: it looks like a supported spelling, and `fill` already absorbs the slot (T5.1). Either
-    delete the branches or make `material=` a named compile error that points at `fill=`.
-  - Where: `crates/core/riode-elements/macros/src/engine/prop_value.rs`.
-  - Gate: no `"material" | "overlay" | "effect"` match arm in the macro crate; `examples/`
-    still builds; a probe asserts `material=` errors with a message naming `fill=` (if that
-    arm is chosen).
-
-  ```rust
-  // before — `material=` reaches a branch nothing can feed; the error, if any, names
-  // a key that is not a prop
-  <g material="frosted" />
-
-  // after — one name for the painted slot, and the mistake names it
-  <g fill="frosted" />                 // error: `material` is not a prop; use `fill`
-  <g fill={Paint::glass(12.0)} />      // the slot, spelled as a value
-  ```
-
-## Grammars: live values
-
-The grammar kit itself — one parser per grammar and the call-site macros — landed with
-`grammars.md` (closed 2026-12-09); a user-authored *shaped* grammar is the item below, and these
-two items are the consumer it has to satisfy.
-
 - [ ] 🧭 **`format!`-style holes in grammar values** — `shadow="0 8 {blur} 0 #00000040"`,
   `fill="linear-gradient(90deg, #101014, {tint})"`. The literal splits on `{expr}` *before* the
   grammar parses; fixed segments parse as today; hole contents splice in as Rust expression

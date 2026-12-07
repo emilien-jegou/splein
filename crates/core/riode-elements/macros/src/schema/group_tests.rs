@@ -24,3 +24,17 @@ fn the_size_props_answer_beside_the_table() {
     assert!(!group_literal_property("nonsense"));
     assert!(!group_builtin("nonsense"));
 }
+
+/// The paint slot's retired names stay retired. `material`, `overlay` and `effect` were stage arrays
+/// and closures in the macro's lowerer with no row behind them, so nothing could reach the branch
+/// that read them; the lowerer now refuses them with a message naming `fill=`. This is the other
+/// half of that guard: a row added for one of them would re-open the spelling the refusal closes.
+#[test]
+fn the_retired_paint_slot_names_are_not_props() {
+    for name in ["material", "overlay", "effect"] {
+        assert!(!group_literal_property(name), "`{name}` was retired");
+        assert!(!group_builtin(name), "`{name}` was retired");
+        assert!(conditional_group_property(name).is_none(), "`{name}` was retired");
+    }
+    assert!(group_literal_property("fill"), "`fill` is the slot");
+}
