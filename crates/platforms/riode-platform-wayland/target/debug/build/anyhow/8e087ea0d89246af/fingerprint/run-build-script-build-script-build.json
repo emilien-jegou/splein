@@ -1,0 +1,1 @@
+{"rustc":15006705221014079803,"features":"","declared_features":"","target":0,"profile":0,"path":0,"deps":[[14032716247657356320,"build_script_build",false,6557610220499724546]],"local":[{"RerunIfChanged":{"output":"debug/build/anyhow/8e087ea0d89246af/run/stdout","paths":["src/nightly.rs"]}}],"rustflags":["-C","link-arg=-Wl,-rpath,$ORIGIN"],"config":0,"compile_kind":0}

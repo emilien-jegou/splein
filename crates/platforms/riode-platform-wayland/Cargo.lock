@@ -1731,6 +1731,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "maio-macro-support"
+version = "0.1.0"
+dependencies = [
+ "blake3",
+ "maio",
+ "maio-core",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "maio-macros"
+version = "0.1.0"
+dependencies = [
+ "maio-macro-support",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "matchers"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2820,6 +2841,9 @@ dependencies = [
  "riode-core",
  "riode-elements",
  "riode-elements-macros",
+ "riode-image-assets",
+ "riode-input",
+ "riode-primitives",
 ]
 
 [[package]]
@@ -2831,8 +2855,9 @@ dependencies = [
  "crossterm",
  "libc",
  "libloading",
- "maio-core",
  "notify",
+ "parking_lot",
+ "riode-grammar",
  "riode-macros",
  "rustc-hash 2.1.3",
  "smallvec",
@@ -2846,17 +2871,14 @@ name = "riode-elements"
 version = "0.2.0"
 dependencies = [
  "fontique",
- "image",
- "maio",
- "maio-compiler",
- "maio-core",
+ "parking_lot",
  "parley",
  "riode-core",
  "riode-elements-macros",
+ "riode-elements-tasks",
+ "riode-grammar",
  "riode-macros",
- "riode-property-schema",
  "rustc-hash 2.1.3",
- "serde",
  "smallvec",
  "tracing",
  "unicode-segmentation",
@@ -2866,18 +2888,31 @@ dependencies = [
 name = "riode-elements-macros"
 version = "0.2.0"
 dependencies = [
- "blake3",
  "image",
- "maio",
- "maio-core",
+ "maio-macro-support",
+ "proc-macro-crate",
  "proc-macro2",
  "quote",
  "resvg",
- "riode-property-schema",
+ "riode-elements-schema",
+ "riode-elements-tasks",
+ "riode-grammar",
  "rstml",
- "serde",
  "syn 2.0.119",
  "tiny-skia",
+]
+
+[[package]]
+name = "riode-elements-schema"
+version = "0.2.0"
+
+[[package]]
+name = "riode-elements-tasks"
+version = "0.2.0"
+dependencies = [
+ "maio-core",
+ "maio-macros",
+ "serde",
 ]
 
 [[package]]
@@ -2886,6 +2921,7 @@ version = "0.2.0"
 dependencies = [
  "bon",
  "bytemuck",
+ "parking_lot",
  "pollster",
  "riode-core",
  "riode-primitives",
@@ -2897,12 +2933,44 @@ dependencies = [
 ]
 
 [[package]]
+name = "riode-grammar"
+version = "0.2.0"
+
+[[package]]
+name = "riode-image-assets"
+version = "0.2.0"
+dependencies = [
+ "image",
+ "maio",
+ "maio-compiler",
+ "maio-core",
+ "parking_lot",
+ "riode-core",
+ "riode-elements-tasks",
+ "riode-toolkit-common",
+ "riode-toolkit-net",
+ "tracing",
+]
+
+[[package]]
+name = "riode-input"
+version = "0.2.0"
+dependencies = [
+ "riode-core",
+ "riode-elements",
+ "riode-elements-macros",
+ "riode-macros",
+ "riode-primitives",
+ "tracing",
+]
+
+[[package]]
 name = "riode-macros"
 version = "0.2.0"
 dependencies = [
+ "proc-macro-crate",
  "proc-macro2",
  "quote",
- "riode-property-schema",
  "syn 2.0.119",
 ]
 
@@ -2931,11 +2999,8 @@ dependencies = [
  "bon",
  "riode-core",
  "riode-elements-macros",
+ "riode-grammar",
 ]
-
-[[package]]
-name = "riode-property-schema"
-version = "0.2.0"
 
 [[package]]
 name = "riode-shared"
@@ -2944,6 +3009,29 @@ dependencies = [
  "riode",
  "riode-engine-wgpu",
  "riode-primitives",
+]
+
+[[package]]
+name = "riode-toolkit-common"
+version = "0.1.0"
+dependencies = [
+ "parking_lot",
+ "riode-core",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
+name = "riode-toolkit-net"
+version = "0.1.0"
+dependencies = [
+ "parking_lot",
+ "riode-core",
+ "riode-toolkit-common",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tracing",
 ]
 
 [[package]]

@@ -1,0 +1,1 @@
+{"rustc":15006705221014079803,"features":"","declared_features":"","target":0,"profile":0,"path":0,"deps":[[7738754901471753134,"build_script_build",false,17608908894892128881]],"local":[{"RerunIfEnvChanged":{"var":"ICU4X_DATA_DIR","val":null}}],"rustflags":["-C","link-arg=-Wl,-rpath,$ORIGIN"],"config":0,"compile_kind":0}

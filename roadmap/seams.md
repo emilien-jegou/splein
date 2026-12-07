@@ -76,21 +76,27 @@ splices nothing — so `{maybe_label}` with `Option<String>` no longer needs an 
   - Gate: a pin module per remaining page group, or one harness that extracts `rust` fences from the
     `.mdx` sources and compiles them; the gate is that breaking a documented snippet fails a test.
 
-- [ ] 🧱 **The platform crates are excluded from the workspace, so nothing gates them** — the six
+- [!] 🧱 **The platform crates are excluded from the workspace, so nothing gates them** — the six
   `crates/platforms/*` and seven `crates/shims/*` are `exclude`d in the root manifest, each with its
   own gitignored lockfile, which is deliberate: they pull protocol stacks the demo graph should not.
   The cost surfaced 2026-12-10: `riode-platform-wayland` no longer compiles against the current
   `riode-shared` — `LayerPaint` and `ComponentRootFn` have moved out of the prelude, `PointerEvent`
   grew an `id` field, and `riode_engine_wgpu` is not even a dependency there, so the crate cannot
   name the types it presents with. Nothing noticed, because nothing in the workspace builds it.
-  - Why: a platform backend that cannot compile is a backend whose `Backend` impl nobody has
-    checked against the trait, which is the seam every host crosses.
-  - Where: `Cargo.toml` (`exclude`), `crates/platforms/riode-platform-wayland/src/{runner.rs,host.rs}`;
-    the same question applies to the other five.
-  - Fix: a gate that at least `cargo check`s each excluded crate on its own lockfile (a job of its
-    own, not the workspace lint), and re-point the wayland crate at the current seam — the `Backend`
-    trait, the prelude, `Presenting` as the thing it wraps.
-  - Needs: a decision on where that gate runs, since it cannot be `cargo lint`.
+  - **Deferred 2026-12-11 *(owner's call on the day: "if you find something that doesn't feel right,
+    defer it — since tasks may have become irrelevant")*.** The finding stands and is worth knowing:
+    a published backend (`publish = true`) has been drifting against a seam nobody exercises. But
+    re-pointing it is not a gate, it is a rewrite of a host integration that no build, no test and no
+    app in this tree runs — a hundred-plus lines against a `Presenting`-shaped engine written by
+    reading rather than by running. Guessing a compositor backend's present path is how a plausible
+    diff lands that nobody can check, which is worse than a recorded break.
+  - What would reopen it, in order of likelihood: a host that actually ships this backend (the
+    `load-plugin` path in `scripts/toolbox.nu`, or a compositor CI runner), or the same question
+    reaching a crate the workspace *does* build — the gate and the re-point are one job, and the job
+    starts where something runs.
+  - Where, when it reopens: `Cargo.toml` (`exclude`), `crates/platforms/riode-platform-wayland/src/
+    {runner.rs,host.rs}`; the same question applies to the other five and to `crates/shims/*`.
+  - Needs: the owner's decision on where a non-`cargo lint` gate runs, plus a machine that can run it.
 
 ## Verification debt
 
