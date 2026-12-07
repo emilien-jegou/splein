@@ -1,6 +1,6 @@
 // Responsibility: Regression tests for compiler cache reporting and output freshness.
 
-use super::{Compiler, ProcessedOutput, ProcessorError, ProcessorRegistry, TaskProcessor};
+use super::{Compiler, ImageArtifact, ProcessorError, ProcessorRegistry, TaskProcessor};
 use maio_core::{AssetSource, AssetTask, TaskSpec, MAIO_VERSION};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -19,8 +19,8 @@ impl TaskProcessor for TestProcessor {
         &self,
         _task: &AssetTask,
         source_bytes: &[u8],
-    ) -> Result<ProcessedOutput, ProcessorError> {
-        Ok(ProcessedOutput {
+    ) -> Result<ImageArtifact, ProcessorError> {
+        Ok(ImageArtifact {
             width: 1,
             height: 1,
             payload: vec![source_bytes[0]; 4],

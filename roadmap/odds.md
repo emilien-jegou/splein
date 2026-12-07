@@ -4,7 +4,7 @@
 > `.agents/roadmap-process.md`
 
 The source is `docs/bug-investigations/odds.md`: 60 negative or neutral entries scored out of 5. This
-file carries the 4 scoring **3/5 and above**, priority is the score, and the sections are ordered by
+file carries the 3 scoring **3/5 and above**, priority is the score, and the sections are ordered by
 it; the 27 below the line are `odds-deferred.md`.
 
 A heading is a triage band, not certainty: the audit's rule is inherited — *finding a source location
@@ -40,12 +40,6 @@ there, because the tree moved after the audit was written.
 
 ## 3/5 — slightly negative
 
-- [ ] 🧱 **A generic compiler hard-codes image-artifact semantics** *(odds 28)* — image assumptions sit
-  inside what presents itself as a general stage.
-  - Why: either the abstraction is real and the assumptions are a bug, or the name is wrong.
-  - Where: `crates/maio/maio-compiler/src/` (pipeline stages, artifact kind).
-  - Gate: the image-only parts named in the type system (an `ImageArtifact` kind) or the module
-    documented image-only.
 - [ ] 🧭 **AT-SPI registration exposes only a partial surface** *(odds 30)* — a subset of roles and
   relations is registered with nothing telling a client which subset.
   - Why: staged implementation is fine; a client assuming completeness is not.

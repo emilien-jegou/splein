@@ -2,7 +2,7 @@
 
 use super::pixels::premultiply_rgba8;
 use image::imageops::FilterType;
-use maio_compiler::{ProcessedOutput, ProcessorError, TaskProcessor};
+use maio_compiler::{ImageArtifact, ProcessorError, TaskProcessor};
 use riode_elements_tasks::ImageTask;
 use maio_core::AssetTask;
 
@@ -15,7 +15,7 @@ impl TaskProcessor for ImageProcessor {
         &self,
         task: &AssetTask,
         source_bytes: &[u8],
-    ) -> Result<ProcessedOutput, ProcessorError> {
+    ) -> Result<ImageArtifact, ProcessorError> {
         let spec: ImageTask = task
             .to_spec()
             .map_err(|e| ProcessorError::Format(format!("failed to decode ImageTask: {e}")))?;
@@ -40,7 +40,7 @@ impl TaskProcessor for ImageProcessor {
         let mut rgba = resized.into_rgba8();
         premultiply_rgba8(rgba.as_mut());
 
-        Ok(ProcessedOutput {
+        Ok(ImageArtifact {
             width: pw,
             height: ph,
             payload: rgba.into_raw(),

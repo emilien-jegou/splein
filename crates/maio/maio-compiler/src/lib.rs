@@ -1,4 +1,14 @@
-// Responsibility: Generic parallel batch execution of .maiodb tasks via registered task processors.
+// Responsibility: Parallel batch execution of .maiodb tasks via registered processors — image work today.
+
+//! What this executes is a *batch*: it does not know what an asset means, it
+//! looks up a processor by task kind and runs it. What it does assume is the
+//! *shape of the result*: every artifact it writes is raster pixels, because
+//! [`ImageArtifact`] is the only artifact a processor can return.
+//!
+//! That is the honest state of the thing. `ArtifactKind` reserves ids for
+//! shaders and fonts, and nothing in this crate can produce one — a second
+//! artifact shape is a change to `TaskProcessor` and to the header build behind
+//! it, not a field someone flips.
 
 mod artifact;
 mod report;
@@ -20,11 +30,17 @@ use maio_core::{AssetId, AssetSource, AssetTask};
 use rayon::prelude::*;
 use thiserror::Error;
 
-/// Output produced by a domain processor.
+/// What a processor produces: a baked image.
+///
+/// Named for what it is rather than for where it comes from. The alternative —
+/// a generic "processed output" — is what let a compiler that only ever bakes
+/// pixels present itself as ready for shaders and fonts, with `ArtifactKind`
+/// carrying variants no code path could produce.
 #[derive(Debug, Clone)]
-pub struct ProcessedOutput {
+pub struct ImageArtifact {
     pub width: u32,
     pub height: u32,
+    /// RGBA8, premultiplied, `width * height * 4` bytes.
     pub payload: Vec<u8>,
 }
 
@@ -38,7 +54,7 @@ pub trait TaskProcessor: Send + Sync {
         &self,
         task: &AssetTask,
         source_bytes: &[u8],
-    ) -> Result<ProcessedOutput, ProcessorError>;
+    ) -> Result<ImageArtifact, ProcessorError>;
 }
 
 #[derive(Debug, Error)]
@@ -181,17 +197,10 @@ impl Compiler {
             .get(&task.kind)
             .ok_or_else(|| CompilerError::Unsupported(task.kind.clone()))?;
 
-        let output = processor.process(task, &source_bytes)?;
+        let image = processor.process(task, &source_bytes)?;
         let artifact = Artifact {
-            header: ArtifactHeader {
-                kind: ArtifactKind::Image,
-                alpha: AlphaKind::Premultiplied,
-                width: output.width,
-                height: output.height,
-                source_hash,
-                engine_hash,
-            },
-            pixels: output.payload,
+            header: ArtifactHeader::for_image(&image, source_hash, engine_hash),
+            pixels: image.payload,
         };
 
         let size = artifact::write(&self.out_dir, id, &artifact)?;

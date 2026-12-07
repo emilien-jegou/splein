@@ -14,6 +14,13 @@ pub const HEADER_SIZE: usize = 64;
 const MAGIC: &[u8; 4] = b"MAIO";
 static NEXT_TEMP_FILE: AtomicU64 = AtomicU64::new(0);
 
+/// What an artifact holds. The byte values are part of the on-disk format.
+///
+/// `Image` is the only variant the compiler can write: a processor returns an
+/// [`ImageArtifact`](crate::ImageArtifact), and the header is built from it. The
+/// other two are ids, reserved so a shader or font artifact does not have to
+/// renumber the format later — no code path produces them, and `load` refuses
+/// what it cannot interpret rather than pretending otherwise.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
 pub enum ArtifactKind {
@@ -40,6 +47,26 @@ pub struct ArtifactHeader {
 }
 
 impl ArtifactHeader {
+    /// The header for a baked image: the one artifact shape a processor returns.
+    ///
+    /// A constructor rather than a struct literal at the call site, so the
+    /// kind/alpha/geometry triple is decided in one place — and so a new
+    /// artifact shape has exactly one place to be added.
+    pub fn for_image(
+        image: &crate::ImageArtifact,
+        source_hash: [u8; 16],
+        engine_hash: [u8; 16],
+    ) -> Self {
+        Self {
+            kind: ArtifactKind::Image,
+            alpha: AlphaKind::Premultiplied,
+            width: image.width,
+            height: image.height,
+            source_hash,
+            engine_hash,
+        }
+    }
+
     pub fn size_on_disk(&self) -> u64 {
         HEADER_SIZE as u64 + (self.width as u64 * self.height as u64 * 4)
     }
