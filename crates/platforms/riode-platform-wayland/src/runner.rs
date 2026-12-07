@@ -5,7 +5,6 @@
 // Nothing here names a rasterizer, an SHM pool, or a per-island surface.
 
 use std::cell::RefCell;
-use std::ptr::NonNull;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -16,7 +15,7 @@ use smithay_client_toolkit::seat::SeatState;
 use smithay_client_toolkit::shell::wlr_layer::{LayerShell, LayerSurface};
 use smithay_client_toolkit::shell::WaylandSurface;
 use wayland_client::globals::registry_queue_init;
-use wayland_client::{Connection, Proxy};
+use wayland_client::Connection;
 
 use riode_shared::foundation::Color;
 use riode_shared::hot_reload::builder::cargo::CargoRunner;
@@ -34,7 +33,7 @@ use crate::host::{HostConfig, HostSurface, OverlayHost};
 use crate::item_hints::{bind_item_manager, item_for_surface};
 use crate::poll::{wait_readable, Readiness};
 use crate::surface::{create_bottom_surface, create_overlay_surface};
-use crate::{bind_manager, effect_for_surface, foreign_surface, ForeignSurface, WaylandBackend};
+use crate::{bind_manager, effect_for_surface, ForeignSurface, WaylandBackend};
 
 /// How the overlay surface covers the output.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -193,8 +192,7 @@ pub fn overlay_run(cfg: &OverlayConfig) -> Result<(), Box<dyn std::error::Error>
     // consulted (`roadmap/audit.md` M7).
     let options = riode_engine_wgpu::RenderOptions::from_env();
     let gpu = pollster::block_on(WgpuContext::init_target(
-        // SAFETY: `layer` and `conn` outlive the surface target (they outlive the loop).
-        unsafe { surface_target(&conn, &layer) },
+        surface_target(&conn, &layer),
         riode_engine_wgpu::Extent::new(width, height),
         options,
     ))
@@ -287,13 +285,9 @@ fn boot_size(runner: &dyn BuildRunner) -> (u32, u32) {
 
 /// A layer surface as the handle pair the engine builds its swapchain from.
 ///
-/// # Safety
-///
-/// The caller keeps both proxies alive for as long as the surface the engine creates: the pointers
-/// are handed to the graphics backend as-is.
-unsafe fn surface_target(conn: &Connection, layer: &LayerSurface) -> ForeignSurface {
-    let surface = NonNull::new(layer.wl_surface().id().as_ptr().cast()).expect("live wl_surface");
-    let display = NonNull::new(conn.display().id().as_ptr().cast()).expect("live wl_display");
-    foreign_surface(surface, display)
+/// The guard takes a clone of each proxy, so the addresses the engine reads stay valid until the
+/// engine releases them — no `unsafe` here, and nothing for this function's caller to keep alive.
+fn surface_target(conn: &Connection, layer: &LayerSurface) -> ForeignSurface {
+    ForeignSurface::new(layer.wl_surface(), &conn.display())
 }
 

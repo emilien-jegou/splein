@@ -24,7 +24,7 @@ mod surface;
 
 pub use background_effect::{bind_manager, effect_for_surface, upload_blur_region};
 pub use backend::WaylandBackend;
-pub use foreign_surface::{foreign_surface, ForeignSurface};
+pub use foreign_surface::ForeignSurface;
 pub use item_hints::{
     bind_item_manager, item_for_surface, upload_item_shape, upload_stage, BackdropNeed,
     RiodeItemManagerV1, RiodeItemV1, Stage,
