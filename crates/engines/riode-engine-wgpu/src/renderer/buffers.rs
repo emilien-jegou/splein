@@ -144,8 +144,8 @@ impl StagingBuffers {
             material_uniform_buf,
             material_uniform_cap,
             material_uniform_cursor: Cell::new(0),
-            material_geo_shadow: RefCell::new(vec![0; material_geo_cap as usize]),
-            material_uniform_shadow: RefCell::new(vec![0; material_uniform_cap as usize]),
+            material_geo_shadow: RefCell::new(vec![0; counts::as_len(material_geo_cap)]),
+            material_uniform_shadow: RefCell::new(vec![0; counts::as_len(material_uniform_cap)]),
             _gpu: GpuAllocation::buffer(
                 (vert_cap * size_of::<RectVertex>() as u64).max(256)
                     + (glyph_cap * size_of::<GlyphVertex>() as u64).max(256)

@@ -89,7 +89,10 @@ pub(crate) struct RetainComposite<'a> {
 /// a moving panel. See [`ResolvedRect::snapped_to_texels`].
 pub(crate) fn retained_extent(region: &ResolvedRect) -> (u32, u32) {
     let snapped = region.snapped_to_texels();
-    (snapped.width.max(1.0) as u32, snapped.height.max(1.0) as u32)
+    (
+        texel::offset(snapped.width, Rounding::Nearest).max(1),
+        texel::offset(snapped.height, Rounding::Nearest).max(1),
+    )
 }
 
 /// Resolves a composite's host from the layer stack: the parent's content target, or the frame

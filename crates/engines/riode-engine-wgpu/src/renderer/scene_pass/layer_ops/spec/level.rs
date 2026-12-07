@@ -1,6 +1,6 @@
 // Responsibility: The one map from a declared radius to a capture level, and how deep a chain runs.
 
-use super::super::super::imports::{BackdropRead, Geo, LayerPaint, ResolvedRect};
+use super::super::super::imports::{texel, BackdropRead, Geo, LayerPaint, ResolvedRect, Rounding};
 use super::super::super::ScenePassExecutor;
 
 impl ScenePassExecutor<'_> {
@@ -67,7 +67,7 @@ impl ScenePassExecutor<'_> {
     /// reads; a 484 px-wide card on a 1024 px surface got 9 levels for a 4-level-deep
     /// texture).
     pub(crate) fn backdrop_mips(sw: u32, sh: u32, sigma_texels: f32) -> u32 {
-        (Self::capture_level(sigma_texels).ceil().max(0.0) as u32)
+        texel::offset(Self::capture_level(sigma_texels), Rounding::Ceil)
             .min(crate::renderer::layers::max_mips(sw, sh))
     }
 

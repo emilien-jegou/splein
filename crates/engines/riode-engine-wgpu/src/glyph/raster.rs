@@ -26,6 +26,7 @@ use riode::scene::glyph::{FontData, FontRef};
 pub(crate) use riode::scene::snap::{quantize_y, GLYPH_QUANTA_Y};
 
 use super::analytic;
+use super::imports::*;
 use super::glyph_cache::{CachedBitmap, GlyphBitmapCache, GlyphCacheBudget};
 
 /// Rasterized pixel buffer and metrics for an individual glyph.
@@ -230,7 +231,7 @@ impl GlyphRasterizer {
         } else {
             let mut h = FxHasher::default();
             base.hash(&mut h);
-            ((size_mul * 16.0).round() as u16).hash(&mut h);
+            texel::q16(size_mul).hash(&mut h);
             (GlyphKey(h.finish()), fallback_phase)
         };
         self.raster_phase_inner(
@@ -353,7 +354,7 @@ impl GlyphRasterizer {
             .normalized_coords(font.coords.iter().copied())
             .build();
         let outline = if context.has_outlines() {
-            context.scale_outline(glyph_id as u16)
+            context.scale_outline(u16::try_from(glyph_id).unwrap_or(u16::MAX))
         } else {
             None
         };
@@ -505,7 +506,7 @@ impl GlyphRasterizer {
             px as f32 * 0.25,
             py as f32 / GLYPH_QUANTA_Y as f32,
         ));
-        render.render(&mut context, glyph_id as u16)
+        render.render(&mut context, u16::try_from(glyph_id).unwrap_or(u16::MAX))
     }
 
     /// Normalizes caller quanta: X always lands on quarters; Y bins
@@ -537,7 +538,7 @@ impl GlyphRasterizer {
         qx.hash(&mut h);
         qy.hash(&mut h);
         if let Some(s) = scale {
-            ((s * 16.0).round() as u16).hash(&mut h);
+            texel::q16(s).hash(&mut h);
         }
         GlyphKey(h.finish())
     }

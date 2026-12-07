@@ -206,8 +206,8 @@ impl Batch {
         if tris.is_empty() {
             return;
         }
-        let count = tris.len() as u32;
-        let start = self.path_verts.len() as u32;
+        let count = counts::fitted(tris.len());
+        let start = counts::fitted(self.path_verts.len());
         self.path_verts.extend_from_slice(tris);
         let scissor = self.clip.current();
         let extend = match self.ops.last_mut() {
@@ -240,7 +240,7 @@ impl Batch {
         match extend {
             Some(c) => *c += count,
             None => self.ops.push(Op::Glyphs {
-                start: self.glyph_verts.len() as u32 - count,
+                start: counts::fitted(self.glyph_verts.len()) - count,
                 count,
                 scissor: sc,
                 linear,

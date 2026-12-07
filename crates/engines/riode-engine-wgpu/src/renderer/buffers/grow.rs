@@ -102,8 +102,8 @@ impl StagingBuffers {
             self.material_uniform_cap,
             wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         );
-        *self.material_geo_shadow.get_mut() = vec![0; self.material_geo_cap as usize];
-        *self.material_uniform_shadow.get_mut() = vec![0; self.material_uniform_cap as usize];
+        *self.material_geo_shadow.get_mut() = vec![0; counts::as_len(self.material_geo_cap)];
+        *self.material_uniform_shadow.get_mut() = vec![0; counts::as_len(self.material_uniform_cap)];
         self.rebook();
         true
     }

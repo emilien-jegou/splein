@@ -97,12 +97,12 @@ impl SceneSink for WgpuSink<'_> {
             return;
         }
 
-        let clear_start = self.batch.rect_verts.len() as u32;
+        let clear_start = counts::fitted(self.batch.rect_verts.len());
         // Vertices only: the layer pass draws them into the layer target via
         // `clear_start..clear_start + clear_count`. An op here would run in
         // the parent before `BeginLayer` and erase the backdrop.
         self.batch.push_rect_dev(&region, Color::TRANSPARENT);
-        let clear_count = self.batch.rect_verts.len() as u32 - clear_start;
+        let clear_count = counts::fitted(self.batch.rect_verts.len()) - clear_start;
         // Two ways a layer can be kept. Its *content* can be retained when nothing it reads lives
         // outside its own box — a plain layer's content is a function of its chunk and scale. A
         // backdrop reader cannot be kept that way (its capture and its effect run at `EndLayer`),
@@ -165,14 +165,14 @@ impl SceneSink for WgpuSink<'_> {
         let (x0, y0) = (output.x, output.y);
         let (x1, y1) = (output.x + output.width, output.y + output.height);
 
-        let start = self.batch.rect_verts.len() as u32;
+        let start = counts::fitted(self.batch.rect_verts.len());
         for (px, py) in [(x0, y0), (x1, y0), (x0, y1), (x1, y0), (x1, y1), (x0, y1)] {
             self.batch.rect_verts.push(RectVertex {
                 pos: [px, py],
                 color: [1.0, 1.0, 1.0, 1.0],
             });
         }
-        let count = self.batch.rect_verts.len() as u32 - start;
+        let count = counts::fitted(self.batch.rect_verts.len()) - start;
         self.batch.ops.push(Op::EndLayer {
             start,
             count,

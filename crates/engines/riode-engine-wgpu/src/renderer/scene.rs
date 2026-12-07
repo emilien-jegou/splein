@@ -192,7 +192,7 @@ impl WgpuRenderer {
         let upload_bytes = self.upload_vertex_buffers();
         drop(_gpu_upload_probe);
         let upload_cpu_ns =
-            upload_started.map(|started| started.elapsed().as_nanos().min(u64::MAX as u128) as u64);
+            upload_started.map(|started| counts::nanos(started.elapsed().as_nanos()));
         (upload_bytes, upload_cpu_ns)
     }
 
@@ -299,7 +299,7 @@ impl WgpuRenderer {
         self.gpu.queue.submit(Some(finished));
         encode_census::record(started, encode_census::submit_sink);
         encode_submit_started
-            .map(|started| started.elapsed().as_nanos().min(u64::MAX as u128) as u64)
+            .map(|started| counts::nanos(started.elapsed().as_nanos()))
     }
 }
 

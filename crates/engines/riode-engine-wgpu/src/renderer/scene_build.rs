@@ -20,11 +20,11 @@ fn replay_cached_chunk(
     translation: Option<Point>,
     clip: Option<ResolvedRect>,
 ) {
-    let rect_base = batch.rect_verts.len() as u32;
-    let glyph_base = batch.glyph_verts.len() as u32;
-    let path_base = batch.path_verts.len() as u32;
-    let image_base = batch.image_verts.len() as u32;
-    let image_bind_base = batch.image_binds.len() as u32;
+    let rect_base = counts::fitted(batch.rect_verts.len());
+    let glyph_base = counts::fitted(batch.glyph_verts.len());
+    let path_base = counts::fitted(batch.path_verts.len());
+    let image_base = counts::fitted(batch.image_verts.len());
+    let image_bind_base = counts::fitted(batch.image_binds.len());
 
     // Keep replayed glyph cells and image textures hot in their LRUs.
     for slot in &cached.atlas_slots {

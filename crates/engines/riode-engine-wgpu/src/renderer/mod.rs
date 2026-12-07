@@ -30,7 +30,9 @@ mod imports {
     pub(super) use crate::pipeline::{
         create_pipelines, BlitSpec, GlyphVertex, ImageVertex, Pipelines, RectVertex,
     };
+    pub(super) use crate::counts;
     pub(super) use crate::renderer::buffers::StagingBuffers;
+    pub(super) use crate::texel::{self, Rounding};
     pub(super) use crate::renderer::encode_census;
     pub(super) use crate::renderer::frame_coverage::FrameCoverage;
     pub(super) use crate::renderer::gpu_time::GpuPhase;

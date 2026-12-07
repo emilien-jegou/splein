@@ -1,6 +1,6 @@
 // Responsibility: The texel window a capture's copy fills, in the grid it shares with its parent.
 
-use super::super::super::imports::{LayerTarget, ResolvedRect};
+use super::super::super::imports::{texel, LayerTarget, ResolvedRect, Rounding};
 
 /// A `copy_texture_to_texture` extent, and where it lands on both sides of the copy.
 ///
@@ -32,7 +32,7 @@ pub(crate) fn capture_window(
     capture: LayerTarget,
 ) -> Option<CaptureWindow> {
     let q = parent.resolution();
-    let at = |device: f32, origin: f32| ((device - origin) * q).round().max(0.0) as u32;
+    let at = |device: f32, origin: f32| texel::offset((device - origin) * q, Rounding::Nearest);
     let source = (at(region.x, parent.origin.x), at(region.y, parent.origin.y));
     let destination = (at(region.x, capture.origin.x), at(region.y, capture.origin.y));
     // The far edge is rounded on its own, so a fractional rect keeps its coverage rather than

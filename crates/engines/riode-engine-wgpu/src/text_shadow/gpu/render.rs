@@ -6,6 +6,7 @@ use std::sync::Arc;
 use super::resources::{FilterCall, filter_params, offscreen, params_buffer, view};
 use super::ShadowPipelines;
 use super::super::super::command::RunSegment;
+use super::super::texel::{self, Rounding};
 use super::super::super::glyph::atlas::GlyphAtlas;
 use super::super::super::image::ImageGpu;
 use super::super::super::pipeline::GlyphVertex;
@@ -75,7 +76,7 @@ impl ShadowPipelines {
         // Spread: two separable max passes — an exact square structuring
         // element (dilate H then dilate V), so the dilation the grammar
         // names is real, not an approximation.
-        let spread_half = (layer.spread * scale).round() as u32;
+        let spread_half = texel::offset(layer.spread * scale, Rounding::Nearest);
         let dilated = if spread_half > 0 {
             let dilate_ctx = FilterCtx { device, queue, pipeline: &self.filter_r8, label: "dilate" };
             self.filter_pass(&mut enc, &FilterJob {

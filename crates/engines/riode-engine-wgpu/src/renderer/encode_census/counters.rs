@@ -13,14 +13,14 @@ pub(crate) fn culled() {
 pub(crate) fn composition(elapsed: std::time::Duration) {
     update(|census| {
         census.compositions += 1;
-        census.compose_ns += elapsed.as_nanos().min(u64::MAX as u128) as u64;
+        census.compose_ns += counts::nanos(elapsed.as_nanos());
     });
 }
 
 /// The plan merged `count` draws into others.
 pub(crate) fn merged(count: usize) {
     if enabled() {
-        update(|census| census.merged += count as u32);
+        update(|census| census.merged += counts::fitted(count));
     }
 }
 
@@ -34,7 +34,7 @@ pub(crate) fn culled_layer() {
 /// The plan found `count` draws the texture alone kept apart.
 pub(crate) fn texture_blocked(count: usize) {
     if enabled() {
-        update(|census| census.texture_blocked += count as u32);
+        update(|census| census.texture_blocked += counts::fitted(count));
     }
 }
 
@@ -74,7 +74,7 @@ pub(crate) fn record(start: Option<Instant>, sink: fn(&mut EncodeCensus) -> &mut
     let Some(start) = start else {
         return;
     };
-    let ns = start.elapsed().as_nanos().min(u64::MAX as u128) as u64;
+    let ns = counts::nanos(start.elapsed().as_nanos());
     CENSUS.with(|cell| {
         let mut census = cell.get();
         *sink(&mut census) += ns;

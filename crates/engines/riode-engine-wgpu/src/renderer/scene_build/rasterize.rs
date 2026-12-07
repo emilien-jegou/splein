@@ -149,7 +149,7 @@ impl WgpuRenderer {
             return;
         }
 
-        let scale_q16 = (crate::glyph::quantize_raster_scale(self.scale) * 16.0).round() as u16;
+        let scale_q16 = texel::q16(crate::glyph::quantize_raster_scale(self.scale));
         let translation = chunk_translation(chunk);
         let key = chunk_key(chunk, scale_q16, self.scale, None);
         let device_clips: Vec<Option<ResolvedRect>> = clips
@@ -202,7 +202,7 @@ impl WgpuRenderer {
             self.batch.push_clip_device(&clip.rect);
         }
 
-        let scale_q16 = (crate::glyph::quantize_raster_scale(self.scale) * 16.0).round() as u16;
+        let scale_q16 = texel::q16(crate::glyph::quantize_raster_scale(self.scale));
         let key = chunk_key(chunk, scale_q16, self.scale, repaint_clip.as_ref());
         let translation = chunk_translation(chunk);
         let cached = self.chunks.get(key, self.atlas.generation(), self.reference);

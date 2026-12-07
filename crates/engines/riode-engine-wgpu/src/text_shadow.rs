@@ -9,6 +9,8 @@ mod gpu;
 use std::sync::Arc;
 
 use crate::command::{Batch, Op, RunSegment};
+use crate::counts;
+use crate::texel::{self, Rounding};
 use crate::glyph::atlas::GlyphAtlas;
 use crate::image::ImageGpu;
 use crate::pipeline::ImageVertex;
@@ -50,7 +52,10 @@ impl Batch {
         let Some(target) = geometry::target_rect(ink, layer, scale, &self.viewport) else {
             return;
         };
-        let (w, h) = (target.width.round() as u32, target.height.round() as u32);
+        let (w, h) = (
+        texel::offset(target.width, Rounding::Nearest),
+        texel::offset(target.height, Rounding::Nearest),
+    );
         if w == 0 || h == 0 || w > MAX_TARGET_PX || h > MAX_TARGET_PX {
             static WARNED: std::sync::Once = std::sync::Once::new();
             WARNED.call_once(|| {
@@ -120,7 +125,7 @@ impl Batch {
             [1.0, 1.0],
             [0.0, 1.0],
         ];
-        let start = self.image_verts.len() as u32;
+        let start = counts::fitted(self.image_verts.len());
         for ((px, py), uv) in corners.into_iter().zip(uvs) {
             self.image_verts.push(ImageVertex {
                 pos: [px + ox, py + oy],
@@ -128,7 +133,7 @@ impl Batch {
                 color: [1.0, 1.0, 1.0, op],
             });
         }
-        let bind = self.image_binds.len() as u32;
+        let bind = counts::fitted(self.image_binds.len());
         self.image_binds.push(gpu);
         self.ops.push(Op::Images {
             start,

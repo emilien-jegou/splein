@@ -31,7 +31,7 @@ impl Batch {
             [1.0, 1.0],
             [0.0, 1.0],
         ];
-        let start = self.image_verts.len() as u32;
+        let start = counts::fitted(self.image_verts.len());
         for ((px, py), uv) in corners.into_iter().zip(uvs) {
             let p = t.transform_point(Point::new(px, py));
             self.image_verts.push(ImageVertex {
@@ -56,7 +56,7 @@ impl Batch {
         {
             Some(index) => index as u32,
             None => {
-                let index = self.image_binds.len() as u32;
+                let index = counts::fitted(self.image_binds.len());
                 self.image_binds.push(gpu);
                 index
             }
@@ -97,7 +97,7 @@ impl Batch {
             match extend {
                 Some(n) => *n += 6,
                 None => self.ops.push(Op::BaseQuads {
-                    start: self.rect_verts.len() as u32 - 6,
+                    start: counts::fitted(self.rect_verts.len()) - 6,
                     count: 6,
                 }),
             }
@@ -139,7 +139,7 @@ impl Batch {
         match extend {
             Some(n) => *n += 6,
             None => self.ops.push(Op::BaseQuads {
-                start: self.rect_verts.len() as u32 - 6,
+                start: counts::fitted(self.rect_verts.len()) - 6,
                 count: 6,
             }),
         }

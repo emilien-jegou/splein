@@ -3,6 +3,7 @@ mod cache;
 mod clip;
 mod command;
 mod context;
+mod counts;
 pub(crate) mod formats;
 mod glyph;
 mod image;
@@ -12,6 +13,7 @@ mod options;
 mod pipeline;
 mod renderer;
 mod report;
+mod texel;
 mod text_shadow;
 
 pub use backend::WgpuBackend;

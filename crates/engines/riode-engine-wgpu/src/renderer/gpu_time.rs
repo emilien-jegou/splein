@@ -14,6 +14,8 @@ use std::cell::{Cell, RefCell};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
+use super::imports::counts;
+
 /// Bytes one timestamp occupies in a resolved buffer. Fixed by the spec, not by the backend.
 const TIMESTAMP_SIZE: u64 = 8;
 
@@ -163,7 +165,7 @@ impl GpuTiming {
     /// way.
     pub(crate) fn marks(&self, phase: GpuPhase) -> Option<wgpu::RenderPassTimestampWrites<'_>> {
         let query_set = self.query_set.as_ref()?;
-        let index = self.marks.borrow().len() as u32;
+        let index = counts::fitted(self.marks.borrow().len());
         if index >= MAX_MARKS {
             return None;
         }
@@ -212,7 +214,7 @@ impl GpuTiming {
         if !self.enabled {
             return;
         }
-        let marks = self.marks.borrow().len() as u32;
+        let marks = counts::fitted(self.marks.borrow().len());
         if marks == 0 {
             return;
         }
@@ -291,7 +293,7 @@ impl GpuTiming {
             if end < begin {
                 continue;
             }
-            let span = ((end - begin) as f64 * f64::from(self.period_ns)) as u64;
+            let span = counts::span((end - begin) as f64 * f64::from(self.period_ns));
             let slot = &mut slots[phase.index()];
             *slot = Some(slot.unwrap_or(0) + span);
         }

@@ -9,6 +9,7 @@ mod imports {
     pub(super) use crate::material_pipeline::MaterialPipelineCache;
     pub(super) use crate::pipeline::{GlyphVertex, Pipelines, RectVertex};
     pub(super) use crate::renderer::buffers::StagingBuffers;
+    pub(super) use crate::texel::{self, Rounding};
     pub(super) use crate::renderer::graph::{
         BackdropRead, Format, FramePlan, ResourceId, ResourceSpec, Role, Target,
     };
@@ -65,8 +66,8 @@ fn capture_of(layers: &LayerPool) -> Option<Capture<'_>> {
         rect: CaptureRect {
             origin: backdrop.origin,
             extent: (
-                backdrop.device_extent.0 as u32,
-                backdrop.device_extent.1 as u32,
+                texel::offset(backdrop.device_extent.0, Rounding::Ceil),
+                texel::offset(backdrop.device_extent.1, Rounding::Ceil),
             ),
             ratio: backdrop.resolution(),
         },
@@ -394,7 +395,7 @@ impl<'a> ScenePassExecutor<'a> {
         // A layer that declares a resolution is never cached (see `begin_layer_op`), so this path
         // only ever sees device resolution.
         let target = Self::layer_target(region, region_sized, self.sw, self.sh, 1.0);
-        let scale_q16 = (crate::glyph::quantize_raster_scale(self.scale) * 16.0).round() as u16;
+        let scale_q16 = texel::q16(crate::glyph::quantize_raster_scale(self.scale));
         if !self.layers.cached_hit(
             cache.key,
             cache.revision,
@@ -878,8 +879,8 @@ fn region_sized_layers(ops: &[Op], sw: u32, sh: u32) -> Vec<bool> {
         let Op::BeginLayer { region, paint, .. } = op else {
             continue;
         };
-        let width = region.width.ceil().max(0.0) as u32;
-        let height = region.height.ceil().max(0.0) as u32;
+        let width = texel::offset(region.width, Rounding::Ceil);
+        let height = texel::offset(region.height, Rounding::Ceil);
         let smaller = width < sw || height < sh;
         let plain_composite = paint
             .composite

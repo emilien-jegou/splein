@@ -4,6 +4,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
+use super::imports::counts;
+
 /// How long a write-back waits after the previous one.
 ///
 /// Compilation is bursty — a new paint shape compiles several variants of the same module in one
@@ -108,9 +110,10 @@ impl PipelineCacheFile {
         let Some(path) = self.path.as_ref() else {
             return;
         };
-        let now = self.started.elapsed().as_millis().min(u128::from(u64::MAX)) as u64;
+        let now = counts::nanos(self.started.elapsed().as_millis());
         let last = self.last_write.load(Ordering::Relaxed);
-        if last != NEVER && now.saturating_sub(last) < WRITE_BACK_INTERVAL.as_millis() as u64 {
+        if last != NEVER
+            && now.saturating_sub(last) < counts::nanos(WRITE_BACK_INTERVAL.as_millis()) {
             return;
         }
         let Some(data) = cache.get_data() else {

@@ -21,10 +21,10 @@ pub(super) fn scissor_rect(
             // declared a resolution (II.7.4) is not: its scissor has to follow the grid its
             // attachment is actually sampled on, or the clip covers the wrong part of it.
             let ratio = target.resolution();
-            let x = (((r.x - target.origin.x) * ratio).max(0.0)).floor() as u32;
-            let y = (((r.y - target.origin.y) * ratio).max(0.0)).floor() as u32;
-            let xe = (((r.x + r.width - target.origin.x) * ratio).max(0.0)).ceil() as u32;
-            let ye = (((r.y + r.height - target.origin.y) * ratio).max(0.0)).ceil() as u32;
+            let x = texel::offset((r.x - target.origin.x) * ratio, Rounding::Floor);
+            let y = texel::offset((r.y - target.origin.y) * ratio, Rounding::Floor);
+            let xe = texel::offset((r.x + r.width - target.origin.x) * ratio, Rounding::Ceil);
+            let ye = texel::offset((r.y + r.height - target.origin.y) * ratio, Rounding::Ceil);
             let w = xe.saturating_sub(x).min(sw.saturating_sub(x.min(sw)));
             let h = ye.saturating_sub(y).min(sh.saturating_sub(y.min(sh)));
             if w == 0 || h == 0 {

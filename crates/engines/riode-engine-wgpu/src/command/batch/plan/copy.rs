@@ -6,7 +6,7 @@ use super::Output;
 fn copy_rect(out: &mut Output, src: &Batch, start: u32, count: u32) -> u32 {
     let start = start as usize;
     let end = start + count as usize;
-    let new_start = out.rect.len() as u32;
+    let new_start = counts::fitted(out.rect.len());
     out.rect.extend_from_slice(&src.rect_verts[start..end]);
     new_start
 }
@@ -14,7 +14,7 @@ fn copy_rect(out: &mut Output, src: &Batch, start: u32, count: u32) -> u32 {
 fn copy_glyph(out: &mut Output, src: &Batch, start: u32, count: u32) -> u32 {
     let start = start as usize;
     let end = start + count as usize;
-    let new_start = out.glyph.len() as u32;
+    let new_start = counts::fitted(out.glyph.len());
     out.glyph.extend_from_slice(&src.glyph_verts[start..end]);
     new_start
 }
@@ -22,7 +22,7 @@ fn copy_glyph(out: &mut Output, src: &Batch, start: u32, count: u32) -> u32 {
 fn copy_image(out: &mut Output, src: &Batch, start: u32, count: u32) -> u32 {
     let start = start as usize;
     let end = start + count as usize;
-    let new_start = out.image.len() as u32;
+    let new_start = counts::fitted(out.image.len());
     out.image.extend_from_slice(&src.image_verts[start..end]);
     new_start
 }
@@ -30,7 +30,7 @@ fn copy_image(out: &mut Output, src: &Batch, start: u32, count: u32) -> u32 {
 fn copy_path(out: &mut Output, src: &Batch, start: u32, count: u32) -> u32 {
     let start = start as usize;
     let end = start + count as usize;
-    let new_start = out.path.len() as u32;
+    let new_start = counts::fitted(out.path.len());
     out.path.extend_from_slice(&src.path_verts[start..end]);
     new_start
 }
@@ -66,7 +66,7 @@ pub(crate) fn copy_op(op: &Op, src: &Batch, out: &mut Output) -> Op {
             bind,
         } => {
             let new_bind = *out.bind_map.entry(*bind).or_insert_with(|| {
-                let index = out.binds.len() as u32;
+                let index = counts::fitted(out.binds.len());
                 out.binds.push(src.image_binds[*bind as usize].clone());
                 index
             });

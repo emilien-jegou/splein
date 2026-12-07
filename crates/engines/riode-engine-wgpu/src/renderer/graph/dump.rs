@@ -50,10 +50,10 @@ pub(crate) fn dump(plan: &FramePlan) -> String {
             node.passes,
             reads.join(" "),
             writes.join(" "),
-            node.region.width as u32,
-            node.region.height as u32,
-            node.region.x as i32,
-            node.region.y as i32,
+            texel::offset(node.region.width, Rounding::Nearest),
+            texel::offset(node.region.height, Rounding::Nearest),
+            texel::pixel(node.region.x, Rounding::Nearest),
+            texel::pixel(node.region.y, Rounding::Nearest),
         ));
     }
     out

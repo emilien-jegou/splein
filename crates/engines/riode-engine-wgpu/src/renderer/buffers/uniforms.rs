@@ -62,7 +62,7 @@ impl StagingBuffers {
 
     /// Allocates an offset into the dynamic Chain uniform buffer (aligned to 256 bytes).
     pub(crate) fn alloc_uniform_offset(&self, size: usize) -> Option<u32> {
-        let aligned = (size as u32).div_ceil(256) * 256;
+        let aligned = counts::fitted(size).div_ceil(256) * 256;
         let offset = self.material_uniform_cursor.get();
         let next = offset.checked_add(aligned)?;
         if u64::from(next) > self.material_uniform_cap {

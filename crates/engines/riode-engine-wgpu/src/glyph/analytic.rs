@@ -15,6 +15,8 @@ use std::cell::RefCell;
 #[allow(unused_imports)]
 use swash::zeno::{Point, Verb};
 
+use super::imports::*;
+
 /// Owned grayscale coverage bitmap in `GlyphBitmap` convention: bearings
 /// relative to the pen, `top` positive-down like swash placement.
 pub(crate) struct AnalyticBitmap {
@@ -174,34 +176,38 @@ pub(crate) fn rasterize_layer(
         if !(minx.is_finite() && miny.is_finite() && maxx.is_finite() && maxy.is_finite()) {
             return AnalyticBitmap::empty();
         }
-        let (left, top) = (minx.floor() as i32, miny.floor() as i32);
-        let (right, bottom) = (maxx.ceil() as i32, maxy.ceil() as i32);
+        // The bitmap covers the outline's whole-pixel box: the near edge rounds out
+        // and the far edge rounds in, which is what `texel` is for.
+        let (left, top) = (
+            texel::pixel(minx, Rounding::Floor),
+            texel::pixel(miny, Rounding::Floor),
+        );
+        let (right, bottom) = (
+            texel::pixel(maxx, Rounding::Ceil),
+            texel::pixel(maxy, Rounding::Ceil),
+        );
         let (w, h) = (right - left, bottom - top);
-        if w <= 0 || h <= 0 || w as u32 > MAX_DIM || h as u32 > MAX_DIM {
+        if w <= 0 || h <= 0 {
             return AnalyticBitmap::empty();
         }
-        let (w, h) = (w as u32, h as u32);
-        let mut data = vec![0u8; (w * h) as usize];
+        let (w, h) = (
+            u32::try_from(w).unwrap_or(u32::MAX),
+            u32::try_from(h).unwrap_or(u32::MAX),
+        );
+        if w > MAX_DIM || h > MAX_DIM {
+            return AnalyticBitmap::empty();
+        }
+        let stride = usize::try_from(w).unwrap_or(usize::MAX);
+        let mut data = vec![0u8; stride.saturating_mul(usize::try_from(h).unwrap_or(0))];
         let arena = &*arena;
         // Per-row relevant contour lists: contours whose y-range touches the band.
-        for row in 0..h {
-            let py = (top + row as i32) as f32;
-            let mut relevant: [usize; 32] = [0; 32];
-            let mut n_rel = 0usize;
-            let mut overflow = false;
-            for (i, b) in arena.bounds.iter().enumerate() {
-                if b[3] > py && b[1] < py + 1.0 {
-                    if n_rel < relevant.len() {
-                        relevant[n_rel] = i;
-                        n_rel += 1;
-                    } else {
-                        overflow = true;
-                        break;
-                    }
-                }
-            }
-            for col in 0..w {
-                let px = (left + col as i32) as f32;
+        for (row, pixels) in data.chunks_mut(stride).enumerate() {
+            let py = (top + i32::try_from(row).unwrap_or(i32::MAX)) as f32;
+            let band = band(&arena.bounds, py);
+            let overflow = band.is_none();
+            let (relevant, n_rel) = band.unwrap_or(([0; 32], 0));
+            for (col, slot) in pixels.iter_mut().enumerate() {
+                let px = (left + i32::try_from(col).unwrap_or(i32::MAX)) as f32;
                 let mut acc: f32;
                 if overflow {
                     acc = pixel_area_all(arena, buf_a, buf_b, px, py);
@@ -221,8 +227,7 @@ pub(crate) fn rasterize_layer(
                 // way, and overlaps clamp to full coverage (non-zero rule).
                 acc = acc.abs().clamp(0.0, 1.0);
                 if acc > 0.0 {
-                    data[row as usize * w as usize + col as usize] =
-                        (acc * 255.0).round().clamp(0.0, 255.0) as u8;
+                    *slot = texel::coverage(acc);
                 }
             }
         }
@@ -237,6 +242,20 @@ pub(crate) fn rasterize_layer(
     })
 }
 
+/// The pixel one past a bitmap's far edge, on a `left`/`top` and a span.
+///
+/// A bitmap's box is `(origin, size)` in two different number types, and adding them
+/// is the one place they meet.
+fn far_edge(origin: i32, span: u32) -> i32 {
+    origin.saturating_add(i32::try_from(span).unwrap_or(i32::MAX))
+}
+
+/// Row `y` of a bitmap of the given stride, or `None` when it is outside it.
+fn destination_row(data: &mut [u8], stride: usize, y: i32) -> Option<&mut [u8]> {
+    let start = usize::try_from(y).ok()?.checked_mul(stride)?;
+    data.get_mut(start..)?.get_mut(..stride)
+}
+
 /// Unions `b` into `a` by per-pixel max (multi-layer outlines).
 pub(crate) fn union_max(a: AnalyticBitmap, b: AnalyticBitmap) -> AnalyticBitmap {
     if a.is_empty() {
@@ -247,25 +266,36 @@ pub(crate) fn union_max(a: AnalyticBitmap, b: AnalyticBitmap) -> AnalyticBitmap 
     }
     let x0 = a.left.min(b.left);
     let y0 = a.top.min(b.top);
-    let x1 = (a.left + a.width as i32).max(b.left + b.width as i32);
-    let y1 = (a.top + a.height as i32).max(b.top + b.height as i32);
+    let x1 = far_edge(a.left, a.width).max(far_edge(b.left, b.width));
+    let y1 = far_edge(a.top, a.height).max(far_edge(b.top, b.height));
     let (w, h) = ((x1 - x0).max(0), (y1 - y0).max(0));
-    if w <= 0 || h <= 0 || w as u32 > MAX_DIM || h as u32 > MAX_DIM {
+    if w <= 0 || h <= 0 {
         return AnalyticBitmap::empty();
     }
-    let (w, h) = (w as u32, h as u32);
-    let mut data = vec![0u8; (w * h) as usize];
-    for (src, ox, oy) in [(&a, a.left - x0, a.top - y0), (&b, b.left - x0, b.top - y0)] {
-        for y in 0..src.height {
-            for x in 0..src.width {
-                let v = src.data[y as usize * src.width as usize + x as usize];
-                if v == 0 {
+    let (w, h) = (
+        u32::try_from(w).unwrap_or(u32::MAX),
+        u32::try_from(h).unwrap_or(u32::MAX),
+    );
+    if w > MAX_DIM || h > MAX_DIM {
+        return AnalyticBitmap::empty();
+    }
+    let stride = usize::try_from(w).unwrap_or(usize::MAX);
+    let mut data = vec![0u8; stride.saturating_mul(usize::try_from(h).unwrap_or(0))];
+    for (source, ox, oy) in [(&a, a.left - x0, a.top - y0), (&b, b.left - x0, b.top - y0)] {
+        let source_stride = usize::try_from(source.width).unwrap_or(usize::MAX);
+        for (y, row) in source.data.chunks(source_stride).enumerate() {
+            let dy = oy.saturating_add(i32::try_from(y).unwrap_or(i32::MAX));
+            let Some(target) = destination_row(&mut data, stride, dy) else {
+                continue;
+            };
+            for (x, value) in row.iter().enumerate() {
+                if *value == 0 {
                     continue;
                 }
-                let dx = x as i32 + ox;
-                let dy = y as i32 + oy;
-                let slot = &mut data[dy as usize * w as usize + dx as usize];
-                *slot = (*slot).max(v);
+                let dx = ox.saturating_add(i32::try_from(x).unwrap_or(i32::MAX));
+                if let Some(slot) = usize::try_from(dx).ok().and_then(|dx| target.get_mut(dx)) {
+                    *slot = (*slot).max(*value);
+                }
             }
         }
     }
@@ -276,6 +306,28 @@ pub(crate) fn union_max(a: AnalyticBitmap, b: AnalyticBitmap) -> AnalyticBitmap 
         height: h,
         data,
     })
+}
+
+/// How many contours one row's prefilter keeps, past which the row considers them all.
+const BAND_CAPACITY: usize = 32;
+
+/// The contours whose y-range touches the row at `py`, and how many there are.
+///
+/// `None` when the row crosses more than [`BAND_CAPACITY`] of them: the caller then stops
+/// prefiltering and asks every contour, which is slower and always right.
+fn band(bounds: &[[f32; 4]], py: f32) -> Option<([usize; BAND_CAPACITY], usize)> {
+    let mut relevant = [0usize; BAND_CAPACITY];
+    let mut count = 0usize;
+    for (index, bound) in bounds.iter().enumerate() {
+        if bound[3] > py && bound[1] < py + 1.0 {
+            if count == relevant.len() {
+                return None;
+            }
+            relevant[count] = index;
+            count += 1;
+        }
+    }
+    Some((relevant, count))
 }
 
 fn pixel_area_all(
@@ -574,29 +626,42 @@ fn trim(b: AnalyticBitmap) -> AnalyticBitmap {
     }
     let (mut x0, mut y0) = (b.width, b.height);
     let (mut x1, mut y1) = (0u32, 0u32);
-    for y in 0..b.height {
-        for x in 0..b.width {
-            if b.data[y as usize * b.width as usize + x as usize] != 0 {
-                x0 = x0.min(x);
-                y0 = y0.min(y);
-                x1 = x1.max(x + 1);
-                y1 = y1.max(y + 1);
+    let stride = usize::try_from(b.width).unwrap_or(usize::MAX);
+    for (y, row) in b.data.chunks(stride).enumerate() {
+        let y = u32::try_from(y).unwrap_or(u32::MAX);
+        for (x, value) in row.iter().enumerate() {
+            if *value == 0 {
+                continue;
             }
+            let x = u32::try_from(x).unwrap_or(u32::MAX);
+            x0 = x0.min(x);
+            y0 = y0.min(y);
+            x1 = x1.max(x + 1);
+            y1 = y1.max(y + 1);
         }
     }
     if x1 <= x0 || y1 <= y0 {
         return AnalyticBitmap::empty();
     }
     let (w, h) = (x1 - x0, y1 - y0);
-    let mut data = vec![0u8; (w * h) as usize];
-    for y in 0..h {
-        let src = (y0 + y) as usize * b.width as usize + x0 as usize;
-        let dst = y as usize * w as usize;
-        data[dst..dst + w as usize].copy_from_slice(&b.data[src..src + w as usize]);
+    let (width, x_origin, y_origin) = (
+        usize::try_from(w).unwrap_or(usize::MAX),
+        usize::try_from(x0).unwrap_or(usize::MAX),
+        usize::try_from(y0).unwrap_or(usize::MAX),
+    );
+    let mut data = vec![0u8; width.saturating_mul(usize::try_from(h).unwrap_or(0))];
+    // Copy each kept row across whole: the trimmed bitmap is the source's rows and
+    // columns, not a second per-pixel walk that could index past either.
+    let rows = data.chunks_mut(width).zip(b.data.chunks(stride).skip(y_origin));
+    for (target, source) in rows {
+        let Some(kept) = source.get(x_origin..x_origin.saturating_add(width)) else {
+            continue;
+        };
+        target.copy_from_slice(kept);
     }
     AnalyticBitmap {
-        left: b.left + x0 as i32,
-        top: b.top + y0 as i32,
+        left: b.left.saturating_add(i32::try_from(x0).unwrap_or(i32::MAX)),
+        top: b.top.saturating_add(i32::try_from(y0).unwrap_or(i32::MAX)),
         width: w,
         height: h,
         data,

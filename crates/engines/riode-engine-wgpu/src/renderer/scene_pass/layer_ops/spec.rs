@@ -46,8 +46,8 @@ impl ScenePassExecutor<'_> {
         };
         LayerTarget {
             origin: Point::new(ox, oy),
-            width: ((device_width * ratio).round() as u32).max(1),
-            height: ((device_height * ratio).round() as u32).max(1),
+            width: texel::offset(device_width * ratio, Rounding::Nearest).max(1),
+            height: texel::offset(device_height * ratio, Rounding::Nearest).max(1),
             device_width,
             device_height,
         }
@@ -228,8 +228,8 @@ impl ScenePassExecutor<'_> {
             let at = |device: f32| (device - origin) * q;
             let start = (at(near) / quantum).floor() * quantum;
             let end = (at(far) / quantum).ceil() * quantum;
-            let start = start.clamp(0.0, limit as f32) as u32;
-            let end = end.clamp(0.0, limit as f32) as u32;
+            let start = texel::texel(start, limit, Rounding::Floor);
+            let end = texel::texel(end, limit, Rounding::Ceil);
             (start, end.max(start + 1))
         };
         let (x0, x1) = span(rect.x, rect.right(), parent.origin.x, parent.width);
@@ -275,7 +275,7 @@ impl ScenePassExecutor<'_> {
         .into_iter()
         .filter_map(|phase| Self::phase_lod(paint, phase, content, self.scale, ratio))
         .fold(0.0_f32, |deepest, read| deepest.max(read.lod));
-        (deepest.ceil() as u32).min(crate::renderer::layers::max_mips(
+        texel::offset(deepest, Rounding::Ceil).min(crate::renderer::layers::max_mips(
             allocation.width,
             allocation.height,
         ))

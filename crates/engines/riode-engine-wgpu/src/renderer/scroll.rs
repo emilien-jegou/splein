@@ -1,5 +1,7 @@
 use super::WgpuRenderer;
 
+use super::imports::{texel, Rounding};
+
 struct ScrollCopy {
     src_x: i32,
     src_y: i32,
@@ -16,12 +18,15 @@ fn scroll_copy(
     sw: i32,
     sh: i32,
 ) -> Option<ScrollCopy> {
-    let dx = (shift.delta.x * scale).round() as i32;
-    let dy = (shift.delta.y * scale).round() as i32;
-    let clip_x = (shift.clip.x * scale).floor() as i32;
-    let clip_y = (shift.clip.y * scale).floor() as i32;
-    let clip_x1 = ((shift.clip.x + shift.clip.width) * scale).ceil() as i32;
-    let clip_y1 = ((shift.clip.y + shift.clip.height) * scale).ceil() as i32;
+    // Device-space to pixels, in one rounding pass: the shift rounds to nearest (a
+    // move of half a pixel is not a move) while the clip's near edge rounds out and
+    // its far edge rounds in, so the copy covers every pixel the clip touches.
+    let dx = texel::pixel(shift.delta.x * scale, Rounding::Nearest);
+    let dy = texel::pixel(shift.delta.y * scale, Rounding::Nearest);
+    let clip_x = texel::pixel(shift.clip.x * scale, Rounding::Floor);
+    let clip_y = texel::pixel(shift.clip.y * scale, Rounding::Floor);
+    let clip_x1 = texel::pixel((shift.clip.x + shift.clip.width) * scale, Rounding::Ceil);
+    let clip_y1 = texel::pixel((shift.clip.y + shift.clip.height) * scale, Rounding::Ceil);
     let clip_w = clip_x1 - clip_x;
     let clip_h = clip_y1 - clip_y;
     let (src_x, dst_x, copy_w) = if dx >= 0 {
@@ -67,15 +72,40 @@ fn scroll_copy(
     Some(copy)
 }
 
+/// A scroll copy in the texels wgpu takes: every field a count, none of them negative.
+struct CopyTexels {
+    source: (u32, u32),
+    destination: (u32, u32),
+    extent: (u32, u32),
+}
+
+/// The copy as texels, or `None` for one that is not a rectangle of a texture.
+///
+/// `ScrollCopy` is signed because the shift's arithmetic is; the conversion happens
+/// once here, where a negative field means the copy never had a size.
+fn copy_texels(copy: &ScrollCopy) -> Option<CopyTexels> {
+    Some(CopyTexels {
+        source: (u32::try_from(copy.src_x).ok()?, u32::try_from(copy.src_y).ok()?),
+        destination: (u32::try_from(copy.dst_x).ok()?, u32::try_from(copy.dst_y).ok()?),
+        extent: (
+            u32::try_from(copy.width).ok()?,
+            u32::try_from(copy.height).ok()?,
+        ),
+    })
+}
+
 fn copy_scroll(
     enc: &mut wgpu::CommandEncoder,
     persistent: &wgpu::Texture,
     scratch: &wgpu::Texture,
     copy: &ScrollCopy,
 ) {
+    let Some(texels) = copy_texels(copy) else {
+        return;
+    };
     let extent = wgpu::Extent3d {
-        width: copy.width as u32,
-        height: copy.height as u32,
+        width: texels.extent.0,
+        height: texels.extent.1,
         depth_or_array_layers: 1,
     };
     enc.copy_texture_to_texture(
@@ -83,8 +113,8 @@ fn copy_scroll(
             texture: persistent,
             mip_level: 0,
             origin: wgpu::Origin3d {
-                x: copy.src_x as u32,
-                y: copy.src_y as u32,
+                x: texels.source.0,
+                y: texels.source.1,
                 z: 0,
             },
             aspect: wgpu::TextureAspect::All,
@@ -108,8 +138,8 @@ fn copy_scroll(
             texture: persistent,
             mip_level: 0,
             origin: wgpu::Origin3d {
-                x: copy.dst_x as u32,
-                y: copy.dst_y as u32,
+                x: texels.destination.0,
+                y: texels.destination.1,
                 z: 0,
             },
             aspect: wgpu::TextureAspect::All,
@@ -130,8 +160,8 @@ impl WgpuRenderer {
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("riode-scroll-shift"),
             });
-        let sw = self.gpu.target.0 as i32;
-        let sh = self.gpu.target.1 as i32;
+        let sw = i32::try_from(self.gpu.target.0).unwrap_or(i32::MAX);
+        let sh = i32::try_from(self.gpu.target.1).unwrap_or(i32::MAX);
 
         for shift in shifts {
             let Some(copy) = scroll_copy(shift, self.scale, sw, sh) else {

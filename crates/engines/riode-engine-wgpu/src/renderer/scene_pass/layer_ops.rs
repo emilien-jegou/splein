@@ -92,7 +92,7 @@ impl<'a> ScenePassExecutor<'a> {
             if needs_backdrop {
                 return None;
             }
-            let scale_q16 = (crate::glyph::quantize_raster_scale(self.scale) * 16.0).round() as u16;
+            let scale_q16 = texel::q16(crate::glyph::quantize_raster_scale(self.scale));
             hit = self
                 .layers
                 .ensure_cached(crate::renderer::layers::CachedSlotSpec {

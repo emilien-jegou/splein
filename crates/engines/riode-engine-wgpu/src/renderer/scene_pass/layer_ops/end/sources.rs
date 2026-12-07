@@ -1,6 +1,8 @@
 // Responsibility: The two textures one composite reads: the layer's content and its snapshot.
 
-use super::super::super::imports::{CaptureRect, LayerPool, LayerSlot, LayerTarget, OpenLayer};
+use super::super::super::imports::{
+    texel, CaptureRect, LayerPool, LayerSlot, LayerTarget, OpenLayer, Rounding,
+};
 
 /// The layer content a composite reads, and the capture it samples.
 pub(super) struct CompositeSources<'a> {
@@ -29,12 +31,18 @@ pub(super) fn sources<'a>(
         rect: capture.map_or_else(
             || CaptureRect {
                 origin: child.origin,
-                extent: (child.device_width as u32, child.device_height as u32),
+                extent: (
+                texel::offset(child.device_width, Rounding::Ceil),
+                texel::offset(child.device_height, Rounding::Ceil),
+            ),
                 ratio: child.resolution(),
             },
             |slot| CaptureRect {
                 origin: slot.origin,
-                extent: (slot.device_extent.0 as u32, slot.device_extent.1 as u32),
+                extent: (
+                texel::offset(slot.device_extent.0, Rounding::Ceil),
+                texel::offset(slot.device_extent.1, Rounding::Ceil),
+            ),
                 ratio: slot.resolution(),
             },
         ),

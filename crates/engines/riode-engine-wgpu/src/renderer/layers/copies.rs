@@ -40,10 +40,10 @@ fn plan(region: ResolvedRect, from: CopyBounds, to: CopyBounds) -> Option<Plan> 
     let region = region.snapped_to_texels();
     let (sx, sy) = offset(region, from);
     let (dx, dy) = offset(region, to);
-    let width = texel(region.width)
+    let width = texel::offset(region.width, Rounding::Floor)
         .min(to.texels.0.saturating_sub(dx))
         .min(from.texels.0.saturating_sub(sx));
-    let height = texel(region.height)
+    let height = texel::offset(region.height, Rounding::Floor)
         .min(to.texels.1.saturating_sub(dy))
         .min(from.texels.1.saturating_sub(sy));
     (width > 0 && height > 0).then_some(Plan {
@@ -66,29 +66,9 @@ struct Plan {
 /// Where `region` starts inside one end, in that end's texels.
 fn offset(region: ResolvedRect, end: CopyBounds) -> (u32, u32) {
     (
-        texel(region.x - end.origin.x),
-        texel(region.y - end.origin.y),
+        texel::offset(region.x - end.origin.x, Rounding::Floor),
+        texel::offset(region.y - end.origin.y, Rounding::Floor),
     )
-}
-
-/// A device-space coordinate as a texel count.
-///
-/// `snapped_to_texels` has already removed the fraction, so this is not a rounding: it is the
-/// clamp that makes a coordinate left of the end zero rather than a huge number. `f32` has no
-/// fallible conversion into an integer, which is why the cast exists here, once, behind both
-/// bounds and with its reason.
-fn texel(value: f32) -> u32 {
-    if !value.is_finite() {
-        return 0;
-    }
-    let clamped = value.clamp(0.0, 65_535.0);
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "clamped to 0..=65535 one line up, so the cast is a floor"
-    )]
-    let whole = clamped as u32;
-    whole
 }
 
 /// Copies `region` (device space) from a host into a slot, clamped to both.

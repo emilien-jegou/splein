@@ -12,6 +12,7 @@ use tracing::instrument;
 use crate::context::WgpuContext;
 use crate::options::{Extent, RenderOptions};
 use crate::renderer::WgpuRenderer;
+use crate::texel;
 
 /// Device pixels per logical pixel this backend renders at.
 ///
@@ -25,7 +26,7 @@ use crate::renderer::WgpuRenderer;
 /// `0.5.dp` wide, RN's edge line is 1 px, and their coverage AA is one pixel. At a 1x
 /// factor those features are sub-pixel, so they alias into dirt instead of drawing a rim.
 fn effective_scale(window: &winit::window::Window, options: &RenderOptions) -> f32 {
-    options.density(window.scale_factor() as f32)
+    options.density(texel::factor(window.scale_factor()))
 }
 
 pub struct WgpuBackend {
@@ -56,7 +57,7 @@ impl WgpuBackend {
         options: RenderOptions,
     ) -> Result<Self, BackendError> {
         let (width, height) = (extent.width, extent.height);
-        let scale = options.density(window.scale_factor() as f32);
+        let scale = options.density(texel::factor(window.scale_factor()));
         let gpu = pollster::block_on(WgpuContext::init_target(
             Arc::clone(&window),
             extent,

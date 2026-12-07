@@ -76,7 +76,7 @@ impl FramePlan {
                 // A read past the deepest level clamps to it: the chain is as deep as the
                 // allocation made it, and the sampler's own clamp is what a read past the end
                 // gets on the device too.
-                let level = (lod.max(0.0).ceil() as u32).min(chain.built.saturating_sub(1));
+                let level = texel::offset(lod, Rounding::Ceil).min(chain.built.saturating_sub(1));
                 chain.read = Some(chain.read.map_or(level, |was| was.max(level)));
             }
         }

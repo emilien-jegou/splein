@@ -2,6 +2,8 @@
 
 use std::sync::Arc;
 use std::time::Instant;
+
+use crate::texel::{self, Rounding};
 use wgpu::{
     Adapter, Backends, CompositeAlphaMode, Device, DeviceDescriptor, Extent3d, Instance,
     InstanceDescriptor, InstanceFlags, PresentMode, Queue, Surface, SurfaceConfiguration, Texture,
@@ -323,8 +325,8 @@ pub(crate) fn scaled_target(width: u32, height: u32, render_scale: f32) -> (u32,
         1.0
     };
     (
-        ((width as f32) * scale).round().max(1.0) as u32,
-        ((height as f32) * scale).round().max(1.0) as u32,
+        texel::offset((width as f32) * scale, Rounding::Nearest).max(1),
+        texel::offset((height as f32) * scale, Rounding::Nearest).max(1),
     )
 }
 

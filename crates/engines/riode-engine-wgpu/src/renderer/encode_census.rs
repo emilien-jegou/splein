@@ -14,6 +14,8 @@ use std::cell::Cell;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
+use super::imports::counts;
+
 /// What one frame's encoding did.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct EncodeCensus {

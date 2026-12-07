@@ -1,5 +1,6 @@
 // Responsibility: Multi-page GPU glyph coverage atlas and slot bookkeeping.
 
+use super::imports::*;
 use super::raster::GlyphKey;
 use rustc_hash::FxHashMap;
 
@@ -51,7 +52,7 @@ impl GlyphAtlas {
     }
 
     fn push_page(&mut self, device: &wgpu::Device) {
-        let index = self.pages.len() as u16;
+        let index = counts::small(self.pages.len());
         self.pages.push(page::AtlasPage::new(
             device,
             index,
@@ -160,7 +161,7 @@ impl GlyphAtlas {
             }
         };
         let entry = self.pages[index].insert(queue, slot, w, h, data, self.frame)?;
-        self.by_key.insert(slot, index as u16);
+        self.by_key.insert(slot, counts::small(index));
         Some(entry)
     }
 

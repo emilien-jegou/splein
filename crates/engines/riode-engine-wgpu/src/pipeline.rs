@@ -4,6 +4,10 @@ mod create;
 mod disk;
 mod vertex;
 
+mod imports {
+    pub(super) use crate::counts;
+}
+
 pub(crate) use create::create_blit_pipeline;
 pub(crate) use create::BlitSpec;
 pub(crate) use create::create_pipelines;

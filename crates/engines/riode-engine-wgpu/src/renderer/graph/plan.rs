@@ -134,10 +134,10 @@ impl FramePlan {
         for (group, passes) in record.passes.iter().enumerate() {
             self.record_group(GroupRecord {
                 phase: record.phase,
-                group: group as u16,
+                group: counts::small(group),
                 passes: u16::try_from(*passes).unwrap_or(u16::MAX),
                 region: record.region,
-                target: chain_target(group as u16, groups),
+                target: chain_target(counts::small(group), groups),
                 backdrop: record.backdrop,
             });
         }
@@ -240,7 +240,7 @@ impl FramePlan {
         self.resources
             .iter()
             .enumerate()
-            .map(|(slot, spec)| (ResourceId(slot as u16), spec))
+            .map(|(slot, spec)| (ResourceId(counts::small(slot)), spec))
     }
 
     /// Everything a trace line reports about this plan.

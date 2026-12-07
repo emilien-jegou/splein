@@ -3,6 +3,7 @@ use std::sync::Arc;
 use super::imports::*;
 
 use super::Batch;
+
 use super::RunSegment;
 
 impl Batch {
@@ -39,11 +40,11 @@ impl Batch {
         // shadow (CSS `text-shadow` semantics).
         let ops_at = self.ops.len();
         let c = [lin.r, lin.g, lin.b, a];
-        let sharp_start = self.glyph_verts.len() as u32;
+        let sharp_start = counts::fitted(self.glyph_verts.len());
         let segments =
             self.emit_run_pass(origin, run, raster, atlas, device, queue, t, c, (0.0, 0.0));
         let sharp_op_count = self.ops.len() - ops_at;
-        let sharp = (sharp_start, self.glyph_verts.len() as u32 - sharp_start);
+        let sharp = (sharp_start, counts::fitted(self.glyph_verts.len()).saturating_sub(sharp_start));
         let run_id = crate::text_shadow::run_identity(run, origin);
         for layer in shadow.layers.iter().rev() {
             match crate::text_shadow::stage_of(layer) {
@@ -107,7 +108,7 @@ impl Batch {
         offset_dev: (f32, f32),
     ) -> Vec<RunSegment> {
         let q = quantize_raster_scale(self.scale);
-        let sq16 = (q * 16.0).round() as u16;
+        let sq16 = texel::q16(q);
 
         // Screen-space motion inference, sharp pass only: a shadow layer's
         // placement quantization follows the sharp run's, so only offset (0,0)
@@ -152,7 +153,7 @@ impl Batch {
                     let (by, qy) = quantize_y(placed.y);
                     (qy, placed.y - by as f32)
                 } else {
-                    let by = placed.y.round() as i32;
+                    let by = texel::pixel(placed.y, Rounding::Nearest);
                     (0u8, placed.y - by as f32)
                 };
 
@@ -191,10 +192,10 @@ impl Batch {
                 let vert_start = self.glyph_verts.len();
                 if let Some((start, page)) = segment {
                     if page != e.page {
-                        self.push_glyph_run((vert_start - start) as u32, true, page);
+                        self.push_glyph_run(counts::fitted(vert_start - start), true, page);
                         segments.push(RunSegment {
-                            vert_start: start as u32,
-                            vert_count: (vert_start - start) as u32,
+                            vert_start: counts::fitted(start),
+                            vert_count: counts::fitted(vert_start - start),
                             page,
                         });
                         segment = None;
@@ -209,10 +210,10 @@ impl Batch {
             }
         }
         if let Some((start, page)) = segment {
-            self.push_glyph_run((self.glyph_verts.len() - start) as u32, true, page);
+            self.push_glyph_run(counts::fitted(self.glyph_verts.len() - start), true, page);
             segments.push(RunSegment {
-                vert_start: start as u32,
-                vert_count: (self.glyph_verts.len() - start) as u32,
+                vert_start: counts::fitted(start),
+                vert_count: counts::fitted(self.glyph_verts.len() - start),
                 page,
             });
         }

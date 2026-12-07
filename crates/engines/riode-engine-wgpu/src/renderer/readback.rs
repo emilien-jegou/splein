@@ -81,7 +81,7 @@ impl ReadbackBuffer {
                 buffer: buf,
                 layout: wgpu::TexelCopyBufferLayout {
                     offset: 0,
-                    bytes_per_row: Some(pitch as u32),
+                    bytes_per_row: Some(counts::fitted(pitch)),
                     rows_per_image: Some(h),
                 },
             },

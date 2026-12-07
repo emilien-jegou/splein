@@ -20,6 +20,8 @@ use riode::scene::image::ImageSource;
 use rustc_hash::FxHashMap;
 use std::sync::Arc;
 
+use crate::texel::{self, Rounding};
+
 /// Count cap, matching the tiny-skia engine.
 const MAX_CACHED_IMAGES: usize = 64;
 /// Byte budget for retained textures (source bytes, excluding mip overhead).
@@ -188,7 +190,7 @@ fn upload(target: UploadTarget<'_>, image: &ImageSource, key: usize) -> ImageGpu
         sampler,
     } = target;
     let (w, h) = (image.width, image.height);
-    let mip_count = (w.max(h) as f32).log2().floor() as u32 + 1;
+    let mip_count = texel::offset((w.max(h) as f32).log2(), Rounding::Floor).saturating_add(1);
     let texture = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("riode-wgpu-image"),
         size: wgpu::Extent3d {
@@ -285,7 +287,7 @@ fn box_downsample(src: &[u8], sw: u32, sh: u32, dw: u32, dh: u32) -> Vec<u8> {
             }
             let o = ((dy * dw + dx) * 4) as usize;
             for c in 0..4 {
-                out[o + c] = (acc[c] / n) as u8;
+                out[o + c] = u8::try_from(acc[c] / n).unwrap_or(u8::MAX);
             }
         }
     }

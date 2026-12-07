@@ -22,7 +22,7 @@ impl WgpuRenderer {
         // Magenta at a third: unmistakable against any UI, and still transparent enough to read
         // the frame underneath it.
         let tint = Color::rgba(1.0, 0.0, 0.55, 0.33);
-        let start = batch.rect_verts.len() as u32;
+        let start = counts::fitted(batch.rect_verts.len());
         for rect in rects {
             let device = ResolvedRect::new(
                 rect.x * scale,
@@ -32,7 +32,7 @@ impl WgpuRenderer {
             );
             batch.push_rect_dev(&device, tint);
         }
-        let count = batch.rect_verts.len() as u32 - start;
+        let count = counts::fitted(batch.rect_verts.len()) - start;
         (count > 0).then_some((start, count))
     }
 

@@ -1,10 +1,12 @@
 mod imports {
     pub(super) use crate::clip::ClipStack;
+    pub(super) use crate::counts;
     pub(super) use crate::glyph::atlas::{AtlasEntry, GlyphAtlas};
     pub(super) use crate::glyph::raster::GlyphRasterizer;
     pub(super) use crate::glyph::{quantize_raster_scale, quantize_y};
     pub(super) use crate::image::ImageGpu;
     pub(super) use crate::pipeline::{GlyphVertex, ImageVertex, RectVertex};
+    pub(super) use crate::texel::{self, Rounding};
     pub(super) use riode::foundation::{Color, LayerPaint, Point, ResolvedRect, Transform};
     pub(super) use riode::foundation::path::{
         fill_triangles, stroke_triangles, stroke_triangles_dashed, FillRule,

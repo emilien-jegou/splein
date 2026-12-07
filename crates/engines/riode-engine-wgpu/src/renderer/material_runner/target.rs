@@ -13,8 +13,8 @@ impl<'a> MaterialRunner<'a> {
             // The paint pipeline's coordinate space is device px: the composed vertex stage
             // divides by this extent to reach clip space, so a target holding fewer texels than
             // device pixels normalises exactly like a 1:1 one (II.7.4).
-            sw: target.device_width.round() as u32,
-            sh: target.device_height.round() as u32,
+            sw: texel::offset(target.device_width, Rounding::Nearest),
+            sh: texel::offset(target.device_height, Rounding::Nearest),
             fusion: self.fusion,
             origin: target.origin,
         }

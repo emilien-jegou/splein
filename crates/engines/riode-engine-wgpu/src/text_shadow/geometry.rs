@@ -7,6 +7,7 @@ use std::sync::Arc;
 use rustc_hash::FxHasher;
 
 use super::super::pipeline::GlyphVertex;
+use super::texel::{self, Rounding};
 use riode::foundation::{Color, Point, ResolvedRect};
 use riode::scene::glyph_shadow::GlyphShadowLayer;
 
@@ -80,7 +81,9 @@ pub(crate) fn gaussian_weights(sigma_dev: f32) -> (Vec<f32>, usize) {
         // Identity kernel: the pass copies its source through.
         return (vec![1.0], 0);
     }
-    let half = ((sigma_dev * 3.0).ceil() as usize).clamp(1, MAX_HALF_WIDTH);
+    let half = usize::try_from(texel::offset(sigma_dev * 3.0, Rounding::Ceil))
+        .unwrap_or(MAX_HALF_WIDTH)
+        .clamp(1, MAX_HALF_WIDTH);
     let two_sigma_sq = 2.0 * sigma_dev * sigma_dev;
     let mut weights = Vec::with_capacity(2 * half + 1);
     let mut sum = 0.0;
