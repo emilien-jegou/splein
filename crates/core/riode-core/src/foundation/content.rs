@@ -31,6 +31,10 @@ pub enum ImageFit {
 }
 
 impl From<&str> for ImageFit {
+    /// The run-time door (`fit={stored_string}`), not an authoring literal — the attribute's
+    /// spelling is lowered at compile time. So it degrades rather than panicking, and it says so
+    /// once instead of answering `cover` in silence, which is the third fallback policy
+    /// `never-crash.md` §5.6 forbids.
     fn from(s: &str) -> Self {
         match s.trim().to_ascii_lowercase().as_str() {
             "cover" | "crop" => ImageFit::Cover,
@@ -38,7 +42,12 @@ impl From<&str> for ImageFit {
             "contain" => ImageFit::Contain,
             "fill" | "stretch" => ImageFit::Fill,
             "none" | "native" => ImageFit::None,
-            _ => ImageFit::Cover,
+            other => {
+                crate::foundation::conversions::warn_once(&format!(
+                    "riode: `{other}` is not an image fit (cover, contain, fill, none): the default was used instead"
+                ));
+                ImageFit::Cover
+            }
         }
     }
 }

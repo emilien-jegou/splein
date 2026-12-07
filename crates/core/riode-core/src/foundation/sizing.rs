@@ -100,11 +100,18 @@ impl From<&str> for Size {
     /// A malformed size is a dev failure, never a silent zero: it panics in debug and asks for the
     /// content's size in release. A box that collapsed to nothing reads as a layout bug, which is the
     /// reading this twin exists to prevent.
+    ///
+    /// Release used to answer `Fit` in silence, which was the third policy — the same door serves
+    /// `w={stored_string}` through `impl_str_prop!`, and a run-time string nobody can read must say
+    /// so once rather than quietly change the box.
     fn from(s: &str) -> Self {
         match s.parse::<Size>() {
             Ok(size) => size,
             Err(message) => {
                 debug_assert!(false, "invalid size `{s}`: {message}");
+                crate::foundation::conversions::warn_once(&format!(
+                    "riode: `{s}` is not a size value: {message} — `fit` was used instead"
+                ));
                 Size::Fit
             }
         }

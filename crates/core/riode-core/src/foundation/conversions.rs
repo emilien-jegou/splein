@@ -32,8 +32,23 @@ macro_rules! parse_string_enum {
             }
         }
         impl ::std::convert::From<&str> for $ty {
+            /// The run-time door: a stored preference or a theme string, never an authoring
+            /// literal (those are lowered at compile time and cannot reach here). So it does not
+            /// panic — `never-crash.md` §2.3 puts config strings in the class that must degrade —
+            /// and it does not fall back *silently* either, which is the third policy §5.6
+            /// forbids. It says so once and answers the default.
             fn from(s: &str) -> Self {
-                $parse(s).unwrap_or_else(|| $fallback)
+                match $parse(s) {
+                    Some(value) => value,
+                    None => {
+                        $crate::foundation::conversions::warn_once(&::std::format!(
+                            "riode: `{s}` is not a {} value ({}): the default was used instead",
+                            ::std::stringify!($ty),
+                            $err
+                        ));
+                        $fallback
+                    }
+                }
             }
         }
         $crate::impl_from_string_via_str!($ty);
@@ -48,14 +63,23 @@ macro_rules! parse_string_enum {
 /// the old policy, and it hid a real divergence — `gap="8px 16px"` compiled and
 /// then produced a different value from the same words in Rust.
 pub(crate) fn warn_refused(grammar: &str, input: &str, error: &riode_grammar::Error) {
+    warn_once(&format!("riode: `{input}` is not a {grammar} value: {error} — the default was used instead"));
+}
+
+/// Says a run-time literal could not be read, once per process.
+///
+/// The shared reporting half of the run-time door: `parse_string_enum!` expands in nine crates and
+/// each expansion reports here, so a view that reads a dozen stored preferences answers the first
+/// unreadable one rather than one line per value per rebuild. `#[doc(hidden)]` because it exists for
+/// the macros, not for apps.
+#[doc(hidden)]
+pub fn warn_once(message: &str) {
     use std::sync::atomic::{AtomicBool, Ordering};
     static SAID: AtomicBool = AtomicBool::new(false);
     if SAID.swap(true, Ordering::Relaxed) {
         return;
     }
-    tracing::warn!(
-        "riode: `{input}` is not a {grammar} value: {error} — the default was used instead"
-    );
+    tracing::warn!("{message}");
 }
 
 /// Implements the numeric-literal conversions every single-value domain type accepts.

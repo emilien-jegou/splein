@@ -52,7 +52,13 @@ collapsed with `!= Some(true)`, and the arena owns the run protocol — `advance
 `tree/arena.rs`); D14 (the surface moved out of the context and into a `Presenting` — the only
 type that can acquire a frame — so "presenting needs a surface" is the type of the thing you
 hold, and `Presenting::new` returns `Err` for a headless context instead of a public entry
-point panicking on `expect` — landed 2026-12-10, `renderer/presenting.rs`); D4 (the three parallel-boolean machines are one fact each: the socket's
+point panicking on `expect` — landed 2026-12-10, `renderer/presenting.rs`); D3 (the `From<&str>` impls are two policies, each
+with a reason: a door that takes a *Rust literal* — `Transition`, `Position` — follows `never-crash.md`
+§5.6's debug-panic-plus-release-log, and a door that takes a *run-time string* — `impl_str_prop!`'s
+eight types, `ImageFit`, `Size`/`Sizing`'s release path, and the grammar-fed `Ease` sites — logs once
+and answers its default, which is what §2.3 requires of config data; `Spring`'s and `AspectRatio`'s had
+no door behind them at all and are deleted — landed 2026-12-11, `foundation/conversions.rs`,
+`content.rs`, `sizing.rs`); D4 (the three parallel-boolean machines are one fact each: the socket's
 writer is cleared by the event that clears `connected`, the PAM head's child handle is released
 by the `Exit` event that clears `active` — so `start` no longer needs a "stale handle" reap
 branch — and a *supersede* (identity switch) publishes no result where an *abort* publishes
@@ -112,26 +118,6 @@ dials are one `RenderOptions` value read once by the host, `riode-engine-wgpu/sr
        the origin, and `clamp_width`/`clamp_height` lose their last gate (that is D1's tail).
     Doing it the other way round lands a `Px::UNBOUNDED = f32::MAX` sentinel, which is the same
     compromise under a nicer name.
-- [ ] 🧱 **D3 — total `From<&str>` into closed enums is a hidden fallback variant, with three different policies for one parse class** — `From<&str>` impls still exist for `Ease`, `Transition`, `Spring`, `Position`, `Size`, `Sizing`, `AspectRatio`, `ImageFit`; `conversions.rs` falls back silently, `ease.rs` uses a sentinel plus a log, `transition.rs` panics in debug but silently animates differently in release.
-  - Where: `core/riode-core/src/anim/{ease.rs:202,transition.rs:335,spring.rs:184,position.rs:162}`, `foundation/{sizing.rs:75,171,245,content.rs:33}`, `foundation/conversions.rs`.
-  - Fix: delete the total impls; keep fallible `FromStr` and compile-time checked literals. A closed enum must be closed.
-  - **Counted by deleting them, 2026-12-11.** The blanket sweep is not mechanical, and the reason is
-    the one the review suspected: three *different* doorways consume these impls, and a doorway is a
-    surface decision, not an implementation detail.
-    | Type | What consumes `From<&str>` | Verdict |
-    | :--- | :--- | :--- |
-    | `Size`, `Sizing` | `impl_str_prop!` (`dsl/prop.rs:88-105`) — the dynamic-string prop door, `w={some_string}` | keep; its *policy* is the open question |
-    | `Transition`, `Position` | builder setters taking `impl Into<T>` — `.transition("0.2s ease-out")`, `.position("<")`, used by `gate_tests.rs` and `position_tests.rs` | keep; same policy question |
-    | `ImageFit` | `ImageConfig::fit(impl Into<ImageFit>)` | keep; same policy question |
-    | `Ease` | two call sites fed by a **grammar-validated** string (`anim/transition.rs:272`, `dsl/presence.rs:218`) | keep — an `unwrap_or` at both would be the same fallback written twice |
-    | `Spring`, `AspectRatio` | **nothing** — no prop door, no builder, no call site | **deleted 2026-12-11** (`AspectRatio` was also the only one that `panic!`ed in release) |
-    What is left is therefore not "delete eight impls" but one decision with a shape: *what does a
-    malformed string do at each of the four doorways?* Today: `Ease` logs and uses `OutCubic`,
-    `Size` `debug_assert!`s and asks for `Fit`, `Transition` panics in debug and animates differently
-    in release, `ImageFit` silently answers `Cover`, and `impl_str_prop!` inherits whatever the type
-    does. `never-crash.md` §5.6 already names the house answer for authoring grammars (debug panic,
-    release log + fallback) — so the item reduces to applying §5.6 at `impl_str_prop!` and at
-    `ImageFit`, and giving `Transition` a release path to match. Nothing else to decide.
 
 ## Engine and renderer sentinels
 
@@ -143,10 +129,9 @@ dials are one `RenderOptions` value read once by the host, `riode-engine-wgpu/sr
 ## Decisions that bind
 
 - The rule that deletes all of the above: *every gate guarding "this should be impossible" becomes a constructor or enum that makes it impossible; every "caller must call X after Y" prose rule becomes an owned token or guard type.*
-- Order: closed enums first — `AlphaKind` and the artifact header landed 2026-12-10; what is left
-  of that group is the greetd message type (D10) and the `From<&str>` impls (D3), whose blanket
-  deletion turned out not to be mechanical: `clamp(280, "fill", 600)` is a documented spelling that
-  *is* `impl Into<Size> for &str`, so D3's scope is a surface decision before it is a sweep. Then the
-  PAM `Secret` newtype; then the arena `SlotPhase` state machine, which is the largest and pairs
-  with H1/H2.
+- Order: closed enums first — `AlphaKind`, the artifact header, the greetd message type (D10) and
+  the `From<&str>` impls (D3) all landed, and D3's blanket deletion turned out not to be mechanical
+  for a reason worth keeping: the doors that survived are the ones a *run-time* string reaches, and
+  those can only degrade. Then the PAM `Secret` newtype; then the arena `SlotPhase` state machine,
+  which is the largest and pairs with H1/H2.
 - Media/pixel-math has no exception left to make: `render/swizzle.rs` is deleted, and `render/` is now `BackendError` plus `damage_tiles`, whose module doc argues tile planning is a frame question that outlives any one rasterizer.
