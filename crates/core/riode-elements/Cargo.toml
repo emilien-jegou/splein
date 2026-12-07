@@ -30,6 +30,9 @@ riode-elements-schema = { path = "schema", version = "0.2.0" }
 
 [features]
 default = ["text-runtime"]
+# Keeps the applied-prop provenance (`(ORDER, NAME)` per box) that the inspector prints. Off by
+# default: it is dev-tool data no frame reads.
+devtools = ["riode-core/devtools"]
 # Runtime text shaping (parley/fontique). Off = stub engine: content
 # measures empty. The kill-switch for display-less or embedded builds.
 text-runtime = ["dep:parley", "dep:fontique"]

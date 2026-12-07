@@ -86,6 +86,10 @@ pub struct GroupDef {
     pub bindings: DynamicBindings,
     pub child_segments: Vec<ChildSegment>,
     pub exposed_attributes: Vec<ExposedAttribute>,
+    /// The props this box applied, in the `(ORDER, NAME)` order it applied them — provenance the
+    /// inspector reads and no frame ever touches (`devtools` only).
+    #[cfg(feature = "devtools")]
+    pub props: Vec<crate::dsl::AppliedProp>,
 }
 
 impl HasCoreProps for GroupDef {
@@ -162,6 +166,10 @@ impl GroupDef {
             node.style.layout_motion = motion;
         }
         node.style.paint = self.paint.clone();
+        #[cfg(feature = "devtools")]
+        {
+            node.style.props = self.props.clone();
+        }
         // The timeline is the enter's twin, and it needs one thing apply_style alone can give it:
         // the composite its fade rides over, read here because this is the one moment the paint is
         // the *declared* paint and not a pose this type already wrote.
@@ -425,6 +433,8 @@ mod tests {
                 move || offset.get()
             }));
             GroupDef {
+                #[cfg(feature = "devtools")]
+                props: Vec::new(),
                 key: None,
                 exit: None,
             enter: None,
@@ -516,6 +526,8 @@ mod tests {
                 tri * 120.0
             }));
             Element::new(GroupDef {
+                #[cfg(feature = "devtools")]
+                props: Vec::new(),
                 key: Some(Key::from("mover")),
                 exit: None,
             enter: None,
@@ -592,6 +604,8 @@ mod tests {
                 Transform::from_translation(0.0, tri * 120.0)
             }));
             Element::new(GroupDef {
+                #[cfg(feature = "devtools")]
+                props: Vec::new(),
                 key: Some(Key::from("mover")),
                 exit: None,
             enter: None,

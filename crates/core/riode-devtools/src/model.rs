@@ -1,5 +1,6 @@
 // Responsibility: The inspector's data model — what one inspected box is, how boxes are sampled from the arena, and how a hover point picks one.
 
+use riode_core::dsl::AppliedProp;
 use riode_core::foundation::{Chain, Color, Key, ResolvedRect};
 use riode_core::tree::{NodeKind, NodeId, TreeArena};
 
@@ -12,6 +13,9 @@ pub struct InspectedBox {
     pub role: String,
     /// The solid colour the box's own surface paints, when it paints one.
     pub fill: Option<Color>,
+    /// The props this box applied, in `(ORDER, NAME)` order — the layering decision the tag does
+    /// not show, with ties marked where `ORDER` alone did not settle it.
+    pub props: Vec<AppliedProp>,
 }
 
 /// The boxes an overlay frame outlines: non-empty, inside the viewport, in paint order.
@@ -33,6 +37,7 @@ fn visit(arena: &TreeArena, id: NodeId, viewport: ResolvedRect, out: &mut Vec<In
             rect,
             role: role_of(arena, id, node.key()),
             fill: fill_of(node.style.paint.surface.as_ref()),
+            props: node.style.props.clone(),
         });
     }
     for child in arena.children(id) {

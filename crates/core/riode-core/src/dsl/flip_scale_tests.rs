@@ -12,6 +12,8 @@ mod flip_scale_tests {
 
     fn row(key: &'static str, w: f32, h: f32, target: Option<ElementRef>) -> Element {
         Element::new(GroupDef {
+            #[cfg(feature = "devtools")]
+            props: Vec::new(),
             key: Some(Key::from(key)),
             providers: Vec::new(),
             core: Default::default(),
@@ -58,6 +60,8 @@ mod flip_scale_tests {
         ..Default::default()
     };
         Element::new(GroupDef {
+            #[cfg(feature = "devtools")]
+            props: Vec::new(),
             key: None,
             providers: Vec::new(),
             core: Default::default(),

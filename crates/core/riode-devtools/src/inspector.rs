@@ -112,9 +112,28 @@ impl Inspector {
             logical.x + report::LABEL_PAD,
             logical.y + report::LABEL_PAD,
         );
-        let _ = height;
         paint.record(logical, |chunk| {
             for command in commands::label(logical, origin, run, Color::hex(BADGE), Color::hex(INK)) {
+                chunk.push(command);
+            }
+        });
+        // A second line under the badge, not a longer one: the applied props are the layering
+        // decision, and a `(ORDER, NAME)` list beside `128×32 · Button` would push the badge across
+        // the window. Below it, the two read as one report and neither clips the other.
+        let props = report::props(inspected);
+        let Some((run, width, _)) = shape_text(&props) else {
+            return;
+        };
+        let below = report::label_rect(
+            &props,
+            width,
+            logical.x,
+            logical.y + height + report::LABEL_PAD,
+            caps.viewport,
+        );
+        paint.record(below, |chunk| {
+            let origin = Point::new(below.x + report::LABEL_PAD, below.y + report::LABEL_PAD);
+            for command in commands::label(below, origin, run, Color::hex(BADGE), Color::hex(INK)) {
                 chunk.push(command);
             }
         });

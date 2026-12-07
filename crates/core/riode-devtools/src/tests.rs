@@ -42,11 +42,13 @@ fn picks_the_topmost_box_containing_the_point() {
             rect: ResolvedRect::new(0.0, 0.0, 100.0, 100.0),
             role: "root".into(),
             fill: None,
+            props: Vec::new(),
         },
         InspectedBox {
             rect: ResolvedRect::new(10.0, 10.0, 50.0, 50.0),
             role: "child".into(),
             fill: None,
+            props: Vec::new(),
         },
     ];
     // Inside both: the later (topmost) box wins.
@@ -63,7 +65,8 @@ fn reports_size_role_and_fill() {
         rect: ResolvedRect::new(0.0, 0.0, 128.0, 32.0),
         role: "Button".into(),
         fill: Some(Color::hex(0x1C1C22)),
-    };
+            props: Vec::new(),
+        };
     let text = crate::report::label(&inspected);
     assert!(text.contains("128"), "size missing: {text}");
     assert!(text.contains("32"), "size missing: {text}");
@@ -76,7 +79,8 @@ fn reports_fill_none_without_a_solid_pass() {
         rect: ResolvedRect::new(0.0, 0.0, 128.0, 32.0),
         role: "group".into(),
         fill: None,
-    };
+            props: Vec::new(),
+        };
     let text = crate::report::label(&inspected);
     assert!(text.contains("fill none"), "fill none missing: {text}");
 }
@@ -114,4 +118,40 @@ mod toggle {
         assert!(!inspector_toggle(&v, true));
         assert!(!inspector_toggle(&Key::Named(NamedKey::Escape), true));
     }
+}
+
+/// The applied props reach the sampled box in `(ORDER, NAME)` order, with the ties marked.
+///
+/// A tie is the case the inspector exists for: two props from different crates can share an
+/// `ORDER`, and then the *name* decides which paints last. The tag says nothing about it, so the
+/// list — and the `*` — is the only place that decision is visible.
+#[test]
+fn a_sampled_box_carries_its_applied_props_with_the_tie_marked() {
+    use riode_core::dsl::AppliedProp;
+
+    let mut arena = TreeArena::new();
+    let mut root = LayoutNode::new(riode_core::tree::NodeKind::Group);
+    root.absolute_rect = ResolvedRect::new(0.0, 0.0, 100.0, 100.0);
+    root.style.props = vec![
+        AppliedProp { order: 10, name: "fill", tied: true },
+        AppliedProp { order: 10, name: "shadow", tied: true },
+        AppliedProp { order: 20, name: "after_children", tied: false },
+    ];
+    let root_id = arena.insert(root);
+    let mut bare = LayoutNode::new(riode_core::tree::NodeKind::Group);
+    bare.absolute_rect = ResolvedRect::new(10.0, 10.0, 50.0, 50.0);
+    let bare_id = arena.insert(bare);
+    arena.set_children(root_id, vec![bare_id]);
+
+    let boxes = sample_boxes(&arena, root_id, ResolvedRect::new(0.0, 0.0, 200.0, 200.0));
+    assert_eq!(
+        crate::report::props(&boxes[0]),
+        "(10, fill*) (10, shadow*) (20, after_children)",
+        "the list survives sampling and the tie is marked"
+    );
+    assert_eq!(
+        crate::report::props(&boxes[1]),
+        "props none",
+        "a box with no named props says so"
+    );
 }

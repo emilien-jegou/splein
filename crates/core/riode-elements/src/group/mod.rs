@@ -1,5 +1,7 @@
 // Responsibility: Declarative flex container element representation and base properties.
 
+#[cfg(feature = "devtools")]
+mod applied_props;
 pub mod handlers;
 pub mod shorthands;
 pub mod syntax;
@@ -1069,6 +1071,10 @@ impl GroupElement {
                 self.y = Some(transition.gates(fallback).gate_all(gates).bind());
             }
         }
+        // The provenance the inspector prints: the same sort the paint applies, with the names
+        // marked where `ORDER` alone did not decide it.
+        #[cfg(feature = "devtools")]
+        let props = applied_props::applied(&self.prop_entries);
         let has_dyn_kids = self.has_dynamic_segments();
         let visuals = self.resolve_visuals();
         let (static_paint, dyn_paint) = self.resolve_paint();
@@ -1094,6 +1100,8 @@ impl GroupElement {
             },
         };
         GroupDef {
+            #[cfg(feature = "devtools")]
+            props,
             key: self.key,
             providers: self.provider.into_iter().collect(),
             core: CoreProps {
@@ -1386,6 +1394,33 @@ mod conditional_prop_tests {
             .composite
             .expect("test prop installs an effect")
             .landing()
+    }
+
+    /// The provenance the inspector prints is the *same* sort the paint applies, computed once at
+    /// build: a tie is marked on both entries, and an order nobody shares is not marked.
+    #[cfg(feature = "devtools")]
+    #[test]
+    fn the_applied_props_are_sorted_with_the_tie_marked() {
+        use super::applied_props::applied;
+
+        let group = GroupElement::default()
+            .prop::<later_order>(Prop::Static(BlendMode::Screen))
+            .prop::<alternate_shape>(Prop::Static(BlendMode::Multiply))
+            .prop::<first_order>(Prop::Static(BlendMode::Multiply));
+
+        let listed: Vec<(u32, &'static str, bool)> = applied(&group.prop_entries)
+            .into_iter()
+            .map(|prop| (prop.order, prop.name, prop.tied))
+            .collect();
+        assert_eq!(
+            listed,
+            vec![
+                (10, "alternate_shape", true),
+                (10, "first_order", true),
+                (20, "later_order", false),
+            ],
+            "two props at order 10 are a tie; order 20 is not"
+        );
     }
 
     #[test]

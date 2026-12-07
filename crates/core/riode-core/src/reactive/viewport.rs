@@ -94,6 +94,8 @@ mod viewport_tests {
                 let box_ref = box_ref_for_hook.clone();
                 progress.watch(move |v| read_mirror.set(*v));
                 vec![Element::new(crate::dsl::GroupDef {
+                #[cfg(feature = "devtools")]
+                props: Vec::new(),
                 key: Some(Key::from("box")),
                 providers: Vec::new(),
                 core: Default::default(),
@@ -139,6 +141,8 @@ mod viewport_tests {
             ..Default::default()
         };
         let root = Element::new(crate::dsl::GroupDef {
+            #[cfg(feature = "devtools")]
+            props: Vec::new(),
             key: None,
             providers: Vec::new(),
             core: Default::default(),

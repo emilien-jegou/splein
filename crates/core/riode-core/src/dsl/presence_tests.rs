@@ -121,6 +121,8 @@ thread_local! {
 
 fn leaver_element() -> Element {
     Element::new(crate::dsl::GroupDef {
+        #[cfg(feature = "devtools")]
+        props: Vec::new(),
         key: Some(Key::from("leaver")),
         providers: Vec::new(),
         core: Default::default(),
@@ -180,6 +182,8 @@ fn leaver_engine() -> (Engine, Signal<bool>) {
         ..Default::default()
     };
     let root = Element::new(crate::dsl::GroupDef {
+        #[cfg(feature = "devtools")]
+        props: Vec::new(),
         key: None,
         providers: Vec::new(),
         core: Default::default(),

@@ -98,6 +98,12 @@ pub struct NodeStyle {
     /// The accessibility declaration (T4.4): role, label and tab position
     /// a platform bridge reads out of the retained tree.
     pub accessibility: crate::a11y::Accessibility,
+    /// The `(ORDER, NAME)` list this box's props were applied in, kept for the inspector.
+    ///
+    /// Provenance, not paint: nothing in a frame reads it, which is why it is `devtools`-only and
+    /// empty in a release build.
+    #[cfg(feature = "devtools")]
+    pub props: Vec<crate::dsl::AppliedProp>,
 }
 
 impl Default for NodeStyle {
@@ -135,6 +141,8 @@ impl Default for NodeStyle {
             exit: None,
             scroll_timeline: None,
             accessibility: crate::a11y::Accessibility::default(),
+            #[cfg(feature = "devtools")]
+            props: Vec::new(),
         }
     }
 }

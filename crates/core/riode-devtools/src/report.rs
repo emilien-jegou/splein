@@ -22,6 +22,30 @@ pub fn label(box_: &InspectedBox) -> String {
     )
 }
 
+/// The applied props of one box, in the order they were applied: `(10, fill) (10, shadow*)`.
+///
+/// The list is the layering decision, which the tag no longer states: `ORDER` sorts, and the name
+/// breaks a tie. A trailing `*` marks a tie — this prop's order is shared, so the name is what put
+/// it there. A box with no named props reports `props none`.
+pub fn props(box_: &InspectedBox) -> String {
+    if box_.props.is_empty() {
+        return "props none".to_string();
+    }
+    let entries: Vec<String> = box_
+        .props
+        .iter()
+        .map(|prop| {
+            format!(
+                "({}, {}{})",
+                prop.order,
+                prop.name,
+                if prop.tied { "*" } else { "" }
+            )
+        })
+        .collect();
+    entries.join(" ")
+}
+
 /// The status line for one frame's diagnostics: `frame 1204 · 3 damaged`.
 pub fn status(diagnostics: &riode_core::runtime::FrameDiagnostics) -> String {
     format!(

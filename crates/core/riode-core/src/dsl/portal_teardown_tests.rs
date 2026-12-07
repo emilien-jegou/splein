@@ -8,6 +8,8 @@ use std::rc::Rc;
 
 pub(super) fn group(key: &'static str, w: f32, h: f32) -> GroupDef {
     GroupDef {
+        #[cfg(feature = "devtools")]
+        props: Vec::new(),
         key: Some(Key::from(key)),
         providers: Vec::new(),
         core: Default::default(),

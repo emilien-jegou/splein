@@ -126,6 +126,8 @@ pub mod variant;
 pub use variant::VariantsExt;
 pub mod view_prop;
 pub use props_when::{PropsWhen, WhenEntry};
+#[cfg(feature = "devtools")]
+pub use view_prop::AppliedProp;
 pub use view_prop::{ApplyGroupProp, ExposedAttribute, GroupViewProp};
 mod axis_tests;
 #[cfg(test)]

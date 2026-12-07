@@ -14,7 +14,9 @@ name = "riode_devtools"
 # behind is on for this crate by construction and off for everyone else.
 riode-core = { path = "../riode-core", version = "0.2.0", features = ["devtools"] }
 # Text shaping for the hover label: the same retained shaper the text leaf uses.
-riode-elements = { path = "../riode-elements", version = "0.2.0" }
+# `devtools` on both: the provenance the inspector prints is kept by the element, not by this
+# crate, so the feature has to be on where the list is *built*.
+riode-elements = { path = "../riode-elements", version = "0.2.0", features = ["devtools"] }
 winit = { version = "0.29", default-features = false, features = ["rwh_06", "x11", "wayland"], optional = true }
 
 [dev-dependencies]

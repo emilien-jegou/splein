@@ -9,6 +9,8 @@ use super::super::imports::{Engine, Position, Transform};
 /// test can read it back.
 fn entering_row(index: usize, declaration: &ExitDeclaration) -> Element {
     Element::new(crate::dsl::GroupDef {
+        #[cfg(feature = "devtools")]
+        props: Vec::new(),
         key: Some(Key::from(format!("row{index}"))),
         providers: Vec::new(),
         core: Default::default(),
@@ -71,6 +73,8 @@ fn the_element_site_stagger_is_one_offset_per_child_index() {
         ..Default::default()
     };
     let root = Element::new(crate::dsl::GroupDef {
+        #[cfg(feature = "devtools")]
+        props: Vec::new(),
         key: None,
         providers: Vec::new(),
         core: Default::default(),

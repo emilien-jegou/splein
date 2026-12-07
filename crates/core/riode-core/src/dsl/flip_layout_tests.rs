@@ -29,6 +29,8 @@ mod flip_layout_tests {
                 transform.watch(move |t| seen.set(*t));
                 // The move: a spacer above the row grows, so layout pushes the row down.
                 let spacer = Element::new(GroupDef {
+                    #[cfg(feature = "devtools")]
+                    props: Vec::new(),
                     key: Some(Key::from("spacer")),
                     providers: Vec::new(),
                     core: Default::default(),
@@ -68,6 +70,8 @@ mod flip_layout_tests {
                     axes: None,
                 });
                 vec![spacer, Element::new(GroupDef {
+                    #[cfg(feature = "devtools")]
+                    props: Vec::new(),
                     key: Some(Key::from("row")),
                     providers: Vec::new(),
                     core: Default::default(),
@@ -113,6 +117,8 @@ mod flip_layout_tests {
             ..Default::default()
         };
         let root = Element::new(GroupDef {
+            #[cfg(feature = "devtools")]
+            props: Vec::new(),
             key: None,
             providers: Vec::new(),
             core: Default::default(),

@@ -108,3 +108,19 @@ pub trait GroupViewProp: 'static {
         value.apply_group(paint);
     }
 }
+
+/// One prop the builder applied to a box, in the order it applied them.
+///
+/// Provenance, not paint: `ORDER` and `NAME` are what decided the layering, and nothing in a frame
+/// reads them. Kept for the inspector, which is why the field holding the list is behind `devtools`
+/// and a release build carries none of it.
+#[cfg(feature = "devtools")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AppliedProp {
+    /// The prop's `ORDER`: the primary key of the sort.
+    pub order: u32,
+    /// The prop's `NAME`: the tie-break, and what the inspector prints.
+    pub name: &'static str,
+    /// Whether another applied prop shares this one's `order`, so the name is what decided it.
+    pub tied: bool,
+}
