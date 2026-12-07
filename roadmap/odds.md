@@ -29,8 +29,12 @@ there, because the tree moved after the audit was written.
     and `riode-toolkit-store` — grep `ErrorKind::NotFound`, `unwrap_or_default`.
   - Gate: `NotFound` and `PermissionDenied` distinguishable at the caller (`io::Result<Option<T>>` or
     a typed absence), default-writing moved to the `NotFound` arm.
-- [ ] 🐛 **Wayland poll errors become idle timeouts** *(odds 6)* — a poll failure is treated as
-  "nothing happened", so a dead connection is retried as if the compositor were quiet.
+- [?] 🐛 **Wayland poll errors become idle timeouts** *(odds 6)* — a poll failure was treated as
+  "nothing happened", so a dead connection was retried as if the compositor were quiet. Landed as a
+  `Readiness` enum (`Readable`/`Idle`/`Interrupted`/`Failed`) with four classifier tests in
+  `runner.rs`; **unverified**: the crate has not compiled since 2026-12-10 (seven errors against the
+  current `riode-shared`, the cost recorded in `seams.md`'s excluded-platform item), so neither the
+  code nor its tests have run.
   - Why: `EINTR`, a timeout and a terminal error are three outcomes; collapsing them keeps a live
     loop around a dead socket.
   - Where: `crates/platforms/riode-platform-wayland/src/runner.rs:301` (the `libc::poll`), callers at

@@ -5,7 +5,6 @@
 // Nothing here names a rasterizer, an SHM pool, or a per-island surface.
 
 use std::cell::RefCell;
-use std::os::fd::{AsRawFd, BorrowedFd};
 use std::ptr::NonNull;
 use std::rc::Rc;
 use std::time::Duration;
@@ -33,6 +32,7 @@ use riode_shared::backend::{Presenting, WgpuContext, WgpuRenderer};
 
 use crate::host::{HostConfig, HostSurface, OverlayHost};
 use crate::item_hints::{bind_item_manager, item_for_surface};
+use crate::poll::{wait_readable, Readiness};
 use crate::surface::{create_bottom_surface, create_overlay_surface};
 use crate::{bind_manager, effect_for_surface, wayland_surface_target, WaylandBackend};
 
@@ -238,9 +238,20 @@ pub fn overlay_run(cfg: &OverlayConfig) -> Result<(), Box<dyn std::error::Error>
             event_queue.dispatch_pending(&mut host)?;
             continue;
         };
-        if wait_readable(guard.connection_fd(), IDLE_WAIT) {
-            guard.read()?;
-            event_queue.dispatch_pending(&mut host)?;
+        match wait_readable(guard.connection_fd(), IDLE_WAIT) {
+            Readiness::Readable => {
+                guard.read()?;
+                event_queue.dispatch_pending(&mut host)?;
+            }
+            // A quiet desktop and an interrupted wait are the same instruction:
+            // lap again. A closed connection is not.
+            Readiness::Idle | Readiness::Interrupted => {}
+            Readiness::Failed(error) => {
+                return Err(format!(
+                    "{}: the wayland connection is gone: {error}",
+                    cfg.namespace
+                ));
+            }
         }
     }
 }
@@ -289,15 +300,3 @@ unsafe fn surface_target(
     wayland_surface_target(surface, display)
 }
 
-/// Waits for the connection to become readable, at most `timeout`.
-fn wait_readable(fd: BorrowedFd<'_>, timeout: Duration) -> bool {
-    let mut poll_fd = libc::pollfd {
-        fd: fd.as_raw_fd(),
-        events: libc::POLLIN,
-        revents: 0,
-    };
-    {
-        // SAFETY: one valid `pollfd` for one descriptor, which lives as long as the call.
-        (unsafe { libc::poll(&mut poll_fd, 1, timeout.as_millis() as i32) }) > 0
-    }
-}
