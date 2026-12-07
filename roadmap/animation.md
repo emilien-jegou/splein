@@ -153,24 +153,30 @@ are relative to `crates/core/riode-core/src/` unless they start with `crates/`, 
 
 ## Presence
 
-- [ ] 🧭 **A `Sync` presence mode.** `PresenceMode` (`riode-core/src/dsl/presence.rs`) has `Wait` and
-  `Pop`, and `<if presence=…>` maps only those two (`macros/src/engine/if_node.rs`). Motion's third
-  mode — leaver and entrant animate concurrently — has no spelling.
-  - Why: a tab switch that fades through rather than out-then-in needs it, and the exit machinery
-    already supports an overlap; only the policy is missing.
-  - Where: `dsl/presence.rs`, `dsl/reconcile_children.rs`, `macros/src/engine/if_node.rs`.
-  - Gate: a replacement mounts while the leaver's exit runs and both are in the scene for the
-    overlap window, with the other two modes' timings unchanged.
-
-  ```rust
-  // before — two modes only: out-then-in, or in at once; never both in flight
-  <if open.get() presence="wait">
-      <g exit="opacity 0 y -8">"tab"</g>
-
-  // after — the third mode: the entrant mounts while the leaver is still leaving
-  <if open.get() presence="sync">
-      <g exit="opacity 0 y -8">"tab"</g>
-  ```
+- [ ] 🧭 **Presence: the entrant that waits for the leaver.** `PresenceMode` has `Wait` and `Pop`, and
+  both are about **flow**: `Wait` keeps the leaver in the parent's child order until its exit lands,
+  `Pop` takes it out at once so siblings reflow while it ghosts. Neither is about *concurrency*, and
+  this item was written as if one were — "a tab switch that fades through rather than out-then-in"
+  already works: `Create` and `Remove` land in the same diff, so the entrant mounts while the leaver
+  is still running under **both** modes. What has no spelling is Motion's `wait` in the other sense:
+  **the entrant is held until the leaver's exit lands.**
+  - Why it is not a one-line mode: the entrant is a `Create` op in the same reconcile as the `Remove`,
+    and `resolved` must cover every new child index before `arena.set_children` may run. Three
+    designs, and the cost of each is the reason this waits:
+    - *Defer the whole reconcile* while the parent has a running leaver. Simplest, and wrong: live
+      siblings freeze — their prop updates, text and height — for the whole exit, which a tab bar
+      would show.
+    - *Buffer the entrant's element* on the parent and splice it in at its index on settle. No freeze,
+      but it needs an `insert_child(parent, index, id)` arena op, a pending list, and a key baseline
+      that survives an insertion; one wrong index is a corrupted paint order, not a slow frame.
+    - *Re-run the parent's children builder* when the last leaver settles, the way the scheduler
+      already rebuilds dynamic segments. No tree surgery, but the spec is re-derived from *then*-
+      current state rather than the state that asked for the mount.
+  - Nothing in the tree consumes it today, and the two honest designs cost tree surgery or a
+    re-derivation with different semantics. Take it when a real screen needs it, with the two
+    candidates above named rather than rediscovered.
+  - Where: `dsl/presence.rs` (`PresenceMode`), `dsl/reconcile_children.rs` (the `Remove` arm),
+    `runtime/scheduler.rs` (the `pending_children` rebuild), `macros/src/engine/if_node.rs` (the word).
 
 ## Deferred, with reasons
 
