@@ -5,6 +5,7 @@ use super::effect::Effect;
 use super::signal::Signal;
 use super::observer::Observer;
 use super::runtime::ObserverGuard;
+use super::hooks::{use_signal, Cx};
 use super::{ambient_guard, ReactiveRuntime};
 use super::batch::batch;
 use std::cell::{Cell, RefCell};
@@ -162,4 +163,41 @@ fn fallback_observer_disposal_removes_empty_signal_buckets() {
         runtime.dispose_subscriber(subscriber);
     }
     assert!(!runtime.borrow().subscribers.contains_key(&signal_id));
+}
+
+/// A build that is swept takes the signal slots it allocated with it.
+///
+/// Plain signals are `Copy` handles, so no drop ever runs for them: disposal is a
+/// rule about ownership, not something a value can do for itself. The rule is the
+/// one the effects and listeners already use — tag the registration with the build
+/// that made it, sweep it when that build is superseded or unstable. Without it,
+/// every rebuild of an unmounted component leaves its values behind and the
+/// runtime's table grows for its whole life.
+#[test]
+fn a_swept_build_takes_its_signal_slots_with_it() {
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    let _ambient = ambient_guard(&runtime);
+    let cx = Cx::new(Rc::clone(&runtime));
+    let rebuilt = rustc_hash::FxHashSet::default();
+
+    let build = || {
+        runtime.borrow_mut().begin_build_window();
+        // An anonymous scope is never recallable, so its build is always swept:
+        // that is the unmount shape, not the reload one.
+        cx.enter(|| {
+            let signal = use_signal(0u32);
+            signal.set(1);
+        });
+        runtime.borrow_mut().close_rebuilt_window(&rebuilt);
+    };
+
+    build();
+    assert_eq!(runtime.borrow().live_signals(), 1, "the first build's slot is live");
+
+    build();
+    assert_eq!(
+        runtime.borrow().live_signals(),
+        1,
+        "the second build replaces the first rather than adding to it"
+    );
 }

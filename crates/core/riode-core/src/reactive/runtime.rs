@@ -179,6 +179,16 @@ pub struct ReactiveRuntime {
     pub(crate) effect_sources: FxHashMap<SubscriberId, Vec<SignalId>>,
     /// Owner tags for listener registrations made during reload builds. Same sweep.
     listener_owners: FxHashMap<SubscriberId, BuildTag>,
+    /// Owner tags for signal slots allocated during reload builds. Same sweep.
+    ///
+    /// Plain signals have no `Drop` — handles are `Copy` — so nothing disposes a
+    /// slot when its owner goes away. Without this, a hook state swept by a reload
+    /// would take its signals' *names* with it and leave the values behind: every
+    /// rebuild of that component allocates a fresh slot and the runtime grows for
+    /// its whole life. Tracking the slot against the same build tag the effects and
+    /// listeners use makes disposal one rule instead of a duty each owner has to
+    /// remember.
+    signal_owners: FxHashMap<SignalId, BuildTag>,
     /// Monotonic generation stamping full-tree builds. Bumped when a window opens.
     build_gen: u64,
     /// Nesting depth of open build windows. Full-tree construction spans calls
@@ -344,6 +354,7 @@ impl ReactiveRuntime {
             invalidate_visited: FxHashSet::default(),
             invalidate_stack: Vec::new(),
             listener_owners: FxHashMap::default(),
+            signal_owners: FxHashMap::default(),
             build_gen: 0,
             build_depth: 0,
             build_tag: None,
@@ -555,6 +566,15 @@ impl ReactiveRuntime {
         for id in stale_listeners {
             self.dispose_subscriber(id);
         }
+        let stale_signals: Vec<SignalId> = self
+            .signal_owners
+            .iter()
+            .filter(|(_, tag)| drop_tagged(tag))
+            .map(|(id, _)| *id)
+            .collect();
+        for id in stale_signals {
+            self.dispose_signal(id);
+        }
     }
 
     /// Closes a scheduler rebuild window, sweeping only rebuilt subtrees.
@@ -620,6 +640,17 @@ impl ReactiveRuntime {
                 }
             }
             self.dispose_subscriber(id);
+        }
+        let stale_signals: Vec<SignalId> = self
+            .signal_owners
+            .iter()
+            .filter(|(_, tag)| {
+                tag.gen != gen && (rebuilt.contains(tag.instance.as_str()) || !tag.stable)
+            })
+            .map(|(id, _)| *id)
+            .collect();
+        for id in stale_signals {
+            self.dispose_signal(id);
         }
         for instance in dropped_unstable {
             self.hook_states.remove(&instance);
@@ -769,8 +800,17 @@ impl ReactiveRuntime {
     }
 
     pub fn create_signal(&mut self, initial: Box<dyn Any>) -> SignalId {
+        let owner = self.current_build_tag();
         // LIFO reuse keeps hot slots in cache; the generation bump is what keeps
         // a handle from before the free standing in for the new occupant.
+        let id = self.allocate_signal(initial);
+        if let Some(tag) = owner {
+            self.signal_owners.insert(id, tag);
+        }
+        id
+    }
+
+    fn allocate_signal(&mut self, initial: Box<dyn Any>) -> SignalId {
         if let Some(index) = self.free_slots.pop() {
             let slot = &mut self.values[index];
             debug_assert!(slot.value.is_none(), "free slot holding a value");
@@ -832,12 +872,25 @@ impl ReactiveRuntime {
     /// Disposes a plain signal slot, returning it to the free list.
     ///
     /// Mirrors [`Self::dispose_computed`] minus the derivation registries. Plain
-    /// signals have no `Drop` (handles are `Copy`), so this is explicit — call it
-    /// when the owner goes away. Un-disposed slots simply never get reused, which
-    /// is today's behavior, not a regression.
+    /// signals have no `Drop` (handles are `Copy`), so who disposes them is a rule,
+    /// and the rule is ownership:
+    ///
+    /// - A slot allocated while a build window is open is tagged with that build
+    ///   ([`Self::current_build_tag`]) and swept with the effects and listeners
+    ///   when the window closes for a rebuilt or unstable scope. A hook's signal
+    ///   therefore dies with the hook state that named it.
+    /// - A slot allocated outside a window — `Signal::new`, engine-level state —
+    ///   has no tag and belongs to whoever holds the runtime. Nothing sweeps it,
+    ///   which is correct: there is no smaller owner to sweep with.
+    ///
+    /// Un-disposed slots are not a leak in the sense of unreachable memory — the
+    /// value is reachable through the runtime's own table — but they are never
+    /// reused, so a path that forgets shows up as a table that grows per rebuild.
+    /// `a_swept_build_takes_its_signal_slots_with_it` pins the swept case.
     pub fn dispose_signal(&mut self, id: SignalId) {
         // Validate liveness first: double-dispose must fail here, not alias later.
         self.slot(id);
+        self.signal_owners.remove(&id);
         self.subscribers.remove(&id);
         self.computed_dirty.remove(&id);
         self.motion_handoff.remove(&id);
@@ -855,6 +908,18 @@ impl ReactiveRuntime {
             slot.generation = slot.generation.wrapping_add(1);
             self.free_slots.push(id.index);
         }
+    }
+
+    /// How many signal slots currently hold a value.
+    ///
+    /// Test-facing: the count is what makes "a swept owner takes its slots with
+    /// it" assertable, rather than inferable from timing and reuse.
+    #[cfg(test)]
+    pub(crate) fn live_signals(&self) -> usize {
+        self.values
+            .iter()
+            .filter(|slot| slot.value.is_some())
+            .count()
     }
 
     pub fn alloc_subscriber(&mut self) -> SubscriberId {

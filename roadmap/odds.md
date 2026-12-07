@@ -4,7 +4,7 @@
 > `.agents/roadmap-process.md`
 
 The source is `docs/bug-investigations/odds.md`: 60 negative or neutral entries scored out of 5. This
-file carries the 12 scoring **3/5 and above**, priority is the score, and the sections are ordered by
+file carries the 11 scoring **3/5 and above**, priority is the score, and the sections are ordered by
 it; the 27 below the line are `odds-deferred.md`.
 
 A heading is a triage band, not certainty: the audit's rule is inherited — *finding a source location
@@ -46,13 +46,6 @@ there, because the tree moved after the audit was written.
     login.
   - Where: `crates/toolkit/riode-toolkit-auth/src/pam.rs`, `wire.rs` (the conversions).
   - Gate: each conversion with an embedded NUL and with invalid UTF-8, asserting a typed error.
-- [ ] 🧱 **Manual disposal of `Copy` signals accepts abandoned slots** *(odds 19)* — nothing disposes on
-  drop, so a slot whose owner forgot grows for the runtime's life.
-  - Why: not automatically a leak, but the rule is spread over every owner instead of being one.
-  - Where: `crates/core/riode-core/src/reactive/runtime.rs` (`dispose_subscriber`, slot table),
-    `crates/core/riode-core/src/dsl/element.rs:111` (an owner that does dispose).
-  - Gate: churn a runtime and assert slot occupancy returns to baseline — or the audit closes and the
-    rule is written in the runtime's doc.
 - [ ] 🐛 **Every DDC setter spawns a thread and enumerates monitors** *(odds 24)* — a brightness write
   re-enumerates the bus, so a drag queues behind enumeration.
   - Why: a fixed per-setter cost on the one path a person drags.
