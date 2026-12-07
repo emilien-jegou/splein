@@ -172,7 +172,7 @@ impl WgpuRenderer {
             rect_vertices: Some(self.batch.rect_verts.len() as u64),
             glyph_vertices: Some(self.batch.glyph_verts.len() as u64),
             image_vertices: Some(self.batch.image_verts.len() as u64),
-            gpu_bytes: Some(crate::report::process_gpu_bytes()),
+            gpu_bytes: Some(self.gpu.meter().bytes()),
             // A frame late by construction: a timestamp pair can only be read after the GPU ran the
             // pass that wrote it, and waiting for that in the same frame is the stall this exists
             // to avoid. `gpu_ns_frame` says which frame the numbers describe.

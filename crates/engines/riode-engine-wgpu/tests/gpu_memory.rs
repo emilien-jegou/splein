@@ -8,7 +8,7 @@ use riode::foundation::{Chain, Color, Geo, LayerPaint, Needs, Pass, Point, Resol
 use riode::render::DamageRegion;
 use riode::scene::command::{LayerId, SceneCommand};
 use riode::scene::scene::Scene;
-use riode_engine_wgpu::process_gpu_bytes;
+use riode_engine_wgpu::GpuMeter;
 use riode_primitives::Fill;
 use riode_engine_wgpu::WgpuContext;
 use riode_engine_wgpu::WgpuRenderer;
@@ -48,7 +48,10 @@ fn renderer_report_matches_wgpu_registry_counts() {
     // Counting starts once the context exists: report counts allocations
     // made from here on, so renderer differences are exactly what it counts.
     let before = wgpu_texture_allocs(&instance);
-    let live_before = process_gpu_bytes();
+    // The context's own ledger: counting starts once it exists, so everything the meter reports
+    // after this point is the renderer's.
+    let meter = Arc::clone(gpu.meter());
+    let live_before = meter.bytes();
     // The context booked its persistent target before this baseline; the
     // renderer only reports it.
     let target_bytes = gpu.persistent_bytes();
@@ -69,7 +72,7 @@ fn renderer_report_matches_wgpu_registry_counts() {
     // by: no allocation counted twice, none left unbooked.
     let report = renderer.gpu_memory_report();
     assert_eq!(
-        process_gpu_bytes() - live_before,
+        meter.bytes() - live_before,
         report.allocated_bytes - target_bytes,
         "renderer books every byte it allocates"
     );
@@ -77,10 +80,9 @@ fn renderer_report_matches_wgpu_registry_counts() {
     // Dropping the renderer must release every byte it booked; the context's
     // target goes with it because the renderer owns the context.
     drop(renderer);
-    let dummy = riode_engine_wgpu::texture_bytes(1, 1, riode_engine_wgpu::intermediate_format());
     assert_eq!(
-        process_gpu_bytes(),
-        live_before - target_bytes - dummy,
+        meter.bytes(),
+        0,
         "dropping the renderer releases its bookings and the context's targets"
     );
 }
@@ -88,12 +90,12 @@ fn renderer_report_matches_wgpu_registry_counts() {
 #[test]
 fn context_books_its_persistent_target() {
     let _guard = gpu_guard();
-    let live_before = process_gpu_bytes();
     let Some(gpu) = context() else {
         eprintln!("no usable GPU adapter; skipping");
         return;
     };
-    let booked = process_gpu_bytes() - live_before;
+    let meter: Arc<GpuMeter> = Arc::clone(gpu.meter());
+    let booked = meter.bytes();
     // The persistent target is the linear intermediate, not the swapchain's format: a
     // surface format describes the window, and the frame is composited in halves per pixel.
     let expected = riode_engine_wgpu::texture_bytes(
@@ -109,7 +111,7 @@ fn context_books_its_persistent_target() {
         "context books its persistent target and its capture dummy"
     );
     drop(gpu);
-    assert_eq!(process_gpu_bytes(), live_before);
+    assert_eq!(meter.bytes(), 0, "a dropped context releases what it booked");
 }
 
 /// A pass that reads the backdrop at a radius, so the layer owning it allocates a capture chain.

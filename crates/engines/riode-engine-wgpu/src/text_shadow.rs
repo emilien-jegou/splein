@@ -18,7 +18,7 @@ use riode::foundation::{Color, ResolvedRect};
 use riode::scene::glyph_shadow::GlyphShadowLayer;
 pub(crate) use geometry::{ShadowStage, cache_key, run_identity, stage_of};
 pub(crate) use gpu::ShadowPipelines;
-pub(crate) use gpu::render::adopt_rendered;
+pub(crate) use gpu::render::{adopt_rendered, RenderedTexture};
 
 /// Offscreen target side cap, device px; a run whose padded ink box exceeds it
 /// paints without its blur rather than allocating an oversized texture.
@@ -83,8 +83,18 @@ impl Batch {
                 ) else {
                     return;
                 };
-                let image =
-                    adopt_rendered(device, tex, w, h, self.text_shadow.alloc_key());
+                let meter = Arc::clone(self.text_shadow.meter());
+                let allocation = self.text_shadow.alloc_key();
+                let image = adopt_rendered(
+                    &meter,
+                    device,
+                    RenderedTexture {
+                        texture: tex,
+                        w,
+                        h,
+                        key: allocation,
+                    },
+                );
                 self.text_shadow.insert(key, image.clone(), frame);
                 image
             }

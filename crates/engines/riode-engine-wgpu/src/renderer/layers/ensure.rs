@@ -66,7 +66,7 @@ impl LayerPool {
             self.pool
                 .push(make_filter_slot(&spec, &format!("riode-wgpu-layer-{index}")));
             self.pool_used.push(self.frame);
-            self.booked.push(GpuAllocation::texture(texture_bytes(
+            self.booked.push(GpuAllocation::texture(&self.meter, texture_bytes(
                 w,
                 h,
                 crate::formats::INTERMEDIATE,
@@ -77,7 +77,7 @@ impl LayerPool {
         if self.pool[index].width != w || self.pool[index].height != h {
             encode_census::target_rebuild();
             self.pool[index] = make_filter_slot(&spec, &format!("riode-wgpu-layer-{index}"));
-            self.booked[index] = GpuAllocation::texture(texture_bytes(
+            self.booked[index] = GpuAllocation::texture(&self.meter, texture_bytes(
                 w,
                 h,
                 crate::formats::INTERMEDIATE,
@@ -110,7 +110,7 @@ impl LayerPool {
             self.backdrops
                 .push(make_filter_slot(&spec, &format!("riode-wgpu-backdrop-{index}")));
             self.backdrop_used.push(self.frame);
-            self.backdrop_booked.push(GpuAllocation::texture(chain_levels_bytes(
+            self.backdrop_booked.push(GpuAllocation::texture(&self.meter, chain_levels_bytes(
                 w,
                 h,
                 crate::formats::INTERMEDIATE,
@@ -127,7 +127,7 @@ impl LayerPool {
         if stale {
             encode_census::target_rebuild();
             self.backdrops[index] = make_filter_slot(&spec, &format!("riode-wgpu-backdrop-{index}"));
-            self.backdrop_booked[index] = GpuAllocation::texture(chain_levels_bytes(
+            self.backdrop_booked[index] = GpuAllocation::texture(&self.meter, chain_levels_bytes(
                 w,
                 h,
                 crate::formats::INTERMEDIATE,
@@ -153,7 +153,7 @@ impl LayerPool {
             let index = self.scratch.len();
             self.scratch.push(make(index));
             self.scratch_used.push(self.frame);
-            self.scratch_booked.push(GpuAllocation::texture(texture_bytes(
+            self.scratch_booked.push(GpuAllocation::texture(&self.meter, texture_bytes(
                 spec.sw.max(1),
                 spec.sh.max(1),
                 crate::formats::INTERMEDIATE,
@@ -165,7 +165,7 @@ impl LayerPool {
             if stale(&self.scratch[index]) {
                 encode_census::target_rebuild();
                 self.scratch[index] = make(index);
-                self.scratch_booked[index] = GpuAllocation::texture(texture_bytes(
+                self.scratch_booked[index] = GpuAllocation::texture(&self.meter, texture_bytes(
                     spec.sw.max(1),
                     spec.sh.max(1),
                     crate::formats::INTERMEDIATE,

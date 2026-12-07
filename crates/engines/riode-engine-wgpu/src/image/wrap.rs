@@ -5,17 +5,30 @@ use std::sync::Arc;
 
 use super::ImageGpu;
 
+/// An engine-rendered texture, ready to be adopted as an image bind.
+pub(crate) struct Rendered<'a> {
+    /// The ledger this texture books into.
+    pub meter: &'a Arc<crate::report::GpuMeter>,
+    pub texture: wgpu::Texture,
+    pub w: u32,
+    pub h: u32,
+    pub key: usize,
+    pub bind: wgpu::BindGroup,
+}
+
 impl ImageGpu {
     /// Wraps an engine-rendered texture (the text-shadow blur output) as an
     /// image bind: the caller built the view and bind group, the stage's own
     /// cache owns the lifetime, and the byte booking lands in the report.
-    pub(crate) fn wrap(
-        texture: wgpu::Texture,
-        w: u32,
-        h: u32,
-        key: usize,
-        bind: wgpu::BindGroup,
-    ) -> Arc<Self> {
+    pub(crate) fn wrap(rendered: Rendered<'_>) -> Arc<Self> {
+        let Rendered {
+            meter,
+            texture,
+            w,
+            h,
+            key,
+            bind,
+        } = rendered;
         Arc::new(Self {
             _texture: texture,
             _source: Arc::new(Vec::new()),
@@ -23,11 +36,10 @@ impl ImageGpu {
             w,
             h,
             key,
-            _gpu: crate::report::GpuAllocation::texture(crate::report::texture_bytes(
-                w,
-                h,
-                wgpu::TextureFormat::Rgba8Unorm,
-            )),
+            _gpu: crate::report::GpuAllocation::texture(
+                meter,
+                crate::report::texture_bytes(w, h, wgpu::TextureFormat::Rgba8Unorm),
+            ),
         })
     }
 }

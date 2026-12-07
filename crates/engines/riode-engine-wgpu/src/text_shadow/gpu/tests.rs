@@ -79,7 +79,13 @@ fn atlas_with_square(
     let linear = Arc::new(gpu.device.create_sampler(&wgpu::SamplerDescriptor::default()));
     let nearest = Arc::new(gpu.device.create_sampler(&wgpu::SamplerDescriptor::default()));
     let layout = Arc::new(crate::pipeline::glyph_bind_layout(&gpu.device));
-    let mut atlas = GlyphAtlas::new(&gpu.device, layout, linear, nearest);
+    let mut atlas = GlyphAtlas::new(
+        &gpu.device,
+        layout,
+        linear,
+        nearest,
+        Arc::clone(gpu.meter()),
+    );
     let side = 24u32;
     let cell = vec![255u8; (side * side) as usize];
     let entry = atlas
@@ -174,7 +180,16 @@ fn the_cache_reuses_a_hit_and_prunes_stale_entries() {
             .render(&gpu.device, &gpu.queue, &verts, &segments, &atlas, target, (w, h),
                     &layer, 1.0, &Color::BLACK)
             .expect("blur render");
-        let image = crate::text_shadow::gpu::render::adopt_rendered(&gpu.device, tex, w, h, 1);
+        let image = crate::text_shadow::gpu::render::adopt_rendered(
+            gpu.meter(),
+            &gpu.device,
+            crate::text_shadow::RenderedTexture {
+                texture: tex,
+                w,
+                h,
+                key: 1,
+            },
+        );
         let mut stage = TextShadowStage::new();
         assert!(stage.hit(9, 0).is_none(), "miss before insert");
         stage.insert(9, image.clone(), 1);

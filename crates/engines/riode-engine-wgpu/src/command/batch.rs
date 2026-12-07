@@ -120,6 +120,15 @@ impl Batch {
         }
     }
 
+    /// Books this batch's GPU allocations into `meter` — the renderer's ledger.
+    ///
+    /// Called once by the renderer at construction. A `Batch` built on its own keeps a private
+    /// ledger, so a unit test's textures never land in a renderer's total.
+    pub(crate) fn with_meter(mut self, meter: Arc<crate::report::GpuMeter>) -> Self {
+        self.text_shadow.set_meter(meter);
+        self
+    }
+
     pub(crate) fn set_scale(&mut self, dsf: f32) {
         self.scale = dsf.clamp(0.5, 4.0);
     }

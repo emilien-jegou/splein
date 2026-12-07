@@ -1,6 +1,7 @@
 // Responsibility: Engine-owned GPU allocation accounting (textures, buffers, pipelines).
 
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 
 use ::wgpu::TextureFormat;
 
@@ -31,16 +32,6 @@ impl GpuMemoryReport {
         self.buffer_objects += other.buffer_objects;
         self.pipeline_objects += other.pipeline_objects;
     }
-}
-
-/// Bytes of GPU memory created by this engine and still alive in the process.
-///
-/// Read after a phase to attribute what it left behind, or any time to sample
-/// steady state. Reading never resets: the number always describes the whole
-/// process, which is what an embedded or shared renderer is judged on.
-#[must_use]
-pub fn process_gpu_bytes() -> u64 {
-    PROCESS_GPU_BYTES.load(Ordering::Relaxed)
 }
 
 /// GPU byte size of a texture with the given extent and format, one level.
@@ -89,14 +80,66 @@ pub(crate) fn mip_chain_bytes(mut width: u32, mut height: u32, format: TextureFo
     }
 }
 
-/// Process-wide bytes of GPU memory created by this engine and still alive.
-static PROCESS_GPU_BYTES: AtomicU64 = AtomicU64::new(0);
+/// The ledger of GPU memory one renderer owns.
+///
+/// A value, not a process global: the total is asked about the thing that owns the resources, so
+/// two renderers in one process report their own numbers and a test allocates into its own meter
+/// instead of into everyone's (`roadmap/architecture.md`). Every allocation books into exactly one
+/// meter and releases into it on `Drop`.
+#[derive(Debug, Default)]
+pub struct GpuMeter {
+    gpu_bytes: AtomicU64,
+    textures: AtomicU64,
+    buffers: AtomicU64,
+}
 
-/// Textures created by this engine that this process still owns.
-static PROCESS_TEXTURES: AtomicU64 = AtomicU64::new(0);
+impl GpuMeter {
+    /// An empty ledger.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
 
-/// Buffers created by this engine that this process still owns.
-static PROCESS_BUFFERS: AtomicU64 = AtomicU64::new(0);
+    /// Bytes this renderer has allocated and not yet released.
+    ///
+    /// Read after a phase to attribute what it left behind, or any time to sample steady state.
+    /// Reading never resets: the number is the live total.
+    #[must_use]
+    pub fn bytes(&self) -> u64 {
+        self.gpu_bytes.load(Ordering::Relaxed)
+    }
+
+    /// Textures this renderer owns.
+    #[must_use]
+    pub fn textures(&self) -> u64 {
+        self.textures.load(Ordering::Relaxed)
+    }
+
+    /// Buffers this renderer owns.
+    #[must_use]
+    pub fn buffers(&self) -> u64 {
+        self.buffers.load(Ordering::Relaxed)
+    }
+
+    fn count(&self, object: GpuObject) -> &AtomicU64 {
+        match object {
+            GpuObject::Texture => &self.textures,
+            GpuObject::Buffer => &self.buffers,
+        }
+    }
+
+    /// Books one live allocation.
+    fn book(&self, object: GpuObject, bytes: u64) {
+        self.gpu_bytes.fetch_add(bytes, Ordering::Relaxed);
+        self.count(object).fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// Releases one allocation that no longer exists.
+    fn release(&self, object: GpuObject, bytes: u64) {
+        self.gpu_bytes.fetch_sub(bytes, Ordering::Relaxed);
+        self.count(object).fetch_sub(1, Ordering::Relaxed);
+    }
+}
 
 /// An allocation this engine made on the GPU.
 ///
@@ -104,6 +147,9 @@ static PROCESS_BUFFERS: AtomicU64 = AtomicU64::new(0);
 /// (what memory measurement needs) without tracking which driver object it
 /// describes (which the driver and wgpu already do).
 pub(crate) struct GpuAllocation {
+    /// The renderer this belongs to. Held rather than borrowed: an allocation outlives the call
+    /// that made it, and its `Drop` is where the release happens.
+    meter: Arc<GpuMeter>,
     object: GpuObject,
     bytes: u64,
 }
@@ -117,10 +163,10 @@ enum GpuObject {
 impl GpuAllocation {
     /// Records a texture of `bytes` that now lives on the GPU.
     #[must_use]
-    pub(crate) fn texture(bytes: u64) -> Self {
-        PROCESS_GPU_BYTES.fetch_add(bytes, Ordering::Relaxed);
-        PROCESS_TEXTURES.fetch_add(1, Ordering::Relaxed);
+    pub(crate) fn texture(meter: &Arc<GpuMeter>, bytes: u64) -> Self {
+        meter.book(GpuObject::Texture, bytes);
         Self {
+            meter: Arc::clone(meter),
             object: GpuObject::Texture,
             bytes,
         }
@@ -128,10 +174,10 @@ impl GpuAllocation {
 
     /// Records a buffer of `bytes` that now lives on the GPU.
     #[must_use]
-    pub(crate) fn buffer(bytes: u64) -> Self {
-        PROCESS_GPU_BYTES.fetch_add(bytes, Ordering::Relaxed);
-        PROCESS_BUFFERS.fetch_add(1, Ordering::Relaxed);
+    pub(crate) fn buffer(meter: &Arc<GpuMeter>, bytes: u64) -> Self {
+        meter.book(GpuObject::Buffer, bytes);
         Self {
+            meter: Arc::clone(meter),
             object: GpuObject::Buffer,
             bytes,
         }
@@ -146,12 +192,7 @@ impl GpuAllocation {
 
 impl Drop for GpuAllocation {
     fn drop(&mut self) {
-        PROCESS_GPU_BYTES.fetch_sub(self.bytes, Ordering::Relaxed);
-        let counter = match self.object {
-            GpuObject::Texture => &PROCESS_TEXTURES,
-            GpuObject::Buffer => &PROCESS_BUFFERS,
-        };
-        counter.fetch_sub(1, Ordering::Relaxed);
+        self.meter.release(self.object, self.bytes);
     }
 }
 
@@ -159,10 +200,6 @@ impl Drop for GpuAllocation {
 mod tests {
     use super::*;
     use ::wgpu::TextureFormat;
-
-    /// Tests share the process and run concurrently; these two assert on the
-    /// process-wide total, so they take turns.
-    static PROCESS_TESTS: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
     #[test]
     fn single_level_is_width_times_height_times_block() {
@@ -202,41 +239,50 @@ mod tests {
 
     #[test]
     fn allocations_account_and_release_bytes() {
-        let _guard = PROCESS_TESTS.lock().unwrap_or_else(|e| e.into_inner());
-        let before = PROCESS_GPU_BYTES.load(Ordering::Relaxed);
+        let meter = Arc::new(GpuMeter::new());
         {
-            let texture = GpuAllocation::texture(4096);
+            let texture = GpuAllocation::texture(&meter, 4096);
             assert_eq!(texture.bytes(), 4096);
-            assert_eq!(
-                PROCESS_GPU_BYTES.load(Ordering::Relaxed),
-                before + 4096,
-                "texture bytes are counted while alive"
-            );
-            let buffer = GpuAllocation::buffer(256);
+            assert_eq!(meter.bytes(), 4096, "texture bytes are counted while alive");
+            assert_eq!(meter.textures(), 1);
+            let buffer = GpuAllocation::buffer(&meter, 256);
+            assert_eq!(meter.bytes(), 4352);
+            assert_eq!(meter.buffers(), 1);
             drop(buffer);
-            assert_eq!(
-                PROCESS_GPU_BYTES.load(Ordering::Relaxed),
-                before + 4096,
-                "dropping a buffer releases its bytes"
-            );
+            assert_eq!(meter.bytes(), 4096, "dropping a buffer releases its bytes");
+            assert_eq!(meter.buffers(), 0);
         }
         assert_eq!(
-            PROCESS_GPU_BYTES.load(Ordering::Relaxed),
-            before,
+            meter.bytes(),
+            0,
             "dropping the last allocation restores the total"
         );
+        assert_eq!(meter.textures(), 0);
+    }
+
+    /// The reason the ledger is a value: two renderers in one process do not share a number, so a
+    /// total can be attributed to the renderer it describes.
+    #[test]
+    fn two_meters_do_not_see_each_other() {
+        let first = Arc::new(GpuMeter::new());
+        let second = Arc::new(GpuMeter::new());
+        let _a = GpuAllocation::texture(&first, 2048);
+
+        assert_eq!(first.bytes(), 2048);
+        assert_eq!(second.bytes(), 0);
+        assert_eq!(second.textures(), 0);
     }
 
     #[test]
     fn sampling_reads_the_total_without_resetting_it() {
-        let _guard = PROCESS_TESTS.lock().unwrap_or_else(|e| e.into_inner());
-        let _allocation = GpuAllocation::texture(2048);
-        let first = process_gpu_bytes();
+        let meter = Arc::new(GpuMeter::new());
+        let _allocation = GpuAllocation::texture(&meter, 2048);
+
         assert_eq!(
-            process_gpu_bytes(),
-            first,
-            "sampling reads the whole process, it does not reset it"
+            meter.bytes(),
+            meter.bytes(),
+            "sampling reads the ledger, it does not reset it"
         );
-        assert!(first >= 2048);
+        assert!(meter.bytes() >= 2048);
     }
 }

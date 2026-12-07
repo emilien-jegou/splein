@@ -68,12 +68,18 @@ pub(crate) struct StagingBuffers {
     pub material_uniform_cursor: Cell<u32>,
     material_geo_shadow: RefCell<Vec<u8>>,
     material_uniform_shadow: RefCell<Vec<u8>>,
+    /// The renderer these buffers book into.
+    meter: std::sync::Arc<crate::report::GpuMeter>,
     /// GPU byte booking for all buffers above.
     _gpu: GpuAllocation,
 }
 
 impl StagingBuffers {
-    pub(crate) fn new(device: &wgpu::Device, ortho_layout: &wgpu::BindGroupLayout) -> Self {
+    pub(crate) fn new(
+        device: &wgpu::Device,
+        ortho_layout: &wgpu::BindGroupLayout,
+        meter: std::sync::Arc<crate::report::GpuMeter>,
+    ) -> Self {
         let (ortho_buf, ortho_bg) = Self::create_ortho(device, ortho_layout);
         let vert_cap = 4096u64;
         let glyph_cap = 4096u64;
@@ -120,6 +126,7 @@ impl StagingBuffers {
         );
 
         Self {
+            meter: std::sync::Arc::clone(&meter),
             ortho_buf,
             ortho_bg,
             ortho_cursor: Cell::new(0),
@@ -149,6 +156,7 @@ impl StagingBuffers {
             material_geo_shadow: RefCell::new(vec![0; counts::as_len(material_geo_cap)]),
             material_uniform_shadow: RefCell::new(vec![0; counts::as_len(material_uniform_cap)]),
             _gpu: GpuAllocation::buffer(
+                &meter,
                 (vert_cap * size_of::<RectVertex>() as u64).max(256)
                     + (glyph_cap * size_of::<GlyphVertex>() as u64).max(256)
                     + (path_cap * size_of::<RectVertex>() as u64).max(256)
@@ -159,8 +167,8 @@ impl StagingBuffers {
         }
     }
 
-    /// Re-books the buffers' total after a capacity change. The `_gpu` token
-    /// is a running process total, so it must be replaced, never added to.
+    /// Re-books the buffers' total after a capacity change. The `_gpu` token is
+    /// the renderer's running total, so it must be replaced, never added to.
     fn rebook(&mut self) {
         let bytes = (self.vert_cap * size_of::<RectVertex>() as u64).max(256)
             + (self.glyph_cap * size_of::<GlyphVertex>() as u64).max(256)
@@ -168,7 +176,7 @@ impl StagingBuffers {
             + (self.image_cap * size_of::<ImageVertex>() as u64).max(256)
             + self.material_geo_cap.max(256)
             + self.material_uniform_cap.max(256);
-        self._gpu = GpuAllocation::buffer(bytes);
+        self._gpu = GpuAllocation::buffer(&self.meter, bytes);
     }
 
     /// GPU bytes held by the geometry and uniform buffers (the small ortho

@@ -141,7 +141,7 @@ impl ReadbackBuffer {
             mapped_at_creation: false,
         });
         self.cached = Some((width, height, buffer));
-        self._gpu = Some(GpuAllocation::buffer(size.max(256)));
+        self._gpu = Some(GpuAllocation::buffer(gpu.meter(), size.max(256)));
     }
 
     /// The display-encoded resolve target, sized to the frame, rebuilt on a resize.

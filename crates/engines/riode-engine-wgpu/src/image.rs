@@ -49,6 +49,8 @@ pub(crate) struct ImageGpu {
 
 pub(crate) struct ImageCache {
     map: FxHashMap<usize, Arc<ImageGpu>>,
+    /// The renderer this cache books into.
+    meter: Arc<crate::report::GpuMeter>,
     /// Last-use clock per key (stalest evicted, never arbitrary).
     used: FxHashMap<usize, u64>,
     clock: u64,
@@ -58,7 +60,7 @@ pub(crate) struct ImageCache {
 }
 
 impl ImageCache {
-    pub(crate) fn new(device: &wgpu::Device) -> Self {
+    pub(crate) fn new(device: &wgpu::Device, meter: Arc<crate::report::GpuMeter>) -> Self {
         // Structurally identical to the glyph layout (texture + filtering
         // sampler); wgpu compares bind group layouts structurally, so the
         // image pipeline's group 1 accepts these bind groups.
@@ -79,6 +81,7 @@ impl ImageCache {
             bytes: 0,
             layout,
             sampler,
+            meter,
         }
     }
 
@@ -118,6 +121,7 @@ impl ImageCache {
                 queue,
                 layout: &self.layout,
                 sampler: &self.sampler,
+                meter: &self.meter,
             },
             image,
             key,
@@ -180,6 +184,8 @@ struct UploadTarget<'a> {
     queue: &'a wgpu::Queue,
     layout: &'a wgpu::BindGroupLayout,
     sampler: &'a wgpu::Sampler,
+    /// The ledger this texture books into — the cache's, so the total names its owner.
+    meter: &'a Arc<crate::report::GpuMeter>,
 }
 
 fn upload(target: UploadTarget<'_>, image: &ImageSource, key: usize) -> ImageGpu {
@@ -188,6 +194,7 @@ fn upload(target: UploadTarget<'_>, image: &ImageSource, key: usize) -> ImageGpu
         queue,
         layout,
         sampler,
+        meter,
     } = target;
     let (w, h) = (image.width, image.height);
     let mip_count = texel::offset((w.max(h) as f32).log2(), Rounding::Floor).saturating_add(1);
@@ -257,11 +264,14 @@ fn upload(target: UploadTarget<'_>, image: &ImageSource, key: usize) -> ImageGpu
         w: image.width,
         h: image.height,
         key,
-        _gpu: crate::report::GpuAllocation::texture(crate::report::mip_chain_bytes(
-            image.width,
-            image.height,
-            wgpu::TextureFormat::Rgba8Unorm,
-        )),
+        _gpu: crate::report::GpuAllocation::texture(
+            meter,
+            crate::report::mip_chain_bytes(
+                image.width,
+                image.height,
+                wgpu::TextureFormat::Rgba8Unorm,
+            ),
+        ),
     }
 }
 
@@ -296,3 +306,5 @@ fn box_downsample(src: &[u8], sw: u32, sh: u32, dw: u32, dh: u32) -> Vec<u8> {
 
 #[path = "image/wrap.rs"]
 mod wrap;
+
+pub(crate) use wrap::Rendered;

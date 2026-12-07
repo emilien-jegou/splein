@@ -229,17 +229,24 @@ impl ShadowPipelines {
     }
 }
 
+/// The texture a blur stage produced, with the identity its adoption books under.
+pub(crate) struct RenderedTexture {
+    pub texture: wgpu::Texture,
+    pub w: u32,
+    pub h: u32,
+    /// The stage's tagged counter, never an image allocation pointer.
+    pub key: usize,
+}
+
 /// Adopts the blur output as an image bind: view, bind group and byte
 /// booking, no upload and no map entry — the stage's cache owns the
-/// lifetime. `key` comes from the stage's tagged counter, never an image
-/// allocation pointer.
+/// lifetime.
 pub(crate) fn adopt_rendered(
+    meter: &Arc<crate::report::GpuMeter>,
     device: &wgpu::Device,
-    texture: wgpu::Texture,
-    w: u32,
-    h: u32,
-    key: usize,
+    rendered: RenderedTexture,
 ) -> Arc<ImageGpu> {
+    let RenderedTexture { texture, w, h, key } = rendered;
     let layout = crate::pipeline::glyph_bind_layout(device);
     let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
         label: Some("riode-wgpu-text-shadow-composite-sampler"),
@@ -265,5 +272,12 @@ pub(crate) fn adopt_rendered(
             },
         ],
     });
-    ImageGpu::wrap(texture, w, h, key, bind)
+    ImageGpu::wrap(super::super::super::image::Rendered {
+        meter,
+        texture,
+        w,
+        h,
+        key,
+        bind,
+    })
 }

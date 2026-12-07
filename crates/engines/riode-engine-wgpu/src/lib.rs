@@ -22,7 +22,7 @@ pub use options::{Extent, PipelineCache, RenderOptions};
 pub use renderer::set_encode_census_enabled;
 pub use renderer::{EncodeCensus, FrameVerify, Presenting, ReadbackBuffer, WgpuRenderer};
 pub use formats::intermediate_format;
-pub use report::{process_gpu_bytes, texture_bytes, GpuMemoryReport};
+pub use report::{texture_bytes, GpuMemoryReport, GpuMeter};
 
 /// What one frame's execution plan came to.
 ///

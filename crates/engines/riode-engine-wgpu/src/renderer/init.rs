@@ -65,8 +65,9 @@ impl WgpuRenderer {
 
     /// Builds the renderer with per-phase elapsed time and GPU bytes.
     pub(crate) fn new_profiled(gpu: WgpuContext) -> RendererBuild {
+        let meter = std::sync::Arc::clone(gpu.meter());
         let phase_started = Instant::now();
-        let gpu_bytes_before = crate::report::process_gpu_bytes();
+        let gpu_bytes_before = meter.bytes();
         let pipes = create_pipelines(
             &gpu.device,
             crate::formats::INTERMEDIATE,
@@ -79,11 +80,11 @@ impl WgpuRenderer {
         );
         let pipelines = PhaseCost {
             elapsed: phase_started.elapsed(),
-            allocated_bytes: crate::report::process_gpu_bytes().saturating_sub(gpu_bytes_before),
+            allocated_bytes: meter.bytes().saturating_sub(gpu_bytes_before),
         };
         let phase_started = Instant::now();
-        let gpu_bytes_before = crate::report::process_gpu_bytes();
-        let buffers = StagingBuffers::new(&gpu.device, &pipes.ortho_layout);
+        let gpu_bytes_before = meter.bytes();
+        let buffers = StagingBuffers::new(&gpu.device, &pipes.ortho_layout, std::sync::Arc::clone(&meter));
         let blit_bg =
             Self::create_blit_bind_group(
                 &gpu.device,
@@ -96,15 +97,15 @@ impl WgpuRenderer {
             pipes.glyph_layout.clone(),
             pipes.glyph_sampler_linear.clone(),
             pipes.glyph_sampler_nearest.clone(),
+            std::sync::Arc::clone(&meter),
         );
         let scroll_scratch =
             Self::create_scroll_scratch(&gpu.device, gpu.target.0, gpu.target.1);
         let gpu_bytes = RendererGpuBytes {
-            scroll_scratch: Some(GpuAllocation::texture(texture_bytes(
-                gpu.target.0,
-                gpu.target.1,
-                crate::formats::INTERMEDIATE,
-            ))),
+            scroll_scratch: Some(GpuAllocation::texture(
+                &meter,
+                texture_bytes(gpu.target.0, gpu.target.1, crate::formats::INTERMEDIATE),
+            )),
         };
         let renderer = Self {
             buffers,
@@ -114,16 +115,16 @@ impl WgpuRenderer {
             path_upload_shadow: Vec::new(),
             ortho_upload_shadow: Vec::new(),
             pipes,
-            batch: Batch::new(),
+            batch: Batch::new().with_meter(std::sync::Arc::clone(&meter)),
             atlas,
             raster: GlyphRasterizer::new(),
             blit_bg,
-            images: ImageCache::new(&gpu.device),
+            images: ImageCache::new(&gpu.device, std::sync::Arc::clone(&meter)),
             scale: 1.0,
             chunks: ChunkCache::default(),
             clear_next: true,
             readback: ReadbackBuffer::new(),
-            layers: LayerPool::new(),
+            layers: LayerPool::new(std::sync::Arc::clone(&meter)),
             plan_recording: gpu.options().trace_frame,
             last_census: None,
             last_coverage: SourceCoverage::default(),
@@ -141,8 +142,7 @@ impl WgpuRenderer {
             pipelines,
             resources: PhaseCost {
                 elapsed: phase_started.elapsed(),
-                allocated_bytes: crate::report::process_gpu_bytes()
-                    .saturating_sub(gpu_bytes_before),
+                allocated_bytes: meter.bytes().saturating_sub(gpu_bytes_before),
             },
         }
     }
@@ -225,11 +225,10 @@ impl WgpuRenderer {
             );
             // The scratch pairs with the document target: re-book the scratch.
             // The target itself is re-booked by `WgpuContext::resize`.
-            self.gpu_bytes.scroll_scratch = Some(GpuAllocation::texture(texture_bytes(
-                self.gpu.target.0,
-                self.gpu.target.1,
-                crate::formats::INTERMEDIATE,
-            )));
+            self.gpu_bytes.scroll_scratch = Some(GpuAllocation::texture(
+                self.gpu.meter(),
+                texture_bytes(self.gpu.target.0, self.gpu.target.1, crate::formats::INTERMEDIATE),
+            ));
             // WGPU bind groups retain the buffer allocation they were created
             // with; replacing this handle would leave cached material/effect
             // groups pointing at stale viewport dimensions. Keep the allocation

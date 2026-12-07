@@ -99,6 +99,8 @@ pub(crate) struct LayerPool {
     /// Retained layer-content textures keyed by layer identity.
     pub(crate) cached: rustc_hash::FxHashMap<LayerKey, CachedLayer>,
     frame: u64,
+    /// The renderer this pool books its targets into.
+    meter: std::sync::Arc<crate::report::GpuMeter>,
     /// GPU byte booking per slot, parallel to the pools (slots are never
     /// replaced, only appended and cleared, so they stay aligned).
     booked: Vec<GpuAllocation>,
@@ -140,8 +142,9 @@ pub(crate) struct FilterSlotSpec<'a> {
 }
 
 impl LayerPool {
-    pub(crate) fn new() -> Self {
+    pub(crate) fn new(meter: std::sync::Arc<crate::report::GpuMeter>) -> Self {
         Self {
+            meter,
             pool: Vec::new(),
             backdrops: Vec::new(),
             scratch: Vec::new(),
@@ -229,7 +232,9 @@ impl LayerPool {
 }
 
 impl Default for LayerPool {
+    /// An empty pool with a private ledger: a test that builds a pool on its own books into itself
+    /// rather than into a renderer that does not exist.
     fn default() -> Self {
-        Self::new()
+        Self::new(std::sync::Arc::new(crate::report::GpuMeter::new()))
     }
 }

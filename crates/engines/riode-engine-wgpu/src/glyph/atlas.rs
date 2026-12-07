@@ -21,6 +21,8 @@ const MAX_PAGES: usize = 4;
 /// does the newest page repack. Existing pages keep their UVs, so multi-page
 /// growth does not disturb cached glyph geometry.
 pub(crate) struct GlyphAtlas {
+    /// The renderer this atlas books its pages into.
+    meter: std::sync::Arc<crate::report::GpuMeter>,
     pages: Vec<page::AtlasPage>,
     /// Glyph slot key -> owning page.
     by_key: FxHashMap<(u64, u8, u16), u16>,
@@ -37,8 +39,10 @@ impl GlyphAtlas {
         layout: std::sync::Arc<wgpu::BindGroupLayout>,
         linear: std::sync::Arc<wgpu::Sampler>,
         nearest: std::sync::Arc<wgpu::Sampler>,
+        meter: std::sync::Arc<crate::report::GpuMeter>,
     ) -> Self {
         let mut atlas = Self {
+            meter,
             pages: Vec::new(),
             by_key: FxHashMap::default(),
             layout,
@@ -53,13 +57,14 @@ impl GlyphAtlas {
 
     fn push_page(&mut self, device: &wgpu::Device) {
         let index = counts::small(self.pages.len());
-        self.pages.push(page::AtlasPage::new(
+        self.pages.push(page::AtlasPage::new(page::NewPage {
+            meter: &self.meter,
             device,
             index,
-            &self.layout,
-            &self.linear,
-            &self.nearest,
-        ));
+            layout: &self.layout,
+            linear: &self.linear,
+            nearest: &self.nearest,
+        }));
     }
 
     /// Atlas content generation: bumped on every repack. Cached vertex
@@ -219,7 +224,13 @@ mod tests {
                     .create_sampler(&wgpu::SamplerDescriptor::default()),
             );
             let mut atlas =
-                GlyphAtlas::new(&gpu.device, Arc::new(layout(&gpu.device)), linear, nearest);
+                GlyphAtlas::new(
+                    &gpu.device,
+                    Arc::new(layout(&gpu.device)),
+                    linear,
+                    nearest,
+                    Arc::clone(gpu.meter()),
+                );
             assert_eq!(atlas.pages.len(), 1);
 
             // 2040² + gutters nearly fills a 2048² page.

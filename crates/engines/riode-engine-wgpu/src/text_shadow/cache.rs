@@ -29,6 +29,9 @@ struct CachedBlur {
 /// cached chunk still replaying holds the texture's `Arc`, so pruning never
 /// dangles a replay — the next re-emission just re-renders.
 pub(crate) struct TextShadowStage {
+    /// The ledger the adopted blur textures book into. Private until the renderer installs its
+    /// own (`Self::set_meter`), so a batch built on its own in a test books into itself.
+    meter: Arc<crate::report::GpuMeter>,
     cache: FxHashMap<u64, CachedBlur>,
     pub(crate) pipes: Option<crate::text_shadow::gpu::ShadowPipelines>,
     next_key: usize,
@@ -42,10 +45,21 @@ const MAX_ENTRIES: usize = 64;
 impl TextShadowStage {
     pub(crate) fn new() -> Self {
         Self {
+            meter: Arc::new(crate::report::GpuMeter::new()),
             cache: FxHashMap::default(),
             pipes: None,
             next_key: 0,
         }
+    }
+
+    /// Books future blur textures into `meter` — the renderer's ledger.
+    pub(crate) fn set_meter(&mut self, meter: Arc<crate::report::GpuMeter>) {
+        self.meter = meter;
+    }
+
+    /// The ledger this stage books into.
+    pub(crate) fn meter(&self) -> &Arc<crate::report::GpuMeter> {
+        &self.meter
     }
 
     /// Frame tick: prune entries not used within the retention window.

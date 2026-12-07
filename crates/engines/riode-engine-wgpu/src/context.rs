@@ -13,7 +13,7 @@ use wgpu::{
 use winit::window::Window;
 
 use crate::options::{Extent, RenderOptions};
-use crate::report::{texture_bytes, GpuAllocation};
+use crate::report::{texture_bytes, GpuAllocation, GpuMeter};
 
 /// Retained GPU adapter, device, and surface swapchain container.
 pub struct WgpuContext {
@@ -44,6 +44,9 @@ pub struct WgpuContext {
     /// renderer reads the size back from `config` instead of booking again:
     /// one texture, one booking.
     persistent_gpu: GpuAllocation,
+    /// This context's GPU ledger. The renderer and every cache it owns book into this one, so a
+    /// total describes one renderer rather than the process (`roadmap/architecture.md`).
+    meter: Arc<GpuMeter>,
     /// The dials this context booted with — see [`RenderOptions`]. Held, not re-read: a frame's
     /// picture must not depend on when the environment was consulted, and two contexts in one
     /// process may carry different arms.
@@ -336,7 +339,7 @@ pub(crate) fn scaled_target(width: u32, height: u32, render_scale: f32) -> (u32,
 }
 
 /// A 1x1 transparent capture, for a group that samples the backdrop where there is none.
-fn create_capture_dummy(device: &Device) -> (TextureView, GpuAllocation) {
+fn create_capture_dummy(device: &Device, meter: &Arc<GpuMeter>) -> (TextureView, GpuAllocation) {
     let texture = device.create_texture(&TextureDescriptor {
         label: Some("riode-capture-dummy"),
         size: Extent3d {
@@ -354,7 +357,7 @@ fn create_capture_dummy(device: &Device) -> (TextureView, GpuAllocation) {
     let view = texture.create_view(&TextureViewDescriptor::default());
     (
         view,
-        GpuAllocation::texture(texture_bytes(1, 1, crate::formats::INTERMEDIATE)),
+        GpuAllocation::texture(meter, texture_bytes(1, 1, crate::formats::INTERMEDIATE)),
     )
 }
 
@@ -363,10 +366,11 @@ fn create_targets(
     device: &Device,
     config: &SurfaceConfiguration,
     render_scale: f32,
+    meter: &Arc<GpuMeter>,
 ) -> (Texture, TextureView, GpuAllocation) {
     let (width, height) = scaled_target(config.width, config.height, render_scale);
     let (persistent, persistent_view) = make_persistent(device, width, height);
-    let persistent_gpu = book_target(width, height);
+    let persistent_gpu = book_target(meter, width, height);
     (persistent, persistent_view, persistent_gpu)
 }
 
@@ -507,9 +511,10 @@ impl WgpuContext {
         let reference = options.reference;
         let render_scale = options.render_scale;
         let target = scaled_target(config.width, config.height, render_scale);
+        let meter = Arc::new(GpuMeter::new());
         let (persistent, persistent_view, persistent_gpu) =
-            create_targets(&device, &config, render_scale);
-        let (capture_dummy, capture_dummy_gpu) = create_capture_dummy(&device);
+            create_targets(&device, &config, render_scale, &meter);
+        let (capture_dummy, capture_dummy_gpu) = create_capture_dummy(&device, &meter);
 
         let pipeline_cache =
             crate::pipeline::PipelineCacheFile::open(&device, &adapter_info, &options.pipeline_cache);
@@ -532,6 +537,7 @@ impl WgpuContext {
             capture_dummy,
             _capture_dummy_gpu: capture_dummy_gpu,
             persistent_gpu,
+            meter,
             options,
             render_scale,
             reference,
@@ -582,9 +588,10 @@ impl WgpuContext {
         let reference = options.reference;
         let render_scale = options.render_scale;
         let target = scaled_target(config.width, config.height, render_scale);
+        let meter = Arc::new(GpuMeter::new());
         let (persistent, persistent_view, persistent_gpu) =
-            create_targets(&device, &config, render_scale);
-        let (capture_dummy, capture_dummy_gpu) = create_capture_dummy(&device);
+            create_targets(&device, &config, render_scale, &meter);
+        let (capture_dummy, capture_dummy_gpu) = create_capture_dummy(&device, &meter);
         let pipeline_cache =
             crate::pipeline::PipelineCacheFile::open(&device, &adapter_info, &options.pipeline_cache);
         let timing = crate::renderer::gpu_time::GpuTiming::new(
@@ -607,6 +614,7 @@ impl WgpuContext {
             capture_dummy,
             _capture_dummy_gpu: capture_dummy_gpu,
             persistent_gpu,
+            meter,
             options,
             render_scale,
             reference,
@@ -633,7 +641,7 @@ impl WgpuContext {
             let (persistent, persistent_view) = make_persistent(&self.device, target.0, target.1);
             self.persistent = persistent;
             self.persistent_view = persistent_view;
-            self.persistent_gpu = book_target(target.0, target.1);
+            self.persistent_gpu = book_target(&self.meter, target.0, target.1);
             self.target = target;
         }
     }
@@ -728,10 +736,18 @@ impl WgpuContext {
         &self.config
     }
 
-    /// Bytes the persistent target occupies, mirrored in the process total by
-    /// `persistent_gpu`. The renderer reports this figure rather than booking
-    /// the texture a second time.
+    /// This context's GPU ledger.
+    ///
+    /// Ungated, unlike the device accessors: a caller asking what this renderer has allocated is
+    /// asking about the engine, not borrowing its device.
     #[must_use]
+    pub fn meter(&self) -> &Arc<GpuMeter> {
+        &self.meter
+    }
+
+    /// Bytes the persistent target occupies, mirrored in this renderer's ledger by
+    /// `persistent_gpu`. The renderer reports this figure rather than booking the texture a second
+    /// time.
     pub fn persistent_bytes(&self) -> u64 {
         self.persistent_gpu.bytes()
     }
@@ -773,8 +789,8 @@ impl WgpuContext {
 
 /// Books a target of the given size. A replacement booking releases the previous one when it
 /// is assigned over it.
-fn book_target(width: u32, height: u32) -> GpuAllocation {
+fn book_target(meter: &Arc<GpuMeter>, width: u32, height: u32) -> GpuAllocation {
     // The persistent target is always `formats::INTERMEDIATE` (`make_persistent`),
     // independent of the swapchain format.
-    GpuAllocation::texture(texture_bytes(width, height, crate::formats::INTERMEDIATE))
+    GpuAllocation::texture(meter, texture_bytes(width, height, crate::formats::INTERMEDIATE))
 }

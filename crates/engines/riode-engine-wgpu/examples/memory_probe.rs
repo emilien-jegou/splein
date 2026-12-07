@@ -64,7 +64,7 @@ fn main() {
     report("renderer", renderer_mem, context);
     println!(
         "engine GPU bytes: {:.1} MiB",
-        mib(riode_engine_wgpu::process_gpu_bytes())
+        mib(renderer.gpu_memory_report().allocated_bytes)
     );
     if let Ok(seconds) = std::env::var("RIODE_PROBE_SLEEP") {
         let seconds = seconds.parse::<u64>().unwrap_or(0);

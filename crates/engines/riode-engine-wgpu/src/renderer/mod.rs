@@ -38,7 +38,9 @@ mod imports {
     pub(super) use crate::renderer::gpu_time::GpuPhase;
     pub(super) use crate::renderer::layers::LayerPool;
     pub(super) use crate::renderer::scene_pass::ScenePassExecutor;
-    pub(super) use crate::report::{chain_levels_bytes, texture_bytes, GpuAllocation, GpuMemoryReport};
+    pub(super) use crate::report::{
+        chain_levels_bytes, texture_bytes, GpuAllocation, GpuMemoryReport,
+    };
     pub(super) use riode_primitives::Fusion;
     pub(super) use crate::{PlanCensus, SourceCoverage};
     pub(super) use riode::foundation::{Color, Geo, Outsets, Point, ResolvedRect};

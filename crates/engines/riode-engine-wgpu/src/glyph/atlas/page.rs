@@ -45,6 +45,17 @@ struct PendingUpload {
     data: Vec<u8>,
 }
 
+/// What creating one atlas page needs: the device, the page's index, the three shared
+/// bindings, and the ledger the page books into.
+pub(crate) struct NewPage<'a> {
+    pub meter: &'a std::sync::Arc<crate::report::GpuMeter>,
+    pub device: &'a wgpu::Device,
+    pub index: u16,
+    pub layout: &'a wgpu::BindGroupLayout,
+    pub linear: &'a wgpu::Sampler,
+    pub nearest: &'a wgpu::Sampler,
+}
+
 pub(crate) struct AtlasPage {
     pub(super) texture: wgpu::Texture,
     /// The page's coverage view, for engines that re-draw atlas pages into
@@ -79,13 +90,15 @@ impl AtlasPage {
         &self.view
     }
 
-    pub(super) fn new(
-        device: &wgpu::Device,
-        index: u16,
-        layout: &wgpu::BindGroupLayout,
-        linear: &wgpu::Sampler,
-        nearest: &wgpu::Sampler,
-    ) -> Self {
+    pub(super) fn new(spec: NewPage<'_>) -> Self {
+        let NewPage {
+            meter,
+            device,
+            index,
+            layout,
+            linear,
+            nearest,
+        } = spec;
         let label = format!("riode-wgpu-coverage-glyph-atlas-{index}");
         let texture = device.create_texture(&wgpu::TextureDescriptor {
             label: Some(&label),
@@ -123,11 +136,10 @@ impl AtlasPage {
             nearest_bg: bind(&format!("{label}-nearest"), nearest),
             view,
             texture,
-            gpu: crate::report::GpuAllocation::texture(crate::report::texture_bytes(
-                ATLAS_SIZE,
-                ATLAS_SIZE,
-                wgpu::TextureFormat::R8Unorm,
-            )),
+            gpu: crate::report::GpuAllocation::texture(
+                meter,
+                crate::report::texture_bytes(ATLAS_SIZE, ATLAS_SIZE, wgpu::TextureFormat::R8Unorm),
+            ),
             map: FxHashMap::default(),
             cursor: Cursor {
                 x: 0,

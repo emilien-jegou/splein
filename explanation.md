@@ -1,9 +1,9 @@
 # The largest open tasks, as code
 
-Six items from `roadmap/`, each as the code it writes today and the code it writes when done.
-Sizes are measured on the tree, not estimated. Items 1, 4 and 5 are Rust inside the framework;
-items 2 and 3 change what an app writes, and those show the DSL. Item 6 is one edit that cannot be
-verified from an agent session.
+Five items from `roadmap/`, each as the code it writes today and the code it writes when done.
+Sizes are measured on the tree, not estimated. Items 1 and 4 are Rust inside the framework; items 2
+and 3 change what an app writes, and those show the DSL. Item 5 is one edit that cannot be verified
+from an agent session.
 
 ## 1. The paint ABI leaves core (`architecture.md`, priority 4)
 
@@ -143,46 +143,7 @@ view! {
 }
 ```
 
-## 5. The metrics sink (`architecture.md`)
-
-The nine `RIODE_*` dials are a `RenderOptions` value now; the counters are still process statics, so
-two renderers in one process cannot be told apart and tests step on each other.
-
-```rust
-// before — engines/riode-engine-wgpu/src/report.rs:93
-static PROCESS_GPU_BYTES: AtomicU64 = AtomicU64::new(0);
-
-impl GpuAllocation {
-    pub(crate) fn texture(bytes: u64) -> Self {
-        PROCESS_GPU_BYTES.fetch_add(bytes, Ordering::Relaxed);
-        PROCESS_TEXTURES.fetch_add(1, Ordering::Relaxed);
-        Self { object: GpuObject::Texture, bytes }
-    }
-}
-```
-
-```rust
-// after — the meter is the owner, and an allocation holds the one it charges.
-pub(crate) struct GpuAllocation {
-    meter: Arc<GpuMeter>,
-    object: GpuObject,
-    bytes: u64,
-}
-
-impl GpuAllocation {
-    pub(crate) fn texture(meter: &Arc<GpuMeter>, bytes: u64) -> Self {
-        meter.gpu_bytes.fetch_add(bytes, Ordering::Relaxed);
-        meter.textures.fetch_add(1, Ordering::Relaxed);
-        Self { meter: Arc::clone(meter), object: GpuObject::Texture, bytes }
-    }
-}
-```
-
-16 `GpuAllocation` sites, plus `INSTANCE_LOCK` in `context.rs:85` and two unattributed counters
-(`glyph/analytic.rs:682`, `renderer/encode_census.rs:139`). The gate is two renderers in one process
-reporting independent totals.
-
-## 6. H10 — the surface target is `wgpu`-typed (`audit.md`, priority 1)
+## 5. H10 — the surface target is `wgpu`-typed (`audit.md`, priority 1)
 
 The engine's target door takes a wgpu type, so the platform crate links wgpu to hand it a handle
 pair — one more crate tracking wgpu's major version.
