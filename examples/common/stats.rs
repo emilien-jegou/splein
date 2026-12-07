@@ -130,7 +130,11 @@ fn percentile(samples: &[f64], q: f64) -> f64 {
     }
     let mut sorted = samples.to_vec();
     sorted.sort_by(|a, b| a.total_cmp(b));
-    sorted[((sorted.len() - 1) as f64 * q).round() as usize]
+    // Nearest rank, in whole numbers: the sample a quantile names is an index.
+    let last = sorted.len() - 1;
+    let rank = (q.clamp(0.0, 1.0) * last as f64).round();
+    let index = usize::try_from(rank as u64).unwrap_or(last).min(last);
+    sorted[index]
 }
 
 impl AppExtension for Stats {

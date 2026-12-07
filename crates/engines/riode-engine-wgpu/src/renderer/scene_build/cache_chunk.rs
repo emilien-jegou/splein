@@ -57,11 +57,11 @@ impl WgpuRenderer {
                     ChunkCache::localized(
                         op,
                         ChunkBases {
-                            rect: rect_start as u32,
-                            glyph: glyph_start as u32,
-                            path: path_start as u32,
-                            image: image_start as u32,
-                            image_bind: bind_start as u32,
+                            rect: counts::fitted(rect_start),
+                            glyph: counts::fitted(glyph_start),
+                            path: counts::fitted(path_start),
+                            image: counts::fitted(image_start),
+                            image_bind: counts::fitted(bind_start),
                         },
                         translation,
                     )

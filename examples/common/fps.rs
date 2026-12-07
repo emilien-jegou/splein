@@ -31,6 +31,23 @@ use riode::text::{shared_text, TextConfig};
 use std::sync::Arc;
 use std::time::Instant;
 
+/// Frames per second from a count and a window in milliseconds.
+///
+/// Both are widened to `f32` for one division: a count past `2^24` loses precision in that
+/// widening, which is a rate printed to one decimal and not a bug.
+fn rate(frames: u32, window_ms: f64) -> f32 {
+    if window_ms <= 0.0 {
+        return 0.0;
+    }
+    let per_second = f64::from(frames) * 1000.0 / window_ms;
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a frame rate is drawn to one decimal: the narrowing is the label's precision"
+    )]
+    let shown = per_second as f32;
+    shown
+}
+
 /// Glyph size, in logical pixels: small on purpose, it is a HUD and not a panel.
 const SIZE: f32 = 13.0;
 /// Inset from the window's top-right corner.
@@ -94,7 +111,9 @@ impl Fps {
         self.frames += 1;
         let elapsed = self.started.elapsed().as_secs_f64() * 1000.0;
         if elapsed >= WINDOW_MS {
-            self.rate = self.frames as f32 * 1000.0 / elapsed as f32;
+            // A frame count and a millisecond window are both whole numbers the label
+            // widens; the average is the only division.
+            self.rate = rate(self.frames, elapsed);
             self.frames = 0;
             self.started = Instant::now();
         }
