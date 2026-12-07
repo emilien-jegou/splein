@@ -1,7 +1,7 @@
 // Single responsibility: The per-box layout offset — the displacement a moved box is rendered
 // at while layout catches up, and the spring that decays it to exactly zero.
 
-use super::imports::{layout_spring, DirtyFlags, Point, ScalarTrack, SlotPhase, TreeArena};
+use super::imports::*;
 
 /// One box's layout-driven displacement: where the box is *drawn* relative to
 /// where layout just put it, on both axes.
@@ -118,7 +118,7 @@ pub(crate) fn rest_threshold(scale_factor: f32) -> f32 {
 /// performed — which is what lets a still tree compile bit-identically to a
 /// build without the builtin.
 #[inline(always)]
-pub(crate) fn painted_rect(node: &crate::tree::LayoutNode) -> crate::foundation::ResolvedRect {
+pub(crate) fn painted_rect(node: &LayoutNode) -> ResolvedRect {
     match node.layout_offset {
         Some(offset) if !offset.is_zero() => node.resolved_rect.shifted_by(offset.offset()),
         _ => node.resolved_rect,

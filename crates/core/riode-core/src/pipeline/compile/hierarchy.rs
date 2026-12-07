@@ -1,13 +1,8 @@
 // Single responsibility: Node tree visual bounds evaluation, framing, and command emission.
 
-use crate::foundation::{LayerPaint, Point, ResolvedRect, Transform};
-use crate::pipeline::compile::counters::CompileCounters;
-use crate::pipeline::compile::emit::{
-    emit_node_content, enter_node_frame, exit_node_frame, NodeLayer,
-};
-use crate::scene::{LayerId, SceneChunk};
-use crate::tree::{DirtyFlags, NodeId};
-use crate::tree::{LayoutNode, TreeArena};
+use super::imports::*;
+use super::counters::CompileCounters;
+use super::emit::{emit_node_content, enter_node_frame, exit_node_frame, NodeLayer};
 
 fn note_unsettled_content(arena: &mut TreeArena, id: NodeId) {
     let unsettled = arena
@@ -80,9 +75,9 @@ fn skips_subtree(
     {
         return false;
     }
-    if crate::runtime::frame_trace::enabled() {
+    if frame_trace::enabled() {
         let key = node.key().map_or("-", |key| key.as_str());
-        crate::runtime::frame_trace::event(
+        frame_trace::event(
             "compile.cull",
             format_args!(
                 "node={} key={} visual={:?} viewport={:?} reason=offscreen-settled",
@@ -108,7 +103,7 @@ pub(crate) fn compile_node_hierarchy(
     resize_window: bool,
     counters: &mut CompileCounters,
 ) {
-    let _component_compile_span = crate::runtime::frame_profile::component_work_span(
+    let _component_compile_span = component_work_span(
         arena.get(id).component_owner.as_ref(),
         "scene_emit",
     );

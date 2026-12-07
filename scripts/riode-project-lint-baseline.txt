@@ -126,11 +126,6 @@ module-import	crates/core/riode-core/src/input/hit.rs
 module-import	crates/core/riode-core/src/input/router.rs
 module-import	crates/core/riode-core/src/input/selection.rs
 module-import	crates/core/riode-core/src/input/tracker.rs
-module-import	crates/core/riode-core/src/pipeline/compile/context.rs
-module-import	crates/core/riode-core/src/pipeline/compile/emit.rs
-module-import	crates/core/riode-core/src/pipeline/compile/hierarchy.rs
-module-import	crates/core/riode-core/src/pipeline/compile/stacking.rs
-module-import	crates/core/riode-core/src/pipeline/damage.rs
 module-import	crates/core/riode-core/src/reactive/hooks.rs
 module-import	crates/core/riode-core/src/reactive/prop.rs
 module-import	crates/core/riode-core/src/reactive/runtime.rs

@@ -1,8 +1,6 @@
 // Single responsibility: Pure geometric damage analysis comparing visual bounds against history.
 
-use crate::foundation::{DamageRegion, Point, ResolvedRect, Transform};
-use crate::tree::TreeArena;
-use crate::tree::{DirtyFlags, NodeId, StaticProof};
+use super::imports::*;
 
 /// Damage calculation plan containing aggregated damaged regions and removed node bounds.
 #[derive(Clone, Debug, Default)]
@@ -429,7 +427,7 @@ struct DamageAccum<'a> {
     damage: &'a mut DamageRegion,
 }
 
-fn accumulate_own_damage(node: &mut crate::tree::node::LayoutNode, acc: &mut DamageAccum<'_>) {
+fn accumulate_own_damage(node: &mut LayoutNode, acc: &mut DamageAccum<'_>) {
     let old_bounds = node.state.paint.last_painted_bounds;
     let old_flow = node.state.paint.last_painted_flow;
     let is_leaf_mutation = node.kind.is_leaf()

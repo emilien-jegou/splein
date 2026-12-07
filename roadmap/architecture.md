@@ -91,10 +91,9 @@ second backend. Domain-isolation findings keep their IDs in `audit.md`; defensiv
   - Why: without the rest the tree re-leaks as soon as the next convenience accessor lands.
   - Where: `Cargo.toml:126-132` (lints), `riode-project-lint.ron`, `.githooks/`, `scripts/`, `crates/riode-lint/src/`.
   - Gate: (a) an import-rule check failing on a non-`mod.rs` file whose `use crate::` path leaves its own module; (b) a public-API snapshot (`cargo public-api` or rustdoc JSON diff); (c) a grep review of `wgsl|uniform|binding|dpr|swapchain|device` in `foundation`/`scene`/`layout`; (d) a modules-tree review when a new `pub mod` appears.
-- [ ] 🧱 **`imports` modules for core's remaining worst folders** — 36 blocks landed tree-wide, `dsl`, `runtime`, `reactive`, `event`, `input`, `tree`, `anim` and the engine's six among them; `layout`, `render` and `pipeline`'s leaves still import across folders freely.
-  - Why: it makes each module's dependency direction visible in one file, and it is what stops the cross-domain imports the audit counts (`riode-core`: 390 external `use crate::` lines in 104 files).
-  - Where: `crates/core/riode-core/src/layout` (45 direct `use crate::` lines in leaves), `render`, `pipeline` (23 such lines beside the four-name block at `pipeline/mod.rs:53`), and `crates/core/riode-primitives/src/primitives/shadow` (`types.rs:5-6`).
-  - Gate: no leaf file in those folders names a `crate::` path outside its own module; a script can do the first pass, review handles collisions.
+- [!] 🧱 **`shadow`'s remaining `crate::` paths** — `primitives/shadow/types.rs` still reaches `crate::foundation::{uniform, FalloffCurve, LightEnvironment}`, and the `imports` sweep stopped there on purpose: none of the three is in the façade's `foundation` surface, so there is no non-`crate::` spelling to move to.
+  - Why deferred: rewriting those three lines is only possible after deciding whether a shadow's uniform staging belongs in the public `foundation` at all — a public-API decision, not a tidy-up.
+  - Where: `crates/core/riode-primitives/src/primitives/shadow/types.rs:4-6`, `crates/core/riode-core/src/foundation/uniform.rs`.
 
 ## Measurement (the gate for everything above)
 

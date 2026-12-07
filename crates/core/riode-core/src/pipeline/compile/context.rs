@@ -1,15 +1,12 @@
 // Single responsibility: Stacking context traversal and cached chunk culling against damage.
 
-use crate::foundation::{DamageRegion, ResolvedRect, Transform};
-use crate::pipeline::compile::counters::CompileCounters;
-use crate::pipeline::compile::hierarchy::compile_node_hierarchy;
-use crate::pipeline::compile::stacking::StackingContext;
-use crate::scene::Scene;
-use crate::tree::DirtyFlags;
-use crate::tree::TreeArena;
+use super::imports::*;
+use super::counters::CompileCounters;
+use super::hierarchy::compile_node_hierarchy;
+use super::stacking::StackingContext;
 
 struct ReplayState {
-    replay: Option<crate::scene::chunk::SceneChunk>,
+    replay: Option<SceneChunk>,
     clean: bool,
     clips_match: bool,
     stale: bool,
@@ -152,7 +149,7 @@ fn compile_contexts(
 
 /// One `compile.context` trace line: why this context was, or was not, served from its chunk.
 fn trace_context(arena: &TreeArena, ctx: &StackingContext, replay_state: &ReplayState) {
-    if !crate::runtime::frame_trace::enabled() {
+    if !frame_trace::enabled() {
         return;
     }
     let key = arena
@@ -161,7 +158,7 @@ fn trace_context(arena: &TreeArena, ctx: &StackingContext, replay_state: &Replay
         .as_ref()
         .map(|key| key.as_str())
         .unwrap_or("-");
-    crate::runtime::frame_trace::event(
+    frame_trace::event(
         "compile.context",
         format_args!(
             "node={} key={} cached={} clean={} clips_match={} stale={} complete={} bounds={:?}",

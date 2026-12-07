@@ -1,5 +1,18 @@
 // Single responsibility: Compiles display list commands, tracking newly emitted vs cached work.
 
+/// Outside dependencies, gathered for the passes beside this one — the module-boundary rule: a
+/// pass reaches its crate-level imports through here, never through `crate::` from inside the
+/// folder.
+mod imports {
+    pub(super) use crate::foundation::{DamageRegion, LayerPaint, Point, ResolvedRect, Transform};
+    pub(super) use crate::runtime::frame_profile::component_work_span;
+    pub(super) use crate::runtime::frame_trace;
+    pub(super) use crate::scene::chunk::{InheritedClip, InheritedClips, SceneChunk};
+    pub(super) use crate::scene::{LayerId, PaintContext, Scene, SceneCommand};
+    pub(super) use crate::tree::node::PaintLayer;
+    pub(super) use crate::tree::{DirtyFlags, LayoutNode, NodeId, TreeArena};
+}
+
 pub(crate) mod context;
 pub(crate) mod counters;
 pub(crate) mod emit;

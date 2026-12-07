@@ -1,10 +1,8 @@
 // Single responsibility: Stacking context tree construction and z-index order partitioning.
 
-use crate::foundation::{Point, ResolvedRect, Transform};
-use crate::scene::chunk::InheritedClip;
-use crate::tree::NodeId;
-use crate::tree::TreeArena;
 use smallvec::SmallVec;
+
+use super::imports::*;
 
 /// Hierarchical stacking context partitioning nodes by z-index and overlay status.
 pub(crate) struct StackingContext {
@@ -12,7 +10,7 @@ pub(crate) struct StackingContext {
     pub(crate) z_index: i32,
     pub(crate) abs_origin: Point,
     /// Ancestor clips to re-assert at the top of this context's chunk.
-    pub(crate) inherited_clips: crate::scene::chunk::InheritedClips,
+    pub(crate) inherited_clips: InheritedClips,
     /// Boxed: z-children are rare (most contexts have 0-2), so inline
     /// SmallVec storage avoids a heap trip per list per frame (N6).
     pub(crate) negative_z: SmallVec<[Box<StackingContext>; 2]>,
@@ -26,7 +24,7 @@ impl StackingContext {
             node_id,
             z_index,
             abs_origin,
-            inherited_clips: crate::scene::chunk::InheritedClips::new(),
+            inherited_clips: InheritedClips::new(),
             negative_z: SmallVec::new(),
             positive_z: SmallVec::new(),
         }
@@ -39,10 +37,10 @@ impl StackingContext {
 /// its render box, square. A descendant chunk therefore has to push whatever
 /// its parent pushed, or it paints outside a shrinking parent.
 fn clips_imposed_by(
-    node: &crate::tree::LayoutNode,
+    node: &LayoutNode,
     abs_origin: Point,
-) -> crate::scene::chunk::InheritedClips {
-    let mut clips = crate::scene::chunk::InheritedClips::new();
+) -> InheritedClips {
+    let mut clips = InheritedClips::new();
     if node.style.clip.any() {
         let painted = node.resolved_rect;
         clips.push(InheritedClip {
@@ -56,7 +54,7 @@ fn clips_imposed_by(
 #[derive(Clone, Copy)]
 pub(crate) struct StackFrame<'a> {
     pub(crate) parent_tx: Transform,
-    pub(crate) inherited: &'a crate::scene::chunk::InheritedClips,
+    pub(crate) inherited: &'a InheritedClips,
 }
 
 pub(crate) struct StackWalk<'a> {
@@ -128,7 +126,7 @@ pub(crate) fn build_stacking_tree(
                 walk,
             );
 
-            if child.paint_layer() == crate::tree::node::PaintLayer::Below(effective_z) {
+            if child.paint_layer() == PaintLayer::Below(effective_z) {
                 current_ctx.negative_z.push(Box::new(child_ctx));
             } else {
                 current_ctx.positive_z.push(Box::new(child_ctx));
