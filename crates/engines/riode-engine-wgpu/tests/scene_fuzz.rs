@@ -1,7 +1,8 @@
 // Responsibility: The randomized-scene fuzzer: random scenes must render
 // without panics, and the same scene must render to the same pixels.
 
-use riode::foundation::{Color, DamageRegion, ResolvedRect};
+use riode::foundation::{Color, ResolvedRect};
+use riode::render::DamageRegion;
 use riode::foundation::Point;
 use riode::scene::command::SceneCommand;
 use riode::scene::scene::Scene;

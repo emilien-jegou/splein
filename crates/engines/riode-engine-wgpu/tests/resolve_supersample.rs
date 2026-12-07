@@ -11,7 +11,8 @@
 //! stands for returns one flat tone. The control arm renders the same pattern at a factor of
 //! one, where it is a plain one-texel checker in the frame and no filter may flatten it.
 
-use riode::foundation::{Color, DamageRegion, LayerPaint, Point, ResolvedRect};
+use riode::foundation::{Color, LayerPaint, Point, ResolvedRect};
+use riode::render::DamageRegion;
 use riode::scene::command::SceneCommand;
 use riode::scene::scene::Scene;
 use riode_engine_wgpu::{ReadbackBuffer, WgpuContext, WgpuRenderer};

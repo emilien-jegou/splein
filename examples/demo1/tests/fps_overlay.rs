@@ -12,7 +12,8 @@
 #[path = "../../common/fps.rs"]
 mod fps;
 
-use riode::foundation::{Color, DamageRegion, ResolvedRect};
+use riode::foundation::{Color, ResolvedRect};
+use riode::render::DamageRegion;
 use riode::prelude::*;
 use riode::scene::scene::Scene;
 use riode_engine_wgpu::{WgpuContext, WgpuRenderer};

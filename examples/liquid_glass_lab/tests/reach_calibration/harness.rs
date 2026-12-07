@@ -1,7 +1,8 @@
 // Responsibility: Renders arms of the calibration scene and finds the smallest reach that matches
 // the oracle.
 
-use riode::foundation::{Color, DamageRegion, LayerPaint, ResolvedRect};
+use riode::foundation::{Color, LayerPaint, ResolvedRect};
+use riode::render::DamageRegion;
 use riode_engine_wgpu::{ReadbackBuffer, WgpuContext, WgpuRenderer};
 
 use super::scene::{scene, Card, Page, H, HISTORY, HISTORY_REACH, W};

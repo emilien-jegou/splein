@@ -1,6 +1,7 @@
 // Responsibility: Guards region-sized targets for backdrop-reading layers.
 
-use riode::foundation::{Chain, Color, DamageRegion, LayerPaint, Needs, Point, ResolvedRect};
+use riode::foundation::{Chain, Color, LayerPaint, Needs, Point, ResolvedRect};
+use riode::render::DamageRegion;
 use riode::scene::command::{LayerId, SceneCommand};
 use riode::scene::scene::Scene;
 use riode_engine_wgpu::{ReadbackBuffer, WgpuContext, WgpuRenderer};

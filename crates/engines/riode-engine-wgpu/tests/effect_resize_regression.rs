@@ -1,6 +1,7 @@
 // Responsibility: Guards cached effect bindings against viewport-resize regressions.
 
-use riode::foundation::{Color, DamageRegion, Chain, LayerPaint, Point, ResolvedRect};
+use riode::foundation::{Color, Chain, LayerPaint, Point, ResolvedRect};
+use riode::render::DamageRegion;
 use riode::scene::command::{LayerId, SceneCommand};
 use riode::scene::scene::Scene;
 use riode_engine_wgpu::WgpuContext;

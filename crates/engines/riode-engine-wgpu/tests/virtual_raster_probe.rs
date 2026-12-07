@@ -12,7 +12,8 @@
 // Purpose: reproduce and localize the user's "rows show for a split second
 // then disappear; most of the time empty" on the real software rasterizer.
 
-use riode::foundation::{Color, DamageRegion, Point, ResolvedRect, ScrollShift};
+use riode::foundation::{Color, Point, ResolvedRect};
+use riode::render::{DamageRegion, ScrollShift};
 use riode::scene::chunk::{InheritedClip, InheritedClips};
 use riode::scene::command::SceneCommand;
 use riode::scene::scene::Scene;

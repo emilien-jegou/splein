@@ -1,6 +1,7 @@
 // Responsibility: The path-vertex upload gate: path geometry reaches the GPU once per frame.
 
-use riode::foundation::{Color, DamageRegion, Point, ResolvedRect};
+use riode::foundation::{Color, Point, ResolvedRect};
+use riode::render::DamageRegion;
 use riode::scene::command::SceneCommand;
 use riode::scene::scene::Scene;
 use riode_engine_wgpu::{ReadbackBuffer, WgpuContext, WgpuRenderer};

@@ -8,7 +8,8 @@
 //! That is the whole claim of II.7.7: the last step of the frame throws precision away, and a
 //! half-LSB of ordered noise is what turns a visible band into invisible noise.
 
-use riode::foundation::{Chain, Color, DamageRegion, LayerPaint, Point, ResolvedRect};
+use riode::foundation::{Chain, Color, LayerPaint, Point, ResolvedRect};
+use riode::render::DamageRegion;
 use riode::scene::command::{LayerId, SceneCommand};
 use riode::scene::scene::Scene;
 use riode_engine_wgpu::{ReadbackBuffer, WgpuContext, WgpuRenderer};

@@ -4,7 +4,8 @@
 /// pass reaches its crate-level imports through here, never through `crate::` from inside the
 /// folder.
 mod imports {
-    pub(super) use crate::foundation::{DamageRegion, LayerPaint, Point, ResolvedRect, Transform};
+    pub(super) use crate::foundation::{LayerPaint, Point, ResolvedRect, Transform};
+    pub(super) use crate::render::DamageRegion;
     pub(super) use crate::runtime::frame_profile::component_work_span;
     pub(super) use crate::runtime::frame_trace;
     pub(super) use crate::scene::chunk::{InheritedClip, InheritedClips, SceneChunk};
@@ -19,7 +20,8 @@ pub(crate) mod emit;
 pub(crate) mod hierarchy;
 pub(crate) mod stacking;
 
-use crate::foundation::{DamageRegion, Point, ResolvedRect};
+use crate::foundation::{Point, ResolvedRect};
+use crate::render::DamageRegion;
 use crate::scene::chunk::InheritedClips;
 use crate::scene::Scene;
 use crate::tree::NodeId;

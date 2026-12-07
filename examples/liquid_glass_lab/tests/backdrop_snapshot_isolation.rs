@@ -2,7 +2,8 @@
 // recycled snapshot texture whose unfilled margin still held the previous page mixed that page
 // into the frost wherever the chain samples across the region's edge.
 
-use riode::foundation::{Chain, Color, DamageRegion, LayerPaint, Pass, Point, ResolvedRect};
+use riode::foundation::{Chain, Color, LayerPaint, Pass, Point, ResolvedRect};
+use riode::render::DamageRegion;
 use riode::scene::command::{LayerId, SceneCommand};
 use riode::scene::scene::Scene;
 use riode_engine_wgpu::{ReadbackBuffer, WgpuContext, WgpuRenderer};

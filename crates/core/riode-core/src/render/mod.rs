@@ -20,6 +20,8 @@
 
 pub mod damage;
 pub mod error;
+pub mod hint;
 
 pub use damage::{damage_tiles, DamageTile};
 pub use error::BackendError;
+pub use hint::{DamageRegion, ScrollShift};

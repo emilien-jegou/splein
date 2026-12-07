@@ -13,7 +13,8 @@
 mod common;
 
 use common::{look_right, paint, renderer as fresh, HEIGHT, WIDTH};
-use riode::foundation::{Color, DamageRegion, LayerPaint, Point, ResolvedRect};
+use riode::foundation::{Color, LayerPaint, Point, ResolvedRect};
+use riode::render::DamageRegion;
 use riode::scene::command::{LayerId, SceneCommand};
 use riode::scene::scene::Scene;
 use riode_primitives::Fill;

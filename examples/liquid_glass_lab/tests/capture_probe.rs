@@ -7,7 +7,8 @@
 //! box chain could not pass and the pyramid must: a box filter's transition width does not
 //! scale with `sigma` the way a Gaussian's does.
 
-use riode::foundation::{Chain, Color, DamageRegion, Geo, LayerPaint, Needs, Outsets, Pass, Point, Reach, ResolvedRect};
+use riode::foundation::{Chain, Color, Geo, LayerPaint, Needs, Outsets, Pass, Point, Reach, ResolvedRect};
+use riode::render::DamageRegion;
 use riode::scene::command::{LayerId, SceneCommand};
 use riode::scene::scene::Scene;
 use riode_engine_wgpu::{ReadbackBuffer, WgpuContext, WgpuRenderer};

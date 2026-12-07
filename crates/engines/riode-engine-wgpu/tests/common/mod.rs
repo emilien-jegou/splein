@@ -2,9 +2,8 @@
 
 #![allow(dead_code, unreachable_pub)]
 
-use riode::foundation::{
-    Chain, Color, DamageRegion, Geo, Needs, Outsets, Pass, Point, Reach, ResolvedRect,
-};
+use riode::foundation::{Chain, Color, Geo, Needs, Outsets, Pass, Point, Reach, ResolvedRect};
+use riode::render::DamageRegion;
 use riode::scene::scene::Scene;
 use riode_engine_wgpu::{Extent, ReadbackBuffer, RenderOptions, WgpuContext, WgpuRenderer};
 

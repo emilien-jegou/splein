@@ -206,7 +206,7 @@ impl Backend for WgpuBackend {
                 frame.damage.rects().len() + frame.extra_damage.len(),
             ),
         );
-        let mut cull = riode::foundation::DamageRegion::new();
+        let mut cull = riode::render::DamageRegion::new();
         for r in frame.damage.rects().iter().chain(frame.extra_damage.iter()) {
             cull.push(*r);
         }

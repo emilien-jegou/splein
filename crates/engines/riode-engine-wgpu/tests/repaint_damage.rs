@@ -3,7 +3,8 @@
 mod common;
 
 use common::{assert_stable, full_damage, paint, renderer};
-use riode::foundation::{Chain, DamageRegion, LayerPaint, Needs, Pass, Point, ResolvedRect};
+use riode::foundation::{Chain, LayerPaint, Needs, Pass, Point, ResolvedRect};
+use riode::render::DamageRegion;
 use riode::scene::command::{LayerId, SceneCommand};
 use riode::scene::scene::Scene;
 use riode_primitives::{effects::Opacity, Fill};

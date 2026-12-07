@@ -18,7 +18,8 @@
 //! need it, and it is pixel math, not a platform.
 
 use super::super::foundation::narrow::{self, Rounding};
-use super::super::foundation::{DamageRegion, ResolvedRect};
+use super::super::foundation::ResolvedRect;
+use super::hint::DamageRegion;
 
 /// Clamped integer damage tile: origin plus extent, in buffer pixels.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]

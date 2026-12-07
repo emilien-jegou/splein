@@ -16,9 +16,8 @@
 //! covers the orb, the card keeps its stale columns and this fails on them — which is the
 //! "dependency-aware damage" item of Part II, expressed as an equality.
 
-use riode::foundation::{
-    Chain, Color, DamageRegion, Geo, LayerPaint, Needs, Outsets, Pass, Point, Reach, ResolvedRect,
-};
+use riode::foundation::{Chain, Color, Geo, LayerPaint, Needs, Outsets, Pass, Point, Reach, ResolvedRect};
+use riode::render::DamageRegion;
 use riode::scene::command::{LayerId, SceneCommand};
 use riode::scene::scene::Scene;
 use riode_engine_wgpu::{ReadbackBuffer, WgpuContext, WgpuRenderer};

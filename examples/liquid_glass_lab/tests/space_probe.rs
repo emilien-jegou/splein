@@ -7,7 +7,8 @@
 //! that, in the two places a mistake would show: white (where every encode is a fixed point)
 //! and a mid grey (where one extra or one missing encode is a visible shift).
 
-use riode::foundation::{Chain, Color, DamageRegion, Geo, LayerPaint, Needs, Pass, Point, ResolvedRect, Space};
+use riode::foundation::{Chain, Color, Geo, LayerPaint, Needs, Pass, Point, ResolvedRect, Space};
+use riode::render::DamageRegion;
 use riode::scene::command::{LayerId, SceneCommand};
 use riode::scene::scene::Scene;
 use riode_engine_wgpu::{ReadbackBuffer, WgpuContext, WgpuRenderer};

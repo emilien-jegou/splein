@@ -1,6 +1,7 @@
 // Responsibility: The workload's geometry, its elements, and what a frame has to repaint.
 
-use riode::foundation::{Chain, DamageRegion, Geo, LayerPaint, ResolvedRect};
+use riode::foundation::{Chain, Geo, LayerPaint, ResolvedRect};
+use riode::render::DamageRegion;
 use riode::runtime::RendererCounters;
 use riode::scene::command::{LayerId, SceneCommand};
 use riode_primitives::primitives::shadow::Shadow;

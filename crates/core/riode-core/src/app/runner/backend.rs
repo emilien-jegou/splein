@@ -6,7 +6,8 @@ use std::time::Duration;
 #[cfg(feature = "desktop")]
 use winit::window::Window;
 
-use crate::foundation::{Color, DamageRegion, ResolvedRect};
+use crate::foundation::{Color, ResolvedRect};
+use crate::render::DamageRegion;
 use crate::render::BackendError;
 use crate::scene::Scene;
 /// Target surface geometry and clear color for one presented frame.

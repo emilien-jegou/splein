@@ -9,7 +9,8 @@ mod imports {
     pub(super) use crate::dsl::element::Element;
     pub(super) use crate::dsl::reconciler::{reconcile, replace_child, ChildSlot};
     pub(super) use crate::dsl::IntoElement;
-    pub(super) use crate::foundation::{Color, DamageRegion, Key, Point, ResolvedRect, Transform};
+    pub(super) use crate::foundation::{Color, Key, Point, ResolvedRect, Transform};
+    pub(super) use crate::render::DamageRegion;
     #[cfg(feature = "hot-reload")]
     pub(super) use crate::hot_reload::{HotReload, HotReloadStats, ReloadReport, SharedFactory};
     pub(super) use crate::input::selection::ContentSpan;

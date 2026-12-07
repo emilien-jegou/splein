@@ -12,7 +12,8 @@
 //! reading the half the previous one wrote" -- the ping-pong path nothing else in the suite
 //! exercises on purpose.
 
-use riode::foundation::{Chain, Color, DamageRegion, Geo, LayerPaint, Pass, Point, ResolvedRect};
+use riode::foundation::{Chain, Color, Geo, LayerPaint, Pass, Point, ResolvedRect};
+use riode::render::DamageRegion;
 use riode::scene::command::{LayerId, SceneCommand};
 use riode::scene::scene::Scene;
 use riode_engine_wgpu::{PlanCensus, ReadbackBuffer, WgpuContext, WgpuRenderer};

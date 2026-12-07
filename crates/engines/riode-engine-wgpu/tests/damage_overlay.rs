@@ -14,7 +14,8 @@ mod common;
 
 use common::{full_damage, paint, pixel, renderer, renderer_with, HEIGHT, WIDTH};
 use riode_engine_wgpu::RenderOptions;
-use riode::foundation::{DamageRegion, LayerPaint, Point, ResolvedRect};
+use riode::foundation::{LayerPaint, Point, ResolvedRect};
+use riode::render::DamageRegion;
 use riode::scene::command::SceneCommand;
 use riode::scene::scene::Scene;
 use riode_primitives::Fill;

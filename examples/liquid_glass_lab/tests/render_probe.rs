@@ -2,7 +2,8 @@
 // known backdrop and reports what each converted stage actually puts on screen, so a
 // stage that renders nonsense is caught by numbers instead of by eye.
 
-use riode::foundation::{Chain, Color, DamageRegion, LayerPaint, Needs, Pass, Point, ResolvedRect};
+use riode::foundation::{Chain, Color, LayerPaint, Needs, Pass, Point, ResolvedRect};
+use riode::render::DamageRegion;
 use riode::scene::command::{LayerId, SceneCommand};
 use riode::scene::scene::Scene;
 use riode_engine_wgpu::{ReadbackBuffer, WgpuContext, WgpuRenderer};

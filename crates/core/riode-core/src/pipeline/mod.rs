@@ -53,7 +53,8 @@
 mod imports {
     pub(super) use crate::anim::config::layout_spring;
     pub(super) use crate::anim::track::ScalarTrack;
-    pub(super) use crate::foundation::{Clip, DamageRegion, Point, ResolvedRect, Transform};
+    pub(super) use crate::foundation::{Clip, Point, ResolvedRect, Transform};
+    pub(super) use crate::render::DamageRegion;
     pub(super) use crate::tree::{
         DirtyFlags, LayoutNode, NodeId, SlotPhase, StaticProof, TreeArena,
     };

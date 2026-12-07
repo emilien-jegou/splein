@@ -10,7 +10,8 @@ mod common;
 
 use common::{full_damage, paint, pixel, renderer_with, HEIGHT, WIDTH};
 use riode_engine_wgpu::RenderOptions;
-use riode::foundation::{Chain, DamageRegion, LayerPaint, Point, ResolvedRect};
+use riode::foundation::{Chain, LayerPaint, Point, ResolvedRect};
+use riode::render::DamageRegion;
 use riode::scene::command::{LayerId, SceneCommand};
 use riode::scene::scene::Scene;
 use riode_primitives::{effects::Opacity, Fill};

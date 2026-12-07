@@ -14,7 +14,8 @@
 mod common;
 
 use common::{frost, full_damage, look_right, pixel, renderer, HEIGHT, WIDTH};
-use riode::foundation::{Chain, DamageRegion, LayerPaint, Point, ResolvedRect};
+use riode::foundation::{Chain, LayerPaint, Point, ResolvedRect};
+use riode::render::DamageRegion;
 use riode::scene::command::{LayerId, SceneCommand};
 use riode::scene::scene::Scene;
 use riode::scene::SceneChunk;

@@ -13,9 +13,8 @@
 mod common;
 
 use common::{paint, renderer as fresh, HEIGHT, WIDTH};
-use riode::foundation::{
-    Chain, DamageRegion, Geo, LayerPaint, Needs, Outsets, Pass, Point, Reach, ResolvedRect,
-};
+use riode::foundation::{Chain, Geo, LayerPaint, Needs, Outsets, Pass, Point, Reach, ResolvedRect};
+use riode::render::DamageRegion;
 use riode::scene::command::{LayerId, SceneCommand};
 use riode::scene::scene::Scene;
 use riode_primitives::Fill;

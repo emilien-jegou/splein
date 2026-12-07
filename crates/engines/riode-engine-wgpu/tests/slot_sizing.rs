@@ -14,7 +14,8 @@
 
 mod common;
 
-use riode::foundation::{Color, DamageRegion, LayerPaint, Point, ResolvedRect};
+use riode::foundation::{Color, LayerPaint, Point, ResolvedRect};
+use riode::render::DamageRegion;
 use riode::scene::command::{LayerId, SceneCommand};
 use riode::scene::scene::Scene;
 use riode_engine_wgpu::{set_encode_census_enabled, WgpuContext, WgpuRenderer};

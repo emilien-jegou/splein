@@ -6,7 +6,6 @@ file-length	crates/core/riode-core/src/anim/transition.rs
 file-length	crates/core/riode-core/src/dsl/flip.rs
 file-length	crates/core/riode-core/src/dsl/group_def.rs
 file-length	crates/core/riode-core/src/dsl/surface.rs
-file-length	crates/core/riode-core/src/foundation/geometry.rs
 file-length	crates/core/riode-core/src/foundation/spacing.rs
 file-length	crates/core/riode-core/src/dev/console.rs
 file-length	crates/core/riode-core/src/hot_reload/supervisor.rs

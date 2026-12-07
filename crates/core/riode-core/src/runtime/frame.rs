@@ -1,6 +1,7 @@
 // Single responsibility: Orchestrates the per-frame pass sequence: layout, damage, compile, and bounds commit.
 
-use crate::foundation::{Constraints, DamageRegion, ResolvedRect};
+use crate::foundation::{Constraints, ResolvedRect};
+use crate::render::DamageRegion;
 use crate::layout::LayoutResult;
 use crate::pipeline::{CompileResult, DamageOptions, DamagePlan};
 use crate::runtime::scheduler::FrameScheduler;

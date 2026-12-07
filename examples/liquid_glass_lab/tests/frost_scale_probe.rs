@@ -1,7 +1,8 @@
 // Responsibility: What the baseline frost delivers per raster scale: a Gaussian of the radius
 // it asks for, smooth on a curved edge, with no seam anywhere in the panel body.
 
-use riode::foundation::{Chain, Color, DamageRegion, LayerPaint, Pass, Point, ResolvedRect};
+use riode::foundation::{Chain, Color, LayerPaint, Pass, Point, ResolvedRect};
+use riode::render::DamageRegion;
 use riode::scene::command::{LayerId, SceneCommand};
 use riode::scene::scene::Scene;
 use riode_engine_wgpu::{ReadbackBuffer, WgpuContext, WgpuRenderer};

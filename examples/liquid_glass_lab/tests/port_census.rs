@@ -11,7 +11,8 @@
 //! the second test separates them.
 
 use liquid_glass_lab::labs::{LabAndroid, LabKit, LabMac26, LabMac27};
-use riode::foundation::{Chain, Color, DamageRegion, LayerPaint, Pass, Point, ResolvedRect};
+use riode::foundation::{Chain, Color, LayerPaint, Pass, Point, ResolvedRect};
+use riode::render::DamageRegion;
 use riode::scene::command::{LayerId, SceneCommand};
 use riode::scene::scene::Scene;
 use riode_engine_wgpu::{PlanCensus, WgpuContext, WgpuRenderer};
