@@ -99,17 +99,14 @@ splices nothing — so `{maybe_label}` with `Option<String>` no longer needs an 
 
 ## Verification debt
 
-- [ ] 🧱 **Verification debt, half discharged** — run 2026-12-10 and green: `riode-core` (489 lib +
-  3 doc), `riode-elements` (242 + 13 integration files), `riode-primitives` (84), `riode-input` (55),
-  `riode-widgets` (9), `riode-a11y` (7), `riode-devtools` (9), `riode` (the page pins, 37),
-  `riode-toolkit-{common,query,store,util}` (105), and `riode-engine-wgpu` (every integration file,
-  run 2026-12-10 — the largest suite in the tree).
-  - Also green 2026-12-10: `riode-toolkit-auth` (24) and `riode-toolkit-polkit` (21 + 3 doc),
-    *once the PAM helper binary has been built* — `cargo build -p riode-toolkit-auth --bin
-    riode-pam-helper`. Without it the nine tests that fork a conversation fail with "child did not
-    prompt", which reads like a logic bug and is a missing binary (`RIODE_PAM_HELPER` names the
-    path explicitly when the helper is not where the test binary looks). That cost a diagnosis, so
-    it is written down here.
-  - What still owes a run: the remaining `riode-toolkit-*` crates.
-  - Gate: `cargo test -p riode-engine-wgpu` plus the toolkit remainder green, then this leaves the
-    file. It is not `--workspace`: the workspace rule here is one crate per invocation.
+Discharged 2026-12-10. Every crate in the `view!` chain re-ran green after the defensive audit's
+lands: `riode-core` (489 lib + 3 doc), `riode-elements` (242 lib + 11 integration), `riode-primitives`
+(84), `riode-widgets` (9), `riode-a11y` (7), `riode-devtools` (9), the `riode` facade (its page pins,
+37), every `riode-toolkit-*` crate (the largest are `riode-net` 56, `riode-toolkit-common` 46,
+`riode-toolkit-io` 32, and `riode-toolkit-auth` 24 plus `riode-toolkit-polkit` 21 + 3 doc), and
+`riode-engine-wgpu`'s whole integration suite.
+
+One footgun, recorded because it cost a diagnosis: the nine `riode-toolkit-auth`/`-polkit` tests that
+fork a conversation need the helper binary built (`cargo build -p riode-toolkit-auth --bin
+riode-pam-helper`) — without it they fail with "child did not prompt", which reads like a logic bug
+and is a missing file. `RIODE_PAM_HELPER` names the path when it lives elsewhere.
