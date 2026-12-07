@@ -2,35 +2,29 @@
 
 > `[ ]` open · `[!]` deferred, with the reason · `[?]` unverified · there is no `[~]` — see `.agents/roadmap-process.md`
 
-What is left of `technical-roadmap.md`. Two facts from that document's baseline are now stale and
-this file states the current ones instead: the atlas is **multi-page** (each page 2048² R8, ~4 MB,
-lazily allocated; a page fills, a new one is appended, and only when every page is full does the
-newest repack — `glyph/atlas.rs`), and `AtlasEntry` carries only `u0/v0/u1/v1`, `w`, `h`, `page` —
-**no bearings**, which is exactly what the resident-glyph fast path needs. Nothing else in the
-phases below has landed: color glyphs have no representation, the atlas has no plot eviction, and
-transform scale does not reach raster identity.
+The last open items of what was `technical-roadmap.md` (archived under `keep_dont_delete/archive/`).
+Two facts from that document's baseline were stale and this file states the current ones instead: the
+atlas is **multi-page** (each page 2048² R8Unorm, ~4 MB, lazily allocated, capped at four; a page
+fills, a new one is appended, and only when every page is full does the newest repack —
+`glyph/atlas.rs`), and `AtlasEntry` carries only `u0/v0/u1/v1`, `w`, `h`, `page` — **no bearings**,
+which is exactly what the resident-glyph fast path needs.
+
+What has landed since the source document is not spread across the phases, because it changes what
+several of them still owe: the exact key, phase and quantized scale are already in glyph identity
+(`glyph/raster.rs`'s `atlas_key`, `texel::q16`), the atlas slot carries the scale, text-shadow has its
+own effect representation and blur stage (`scene/glyph_shadow.rs`, `text_shadow/`), atlas uploads are
+already batched into one pre-submit flush, and fallback font identity plus variation coordinates
+survive into the raster key. What has not: color glyphs have no representation, the atlas has no plot
+eviction, and the scene transform does not reach raster identity.
 
 Where the shapes live: shaping and the shaped-layout cache in `crates/core/riode-elements/src/text/`;
-scene glyph IR in `crates/core/riode-core/src/scene/glyph.rs`; raster and CPU bitmap cache in
-`crates/engines/riode-engine-wgpu/src/glyph/{raster.rs,glyph_cache.rs}`; atlas in `glyph/atlas.rs`;
-emission in `command/text.rs`; shader in `shaders/glyph.wgsl`; chunk reuse in
-`cache.rs` (engine root) + `cache/translate.rs` + `renderer/scene_build/`.
-
-## Reverify this file before working it
-
-- [ ] 🧱 **Reverify status** — written 2026-11-27 against `technical-roadmap.md`. Since then the text
-  layer became `riode::text` (the elements crate's module, one name for builder, shaping stack and
-  selection math), the two doors into a run's typography landed, and the engine's glyph pipeline moved
-  under `glyph/`. The "where the shapes live" paragraph below is the first thing to check, because every
-  phase item is scoped by it.
-  - Why: a phase scoped to a path that moved reads as work when it is a rename, and the reverse — a phase
-    that has quietly landed — is invisible. Phase 0 is the one that cannot be stale: nothing after it may
-    start until a baseline exists.
-  - Where: `crates/core/riode-elements/src/text/`, `crates/core/riode-core/src/scene/glyph.rs`,
-    `crates/engines/riode-engine-wgpu/src/glyph/` (`atlas.rs`, `raster.rs`, `glyph_cache.rs`),
-    `command/text.rs`, `shaders/glyph.wgsl`.
-  - Gate: every surviving item names a `file:symbol` that exists today, and Phase 0 is either still open
-    or deleted with the measurement that closed it.
+scene glyph IR in `crates/core/riode-core/src/scene/glyph.rs` and the shadow's effect record in
+`scene/glyph_shadow.rs`; the exact-coverage raster body in
+`crates/engines/riode-engine-wgpu/src/glyph/analytic.rs` (behind `raster.rs`), the CPU bitmap cache in
+`glyph/glyph_cache.rs`, the atlas in `glyph/atlas/` (`atlas.rs`, `page.rs`, `page/shelf.rs`,
+`page/repack.rs`); emission in `command/text.rs`; the shader in `src/shaders/glyph.wgsl`; the shadow's
+blur stage in `src/text_shadow/`; chunk reuse in `cache.rs` (engine root) + `cache/translate.rs` +
+`renderer/scene_build/`.
 
 ## Baseline and requirements (must happen before any mode work)
 
@@ -48,15 +42,17 @@ emission in `command/text.rs`; shader in `shaders/glyph.wgsl`; chunk reuse in
   - Must decide: selection granularity (representation, font/strike identity, paint/effects, transform compatibility, scale, GPU support); path candidates and their eligibility, quality/perf tradeoffs, resource needs and fallback; subrun identity and reuse — kept separate from shaped-layout identity, bitmap identity, atlas locator validity and scene-chunk reuse; which paint properties belong in raster keys versus draw time; batching/ordering that preserves compositing order; fallback for unsupported formats/transforms/GPUs/atlas pressure/oversized glyphs; and per-subrun diagnostics naming the chosen mode and fallback reason.
   - Gate: a written decision table and data-flow sketch (shaping → subrun selection → resource preparation → atlas/path resolution → drawing → invalidation) reviewed before any new mode is implemented; the current coverage path stays a valid fallback throughout.
 
-- [ ] ⚡ **Phase 2 — quality-preserving resident glyph fast path** — store bitmap `left`/`top` bearings in atlas cell metadata alongside dimensions and UVs (preserved through repack), derive the exact key/phase/quantized scale, and probe the atlas *before* the CPU bitmap cache.
-  - Why: on a chunk miss, glyph emission currently enters the CPU bitmap path before checking for an existing atlas entry, so resident glyphs re-do work they do not need; bearings are the missing metadata.
-  - Where: `glyph/atlas/page.rs` (`AtlasEntry`), `glyph/atlas.rs:128` (`insert`, plus the coverage-insert path `:168`), `command/text.rs`.
+- [ ] ⚡ **Phase 2 — quality-preserving resident glyph fast path** — store bitmap `left`/`top` bearings in atlas cell metadata alongside dimensions and UVs (preserved through repack), and probe the atlas *before* the CPU bitmap cache.
+  - Landed: the exact key, the phase and the quantized scale — `GlyphRasterizer::atlas_key` (`glyph/raster.rs:176`), `sq16 = texel::q16(q)` (`command/text.rs:111`), and the slot `(u16, u64, u8, u16)` (`glyph/atlas.rs:12`).
+  - Why: on a chunk miss, glyph emission enters the CPU bitmap path first (`raster.rs:381`, `if let Some(cached) = self.bitmaps.get(&cache_key, 0)`), so resident glyphs re-do work they do not need; bearings are the missing metadata.
+  - Where: `glyph/atlas/page.rs:14-24` (`AtlasEntry`), `glyph/atlas.rs:129` (`insert`, plus the coverage-insert path `:169`), `command/text.rs:163,175` (where the atlas probe would move to).
   - Gate: identical glyph identity, phase, scale, quad placement equations and coverage; zero CPU bitmap lookups on a repeated-glyph frame. Proceed only if the baseline shows material emitted-glyph work on frames that miss chunk replay.
   - Needs: human inspection of a minimal repeated-glyph demo with fractional positions, multiple sizes and an atlas repack **before** tests are written; if placement or coverage differs, reopen the phase rather than assume the optimization is neutral.
 
 - [ ] 🧱 **Phase 4 — a color glyph representation** — a distinct color path and storage for non-mask glyph imagery (bitmap strikes, COLR/CPAL paint graphs including newer variants, SVG glyphs — whichever the pinned Swash version can supply), instead of forcing color into the R8 coverage atlas.
+  - State today: untouched. `raster.rs:279-280` requests `Source::ColorOutline`/`ColorBitmap` and `:296-307` throws the non-mask payload away as a zeroed `CachedBitmap`; the atlas page is R8 and the shader reads `.r` (`src/shaders/glyph.wgsl:48-49`). No COLR/CPAL code exists anywhere.
   - Why: the coverage path cannot preserve color pixels; both inspected renderers treat color as its own representation.
-  - Where: beside `glyph/atlas.rs` (a second atlas type or page format), `glyph/raster.rs:189,213` (current fallback notes for emoji strikes), `shaders/glyph.wgsl`.
+  - Where: beside `glyph/atlas.rs` (a second atlas type or page format), `glyph/raster.rs:190,214` (current fallback notes for emoji strikes), `src/shaders/glyph.wgsl`.
   - Must specify: supported font color mechanisms and Swash sources; pixel format, color space, alpha and filtering; cache identity for color/raster properties; capacity and fallback when a source is unsupported; whether color glyphs share chunk/generation invalidation.
   - Gate: human review with real color fonts and explicit unsupported-source fallback. Source availability alone does not establish correct color rendering.
 
@@ -67,30 +63,36 @@ emission in `command/text.rs`; shader in `shaders/glyph.wgsl`; chunk reuse in
   - Gate: a written wgpu-safe lifetime coordination argument (when queue uploads become visible, what cached geometry may reference) **before** implementation, plus measured churn/uploads/evictions/re-emission on a large changing workload. Human review if invalidation changes visibly.
   - Needs: a Riode equivalent of a GPU-safe reuse signal — the draw-token idea; without it, eviction is unsound.
 
-- [ ] 🐛 **Phase 5 — transform-scale policy** — state expected behavior separately for translation, device scale, uniform scale, non-uniform scale, rotation, shear and perspective (where supported), then make raster scale and transform compatibility explicit in glyph identity and reuse validity.
-  - Why: scene transforms move quad geometry but raster scale comes from device scale, so scaled text reuses the wrong rasterization today; every candidate fix changes raster identity and cache pressure.
-  - Where: `crates/core/riode-core/src/scene/glyph.rs` (identity), `glyph/raster.rs` (keys), `command/text.rs` (placement).
+- [ ] 🐛 **Phase 5 — transform-scale policy** — state expected behavior separately for translation, device scale, uniform scale, non-uniform scale, rotation, shear and perspective (where supported), then make the remaining half of raster scale explicit.
+  - Landed: the quantized raster scale is in glyph identity and in the atlas slot, and transform compatibility is already in reuse validity — `exact_cache_key(…, q16(s))` (`glyph/raster.rs:533`), `scale_q16` in the slot, and the `Transform::is_translation` gate in chunk reuse (`cache.rs:105-108`, `renderer/scene_build/cache_chunk.rs:32-36`).
+  - Why: scene transforms move quad geometry but the raster scale comes from device density × render scale (`renderer/init.rs:194`), so a uniformly scaled run stretches a device-scale raster; every candidate fix changes raster identity and cache pressure.
+  - Where: `glyph/raster.rs` (the keys — identity lives here, not in `scene/glyph.rs`), `command/text.rs:110` (`quantize_raster_scale`), `renderer/init.rs:194`.
   - Must specify: bucket quantization, fallback, maximum raster work/size, cache invalidation; do not copy Ganesh SDF thresholds — its selection is conditional on configuration, GPU support, paint and matrix.
   - Gate: human review across an explicit transform matrix at tiny, ordinary and large sizes.
 
 - [ ] 🔬 **Phase 6 — text strokes and mask filters (scope decision first)** — decide whether these are requirements; if so, define effect semantics, coordinate space, scope (glyph/run/block), clip and damage bounds, color/blending and performance expectations.
-  - Why: the glyph draw path has no text-specific stroke or mask-filter representation, and effects that change stored coverage must enter both CPU and GPU raster identity; ink bounds and damage must be defined or correct pixels get clipped away.
-  - Where: `scene/glyph.rs`, `glyph/raster.rs`, `shaders/glyph.wgsl`, `command/text.rs`.
+  - Landed, for shadows only: `GlyphShadowLayer { dx, dy, sigma, spread, opacity }` with `outset()` (`scene/glyph_shadow.rs:21-40`), carried on `SceneCommand::DrawGlyphs` (`scene/command.rs:92`) and executed by a blur stage with its own cache (`src/text_shadow/`).
+  - Why: the glyph draw path has a text-shadow representation but no stroke or general mask-filter one, and effects that change stored coverage must enter both CPU and GPU raster identity; ink bounds and damage must be defined or correct pixels get clipped away.
+  - Where: `scene/glyph.rs`, `scene/glyph_shadow.rs` (the shape to copy), `glyph/raster.rs`, `src/shaders/glyph.wgsl`, `command/text.rs`.
   - Gate: an approved effect contract and use cases before implementation; human review decides visual correctness. Prefer reusable coverage plus shader-time effects where that meets the requirement.
 
 - [ ] 🧱 **Phase 7 — capability integration and workload tuning** — integrate the selection policy with a capability table (GPU features/limits → preferred paths and fallbacks), keeping the coverage path wherever supported, and verify resource creation against actual device limits instead of a fixed atlas dimension.
-  - Why: the device requests only `PIPELINE_CACHE | TIMESTAMP_QUERY` (`context.rs:171-172`) and the atlas format/dimensions are fixed; a second GPU class must degrade by policy, not by panic or by silent wrong pixels.
+  - Why: the device requests only `PIPELINE_CACHE | TIMESTAMP_QUERY` (`context.rs:177-178`), `limits` comes from `downlevel_defaults()` (so `max_texture_dimension_2d` is 2048 while `ATLAS_SIZE` is a bare 2048 constant never compared to it, `glyph/atlas/page/shelf.rs`), and the atlas format is fixed; a second GPU class must degrade by policy, not by panic or by silent wrong pixels.
   - Where: `crates/engines/riode-engine-wgpu/src/context.rs` (device request, limits), `glyph/atlas.rs`, `pipeline/`.
   - Gate: measured large/changing workloads across the target GPU classes; budgets, preparation scheduling and fallback thresholds tuned only against those traces, with visual review kept separate from benchmarking.
 
 ## Cross-cutting questions that gate the phases above
 
-- [ ] 🔬 **Font fallback, shaping and script correctness** — verify required fallback behavior across scripts, emoji sequences, bidirectional text, ligatures and complex shaping, and that fallback font identity and variation coordinates survive into raster keys and scene reuse. Parley is the shaping layer; an atlas does not replace it.
+- [ ] 🔬 **Font fallback, shaping and script correctness** — verify required fallback behavior across scripts, emoji sequences, bidirectional text, ligatures and complex shaping.
+  - Landed: fallback font identity and variation coordinates do survive into the keys — `base_key` hashes the font allocation, face index, glyph id, size quantum and `font.coords` (`glyph/raster.rs:522-531`), and each (font file, axis set) pair, fallback included, is its own `FontRef` (`scene/glyph.rs:66-73`). Parley is the shaping layer (`riode-elements`' `text-runtime` feature); an atlas does not replace it.
+  - Remains: the verification itself, which the `text/min_content.rs:10` note (bidi runs "may under- or over-report by one segment") says is not done.
 - [ ] 🔬 **Hinting, subpixel positioning and display policy** — define the intended policy across display scales and motion, and validate whether the current stationary-vs-moving Y phase selection and the 16 px hinting threshold are *desired* product policy. Do not change them as a side effect of cache work.
 - [ ] 🔬 **Color glyph completeness** — determine which color mechanisms the required fonts actually use and what the pinned Swash supports; selecting a color source in code is not evidence its data reaches the shader.
-- [ ] 🔬 **Frame-batched glyph preparation** — Impeller collects text frames and prepares missing atlas entries before the render pass; Riode rasterizes as glyphs are emitted on a chunk miss. Evaluate only if traces show CPU raster/locking or upload scheduling is a bottleneck — it adds scheduling, temporary-frame identity and missing-glyph handling, and is not inherently faster.
+- [ ] 🔬 **Frame-batched glyph preparation** — Impeller collects text frames and prepares missing atlas entries before the render pass; Riode still rasterizes as glyphs are emitted on a chunk miss. Evaluate only if traces show CPU raster/locking or upload scheduling is a bottleneck.
+  - Landed: the *upload* half — a per-page `PendingUpload` queue drained by one `flush_uploads` before anything submits (`glyph/atlas/page.rs:41-47,167-198`, `renderer/scene.rs:185-192`). What remains is the rasterization pass itself, plus missing-glyph handling.
 - [ ] 🔬 **Paint/effect identity and cache layering** — audit every future raster-affecting input (stroke, embolden, palette/color settings, hinting mode, transform bucket) against both CPU and GPU cache identity; color-only effects generally stay outside coverage identity.
 - [ ] 🔬 **Glyph bounds, clipping and damage** — anything transformed, stroked or filtered extends beyond ordinary glyph bounds; define conservative ink bounds and damage invalidation before implementing those paths.
+  - Landed, for shadows: a conservative outset (sigma·3 + spread + max offset, `scene/glyph_shadow.rs:36-40`) computed by `text_shadow/geometry.rs:137` and used to size the offscreen target (`text_shadow.rs:49`). Remains: nothing consumes that outset for pipeline extent, clip or damage (`pipeline/compile/hierarchy.rs` has no shadow hit), and no rule exists for stroked or filtered text.
 
 ## Decisions that bind
 

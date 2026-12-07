@@ -7,26 +7,10 @@ landed since it was written and is dropped here: direct `after_children` overlay
 change tracking, damage-driven bounds commit, region-sized layer targets and composites, the tile
 damage mask with a chunk spatial index, one emission per chunk per frame under a scissor stream,
 dirty-range uploads, the multi-page glyph atlas, the retained-layer raster cache, one staged write
-per frame for material rings, the `imports` modules, and the engine's `mod` + curated `pub use`
+per frame for material rings, `mod imports` in 36 modules, and the engine's `mod` + curated `pub use`
 surface. What is left is the work those wins were blocked on, plus the two leaks that still gate a
 second backend. Domain-isolation findings keep their IDs in `audit.md`; defensive gates are in
 `audit-defensive.md`.
-
-## Reverify this file before working it
-
-- [ ] 🧱 **Reverify status** — written 2026-11-27, and the module tree it complains about has moved
-  since: `__contract` holds the macro-named paths, the prelude globs an enumerated `foundation::authoring`
-  list, the tree's plumbing is crate-only behind `window_size`/`is_settling_presence`/`axes_of`, `app/mod.rs`
-  split into `app/run.rs`, the build notes moved to `runtime/instances.rs`, and `hot_reload` is behind a
-  feature. Read each item against the code before working one.
-  - Why: three items — "Split `Engine`", "Close core's module tree", "`imports` modules for core's worst
-    folders" — were written against a shape the isolation pass has partly answered, and an item that
-    describes work half-done in another file is how the same refactor gets scheduled twice. What
-    survives the read is the half a *second backend* waits on, which is the ranking that matters here.
-  - Where: `crates/core/riode-core/src/lib.rs` (the `pub mod` list), `runtime/engine.rs`, `app/run.rs`,
-    `foundation/`, and the paint ABI still inside `pipeline/` and `scene/`.
-  - Gate: every surviving item names a `file:symbol` that exists today, and the two leaks (the paint ABI,
-    the second backend's seam) are stated as the reason whatever is left is ordered the way it is.
 
 ## Frame pipeline
 
@@ -41,7 +25,7 @@ second backend. Domain-isolation findings keep their IDs in `audit.md`; defensiv
   vertices are still shifted one at a time in `CachedChunk::append` and re-uploaded whole, and any scale or
   rotation misses the key and re-lowers the command stream into new vertices.
   - Why: the GPU never sees a retained, movable chunk; every animated position change still pays a full vertex upload.
-  - Where: `crates/engines/riode-engine-wgpu/src/command/sink.rs` (`device_tx` applied per op), `renderer/scene_build/rasterize.rs`, the chunk key in `cache.rs`, the vertex shaders under `shaders/`.
+  - Where: `crates/engines/riode-engine-wgpu/src/command/sink.rs` (`device_tx` applied per op), `renderer/scene_build/rasterize.rs`, the chunk key in `cache.rs`, the vertex shaders under `src/shaders/`.
   - Gate: on a translate-only frame of `examples/motion_reorder`, the counters report 0 fresh chunks and 0 vertex uploads while the pixels still move.
   - Needs: a decided key contract — content hash + clip + scale stay in the key, placement becomes a per-chunk uniform.
 - [ ] ⚡ **Worker pool for chunk lowering, glyph raster, and hashing** — the frame is single-threaded: the threads core spawns serve other work (`reactive/task/pool.rs` for user tasks, `app/telemetry.rs`, the hot-reload builder), and no pass of `runtime/frame.rs` runs off the caller's thread.
@@ -64,47 +48,54 @@ second backend. Domain-isolation findings keep their IDs in `audit.md`; defensiv
 
 - [ ] 🧱 **Extract the paint ABI out of core** — `Pass` still carries `fn wgsl() -> &'static str`, `uniform_size()` and `write_uniforms()` in core, and the engine composes shaders by string substitution. This is the research's one Critical leak and the last thing keeping a second backend honest.
   - Why: core owns a shader dialect and a uniform layout, so "backend-neutral" is a claim about the dependency graph, not about the types; it also gates precompiled pipelines and any non-wgpu rasterizer.
-  - Where: `crates/core/riode-core/src/foundation/pass.rs:164-167`, impls in `foundation/solid.rs:67`, `foundation/chain.rs:192`, and the rest of `foundation/`; substitution lives in `crates/engines/riode-engine-wgpu/src/material_pipeline.rs`.
+  - Where: `crates/core/riode-core/src/foundation/pass.rs:165-167` (the three declarations, 31 hits tree-wide), impls in `foundation/solid.rs:63-71`, `foundation/chain.rs:189-195`, `dsl/presence.rs:262-274`, and the rest of `foundation/`; substitution lives in `crates/engines/riode-engine-wgpu/src/material_pipeline.rs`.
   - Gate: `grep -rn "wgsl\|uniform_size\|write_uniforms" crates/core/riode-core/src` returns nothing, and a `PaintStage` (CPU params) plus a `WgpuStageCodegen` adapter reproduce every demo's pixels.
   - Needs: single source of truth for `ElementGeo` and uniform sizes *before* the move, or the sizes drift between the two halves.
-- [ ] 🧱 **Content ids for shareable payloads** — cache keys still hash pointers; there is no `ContentId` type anywhere in `crates/`.
+- [ ] 🧱 **Content ids for shareable payloads** — one raw-address key is left; there is still no `ContentId` type anywhere in `crates/`.
+  - Landed: chunk keys hash content (`cache.rs:59-62`), material keys hash the composed stage code (`material_pipeline.rs:30,76`), and glyph keys are structural (`glyph/glyph_cache.rs:139`).
   - Why: pointer identity blocks every shared, persistent or parallel cache, and makes "same content" unreproducible across runs.
-  - Where: `crates/engines/riode-engine-wgpu/src/cache.rs`, `material_pipeline.rs`, `image.rs`, and the glyph run keys.
-  - Gate: no cache key contains a raw address without a comment stating the retention invariant and why a content id is not used.
+  - Where: `crates/engines/riode-engine-wgpu/src/image.rs:101` (`Arc::as_ptr(&image.data) as usize`), with no retention comment.
+  - Gate: no cache key contains a raw address without a comment stating the retention invariant and why a content id is not used — or the type exists and the key uses it.
 - [ ] 🧱 **Damage primitive and its policy out of `foundation`** — `DamageRegion` still lives in `foundation/geometry.rs` with `MAX_RECTS = 4` and the scroll/age reasoning that used to accompany it, while `scene/tiles.rs` + `scene/chunk_index.rs` carry the newer tile path.
   - Why: the repaint unit is a backend policy wearing geometry's clothes; two representations of "what is dirty" invite the union cap back into decisions that should consult the tile mask.
   - Where: `foundation/geometry.rs:282-360`, `crates/core/riode-core/src/pipeline/damage.rs`, `scene/tiles.rs`.
   - Gate: a decided answer — either `DamageRegion` is the swapchain damage hint only (documented as such, no policy fields) or the tile mask replaces it; either way `foundation` holds no repaint strategy.
-- [ ] 🧱 **Explicit metrics sink instead of process globals** — `PROCESS_GPU_BYTES`, `PROCESS_TEXTURES`, `PROCESS_BUFFERS` are `static AtomicU64` in `report.rs`, plus per-site `OnceLock`s and a `static Mutex` instance lock.
+- [ ] 🧱 **Explicit metrics sink instead of process globals** — the dials are a value now; the counters are still process-global.
+  - Landed: the nine `RIODE_*` `OnceLock`s are one `RenderOptions` value read once by the host (`options.rs:1,18,127-136`, constructed at `riode-platform-wayland/src/runner.rs:194`).
   - Why: process-global totals cannot be attributed to one renderer, are wrong under multiple windows or tests, and are contention points once raster work is threaded.
-  - Where: `crates/engines/riode-engine-wgpu/src/report.rs:93-99`, `context.rs:79,353-384`.
+  - Where: `crates/engines/riode-engine-wgpu/src/report.rs:93,96,99` (`PROCESS_GPU_BYTES`/`PROCESS_TEXTURES`/`PROCESS_BUFFERS`), `context.rs:85` (`static INSTANCE_LOCK`), plus two unattributed counters at `glyph/analytic.rs:682` and `renderer/encode_census.rs:139`.
   - Gate: two renderers in one process report independent totals; a probe can install a sink.
-- [ ] 🧱 **Split `Engine`** — 1362 lines holding session, scene, damage, pointer/key/wheel queues, clipboard, hot reload, incidents and error state in one struct with one `frame()`.
+- [ ] 🧱 **Split `Engine`** — 1394 lines holding session, scene, damage, the key/wheel queues, clipboard, hot reload and error state in one struct.
+  - Landed: `frame()` is a 43-line body over `begin_frame`/`run_passes`/`finish_frame`, pointer routing is out at `runtime/pointer_input.rs`, and the boot left for `app/run.rs`.
   - Why: pure refactor that unblocks threading, a narrow test surface, and every boundary decision above; today any change to presentation touches the session type.
-  - Where: `crates/core/riode-core/src/runtime/engine.rs:29-100` (struct), `:654` (`frame`), plus `runtime/frame.rs`, `app/mod.rs`, `app/runner/frame_flow.rs`.
+  - Where: `crates/core/riode-core/src/runtime/engine.rs:31-104` (struct), `:675` (`frame`), plus `runtime/frame.rs`, `app/run.rs`, `app/runner/frame_flow.rs`.
   - Gate: session / pipeline / presentation / hot-reload split, with `Engine` reduced to composition; no behavior change (the demo suite is byte-identical in `RIODE_VERIFY_FRAMES` mode).
-- [?] 🧱 **Overlay contract: tagged overlay chunks** — overlays still arrive as appended raw chunks truncated by `overlay_base` at the start of the next frame, so an extension's overlay bypasses chunk cache, damage and lifecycle. Unverified: whether `riode_facade::dev` and the devtools overlay are the only producers left.
-  - Where: `runtime/engine.rs:45-48` (`overlay_base`), `crates/core/riode-facade/src/dev.rs`.
-  - Gate: an overlay is a first-class chunk with a cache key and a damage contribution, authored through one API.
+- [ ] 🧱 **Overlay contract: tagged overlay chunks** — overlays still arrive as appended raw chunks truncated by `overlay_base` at the start of the next frame, so an extension's overlay bypasses chunk cache, damage and lifecycle.
+  - Producers, verified: `riode-devtools/src/inspector.rs:175` and the two example HUDs (`examples/common/stats.rs:157`, `examples/common/fps.rs:177`), all through `app/extension.rs:72` and `app/painter.rs:26` (`OverlayPainter::record`). `riode-facade` contains no overlay producer.
+  - Where: `runtime/engine.rs:47-50` (`overlay_base`, set at `:869`; `begin_overlay` truncates at `:293-296`).
+  - Gate: an overlay is a first-class chunk with a cache key and a damage contribution, authored through one API — one API already exists, so the gate is the tagging, not the entry point.
 
 ## Module tree and function structure
 
 - [ ] 🧱 **Close core's module tree** — `riode-core/src/lib.rs` still declares 18 `pub mod` at the crate root while the engine already sits at `mod` + a curated `pub use` list.
   - Why: the mechanical half of the boundary work; compile-enforced, behavior-free, and it is what makes the enumerated re-exports in `audit.md` H4 possible.
-  - Where: `crates/core/riode-core/src/lib.rs:3-20`, then `crates/core/riode-elements/src/lib.rs`, `crates/core/riode-primitives/src/lib.rs`.
+  - Where: `crates/core/riode-core/src/lib.rs:3-22`, then `crates/core/riode-elements/src/lib.rs` (13 `pub mod`), `crates/core/riode-primitives/src/lib.rs:13-17` (4).
   - Gate: `unreachable_pub` clean for the three crates; examples and bench compile against the facades only.
   - Needs: narrow visibility *before* closing the tree — re-export what external code actually uses, then flip `pub mod` → `mod`.
-- [ ] 🧱 **SLAP: split the remaining oversized pass functions** — still long and multi-level: `Engine::frame` (`runtime/engine.rs:654`), `present_one` (`app/runner/frame_flow.rs:25`), `ScenePassExecutor::execute` (`renderer/scene_pass/mod.rs:947`), `compile_stacking_context` (`pipeline/compile/context.rs:66`), `rasterize_chunks` (`renderer/scene_build/rasterize.rs:18`), `emit_text` (`command/text.rs:10`), `WgpuContext::init` (`context.rs:438`).
+- [ ] 🧱 **SLAP: split the remaining oversized pass functions** — four of the seven named have been decomposed since; four are still over ~80 lines.
+  - Landed: `Engine::frame` (43-line body, `runtime/engine.rs:675`), `present_one` (`app/runner/frame_flow.rs:27`), `ScenePassExecutor::execute` (`renderer/scene_pass/mod.rs:948`), and `WgpuContext::init` (`context.rs:375`, a 3-line wrapper).
+  - Where the remainder is: `compile_stacking_context` (`pipeline/compile/context.rs:66`, ~111 lines), `rasterize_chunks` (`renderer/scene_build/rasterize.rs:18`, ~117), `emit_text` (`command/text.rs:11`, ~87), `WgpuContext::init_target` (`context.rs:401`, ~88).
   - Why: these are the functions the pipeline work above has to edit; profiling per pass and photo-reviewable diffs both need them decomposed.
-  - Where: as listed. The research's `run_frame_passes` (281 lines) is already gone — `runtime/frame.rs` is a sequence of named passes now, which is the shape to copy.
+  - Where the shape is: the research's `run_frame_passes` (281 lines) is gone — `runtime/frame.rs` is a sequence of named passes now, which is the shape to copy.
   - Gate: soft CI warning on bodies over ~80 lines in `runtime`, `app`, `renderer`, `pipeline` (allowlist parsers and dispatchers).
-- [ ] 🧱 **Finish the boundary guardrails in CI** — `unreachable_pub` and `private_interfaces` are already `warn` in the workspace lints; the rest of the research's guardrails are missing.
-  - Why: without them the tree re-leaks as soon as the next convenience accessor lands.
-  - Where: `Cargo.toml:123-126` (lints), `riode-project-lint.ron`, `.githooks/`, `scripts/`.
+- [ ] 🧱 **Finish the boundary guardrails in CI** — guardrail (a) landed as `riode-lint`'s import rules; three are missing.
+  - Landed: the module-import rule (`crates/riode-lint/src/policy.rs:145,201`, documented `docs/riode-lint.md` and run by `cargo lint` from `.githooks/pre-commit`), with `module-import`, `mod-imports` and `internal-path` as its three findings.
+  - Why: without the rest the tree re-leaks as soon as the next convenience accessor lands.
+  - Where: `Cargo.toml:126-132` (lints), `riode-project-lint.ron`, `.githooks/`, `scripts/`, `crates/riode-lint/src/`.
   - Gate: (a) an import-rule check failing on a non-`mod.rs` file whose `use crate::` path leaves its own module; (b) a public-API snapshot (`cargo public-api` or rustdoc JSON diff); (c) a grep review of `wgsl|uniform|binding|dpr|swapchain|device` in `foundation`/`scene`/`layout`; (d) a modules-tree review when a new `pub mod` appears.
-- [ ] 🧱 **`imports` modules for core's remaining worst folders** — 24 landed, `dsl`, `runtime`, `reactive`, `event`, `input`, `tree` and `anim` among them; `layout`, `render`, `pipeline` and `riode-primitives/src/primitives/shadow` still import across folders freely.
+- [ ] 🧱 **`imports` modules for core's remaining worst folders** — 36 blocks landed tree-wide, `dsl`, `runtime`, `reactive`, `event`, `input`, `tree`, `anim` and the engine's six among them; `layout`, `render` and `pipeline`'s leaves still import across folders freely.
   - Why: it makes each module's dependency direction visible in one file, and it is what stops the cross-domain imports the audit counts (`riode-core`: 390 external `use crate::` lines in 104 files).
-  - Where: `crates/core/riode-core/src/{layout,render,pipeline}` and `crates/core/riode-primitives/src/primitives/shadow` — the research's five worst minus the two already done (`dsl`, `runtime`); the engine's own six are `command`, `cache`, `renderer`, `renderer/scene_pass`, `renderer/graph` and `renderer/material_runner`.
+  - Where: `crates/core/riode-core/src/layout` (45 direct `use crate::` lines in leaves), `render`, `pipeline` (23 such lines beside the four-name block at `pipeline/mod.rs:53`), and `crates/core/riode-primitives/src/primitives/shadow` (`types.rs:5-6`).
   - Gate: no leaf file in those folders names a `crate::` path outside its own module; a script can do the first pass, review handles collisions.
 
 ## Measurement (the gate for everything above)

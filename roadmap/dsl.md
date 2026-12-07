@@ -2,25 +2,13 @@
 
 > `[ ]` open · `[!]` deferred, with the reason · `[?]` unverified · there is no `[~]` — see `.agents/roadmap-process.md`
 
-Scope: the source list is `dsl-plan.md`, `dsl-shorthands.md`, `conditional-api.md`,
-`better-props-api.md`, `agent-roadmap/05-prop-value-syntax.md`. Deferred inventory lives in
-`roadmap/dsl-deferred.md`. Anything not listed here has landed and is documented in
-`.agents/dsl.md` (1581 lines) and `docs/design-tokens.md`.
-
-## Reverify this file before working it
-
-- [ ] 🧱 **Reverify status** — written 2026-11-23, before `grammars.md` closed: every attribute grammar
-  is now build-time in `riode-grammar` with a `FromStr`/`parse` twin, the property table lives in
-  `riode-elements-schema`, `riode_grammar!` exists for a prop outside the framework, and `namespace-props`
-  plus the nine gestures landed. Read each item against the code before working one.
-  - Why: two items here were written against the pre-split macro crate — the inventory move names
-    `macros/src/schema/`, and "delete the dead `material`/`overlay`/`effect` branches in
-    `prop_value::lower`" names a file that no longer exists (what it became is under
-    `macros/src/engine/`). An item that points at deleted code is a claim nobody can check.
-  - Where: `crates/core/riode-elements/macros/src/` (`schema/`, `engine/`, `grammar.rs`),
-    `crates/core/riode-elements-schema/src/`, `crates/core/riode-grammar/src/`, `.agents/dsl.md`.
-  - Gate: every surviving item names a `file:symbol` that exists today, and what remains is ordered by
-    whether it is a defect or a design.
+Scope: the archived source list lives in `keep_dont_delete/archive/` (`dsl-plan.md`,
+`dsl-shorthands.md`, `conditional-api.md`, `better-props-api.md`,
+`agent-roadmap/05-prop-value-syntax.md`). Deferred inventory lives in `roadmap/dsl-deferred.md`.
+Anything not listed here has landed and is documented in `.agents/dsl.md` (1663 lines) and
+`docs/design-tokens.md`. Two path notes: the property table's *package* is `riode-elements-schema`
+but its *directory* is `crates/core/riode-elements/schema/`, and lines move — an item's `file:line`
+is a hint, the symbol is the claim.
 
 ## Prop-owned value syntax
 
@@ -28,15 +16,17 @@ The direction already agreed and half-shipped: a prop owns its literal grammar a
 diagnostics; `view!` lowering emits the property's macro path and knows nothing else.
 
 - [ ] 🧱 **Move the `<g>` literal-property inventory out of the macro crate** — the remaining
-  half of `agent-roadmap/05-prop-value-syntax.md`. Parsers are already property-owned
-  (`elements/src/group/syntax/{flow,paint,spacing,values}.rs`, each exposing `__prop!`, e.g.
-  `__riode_group_fill_prop`), but the *names* that decide whether a string literal reaches a
-  parser still sit in `macros/src/schema/`: `GROUP_PROPERTIES` (126 rows of
-  name/flags/setter in `group.rs`), `text_literal_prop()` (22 names, same file),
-  `color_property()`, `size_property()` (both in `schema/mod.rs`; `sizes.rs` holds
-  the `SizeProperty` enum the latter reads), all read by
-  `engine/prop_value.rs::lower` via `group_literal_property()`. Migrate so lowering builds the
-  macro path from tag + prop the way `<img fit=…>` already does, and delete those lookups.
+  half of `agent-roadmap/05-prop-value-syntax.md`. The names left the macro crate; the *routing*
+  did not.
+  - Landed: `GROUP_PROPERTIES` (108 rows) and `text_literal(name)` are in the shared crate
+    (`crates/core/riode-elements/schema/src/lib.rs:76,261`), so a call-site macro can ask the same
+    questions. Parsers were already property-owned
+    (`elements/src/group/syntax/{flow,paint,spacing,values}.rs`, each exposing `__prop!`).
+  - Remains: lowering still asks by *name lookup* rather than building tag+prop's `__prop!` path —
+    `group_literal_property`/`text_literal_prop` wrappers (`macros/src/schema/group.rs:9,28`),
+    `color_property`/`size_property` (`schema/mod.rs:20,34`), `SizeProperty`
+    (`schema/sizes.rs:7`), all read at `engine/prop_value.rs:16,71,78-79`. Only `<img>`/`<image>`
+    takes the tag+prop path today (`engine/prop_value.rs:110-118`), which is the shape to copy.
   - Why: a new grammar today needs an edit in the prop crate *and* a row in a macro-crate
     table, so the two can drift and a user grammar cannot plug in at all. It is also the
     precondition for a user-authored grammar (see the kit below).
@@ -53,10 +43,11 @@ diagnostics; `view!` lowering emits the property's macro path and knows nothing 
     moves; the refusal table stays and should be documented as such.
 
 - [ ] 🧱 **Delete the dead `material` / `overlay` / `effect` branches in `prop_value::lower`** —
-  `engine/prop_value.rs:74-84` still special-cases `is_stage_array` for those three keys and
-  `is_material_closure` for `material`, but `GROUP_PROPERTIES` in `macros/src/schema/group.rs`
-  has no row for any of them (the plan's `riode-property-schema` name table now lives there),
-  so nothing can reach the branch.
+  `engine/prop_value.rs:80-89` still special-cases `is_stage_array` for those three keys and
+  `is_material_closure` for `material`, but `GROUP_PROPERTIES` in
+  `crates/core/riode-elements/schema/src/lib.rs` has no row for any of them and the macro crate's
+  own `schema/` holds only wrappers, so `group_literal_property` is false for all three and the
+  branch cannot be reached.
   - Why: it looks like a supported spelling, and `fill` already absorbs the slot (T5.1). Either
     delete the branches or make `material=` a named compile error that points at `fill=`.
   - Where: `crates/core/riode-elements/macros/src/engine/prop_value.rs`.
@@ -150,15 +141,13 @@ two items are the consumer it has to satisfy.
   </scroll>
   ```
 
-- [ ] 🐛 **Read the OS reduced-motion preference** — `riode-input/src/motion.rs` is one atomic
-  flag with one writer (`InputController::set_reduced_motion`) and a pull reader
-  (`use_reduced_motion()`); nothing derives it from the platform, and no call site sets it
-  outside tests.
-  - Why: `use_reduced_motion()` answers a config flag, so a gesture or wheel effect still
-    animates for a user who asked the desktop for less motion.
-  - Where: `crates/ui/riode-input/src/motion.rs`, the app/window bootstrap that owns the
-    platform query (`set_prefers_reduced_motion` is the seam; it also forwards to
-    `riode_core::foundation::set_reduced_motion`).
+- [ ] 🐛 **Read the OS reduced-motion preference** — nothing derives the preference from the
+  platform. The flag lives in `riode_core::foundation` (`set_reduced_motion`/`reduced_motion`,
+  `foundation/platform.rs:37,42`); `riode-input`'s `motion.rs` only reads it, and the sole writer
+  is `InputController::set_reduced_motion` (`controller.rs:263-265`), which no app bootstrap calls.
+  - Why: `use_reduced_motion()` answers whatever the last writer said, so a gesture or wheel effect
+    still animates for a user who asked the desktop for less motion.
+  - Where: `crates/core/riode-core/src/foundation/platform.rs` (the flag), `crates/ui/riode-input/src/controller.rs:263` (the one writer), and the app/window bootstrap that owes the platform query — winit exposes no portable API for it, so this is a per-platform read or an XDG/portal setting.
   - Gate: with the desktop setting toggled, a fresh window reports the platform value before
     the first frame; the value is a pull, not a subscription.
 
@@ -228,15 +217,17 @@ two items are the consumer it has to satisfy.
   - Gate: `riode-primitives`'s dependency tree contains no SVG/image crate; primitives' tests
     still expand `parse_prop!`.
 
-- [ ] 🧱 **Delete the dead platform code in `riode-core/src/render/`** — `swizzle.rs` (157 lines
-  of `unsafe` AVX2/SSSE3/NEON pixel kernels) and `damage.rs` (130 lines) have no consumer in
-  core or the wgpu engine; their last callers are in `keep_dont_delete/`. Only
-  `render::BackendError` is used.
-  - Why: 287 of `render/`'s 351 lines are code a maintainer feels obliged to understand and
-    no build proves.
-  - Where: `crates/core/riode-core/src/render/{swizzle,damage}.rs`.
-  - Gate: both files gone or moved to a raster-helpers crate; `render::BackendError` still
-    resolves; core's line budget drops.
+- [ ] 🧱 **Decide `riode-core/src/render/damage.rs`'s fate** — the pixel kernels are gone; one
+  file is left and the module doc argues for it.
+  - Landed: `swizzle.rs` is deleted, and `render/mod.rs:16` records why (its only consumer was an
+    engine that no longer builds).
+  - Where: `crates/core/riode-core/src/render/damage.rs` (135 lines, `damage_tiles`/`DamageTile`),
+    re-exported at `render/mod.rs:24`; the folder is 203 lines in total, not 351.
+  - Why: it has no caller outside its own tests, and `render/mod.rs:8-10` claims it as "planning
+    rather than pixel maths"; a public helper nobody calls is either API or residue, and the file
+    should say which.
+  - Gate: either a caller lands (the tile path in `scene/tiles.rs` is the obvious one) or the file
+    and its `pub use` go; `render::BackendError` resolves either way.
 
 ## Decisions that bind
 

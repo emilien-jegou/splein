@@ -11,21 +11,6 @@ Everything shipped stays shipped: `dbus`, `io`, `xdg`, `desktop`, `power`, `netw
 `sound`'s CLI backend all exist under `crates/toolkit/` with end-user docs in
 `documentation/src/components/sections/libs/`. None of that is listed again here.
 
-## Reverify this file before working it
-
-- [ ] 🧱 **Reverify status** — written 2026-12-02, and `crates/toolkit/` has moved since: the L-tier
-  landed (`riode-toolkit-io` fakes processes through a `Spawner` port instead of shelling out, the online
-  probe is `OnlineProbe`, the device chain is a `probe` feature), the PAM conversation was reshaped, and
-  the end-user docs pages for the shipped crates exist. Read each item, open and deferred, against the
-  code before working one.
-  - Why: the deferred half is ten `[!]` rows whose reasons are the only thing keeping them parked; if a
-    reason has stopped being true the row is quietly shippable, and if a crate has appeared under
-    another name the row is a duplicate. "Not started" is the claim most likely to be wrong here.
-  - Where: `crates/toolkit/` (what exists), `docs/research/desired-toolkit-api.md` (the spec),
-    `documentation/src/components/sections/libs/` (what is already taught).
-  - Gate: every surviving item names a crate or `file:symbol` that exists today, each `[!]` still carries a
-    reason that is true, and the two "not started" crates are confirmed against the tree.
-
 ## riode-toolkit-wayland and riode-toolkit-compositor — not started
 
 - [ ] 🧱 **The whole `wayland` crate.** Neither `riode-toolkit-wayland` nor `riode-toolkit-compositor`
@@ -37,9 +22,10 @@ Everything shipped stays shipped: `dbus`, `io`, `xdg`, `desktop`, `power`, `netw
   - Where: new `crates/toolkit/riode-toolkit-wayland`, following the `riode-platform-wayland` seam —
     protocol objects and event handling in the toolkit, presentation engine-side. The platform crate
     is read for `surface_target` patterns, never depended on.
-  - Gate: every hook gets three tests against a headless compositor (wlroots or Sway in devenv, stub
-    scene): a protocol handshake, a configure-sequence state machine, and a protocol withdrawn
-    mid-session. `crates/platforms/*/tests/protocol_sync.rs` is the style template.
+  - Gate: every hook gets three tests against a headless compositor (devenv ships `pkgs.hyprland`,
+    which is wlroots-family, so the fixture exists under that name): a protocol handshake, a
+    configure-sequence state machine, and a protocol withdrawn mid-session.
+    `crates/platforms/*/tests/protocol_sync.rs` is the style template.
   - Needs: two decisions — the night-light / gamma protocol (a `wlr-gamma-control`-class protocol or
     nothing), and the engine owner's surface work for `compositor`.
 - [!] 🧱 **`riode-toolkit-compositor`'s own backend.** The windowset/projection trait plus an
@@ -52,12 +38,15 @@ Everything shipped stays shipped: `dbus`, `io`, `xdg`, `desktop`, `power`, `netw
 - [ ] 🐛 **The native `pipewire` backend, for real per-channel peaks.** The `pipewire` feature
   (`crates/toolkit/riode-toolkit-sound/Cargo.toml`) is declared and enables nothing; the shipped
   backend is `pw-dump` snapshots + `wpctl` defaults + `pw-cli` verbs, and nothing in it calls
-  `Peaks::handle`, so `level()` reports the zeros it was built with. The CLI meter path is
-  half-written and contradicts itself: `PeakSample`'s doc (`src/peaks.rs`) says the CLI backend reads
-  a single `pw-top` peak per node, `src/peaks_tests.rs` tests a `parse_pw_top_row` for that column,
-  and `src/peaks.rs` defines no such function — the test file is not a declared module either.
-  - Why: a peak meter is the one audio control a CLI snapshot cannot fake; it is why
-    `backend-cli` is documented as replaceable rather than finished.
+  `Peaks::handle`, so `level()` reports the zeros it was built with. The CLI meter path's decision is
+  already settled by the crate: `src/peaks.rs:94-100` records that `pw-top -b` carries no peak column
+  (checked against a live daemon), which contradicts `PeakSample`'s doc at `src/peaks.rs:7-10`. What is
+  left over from the abandoned branch is an orphan: `src/peaks_tests.rs` tests a `parse_pw_top_row`
+  that `src/peaks.rs` does not define, and no `mod peaks_tests` declares the file.
+  - Why: a peak meter is the one audio control a CLI snapshot cannot fake; it is why the crate's own
+    manifest calls `backend-cli` replaceable rather than finished (`Cargo.toml:13-18`) — the docs page
+    (`documentation/src/components/sections/libs/sound.mdx`) teaches only the volume/mute verbs and
+    the `Gone` degrade.
   - Where: `crates/toolkit/riode-toolkit-sound/src/` (`peaks.rs`, `peaks_tests.rs`, `lib.rs`),
     features `backend-cli` / `pipewire`.
   - Gate: a real level on a playing sink, and in the same test binary the CLI backend's degraded
@@ -125,16 +114,23 @@ Everything shipped stays shipped: `dbus`, `io`, `xdg`, `desktop`, `power`, `netw
 
 ## Deferred, with reasons
 
-Every item below was researched in `docs/research/more-toolkid.md` and is out of scope until a
-consumer exists.
+Every item below was researched in `docs/research/more-toolkid.md`. Most are out of scope until a
+consumer exists — but two of them named consumers that have since arrived in core (`riode-input`'s
+keys/focus/drag, `riode-a11y`, `riode-devtools`, `riode-image-assets`), so those two rows are the
+remaining gap rather than the whole feature.
 
 - [!] 🧭 Forms + schema, tables, virtualization, search (§2.4–2.7) — no consumer.
 - [!] 🧭 Zustand/Jotai/Redux-shaped state, machines, worker pools (§2.10, §2.11, §2.13) — `util` +
   `query` cover today's needs.
-- [!] 🧭 Streams (WebSocket/SSE/RPC), drag, shortcuts, focus management (§2.12, §2.14–2.16) — the
-  largest a11y gaps, deliberately out.
-- [!] 🧭 Resources (images/fonts), toasts, a devtools inspector window (§2.18, §2.19, §2.21) — `query`
-  records entries; no inspector ships.
+- [!] 🧭 Streams (WebSocket/SSE/RPC) and the §2.16 extras (typeahead, `use_announce`) — the rest of
+  this row now ships in core: drag-reorder as `dsl::reorder` (`on:reorder`, `riode-input`'s
+  `autoscroll`), the chord keymap, focus scope with trap/roving/tab-order in
+  `crates/ui/riode-input/src/{keymap,chord,focus_scope,roving,focus,tab_order}.rs`, and the
+  accessibility tree with its AT-SPI bridge in `crates/core/riode-a11y` (feature `atspi`).
+- [!] 🧭 Toasts (§2.19), and a query-cache view inside the existing inspector — images and fonts load
+  through `riode-image-assets` (`load_asset`, `ImageLimits`) and `scene::glyph::FontSource`, and an
+  in-app inspector ships (`riode-devtools`' `inspector.rs` + `toggle.rs`: F12/⌘I, box outlines, hover
+  reports, status HUD). Toasts exist only as a hand-rolled `ToastProvider` in a test file.
 - [!] 🧭 A record store with indices (`use_db`, IndexedDB's real job) — an index is a cursor engine,
   not a value; a later phase of `store` if ever.
 - [!] 🧭 The intl extras named in that crate's doc: compact/currency notation (`icu_experimental`), a
@@ -143,10 +139,12 @@ consumer exists.
 - [!] 🧭 The router extras named in that crate's doc: string paths with `useParams` (the enum is the
   contract), file-based route codegen (nothing to codegen in a compiled binary), transition ownership
   (a route says *what*, the animation layer says *how it appears*).
-- [!] 🔒 A clipboard backend stays engine-gated. `riode-toolkit-io` has no clipboard hook and no
-  `[features]` section at all; the only surface is `riode_core::reactive::use_clipboard()`, a
-  write-only handle whose `write(..)` is queued on the runtime and handed to the router each frame.
-  There is no `available` flag anywhere, and reading the system clipboard is nobody's job — an
-  X11/wlroots implementation does not belong to the toolkit.
+- [!] 🔒 A clipboard *hook* stays engine-gated — but the engine is no longer write-only.
+  `riode-toolkit-io` has no clipboard hook and no `[features]` section at all, and the toolkit reaches
+  the clipboard only through `riode_core::reactive::use_clipboard()`, whose `write(..)` is queued and
+  handed to the router each frame. What the row must stop claiming: "reading the system clipboard is
+  nobody's job" — `app/runner/clipboard.rs:94-109` reads it through arboard (feature `os-clipboard`)
+  for Ctrl+V/Ctrl+X, and `sync()` pushes the engine's clipboard out after each presented frame.
+  Remains: a toolkit-level hook, and any `available`/failure surfacing.
 - [!] 🧱 Persistent-property survival across a hot reload is the engine agent's reload story, not a
   toolkit one — the toolkit only provides `common::Reloadable` and `carry_over`.

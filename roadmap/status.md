@@ -105,24 +105,29 @@ What is left, in this order and for these reasons:
 4. `documentation.md` — the docs are the product surface, and three of its open items are pages the
    plan maps and the site does not have yet.
 
-Five more files join the ladder below them *(owner's call, 2026-12-07)*, each opening with a
-**reverify** item: they were written between 2026-11-23 and 2026-12-02, and the hardening trio, the
-capability pass, the `hot-reload` feature, the `grammars` closure and the cast drain have all landed
-since. So the tail of this list is a review queue before it is a work queue — read each file against
-the tree, then rank what survives.
+Five more files join the ladder below them *(owner's call, 2026-12-07)*, and their reverify pass has
+already run: each was written between 2026-11-23 and 2026-12-02, so every item was re-read against the
+tree before ranking. The result is in each file and in the rows below — **no item had landed outright**,
+which is the useful finding: the tail is a work queue, not a review queue. What the pass did change is
+how much of each item is left, and in three cases where it was pointing.
 
-5. `audit-defensive.md` — the defensive half of the audit. Sixteen of its seventeen findings guard a
-   state that exists only because a constructor, enum or ownership rule is missing, which is the work
-   the hardening pass has since been doing — so part of it may already be true.
+5. `audit-defensive.md` — the defensive half of the audit, seventeen findings. The reverify found the
+   hardening pass took the *easy halves* of four of them (the mutation token, the store's tombstone
+   enum, the `Chord` door, `NodeState`'s visibility) and left the other half standing; `D1`'s
+   `is_finite()` count went up to 142, which is the argument for the item rather than against it.
 6. `architecture.md` — the structural half: the retained stacking tree, GPU-side chunk placement, and
-   the paint ABI that still lives in core. These are the items a second backend waits on.
-7. `architecture-text.md` — the glyph phases, every one of them conditional on Phase 0's baseline,
-   which is not measured. It ranks by whether a phase has a measurement behind it.
-8. `dsl.md` — what is left of `view!` after `grammars.md` closed. It is here because closing
-   `grammars.md` is what makes its inventory items answerable, not because it competes with item 1.
+   the paint ABI that still lives in core (`foundation/pass.rs:165-167`, 31 hits tree-wide). These are
+   the items a second backend waits on, and the reverify left them all standing.
+7. `architecture-text.md` — the glyph phases, every one conditional on Phase 0's baseline, which is
+   not measured. The reverify found five phases half-done and none finished, so the file now says which
+   half each one owes before it can be ranked by cost.
+8. `dsl.md` — what is left of `view!` after `grammars.md` closed. Its biggest item lost its first half
+   in the reverify (the property table already moved to `riode-elements/schema`; the routing did not),
+   which is what makes the rest answerable.
 9. `toolkit-system.md` — the system half of `crates/toolkit/`, five open and ten deferred. Lower than
-   the four above it because most of it is parked with reasons; the reverify is what says whether the
-   reasons still hold.
+   the four above it because most of it is parked with reasons, and the reverify found the reasons
+   sound for eight of the ten: the other two (`[!]` streams/shortcuts/focus, `[!]`
+   resources/toasts/inspector) lost most of their content to core and now name only what is missing.
 
 ### Parked
 
@@ -140,18 +145,18 @@ opens that dependency. It sits at 249 of its 250 plan lines, so the next item it
 | File | Feature | Created | Open | `[?]` | `[!]` | Status |
 | :--- | :--- | :--- | --: | --: | --: | :--- |
 | `audit.md` | domain isolation — capability surfaces, gates, re-exports | 2026-12-02 | 4 | 0 | 2 | open — C1, H1, H2, H3, H5, H6, H7, H8, H9, M1, M2 and M7 landed 2026-12-09 (the reconciler takes a ctx; `get_mut` is crate-only and outside code edits style through `edit_style`; the PAM stub is an argv argument, not an environment variable; an `AssetId` is minted only by `hash()` or `FromStr`; the keymap has one writer, `input.bind`; the tree's plumbing fields and `NodeState` groups are crate-only, read through `window_size`/`is_settling_presence`/`axes_of`; the polkit flow is read through `flow()` and its `handle` door is crate-only; a `Storage` is reached only through `use_storage`, its byte verbs are crate-only, and `namespace(name)` gives a crate its own key space; the prelude globs `foundation::authoring` rather than `foundation::*`, and `hot_reload` left it; the `internal` module is gone, its emitted paths now aim at the doc-hidden `__contract`; a macro that cannot resolve the runtime crate now says so instead of guessing `::riode`; and the renderer's ten `RIODE_*` dials are a `RenderOptions` value read once by the host, so two arms live in one process; the motion preference has one writer, `input.set_reduced_motion`, which sets its own window's reveals and publishes the engine's copy, the free setter gone; the scheduler's runtime handle is crate-only behind `Engine::runtime()`, with `Signal::new` doc-hidden as the head-and-probe door the views never take; the hot-reload image names its rasterizer as `backend` with an allow-list instead of aliasing the engine to `wgpu`; `riode-input` no longer re-exports the DSL or `view!`; identity is written only by the reconciler (`Key`'s field and `LayoutNode.key` are closed, read through `key()`); the online probe is `OnlineProbe` so it stops sharing a name with NetworkManager's enum; a PAM conversation names an installed stack instead of taking a `pam.d` directory, answers stop carrying the dead `consumed` flag and no-op unless a prompt is awaited, and a failed password stops re-prompting at the third attempt; the device chain is a `probe` feature and `WgpuRenderer::gpu()` is behind it; the dead XDG resolver and the SIMD swizzle kernels are deleted; `ChildHandle` is no longer `Clone`; and `riode-toolkit-io` fakes processes through a `Spawner` port instead of shelling out) L1, L4, L5, M3, M4, M8, M9, M10, M11, M12, M15, M16 and half of M13/H10 landed with it; M14 and L3 are deferred with reasons, H4's facade glob and M13's typed proxy factory stay open; H1/H3 stay the amplifier |
-| `audit-defensive.md` | defensive gates — the defensive half of the same audit | 2026-12-02 | 18 | 0 | 2 | open — priority 5; opens with a reverify, because the hardening pass has since built several of the types it asks for |
+| `audit-defensive.md` | defensive gates — the defensive half of the same audit | 2026-12-02 | 17 | 0 | 2 | open — priority 5; the reverify ran 2026-12-07: no item had landed outright, D5/D6/D8/D13 lost their landed halves, D9 and D16 were pointing at the wrong symbol, and D1's count went **up** to 142 across the three crates |
 | `glass.md` | the four upstream glass ports, shader for shader | 2026-11-29 | 26 | 0 | 0 | open |
 | `glass-renderer.md` | the effect execution model (capture → ordered pass chain) | 2026-12-04 | 17 | 0 | 5 | open, parked — off the ladder until a frame-time baseline exists; the wgpu 31 bump on the file is the one row that does not wait on one |
-| `architecture.md` | workspace and engine structure — retention, placement, paint ABI | 2026-11-27 | 15 | 1 | 0 | open — priority 6; opens with a reverify, because the isolation pass moved half the module tree it names |
-| `architecture-text.md` | the glyph pipeline — atlas, bearing, shaping handoff | 2026-11-27 | 15 | 0 | 0 | open — priority 7; opens with a reverify, and Phase 0's baseline is still what everything after it waits on |
-| `dsl.md` | the view macro, prop grammar and prop inventory | 2026-11-23 | 13 | 0 | 1 | open — priority 8; opens with a reverify, because `grammars.md` closed under it and two items name the pre-split macro crate |
+| `architecture.md` | workspace and engine structure — retention, placement, paint ABI | 2026-11-27 | 15 | 0 | 0 | open — priority 6; the reverify ran 2026-12-07: the overlay `[?]` is answered (three producers, all through `OverlayPainter`), `imports` is 36 blocks with three folders left, guardrail (a) landed as `riode-lint`, and four of the seven SLAP names are already decomposed |
+| `architecture-text.md` | the glyph pipeline — atlas, bearing, shaping handoff | 2026-11-27 | 14 | 0 | 0 | open — priority 7; the reverify ran 2026-12-07: five phases turned out half-landed (key/phase/scale identity, the shadow effect, batched uploads, fallback identity, ink-outset), none fully, and Phase 0's baseline is still what everything after it waits on |
+| `dsl.md` | the view macro, prop grammar and prop inventory | 2026-11-23 | 12 | 0 | 1 | open — priority 8; the reverify ran 2026-12-07: the property table already moved to the shared crate (108 rows) and only the routing is left, `prop_value.rs` still exists where the item says, and the reduced-motion item was describing a flag that has since moved |
 | `dsl-deferred.md` | parked DSL surface, each with its reason | 2026-11-23 | 0 | 1 | 28 | deferred |
 | `dsl-control-flow.md` | Rust-style control flow (`if`/`match`/`for` as expressions) | 2026-11-23 | 15 | 0 | 0 | open |
 | `grammars.md` | one grammar, one parser, callable from `view!` and from Rust | 2026-12-05 | 0 | 0 | 0 | closed — every attribute grammar is build-time and lives in `riode-grammar` with its `FromStr`/`parse` twin, all seven divergences are closed, the spelling audit is closed, every `grammar::` re-export carries its six-section doc under a probe, and `riode_grammar!` lets a prop outside the framework own a keyword table. Left the framework by design: a *shaped* third-party grammar is `dsl.md`'s `riode-macro-grammar` |
 | `signatures.md` | what a call site may look like — arity, flags, chains | 2026-12-05 | 0 | 0 | 2 | deferred — the redesign landed (the value the arguments belong to is the value the function takes: `Segment` for a timeline entry, `Release` for a scroll release); the baseline is 115 wide signatures, and the two left need an owner's call |
 | `toolkit.md` | `crates/toolkit/` — the platform and service crates | 2026-12-01 | 25 | 0 | 0 | open |
-| `toolkit-system.md` | desktop/system integration — tray, notifications, polkit, store | 2026-12-02 | 6 | 0 | 10 | open, mostly deferred — priority 9; opens with a reverify, which is what says whether each `[!]`'s reason still holds |
+| `toolkit-system.md` | desktop/system integration — tray, notifications, polkit, store | 2026-12-02 | 5 | 0 | 10 | open, mostly deferred — priority 9; the reverify ran 2026-12-07: the five open items all stand, two `[!]` rows lost most of their content to core (focus/drag/shortcuts/a11y, and images/fonts/an inspector), and the clipboard row was claiming the engine cannot read the clipboard, which it now does |
 | `animation.md` | the motion API — springs, transitions, the declared phases, presence | 2026-12-03 | 12 | 0 | 2 | open |
 | `gestures.md` | the named gesture — pinch, swipe, cancel, the press-and-hold family | 2026-12-07 | 0 | 0 | 1 | closed — every gesture landed; three/four-finger is the compositor's |
 | `animation-engine.md` | the animation execution model — tracks, sampling, scheduling | 2026-12-03 | 5 | 0 | 1 | open |
@@ -160,7 +165,7 @@ opens that dependency. It sits at 249 of its 250 plan lines, so the next item it
 | `never-crash.md` | the panic policy — what may panic and what must not | 2026-12-05 | 3 | 0 | 0 | policy + 3 open |
 | `seams.md` | the child-value boundary, doc pins, verification debt | 2026-12-05 | 4 | 1 | 1 | open |
 
-Totals: **191 open, 4 unverified, 56 deferred**. Nineteen features; eleven closed.
+Totals: **187 open, 3 unverified, 56 deferred**. Nineteen features; eleven closed.
 
 The three numbers are the column sums, counted from the files rather than carried forward by hand;
 the drift that had accumulated (a `documentation.md` row one short, a `seams.md` deferral double
