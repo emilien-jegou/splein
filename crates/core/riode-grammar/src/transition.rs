@@ -48,6 +48,26 @@ impl Preset {
     }
 }
 
+/// The design pair as physics: `bounce` is the overshoot allowed (`0` critical, `1` undamped),
+/// `duration` the natural period in seconds, for a mass of `1`.
+///
+/// Both spellings read this one function — `transition!("spring:bounce=0.4:duration=0.6")` and
+/// `Spring::from_feel(0.4, 0.6)` — so the string and the constructor cannot solve to different
+/// springs three months apart. `None` when the pair is not a spring: a period at or below zero, a
+/// bounce outside `0..=1`, or a period so small that `ω²` is not a finite number.
+pub fn feel_physics(bounce: f32, duration: f32) -> Option<Physics> {
+    if !duration.is_finite() || duration <= 0.0 || !(0.0..=1.0).contains(&bounce) {
+        return None;
+    }
+    // ζ = 1 - bounce, and critical damping is 2ζω; the natural period fixes ω.
+    let omega = std::f32::consts::TAU / duration;
+    Physics::new(
+        omega * omega,
+        2.0 * (1.0 - bounce) * omega,
+        DEFAULT_SPRING_MASS.get(),
+    )
+}
+
 /// A spring's resolved parameters.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct Physics {

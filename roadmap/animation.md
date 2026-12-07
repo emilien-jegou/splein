@@ -91,24 +91,6 @@ are relative to `crates/core/riode-core/src/` unless they start with `crates/`, 
     curve that one cubic-bezier cannot say. Nothing in the DSL asks for it today.
   - Where if it is ever wanted: `anim/ease.rs` (`Ease::Points`), `riode-grammar`'s curve parser.
 
-- [ ] 🧭 **Spring `bounce`/`duration` sugar.** `Spring` offers `new`, `snappy`, `bouncy`, `smooth`,
-  `with_velocity` and `parse`; Motion's `{ bounce, duration }` pair (author the feel, get
-  stiffness/damping) has no equivalent.
-  - Why: designers author feel in bounce and duration; asking for stiffness and damping is why every
-    shell hard-codes the same four numbers.
-  - Where: `anim/spring.rs`, `anim/transition.rs` (the `spring:preset` grammar takes the pair).
-  - Gate: a bounce/duration pair solves to a damping ratio and settle time within tolerance of the
-    simulated run; round-trips through the string form.
-
-  ```rust
-  // before — the feel is two physics numbers, guessed and then copied into every shell
-  Transition::spring(Spring::new(250.0, 14.0, 1.0)).bind(target);
-
-  // after — author the feel; the pair solves to stiffness and damping
-  Transition::spring(Spring::bounce(0.4, 0.6)).bind(target);
-  Transition::from_str("spring:bounce=0.4:duration=0.6");   // the same, as a grammar
-  ```
-
 - [ ] 🧭 **A finite repeat with a delay.** `Repeat` (`anim/transition.rs`) is `Once`/`PingPong`/`Loop`
   and `TimelineHandle::repeat(times)` a count; neither carries a repeat *delay*, and they do not
   combine.

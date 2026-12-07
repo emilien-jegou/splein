@@ -89,6 +89,19 @@ undamped — and `duration` is its natural period. Together they say what
 `stiffness=400:damping=34` says, so the argument you have is the argument you
 write.
 
+The same pair builds a spring in Rust, without a string in sight:
+
+```rust
+let soft = Spring::from_feel(0.4, 0.6).expect("a 600 ms spring with 40 % bounce");
+// it is the spring `transition!("spring:bounce=0.4:duration=0.6")` names — one
+// conversion, so the two spellings cannot drift into different springs.
+let card = soft.transition();
+```
+
+A pair that is not a spring answers `None` instead of building one: a zero or
+negative period, a bounce outside `0..=1`, or a period so short the stiffness
+overflows. The string form refuses the same three, at the byte.
+
 The literal is parsed **while compiling**, and the `transition="…"` attribute is
 parsed by that same parser at the same moment — one grammar, one answer:
 

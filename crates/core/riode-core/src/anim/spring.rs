@@ -68,6 +68,31 @@ impl Spring {
         }
     }
 
+    /// A spring authored in design terms: `bounce` is the overshoot it allows (`0` never crosses
+    /// its target, `1` never stops crossing it) and `duration` the natural period in seconds.
+    ///
+    /// This is the Rust half of `transition!("spring:bounce=0.4:duration=0.6")`, and it solves
+    /// through the grammar's own [`feel_physics`](riode_grammar::transition::feel_physics) — one
+    /// conversion, so the string and the constructor cannot drift into different springs.
+    ///
+    /// `None` when the pair is not a spring: a period at or below zero, a bounce outside `0..=1`,
+    /// or a period small enough that the stiffness is not a finite number.
+    ///
+    /// ```
+    /// # use riode_core::anim::Spring;
+    /// let soft = Spring::from_feel(0.0, 0.6).expect("a critically damped 600 ms spring");
+    /// assert!((soft.damping_ratio() - 1.0).abs() < 1e-4);
+    /// assert!(Spring::from_feel(0.0, 0.0).is_none(), "a zero period is not a spring");
+    /// ```
+    pub fn from_feel(bounce: f32, duration: f32) -> Option<Self> {
+        let physics = riode_grammar::transition::feel_physics(bounce, duration)?;
+        Some(Self::new(
+            physics.stiffness.get(),
+            physics.damping.get(),
+            physics.mass.get(),
+        ))
+    }
+
     /// This spring as a transition — the one conversion every animation verb below goes
     /// through, so "a spring is a transition" is stated once rather than per method.
     pub fn transition(self) -> Transition {
@@ -227,5 +252,46 @@ mod spring_tests {
         assert_eq!(Spring::parse(""), Some(Spring::snappy()), "the default");
         assert_eq!(Spring::parse("400 34"), Some(Spring::new(400.0, 34.0, 1.0)));
         assert!(Spring::parse("bounce=0.4:duration=0.6").is_some(), "the pair");
+    }
+
+    /// The design pair reaches the same spring through both spellings, and the bounce it names is
+    /// the damping it gets: `bounce` is the overshoot allowed, so `ζ = 1 - bounce`.
+    #[test]
+    fn the_design_pair_is_one_spring_however_it_is_written() {
+        let from_rust = Spring::from_feel(0.4, 0.6).expect("a 600 ms spring with 40 % bounce");
+        assert_eq!(
+            Spring::parse("bounce=0.4:duration=0.6"),
+            Some(from_rust),
+            "the string form and the constructor read the same arithmetic"
+        );
+        assert!(
+            (from_rust.damping_ratio() - 0.6).abs() < 1e-4,
+            "bounce 0.4 is a ratio of 0.6, got {}",
+            from_rust.damping_ratio()
+        );
+        for bounce in [0.0, 0.25, 0.5, 1.0] {
+            let spring = Spring::from_feel(bounce, 0.6).expect("a valid pair");
+            assert!(
+                (spring.damping_ratio() - (1.0 - bounce)).abs() < 1e-4,
+                "bounce {bounce} gave ratio {}",
+                spring.damping_ratio()
+            );
+        }
+    }
+
+    /// A pair that is not a spring is refused where it is written, not by a frame that never
+    /// settles: no zero period, no bounce outside the overshoot range, no overflowed stiffness.
+    #[test]
+    fn a_pair_that_is_not_a_spring_is_refused() {
+        assert_eq!(Spring::from_feel(0.4, 0.0), None, "a zero period");
+        assert_eq!(Spring::from_feel(0.4, -1.0), None, "a negative period");
+        assert_eq!(Spring::from_feel(-0.1, 0.6), None, "negative overshoot");
+        assert_eq!(Spring::from_feel(1.5, 0.6), None, "more than undamped");
+        assert_eq!(Spring::from_feel(0.4, f32::MIN_POSITIVE), None, "ω² overflows");
+        assert_eq!(
+            Spring::parse("bounce=1.5:duration=0.6"),
+            None,
+            "the string refuses it too"
+        );
     }
 }

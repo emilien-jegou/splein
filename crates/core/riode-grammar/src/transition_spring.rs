@@ -4,7 +4,6 @@
 use super::super::{text, Finite};
 use super::super::{Error, Result};
 use super::{Physics, Preset, Spring, DEFAULT_SPRING_MASS, DEFAULT_SPRING_PERIOD};
-use std::f32::consts::TAU;
 
 /// A spring from the parameters after a leading `spring`. `base` is where those
 /// parameters start in the author's string, so an offset computed inside the
@@ -128,16 +127,15 @@ fn designed_physics(
             "`bounce=` is the overshoot allowed, from 0 (none) to 1 (undamped)",
         ));
     }
-    // The design pair is arithmetic, so a period near zero overflows to `inf`
-    // here rather than in the integrator — and `check` refuses it, because a
-    // non-finite result has no `Physics` to become.
-    let omega = TAU / period.get();
-    check(
-        omega * omega,
-        2.0 * (1.0 - bounce.get()) * omega,
-        DEFAULT_SPRING_MASS.get(),
-        at,
-    )
+    // The arithmetic lives in [`feel_physics`], which `Spring::from_feel` also reads: one
+    // conversion for the two spellings. A period near zero overflows to `inf` there rather than
+    // in the integrator, and the `None` arm is what refuses it.
+    super::feel_physics(bounce.get(), period.get()).ok_or_else(|| {
+        Error::new(
+            at,
+            "a spring's parameters must be finite numbers — `inf` and `NaN` never settle",
+        )
+    })
 }
 
 /// A spring needs a real restoring force, no negative damping and real mass.
