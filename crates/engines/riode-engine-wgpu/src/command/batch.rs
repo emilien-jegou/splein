@@ -9,6 +9,9 @@ use super::{LayerStackEntry, Op};
 #[path = "batch/plan.rs"]
 mod plan;
 
+#[path = "batch/motion.rs"]
+mod motion;
+
 /// Emission context: batched verts + ordered ops.
 pub(crate) struct Batch {
     pub clip: ClipStack,
@@ -34,8 +37,8 @@ pub(crate) struct Batch {
     pub(super) barrier: bool,
     pub(super) layer_stack: Vec<LayerStackEntry>,
     pub(crate) viewport: ResolvedRect,
-    /// Screen-space Y tracking per text run: (last_screen_y, last_frame)
-    pub(super) text_motion: FxHashMap<u64, (f32, u64)>,
+    /// Screen-space Y tracking per text run, keyed by run identity.
+    pub(super) text_motion: FxHashMap<u64, TextMotion>,
     pub(crate) frame: u64,
     pub(super) current_chunk_fresh: bool,
     /// Content hash of the chunk currently being lowered.
@@ -44,6 +47,30 @@ pub(crate) struct Batch {
     pub(super) chunk_layer_id: Option<riode::scene::command::LayerId>,
     /// How many layers this chunk has opened so far: the ordinal a nested layer is keyed by.
     pub(super) layer_ordinal: u32,
+}
+
+/// One text run's motion state: where it was last drawn, on which frame, and the run itself.
+///
+/// The run is *held* because its address is the map's key. Without the handle, a run dropped at
+/// the end of one frame hands its allocation to the next frame's run at the same address, and the
+/// tracker reads that as "the same run moved" — which changes every glyph's Y quantization (4x4
+/// phases instead of snapped) for a frame. Same invariant the image cache keeps with `_source`.
+pub(super) struct TextMotion {
+    /// Held for its address, never read: see the type's own note.
+    _run: Arc<riode::scene::GlyphRun>,
+    pub(crate) last_y: f32,
+    pub(crate) frame: u64,
+}
+
+impl TextMotion {
+    /// Tracks `run` at `last_y` on `frame`, holding the run for the entry's lifetime.
+    pub(crate) fn tracking(run: &Arc<riode::scene::GlyphRun>, last_y: f32, frame: u64) -> Self {
+        Self {
+            _run: Arc::clone(run),
+            last_y,
+            frame,
+        }
+    }
 }
 
 /// One contiguous same-page stretch of glyph vertices, for the blur stage to
@@ -106,7 +133,7 @@ impl Batch {
         let current_frame = self.frame;
         // Prune offscreen/dropped text runs older than 2 frames
         self.text_motion
-            .retain(|_, (_, f)| current_frame.saturating_sub(*f) <= 2);
+            .retain(|_, motion| current_frame.saturating_sub(motion.frame) <= 2);
         // Prune stale blurred silhouettes past their retention window.
         self.text_shadow.begin_frame(current_frame);
 

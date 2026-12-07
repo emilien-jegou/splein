@@ -15,6 +15,11 @@ fn hash_scissor(scissor: &Option<ResolvedRect>, h: &mut FxHasher) {
     }
 }
 
+/// A paint chain's key: the addresses of its five pass lists.
+///
+/// Sound because the key never outlives the paint it names — a plan is built and executed inside
+/// one frame, against ops that hold these `Arc`s — so no address can be reused while it is in a
+/// key. A persistent (cross-frame) batch cache would need a content id instead.
 fn paint_key(paint: &LayerPaint) -> u64 {
     let mut h = FxHasher::default();
     let pointers = [

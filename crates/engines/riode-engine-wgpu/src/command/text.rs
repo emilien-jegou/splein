@@ -2,9 +2,7 @@ use std::sync::Arc;
 
 use super::imports::*;
 
-use super::Batch;
-
-use super::RunSegment;
+use super::{Batch, RunSegment};
 
 impl Batch {
     #[allow(clippy::too_many_arguments)]
@@ -150,18 +148,7 @@ impl Batch {
         let run_id = (Arc::as_ptr(run) as u64)
             ^ ((origin.x.to_bits() as u64) << 32)
             ^ (origin.y.to_bits() as u64);
-        let screen_origin_y = t.transform_point(*origin).y;
-        let current_frame = self.frame;
-        let is_moving_y = sharp
-            && match self.text_motion.get(&run_id) {
-                Some(&(last_y, last_frame)) if last_frame + 1 == current_frame => {
-                    (screen_origin_y - last_y).abs() > 0.001
-                }
-                _ => false, // Stationary debut on first sight
-            };
-        if sharp {
-            self.text_motion.insert(run_id, (screen_origin_y, current_frame));
-        }
+        let is_moving_y = self.track_text_motion(run_id, run, t.transform_point(*origin).y, sharp);
 
         // One op per contiguous same-page segment, instead of one per glyph.
         // `push_glyph_run` needs the vertex end to be the segment end, so a
