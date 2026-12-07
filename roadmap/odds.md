@@ -4,7 +4,7 @@
 > `.agents/roadmap-process.md`
 
 The source is `docs/bug-investigations/odds.md`: 60 negative or neutral entries scored out of 5. This
-file carries the 22 scoring **3/5 and above**, priority is the score, and the sections are ordered by
+file carries the 21 scoring **3/5 and above**, priority is the score, and the sections are ordered by
 it; the 27 below the line are `odds-deferred.md`.
 
 A heading is a triage band, not certainty: the audit's rule is inherited — *finding a source location
@@ -34,13 +34,6 @@ there, because the tree moved after the audit was written.
   - Where: `crates/core/riode-core/src/pipeline/compile/context.rs:213`
     (`chunk.rebase_to_local()`), `compile/stacking.rs:140`, the index type under `src/scene/`.
   - Gate: an out-of-range index asserting a checked failure rather than a silent wrong target.
-- [ ] 🐛 **The artifact loader accepts bytes beyond the declared payload** *(odds 12)* — a length field
-  smaller than the remaining bytes is read without complaint, so concatenated input looks valid.
-  - Why: the length is the format's only self-description; unbound, truncated and padded artifacts
-    are indistinguishable.
-  - Where: `crates/maio/maio-compiler/src/artifact/mod.rs`, the load path beside `:164`.
-  - Gate: trailing bytes and truncation each a typed error, plus a recorded decision — extensions
-    allowed or refused.
 - [ ] 🐛 **PAM ignores a descriptor-inheritance setup failure** *(odds 15)* — the helper's channel is
   set up without checking, so the child can start with no channel.
   - Why: the parent end of a two-process protocol; the failure resurfaces as a cause-less auth

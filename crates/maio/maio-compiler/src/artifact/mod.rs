@@ -181,6 +181,14 @@ pub fn load(out_dir: &Path, id: &AssetId) -> Result<Artifact, ArtifactError> {
     Ok(Artifact { header, pixels })
 }
 
+/// The payload slice an artifact's header describes, or why it cannot be read.
+///
+/// Both directions are checked. Undersized input is a truncated artifact, which
+/// was always refused; *oversized* input was not, so a file carrying anything
+/// after the declared payload — a concatenation, a stale append, a tampered
+/// header that understates its data — loaded as if it were the artifact the
+/// header describes. An artifact is exactly a header plus its payload, so the
+/// second half of the rule is that there is nothing left over.
 fn decode_payload(bytes: &[u8], payload_len: u64) -> Result<&[u8], ArtifactError> {
     let payload_len = usize::try_from(payload_len)
         .map_err(|_| ArtifactError::Corrupt("Payload length does not fit memory".into()))?;
@@ -188,6 +196,12 @@ fn decode_payload(bytes: &[u8], payload_len: u64) -> Result<&[u8], ArtifactError
         .checked_add(payload_len)
         .filter(|end| *end <= bytes.len())
         .ok_or_else(|| ArtifactError::Corrupt("Payload extends past end of artifact".into()))?;
+    if bytes.len() != end {
+        return Err(ArtifactError::Corrupt(format!(
+            "{} bytes past the declared payload: the artifact is not the size its header states",
+            bytes.len() - end
+        )));
+    }
     Ok(&bytes[HEADER_SIZE..end])
 }
 
@@ -207,6 +221,23 @@ mod tests {
             Err(ArtifactError::Corrupt(_))
         ));
         assert_eq!(decode_payload(&bytes, 4).expect("payload").len(), 4);
+    }
+
+    /// The other half of the rule: an artifact ends where its header says it
+    /// does. A file with bytes left over is refused instead of read as if the
+    /// extra data were not there.
+    #[test]
+    fn payload_decoder_rejects_bytes_past_the_declared_end() {
+        let mut bytes = vec![0u8; HEADER_SIZE + 4];
+        assert!(decode_payload(&bytes, 4).is_ok());
+
+        bytes.push(0);
+        match decode_payload(&bytes, 4) {
+            Err(ArtifactError::Corrupt(reason)) => {
+                assert!(reason.contains("past the declared payload"), "{reason}");
+            }
+            other => panic!("a trailing byte must be refused, got {other:?}"),
+        }
     }
 
     fn header_bytes(kind: u8, alpha: u8) -> [u8; HEADER_SIZE] {
