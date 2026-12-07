@@ -20,46 +20,46 @@ are relative to `crates/core/riode-core/src/` unless they start with `crates/`, 
 
 ## The imperative layer
 
-- [ ] 🧭 **The element form of `animate`.** Landed `animate` is value-only — `animate(from: f32,
-  to: f32, write)` in `crates/core/riode-core/src/anim/timeline_seq.rs`. The `(ref, prop, target)`
-  spelling needs a per-element setter path through the props machinery, so it cannot ride existing
-  plumbing.
-  - Why: one-off imperative animation of a prop is the most common Motion call; today every site
-    writes a closure plus a signal, or reaches for `Transition::bind` and owns the follower forever.
-  - Where: `anim/timeline_seq.rs` (`animate`, `animate_with`), `anim/timeline.rs`, and the
-    per-element setter path in the macro crate.
-  - Gate: `animate(ref, x, 100.0)` and the `Transition::spring(...)` form compile; a seeked handle
-    lands the prop at the right value with no frame budget.
+- [!] 🧭 **The element form of `animate` — `animate(&target, x, 100.0)`.** Landed `animate` is
+  value-only: `animate(from, to, write)`, where the write is the signal the value already is.
+  - What it would need: a **prop writeback**. A `GroupDef` carries closures *read* by the engine
+    (`bindings.update_transform`, `update_paint`, …) and nothing that writes a prop into a mounted
+    node; `ElementRef` exposes `rect`, `position`, events and `emit` — no setter. So
+    `animate(&target, x, 100.0)` is a new binding direction, not a new spelling of an existing one.
+  - Why it waits: the value is already a `Signal`, and the signal is already writable — `x.set(v)`
+    *is* the writeback, which is why `animate(x.get(), 100.0, move |v| x.set(v))` compiles today
+    with no new machinery, and why `Transition::bind` exists for the continuous case. A prop
+    writeback whose only consumer is this one verb is the seam whose second implementation is not
+    in sight, and it would put a second way to write a prop beside the signal that already holds it.
+  - Re-open when something else needs to write a prop from outside the graph — a devtools editor, a
+    gesture that owns a prop without a signal, a theme that retargets a mounted node.
 
-  ```rust
-  // before — value-only: the prop is named twice, once to read `from` and once to write
-  animate(x.get(), 100.0, move |v| x.set(v));
+- [!] 🧭 **An element-scoped control surface (`use_animation_controls`).** Two of the three verbs
+  already exist per handle and only look missing: "cancel a reveal, jump to the end" is
+  `Animated::jump_to` (writes the target *and* lands the track) or `ControllerHandle::seek(1.0)`, and
+  "stop where it is" is `ControllerHandle::pause()`, which holds the value it is on.
+  - What is genuinely missing is the **aggregate**: "whatever is animating on *this element*". No
+    node-side animation registry exists — a `TransitionCell` is owned by a hook slot, not by a node —
+    so naming the set means every follower registering with its node and unregistering on drop.
+  - Why it waits: a registry is a leak surface (an unregister missed once pins a cell for the life of
+    the node) and its first consumer would be this one verb. The three per-handle verbs cover the
+    gestures the item names.
+  - Re-open when a screen needs to cancel animations it did not create — a route teardown that must
+    stop every follower under a subtree, or a devtools panel that lists what is in flight.
 
-  // after — the element is the subject and the prop is named once
-  animate(&target, x, 100.0);
-  animate_with(&target, x, 100.0, Transition::spring(Spring::bouncy()));
-  ```
+## Easing, springs and repeat
 
-- [ ] 🧭 **An imperative control surface (`use_animation_controls`).** None exists: `use_playback`
-  returns `(Signal<f32>, ControllerHandle)` for one transition, and nothing addresses "whatever is
-  animating on this element".
-  - Why: a host answering a gesture mid-flight (cancel a reveal, jump to the end) has no handle to
-    name.
-  - Where: `reactive/hooks.rs` (`use_playback` is the nearest shape), `anim/timeline.rs`.
-  - Gate: `start(...)` returns something awaiting `.finished()`; `stop()` leaves the value where it
-    is rather than at the target.
+- [!] 🧭 **A multi-point easing curve (an arbitrary stop list).** `Ease` now has `Steps(n)`,
+  `InBack`/`OutBack`/`InOutBack` and `Curve(Curve)`; what it still has no shape for is a curve
+  described by more than one cubic-bezier's worth of points.
+  - Why it waits: `Ease` is `Copy` because `Tween` and `Transition` are values — an authored
+    transition is copied into a prop, a cell and a variant. A `Vec<Curve>` stop list would make
+    `Ease` a heap value and change the semantics of every one of those copies; the shape that fits
+    is a fixed-cap `[(Finite, Finite); N]`, which is worth building only once an author asks for a
+    curve that one cubic-bezier cannot say. Nothing in the DSL asks for it today.
+  - Where if it is ever wanted: `anim/ease.rs` (`Ease::Points`), `riode-grammar`'s curve parser.
 
-  ```rust
-  // before — a handle for one transition: pause and seek, no stop, and nothing
-  // addresses "whatever is animating on this element"
-  let (_v, ctl) = use_playback(Transition::ease(0.4, Ease::OutCubic), 0.0, 1.0);
-  ctl.pause();
-
-  // after — one handle naming every animation on the element
-  let anim = use_animation_controls(&target);
-  anim.stop();                     // leaves the value where it is, not at the target
-  anim.start(reveal).finished();
-  ```
+## The declarative layer
 
 - [!] 🧭 **`transition=` reaches exactly the props that have an intermediate value.** The declared
   transition serves the gated `x_when`/`y_when` followers and the default timing of `enter=`/`exit=`;
