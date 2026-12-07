@@ -85,15 +85,6 @@ diagnostics; `view!` lowering emits the property's macro path and knows nothing 
 
 ## Tooling surface the DSL has to expose
 
-- [ ] 🧭 **Pinned, dev-only axis writes** — `engine.axes_mut(key)` behind the `devtools` feature so
-  the inspector can *show* `@hovered`/`@pressed` without a pointer.
-  - Why: `HasAxes::AXES` and `Axes::get()` are already public, so an editor can read state but
-    cannot preview a variant; this is the one missing write.
-  - Where: `riode-core/src/dsl/axis*` (the handle), `riode-devtools` (the consumer). Never
-    persisted, never in release.
-  - Gate: an inspector test pins `hovered` on a node and the next frame's scene carries the
-    hover paint; the flag is `#[cfg(feature = "devtools")]`.
-
 - [ ] 🧭 **`#[component]` emits a `MANIFEST`** — name, kind and default per argument, read only by
   tools; an enum-typed argument is the variant dimension, so a panel gets a variant selector
   with no new syntax.
