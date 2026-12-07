@@ -15,6 +15,21 @@ use syn::LitStr;
 pub(super) fn parse_mask_expr(prop: &LitStr, input: &LitStr) -> syn::Result<TokenStream2> {
     let mask = quote! { ::riode::foundation::Mask };
     let raw = input.value();
+    // A holed expression re-reads the same grammar at read time through `try_parse_mask` — the quiet
+    // twin of `parse_mask` — and a value that stops parsing cuts nothing, which is the same fallback
+    // the checked door takes.
+    if let Some(segments) = super::holes::split(&raw, input)? {
+        let format = &segments.format;
+        let args = segments.args;
+        let parse = quote! { ::riode_primitives::primitives::try_parse_mask };
+        let empty = quote! { ::riode_primitives::primitives::empty_mask };
+        return Ok(quote! {
+            ::riode::reactive::prop::Prop::Dynamic(::std::rc::Rc::new(move || {
+                let rendered = ::std::format!(#format, #(#args),*);
+                #parse(&rendered).unwrap_or_else(|_| #empty())
+            }))
+        });
+    }
     let spec = riode_grammar::mask::parse(&raw).map_err(|error| {
         syn::Error::new(
             input.span(),
@@ -131,5 +146,15 @@ mod mask_tests {
             let error = mask(value).expect_err(&format!("`{value}` is refused"));
             assert!(error.to_string().contains("`mask`"), "{error}");
         }
+    }
+
+    /// A holed expression re-reads at read time and cuts nothing when it stops parsing — the quiet
+    /// twin of the checked door, so a live value cannot assert mid-frame.
+    #[test]
+    fn a_holed_mask_lowers_to_a_dynamic_cut() {
+        let tokens = mask("box({radius}) minus band(45, 40)").expect("a holed mask lowers");
+        assert!(tokens.contains("Prop::Dynamic"), "built at read time: {tokens}");
+        assert!(tokens.contains("try_parse_mask"), "through the quiet twin: {tokens}");
+        assert!(tokens.contains("empty_mask"), "cutting nothing on failure: {tokens}");
     }
 }

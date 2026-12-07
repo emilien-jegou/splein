@@ -46,7 +46,24 @@ impl Shape {
     /// the box unclipped in release. The loud half is the point — a clip that vanished reads as a
     /// layout bug.
     pub fn parse(input: &str) -> riode::foundation::ShapeContainer {
-        match riode_grammar::geometry::parse_shape(input) {
+        match Self::try_parse(input) {
+            Ok(container) => container,
+            Err(message) => {
+                debug_assert!(false, "invalid shape `{input}`: {message}");
+                Self::rect()
+            }
+        }
+    }
+
+    /// The same parse, answering instead of asserting.
+    ///
+    /// The two doors differ only in what a bad string does. `parse` is the checked path — the
+    /// attribute already refused the literal while compiling — so a failure there is a dev bug and
+    /// says so loudly. This one is for a *live* value: a `{hole}` in `shape="…"` re-reads its text
+    /// every time the signal changes, and a value that stops parsing should fall back to the box's
+    /// own outline rather than assert in the middle of a frame.
+    pub fn try_parse(input: &str) -> Result<riode::foundation::ShapeContainer, String> {
+        Ok(match riode_grammar::geometry::parse_shape(input) {
             Ok(riode_grammar::geometry::Shape::Rect) => Self::rect(),
             Ok(riode_grammar::geometry::Shape::Rounded(radii)) => {
                 match radii.iter().all(|radius| *radius == radii[0]) {
@@ -61,11 +78,8 @@ impl Shape {
                     false => Self::superellipse(radius, exponent),
                 }
             }
-            Err(message) => {
-                debug_assert!(false, "invalid shape `{input}`: {message}");
-                Self::rect()
-            }
-        }
+            Err(error) => return Err(error.to_string()),
+        })
     }
 }
 

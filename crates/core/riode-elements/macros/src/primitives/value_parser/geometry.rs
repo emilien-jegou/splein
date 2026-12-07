@@ -32,6 +32,19 @@ pub(super) fn parse_two_literal(
 pub(super) fn parse_shape(prop: &LitStr, input: &LitStr) -> syn::Result<TokenStream2> {
     let shape = quote! { ::riode_primitives::primitives::shapes::Shape };
     let raw = input.value();
+    // A holed shape re-reads its own grammar at read time, through `Shape::try_parse` — the quiet
+    // twin of the door this function calls — and falls back to the box's own outline, which is what a
+    // clip that stopped parsing should look like: the box, unclipped.
+    if let Some(segments) = super::holes::split(&raw, input)? {
+        let format = &segments.format;
+        let args = segments.args;
+        return Ok(quote! {
+            ::riode::reactive::prop::Prop::Dynamic(::std::rc::Rc::new(move || {
+                let rendered = ::std::format!(#format, #(#args),*);
+                #shape::try_parse(&rendered).unwrap_or_else(|_| #shape::rect())
+            }))
+        });
+    }
     let spec = riode_grammar::geometry::parse_shape(&raw).map_err(|error| {
         syn::Error::new(
             input.span(),
@@ -80,6 +93,18 @@ pub(super) fn parse_shape(prop: &LitStr, input: &LitStr) -> syn::Result<TokenStr
 pub(super) fn parse_transform_list(prop: &LitStr, input: &LitStr) -> syn::Result<TokenStream2> {
     let tf = quote! { ::riode::foundation::Transform };
     let raw = input.value();
+    // A holed chain re-reads `transform=`'s grammar at read time through `Transform::from_str`, and a
+    // value that stops parsing leaves the box where it sits — the identity, not the last good matrix.
+    if let Some(segments) = super::holes::split(&raw, input)? {
+        let format = &segments.format;
+        let args = segments.args;
+        return Ok(quote! {
+            ::riode::reactive::prop::Prop::Dynamic(::std::rc::Rc::new(move || {
+                let rendered = ::std::format!(#format, #(#args),*);
+                <#tf as ::std::str::FromStr>::from_str(&rendered).unwrap_or(#tf::IDENTITY)
+            }))
+        });
+    }
     let ops = riode_grammar::geometry::parse_transform(&raw).map_err(|error| {
         syn::Error::new(
             input.span(),
@@ -183,5 +208,25 @@ mod geometry_tests {
         let error = shape("blob").expect_err("not a shape");
         assert!(error.to_string().contains("`shape`"), "{error}");
         assert!(error.to_string().contains("squircle"), "{error}");
+    }
+
+    /// A holed shape re-reads through the quiet twin and falls back to the box's own outline; a holed
+    /// chain re-reads through `Transform::from_str` and falls back to the identity.
+    #[test]
+    fn a_holed_geometry_value_lowers_to_a_dynamic_prop() {
+        let rounded = shape("rounded {radius}")
+            .expect("a holed shape lowers")
+            .replace(' ', "");
+        assert!(rounded.contains("Prop::Dynamic"), "{rounded}");
+        assert!(rounded.contains("try_parse"), "the quiet twin: {rounded}");
+        assert!(rounded.contains("Shape::rect()"), "unclipped on failure: {rounded}");
+
+        let moved = transform("translate {x} 0")
+            .expect("a holed chain lowers")
+            .to_string()
+            .replace(' ', "");
+        assert!(moved.contains("Prop::Dynamic"), "{moved}");
+        assert!(moved.contains("FromStr"), "one parser: {moved}");
+        assert!(moved.contains("IDENTITY"), "staying put on failure: {moved}");
     }
 }

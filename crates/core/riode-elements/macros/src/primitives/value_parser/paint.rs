@@ -13,6 +13,24 @@ use syn::LitStr;
 /// gap's default filled there — so the attribute and the value cannot disagree about what a ring is.
 pub(super) fn parse_outline(prop: &LitStr, input: &LitStr) -> syn::Result<TokenStream2> {
     let raw = input.value();
+    let ring = quote! { ::riode_primitives::primitives::OutsetStroke };
+    // A holed ring is re-read at read time through `OutsetStroke::from_str` — the same grammar this
+    // function calls — and falls back to a zero-width ring, which draws nothing. A ring that stopped
+    // parsing shows no ring rather than a wrong-coloured one.
+    if let Some(segments) = super::holes::split(&raw, input)? {
+        let format = &segments.format;
+        let args = segments.args;
+        let none = quote! { (0.0_f32, ::riode::foundation::Color::TRANSPARENT, 0.0_f32) };
+        return Ok(quote! {
+            ::riode::reactive::prop::Prop::Dynamic(::std::rc::Rc::new(move || {
+                let rendered = ::std::format!(#format, #(#args),*);
+                match <#ring as ::std::str::FromStr>::from_str(&rendered) {
+                    Ok(ring) => (ring.width, ring.color, ring.gap),
+                    Err(_) => #none,
+                }
+            }))
+        });
+    }
     let spec = riode_grammar::stroke::parse_outset(&raw).map_err(|error| {
         syn::Error::new(
             input.span(),
@@ -32,6 +50,23 @@ pub(super) fn parse_outline(prop: &LitStr, input: &LitStr) -> syn::Result<TokenS
 /// nowhere for one to go.
 pub(super) fn parse_stroke(prop: &LitStr, input: &LitStr) -> syn::Result<TokenStream2> {
     let raw = input.value();
+    let stroke = quote! { ::riode_primitives::primitives::Stroke };
+    // The same read-time door as `outline`'s, one term shorter: a stroke that stops parsing is a
+    // hairline, not a frame.
+    if let Some(segments) = super::holes::split(&raw, input)? {
+        let format = &segments.format;
+        let args = segments.args;
+        let none = quote! { (0.0_f32, ::riode::foundation::Color::TRANSPARENT) };
+        return Ok(quote! {
+            ::riode::reactive::prop::Prop::Dynamic(::std::rc::Rc::new(move || {
+                let rendered = ::std::format!(#format, #(#args),*);
+                match <#stroke as ::std::str::FromStr>::from_str(&rendered) {
+                    Ok(edge) => (edge.width, edge.color),
+                    Err(_) => #none,
+                }
+            }))
+        });
+    }
     let spec = riode_grammar::stroke::parse(&raw).map_err(|error| {
         syn::Error::new(
             input.span(),
@@ -205,5 +240,58 @@ mod paint_hole_tests {
         let tokens = lowered("linear-gradient(90deg, #101014, #202028)");
         assert!(!tokens.contains("Prop :: Dynamic"), "no closure: {tokens}");
         assert!(!tokens.contains("FromStr"), "no runtime parse: {tokens}");
+    }
+
+    fn outline(value: &str) -> String {
+        parse_outline(
+            &LitStr::new("outline", Span::call_site()),
+            &LitStr::new(value, Span::call_site()),
+        )
+        .expect("the outline lowers")
+        .to_string()
+    }
+
+    fn stroke(value: &str) -> String {
+        parse_stroke(
+            &LitStr::new("stroke", Span::call_site()),
+            &LitStr::new(value, Span::call_site()),
+        )
+        .expect("the stroke lowers")
+        .to_string()
+    }
+
+    /// A holed ring re-reads its own grammar at read time and lands as the tuple the stage ctor
+    /// takes — the same three terms, one answer.
+    #[test]
+    fn a_holed_outline_lowers_to_a_dynamic_ring() {
+        let tokens = outline("{w} #6366F1 {gap}");
+        assert!(tokens.contains("Prop :: Dynamic"), "built at read time: {tokens}");
+        assert!(
+            tokens.contains("OutsetStroke") && tokens.contains("FromStr"),
+            "through the ring's own parser: {tokens}"
+        );
+        assert!(
+            tokens.contains("ring . width") && tokens.contains("ring . gap"),
+            "landing as the ctor's tuple: {tokens}"
+        );
+    }
+
+    #[test]
+    fn a_holed_stroke_lowers_to_a_dynamic_edge() {
+        let tokens = stroke("{w} #FFFFFF14");
+        assert!(tokens.contains("Prop :: Dynamic"), "built at read time: {tokens}");
+        assert!(
+            tokens.contains("Stroke") && tokens.contains("FromStr"),
+            "through the stroke's own parser: {tokens}"
+        );
+    }
+
+    /// Without a hole both stay compile-time: the grammar parses here and nothing is formatted.
+    #[test]
+    fn a_literal_outline_and_stroke_stay_compile_time() {
+        for tokens in [outline("2 #6366F1 2"), stroke("1 #FFFFFF14")] {
+            assert!(!tokens.contains("Prop :: Dynamic"), "no closure: {tokens}");
+            assert!(!tokens.contains("format !"), "no format at read time: {tokens}");
+        }
     }
 }

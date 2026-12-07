@@ -193,23 +193,38 @@ impl Pass for MaskBand {
 /// A malformed expression is a dev failure, never a silent no-op mask: it panics in debug and covers
 /// nothing in release. A mask that quietly stopped masking reads as a paint bug.
 pub fn parse_mask(input: &str) -> riode::foundation::Mask {
-    use riode_grammar::mask::Spec;
-    match riode_grammar::mask::parse(input) {
-        Ok(Spec { first, rest }) => {
-            // The first term opens the mask; each pair then folds into it, in the grammar's order.
-            let mut mask = open(first);
-            for (op, term) in rest {
-                mask = fold(mask, op, term);
-            }
-            mask
-        }
+    match try_parse_mask(input) {
+        Ok(mask) => mask,
         Err(message) => {
             debug_assert!(false, "invalid mask `{input}`: {message}");
-            // A box feathered across the whole plane covers nothing, which is the only honest
-            // fallback for "the author asked for a mask this build does not understand".
-            riode::foundation::Mask::new(MaskBox::new(0.0).feather(1e9))
+            empty_mask()
         }
     }
+}
+
+/// The same parse, answering instead of asserting.
+///
+/// The two doors differ only in what a bad string does. `parse_mask` is the checked path — the
+/// attribute refused the literal while compiling — so a failure there is a dev bug and says so.
+/// This one is for a *live* value: a `{hole}` in `mask=` re-reads its text whenever the signal
+/// changes, and a value that stops parsing should fall back to a mask that cuts nothing rather than
+/// assert in the middle of a frame.
+pub fn try_parse_mask(input: &str) -> Result<riode::foundation::Mask, String> {
+    let spec = riode_grammar::mask::parse(input).map_err(|error| error.to_string())?;
+    // The first term opens the mask; each pair then folds into it, in the grammar's order.
+    let mut mask = open(spec.first);
+    for (op, term) in spec.rest {
+        mask = fold(mask, op, term);
+    }
+    Ok(mask)
+}
+
+/// The mask that covers nothing — `parse_mask`'s fallback, and a holed value's.
+///
+/// A box feathered across the whole plane is the only honest answer for "a mask this build does not
+/// understand": a mask that quietly stopped masking would read as a paint bug.
+pub fn empty_mask() -> riode::foundation::Mask {
+    riode::foundation::Mask::new(MaskBox::new(0.0).feather(1e9))
 }
 
 /// A mask that starts from one term.

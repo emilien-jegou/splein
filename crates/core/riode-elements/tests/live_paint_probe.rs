@@ -16,7 +16,7 @@ use riode_core::foundation::Color;
 use riode_core::reactive::{ambient_guard, Cx, ReactiveRuntime, Signal};
 use riode_elements_macros::view;
 use riode_primitives::fill::{fill, Paint};
-use riode_primitives::props::shadow;
+use riode_primitives::props::{mask, outline, shadow, stroke};
 
 /// The DSL claim, as a function that has to compile: the attribute takes a producer, and the marker
 /// is resolved by name from the same table a literal goes through.
@@ -38,6 +38,20 @@ fn holed_shadow(blur: Signal<f32>) -> impl IntoElement {
 #[allow(dead_code)]
 fn holed_gradient(tint: Signal<Color>) -> impl IntoElement {
     view! { <g fill="linear-gradient(90deg, #101014, {tint.get()})" /> }
+}
+
+/// The geometry, mask and ring grammars take the same hole, each re-read through its own parser: one
+/// row per grammar is the point — the macro knows none of these words.
+#[allow(dead_code)]
+fn holed_geometry(radius: Signal<f32>, x: Signal<f32>) -> impl IntoElement {
+    view! {
+        <g
+            shape="rounded {radius.get()}"
+            mask="box({radius.get()}) minus band(45, 40)"
+            transform="translate {x.get()} 0"
+            outline="{radius.get()} #6366F1 2"
+            stroke="{radius.get()} #FFFFFF14" />
+    }
 }
 
 /// The live spelling and the literal spelling reach the same slot: one evaluates a producer, the
