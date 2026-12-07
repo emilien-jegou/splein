@@ -70,6 +70,8 @@ pub use diagnostics::{
     FrameDiagnostics, FrameTimings, GpuPassTimes, InvalidationDiagnostics, LayoutDiagnostics,
     RendererCounters, SpatialDiagnostics,
 };
+#[cfg(feature = "devtools")]
+pub use engine::DevAxis;
 pub use engine::Engine;
 pub use incident::{Incident, IncidentKind, Site};
 pub use report::FrameReport;

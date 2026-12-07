@@ -20,6 +20,11 @@ desktop = ["dep:winit", "dep:crossterm"]
 # false`) and loses the watcher, the builder, the factory slot and every reload accessor on
 # `Engine` — a compile error at the call site, which is the honest spelling of "absent".
 hot-reload = ["dep:notify", "dep:libloading"]
+# The inspector's write door (`Engine::pin_axis`): a tool can pin `hovered`/`pressed`/`focused`
+# on a keyed view without a pointer, through the router's own write. Off by default and off in
+# every release build — a pinned state is not something a user produced, and a runtime switch for
+# it would be one nobody could audit.
+devtools = []
 
 [dependencies]
 winit = { version = "0.29", default-features = false, features = ["rwh_06", "x11", "wayland"], optional = true }

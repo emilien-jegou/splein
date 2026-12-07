@@ -4243,6 +4243,8 @@ version = "0.2.0"
 dependencies = [
  "riode-core",
  "riode-elements",
+ "riode-elements-macros",
+ "riode-primitives",
  "winit",
 ]
 

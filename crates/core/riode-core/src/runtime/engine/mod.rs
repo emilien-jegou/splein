@@ -14,6 +14,8 @@ mod imports {
     #[cfg(feature = "hot-reload")]
     pub(super) use crate::hot_reload::{HotReload, HotReloadStats, ReloadReport, SharedFactory};
     pub(super) use crate::input::selection::ContentSpan;
+    #[cfg(feature = "devtools")]
+    pub(super) use crate::input::router::{write_axis_bit, AxisTarget};
     pub(super) use crate::input::{
         Composition, CursorIcon, KeyEvent, PointerEvent, PointerOutcome, WheelInfo,
     };
@@ -30,6 +32,10 @@ mod imports {
 
 use self::imports::*;
 
+#[cfg(feature = "devtools")]
+mod devtools;
+#[cfg(feature = "devtools")]
+pub use devtools::DevAxis;
 mod frame;
 mod input;
 mod presentation;
