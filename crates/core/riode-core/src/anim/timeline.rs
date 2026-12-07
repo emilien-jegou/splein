@@ -131,6 +131,21 @@ impl TimelineHandle {
         self.repeat(u32::MAX)
     }
 
+    /// Rests on the last frame for `secs` between two passes of a repeat.
+    ///
+    /// The gap a pulsing indicator needs — "five times, 200 ms apart" — is one count and one hold,
+    /// not a hand-rolled effect: the hold belongs to the repeat, so it is spent between passes and
+    /// never inside one. It is applied to every repeat this handle owes, including
+    /// [`repeat_forever`](Self::repeat_forever)'s, and does nothing without a repeat to space.
+    pub fn repeat_delay(self, secs: f32) -> Self {
+        if secs.is_finite() && secs > 0.0 {
+            let mut state = self.state.borrow_mut();
+            state.repeat_delay = secs;
+            state.repeat_wait = secs;
+        }
+        self
+    }
+
     /// The runtime the timeline ticks on — the subscription surface scrub
     /// and test harnesses build against.
     pub fn runtime(&self) -> Rc<RefCell<ReactiveRuntime>> {

@@ -76,4 +76,46 @@ mod timeline_repeat_tests {
         assert!(handle.is_finished(), "seek(1.0) is terminal");
         assert_eq!(handle.progress(), 1.0);
     }
+
+    /// A repeat delay holds the last frame between passes, so `repeat(2)` with a 200 ms gap is
+    /// three 100 ms passes and two 200 ms holds — 700 ms, not 300 ms — and the hold is *between*
+    /// passes: the value rests on 1.0 while the clock runs.
+    #[test]
+    #[ntest::timeout(30_000)]
+    fn a_repeat_delay_rests_on_the_last_frame_between_passes() {
+        let rt = runtime();
+        let cx = Cx::new(Rc::clone(&rt));
+        let _ambient = ambient_guard(&rt);
+        let seen = Rc::new(RefCell::new(Vec::new()));
+        let handle = cx.enter_keyed("tl", || {
+            animate_with(Segment::new(0.0, 1.0).ease(0.1), {
+                let seen = Rc::clone(&seen);
+                move |v| seen.borrow_mut().push(v)
+            })
+            .repeat(2)
+            .repeat_delay(0.2)
+        });
+        let mut elapsed = 0.0f32;
+        for _ in 0..600 {
+            tick(&rt, 1.0 / 60.0);
+            elapsed += 1.0 / 60.0;
+            if handle.is_finished() {
+                break;
+            }
+        }
+        assert!(handle.is_finished(), "the timeline finished");
+        // 3 passes × 0.1 s + 2 holds × 0.2 s = 0.7 s, within a frame of the tick grid.
+        assert!(
+            (elapsed - 0.7).abs() < 0.05,
+            "the gap is spent between passes, not inside one: finished at {elapsed}"
+        );
+        // The hold rests on the end value, so the frames parked at 1.0 are the gaps: two 200 ms
+        // holds are ~24 frames at 60 Hz, where three 100 ms passes contribute one each.
+        let seen = seen.borrow();
+        let rested = seen.iter().filter(|value| **value > 0.999).count();
+        assert!(
+            rested >= 15,
+            "the gaps hold the last frame, {rested} frames rested: {seen:?}"
+        );
+    }
 }

@@ -24,6 +24,11 @@ pub(super) struct TimelineState {
     /// repeat-on-timeline; `u32::MAX` = forever). A manual `seek(1.0)` is
     /// terminal and never spends one.
     pub(super) remaining_repeats: u32,
+    /// Seconds to hold at the end between two passes (`repeat_delay`).
+    pub(super) repeat_delay: f32,
+    /// Seconds still owed of that hold — `repeat_delay` at each wrap, counted down by the ticker
+    /// while the timeline rests on its last frame.
+    pub(super) repeat_wait: f32,
 }
 
 impl TimelineState {
@@ -63,9 +68,24 @@ impl Ticker for TimelineTicker {
         let (settled, writes) = state.evaluate();
         let finished = at_start || (at_end && settled);
         if finished && at_end && state.remaining_repeats > 0 {
-            // A repeat is owed: wrap to the top and keep playing. `done`
-            // stays false so no `finished()` awaiter wakes early.
+            // A repeat is owed. With a `repeat_delay` the timeline rests on its last frame for
+            // that long first — the gap between two pulses, not a pause inside one — and the
+            // hold is counted down here, so no second ticker owns the wait.
+            if state.repeat_wait > 0.0 {
+                state.repeat_wait -= dt;
+                if state.repeat_wait > 0.0 {
+                    state.cursor = state.total;
+                    drop(state);
+                    for (write, value) in writes {
+                        write(value);
+                    }
+                    return true;
+                }
+            }
+            // Wrap to the top and keep playing. `done` stays false so no
+            // `finished()` awaiter wakes early.
             state.remaining_repeats -= 1;
+            state.repeat_wait = state.repeat_delay;
             state.cursor = 0.0;
             state.finished = false;
             drop(state);
@@ -152,6 +172,8 @@ impl TimelineHandle {
             finished: skip || total <= 0.0,
             ticker_active: !skip,
             remaining_repeats: 0,
+            repeat_delay: 0.0,
+            repeat_wait: 0.0,
         }));
         if skip {
             let writes = state.borrow().evaluate().1;

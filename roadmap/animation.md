@@ -91,21 +91,6 @@ are relative to `crates/core/riode-core/src/` unless they start with `crates/`, 
     curve that one cubic-bezier cannot say. Nothing in the DSL asks for it today.
   - Where if it is ever wanted: `anim/ease.rs` (`Ease::Points`), `riode-grammar`'s curve parser.
 
-- [ ] 🧭 **A finite repeat with a delay.** `Repeat` (`anim/transition.rs`) is `Once`/`PingPong`/`Loop`
-  and `TimelineHandle::repeat(times)` a count; neither carries a repeat *delay*, and they do not
-  combine.
-  - Why: a pulsing indicator needs "5 times, 200 ms apart", which today is a hand-rolled effect.
-  - Where: `anim/transition.rs`, `anim/timeline.rs`.
-  - Gate: a 3× repeat with a 200 ms delay finishes at the expected total time on a test clock.
-
-  ```rust
-  // before — a count with no gap: the 200 ms between pulses is a hand-rolled effect
-  timeline().then(0.0, 1.0, pulse, move |v| o.set(v)).play().repeat(3);
-
-  // after — count and gap in one declaration
-  timeline().then(0.0, 1.0, pulse, move |v| o.set(v)).play().repeat(3).delay(0.2);
-  ```
-
 ## The declarative layer
 
 - [!] 🧭 **`transition=` reaches exactly the props that have an intermediate value.** The declared

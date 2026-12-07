@@ -59,6 +59,25 @@ lives on the handle that comes back: `.repeat(n)` bounds it, `.repeat_forever()`
 does not, `pause`/`resume`/`reverse` steer it, and `seek(fraction)` moves the
 cursor. A manual `seek` to the end is terminal and never spends a repeat.
 
+`.repeat_delay(secs)` spaces the passes: the timeline rests on its last frame for
+that long before the next one starts, so a pulsing indicator is one count and one
+gap rather than a hand-rolled effect.
+
+```rust
+timeline()
+    .at()
+    .position(0.0)
+    .segment(Segment::new(0.0, 1.0).ease(0.4))
+    .write(move |v| level.set(v))
+    .call()
+    .play()
+    .repeat(4)
+    .repeat_delay(0.2);   // five pulses 200 ms apart, then it holds
+```
+
+The gap is *between* passes and never inside one — the hold belongs to the
+repeat, not to the segment — so the total is five passes plus four gaps.
+
 ## A run of entries: `stagger`
 
 One `at(...)` per item is a wall of code, so a run is declared once and fanned out.
