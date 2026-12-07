@@ -61,14 +61,6 @@ second backend. Domain-isolation findings keep their IDs in `audit.md`; defensiv
   - Needs: one number first — `system.startup_renderer_pipelines_ns` against `system.process_start_to_first_render_ns`
     on the startup scenario. A hitch that is 3 ms of a 40 ms start is worth precompiling; 0.3 ms of 40 ms is not.
     Then the paint-ABI extraction below; do not attempt it first.
-- [ ] ⚡ **(optional) full-repaint frames rendered directly to the swapchain** — skip the persistent-canvas round trip when a frame repaints everything.
-  - Why: one full-screen blit per fully-invalidated frame is pure bandwidth.
-  - Where: `crates/engines/riode-engine-wgpu/src/renderer/present.rs`, `renderer/scene.rs`.
-  - Gate: identical pixels to the persistent path on a forced full repaint, measured as one blit less per frame.
-  - Needs: two numbers first — the toggle's start-to-first-pixel (`system.process_start_to_first_render_ns`) and
-    the full-frame blit's cost from the GPU timestamp queries. One 1024×600 blit is ~2.5 MB of bandwidth; if that
-    is microseconds on the target GPU, this item is the same 3×-on-1 µs shape as the two above and goes too.
-    Also: a decision that the persistent canvas is not the only target the damage model serves.
 
 ## Paint contract, identity, and owners
 
@@ -126,3 +118,13 @@ second backend. Domain-isolation findings keep their IDs in `audit.md`; defensiv
 - Rejected: SDF/MSDF as a default text representation — both inspected upstream renderers keep mature raster masks for ordinary text, and Riode's analytic coverage path is the reference (see `architecture-text.md`).
 - Rejected: `SceneStack`/`snap` moved to the backend for purity's sake — they are documented shared protocols.
 - The module tree stays open (see the dropped item above): `pub mod` at core's root is the boundary of last resort, so a new module is reachable without a policy edit. What guards the boundary instead is `riode-lint`'s import rules — a pass reaches its crate-level imports through `mod imports`, never through `crate::` from inside a folder.
+
+## Decisions that bind
+
+- **The persistent canvas stays the only target** *(owner's call on the item that asked for a
+  direct-to-swapchain path, 2026-12-14)*. A fully-repainted frame could skip the round trip and save
+  one full-screen blit — ~2.5 MB at 1024×600 — at the price of a second presentation path with its
+  own pixel-equality burden, on exactly the frames that are already the expensive ones. The damage
+  model is built on a persistent canvas (shifts, retained layers, incremental repair); a second
+  target is a second correctness surface for a bandwidth win nobody has measured. Reopens only with
+  a number showing the blit is a material share of a repaint frame.

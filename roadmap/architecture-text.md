@@ -118,12 +118,21 @@ and differenced per frame. What it settles, in the words the phases below use:
   - Rotation and shear are still not this item's: no scale bucket corrects a stretched rotation, so
     they remain Phase 1's selection question.
 
-- [ ] 🔬 **Phase 6 — text strokes and mask filters (scope decision first)** — decide whether these are requirements; if so, define effect semantics, coordinate space, scope (glyph/run/block), clip and damage bounds, color/blending and performance expectations.
-  - Landed, for shadows only: `GlyphShadowLayer { dx, dy, sigma, spread, opacity }` with `outset()` (`scene/glyph_shadow.rs:21-40`), carried on `SceneCommand::DrawGlyphs` (`scene/command.rs:92`) and executed by a blur stage with its own cache (`src/text_shadow/`).
-  - Landed, same day: the *bounds* half of that rule is no longer a per-mode question. A leaf reports how far its paint reaches (`Primitive::ink_reach`) and `compute_paint_bounds` folds it in, so the shadow's `outset()` now grows the node's bounds, its chunk's cull rect and its damage rect; a stroke or a mask filter gets the same treatment by implementing one method, not by teaching culling and damage a new case.
-  - Why: the glyph draw path has a text-shadow representation but no stroke or general mask-filter one, and effects that change stored coverage must enter both CPU and GPU raster identity.
-  - Where: `scene/glyph.rs`, `scene/glyph_shadow.rs` (the shape to copy), `glyph/raster.rs`, `src/shaders/glyph.wgsl`, `command/text.rs`.
-  - Gate: an approved effect contract and use cases before implementation; human review decides visual correctness. Prefer reusable coverage plus shader-time effects where that meets the requirement.
+- **Phase 6 — text strokes and mask filters — out of scope** *(decided 2026-12-14; was a scope
+  question, now answered "not required")*. Nothing in this project asks for a stroked or mask-filtered
+  run: the shadow is the one text effect that exists, and it landed as its own effect record with its
+  own blur stage rather than as a general filter mechanism. Deciding "no" is not the same as closing
+  the door — the two things a future effect would need are already in place and deliberately general:
+  `Primitive::ink_reach` (a leaf says how far past its box it paints, and culling, chunk bounds and
+  damage all fold it in without learning a new case) and `GlyphShadow` as the shape to copy for an
+  effect that changes stored coverage. So a stroke, if it is ever required, starts from a primitive
+  that reports its reach — not from teaching the glyph path a third representation.
+  - What was landed for shadows and stays: `GlyphShadowLayer { dx, dy, sigma, spread, opacity }` with
+    `outset()` (`scene/glyph_shadow.rs:21-40`), carried on `SceneCommand::DrawGlyphs`
+    (`scene/command.rs:92`), executed by a blur stage with its own cache (`src/text_shadow/`).
+  - Reopens with a requirement, not with capacity: name the use case, then define effect semantics,
+    coordinate space, scope (glyph/run/block), clip and damage bounds, colour and blending — the
+    checklist the item carried, unchanged.
 
 - [ ] 🧱 **Phase 7 — capability integration and workload tuning** — integrate the selection policy with a capability table (GPU features/limits → preferred paths and fallbacks), keeping the coverage path wherever supported, and verify resource creation against actual device limits instead of a fixed atlas dimension.
   - Why: the device requests only `PIPELINE_CACHE | TIMESTAMP_QUERY` (`context.rs:177-178`), `limits` comes from `downlevel_defaults()` (so `max_texture_dimension_2d` is 2048 while `ATLAS_SIZE` is a bare 2048 constant never compared to it, `glyph/atlas/page/shelf.rs`), and the atlas format is fixed; a second GPU class must degrade by policy, not by panic or by silent wrong pixels.
