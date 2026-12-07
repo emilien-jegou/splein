@@ -82,10 +82,10 @@
 //!   one node's cache must not mutate the layout another node still reads.
 
 mod imports {
-    #[cfg(test)]
-    pub(super) use crate::foundation::ResolvedRect;
+    pub(super) use crate::foundation::{Clip, Outsets, Point, ResolvedRect, Transform};
 }
 
+mod bounds;
 pub mod arena;
 pub mod binding;
 pub mod cache;
@@ -117,3 +117,7 @@ pub(crate) use slot_phase::SlotPhase;
 pub use state::{CoreState, InputState, LeafStateSlot, NodeState, PaintState, SceneState};
 pub(crate) use state::StaticProof;
 pub use style::NodeStyle;
+
+#[cfg(test)]
+#[path = "node_bounds_tests.rs"]
+mod node_bounds_tests;

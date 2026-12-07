@@ -72,7 +72,8 @@ blur stage in `src/text_shadow/`; chunk reuse in `cache.rs` (engine root) + `cac
 
 - [ ] 🔬 **Phase 6 — text strokes and mask filters (scope decision first)** — decide whether these are requirements; if so, define effect semantics, coordinate space, scope (glyph/run/block), clip and damage bounds, color/blending and performance expectations.
   - Landed, for shadows only: `GlyphShadowLayer { dx, dy, sigma, spread, opacity }` with `outset()` (`scene/glyph_shadow.rs:21-40`), carried on `SceneCommand::DrawGlyphs` (`scene/command.rs:92`) and executed by a blur stage with its own cache (`src/text_shadow/`).
-  - Why: the glyph draw path has a text-shadow representation but no stroke or general mask-filter one, and effects that change stored coverage must enter both CPU and GPU raster identity; ink bounds and damage must be defined or correct pixels get clipped away.
+  - Landed, same day: the *bounds* half of that rule is no longer a per-mode question. A leaf reports how far its paint reaches (`Primitive::ink_reach`) and `compute_paint_bounds` folds it in, so the shadow's `outset()` now grows the node's bounds, its chunk's cull rect and its damage rect; a stroke or a mask filter gets the same treatment by implementing one method, not by teaching culling and damage a new case.
+  - Why: the glyph draw path has a text-shadow representation but no stroke or general mask-filter one, and effects that change stored coverage must enter both CPU and GPU raster identity.
   - Where: `scene/glyph.rs`, `scene/glyph_shadow.rs` (the shape to copy), `glyph/raster.rs`, `src/shaders/glyph.wgsl`, `command/text.rs`.
   - Gate: an approved effect contract and use cases before implementation; human review decides visual correctness. Prefer reusable coverage plus shader-time effects where that meets the requirement.
 
@@ -89,9 +90,6 @@ blur stage in `src/text_shadow/`; chunk reuse in `cache.rs` (engine root) + `cac
 - [ ] 🔬 **Hinting, subpixel positioning and display policy** — define the intended policy across display scales and motion, and validate whether the current stationary-vs-moving Y phase selection and the 16 px hinting threshold are *desired* product policy. Do not change them as a side effect of cache work.
 - [ ] 🔬 **Frame-batched glyph preparation** — Impeller collects text frames and prepares missing atlas entries before the render pass; Riode still rasterizes as glyphs are emitted on a chunk miss. Evaluate only if traces show CPU raster/locking or upload scheduling is a bottleneck.
   - Landed: the *upload* half — a per-page `PendingUpload` queue drained by one `flush_uploads` before anything submits (`glyph/atlas/page.rs:41-47,167-198`, `renderer/scene.rs:185-192`). What remains is the rasterization pass itself, plus missing-glyph handling.
-- [ ] 🔬 **Glyph bounds, clipping and damage** — anything transformed, stroked or filtered extends beyond ordinary glyph bounds; define conservative ink bounds and damage invalidation before implementing those paths.
-  - Landed, for shadows: a conservative outset (sigma·3 + spread + max offset, `scene/glyph_shadow.rs:36-40`) computed by `text_shadow/geometry.rs:137` and used to size the offscreen target (`text_shadow.rs:49`). Remains: nothing consumes that outset for pipeline extent, clip or damage (`pipeline/compile/hierarchy.rs` has no shadow hit), and no rule exists for stroked or filtered text.
-
 ## Decisions that bind
 
 - Keep the current coverage path as the reference: do not alter its raster policy, phase selection or placement while pursuing unrelated performance work.

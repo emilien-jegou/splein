@@ -101,6 +101,21 @@ pub trait Primitive {
         bounds: ResolvedRect,
     );
 
+    /// Bounds phase: how far past its content box this leaf's paint reaches, in logical px.
+    ///
+    /// A glyph run is not its box: a shadow is an offset plus `3σ` plus spread, out in every
+    /// direction, and the bounds the engine keeps are what decide a chunk's viewport cull and a
+    /// damage rect. A leaf that paints outside its box and does not say so here is painted and then
+    /// not repaired — the smear and the clipped shadow both live in that gap.
+    ///
+    /// It is asked here rather than read off the emitted commands because those are chunk-local and
+    /// carry no transform: by the time a `DrawGlyphs` exists, the frame that could place its ink is
+    /// gone.
+    fn ink_reach(&self, style: &NodeStyle, state: &NodeState) -> f32 {
+        let _ = (style, state);
+        0.0
+    }
+
     /// Update phase: absorb reactive bindings into the retained leaf.
     /// Returns whether anything changed (the caller clears selection and
     /// inserts paint dirty on `true`).

@@ -662,6 +662,17 @@ fn next_span(input: NavInput<'_>) -> Option<(Option<(usize, usize)>, bool)> {
 }
 
 impl Primitive for TextLeaf {
+    /// The run's shadow, which is the one thing a text box paints outside itself: offset plus
+    /// `3σ` plus spread past every edge. Without this the node's bounds are its box, so a shadow
+    /// reaches past a chunk's cull rect and past the damage a change to the run repaints.
+    fn ink_reach(&self, _style: &NodeStyle, _state: &NodeState) -> f32 {
+        self.config
+            .borrow()
+            .text_shadow
+            .as_ref()
+            .map_or(0.0, riode_core::scene::glyph_shadow::GlyphShadow::outset)
+    }
+
     fn has_clickable_content(&self) -> bool {
         crate::text::span_click::clickable(&self.config.borrow())
     }
@@ -1703,3 +1714,7 @@ mod edit_tests {
         assert_eq!(seen.take(), "ab");
     }
 }
+
+#[cfg(test)]
+#[path = "ink_tests.rs"]
+mod ink_tests;
