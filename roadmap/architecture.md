@@ -28,7 +28,8 @@ second backend. Domain-isolation findings keep their IDs in `audit.md`; defensiv
     redraw of unchanged content, pays a full re-lower plus a vertex upload.
   - Where: `crates/engines/riode-engine-wgpu/src/command/sink.rs` (`device_tx` applied per op), `renderer/scene_build/rasterize.rs`, the chunk key in `cache.rs`, the vertex shaders under `src/shaders/`.
   - Gate: on an idle frame of `workload_baseline` (and a translate-only frame of `examples/motion_reorder`), 0 fresh chunks and 0 vertex uploads while the pixels still move.
-  - Needs: a decided key contract — content hash + clip + scale stay in the key, placement becomes a per-chunk uniform.
+  - Needs: nothing for (a), which landed; what is left is (b)'s paint-order clause (`places_itself()`, owner's call)
+    and, if placement is ever to leave the vertex data, the per-chunk uniform.
   - Landed the same day, because the measurement pointed somewhere else: the idle frame's cost was not the two
     misses but the **tile index rebuilt per frame** — ~100 µs of that 133 µs `scene_build` for 25 chunks — so the
     index is now retained across frames (`renderer/scene_build/selection.rs`, and as of the follow-up below it is
@@ -62,8 +63,22 @@ second backend. Domain-isolation findings keep their IDs in `audit.md`; defensiv
     (`Op::BeginLayer::scissor`, `Op::Glyphs::scissor`, …), the layer cull reads that baked rect at replay time, and
     `a_card_outside_the_damaged_clip_is_not_drawn` fails the moment the clip stops being identity. Worse, the
     reversal: a stream cached under a narrow scissor and replayed under a wide one would drop layers that should
-    paint. So (a) is not a key change; it is the scissor leaving the op stream — the cull moving to replay time,
-    where the current rect is known — and only then does the clip stop being part of the identity.
+    paint. The reading at the time was "so (a) is the scissor leaving the op stream"; the landing below corrected
+    it — the scissor has to leave the *key*, not the stream, because replay narrows it and the cull can read the
+    replayed rect.
+  - **Landed 2026-12-14 (`a0dd5936`): (a) is done, and it was never the scissor leaving the op stream.** The reason
+    layer-bearing chunks took a per-clip route did not hold: a layer's `region`, `content`, clear quad and composite
+    bounds are device-space facts about the box, not about the damage, and `clip_op` was already narrowing every
+    other op kind at replay — layer pairs simply were not in its list. Every chunk now emits clip-free under a
+    clip-free key, and `clip_op` narrows `BeginLayer`'s scissor too (that field is the layer *cull*, which the
+    executor binds as `scissor: _`; capture stays unscissored, so a retained composite is reusable across clips).
+    `clip_op` also became one rule over `&mut op` instead of seven field-by-field restatements.
+    Measured on `workload_baseline` (debug + software rasterizer: deltas, not absolutes), three runs per arm:
+    idle arm hits 1.00 → 3.00 and misses 2.00 → 1.00, `scene_build` 44.3–46.8 → 38.3–42.5 µs; hover arm hits
+    4.80 → 8.85 and misses 4.20 → 3.00, `scene_build` 86.8–87.5 → 82.4–86.2 µs. The gate is
+    `repaint_layers::a_damage_only_frame_replays_a_layer_chunk_instead_of_re_lowering_it`, which fails on the
+    previous code with "an unchanged chunk was re-lowered under a repaint clip" (misses 1 vs 0). The idle arm's
+    remaining miss is the **root chunk**, whose content includes the moving marker — that is (b), and (b) alone.
   - (b) also carries a paint-order consequence that needs the owner's eye before it ships: a node given its own
     window is a stacking context, so it paints after the parent's own stream — i.e. above a *later* flow sibling,
     where today it paints in tree order. Every existing window (clip, absolute) already has that property, and an
