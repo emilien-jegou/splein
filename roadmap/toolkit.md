@@ -8,13 +8,22 @@ wayland, sound, the core input fixes, and the whole deferred inventory — is `t
 `riode-toolkit-macros` does not exist and is no longer needed: `Key` is blanket-implemented for
 `Hash + Clone + Debug + 'static` (`riode-toolkit-common/src/key.rs`), so a key is a plain derive.
 
-**Why most of this file is deferred (2026-12-12).** A dependency sweep of the whole tree found that
-of the six crates, only `riode-toolkit-net` has an in-tree consumer (`riode-image-assets`, which uses
-`TcpTransport`), and even that path issues no request today; `query`, `store`, `intl`, `router` and
-`util` have zero dependents, as do the system halves in `toolkit-system.md`. So the hardenings below
-each fix a failure with no instance: they stay listed, with the reason, until something builds on
-the crate. The three that stay open are the ones where the crate's own truth is at stake — its
-`https` refusal, its retry policy sitting unreachable, and a rebuild that re-reads the file.
+**Why most of this file is deferred (2026-12-12), and what ends the deferral.** A dependency sweep
+of the whole tree found that of the six crates, only `riode-toolkit-net` has an in-tree consumer
+(`riode-image-assets`, which uses `TcpTransport`), and even that path issues no request; `query`,
+`store`, `intl`, `router` and `util` have zero dependents *today*. So the hardenings below each fix
+a failure with no instance yet.
+
+That word is the whole argument, so it carries the expiry: **the deferral lapses on the first
+dependent**, not on a date or a review. A crate or app whose manifest names one of these crates, or a
+`use` that reaches one, and the item is open again with an instance to point at — the same sweep that
+deferred them answers the question in one `grep`. Between now and then the item stays listed rather
+than deleted, because the defect is in the code, not in the roadmap: `https` is still refused by a
+feature no manifest declares, `RetryPolicy` is still unreachable, a rebuild still re-reads the file.
+
+The three that stay open are the ones where the crate's own truth is at stake regardless of who
+calls it — its `https` refusal, its retry policy sitting unreachable, and a rebuild that re-reads
+the file.
 
 ## riode-toolkit-net — the transport
 
@@ -44,7 +53,9 @@ the crate. The three that stay open are the ones where the crate's own truth is 
   - Where: `src/transport.rs` (`Limits`, `exchange`), `src/client.rs`.
   - Gate: a fixture sending one byte just inside the read timeout per interval aborts with
     `NetError::Timeout { phase }` within the total budget.
-  - Deferred 2026-12-12: no crate or app in this tree depends on this one (`grep` for dependents returns zero), so the failure it fixes has no instance yet; see the note at the top of this file.
+  - Deferred 2026-12-12, conditionally: no crate or app in this tree depends on this one today
+    (`grep` for dependents returns zero), so the failure it fixes has no instance yet. The deferral
+    lapses on the first dependent — see the note at the top of this file.
 - [ ] 🐛 **Wire `RetryPolicy` into something, or delete it.** `src/middleware.rs` implements
   `RetryPolicy::verdict`, `retry_after`, `parse_http_date` and `exchange_with_retry`; nothing in
   `src/client.rs` calls any of them (`Http` holds a rewrite chain only).
@@ -63,7 +74,9 @@ the crate. The three that stay open are the ones where the crate's own truth is 
   - Where: `src/lib.rs` crate doc, `docs/research/desired-more-toolkit-api.md` §3.2 and §3.8.
   - Gate: a `net-compression` feature round-trips a gzip fixture through `send`, and `.multipart(..)`
     frames a boundary body — or the two spec rows go and the crate doc stops naming them.
-  - Deferred 2026-12-12: no crate or app in this tree depends on this one (`grep` for dependents returns zero), so the failure it fixes has no instance yet; see the note at the top of this file.
+  - Deferred 2026-12-12, conditionally: no crate or app in this tree depends on this one today
+    (`grep` for dependents returns zero), so the failure it fixes has no instance yet. The deferral
+    lapses on the first dependent — see the note at the top of this file.
 
 ## riode-toolkit-query — the request cache
 
@@ -79,12 +92,16 @@ All five are named in `src/lib.rs`'s "Deferred" paragraph and specced in
   - Gate: two hand-built colliding fingerprints get two entries (`HashMap<u64, Vec<Slot>>` + an
     `Any` comparison is the shape that works); a `ManualClock` test drops an unobserved entry past
     `gc_after`.
-  - Deferred 2026-12-12: no crate or app in this tree depends on this one (`grep` for dependents returns zero), so the failure it fixes has no instance yet; see the note at the top of this file.
+  - Deferred 2026-12-12, conditionally: no crate or app in this tree depends on this one today
+    (`grep` for dependents returns zero), so the failure it fixes has no instance yet. The deferral
+    lapses on the first dependent — see the note at the top of this file.
 - [!] 🧭 **`use_infinite_query` — cursor-paged reads with a flattened view.**
   - Why: every paginated list hand-rolls the concatenation and the done flag.
   - Where: new `src/infinite.rs`; `src/entry.rs` for the cursor.
   - Gate: §4.9's termination and flattening behaviour under a counting fetch closure.
-  - Deferred 2026-12-12: no crate or app in this tree depends on this one (`grep` for dependents returns zero), so the failure it fixes has no instance yet; see the note at the top of this file.
+  - Deferred 2026-12-12, conditionally: no crate or app in this tree depends on this one today
+    (`grep` for dependents returns zero), so the failure it fixes has no instance yet. The deferral
+    lapses on the first dependent — see the note at the top of this file.
 
   ```rust
   // before — the append, the cursor and the done flag are the caller's, per list
@@ -104,7 +121,9 @@ All five are named in `src/lib.rs`'s "Deferred" paragraph and specced in
   - Why: §4.10; a pane with four independent reads composes four `status` signals by hand today.
   - Where: a new module beside `src/query.rs`.
   - Gate: per-key status aggregation, with one failing key not clearing the others' data.
-  - Deferred 2026-12-12: no crate or app in this tree depends on this one (`grep` for dependents returns zero), so the failure it fixes has no instance yet; see the note at the top of this file.
+  - Deferred 2026-12-12, conditionally: no crate or app in this tree depends on this one today
+    (`grep` for dependents returns zero), so the failure it fixes has no instance yet. The deferral
+    lapses on the first dependent — see the note at the top of this file.
 
   ```rust
   // before — nothing: two reads, and "one status" is two signals compared by hand per frame
@@ -119,7 +138,9 @@ All five are named in `src/lib.rs`'s "Deferred" paragraph and specced in
   - Where: new `src/persist.rs`, gated by `KeyPattern` and max age.
   - Gate: round-trip through a temp dir; an expired entry and a version-mismatched entry are both
     rejected rather than served.
-  - Deferred 2026-12-12: no crate or app in this tree depends on this one (`grep` for dependents returns zero), so the failure it fixes has no instance yet; see the note at the top of this file.
+  - Deferred 2026-12-12, conditionally: no crate or app in this tree depends on this one today
+    (`grep` for dependents returns zero), so the failure it fixes has no instance yet. The deferral
+    lapses on the first dependent — see the note at the top of this file.
 
   ```rust
   // before — no bridge: each entry is read out and hand-encoded into a cache scope
@@ -139,7 +160,9 @@ All five are named in `src/lib.rs`'s "Deferred" paragraph and specced in
   - Why: §4.3's `refetch_on_reconnect` is the documented answer to a laptop waking.
   - Where: new `src/policy.rs`, `src/client.rs`.
   - Gate: `ManualClock` interval tests, and a `use_online` flapping fixture for reconnect.
-  - Deferred 2026-12-12: no crate or app in this tree depends on this one (`grep` for dependents returns zero), so the failure it fixes has no instance yet; see the note at the top of this file.
+  - Deferred 2026-12-12, conditionally: no crate or app in this tree depends on this one today
+    (`grep` for dependents returns zero), so the failure it fixes has no instance yet. The deferral
+    lapses on the first dependent — see the note at the top of this file.
 
   ```rust
   // before — nothing: `use_online` has no consumer, so the trigger is hand-wired
@@ -157,19 +180,25 @@ All five are named in `src/lib.rs`'s "Deferred" paragraph and specced in
   - Where: new `src/watch.rs` over `riode-toolkit-common`'s `MtimeWatch`
     (`crates/toolkit/riode-toolkit-common/src/watch.rs`); `src/value.rs` for the live re-read.
   - Gate: a test writes the file out of band, pumps, and the signal updates once.
-  - Deferred 2026-12-12: no crate or app in this tree depends on this one (`grep` for dependents returns zero), so the failure it fixes has no instance yet; see the note at the top of this file.
+  - Deferred 2026-12-12, conditionally: no crate or app in this tree depends on this one today
+    (`grep` for dependents returns zero), so the failure it fixes has no instance yet. The deferral
+    lapses on the first dependent — see the note at the top of this file.
 - [!] 🐛 **The cross-process writer lock.** Deferred by name in `src/lib.rs`; two shells writing one
   scope interleave today.
   - Why: a half-written record is data loss, and "did the file change" has no cross-process answer.
   - Where: `src/storage.rs` alongside `src/backend/files.rs` (atomic replace already exists).
   - Gate: a forked second process writing the same scope serialises or reports contention.
-  - Deferred 2026-12-12: no crate or app in this tree depends on this one (`grep` for dependents returns zero), so the failure it fixes has no instance yet; see the note at the top of this file.
+  - Deferred 2026-12-12, conditionally: no crate or app in this tree depends on this one today
+    (`grep` for dependents returns zero), so the failure it fixes has no instance yet. The deferral
+    lapses on the first dependent — see the note at the top of this file.
 - [!] 🐛 **LRU eviction under a byte budget for the cache scope.** `Scope::Cache` honours a TTL
   (`use_cached`) but no size budget.
   - Why: a cache with no ceiling is a disk leak on a long-lived bar.
   - Where: `src/scope.rs`, `src/storage.rs`.
   - Gate: a tiny byte budget evicts least-recently-used entries and never evicts a `Persistent` key.
-  - Deferred 2026-12-12: no crate or app in this tree depends on this one (`grep` for dependents returns zero), so the failure it fixes has no instance yet; see the note at the top of this file.
+  - Deferred 2026-12-12, conditionally: no crate or app in this tree depends on this one today
+    (`grep` for dependents returns zero), so the failure it fixes has no instance yet. The deferral
+    lapses on the first dependent — see the note at the top of this file.
 - [ ] ⚡ **`use_record` re-reads and re-migrates on every rebuild.** `UseRecord::call` (`src/record.rs`)
   runs `load()` unconditionally — a file read plus every migration step — before it takes its
   signals; `use_persist` guards the same read behind a `use_cell` flag (`src/persist.rs`) and pins it
@@ -186,7 +215,9 @@ All five are named in `src/lib.rs`'s "Deferred" paragraph and specced in
   - Where: `crates/toolkit/riode-toolkit-common/src/shared.rs`, `src/clock.rs`.
   - Gate: either a `set` every existing handle sees, or one doc paragraph on `Shared::set` plus a
     test pinning the stale-handle behaviour.
-  - Deferred 2026-12-12: no crate or app in this tree depends on this one (`grep` for dependents returns zero), so the failure it fixes has no instance yet; see the note at the top of this file.
+  - Deferred 2026-12-12, conditionally: no crate or app in this tree depends on this one today
+    (`grep` for dependents returns zero), so the failure it fixes has no instance yet. The deferral
+    lapses on the first dependent — see the note at the top of this file.
 ## riode-toolkit-util — the trivial hooks
 
 ## riode-toolkit-intl — messages, formats, zones
@@ -198,7 +229,9 @@ All five are named in `src/lib.rs`'s "Deferred" paragraph and specced in
   - Where: `crates/toolkit/riode-toolkit-intl/src/zone.rs` (`system`), `src/datetime.rs`.
   - Gate: an unnameable system zone yields `None` (or a documented "local" label) while the offset
     stays correct; asserted against a `posix/` `TZ` fixture.
-  - Deferred 2026-12-12: no crate or app in this tree depends on this one (`grep` for dependents returns zero), so the failure it fixes has no instance yet; see the note at the top of this file.
+  - Deferred 2026-12-12, conditionally: no crate or app in this tree depends on this one today
+    (`grep` for dependents returns zero), so the failure it fixes has no instance yet. The deferral
+    lapses on the first dependent — see the note at the top of this file.
 
   ```rust
   // before — an unnamed zone is given the literal name `Etc/UTC`: the offset is right, the label
@@ -216,7 +249,9 @@ All five are named in `src/lib.rs`'s "Deferred" paragraph and specced in
   - Where: `crates/toolkit/riode-toolkit-intl/src/formats.rs`, `src/formatting.rs`, `src/number.rs`.
   - Gate: a counting allocator over 1 000 `number(...)` reads allocates a constant number of times,
     not once per read.
-  - Deferred 2026-12-12: no crate or app in this tree depends on this one (`grep` for dependents returns zero), so the failure it fixes has no instance yet; see the note at the top of this file.
+  - Deferred 2026-12-12, conditionally: no crate or app in this tree depends on this one today
+    (`grep` for dependents returns zero), so the failure it fixes has no instance yet. The deferral
+    lapses on the first dependent — see the note at the top of this file.
 
 ## riode-toolkit-router — typed navigation
 
@@ -228,7 +263,9 @@ All five are named in `src/lib.rs`'s "Deferred" paragraph and specced in
   - Where: `crates/toolkit/riode-toolkit-router/src/router.rs`,
     `crates/toolkit/riode-toolkit-store/src/persist.rs` (`use_persist` is the intended join).
   - Gate: a headless example restores a location in a second runtime sharing one session scope.
-  - Deferred 2026-12-12: no crate or app in this tree depends on this one (`grep` for dependents returns zero), so the failure it fixes has no instance yet; see the note at the top of this file.
+  - Deferred 2026-12-12, conditionally: no crate or app in this tree depends on this one today
+    (`grep` for dependents returns zero), so the failure it fixes has no instance yet. The deferral
+    lapses on the first dependent — see the note at the top of this file.
 
 ## Decisions that bind
 
