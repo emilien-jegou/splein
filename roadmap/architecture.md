@@ -86,11 +86,9 @@ second backend. Domain-isolation findings keep their IDs in `audit.md`; defensiv
 
 ## Module tree and function structure
 
-- [ ] 🧱 **Close core's module tree** — `riode-core/src/lib.rs` still declares 18 `pub mod` at the crate root while the engine already sits at `mod` + a curated `pub use` list.
-  - Why: the mechanical half of the boundary work; compile-enforced, behavior-free, and it is what makes the enumerated re-exports in `audit.md` H4 possible.
-  - Where: `crates/core/riode-core/src/lib.rs:3-22`, then `crates/core/riode-elements/src/lib.rs` (13 `pub mod`), `crates/core/riode-primitives/src/lib.rs:13-17` (4).
-  - Gate: `unreachable_pub` clean for the three crates; examples and bench compile against the facades only.
-  - Needs: narrow visibility *before* closing the tree — re-export what external code actually uses, then flip `pub mod` → `mod`.
+- [!] 🧱 **Close core's module tree — dropped (owner's call, 2026-12-07).** `riode-core/src/lib.rs` keeps its `pub mod` root (16 today; `riode-elements` 13, `riode-primitives` 4).
+  - Why dropped: the sweep is 33 modules and 285 importing files, and it buys nothing while nothing outside the workspace depends on this tree — a `pub mod` nobody consumes costs no bug, and the enumerated re-export surface (`audit.md` H4) can arrive when a second consumer exists to check the list against. The two changes that *were* worth making landed: `event` and `pipeline` are already crate-private, and the `imports` sweep covers `layout` and `pipeline` (38 blocks).
+  - Kept as a decision record, not as work: do not start the `pub mod` → `mod` flip on its own, and do not make the tree crate-private to satisfy `unreachable_pub` before there is a consumer whose imports would prove the curated list right.
 - [ ] 🧱 **Finish the boundary guardrails in CI** — guardrail (a) landed as `riode-lint`'s import rules; three are missing.
   - Landed: the module-import rule (`crates/riode-lint/src/policy.rs:145,201`, documented `docs/riode-lint.md` and run by `cargo lint` from `.githooks/pre-commit`), with `module-import`, `mod-imports` and `internal-path` as its three findings.
   - Why: without the rest the tree re-leaks as soon as the next convenience accessor lands.
@@ -125,4 +123,4 @@ second backend. Domain-isolation findings keep their IDs in `audit.md`; defensiv
 - No wholesale Ganesh/Impeller port: adopt a mechanism when Riode needs it, as a policy computed in compile or in a backend, never as a value on a paint type.
 - Rejected: SDF/MSDF as a default text representation — both inspected upstream renderers keep mature raster masks for ordinary text, and Riode's analytic coverage path is the reference (see `architecture-text.md`).
 - Rejected: `SceneStack`/`snap` moved to the backend for purity's sake — they are documented shared protocols.
-- Do not introduce `imports` modules before closing the module tree, and do not make everything `pub(crate)` before adding the facade re-exports that external integrations need.
+- The module tree stays open (see the dropped item above): `pub mod` at core's root is the boundary of last resort, so a new module is reachable without a policy edit. What guards the boundary instead is `riode-lint`'s import rules — a pass reaches its crate-level imports through `mod imports`, never through `crate::` from inside a folder.

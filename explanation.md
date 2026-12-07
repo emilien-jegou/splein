@@ -1,9 +1,9 @@
 # The largest open tasks, as code
 
-Eight items from `roadmap/`, each as the code it writes today and the code it writes when done.
-Sizes are measured on the tree, not estimated. Items 1, 4, 5 and 6 are Rust inside the framework;
-items 2, 3 and 7 change what an app writes, and those show the DSL. Item 8 is one edit that cannot
-be verified from an agent session.
+Six items from `roadmap/`, each as the code it writes today and the code it writes when done.
+Sizes are measured on the tree, not estimated. Items 1, 4 and 5 are Rust inside the framework;
+items 2 and 3 change what an app writes, and those show the DSL. Item 6 is one edit that cannot be
+verified from an agent session.
 
 ## 1. The paint ABI leaves core (`architecture.md`, priority 4)
 
@@ -106,59 +106,7 @@ view! {
 Order inside the milestone, per the file: connection, registry, output tracking, fractional scale,
 layer surface, toplevels, idle pair, capture, background effect, popup positioner, data device.
 
-## 4. Closing core's module tree (`architecture.md`)
-
-16 `pub mod` at core's root (13 more in `riode-elements`, 4 in `riode-primitives`), and 285 files
-name `riode_core::…`, so every module path is public API whether or not it was meant to be.
-
-```rust
-// before — crates/core/riode-core/src/lib.rs
-pub mod a11y;
-pub mod anim;
-pub mod dsl;
-pub mod foundation;
-pub mod layout;
-pub mod prelude;
-pub mod reactive;
-pub mod render;
-pub mod runtime;
-pub mod scene;
-pub mod tree;
-// … 16 in total, the engine already sitting at `mod` + a curated `pub use`
-```
-
-```rust
-// after — the tree is closed, and the surface is enumerated.
-mod a11y;
-mod anim;
-mod dsl;
-mod foundation;
-mod layout;
-mod prelude;
-mod reactive;
-mod render;
-mod runtime;
-mod scene;
-mod tree;
-
-pub use a11y::{Accessibility, Role};
-pub use foundation::{Clip, ClipAxes, Color, Point, Px, ResolvedRect};
-pub use layout::{forget, transaction};
-pub use reactive::use_signal;
-pub use runtime::{Engine, FrameDiagnostics};
-pub use tree::NodeId;
-```
-
-```rust
-// consumer before — a submodule path, which is public only because `pub mod` made every path
-// public, so every internal refactor has to keep it valid.
-use riode::foundation::geometry::Point;
-
-// consumer after — the enumerated name, and an import the compiler checks against the list.
-use riode::foundation::Point;
-```
-
-## 5. Splitting the macro crate (`dsl.md`, priority 8)
+## 4. Splitting the macro crate (`dsl.md`, priority 8)
 
 8258 lines in one proc-macro crate, holding two unrelated jobs: property grammars and the RSX view
 expander.
@@ -195,7 +143,7 @@ view! {
 }
 ```
 
-## 6. The metrics sink (`architecture.md`)
+## 5. The metrics sink (`architecture.md`)
 
 The nine `RIODE_*` dials are a `RenderOptions` value now; the counters are still process statics, so
 two renderers in one process cannot be told apart and tests step on each other.
@@ -234,38 +182,7 @@ impl GpuAllocation {
 (`glyph/analytic.rs:682`, `renderer/encode_census.rs:139`). The gate is two renderers in one process
 reporting independent totals.
 
-## 7. `Sheet` (`scroll.md`, priority 5)
-
-`VirtualTable` windows both axes but has no header band and no frozen column prefix, and a `<for>`
-per row cannot keep a band aligned to a column track. This is the demo as it stands:
-
-```rust
-// before — examples/scroll_demo/rows.rs:118
-<ScrollView width="fill" height="fill" axis={ScrollAxes::BOTH} handle={handle}>
-    <VirtualTable
-        len_rows={logical_rows}
-        len_cols={WIDE_ROW_COLS}
-        rows={ScrollTrack::uniform(VIRTUAL_ROW_HEIGHT)}
-        cols={ScrollTrack::uniform(WIDE_ROW_W / WIDE_ROW_COLS as f32)}
-        cell={|r, c| view! { <VTableCell row=r col=c /> }}
-    />
-</ScrollView>
-```
-
-```rust
-// after — one component owns the band, the frozen prefix and the body, all from `area.offset`.
-// (the gate's shape: a 10⁶-row × 16 384-column sheet, band and body on the same frame)
-<Sheet
-    area={area}
-    rows={ScrollTrack::uniform(VIRTUAL_ROW_HEIGHT)}
-    cols={ScrollTrack::uniform(CELL_W)}
-    header={|c| view! { <HeaderCell col=c /> }}
-    frozen={1}
-    cell={|r, c| view! { <VTableCell row=r col=c /> }}
-/>
-```
-
-## 8. H10 — the surface target is `wgpu`-typed (`audit.md`, priority 1)
+## 6. H10 — the surface target is `wgpu`-typed (`audit.md`, priority 1)
 
 The engine's target door takes a wgpu type, so the platform crate links wgpu to hand it a handle
 pair — one more crate tracking wgpu's major version.
@@ -311,12 +228,18 @@ too old). The edit is small; the verification is the developer's.
 
 ## Not in this file
 
+- Closing core's module tree is **dropped**, owner's call 2026-12-07: 33 modules and 285 importing
+  files for a boundary nothing outside the workspace consumes. `event` and `pipeline` are already
+  crate-private, the `imports` sweep covers `layout` and `pipeline`, and the tree stays open —
+  `riode-lint`'s import rules, not visibility, are what guard it. Recorded in
+  `roadmap/architecture.md` with the "decisions that bind" bullet rewritten to match.
+- `Sheet` is **deferred**, owner's call 2026-12-07: a demo component, not a seam. `Tiles` already
+  exercises the two-axis `ScrollWindow` path, so nothing in the framework waits on it.
 - D2's step 2 (the `ResolvedRect` extent becoming a `Px`) is **dropped**, owner's call 2026-12-07:
   `pub width: Px, pub height: Px` spends `.get()` on every read to buy a clamp no reader can
   observe. A clamp that matters belongs to the engine's frame arithmetic, where the numbers are
   produced. The reasoning is recorded in `roadmap/audit-defensive.md` under deliberate exceptions;
   its step 1 (the per-axis `ClipSpan` walk) landed and stays.
-
 - `glass-renderer.md` is parked (owner's call, 2026-12-07) except the wgpu 31 bump, which is an API
   break rather than a performance claim.
 - `architecture-text.md`'s Phases 1–7 are conditional on Phase 0, which is "capture a baseline" —

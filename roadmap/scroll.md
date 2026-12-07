@@ -84,16 +84,21 @@ boundary: `VirtualScrollView`, `RowFn`, `VirtualScrollView_attr`, the `prelude` 
 `RIODE_VIRTUAL_*` arms are gone (`riode-elements/src/scroll/` has no `virtual_view.rs`). `Sheet`
 and `Tiles` may not come back as a tag, an element, a `_attr` macro or a prelude export.
 
-- [ ] 🧭 **`Sheet`** — two axes with a header band driven by `area.offset`, plus a frozen column
+- [!] 🧭 **`Sheet`** — two axes with a header band driven by `area.offset`, plus a frozen column
   prefix, over `ScrollWindow::cells(area, rows, cols).spans(..)`.
-  - Why: `VirtualTable` windows both axes but has no band and no frozen prefix; a `<for>` per row
-    cannot keep a header aligned to a column track at sheet scale. Merges, cross-cell selection
-    and cell-level keyboard navigation are component features and belong here too.
+  - Why it would be written: `VirtualTable` windows both axes but has no band and no frozen prefix;
+    a `<for>` per row cannot keep a header aligned to a column track at sheet scale. Merges,
+    cross-cell selection and cell-level keyboard navigation are component features and belong here
+    too.
+  - Why deferred (owner's call, 2026-12-07): it is a demo component, not a seam. Nothing in the
+    framework is blocked on it, `Tiles` covers the two-axis canvas case that exercises the same
+    `ScrollWindow` path, and the band/frozen-prefix rules are unproven guesses until a real sheet
+    asks for them. Reopen when an app needs one, and bring its column track with it.
   - Where: `examples/scroll_demo/windowed.rs`; demo site wired in `examples/scroll_demo/rows.rs`
     and `view.rs`.
-  - Gate: a 10⁶-row × 16 384-column sheet scrolls on both axes; the header band follows `offset`
-    in the same frame as the body; the frozen prefix does not move horizontally; a diagonal pan
-    lands whole.
+  - Gate, when reopened: a 10⁶-row × 16 384-column sheet scrolls on both axes; the header band
+    follows `offset` in the same frame as the body; the frozen prefix does not move horizontally; a
+    diagonal pan lands whole.
 
 - [ ] 🧭 **`Tiles`** — the canvas: a two-axis tile grid whose coordinates may be negative.
   - Why: `Span` stays `usize`, so a canvas has no negative window; the builder must translate the
