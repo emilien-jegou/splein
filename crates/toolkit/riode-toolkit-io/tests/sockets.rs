@@ -126,6 +126,39 @@ fn dropping_the_server_removes_the_file_after_connections_ran() {
     );
 }
 
+/// The transport is one fact: the signal a view reads and the stream `send` writes move together.
+/// After the peer hangs up, `send` is offline — it drops the line instead of writing into a dead
+/// stream, and it cannot leave `connected` disagreeing with the writer.
+#[test]
+fn a_send_after_the_peer_hangs_up_is_dropped() {
+    let (_runtime, _guard) = runtime();
+    let path = socket_path("hangup");
+    let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+
+    let socket = Socket::connect(_runtime.clone(), &path);
+    let (peer, _) = listener.accept().expect("the client connected");
+    assert!(wait_for(
+        || socket.pump(),
+        Duration::from_secs(5),
+        || socket.connected().get()
+    ));
+
+    // The peer leaves: the reader sees EOF and the transport goes offline with it.
+    drop(peer);
+    assert!(wait_for(
+        || socket.pump(),
+        Duration::from_secs(5),
+        || !socket.connected().get()
+    ));
+
+    socket.send("late");
+    assert!(
+        !socket.connected().get(),
+        "a dropped send must not revive the transport it was dropped for"
+    );
+    std::fs::remove_file(&path).ok();
+}
+
 #[test]
 fn a_client_connects_from_a_backend_thread() {
     // The connect itself never blocks the reactive thread; connected lands

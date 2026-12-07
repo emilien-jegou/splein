@@ -31,7 +31,13 @@ const SOCKET_LIMITS: ReadLimits = ReadLimits {
 pub struct Socket {
     /// Received lines, in a window that cannot grow past its cap.
     lines: Signal<Feed<String>>,
-    /// Whether the stream is connected.
+    /// Whether the stream is connected — the reactive projection of [`Self::writer`].
+    ///
+    /// Two fields, one fact: `send` needs the stream, a view reads the signal, and the only thing
+    /// that may flip one is the event that flips the other. [`SocketEvent::Failed`] and
+    /// [`SocketEvent::Closed`] therefore clear the writer as well, so a `send` after the peer hung
+    /// up cannot write into a dead stream and report nothing — the bug the two independent facts
+    /// allowed.
     connected: Signal<bool>,
     writer: Arc<Mutex<Option<UnixStream>>>,
     availability: Availability,
@@ -63,6 +69,9 @@ impl Socket {
 
         let apply = {
             let (lines, connected, availability) = (lines, connected, availability.clone());
+            // The one door for the transport fact: every event that moves `connected` also moves the
+            // writer, so the signal a view reads and the stream `send` writes are never two answers.
+            let writer = Arc::clone(&writer);
             move |event: &SocketEvent| match event {
                 SocketEvent::Line(record) => {
                     let mut received = lines.get();
@@ -76,6 +85,7 @@ impl Socket {
                 }
                 SocketEvent::Failed | SocketEvent::Closed => {
                     connected.set(false);
+                    *writer.lock() = None;
                     availability.set_available(false);
                 }
             }
@@ -116,7 +126,14 @@ impl Socket {
     }
 
     /// Sends one line (newline appended).
+    ///
+    /// Silently drops while the transport is offline, like every other hook's no-while-unavailable
+    /// contract. The check reads the same fact the view reads: the writer is cleared by the event
+    /// that clears `connected`, so "offline" and "no stream" cannot disagree.
     pub fn send(&self, line: &str) {
+        if !self.connected.get() {
+            return;
+        }
         if let Some(writer) = self.writer.lock().as_mut() {
             if let Err(error) = writeln!(writer, "{line}") {
                 tracing::warn!(target: "riode::toolkit", "send: {error}");

@@ -69,9 +69,10 @@ dials are one `RenderOptions` value read once by the host, `riode-engine-wgpu/sr
 - [ ] 🧱 **D3 — total `From<&str>` into closed enums is a hidden fallback variant, with three different policies for one parse class** — `From<&str>` impls still exist for `Ease`, `Transition`, `Spring`, `Position`, `Size`, `Sizing`, `AspectRatio`, `ImageFit`; `conversions.rs` falls back silently, `ease.rs` uses a sentinel plus a log, `transition.rs` panics in debug but silently animates differently in release.
   - Where: `core/riode-core/src/anim/{ease.rs:202,transition.rs:335,spring.rs:184,position.rs:162}`, `foundation/{sizing.rs:75,171,245,content.rs:33}`, `foundation/conversions.rs`.
   - Fix: delete the total impls; keep fallible `FromStr` and compile-time checked literals. A closed enum must be closed.
-- [ ] 🧱 **D4 — parallel booleans and `Option`s encode one state machine** — polkit's `switching: Rc<Cell<bool>>` exists only so `PamResult::Aborted` is not misread as a user cancel (`flow.rs:263`); auth carries a `ChildHandle` plus an `active` signal with a "stale handle" reap dance (`pam.rs:71-80`); `io::Socket` holds `connected: Signal<bool>` *and* `writer: Arc<Mutex<Option<UnixStream>>>` for the same fact (`socket/mod.rs:38-40`).
+- [ ] 🧱 **D4 — parallel booleans and `Option`s encode one state machine** — polkit's `switching: Rc<Cell<bool>>` exists only so `PamResult::Aborted` is not misread as a user cancel (`flow.rs:263`); auth carries a `ChildHandle` plus an `active` signal with a "stale handle" reap dance (`pam.rs:71-80`).
+  - Landed: `io::Socket`'s transport is one fact — the event that clears `connected` also clears the writer, so `send` reads the same answer a view does and cannot write into a dead stream (landed 2026-12-10, `riode-toolkit-io/src/socket/mod.rs`, test `a_send_after_the_peer_hangs_up_is_dropped`).
   - Why: fields that can disagree force every reader to defend; the disagreement is also what lets `respond` write into a half-finished child.
-  - Where: `crates/toolkit/riode-toolkit-polkit/src/flow.rs`, `riode-toolkit-auth/src/pam.rs`, `riode-toolkit-io/src/socket/mod.rs`.
+  - Where: `crates/toolkit/riode-toolkit-polkit/src/flow.rs`, `riode-toolkit-auth/src/pam.rs`.
   - Fix: one `ConversationState`/`AbortReason` enum per domain; the sentinel cells and their match guards delete.
 ## Engine and renderer sentinels
 
