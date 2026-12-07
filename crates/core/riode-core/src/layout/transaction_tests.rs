@@ -25,7 +25,7 @@ fn a_transaction_lands_its_moves() {
         arena.get(id).layout_offset.is_none(),
         "a write inside a transaction arrives, it does not glide"
     );
-    assert!(arena.layout_movers.is_empty());
+    assert!(!arena.has_layout_motion());
 }
 
 /// And the frame after it glides again — the window is one pass, not a switch.
@@ -41,7 +41,7 @@ fn the_next_layout_glides_again() {
         arena.get(id).layout_offset.is_some(),
         "the window closed with the pass it covered"
     );
-    assert_eq!(arena.layout_movers.len(), 1, "the box is on the step list again");
+    assert!(arena.has_layout_motion(), "the box is gliding again");
 }
 
 /// Nesting is one window: an inner one that closes while an outer is still open must not re-enable
@@ -59,7 +59,7 @@ fn nesting_is_one_window() {
     });
 
     assert!(arena.get(id).layout_offset.is_none());
-    assert!(arena.layout_movers.is_empty());
+    assert!(!arena.has_layout_motion());
 }
 
 /// A body that unwinds closes the window on the way out. Without the guard, one panic would leave

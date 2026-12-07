@@ -25,7 +25,12 @@ spelling installs nothing instead of panicking in debug and leaving an inert bin
 landed 2026-12-10, `keymap.rs` and `controller/keys.rs`); D17 (`riode-input` has a `Clock` port
 with a `ManualClock`, the dispatcher holds a deadline instead of an accumulated float, and
 `dispatch`/`pending` consult it themselves — so a prefix expires even when no frame ran, and
-sequence timing is a test fact rather than a sleep — landed 2026-12-10, `src/clock.rs`); the per-frame re-negotiation of
+sequence timing is a test fact rather than a sleep — landed 2026-12-10, `src/clock.rs`); D12 (the three
+`Vec<NodeId>` mirrors of the arena's runs are gone — `SlotPhase` derives leaving/entering/moving
+from the node, the steps walk `nodes_in_phase`, and the only state left beside the runs is a pair
+of tallies `TreeArena::edit_runs` maintains by comparing the phase before and after each write, so
+a purged node cannot be walked and no walk needs an `is_valid` guard for list drift — landed
+2026-12-10, `tree/slot_phase.rs`); the per-frame re-negotiation of
 surface format/present mode in `context.rs` (the `SurfaceConfiguration` is negotiated once per surface
 lifetime — at creation, `context.rs:266`, or once later by `ensure_configured` for a window that was
 unmapped at init), and the `expect("scene pass")` on the scene hot path (no `expect("scene pass")`
@@ -60,13 +65,10 @@ dials are one `RenderOptions` value read once by the host, `riode-engine-wgpu/sr
   - Why: a missing `ContentHash`/`ResourceId`/buffer slot becomes a valid-looking `0`, which is silent-corruption fuel rather than a loud failure.
   - Where: as listed; the data types are `scene/cache.rs`, `renderer/buffers.rs`.
   - Fix: non-optional `ContentHash`, `ResourceId::try_new`, typed buffer allocation results.
-- [ ] 🧱 **D12 — side-`Vec`s shadow the arena, so every walk needs "skipped by validity checks"** — five mirrors now: `leavers`, `enterers`, `dirty_outbox`, `removed_damage` and `layout_movers` hold per-slot state that can desync, which is why `pipeline/damage.rs:58,176,259` guards every such walk with `is_valid` checks, and the presence step re-pushes what it could not purge (`runtime/presence_step.rs:33,48,71`).
-  - Where: `crates/core/riode-core/src/tree/arena.rs:50,54,56,67,76` (the five fields, `pub(crate)` since H1), `pipeline/damage.rs` (validity-skipping walks), `runtime/presence_step.rs`, and the busy test they feed — `TreeArena::is_settling_presence` (`tree/arena.rs:164`) read from `Engine::has_active_motion` (`runtime/engine.rs:1334-1337`).
-  - Fix: a `SlotPhase` state machine in the arena slot (absent/leaving/entering/live) so the mirror and its desync are unrepresentable. Pairs with H1.
 - [ ] 🧱 **D13 — prose-enforced field lifecycles in `NodeState`** — the visibility half landed with H3; what is left is the protocols, not the permissions.
   - Landed: the fields are `pub(crate)` and `NodeState` is grouped into `core`/`input`/`scene`/`paint`, with only `leaf_state` public (`crates/core/riode-core/src/tree/state.rs:133-145`).
   - Where: `tree/state.rs:57` (`subtree_static: Option<bool>`, a tri-state), `:61`/`:65` (`leaving`/`entering: Option<ExitRun>`, "set by X, advanced by Y, cleared by Z"), `runtime/presence_step.rs:30,50` (the `.expect("just checked")` re-borrows).
-  - Remains: computed proof enums plus the D12 slot state machine, so the fields stop being writable rather than just unreadable from outside.
+  - Remains: computed proof enums for the `leaving`/`entering`/`subtree_static` tri-states, so the fields stop being writable rather than just unreadable from outside. The slot phase they fed is derived now (`tree/slot_phase.rs`, D12), so what is left is the node-local lifecycle, not the arena's.
 - [ ] 🧱 **D14 — `Option` + `expect` on the present path** — `render_frame` does `self.gpu.surface.as_ref().expect("render_frame requires a presentation surface")`, so "presenting needs a surface" is a panic on a public entry point instead of a type.
   - Where: `crates/engines/riode-engine-wgpu/src/renderer/present.rs:23-25`.
   - Fix: two-phase constructors (`Renderer<NoSurface>` → `Renderer<Surface>`), or a `PresentSurface` guard passed into `render_frame`.

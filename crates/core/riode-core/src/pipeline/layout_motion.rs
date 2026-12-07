@@ -1,7 +1,7 @@
 // Single responsibility: The per-box layout offset — the displacement a moved box is rendered
 // at while layout catches up, and the spring that decays it to exactly zero.
 
-use super::imports::{layout_spring, DirtyFlags, Point, ScalarTrack, TreeArena};
+use super::imports::{layout_spring, DirtyFlags, Point, ScalarTrack, SlotPhase, TreeArena};
 
 /// One box's layout-driven displacement: where the box is *drawn* relative to
 /// where layout just put it, on both axes.
@@ -135,7 +135,7 @@ pub(crate) fn painted_rect(node: &crate::tree::LayoutNode) -> crate::foundation:
 /// frame commit drains them, so a still-gliding box reaches this frame's damage
 /// list; a mark written after the commit would only be seen next frame.
 pub(crate) fn run_layout_motion(arena: &mut TreeArena, dt: f32, scale_factor: f32) -> usize {
-    if arena.layout_movers.is_empty() {
+    if !arena.has_layout_motion() {
         return 0;
     }
     // A viewport resize is not an arrangement change: it moves every box on
@@ -146,17 +146,14 @@ pub(crate) fn run_layout_motion(arena: &mut TreeArena, dt: f32, scale_factor: f3
         return 0;
     }
     let rest_px = rest_threshold(scale_factor);
-    let mut movers = std::mem::take(&mut arena.layout_movers);
-    // A box that moved twice in one layout pass (a boundary re-layout) seeded
-    // twice — the seeds telescope into one total displacement, but the entry
-    // does not: advancing it twice in a frame would double its speed.
-    movers.sort_unstable_by_key(|id| id.packed());
-    movers.dedup();
+    // The movers are the slots whose phase says they are gliding, in slot
+    // order: one entry per box by construction. A box that moved twice in one
+    // layout pass seeded twice, and the seeds telescope into one displacement
+    // on the offset itself — so there is no entry to deduplicate, and advancing
+    // it once is what keeps a boundary re-layout from doubling its speed.
+    let movers = arena.nodes_in_phase(SlotPhase::Moving);
     let mut in_flight = 0;
     for id in movers {
-        if !arena.is_valid(id) {
-            continue;
-        }
         let Some(mut offset) = arena.get(id).layout_offset else {
             continue;
         };
@@ -164,10 +161,9 @@ pub(crate) fn run_layout_motion(arena: &mut TreeArena, dt: f32, scale_factor: f3
         // Retired rather than kept at zero: a played-out spring carries the
         // parameters it started with, and the next move should use the current
         // default. Dropping it also restores the identity placement exactly.
-        arena.get_mut(id).layout_offset = (!settled).then_some(offset);
+        arena.set_layout_offset(id, (!settled).then_some(offset));
         arena.mark_dirty(id, DirtyFlags::PAINT);
         if !settled {
-            arena.layout_movers.push(id);
             in_flight += 1;
         }
     }

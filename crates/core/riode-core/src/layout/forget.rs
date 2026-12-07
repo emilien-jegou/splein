@@ -43,9 +43,8 @@ pub(crate) fn drain(arena: &mut TreeArena) {
         if !arena.is_valid(node) {
             continue;
         }
-        let target = arena.get_mut(node);
-        target.layout_offset = None;
-        target.forget_layout = true;
+        arena.set_layout_offset(node, None);
+        arena.get_mut(node).forget_layout = true;
     }
     arena.bump_tx_frame();
 }

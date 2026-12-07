@@ -54,7 +54,7 @@ mod imports {
     pub(super) use crate::anim::config::layout_spring;
     pub(super) use crate::anim::track::ScalarTrack;
     pub(super) use crate::foundation::Point;
-    pub(super) use crate::tree::{DirtyFlags, TreeArena};
+    pub(super) use crate::tree::{DirtyFlags, SlotPhase, TreeArena};
 }
 
 pub(crate) mod compile;

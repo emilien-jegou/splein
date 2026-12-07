@@ -39,15 +39,16 @@ fn enter_mounted_child(
     );
     let rect = arena.get(child_id).resolved_rect;
     let (composite, transform) = run.paint(rect);
-    let node = arena.get_mut(child_id);
-    node.state.core.entering = Some(run);
     if let Some(composite) = composite {
-        node.style.paint.composite = Some(composite);
+        arena.get_mut(child_id).style.paint.composite = Some(composite);
     }
     if let Some(offset) = transform {
-        node.transform = base.transform.multiply(&offset);
+        let transform = base.transform.multiply(&offset);
+        arena.get_mut(child_id).transform = transform;
     }
-    arena.enterers.push(child_id);
+    // The run is the membership: storing it is what puts the node in the entering phase, and the
+    // step finds it there. A list beside the run would be the same fact written a second time.
+    arena.begin_enter(child_id, run);
     arena.mark_dirty(child_id, DirtyFlags::PAINT);
 }
 
@@ -63,8 +64,7 @@ fn start_exit_run(arena: &mut TreeArena, stale: NodeId, declaration: &crate::dsl
     };
     let run =
         crate::dsl::presence_exit::ExitRun::start(declaration.transition, declaration.targets, base);
-    arena.get_mut(stale).state.core.leaving = Some(run);
-    arena.leavers.push(stale);
+    arena.begin_leave(stale, run);
     if let Some(leaving) = arena.get(stale).state.core.leave_signal {
         leaving.set(true);
     }

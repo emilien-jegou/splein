@@ -64,6 +64,7 @@
 //! | [`arena`] | [`TreeArena`], hierarchy, key registry lookups, absolute math |
 //! | [`node`] | [`LayoutNode`], [`PaintLayer`], stacking/opacity/transform queries |
 //! | [`state`] | [`NodeState`] + the five domain groups |
+//! | [`slot_phase`] | [`SlotPhase`]: what a live slot is doing, derived from the runs it carries |
 //! | [`style`] | [`NodeStyle`]: width/height/layout/margin/appearance/z/hit-test |
 //! | [`binding`] | [`NodeBindings`]: reactive property evaluators (width/pose/fill/…) |
 //! | [`kind`] | [`NodeKind`] (Group/Leaf) + [`Primitive`] trait |
@@ -97,6 +98,7 @@ pub mod node;
 pub mod pose;
 pub mod registry;
 pub mod router;
+pub mod slot_phase;
 pub mod state;
 pub mod style;
 
@@ -111,5 +113,6 @@ pub use leaf_adapter::{LeafAdapter, LeafPaint, LeafRefit, LeafShape};
 pub use node::{LayoutNode, PaintLayer};
 pub use registry::KeyRegistry;
 pub use router::SubscriberRouter;
+pub(crate) use slot_phase::SlotPhase;
 pub use state::{CoreState, InputState, LeafStateSlot, NodeState, PaintState, SceneState};
 pub use style::NodeStyle;

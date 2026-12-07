@@ -5,7 +5,7 @@
 mod layout_motion_tests {
     use super::super::layout_motion::{rest_threshold, run_layout_motion, LayoutOffset};
     use super::super::super::foundation::ResolvedRect;
-    use super::super::super::tree::{LayoutNode, NodeKind, TreeArena};
+    use super::super::super::tree::{LayoutNode, NodeKind, SlotPhase, TreeArena};
 
     fn a_box(rect: ResolvedRect) -> LayoutNode {
         let mut node = LayoutNode::new(NodeKind::Group);
@@ -112,8 +112,7 @@ mod layout_motion_tests {
     fn the_step_retires_a_box_that_has_arrived() {
         let mut arena = TreeArena::new();
         let id = arena.insert(a_box(ResolvedRect::ZERO));
-        arena.get_mut(id).layout_offset = Some(LayoutOffset::new(20.0, 0.0));
-        arena.layout_movers.push(id);
+        arena.set_layout_offset(id, Some(LayoutOffset::new(20.0, 0.0)));
 
         let mut in_flight = usize::MAX;
         let mut frames = 0;
@@ -123,7 +122,7 @@ mod layout_motion_tests {
         }
 
         assert_eq!(in_flight, 0);
-        assert!(arena.layout_movers.is_empty());
+        assert!(!arena.has_layout_motion());
         assert!(arena.get(id).layout_offset.is_none());
         assert_eq!(arena.get(id).painted_rect(), arena.get(id).resolved_rect);
     }
@@ -135,12 +134,13 @@ mod layout_motion_tests {
     fn a_box_that_seeded_twice_is_advanced_once() {
         let mut arena = TreeArena::new();
         let id = arena.insert(a_box(ResolvedRect::ZERO));
-        arena.get_mut(id).layout_offset = Some(LayoutOffset::new(16.0, 0.0));
-        arena.layout_movers.push(id);
-        arena.layout_movers.push(id);
+        arena.set_layout_offset(id, Some(LayoutOffset::new(16.0, 0.0)));
+        // Two seeds in one pass telescope into one displacement on the offset, so the phase walk
+        // hands the box out once — there is no entry to duplicate.
+        arena.get_mut(id).layout_offset.as_mut().expect("moving").seed(4.0, 0.0);
 
         assert_eq!(run_layout_motion(&mut arena, 1.0 / 60.0, 1.0), 1);
-        assert_eq!(arena.layout_movers.len(), 1);
+        assert_eq!(arena.nodes_in_phase(SlotPhase::Moving).len(), 1);
     }
 
     /// A viewport resize is not an arrangement change: whatever is in flight
@@ -150,8 +150,7 @@ mod layout_motion_tests {
     fn a_viewport_resize_lands_everything() {
         let mut arena = TreeArena::new();
         let id = arena.insert(a_box(ResolvedRect::ZERO));
-        arena.get_mut(id).layout_offset = Some(LayoutOffset::new(20.0, 20.0));
-        arena.layout_movers.push(id);
+        arena.set_layout_offset(id, Some(LayoutOffset::new(20.0, 20.0)));
         arena.note_viewport_resize();
 
         assert_eq!(run_layout_motion(&mut arena, 1.0 / 60.0, 1.0), 0);
@@ -168,6 +167,6 @@ mod layout_motion_tests {
         arena.seed_layout_offset(id, -10.0, 0.0);
 
         assert!(arena.get(id).layout_offset.is_none());
-        assert!(arena.layout_movers.is_empty());
+        assert!(!arena.has_layout_motion());
     }
 }

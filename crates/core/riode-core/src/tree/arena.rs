@@ -7,6 +7,7 @@ use crate::tree::id::NodeId;
 use crate::tree::invalidation::mark_node_dirty;
 use crate::tree::node::LayoutNode;
 use crate::tree::registry::KeyRegistry;
+use crate::tree::slot_phase::{SlotPhase, WorkKind};
 use smallvec::SmallVec;
 
 /// Frames the viewport-resize window stays open after a resize (see
@@ -48,20 +49,22 @@ pub struct TreeArena {
     free_indices: Vec<u32>,
     /// On-screen bounding boxes of nodes unmounted since the last paint pass.
     pub(crate) removed_damage: Vec<ResolvedRect>,
-    /// Nodes removed by reconciliation but kept mounted, running their exit
-    /// (`exit=` + presence). The engine's presence step advances and purges
-    /// them; entries for already-purged nodes are skipped by validity checks.
-    pub(crate) leavers: Vec<NodeId>,
-    /// Nodes running an enter declaration (first-mount animation).
-    pub(crate) enterers: Vec<NodeId>,
-    /// Nodes being drawn away from their slot while layout catches up: the
-    /// layout-motion step advances these and retires the ones that arrive.
+    /// How many live slots are running an exit or an enter, and how many are gliding to their
+    /// slot, as a summary of [`SlotPhase`] over the slots.
     ///
-    /// A list rather than a tree walk, like `leavers`: an idle tree costs one
-    /// emptiness check, and the frame loop asks
-    /// [`Engine::has_active_motion`](crate::runtime::Engine::has_active_motion)
-    /// whether another frame is worth drawing from exactly these entries.
-    pub(crate) layout_movers: Vec<NodeId>,
+    /// A tally, not a list: the membership is the node's own run fields, and a list of ids beside
+    /// them was a second copy that a purge could leave stale — which is why every walk over it
+    /// used to carry an `is_valid` guard, and why the presence step re-pushed what it could not
+    /// purge. The steps now ask [`Self::nodes_in_phase`] for the live slots in a phase, so a
+    /// dead slot cannot be walked at all; these two counters exist only so the frame loop can ask
+    /// "is anything in flight?" in O(1) on an idle frame
+    /// ([`Engine::has_active_motion`](crate::runtime::Engine::has_active_motion)).
+    ///
+    /// They are maintained in one place — [`Self::edit_runs`], which compares the phase before
+    /// and after each run edit — so they cannot disagree with the fields they summarise without
+    /// `audit_phase_tallies` failing loudly in a debug build.
+    presence_in_flight: u32,
+    motion_in_flight: u32,
     /// Stable key index used to reach retained nodes across frames.
     keys: KeyRegistry,
     /// Every node marked dirty since the last frame commit, with its flags.
@@ -113,9 +116,8 @@ impl TreeArena {
             slots: Vec::new(),
             free_indices: Vec::new(),
             removed_damage: Vec::new(),
-            leavers: Vec::new(),
-            enterers: Vec::new(),
-            layout_movers: Vec::new(),
+            presence_in_flight: 0,
+            motion_in_flight: 0,
             keys: KeyRegistry::new(),
             dirty_outbox: SmallVec::new(),
             tx_frame: 1,
@@ -156,15 +158,95 @@ impl TreeArena {
         self.get(id).state.input.axes.as_ref()
     }
 
-    /// Whether any presence work is in flight: a node running its exit (`leavers`) or its enter
-    /// (`enterers`).
+    /// Whether any presence work is in flight: a node running its exit or its enter.
     ///
     /// The frame loop asks this to decide whether another frame is worth drawing. It used to read
-    /// the two lists through public fields, which is how a caller could also *empty* them.
+    /// two `Vec<NodeId>` lists through public fields, which is how a caller could also *empty*
+    /// them — and how they could drift from the runs they listed.
     #[inline(always)]
     pub fn is_settling_presence(&self) -> bool {
-        !self.leavers.is_empty() || !self.enterers.is_empty()
+        self.presence_in_flight > 0
     }
+
+    /// Whether any box is still gliding to its slot.
+    #[inline(always)]
+    pub fn has_layout_motion(&self) -> bool {
+        self.motion_in_flight > 0
+    }
+
+    /// Every live slot in `phase`, in slot order.
+    ///
+    /// The one way a step reaches the nodes it advances. Reading the phase off the slot means an
+    /// entry cannot outlive the node it names, so the caller walks ids that are live *now* and
+    /// does not re-check them (the one exception is a whole subtree teardown, which can kill a
+    /// node an earlier id already handed out — see the presence step).
+    pub(crate) fn nodes_in_phase(&self, phase: SlotPhase) -> SmallVec<[NodeId; 8]> {
+        self.audit_phase_tallies();
+        self.slots
+            .iter()
+            .enumerate()
+            .filter(|(_, slot)| slot.is_active && SlotPhase::of_live(&slot.node) == phase)
+            .map(|(index, slot)| NodeId::new(u32::try_from(index).unwrap_or(u32::MAX), slot.generation))
+            .collect()
+    }
+
+    /// Runs `edit` against a node's runs, keeping the phase tallies honest.
+    ///
+    /// Every write to a run field goes through here. Comparing the phase *before and after* the
+    /// edit — rather than incrementing at each write site — is what makes the tally a summary of
+    /// the fields instead of a second copy of them: a box that starts leaving while it is still
+    /// gliding moves from `Moving` to `Leaving`, both of which are work in flight, so the totals
+    /// only shift by the difference in *category*.
+    pub(crate) fn edit_runs(&mut self, id: NodeId, edit: impl FnOnce(&mut LayoutNode)) {
+        let before = SlotPhase::of_live(self.get(id));
+        edit(self.get_mut(id));
+        let after = SlotPhase::of_live(self.get(id));
+        self.retally(before, after);
+    }
+
+    /// Moves the tallies from one phase to another.
+    fn retally(&mut self, before: SlotPhase, after: SlotPhase) {
+        if before == after {
+            return;
+        }
+        match WorkKind::of(before) {
+            Some(WorkKind::Presence) => self.presence_in_flight -= 1,
+            Some(WorkKind::Motion) => self.motion_in_flight -= 1,
+            None => {}
+        }
+        match WorkKind::of(after) {
+            Some(WorkKind::Presence) => self.presence_in_flight += 1,
+            Some(WorkKind::Motion) => self.motion_in_flight += 1,
+            None => {}
+        }
+    }
+
+    /// Proves the tallies still summarise the slots, in a debug build only.
+    ///
+    /// The failure this catches is the one the deleted lists used to cause silently: a run written
+    /// straight onto a node, or a freed slot that kept its runs. Both leave the frame loop
+    /// believing there is nothing left to draw.
+    #[cfg(debug_assertions)]
+    fn audit_phase_tallies(&self) {
+        let (mut presence, mut motion) = (0u32, 0u32);
+        for slot in &self.slots {
+            if !slot.is_active {
+                continue;
+            }
+            match WorkKind::of(SlotPhase::of_live(&slot.node)) {
+                Some(WorkKind::Presence) => presence += 1,
+                Some(WorkKind::Motion) => motion += 1,
+                None => {}
+            }
+        }
+        assert_eq!(presence, self.presence_in_flight, "presence tally disagrees with the slots");
+        assert_eq!(motion, self.motion_in_flight, "motion tally disagrees with the slots");
+    }
+
+    /// Proves the tallies still summarise the slots, in a release build: a no-op.
+    #[cfg(not(debug_assertions))]
+    #[inline(always)]
+    fn audit_phase_tallies(&self) {}
 
     /// Opens (or refreshes) the viewport-resize window: content reshapes
     /// against nearby size buckets for the next few frames.
@@ -185,6 +267,9 @@ impl TreeArena {
 
     /// Inserts a layout node and returns its generational identifier.
     pub fn insert(&mut self, node: LayoutNode) -> NodeId {
+        // A node may arrive mid-run (a leaver revived under the same id by a re-reconcile), so the
+        // phase it enters in is the phase it counts under from here on.
+        let arriving = SlotPhase::of_live(&node);
         if let Some(idx) = self.free_indices.pop() {
             let slot = &mut self.slots[idx as usize];
             slot.node = node;
@@ -192,7 +277,9 @@ impl TreeArena {
             slot.parent = None;
             slot.first_child = None;
             slot.next_sibling = None;
-            NodeId::new(idx, slot.generation)
+            let generation = slot.generation;
+            self.retally(SlotPhase::Live, arriving);
+            NodeId::new(idx, generation)
         } else {
             let idx = u32::try_from(self.slots.len()).unwrap_or(u32::MAX);
             self.slots.push(Slot {
@@ -203,6 +290,7 @@ impl TreeArena {
                 first_child: None,
                 next_sibling: None,
             });
+            self.retally(SlotPhase::Live, arriving);
             NodeId::new(idx, 1)
         }
     }
@@ -270,7 +358,14 @@ impl TreeArena {
             {
                 self.removed_damage.push(bounds);
             }
+            // The runs die with the slot. Carrying them into the free list would leave a phase on
+            // a slot nothing owns, and the next `insert` reuses it for an unrelated node — the
+            // exact stale-membership failure the per-phase id lists used to have.
+            let dying = SlotPhase::of_live(&self.slots[cur.index as usize].node);
             let slot = &mut self.slots[cur.index as usize];
+            slot.node.state.core.leaving = None;
+            slot.node.state.core.entering = None;
+            slot.node.layout_offset = None;
             slot.is_active = false;
             slot.generation += 1;
             slot.parent = None;
@@ -278,6 +373,7 @@ impl TreeArena {
             slot.next_sibling = None;
             // Children were unlinked above; nothing left to clear.
             self.free_indices.push(cur.index);
+            self.retally(dying, SlotPhase::Live);
         }
         // The surviving parent's child list changed: its static proof is void.
         if let Some(parent) = live_parent {
@@ -488,11 +584,12 @@ impl TreeArena {
         if !node.style.layout_motion || !node.contributes_paint() {
             return;
         }
-        match node.layout_offset.as_mut() {
+        // The write goes through `edit_runs` so the motion tally learns about the first seed of a
+        // box; a box that was already gliding only accumulates, so its phase does not change.
+        self.edit_runs(id, |node| match node.layout_offset.as_mut() {
             Some(offset) => offset.seed(dx, dy),
             None => node.layout_offset = Some(LayoutOffset::new(dx, dy)),
-        }
-        self.layout_movers.push(id);
+        });
         self.bump_tx_frame();
     }
 
@@ -502,12 +599,35 @@ impl TreeArena {
     /// smear the layout across the window; the motion step calls this for the
     /// duration of the resize window.
     pub fn clear_layout_offsets(&mut self) {
-        for id in std::mem::take(&mut self.layout_movers) {
-            if self.is_valid(id) {
-                self.get_mut(id).layout_offset = None;
-            }
+        for id in self.nodes_in_phase(SlotPhase::Moving) {
+            self.set_layout_offset(id, None);
         }
         self.bump_tx_frame();
+    }
+
+    /// Lands a box on its slot, or puts it in flight: the one door for a layout offset.
+    ///
+    /// Every writer of `layout_offset` comes through here — the seeding above, the motion step
+    /// retiring an arrived box, and `layout::forget` landing one — so the motion tally is a
+    /// consequence of the write instead of something each site has to remember.
+    pub(crate) fn set_layout_offset(&mut self, id: NodeId, offset: Option<LayoutOffset>) {
+        self.edit_runs(id, |node| node.layout_offset = offset);
+    }
+
+    /// Starts a node's exit run: the store-and-count half of "keep this node mounted until it
+    /// lands".
+    pub(crate) fn begin_leave(&mut self, id: NodeId, run: crate::dsl::presence_exit::ExitRun) {
+        self.edit_runs(id, |node| node.state.core.leaving = Some(run));
+    }
+
+    /// Starts a node's enter run.
+    pub(crate) fn begin_enter(&mut self, id: NodeId, run: crate::dsl::presence_exit::ExitRun) {
+        self.edit_runs(id, |node| node.state.core.entering = Some(run));
+    }
+
+    /// Ends a node's enter run: the axes landed, so the node is plain live again.
+    pub(crate) fn end_enter(&mut self, id: NodeId) {
+        self.edit_runs(id, |node| node.state.core.entering = None);
     }
 
     /// Records a node's reconciliation key and indexes it for stable lookup.

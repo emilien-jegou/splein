@@ -3,6 +3,7 @@
 
 use super::imports::purge_node;
 use super::imports::ExitRun;
+use super::imports::SlotPhase;
 use super::scheduler::FrameScheduler;
 use super::imports::DirtyFlags;
 
@@ -13,11 +14,16 @@ use super::imports::DirtyFlags;
 /// exit never strobes one un-faded frame. A node whose tree was purged by
 /// another path (an ancestor's teardown) is dropped from the list silently.
 pub fn run_presence_step(scheduler: &mut FrameScheduler, dt: f32) {
-    if scheduler.arena.leavers.is_empty() && scheduler.arena.enterers.is_empty() {
+    if !scheduler.arena.is_settling_presence() {
         return;
     }
     // Leavers: advance, re-apply over the captured bases, purge the settled.
-    let ids = std::mem::take(&mut scheduler.arena.leavers);
+    //
+    // The list is the slots themselves — every live slot whose phase is `Leaving` — so a node that
+    // was purged between two frames cannot still be named here. Purging an ancestor mid-loop can
+    // still take a descendant that this snapshot already handed out, which is the one validity
+    // check that stays.
+    let ids = scheduler.arena.nodes_in_phase(SlotPhase::Leaving);
     let mut settled = Vec::new();
     for id in ids {
         if !scheduler.arena.is_valid(id) {
@@ -33,8 +39,6 @@ pub fn run_presence_step(scheduler: &mut FrameScheduler, dt: f32) {
         apply_run(scheduler, id, &run);
         if done {
             settled.push(id);
-        } else {
-            scheduler.arena.leavers.push(id);
         }
     }
     for id in settled {
@@ -48,11 +52,7 @@ pub fn run_presence_step(scheduler: &mut FrameScheduler, dt: f32) {
     // Enterers: same per-frame application, but the node is fully live —
     // in interaction and in layout — and simply drops off the list when the
     // axes land, returning the declared composite and transform.
-    let ids = std::mem::take(&mut scheduler.arena.enterers);
-    for id in ids {
-        if !scheduler.arena.is_valid(id) {
-            continue;
-        }
+    for id in scheduler.arena.nodes_in_phase(SlotPhase::Entering) {
         let done = {
             let Some(run) = scheduler.arena.get_mut(id).state.core.entering.as_mut() else {
                 continue;
@@ -63,9 +63,7 @@ pub fn run_presence_step(scheduler: &mut FrameScheduler, dt: f32) {
         apply_run(scheduler, id, &run);
         if done {
             tracing::debug!("riode: presence enter complete on {:?}", id);
-            scheduler.arena.get_mut(id).state.core.entering = None;
-        } else {
-            scheduler.arena.enterers.push(id);
+            scheduler.arena.end_enter(id);
         }
     }
 }

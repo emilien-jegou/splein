@@ -1334,7 +1334,7 @@ impl Engine {
     pub fn has_active_motion(&self) -> bool {
         self.scheduler.runtime.borrow().has_active_tickers()
             || self.scheduler.arena.is_settling_presence()
-            || !self.scheduler.arena.layout_movers.is_empty()
+            || self.scheduler.arena.has_layout_motion()
     }
 
     /// A consistent snapshot of every internal counter, for tests and debug tooling.
