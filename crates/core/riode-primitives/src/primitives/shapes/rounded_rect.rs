@@ -49,8 +49,8 @@ impl RoundedRect {
 }
 
 impl Pass for RoundedRect {
-    fn wgsl(&self) -> &'static str {
-        ROUNDED_RECT_WGSL
+    fn stage(&self) -> riode::foundation::pass::StageId {
+        riode::foundation::pass::StageId::of("rounded-rect")
     }
 
     fn uniform_size(&self) -> usize {

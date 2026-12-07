@@ -118,10 +118,10 @@ fn context_books_its_persistent_target() {
 struct Blur(f32);
 
 impl Pass for Blur {
-    fn wgsl(&self) -> &'static str {
-        "fn pass_apply(payload: ptr<function, FragmentPayload>) {\n\
+    fn own_body(&self) -> Option<&'static str> {
+        Some("fn pass_apply(payload: ptr<function, FragmentPayload>) {\n\
          \x20   let px = textureSampleLevel(backdrop_tex, pass_sampler, capture_uv((*payload).pos), 0.0);\n\
-         \x20   (*payload).color = px;\n}\n"
+         \x20   (*payload).color = px;\n}\n")
     }
 
     fn uniform_size(&self) -> usize {

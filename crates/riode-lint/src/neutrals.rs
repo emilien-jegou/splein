@@ -11,7 +11,7 @@ use crate::Config;
 ///
 /// Deliberately short. `uniform`, `binding`, `device` and `dpr` all have honest meanings outside a
 /// GPU — a uniform value, an input device, a device pixel ratio — so a rule that named them would
-/// report prose and be muted within a week. These five (and `wgsl`) have no such second life, which
+/// report prose and be muted within a week. These six have no such second life, which
 /// is what makes a hit a fact rather than a style opinion.
 pub(crate) const BACKEND_WORDS: &[&str] = &[
     "wgpu",
@@ -19,6 +19,7 @@ pub(crate) const BACKEND_WORDS: &[&str] = &[
     "bind_group",
     "pipeline_layout",
     "shader",
+    "wgsl",
 ];
 
 /// Reports every backend word in a code line under one of the configured neutral roots.

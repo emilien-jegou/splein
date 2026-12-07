@@ -135,8 +135,8 @@ fn pass_apply(payload: ptr<function, FragmentPayload>) {
 pub struct LookRightBoundary;
 
 impl Pass for LookRightBoundary {
-    fn wgsl(&self) -> &'static str {
-        LOOK_BOUNDARY_WGSL
+    fn own_body(&self) -> Option<&'static str> {
+        Some(LOOK_BOUNDARY_WGSL)
     }
 
     fn uniform_size(&self) -> usize {
@@ -158,8 +158,8 @@ impl Pass for LookRightBoundary {
 }
 
 impl Pass for LookRight {
-    fn wgsl(&self) -> &'static str {
-        LOOK_WGSL
+    fn own_body(&self) -> Option<&'static str> {
+        Some(LOOK_WGSL)
     }
 
     fn uniform_size(&self) -> usize {
@@ -226,8 +226,8 @@ fn pass_apply(payload: ptr<function, FragmentPayload>) {
 "#;
 
 impl Pass for Frost {
-    fn wgsl(&self) -> &'static str {
-        FROST_WGSL
+    fn own_body(&self) -> Option<&'static str> {
+        Some(FROST_WGSL)
     }
 
     fn uniform_size(&self) -> usize {

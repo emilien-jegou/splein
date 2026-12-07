@@ -55,8 +55,8 @@ fn pass_apply(payload: ptr<function, FragmentPayload>) {
 "#;
 
 impl Pass for InvertGlowEffect {
-    fn wgsl(&self) -> &'static str {
-        INVERT_EFFECT_WGSL
+    fn own_body(&self) -> Option<&'static str> {
+        Some(INVERT_EFFECT_WGSL)
     }
 
     fn uniform_size(&self) -> usize {
@@ -111,8 +111,8 @@ fn pass_apply(payload: ptr<function, FragmentPayload>) {
 "#;
 
 impl Pass for GoldBorderOverlay {
-    fn wgsl(&self) -> &'static str {
-        OVERLAY_WGSL
+    fn own_body(&self) -> Option<&'static str> {
+        Some(OVERLAY_WGSL)
     }
 
     fn uniform_size(&self) -> usize {

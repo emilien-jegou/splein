@@ -4,3 +4,4 @@ mod parse;
 pub mod types;
 
 pub use types::*;
+pub(crate) use types::SHADOW_STAGE_WGSL;

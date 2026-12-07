@@ -129,8 +129,8 @@ mod outset_grammar_tests {
 }
 
 impl Pass for OutsetStroke {
-    fn wgsl(&self) -> &'static str {
-        OUTSET_STROKE_WGSL
+    fn stage(&self) -> riode::foundation::pass::StageId {
+        riode::foundation::pass::StageId::of("outset-stroke")
     }
 
     /// The whole band lives outside the node box, so the coverage region has to grow by the gap

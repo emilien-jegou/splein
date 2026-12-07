@@ -13,8 +13,8 @@ use riode_primitives::{effects::Opacity, Fill};
 struct PassThrough;
 
 impl Pass for PassThrough {
-    fn wgsl(&self) -> &'static str {
-        "fn pass_apply(payload: ptr<function, FragmentPayload>) {}\n"
+    fn own_body(&self) -> Option<&'static str> {
+        Some("fn pass_apply(payload: ptr<function, FragmentPayload>) {}\n")
     }
     fn uniform_size(&self) -> usize {
         0

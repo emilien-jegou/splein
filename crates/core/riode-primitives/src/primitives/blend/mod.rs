@@ -117,9 +117,6 @@ impl From<Blend> for BlendMode {
 
 /// A blend contribution: no body, no uniforms, only how the chain lands.
 impl Pass for Blend {
-    fn wgsl(&self) -> &'static str {
-        ""
-    }
     fn uniform_size(&self) -> usize {
         0
     }

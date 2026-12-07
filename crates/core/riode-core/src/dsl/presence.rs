@@ -259,12 +259,8 @@ pub(super) fn warn_invalid(kind: &str, declaration: &str, error: &riode_grammar:
 pub struct ExitFade(pub f32);
 
 impl Pass for ExitFade {
-    fn wgsl(&self) -> &'static str {
-        r#"
-fn pass_apply(payload: ptr<function, FragmentPayload>, uniforms: vec4<f32>) {
-    (*payload).color = (*payload).color * uniforms.x;
-}
-"#
+    fn stage(&self) -> crate::foundation::pass::StageId {
+        crate::foundation::pass::StageId::of("exit-fade")
     }
 
     fn uniform_size(&self) -> usize {

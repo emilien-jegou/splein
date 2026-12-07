@@ -54,8 +54,8 @@ impl SpecPass {
 }
 
 impl Pass for SpecPass {
-    fn wgsl(&self) -> &'static str {
-        "fn pass_apply(payload: ptr<function, FragmentPayload>) {}\n"
+    fn own_body(&self) -> Option<&'static str> {
+        Some("fn pass_apply(payload: ptr<function, FragmentPayload>) {}\n")
     }
 
     fn uniform_size(&self) -> usize {

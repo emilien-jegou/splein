@@ -24,8 +24,8 @@ impl Blur {
 }
 
 impl Pass for Blur {
-    fn wgsl(&self) -> &'static str {
-        BLUR_WGSL
+    fn stage(&self) -> riode::foundation::pass::StageId {
+        riode::foundation::pass::StageId::of("blur")
     }
 
     fn uniform_size(&self) -> usize {

@@ -37,8 +37,8 @@ fn pass_apply(payload: ptr<function, FragmentPayload>, u: TintUniforms) {
 "#;
 
 impl Pass for Tint {
-    fn wgsl(&self) -> &'static str {
-        TINT_WGSL
+    fn own_body(&self) -> Option<&'static str> {
+        Some(TINT_WGSL)
     }
 
     fn uniform_size(&self) -> usize {

@@ -129,10 +129,11 @@ impl Glass {
 }
 
 impl Pass for Glass {
-    fn wgsl(&self) -> &'static str {
+    fn stage(&self) -> riode::foundation::pass::StageId {
+        use riode::foundation::pass::StageId;
         match self.backend {
-            GlassBackend::Baseline => baseline::WGSL,
-            GlassBackend::Verbatim => verbatim::WGSL,
+            GlassBackend::Baseline => StageId::of("glass-baseline"),
+            GlassBackend::Verbatim => StageId::of("glass-verbatim"),
         }
     }
 

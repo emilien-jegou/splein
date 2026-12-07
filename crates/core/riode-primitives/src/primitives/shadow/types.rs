@@ -287,7 +287,7 @@ impl Default for Shadow {
     }
 }
 
-const SHADOW_STAGE_WGSL: &str = r#"
+pub(crate) const SHADOW_STAGE_WGSL: &str = r#"
 fn shadow_sd_round_box(p: vec2<f32>, half_size: vec2<f32>, radii: vec4<f32>) -> f32 {
     var radius = radii.x;
     if (p.x >= 0.0 && p.y >= 0.0) {
@@ -367,8 +367,8 @@ fn pass_apply(payload: ptr<function, FragmentPayload>, uniforms: ShadowUniforms)
 const SHADOW_UNIFORM_BYTES: usize = 240;
 
 impl Pass for Shadow {
-    fn wgsl(&self) -> &'static str {
-        SHADOW_STAGE_WGSL
+    fn stage(&self) -> riode::foundation::pass::StageId {
+        riode::foundation::pass::StageId::of("shadow")
     }
 
     fn uniform_size(&self) -> usize {

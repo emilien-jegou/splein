@@ -54,10 +54,11 @@ impl Fill {
 }
 
 impl Pass for Fill {
-    fn wgsl(&self) -> &'static str {
+    fn stage(&self) -> riode::foundation::pass::StageId {
+        use riode::foundation::pass::StageId;
         match &self.paint {
-            Paint::Solid(_) | Paint::List(_) => FILL_WGSL,
-            Paint::Gradient(gradient) => gradient.wgsl(),
+            Paint::Solid(_) | Paint::List(_) => StageId::of("fill"),
+            Paint::Gradient(gradient) => gradient.stage(),
         }
     }
 

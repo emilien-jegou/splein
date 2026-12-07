@@ -188,8 +188,8 @@ fn a_retained_slot_is_sized_like_the_target_it_copies() {
 struct OutwardPainter(f32);
 
 impl riode::foundation::Pass for OutwardPainter {
-    fn wgsl(&self) -> &'static str {
-        "fn pass_apply(payload: ptr<function, FragmentPayload>) {}\n"
+    fn own_body(&self) -> Option<&'static str> {
+        Some("fn pass_apply(payload: ptr<function, FragmentPayload>) {}\n")
     }
     fn uniform_size(&self) -> usize {
         0

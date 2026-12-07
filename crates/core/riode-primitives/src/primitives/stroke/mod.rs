@@ -130,8 +130,8 @@ mod stroke_grammar_tests {
 }
 
 impl Pass for Stroke {
-    fn wgsl(&self) -> &'static str {
-        STROKE_WGSL
+    fn stage(&self) -> riode::foundation::pass::StageId {
+        riode::foundation::pass::StageId::of("stroke")
     }
 
     /// The annulus is centered on the shape boundary: half its width lies

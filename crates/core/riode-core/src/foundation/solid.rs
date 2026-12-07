@@ -15,22 +15,6 @@ use super::color::Color;
 use super::geo::Geo;
 use super::pass::Pass;
 
-/// The WGSL body of a solid pass.
-///
-/// Straight alpha over the payload the previous passes wrote, weighted by the shape's SDF coverage —
-/// the same contract `riode-primitives::fill::Fill` implements, written out here so the engine's
-/// fallback cannot drift from it.
-pub const SOLID_WGSL: &str = r#"
-fn pass_apply(payload: ptr<function, FragmentPayload>, uniforms: vec4<f32>) {
-    let coverage = sdf_coverage((*payload).dist);
-    let src = uniforms;
-
-    let out_a = src.a * coverage + (*payload).color.a * (1.0 - src.a * coverage);
-    let out_rgb = src.rgb * src.a * coverage + (*payload).color.rgb * (1.0 - src.a * coverage);
-    (*payload).color = vec4<f32>(out_rgb, out_a);
-}
-"#;
-
 /// The accent a selection falls back to: the focus ring's blue, so the two agree out of the box.
 pub const DEFAULT_SELECTION_ACCENT: u32 = 0x0078D6;
 
@@ -60,8 +44,8 @@ impl Pass for Solid {
         Some(self.color)
     }
 
-    fn wgsl(&self) -> &'static str {
-        SOLID_WGSL
+    fn stage(&self) -> super::pass::StageId {
+        super::pass::StageId::of("solid")
     }
 
     fn uniform_size(&self) -> usize {

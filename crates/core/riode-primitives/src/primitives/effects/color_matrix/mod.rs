@@ -160,9 +160,8 @@ impl ColorMatrix {
     }
 }
 
-impl Pass for ColorMatrix {
-    fn wgsl(&self) -> &'static str {
-        r#"
+/// The colour-matrix stage: a 4x4 matrix and per-row offsets, over straight alpha.
+pub const COLOR_MATRIX_WGSL: &str = r#"
 // pass-uniforms: ColorMatrixUniforms
 struct ColorMatrixUniforms {
     r: vec4<f32>,  // row r: the four input coefficients
@@ -183,8 +182,13 @@ fn pass_apply(payload: ptr<function, FragmentPayload>, u: ColorMatrixUniforms) {
     // Re-premultiply: the pipeline stores premultiplied.
     (*payload).color = vec4<f32>(out.rgb * out.a, out.a);
 }
-"#
+"#;
+
+impl Pass for ColorMatrix {
+    fn stage(&self) -> riode::foundation::pass::StageId {
+        riode::foundation::pass::StageId::of("color-matrix")
     }
+
 
     fn uniform_size(&self) -> usize {
         96

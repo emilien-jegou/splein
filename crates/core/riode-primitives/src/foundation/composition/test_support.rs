@@ -69,9 +69,6 @@ impl Probe {
 }
 
 impl Pass for Probe {
-    fn wgsl(&self) -> &'static str {
-        PROBE_WGSL
-    }
 
     fn uniform_size(&self) -> usize {
         16

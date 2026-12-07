@@ -5,8 +5,8 @@ mod imports {
 pub mod rounded_rect;
 pub mod squircle;
 
-pub use rounded_rect::RoundedRect;
-pub use squircle::Squircle;
+pub use rounded_rect::{RoundedRect, ROUNDED_RECT_WGSL};
+pub use squircle::{Squircle, SQUIRCLE_WGSL};
 
 // Ergonomic builder aliases: Shape::rounded(r), Shape::squircle(r), Shape::rect(), etc.
 pub struct Shape;

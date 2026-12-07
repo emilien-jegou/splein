@@ -51,7 +51,7 @@ mod tests {
     use super::super::imports::*;
     use super::super::test_support::{composite, Probe};
     use super::super::{compose_group, GroupPhase};
-    use riode::foundation::{Approximation, Pass};
+        use riode::foundation::{Approximation, Pass};
     use super::super::Fusion;
 
     /// The group's declaration is a fact about the group, and the trace prints it verbatim.
@@ -106,7 +106,7 @@ mod tests {
         for (name, pass) in &passes {
             let declared = pass.approximations().contains(&Approximation::EncodedBody);
             assert_eq!(
-                encodes_its_own_body(pass.wgsl()),
+                encodes_its_own_body(body_of(pass.as_ref())),
                 declared,
                 "{name}: a body that encodes to gamma must declare `Approximation::EncodedBody`, \
                  and a body that does not must not claim it"

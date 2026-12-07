@@ -67,8 +67,8 @@ fn faded_layer_repaint_is_stable() {
 struct PassThrough;
 
 impl Pass for PassThrough {
-    fn wgsl(&self) -> &'static str {
-        "fn pass_apply(payload: ptr<function, FragmentPayload>) {}\n"
+    fn own_body(&self) -> Option<&'static str> {
+        Some("fn pass_apply(payload: ptr<function, FragmentPayload>) {}\n")
     }
     fn uniform_size(&self) -> usize {
         0
@@ -94,8 +94,8 @@ fn effect_layer_repaint_is_stable() {
 struct BackdropPassThrough;
 
 impl Pass for BackdropPassThrough {
-    fn wgsl(&self) -> &'static str {
-        "fn pass_apply(payload: ptr<function, FragmentPayload>) {}\n"
+    fn own_body(&self) -> Option<&'static str> {
+        Some("fn pass_apply(payload: ptr<function, FragmentPayload>) {}\n")
     }
     fn uniform_size(&self) -> usize {
         0

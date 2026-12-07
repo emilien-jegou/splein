@@ -58,8 +58,8 @@ fn pass_apply(payload: ptr<function, FragmentPayload>, u: LookAsideUniforms) {
 "#;
 
 impl Pass for LookAside {
-    fn wgsl(&self) -> &'static str {
-        LOOK_WGSL
+    fn own_body(&self) -> Option<&'static str> {
+        Some(LOOK_WGSL)
     }
 
     fn uniform_size(&self) -> usize {

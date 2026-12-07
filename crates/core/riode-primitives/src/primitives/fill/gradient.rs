@@ -108,10 +108,11 @@ where
 }
 
 impl Pass for Gradient {
-    fn wgsl(&self) -> &'static str {
+    fn stage(&self) -> riode::foundation::pass::StageId {
+        use riode::foundation::pass::StageId;
         match self.kind {
-            GradientKind::Linear { .. } => GRADIENT_WGSL,
-            GradientKind::Radial { .. } => RADIAL_GRADIENT_WGSL,
+            GradientKind::Linear { .. } => StageId::of("gradient"),
+            GradientKind::Radial { .. } => StageId::of("radial-gradient"),
         }
     }
 
@@ -224,7 +225,11 @@ mod tests {
     fn a_radial_gradient_selects_the_radial_stage() {
         let radial = Gradient::radial(64.0, (0.5, 0.5), [(0.0, Color::BLACK)]);
         let linear = Gradient::linear(0.0, [(0.0, Color::BLACK)]);
-        assert_ne!(radial.wgsl(), linear.wgsl(), "each kind walks its own stage");
+        assert_ne!(
+            radial.stage(),
+            linear.stage(),
+            "each kind walks its own stage"
+        );
         assert_eq!(radial.uniform_size(), linear.uniform_size(), "same lane layout");
     }
 

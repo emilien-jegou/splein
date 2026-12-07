@@ -57,8 +57,8 @@ fn pass_apply(payload: ptr<function, FragmentPayload>) {
 struct BackdropReader;
 
 impl Pass for BackdropReader {
-    fn wgsl(&self) -> &'static str {
-        SAMPLING_WGSL
+    fn own_body(&self) -> Option<&'static str> {
+        Some(SAMPLING_WGSL)
     }
 
     fn uniform_size(&self) -> usize {
@@ -80,8 +80,8 @@ impl Pass for BackdropReader {
 struct ContentReader;
 
 impl Pass for ContentReader {
-    fn wgsl(&self) -> &'static str {
-        CONTENT_WGSL
+    fn own_body(&self) -> Option<&'static str> {
+        Some(CONTENT_WGSL)
     }
 
     fn uniform_size(&self) -> usize {

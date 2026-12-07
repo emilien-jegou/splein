@@ -154,13 +154,13 @@ build it may not reach into one. The `backend-vocabulary` rule checks that as co
 than as a review pass — the policy file names the neutral modules, and any of these words appearing
 in a **code** line under them is a policy finding:
 
-`wgpu`, `swapchain`, `bind_group`, `pipeline_layout`, `shader`.
+`wgpu`, `swapchain`, `bind_group`, `pipeline_layout`, `shader`, `wgsl`.
 
 The list is short on purpose. `uniform`, `binding`, `device` and `dpr` all have an honest second
 life — a uniform value, an input device, a device pixel ratio — so a rule that named them would
-report prose and be muted within a week. `wgsl` is the sixth word and joins the list when
-`Pass::wgsl` leaves core (`roadmap/architecture.md`, the paint-ABI item): until then the rule would
-report the leak that item already owns.
+report prose and be muted within a week. `wgsl` joined the list when `Pass::wgsl` left core
+(`roadmap/architecture.md`, the paint-ABI item): a pass names a stage, and the source that backs it
+lives beside the paints.
 
 Comments are not code. A doc comment saying a blit meets the swapchain is a module telling the
 reader where its pixels go, which is not the module knowing a backend; a string literal in code

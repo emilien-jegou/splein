@@ -150,8 +150,31 @@ impl Approximation {
     }
 }
 
-/// One step of a paint chain: emits a WGSL fragment block, streams its uniform bytes, and
-/// declares what it reads and how far it reaches.
+/// Which shader body a pass is, by name.
+///
+/// The name a paint gives its stage, and nothing more: the WGSL itself lives with the paint crate
+/// that owns the shader (`riode-primitives::stage_source`), so this crate states *that* a pass has
+/// a body without carrying a dialect it cannot compile. A pass with no body — a blend mode, a
+/// test's stand-in — reports [`StageId::NONE`] and needs no other change, which is why this is a
+/// defaulted method.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
+pub struct StageId(&'static str);
+
+impl StageId {
+    /// A pass that contributes no shader at all.
+    pub const NONE: Self = Self("");
+    /// The named stage.
+    pub const fn of(name: &'static str) -> Self {
+        Self(name)
+    }
+    /// The name, for the backend that maps it to a source.
+    pub const fn name(self) -> &'static str {
+        self.0
+    }
+}
+
+/// One step of a paint chain: names a shader body, streams its uniform lanes, and declares what
+/// it reads and how far it reaches.
 pub trait Pass: 'static {
     /// The flat colour this pass paints, when it paints one. A read-only hook
     /// for tools that inspect a chain (the devtools inspector's fill report);
@@ -160,9 +183,24 @@ pub trait Pass: 'static {
         None
     }
 
-    /// The pass body: WGSL helpers plus
-    /// `fn pass_apply(payload: ptr<function, FragmentPayload>, u: …)`.
-    fn wgsl(&self) -> &'static str;
+    /// Which shader body this pass is, by name.
+    ///
+    /// The source is the paint crate's (`riode_primitives::stage_source`): core names the stage,
+    /// the crate that owns the shader carries it, and the backend that compiles it asks for it by
+    /// name. See `roadmap/architecture.md` — the paint ABI leaves core.
+    fn stage(&self) -> StageId {
+        StageId::NONE
+    }
+
+    /// A pass that carries its own body rather than naming a registered stage.
+    ///
+    /// This is the extension door, and it is deliberately a `&'static str` and not a dialect: a
+    /// third-party primitive ships its own shader, the backend that compiles it asks here first,
+    /// and core never learns what the text is. Every pass in this tree names a stage instead —
+    /// `riode_primitives::stage_source` — so the shipped set has one table and no copies.
+    fn own_body(&self) -> Option<&'static str> {
+        None
+    }
     fn uniform_size(&self) -> usize;
     fn write_uniforms(&self, geo: &Geo, buffer: &mut [u8]);
 
@@ -200,9 +238,6 @@ pub trait Pass: 'static {
 /// to how the chain lands, which is what makes `composite=Blend::Multiply` expressible in
 /// the same container as a shader.
 impl Pass for BlendMode {
-    fn wgsl(&self) -> &'static str {
-        ""
-    }
     fn uniform_size(&self) -> usize {
         0
     }
@@ -219,8 +254,8 @@ pub struct BlendedPass<P> {
 }
 
 impl<P: Pass> Pass for BlendedPass<P> {
-    fn wgsl(&self) -> &'static str {
-        self.pass.wgsl()
+    fn stage(&self) -> StageId {
+        self.pass.stage()
     }
     fn uniform_size(&self) -> usize {
         self.pass.uniform_size()

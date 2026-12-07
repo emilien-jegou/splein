@@ -7,8 +7,8 @@ use riode::foundation::{Geo, Needs, Outsets, Pass, Reach};
 pub(crate) struct SamplingReader(pub(crate) f32);
 
 impl Pass for SamplingReader {
-    fn wgsl(&self) -> &'static str {
-        "fn pass_apply(payload: ptr<function, FragmentPayload>) {}\n"
+    fn own_body(&self) -> Option<&'static str> {
+        Some("fn pass_apply(payload: ptr<function, FragmentPayload>) {}\n")
     }
     fn uniform_size(&self) -> usize {
         0

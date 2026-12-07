@@ -1,6 +1,7 @@
 // Responsibility: Compiles a group of passes into one WGSL module, for every paint phase.
 
 mod imports {
+    pub(super) use super::super::stage::body_of;
     pub(super) use crate::primitives::blend::BLEND_LIBRARY_WGSL;
     #[cfg(test)]
     pub(super) use crate::primitives::{

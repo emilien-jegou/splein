@@ -2,6 +2,8 @@
 
 use riode::foundation::{Geo, Pass};
 
+use super::imports::*;
+
 /// Marks a pass whose uniforms the composer must rebuild from whole vec4 lanes:
 /// `// pass-uniforms: Name` hands the pass one `vec4<f32>` argument per 16 bytes of
 /// `uniform_size`, in declaration order, as `Name(data[i], data[i + 1], …)`.
@@ -34,7 +36,7 @@ pub(super) fn push_indexed_declarations(
     for (offset, pass) in passes.iter().enumerate() {
         let idx = base + offset;
         total += aligned(pass.uniform_size());
-        let mut src = pass.wgsl().to_owned();
+        let mut src = body_of(*pass).to_owned();
         if src.trim().is_empty() {
             continue;
         }
@@ -87,7 +89,7 @@ pub(super) fn push_indexed_calls(
     for (index, pass) in passes.iter().enumerate() {
         let idx = base + index;
         let size = pass.uniform_size();
-        let src = pass.wgsl();
+        let src = body_of(*pass);
         // A pass with no body is a marker: `BlendMode` lands the chain, it does not paint.
         // `push_declarations` skipped its WGSL, so calling it would name a function that was
         // never emitted.

@@ -55,8 +55,8 @@ fn pass_apply(payload: ptr<function, FragmentPayload>, u: BodyUniforms) {
 "#;
 
 impl Pass for Body {
-    fn wgsl(&self) -> &'static str {
-        BODY_WGSL
+    fn own_body(&self) -> Option<&'static str> {
+        Some(BODY_WGSL)
     }
 
     fn uniform_size(&self) -> usize {

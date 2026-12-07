@@ -65,8 +65,8 @@ impl ApplyGroupProp for LabAndroid {
 }
 
 impl Pass for LabAndroid {
-    fn wgsl(&self) -> &'static str {
-        WGSL
+    fn own_body(&self) -> Option<&'static str> {
+        Some(WGSL)
     }
 
     fn uniform_size(&self) -> usize {

@@ -30,8 +30,8 @@ fn pass_apply(payload: ptr<function, FragmentPayload>) {
 "#;
 
 impl Pass for Halve {
-    fn wgsl(&self) -> &'static str {
-        HALVE_WGSL
+    fn own_body(&self) -> Option<&'static str> {
+        Some(HALVE_WGSL)
     }
     fn uniform_size(&self) -> usize {
         0
@@ -53,8 +53,8 @@ fn pass_apply(payload: ptr<function, FragmentPayload>) {
 "#;
 
 impl Pass for AddRed {
-    fn wgsl(&self) -> &'static str {
-        ADD_RED_WGSL
+    fn own_body(&self) -> Option<&'static str> {
+        Some(ADD_RED_WGSL)
     }
     fn uniform_size(&self) -> usize {
         0

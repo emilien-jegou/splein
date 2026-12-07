@@ -2,7 +2,6 @@
 
 
 use super::*;
-use super::super::super::foundation::solid::SOLID_WGSL;
 use super::super::imports::{Cx, ReactiveRuntime, Transition, ambient_guard};
 use super::super::super::anim::animate;
 use std::cell::RefCell;
@@ -154,10 +153,17 @@ fn hit_slop_extends_the_grab_past_the_channel() {
     assert_eq!(metrics.hit_slop(), 4.0);
 }
 
+/// The console draws flat solids, and a solid is a stage name now: the shader belongs to
+/// `riode-primitives` (`stage_source`), so what core can assert is which stage it names.
 #[test]
-fn solid_wgsl_is_the_engine_fallback_the_console_draws_with() {
-    // The overlay is flat solids: its WGSL is the engine's own.
-    assert!(SOLID_WGSL.contains("sdf_coverage"));
+fn the_console_draws_with_the_engine_solid_stage() {
+    let solid = super::super::super::foundation::solid::Solid {
+        color: super::super::super::foundation::color::Color::hex(0xFFFFFF),
+    };
+    assert_eq!(
+        super::super::super::foundation::pass::Pass::stage(&solid).name(),
+        "solid"
+    );
 }
 
 #[test]

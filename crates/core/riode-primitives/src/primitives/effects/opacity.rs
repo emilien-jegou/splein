@@ -17,13 +17,16 @@ impl Opacity {
     }
 }
 
-impl Pass for Opacity {
-    fn wgsl(&self) -> &'static str {
-        r#"
+/// The opacity stage: the payload's colour, scaled by the layer's alpha.
+pub const OPACITY_WGSL: &str = r#"
 fn pass_apply(payload: ptr<function, FragmentPayload>, uniforms: vec4<f32>) {
     (*payload).color = (*payload).color * uniforms.x;
 }
-"#
+"#;
+
+impl Pass for Opacity {
+    fn stage(&self) -> riode::foundation::pass::StageId {
+        riode::foundation::pass::StageId::of("opacity")
     }
 
     fn uniform_size(&self) -> usize {

@@ -7,5 +7,5 @@ mod imports {
 pub mod color_matrix;
 pub mod opacity;
 
-pub use color_matrix::ColorMatrix;
-pub use opacity::Opacity;
+pub use color_matrix::{ColorMatrix, COLOR_MATRIX_WGSL};
+pub use opacity::{Opacity, OPACITY_WGSL};

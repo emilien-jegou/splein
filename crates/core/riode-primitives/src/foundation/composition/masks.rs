@@ -37,7 +37,7 @@ pub(super) fn push(wgsl: &mut String, mask: &Mask, base: usize, start: usize) {
         wgsl.push_str("    mask_payload.color = vec4<f32>(0.0);\n    ");
         wgsl.push_str(&call_with(
             base + index,
-            stage.pass.wgsl(),
+            crate::foundation::stage::body_of(&*stage.pass),
             stage.pass.uniform_size(),
             offset,
             "&mask_payload",

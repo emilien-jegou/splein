@@ -1,6 +1,7 @@
 // Responsibility: The ports under measurement, and the wrapper that reruns one at any reach.
 
 use riode::foundation::{BlendMode, Chain, Geo, LayerPaint, Needs, Outsets, Pass, Reach};
+use riode_primitives::foundation::body_of;
 use riode_primitives::primitives::glass::{Glass, GlassBackend};
 use std::rc::Rc;
 
@@ -13,8 +14,8 @@ pub(super) struct Tuned<P: Pass> {
 }
 
 impl<P: Pass> Pass for Tuned<P> {
-    fn wgsl(&self) -> &'static str {
-        self.inner.wgsl()
+    fn own_body(&self) -> Option<&'static str> {
+        Some(body_of(&self.inner))
     }
 
     fn uniform_size(&self) -> usize {
@@ -56,8 +57,8 @@ fn pass_apply(payload: ptr<function, FragmentPayload>) {
 "#;
 
 impl Pass for Tap {
-    fn wgsl(&self) -> &'static str {
-        TAP_WGSL
+    fn own_body(&self) -> Option<&'static str> {
+        Some(TAP_WGSL)
     }
     fn uniform_size(&self) -> usize {
         0

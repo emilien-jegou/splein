@@ -31,7 +31,7 @@ fn hash_pass(pass: &dyn riode::foundation::Pass, hasher: &mut rustc_hash::FxHash
     pass.uniform_size().hash(hasher);
     (pass.blend_mode() as u8).hash(hasher);
     pass.needs().bits().hash(hasher);
-    pass.wgsl().hash(hasher);
+    riode_primitives::body_of(pass).hash(hasher);
 }
 
 fn hash_passes<'a, I>(passes: I, hasher: &mut rustc_hash::FxHasher)
@@ -287,8 +287,8 @@ mod tests {
     struct TestStage(&'static str, usize);
 
     impl Pass for TestStage {
-        fn wgsl(&self) -> &'static str {
-            self.0
+        fn own_body(&self) -> Option<&'static str> {
+            Some(self.0)
         }
         fn uniform_size(&self) -> usize {
             self.1
