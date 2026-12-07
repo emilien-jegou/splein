@@ -30,24 +30,52 @@ pub enum Record {
 const FRAME_HEADER: usize = 8;
 const MAX_FRAME: usize = 64 * 1024 * 1024;
 
-/// Append one record to the journal (file positioned anywhere, lock held).
-pub(crate) fn append(file: &mut std::fs::File, record: &Record, sync: bool) -> Result<u64> {
+/// The journal's byte sink: the manifest file in production, a recording
+/// double in tests.
+///
+/// It exists for one reason: whether an acknowledgement actually reached the
+/// medium is the one behaviour a test cannot observe through a real file
+/// (the page cache answers a read either way). With the write funnelled through
+/// this trait, "did the sync happen" is an assertion instead of a reading of
+/// the source.
+pub(crate) trait Sink {
+    fn seek_end(&mut self) -> std::io::Result<u64>;
+    fn write_frame(&mut self, frame: &[u8]) -> std::io::Result<()>;
+    fn sync(&mut self) -> std::io::Result<()>;
+}
+
+impl Sink for std::fs::File {
+    fn seek_end(&mut self) -> std::io::Result<u64> {
+        self.seek(SeekFrom::End(0))
+    }
+
+    fn write_frame(&mut self, frame: &[u8]) -> std::io::Result<()> {
+        self.write_all(frame)
+    }
+
+    fn sync(&mut self) -> std::io::Result<()> {
+        self.sync_data()
+    }
+}
+
+/// Append one record to the journal (sink positioned anywhere, lock held).
+pub(crate) fn append(sink: &mut impl Sink, record: &Record, sync: bool) -> Result<u64> {
     let payload = postcard::to_stdvec(record)?;
     let mut frame = Vec::with_capacity(FRAME_HEADER + payload.len());
     frame.extend_from_slice(&(payload.len() as u32).to_le_bytes());
     frame.extend_from_slice(&crc32fast::hash(&payload).to_le_bytes());
     frame.extend_from_slice(&payload);
 
-    let offset = file.seek(SeekFrom::End(0)).map_err(|e| MaioError::Io {
+    let offset = sink.seek_end().map_err(|e| MaioError::Io {
         context: "journal seek end",
         source: e,
     })?;
-    file.write_all(&frame).map_err(|e| MaioError::Io {
+    sink.write_frame(&frame).map_err(|e| MaioError::Io {
         context: "journal append",
         source: e,
     })?;
     if sync {
-        file.sync_data().map_err(|e| MaioError::Io {
+        sink.sync().map_err(|e| MaioError::Io {
             context: "journal sync",
             source: e,
         })?;
@@ -124,3 +152,7 @@ pub(crate) fn truncate(path: &std::path::Path, good_len: u64) -> Result<()> {
         source: e,
     })
 }
+
+#[cfg(test)]
+#[path = "journal_tests.rs"]
+mod journal_tests;

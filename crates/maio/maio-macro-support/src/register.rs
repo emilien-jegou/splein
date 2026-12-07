@@ -42,7 +42,7 @@ pub fn register_task<T: TaskSpec>(
     let task = AssetTask::new(source, spec, callsite(span, asset.path().rel()))?;
 
     let db = Maiodb::open_workspace(asset.root())?;
-    let id = db.register(&task)?;
+    let id = db.register(&task)?.id();
     Ok(Registration {
         id,
         manifest: db.manifest_path().to_path_buf(),

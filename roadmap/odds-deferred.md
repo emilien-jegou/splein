@@ -3,7 +3,7 @@
 > `[ ]` open · `[!]` deferred, with the reason · `[?]` unverified · there is no `[~]` — see
 > `.agents/roadmap-process.md`
 
-The other half of `odds.md` at the repository root, split off `roadmap/odds.md` for size: these are
+The other half of `docs/bug-investigations/odds.md`, split off `roadmap/odds.md` for size: these are
 the audit's entries scoring **below 3/5**. They stay listed rather than dropped because a low score
 is a judgement about severity, not about whether the reading is right — several of these are true
 observations waiting on a condition, and the condition is written on each so it can be recognised

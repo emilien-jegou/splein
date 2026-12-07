@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use fs4::FileExt;
 use maio_core::{AssetId, AssetTask, MAIO_VERSION};
 
+use crate::durability::{Acknowledged, Durability, Registered};
 use crate::journal::{self, ArtifactMeta, Record};
 use crate::{MaioError, Result};
 
@@ -47,7 +48,7 @@ impl Snapshot {
 pub struct Maiodb {
     path: PathBuf,
     root: Option<PathBuf>,
-    sync: bool,
+    durability: Durability,
 }
 
 impl Maiodb {
@@ -61,7 +62,7 @@ impl Maiodb {
         Ok(Self {
             path: dir.join(MANIFEST),
             root: Some(ws_root),
-            sync: false,
+            durability: Durability::Buffered,
         })
     }
 
@@ -69,7 +70,7 @@ impl Maiodb {
         Self {
             path,
             root: None,
-            sync: false,
+            durability: Durability::Buffered,
         }
     }
 
@@ -79,8 +80,16 @@ impl Maiodb {
         self.root.as_deref()
     }
 
-    pub fn set_sync(&mut self, sync: bool) {
-        self.sync = sync;
+    /// Choose what this store's acknowledgements will cover.
+    ///
+    /// The default is [`Durability::Buffered`] because the compiler registers
+    /// once per call site per build, and a machine crash losing a *registration*
+    /// is recoverable — the next build re-registers. A caller whose answer must
+    /// survive power loss has to say so here rather than hope, and the answer it
+    /// gets back says which mode it was.
+    pub fn with_durability(mut self, durability: Durability) -> Self {
+        self.durability = durability;
+        self
     }
 
     pub fn manifest_path(&self) -> &Path {
@@ -93,7 +102,7 @@ impl Maiodb {
     /// id but newer source bytes, different payload, or a new spec revision.
     /// Re-expanding an untouched macro therefore costs a replay and no write,
     /// which is what keeps the journal bounded by the number of call sites.
-    pub fn register(&self, task: &AssetTask) -> Result<AssetId> {
+    pub fn register(&self, task: &AssetTask) -> Result<Registered> {
         let id = task.compute_id(MAIO_VERSION);
 
         let mut file = self.locked_exclusive()?;
@@ -103,20 +112,27 @@ impl Maiodb {
         }
         let known = snapshot_of(&replayed);
         let unchanged = known.tasks.get(&id).is_some_and(|prev| prev.matches_bake(task));
-        if !unchanged {
-            journal::append(
-                &mut file,
-                &Record::Register {
-                    id,
-                    task: task.clone(),
-                },
-                self.sync,
-            )?;
+        if unchanged {
+            return Ok(Registered::new(
+                id,
+                Acknowledged::new(self.durability, false),
+            ));
         }
-        Ok(id)
+        journal::append(
+            &mut file,
+            &Record::Register {
+                id,
+                task: task.clone(),
+            },
+            self.syncs(),
+        )?;
+        Ok(Registered::new(
+            id,
+            Acknowledged::new(self.durability, true),
+        ))
     }
 
-    pub fn complete(&self, id: AssetId, meta: &ArtifactMeta) -> Result<()> {
+    pub fn complete(&self, id: AssetId, meta: &ArtifactMeta) -> Result<Acknowledged> {
         let mut file = self.locked_exclusive()?;
         journal::append(
             &mut file,
@@ -124,9 +140,15 @@ impl Maiodb {
                 id,
                 meta: meta.clone(),
             },
-            self.sync,
+            self.syncs(),
         )?;
-        Ok(())
+        Ok(Acknowledged::new(self.durability, true))
+    }
+
+    /// Whether an acknowledgement here implies a sync, read off the mode rather
+    /// than from a second flag that could disagree with it.
+    fn syncs(&self) -> bool {
+        self.durability == Durability::Synced
     }
 
     pub fn snapshot(&self) -> Result<Snapshot> {

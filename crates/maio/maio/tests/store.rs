@@ -71,8 +71,8 @@ fn re_expanding_an_unchanged_macro_appends_nothing() {
 #[test]
 fn an_edited_source_refreshes_the_same_task() {
     let db = fresh_db();
-    let id = db.register(&task([1; 16])).expect("first register");
-    let edited = db.register(&task([2; 16])).expect("register after edit");
+    let id = db.register(&task([1; 16])).expect("first register").id();
+    let edited = db.register(&task([2; 16])).expect("register after edit").id();
 
     assert_eq!(id, edited, "an edit must not create a second asset");
     let snapshot = db.snapshot().expect("snapshot");
@@ -87,7 +87,7 @@ fn an_edited_source_refreshes_the_same_task() {
 #[test]
 fn pending_follows_source_freshness() {
     let db = fresh_db();
-    let id = db.register(&task([1; 16])).expect("register");
+    let id = db.register(&task([1; 16])).expect("register").id();
     let after_register = db.snapshot().expect("snapshot");
     assert_eq!(after_register.pending().len(), 1);
     drop(after_register);
@@ -105,4 +105,31 @@ fn pending_follows_source_freshness() {
     let pending = after_edit.pending();
     assert_eq!(pending.len(), 1, "edited bytes owe a re-bake");
     assert_eq!(pending[0].0, id);
+}
+
+#[test]
+fn an_acknowledgement_says_what_it_covers() {
+    let db = fresh_db();
+    let registered = db.register(&task([1; 16])).expect("register");
+    assert_eq!(
+        registered.ack().durability(),
+        maio::Durability::Buffered,
+        "the default mode must be the honest one, not the flattering one"
+    );
+    assert!(registered.ack().wrote());
+
+    let again = db.register(&task([1; 16])).expect("re-register");
+    assert!(
+        !again.ack().wrote(),
+        "an untouched call site appended nothing, so the earlier promise is the one that holds"
+    );
+}
+
+#[test]
+fn a_synced_store_says_so_on_every_write() {
+    let db = fresh_db().with_durability(maio::Durability::Synced);
+    let id = db.register(&task([1; 16])).expect("register").id();
+    let ack = db.complete(id, &meta([1; 16])).expect("complete");
+    assert_eq!(ack.durability(), maio::Durability::Synced);
+    assert!(ack.wrote());
 }

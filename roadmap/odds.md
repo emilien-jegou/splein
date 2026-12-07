@@ -3,7 +3,7 @@
 > `[ ]` open · `[!]` deferred, with the reason · `[?]` unverified · there is no `[~]` — see
 > `.agents/roadmap-process.md`
 
-The source is `odds.md` at the repository root: 60 negative or neutral entries scored out of 5. This
+The source is `docs/bug-investigations/odds.md`: 60 negative or neutral entries scored out of 5. This
 file carries the 32 scoring **3/5 and above**, priority is the score, and the sections are ordered by
 it; the 27 below the line are `odds-deferred.md`.
 

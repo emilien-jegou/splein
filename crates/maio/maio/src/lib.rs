@@ -1,8 +1,10 @@
 // Responsibility: The .maiodb journal: multi-process ACID storage error types and public re-exports.
 
+mod durability;
 mod journal;
 mod store;
 
+pub use durability::{Acknowledged, Durability, Registered};
 pub use journal::{ArtifactMeta, Record};
 pub use store::{Maiodb, Snapshot, MANIFEST};
 
