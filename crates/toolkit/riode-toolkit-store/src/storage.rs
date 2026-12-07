@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
-use riode_toolkit_common::{use_runtime, Shared};
+use riode_toolkit_common::{use_runtime, Runtime, Shared};
 
 use crate::handle::Handle;
 use crate::namespace::Namespace;
@@ -230,17 +230,27 @@ struct ScopeMap {
     opened: std::cell::RefCell<HashMap<Scope, Rc<Storage>>>,
 }
 
-/// The runtime's storage for `scope`.
-pub fn use_storage(scope: Scope) -> Rc<Storage> {
-    let runtime = use_runtime();
-    let map = Shared::with(&runtime, ScopeMap::default);
-    if let Some(existing) = map.opened.borrow().get(&scope) {
-        return Rc::clone(existing);
+impl Storage {
+    /// `scope`'s store on `runtime` — one per runtime and scope, so two heads on one runtime share
+    /// the file, the queue and the flusher.
+    ///
+    /// The door. [`use_storage`] is its ambient shorthand, because a component body's only name for
+    /// a runtime is the context; a test that holds one calls this and needs no guard.
+    pub fn for_scope(runtime: &Runtime, scope: Scope) -> Rc<Storage> {
+        let map = Shared::with(runtime, ScopeMap::default);
+        if let Some(existing) = map.opened.borrow().get(&scope) {
+            return Rc::clone(existing);
+        }
+        let dir = crate::scope::Paths::detect().dir(scope).to_path_buf();
+        let opened = Rc::new(Storage::open(dir, scope));
+        map.opened.borrow_mut().insert(scope, Rc::clone(&opened));
+        opened
     }
-    let dir = crate::scope::Paths::detect().dir(scope).to_path_buf();
-    let opened = Rc::new(Storage::open(dir, scope));
-    map.opened.borrow_mut().insert(scope, Rc::clone(&opened));
-    opened
+}
+
+/// The current body's storage for `scope`.
+pub fn use_storage(scope: Scope) -> Rc<Storage> {
+    Storage::for_scope(&use_runtime(), scope)
 }
 
 /// The final synchronous drain.
