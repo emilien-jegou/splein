@@ -38,6 +38,17 @@ second backend. Domain-isolation findings keep their IDs in `audit.md`; defensiv
   - Where: `crates/engines/riode-engine-wgpu/src/command/sink.rs` (`device_tx` applied per op), `renderer/scene_build/rasterize.rs`, the chunk key in `cache.rs`, the vertex shaders under `src/shaders/`.
   - Gate: on an idle frame of `workload_baseline` (and a translate-only frame of `examples/motion_reorder`), 0 fresh chunks and 0 vertex uploads while the pixels still move.
   - Needs: a decided key contract — content hash + clip + scale stay in the key, placement becomes a per-chunk uniform.
+  - Re-measured 2026-12-14 through the headless `workload_baseline` (12 cards, 1024×600, `RIODE_BENCH_HOVER=idle`):
+    2 chunk-cache misses and 1 hit on a frame where nothing changed, `scene_build` 137.7 µs of a 882 µs frame,
+    `upload` 38.2 µs, 5 draws. `RIODE_TRACE_FRAME=1` says which two: chunk 0 is the **root chunk** (1024×600) and
+    it is `fresh=true` — the moving marker lives inside it, so an 8 px marker re-lowers a full-screen chunk every
+    frame; chunk 1 is a card whose content did not change and which is selected by damage only. So the item is two
+    things, and the second is cheaper than the first: (a) a damage-selected chunk with unchanged content must
+    replay, not re-lower — the clip-free key already exists, and what defeats it is that a layer-bearing chunk bakes
+    its clear/composite bounds into the op stream; (b) the root chunk must stop containing everything that moves,
+    which is a chunk-boundary decision in the compile pass (an animated translate-only subtree as its own chunk),
+    not a placement uniform. (a) alone turns one of the two misses into a hit; (b) is what makes the root chunk
+    stop paying for a marker.
 - [ ] ⚡ **Worker pool for chunk lowering, glyph raster, and hashing** — the frame is single-threaded: the threads core spawns serve other work (`reactive/task/pool.rs` for user tasks, `app/telemetry.rs`, the hot-reload builder), and no pass of `runtime/frame.rs` runs off the caller's thread.
   - Measured 2026-12-12: the reachable surface is scene_build 139–200 µs plus upload 37–78 µs per frame against an
     882 µs–3.35 ms frame, so a pool is worth ~100–190 µs there. Real, but it is the *second* order of business
