@@ -256,12 +256,3 @@ back as a design, with a user.
 
 - [!] 🧱 **A media element** (`<video src=… />`) — not a DSL gap: `examples/fixture_video` proves
   a third-party element resolves through `tag::build()`, so media is a crate, not a prop.
-
-## Unverified
-
-- [?] 🔬 **`if @x={expr}` exposed-attribute arms re-evaluate at runtime** — `dsl-plan.md` §8
-  claims they ride the `PropsWhen` bag and now re-resolve per frame instead of polling at build
-  time. The bag and the call-site lowering exist (`dsl/props_when.rs`,
-  `component_arms.rs`), but no probe was found that exercises an exposed-attribute arm
-  specifically; only named-prop arms are covered by
-  `component_axes_probe.rs::a_call_site_arm_reaches_the_body_box_through_the_bag`.
