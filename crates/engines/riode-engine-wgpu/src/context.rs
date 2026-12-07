@@ -13,6 +13,7 @@ use wgpu::{
 use winit::window::Window;
 
 use crate::options::{Extent, RenderOptions};
+use crate::surface::SurfaceHandles;
 use crate::report::{texture_bytes, GpuAllocation, GpuMeter};
 
 /// Retained GPU adapter, device, and surface swapchain container.
@@ -398,7 +399,7 @@ struct SurfaceStartup {
 /// not mapped yet exposes no formats) stay in one readable block instead of at the top of a door
 /// whose real subject is the dials.
 async fn surface_startup(
-    target: impl Into<wgpu::SurfaceTarget<'static>>,
+    target: impl SurfaceHandles,
     extent: Extent,
 ) -> Result<SurfaceStartup, String> {
     let (width, height) = (extent.width, extent.height);
@@ -463,8 +464,8 @@ impl WgpuContext {
     ///
     /// A host that wants the environment's dials (a developer's `RIODE_SCALE=2`) calls
     /// [`Self::init_target`] with [`RenderOptions::from_env`]; the render path itself never reads
-    /// the environment. A window is a surface target, so that door takes it too — there is no
-    /// window-typed twin to keep in step.
+    /// the environment. A window produces the two handles a surface is made from, so that door
+    /// takes it too — there is no window-typed twin to keep in step.
     pub async fn init(window: Arc<Window>, width: u32, height: u32) -> Result<Self, String> {
         Self::init_target(window, Extent::new(width, height), RenderOptions::default()).await
     }
@@ -472,14 +473,16 @@ impl WgpuContext {
     /// Initializes a context that presents into a surface the *host* owns.
     ///
     /// A layer-shell overlay has no window: it owns a `wl_surface` and a `wl_display`, and wants a
-    /// swapchain on them rather than a `winit` event loop driving one. The target is therefore
-    /// taken as the raw-handle producer wgpu understands rather than as a window, and the host
-    /// keeps ownership of the protocol objects for as long as the surface lives.
+    /// swapchain on them rather than a `winit` event loop driving one. So the door takes a
+    /// [`SurfaceHandles`] producer rather than a window, and the host keeps ownership of the
+    /// protocol objects for as long as the surface lives. Nothing about this signature names the
+    /// protocol: a platform crate describes its surface with `raw-window-handle` and shuts the
+    /// rasterizer out of its own manifest.
     ///
     /// Everything after the surface is the same code as [`Self::init`] — that is the point: one
     /// context, two ways to have a surface.
     pub async fn init_with_target(
-        target: impl Into<wgpu::SurfaceTarget<'static>>,
+        target: impl SurfaceHandles,
         width: u32,
         height: u32,
     ) -> Result<Self, String> {
@@ -492,7 +495,7 @@ impl WgpuContext {
     /// the dials: four positional parameters would put the dials' meaning at a position no reader
     /// can name (`cargo lint`, `shorthand-arity`).
     pub async fn init_target(
-        target: impl Into<wgpu::SurfaceTarget<'static>>,
+        target: impl SurfaceHandles,
         extent: Extent,
         options: RenderOptions,
     ) -> Result<Self, String> {

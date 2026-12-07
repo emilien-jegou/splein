@@ -20,6 +20,10 @@ probe = []
 # Enables `probe` for this crate's own integration tests and examples: they are separate crates, so
 # they see the library's public surface exactly as an embedder does, gated feature and all.
 riode-engine-wgpu = { path = ".", features = ["probe"] }
+# `tests/foreign_surface.rs` plays a platform backend, which describes its surface with these
+# traits — the seam this crate's surface door is spelled in. Same 0.6 line wgpu resolves, so the
+# traits are one trait.
+raw-window-handle = "0.6"
 
 [dependencies]
 riode = { package = "riode-core", path = "../../core/riode-core", version = "0.2.0" }

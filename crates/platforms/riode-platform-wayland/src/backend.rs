@@ -33,9 +33,9 @@ impl WaylandBackend {
     /// Wraps a renderer that already presents into this surface, at `scale` device px per logical.
     ///
     /// The context is *not* built here. `WgpuContext::init_with_target` is the one entry point a
-    /// host needs, it takes any `wgpu::SurfaceTarget`, and building the platform's own target is
-    /// the platform's job — so the engine keeps one present path and this crate keeps one
-    /// surface story, in either direction.
+    /// host needs, it takes any `raw-window-handle` producer, and describing this platform's
+    /// surface is this platform's job — so the engine keeps one present path and this crate keeps
+    /// one surface story, in either direction.
     pub fn new(renderer: Presenting, scale: f32) -> Self {
         let mut renderer = renderer;
         // A layer surface has no window to ask: the scale comes from the output the embedder

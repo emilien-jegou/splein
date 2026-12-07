@@ -145,47 +145,42 @@ view! {
 
 ## 5. H10 — the surface target is `wgpu`-typed (`audit.md`, priority 1)
 
-The engine's target door takes a wgpu type, so the platform crate links wgpu to hand it a handle
-pair — one more crate tracking wgpu's major version.
+The engine's target door took a wgpu type, so the platform crate linked wgpu to hand it a handle
+pair — one more crate tracking wgpu's major version, and a version it pins itself.
 
 ```rust
-// before — engines/riode-engine-wgpu/src/context.rs:490
+// before — engines/riode-engine-wgpu/src/context.rs
 pub async fn init_target(
     target: impl Into<wgpu::SurfaceTarget<'static>>,
     extent: Extent,
     options: RenderOptions,
 ) -> Result<Self, String>
+
+// before — platforms/riode-platform-wayland/src/surface_target.rs returns a wgpu type,
+// and its Cargo.toml carries `wgpu = "30"` to be able to name it.
+pub unsafe fn wayland_surface_target(surface, display) -> wgpu::SurfaceTarget<'static> { … }
 ```
 
 ```rust
-// after — the neutral description crosses the seam; the conversion happens inside the backend.
-pub enum RenderTargetDesc {
-    RawHandles { display: NonNull<c_void>, window: NonNull<c_void> },
-    Owned(Box<dyn HasDisplayHandle + HasWindowHandle>),
-}
+// after — the door is spelled in `raw-window-handle`, the one vocabulary a windowing client
+// produces and a graphics API consumes. Same call, no rasterizer in the platform's manifest.
+pub trait SurfaceHandles: HasWindowHandle + HasDisplayHandle + Send + Sync + 'static {}
+impl<T: HasWindowHandle + HasDisplayHandle + Send + Sync + 'static> SurfaceHandles for T {}
 
 pub async fn init_target(
-    target: RenderTargetDesc,
+    target: impl SurfaceHandles,
     extent: Extent,
     options: RenderOptions,
 ) -> Result<Self, String>
+
+// after — the platform crate hands over the handles it already owns, and its Cargo.toml
+// carries no `wgpu` at all.
+pub unsafe fn foreign_surface(surface, display) -> ForeignSurface { … }
 ```
 
-The platform crate then writes no `wgpu::` at all:
-
-```rust
-// before — surface_target.rs returns a wgpu type.
-pub unsafe fn wayland_surface_target(surface, display) -> wgpu::SurfaceTarget<'static> { … }
-
-// after — it returns the handles it already owns.
-pub unsafe fn wayland_target(surface, display) -> RenderTargetDesc {
-    RenderTargetDesc::RawHandles { display, window: surface }
-}
-```
-
-Blocked, not sized: the crate is `exclude`d from the workspace and an agent session cannot build it
-(the `cc` wrapper resolves to clang out of the harness's `_internal` directory, whose libstdc++ is
-too old). The edit is small; the verification is the developer's.
+A `Window` already produces the two handles, so `init(window, …)` is unchanged: one door, two kinds
+of caller. What pins the seam is `tests/foreign_surface.rs` — a newtype over two raw pointers,
+converted into the engine's target, which is exactly what a Win32 or Metal backend would write.
 
 ## Not in this file
 

@@ -34,7 +34,7 @@ use crate::host::{HostConfig, HostSurface, OverlayHost};
 use crate::item_hints::{bind_item_manager, item_for_surface};
 use crate::poll::{wait_readable, Readiness};
 use crate::surface::{create_bottom_surface, create_overlay_surface};
-use crate::{bind_manager, effect_for_surface, wayland_surface_target, WaylandBackend};
+use crate::{bind_manager, effect_for_surface, foreign_surface, ForeignSurface, WaylandBackend};
 
 /// How the overlay surface covers the output.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -285,18 +285,15 @@ fn boot_size(runner: &dyn BuildRunner) -> (u32, u32) {
     (info.width.max(1), info.height.max(1))
 }
 
-/// The `wgpu::SurfaceTarget` for a layer surface, as the raw handle pair wgpu takes.
+/// A layer surface as the handle pair the engine builds its swapchain from.
 ///
 /// # Safety
 ///
-/// The caller keeps both proxies alive for as long as the target's surface: the pointers are
-/// handed to the graphics backend as-is.
-unsafe fn surface_target(
-    conn: &Connection,
-    layer: &LayerSurface,
-) -> wgpu::SurfaceTarget<'static> {
+/// The caller keeps both proxies alive for as long as the surface the engine creates: the pointers
+/// are handed to the graphics backend as-is.
+unsafe fn surface_target(conn: &Connection, layer: &LayerSurface) -> ForeignSurface {
     let surface = NonNull::new(layer.wl_surface().id().as_ptr().cast()).expect("live wl_surface");
     let display = NonNull::new(conn.display().id().as_ptr().cast()).expect("live wl_display");
-    wayland_surface_target(surface, display)
+    foreign_surface(surface, display)
 }
 

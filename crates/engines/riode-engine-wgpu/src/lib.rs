@@ -13,11 +13,13 @@ mod options;
 mod pipeline;
 mod renderer;
 mod report;
+mod surface;
 mod texel;
 mod text_shadow;
 
 pub use backend::WgpuBackend;
 pub use context::WgpuContext;
+pub use surface::SurfaceHandles;
 pub use options::{Extent, PipelineCache, RenderOptions};
 pub use renderer::set_encode_census_enabled;
 pub use renderer::{EncodeCensus, FrameVerify, Presenting, ReadbackBuffer, WgpuRenderer};

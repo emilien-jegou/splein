@@ -25,11 +25,10 @@ wayland-client = { version = "0.31", features = ["system"] }
 wayland-backend = "0.3"
 wayland-protocols = "0.32"
 wayland-scanner = "0.31"
-# The interchange type for a host-owned surface: any platform produces a `SurfaceTarget`, so the
-# engine keeps one present path. Same version the engine and winit already resolve.
-wgpu = "30"
-# Direct, not through wgpu's re-export: that one is partial and has no `wayland` module. Same 0.6
-# line wgpu resolved, so the two traits are one trait.
+# The interchange a host-owned surface travels as: the engine's surface door takes any producer of
+# these two handles, so this crate describes its surface without depending on the rasterizer behind
+# the swapchain — or on a version of it the engine has to agree with (`roadmap/audit.md` H10).
+# Same 0.6 line the engine and winit resolve, so the traits are one trait.
 raw-window-handle = "0.6"
 pollster = "0.3"
 tracing = "0.1"
