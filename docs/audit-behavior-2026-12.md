@@ -12,7 +12,7 @@ Scores are severity × confidence, 1 (trivial) to 10 (ship-blocking).
 | --- | --- | --- | --- |
 | 1 | **`Size::Fixed` width used as the shrink floor.** `measure_min_size` treated the declared width as the `min-*: auto` floor, so every fixed-width box was unshrinkable and `distribute_shrink` never gave — overflow went undistributed in any row that needed it. The highest-impact bug found: silently wrong layout on every overflowing line. | **9** | FIXED (`57d44c2e`) |
 | 2 | **`WriteBehind` flush order nondeterministic.** `due()` walked a `HashMap`, so the documented "stop at the first error, everything after stays pending" promise served keys in hash order — a failed put could orphan an arbitrary subset. | **6** | FIXED (`84268528`) |
-| 3 | **`Storage` final-write race.** The flusher thread's arc-count exit check raced writes in its last 40 ms window: a final write could vanish ("my setting did not stick"). Now drained synchronously on drop. | **5** | FIXED (`ad0771f1`) |
+| 3 | **`Storage` final-write race.** The flusher thread's arc-count exit check raced writes in its last 40 ms window: a final write could vanish ("my setting did not stick"). Now drained synchronously on drop. | **5** | FIXED (`3ddf0042`) |
 | 4 | **Clock step requests double-advanced a running frame.** A request stacked an extra quantum on top of the frame's own, so a `request_step`-heavy path ran animations faster than the time scale says. | **4** | FIXED |
 | 5 | **`progress()` overshoot.** A finished timeline could read 1.0000001; clamped at the accessor. | **2** | FIXED |
 | 6 | **`selection_bands` recomputed its normalization per span.** Wasted work per frame per span, not a correctness bug. | **2** | FIXED |

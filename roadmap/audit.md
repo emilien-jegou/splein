@@ -8,7 +8,7 @@ still there, not what was once there. Two findings of the report are fixed and a
 file: M5 (`force_one_group_per_pass` no longer exists — `force_reference_mode` now only sets the
 engine's own atomic, `engine-wgpu/src/context.rs:372`) and H4 (the facade's `pub use riode_core::*`
 is an enumerated contract of twelve modules, and core's `pipeline`/`event` are crate-private with
-`layout` two verbs wide — landed 2026-12-10 in `dc6c8399`). The report's own counts are also wrong:
+`layout` two verbs wide — landed 2026-12-10 in `8b60c30e`). The report's own counts are also wrong:
 it says "9 High, 11 Medium" while its tables list H1–H10 and M1–M16.
 
 The root pattern all of this comes from, stated once: **Riode is open-by-default wherever an
@@ -35,7 +35,7 @@ groups, read through `window_size`/`is_settling_presence`/`axes_of`.
 Nothing here about re-export surface: H4's three layers are closed (the prelude globs
 `foundation::authoring` only, `hot-reload` is a feature, and the facade's glob is now the twelve
 rows of `crates/core/riode-facade/src/lib.rs` — a module reaches an app by being named there with
-its reason, never by being `pub` in core). What that gate cost is in `dc6c8399`: demoting
+its reason, never by being `pub` in core). What that gate cost is in `8b60c30e`: demoting
 `layout`/`pipeline`/`event` named five dead items and a 446-line unwired feature, which is the
 argument for the gate rather than a side effect of it.
 
