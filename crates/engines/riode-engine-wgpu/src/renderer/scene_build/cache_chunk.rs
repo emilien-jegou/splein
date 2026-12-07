@@ -70,6 +70,7 @@ impl WgpuRenderer {
             atlas_gen,
             self.batch.atlas_slots[atlas_start..].to_vec(),
             translation,
+            chunk.commands.clone(),
         );
         self.chunks.insert(key, cached);
         true

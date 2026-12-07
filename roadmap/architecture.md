@@ -14,78 +14,26 @@ second backend. Domain-isolation findings keep their IDs in `audit.md`; defensiv
 
 ## Frame pipeline
 
-- [ ] ⚡ **GPU-side chunk placement** — a translate-only move already keeps its chunk (the base translation is
-  normalized out of the key, `cache.rs:104-107`, and replay rebases the ops in `cache/translate.rs`), but the
-  vertices are still shifted one at a time in `CachedChunk::append` and re-uploaded whole, and any scale or
-  rotation misses the key and re-lowers the command stream into new vertices.
-  - Measured 2026-12-12 (`workload_baseline`, 12 cards, 1024×600), and the measurement is why this is now the
-    first ⚡ item rather than a deferred one: a frame in which **nothing changed** still lowers two chunks and
-    uploads 128 bytes — 139 µs + 37 µs of a 882 µs frame, ~20% of it — because the repaint region forces those
-    chunks to be drawn again. One element moving adds a further 61 µs of lowering and 41 µs of upload. None of
-    that content changed. The prize is "never re-lower a chunk whose content did not change", and it is the
-    fixed cost, not the marginal one.
-  - Why: the GPU never sees a retained, movable chunk; every animated position change, and every damage-driven
-    redraw of unchanged content, pays a full re-lower plus a vertex upload.
-  - Where: `crates/engines/riode-engine-wgpu/src/command/sink.rs` (`device_tx` applied per op), `renderer/scene_build/rasterize.rs`, the chunk key in `cache.rs`, the vertex shaders under `src/shaders/`.
-  - Gate: on an idle frame of `workload_baseline` (and a translate-only frame of `examples/motion_reorder`), 0 fresh chunks and 0 vertex uploads while the pixels still move.
-  - Needs: nothing for (a), which landed; what is left is (b)'s paint-order clause (`places_itself()`, owner's call)
-    and, if placement is ever to leave the vertex data, the per-chunk uniform.
-  - Landed the same day, because the measurement pointed somewhere else: the idle frame's cost was not the two
-    misses but the **tile index rebuilt per frame** — ~100 µs of that 133 µs `scene_build` for 25 chunks — so the
-    index is now retained across frames (`renderer/scene_build/selection.rs`, and as of the follow-up below it is
-    patched rather than rebuilt when a chunk moves) and its buckets are a dense grid over the viewport instead of a
-    map keyed by tile (`scene/chunk_index.rs`). Idle `scene_build` went 133.1 µs → 37.8 µs and stopped scaling with
-    chunk count (1 card: 37.4 µs, 12 cards: 37.8 µs); the hover arm went 182 µs → 145–170 µs. What the item still
-    owns is the two misses below, now ~25 µs of an idle `scene_build` rather than the headline.
-  - Re-measured 2026-12-14 through the headless `workload_baseline` (12 cards, 1024×600, `RIODE_BENCH_HOVER=idle`):
-    2 chunk-cache misses and 1 hit on a frame where nothing changed, `scene_build` 137.7 µs of a 882 µs frame,
-    `upload` 38.2 µs, 5 draws. `RIODE_TRACE_FRAME=1` says which two: chunk 0 is the **root chunk** (1024×600) and
-    it is `fresh=true` — the moving marker lives inside it, so an 8 px marker re-lowers a full-screen chunk every
-    frame; chunk 1 is a card whose content did not change and which is selected by damage only. So the item is two
-    things, and the second is cheaper than the first: (a) a damage-selected chunk with unchanged content must
-    replay, not re-lower — the clip-free key already exists, and what defeats it is that a layer-bearing chunk bakes
-    its clear/composite bounds into the op stream; (b) the root chunk must stop containing everything that moves,
-    which is a chunk-boundary decision in the compile pass (an animated translate-only subtree as its own chunk),
-    not a placement uniform. (a) alone turns one of the two misses into a hit; (b) is what makes the root chunk
-    stop paying for a marker.
-  - Measured 2026-12-14 by trying (b) alone, and it was a **regression as things stood**: with the marker in a
-    chunk of its own (the harness mirroring what the split would produce), the idle arm's `scene_build` went
-    37.8 µs → 103.9 µs. Two reasons: (i) the retained selection index was keyed on the **ordered chunk bounds**, so a
-    chunk that moves every frame invalidated it every frame — ~66 µs of rebuild; (ii) the damage-selected chunk's
-    `repaint_clip` is part of the chunk key, so a mover missed even when its content was identical — that is (a).
-    (i) is now fixed and no longer part of the item: `TileChunkIndex::update` patches the entries whose span moved
-    instead of rebuilding, so the same shape costs 48.5 µs instead of 103.9 and a still frame is one comparison per
-    chunk. What that leaves is the split's own residue — 48.5 against 37.8 for the unsplit scene, i.e. an extra
-    chunk's selection work — and a cache count of 2 hits + 2 misses rather than the 0 misses the split is for.
-  - Tried 2026-12-14: taking `repaint_clip` out of the chunk key, which is (a) in its cheapest form. It works on the
-    numbers — the idle arm's misses go 2 → 1 and its hits 1 → 2, because the card that nobody edited stops missing
-    on a damage rect that moved — and it is **wrong**: the emitted op stream bakes the scissor
-    (`Op::BeginLayer::scissor`, `Op::Glyphs::scissor`, …), the layer cull reads that baked rect at replay time, and
-    `a_card_outside_the_damaged_clip_is_not_drawn` fails the moment the clip stops being identity. Worse, the
-    reversal: a stream cached under a narrow scissor and replayed under a wide one would drop layers that should
-    paint. The reading at the time was "so (a) is the scissor leaving the op stream"; the landing below corrected
-    it — the scissor has to leave the *key*, not the stream, because replay narrows it and the cull can read the
-    replayed rect.
-  - **Landed 2026-12-14 (`a0dd5936`): (a) is done, and it was never the scissor leaving the op stream.** The reason
-    layer-bearing chunks took a per-clip route did not hold: a layer's `region`, `content`, clear quad and composite
-    bounds are device-space facts about the box, not about the damage, and `clip_op` was already narrowing every
-    other op kind at replay — layer pairs simply were not in its list. Every chunk now emits clip-free under a
-    clip-free key, and `clip_op` narrows `BeginLayer`'s scissor too (that field is the layer *cull*, which the
-    executor binds as `scissor: _`; capture stays unscissored, so a retained composite is reusable across clips).
-    `clip_op` also became one rule over `&mut op` instead of seven field-by-field restatements.
-    Measured on `workload_baseline` (debug + software rasterizer: deltas, not absolutes), three runs per arm:
-    idle arm hits 1.00 → 3.00 and misses 2.00 → 1.00, `scene_build` 44.3–46.8 → 38.3–42.5 µs; hover arm hits
-    4.80 → 8.85 and misses 4.20 → 3.00, `scene_build` 86.8–87.5 → 82.4–86.2 µs. The gate is
-    `repaint_layers::a_damage_only_frame_replays_a_layer_chunk_instead_of_re_lowering_it`, which fails on the
-    previous code with "an unchanged chunk was re-lowered under a repaint clip" (misses 1 vs 0). The idle arm's
-    remaining miss is the **root chunk**, whose content includes the moving marker — that is (b), and (b) alone.
-  - (b) also carries a paint-order consequence that needs the owner's eye before it ships: a node given its own
-    window is a stacking context, so it paints after the parent's own stream — i.e. above a *later* flow sibling,
-    where today it paints in tree order. Every existing window (clip, absolute) already has that property, and an
-    isolating parent is the escape hatch, but a translated element that overlaps a following sibling would visibly
-    move in front of it. The rule to add is one clause — a node placed by a pure translation, `places_itself()` —
-    and the predicate it belongs in, `LayoutNode::owns_paint_window`, now exists so the four walks that read it
-    cannot disagree.
+- [!] **(b) a paint window for a translated node** — the last piece of the chunk-placement item, deferred on a
+  measurement. The item asked for "never re-lower a chunk whose content did not change": (a) landed
+  (`a0dd5936` — every chunk emits clip-free and `clip_op` narrows layer pairs too), and what was left was giving
+  an animated translate-only subtree its own paint window so a viewport-sized root chunk stops re-lowering for a
+  20 px marker.
+  - Measured 2026-12-14 on `workload_baseline` (idle, 12 cards, 1024×600), mirroring the split in the harness
+    (`RIODE_BENCH_MARKER_CHUNK=1` in `tests/workload/chunks.rs`: the marker's stream built once, its move carried
+    by `abs_origin`, so both chunks are replays): chunk-cache misses 1.00 → 0.00 and hits 3.00 → 6.00, and
+    `scene_build` does not move — 42.6–48.1 µs unsplit against 38.6–43.3 µs split, i.e. noise. The property is
+    reachable; it just is not worth anything on this workload, because the root chunk's re-lower is two quads.
+  - The first read of this mirror was a **regression**, and that read was a harness artifact: its chunks minted a
+    fresh paint chain per frame, which `hash_commands` names by allocation address, so a rebuilt-equal chunk could
+    never hit (`cache.rs`, `hash_chain`). Replaying the stream instead is what a chunk boundary actually produces.
+  - Its cost is not noise: a node with its own window is a stacking context, so it paints above a *later* flow
+    sibling where it paints in tree order today — a visible reorder for a translated element that overlaps one.
+    The rule needs one clause (`places_itself()`) in `LayoutNode::owns_paint_window`, which now exists so the four
+    walks that read it cannot disagree.
+  - Re-open for a chunk whose *command count* is large, not whose area is: that is where a re-lower costs more than
+    the selection work the extra chunk adds. `workload_baseline`'s root chunk is two solid quads and cannot show it.
+
 - [ ] ⚡ **Worker pool for chunk lowering, glyph raster, and hashing** — the frame is single-threaded: the threads core spawns serve other work (`reactive/task/pool.rs` for user tasks, `app/telemetry.rs`, the hot-reload builder), and no pass of `runtime/frame.rs` runs off the caller's thread.
   - Measured 2026-12-12: the reachable surface is scene_build 139–200 µs plus upload 37–78 µs per frame against an
     882 µs–3.35 ms frame, so a pool is worth ~100–190 µs there. Real, but it is the *second* order of business

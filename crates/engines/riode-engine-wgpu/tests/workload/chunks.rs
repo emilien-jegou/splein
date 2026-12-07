@@ -24,6 +24,11 @@ pub(crate) struct Bench {
     panel: Option<SceneChunk>,
     /// The hover the panel chunk was built for; a different one is a different chunk.
     panel_for: Option<usize>,
+    /// The split mirror's two chunks. Their streams are built once and replayed: the motion lives
+    /// in the mover's `abs_origin`, not in its commands, which is what a chunk boundary plus a
+    /// translate-only placement produces.
+    base: Option<SceneChunk>,
+    mover: Option<SceneChunk>,
 }
 
 impl Bench {
@@ -33,19 +38,52 @@ impl Bench {
             cards: (0..cards()).map(|_| None).collect(),
             panel: None,
             panel_for: None,
+            base: None,
+            mover: None,
         }
     }
 
     pub(crate) fn scene(&mut self, marker_x: f32, hovered: usize) -> Scene {
         let viewport = ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32);
         let mut scene = Scene::new();
-        let mut base = scene.new_chunk(viewport, Point::ZERO);
-        base.push(solid(viewport, 0x11131C));
-        base.push(solid(
-            ResolvedRect::new(marker_x, MARKER_Y, MARKER, MARKER),
-            0xFF8C00,
-        ));
-        scene.push_chunk(base);
+        let marker = ResolvedRect::new(marker_x, MARKER_Y, MARKER, MARKER);
+        if std::env::var_os("RIODE_BENCH_MARKER_CHUNK").is_none() {
+            let mut base = scene.new_chunk(viewport, Point::ZERO);
+            base.push(solid(viewport, 0x11131C));
+            base.push(solid(marker, 0xFF8C00));
+            scene.push_chunk(base);
+        } else {
+            // `RIODE_BENCH_MARKER_CHUNK=1` mirrors what a chunk-boundary split plus a translate-only
+            // placement would produce: the marker stops sharing a chunk with the full-viewport base,
+            // and its move lives in the chunk's `abs_origin` — both streams are built once, so both
+            // chunks replay unchanged content. It measures the split's *ceiling*, not the split: the
+            // compile pass would have to give a translated node its own paint window, which changes
+            // paint order (`roadmap/architecture.md` (b)).
+            let replays = [
+                self.base.get_or_insert_with(|| {
+                    let mut chunk = SceneChunk::with_commands(viewport, Point::ZERO, Vec::new());
+                    chunk.fresh = false;
+                    chunk.push(solid(viewport, 0x11131C));
+                    chunk
+                }),
+                self.mover.get_or_insert_with(|| {
+                    let local = ResolvedRect::new(0.0, 0.0, MARKER, MARKER);
+                    let mut chunk =
+                        SceneChunk::with_commands(marker, Point::new(marker_x, MARKER_Y), Vec::new());
+                    chunk.fresh = false;
+                    chunk.push(solid(local, 0xFF8C00));
+                    chunk
+                }),
+            ];
+            for (index, built) in replays.into_iter().enumerate() {
+                let mut chunk = built.clone();
+                if index == 1 {
+                    chunk.bounds = marker;
+                    chunk.abs_origin = Point::new(marker_x, MARKER_Y);
+                }
+                scene.push_chunk(chunk);
+            }
+        }
         match layout() {
             Layout::Elements => {
                 // Shadows stay below every card, so the chunks are pushed in z-order.

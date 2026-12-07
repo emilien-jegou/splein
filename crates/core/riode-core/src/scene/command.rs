@@ -115,9 +115,17 @@ impl SceneCommand {
 /// Placement-independent by construction: the root offset is rebased to
 /// `(0,0)` and the root transform hoisted into `SceneChunk::placement`, so
 /// equal hashes mean equal paint content wherever the chunk sits. Shared
-/// payloads (`GlyphRun` and image bytes) hash by allocation
+/// payloads (`GlyphRun`, image bytes, paint chains) hash by allocation
 /// identity — they are immutable behind `Arc`, so a changed payload is always
-/// a new allocation.
+/// a new allocation, and re-deriving their content would cost more than the
+/// reuse is worth.
+///
+/// That makes the hash **address-valued, not content-valued**, which puts a
+/// duty on whoever retains it: the holder must keep the named allocations alive
+/// for as long as it keeps the hash. A freed payload's address can be recycled
+/// by an unrelated one, so a key that outlived its allocation can match a chunk
+/// it never described. The chunk cache discharges that by holding the stream it
+/// keyed on.
 pub fn hash_commands(commands: &[SceneCommand]) -> u64 {
     let mut h = rustc_hash::FxHasher::default();
     commands.len().hash(&mut h);

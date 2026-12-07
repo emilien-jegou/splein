@@ -15,7 +15,7 @@ mod imports {
     pub(super) use riode::foundation::{Point, ResolvedRect};
     pub(super) use riode::scene::chunk::{ChunkTag, SceneChunk};
     pub(super) use riode::scene::chunk_base;
-    pub(super) use riode::scene::command::{hash_commands, transform_bits};
+    pub(super) use riode::scene::command::{hash_commands, transform_bits, SceneCommand};
     pub(super) use rustc_hash::FxHashMap;
     pub(super) use std::hash::{Hash, Hasher};
     pub(super) use std::sync::Arc;
@@ -140,6 +140,17 @@ pub(crate) struct CachedChunk {
     pub atlas_slots: Vec<crate::glyph::atlas::AtlasSlot>,
     /// Base translation when the entry stores translation-independent verts.
     translation: Option<Point>,
+    /// The command stream the key was computed from.
+    ///
+    /// `hash_commands` names shared payloads — paint chains, glyph runs, image bytes — by the
+    /// address of their allocation, because equal content cannot be re-derived cheaply. A key that
+    /// names an address therefore has to keep it unrecyclable: otherwise a later paint allocated
+    /// into the freed block hashes into this key and replays this entry's verts over different
+    /// pixels. The entry holds the stream, one refcount bump, and lets go with it.
+    ///
+    /// Never read: the field is the ownership, not a value.
+    #[allow(dead_code)]
+    retained: Arc<Vec<SceneCommand>>,
     last_frame: u64,
 }
 
@@ -155,6 +166,7 @@ impl CachedChunk {
         atlas_gen: u64,
         atlas_slots: Vec<crate::glyph::atlas::AtlasSlot>,
         translation: Option<Point>,
+        retained: Arc<Vec<SceneCommand>>,
     ) -> Self {
         let has_glyphs = !glyphs.is_empty();
         let mut rects = rects;
@@ -186,6 +198,7 @@ impl CachedChunk {
             has_glyphs,
             atlas_slots,
             translation,
+            retained,
             last_frame: 0,
         }
     }
@@ -294,34 +307,5 @@ impl ChunkCache {
 mod ops;
 
 #[cfg(test)]
-mod tests {
-    use riode::foundation::Point;
-    use riode::scene::chunk::ChunkTag;
-    use riode::scene::command::SceneCommand;
-
-    use super::{chunk_key, SceneChunk};
-
-    fn chunk(tag: ChunkTag) -> SceneChunk {
-        let mut chunk = SceneChunk::new(riode::foundation::ResolvedRect::new(0.0, 0.0, 8.0, 8.0), Point::ZERO);
-        chunk.push(SceneCommand::PopTransform);
-        chunk.tag = tag;
-        chunk
-    }
-
-    /// An overlay chunk is not a tree chunk, even when its content is byte-identical: the cache key
-    /// has to say so, or one producer's overlay replays as another's (or as the tree's).
-    #[test]
-    fn the_producer_is_part_of_a_chunks_identity() {
-        let tree = chunk_key(&chunk(ChunkTag::Tree), 0, 1.0, None);
-        let first = chunk_key(&chunk(ChunkTag::Overlay(0)), 0, 1.0, None);
-        let second = chunk_key(&chunk(ChunkTag::Overlay(1)), 0, 1.0, None);
-
-        assert_ne!(tree, first, "a tree chunk and an overlay share a key");
-        assert_ne!(first, second, "two producers share a key");
-        assert_eq!(
-            first,
-            chunk_key(&chunk(ChunkTag::Overlay(0)), 0, 1.0, None),
-            "the same producer's identical content is the same entry"
-        );
-    }
-}
+#[path = "cache/tests.rs"]
+mod tests;
