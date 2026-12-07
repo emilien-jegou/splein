@@ -1,37 +1,36 @@
 // Single responsibility: Intrinsic sizing and content-leaf measurement.
 
-use crate::foundation::{Constraints, IntrinsicSize, Size};
+use crate::foundation::{Constraints, IntrinsicSize, Px, Size};
 use crate::layout::group_measure::measure_group_intrinsic;
 use crate::tree::kind::MeasureCtx;
 use crate::tree::NodeId;
 use crate::tree::TreeArena;
 
-pub(crate) fn resolve_desired_dimension(size: Size, intrinsic: f32, parent_dim: Option<f32>) -> f32 {
-    let safe_intrinsic = if intrinsic.is_finite() {
-        intrinsic.max(0.0)
+pub(crate) fn resolve_desired_dimension(size: Size, intrinsic: Px, parent_dim: Option<f32>) -> Px {
+    match size {
+        Size::Fixed(px) => Px::from(px),
+        Size::Fit | Size::Fold | Size::Vw(_) | Size::Vh(_) | Size::Vmin(_) | Size::Vmax(_) => intrinsic,
+        Size::Fill => Px::from(parent_dim.unwrap_or(0.0)),
+        Size::Percent(pct) => Px::from(parent_dim.unwrap_or(0.0) * ratio_or_zero(pct)),
+    }
+}
+
+/// The width an aspect fit may reason from, if the constraints give one: an unbounded axis has no
+/// width to derive a height from, which is `None` rather than a zero-height box.
+fn ceiling(width: f32) -> Option<Px> {
+    match crate::foundation::Bound::at(width) {
+        crate::foundation::Bound::At(px) => Some(px),
+        crate::foundation::Bound::Unbounded => None,
+    }
+}
+
+/// A ratio's own sanity: a percentage outside `[0, 1]`-ish is still a percentage, but a `NaN` one
+/// is no percentage at all, so it contributes nothing instead of poisoning the product.
+fn ratio_or_zero(ratio: f32) -> f32 {
+    if ratio.is_finite() {
+        ratio.max(0.0)
     } else {
         0.0
-    };
-    match size {
-        Size::Fixed(px) => {
-            if px.is_finite() {
-                px.max(0.0)
-            } else {
-                0.0
-            }
-        }
-        Size::Fit | Size::Fold | Size::Vw(_) | Size::Vh(_) | Size::Vmin(_) | Size::Vmax(_) => {
-            safe_intrinsic
-        }
-        Size::Fill => parent_dim
-            .filter(|p| p.is_finite() && *p >= 0.0)
-            .unwrap_or(0.0),
-        Size::Percent(pct) => parent_dim
-            .filter(|p| p.is_finite() && *p >= 0.0)
-            .map_or(0.0, |p| {
-                let safe_pct = if pct.is_finite() { pct.max(0.0) } else { 0.0 };
-                (p * safe_pct).max(0.0)
-            }),
     }
 }
 
@@ -43,18 +42,11 @@ pub(crate) fn compute_intrinsic(
 ) -> IntrinsicSize {
     let style = arena.get(node_id).style.clone();
     if let (Size::Fixed(w), Size::Fixed(h)) = (style.width, style.height) {
-        let safe = |value: f32| {
-            if value.is_finite() {
-                value.max(0.0)
-            } else {
-                0.0
-            }
-        };
         let pad = style.padding;
-        let intrinsic = IntrinsicSize {
-            width: safe(w) + pad.horizontal(),
-            height: safe(h) + pad.vertical(),
-        };
+        let intrinsic = IntrinsicSize::of(
+            Px::from(w) + pad.horizontal(),
+            Px::from(h) + pad.vertical(),
+        );
         arena
             .get_mut(node_id)
             .state
@@ -109,7 +101,7 @@ fn measure_intrinsic_uncached(
     if arena.get(node_id).kind.is_group() {
         let mut intrinsic = measure_group_intrinsic(arena, node_id, constraints, for_height);
         if let Some(h) = aspect_fit_height(&arena.get(node_id).style, constraints) {
-            intrinsic.height = h.min(constraints.max_height);
+            intrinsic.height = h.at_most(constraints.max_height);
         }
         arena
             .get_mut(node_id)
@@ -126,10 +118,7 @@ fn measure_intrinsic_uncached(
     let kind = &node.kind;
     let state = &mut node.state;
     let Some(primitive) = kind.primitive() else {
-        return IntrinsicSize {
-            width: 0.0,
-            height: 0.0,
-        };
+        return IntrinsicSize::default();
     };
     let raw = primitive.measure(
         &style,
@@ -142,12 +131,12 @@ fn measure_intrinsic_uncached(
     );
 
     let pad = style.padding;
-    let mut intrinsic = IntrinsicSize {
-        width: raw.width + pad.horizontal(),
-        height: raw.height + pad.vertical(),
-    };
+    let mut intrinsic = IntrinsicSize::of(
+        raw.width + pad.horizontal(),
+        raw.height + pad.vertical(),
+    );
     if let Some(height) = aspect_fit_height(&style, constraints) {
-        intrinsic.height = height.min(constraints.max_height);
+        intrinsic.height = height.at_most(constraints.max_height);
     }
     node.state
         .core
@@ -159,19 +148,19 @@ fn measure_intrinsic_uncached(
 pub(crate) fn aspect_fit_height(
     style: &crate::tree::NodeStyle,
     constraints: Constraints,
-) -> Option<f32> {
-    let ratio = style.aspect_ratio.filter(|r| r.is_finite() && *r > 0.0)?;
+) -> Option<Px> {
+    let ratio = style
+        .aspect_ratio
+        .filter(|r| r.is_finite() && *r > 0.0)?;
     if !style.height.is_fit() {
         return None;
     }
     let w = match style.width {
-        Size::Fixed(v) if v.is_finite() => Some(v.max(0.0)),
-        Size::Percent(p) if constraints.max_width.is_finite() => {
-            Some((constraints.max_width * p).max(0.0))
-        }
-        Size::Fill if constraints.max_width.is_finite() => Some(constraints.max_width.max(0.0)),
-        _ => None,
-    }?;
+        Size::Fixed(v) => Px::new(v)?,
+        Size::Percent(p) => ceiling(constraints.max_width)? * ratio_or_zero(p),
+        Size::Fill => ceiling(constraints.max_width)?,
+        _ => return None,
+    };
     Some(w / ratio)
 }
 
@@ -191,7 +180,7 @@ mod tests {
 
         assert_eq!(
             aspect_fit_height(&style, Constraints::UNCONSTRAINED),
-            Some(160.0)
+            Some(Px::from(160.0))
         );
     }
 }

@@ -26,7 +26,7 @@
 //! struct Crosshair;
 //! impl Primitive for Crosshair {
 //!     fn measure(&self, _: Constraints) -> IntrinsicSize {
-//!         IntrinsicSize { width: 20.0, height: 20.0 }
+//!         IntrinsicSize::of(Px::from(20.0), Px::from(20.0))
 //!     }
 //!     fn paint(&self, ctx: &mut PaintContext, bounds: ResolvedRect) {
 //!         // Placement, clipping, and culling are the chunk's problem;

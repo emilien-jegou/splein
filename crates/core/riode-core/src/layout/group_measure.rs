@@ -1,6 +1,6 @@
 // Single responsibility: Bottom-up intrinsic size computation for flex Group containers.
 
-use crate::foundation::{Constraints, Direction, FlowWrap, IntrinsicSize};
+use crate::foundation::{Constraints, Direction, FlowWrap, IntrinsicSize, Px};
 use crate::layout::desired::{compute_child_desired, compute_child_desired_for_height};
 use crate::layout::wrap::plan_lines;
 use crate::tree::NodeId;
@@ -42,12 +42,12 @@ fn measure_child_mains(input: ChildIntrinsic<'_>) -> (Vec<f32>, Vec<f32>, f32, f
         let child_node = arena.get(child);
         let (main_d, cross_d) = match dir {
             Direction::Horizontal => (
-                child_desired.width + child_node.style.margin.horizontal(),
-                child_desired.height + child_node.style.margin.vertical(),
+                child_desired.width.get() + child_node.style.margin.horizontal(),
+                child_desired.height.get() + child_node.style.margin.vertical(),
             ),
             Direction::Vertical => (
-                child_desired.height + child_node.style.margin.vertical(),
-                child_desired.width + child_node.style.margin.horizontal(),
+                child_desired.height.get() + child_node.style.margin.vertical(),
+                child_desired.width.get() + child_node.style.margin.horizontal(),
             ),
         };
         mains.push(main_d);
@@ -89,10 +89,7 @@ pub(crate) fn measure_group_intrinsic(
         max_height: (constraints.max_height - pad.vertical()).max(0.0),
     };
     if children.is_empty() {
-        return IntrinsicSize {
-            width: pad.horizontal(),
-            height: pad.vertical(),
-        };
+        return IntrinsicSize::of(Px::from(pad.horizontal()), Px::from(pad.vertical()));
     }
 
     let ref_w = constraints
@@ -141,14 +138,14 @@ pub(crate) fn measure_group_intrinsic(
                 }
             }
             return match dir {
-                Direction::Horizontal => IntrinsicSize {
-                    width: (wide + pad.horizontal()).min(outer_max_width),
-                    height: tall + pad.vertical(),
-                },
-                Direction::Vertical => IntrinsicSize {
-                    width: tall + pad.horizontal(),
-                    height: (wide + pad.vertical()).min(outer_max_height),
-                },
+                Direction::Horizontal => IntrinsicSize::of(
+                    Px::from(wide + pad.horizontal()).at_most(outer_max_width),
+                    Px::from(tall + pad.vertical()),
+                ),
+                Direction::Vertical => IntrinsicSize::of(
+                    Px::from(tall + pad.horizontal()),
+                    Px::from(wide + pad.vertical()).at_most(outer_max_height),
+                ),
             };
         }
     }
@@ -156,13 +153,13 @@ pub(crate) fn measure_group_intrinsic(
     main_total += (children.len().saturating_sub(1) as f32) * gap_main;
 
     match dir {
-        Direction::Horizontal => IntrinsicSize {
-            width: main_total + pad.horizontal(),
-            height: cross_max + pad.vertical(),
-        },
-        Direction::Vertical => IntrinsicSize {
-            width: cross_max + pad.horizontal(),
-            height: main_total + pad.vertical(),
-        },
+        Direction::Horizontal => IntrinsicSize::of(
+            Px::from(main_total + pad.horizontal()),
+            Px::from(cross_max + pad.vertical()),
+        ),
+        Direction::Vertical => IntrinsicSize::of(
+            Px::from(cross_max + pad.horizontal()),
+            Px::from(main_total + pad.vertical()),
+        ),
     }
 }

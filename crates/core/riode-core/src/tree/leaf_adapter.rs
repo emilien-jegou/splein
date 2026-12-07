@@ -50,9 +50,9 @@ pub trait LeafShape: 'static {
             },
         );
         if axis == Direction::Horizontal {
-            size.width
+            size.width.get()
         } else {
-            size.height
+            size.height.get()
         }
     }
 

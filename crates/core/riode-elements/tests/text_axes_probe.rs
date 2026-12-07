@@ -29,7 +29,7 @@ fn run(configure: impl FnOnce(&mut TextConfig)) -> Arc<TextLayout> {
 }
 
 fn width(configure: impl FnOnce(&mut TextConfig)) -> f32 {
-    run(configure).total_size.width
+    run(configure).total_size.width.get()
 }
 
 #[test]
@@ -54,7 +54,7 @@ fn em_scales_with_the_size_and_px_does_not() {
             letter_spacing: LetterSpacing::Em(0.1),
             ..TextConfig::default()
         };
-        shaped(config).total_size.width
+        shaped(config).total_size.width.get()
     };
     assert!(
         em_at_40 > em_at_20 * 1.5,
@@ -98,7 +98,7 @@ fn the_feature_list_reaches_the_shaper() {
     assert!(!tabular.lines.is_empty(), "a featured run still shapes");
     assert!(!absent.lines.is_empty(), "an unknown feature is ignored");
     assert!(
-        (tabular.total_size.width - plain).abs() < 0.01,
+        (tabular.total_size.width.get() - plain).abs() < 0.01,
         "tracking is untouched by a feature: {} vs {}",
         tabular.total_size.width,
         plain

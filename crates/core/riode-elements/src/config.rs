@@ -1,7 +1,7 @@
 // Single responsibility: Declarative image leaf data — source pixels and object-fit policy.
 
 use riode_core::foundation::{
-    Color, Constraints, Direction, ImageFit, IntrinsicSize, ResolvedRect,
+    Bound, Color, Constraints, Direction, ImageFit, IntrinsicSize, Px, ResolvedRect,
 };
 use riode_core::scene::context::PaintContext;
 use riode_core::scene::image::ImageSource;
@@ -18,24 +18,21 @@ pub struct ImageConfig {
 
 impl ImageConfig {
     pub fn measure(&self, constraints: Constraints) -> IntrinsicSize {
-        let (iw, ih) = (self.image.width as f32, self.image.height as f32);
-        if iw <= 0.0 || ih <= 0.0 {
-            return IntrinsicSize {
-                width: 0.0,
-                height: 0.0,
-            };
+        let (iw, ih) = (
+            Px::from(self.image.width as f32),
+            Px::from(self.image.height as f32),
+        );
+        if iw.is_zero() || ih.is_zero() {
+            return IntrinsicSize::default();
         }
-        let ratio = iw / ih;
-        if constraints.max_width.is_finite() && constraints.max_width > 0.0 {
-            let w = constraints.max_width;
-            return IntrinsicSize {
-                width: w,
-                height: w / ratio,
-            };
-        }
-        IntrinsicSize {
-            width: iw,
-            height: ih,
+        let ratio = iw.get() / ih.get();
+        // A bounded, non-zero offer fits the image to it; an unbounded or collapsed one leaves the
+        // picture at its own size.
+        match Bound::at(constraints.max_width) {
+            Bound::At(ceiling) if !ceiling.is_zero() => {
+                IntrinsicSize::of(ceiling, ceiling / ratio)
+            }
+            _ => IntrinsicSize::of(iw, ih),
         }
     }
 

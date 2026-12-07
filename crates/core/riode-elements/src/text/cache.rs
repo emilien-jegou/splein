@@ -328,7 +328,7 @@ impl Inner {
 mod tests {
     use super::*;
     use crate::text::fonts::FontStyle;
-    use riode_core::foundation::{Constraints, IntrinsicSize};
+    use riode_core::foundation::{Constraints, IntrinsicSize, Px};
 
     fn params_for(text: &str, max_width: f32) -> TextShapeParams<'_> {
         TextShapeParams {
@@ -355,10 +355,7 @@ mod tests {
     fn dummy_layout() -> Arc<TextLayout> {
         Arc::new(TextLayout::new(
             Vec::new(),
-            IntrinsicSize {
-                width: 10.0,
-                height: 20.0,
-            },
+            IntrinsicSize::of(Px::from(10.0), Px::from(20.0)),
         ))
     }
 

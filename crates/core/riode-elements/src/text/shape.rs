@@ -17,7 +17,7 @@ use parley::{
     FontFamily, FontFeatures, FontStyle as ParleyStyle, FontWeight, Layout, LayoutContext,
     LineHeight, OverflowWrap, StyleProperty, TextWrapMode,
 };
-use riode_core::foundation::{Constraints, IntrinsicSize};
+use riode_core::foundation::{Constraints, IntrinsicSize, Px};
 
 // Scratch layout space, one per thread: Parley's documented sharing
 // granularity. A single global context behind a mutex would serialize every
@@ -273,10 +273,7 @@ pub(crate) fn shape_at_width(
         .collect();
     TextLayout::with_run(
         lines,
-        IntrinsicSize {
-            width: max_line_w,
-            height: total_h,
-        },
+        IntrinsicSize::of(Px::from(max_line_w), Px::from(total_h)),
         run,
     )
     .with_runs_by_color(runs_by_color)

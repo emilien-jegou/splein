@@ -6,7 +6,7 @@
 
 use riode::dsl::core_props::{CoreElement, CoreProps, HasCoreProps};
 use riode::dsl::{Element, IntoElement, LeafBuilder, LeafDef, LeafProps};
-use riode::foundation::{IntrinsicSize, ResolvedRect};
+use riode::foundation::{IntrinsicSize, Px, ResolvedRect};
 use riode::prelude::Primitive;
 use riode::scene::image::ImageSource;
 use riode::scene::PaintContext;
@@ -26,25 +26,21 @@ impl Primitive for FitImage {
         _state: &mut NodeState,
         ctx: &MeasureCtx,
     ) -> IntrinsicSize {
-        let (iw, ih) = (self.image.width as f32, self.image.height as f32);
-        if iw <= 0.0 || ih <= 0.0 {
-            return IntrinsicSize {
-                width: 0.0,
-                height: 0.0,
-            };
+        let (iw, ih) = (
+            Px::from(self.image.width as f32),
+            Px::from(self.image.height as f32),
+        );
+        if iw.is_zero() || ih.is_zero() {
+            return IntrinsicSize::default();
         }
-        let ratio = iw / ih;
-        if ctx.constraints.max_width.is_finite() && ctx.constraints.max_width > 0.0 {
-            let w = ctx.constraints.max_width;
-            return IntrinsicSize {
-                width: w,
-                height: w / ratio,
-            };
+        let ratio = iw.get() / ih.get();
+        // A bounded, non-zero offer fits the picture to it; an unbounded or collapsed one leaves
+        // the picture at its own size.
+        let ceiling = iw.at_most(ctx.constraints.max_width);
+        if ceiling.is_zero() {
+            return IntrinsicSize::of(iw, ih);
         }
-        IntrinsicSize {
-            width: iw,
-            height: ih,
-        }
+        IntrinsicSize::of(ceiling, Px::from(ceiling.get() / ratio))
     }
 
     fn min_content(&self, _style: &NodeStyle, _axis: riode::foundation::Direction) -> f32 {

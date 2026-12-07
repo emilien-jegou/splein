@@ -219,11 +219,11 @@ fn shape_text(text: &str) -> Option<(Arc<GlyphRun>, f32, f32)> {
     };
     let layout =
         riode_elements::text::shared_text().shape_config(&config, Constraints::UNCONSTRAINED, false);
-    (layout.total_size.width > 0.0).then(|| {
+    (!layout.total_size.width.is_zero()).then(|| {
         (
             Arc::clone(&layout.run),
-            layout.total_size.width,
-            layout.total_size.height,
+            layout.total_size.width.get(),
+            layout.total_size.height.get(),
         )
     })
 }

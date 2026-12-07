@@ -1,6 +1,7 @@
 // Responsibility: The length newtype and the unbounded-upper variant — one validating door for the
 // numbers geometry runs on, so no reader of a dimension has to ask whether it is a length.
 
+use std::fmt;
 use std::ops::{Add, Div, Mul, Sub};
 
 /// A length in logical pixels: finite and non-negative, by construction.
@@ -58,6 +59,17 @@ impl Px {
     pub fn scale(self, factor: f32) -> Self {
         Self::from(self.0 * factor)
     }
+
+    /// No more than `ceiling` — which may be unbounded, in which case this length stays.
+    ///
+    /// The `f32` ceiling is the shape measurement constraints still hand over; it is read through
+    /// [`Bound`] so an infinity means "no ceiling" rather than a value to compare against.
+    pub fn at_most(self, ceiling: f32) -> Self {
+        match Bound::at(ceiling) {
+            Bound::At(px) => self.min(px),
+            Bound::Unbounded => self,
+        }
+    }
 }
 
 /// Not a length, so not a `Px`: `NaN` and the infinities become [`Px::ZERO`], and a negative becomes
@@ -74,6 +86,14 @@ impl From<f32> for Px {
         } else {
             Self::ZERO
         }
+    }
+}
+
+/// A length reads as a number with its unit, so a log line or a panic message says what the number
+/// is without the reader having to remember which of the tree's many `f32`s it was.
+impl fmt::Display for Px {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}px", self.0)
     }
 }
 
@@ -100,6 +120,28 @@ impl Sub for Px {
     /// `2` wide leaves nothing to distribute, not minus two.
     fn sub(self, other: Self) -> Self {
         Self::from(self.0 - other.0)
+    }
+}
+
+/// A length plus an inset that is still a bare `f32` — a margin, a gap, a border width.
+///
+/// The bridge exists because the spacing types (`Padding`, `Margin`, `Gap`) are the next slice of
+/// D1, not because mixing the two is good: it is one direction only, it saturates like every other
+/// `Px` sum, and `spacing.rs` converts the callers off it.
+impl Add<f32> for Px {
+    type Output = Self;
+
+    fn add(self, other: f32) -> Self {
+        Self::from(self.0 + other)
+    }
+}
+
+/// The reverse of [`Add<f32> for Px`]: a length less an inset, saturated at zero.
+impl Sub<f32> for Px {
+    type Output = Self;
+
+    fn sub(self, other: f32) -> Self {
+        Self::from(self.0 - other)
     }
 }
 

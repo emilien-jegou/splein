@@ -14,7 +14,7 @@
 pub mod video {
     use riode::dsl::core_props::{CoreElement, CoreProps, HasCoreProps};
     use riode::dsl::{Element, IntoElement, LeafBuilder, LeafDef, LeafProps};
-    use riode::foundation::{IntrinsicSize, ResolvedRect};
+    use riode::foundation::{IntrinsicSize, Px, ResolvedRect};
     use riode::prelude::Primitive;
     use riode::scene::image::ImageSource;
     use riode::scene::PaintContext;
@@ -33,28 +33,24 @@ pub mod video {
             _state: &mut NodeState,
             ctx: &MeasureCtx,
         ) -> IntrinsicSize {
-            let (iw, ih) = (self.frame.width as f32, self.frame.height as f32);
-            if iw <= 0.0 || ih <= 0.0 {
-                return IntrinsicSize {
-                    width: 0.0,
-                    height: 0.0,
-                };
+            let (iw, ih) = (
+                Px::from(self.frame.width as f32),
+                Px::from(self.frame.height as f32),
+            );
+            if iw.is_zero() || ih.is_zero() {
+                return IntrinsicSize::default();
             }
-            let ratio = iw / ih;
-            let mut w = if ctx.constraints.max_width.is_finite() {
-                ctx.constraints.max_width.min(iw)
-            } else {
-                iw
-            };
-            let mut h = w / ratio;
-            if ctx.constraints.max_height.is_finite() && h > ctx.constraints.max_height {
-                h = ctx.constraints.max_height.max(0.0);
-                w = h * ratio;
+            let ratio = iw.get() / ih.get();
+            // `contain`: the frame fits inside the offer, and `at_most` is where "no ceiling at
+            // all" and "a ceiling" read the same, so neither axis needs an `is_finite` branch.
+            let mut w = iw.at_most(ctx.constraints.max_width);
+            let mut h = Px::from(w.get() / ratio);
+            let capped = h.at_most(ctx.constraints.max_height);
+            if capped < h {
+                h = capped;
+                w = Px::from(h.get() * ratio);
             }
-            IntrinsicSize {
-                width: w,
-                height: h,
-            }
+            IntrinsicSize::of(w, h)
         }
 
         fn paint(

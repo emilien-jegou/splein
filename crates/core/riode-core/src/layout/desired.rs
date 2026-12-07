@@ -2,7 +2,7 @@
 // entry points the layout engine and wrap call.
 
 use super::measure::{compute_intrinsic, resolve_desired_dimension};
-use super::super::foundation::{Constraints, DesiredSize, IntrinsicSize, LayoutPresence};
+use super::super::foundation::{Constraints, DesiredSize, IntrinsicSize, LayoutPresence, Px};
 use super::super::tree::{TreeArena, NodeId};
 
 pub(crate) fn refit_leaf_to_width(arena: &mut TreeArena, id: NodeId, width: f32, resize_window: bool) {
@@ -59,10 +59,7 @@ fn compute_child_desired_inner(
 ) -> DesiredSize {
     let (parent_width, parent_height) = parent;
     if arena.get(child_id).state.core.presence == LayoutPresence::Absent {
-        return DesiredSize {
-            width: 0.0,
-            height: 0.0,
-        };
+        return DesiredSize::default();
     }
 
     let node = arena.get(child_id);
@@ -75,16 +72,17 @@ fn compute_child_desired_inner(
     let intrinsic = if needs_intrinsic_w || needs_intrinsic_h {
         compute_intrinsic(arena, child_id, constraints, for_height)
     } else {
-        IntrinsicSize {
-            width: 0.0,
-            height: 0.0,
-        }
+        IntrinsicSize::default()
     };
 
     // The bounds clamp the *desire*, so the parent distributes against the size the box will
     // actually have, rather than splitting space for a box that then quietly resizes itself.
-    DesiredSize {
-        width: flex.clamp_width(resolve_desired_dimension(w_size, intrinsic.width, parent_width)),
-        height: flex.clamp_height(resolve_desired_dimension(h_size, intrinsic.height, parent_height)),
-    }
+    let (width, height) = (
+        resolve_desired_dimension(w_size, intrinsic.width, parent_width),
+        resolve_desired_dimension(h_size, intrinsic.height, parent_height),
+    );
+    DesiredSize::of(
+        Px::from(flex.clamp_width(width.get())),
+        Px::from(flex.clamp_height(height.get())),
+    )
 }

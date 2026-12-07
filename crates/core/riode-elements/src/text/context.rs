@@ -133,7 +133,7 @@ impl TextContext {
     pub fn min_inline_width(&self, config: &TextConfig, resize_window: bool) -> f32 {
         let layout = self.shape_config(config, Constraints::UNCONSTRAINED, resize_window);
         if config.wrap.is_nowrap() {
-            return layout.total_size.width;
+            return layout.total_size.width.get();
         }
         crate::text::min_content::min_inline_width(&config.content, &layout.lines)
     }

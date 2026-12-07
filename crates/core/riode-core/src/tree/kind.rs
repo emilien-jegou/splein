@@ -68,9 +68,9 @@ pub trait Primitive {
             },
         );
         if axis == Direction::Horizontal {
-            size.width
+            size.width.get()
         } else {
-            size.height
+            size.height.get()
         }
     }
 

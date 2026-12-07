@@ -186,7 +186,9 @@ fn prepare_axis(input: AxisInput<'_>) -> AxisPrep {
                 };
                 let intrinsic_cross = if width_intent.is_fit() || width_intent.is_fold() {
                     let probe = Constraints::loose(content_w, f32::INFINITY);
-                    compute_intrinsic_with_constraints(arena, child, probe, false).width
+                    compute_intrinsic_with_constraints(arena, child, probe, false)
+                        .width
+                        .get()
                 } else {
                     0.0
                 };
@@ -212,7 +214,7 @@ fn prepare_axis(input: AxisInput<'_>) -> AxisPrep {
                 let block_floor = compute_min_size(arena, child, Direction::Vertical)
                     + arena.get(child).style.margin.vertical();
                 let n = arena.get(child);
-                prep.desired_main.push(d.height + n.style.margin.vertical());
+                prep.desired_main.push(d.height.get() + n.style.margin.vertical());
                 prep.is_fills
                     .push(n.style.height.is_fill() || n.style.height.is_fold());
                 prep.grows.push(n.style.grow);
@@ -235,7 +237,7 @@ fn prepare_axis(input: AxisInput<'_>) -> AxisPrep {
                     compute_min_size(arena, child, Direction::Horizontal) + margin_h;
                 let n = arena.get(child);
                 prep.desired_main
-                    .push(d.width + n.style.margin.horizontal());
+                    .push(d.width.get() + n.style.margin.horizontal());
                 prep.is_fills
                     .push(n.style.width.is_fill() || n.style.width.is_fold());
                 prep.grows.push(n.style.grow);
@@ -310,6 +312,7 @@ fn place_single_line(
                     None,
                 )
                 .height
+                .get()
             } else {
                 0.0
             };
@@ -482,7 +485,7 @@ fn place_absolute(
             Some(bw),
             Some(bh),
         );
-        let slot = resolve_absolute_child(arena.get(child), bw, bh, d.width, d.height);
+        let slot = resolve_absolute_child(arena.get(child), bw, bh, d.width.get(), d.height.get());
         // `resolved_rect` is parent-local: a fixed slot lives in window coords,
         // so store `slot - parent_abs` and descend with the window-anchored
         // origin as the subtree's parent_abs — the child's absolute_rect then
@@ -796,7 +799,7 @@ fn resolve_node_bounds(
         let mut width_intrinsic: Option<crate::foundation::IntrinsicSize> = None;
         if w_size.is_fit() && !constraints.is_tight_width() {
             let intrinsic = compute_intrinsic(arena, node_id, constraints, false);
-            w = intrinsic.width.min(constraints.max_width);
+            w = intrinsic.width.at_most(constraints.max_width).get();
             width_intrinsic = Some(intrinsic);
         }
         // Height sizes the box (wrapped role): re-measure at the resolved width
@@ -806,21 +809,16 @@ fn resolve_node_bounds(
         // non-wrapping layouts at exactly one shaping pass, as before.
         if h_size.is_fit() && !constraints.is_tight_height() {
             let reused = width_intrinsic
-                .filter(|i| i.width <= w + 0.01)
+                .filter(|i| i.width.get() <= w + 0.01)
                 .map(|i| i.height);
             match reused {
                 Some(h_full) => {
-                    h = h_full.min(constraints.max_height);
+                    h = h_full.at_most(constraints.max_height).get();
                 }
                 None => {
-                    let height_constraints = Constraints {
-                        min_width: 0.0,
-                        max_width: if w.is_finite() { w.max(0.0) } else { w },
-                        min_height: 0.0,
-                        max_height: constraints.max_height,
-                    };
+                    let height_constraints = Constraints::loose(w, constraints.max_height);
                     let wrapped = compute_intrinsic(arena, node_id, height_constraints, true);
-                    h = wrapped.height.min(constraints.max_height);
+                    h = wrapped.height.at_most(constraints.max_height).get();
                 }
             }
         }

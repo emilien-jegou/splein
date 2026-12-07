@@ -66,7 +66,7 @@ impl TextConfig {
     /// Whether a cached layout outgrows the inline size the node finally received.
     pub fn needs_refit(cached: Option<&TextLayout>, width: f32) -> bool {
         match cached {
-            Some(layout) => layout.total_size.width > width + 0.01,
+            Some(layout) => layout.total_size.width.get() > width + 0.01,
             None => true,
         }
     }

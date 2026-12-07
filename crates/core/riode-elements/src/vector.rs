@@ -15,7 +15,7 @@ use std::sync::Arc;
 
 use riode_core::dsl::leaf::LeafProps;
 use riode_core::foundation::path::{PathData, PathStroke};
-use riode_core::foundation::{Color, Constraints, IntrinsicSize, ResolvedRect};
+use riode_core::foundation::{Color, Constraints, IntrinsicSize, Px, ResolvedRect};
 use riode_core::scene::command::SceneCommand;
 use riode_core::scene::context::PaintContext;
 use riode_core::tree::{LeafAdapter, LeafPaint, LeafShape, MeasureCtx, NodeState, NodeStyle};
@@ -33,14 +33,8 @@ impl VectorConfig {
     /// The path's own bounds — the intrinsic size a box-less `vec` asks for.
     fn measure(&self, _constraints: Constraints) -> IntrinsicSize {
         match self.path.bounds(0.5) {
-            Some(b) if b.width.is_finite() && b.height.is_finite() => IntrinsicSize {
-                width: b.width.max(0.0),
-                height: b.height.max(0.0),
-            },
-            _ => IntrinsicSize {
-                width: 0.0,
-                height: 0.0,
-            },
+            Some(b) => IntrinsicSize::of(Px::from(b.width), Px::from(b.height)),
+            None => IntrinsicSize::default(),
         }
     }
 
@@ -199,8 +193,8 @@ mod vector_tests {
             stroke: None,
         };
         let size = config.measure(Constraints::UNCONSTRAINED);
-        assert_eq!(size.width, 100.0);
-        assert_eq!(size.height, 50.0);
+        assert_eq!(size.width.get(), 100.0);
+        assert_eq!(size.height.get(), 50.0);
     }
 
     #[test]
@@ -211,8 +205,8 @@ mod vector_tests {
             stroke: None,
         };
         let size = config.measure(Constraints::UNCONSTRAINED);
-        assert_eq!(size.width, 0.0);
-        assert_eq!(size.height, 0.0);
+        assert_eq!(size.width.get(), 0.0);
+        assert_eq!(size.height.get(), 0.0);
     }
 
     #[test]

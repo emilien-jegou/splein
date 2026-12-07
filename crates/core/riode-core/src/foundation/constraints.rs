@@ -120,22 +120,23 @@ impl Constraints {
 }
 
 /// Natural bounding size calculated by content without parent expansion.
+///
+/// Both sides are a [`Px`]: content is the one measurement the engine does not control — a leaf's
+/// arithmetic can divide by a zero intrinsic size — so the *report* is where the poison stops. A
+/// leaf that measured `NaN` reports a zero side through [`Px`]'s saturation, and every reader
+/// downstream (`clamp_width`, `resolve_axis`, the wrap pass) is arithmetic on a length it can trust.
 #[derive(Copy, Clone, Debug, Default, PartialEq)]
 pub struct IntrinsicSize {
     /// Intrinsic horizontal dimension.
-    pub width: f32,
+    pub width: Px,
     /// Intrinsic vertical dimension.
-    pub height: f32,
+    pub height: Px,
 }
 
 impl IntrinsicSize {
-    /// A content size built through the validating door: a leaf whose measurement came out as
-    /// `NaN` or negative reports a zero side, not a poisoned one.
-    pub fn of(width: impl Into<Px>, height: impl Into<Px>) -> Self {
-        Self {
-            width: width.into().get(),
-            height: height.into().get(),
-        }
+    /// A content size stated in lengths.
+    pub const fn of(width: Px, height: Px) -> Self {
+        Self { width, height }
     }
 }
 
@@ -143,18 +144,15 @@ impl IntrinsicSize {
 #[derive(Copy, Clone, Debug, Default, PartialEq)]
 pub struct DesiredSize {
     /// Desired horizontal dimension.
-    pub width: f32,
+    pub width: Px,
     /// Desired vertical dimension.
-    pub height: f32,
+    pub height: Px,
 }
 
 impl DesiredSize {
-    /// The validating twin of `IntrinsicSize::of`.
-    pub fn of(width: impl Into<Px>, height: impl Into<Px>) -> Self {
-        Self {
-            width: width.into().get(),
-            height: height.into().get(),
-        }
+    /// The validating twin of [`IntrinsicSize::of`].
+    pub const fn of(width: Px, height: Px) -> Self {
+        Self { width, height }
     }
 }
 

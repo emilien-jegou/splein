@@ -294,6 +294,7 @@ fn horizontal_band(
                 None,
             )
             .height
+            .get()
         } else {
             0.0
         };
@@ -341,6 +342,7 @@ fn vertical_band(
                 Some(layout.content_h),
             )
             .width
+            .get()
         } else {
             0.0
         };

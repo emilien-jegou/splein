@@ -133,7 +133,7 @@ impl Fps {
                 ..TextConfig::default()
             };
             let layout = shared_text().shape_config(&config, Constraints::UNCONSTRAINED, false);
-            if layout.total_size.width <= 0.0 {
+            if layout.total_size.width.is_zero() {
                 // No font reachable — a headless or bare build. Draw nothing rather than a row of
                 // zero-width glyphs.
                 return None;
@@ -141,8 +141,8 @@ impl Fps {
             self.label = Some(Label {
                 text: text.to_owned(),
                 run: Arc::clone(&layout.run),
-                width: layout.total_size.width,
-                height: layout.total_size.height,
+                width: layout.total_size.width.get(),
+                height: layout.total_size.height.get(),
             });
         }
         let label = self.label.as_ref()?;

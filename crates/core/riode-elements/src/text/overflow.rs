@@ -111,7 +111,7 @@ fn is_whitespace(bytes: &[u8], cluster: usize) -> bool {
 mod tests {
     use super::*;
     use crate::text::glyph::ShapedLine;
-    use riode_core::foundation::{Constraints, IntrinsicSize, Point};
+    use riode_core::foundation::{Constraints, IntrinsicSize, Point, Px};
     use riode_core::scene::glyph::GlyphRun;
     use std::sync::Arc;
 
@@ -156,7 +156,7 @@ mod tests {
                 line(vec![(0, 10.0), (4, 10.0), (8, 10.0)], 30.0),
                 line(vec![(14, 10.0)], 10.0),
             ],
-            IntrinsicSize { width: 30.0, height: 20.0 },
+            IntrinsicSize::of(Px::from(30.0), Px::from(20.0)),
             Arc::new(GlyphRun::default()),
         );
         let result = truncate_to_lines(&params, full, 1, |text| {
