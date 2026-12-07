@@ -692,6 +692,13 @@ impl<'a> ScenePassExecutor<'a> {
         let buffers = self.buffers;
         let target = self.current_target();
         let previous = &mut state.scissor;
+        // The page is resolved before the pass, and the draw binds the page it got: a range naming
+        // a page this atlas never created is dropped here rather than drawn against page 0, whose
+        // coverage sits at different UVs.
+        let Some(atlas_page) = self.atlas.page(page) else {
+            tracing::warn!(page, "riode: glyph range names an atlas page this renderer does not hold");
+            return;
+        };
         let Some(p) = state.pass.as_mut() else {
             // No pass is open for this op: there is nothing to draw into, so
             // skip it instead of taking the frame down.
@@ -717,7 +724,7 @@ impl<'a> ScenePassExecutor<'a> {
             apply_bind_group_cached(
                 p,
                 1,
-                self.atlas.bind_group(page, linear),
+                atlas_page.bind_group(linear),
                 &[],
                 &mut state.group1,
             );

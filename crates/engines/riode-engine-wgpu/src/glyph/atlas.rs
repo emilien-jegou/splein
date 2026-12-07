@@ -69,20 +69,14 @@ impl GlyphAtlas {
         self.gen
     }
 
-    /// Bind group for a page, selecting the linear or nearest sampler.
-    pub(crate) fn bind_group(&self, page: u16, linear: bool) -> &wgpu::BindGroup {
-        let page = self.pages.get(page as usize).unwrap_or(&self.pages[0]);
-        if linear {
-            &page.linear_bg
-        } else {
-            &page.nearest_bg
-        }
-    }
-
-    /// The page's coverage texture view, for a pass that re-draws atlas pages
-    /// into its own target (the text-shadow blur stage).
-    pub(crate) fn page_view(&self, page: u16) -> &wgpu::TextureView {
-        &self.pages.get(page as usize).unwrap_or(&self.pages[0]).view
+    /// The page an index names, or `None` when this atlas holds no such page.
+    ///
+    /// Pages are only ever appended (`push_page`), so an index past the end names a page that was
+    /// never created — a corrupted vertex range or slot, not a transient miss. The caller decides
+    /// what to do with it; the atlas no longer answers with page 0, which rendered one page's
+    /// coverage where another was meant and looked like a shaping bug.
+    pub(crate) fn page(&self, index: u16) -> Option<&page::AtlasPage> {
+        self.pages.get(index as usize)
     }
 
     /// GPU bytes held by every page texture (one level, coverage only).

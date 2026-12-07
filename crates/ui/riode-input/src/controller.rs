@@ -176,6 +176,11 @@ impl InputController {
         if keys.is_empty() {
             return false;
         }
+        // The cursor is the memory of a group, and the group can be rebuilt between two frames:
+        // re-state the membership from the list in hand before reading the cursor, so the nominal
+        // stop it names is always one of these keys. Without this, a cursor built for a longer
+        // group answered "no focus" for a stop that simply was not in this one.
+        roving.reshape(keys.len());
         let inside = self
             .focused
             .get()

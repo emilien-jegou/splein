@@ -9,6 +9,57 @@ use crate::focus::{Entry, TabIndex};
 use riode_core::foundation::Key;
 use std::cell::RefCell;
 
+/// Where a stop sits in Tab's walk: the whole sort key, as one type.
+///
+/// It replaces the inline tuple `(0|1, tabindex value, order.unwrap_or(0))`. The tuple encoded two
+/// facts in one `i32` lane and one in a `0`/`1` flag, so `TabIndex::Auto` and `tabindex="0"` were a
+/// comparison the type system could not tell apart, and "declared order 0" was indistinguishable
+/// from "declared no order". Here the tier is an enum — the lanes cannot cross — and the order is
+/// named, so the one place that decides what "no order" means is this type's constructor. Mount
+/// order still breaks the remaining ties: `sort_by_key` is stable, which is what the document-order
+/// tier means.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct Rank {
+    /// The tier. Derived ordering puts `Hoisted` ahead of `Document`, which is the tier rule.
+    tier: Tier,
+    /// The `tabindex` value inside the hoisted tier; the document tier carries none, so this stays
+    /// zero there and never competes.
+    value: i32,
+    /// The declared order, zero when the stop declared none.
+    ///
+    /// Zero rather than a distinct "unset" rank on purpose: `order` is a correction for a container
+    /// whose mount order is not its visual order, a mixed container already means the author wrote
+    /// part of it, and the stable sort keeps the unset stops in mount order inside the zero band.
+    order: i32,
+}
+
+/// The two lanes of [`Rank`]: positive `tabindex` values are hoisted ahead of document order.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Tier {
+    /// A positive `tabindex`, ordered by its value.
+    Hoisted,
+    /// Everything else, ordered by mount order.
+    Document,
+}
+
+impl Rank {
+    /// The rank of a stop, read from the two facts the walk sorts on.
+    fn of(entry: &Entry) -> Self {
+        match entry.index {
+            TabIndex::Value(value) => Rank {
+                tier: Tier::Hoisted,
+                value,
+                order: entry.order.unwrap_or(0),
+            },
+            _ => Rank {
+                tier: Tier::Document,
+                value: 0,
+                order: entry.order.unwrap_or(0),
+            },
+        }
+    }
+}
+
 /// A registration slot. `entry: None` is a tombstone: the key keeps its position so a rebuild
 /// that unregisters then re-registers (which is what an effect teardown plus build does) puts the
 /// control back where it was.
@@ -70,10 +121,7 @@ impl Registry {
             .filter(|entry| entry.index != TabIndex::Programmatic)
             .filter(|entry| reachable(entry))
             .collect();
-        reachable.sort_by_key(|entry| match entry.index {
-            TabIndex::Value(value) => (0, value, entry.order.unwrap_or(0)),
-            _ => (1, 0, entry.order.unwrap_or(0)),
-        });
+        reachable.sort_by_key(Rank::of);
         // `sort_by_key` is stable, so equal keys keep mount order — which is what the tier means.
         reachable
     }

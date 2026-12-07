@@ -30,7 +30,12 @@ sequence timing is a test fact rather than a sleep — landed 2026-12-10, `src/c
 from the node, the steps walk `nodes_in_phase`, and the only state left beside the runs is a pair
 of tallies `TreeArena::edit_runs` maintains by comparing the phase before and after each write, so
 a purged node cannot be walked and no walk needs an `is_valid` guard for list drift — landed
-2026-12-10, `tree/slot_phase.rs`); the per-frame re-negotiation of
+2026-12-10, `tree/slot_phase.rs`); D15 (the atlas hands out the page it holds and nothing when it
+holds none, so a glyph range or a shadow segment naming an uncreated page is dropped and logged
+instead of drawn against page 0's coverage — landed 2026-12-10, `glyph/atlas.rs`); D16 (the tab
+walk sorts on a `Rank` whose tier is an enum rather than a `0|1` lane shared with `tabindex="0"`,
+and the roving cursor re-states its membership from the key list in hand (`Roving::reshape`), so
+"the nominal stop is not in this list" stops being answerable — landed 2026-12-10); the per-frame re-negotiation of
 surface format/present mode in `context.rs` (the `SurfaceConfiguration` is negotiated once per surface
 lifetime — at creation, `context.rs:266`, or once later by `ensure_configured` for a window that was
 unmapped at init), and the `expect("scene pass")` on the scene hot path (no `expect("scene pass")`
@@ -72,12 +77,6 @@ dials are one `RenderOptions` value read once by the host, `riode-engine-wgpu/sr
 - [ ] 🧱 **D14 — `Option` + `expect` on the present path** — `render_frame` does `self.gpu.surface.as_ref().expect("render_frame requires a presentation surface")`, so "presenting needs a surface" is a panic on a public entry point instead of a type.
   - Where: `crates/engines/riode-engine-wgpu/src/renderer/present.rs:23-25`.
   - Fix: two-phase constructors (`Renderer<NoSurface>` → `Renderer<Surface>`), or a `PresentSurface` guard passed into `render_frame`.
-- [ ] 🐛 **D15 — stale glyph-atlas page index silently renders page 0** — `bind_group(page)` and `page_view(page)` both end in `unwrap_or(&self.pages[0])`, so a bad slot renders another page's pixels instead of reporting eviction.
-  - Where: `crates/engines/riode-engine-wgpu/src/glyph/atlas.rs:73,84`.
-  - Fix: `{page, gen}` handle plus a typed `Evicted` variant; the caller decides (re-raster) rather than a silent wrong texture.
-- [ ] 🧱 **D16 — no rank type at all: the tiers are an inline tuple, and the roving cursor's nominal key may not exist** — tab order sorts on `(0|1, value, entry.order.unwrap_or(0))`, and roving focus does `keys.get(nominal).map(...).unwrap_or(false)`, so "unlinked" and "absent" both read as zero/false.
-  - Where: `crates/ui/riode-input/src/tab_order.rs:73-76` (the tuple sort; `entry.order` is `Option<_>`), `controller.rs:190`, `focus.rs:19` (`TabIndex` — already an enum, so the missing piece is the mount-order fold, not the type).
-  - Fix: give the entry a mount-order field that is not an `Option`, so the sort key is `TabIndex` itself rather than `(0|1, value, order.unwrap_or(0))` — and one roving cursor type that owns its membership.
 ## Deliberate exceptions
 
 - [!] 🧱 Wayland `delegate_noop!`/`unreachable!` traps in `platforms/riode-platform-wayland/src/handlers.rs` — the protocol surface genuinely cannot be narrowed client-side; document, do not fix.

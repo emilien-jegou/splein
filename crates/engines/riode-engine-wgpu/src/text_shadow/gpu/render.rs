@@ -168,27 +168,23 @@ impl ShadowPipelines {
                 premult: 0,
                 _pad_end: 0,
             };
+            // The draw and the sampler bind have to be the page the atlas actually holds.
+            let Some(atlas_page) = atlas.page(seg.page) else {
+                tracing::warn!(page = seg.page, "riode: text-shadow segment names a missing atlas page");
+                continue;
+            };
             let ubuf = params_buffer(device, queue, &params);
             let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("riode-wgpu-text-shadow-coverage-bind"),
                 layout: &self.layout,
                 entries: &[
-                    wgpu::BindGroupEntry {
-                        binding: 0,
-                        resource: ubuf.as_entire_binding(),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 1,
-                        resource: wgpu::BindingResource::TextureView(atlas.page_view(seg.page)),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 2,
-                        resource: wgpu::BindingResource::Sampler(&self.sampler),
-                    },
+                    wgpu::BindGroupEntry { binding: 0, resource: ubuf.as_entire_binding() },
+                    wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(atlas_page.view()) },
+                    wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&self.sampler) },
                 ],
             });
             pass.set_bind_group(0, &bind, &[]);
-            pass.set_bind_group(1, atlas.bind_group(seg.page, true), &[]);
+            pass.set_bind_group(1, atlas_page.bind_group(true), &[]);
             pass.draw(seg.vert_start..seg.vert_start + seg.vert_count, 0..1);
         }
     }
@@ -206,18 +202,9 @@ impl ShadowPipelines {
             label: Some("riode-wgpu-text-shadow-filter-bind"),
             layout: &self.layout,
             entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: ubuf.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::TextureView(src),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: wgpu::BindingResource::Sampler(&self.sampler),
-                },
+                wgpu::BindGroupEntry { binding: 0, resource: ubuf.as_entire_binding() },
+                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(src) },
+                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&self.sampler) },
             ],
         });
         let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {

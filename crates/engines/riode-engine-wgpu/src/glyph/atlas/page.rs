@@ -45,7 +45,7 @@ struct PendingUpload {
     data: Vec<u8>,
 }
 
-pub(super) struct AtlasPage {
+pub(crate) struct AtlasPage {
     pub(super) texture: wgpu::Texture,
     /// The page's coverage view, for engines that re-draw atlas pages into
     /// their own targets (the text-shadow blur stage).
@@ -61,6 +61,24 @@ pub(super) struct AtlasPage {
 }
 
 impl AtlasPage {
+    /// The bind group a glyph draw binds for this page, sampler chosen by the paint's filter.
+    ///
+    /// A method on the page rather than `bind_group(page: u16)` on the atlas: the atlas lookup
+    /// returns the page or nothing, so a caller cannot ask for coverage of a page it does not hold
+    /// — which is what the old `unwrap_or(&self.pages[0])` answered with another page's pixels.
+    pub(crate) fn bind_group(&self, linear: bool) -> &wgpu::BindGroup {
+        if linear {
+            &self.linear_bg
+        } else {
+            &self.nearest_bg
+        }
+    }
+
+    /// This page's coverage view, for a pass that re-draws atlas pages into its own target.
+    pub(crate) fn view(&self) -> &wgpu::TextureView {
+        &self.view
+    }
+
     pub(super) fn new(
         device: &wgpu::Device,
         index: u16,
