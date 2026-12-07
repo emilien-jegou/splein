@@ -11,7 +11,7 @@ use tracing::instrument;
 
 use crate::context::WgpuContext;
 use crate::options::{Extent, RenderOptions};
-use crate::renderer::WgpuRenderer;
+use crate::renderer::{Presenting, WgpuRenderer};
 use crate::texel;
 
 /// Device pixels per logical pixel this backend renders at.
@@ -31,7 +31,7 @@ fn effective_scale(window: &winit::window::Window, options: &RenderOptions) -> f
 
 pub struct WgpuBackend {
     window: Arc<winit::window::Window>,
-    renderer: WgpuRenderer,
+    renderer: Presenting,
     needs_present: bool,
     startup_info: BackendStartupInfo,
     startup_phases: Vec<BackendStartupPhaseTiming>,
@@ -106,6 +106,10 @@ impl WgpuBackend {
         );
         let mut renderer = build.renderer;
         renderer.set_scale(scale);
+        // The window this backend was handed *is* the presentation target: a context built for a
+        // window that cannot present is a bug in the host, and the constructor says so instead of a
+        // frame panicking later.
+        let renderer = Presenting::new(renderer)?;
         Ok(Self {
             window,
             renderer,
@@ -149,16 +153,17 @@ impl Backend for WgpuBackend {
                 present: Duration::ZERO,
             });
         }
-        let scale = effective_scale(&self.window, self.renderer.options());
-        if (scale - self.renderer.scale).abs() > f32::EPSILON {
+        let scale = effective_scale(&self.window, self.renderer.renderer().options());
+        if (scale - self.renderer.renderer().scale).abs() > f32::EPSILON {
             // Same physical size can still mean a new ratio (monitor swap).
             // Device-space caches and the persisted canvas assume the old one.
             self.needs_present = true;
-            self.renderer.clear_next = true;
-            self.renderer.chunks.clear();
-            self.renderer.layers.clear();
+            let inner = self.renderer.renderer_mut();
+            inner.clear_next = true;
+            inner.chunks.clear();
+            inner.layers.clear();
         }
-        self.renderer.set_scale(scale);
+        self.renderer.renderer_mut().set_scale(scale);
         if frame.damage.is_empty()
             && frame.extra_damage.is_empty()
             && frame.damage.scroll_shifts().is_empty()

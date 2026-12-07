@@ -49,7 +49,10 @@ types: `subtree_static` is a three-state `StaticProof` instead of an `Option<boo
 collapsed with `!= Some(true)`, and the arena owns the run protocol — `advance_leaving` /
 `advance_entering` return the run and whether it landed in one borrow, so the
 `expect("just checked")` re-borrows are gone — landed 2026-12-10, `tree/state.rs` and
-`tree/arena.rs`); the per-frame re-negotiation of
+`tree/arena.rs`); D14 (the surface moved out of the context and into a `Presenting` — the only
+type that can acquire a frame — so "presenting needs a surface" is the type of the thing you
+hold, and `Presenting::new` returns `Err` for a headless context instead of a public entry
+point panicking on `expect` — landed 2026-12-10, `renderer/presenting.rs`); the per-frame re-negotiation of
 surface format/present mode in `context.rs` (the `SurfaceConfiguration` is negotiated once per surface
 lifetime — at creation, `context.rs:266`, or once later by `ensure_configured` for a window that was
 unmapped at init), and the `expect("scene pass")` on the scene hot path (no `expect("scene pass")`
@@ -76,10 +79,6 @@ dials are one `RenderOptions` value read once by the host, `riode-engine-wgpu/sr
   - Fix: one `ConversationState`/`AbortReason` enum per domain; the sentinel cells and their match guards delete.
 ## Engine and renderer sentinels
 
-- [ ] 🧱 **D14 — `Option` + `expect` on the present path** — `render_frame` does `self.gpu.surface.as_ref().expect("render_frame requires a presentation surface")`, so "presenting needs a surface" is a panic on a public entry point instead of a type.
-  - Where: `crates/engines/riode-engine-wgpu/src/renderer/present.rs:23-25`.
-  - Fix: two-phase constructors (`Renderer<NoSurface>` → `Renderer<Surface>`), or a `PresentSurface` guard passed into `render_frame`.
-  - Why not a `Result`: the swapchain lives inside `WgpuContext` as an `Option`, and `render_frame` needs `&mut self`, so a guard borrowed from `self.gpu` cannot be held across the frame. `WgpuRenderer` appears in twenty `impl` blocks across three crates (the engine, `riode-shared`, the wayland platform), so a type parameter on it is a crate-wide change: it wants its own pass, not a corner of one. What that pass has to do is move the surface out of the context and into the renderer, so the present half is a field of the thing that presents.
 ## Deliberate exceptions
 
 - [!] 🧱 Wayland `delegate_noop!`/`unreachable!` traps in `platforms/riode-platform-wayland/src/handlers.rs` — the protocol surface genuinely cannot be narrowed client-side; document, do not fix.

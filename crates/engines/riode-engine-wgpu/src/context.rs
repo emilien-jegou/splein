@@ -564,17 +564,12 @@ impl WgpuContext {
         let (nw, nh) = (width.max(1), height.max(1));
         let size_changed = self.config.width != nw || self.config.height != nh;
         let target = scaled_target(nw, nh, self.render_scale);
-        if !size_changed && !self.needs_configure {
+        if !size_changed {
             return;
         }
         if size_changed {
             self.config.width = nw;
             self.config.height = nh;
-        }
-        if self.needs_configure {
-            let _ = self.ensure_configured();
-        } else if let Some(surface) = &self.surface {
-            surface.configure(&self.device, &self.config);
         }
         if size_changed || self.target != target {
             let (persistent, persistent_view) = make_persistent(&self.device, target.0, target.1);
@@ -585,19 +580,19 @@ impl WgpuContext {
         }
     }
 
-    /// Configures a surface that was left unconfigured at init.
+    /// Configures the given surface, and refreshes the format/present/alpha choice from the
+    /// capabilities that are available *now*.
     ///
-    /// Returns false while the window still exposes no formats (not mapped).
-    /// Also refreshes the format/present/alpha choice from the now-available
-    /// capabilities.
-    pub(crate) fn ensure_configured(&mut self) -> bool {
+    /// Takes the surface rather than reading `self.surface`: the swapchain belongs to whoever
+    /// presents ([`crate::renderer::Presenting`]), and passing it in is what lets the deferred
+    /// configuration — a window that was not mapped at init — run without the context owning a
+    /// second copy of the same window.
+    ///
+    /// Returns false while the window still exposes no formats.
+    pub(crate) fn configure_surface(&mut self, surface: &Surface<'static>) -> bool {
         if !self.needs_configure {
             return true;
         }
-        let Some(surface) = self.surface.as_ref() else {
-            self.needs_configure = false;
-            return true;
-        };
         let caps = surface.get_capabilities(&self.adapter);
         if caps.formats.is_empty() {
             return false;

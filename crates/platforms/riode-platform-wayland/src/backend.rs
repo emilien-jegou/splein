@@ -15,14 +15,14 @@ use std::time::{Duration, Instant};
 use riode_shared::app::runner::backend::{Backend, BackendStartupInfo, Present, PresentReport};
 use riode_shared::foundation::DamageRegion;
 use riode_shared::render::BackendError;
-use riode_shared::backend::WgpuRenderer;
+use riode_shared::backend::{Presenting, WgpuRenderer};
 
 /// Presents scenes into a wayland surface the embedder owns.
 ///
 /// The embedder keeps the protocol side — layer-shell configure, frame-callback pacing, input —
 /// and calls [`Backend::resize`] on configure and [`Backend::present`] once per frame.
 pub struct WaylandBackend {
-    renderer: WgpuRenderer,
+    renderer: Presenting,
     /// Set on construction and resize: the next present paints regardless of damage, because a
     /// fresh swapchain holds nothing to keep.
     needs_present: bool,
@@ -36,11 +36,11 @@ impl WaylandBackend {
     /// host needs, it takes any `wgpu::SurfaceTarget`, and building the platform's own target is
     /// the platform's job — so the engine keeps one present path and this crate keeps one
     /// surface story, in either direction.
-    pub fn new(renderer: WgpuRenderer, scale: f32) -> Self {
+    pub fn new(renderer: Presenting, scale: f32) -> Self {
         let mut renderer = renderer;
         // A layer surface has no window to ask: the scale comes from the output the embedder
         // bound, or from `RIODE_SCALE` when it is being forced for a probe.
-        renderer.set_scale(scale);
+        renderer.renderer_mut().set_scale(scale);
         Self {
             renderer,
             needs_present: true,
@@ -50,7 +50,7 @@ impl WaylandBackend {
 
     /// The engine renderer, for an embedder that needs it back.
     pub fn into_renderer(self) -> WgpuRenderer {
-        self.renderer
+        self.renderer.into_renderer()
     }
 }
 

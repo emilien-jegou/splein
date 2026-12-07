@@ -29,7 +29,7 @@ use riode_shared::prelude::*;
 use riode_shared::reactive::{Cx, ReactiveRuntime};
 use riode_shared::runtime::Engine;
 use riode_shared::text;
-use riode_shared::backend::{WgpuContext, WgpuRenderer};
+use riode_shared::backend::{Presenting, WgpuContext, WgpuRenderer};
 
 use crate::host::{HostConfig, HostSurface, OverlayHost};
 use crate::item_hints::{bind_item_manager, item_for_surface};
@@ -214,7 +214,10 @@ pub fn overlay_run(cfg: &OverlayConfig) -> Result<(), Box<dyn std::error::Error>
             waiting_for_frame: false,
         },
         build_engine(cfg, width, height),
-        WaylandBackend::new(WgpuRenderer::new(gpu), 1.0),
+        WaylandBackend::new(
+            Presenting::new(WgpuRenderer::new(gpu)).map_err(|e| format!("presenting: {e}"))?,
+            1.0,
+        ),
         HostConfig {
             namespace: cfg.namespace.to_string(),
             interactive: cfg.interactive,

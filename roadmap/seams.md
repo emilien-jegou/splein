@@ -76,6 +76,22 @@ splices nothing — so `{maybe_label}` with `Option<String>` no longer needs an 
   - Gate: a pin module per remaining page group, or one harness that extracts `rust` fences from the
     `.mdx` sources and compiles them; the gate is that breaking a documented snippet fails a test.
 
+- [ ] 🧱 **The platform crates are excluded from the workspace, so nothing gates them** — the six
+  `crates/platforms/*` and seven `crates/shims/*` are `exclude`d in the root manifest, each with its
+  own gitignored lockfile, which is deliberate: they pull protocol stacks the demo graph should not.
+  The cost surfaced 2026-12-10: `riode-platform-wayland` no longer compiles against the current
+  `riode-shared` — `LayerPaint` and `ComponentRootFn` have moved out of the prelude, `PointerEvent`
+  grew an `id` field, and `riode_engine_wgpu` is not even a dependency there, so the crate cannot
+  name the types it presents with. Nothing noticed, because nothing in the workspace builds it.
+  - Why: a platform backend that cannot compile is a backend whose `Backend` impl nobody has
+    checked against the trait, which is the seam every host crosses.
+  - Where: `Cargo.toml` (`exclude`), `crates/platforms/riode-platform-wayland/src/{runner.rs,host.rs}`;
+    the same question applies to the other five.
+  - Fix: a gate that at least `cargo check`s each excluded crate on its own lockfile (a job of its
+    own, not the workspace lint), and re-point the wayland crate at the current seam — the `Backend`
+    trait, the prelude, `Presenting` as the thing it wraps.
+  - Needs: a decision on where that gate runs, since it cannot be `cargo lint`.
+
 - [?] 🔬 **`docs/` still shows the old wrapper** — 37 `<text` occurrences under `docs/` (research and design
   notes). Not verified whether these describe the current surface or are historical records.
   - Gate: a decision — either they are records and stay as written, or the ones that describe today's
@@ -85,10 +101,9 @@ splices nothing — so `{maybe_label}` with `Option<String>` no longer needs an 
 
 - [ ] 🧱 **Verification debt, half discharged** — run 2026-12-10 and green: `riode-core` (489 lib +
   3 doc), `riode-elements` (242 + 13 integration files), `riode-primitives` (84), `riode-input` (55),
-  `riode-widgets` (9), `riode-a11y` (7), `riode-devtools` (9), `riode` (the page pins, 37), and
-  `riode-toolkit-{common,query,store,util}` (105). That covers every crate in the `view!` chain.
-  - What still owes a run: `riode-engine-wgpu` (37 integration files, the largest suite in the tree)
-    and the remaining `riode-toolkit-*` crates. Neither links `view!` — they are the frame's own
-    consumers, which is why they are second.
+  `riode-widgets` (9), `riode-a11y` (7), `riode-devtools` (9), `riode` (the page pins, 37),
+  `riode-toolkit-{common,query,store,util}` (105), and `riode-engine-wgpu` (every integration file,
+  run 2026-12-10 — the largest suite in the tree).
+  - What still owes a run: the remaining `riode-toolkit-*` crates.
   - Gate: `cargo test -p riode-engine-wgpu` plus the toolkit remainder green, then this leaves the
     file. It is not `--workspace`: the workspace rule here is one crate per invocation.

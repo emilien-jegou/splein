@@ -12,8 +12,8 @@ pub use riode_primitives;
 /// engine depends on `riode-engine-wgpu` and says so.
 pub mod backend {
     pub use riode_engine_wgpu::{
-        create_backend, create_backend_with, Extent, PipelineCache, RenderOptions, WgpuBackend,
-        WgpuContext, WgpuRenderer,
+        create_backend, create_backend_with, Extent, PipelineCache, Presenting, RenderOptions,
+        WgpuBackend, WgpuContext, WgpuRenderer,
     };
 }
 

@@ -9,7 +9,7 @@ pub(crate) mod encode_census;
 pub(crate) mod gpu_time;
 mod frame_coverage;
 mod init;
-mod present;
+mod presenting;
 mod scene;
 mod scene_build;
 mod verify;
@@ -52,6 +52,7 @@ mod imports {
 }
 
 use self::imports::*;
+pub use presenting::Presenting;
 pub use readback::ReadbackBuffer;
 pub use encode_census::EncodeCensus;
 pub use encode_census::set_enabled as set_encode_census_enabled;

@@ -147,16 +147,12 @@ impl WgpuRenderer {
         }
     }
 
-    /// Makes sure the swapchain is configured, and rebuilds the blit
-    /// pipeline when a deferred surface configuration chose a different
-    /// format than the fallback used at construction.
+    /// Rebuilds the blit pipeline for a format a deferred surface configuration chose, and drops
+    /// everything the old format's pixels are invalid for.
     ///
-    /// Returns false while the window still exposes no surface formats.
-    pub fn ensure_swapchain(&mut self) -> bool {
-        if !self.gpu.ensure_configured() {
-            return false;
-        }
-        let format = self.gpu.config.format;
+    /// The caller is [`crate::renderer::Presenting`]: it is the half that holds the swapchain, so it
+    /// is the half that can ask the surface what format it landed on.
+    pub(crate) fn rebuild_blit_for(&mut self, format: wgpu::TextureFormat) {
         if self.pipes.blit_format != format {
             self.pipes.blit_pipeline = crate::pipeline::create_blit_pipeline(
                 &self.gpu.device,
@@ -179,7 +175,6 @@ impl WgpuRenderer {
             self.chunks.clear();
             self.layers.clear();
         }
-        true
     }
 
     /// Sets the density (`RIODE_SCALE` or the window's factor) and folds the supersampling
