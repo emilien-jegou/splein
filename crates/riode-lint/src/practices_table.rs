@@ -24,6 +24,9 @@ pub(crate) enum Matcher {
     /// A type parameter bounded by `Display`/`ToString`, which is a rendering
     /// where an identity may be meant.
     DisplayIdentity,
+    /// A function body whose code lines reach [`crate::bodies::BODY_BUDGET`] —
+    /// the size signal, measured per body rather than per file.
+    LongBody,
 }
 
 /// One preferred spelling: what the code says today, what it should say, and
@@ -156,6 +159,12 @@ pub(crate) const PRACTICES: &[Practice] = &[
         matcher: Matcher::HookArity,
         preferred: "the chain form (`.map(…)`, `.once()`) or one spec value",
         why: "a fourth positional argument is unnameable at the call site",
+    },
+    Practice {
+        id: "long-body",
+        matcher: Matcher::LongBody,
+        preferred: "one body, one job — split at the seam the name already implies",
+        why: "a body past a screen cannot be reviewed, and its size is the only signal it has outgrown its name",
     },
     Practice {
         id: "flag-argument",

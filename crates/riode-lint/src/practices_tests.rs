@@ -304,3 +304,20 @@ fn an_allowance_clears_a_practice_site() {
 
     assert!(fixture.findings().is_empty());
 }
+
+/// A body-length finding is escaped where a reader of the code would look for it: the signature line,
+/// not the body, and the reason is required like every other allowance.
+#[test]
+fn an_allowance_on_the_signature_clears_a_long_body() {
+    let body = "    work();\n".repeat(80);
+    let allowed = format!("fn big() {{ // riode-lint: allow(long-body): a dispatcher over generated arms\n{body}}}\n");
+    let denied = format!("fn big() {{\n{body}}}\n");
+    let fixture = Fixture::new(&[("crates/app/src/lib.rs", allowed.as_str())]);
+    let plain = Fixture::new(&[("crates/app/src/lib.rs", denied.as_str())]);
+
+    assert_eq!(
+        plain.checks(),
+        vec!["practice:long-body".to_string()]
+    );
+    assert!(fixture.findings().is_empty());
+}

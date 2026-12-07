@@ -112,7 +112,11 @@ A coordinator reads like a table of contents; it delegates "how". Two proxies:
 - `clippy::too_many_lines` (100 lines) — split orchestrators.
 - `clippy::cognitive_complexity` (25) — split nested policy.
 
-Neither is a proof; review functions over ~80 lines for mixed "what" and "how".
+Neither is a proof, and clippy's 100 is a number nobody reads. The measurable half is
+the `long-body` practice below: it counts the code lines of every body and warns at 80,
+so a pass that outgrows its name shows up in the `cargo lint` summary instead of in a
+bisect. Review the sites it lists for mixed "what" and "how"; a dispatcher, a parser or
+a generated arm says `riode-lint: allow(long-body): <reason>` on its signature line.
 
 ### R5 — no debugging/placeholder macros in committed code
 
@@ -215,6 +219,7 @@ vocabulary is verified while compiling.
 | `display-as-identity` | a type parameter bounded by `Display` or `ToString` (`K: ToString`, `+ Display`) | `Hash + Eq` for identity, `Display` for messages — two values can print alike and still be different keys |
 | `redundant-braces` | an attribute written `={…}` whose braces hold one literal or one path | the bare value — `gap=8`, not `gap={8}` |
 | `prop-separator` | an `on:` attribute whose event name is written with underscores | `on:pointer-down` — an event name is not a Rust name |
+| `long-body` | a function body reaching 80 code lines, counted from the signature to its closing brace | one body, one job — split at the seam the name already implies |
 | `hook-subject` | a hook whose first argument is the thing it is about (`use_transition(t, x)`, `use_flip(r, …)`) | the method on that value — `t.bind(x)`, `r.flip(…)`, `card.viewport_progress()` |
 
 `text-child-shorthand` is the one element-level rule, and its precision is the

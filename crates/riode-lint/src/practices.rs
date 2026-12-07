@@ -5,6 +5,7 @@ use std::path::Path;
 
 use crate::allow::Allowed;
 use crate::baseline::Violations;
+use crate::bodies;
 use crate::calls;
 use crate::elements;
 use crate::files;
@@ -67,7 +68,8 @@ pub(crate) fn inspect(root: &Path, config: &Config) -> Violations {
                     | Matcher::Call(_)
                     | Matcher::TextChild
                     | Matcher::RedundantBraces
-                    | Matcher::PropSeparator => false,
+                    | Matcher::PropSeparator
+                    | Matcher::LongBody => false,
                 };
                 if found {
                     record(&mut violations, &allowed, practice.id, &relative, number);
@@ -89,6 +91,11 @@ pub(crate) fn inspect(root: &Path, config: &Config) -> Violations {
                         record(&mut violations, &allowed, practice.id, &relative, line);
                     }
                 }
+            }
+        }
+        for line in bodies::long_bodies(&lines, bodies::BODY_BUDGET) {
+            if !in_test(line) {
+                record(&mut violations, &allowed, "long-body", &relative, line);
             }
         }
         for (start, text) in calls::statements(&lines) {
@@ -114,7 +121,8 @@ pub(crate) fn inspect(root: &Path, config: &Config) -> Violations {
                         | Matcher::TextChild
                         | Matcher::RedundantBraces
                         | Matcher::PropSeparator
-                        | Matcher::DisplayIdentity => false,
+                        | Matcher::DisplayIdentity
+                        | Matcher::LongBody => false,
                     };
                     if found {
                         record(&mut violations, &allowed, practice.id, &relative, start);
