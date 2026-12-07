@@ -19,30 +19,49 @@ second backend. Domain-isolation findings keep their IDs in `audit.md`; defensiv
   - Where: `crates/core/riode-core/src/pipeline/compile/stacking.rs:67-159` (`build_stacking_tree`),
     driven from `pipeline/compile/mod.rs:98`.
   - Gate: the `stacking` entry in `frame_profile` stops scaling with total node count — a 10k-node animated demo reports the same pass time as a 100-node one.
-  - Needs: the `Engine` split below, so the pass that owns bounds is a named collaborator rather than a field on the session.
-- [ ] ⚡ **GPU-side chunk placement** — a translate-only move already keeps its chunk (the base translation is
+  - Needs: one number first. `frame.compile_ns` (and the `stacking` span) are recorded by `riode-bench` but by no
+    headless path, so the share of a frame this pass owns is unmeasured; measure it before building the retention.
+    The 12-card overlay workload puts *all* renderer-side lowering at 200 µs, which is the scale to expect. The
+    `Engine` split is done, so the other prerequisite is met.
+- [!] ⚡ **GPU-side chunk placement** — a translate-only move already keeps its chunk (the base translation is
   normalized out of the key, `cache.rs:104-107`, and replay rebases the ops in `cache/translate.rs`), but the
   vertices are still shifted one at a time in `CachedChunk::append` and re-uploaded whole, and any scale or
   rotation misses the key and re-lowers the command stream into new vertices.
-  - Why: the GPU never sees a retained, movable chunk; every animated position change still pays a full vertex upload.
+  - Measured 2026-12-12, and it is why the item is deferred: on the overlay-shaped workload (`workload_baseline`,
+    12 cards, 22 ops, 1024×600) the whole renderer-side lowering is **200 µs of a 3.35 ms frame**, and the upload
+    it would save is **1200 bytes per frame** — about 1 KB. Even at the item's best case (every translate-only
+    move keeping its chunk, turning the 4.2 misses/frame into hits) the saving is ~100 µs, or **0.6% of a 60 Hz
+    frame**. That is the "3× on 1 µs" shape: the multiplier is large and the quantity is not worth multiplying.
+  - Why deferred, not dropped: the reason it exists is really *draw-call and pipeline churn per moved chunk*, and
+    the census reports 17 draws / 17 passes per frame for a 12-card overlay — nothing a uniform would fix. It
+    revives only if a workload with hundreds of chunks shows lowering above ~1 ms.
   - Where: `crates/engines/riode-engine-wgpu/src/command/sink.rs` (`device_tx` applied per op), `renderer/scene_build/rasterize.rs`, the chunk key in `cache.rs`, the vertex shaders under `src/shaders/`.
-  - Gate: on a translate-only frame of `examples/motion_reorder`, the counters report 0 fresh chunks and 0 vertex uploads while the pixels still move.
-  - Needs: a decided key contract — content hash + clip + scale stay in the key, placement becomes a per-chunk uniform.
-- [ ] ⚡ **Worker pool for chunk lowering, glyph raster, and hashing** — the frame is single-threaded: the threads core spawns serve other work (`reactive/task/pool.rs` for user tasks, `app/telemetry.rs`, the hot-reload builder), and no pass of `runtime/frame.rs` runs off the caller's thread.
-  - Why: idle cores sit unused while large frames lengthen; it also blocks any UI/raster split.
+  - Gate, when revived: on a translate-only frame of `examples/motion_reorder`, 0 fresh chunks and 0 vertex uploads while the pixels move.
+- [!] ⚡ **Worker pool for chunk lowering, glyph raster, and hashing** — the frame is single-threaded: the threads core spawns serve other work (`reactive/task/pool.rs` for user tasks, `app/telemetry.rs`, the hot-reload builder), and no pass of `runtime/frame.rs` runs off the caller's thread.
+  - Measured 2026-12-12, and it is why the item is deferred: the entire surface a pool could parallelise is
+    **scene_build 200 µs + upload 78 µs per frame** on the same workload, against a 3.35 ms frame. A perfect 4×
+    on all of it saves 190 µs (**1.1% of a 60 Hz frame**), and a pool round-trip costs tens of µs before any work
+    moves. An annotation overlay draws a handful of shapes; there is no large document to lower.
+  - Why deferred, not dropped: the item is the *precondition* of several later ones (the arena must be read-only
+    during parallel work, and the caches must key on content ids), so it does not get cheaper by being needed
+    late. It revives when a single frame's lowering crosses ~1 ms — measured, not guessed.
   - Where: `crates/core/riode-core/src/runtime/frame.rs` (the pass sequence), `crates/engines/riode-engine-wgpu/src/glyph/raster.rs`, `renderer/scene_build/rasterize.rs`.
-  - Gate: CPU frame time for the `demo3` mixed workload drops with core count, and no shared mutability is introduced into `TreeArena` (see `audit.md` H1/C1 — the arena must be read-only during parallel work).
-  - Needs: double-buffered scene snapshot; per-worker caches keyed by content id (next group), not by pointer.
+  - Gate, when revived: CPU frame time for the `demo3` mixed workload drops with core count, and no shared mutability is introduced into `TreeArena` (see `audit.md` H1/C1 — the arena must be read-only during parallel work).
 - [ ] ⚡ **Uber-shader / precompiled material pipelines** — a material pipeline is still created on first use of a pass combination, and WGSL is composed per pass at that moment.
   - Why: first-use pipeline creation is a frame hitch, and string-composed shaders forbid a precompiled variant set.
   - Where: `crates/engines/riode-engine-wgpu/src/material_pipeline.rs`, `pipeline/`.
   - Gate: a steady-state run of every demo creates no pipeline after warmup (`gpu_memory_report` / pipeline counters flat).
-  - Needs: the paint-ABI extraction below; do not attempt it first.
+  - Needs: one number first — `system.startup_renderer_pipelines_ns` against `system.process_start_to_first_render_ns`
+    on the startup scenario. A hitch that is 3 ms of a 40 ms start is worth precompiling; 0.3 ms of 40 ms is not.
+    Then the paint-ABI extraction below; do not attempt it first.
 - [ ] ⚡ **(optional) full-repaint frames rendered directly to the swapchain** — skip the persistent-canvas round trip when a frame repaints everything.
   - Why: one full-screen blit per fully-invalidated frame is pure bandwidth.
   - Where: `crates/engines/riode-engine-wgpu/src/renderer/present.rs`, `renderer/scene.rs`.
   - Gate: identical pixels to the persistent path on a forced full repaint, measured as one blit less per frame.
-  - Needs: a decision that the persistent canvas is not the only target the damage model serves.
+  - Needs: two numbers first — the toggle's start-to-first-pixel (`system.process_start_to_first_render_ns`) and
+    the full-frame blit's cost from the GPU timestamp queries. One 1024×600 blit is ~2.5 MB of bandwidth; if that
+    is microseconds on the target GPU, this item is the same 3×-on-1 µs shape as the two above and goes too.
+    Also: a decision that the persistent canvas is not the only target the damage model serves.
 
 ## Paint contract, identity, and owners
 
@@ -92,6 +111,10 @@ second backend. Domain-isolation findings keep their IDs in `audit.md`; defensiv
 
 ## Measurement (the gate for everything above)
 
+- **An optimisation item survives only if its target is a measurable share of the budget it improves.** The
+  rule the 2026-12-12 measurement pass adopted: state the metric, state the share, and drop the item when the
+  best case is a large multiplier on a small quantity (`workload_baseline` put two of these items at 0.6% and
+  1.1% of a 60 Hz frame, which is why they are deferred).
 - Counters before/after, per frame: chunks (fresh vs replayed), layers opened, root-layer clears, render passes, draw calls, pipeline switches, scissor changes, bytes uploaded, atlas repacks, material pipelines created, damage rects and damaged area / window area, emitted vertices per damaged pixel.
 - Probes already in the tree: `frame_profile`, `frame_trace`, `RIODE_VERIFY_FRAMES`, `PlanCensus`, `gpu_memory_report`, GPU timestamp queries. Add only what a decision needs.
 - Demos to profile: `motion_reorder` (transform motion + layers), `motion_accordion` (layout motion + layers), `scroll_demo` (scroll blit fast path), `liquid_glass` (backdrop), `demo3` (mixed/text).
