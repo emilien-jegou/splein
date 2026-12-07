@@ -10,13 +10,19 @@ construction; `send()` blocks, because the caller is always a backend
 thread in this family.
 - `Response`: a non-2xx status is *not* an error unless the caller asks
 with `error_for_status()`.
+- `RetryPolicy`: what a non-2xx is worth. 5xx and 429 wait out their
+`Retry-After` and try again; a budget that is spent hands the last response
+back, because in this crate the server's last answer *is* the value. Installed
+with `HttpClient::retry(policy)` and off by default — a retried request is a
+request the server sees twice, and only the caller knows whether that is safe.
 - `Transport`: where a request goes. `TcpTransport` speaks HTTP/1.1 over
 `std::net`; TLS is a backend decision (`net-backend-tls`) that is not made
 here, so `https` reports that honestly instead of failing obscurely.
 - `use_online`: connectivity as a signal, for `refetch_on_reconnect`.
 
-Deferred: `on_status` retry hooks, multipart bodies, cookie jars, compression
-and HTTP/2 — each is listed in `roadmap/toolkit.md`, in the net section.
+Deferred: `on_status` *callbacks* (the policy picks the verdicts; a user closure
+does not), multipart bodies, cookie jars, compression and HTTP/2 — each is
+listed in `roadmap/toolkit.md`, in the net section.
 
 ## The degrade rule
 

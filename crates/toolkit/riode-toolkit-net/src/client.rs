@@ -8,6 +8,7 @@ use std::time::Duration;
 use riode_toolkit_common::{use_runtime, Runtime, Shared};
 
 use crate::header::{HeaderName, HeaderValue};
+use crate::middleware::RetryPolicy;
 use crate::request::Request;
 use crate::transport::{Limits, TcpTransport, Transport};
 use crate::url::Url;
@@ -20,6 +21,8 @@ pub struct ClientInner {
     pub(crate) limits: Limits,
     pub(crate) transport: Arc<dyn Transport>,
     pub(crate) middleware: RwLock<Vec<Middleware>>,
+    /// Installed by [`HttpClient::retry`]; absent means one attempt per send.
+    pub(crate) retry: Option<RetryPolicy>,
 }
 
 /// One middleware step: request in, request out.
@@ -115,6 +118,7 @@ pub struct HttpClient {
     headers: Vec<(HeaderName, HeaderValue)>,
     limits: Limits,
     transport: Option<Arc<dyn Transport>>,
+    retry: Option<RetryPolicy>,
 }
 
 /// The runtime's HTTP client, configured on first use.
@@ -127,6 +131,7 @@ pub fn use_http_client() -> HttpClient {
         headers: Vec::new(),
         limits: Limits::default(),
         transport: None,
+        retry: None,
     }
 }
 
@@ -180,6 +185,17 @@ impl HttpClient {
         self
     }
 
+    /// Retries a non-2xx the policy considers worth another attempt, inside [`Request::send`].
+    ///
+    /// Off by default, and deliberately so: a retried request is a request the server sees twice,
+    /// and only the caller knows whether that is safe for its method. When the policy's budget is
+    /// spent, `send` returns the last response rather than an error — a non-2xx is a value in this
+    /// crate, and the last thing the server said is the answer.
+    pub fn retry(mut self, policy: RetryPolicy) -> Self {
+        self.retry = Some(policy);
+        self
+    }
+
     /// Installs the client on the current runtime, returning a handle.
     pub fn call(self) -> Http {
         self.install(&use_runtime())
@@ -202,12 +218,24 @@ impl HttpClient {
             let different_headers = self.headers != existing.headers;
             let different_limits = self.limits != existing.limits;
             let different_transport = !transport_matches(&existing.transport, self.transport.as_deref());
-            if different_base || different_headers || different_limits || different_transport {
+            let different_retry = self.retry.is_some() != existing.retry.is_some()
+                || self
+                    .retry
+                    .as_ref()
+                    .zip(existing.retry.as_ref())
+                    .is_some_and(|(mine, installed)| mine.max_retry_demands != installed.max_retry_demands);
+            if different_base
+                || different_headers
+                || different_limits
+                || different_transport
+                || different_retry
+            {
                 tracing::warn!(
                     target: "riode::toolkit",
                     "use_http_client called again with a different configuration \
                      (base: {different_base}, headers: {different_headers}, \
-                     limits: {different_limits}, transport: {different_transport}); the first wins"
+                     limits: {different_limits}, transport: {different_transport}, \
+                     retry: {different_retry}); the first wins"
                 );
             }
             return Http((*existing).clone());
@@ -220,6 +248,7 @@ impl HttpClient {
                 .transport
                 .unwrap_or_else(|| Arc::new(TcpTransport::new())),
             middleware: RwLock::new(Vec::new()),
+            retry: self.retry,
         };
         let shared = Shared::with(&runtime, move || Arc::new(inner));
         Http((*shared).clone())

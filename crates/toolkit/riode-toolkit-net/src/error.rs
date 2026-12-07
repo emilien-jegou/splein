@@ -74,6 +74,18 @@ pub enum NetError {
     Cancelled,
 }
 
+impl From<crate::middleware::MiddlewareError> for NetError {
+    fn from(error: crate::middleware::MiddlewareError) -> Self {
+        use crate::middleware::MiddlewareError;
+        match error {
+            MiddlewareError::Net(net) => net,
+            // The exchange loop asks the cancellation token before each attempt, and that token's
+            // only answer is the cancellation itself — so this is not a lossy mapping.
+            MiddlewareError::Hook(_) => Self::Cancelled,
+        }
+    }
+}
+
 impl From<NetError> for HookError {
     fn from(error: NetError) -> Self {
         match error {

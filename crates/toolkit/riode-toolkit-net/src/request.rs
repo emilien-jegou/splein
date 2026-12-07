@@ -9,6 +9,7 @@ use serde::Serialize;
 use crate::client::ClientInner;
 use crate::error::{NetError, NetResult};
 use crate::header::{pair, HeaderName, HeaderValue};
+use crate::middleware::exchange_with_retry;
 use crate::response::Response;
 use crate::url::{encode, Url};
 use crate::wire::{Method, WireRequest};
@@ -141,7 +142,19 @@ impl Request {
         // a send needs (limits, transport, middleware) lives on the client.
         let inner = Arc::clone(&self.inner);
         let request = inner.rewrite(self.build()?);
-        let wire = inner.transport.exchange(&request, cancel, inner.limits)?;
+        // One attempt unless a policy is installed: the policy decides what a non-2xx is worth,
+        // and a spent budget hands the response back rather than an error, because the caller
+        // asked for the response and a non-2xx is a value here.
+        let wire = match inner.retry.as_ref() {
+            Some(policy) => exchange_with_retry(
+                policy,
+                inner.transport.as_ref(),
+                &request,
+                cancel,
+                inner.limits,
+            )?,
+            None => inner.transport.exchange(&request, cancel, inner.limits)?,
+        };
         Ok(Response::new(wire))
     }
 

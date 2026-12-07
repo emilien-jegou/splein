@@ -10,14 +10,19 @@
 //!   thread in this family.
 //! - [`Response`]: a non-2xx status is *not* an error unless the caller asks
 //!   with `error_for_status()`.
+//! - [`RetryPolicy`]: what a non-2xx is worth — 5xx and 429 wait out their
+//!   `Retry-After` and try again, and a budget that is spent hands the last
+//!   response back. Installed with `HttpClient::retry`, off by default because
+//!   a retried request is a request the server sees twice.
 //! - [`Transport`]: where a request goes. `TcpTransport` speaks HTTP/1.1 over
 //!   `std::net`; TLS is a backend decision (`net-backend-tls`) that is not made
 //!   here, so `https` reports that honestly instead of failing obscurely.
 //! - [`use_online`]: connectivity as a signal — [`Reachability`], three answers
 //!   rather than a `bool`, so "cannot tell" is not reported as online.
 //!
-//! Deferred: `on_status` retry hooks, multipart bodies, cookie jars, compression
-//! and HTTP/2 — each is listed in `docs/research/desired-more-toolkit-api.md` §3.9.
+//! Deferred: `on_status` *callbacks* (the policy decides the verdicts, not a
+//! user closure), multipart bodies, cookie jars, compression and HTTP/2 — each
+//! is listed in `docs/research/desired-more-toolkit-api.md` §3.9.
 //!
 //! ```rust,no_run
 //! # use std::cell::RefCell;

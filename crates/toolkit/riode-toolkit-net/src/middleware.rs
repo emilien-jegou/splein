@@ -1,8 +1,9 @@
 // Responsibility: Retry middleware: verdicts on non-2xx responses, Retry-After
-// parsing, and the exchange loop that decides when retries are exhausted.
+// parsing, and the exchange loop that spends a policy's budget.
 //
-// `Exhausted` is a local error type on purpose: exhaustion is a policy
-// outcome, not a transport failure, so `NetError` stays untouched.
+// Exhaustion is not an error: the last response the server sent *is* the answer, and a non-2xx is
+// a value in this crate. So `NetError` keeps its meaning — nothing about the transport failed —
+// and `MiddlewareError` only carries failures that happen before a response exists.
 
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -23,15 +24,9 @@ pub enum Retry {
     After(Duration),
 }
 
-/// A retry condition failing, or a transport error passed through.
+/// An exchange that failed before it produced a response.
 #[derive(Debug, thiserror::Error)]
 pub enum MiddlewareError {
-    /// The server demanded one retry verdict too many.
-    #[error("retries exhausted after {demanded} retry demands")]
-    Exhausted {
-        /// How many retry verdicts were demanded in total.
-        demanded: u32,
-    },
     /// The transport itself failed.
     #[error(transparent)]
     Net(#[from] NetError),
@@ -44,9 +39,10 @@ pub enum MiddlewareError {
 ///
 /// `now` and `wait` are injected so tests can fix the clock and observe the
 /// demanded delay without ever sleeping.
+#[derive(Clone)]
 pub struct RetryPolicy {
-    /// How many `Retry::After` verdicts one exchange may demand before
-    /// [`exchange_with_retry`] gives up with [`MiddlewareError::Exhausted`].
+    /// How many `Retry::After` verdicts one exchange may spend. The demand after the last one is
+    /// not waited out: [`exchange_with_retry`] hands that response back.
     pub max_retry_demands: u32,
     now: Arc<dyn Fn() -> SystemTime + Send + Sync>,
     wait: Arc<dyn Fn(Duration) + Send + Sync>,
@@ -116,30 +112,30 @@ pub fn retry_after(response: &WireResponse, now: &dyn Fn() -> SystemTime) -> Opt
 ///
 /// - a 2xx (or any response the policy passes on) is `Ok` — a non-2xx
 ///   response is a value, not an error;
-/// - the first `Retry::After` verdict waits and tries again;
-/// - a *second* `Retry::After` demand is exhaustion: `Err(Exhausted)`.
-pub fn exchange_with_retry<T: Transport>(
+/// - a `Retry::After` verdict within the budget waits the demanded delay and tries again;
+/// - a verdict the budget cannot pay for ends the loop with that response as `Ok`, because the
+///   last thing the server said is the answer. Only a transport failure, or a cancellation before
+///   an attempt runs, is an error.
+pub fn exchange_with_retry<T: Transport + ?Sized>(
     policy: &RetryPolicy,
     transport: &T,
     request: &WireRequest,
     cancel: &Cancel,
     limits: Limits,
 ) -> Result<WireResponse, MiddlewareError> {
-    let mut demanded = 0u32;
+    let mut spent = 0u32;
     loop {
         cancel.check()?;
         let response = transport.exchange(request, cancel, limits)?;
         match policy.verdict(&response) {
             Retry::None => return Ok(response),
-            Retry::After(delay) => {
-                if demanded >= policy.max_retry_demands {
-                    return Err(MiddlewareError::Exhausted {
-                        demanded: demanded + 1,
-                    });
-                }
-                demanded += 1;
+            // The budget is a number of waits, not a number of attempts: a demand it cannot pay
+            // for is where the retrying stops, and the response that asked for it is the answer.
+            Retry::After(delay) if spent < policy.max_retry_demands => {
+                spent += 1;
                 (policy.wait)(delay);
             }
+            Retry::After(_) => return Ok(response),
         }
     }
 }

@@ -56,14 +56,6 @@ the file.
   - Deferred 2026-12-12, conditionally: no crate or app in this tree depends on this one today
     (`grep` for dependents returns zero), so the failure it fixes has no instance yet. The deferral
     lapses on the first dependent — see the note at the top of this file.
-- [ ] 🐛 **Wire `RetryPolicy` into something, or delete it.** `src/middleware.rs` implements
-  `RetryPolicy::verdict`, `retry_after`, `parse_http_date` and `exchange_with_retry`; nothing in
-  `src/client.rs` calls any of them (`Http` holds a rewrite chain only).
-  - Why: the retry contract is tested but unreachable, and the facade doc still claims `on_status`
-    retry is deferred, which contradicts the file.
-  - Where: `src/middleware.rs`, `src/client.rs`, `src/lib.rs` (crate doc "Deferred" line).
-  - Gate: either an `Http` builder method installing the policy with a test that a 503 +
-    `retry-after` produces two exchanges, or the module is gone and the crate doc says so.
 - [!] 🐛 **Decide compression and multipart bodies.** Both are specced and neither exists: §3.8's
   transport table rows `gzip`/`brotli` behind `net-compression` (`flate2` / `brotli`), and §3.2's
   body row lists `.multipart(..)`. The crate doc instead files both under "Deferred … §3.9", a list
