@@ -38,11 +38,10 @@ Everything shipped stays shipped: `dbus`, `io`, `xdg`, `desktop`, `power`, `netw
 - [ ] 🐛 **The native `pipewire` backend, for real per-channel peaks.** The `pipewire` feature
   (`crates/toolkit/riode-toolkit-sound/Cargo.toml`) is declared and enables nothing; the shipped
   backend is `pw-dump` snapshots + `wpctl` defaults + `pw-cli` verbs, and nothing in it calls
-  `Peaks::handle`, so `level()` reports the zeros it was built with. The CLI meter path's decision is
-  already settled by the crate: `src/peaks.rs:94-100` records that `pw-top -b` carries no peak column
-  (checked against a live daemon), which contradicts `PeakSample`'s doc at `src/peaks.rs:7-10`. What is
-  left over from the abandoned branch is an orphan: `src/peaks_tests.rs` tests a `parse_pw_top_row`
-  that `src/peaks.rs` does not define, and no `mod peaks_tests` declares the file.
+  `Peaks::handle`, so `level()` reports the zeros it was built with. The CLI meter path is settled
+  and cannot be revived: `src/peaks.rs:94-100` records that `pw-top -b` carries no peak column
+  (checked against a live daemon), so there is no row parser to write. The tap itself is real and
+  tested (`peaks_tests` pins observe/land/release); only the producer is missing.
   - Why: a peak meter is the one audio control a CLI snapshot cannot fake; it is why the crate's own
     manifest calls `backend-cli` replaceable rather than finished (`Cargo.toml:13-18`) — the docs page
     (`documentation/src/components/sections/libs/sound.mdx`) teaches only the volume/mute verbs and
@@ -52,10 +51,9 @@ Everything shipped stays shipped: `dbus`, `io`, `xdg`, `desktop`, `power`, `netw
   - Gate: a real level on a playing sink, and in the same test binary the CLI backend's degraded
     `Availability` when `pw-dump` is absent.
   - Needs: `libpipewire-0.3` development headers in the devenv shell — absent today, which is why
-    the feature is empty — and one decision: whether the first meter is the `pw-top` single-peak path
-    (then `parse_pw_top_row` lands, `peaks_tests` is registered, and the column is confirmed on a
-    live daemon) or the native tap. Per-channel volume averaging from the registry also has known
-    quirks, so the native backend's channel math needs its own fixtures.
+    the feature is empty. Then one producer: a `pw_stream`/registry tap on the playing sink's
+    monitor that feeds `Peaks::handle` per frame. Per-channel volume averaging from the registry also
+    has known quirks, so the native backend's channel math needs its own fixtures.
 
   ```rust
   // before — the tap is observed, but nothing in the CLI backend calls `Peaks::handle`, so the
