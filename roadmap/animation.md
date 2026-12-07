@@ -81,24 +81,22 @@ are relative to `crates/core/riode-core/src/` unless they start with `crates/`, 
   - Re-open only for the transform case, and only by moving the ops ahead of the flatten — a paint
     ABI change, which belongs with `pipeline/`'s material work and not here.
 
-- [ ] 🧭 **A steady-state `animate=` prop.** The group schema
-  (`crates/core/riode-elements/macros/src/schema/group.rs`) declares `enter`, `exit`, `transition`
-  and `layout_id` and nothing for the middle phase, so `<g animate="opacity 1 y 0">` does not parse
-  while `enter=`/`exit=` do.
-  - Why: enter/steady/exit is one grammar in three phases; without the middle one a re-target is
-    spelled `.animated(t)` per prop.
-  - Where: `macros/src/schema/group.rs`, `riode-core/src/dsl/group_def.rs`, `dsl/presence.rs`
-    (`ExitDeclaration::parse` is the shape to reuse).
-  - Gate: all three phase strings share one parser test table; `animate=` re-targets on change.
-
-  ```rust
-  // before — the middle phase is a follower per prop, wired by hand
-  let x = spring.bind(target_x);
-  <g x={x.get()} opacity={opacity.get()} />
-
-  // after — enter/steady/exit are one grammar in three phases
-  <g animate="opacity 1 x 0" exit="opacity 0 ease 0.15" />
-  ```
+- [!] 🧭 **A steady-state `animate=` prop — blocked on the follower, not on a parser.** The phase
+  grammar has two of its three phases wired (`enter=`, `exit=`); `<g animate="opacity 1 x 0">` does
+  not parse. Note what this item now is *not*: the parser is trivial (`phases::parse` already accepts
+  the axes and `enter=`/`exit=` share it), and the work was never there.
+  - The obstacle is that every axis `animate=` could drive already **has a prop**: `opacity`, `x`,
+    `y`, and `scale` (through `transform=`). So the attribute would set the same four values in a
+    second vocabulary, with a different type (a string rather than a prop), a different resolution
+    order, and a different animation policy — `opacity={0.5}` snapping while `animate="opacity 0.5"`
+    glides is exactly the drift the one-primitive-per-concept decision forbids.
+  - What the axis actually needs is the follower: a changing `opacity={…}` (and `x={…}`/`y={…}`)
+    routed through the element's `transition=` when declared. Those three are scalars, so the
+    follower can carry them — this is the same gap the `transition=` item records from the
+    declaration side, and it is the one place to close it.
+  - Re-open as an attribute only if a phase form turns out to do something the props cannot: a
+    *sequence* (`animate="opacity 1 then y 0"`), or a pose whose axes cannot be spelled as props.
+    Until then, `animate=` would be a second spelling of four props.
 
 - [ ] 🧭 **Variant propagation to children, and orchestration inside a variant.** `VariantMachine`
   (`anim/variant.rs`) maps names to timelines and holds nothing else: a child does not resolve its
