@@ -4,7 +4,7 @@
 > `.agents/roadmap-process.md`
 
 The source is `docs/bug-investigations/odds.md`: 60 negative or neutral entries scored out of 5. This
-file carries the 24 scoring **3/5 and above**, priority is the score, and the sections are ordered by
+file carries the 23 scoring **3/5 and above**, priority is the score, and the sections are ordered by
 it; the 27 below the line are `odds-deferred.md`.
 
 A heading is a triage band, not certainty: the audit's rule is inherited — *finding a source location
@@ -28,14 +28,6 @@ there, because the tree moved after the audit was written.
     terminal one reported rather than iterated.
 ## 4/5 — negative
 
-- [ ] 🐛 **Logind availability can stay false after the live signals say otherwise** *(odds 8)* — the
-  flag is seeded from a snapshot, and a failed snapshot is not repaired by what follows.
-  - Why: consumers gate features on it; a false negative disables a working capability for the
-    session.
-  - Where: `crates/toolkit/riode-toolkit-system/src/session.rs`, and
-    `riode-toolkit-dbus/src/property_group.rs:67` (where a property resolves on the backend thread).
-  - Gate: a snapshot failure plus a session signal asserting availability flips true; a terminal bus
-    error leaving it false and saying why.
 - [ ] 🐛 **A bounded display feed sits behind an unbounded process-output queue** *(odds 9)* — the UI
   keeps N lines; the queue in front of it has no bound.
   - Why: bounding the visible slice is the cheap half, and the producer decides memory.

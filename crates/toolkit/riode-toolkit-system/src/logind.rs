@@ -27,6 +27,15 @@ pub enum LogindEvent {
     Gone,
 }
 
+/// Whether this event proves logind is answering.
+///
+/// The rule is deliberately one line and stated once: the head's availability
+/// follows *any* live signal, not the snapshot alone. `Gone` is the only event
+/// that says the opposite.
+fn answers(event: &LogindEvent) -> bool {
+    !matches!(event, LogindEvent::Gone)
+}
+
 /// The logind head: the session list and the sleep/shutdown lifecycle as
 /// reactive state, the power verbs and inhibitors as calls.
 #[derive(Clone)]
@@ -109,6 +118,14 @@ impl Logind {
 
     /// Applies one backend event. Runs on the reactive thread (bridge pump).
     pub fn handle(&self, event: &LogindEvent) {
+        // Availability means "logind is answering", and every event but `Gone`
+        // is logind answering. It used to be set from the initial `ListSessions`
+        // snapshot alone, so a snapshot that failed left a live session
+        // reporting `available == false` for the rest of the boot — and a
+        // consumer gating its verbs on that reading silently did nothing.
+        if answers(event) {
+            self.availability.set_available(true);
+        }
         match event {
             LogindEvent::SessionNew(id, path) => {
                 if self.addresses.get().iter().any(|(i, _)| i == id) {
@@ -154,7 +171,6 @@ impl Logind {
                 }
             }
             LogindEvent::InitialSessions(pairs) => {
-                self.availability.set_available(true);
                 for (id, path) in pairs {
                     self.handle(&LogindEvent::SessionNew(id.clone(), path.clone()));
                 }
@@ -265,5 +281,28 @@ fn emit_member(message: &zbus::message::Message, member: &str, sender: &BridgeSe
             }
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod availability_tests {
+    use super::{answers, LogindEvent};
+
+    /// Every live signal counts as proof, not just the snapshot: a failed
+    /// `ListSessions` used to leave a working logind reported as unavailable.
+    #[test]
+    fn every_event_but_gone_proves_logind_is_answering() {
+        let live = [
+            LogindEvent::SessionNew("1".into(), "/org/freedesktop/login1/session/1".into()),
+            LogindEvent::SessionRemoved("1".into(), "/org/freedesktop/login1/session/1".into()),
+            LogindEvent::PrepareForSleep(true),
+            LogindEvent::PrepareForSleep(false),
+            LogindEvent::PrepareForShutdown(true),
+            LogindEvent::InitialSessions(Vec::new()),
+        ];
+        for event in &live {
+            assert!(answers(event), "{event:?} is logind answering");
+        }
+        assert!(!answers(&LogindEvent::Gone), "Gone is the one that says otherwise");
     }
 }
