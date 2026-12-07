@@ -325,6 +325,27 @@ Two things it deliberately does not flag: `str::lines()`, which splits text
 already in memory and grows nothing, and `fs::read_to_string(path)`, which takes a
 path rather than a receiver.
 
+### R21 — a cast states a range, or it is not written
+
+`cast_sign_loss`, `cast_possible_wrap` and `cast_possible_truncation` are on
+workspace-wide. A numeric `as` is a promise about a range nobody checked: a
+negative count that becomes a huge `usize`, a width that wraps, a fraction
+truncated where a pixel was meant.
+
+The fix is not an `#[allow]` at the site, it is the value's producer narrowing
+once. A crate that turns floats into indices, texels or counts owns one door —
+a function taking the rounded value *and* the rounding it wants (`Floor`,
+`Ceil`, `Nearest`) and returning the target type or saturating at its bound —
+and every caller goes through it. One cast, one stated reason, one place to fix.
+
+`#[expect(clippy::cast_…, reason = "…")]` is the honest spelling where no
+fallible conversion exists: float to integer, a precision-losing integer to
+float, a `const fn`. `#[expect]` rather than `#[allow]` because it fails once
+the cast is gone, so the reason cannot outlive the site.
+
+The ratchet (R16) is what makes it stay true: the baseline reached zero and a
+new cast fails `cargo lint`.
+
 ## Review rules (not yet mechanically enforceable)
 
 ### R11 — declarative, immutable pipelines

@@ -56,11 +56,10 @@ that is a type, a menu descent that carries its budget, an opaque trash id, the 
 codec and reply block, and a picture decode reached only through a checked header).
 Every repair took `never-crash.md`'s order — a type that makes the defect unwritable first, a guard at
 the boundary last — and a class that repeats earns a `riode-lint` row so its next instance is a build
-failure. That row is its own file, `lint-guidelines.md`, and its filter
-is that a rule must be a sentence true in any Rust codebase: a silenced error, an unbounded read, an
-assertion that cannot fail, an identity taken from a rendering, a lossy cast. Ten of the fifty-eight
-findings are one of those shapes outright; the other forty-eight are type work, and a rule that needs
-a crate or module name to state is a finding wearing a rule's clothes, not a guideline.
+failure. Those rows were their own file, `lint-guidelines.md`, and it is closed: its filter was that a
+rule must be a sentence true in any Rust codebase — a silenced error, an unbounded read, an assertion
+that cannot fail, an identity taken from a rendering, a lossy cast — and five of them now fail the
+build (`docs/riode-lint.md` R18-R21). The last, the numeric cast, drained to an empty clippy baseline.
 **Closed 2026-12-06 — `namespace-props.md`.** A namespace is a prop group and a component may own
 one: `#[props(default_namespace = "on")]` on a `Props` record declares it, `on : member` from a call
 site and `: member` from a component that resolved the name are the two doors, and any other
@@ -72,123 +71,38 @@ type. Gate: `crates/core/riode-elements/tests/namespace_probe.rs`. Page work: th
 `documentation.md`'s queue.
 
 
-1. **`gestures.md` — the gesture, named instead of derived.** *(Owner's call, 2026-12-07: high
-   priority, `pinch` first.)* The engine publishes samples — a press, a move, a wheel delta, a key —
-   and that layer is complete; what an app author writes is the layer above it, and only
-   `on:drag-*` exists. The file names the nine gestures that earn a prop: `pinch` (scale, rotation
-   and a two-finger pan are three readings of the same two points, so they are one event), `swipe`
-   (the commitment a gesture's end makes, fired once), `pointer-cancel` (a correctness bug before it
-   is a feature — the tracker already clears the state and reports nothing), `context-menu`,
-   `long-press`, `key-up`, `focus`/`blur`, `ClickInfo::contacts` (a tap is a tap whatever the finger
-   count, which is macOS's smart zoom for free instead of a prop per platform), and
-   `PointerKind::Pen` (a pen in proximity is not a mouse, and enter/leave is already the right
-   life for it). **`pinch` landed 2026-12-07**: `input/gesture.rs` recognises two contacts and reads
-   scale, rotation and centroid against the origin the second contact made; `PinchInfo` is one
-   payload for a pinch, a pan and a twist; the router routes it to the common ancestor of both
-   contacts; and a pinch is never also a click. **`swipe` landed with it**: `SwipeInfo` carries a
-   direction, the travel and the throw's velocity, fired once at the gesture's end past two
-   thresholds — and a box that declares `on:swipe` becomes a drag target, because a swipe is a drag
-   that ended fast. **`pointer-cancel` landed with them**, closing the oldest hole of the three: the
-   tracker always cleared an abandoned gesture and never reported it, so a view could not learn that
-   its drag was over; a live pinch now reports `GesturePhase::Cancelled` first, and the press reports
-   `CancelInfo` after it. **`context-menu` landed too**: the secondary press is one named event, so
-   the `if e.button == Secondary` dance is gone, and a press that arrives while a button is held
-   cannot open a menu mid-drag. **`long-press` landed as well**: `LONG_PRESS_SECS` is the engine's,
-   the frame clock is what notices a still press, and the disarm — the half a hand-rolled timeout
-   forgets — is the engine's too. **`key-up` landed last**: a key release is the same `KeyEvent` with
-   `pressed: false`, it walks to `on:key-up` and to nothing else — running the press path on a
-   release would type the key twice — and the platform bridge now forwards both ends, which is the
-   half that made "the key is still held" unwritable. **`focus`/`blur` landed with it**: focus moved
-   silently before — the router wrote the `focused` axis bit and told nobody — so `on:focus` and
-   `on:blur` are the announcement, fired on the node itself with the bit already written, blur
-   first, and the typed channel is the bubbling half that gives a container its focusin. **A tap
-   became a tap whatever the finger count**: `ClickInfo` grew `contacts`, so a two-finger tap and a
-   three-finger one are the same click event with a different count — macOS's smart zoom is
-   `(2, 2)` in the burst machinery that already existed, not a prop per platform. The recogniser
-   answers `take_tap()`, the burst carries the count across the gap between the gesture's end and
-   the press's end, and both live in `input/click_burst.rs`. **`PointerKind::Pen` landed last**: a
-   `PointerEvent` says what is pointing (`Mouse` / `Pen` / `Touch`) and carries `force`, `HoverInfo`
-   carries both, and the hover life was already right — a pen in proximity enters and leaves with no
-   contact and no click. The platform half is recorded as fact, not as work: no current bridge can
-   report a pen, so every one of them says `Mouse`. Two rules: a gesture reports what the samples
-   cannot, and a gesture's life is `GesturePhase` — one enum, shared with the wheel. The groundwork
-   landed earlier the same day: `PointerEvent` carries a `PointerId`, and `ScrollPhase` became
-   `GesturePhase`. **Closed 2026-12-08** — nine gestures, one vocabulary, and one deferral left
-   (three/four-finger gestures are the compositor's). The page work is `documentation.md`'s queue.
-2. ~~`animation-triggers.md` — the motion that follows a gesture, not a `set`.~~ **Closed
-   2026-12-08**, the file is gone. The last item, and the reason it was still open, was the declared
-   scroll-driven timeline: `from=` plus `timeline=` is the enter's twin with scroll position where
-   the clock was — the phases are the CSS view-timeline words (`cover`, `entry`, `contain`, `exit`,
-   each with the percentage into it, and a phase named alone meaning its whole extent), and the
-   engine seeks the pose from the box's own crossing every frame. The design decision worth keeping
-   is the one that made it small: the pose is *paint* only, and the crossing is measured through the
-   node's layout slot (`TreeArena::node_slot_rect`) rather than through the box it draws, because a
-   measurement that reads its own answer chases itself one frame behind forever. The hook the file
-   had been asking for turned out to exist already as `ElementRef::viewport_progress()` — the item's
-   own note was looking for a free function the `hook-subject` lint had already retired. Before it:
-   FLIP (the layout pass seeds the offset, the engine decays it), the layout transaction
-   (`layout::transaction`, `layout::forget`), `drag=` on the box, `Computed::once()`,
-   `snap_to_nearest_label`, and both stagger dimensions. `ReorderAutoscroll` closed the reorder edge
-   cases the day before. The page work is `documentation.md`'s queue.
-3. ~~`lint.md` — the best-practice lint.~~ **Closed 2026-12-07**; the file is gone and the catalogue
-   is `docs/riode-lint.md` R17. Nineteen rules, warnings only. The last two were `manual-layout-motion`
-   (a `use_layout(` site, because the engine glides a moved box itself) and the arity rule's `->`
-   blind spot, which turned out to be two flat bracket counts rather than one. The lint now gates no
-   spelling it has not learned, so the obligation passed to grammar work: a new grammar arrives
-   with its rule.
-   ~~`props.md` — the value on the right of the `=`, and the name on the left.~~ **Closed
-   2026-12-07**: a bare value is a rule in `.agents/dsl.md` and `.agents/coding-style.md`, an `on:`
-   event takes its kebab name, `redundant-braces` and `prop-separator` report a copy that drifts back,
-   and the shape inventory is `tests/attr_value_probe.rs` (eighteen shapes, each with its braced
-   twin). The tree also produced the rule the traversal needed: a struct literal takes braces,
-   because an eager brace is what makes `fill=tone {..paint}` read as the struct literal
-   `tone { ..paint }` — `refuse_unbraced_struct_literal` errors and names `x={Foo { a: 1 }}`.
-   The page work is the second item of `documentation.md`'s queue.
-4. ~~`grammars.md` — one parser, one grammar.~~ **Closed 2026-12-09**; the file is gone. The
-   spelling audit led it and closed first — every shorthand family has a verdict and five rows found
-   real defects (the gap pair's direction, the per-prop colour copies, the missing `scale` axis, a
-   `translate` that panicked the proc macro, two holes in the `text:` namespace). Then the migration
-   finished: every attribute grammar is build-time, each lives in `riode-grammar` as a `Spec`, and
-   each value type reads it through `FromStr` (or an inherent `parse` where the stages belong to
-   another crate). The last ones each paid for themselves — `cols` and `place` had been the *looser*
-   of a pair, `w="100px"` compiled while `Size::from("100px")` panicked, and `paint` had no run-time
-   door at all, so `Paint::from_str` is new surface rather than a duplicate deleted. The property
-   table moved to `riode-elements-schema`, so the registry the call-site macros read is reachable
-   from outside the proc-macro crate, and `tests/syntax_table_probe.rs` pins it against the grammar
-   wrappers in both directions. `riode-facade/tests/grammar_docs_probe.rs` holds the six-section
-   doc block every `grammar::` re-export owes its reader. The last item, `riode_grammar!`, shipped as
-   its own crate (`riode-grammar-macros`): a word table declared once emits the build-time dispatch a
-   `#[prop]` bundle names and the `&str` twin that reads the same table, which is the half of
-   "a prop can own its grammar" that needs no parser. The half that does — a grammar with a shape —
-   is `dsl.md`'s `riode-macro-grammar`, because a proc macro can only call a parser it links.
-5. ~~`signatures.md` — what a call site may look like.~~ **Deferred 2026-12-09**: every redesign item
-   landed (the positional component constructors demoted to the generated builder, the bool sweep so
-   every flag setter names its parameter `on`, `Transition::ease(d)` plus a curve chain, the record
-   arguments, and the last two values — `Segment` for a timeline entry, `Release` for a scroll
-   release). The file now holds the two calls an agent cannot make alone: the D-Bus triple and the
-   marker methods for generated `bool` setters, both needing the owner to choose a spelling. The
-   lint's practices rule baselines the 115 remaining wide signatures and refuses new ones.
+**Closed on the way to this list, and left here as one line each:** `gestures.md` (2026-12-08 — nine
+gestures on one `GesturePhase`; three- and four-finger gestures are the compositor's),
+`animation-triggers.md` (2026-12-08 — the declared scroll timeline seeks the pose as paint and
+measures the crossing through the layout slot, so it cannot chase its own answer),
+`lint.md` (2026-12-07 — nineteen practice rules, warnings only, catalogue in `docs/riode-lint.md`
+R17), `grammars.md` (2026-12-09 — every attribute grammar build-time in `riode-grammar`, the property
+table in `riode-elements-schema`, `riode_grammar!` for a prop that owns a keyword table) and
+`lint-guidelines.md` (five rules now fail the build, `docs/riode-lint.md` R18-R21).
+`signatures.md` is deferred 2026-12-09: every redesign item landed, and the two calls left need the
+owner to choose a spelling — the D-Bus triple and the marker methods for generated `bool` setters.
 
-Then the existing list, in this order and for these reasons:
+What is left, in this order and for these reasons:
 
-6. `audit.md` — the tree is a closed domain now; what is left is the crates around it. Landed
+1. `audit.md` — the tree is a closed domain now; what is left is the crates around it. Landed
    2026-12-09: C1 (`ElementNode::reconcile` takes a `ReconcileCtx`, so no public signature in `dsl/`
    takes `&mut TreeArena`), H2 (`TreeArena::get_mut` is crate-only; an outside crate edits a node's
    *style* through `edit_style`), H1 (the damage list, the presence lists, the dirty outbox, the
    transform epoch and the window are crate-only, read through `window_size` / `is_settling_presence`),
    H3 (`NodeState`'s domain groups are crate-only; `leaf_state` stays public because it is the leaf
    extension point, and `axes_of` answers the one question a probe or inspector asks), plus H5, H6 and
-   H9. What keeps this at sixth is what `H4` still owes — the facade globs core, and `hot_reload` is
-   not behind a feature — plus the remaining 🔒 row (H10's raw GPU chain) and the M tier below them. Nothing outside this repository exploits any of it today, while the spellings ahead of it are
-   paid for by every app written now.
-7. `seams.md` — the child seam is the surface users write every day. Landed 2026-12-09: `.child()`
+   H9. What keeps this at the top is what `H4` still owes — the facade globs core, and `hot_reload` is
+   not behind a feature — plus the remaining 🔒 row (H10's raw GPU chain) and the M tier below them.
+   Nothing outside this repository exploits any of it today, but it is the last of the capability work
+   the hardening call named, and the spellings it fixes are the ones every app inherits.
+2. `seams.md` — the child seam is the surface users write every day. Landed 2026-12-09: `.child()`
    and `.splice()` take the same trait (`IntoSplice`), so text is a child through either name and
    `IntoChildList` — the elements-only twin — is gone; the tuple and array impls moved across, so
    nothing that compiled before stopped. Two of its five remaining items are asymmetries that make
    the documented rule false in practice.
-8. `scroll.md` — Stage 4 is half-built (`VirtualList` shipped, `Sheet` and `Tiles` did not), so the
+3. `scroll.md` — Stage 4 is half-built (`VirtualList` shipped, `Sheet` and `Tiles` did not), so the
    framework carries a component the plan says should have moved to `examples/`.
-9. `documentation.md` — the docs are the product surface, and three of its open items are pages the
+4. `documentation.md` — the docs are the product surface, and three of its open items are pages the
    plan maps and the site does not have yet.
 
 ### Medium priority
@@ -204,7 +118,6 @@ stopped competing with the spelling work an app author pays for today.
 
 | File | Feature | Created | Open | `[?]` | `[!]` | Status |
 | :--- | :--- | :--- | --: | --: | --: | :--- |
-| `lint-guidelines.md` | the general rules the audit earned — five shapes, no package names | 2026-12-06 | 1 | 0 | 0 | open — highest priority; the escape, `vacuous-assertion`, `unbounded-read` and `display-as-identity` landed 2026-12-06 (docs/riode-lint.md R18-R20), six findings now fail the build; only the workspace `cast_*` lints remain, and they need one `--update` |
 | `audit.md` | domain isolation — capability surfaces, gates, re-exports | 2026-12-02 | 4 | 0 | 2 | open — C1, H1, H2, H3, H5, H6, H7, H8, H9, M1, M2 and M7 landed 2026-12-09 (the reconciler takes a ctx; `get_mut` is crate-only and outside code edits style through `edit_style`; the PAM stub is an argv argument, not an environment variable; an `AssetId` is minted only by `hash()` or `FromStr`; the keymap has one writer, `input.bind`; the tree's plumbing fields and `NodeState` groups are crate-only, read through `window_size`/`is_settling_presence`/`axes_of`; the polkit flow is read through `flow()` and its `handle` door is crate-only; a `Storage` is reached only through `use_storage`, its byte verbs are crate-only, and `namespace(name)` gives a crate its own key space; the prelude globs `foundation::authoring` rather than `foundation::*`, and `hot_reload` left it; the `internal` module is gone, its emitted paths now aim at the doc-hidden `__contract`; a macro that cannot resolve the runtime crate now says so instead of guessing `::riode`; and the renderer's ten `RIODE_*` dials are a `RenderOptions` value read once by the host, so two arms live in one process; the motion preference has one writer, `input.set_reduced_motion`, which sets its own window's reveals and publishes the engine's copy, the free setter gone; the scheduler's runtime handle is crate-only behind `Engine::runtime()`, with `Signal::new` doc-hidden as the head-and-probe door the views never take; the hot-reload image names its rasterizer as `backend` with an allow-list instead of aliasing the engine to `wgpu`; `riode-input` no longer re-exports the DSL or `view!`; identity is written only by the reconciler (`Key`'s field and `LayoutNode.key` are closed, read through `key()`); the online probe is `OnlineProbe` so it stops sharing a name with NetworkManager's enum; a PAM conversation names an installed stack instead of taking a `pam.d` directory, answers stop carrying the dead `consumed` flag and no-op unless a prompt is awaited, and a failed password stops re-prompting at the third attempt; the device chain is a `probe` feature and `WgpuRenderer::gpu()` is behind it; the dead XDG resolver and the SIMD swizzle kernels are deleted; `ChildHandle` is no longer `Clone`; and `riode-toolkit-io` fakes processes through a `Spawner` port instead of shelling out) L1, L4, L5, M3, M4, M8, M9, M10, M11, M12, M15, M16 and half of M13/H10 landed with it; M14 and L3 are deferred with reasons, H4's `hot_reload` feature and M13's typed proxy factory stay open; H1/H3 stay the amplifier |
 | `audit-defensive.md` | defensive gates — the defensive half of the same audit | 2026-12-02 | 17 | 0 | 2 | open |
 | `glass.md` | the four upstream glass ports, shader for shader | 2026-11-29 | 26 | 0 | 0 | open |
@@ -226,7 +139,7 @@ stopped competing with the spelling work an app author pays for today.
 | `never-crash.md` | the panic policy — what may panic and what must not | 2026-12-05 | 3 | 0 | 0 | policy + 3 open |
 | `seams.md` | the child-value boundary, doc pins, verification debt | 2026-12-05 | 4 | 1 | 1 | open |
 
-Totals: **186 open, 4 unverified, 56 deferred**. Twenty features; ten closed.
+Totals: **185 open, 4 unverified, 56 deferred**. Nineteen features; eleven closed.
 
 The three numbers are the column sums, counted from the files rather than carried forward by hand;
 the drift that had accumulated (a `documentation.md` row one short, a `seams.md` deferral double
