@@ -68,6 +68,12 @@ the same one, or a chain draws a module it did not build. `fused_equals_split`
 and `reference_optimized_equivalence` in the engine's test suite are the two
 probes built on it.
 
+The compile pass keeps the same rule as the draw pass: the half of its work that depends
+on the tree's *shape* — which nodes open a chunk of their own, and in what order — is
+retained until that shape changes, and only the half that depends on this frame's rects and
+transforms runs per frame. A frame that moves one element does not re-derive the structure
+of the tree around it.
+
 The one that bites: **the re-layout is per frame, not per write.** A signal that
 changes every frame under a layout prop re-measures every frame; move that
 frequency into paint-side props or out of the animated path entirely.

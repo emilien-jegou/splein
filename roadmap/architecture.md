@@ -14,28 +14,6 @@ second backend. Domain-isolation findings keep their IDs in `audit.md`; defensiv
 
 ## Frame pipeline
 
-- [ ] ⚡ **Retained stacking tree** — `build_stacking_tree` still walks the whole tree every compiled frame, allocating a `StackingContext` per z-child (`SmallVec<Box<…>>`) and cloning `InheritedClips` per node.
-  - Why: O(N) walk plus allocations on every non-idle frame is the largest CPU term that does not scale down with what changed; a 1-pixel cursor blink pays for the whole tree.
-  - Where: `crates/core/riode-core/src/pipeline/compile/stacking.rs:67-159` (`build_stacking_tree`),
-    driven from `pipeline/compile/mod.rs:98`.
-  - Gate: the `stacking` entry in `frame_profile` stops scaling with total node count — a 10k-node animated demo reports the same pass time as a 100-node one.
-  - Measured 2026-12-14, which answers the "one number first" this item asked for. A probe that builds a flat
-    arena of N rows and times `build_stacking_tree` directly: 100 nodes 52.6 µs, 1 000 nodes 501 µs, 10 000 nodes
-    5 988 µs — **linear, ~500–600 ns per node in the debug profile** (call it 25–50 ns optimized, so a 10k-node
-    overlay still pays 250–500 µs of a frame for a walk that finds the same few hundred contexts). Per node the
-    walk does two `arena.get`, two affine multiplies, three `paint_layer()` calls, one `InheritedClips` clone and
-    a rect copy; none of those is individually wrong, which is why the fix is structural and not a faster loop.
-  - Shape of the fix, now that the cost is known: split the walk into a **partition** (which nodes are chunk roots,
-    their z, their parent, in paint order — a function of structure and style only) and a **place** (origins, bounds
-    and inherited clips, derived from rects and transforms each frame). The partition is what costs O(N); place
-    costs O(contexts). Retaining the partition therefore needs one new invariant — a tree revision that bumps on
-    every structural or stacking-relevant style edit — and the item is exactly as sound as that invariant is
-    complete: a missed bump serves a stale partition, which is a wrong-build bug rather than a slow frame. That is
-    the decision to take before writing it, not after.
-  - Where to look next: does anything already own that revision? `TreeArena` has generational `NodeId`s and a
-    transform epoch (`bump_tx_frame`) but no "shape changed" counter, and `mark_dirty` carries `DirtyFlags` per
-    node — so the cheapest honest version is a single arena counter bumped by `insert`/`remove_with`/`set_children`
-    and by `edit_style` when the edited field is one the partition reads.
 - [ ] ⚡ **GPU-side chunk placement** — a translate-only move already keeps its chunk (the base translation is
   normalized out of the key, `cache.rs:104-107`, and replay rebases the ops in `cache/translate.rs`), but the
   vertices are still shifted one at a time in `CachedChunk::append` and re-uploaded whole, and any scale or
