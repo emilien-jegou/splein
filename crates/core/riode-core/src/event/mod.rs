@@ -8,10 +8,10 @@ mod imports {
     pub(super) use crate::tree::{NodeId, TreeArena};
 }
 
-pub mod queue;
-pub mod stream;
-pub mod typed;
+pub(crate) mod queue;
+pub(crate) mod stream;
+pub(crate) mod typed;
 
-pub use queue::{drain, emit_from};
+pub(crate) use queue::{drain, emit_from};
 pub use stream::EventStream;
-pub use typed::{dispatch_up, TypedListeners};
+pub(crate) use typed::{dispatch_up, TypedListeners};

@@ -7,21 +7,21 @@ use crate::tree::TreeArena;
 use smallvec::SmallVec;
 
 /// Hierarchical stacking context partitioning nodes by z-index and overlay status.
-pub struct StackingContext {
-    pub node_id: NodeId,
-    pub z_index: i32,
-    pub abs_origin: Point,
+pub(crate) struct StackingContext {
+    pub(crate) node_id: NodeId,
+    pub(crate) z_index: i32,
+    pub(crate) abs_origin: Point,
     /// Ancestor clips to re-assert at the top of this context's chunk.
-    pub inherited_clips: crate::scene::chunk::InheritedClips,
+    pub(crate) inherited_clips: crate::scene::chunk::InheritedClips,
     /// Boxed: z-children are rare (most contexts have 0-2), so inline
     /// SmallVec storage avoids a heap trip per list per frame (N6).
-    pub negative_z: SmallVec<[Box<StackingContext>; 2]>,
-    pub positive_z: SmallVec<[Box<StackingContext>; 2]>,
+    pub(crate) negative_z: SmallVec<[Box<StackingContext>; 2]>,
+    pub(crate) positive_z: SmallVec<[Box<StackingContext>; 2]>,
 }
 
 impl StackingContext {
     #[inline(always)]
-    pub fn new(node_id: NodeId, z_index: i32, abs_origin: Point) -> Self {
+    pub(crate) fn new(node_id: NodeId, z_index: i32, abs_origin: Point) -> Self {
         Self {
             node_id,
             z_index,
@@ -54,17 +54,17 @@ fn clips_imposed_by(
 
 /// Recursively builds the stacking context tree and sorts negative/positive contexts.
 #[derive(Clone, Copy)]
-pub struct StackFrame<'a> {
-    pub parent_tx: Transform,
-    pub inherited: &'a crate::scene::chunk::InheritedClips,
+pub(crate) struct StackFrame<'a> {
+    pub(crate) parent_tx: Transform,
+    pub(crate) inherited: &'a crate::scene::chunk::InheritedClips,
 }
 
-pub struct StackWalk<'a> {
-    pub count: &'a mut usize,
-    pub bounds: &'a mut Vec<ResolvedRect>,
+pub(crate) struct StackWalk<'a> {
+    pub(crate) count: &'a mut usize,
+    pub(crate) bounds: &'a mut Vec<ResolvedRect>,
 }
 
-pub fn build_stacking_tree(
+pub(crate) fn build_stacking_tree(
     arena: &TreeArena,
     parent_id: NodeId,
     current_ctx: &mut StackingContext,

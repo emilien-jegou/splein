@@ -4,12 +4,12 @@
 /// What one compilation emitted beyond the chunk framing already counted by
 /// `CompileResult`. Diagnostics only — never load-bearing.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
-pub struct CompileCounters {
+pub(crate) struct CompileCounters {
     /// `BeginLayer` commands emitted this frame: the per-node offscreen
     /// layers the executor must realize (pass boundaries + full-surface
     /// clears per open on the wgpu path).
-    pub layers_opened: usize,
+    pub(crate) layers_opened: usize,
     /// `DrawSurface` ops emitted this frame: direct surface stamps
     /// (no offscreen).
-    pub surface_draws: usize,
+    pub(crate) surface_draws: usize,
 }

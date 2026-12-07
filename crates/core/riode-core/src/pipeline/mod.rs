@@ -57,13 +57,12 @@ mod imports {
     pub(super) use crate::tree::{DirtyFlags, TreeArena};
 }
 
-pub mod compile;
-pub mod damage;
-pub mod layout_motion;
+pub(crate) mod compile;
+pub(crate) mod damage;
+pub(crate) mod layout_motion;
 
 #[path = "layout_motion_tests.rs"]
 mod layout_motion_tests;
 
-pub use compile::{compile_scene_instrumented, CompileResult};
-pub use damage::{DamageOptions, DamagePlan};
-pub use layout_motion::{run_layout_motion, LayoutOffset};
+pub(crate) use compile::CompileResult;
+pub(crate) use damage::{DamageOptions, DamagePlan};

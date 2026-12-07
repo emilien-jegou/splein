@@ -18,7 +18,7 @@ use crate::layout::report::LayoutResult;
 use crate::tree::{DirtyFlags, NodeId, TreeArena};
 
 /// Index ranges (`start..end`) of children per line, in order.
-pub fn plan_lines(desired: &[f32], avail: f32, gap_main: f32) -> Vec<(usize, usize)> {
+pub(crate) fn plan_lines(desired: &[f32], avail: f32, gap_main: f32) -> Vec<(usize, usize)> {
     let mut lines: Vec<(usize, usize)> = Vec::new();
     if desired.is_empty() {
         return lines;
@@ -90,25 +90,25 @@ fn line_base(dist: Distribution, avail: f32, total_used: f32) -> f32 {
 /// the container, as in the single-line path); pass `INFINITY` when unknown.
 #[derive(Clone, Copy)]
 pub(crate) struct WrapLayout<'a> {
-    pub normal: &'a [NodeId],
-    pub desired: &'a [f32],
-    pub is_fill: &'a [bool],
-    pub grow: &'a [f32],
-    pub shrink: &'a [f32],
-    pub margins: &'a [f32],
-    pub min_sizes: &'a [f32],
-    pub content_w: f32,
-    pub content_h: f32,
-    pub pad: Padding,
-    pub align: Alignment,
-    pub dist: Distribution,
-    pub gap_main: f32,
-    pub gap_cross: f32,
+    pub(crate) normal: &'a [NodeId],
+    pub(crate) desired: &'a [f32],
+    pub(crate) is_fill: &'a [bool],
+    pub(crate) grow: &'a [f32],
+    pub(crate) shrink: &'a [f32],
+    pub(crate) margins: &'a [f32],
+    pub(crate) min_sizes: &'a [f32],
+    pub(crate) content_w: f32,
+    pub(crate) content_h: f32,
+    pub(crate) pad: Padding,
+    pub(crate) align: Alignment,
+    pub(crate) dist: Distribution,
+    pub(crate) gap_main: f32,
+    pub(crate) gap_cross: f32,
     /// Cross-axis distribution of the line bands themselves (`content=`, T3.6).
-    pub content: Option<Distribution>,
+    pub(crate) content: Option<Distribution>,
     /// When set, every line holds exactly this many cells and no line
     /// buckets by content — the `cols=` mode (T4.3).
-    pub force_cols: Option<usize>,
+    pub(crate) force_cols: Option<usize>,
 }
 
 #[allow(clippy::too_many_lines)]

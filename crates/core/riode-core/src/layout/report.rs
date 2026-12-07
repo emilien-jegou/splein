@@ -4,33 +4,27 @@ use crate::foundation::ResolvedRect;
 
 /// Layout execution result detailing exact work performed this frame.
 #[derive(Clone, Debug, Default)]
-pub struct LayoutResult {
+pub(crate) struct LayoutResult {
     /// Screen-space bounds of nodes whose layout was freshly recomputed.
-    pub recomputed_nodes: Vec<ResolvedRect>,
+    pub(crate) recomputed_nodes: Vec<ResolvedRect>,
     /// Screen-space bounds of nodes served directly from cache.
-    pub cached_nodes: Vec<ResolvedRect>,
+    pub(crate) cached_nodes: Vec<ResolvedRect>,
     /// Screen-space bounds of independent layout boundaries that executed.
-    pub boundary_nodes: Vec<ResolvedRect>,
+    pub(crate) boundary_nodes: Vec<ResolvedRect>,
     /// Total nodes inspected during the layout pass.
-    pub total_nodes: usize,
+    pub(crate) total_nodes: usize,
     /// Whether any layout calculation was executed.
-    pub laid_out: bool,
+    pub(crate) laid_out: bool,
 }
 
 impl LayoutResult {
-    /// Creates an empty layout result indicating zero recomputations.
-    #[inline(always)]
-    pub fn idle() -> Self {
-        Self::default()
-    }
-
     /// Marks that layout calculation ran this frame, without attributing it to a node.
     ///
     /// The root always recomputes on window resize, so reporting it would drown the
     /// signal this report exists for ("what below the root recomputed"). Callers skip
     /// the root's own box and call this instead.
     #[inline]
-    pub fn mark_laid_out(&mut self) {
+    pub(crate) fn mark_laid_out(&mut self) {
         self.laid_out = true;
     }
 
@@ -41,7 +35,7 @@ impl LayoutResult {
     /// last and evicts what it contains). Strict containment only — identical boxes
     /// are all kept, so same-geometry siblings never collapse into one.
     #[inline]
-    pub fn record_recomputed(&mut self, screen_rect: ResolvedRect) {
+    pub(crate) fn record_recomputed(&mut self, screen_rect: ResolvedRect) {
         self.recomputed_nodes
             .retain(|r| !(rect_contains(screen_rect, *r) && screen_rect != *r));
         self.recomputed_nodes.push(screen_rect);
@@ -51,14 +45,14 @@ impl LayoutResult {
 
     /// Records a node as served from cache in screen coordinates.
     #[inline]
-    pub fn record_cached(&mut self, screen_rect: ResolvedRect) {
+    pub(crate) fn record_cached(&mut self, screen_rect: ResolvedRect) {
         self.cached_nodes.push(screen_rect);
         self.total_nodes += 1;
     }
 
     /// Records an executed 2D layout boundary in screen coordinates.
     #[inline]
-    pub fn record_boundary(&mut self, screen_rect: ResolvedRect) {
+    pub(crate) fn record_boundary(&mut self, screen_rect: ResolvedRect) {
         self.boundary_nodes.push(screen_rect);
     }
 }

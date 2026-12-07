@@ -58,7 +58,7 @@ fn measure_child_mains(input: ChildIntrinsic<'_>) -> (Vec<f32>, Vec<f32>, f32, f
     (mains, crosses, main_total, cross_max)
 }
 
-pub fn measure_group_intrinsic(
+pub(crate) fn measure_group_intrinsic(
     arena: &mut TreeArena,
     group_id: NodeId,
     constraints: Constraints,

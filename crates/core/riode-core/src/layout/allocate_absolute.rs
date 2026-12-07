@@ -27,7 +27,7 @@ fn resolve_axis_1d(parent: f32, child: f32, m_start: f32, m_end: f32, align: Ali
 }
 
 /// Computes child resolved bounds for absolute positioning anchored relative to parent.
-pub fn resolve_absolute_child(
+pub(crate) fn resolve_absolute_child(
     node: &LayoutNode,
     parent_width: f32,
     parent_height: f32,

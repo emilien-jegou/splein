@@ -23,7 +23,7 @@ thread_local! {
 /// Queued rather than dispatched on the spot: an emitter is usually inside a handler, and the arena
 /// is mutably borrowed for the length of that dispatch. The frame drains the queue once the arena is
 /// free, so an emit from inside a listener is a real "after this", never a re-entrant walk.
-pub fn emit_from<T: 'static>(node: NodeId, event: T) {
+pub(crate) fn emit_from<T: 'static>(node: NodeId, event: T) {
     let erased: Rc<dyn Any> = Rc::new(event);
     PENDING.with(|pending| {
         pending
@@ -38,7 +38,7 @@ pub fn emit_from<T: 'static>(node: NodeId, event: T) {
 /// a message to remember. The return value is "something was delivered", which is what a caller needs
 /// to decide whether the listeners' writes still have to be drained — not whether a listener claimed
 /// the event, because a claim changes who sees the event, never whether the frame is still busy.
-pub fn drain(arena: &TreeArena) -> bool {
+pub(crate) fn drain(arena: &TreeArena) -> bool {
     let events = PENDING.with(|pending| std::mem::take(&mut *pending.borrow_mut()));
     let mut delivered = false;
     for (node, event, ty) in events {

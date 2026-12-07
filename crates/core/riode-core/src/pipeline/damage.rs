@@ -6,24 +6,24 @@ use crate::tree::{DirtyFlags, NodeId};
 
 /// Damage calculation plan containing aggregated damaged regions and removed node bounds.
 #[derive(Clone, Debug, Default)]
-pub struct DamagePlan {
+pub(crate) struct DamagePlan {
     /// Minimal non-overlapping damage rectangles.
-    pub region: DamageRegion,
+    pub(crate) region: DamageRegion,
     /// Screen-space bounds of nodes unmounted this frame.
-    pub removed_rects: Vec<ResolvedRect>,
+    pub(crate) removed_rects: Vec<ResolvedRect>,
 }
 
 /// Frame-level inputs for damage resolution.
 #[derive(Clone, Copy)]
-pub struct DamageOptions {
-    pub laid_out: bool,
-    pub scale_factor: f32,
+pub(crate) struct DamageOptions {
+    pub(crate) laid_out: bool,
+    pub(crate) scale_factor: f32,
 }
 
 impl DamagePlan {
     /// Computes damage regions, skipping un-mutated subtrees in O(M) when layout is clean.
     #[tracing::instrument(skip_all)]
-    pub fn compute(
+    pub(crate) fn compute(
         arena: &mut TreeArena,
         root: NodeId,
         removed_bounds: Vec<ResolvedRect>,

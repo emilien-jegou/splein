@@ -6,7 +6,7 @@ use crate::tree::kind::MeasureCtx;
 use crate::tree::NodeId;
 use crate::tree::TreeArena;
 
-pub fn resolve_desired_dimension(size: Size, intrinsic: f32, parent_dim: Option<f32>) -> f32 {
+pub(crate) fn resolve_desired_dimension(size: Size, intrinsic: f32, parent_dim: Option<f32>) -> f32 {
     let safe_intrinsic = if intrinsic.is_finite() {
         intrinsic.max(0.0)
     } else {
@@ -35,7 +35,7 @@ pub fn resolve_desired_dimension(size: Size, intrinsic: f32, parent_dim: Option<
     }
 }
 
-pub fn compute_intrinsic(
+pub(crate) fn compute_intrinsic(
     arena: &mut TreeArena,
     node_id: NodeId,
     constraints: Constraints,
@@ -77,7 +77,7 @@ pub fn compute_intrinsic(
     measure_intrinsic_uncached(arena, node_id, constraints, for_height)
 }
 
-pub fn compute_intrinsic_with_constraints(
+pub(crate) fn compute_intrinsic_with_constraints(
     arena: &mut TreeArena,
     node_id: NodeId,
     constraints: Constraints,

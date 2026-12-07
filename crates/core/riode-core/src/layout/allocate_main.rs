@@ -5,32 +5,32 @@ use smallvec::SmallVec;
 use crate::foundation::Distribution;
 
 /// Main-axis allocation plan containing resolved item sizes and gap interval.
-pub struct MainAllocPlan {
-    pub sizes: SmallVec<[f32; 8]>,
-    pub gap_px: f32,
+pub(crate) struct MainAllocPlan {
+    pub(crate) sizes: SmallVec<[f32; 8]>,
+    pub(crate) gap_px: f32,
 }
 
 /// Index-aligned per-item inputs for one main-axis distribution.
-pub struct MainAxisItems<'a> {
+pub(crate) struct MainAxisItems<'a> {
     /// Desired margin-box size of each item, outer margins included.
-    pub desired: &'a [f32],
+    pub(crate) desired: &'a [f32],
     /// Whether each item's main-axis sizing intent is `Size::Fill`.
-    pub is_fill: &'a [bool],
+    pub(crate) is_fill: &'a [bool],
     /// Share of the free space each item takes: `fill` is `1.0`, and `grow` is the multiplier.
-    pub grow: &'a [f32],
+    pub(crate) grow: &'a [f32],
     /// Shrink factor of each item.
-    pub shrink: &'a [f32],
+    pub(crate) shrink: &'a [f32],
     /// Outer margin sum of each item along the main axis.
-    pub margins: &'a [f32],
+    pub(crate) margins: &'a [f32],
     /// Min-content margin-box floor of each item, before clamping by its desire.
-    pub min_sizes: &'a [f32],
+    pub(crate) min_sizes: &'a [f32],
 }
 
 /// Allocates available main-axis space among flex siblings respecting shrink and margins.
 ///
 /// Every item also keeps its `min-*: auto` content floor, so a demanding sibling cannot crush
 /// another item's box to zero and silently remove its content from the display list.
-pub fn allocate_main_axis(
+pub(crate) fn allocate_main_axis(
     available_space: f32,
     gap_main: f32,
     distribution: Distribution,

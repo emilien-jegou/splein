@@ -19,11 +19,6 @@ use crate::layout::wrap::{layout_wrapped_horizontal, layout_wrapped_vertical, Wr
 use crate::tree::TreeArena;
 use crate::tree::{DirtyFlags, NodeId};
 
-pub fn layout_node(arena: &mut TreeArena, node_id: NodeId, constraints: Constraints) {
-    let mut result = LayoutResult::default();
-    layout_node_full(arena, node_id, constraints, &mut result, Point::ZERO);
-}
-
 /// Assigns a child's slot rect, marking it for layout when the slot changed.
 ///
 /// A repositioned child must re-resolve: its own descendants derive positions from
@@ -66,7 +61,7 @@ fn place_child(arena: &mut TreeArena, child: NodeId, rect: ResolvedRect) {
 }
 
 #[inline(always)]
-pub fn layout_node_full(
+pub(crate) fn layout_node_full(
     arena: &mut TreeArena,
     node_id: NodeId,
     constraints: Constraints,

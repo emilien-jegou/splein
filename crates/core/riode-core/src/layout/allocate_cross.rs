@@ -8,18 +8,18 @@ use crate::foundation::{Alignment, Size};
 /// width (which governs content wrapping), for a horizontal container it is height. The
 /// returned content size excludes margins; the offset includes the start margin.
 #[derive(Clone, Copy)]
-pub struct CrossMargins {
-    pub start: f32,
-    pub end: f32,
+pub(crate) struct CrossMargins {
+    pub(crate) start: f32,
+    pub(crate) end: f32,
 }
 
 #[derive(Clone, Copy)]
-pub struct CrossFlags {
-    pub fixed: bool,
-    pub fill: bool,
+pub(crate) struct CrossFlags {
+    pub(crate) fixed: bool,
+    pub(crate) fill: bool,
 }
 
-pub fn resolve_child_cross(
+pub(crate) fn resolve_child_cross(
     alignment: Alignment,
     parent_cross: f32,
     cross_size: Size,
@@ -57,7 +57,7 @@ pub fn resolve_child_cross(
 }
 
 /// Resolves cross-axis allocated dimension and coordinate offset within container bound.
-pub fn resolve_cross_axis(
+pub(crate) fn resolve_cross_axis(
     alignment: Alignment,
     parent_cross: f32,
     child_outer_cross: f32,

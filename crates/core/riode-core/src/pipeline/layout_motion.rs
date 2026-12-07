@@ -30,17 +30,17 @@ use super::imports::{layout_spring, DirtyFlags, Point, ScalarTrack, TreeArena};
 ///   which is what lets the box report an identity placement and the frame go
 ///   idle again.
 #[derive(Clone, Copy, Debug)]
-pub struct LayoutOffset {
+pub(crate) struct LayoutOffset {
     /// Horizontal displacement in logical px; positive means "drawn right of
     /// its slot".
-    pub x: ScalarTrack,
+    pub(crate) x: ScalarTrack,
     /// Vertical displacement, same convention.
-    pub y: ScalarTrack,
+    pub(crate) y: ScalarTrack,
 }
 
 impl LayoutOffset {
     /// A fresh offset seeded `dx`/`dy` away from its slot, on its way home.
-    pub fn new(dx: f32, dy: f32) -> Self {
+    pub(crate) fn new(dx: f32, dy: f32) -> Self {
         let spring = layout_spring();
         Self {
             x: ScalarTrack::new(spring, dx, 0.0),
@@ -54,7 +54,7 @@ impl LayoutOffset {
     /// gets moved again continues from where it is, which is what makes a
     /// second reorder land on top of the first instead of teleporting home.
     /// Seeding from rest would throw away the undecayed remainder.
-    pub fn seed(&mut self, dx: f32, dy: f32) {
+    pub(crate) fn seed(&mut self, dx: f32, dy: f32) {
         self.x.position += dx;
         self.y.position += dy;
     }
@@ -66,7 +66,7 @@ impl LayoutOffset {
     /// the frame's scale factor. Below it, plus a spent velocity, the remaining
     /// displacement rounds to the same device pixel: continuing to spring is a
     /// box that never quite arrives and a frame that never goes idle.
-    pub fn advance(&mut self, dt: f32, rest_px: f32) -> bool {
+    pub(crate) fn advance(&mut self, dt: f32, rest_px: f32) -> bool {
         self.x.advance(dt);
         self.y.advance(dt);
         let at_rest = self.x.position.abs() < rest_px
@@ -83,12 +83,12 @@ impl LayoutOffset {
     }
 
     /// Whether this offset displaces nothing at all.
-    pub fn is_zero(&self) -> bool {
+    pub(crate) fn is_zero(&self) -> bool {
         self.x.position == 0.0 && self.y.position == 0.0
     }
 
     /// The displacement to draw the box at.
-    pub fn offset(&self) -> Point {
+    pub(crate) fn offset(&self) -> Point {
         Point::new(self.x.position, self.y.position)
     }
 }
@@ -100,7 +100,7 @@ const REST_VELOCITY: f32 = 0.5;
 
 /// Half a device pixel, in logical px: the widest displacement that still
 /// rounds to a box's own device pixel.
-pub fn rest_threshold(scale_factor: f32) -> f32 {
+pub(crate) fn rest_threshold(scale_factor: f32) -> f32 {
     let scale = if scale_factor.is_finite() && scale_factor > 0.0 {
         scale_factor
     } else {
@@ -118,7 +118,7 @@ pub fn rest_threshold(scale_factor: f32) -> f32 {
 /// performed — which is what lets a still tree compile bit-identically to a
 /// build without the builtin.
 #[inline(always)]
-pub fn painted_rect(node: &crate::tree::LayoutNode) -> crate::foundation::ResolvedRect {
+pub(crate) fn painted_rect(node: &crate::tree::LayoutNode) -> crate::foundation::ResolvedRect {
     match node.layout_offset {
         Some(offset) if !offset.is_zero() => node.resolved_rect.shifted_by(offset.offset()),
         _ => node.resolved_rect,
@@ -134,7 +134,7 @@ pub fn painted_rect(node: &crate::tree::LayoutNode) -> crate::foundation::Resolv
 /// FLIP's invert step. Running there also puts the dirty marks in before the
 /// frame commit drains them, so a still-gliding box reaches this frame's damage
 /// list; a mark written after the commit would only be seen next frame.
-pub fn run_layout_motion(arena: &mut TreeArena, dt: f32, scale_factor: f32) -> usize {
+pub(crate) fn run_layout_motion(arena: &mut TreeArena, dt: f32, scale_factor: f32) -> usize {
     if arena.layout_movers.is_empty() {
         return 0;
     }

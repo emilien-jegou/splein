@@ -13,7 +13,6 @@ file-length	crates/core/riode-core/src/hot_reload/supervisor.rs
 file-length	crates/core/riode-core/src/input/router.rs
 file-length	crates/core/riode-core/src/input/selection.rs
 file-length	crates/core/riode-core/src/layout/engine.rs
-file-length	crates/core/riode-core/src/layout/frozen.rs
 file-length	crates/core/riode-core/src/layout/wrap.rs
 file-length	crates/core/riode-core/src/pipeline/damage.rs
 file-length	crates/core/riode-core/src/reactive/hooks.rs
@@ -131,7 +130,6 @@ module-import	crates/core/riode-core/src/layout/allocate_absolute.rs
 module-import	crates/core/riode-core/src/layout/allocate_cross.rs
 module-import	crates/core/riode-core/src/layout/allocate_main.rs
 module-import	crates/core/riode-core/src/layout/engine.rs
-module-import	crates/core/riode-core/src/layout/frozen.rs
 module-import	crates/core/riode-core/src/layout/group_measure.rs
 module-import	crates/core/riode-core/src/layout/measure.rs
 module-import	crates/core/riode-core/src/layout/min_size.rs

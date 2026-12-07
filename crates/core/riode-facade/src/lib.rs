@@ -4,7 +4,65 @@
 // needs the name to resolve to itself when it expands its own elements.
 extern crate self as riode;
 
-pub use riode_core::*;
+// ── The core contract, enumerated ────────────────────────────────────────────
+//
+// This list is the gate between the engine and an application: a module in
+// `riode-core` becomes a `riode::` path only by being named here with the reason
+// it is application surface. A `pub mod` in core is therefore not app API by
+// accident — it is app API when this file says so, which is what
+// `roadmap/audit.md` H4 asked the facade to be.
+//
+// The other half of the gate is in `crates/core/riode-core/src/lib.rs`: the
+// modules this list does not name (`layout`, `pipeline`, `event`) are
+// crate-private there, so an engine-internal module has no name an app can
+// write even by guessing. A name that survives both halves is one an app, the
+// documentation site and the element crates already spell.
+//
+// Adding a row is a promise of stability, not a convenience.
+
+/// The accessibility tree: roles, the extension point an assistant reads.
+pub use riode_core::a11y;
+/// Springs, tweens, the declared transitions and their controllers.
+pub use riode_core::anim;
+/// `AppConfig`, the extension trait and the overlay painter a host plugs in.
+pub use riode_core::app;
+/// Geometry, paint, text and colour primitives — the vocabulary a prop takes.
+pub use riode_core::foundation;
+/// Keys, pointers, gestures, hit-testing and the propagation they carry.
+pub use riode_core::input;
+/// The two layout verbs an app writes — `transaction(…)` for one landing window,
+/// `forget(&r)` so a box arrives instead of gliding. The passes behind them are
+/// crate-private in core; this module is two names wide.
+pub use riode_core::layout;
+/// Signals, effects, tasks and the ambient runtime they borrow.
+pub use riode_core::reactive;
+/// The backend seam: `BackendError` and the damage tiles an engine rasterizes.
+pub use riode_core::render;
+/// `Engine`, its frame report and the diagnostics a host reads.
+pub use riode_core::runtime;
+/// The compiled scene a backend draws — chunks, stacking, paint records.
+pub use riode_core::scene;
+/// The retained tree: layout nodes, dirty flags, and the leaf `Primitive` trait.
+pub use riode_core::tree;
+/// The dev loop's code swap. Absent without the feature, so a build that cannot
+/// swap code has no path to compile (`roadmap/audit.md` H4, step 2).
+#[cfg(feature = "hot-reload")]
+pub use riode_core::hot_reload;
+
+/// The authoring macros core exports at its root, named one by one: a glob would
+/// carry a new macro into every app without this file deciding to.
+pub use riode_core::{
+    computed, impl_chain_group_prop, impl_from_string_via_str, impl_shape_group_prop,
+    impl_value_from_number, initContext, parse_string_enum, use_signal,
+};
+/// The `define_hot_ui!` surface travels with the feature that owns it.
+#[cfg(feature = "hot-reload")]
+pub use riode_core::define_hot_ui;
+/// Hidden runtime-contract re-export used by generated macro paths — the nine
+/// types `view!` names, which are not app API and are not doc'd as such.
+#[doc(hidden)]
+pub use riode_core::__contract;
+
 // The one text module at last: `riode::text` IS the elements module (builder
 // + shaping stack + selection math). The engine core holds no text at all.
 pub use riode_elements::text;

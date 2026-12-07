@@ -61,7 +61,7 @@ pub struct LayoutNode {
     /// screen". `None` — a box that is not moving — costs one discriminant and
     /// keeps the placement arithmetic bit-identical to a build without the
     /// feature.
-    pub layout_offset: Option<LayoutOffset>,
+    pub(crate) layout_offset: Option<LayoutOffset>,
     /// Set by [`crate::layout::forget`]: the next placement of this box reads it as new, so the
     /// delta it would have glided from is not measured. Consumed by that placement.
     pub forget_layout: bool,

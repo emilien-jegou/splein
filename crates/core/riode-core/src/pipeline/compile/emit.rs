@@ -5,26 +5,26 @@ use crate::scene::{LayerId, PaintContext, SceneChunk, SceneCommand};
 use crate::tree::LayoutNode;
 
 #[derive(Clone, Debug)]
-pub struct NodeLayer {
-    pub needs_layer: bool,
+pub(crate) struct NodeLayer {
+    pub(crate) needs_layer: bool,
     /// The node carries paint but needs no isolation: its bundle stamps as
     /// one `DrawSurface` op (children keep painting above it in the same
     /// pass). Mutually exclusive with `needs_layer` at construction.
-    pub direct_paint: bool,
+    pub(crate) direct_paint: bool,
     /// Direct overlay stamped after inline children (`after_children`).
-    pub overlay: Option<LayerPaint>,
+    pub(crate) overlay: Option<LayerPaint>,
     /// The node's own box: shape geometry is resolved against it.
-    pub rect: ResolvedRect,
+    pub(crate) rect: ResolvedRect,
     /// The box the node's paint must cover: `rect` grown by the paint
     /// outsets. Every coverage consumer (layer region, clip, draw quad,
     /// overlay) reads this one value.
-    pub extent: ResolvedRect,
-    pub paint: LayerPaint,
+    pub(crate) extent: ResolvedRect,
+    pub(crate) paint: LayerPaint,
 }
 
 #[inline(always)]
 #[allow(clippy::too_many_arguments)]
-pub fn enter_node_frame(
+pub(crate) fn enter_node_frame(
     node: &LayoutNode,
     chunk: &mut SceneChunk,
     x: f32,
@@ -75,7 +75,7 @@ pub fn enter_node_frame(
 }
 
 #[inline(always)]
-pub fn exit_node_frame(
+pub(crate) fn exit_node_frame(
     node: &LayoutNode,
     chunk: &mut SceneChunk,
     layer_id: LayerId,
@@ -101,7 +101,7 @@ pub fn exit_node_frame(
     chunk.push(SceneCommand::PopOffset);
 }
 
-pub fn emit_node_content(
+pub(crate) fn emit_node_content(
     node: &mut LayoutNode,
     chunk: &mut SceneChunk,
     resize_window: bool,

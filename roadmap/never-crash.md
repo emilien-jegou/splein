@@ -87,7 +87,7 @@ silent catch was never the answer: it hides the one line that makes the freeze d
 | Cross-engine / expired signal use | `reactive/ambient.rs` `assert!` and its two siblings | No representable fallback: every alternative is a *wrong value*, not a slower one. Handles carry an epoch, `LAST` is per-thread, and the `assert!` names both |
 | Developer-time contract, **inside a caught boundary** | `reactive/hooks.rs` `no_scope`, duplicate keyed hook, hook type changed; `reactive/context.rs` no provider | Each fires inside a component body or element build, so the boundary turns it into a blank node plus one console line. Allowed **only while that boundary holds** — a hook called from a task closure is outside it and panics the task |
 | Debug-only panic, release degradation | `anim/transition.rs`, `anim/position.rs`, the `foundation/{sizing,spacing,alignment}` parsers, `riode-input` `keymap.rs`, `riode-elements` `text/mod.rs`, `group/marker_props.rs`, `scroll/snap.rs`, `scene/image.rs` (try) | House policy: a debug build names the typo, a release build logs and picks a safe value |
-| Tests, benches, `*_probe.rs` | `anim/scrub.rs`, `layout/frozen.rs`, `glyph/atlas.rs`, `group/*_tests.rs` | Never linked into an app |
+| Tests, benches, `*_probe.rs` | `anim/scrub.rs`, `glyph/atlas.rs`, `group/*_tests.rs` | Never linked into an app |
 
 Every row is cited by **construct**, not by line. The line numbers here had already drifted once,
 and a pointer that moves is worse than a name.

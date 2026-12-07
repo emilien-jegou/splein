@@ -63,7 +63,7 @@ fn resolve_replay(arena: &TreeArena, ctx: &StackingContext, viewport: ResolvedRe
 
 /// Recursively compiles hierarchical stacking contexts in strict painter's z-order.
 #[allow(clippy::too_many_arguments, clippy::only_used_in_recursion)]
-pub fn compile_stacking_context(
+pub(crate) fn compile_stacking_context(
     arena: &mut TreeArena,
     ctx: &StackingContext,
     scene: &mut Scene,

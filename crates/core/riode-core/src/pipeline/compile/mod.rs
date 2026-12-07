@@ -1,10 +1,10 @@
 // Single responsibility: Compiles display list commands, tracking newly emitted vs cached work.
 
-pub mod context;
-pub mod counters;
-pub mod emit;
-pub mod hierarchy;
-pub mod stacking;
+pub(crate) mod context;
+pub(crate) mod counters;
+pub(crate) mod emit;
+pub(crate) mod hierarchy;
+pub(crate) mod stacking;
 
 use crate::foundation::{DamageRegion, Point, ResolvedRect};
 use crate::scene::chunk::InheritedClips;
@@ -17,27 +17,27 @@ use stacking::{build_stacking_tree, StackFrame, StackWalk, StackingContext};
 
 /// Result of display list compilation detailing new work vs cached work.
 #[derive(Clone, Debug, Default)]
-pub struct CompileResult {
+pub(crate) struct CompileResult {
     /// Newly compiled drawing commands emitted this frame.
-    pub new_commands_emitted: usize,
+    pub(crate) new_commands_emitted: usize,
     /// Cached display list scene chunks reused from prior frames.
-    pub cached_chunks_reused: usize,
+    pub(crate) cached_chunks_reused: usize,
     /// Total stacking contexts evaluated.
-    pub stacking_contexts_count: usize,
+    pub(crate) stacking_contexts_count: usize,
     /// Bounding rectangles of all stacking contexts.
-    pub context_bounds: Vec<ResolvedRect>,
+    pub(crate) context_bounds: Vec<ResolvedRect>,
     /// Offscreen layers opened this frame (isolation only — plain material
     /// chains stamp direct and appear in `surface_draws` instead).
-    pub layers_opened: usize,
+    pub(crate) layers_opened: usize,
     /// Direct `DrawSurface` stamps emitted this frame.
-    pub surface_draws: usize,
+    pub(crate) surface_draws: usize,
 }
 
 /// Viewport intent for a compilation pass.
 #[derive(Clone, Copy)]
-pub struct CompileView {
-    pub viewport: ResolvedRect,
-    pub resize_window: bool,
+pub(crate) struct CompileView {
+    pub(crate) viewport: ResolvedRect,
+    pub(crate) resize_window: bool,
 }
 
 impl CompileResult {
@@ -47,7 +47,7 @@ impl CompileResult {
     /// frames; leaves use it to reuse nearby-shape buckets instead of cold
     /// shaping at every new width.
     #[tracing::instrument(name = "compile_scene", skip_all)]
-    pub fn compile(
+    pub(crate) fn compile(
         arena: &mut TreeArena,
         root: NodeId,
         scene: &mut Scene,
@@ -74,7 +74,7 @@ impl CompileResult {
 }
 
 /// Instrumented compilation executing stacking tree extraction and chunk generation.
-pub fn compile_scene_instrumented(
+pub(crate) fn compile_scene_instrumented(
     arena: &mut TreeArena,
     root: NodeId,
     scene: &mut Scene,

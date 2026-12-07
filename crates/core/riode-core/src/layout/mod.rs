@@ -58,23 +58,26 @@
 //!   resolves cross sizes first for exactly this reason. Custom [`Primitive`](crate::tree::Primitive)s must
 //!   honor the same order in `measure` or wrapped content above them mismeasures.
 
-pub mod allocate_absolute;
-pub mod allocate_cross;
-pub mod allocate_main;
-pub mod engine;
-pub mod frozen;
-pub mod desired;
-pub mod group_measure;
-pub mod measure;
-pub mod min_size;
-pub mod report;
-pub mod transaction;
-pub mod wrap;
+pub(crate) mod allocate_absolute;
+pub(crate) mod allocate_cross;
+pub(crate) mod allocate_main;
+pub(crate) mod desired;
+pub(crate) mod engine;
+pub(crate) mod group_measure;
+pub(crate) mod measure;
+pub(crate) mod min_size;
+pub(crate) mod report;
+pub(crate) mod transaction;
+pub(crate) mod wrap;
 
 pub(crate) mod forget;
 
-pub use engine::{layout_node, layout_node_full};
+pub(crate) use engine::layout_node_full;
+pub(crate) use report::LayoutResult;
+
+// The only two names an app writes in this module: a transaction window and a
+// forget. Every pass in here (`engine`, `measure`, `allocate_*`, `report`) is
+// the frame's own arithmetic and is crate-private — the module is public for its
+// two verbs, not for its machinery.
 pub use forget::forget;
-pub use frozen::FrozenLayout;
-pub use report::LayoutResult;
 pub use transaction::transaction;

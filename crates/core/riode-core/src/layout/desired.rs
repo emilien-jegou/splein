@@ -5,7 +5,7 @@ use super::measure::{compute_intrinsic, resolve_desired_dimension};
 use super::super::foundation::{Constraints, DesiredSize, IntrinsicSize, LayoutPresence};
 use super::super::tree::{TreeArena, NodeId};
 
-pub fn refit_leaf_to_width(arena: &mut TreeArena, id: NodeId, width: f32, resize_window: bool) {
+pub(crate) fn refit_leaf_to_width(arena: &mut TreeArena, id: NodeId, width: f32, resize_window: bool) {
     let style = arena.get(id).style.clone();
     if !arena.get(id).kind.is_leaf() {
         return;
@@ -18,7 +18,7 @@ pub fn refit_leaf_to_width(arena: &mut TreeArena, id: NodeId, width: f32, resize
     }
 }
 
-pub fn compute_child_desired(
+pub(crate) fn compute_child_desired(
     arena: &mut TreeArena,
     child_id: NodeId,
     constraints: Constraints,

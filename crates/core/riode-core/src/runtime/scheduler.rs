@@ -86,7 +86,7 @@ impl FrameScheduler {
     }
 
     #[tracing::instrument(skip_all)]
-    pub fn commit_frame(
+    pub(crate) fn commit_frame(
         &mut self,
         window_constraints: Constraints,
         layout_result: &mut LayoutResult,
