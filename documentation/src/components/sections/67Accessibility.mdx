@@ -1,0 +1,105 @@
+import SectionShell from "../../layout/SectionShell"
+
+export const code = `use riode::prelude::*;
+use riode::a11y::Role;
+
+#[component]
+pub fn Page() -> impl IntoElement {
+    view! {
+        <col gap=8>
+            // the literal spelling: a word from the role vocabulary
+            <g role="button" label="Close the panel" tab-index=0 w=32 h=32>
+                "x"
+            </g>
+            // the same declaration as a value, for a role chosen at runtime
+            <g role={Role::Link} label="Open the docs" tab-index=-1 w=32 h=32>
+                "docs"
+            </g>
+        </col>
+    }
+}
+`
+
+<SectionShell
+  description="role, label and tab-index: what a box declares to assistive technology, what the retained tree records, and what the bridge can publish today."
+  code={code}
+>
+
+## Three declarations, one record
+
+A box declares what it *is*, what it is *called*, and where it sits in the tab order. All three ride one
+plain-data record in the retained tree — a declaration, not a behaviour:
+
+```rust
+<g role="button" label="Close the panel" tab-index=0 on:click={…}>"×"</g>
+```
+
+| Prop | Takes | Meaning |
+| :--- | :--- | :--- |
+| `role` | a role word, or `Role::…` | the semantic role assistive technology reads |
+| `label` | any string, verbatim | the accessible name, announced instead of the content |
+| `tab-index` | an `i32` — `0` natural order, positive earlier, negative **removes** it | the tab position |
+
+The role vocabulary is deliberately small: only what the DSL can honour. `button`, `text-input`,
+`checkbox`, `radio`, `link`, `image`, `static-text`, `toggle` — the snake and kebab spellings both parse,
+and `role={Role::TextInput}` is the value form when the role comes from data. Anything outside the set
+is a compile error naming the eight, not a silent fallback to "generic", because a role the engine
+cannot honour is worse than no role at all.
+
+## What the tree holds
+
+The record is `riode_core::a11y::Accessibility` — `{ role, label, tab_index }`, every field optional, and
+a box that declares nothing is not exposed at all (`is_empty()` is the common case).
+
+Sampling it is a depth-first walk from a root: `riode_a11y::sample_tree(arena, root)` answers an
+`AccessibilityTree` of `AccessibleNode`s, each with the declared fields, its **absolute layout rect**
+(what a screen reader highlights) and its children in document order. A container that declares nothing
+stays out of the projection but still threads its children through, so a labelled button inside
+unlabelled boxes is still reachable.
+
+```rust
+// the shape of one accessible box
+pub struct AccessibleNode {
+    pub id: NodeId,
+    pub role: Option<Role>,
+    pub label: Option<String>,
+    pub tab_index: Option<i32>,
+    pub rect: ResolvedRect,
+    pub children: Vec<AccessibleNode>,
+}
+```
+
+## What reaches a screen reader
+
+`riode_a11y::to_atspi(tree)` maps that snapshot onto the AT-SPI shape: one object per node, path
+`/io/riode/node/<index>`, its role as the platform spells it (`"push button"`, `"check box"`, …), its
+name, its tab index, and its children's paths. The mapping is pure and complete.
+
+What is **not** wired yet is the publishing. `riode_a11y`'s `atspi` feature has `AtspiSocket::register`
+(one `GetItems` walk from `/org/a11y/atspi/accessible/root`, plus the registry announcement) and
+`AccessibilityExtension` (the tree plus a generation counter and an `on_change` hook), and no crate in
+this tree depends on it — so a box's declaration is recorded and read by nothing at runtime today. An
+app that wants it now registers the socket itself, on a backend thread, and re-publishes from
+`on_change`.
+
+Two consequences worth stating plainly:
+
+- **The socket exposes exactly `GetItems`** — `EXPOSED` is the contract, asserted against the interface.
+  A client that assumes the full `Accessible` interface finds no `GetRelations`, no `GetInterfaces`, no
+  `Parent` property, so there is no labelled-by and no member-of. That is a staged bridge rather than a
+  lying one, and a page or a tool that promises more is wrong.
+- **`disabled` and `selected` are interaction state, not accessibility.** They drive hit testing and the
+  `@disabled` / `@selected` axes; neither is part of the declared record, so no client hears "unavailable"
+  or "checked" from them today.
+
+## In React terms
+
+| riode | web |
+| :--- | :--- |
+| `role="button"` | `role="button"` |
+| `label="Close"` | `aria-label` (and there is no `aria-labelledby` yet) |
+| `tab-index=0` / `-1` | `tabindex="0"` / `tabindex="-1"` |
+| `sample_tree` | the accessibility tree a browser builds for you |
+| nothing sampling it | the browser's own tree, always published |
+
+</SectionShell>

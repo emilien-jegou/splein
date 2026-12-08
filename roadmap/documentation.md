@@ -77,6 +77,23 @@ embed-versus-runtime distinction and its two caps are unstated), **`attach`** (t
 point), and the **devtools inspector** (mentioned in passing in four pages, never taught). Each is a
 page, not a paragraph, which is why they are queued below rather than written here.
 
+## The accessibility page, 2026-12-16
+
+`67Accessibility.mdx`, registered in the three places, and written against the code rather than the
+intent — which changed the page's shape. What the code says:
+
+- The three props are a **plain-data record** (`riode_core::a11y::Accessibility { role, label, tab_index }`)
+  on the retained box, and the role vocabulary is eight words that map to AT-SPI names
+  (`button` → `"push button"`), with the literal spelling and value form both compiled into the hero.
+- `riode_a11y::sample_tree` projects it with absolute rects, `to_atspi` maps it, and `AtspiSocket`
+  publishes one `GetItems` walk — **and no crate in the tree depends on `riode-a11y`**, so nothing
+  samples and nothing publishes. The page says that outright, because the alternative was a page
+  describing a working bridge.
+- `disabled`/`selected` are interaction state, not part of the record; `EXPOSED` is `GetItems` alone, so
+  relationships are absent rather than empty.
+
+That gap is a `caveats.md` item now — it is a wiring job for whoever owns the engine, not a page.
+
 ## The picture page, 2026-12-16
 
 `<img>` had no page and the remote half had no door at all, so both closed in one pass — a page plus two
@@ -365,14 +382,6 @@ fragment but an opening example may not.
 
 ## Queued from features
 
-- [ ] 🧭 **Accessibility has props and no page** — `role`, `label`, `tab-index`, `selected` and
-  `disabled` are in the reference table and taught nowhere as a concept: no page says what a role
-  does, how a focus order is decided, or what a screen reader receives. `49Focus` covers focus
-  behaviour and stops there.
-  - Why: it is the one surface where getting it wrong is invisible to the developer and not to the
-    user.
-  - Where: a page beside `49Focus.mdx`, plus the `a11y.rs` prop surface in `riode-elements`.
-  - Gate: the page's example compiles and names what the engine actually forwards.
 - [ ] 🧭 **The devtools inspector is mentioned, never taught** — four pages say "the inspector
   shows…" without a page that opens it, says what a tree row reports, or how axes appear there.
   - Gate: a page whose commands run as written.

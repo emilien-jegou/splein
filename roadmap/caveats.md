@@ -117,6 +117,22 @@ true".
   - Gate: the owner answers whether a call site may state a component's inner spacing; whichever way,
     the setter list and the answer say the same thing.
 
+- [ ] 🧭 **An accessibility declaration is recorded and published by nobody** — found 2026-12-16 writing
+  `67Accessibility.mdx`. `role`, `label` and `tab-index` land in `riode_core::a11y::Accessibility` on the
+  retained box, and `riode-a11y` can do the rest of the job — `sample_tree(arena, root)` projects the
+  declarations with absolute rects, `to_atspi` maps them onto AT-SPI's shape, and behind the `atspi`
+  feature `AtspiSocket::register` + `AccessibilityExtension::on_change` publish them. **No crate in the
+  tree depends on `riode-a11y`**, so nothing samples the arena and no client is told anything.
+  - Why it matters: this is the one surface where doing nothing looks exactly like working, and the
+    declaration compiles, so a developer has no signal at all.
+  - Two smaller gaps in the same record: `disabled` and `selected` are interaction state (`@disabled`/
+    `@selected`), not part of `Accessibility`, so no client hears "unavailable" or "checked"; and the
+    socket exposes exactly `GetItems` (`EXPOSED`), so relationships — labelled-by, member-of — are absent
+    rather than empty.
+  - What would retire it: an engine (or app-shell) owner calling `sample_tree` after each build and
+    re-publishing from `on_change`, with `disabled`/`selected` added to the declared record beside the
+    other three.
+
 - [ ] 🧭 **A `<vec>`'s colour is a value, not a live prop** — found 2026-12-16 while compiling the
   `23VectorGraphic` example. `VectorElement` holds `fill: Color` and `path: Option<Arc<PathData>>` as
   plain fields, with `d(&str)` and `fill(impl Into<Color>)` as build-time setters, so

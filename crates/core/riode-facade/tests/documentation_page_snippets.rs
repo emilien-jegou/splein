@@ -189,6 +189,9 @@ mod snippet_64primitives {
 mod snippet_66images {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/66images.rs"));
 }
+mod snippet_67accessibility {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/67accessibility.rs"));
+}
 
 /// Every page that carries an example: its source, its name, the hash of its template.
 const PAGES: &[(&str, &str, u64)] = &include!(concat!(

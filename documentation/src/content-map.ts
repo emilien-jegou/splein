@@ -1,5 +1,6 @@
 /** slug -> mdx path relative to src/pages (resolved against import.meta.glob). */
 export const CONTENT: Record<string, string> = {
+  "accessibility": "../../components/sections/67Accessibility.mdx",
   "alignment": "../../components/sections/07Alignment.mdx",
   "anchors": "../../components/sections/06Anchors.mdx",
   "app-env": "../../components/sections/42AppEnv.mdx",
