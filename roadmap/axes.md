@@ -195,26 +195,40 @@ That is the "vacuously true" shape: nothing to audit, because a mismatch cannot 
 
 ## p2 — the shape is wrong, the work is larger
 
-- [ ] 🧭 **The `*_when` family is gone, so what is left is one bag** — 41 names, 41 twins deleted
-  (2026-12-16), and the schema's second flag went with them (also 2026-12-16): `CONDITIONAL` said "a
-  conditional write is possible" while `GATED` said "the setter composes the arm", and every name
-  carried both except `cols` and `content` — which carried only the first and had no `_when` twin
-  left to call, so their arm lowered to a setter that does not exist. Both flags are now one:
-  `GATED` is the question, the lowering has one route (`.gated(condition, |g| g.setter(…))`), and a
-  name without it is refused by name. The three size consts that answered the same question
-  (`supports_conditional_layout`, `conditional_setter`, `gated`, all constant) went too.
-  - What is left is the **call-site arm on a component tag**, which still rides `PropsWhen`: the arm
-    is packed into `__when_bag` (order, name, exclusive family, condition, apply closure) and the body
-    hands the bag to its box with `<g when=props_when>`. On a *group* a painted slot's arm is
-    `prop_when` (which never merges a part, so it is the one mechanism that cannot compose); on a
-    component tag the same arm has no box to apply to yet, hence the bag.
-  - Why the bag is not merely untidy: it is a second lowering for the same DSL shape, so a painted
-    prop is the one family whose arm takes a different road at a call site than inside a body.
-  - Where: `core/src/dsl/props_when.rs`, `elements/macros/src/engine/component_arms.rs`,
-    `elements/src/group/props_when_apply.rs`.
-  - Gate: `if @x { fill=… }` on a component tag lowers to the same `.gated(…)` call a group's does,
-    and `PropsWhen` is deleted — which needs the painted slot's value to be a `Prop` on the props
-    record (the `Prop<T>` unification), not a bag entry packed at the call site.
+- [ ] 🧭 **A call-site arm on a painted slot rides a bag, and it can be dropped in silence** — the
+  `*_when` family is gone (41 names, 41 twins deleted 2026-12-16) and the schema's second flag went
+  with it: `GATED` is now the whole question, the lowering has one route
+  (`.gated(condition, |g| g.setter(…))`), and a name without it is refused by name. What is left is
+  the one shape that has no setter to gate: **a painted slot on a component tag**.
+  - Why it needs its own mechanism: a prop of the component's own record takes `__when_<name>`; a
+    painted slot (`fill`, `stroke`, `outline`, `shadow`, `mask`) is not a value on the record but a
+    *stage list* on the body's box (`LayerPaint`, ordered by `(ORDER, NAME)` with exclusive families),
+    and the call site cannot reach that box. So the arm is packed into `PropsWhen` — order, name,
+    exclusive, condition, apply — and the body opts in with `<g when=props_when>`.
+  - **The bug this hides (found 2026-12-16):** `#[component]` injects `props_when` into every
+    component's arguments (`macros/src/lib.rs:128`), but the body only consumes it by *writing*
+    `when={props_when}`. A component that never writes it accepts `if @hovered { fill=0xFF0000 }` at a
+    call site, compiles, and paints nothing — where the same attribute written unconditionally is
+    refused by the record's dispatch ("`fill` is not an attribute of `Button`"). The conditional form
+    is the *less* checked of the two, which is backwards.
+  - The route, and it makes the DSL stricter in the honest direction: route the arm into the marker
+    bundle the component already declares for paint (`paint: GroupMarkerProps`, spread by
+    `{..paint}`), whose ops are `Fn(GroupElement) -> GroupElement`. The bundle gains
+    `prop_when::<M>(condition, args)`, recording `|g| g.prop_when::<M>(cond, value)` — the *same*
+    call a `<g>`'s own arm lowers to, so the two deliveries stop being two evaluations. A component
+    that declares no `paint:` bundle then refuses a conditional painted arm exactly as it refuses an
+    unconditional one, at compile time, with the message it already has.
+  - What that deletes: `dsl/props_when.rs`, `GroupElement::when`, the reserved `<g when=…>` attribute,
+    the `props_when` argument `#[component]` injects (and its MANIFEST entry), `FieldContext::props_when`
+    in `riode-widgets`, and the `when={props_when}` line in thirteen probes.
+  - Where: `core/src/dsl/props_when.rs` (delete), `core/macros/src/engine/props.rs` (the `when =`
+    dispatch arm, `__when_bag`), `core/macros/src/lib.rs` (the injected argument),
+    `elements/src/group/marker_props.rs` (`prop_when` on the bundle),
+    `elements/macros/src/engine/component_arms.rs` (the arm it emits).
+  - Gate: `if @hovered { fill=… }` on a component that declares `paint:` lands in the bundle and moves
+    its box; on one that does not, it is a compile error naming the attribute; `PropsWhen` and
+    `when=props_when` are gone from the tree, and `component_axes_probe.rs` asserts the painted half
+    through the bundle.
 
 **Both halves of the cycle question are answered (2026-12-16).** The *mediated* half (a frame that
 cannot settle) is one `unstable` incident with the stuck nodes as its detail — it cannot be a compile
