@@ -160,6 +160,15 @@ the *macro* put in scope — the case this replaces. Nothing checks that the bod
     still reads `bit(group::AXES, name)` — the box's list — so a body may write `if @pressed` on a group
     that does not publish `pressed`, and the box is still what names the bits. That conflation is this
     item's, and it is the last thing keeping `AxisBits` alive.
+  - Progress 2026-12-16 (latest): **`expose!` landed** — `expose!(open = is_open)` publishes a
+    signal as a declared axis, through `Axes::publish`, with the handle `#[component]` now puts in
+    scope for a `#[axe(group)]` argument (a body no longer spells `axes.handle()`). `expose_probe.rs`
+    pins both halves: the press reaches the published axis, and the caller's `if @open { fill=… }`
+    applies without the caller's body running again. The vocabulary is open too —
+    `#[axes] struct PanelAxes { open: bool }` compiles, an app name is momentary, and the engine's
+    five are the only ones that come from a constant. What that probe also shows is the next
+    blocker, unrelated to axes: the caller's arm only reached the box because the body wrote
+    `when={props_when}`, so a prop-bearing arm is still build-time (`Prop::when` is the fix).
   - Progress 2026-12-16 (later): **the mask is gone from the store.** `AxisMask`, `AXIS_CAPACITY` and
     `bit()` are deleted; `Axes` is now `{ state: Rc<RefCell<AxesState>> }` over `AxisSlot { name, value,
     source }` and answers by **name** — `declares`, `has`, `set`, `clear`, `write`, `publish`,

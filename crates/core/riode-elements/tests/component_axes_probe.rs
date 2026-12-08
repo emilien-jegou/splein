@@ -4,6 +4,8 @@
 //! One declaration — `#[axes] struct ButtonAxes { hovered: bool, pressed: bool }` carried by one
 //! `#[axe(group)]` argument — must produce the component's `AXES` const and the `HasAxes` impl,
 //! with the declaration order preserved for tools and the names resolved by name, not by index.
+//! The vocabulary is open: `open` and `empty` are names an app declares, and only the engine's five
+//! come from a constant.
 //! Nothing in the build notices when an axis is dropped from a hand-written list, so this probe
 //! names them: removing one is a test failure, not a silent narrowing of the DSL.
 
@@ -145,6 +147,58 @@ mod probe {
         assert!(!handle.has("hovered"), "unhover cleared the shared handle");
         assert_eq!(compiled_materials(&engine), 0, "the fill withdrew");
     }
+
+
+/// The vocabulary is the component's: `open` is not one of the engine's five names, and declaring it
+/// is the whole point — the component's body publishes it, or the call site overrides it. A closed
+/// list would have refused this declaration at the annotation.
+#[axes]
+pub struct PanelAxes {
+    hovered: bool,
+    open: bool,
+}
+
+#[component]
+fn Panel(#[axe(group)] axes: PanelAxes, tone: Option<u32>) -> impl IntoElement {
+    view! {
+        <g @=axes w=40 h=40>
+            if tone.is_some() {
+                <g w="fill" h="fill" fill={tone.unwrap()} />
+            }
+        </g>
+    }
+}
+
+#[test]
+fn an_app_named_axis_is_the_components_to_declare() {
+    assert!(declares(Panel::AXES, "open"), "an app name is declared like a native one");
+    assert_eq!(Panel::AXES.len(), 2);
+    let open = Panel::AXES.iter().find(|spec| spec.name == "open").expect("open");
+    assert_eq!(
+        open.kind,
+        riode_core::dsl::axis::AxisKind::Momentary,
+        "nothing in the engine writes an app name, so it is momentary"
+    );
+
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    runtime.borrow_mut().begin_build_window();
+    let cx = Cx::new(Rc::clone(&runtime));
+    let element = cx.enter_keyed("panel", || {
+        view! {
+            <Panel @open={true} if @open { tone=0xFF0000 } />
+        }
+        .into_element()
+    });
+    let mut engine = Engine::with_runtime(Rc::clone(&runtime), element, 200, 200);
+    runtime.borrow_mut().end_build_window(true);
+    engine.advance(1.0 / 60.0);
+    engine.frame();
+    assert_eq!(
+        compiled_materials(&engine),
+        1,
+        "an app-named axis carries a condition like any other"
+    );
+}
 
     /// A host whose view writes a conditional arm on the component tag itself —
     /// the T5.9 shape: the arm packs into a `PropsWhen` bag at the call site,

@@ -4,38 +4,35 @@ use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
 use syn::{Data, DeriveInput, Fields};
 
-/// The engine vocabulary a group field may name.
+/// The spec a group field names.
 ///
-/// The closed list is a fact about the mask today, not about the design: a native axis is one of
-/// the five states the input router and the focus controller write, and a group that named a sixth
-/// would index a bit nothing writes (`roadmap/axes.md`, the typed/open vocabulary item). A field is
-/// therefore `bool` and one of these names, and anything else is refused with the reason.
-fn spec_for(name: &str, span: proc_macro2::Span, runtime: &TokenStream2) -> syn::Result<TokenStream2> {
-    Ok(match name {
+/// A native name is the engine's own constant, so the router, the focus controller and a tool agree
+/// on what the name means. Any other name is the app's: it is momentary, because nothing in the
+/// engine writes it — the component's own body publishes it (`expose!`) or the call site overrides
+/// it. The vocabulary being open is the point: `open`, `empty`, `dragging` are the names an app's
+/// components have, and a closed list would stop the feature at the engine's five.
+fn spec_for(name: &str, runtime: &TokenStream2) -> TokenStream2 {
+    match name {
         "hovered" => quote! { #runtime::dsl::axis::HOVERED },
         "pressed" => quote! { #runtime::dsl::axis::PRESSED },
         "focused" => quote! { #runtime::dsl::axis::FOCUSED },
         "disabled" => quote! { #runtime::dsl::axis::DISABLED },
         "selected" => quote! { #runtime::dsl::axis::SELECTED },
-        other => {
-            return Err(syn::Error::new(
-                span,
-                format!(
-                    "`{other}` is not an axis this tree can write yet: a native axis is one of \
-                     hovered, pressed, focused, disabled, selected, and an app-defined one is \
-                     `roadmap/axes.md`'s typed vocabulary"
-                ),
-            ))
-        }
-    })
+        other => quote! {
+            #runtime::dsl::AxisSpec {
+                name: #other,
+                kind: #runtime::dsl::AxisKind::Momentary,
+            }
+        },
+    }
 }
 
 /// `#[axes] struct ButtonAxes { hovered: bool, pressed: bool }` — the interface a component
 /// publishes, and the value its body splats onto the box that owns the state.
 ///
-/// The fields are vocabulary, not storage: each names one axis and the order is the bit order (the
-/// same order `<g>` uses, so a `@=axes` splat and a plain `if @hovered` read one bit). The type
-/// carries the handle, so the group, the box, the body and a tool all see one mask.
+/// The fields are vocabulary, not storage: each names one axis, and the order is declaration order
+/// only — a name is a name, so no field owns a position. The type carries the handle, so the group,
+/// the box, the body and a tool all see one store.
 pub(crate) fn expand_axes_group(input: DeriveInput, runtime: &TokenStream2) -> syn::Result<TokenStream2> {
     let name = &input.ident;
     let Data::Struct(data) = &input.data else {
@@ -70,7 +67,7 @@ pub(crate) fn expand_axes_group(input: DeriveInput, runtime: &TokenStream2) -> s
         }
         seen.push(key.clone());
         let name = ident.to_string().replace('_', "-");
-        specs.push(spec_for(&name, ident.span(), runtime)?);
+        specs.push(spec_for(&name, runtime));
     }
     if specs.is_empty() {
         return Err(syn::Error::new_spanned(
@@ -92,7 +89,7 @@ pub(crate) fn expand_axes_group(input: DeriveInput, runtime: &TokenStream2) -> s
         }
 
         impl #name {
-            /// The axis names this group publishes, in bit order.
+            /// The axis names this group publishes, in declaration order.
             pub const AXES: &'static [#runtime::dsl::AxisSpec] = &[ #(#specs),* ];
         }
 

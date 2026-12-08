@@ -186,6 +186,39 @@ fragment but an opening example may not.
     the box's own handle. (The bit index it used to read is gone — an axis is read by name now — so the
     page should speak of the axis, not of a position in a list.)
 
+- [ ] 🧭 **A body publishes its own state as an axis with `expose!`** (landed 2026-12-16) — the fourth
+  piece of the axes story, and the one that makes the feature worth having:
+
+  ```rust
+  #[axes]
+  struct PanelAxes { open: bool }
+
+  #[component]
+  fn Panel(#[axe(group)] axes: PanelAxes) -> impl IntoElement {
+      let open = use_signal(false);
+      expose!(open = open);                      // the axis IS the signal
+      let toggle = open;
+      view! { <g @=axes when={props_when}><g on:click={move |_| toggle.toggle()} /></g> }
+  }
+
+  <Panel if @open { fill=0xFF0000 } />           // the caller configures from the child's state
+  ```
+
+  `expose!(name = signal)` is the only spelling: the source is a signal or a `computed`, read lazily,
+  so a caller's arm re-resolves without the calling body running again (pinned by
+  `expose_probe.rs`). A body may publish several pairs in one call. Nothing here is new syntax for
+  the reader of the page — `@open` in a condition already exists — so the page needs the *producer*
+  half: `#[axes]`, `#[axe(group)]`, `@=axes`, `expose!`, and the rule that an axis is a name the
+  component declares, never a name the caller invents.
+  - Why: today the only axes a page can teach are the engine's five, so a reader cannot derive that
+    `if @open` is something their own component can offer.
+  - Where: `38Components.mdx` (a component's interface) and the axes pages (`roadmap/axes.md`).
+  - Gate: one page shows the four pieces together, and no page shows `axes={handle}` or
+    `#[axe] name: bool`.
+  - Not yet true, and the page must not claim it: an app-named axis is declared and published, but a
+    call-site arm only re-resolves where the body threads `when={props_when}` into its box; the
+    `Prop::when` lowering is what removes that line.
+
 - [ ] 🧭 **A prop carries its own condition, and the replacement spelling is untaught** (2026-12-16) —
   with the caller-published attributes deleted, "this value while that signal holds" is
   `Prop::Static(base).when(move || sig.get(), other)` (or a `Signal` handed straight to the prop). Two

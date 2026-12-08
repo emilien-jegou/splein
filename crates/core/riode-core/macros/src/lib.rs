@@ -8,12 +8,14 @@ use syn::{parse_macro_input, ItemFn, Type};
 mod axes_group;
 mod component_axes;
 mod engine;
+mod expose;
 mod template;
 mod runtime_path;
 mod scope_args;
 
 use axes_group::expand_axes_group;
 use component_axes::axes_tokens;
+use expose::{expand as expand_expose, Expose};
 use engine::fmt as fmt_engine;
 use scope_args::{parse_scope_arg, ScopeArgs};
 
@@ -22,6 +24,30 @@ use scope_args::{parse_scope_arg, ScopeArgs};
 pub fn use_format(input: TokenStream) -> TokenStream {
     match runtime_path::resolve() {
         Ok(runtime) => fmt_engine::format_impl_entry(input, runtime),
+        Err(err) => err.to_compile_error().into(),
+    }
+}
+
+/// Publishes one of a component's declared axes from the state the body keeps.
+///
+/// ```ignore
+/// #[axes] struct PanelAxes { open: bool }
+///
+/// #[component]
+/// fn Panel(#[axe(group)] axes: PanelAxes) -> impl IntoElement {
+///     let open = use_signal(false);
+///     expose!(open = open);
+///     view! { <g @=axes><Button on:click={move |_| open.toggle()}>"x"</Button></g> }
+/// }
+/// ```
+///
+/// The source is read lazily, so a caller's `if @open` asks the signal when the prop resolves. It
+/// needs a `#[axe(group)]` argument, because that is what puts the instance's handle in scope.
+#[proc_macro]
+pub fn expose(input: TokenStream) -> TokenStream {
+    let parsed = parse_macro_input!(input as Expose);
+    match runtime_path::resolve() {
+        Ok(runtime) => expand_expose(parsed, &runtime).into(),
         Err(err) => err.to_compile_error().into(),
     }
 }
@@ -162,6 +188,19 @@ fn expand_component(input: ItemFn, args: ScopeArgs) -> syn::Result<proc_macro2::
         .map(|(ident, ty)| (ident, ty));
     thread_implicit_params(&input, &mut clean_sig, &runtime, threads_when, group_refs)?;
 
+    // The `#[axe(group)]` argument stays the body's own to splat; the *handle* behind it is what
+    // `expose!` publishes through, so it is put in scope here rather than spelled by every body.
+    // The name is double-underscored and never advertised: a body that reads it is doing something
+    // the DSL does not offer.
+    let mut body_block = block.clone();
+    if let Some((ident, ty)) = &group {
+        let inject: syn::Stmt = syn::parse_quote! {
+            let __riode_axes: #runtime::dsl::axis::Axes =
+                <#ty as #runtime::dsl::axis::AxesGroup>::handle(&#ident);
+        };
+        body_block.stmts.insert(0, inject);
+    }
+
     let mut body_sig = clean_sig.clone();
     body_sig.ident = body_name.clone();
     // The body is emitted without a visibility, so it stays module-private however
@@ -173,7 +212,7 @@ fn expand_component(input: ItemFn, args: ScopeArgs) -> syn::Result<proc_macro2::
         #[doc(hidden)]
         #[allow(non_snake_case)]
         #(#attrs)*
-        #body_sig #block
+        #body_sig #body_block
     })?;
 
     let mut call_args = arg_names.clone();
