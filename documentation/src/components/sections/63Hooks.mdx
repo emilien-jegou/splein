@@ -119,6 +119,55 @@ that is the failure mode hooks exist to remove. Handlers, `.map()` closures
 and `use_effect` bodies all take the `Copy` handle — there is no clone dance
 and nothing to go stale.
 
+## What a component publishes
+
+A `#[component]` writes a props type beside the function (`MixerProps`), and that
+type carries the signature as static text: `MANIFEST`, a `&'static [ComponentArg]`
+with one entry per argument in declaration order — the name, the type as written,
+the default as written, and three flags for the implicit sources: the `children`
+slot, an `#[expand]` record, and a `#[grammar(…)]` string form.
+
+```rust
+#[component]
+pub fn Mixer(
+    volume: f32,                            // required: no default to draw
+    #[prop(default = 0.8)] gain: f32,
+    #[prop(default)] muted: bool,           // the macro writes Default::default()
+    #[grammar(paint)] tint: Option<String>,
+    children: Vec<Element>,
+) -> impl IntoElement { … }
+
+MixerProps::MANIFEST
+//   volume    f32             -
+//   gain      f32             0.8
+//   muted     bool            ::std::default::Default::default()
+//   tint      Option<String>  -                            grammar paint
+//   children  Vec<Element>    -                            children
+```
+
+Every field is the author's own token text, which is the whole point: the manifest
+is a *rendering* of the signature, not a second declaration, so it cannot drift
+from the arguments it names. Nothing interprets a type — `Option<String>` reads as
+`Option<String>`, an enum reads as its own text, and deciding what that means is
+the reader's job. `ComponentArg::is_required()` is the one question a panel asks
+before it draws a default.
+
+The component boundary stows the list on the node it owns
+(`ComponentOwner::manifest`), so a tool answers *what does this box take* from the
+box itself — no name-to-manifest registry, and no per-component code in the tool.
+Its one reader today is the `riode-devtools` inspector, which draws it as a third
+line under the hover badge:
+
+```
+128x32 · Button
+(10, fill*) (10, shadow*)
+label: String = "Save" · children: Vec<Element> (children)
+```
+
+And the warning: `MANIFEST` is a debug format for tools. An app that parsed it to
+drive its own behaviour would be reading `stringify!` output, so build what you
+need from the signature instead.
+
 ## In React terms
 
 | riode | web |

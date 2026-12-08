@@ -49,8 +49,13 @@ three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path
     condition rule (let-chains and blocks, no unbraced struct literal), and says `presence=` is
     tag-only — pinned by `child_control_flow_probe` (compiles, nested chain, branch child counts) and
     `child_if_tests` (the extraction cases).
-- [ ] 🧭 **A component's own arguments are readable now, and no page says where** (from the closed
-  `dsl.md` `MANIFEST` item) — every `#[component]` publishes `PropsType::MANIFEST`, a
+- [?] 🧭 **A component's own arguments are readable now, and no page says where** (from the closed
+  `dsl.md` `MANIFEST` item) — **written 2026-12-15:** `63Hooks.mdx` gains *What a component
+  publishes*: the `Mixer` signature beside `MixerProps::MANIFEST`, the five entry shapes (required,
+  a stated default, `Default::default()`, a grammar'd string form, the children slot), the node half
+  (`ComponentOwner::manifest`), the inspector's third readout line as its one reader, and the warning
+  that parsing a `stringify!` rendering to drive behaviour is reading a debug format.
+  `ComponentArg::is_required()` is named as the question a panel asks. `astro build` green. — every `#[component]` publishes `PropsType::MANIFEST`, a
   `&'static [ComponentArg]` of name / type / default / `children` / `#[expand]` / grammar, each entry
   the author's own token text. It is a *rendering* of the signature, not a second declaration, so it
   cannot drift from the arguments it names, and nothing interprets a type: `Option<T>`, an enum and a
