@@ -73,6 +73,34 @@ fn Button(
     view! { <g axes=axes if @hovered { fill="#2a2a31" } if @pressed { fill="#3a3a44" } … /> }
 }
 ```
+// NB: axes=axes is so ugly. if you wan’t axes passthrough we could have something like:
+
+```rust
+#[component]
+// V1 the selective way
+fn Button(
+    #[axe] hovered: bool,
+    #[axe] pressed: bool,
+    label: String,
+) -> impl IntoElement {
+    // `hovered` and `pressed` are not in scope here, they are not props,
+    // and the caller cannot pass them. Only their names and ORDER matter.
+    view! { <g @hovered={hovered} @pressed={pressed} if @hovered { fill="#2a2a31" } if @pressed { fill="#3a3a44" } … /> }
+}
+
+// V2: full group passthrough via extend
+#[component]
+fn Button(
+    #[axe(extend)] axes: GroupAxes,
+    label: String,
+) -> impl IntoElement {
+    // now we can do axes=axes since axes is in scope. but @=axes is cleaner so let's do that
+    // instead:
+    view! { <g @=axes if @hovered { fill="#2a2a31" } if @pressed { fill="#3a3a44" } … /> }
+}
+```
+
+#[component]
 
 `component_axes::axes_tokens` emits `impl Button { pub const AXES: &[AxisSpec] }` plus `impl HasAxes
 for Button`, both in *declaration order*, and the doc comment says so: "Declaration order is the bit
@@ -147,25 +175,59 @@ It is also half-wired to a second, dead mechanism: `@name=value` additionally lo
 a typed `read::<T>()` — into `GroupDef.exposed_attributes`. **Nothing reads that vector.** The only two
 uses of the field in the tree are the two `push`es, and `read::<T>()` has no caller. See §6.B.
 
-### d. Share a handle
+### d. Share a handle — and why `axes=axes` should not be a spelling
 
-Two spellings that do the same thing at different layers:
+Today the body receives an implicit `axes: Axes` and hands it to its own box, so the whole passthrough
+is written out by hand once per component:
 
 ```rust
-// a group: hand this box a mask someone else holds
-let hovered = Axes::new();
-view! {
-    <g axes={hovered.clone()} if @hovered { fill="#18181b" } />
-    <other_thing axes={hovered} />
+// today — the mask is a parameter, and the box is told about it
+#[component]
+fn Button(#[axe] hovered: bool, #[axe] pressed: bool, label: String) -> impl IntoElement {
+    view! { <g axes=axes if @hovered { fill="#2a2a31" } if @pressed { fill="#3a3a44" } … /> }
 }
-
-// a component tag: the tag's arms read the mask the component will use
-<Button if @hovered { w=320 } />      // mints one, hands it to the builder, clones per arm
 ```
 
-The component body is what makes the upward hop work: the body receives an implicit `axes: Axes`
-parameter, hands it to its own box with `axes=axes`, and the router then writes into *that* handle when
-the pointer enters the box. Body reads, box writes, one `Rc`.
+`axes=axes` is ugly for a reason worth naming: it is the *same handle* as the parameter, so the line
+says nothing — and worse, it is the author's job to remember, so a component that forgets it silently
+loses every axis condition. The handle is not information; it is plumbing that follows from the axis
+names the body tests.
+
+**Both proposed spellings replace it with a publish**, and the publish door already exists (`@name=`,
+§2c) — this is just what it is *for*:
+
+```rust
+// V1, selective: the `#[axe]` name is in scope as a live read of that axis,
+// and `@name=` publishes it on this element
+#[component]
+fn Button(#[axe] hovered: bool, #[axe] pressed: bool, label: String) -> impl IntoElement {
+    view! { <g @hovered={hovered} @pressed={pressed}
+               if @hovered { fill="#2a2a31" }
+               if @pressed { fill="#3a3a44" } … /> }
+}
+
+// V2, whole mask: one argument names the group, `@=` splats it
+#[component]
+fn Button(#[axe(extend)] axes: GroupAxes, label: String) -> impl IntoElement {
+    view! { <g @=axes if @hovered { fill="#2a2a31" } if @pressed { fill="#3a3a44" } … /> }
+}
+```
+
+What makes this better than a rename:
+
+- **the mask becomes implied by the bindings.** If a condition reads `@hovered` and the element
+  publishes it, the element must hold the handle that bit lives on — so the macro attaches it. An author
+  cannot forget the line, because there is no line.
+- **one door, not two.** `@name=` is already "bind a value a condition can test"; V1 makes an axis one
+  more source of such a value, and V2 makes the whole mask one. Nothing new is learned.
+- **`#[axe]` stops being a dead argument.** Today the name vanishes from the signature and only its
+  order matters (§E); with V1 the name *is* the handle, so the declaration has a reason to be spelled as
+  an argument.
+- **V2 has one rule to state:** a mask is a bit set per axis, so one element owns it. Splatting `@=axes`
+  onto two boxes aliases their bits (§D) — one box per handle.
+
+`axes=handle` stays, for the case the DSL cannot imply: a hand-built element given a mask that came
+from somewhere other than its own component's parameters.
 
 ### e. Write
 
@@ -215,6 +277,102 @@ axes: {
   conditions read the same `Rc`. This is the one upward hop and it is exactly one level.
 - **Nothing else.** There is no sibling→parent, no deep-child→parent, and no per-child channel: bits
   are per axis, not per child, and one handle attaches to one node.
+
+## 3b. A prop is read, not evaluated — and what that means for rebuilds
+
+This is the reactivity question the axis work runs into, because `if @hovered { … }` is a *conditional
+prop* and a prop's update path is what decides whether a component is ever rebuilt.
+
+### When a component body runs
+
+`component_scope_named` runs the body through `cx.enter_named(path, scoped)`, and the body is a
+`FnOnce`. So a component body runs **once per run of its caller**, and the caller re-runs when:
+
+- the app root builds (once, at mount);
+- a `Dynamic` child segment re-runs — `if`, `match`, or a `<for>` row list;
+- a splice re-runs (`{expr}` in child position that re-evaluates);
+- a signal read *in the caller's body* changes, because that read subscribes the caller.
+
+A rebuild is **not** a state reset: hook slots are keyed by instance identity (`file!()::Name`, plus a
+keyed position), so `use_signal` returns the same signal across rebuilds. What a rebuild costs is the
+work: every `use_*` head re-armed, the whole element subtree under the component re-derived, then
+reconciled and re-measured.
+
+### The prop models, and where a non-signal prop lands
+
+| model | spelling | how it updates | cost |
+| --- | --- | --- | --- |
+| **value** (today) | `label={"hi"}` or `label={format!(…)}` | only by the caller re-running | a caller rebuild, i.e. the subtree re-derived |
+| **handle** | `label={sig}` where the arg is `Signal<String>` | the reader subscribes | the arg type dictates the source |
+| **getter** (proposed) | `label={expr}` where the arg is `Prop<String>` | the reader evaluates the closure, so the read subscribes there | one `Rc` per braced attribute |
+
+The value model has two failure shapes, and both exist today:
+
+```rust
+// 1. frozen: the expression has no signal read in it, so nothing subscribes, ever
+<Card label={format!("{} items", count)} />       // count: Signal<i32> — `.get()` never happens
+
+// 2. rebuild: the read is in the CALLER's body, so the caller subscribes
+<Card label={format!("{}", count.get())} />       // the caller re-runs on every count change,
+                                                  // which rebuilds the whole Card subtree
+```
+
+Shape 2 is the one to worry about: nothing in the line says "this component will be re-derived on every
+tick of `count`", and it costs the component's entire subtree even when the only consumer is one
+`<text>`. Shape 1 is worse in a different way — it looks live and is dead.
+
+### The getter, and why braces are the right place to put it
+
+Wrap what the author already wrote in braces into a closure, and make the unbraced literal the only
+constant:
+
+```rust
+// the rule: braces = evaluate where it is read; no braces = a constant
+<Card label="hi" />                    // Prop::Static("hi")
+<Card label={format!("{} items", n)} /> // Prop::Dynamic(Rc::new(move || format!("{} items", n.get())))
+```
+
+Four things follow, and they are exactly what the plan wants:
+
+1. **the component never rebuilds to see a prop change.** The closure is read by whoever consumes it —
+   an element prop (per frame), or the container's `run`, which already stores a `Prop<String>` for its
+   text children. The subscription belongs to the reader, not the caller.
+2. **the caller's body stops subscribing for it.** The `.get()` moves inside the closure, so the
+   dependency is registered when the closure runs, not when the view is built. A prop line stops being a
+   rebuild trigger.
+3. **the brace already means this elsewhere.** `{expr}` in child position is spliced and stores a
+   `Prop<String>`; `if @x { p=v }` is a conditional value. Braces-as-getter is the same rule in a third
+   position.
+4. **a constant pays nothing.** The macro sees the tokens, so a literal or a `const` path folds to
+   `Prop::Static` and no closure is allocated.
+
+**Should only signals be allowed in braces?** No — and it is worth saying why, because it looks like the
+conservative choice:
+
+- a type list is the matrix problem again (§5.A/§5.I): every new handle would need an arm, and `Ctx`,
+  `Computed`, `Prop` and a plain expression would each be a special case;
+- the interesting braces are not handles: `{format!(…)}`, `{theme.panel.gap}`, `{items.len()}` are
+  expressions that *read* handles inside. A type test on the outermost value sees none of them;
+- the brace is a **syntactic** position the macro already distinguishes, so the rule needs no type
+  information and cannot drift: braces are evaluated where the value is read, everything else is a
+  constant.
+
+What the getter does *not* give, and should not try to: a prop that decides a **build-time** branch. That
+is a child segment (`if`/`match`), not a prop, because a branch has to choose an element tree rather than
+a value. `label={…}` can be lazy forever; `if label == "x" { <a/> } else { <b/> }` must be a segment.
+
+### The one footgun, stated plainly
+
+An expression with a side effect in braces is now evaluated once per read instead of once per build:
+
+```rust
+<Card id={next_id()} />     // before: one id. after: a new id on every read.
+```
+
+That is a real change of meaning, and the answer is the same one the DSL already gives: a side effect
+belongs in the body (`let id = next_id();` then `id={id}`), never in a value position. It is worth one
+line in `01ViewMacro.mdx`, not a lint: `{next_id()}` is indistinguishable from `{items.len()}` without
+typing the expression.
 
 ## 4. What works today
 
@@ -467,17 +625,19 @@ One page of DSL, so the rest of the plan has a target:
 ```rust
 #[component]
 #[axes(hovered, pressed, open)]           // one spelling (§6.6); `open` is an owner axis
-fn Menu(items: Vec<Item>) -> impl IntoElement {
-    let open = use_signal(false);
+fn Menu(items: Prop<Vec<Item>>, open: Signal<bool>) -> impl IntoElement {
     view! {
         <col gap=8
-             disabled={!ready}                       // a value or a binding, and it clears
-             if @hovered { fill="#18181b" }          // paint class: cheap, no relayout
-             if @hovered { transform="scale 1.01" }  // paint class
-             if @open    { h=240 }                   // measure class: relayouts, because the
-             if @open    { gap=12 }                  //   write now dirties what the read reads
-             if @open    { role="dialog" }>          // every prop is conditional, not a flagged few
-            {children}                              // the container splices them, as today
+             @hovered={hovered}                     // the mask is published by its bindings; there is
+             @pressed={pressed}                     //   no `axes=axes` line to forget (§2d)
+             @open={open}
+             disabled={!ready}                      // a value or a binding, and it clears
+             if @hovered { fill="#18181b" }         // paint class: cheap, no relayout
+             if @hovered { transform="scale 1.01" } // paint class
+             if @open    { h=240 }                  // measure class: relayouts, because the write
+             if @open    { gap=12 }                 //   now dirties what the read reads
+             if @open    { role="dialog" }>         // every prop is conditional, not a flagged few
+            {items}                                 // the container splices them, as today
         </col>
     }
 }
@@ -666,6 +826,18 @@ Three consequences: the `CONDITIONAL` schema flag dies (every prop takes a `Prop
 `if @hovered { role="button" }` compiles), a conditional write satisfies a required component prop
 instead of panicking (§C), and `PropsWhen` plus the 43 `*_when` twins are deleted.
 
+**And braces become the getter (§3b).** `label={expr}` lowers to `Prop::Dynamic`, an unbraced literal
+to `Prop::Static`, so a component prop is read by whoever consumes it and a prop line stops being a
+rebuild trigger. That is the half of step 4 that answers "how do we not rebuild the component when a
+prop changes": we do not rebuild it, because the value is read where it is used.
+
+```rust
+// before — the read happens in the caller, so the caller subscribes and the subtree is re-derived
+<Card label={format!("{}", count.get())} />
+// after — the read happens inside the prop, i.e. wherever the value is consumed
+<Card label={format!("{}", count)} />       // count: Signal<i32>; `.get()` is the closure's job
+```
+
 **Dependency to state plainly:** 4b's clean form (`w={Prop::when(…)}`) needs the one-slot trait work
 from `clunky.md` — `IntoProp<Sizing> for Prop<f32>`, the generic handle family — because the macro has
 to hand a `Prop<f32>` to a setter that wants `Sizing`. Without it, 4b can only compose `Prop<Slot>` and
@@ -702,6 +874,22 @@ exposed value (B). Nothing in between.
 
 **Why.** Five names, three kinds, one kind in use. An app's own `open`/`checked`/`dragging` cannot join
 the handle, the router or `Axes::get`.
+
+**And `axes=` stops being an author spelling (§2d).** An axis name declared by `#[axe]` / `#[axes]` is in
+scope as a live read, `@name={it}` publishes it on the element, and the element acquires the handle
+because a published axis implies one. `@=axes` splats a whole mask for the component that wants all of
+it. The only survivor is `axes=handle` for a hand-built element whose mask came from elsewhere.
+
+```rust
+// V1, selective: one publish per axis the body tests
+<g @hovered={hovered} @pressed={pressed} if @hovered { … } />
+
+// V2, whole mask: one argument, one splat, and one rule — a mask belongs to one element (§D)
+#[component]
+fn Button(#[axe(extend)] axes: GroupAxes, label: Prop<String>) -> impl IntoElement {
+    view! { <g @=axes if @hovered { … } if @pressed { … }> {label} </g> }
+}
+```
 
 ```rust
 // declaration: an owner axis is a Toggle by default
@@ -751,6 +939,8 @@ pub const FIRST_OWNER: u8 = 5;       // owner axes are assigned from here by the
 | 3 | does a conditional on a **required** prop become a compile error, or is `Prop` enough | compile error |
 | 4 | capacity: widen the mask to `u16` now, or keep 8 and refuse a sixth axis | widen in step 6 |
 | 5 | is `role`-style a11y a valid conditional target (§6.4 makes it legal) | yes |
+| 6 | axes passthrough: V1 selective `@hovered={hovered}`, or V2 `#[axe(extend)]` + `@=axes` (§2d) | both; V2 for a component that tests several axes |
+| 7 | braces are getters (§3b): accept the side-effect footgun and document it, or land it as a hard error for `#[component]` props only | accept and document |
 
 ## 9. The rule, restated
 

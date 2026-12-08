@@ -53,13 +53,15 @@ item carries a priority: `p1` is "an app author meets this today".
   - Gate: a test whose component re-reads a prop after the signal changes shows the new value.
   - Needs: item 1.
 
+  A brace is the getter: `label={expr}` lowers to `Prop::Dynamic`, an unbraced literal to
+  `Prop::Static`, so the read happens where the value is consumed and a prop line stops being a caller
+  rebuild (`axe.md` §3b).
+
   ```rust
-  // before — a value, captured at build
-  fn Card(label: String, w: f32) -> impl IntoElement;
-  // after — a binding, or a value, from one signature
-  fn Card(label: Prop<String>, w: Prop<f32>) -> impl IntoElement {
-      view! { <g w={w}>{label}</g> }
-  }
+  // before — the read is in the caller, so the caller subscribes and the subtree is re-derived
+  <Card label={format!("{}", count.get())} />   // frozen if `.get()` is missing
+  // after — the read is inside the prop
+  <Card label={format!("{}", count)} />         // count: Signal<i32>
   ```
 
 - [ ] 🐛 **`Paint` and `Fill` are nameable, and `Solid` is renamed** — `fill` takes `IntoPropValue<Paint>`
