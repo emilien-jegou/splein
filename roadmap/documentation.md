@@ -93,6 +93,34 @@ framework's own grammar module — while `fill=` and `stroke=` do, because they 
 `Shape` is deliberately not in the prelude (the six paint *values* are), which is why the import is part
 of the example instead of an implicit.
 
+## The gate compiles the body too, 2026-12-16
+
+`scripts/doc-snippets.py` no longer stops at `export const code`. It pulls every `rust` fence that is a
+*program* — one whose first non-comment line is an item — into its own module, one per fence, and it
+hashes the fence texts separately from the template: editing prose changes nothing, editing a fence
+requires a re-run, and a stale copy fails with the page's name.
+
+Numbers: 105 compiled modules from 55 (50 fences that no compiler had ever seen), 69 pages, 0 stale. Both
+halves were proved by breaking them on purpose: renaming `key=` in `31KeyedFor` fails the hash check
+naming the page, and `Paint::solids` in `05FillStrokeRadius` fails the build naming
+`documentation/snippets/05fillstrokeradius.f1.rs`.
+
+A fence that cannot stand alone says so in its first line — `// norun: <reason>` — and 38 do, almost all
+for one of two reasons: it continues the code above (a `Listener` record, the `px`/`windowed` helpers on
+the scroll page) or it is a shape rather than a program (a trait method with `…` in it, a marker whose
+`new` is written elsewhere). The reason lives beside the code it is about, not in a table here, so it
+cannot silently go stale.
+
+What it caught on the first run is the argument for it: `use riode::Props;` did not resolve (the derive
+was in the prelude and not at the crate root), `64Primitives`' passthrough example named
+`GroupMarkerProps` with no import and passed `{/* … */}` as a child, and `67Accessibility`'s node outline
+named `NodeId`, `Role` and `ResolvedRect` with no way in. Three pages, three spellings a reader would
+have copied into a compile error.
+
+Still open, and now the only half left: `NOT_COMPILED` holds thirteen *pages* whose hero names a crate the
+façade does not depend on. Their bodies are hashed like everyone else's, so they cannot drift silently,
+but a workspace crate that owns those eight dependencies is what would compile them.
+
 ## A view that never settles, 2026-12-16
 
 Two pages, because the bug and its report live in different places. `38Components` gained `### What a
@@ -631,20 +659,6 @@ line of code before a page can tell the truth.
     than promised.
 
 ## Depth passes
-
-- [ ] 🧭 **The gate compiles the hero and nothing else, and six pages compile nothing at all**
-  (2026-12-16) — `scripts/doc-snippets.py` extracts `export const code` and ignores every other fence, so
-  the body of a page has no arbiter; separately, its `NOT_COMPILED` list holds thirteen pages whose
-  example names a crate the façade does not depend on (six of them `libs/*`, plus `00Setup` and the six
-  `4x`/`65` toolkit pages). Two pages were wrong when this pass read them —
-  `use_signal(String::new)`, the function item rather than a value, in `auth`'s hero (not compiled) and
-  `util`'s body fence (never compiled) — which is one instance of each half of the hole. Everything the
-  code-forward pass added was compiled by hand in a throwaway probe; that is discipline, and it should
-  be the gate. The cheap candidates: have the generator pull *every* fenced `rust` block into a
-  `#[doc = include_str!]`-style probe file per page, and give the toolkit examples one workspace crate
-  that owns those eight dependencies (a `dev`-only member, so the façade never pays for them).
-  - Gate: an edit that breaks any fence on any page fails a command the repo runs, the `NOT_COMPILED`
-    list shrinks to `00Setup`'s backend instantiation, and the two examples that drifted are pinned.
 
 ## Reference integrity
 

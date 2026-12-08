@@ -145,6 +145,23 @@ true".
   - What would retire it: `fill`/`stroke` becoming `IntoPropValue` at the leaf's setter, the same way
     paint props are — then the sentence and the code agree without a rebuild.
 
+- [ ] 🧱 **38 of the site's fences are excluded from the compile gate by a comment** — added 2026-12-16
+  with the body half of `scripts/doc-snippets.py`. A fence whose first line is `// norun: <reason>` is
+  still hashed but never compiled, and 38 are: they continue the code above (`08Scroll`'s `px`/`windowed`
+  helpers, `38Components`' `Listener` record, `51Portal`'s own `INK`/`anchor`) or they are shapes rather
+  than programs (`28AppExtension`'s trait methods, `63Hooks`' `…` signature, `60WhyRioe`'s marker whose
+  `new` is written elsewhere). Three more are excluded for where they *run* (`38Components`' grammar
+  declaration needs `riode-grammar`, `64Primitives`' contract needs `riode-render-contract`, `37Fonts`
+  names `assets/inter.ttf`).
+  - Why: compiling a continuation means rewriting the page's example into one program, which is a page
+    edit each rather than a gate change, and doing it badly would turn a readable ladder into one wall
+    of code. The marker is the honest record in the meantime: it is visible, it is next to the code, and
+    the alternative — a table in the script keyed by fence index — would go stale the first time a fence
+    was inserted.
+  - Where: the `.mdx` files themselves, first line of the fence.
+  - Gate: the count of `norun:` markers only falls. A page whose fence stops being a continuation drops
+    its marker; the script could assert the total against a ceiling so it cannot creep.
+
 - [ ] 🧱 **A refused arm name on a component tag fails in the marker lookup** — found 2026-12-16
   documenting the arm's outcomes. `if @axis { … }` on a component tag accepts a declared prop, a marker
   (a painted slot), `w`/`h`, the seven margin names, `x`/`y`/`z`, `absolute`, `bind_ref` and the `on:`
