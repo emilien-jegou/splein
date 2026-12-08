@@ -64,6 +64,60 @@ true".
   - Where: `docs/riode-lint.md` (R2), `.agents/skills/riode-lint.md`.
   - Gate: `cargo lint` exits 0 on the branch, and the two warnings this session introduced are gone.
 
+- [ ] 🧱 **`selection-fill` and `caret-fill` are marked `LITERAL` and refuse a literal** — the schema
+  table says both carry a string grammar (`text_literal` names `selection_fill` and `caret_fill`), and
+  the lowerer does not: `<text selection-fill="#3355ff55" />` and `<g text:selection-fill="#3355ff55">`
+  both fail with "expected an `Fn()` closure, found `str`", because the setters take
+  `impl IntoProp<Chain>` and a `&str` is not a `Chain`.
+  - Why: two halves of one promise disagree, and the page that tells the truth (`22SelectableText`
+    says the literal "will not compile") contradicts the table a future page would be written from.
+  - Where: `riode-elements/schema/src/lib.rs` (`text_literal`), `riode-elements/src/text/setters.rs`
+    (`selection_fill`, `caret_fill`), and the value parser's "parse these two slots even when not a
+    literal" branch.
+  - Gate: either a `&str` converts to a `Chain` at those two setters, or the two rows lose `LITERAL`
+    and the schema stops offering a grammar the compiler refuses.
+
+- [ ] 🧱 **`filter-chain` is a row only a producer reaches** — `<g filter-chain={vec![…]} />` fails
+  (`Vec<ColorMatrix>: IntoProp<Vec<ColorMatrix>>` is not satisfied); the prop wants a
+  `FnOnce() -> Vec<ColorMatrix>`. `filter="grayscale, saturate 0.5"` is the spelling that works, and it
+  lowers to this row.
+  - Why: a public prop whose obvious spelling is a trait error is a trap, and the reference page now
+    has to apologise for it instead of describing it.
+  - Where: `riode-primitives/src/props.rs` (`FilterChainProp`), `IntoProp` impls in
+    `riode-core/src/reactive/prop.rs`.
+  - Gate: a plain `Vec<ColorMatrix>` converts, so `filter-chain={vec![…]}` compiles, or the row is
+    `#[doc(hidden)]` because `filter=` is the only door.
+
+- [ ] 🧭 **A leaf carries a paint bundle its tag cannot reach** — `LeafProps` holds `paint: LayerPaint`
+    plus `clip`, and its own doc comment says a leaf's `rounded`, `shape`, `clip` and `opacity` are
+    "this one field plus the flag beside it". The `<img>` builder exposes `fit`, `tint`, `src`,
+    `bind_ref` and nothing else: `<img rounded=12>` is "no method named `rounded`", while `<img clip>`
+    compiles.
+  - Why: rounding a picture is the first thing anyone asks of an image and the answer today is "use a
+    `<g>` and clip it", which the gotchas page states as a rule rather than as a gap.
+  - Where: `riode-elements/src/image/mod.rs`, `riode-core/src/dsl/leaf.rs`.
+  - Gate: `<img rounded=12>` compiles and crops its corners, the same way `<g rounded=12>` does.
+
+- [ ] 🧱 **`layout-presence`'s error text promises a word that does not parse** — the enum grammar
+    reads `present`, `absent` and `hidden`, and its `enum_prop!` message lists `present`, `absent`,
+    `placeholder`. `LayoutPresence` has two variants, so `placeholder` was retired from the type and
+    left in the message.
+  - Why: an error message is documentation that arrives at the worst moment, and this one tells the
+    reader to write something the same parser will refuse.
+  - Where: `riode-elements/src/group/syntax/flow.rs` (the `layout_presence` message).
+  - Gate: the message names exactly the words the arm above it accepts.
+
+- [ ] 🧭 **`App::config().font(name, bytes)` ignores its name** — the parameter is `_name` and only the
+    bytes are kept, so the family a `<text font-family="…">` must spell is the one inside the face's
+    own `name` table, not the string at the call site. `35FontFamily` taught it as "loaded as bytes at
+    startup and selected by family name", which reads as if the argument registered the name.
+  - Why: a wrong family name renders with the fallback face and no error, so the one place the mistake
+    is decidable is the API — and it discards the fact.
+  - Where: `riode-core/src/app/config.rs` (`font`), `riode-elements/src/text/shape.rs`
+    (`FontFamily::named`).
+  - Gate: either `font` registers the alias it is handed (and `font-family` may use it), or the page
+    says the face's own name is the only spelling and the parameter is documentation-only.
+
 ## p2 — the shape is knowingly unfinished
 
 - [ ] 🧱 **Two conditional-layout mechanisms still exist** — `Conditional<T>` lists (`x`/`y` only) and

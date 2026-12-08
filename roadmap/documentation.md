@@ -643,6 +643,59 @@ fragment but an opening example may not.
 
 ## Queued from features
 
+## The truth check: four audits, and the prose they broke, 2026-12-16
+
+The gate proves a page's code *compiles*; it cannot prove the page *means* what the
+compiled code does, and it cannot see a claim about behaviour at all. So the site was
+audited against the tree by reading it: four passes over all 89 pages, each checking
+every fence's names against the prop table, the handler list, the paint markers, the
+element setters and the grammar parsers, then asking whether the prose around a fence
+still describes what the code does.
+
+Two mechanical sweeps ran first, because they cost nothing: every `Type::` name on the
+site (161, all resolving or page-local) and every attribute spelling on every tag (37
+apparent unknowns, of which 21 were prose and 16 were leaf text props the census had
+not taught). That is the level the *names* are at — clean. The defects are one level
+down, in what the sentences claim.
+
+**What was wrong, worst first.** Two of the three most-used animation pages taught a
+frozen box: `transform={Transform::from_rotation_degrees(angle.get())}` reads the
+signal once at build, so the spinner on `13Playback`, the "gliding" example on
+`09Signals` and the hero of `10Transitions` (a `Prop::when` x, which does not ride the
+follower either) never moved. All three are producers or arms now — `move || …`, or
+`if @hovered { x=240 }` — which is the shape `33DynamicProp` already warned about, on
+three pages that had not read it.
+
+`x_when` and `y_when` were taught as props on two pages; there is no such row, `x-when`
+refuses with "cannot find type `x_when`", and the arm is the spelling. `40PropReference`
+also claimed the snake event spelling parses (`on_click` is refused by name, `on-click`
+with a second message), that `layout-presence` takes `"placeholder"` (it takes
+`present`/`absent`, and `hidden` as an alias), and that `variations` is built with
+`.weight(…)` (it is a `Variations::parse(…)` list). Its paint table was missing eight
+of the fifteen markers — `stroke`, `mask`, `blend`, `glass`, `glass-tint`,
+`squircle`, `superellipse`, `filter-chain` — which is why `05` and `48` each taught a
+subset and neither taught the set.
+
+Fifteen more one-line corrections, each verified against the source before the edit:
+`color` takes `#rgb`/`#rgba` (the page said it did not) and a >24-bit integer is
+refused rather than flattened; `italic` selects a face, it does not synthesise one;
+`shadow` carries `inset`; `use_layout` takes the ref by value; `LIGHT.provide` takes a
+signal; `drops` wants `f32` triples; `LineHeight` is not in the prelude; the wall delta
+has no hook, so a timeout is `use_timeout`; `visibility` is a node flag, not a
+compile-time decision; `.get()` on a child freezes it (`50Performance` did exactly
+that); `m="16px 8px"` is `m="16 8"`, not `m="8 16"`; `--no-hot` is read by `run`, not
+`parse_cli`; `Wrap` has three modes and no character mode; the panic ledger prints the
+second occurrence and then powers of ten, not every tenth; and a Fluent id with a dot
+reads as an attribute, so `t("mail-unread")` is the call the catalogue declared.
+
+One page's claim was checked and *upheld* against a suspicion: `on:click={done.toggle}`
+compiles, because a method path is called — it is a stored `Handler` value that is not.
+
+The only code change is one re-export: `riode::image` listed `decode_image`,
+`fetch_image`, `ImageLimits`, `ImageProcessor` and `Fetch` but not `fetch_image_with`,
+which is the door `66Images` documents for a caller with its own transport. The module
+now carries the whole remote surface.
+
 ## The gate has a second crate, 2026-12-16
 
 Thirteen pages named a crate `riode` has no business depending on — five toolkits, the devtools
