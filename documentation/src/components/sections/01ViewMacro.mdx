@@ -9,7 +9,7 @@ pub fn Page() -> impl IntoElement {
     view! {
         <col gap=8>
             "{count} clicks"
-            <g on:click={count.increment}>"Click me"</g>
+            <g on:click={move |_| count.increment()}>"Click me"</g>
         </col>
     }
 }`
@@ -79,47 +79,45 @@ The member is written the way the vocabulary spells it, which for events is
 tells you to write `on:pointer-down` — because one member with two spellings is one
 more thing a reader has to guess at.
 
-## In handler position, the expression is the handler
+## In handler position, the expression is a closure
 
-`on:` is the one namespace whose meaning depends on the *shape* of the value, and
-there is one rule: the expression you write is the handler, and a method path is
-called.
+`on:` is not special. The expression you write is evaluated as a value, exactly like a prop's — and
+the value an `on:` slot takes is **a closure**. One rule, at every door: an element's `on:click`, a
+component's `on_click` argument, a text run's `on:input`.
 
 ```rust
-// norun: a fragment: the imports, then the tag they build
-fn close(_: &ClickInfo) {}                       // a function item
+// norun: a fragment: the imports, then the tags they build
+fn close(_: &ClickInfo) {}                        // a function item *is* a closure
 
-<g on:click={close} />                            // the function item itself
-<g on:click={count.increment} />                  // a method path → move |_| count.increment()
-<g on:click={move |e: &ClickInfo| log(e)} />      // a closure: this one reads the event
-<g on:click={move |e: &ClickInfo| state.on_close.invoke(e)} />  // a stored Handler<ClickInfo>
+<g on:click={close} />                            // handed over as written
+<g on:click={move |_| count.increment()} />       // the event is ignored — closure, one argument
+<g on:click={move |e: &ClickInfo| log(e)} />       // the event is read
+<g on:click={state.on_close.callback()} />        // a stored Handler, as the closure it holds
 ```
 
-Three consequences worth knowing before you need them:
+Three things follow from that rule, and none of them needs a second spelling:
 
-- **The return type decides whether the event continues.** A closure that returns
-  nothing bubbles; one that returns `Propagation::Stop` stops the walk, so there is
-  no `_handled` twin to reach for. That holds on an element and on a component tag.
-- **A method path drops the event.** `{count.increment}` becomes `move |_| …` because
-  Rust has no value for a method; a handler that wants the event is a closure.
-- **A stored handler is forwarded through `invoke`.** A `riode::input::Handler<T>` is a value you
-  can hold (a prop, a struct field), but it is not a closure: `on:click={state.on_close}` asks for a
-  *method* of that name (`E0599`), `on:click={stored}` — a local — is "expected an `Fn`, found
-  `Handler`" (`E0277`), and even `(state.on_close)(e)` is `E0618`, "expected function". What works is
-  `on:click={move |e: &ClickInfo| state.on_close.invoke(e)}`, and `invoke` answers `Propagation`, so
-  the stored handler's own decision — stop or bubble — survives the forward.
-
-  The line is worth seeing four ways, because three of them read the same:
+- **The return type decides whether the event continues.** A closure that returns nothing bubbles; one
+  that returns `Propagation::Stop` stops the walk. That is why an event is one member and not two —
+  there is no `_handled` twin to reach for — and it holds on an element and on a component tag alike.
+- **A method path is not a value.** `on:click={count.increment}` names a method with no call, and Rust
+  has no value for that (`attempted to take value of method`). A handler that ignores the event is
+  `move |_| count.increment()`; one that reads it names the parameter.
+- **A stored handler is forwarded with `callback()`.** A `Handler<T>` holds a closure; it is not one,
+  so `on:click={state.on_close}` is "expected a closure, found `Handler`" and `(state.on_close)(e)` is
+  `E0618`, "expected function". `callback()` is the bridge, and it answers `Propagation`, so the
+  stored handler's own decision — stop or bubble — survives the forward. It covers an
+  `Option<Handler<T>>` too, where absent means "let the event through", which is what an empty slot
+  does anyway:
 
   ```rust
-  // norun: four lowerings side by side; three need values this page does not declare,
-  // and one is a compile error on purpose
-  <g on:click={close} />                                   // a function item: handed over as written
-  <g on:click={count.increment} />                          // a method path: lowered to move |_| (count).increment()
-  <g on:click={state.on_close} />                           // a *field* access: lowered to move |_| (state).on_close()
-                                                            //   → E0599, no method `on_close`
-  <g on:click={move |e: &ClickInfo| state.on_close.invoke(e)} />   // the value, invoked
+  // norun: the three shapes of a forward, none of them a second door
+  <g on:click={state.on_close.callback()} />                  // one handler
+  <g on:click={on_click.callback()} />                        // Option<Handler<ClickInfo>>
+  <g on:click={move |e: &ClickInfo| state.on_close.invoke(e)} />   // the same thing by hand
   ```
+
+  `callback()` is a trait method — `use riode::input::Callback;` (it rides the prelude).
 
 ## Three doors, not two
 

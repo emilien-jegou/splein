@@ -734,6 +734,38 @@ with neither `.get()` nor `key`, tested a bool in an `if` arm where only an `@ax
 
     without an edit, and the twenty `text:` rows and the three group props are present.
 
+## The handler slot, 2026-12-08
+
+`on:` was the one namespace whose **meaning depended on the shape** of the value: `attr_value`
+rewrote an `Expr::Field` into `move |_| (base).member()`. So `on:click={count.increment}` was a call,
+`on:click={state.on_close}` was the same rewrite over a field that holds a `Handler` and died with
+`E0599 no method on_close` — naming a method the author never meant to call — and `on:click={stored}`
+was `E0277 expected Fn, found Handler`.
+
+The rewrite is gone. One rule, and it is Rust's own: **an `on:` slot takes a closure.** No shape is
+special; a method path is not a value, so Rust answers `E0615: attempted to take value of method`,
+with the suggestion to call it. Two spellings follow from that rule rather than sitting beside it:
+
+- a handler that ignores the event is `move |_| count.increment()`;
+- a stored handler is forwarded through `Callback::callback` —
+  `on:click={state.on_close.callback()}`, `on:click={on.click.callback()}` for the `Option<Handler>`
+  a component received. `callback` borrows and clones, keeps the stored handler's `Propagation`, and
+  an absent `Option` becomes `Handler::default()`, whose answer is `Bubble` — so an empty member
+  never swallows the event.
+
+An `IntoHandler` trait (accept the closure *or* the stored handler in one parameter) was written and
+thrown away: `impl IntoHandler<E>` defeats closure inference, because Rust deduces a closure's
+signature from a literal `Fn` bound and not through a blanket impl. `on:click={|_| ...}` stopped
+compiling without a parameter type. The slot keeps the `Fn` bound; the bridge is a call, not a second
+door. Pinned by `crates/core/riode-elements/tests/handler_forward_probe.rs` (a forwarded handler
+fires, an absent member bubbles, a `Stop` survives the forward).
+
+Pages: `01ViewMacro` (the section is now "In handler position, the expression is a closure"),
+`38Components` (forwarding is `callback()`, not a hand-written `invoke` branch), `40PropReference`
+(the `on:` table says one closure with one argument, plus the `callback()` sentence), `09Signals`
+(the paragraph that taught "a method path is called for you" is gone). ~60 examples across eight
+pages moved to `move |_| …`; `scripts/doc-snippets.py` regenerated and both gates green.
+
 ## Decisions that bind
 
 - **An example is checked by building it.** `scripts/doc-snippets.py` generates

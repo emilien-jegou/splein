@@ -252,10 +252,15 @@ immediately.
 
 ## Handlers & identity (every element)
 
-The `on:` namespace is the event vocabulary. One prop per event, and the handler's
-**return type** is what decides whether the event continues: return nothing and it
-bubbles, return `Propagation::Stop` and the walk ends there. There is no `_handled`
-twin — the difference is one word in the closure, not a second attribute.
+The `on:` namespace is the event vocabulary. One prop per event, and every one of them
+takes **a closure** — `|event| …` — with one argument. The closure's **return type** is
+what decides whether the event continues: return nothing and it bubbles, return
+`Propagation::Stop` and the walk ends there. There is no `_handled` twin — the
+difference is one word in the closure, not a second attribute.
+
+A `Handler<T>` is not a closure (it stores one), so a stored handler is forwarded
+through `Callback::callback`: `on:click={on.click.callback()}`, which is also the whole
+`Option<Handler<T>>` story — absent forwards a closure that bubbles.
 
 | Prop | Takes |
 | :--- | :--- |

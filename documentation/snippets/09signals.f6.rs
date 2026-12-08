@@ -10,8 +10,8 @@ pub fn Pg09_F6_InProps() -> impl IntoElement {
         <col gap=8>
             <g w=size h=size />
             <row gap=8>
-                <g on:click={size.increment}>"bigger"</g>
-                <g on:click={size.decrement}>"smaller"</g>
+                <g on:click={move |_| size.increment()}>"bigger"</g>
+                <g on:click={move |_| size.decrement()}>"smaller"</g>
             </row>
         </col>
     }

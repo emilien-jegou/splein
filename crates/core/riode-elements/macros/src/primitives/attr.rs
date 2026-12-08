@@ -67,6 +67,16 @@ pub(crate) fn attr_method_at(attr: &KeyedAttribute) -> syn::Result<String> {
     attr_method(&key).map_err(|message| syn::Error::new_spanned(&attr.key, message))
 }
 
+/// The value an attribute lowers to — the expression as written, and that is all.
+///
+/// There is deliberately no per-namespace rewrite here. `on:` position took one once, for the shape
+/// Rust cannot express: `on:click={count.increment}` names a method, has no value, and was turned
+/// into `move |_| (count).increment()`. That made the *shape* of an expression decide its meaning,
+/// which is the one thing a value position must never do — the same shape written over a struct
+/// field holding a handler (`on:click={state.on_close}`) became `(state).on_close()`, failed with
+/// "no method `on_close`", and named the wrong mistake. A handler slot takes a closure — that
+/// is the setter's only bound — so a method path is a plain type error carrying Rust's own
+/// suggestion, and a stored handler is forwarded through `Callback::callback`.
 pub(crate) fn attr_value_tokens(attr: &KeyedAttribute) -> TokenStream2 {
     match &attr.possible_value {
         KeyedAttributeValue::Binding(_) => {
@@ -93,33 +103,6 @@ pub(crate) fn strip_braces(block: &syn::Block) -> TokenStream2 {
         }
     }
     block.to_token_stream()
-}
-
-/// The value an attribute lowers to, and the one place a handler is not just a value.
-///
-/// **A handler expression is the handler**, with one exception Rust forces: a method path has no
-/// value. `on:click={close}` is a function item, which is a `Fn`, so it is handed over as written.
-/// `on:click={count.increment}` names a method on a signal — `increment(&self)` — and Rust has no
-/// partial application to turn that into a value, so the macro supplies the call: `move |_| (count).
-/// increment()`. The event is dropped, because the methods this serves take none; a handler that
-/// wants it is written as a closure.
-///
-/// That is the whole rule, and it is *not* "a field access is special": the shape decides, and the
-/// shapes are Rust's own. A field holding a handler (`on:click={state.on_close}`) is the same shape
-/// as `count.increment`, so it is rewritten the same way — and then fails, because
-/// `(state).on_close()` asks for a method that does not exist (`E0599`). Nothing is silently invoked
-/// that the author meant to forward, which is the point, but the diagnostic names a missing method
-/// rather than the real mistake. Forwarding a stored handler is `invoke`, inside a closure:
-/// `on:click={move |e| state.on_close.invoke(e)}`. A `Handler<T>` is not callable — `(h)(e)` is
-/// `E0618` — and it is not a closure either, so the bare value is `E0277`; `invoke` is the one
-/// shape that works, and it carries the stored handler's own `Propagation`.
-pub(crate) fn attr_value(key: &str, attr: &KeyedAttribute) -> TokenStream2 {
-    if key.starts_with("on:") {
-        if let Some(syn::Expr::Field(syn::ExprField { base, member, .. })) = attr_expr(attr) {
-            return quote! { move |_| (#base).#member() };
-        }
-    }
-    attr_value_tokens(attr)
 }
 
 /// Refuses a struct literal written bare in prop position: `x=Foo { a: 1 }`.

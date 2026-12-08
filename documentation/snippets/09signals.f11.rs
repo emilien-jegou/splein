@@ -12,7 +12,7 @@ pub fn Pg09_F11_Gliding() -> impl IntoElement {
             // the producer, so the follower is read every frame; `glide.get()` here
             // would be one read at build and the box would never move
             <g transform={move || Transform::from_translation(glide.get(), 0.0)} />
-            <g on:click={x.increment}>"nudge"</g>
+            <g on:click={move |_| x.increment()}>"nudge"</g>
         </col>
     }
 }

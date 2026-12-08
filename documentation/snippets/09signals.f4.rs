@@ -14,7 +14,7 @@ pub fn Pg09_F4_Derived() -> impl IntoElement {
     view! {
         <col gap=8>
             "{label}"
-            <g on:click={count.increment}>"add"</g>
+            <g on:click={move |_| count.increment()}>"add"</g>
         </col>
     }
 }

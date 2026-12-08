@@ -72,7 +72,7 @@ pub fn Page() -> impl IntoElement {
         <col justify="center" items="center" w="fill" h="fill" gap=12 text:fs=28 text:fw=600>
             {count.map(|n| n.to_string())}
             <g p=12 rounded=8 fill="#2563eb" text:fs=14 text:color="#FFFFFF"
-               on:click={count.increment}>
+               on:click={move |_| count.increment()}>
                 "increment"
             </g>
         </col>

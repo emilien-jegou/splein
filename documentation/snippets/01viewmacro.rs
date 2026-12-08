@@ -10,7 +10,7 @@ pub fn Pg01_Page() -> impl IntoElement {
     view! {
         <col gap=8>
             "{count} clicks"
-            <g on:click={count.increment}>"Click me"</g>
+            <g on:click={move |_| count.increment()}>"Click me"</g>
         </col>
     }
 }

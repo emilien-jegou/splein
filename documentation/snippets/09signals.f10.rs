@@ -14,7 +14,7 @@ pub fn Pg09_F10_Effected() -> impl IntoElement {
     view! {
         <col gap=8>
             "{count} doubled is {doubled}"
-            <g on:click={count.increment}>"+1"</g>
+            <g on:click={move |_| count.increment()}>"+1"</g>
         </col>
     }
 }

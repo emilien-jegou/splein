@@ -13,8 +13,8 @@ mod snippets {
             <col gap=8>
                 "{count} items"
                 <row gap={8}>
-                    <g on:click={count.increment}>"+1"</g>
-                    <g on:click={count.decrement}>"-1"</g>
+                    <g on:click={move |_| count.increment()}>"+1"</g>
+                    <g on:click={move |_| count.decrement()}>"-1"</g>
                 </row>
             </col>
         }
@@ -43,7 +43,7 @@ mod snippets {
                 <g on:click={move |_| count.set(0)}>"reset"</g>
                 <g on:click={move |_| count.update(|n| *n += 10)}>"+10"</g>
                 <g on:click={move |_| name.set(name.get().to_uppercase())}>{name.map(|n| n.to_uppercase())}</g>
-                <g on:click={open.toggle}>"{open}"</g>
+                <g on:click={move |_| open.toggle()}>"{open}"</g>
             </col>
         }
     }
@@ -60,7 +60,7 @@ mod snippets {
         view! {
             <col gap=8>
                 "{label}"
-                <g on:click={count.increment}>"add"</g>
+                <g on:click={move |_| count.increment()}>"add"</g>
             </col>
         }
     }
@@ -92,8 +92,8 @@ mod snippets {
             <col gap=8>
                 <g w={size} h={size} />
                 <row gap={8}>
-                    <g on:click={size.increment}>"bigger"</g>
-                    <g on:click={size.decrement}>"smaller"</g>
+                    <g on:click={move |_| size.increment()}>"bigger"</g>
+                    <g on:click={move |_| size.decrement()}>"smaller"</g>
                 </row>
             </col>
         }
@@ -105,7 +105,7 @@ mod snippets {
 
         view! {
             <col gap=8>
-                <g on:click={open.toggle}>"toggle"</g>
+                <g on:click={move |_| open.toggle()}>"toggle"</g>
                 <if open.get()>
                     "visible now"
                 </if>
@@ -122,7 +122,7 @@ mod snippets {
         view! {
             <col gap=8>
                 "{width} by {height} is {area}"
-                <g on:click={width.increment}>"wider"</g>
+                <g on:click={move |_| width.increment()}>"wider"</g>
             </col>
         }
     }
@@ -147,7 +147,7 @@ mod snippets {
         view! {
             <col gap=8>
                 "{count} doubled is {doubled}"
-                <g on:click={count.increment}>"+1"</g>
+                <g on:click={move |_| count.increment()}>"+1"</g>
             </col>
         }
     }
@@ -160,7 +160,7 @@ mod snippets {
         view! {
             <col gap=8>
                 <g transform={Transform::from_translation(glide.get(), 0.0)} />
-                <g on:click={x.increment}>"nudge"</g>
+                <g on:click={move |_| x.increment()}>"nudge"</g>
             </col>
         }
     }
@@ -175,7 +175,7 @@ mod snippets {
             <col gap=8>
                 "{count}"
                 {snapshot}
-                <g on:click={count.increment}>"+1"</g>
+                <g on:click={move |_| count.increment()}>"+1"</g>
             </col>
         }
     }
@@ -195,8 +195,8 @@ mod snippets {
             <col gap=8>
                 "{label}"
                 <row gap={8}>
-                    <g on:click={apples.increment}>"apple"</g>
-                    <g on:click={pears.increment}>"pear"</g>
+                    <g on:click={move |_| apples.increment()}>"apple"</g>
+                    <g on:click={move |_| pears.increment()}>"pear"</g>
                     <g on:click={move |_| {
                         apples.set(0);
                         pears.set(0);
@@ -215,8 +215,8 @@ mod snippets {
 
         view! {
             <col gap=8>
-                <g on:click={open.toggle}>"{selected}"</g>
-                <g on:click={selected.increment}>"next"</g>
+                <g on:click={move |_| open.toggle()}>"{selected}"</g>
+                <g on:click={move |_| selected.increment()}>"next"</g>
             </col>
         }
     }

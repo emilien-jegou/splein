@@ -10,8 +10,8 @@ pub fn Counter() -> impl IntoElement {
         <col gap=8>
             "{count} items"
             <row gap=8>
-                <g on:click={count.increment}>"+1"</g>
-                <g on:click={count.decrement}>"-1"</g>
+                <g on:click={move |_| count.increment()}>"+1"</g>
+                <g on:click={move |_| count.decrement()}>"-1"</g>
             </row>
         </col>
     }
@@ -96,15 +96,16 @@ pub fn Writing() -> impl IntoElement {
             <g on:click={move |_| name.set(name.get().to_uppercase())}>
                 {name.map(|n| n.to_uppercase())}
             </g>
-            <g on:click={open.toggle}>"{open}"</g>
+            <g on:click={move |_| open.toggle()}>"{open}"</g>
         </col>
     }
 }
 ```
 
-`on:click={open.toggle}` needs no closure at all: a handler that takes no
-arguments can be named by field, and the macro calls it with the click. That is
-also why `on:click={count.increment}` works in the counter above.
+That closure is the whole spelling: `move |_| open.toggle()` takes the click and ignores
+it. A signal method is not a handler on its own — `on:click={open.toggle}` names a method
+with no call, which is not a value in Rust — so the counter above and this toggle are the
+same shape, one word apart.
 
 ## A derived value is computed once per change
 
@@ -124,7 +125,7 @@ pub fn Derived() -> impl IntoElement {
     view! {
         <col gap=8>
             "{label}"
-            <g on:click={count.increment}>"add"</g>
+            <g on:click={move |_| count.increment()}>"add"</g>
         </col>
     }
 }
@@ -177,8 +178,8 @@ pub fn InProps() -> impl IntoElement {
         <col gap=8>
             <g w=size h=size />
             <row gap=8>
-                <g on:click={size.increment}>"bigger"</g>
-                <g on:click={size.decrement}>"smaller"</g>
+                <g on:click={move |_| size.increment()}>"bigger"</g>
+                <g on:click={move |_| size.decrement()}>"smaller"</g>
             </row>
         </col>
     }
@@ -229,7 +230,7 @@ pub fn Combined() -> impl IntoElement {
     view! {
         <col gap=8>
             "{width} by {height} is {area}"
-            <g on:click={width.increment}>"wider"</g>
+            <g on:click={move |_| width.increment()}>"wider"</g>
         </col>
     }
 }
@@ -274,7 +275,7 @@ pub fn Effected() -> impl IntoElement {
     view! {
         <col gap=8>
             "{count} doubled is {doubled}"
-            <g on:click={count.increment}>"+1"</g>
+            <g on:click={move |_| count.increment()}>"+1"</g>
         </col>
     }
 }
@@ -294,7 +295,7 @@ pub fn Gliding() -> impl IntoElement {
             // the producer, so the follower is read every frame; `glide.get()` here
             // would be one read at build and the box would never move
             <g transform={move || Transform::from_translation(glide.get(), 0.0)} />
-            <g on:click={x.increment}>"nudge"</g>
+            <g on:click={move |_| x.increment()}>"nudge"</g>
         </col>
     }
 }
@@ -328,7 +329,7 @@ pub fn Trap() -> impl IntoElement {
         <col gap=8>
             "{count}"
             {snapshot}
-            <g on:click={count.increment}>"+1"</g>
+            <g on:click={move |_| count.increment()}>"+1"</g>
         </col>
     }
 }
@@ -359,8 +360,8 @@ pub fn Basket() -> impl IntoElement {
         <col gap=8>
             "{label}"
             <row gap=8>
-                <g on:click={apples.increment}>"apple"</g>
-                <g on:click={pears.increment}>"pear"</g>
+                <g on:click={move |_| apples.increment()}>"apple"</g>
+                <g on:click={move |_| pears.increment()}>"pear"</g>
                 <g on:click={move |_| {
                     apples.set(0);
                     pears.set(0);

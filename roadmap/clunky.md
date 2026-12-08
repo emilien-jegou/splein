@@ -62,12 +62,14 @@ item carries a priority: `p1` is "an app author meets this today".
   `<ui::Card>` cannot name its dispatcher. The rule an author lives with: a component's name is unique
   in its crate; a crate that needs two takes one into another crate. Recorded rather than fixed
   (2026-12-16) because the fix is a language feature, not a spelling.
-- **A stored handler is forwarded by calling it.** `Handler<T>` cannot implement `Fn` (closure-trait
-  impls are unstable), and a blanket `impl<F: Fn(&T) -> R> IntoHandler<T> for F` cannot coexist with
-  `impl<T> IntoHandler<T> for Handler<T>` — coherence refuses the negative reasoning — so
-  `on:click={state.on_close}` is a type error and the forwarding spelling is
-  `on:click={move |e| (state.on_close)(e)}`. The page says so beside the prop (queued in
-  `documentation.md`).
+- **A stored handler is forwarded by calling it.** An `on:` slot takes a closure — that is the only
+  bound, and the macro no longer reads the *shape* of the expression to decide otherwise. Coherence is
+  not the obstacle it once looked like (`impl<F: Fn(&T) -> R> IntoHandler<T>` does coexist with the
+  concrete impls), but inference is: a parameter typed `impl IntoHandler<E>` stops Rust from deducing a
+  bare closure's signature, because the deduction looks for a literal `Fn` bound. So the slot keeps
+  `Fn`, and the bridge is `Callback::callback` — `on:click={state.on_close.callback()}`,
+  `on:click={on.click.callback()}` for an `Option<Handler>` — which keeps the stored `Propagation` and
+  turns an absent member into a closure that bubbles.
 - **A mode takes an arm where it has a base to return to.** `if @open { absolute }` on a component tag
   is legal: the arm speaks the body's mode while it holds and states that base back when it does not
   (`SurfaceProps::position_when`). A ref cannot, because a handle is an identity rather than a value —

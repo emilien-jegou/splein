@@ -17,8 +17,8 @@ pub fn Pg09_F14_Basket() -> impl IntoElement {
         <col gap=8>
             "{label}"
             <row gap=8>
-                <g on:click={apples.increment}>"apple"</g>
-                <g on:click={pears.increment}>"pear"</g>
+                <g on:click={move |_| apples.increment()}>"apple"</g>
+                <g on:click={move |_| pears.increment()}>"pear"</g>
                 <g on:click={move |_| {
                     apples.set(0);
                     pears.set(0);

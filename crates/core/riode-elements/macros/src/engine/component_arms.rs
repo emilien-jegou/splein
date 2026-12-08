@@ -5,7 +5,7 @@ use quote::{format_ident, quote};
 use rstml::node::{ConditionalAttribute, NodeAttribute, NodeName};
 use std::collections::HashMap;
 
-use super::super::primitives::attr::attr_value;
+use super::super::primitives::attr::attr_value_tokens;
 use super::ast::{condition_expression, node_name_string, Element};
 
 /// Lowers one call-site `if @axis { … }` arm on a component tag into a
@@ -70,7 +70,7 @@ pub(crate) fn component_when_entries(
                 }
                 crate::primitives::attr::refuse_unbraced_struct_literal(&key, attr)?;
                 let key_tokens = super::ast::attribute_key(&key, attr)?;
-                let value = attr_value(&key, attr);
+                let value = attr_value_tokens(attr);
                 // One closure per arm: each owns its clone of the instance's mask, so several arms
                 // on one tag read one handle without moving it.
                 let seed = if has_axes {

@@ -15,8 +15,10 @@ pub trait Behavior {
 ///
 /// The macro exists so the *shape* is stated once: every event takes a closure that returns
 /// `impl Into<Propagation>`, so a handler that returns nothing bubbles (see the `From<()> impl on
-/// [`Propagation`]) and a handler that returns [`Propagation::Stop`] stops the walk. The doc string
-/// is the per-event half, which is what a reader looks at.
+/// [`Propagation`]) and a handler that returns [`Propagation::Stop`] stops the walk. A [`Handler`]
+/// is not a closure — it stores one — so forwarding a stored handler goes through
+/// [`Callback::callback`](riode_core::input::Callback::callback), which is the closure it holds.
+/// The doc string is the per-event half, which is what a reader looks at.
 macro_rules! handlers {
     ($($(#[$doc:meta])* $method:ident => $field:ident : $event:ty),* $(,)?) => {
         impl GroupElement {

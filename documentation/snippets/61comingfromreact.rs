@@ -8,7 +8,7 @@ pub fn Pg61_Counter() -> impl IntoElement {
 
     view! {
         <row gap=8 items="center" text:fs=13 text:color="#9CA3AF">
-            <g p=10 rounded=8 fill="#1C1C22" on:click={count.increment} text:fs=13 text:color="#FFFFFF">
+            <g p=10 rounded=8 fill="#1C1C22" on:click={move |_| count.increment()} text:fs=13 text:color="#FFFFFF">
                 "Click me"
             </g>
             {count.map(|n| format!("{n} clicks"))}

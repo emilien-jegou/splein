@@ -198,7 +198,7 @@ pub(crate) fn element_expr(el: &Element, flow: &FlowTables) -> syn::Result<Token
                         format!("view!: exposed attribute `@{name}` is assigned more than once"),
                     ));
                 }
-                let value = crate::primitives::attr::attr_value(&name, attr);
+                let value = crate::primitives::attr::attr_value_tokens(attr);
                 overrides.push((name, value));
             }
         }
@@ -276,7 +276,7 @@ pub(crate) fn element_expr(el: &Element, flow: &FlowTables) -> syn::Result<Token
                     ));
                 }
                 crate::primitives::attr::refuse_unbraced_struct_literal(&key, attr)?;
-                let val = crate::primitives::attr::attr_value(&key, attr);
+                let val = crate::primitives::attr::attr_value_tokens(attr);
                 let key_tokens = attribute_key(&key, attr)?;
                 chain = quote! { #chain.__attr(#attr_macro!(#key_tokens = #val, syntax = #syntax_base, core = #core)) };
             }

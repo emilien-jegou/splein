@@ -15,7 +15,7 @@ pub fn Pg09_F3_Writing() -> impl IntoElement {
             <g on:click={move |_| name.set(name.get().to_uppercase())}>
                 {name.map(|n| n.to_uppercase())}
             </g>
-            <g on:click={open.toggle}>"{open}"</g>
+            <g on:click={move |_| open.toggle()}>"{open}"</g>
         </col>
     }
 }

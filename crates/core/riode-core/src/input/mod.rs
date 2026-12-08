@@ -158,7 +158,7 @@ pub use event::{
 };
 pub use gesture::GestureTracker;
 pub use focus_request::request_content_focus;
-pub use handler::Handler;
+pub use handler::{Callback, Handler};
 pub use handlers::{HandlerSet, NodeHandlers, Propagation};
 pub use hit::{hit_chain, HitNode, HitTest};
 pub use text_input::Composition;

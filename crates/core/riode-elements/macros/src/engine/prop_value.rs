@@ -1,7 +1,7 @@
 // Responsibility: Routes property values through their owning literal parser.
 
 use riode_macro_support::schema::Grammar;
-use crate::primitives::attr::{attr_method_at, attr_value, plain_method};
+use crate::primitives::attr::{attr_method_at, attr_value_tokens, plain_method};
 use riode_macro_support::runtime_paths::elements_path;
 use proc_macro2::TokenStream as TokenStream2;
 use quote::{format_ident, quote};
@@ -37,10 +37,9 @@ fn grammar_call(
     grammar: Grammar,
     path: TokenStream2,
     method: &str,
-    key: &str,
     attr: &KeyedAttribute,
 ) -> TokenStream2 {
-    property_call(grammar, path, method, attr_value(key, attr))
+    property_call(grammar, path, method, attr_value_tokens(attr))
 }
 
 /// Refuses an integer colour that carries alpha it cannot carry.
@@ -116,7 +115,6 @@ pub(super) fn lower(target: &str, key: &str, attr: &KeyedAttribute) -> syn::Resu
                     Grammar::Text,
                     quote! { #elements::text::syntax },
                     &plain_method(name),
-                    key,
                     attr,
                 ));
             }
@@ -133,7 +131,6 @@ pub(super) fn lower(target: &str, key: &str, attr: &KeyedAttribute) -> syn::Resu
                 grammar,
                 quote! { #elements::group::syntax },
                 &method,
-                key,
                 attr,
             ));
         }
@@ -148,7 +145,6 @@ pub(super) fn lower(target: &str, key: &str, attr: &KeyedAttribute) -> syn::Resu
             grammar,
             quote! { #elements::text::syntax },
             &method,
-            key,
             attr,
         ));
     }
@@ -163,5 +159,5 @@ pub(super) fn lower(target: &str, key: &str, attr: &KeyedAttribute) -> syn::Resu
             return Ok(property_call(grammar, quote! { #path }, &method, quote! { #value }));
         }
     }
-    Ok(attr_value(key, attr))
+    Ok(attr_value_tokens(attr))
 }

@@ -222,23 +222,23 @@ impl<T: PartialEq + Clone + 'static> Signal<T> {
 }
 
 impl Signal<bool> {
-    /// Flips the boolean — the `on:click={sig.toggle}` handler shape.
+    /// Flips the boolean — the `on:click={move |_| sig.toggle()}` handler shape.
     pub fn toggle(&self) {
         self.update(|v| *v = !*v);
     }
 
-    /// Writes `true`, the `on:pointer-down={sig.set_true}` press shape.
+    /// Writes `true`, the `on:pointer-down={move |_| sig.set_true()}` press shape.
     pub fn set_true(&self) {
         self.set(true);
     }
 
-    /// Writes `false`, the `on:pointer-up={sig.set_false}` release shape.
+    /// Writes `false`, the `on:pointer-up={move |_| sig.set_false()}` release shape.
     pub fn set_false(&self) {
         self.set(false);
     }
 }
 
-/// `+1` / `-1` on a counter signal — the `on:click={count.increment}` shape.
+/// `+1` / `-1` on a counter signal — the `on:click={move |_| count.increment()}` shape.
 ///
 /// The bound covers integer counters and float scalars; `From<u8>` supplies the
 /// literal `1` because `usize: From<i32>` does not exist (orphan rule).

@@ -4,7 +4,7 @@ use super::ast::{condition_expression, node_name_string, Element, EngineContext}
 use super::children::children_segments_vec;
 use super::flow::FlowTables;
 use super::prop_value::lower as lower_prop_value;
-use crate::primitives::attr::{attr_method, attr_method_at, attr_value, strip_braces};
+use crate::primitives::attr::{attr_method, attr_method_at, attr_value_tokens, strip_braces};
 use proc_macro2::TokenStream as TokenStream2;
 use quote::{format_ident, quote};
 use rstml::node::{KeyedAttributeValue, Node, NodeAttribute};
@@ -432,7 +432,7 @@ fn scan_attributes(tag: &str, el: &Element) -> syn::Result<AttributeScan> {
                     "view!: `when=` is assigned more than once",
                 ));
             }
-            scan.when_binding = Some(attr_value("when", attr));
+            scan.when_binding = Some(attr_value_tokens(attr));
             continue;
         }
         if let Some(name) = axes_splat_name(&key) {
@@ -474,7 +474,7 @@ fn scan_attributes(tag: &str, el: &Element) -> syn::Result<AttributeScan> {
             }
             if scan
                 .axis_overrides
-                .insert(name.clone(), attr_value(&name, attr))
+                .insert(name.clone(), attr_value_tokens(attr))
                 .is_some()
             {
                 return Err(syn::Error::new_spanned(
@@ -752,7 +752,7 @@ fn attribute_value(
         )
     {
         let parser = format_ident!("__parse_{}", attr_method_at(attr)?);
-        let value = attr_value(key, attr);
+        let value = attr_value_tokens(attr);
         return Ok(quote! { const { #tag_ident::Element::#parser(#value) } });
     }
     if let Some(s) = src_lit {
@@ -1066,7 +1066,7 @@ fn span_scalar(value: &TokenStream2, name: &str, cast: TokenStream2) -> TokenStr
 
 /// spans are ranges of that same string, so none of that machinery moves.
 fn append_paragraph(out: TokenStream2, el: &Element) -> syn::Result<TokenStream2> {
-    use crate::primitives::attr::attr_value;
+    use crate::primitives::attr::attr_value_tokens;
 
     let elements = riode_macro_support::runtime_paths::elements_path();
     // `on:click` is the interactive half of T5.3: the handler rides the span
@@ -1107,7 +1107,7 @@ fn append_paragraph(out: TokenStream2, el: &Element) -> syn::Result<TokenStream2
                             "view!: a <span> takes `fw`, `fs`, `color`, `italic`, `on:click`, or `selection`",
                         ));
                     }
-                    let value = attr_value(&key, attr);
+                    let value = attr_value_tokens(attr);
                     style = match key.as_str() {
                         "fw" => {
                             let weight = span_scalar(&value, "fw", quote! { as u16 });

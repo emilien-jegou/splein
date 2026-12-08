@@ -11,7 +11,7 @@ pub fn Pg09_F8_Combined() -> impl IntoElement {
     view! {
         <col gap=8>
             "{width} by {height} is {area}"
-            <g on:click={width.increment}>"wider"</g>
+            <g on:click={move |_| width.increment()}>"wider"</g>
         </col>
     }
 }

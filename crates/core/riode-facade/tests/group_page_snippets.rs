@@ -51,7 +51,7 @@ mod snippets {
         let count = use_signal(0);
 
         view! {
-            <row gap={8} on:click={count.increment} text:fs={14} text:fw={700} text:color="#ffffff">
+            <row gap={8} on:click={move |_| count.increment()} text:fs={14} text:fw={700} text:color="#ffffff">
                 "+1"
                 <g w={16} h={16} />
                 "again"

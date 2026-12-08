@@ -15,7 +15,7 @@ pub fn Pg62_Page() -> impl IntoElement {
         <col w="fill" h="fill" place="center" fill="#101014">
             <col gap=8 p=16 rounded=12 fill="#1C1C22" blur=8
                  shadow={Shadow::drop((0, 8), 24, "#00000066")}
-                 on:click={open.toggle}>
+                 on:click={move |_| open.toggle()}>
                 <text fs=14 fw=600 color="#FFFFFF">"Frosted card"</text>
                 <text fs=12 color="#9CA3AF">"blur + fill is glass, not a filter"</text>
             </col>

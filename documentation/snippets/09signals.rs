@@ -11,8 +11,8 @@ pub fn Pg09_Counter() -> impl IntoElement {
         <col gap=8>
             "{count} items"
             <row gap=8>
-                <g on:click={count.increment}>"+1"</g>
-                <g on:click={count.decrement}>"-1"</g>
+                <g on:click={move |_| count.increment()}>"+1"</g>
+                <g on:click={move |_| count.decrement()}>"-1"</g>
             </row>
         </col>
     }

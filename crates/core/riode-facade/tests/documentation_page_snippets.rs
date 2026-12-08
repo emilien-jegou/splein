@@ -34,8 +34,8 @@ mod snippet_01viewmacro {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/01viewmacro.rs"));
 }
 
-mod snippet_01viewmacro_f1 {
-    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/01viewmacro.f1.rs"));
+mod snippet_01viewmacro_f2 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/01viewmacro.f2.rs"));
 }
 mod snippet_02group {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/02group.rs"));

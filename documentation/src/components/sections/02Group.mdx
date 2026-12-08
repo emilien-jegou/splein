@@ -132,7 +132,7 @@ the same prop names `<text>` uses, so the two can never drift:
 
 ```rust
 // norun: continues the `count` signal above
-<row gap=8 on:click={count.increment} text:fs=14 text:fw=700 text:color="#ffffff">
+<row gap=8 on:click={move |_| count.increment()} text:fs=14 text:fw=700 text:color="#ffffff">
     "+1"                                 // this run, at this row's type
     {icon}                               // element children keep their own order
     "again"                              // … and the raw runs stay where you wrote them

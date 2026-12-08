@@ -85,7 +85,7 @@ A component's local state rides `use_signal` (once per mount) and keyed identity
 pub fn Row(id: u32, title: String) -> impl IntoElement {
     let done = use_signal(false);       // fresh per mounted row
     view! {
-        <row gap=8 on:click={done.toggle}>
+        <row gap=8 on:click={move |_| done.toggle()}>
             {done.map(|d| if d { "☑" } else { "☐" })}
             {title}
         </row>
@@ -257,7 +257,8 @@ Four things to know:
 - **`Handler::new` takes the closure a view would write**, and so does the record's
   generated setter — `Listener { click: Some(Handler::new(|c: &ClickInfo| …)), .. }`.
   `Handler::invoke` returns `Propagation`, so a handler the caller left out is
-  `Bubble` rather than an `Option` at every forwarding site.
+  `Bubble` rather than an `Option` at every forwarding site — which is what
+  `Callback::callback` forwards, unchanged.
 - **A member nobody listened to costs nothing.** `Option<Handler<_>>` is `None` when
   the call site did not name it, so a component need not wire every event it accepts.
 - **`#[expand(ns = "onv2")]` serves one record under another name** — a legacy
@@ -268,31 +269,27 @@ Four things to know:
   there is no container form: a container that wants a run's edit as its own event declares a prop
   for it.
 
-A `Handler<T>` is **not** an event value: `on:click={state.on_click}` does not compile, because a
-closure trait cannot be implemented for it and the blanket conversion collides with the identity one.
-Forwarding is calling:
+A `Handler<T>` is **not** an event value: an `on:` slot takes a closure, and a stored handler is a
+closure plus a lookup, not a closure. `on:click={on.click}` is "expected a closure, found
+`Option<Handler<ClickInfo>>`". Forwarding is calling, and `Callback::callback` is that call spelled
+once — it answers `Propagation`, so it also covers the member the caller left empty:
 
 ```rust
 // norun: continues the `Listener` record above
 #[component]
 pub fn Chip(#[expand] on: Listener, label: &'static str) -> impl IntoElement {
-    let click = on.click.clone();
-
     view! {
-        <g on:click={move |info: &ClickInfo| {
-            // a `Handler` is called, never handed to the attribute
-            if let Some(handler) = &click {
-                handler.invoke(info);
-            }
-        }}>
+        // `None` forwards a closure that bubbles — the same thing an unfilled slot does
+        <g on:click={on.click.callback()}>
             {label}
         </g>
     }
 }
 ```
 
-`Handler::invoke` answers `Propagation`, so "nobody listened" is `Bubble` rather than a branch at every
-forwarding site.
+`callback()` borrows and clones, so the record can be read again afterwards, and the stored handler's
+own answer survives: a `Propagation::Stop` inside it still stops the walk. Writing the call by hand is
+the same thing and needs no import — `on:click={move |info: &ClickInfo| on.click.invoke(info)}`.
 
 `crates/core/riode-elements/tests/namespace_probe.rs` pins all three: the member
 reaching the component's box, an unnamed member staying empty, and the renamed

@@ -12,7 +12,7 @@ pub fn Pg09_F13_Trap() -> impl IntoElement {
         <col gap=8>
             "{count}"
             {snapshot}
-            <g on:click={count.increment}>"+1"</g>
+            <g on:click={move |_| count.increment()}>"+1"</g>
         </col>
     }
 }
