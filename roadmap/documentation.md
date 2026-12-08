@@ -93,6 +93,24 @@ framework's own grammar module — while `fill=` and `stroke=` do, because they 
 `Shape` is deliberately not in the prelude (the six paint *values* are), which is why the import is part
 of the example instead of an implicit.
 
+## The paint model has a page, 2026-12-16
+
+`69PaintModel.mdx` (slug `paint-model`, Basics group, after `primitives`) is the definition the four
+pages were linking to. Its hero is one box with three slots filled — `shadow=`, `fill=`, `stroke=` —
+and the ladder is: the five slots in a table with the prop that fills each, the layer's own order, why
+the underlay is a separate draw, what forces isolation, and what a stage may read.
+
+Two statements were corrected by reading the code. The underlay is **not** the fill's first stage: the
+renderer draws it as its own `GroupPhase::Surface` pass over a `LayerPaint` holding only the shape and
+the underlay chain, with its own fusion groups, so it is behind the surface in one accumulation. And a
+backdrop read is sized by **every** phase: `sampling_insets` and `Chain::backdrop_sigma` fold all four
+chains (plus the mask), which is a fix the engine's own comment records — `composite` alone was a phase
+special case that left a surface or underlay pass with no room for its outward taps.
+
+`18Shadows`, `48Effects`, `64Primitives` and `62FrameworkComparison` now link instead of re-describing,
+and the page states the one thing a CSS-trained reader gets wrong: slots decide the order, not the
+property list, so a `blur=` on a box with a `stroke=` blurs the stroke.
+
 ## The stages are not what a backend links, 2026-12-16
 
 `64Primitives` gained `## The stages are not what a backend links`, between the grammar table and the
@@ -636,18 +654,6 @@ line of code before a page can tell the truth.
     `compose` in `text/leaf.rs`, already shown on `38Components.mdx` through the `riode-widgets`
     `Input`/`TextArea` fields). No `placeholder` spelling exists — the page names it as absent rather
     than promised.
-
-- [ ] 🧭 **The paint model** (plan page D1) — the five slots (`shape`, `underlay`, `surface`,
-  `after_children`, `composite`), what paints into each, the stage order, and when a backdrop read is
-  legal.
-  - Why: the model is named only in passing (`18Shadows.mdx` on the underlay slot,
-    `62FrameworkComparison.mdx` on the five slots). No page defines `underlay`, `surface` or
-    `composite`, so `18Shadows`, `48Effects` and `64Primitives` each describe a slot nobody has named,
-    and every paint page links to a definition that does not exist.
-  - Where: new `.mdx` + `content-map.ts` + `sections.ts`; link in from `18Shadows`, `48Effects`,
-    `64Primitives`, `62FrameworkComparison`.
-  - Gate: those four pages link instead of re-describing, and the new page's first example shows two
-    slots filled on one box — and it joins the snippet gate.
 
 ## Depth passes
 
