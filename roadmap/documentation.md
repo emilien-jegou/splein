@@ -77,6 +77,27 @@ embed-versus-runtime distinction and its two caps are unstated), **`attach`** (t
 point), and the **devtools inspector** (mentioned in passing in four pages, never taught). Each is a
 page, not a paragraph, which is why they are queued below rather than written here.
 
+## The inspector page, 2026-12-16
+
+`68Devtools.mdx` — four pages said "the inspector shows…" and none said how to open it. Written from
+`riode-devtools`' own source, and it turned up more than a page's worth:
+
+- registration is one line (`App::config().extension(Inspector::new())`), the extension starts *enabled*,
+  and the chord is `inspector_toggle(key, command)` — F12 or the platform command chord.
+- the panel samples the retained tree itself (`sample_boxes(arena, root, viewport)`), so it costs nothing
+  unregistered and cannot disagree with the tree.
+- the three rows a page can now name exactly: the hover label (`W×H · role · #RRGGBB` or `fill none`,
+  flipped inward at an edge, picked back-to-front by `pick_at`), the props line (`(ORDER, name)`, `*` for
+  a tie), and the axes panel.
+- `InspectedBox` carries `manifest` (`&'static [ComponentArg]`, read off the node — no registry) and
+  `axes` (`AxisReport { name, kind, source, flag }`), and the page teaches what each enum means because
+  that is the only place it is written down: `AxisSource::Unbound` is how a tool tells "nothing feeds
+  this axis" from "the axis is off".
+
+The page is registered in three places and added to the snippet gate's `NOT_COMPILED` list — the facade
+does not depend on `riode-devtools` — so its hero is hash-checked rather than compiled, which is the
+honest cost of an opt-in crate.
+
 ## The accessibility page, 2026-12-16
 
 `67Accessibility.mdx`, registered in the three places, and written against the code rather than the
@@ -382,9 +403,6 @@ fragment but an opening example may not.
 
 ## Queued from features
 
-- [ ] 🧭 **The devtools inspector is mentioned, never taught** — four pages say "the inspector
-  shows…" without a page that opens it, says what a tree row reports, or how axes appear there.
-  - Gate: a page whose commands run as written.
 - [ ] 🧭 **The tile canvas landed and has no page** (queued from `scroll.md`, 2026-12-16) — a
   two-axis grid whose coordinates may be negative exists in `examples/scroll_demo/windowed.rs`
   (`TileCanvas`) and no page teaches it, which is how a reader concludes a canvas needs a component

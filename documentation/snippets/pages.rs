@@ -61,6 +61,7 @@
     (include_str!("../src/components/sections/65Gestures.mdx"), "65Gestures.mdx", 293229395666592980),
     (include_str!("../src/components/sections/66Images.mdx"), "66Images.mdx", 7015033486795519927),
     (include_str!("../src/components/sections/67Accessibility.mdx"), "67Accessibility.mdx", 10887964058816920704),
+    (include_str!("../src/components/sections/68Devtools.mdx"), "68Devtools.mdx", 5034118336361690806),
     (include_str!("../src/components/sections/libs-index.mdx"), "libs-index.mdx", 15120808741443826021),
     (include_str!("../src/components/sections/libs/auth.mdx"), "libs/auth.mdx", 9980552596488256377),
     (include_str!("../src/components/sections/libs/desktop.mdx"), "libs/desktop.mdx", 8661270989985718547),

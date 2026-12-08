@@ -64,6 +64,7 @@ NOT_COMPILED = {
     "libs/display.mdx": "runs on `riode-toolkit-display`",
     "libs/polkit.mdx": "runs on `riode-toolkit-polkit`",
     "libs/tray.mdx": "runs on `riode-toolkit-tray`",
+    "68Devtools.mdx": "runs on `riode-devtools`, which the facade does not depend on",
 }
 
 

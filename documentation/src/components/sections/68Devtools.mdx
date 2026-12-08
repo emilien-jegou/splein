@@ -1,0 +1,102 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `// my_app/main.rs — the inspector is one extension in the config
+use riode::prelude::*;
+use riode_devtools::Inspector;
+
+fn main() {
+    App::config()
+        .size(900, 700)
+        .backend_factory(riode_engine_wgpu::create_backend)
+        .extension(Inspector::new())   // outlines, hover report, axes panel
+        .run(|| Page());
+}
+`
+
+<SectionShell
+  description="The devtools inspector: one extension that outlines every box, reports the hovered one, and shows the props and axes a view cannot."
+  code={code}
+>
+
+## One extension, no engine changes
+
+`riode-devtools` is a separate crate you add to the app; the inspector is an `AppExtension` and the whole
+registration is one line in the config:
+
+```rust
+use riode_devtools::Inspector;
+
+App::config()
+    .extension(Inspector::new())   // starts enabled — registering *is* turning it on
+    .run(|| Page());
+```
+
+It samples the retained tree each frame through `riode_devtools::sample_boxes(arena, root, viewport)` —
+its own walk, not engine telemetry — and draws with the overlay painter. Two consequences: it costs
+nothing when it is not registered, and it cannot disagree with the tree, because the tree is the input.
+
+**The chord**: `F12`, or the platform command chord — `Ctrl+I` on Linux and Windows, `Cmd+I` on macOS.
+The mapping is `inspector_toggle(key, command)`, which is a function on purpose: the chord is the sort
+of thing a UI test can assert without a window.
+
+## What it draws
+
+- an **outline** on every box that has an area and lands inside the viewport, in paint order;
+- a **hover label** anchored at the cursor with the box's size, its role and its surface —
+  `320×120 · card · #1C1C22`(or `fill none` when the box paints no surface) — flipped inward when the cursor is near an edge, and picked by
+  `pick_at`, which walks paint order back to front so the topmost box wins;
+- a **props line**: `(ORDER, name)` in application order, `*` marking a tie (this prop shares its
+  `ORDER`, so the name is what put it there), and `props none` for a box with no named props. That list
+  is the layering decision the tag no longer states.
+- the **axes panel**, below.
+
+## The two halves a view cannot show
+
+An inspected box carries its geometry, its applied props, and two things no page can express:
+
+```rust
+pub struct InspectedBox {
+    pub rect: ResolvedRect,          // absolute, what the outline and the pick use
+    pub role: String,                // the component's type name, the key, or the kind
+    pub fill: Option<Color>,         // the surface the box itself paints
+    pub props: Vec<AppliedProp>,     // (ORDER, name), ties marked
+    pub manifest: &'static [ComponentArg],   // the component's own arguments
+    pub axes: Vec<AxisReport>,       // the state it declares, and where the value comes from
+}
+```
+
+`manifest` is read off the node, not looked up: a component boundary stows its props type's `MANIFEST`
+where it lands, so naming a component costs no registry and every component does not pay per-component
+code. `axes` is the other half — a `@name` condition is invisible in the view, and a panel is the only
+place it becomes inspectable.
+
+## Reading an axis row
+
+Each row is `AxisReport { name, kind, source, flag }`:
+
+| Field | Values | What it tells you |
+| :--- | :--- | :--- |
+| `kind` | `Momentary` (hovered, pressed), `Toggle` (disabled), `Selection` (selected) | what the runtime does once it is written |
+| `source` | `Published` (a body's `expose!`), `Written` (a call-site override or the engine's latch), `Default` (a declared fallback), `Unbound` (nothing feeds it) | where the current value comes from |
+| `flag` | `Some(bool)` for a boolean axis, `None` for a typed one | the live value, when it can be rendered without a type |
+
+The distinction that matters is `Unbound` versus everything else: an axis nothing feeds reads `false`
+exactly like one that is off, so a component that forgot its `expose!` looks like a component that is
+closed. `source` is how a tool tells them apart, and why a report is worth more than a value.
+
+## It is not a profiler
+
+There is no flame graph here and no frame timeline: this panel answers "what is this box, what did it
+apply, and what is its state", which is the question a view cannot answer about itself. Cost and frame
+budget live in the engine's own counters.
+
+## In React terms
+
+| riode | web |
+| :--- | :--- |
+| the extension in `App::config()` | the React DevTools extension, installed per browser |
+| `F12` / `Cmd+I` | the devtools panel's own toggle |
+| the props line, in `ORDER` | the props pane, in source order |
+| the axes panel | nothing — a hook's value is only visible if the component renders it |
+
+</SectionShell>

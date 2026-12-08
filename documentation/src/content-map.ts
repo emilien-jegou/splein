@@ -11,6 +11,7 @@ export const CONTENT: Record<string, string> = {
   "context": "../../components/sections/25Context.mdx",
   "control-flow": "../../components/sections/36ControlFlow.mdx",
   "drag-reorder": "../../components/sections/16DragReorder.mdx",
+  "devtools": "../../components/sections/68Devtools.mdx",
   "dynamic-prop": "../../components/sections/33DynamicProp.mdx",
   "effects": "../../components/sections/48Effects.mdx",
   "element-ref": "../../components/sections/32ElementRef.mdx",
