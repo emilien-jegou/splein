@@ -77,6 +77,24 @@ embed-versus-runtime distinction and its two caps are unstated), **`attach`** (t
 point), and the **devtools inspector** (mentioned in passing in four pages, never taught). Each is a
 page, not a paragraph, which is why they are queued below rather than written here.
 
+## The flow arm and the behavior door, 2026-12-16
+
+Two more queued items, on two pages, plus one item that turned out to need nothing:
+
+- **`02Group.mdx` — an axis can switch.** The conditional-axis paragraph already said a `<g>` may state
+  an axis under `if`; it now says a container may *switch* its own, with
+  `<col gap=8 if @hovered { row gap=40 }>` as the example, both refusals quoted verbatim from the
+  compiler (`<col row>` and `<g gap=8>`), and write order named as precedence. The same paragraph was
+  also teaching `col_when`/`row_when` as builder methods — names that exist nowhere in the tree — so
+  that sentence went.
+- **`01ViewMacro.mdx` — three doors.** Props, children, and a **behavior**: `attach=drag` with
+  `DragSpec::default().axis(…).bounds(…).bind()`, and `g::build().attach(drag)` for the builder form.
+  The writing turned up something a reader would otherwise hit: `DragValue` is not `Clone`, so the
+  component reads `drag.value` into a local *before* the behavior moves into the tag.
+- **The viewport item needed no edit.** `08Scroll.mdx` already reads `w="fill" h="fill"`, and a `grep`
+  over the site finds no `width=`/`height=` on a `ScrollView` and no `ScrollViewProps::builder()`
+  anywhere — the queue item was written against a page that had already been fixed.
+
 ## The component page, 2026-12-16
 
 Five queued items pointed at `38Components.mdx`, and the page had already grown the axes section they
@@ -646,14 +664,22 @@ fragment but an opening example may not.
   argument `#[prop(default = …)]`.
   - Gate: the components page shows both signatures side by side and cites `component_prop_live_probe`.
 
-- [ ] 🧭 **A viewport states its extent in `w`/`h`** (2026-12-16) — `ScrollView`'s own arguments are `w`
+- [ ] 🧭 **A viewport states its extent in `w`/`h`** (2026-12-16; **checked 2026-12-16, no edit needed** —
+  `grep` finds one `ScrollView` fence in the whole site (`08Scroll.mdx:79`) and it already reads
+  `w="fill" h="fill"`; no page spells `width=`/`height=` on one, and no page shows
+  `ScrollViewProps::builder().width(…)`) — `ScrollView`'s own arguments are `w`
   and `h` now, like every element, so a page that shows a box beside a scrolling box uses the same two
   letters. `08Scroll.mdx` already reads `w="fill" h="fill"`; any other fence that writes
   `width=`/`height=` on a `ScrollView`, or `ScrollViewProps::builder().width(…)`, is stale.
   - Gate: no `.mdx` fence spells `width`/`height` on a `ScrollView`, and `08Scroll.mdx`'s fence compiles.
 
 - [ ] 🧭 **A container can switch its own axis, and the page that teaches flow does not say so**
-  (from `clunky.md`, landed 2026-12-16) — an axis written under a condition is legal on any container
+  (from `clunky.md`, landed 2026-12-16; **`02Group.mdx` written in the working tree** — the conditional-
+  axis paragraph now carries a `<col gap=8 if @hovered { row gap=40 }>` component, quotes both refusals
+  verbatim (`<col row>` → "already states its main axis; drop `row`"; `<g gap=8>` → "`gap` states how a
+  container's children flow…"), and states write order as precedence. The same paragraph was also
+  teaching a spelling that does not exist — "a hand-written builder can also use `col_when`/`row_when`"
+  — and those two names appear nowhere in the tree; the sentence is gone) — an axis written under a condition is legal on any container
   now, and the tag's own axis is the base:
   ```rust
   <col gap=8 if @wide { row gap=40 }>"…"</col>   // the arm replaces the axis, the gap follows
@@ -675,7 +701,12 @@ fragment but an opening example may not.
   - Gate: the page lists `absolute` among the names a component tag takes conditionally, and cites
     `component_box_gate_probe`.
 
-- [ ] 🧭 **`attach` is the third entry point, and no page names it** (from `clunky.md`, 2026-12-16) — an
+- [ ] 🧭 **`attach` is the third entry point, and no page names it** (from `clunky.md`, 2026-12-16;
+  **`01ViewMacro.mdx` written in the working tree** as `## Three doors, not two`: props, children, a
+  behavior, with `attach=drag` on a box and the builder form `g::build().attach(drag)`. Two facts the
+  writing turned up: `DragValue` is **not `Clone`**, so a component reads `drag.value` into a local
+  before the behavior moves into the tag; and the doors divide by lifetime — a prop configures the node,
+  a child is contained by it, a behavior keeps running after it is built) — an
   element takes props, children and a `Behavior`, and only the first two are described anywhere. The
   view-macro page should show one of each, with `attach` as the one that keeps working after the
   element is built (`riode-elements/src/group/mod.rs`).
