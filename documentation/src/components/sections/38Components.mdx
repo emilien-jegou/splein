@@ -145,31 +145,43 @@ writing it after the spread. At the call site, the flat attributes a component
 tag accepts are the ones it can forward to its own box: `w`, `h`, the margins,
 `x`/`y`/`z`, `absolute`, `bind_ref` and the `on:` events. They ride a surface
 applied *around* the returned element, after the component's own box, so
-`<Panel w=320 />` beats the `w` the panel wrote. Nothing else is an attribute of
-the component: a name outside that set — `p`, `fill`, `gap` — is a compile error
-at the call site, and the positional bundle deliberately carries no layout
-property either.
+`<Panel w=320 />` beats the `w` the panel wrote. A name outside that set is not a layout attribute of
+the component — and the positional bundle deliberately carries no layout property either.
 
-One of those flat attributes is a placement **mode**, so it takes an arm like any other value:
+### What an arm on a component tag can write
 
-```rust
-<Panel if @open { absolute } />     // absolutely placed while `open`, the body's own mode after
-```
-
-`bind_ref` is the one name that refuses an arm: a handle is an *identity*, written unconditionally,
-and a conditionally-bound reference would be an address that sometimes is not there.
-
-A **painted** attribute under an `if` on a component tag is the other kind of arm, and it lands
-somewhere different:
+`if @axis { … }` is not one feature with one outcome: the *name* you write decides what the arm does,
+and the three destinations are different mechanisms.
 
 ```rust
-<Panel if @open { fill=0x27272A } />     // paints the component's own root, over what the body stated
+<Panel if @open { tint=0x1C1C22 } />   // a prop the component declares — set while the arm holds
+<Panel if @open { fill=0x27272A } />   // a painted slot — appended to the component's own root
+<Panel if @open { w=200 } />           // the box's own size — a gate, not a value
+<Panel if @open { mx=4 mt=20 } />      // parts of one live margin, merged over the body's `m`
+<Panel if @open { absolute y=8 } />    // the placement mode and pose the box re-resolves
 ```
 
-A painted slot is a *stage* in a layer, not a value on the props record, so its arm is delivered to the
-root node rather than resolved by the body the way a declared prop is. The body does not opt in and
-cannot refuse it; what it can rely on is that an inert arm states nothing, so the box's own `fill`
-survives — going off restores, it does not freeze.
+- **A declared prop** is set on the props record for as long as the condition holds, so the body sees
+  it and can act on it. The record's own `__when_<prop>` pairs the value with the condition; nothing is
+  duplicated.
+- **A painted slot** — `fill`, `stroke`, `shadow`, `rounded`, `blur`, … — is a *stage* in a layer, not
+  a value on the record, so its arm is delivered to the root node instead. The body does not opt in and
+  cannot refuse it, and no marker import is needed.
+- **`w` and `h` are a gate**, and this is the one rule worth memorising: the arm speaks while it holds
+  and says *nothing* when it does not, so the body's own `w` comes back. It is re-decided every frame
+  the condition is read, which is why it is not "the else branch wins" — an inert arm cannot override
+  anything.
+
+`bind_ref` is the one name that refuses an arm, and it says why:
+
+```
+view!: `if @axis { bind_ref=… }` on a `Panel` tag: a ref binds a *handle* to the box, and a handle is
+an identity rather than a value — it is written unconditionally
+```
+
+Any other name the component's box owns (`p`, `gap`, `align`, …) is refused at the call site too: an
+arm states a value the box can hold *while a condition holds*, and padding is not one of them. Write
+the condition where the box is written instead.
 
 ## A live argument is `Prop<T>`, and everything else is a snapshot
 
