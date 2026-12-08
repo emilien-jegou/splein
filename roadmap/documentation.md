@@ -77,6 +77,25 @@ embed-versus-runtime distinction and its two caps are unstated), **`attach`** (t
 point), and the **devtools inspector** (mentioned in passing in four pages, never taught). Each is a
 page, not a paragraph, which is why they are queued below rather than written here.
 
+## Every grammar's run-time door, 2026-12-16
+
+The façade's `grammar` namespace already documented a "run-time twin" per grammar, and every one of
+them existed — except `parse_mask`, which lived only in the hidden `__primitives` crate. The mask is
+the one grammar whose terms (`MaskBox`, `MaskEllipse`, `MaskBand`) are the primitives' while its type
+is core's, so it could neither grow a `FromStr` on `Mask` nor be reached from app surface.
+`riode::paint` now re-exports `parse_mask` and `try_parse_mask`, and a probe compiled and asserted
+all ten doors: `Paint`, `Stroke`, `OutsetStroke`, `Shadow`, `ColorMatrix`, `Shape::parse`, the two
+mask functions, `GridCols::from_str` and `Place::from_str`.
+
+Where each page says so: `05FillStrokeRadius` gained `### The same grammar at run time` (the fence
+plus the reason the three door *shapes* differ — a `FromStr` where the type is the crate's own, an
+inherent `parse` where a foreign trait could not be implemented, free functions where two crates must
+be named); `18Shadows` says `Shadow::from_str` is the theme-file door; `21AutoGrid` says
+`cols="repeat(auto-fit, 180)"` and `cols=3` read the same parser, asserted as `Fit { min: 180.0 }` and
+`Count(3)`; `64Primitives` states the rule once as a bullet. The gradient-stop fact landed there too:
+`0.2 red` and CSS's `red 20%` are both accepted, because a fraction parses as a number and a colour
+does not.
+
 ## A custom paint is a body and a lane count, 2026-12-16
 
 `64Primitives.mdx` gained `## Writing a pass`, between the paint order and "when a component is not
@@ -462,24 +481,6 @@ fragment but an opening example may not.
     — box `pad + rows × tile`, cell `(0,0)` `pad` px inside the box at offset zero, at the box's
     corner when scrolled to `pad`, back after returning — and that the pixels themselves are the
     reader's own check.
-
-- [ ] 🧭 **Every grammar has a run-time door, and only three pages say so** (from the
-  closed `grammars.md`) — the migration gave `filter`, `shape`, `transform`, `stroke`, `outline`,
-  `cols`, `place` and `mask` a parser Rust can call for a string that only exists at run time.
-  Three pages were updated as the work landed (`48Effects.mdx` for `filter`, `11Transform.mdx`,
-  `05FillStrokeRadius.mdx` for `Shape::parse`); the rest of the surface is silent, and the naming
-  differs by design — `FromStr` where the value is the crate's own type (`Shadow`, `Transition`,
-  `GridCols`, `Place`, `Stroke`, `OutsetStroke`, `ColorMatrix`, `Transform`), an inherent
-  `Shape::parse` where the *passes* live elsewhere, and `primitives::parse_mask` for `Mask`. One page
-  needs to say which door a theme file uses and why the three spellings exist.
-  - Why: a reader who has the string cannot find the function, and the doc comment is on the
-    function, not the page.
-  - Where: `05FillStrokeRadius.mdx` (stroke/outline), the grid page for `cols` and `place`,
-    `18Shadows.mdx` (has `Shadow::from_str`), `48Effects.mdx` (mask next to filter).
-  - Gate: each of those pages names its grammar's run-time door in one line.
-  - With it, two spelling facts the pages do not state: a gradient **stop takes either order**
-    (`0.2 red`, and CSS's `red 20%`), and `Paint::from_str` is new — a theme file could not spell a
-    gradient before it.
 
 - [ ] 🧭 **A prop outside the framework can own its grammar** (from the closed `grammars.md`) —
   `riode_grammar!` is new surface (`riode-grammar-macros`, `cargo doc -p riode-grammar-macros`): one
