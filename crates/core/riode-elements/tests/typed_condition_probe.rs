@@ -264,6 +264,83 @@ mod probe {
         assert_eq!(dial_width(0.1), 100.0, "0.1 is not");
     }
 
+
+    #[derive(Clone, PartialEq)]
+    pub enum Flavor {
+        Narrow,
+        Wide,
+    }
+
+    #[derive(Clone)]
+    pub struct Item {
+        pub kind: Flavor,
+        pub width: f32,
+    }
+
+    /// A struct axis: `@item` reads the whole value, and everything after it is Rust — a field, a
+    /// comparison against an enum, a number in a size. No dotted axis names, no per-field grammar.
+    #[axes]
+    pub struct RowAxes {
+        item: Item,
+    }
+
+    #[component]
+    fn Row(#[axe(group)] axes: RowAxes) -> impl IntoElement {
+        let item = use_signal(Item {
+            kind: Flavor::Narrow,
+            width: 30.0,
+        });
+        expose!(item = item);
+        let swap = item;
+        view! {
+            <g
+                key={"row"}
+                @=axes
+                when={props_when}
+                w={@item.width}
+                h=20.0
+                fill=0x333333
+                if @item.kind == Flavor::Wide { h=40.0 }
+                on:click={move |_| swap.set(Item { kind: Flavor::Wide, width: 120.0 })}
+            />
+        }
+    }
+
+    #[component]
+    fn Column() -> impl IntoElement {
+        view! {
+            <g w=600.0 h=200.0>
+                <Row />
+            </g>
+        }
+    }
+
+    #[test]
+    fn a_struct_axis_reads_a_field_and_compares_an_enum() {
+        let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+        runtime.borrow_mut().begin_build_window();
+        let cx = Cx::new(Rc::clone(&runtime));
+        let root: Element = cx.enter_keyed("column", || ColumnProps::props().build());
+        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 600, 200);
+        runtime.borrow_mut().end_build_window(true);
+        engine.advance(1.0 / 60.0);
+        engine.frame();
+        let box_of = |engine: &Engine| engine.rect("row").expect("laid out");
+        assert_eq!(box_of(&engine).width, 30.0, "the field, not the struct");
+        assert_eq!(box_of(&engine).height, 20.0, "narrow is 20 high");
+
+        engine.queue_pointer_down(10.0, 10.0);
+        engine.queue_pointer_up(10.0, 10.0);
+        engine.advance(1.0 / 60.0);
+        engine.frame();
+        assert_eq!(box_of(&engine).width, 120.0, "the new field value");
+        assert_eq!(
+            box_of(&engine).height,
+            40.0,
+            "`@item.kind == Flavor::Wide` compared the enum"
+        );
+    }
+
     /// `if !@hovered` — a predicate can be negated, on its own or inside a join, and the read is
     /// still the declaration's own accessor.
     #[test]

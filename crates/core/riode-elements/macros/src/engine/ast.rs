@@ -40,6 +40,7 @@ pub(crate) fn condition_expression(
     fn predicate(
         negated: Option<&syn::Token![!]>,
         key: &NodeName,
+        access: &[syn::Ident],
         comparison: Option<&ConditionalComparison>,
         expected: Option<&syn::Expr>,
         exposed: &HashMap<String, TokenStream2>,
@@ -57,10 +58,17 @@ pub(crate) fn condition_expression(
                 format!("view!: condition uses `@{name}` without an exposed binding"),
             )
         })?;
-        let test = if let (Some(comparison), Some(expected)) = (comparison, expected) {
-            quote! { (#binding).get() #comparison (#expected) }
-        } else {
+        // A field path reads the value (`@item.kind`), so it needs `get` even with no comparison;
+        // a bare `@flag` is the flag itself.
+        let read = if access.is_empty() && comparison.is_none() {
             quote! { (#binding).is_set() }
+        } else {
+            let fields = access.iter();
+            quote! { (#binding).get() #(.#fields)* }
+        };
+        let test = match (comparison, expected) {
+            (Some(comparison), Some(expected)) => quote! { #read #comparison (#expected) },
+            _ => read,
         };
         Ok(match negated {
             Some(not) => quote! { #not(#test) },
@@ -71,6 +79,7 @@ pub(crate) fn condition_expression(
     let mut conjunction = predicate(
         conditional.negated.as_ref(),
         &conditional.exposed_key,
+        &conditional.access,
         conditional.comparison.as_ref(),
         conditional.expected.as_ref(),
         exposed,
@@ -80,6 +89,7 @@ pub(crate) fn condition_expression(
         let next_expression = predicate(
             next.negated.as_ref(),
             &next.exposed_key,
+            &next.access,
             next.comparison.as_ref(),
             next.expected.as_ref(),
             exposed,

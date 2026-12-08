@@ -21,6 +21,7 @@ use crate::{
 type ParsedCondition = (
     Option<Token![!]>,
     NodeName,
+    Vec<Ident>,
     Option<ConditionalComparison>,
     Option<Expr>,
     Vec<(ConditionalJoin, ConditionalPredicate)>,
@@ -243,6 +244,8 @@ pub struct ConditionalAttribute {
     /// `if !@hovered` — the predicate is negated.
     pub negated: Option<Token![!]>,
     pub exposed_key: NodeName,
+    /// `if @item.kind == Wide` — the field path read off the axis value.
+    pub access: Vec<Ident>,
     pub comparison: Option<ConditionalComparison>,
     pub expected: Option<Expr>,
     pub additional: Vec<(ConditionalJoin, ConditionalPredicate)>,
@@ -270,6 +273,8 @@ pub struct ConditionalPredicate {
     /// `if @a && !@b` — this one predicate is negated.
     pub negated: Option<Token![!]>,
     pub exposed_key: NodeName,
+    /// `if @item.kind == Wide` — the field path read off the axis value.
+    pub access: Vec<Ident>,
     pub comparison: Option<ConditionalComparison>,
     pub expected: Option<Expr>,
 }
@@ -277,7 +282,7 @@ pub struct ConditionalPredicate {
 impl ConditionalAttribute {
     fn parse_recoverable(parser: &mut RecoverableContext, input: ParseStream) -> syn::Result<Self> {
         let keyword_if = input.call(Ident::parse_any)?;
-        let (negated, exposed_key, comparison, expected, additional) = if input.peek(Paren) {
+        let (negated, exposed_key, access, comparison, expected, additional) = if input.peek(Paren) {
             let content;
             syn::parenthesized!(content in input);
             let parsed = Self::parse_condition(&content)?;
@@ -301,6 +306,7 @@ impl ConditionalAttribute {
             keyword_if,
             negated,
             exposed_key,
+            access,
             comparison,
             expected,
             additional,
@@ -319,6 +325,7 @@ impl ConditionalAttribute {
                 "conditional attributes must test an exposed `@name`",
             ));
         }
+        let access = Self::parse_access(input)?;
         let (comparison, expected) = Self::parse_expected(input)?;
         let mut additional = Vec::new();
         loop {
@@ -338,18 +345,20 @@ impl ConditionalAttribute {
                     "conditional attributes must test an exposed `@name`",
                 ));
             }
+            let access = Self::parse_access(input)?;
             let (comparison, expected) = Self::parse_expected(input)?;
             additional.push((
                 join,
                 ConditionalPredicate {
                     negated,
                     exposed_key,
+                    access,
                     comparison,
                     expected,
                 },
             ));
         }
-        Ok((negated, exposed_key, comparison, expected, additional))
+        Ok((negated, exposed_key, access, comparison, expected, additional))
     }
 
     /// `!` before a predicate. `!` and `!=` are told apart by lookahead: `!=` belongs to the
@@ -360,6 +369,19 @@ impl ConditionalAttribute {
         } else {
             Ok(None)
         }
+    }
+
+    /// `@item.kind.depth` — the field path read off the axis's value.
+    ///
+    /// An axis may be a struct, so a predicate has to be able to name a field of it; the read stays
+    /// one axis (`@item`), and everything after it is ordinary field access.
+    fn parse_access(input: ParseStream) -> syn::Result<Vec<Ident>> {
+        let mut access = Vec::new();
+        while input.peek(Token![.]) {
+            input.parse::<Token![.]>()?;
+            access.push(input.call(Ident::parse_any)?);
+        }
+        Ok(access)
     }
 
     fn parse_expected(
@@ -406,6 +428,10 @@ impl quote::ToTokens for ConditionalAttribute {
             negated.to_tokens(tokens);
         }
         self.exposed_key.to_tokens(tokens);
+        for field in &self.access {
+            Token![.](proc_macro2::Span::call_site()).to_tokens(tokens);
+            field.to_tokens(tokens);
+        }
         if let Some(comparison) = &self.comparison {
             comparison.to_tokens(tokens);
         }
@@ -421,6 +447,10 @@ impl quote::ToTokens for ConditionalAttribute {
                 negated.to_tokens(tokens);
             }
             predicate.exposed_key.to_tokens(tokens);
+            for field in &predicate.access {
+                Token![.](proc_macro2::Span::call_site()).to_tokens(tokens);
+                field.to_tokens(tokens);
+            }
             if let Some(comparison) = &predicate.comparison {
                 comparison.to_tokens(tokens);
             }

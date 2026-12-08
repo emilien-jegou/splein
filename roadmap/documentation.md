@@ -202,8 +202,9 @@ fragment but an opening example may not.
   "true while it holds"); a bare `if @progress` is a "no method" error rather than a silent `false`,
   because `is_set` exists only for `Axis<bool>`. A `!` negates any predicate (`if !@hovered`), and a
   **value that mentions an axis is live**: `w={@progress * 300.0}` re-reads on every resolution
-  instead of freezing at build time. What pages must not teach yet: forwarding
-  (`@hovered={hovered}` beyond a bool override) and struct axes.
+  instead of freezing at build time. A field of a struct axis reads too (`if @item.kind == Wide`), and
+  an override takes the declared type (`@progress={0.5}`). What pages must not teach yet: forwarding
+  (`@hovered={hovered}` — no spelling is settled).
   - Why: this is the first page a reader can write a threshold from, and the gap list is what stops
     them from trusting a half-true example.
   - Where: the axes pages (`roadmap/axes.md` owns them) and `38Components.mdx`.

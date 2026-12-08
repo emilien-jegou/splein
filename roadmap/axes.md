@@ -296,7 +296,8 @@ impl<T: Clone + 'static> Axis<T> {
   its type and the `expose!` line to add; a flag reads `false` (momentary means "true while it holds",
   so an unwritten `hovered` before the first pointer event is `false`, not unknown). Making it a build
   error needs a publish table that does not exist.
-- **Cross-instance reads** (`@username.valid`) need component refs — future, and orthogonal.
+- **Cross-instance reads** (`@username.valid`) need component refs — future, and orthogonal. A *single*
+  instance's struct axis works (`@item.kind`), so this is about naming a sibling, not about fields.
 
 ### Work list, in the order it can land
 
@@ -343,7 +344,14 @@ impl<T: Clone + 'static> Axis<T> {
    (`axes.progress()`), its clone is taken per arm closure (a `move` closure that called
    `axes.progress()` moved the whole group, which demo1 caught), and the compile-time `declares`
    assertion is skipped for a splat because the method call is the stronger check.
-8. A struct axis probe (`@item.kind == Wide`), and a forward once its spelling is decided.
+8. ✓ **landed** a struct axis, and it needed one grammar piece rather than machinery: a predicate can
+   name a **field path** off the axis's value (`if @item.kind == Flavor::Wide`), which the fork now
+   parses as `access: Vec<Ident>` on the condition and each joined predicate and lowers to
+   `axis.get().kind`. The read stays one axis; everything after it is Rust — a field, an enum
+   comparison, a number in a size (`w={@item.width}`). `typed_condition_probe::a_struct_axis_…` holds
+   all three: the width follows `item.width` and the height follows `item.kind == Flavor::Wide`, which
+   is a struct axis projected into two domains with no new mechanism.
+9. A **forward** (`@hovered={hovered}`) once its spelling is decided — see item 7.
 
 ## p1 — an app author meets it now
 
