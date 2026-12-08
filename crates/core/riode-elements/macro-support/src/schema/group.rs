@@ -15,30 +15,28 @@ pub use riode_elements_schema::{
 pub struct ConditionalGroupProperty {
     pub setter: &'static str,
     pub takes_value: bool,
-    /// The setter composes the arm itself: the lowering calls it plainly inside `GroupElement::gated`
-    /// instead of reaching for a `_when` twin.
-    pub gate: bool,
 }
 
 pub fn group_builtin(name: &str) -> bool {
     table_builtin(name) || size(name).is_some()
 }
 
+/// The one question the lowering asks about an arm: does this name have a setter that composes it?
+///
+/// `None` means the name cannot be written conditionally at all, and the caller refuses it there —
+/// which is why there is no second flag: `GATED` is the whole answer, and the sizes answer it by
+/// being sizes (`w`/`h` compose their arm through `GroupElement::gated` like every other name).
 pub fn conditional_group_property(name: &str) -> Option<ConditionalGroupProperty> {
     if let Some(property) = riode_elements_schema::conditional(name) {
         return Some(ConditionalGroupProperty {
             setter: property.setter,
             takes_value: property.takes_value,
-            gate: property.gate,
         });
     }
-    size(name)
-        .filter(|property| property.supports_conditional_layout())
-        .map(|property| ConditionalGroupProperty {
-            setter: property.conditional_setter().unwrap_or(property.name()),
-            takes_value: true,
-            gate: property.gated(),
-        })
+    size(name).map(|property| ConditionalGroupProperty {
+        setter: property.name(),
+        takes_value: true,
+    })
 }
 
 #[cfg(test)]

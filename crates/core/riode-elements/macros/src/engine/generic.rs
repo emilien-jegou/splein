@@ -261,7 +261,11 @@ fn lower_conditional_attributes(
                 if is_group_tag(target) && is_engine_owned(&key) && !is_conditional_layout {
                     return Err(syn::Error::new_spanned(
                         &attr.key,
-                        "view!: this element target does not support the conditional assignment",
+                        format!(
+                            "view!: `{key}` has no arm on `<{target}>`: a conditional write needs a \
+                             setter that composes one (`GroupElement::gated`), and this name has \
+                             none — write it where the natural place is, unconditionally"
+                        ),
                     ));
                 }
                 if target == "text" && !is_text_named_prop(&method) {
@@ -304,21 +308,12 @@ fn lower_conditional_attributes(
                     {
                         let condition_closure = condition_closure(&condition);
                         let method = format_ident!("{}", property.setter);
-                        if property.gate {
-                            // The setter composes the arm itself, so the arm *is* the plain
-                            // assignment taken under a gate: one door, and no `_when` twin to drift.
-                            if property.takes_value {
-                                lowered.push(quote! { .gated(#condition_closure, |__g| __g.#method(#value)) });
-                            } else {
-                                lowered.push(quote! { .gated(#condition_closure, |__g| __g.#method()) });
-                            }
+                        // The setter composes the arm itself, so the arm *is* the plain assignment
+                        // taken under a gate: one door, and no `_when` twin to drift.
+                        if property.takes_value {
+                            lowered.push(quote! { .gated(#condition_closure, |__g| __g.#method(#value)) });
                         } else {
-                            let method = format_ident!("{}_when", property.setter);
-                            if property.takes_value {
-                                lowered.push(quote! { .#method(#condition_closure, #value) });
-                            } else {
-                                lowered.push(quote! { .#method(#condition_closure) });
-                            }
+                            lowered.push(quote! { .gated(#condition_closure, |__g| __g.#method()) });
                         }
                         continue;
                     }

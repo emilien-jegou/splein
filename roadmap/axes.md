@@ -195,25 +195,26 @@ That is the "vacuously true" shape: nothing to audit, because a mismatch cannot 
 
 ## p2 — the shape is wrong, the work is larger
 
-- [ ] 🧭 **The `*_when` family is gone; what is left is one bag and one schema flag** — 41 names, 41
-  twins deleted (2026-12-16). `GroupElement::gated(condition, |g| g.p(8))` runs the *ordinary* setter with
-  the condition in force, the schema marks the name `GATED`, and the setter composes the arm itself; the
-  `conditional_layout` action list that backed the rest is deleted outright, so a conditional declaration
-  has exactly one lowering left.
-  - Why it took a shape per family rather than one: a *part* merges (`arm_part`, identity when off), a
-    *value* composes (`arm_or`, the base when off), a *flow field* composes over the caller's own write
-    (`flow_field`), a *clip* is three statements whose precedence is write order (`ClipParts`), and a
-    *pose* is the one slot whose arms are kept as a list because `transition=` animates each gate
-    separately (`x`/`y` push into `Conditional<T>` from the plain setter). Each is one rule stated once.
-  - Where: `elements/src/group/{mod,shorthands,flow_overrides,placement_overrides,clip_parts}.rs`,
-    `dsl/surface.rs` (the component tag's half), `elements/schema/src/lib.rs`.
-  - Gate: `rg "fn [a-z0-9_]+_when\b"` finds only the two `prop_when` (user props) — **met 2026-12-16**;
-    `conditional_setters_probe.rs` still pins the 41 setters under `always()`.
-  - **What still stands between here and one door:** the `PropsWhen` bag on component tags (a call-site arm
-    on a component still rides `__when_bag` for painted slots), and the `CONDITIONAL` flag beside `GATED`
-    — a name can be written unconditionally, conditionally, or both, and the flag is what picks the
-    lowering. Deleting the flag needs every remaining `CONDITIONAL`-only name to be `GATED` first, which
-    is now true of every layout name and not of the painted slots.
+- [ ] 🧭 **The `*_when` family is gone, so what is left is one bag** — 41 names, 41 twins deleted
+  (2026-12-16), and the schema's second flag went with them (also 2026-12-16): `CONDITIONAL` said "a
+  conditional write is possible" while `GATED` said "the setter composes the arm", and every name
+  carried both except `cols` and `content` — which carried only the first and had no `_when` twin
+  left to call, so their arm lowered to a setter that does not exist. Both flags are now one:
+  `GATED` is the question, the lowering has one route (`.gated(condition, |g| g.setter(…))`), and a
+  name without it is refused by name. The three size consts that answered the same question
+  (`supports_conditional_layout`, `conditional_setter`, `gated`, all constant) went too.
+  - What is left is the **call-site arm on a component tag**, which still rides `PropsWhen`: the arm
+    is packed into `__when_bag` (order, name, exclusive family, condition, apply closure) and the body
+    hands the bag to its box with `<g when=props_when>`. On a *group* a painted slot's arm is
+    `prop_when` (which never merges a part, so it is the one mechanism that cannot compose); on a
+    component tag the same arm has no box to apply to yet, hence the bag.
+  - Why the bag is not merely untidy: it is a second lowering for the same DSL shape, so a painted
+    prop is the one family whose arm takes a different road at a call site than inside a body.
+  - Where: `core/src/dsl/props_when.rs`, `elements/macros/src/engine/component_arms.rs`,
+    `elements/src/group/props_when_apply.rs`.
+  - Gate: `if @x { fill=… }` on a component tag lowers to the same `.gated(…)` call a group's does,
+    and `PropsWhen` is deleted — which needs the painted slot's value to be a `Prop` on the props
+    record (the `Prop<T>` unification), not a bag entry packed at the call site.
 
 - [ ] 🐛 **A direct cycle is reported, not refused** — the *mediated* half landed 2026-12-16: a frame
   that cannot settle is stopped at its budget and filed as one `unstable` incident with the stuck nodes

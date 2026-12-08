@@ -31,24 +31,22 @@ pub use sizes::{size, Size};
 pub const BUILTIN: u8 = 1;
 /// The property takes a string grammar.
 pub const LITERAL: u8 = 2;
-/// The property may be written conditionally (`x_when`).
-pub const CONDITIONAL: u8 = 4;
 /// The property states how a container's children flow: it belongs to `<col>`/`<row>`.
-/// The property states how a container's children flow.
 pub const FLOW: u8 = 8;
-/// The property selects the main axis. Refused as a static attribute on `<g>`; a *conditional*
-/// one stays legal, because a viewport may genuinely pick its axis from a signal at runtime.
-/// The property selects the main axis.
+/// The property selects the main axis. Refused as a static attribute on `<col>`/`<row>`, which
+/// already state one; legal under a condition, where it overrides theirs.
 pub const AXIS: u8 = 16;
 /// The property belongs to a scroll viewport — it says *that* this box is one, and which way it
 /// scrolls. `<scroll>` alone may state it; `scroll_offset_x`/`_y` are not in the category because
 /// they are a paint translation (`-x`, `-y`) that the viewport's content wrapper uses, and any
 /// box may use.
-/// The property belongs to a scroll viewport.
 pub const VIEWPORT: u8 = 32;
-/// The property's *plain* setter already composes an arm: it reads the condition the builder carries
-/// (`GroupElement::gated`), so `if @hovered { p=8 }` is `p(8)` under a gate rather than a `p_when`
-/// twin. The flag is the migration marker — a name carrying it has no `_when` setter at all.
+/// The property's *plain* setter composes an arm: it reads the condition the builder carries
+/// (`GroupElement::gated`), so `if @hovered { p=8 }` is `p(8)` under a gate.
+///
+/// This is the only question the lowering asks about a conditional write. There is no second flag
+/// and no `_when` twin to call instead: a name that does not carry it cannot be written
+/// conditionally at all, and the error says so.
 pub const GATED: u8 = 64;
 
 /// One row of the table.
@@ -56,7 +54,7 @@ pub const GATED: u8 = 64;
 pub struct GroupProperty {
     /// The attribute's name, with `:` already flattened to `_`.
     pub name: &'static str,
-    /// The category flags: `BUILTIN`, `LITERAL`, `CONDITIONAL`, `FLOW`, `AXIS`, `VIEWPORT`.
+    /// The category flags: `BUILTIN`, `LITERAL`, `GATED`, `FLOW`, `AXIS`, `VIEWPORT`.
     flags: u8,
     /// The setter, when it is not the name.
     setter: Option<&'static str>,
@@ -84,21 +82,21 @@ macro_rules! property {
 }
 
 pub const GROUP_PROPERTIES: &[GroupProperty] = &[
-    property!("absolute", BUILTIN | LITERAL | CONDITIONAL | GATED),
-    property!("justify", BUILTIN | LITERAL | CONDITIONAL | FLOW | GATED),
-    property!("items", BUILTIN | LITERAL | CONDITIONAL | FLOW | GATED),
-    property!("place", BUILTIN | LITERAL | CONDITIONAL | FLOW | GATED),
-    property!("anchor", BUILTIN | LITERAL | CONDITIONAL | GATED),
-    property!("cols", BUILTIN | LITERAL | CONDITIONAL | FLOW),
-    property!("content", BUILTIN | LITERAL | CONDITIONAL | FLOW),
-    property!("aspect_ratio", BUILTIN | LITERAL | CONDITIONAL | GATED),
+    property!("absolute", BUILTIN | LITERAL | GATED),
+    property!("justify", BUILTIN | LITERAL | FLOW | GATED),
+    property!("items", BUILTIN | LITERAL | FLOW | GATED),
+    property!("place", BUILTIN | LITERAL | FLOW | GATED),
+    property!("anchor", BUILTIN | LITERAL | GATED),
+    property!("cols", BUILTIN | LITERAL | FLOW),
+    property!("content", BUILTIN | LITERAL | FLOW),
+    property!("aspect_ratio", BUILTIN | LITERAL | GATED),
     property!("attach", BUILTIN),
     property!("bind_ref", BUILTIN),
     property!("blend", LITERAL),
-    property!("clip", BUILTIN | LITERAL | CONDITIONAL | GATED),
-    property!("clip_x", BUILTIN | LITERAL | CONDITIONAL | GATED),
-    property!("clip_y", BUILTIN | LITERAL | CONDITIONAL | GATED),
-    property!("col", BUILTIN | CONDITIONAL | AXIS | GATED, "col", false),
+    property!("clip", BUILTIN | LITERAL | GATED),
+    property!("clip_x", BUILTIN | LITERAL | GATED),
+    property!("clip_y", BUILTIN | LITERAL | GATED),
+    property!("col", BUILTIN | AXIS | GATED, "col", false),
     property!("cursor", BUILTIN | LITERAL),
     property!("label", BUILTIN | LITERAL),
     property!("role", BUILTIN | LITERAL),
@@ -108,25 +106,25 @@ pub const GROUP_PROPERTIES: &[GroupProperty] = &[
     property!("disabled", BUILTIN),
     property!("selected", BUILTIN),
     property!("fill", LITERAL),
-    property!("flow_wrap", BUILTIN | LITERAL | CONDITIONAL | FLOW | GATED),
-    property!("gap", BUILTIN | LITERAL | CONDITIONAL | FLOW | GATED),
-    property!("gap_x", BUILTIN | LITERAL | CONDITIONAL | FLOW | GATED),
-    property!("gap_y", BUILTIN | LITERAL | CONDITIONAL | FLOW | GATED),
+    property!("flow_wrap", BUILTIN | LITERAL | FLOW | GATED),
+    property!("gap", BUILTIN | LITERAL | FLOW | GATED),
+    property!("gap_x", BUILTIN | LITERAL | FLOW | GATED),
+    property!("gap_y", BUILTIN | LITERAL | FLOW | GATED),
     property!("hit_test", BUILTIN | LITERAL),
-    property!("is_overlay", BUILTIN | LITERAL | CONDITIONAL | GATED),
+    property!("is_overlay", BUILTIN | LITERAL | GATED),
     property!("mask", LITERAL),
-    property!("position", BUILTIN | LITERAL | CONDITIONAL | GATED),
+    property!("position", BUILTIN | LITERAL | GATED),
     property!("layer", BUILTIN | LITERAL),
-    property!("isolate_children", BUILTIN | LITERAL | CONDITIONAL | GATED),
+    property!("isolate_children", BUILTIN | LITERAL | GATED),
     property!("key", BUILTIN),
     property!("layout_presence", BUILTIN | LITERAL),
-    property!("m", BUILTIN | LITERAL | CONDITIONAL | GATED),
-    property!("mb", BUILTIN | LITERAL | CONDITIONAL | GATED),
-    property!("ml", BUILTIN | LITERAL | CONDITIONAL | GATED),
-    property!("mr", BUILTIN | LITERAL | CONDITIONAL | GATED),
-    property!("mt", BUILTIN | LITERAL | CONDITIONAL | GATED),
-    property!("mx", BUILTIN | LITERAL | CONDITIONAL | GATED),
-    property!("my", BUILTIN | LITERAL | CONDITIONAL | GATED),
+    property!("m", BUILTIN | LITERAL | GATED),
+    property!("mb", BUILTIN | LITERAL | GATED),
+    property!("ml", BUILTIN | LITERAL | GATED),
+    property!("mr", BUILTIN | LITERAL | GATED),
+    property!("mt", BUILTIN | LITERAL | GATED),
+    property!("mx", BUILTIN | LITERAL | GATED),
+    property!("my", BUILTIN | LITERAL | GATED),
     // The `on:` namespace has no rows here: it is not a flat property with a namespaced spelling,
     // it is a namespace whose members `schema/namespace.rs` states once. A row per event would be
     // that list a second time, and the element path resolves `on:pointer-down` through the
@@ -134,20 +132,20 @@ pub const GROUP_PROPERTIES: &[GroupProperty] = &[
     property!("opacity", LITERAL),
     property!("filter", LITERAL),
     property!("outline", LITERAL),
-    property!("overscroll", BUILTIN | LITERAL | CONDITIONAL | VIEWPORT | GATED),
-    property!("p", BUILTIN | LITERAL | CONDITIONAL | GATED),
-    property!("pb", BUILTIN | LITERAL | CONDITIONAL | GATED),
-    property!("pl", BUILTIN | LITERAL | CONDITIONAL | GATED),
-    property!("pr", BUILTIN | LITERAL | CONDITIONAL | GATED),
-    property!("pt", BUILTIN | LITERAL | CONDITIONAL | GATED),
-    property!("px", BUILTIN | LITERAL | CONDITIONAL | GATED),
-    property!("py", BUILTIN | LITERAL | CONDITIONAL | GATED),
+    property!("overscroll", BUILTIN | LITERAL | VIEWPORT | GATED),
+    property!("p", BUILTIN | LITERAL | GATED),
+    property!("pb", BUILTIN | LITERAL | GATED),
+    property!("pl", BUILTIN | LITERAL | GATED),
+    property!("pr", BUILTIN | LITERAL | GATED),
+    property!("pt", BUILTIN | LITERAL | GATED),
+    property!("px", BUILTIN | LITERAL | GATED),
+    property!("py", BUILTIN | LITERAL | GATED),
     property!("rounded", LITERAL),
-    property!("row", BUILTIN | CONDITIONAL | AXIS | GATED, "row", false),
+    property!("row", BUILTIN | AXIS | GATED, "row", false),
     property!("axis", BUILTIN | LITERAL | VIEWPORT),
-    property!("scroll_offset_x", BUILTIN | LITERAL | CONDITIONAL | GATED),
-    property!("scroll_offset_y", BUILTIN | LITERAL | CONDITIONAL | GATED),
-    property!("scrollable", BUILTIN | LITERAL | CONDITIONAL | VIEWPORT | GATED),
+    property!("scroll_offset_x", BUILTIN | LITERAL | GATED),
+    property!("scroll_offset_y", BUILTIN | LITERAL | GATED),
+    property!("scrollable", BUILTIN | LITERAL | VIEWPORT | GATED),
     property!("shape", BUILTIN | LITERAL),
     property!("shadow", LITERAL),
     property!("stroke", LITERAL),
@@ -159,11 +157,11 @@ pub const GROUP_PROPERTIES: &[GroupProperty] = &[
     property!("enter", BUILTIN | LITERAL),
     property!("from", BUILTIN | LITERAL),
     property!("timeline", BUILTIN | LITERAL),
-    property!("transform", BUILTIN | CONDITIONAL | LITERAL | GATED),
-    property!("visible", BUILTIN | LITERAL | CONDITIONAL | GATED),
-    property!("x", BUILTIN | LITERAL | CONDITIONAL | GATED),
-    property!("y", BUILTIN | LITERAL | CONDITIONAL | GATED),
-    property!("z", BUILTIN | LITERAL | CONDITIONAL | GATED),
+    property!("transform", BUILTIN | LITERAL | GATED),
+    property!("visible", BUILTIN | LITERAL | GATED),
+    property!("x", BUILTIN | LITERAL | GATED),
+    property!("y", BUILTIN | LITERAL | GATED),
+    property!("z", BUILTIN | LITERAL | GATED),
     // The `text:` namespace: the typography a container's own runs are built from. One entry
     // per attribute after the colon, so `<g text:fs=14>` lowers to `.text_fs(14)`.
     property!("text_align", BUILTIN | LITERAL),
@@ -254,11 +252,10 @@ pub fn axis(name: &str) -> bool {
 /// an argument, and a `x_when` on one would hand the setter a value it does not want.
 pub fn conditional(name: &str) -> Option<Conditional> {
     property(name)
-        .filter(|property| property.flags & CONDITIONAL != 0)
+        .filter(|property| property.flags & GATED != 0)
         .map(|property| Conditional {
             setter: property.setter.unwrap_or(property.name),
             takes_value: property.takes_value,
-            gate: property.flags & GATED != 0,
         })
 }
 
@@ -303,9 +300,6 @@ pub struct Conditional {
     pub setter: &'static str,
     /// Whether the setter takes the value, rather than naming a mode.
     pub takes_value: bool,
-    /// Whether the setter composes the arm itself (`GroupElement::gated`), so the lowering calls it
-    /// plainly, or whether the name still holds a `_when` twin the lowering must call instead.
-    pub gate: bool,
 }
 
 fn property(name: &str) -> Option<&'static GroupProperty> {

@@ -6,7 +6,7 @@ use super::*;
 #[test]
 fn the_table_declares_every_category_at_least_once() {
     // A category with no row is a flag nobody can reach, and a flag is what the macro branches on.
-    for flag in [BUILTIN, LITERAL, CONDITIONAL, FLOW, AXIS, VIEWPORT] {
+    for flag in [BUILTIN, LITERAL, GATED, FLOW, AXIS, VIEWPORT] {
         assert!(
             GROUP_PROPERTIES.iter().any(|property| property.flags & flag != 0),
             "no row carries flag {flag}"
@@ -115,14 +115,17 @@ fn the_grammar_routes_are_one_question_with_three_answers() {
     assert_eq!(text_grammar("w"), None, "a size is the container's grammar, not text's");
 }
 
-/// The size vocabulary is two names and no more, and it answers the conditional question itself.
+/// The size vocabulary is two names and no more.
+///
+/// A size answers the conditional question by being a size: the macro's `conditional_group_property`
+/// maps it to itself, so `if @open { w=320 }` is `w(320)` under a gate like any other gated name. The
+/// three consts that used to say so (`supports_conditional_layout`, `conditional_setter`, `gated`)
+/// always returned the same answer, so they said nothing the name does not.
 #[test]
 fn the_size_vocabulary_is_two_names() {
     assert_eq!(Size::ALL.len(), 2);
     for prop in Size::ALL {
         assert_eq!(size(prop.name()), Some(*prop));
-        assert!(prop.supports_conditional_layout());
-        assert_eq!(prop.conditional_setter(), Some(prop.name()));
     }
     assert_eq!(size("nonsense"), None);
 }

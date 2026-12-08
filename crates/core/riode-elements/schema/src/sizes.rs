@@ -24,21 +24,6 @@ impl Size {
         }
     }
 
-    pub const fn supports_conditional_layout(self) -> bool {
-        true
-    }
-
-    pub const fn conditional_setter(self) -> Option<&'static str> {
-        Some(self.name())
-    }
-
-    /// Whether the plain setter composes an arm itself (`GroupElement::gated`).
-    ///
-    /// `w` and `h` do, since 2026-12-16: the slot is the arm, so `if @open { w=320 }` is `w(320)` under
-    /// a gate and there is no `w_when` twin.
-    pub const fn gated(self) -> bool {
-        true
-    }
 }
 
 /// The size prop this name is, when it is one.

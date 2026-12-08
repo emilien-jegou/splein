@@ -1,16 +1,11 @@
 // Responsibility: Audit that every conditional (`*_when`) group setter exists, and prove a false
 // condition leaves the layout alone.
 
-//! The schema marks a group property CONDITIONAL when it can be applied under a runtime condition.
-//! That promise is only kept if the property has a conditional door, and nothing in the build notices
-//! when one is deleted — the attribute simply stops being accepted by the DSL, quietly. So every
-//! conditional door is called here on one builder: removing one is a compile error.
-//!
-//! There are two doors, and the schema says which: a name carrying `GATED` composes the arm in its
-//! own setter (`gated(condition, |g| g.p(10.0))` — the arm *is* the plain assignment), and a name
-//! without it still holds a `*_when` twin. Padding, margin, the five value props (`w`, `h`, `z`,
-//! `transform`, `visible`) and the scroll pair moved to the first on 2026-12-16; the rest follow one
-//! field at a time, so this list is the migration's ledger.
+//! The schema marks a group property `GATED` when it can be applied under a runtime condition, and
+//! that is the whole answer: the arm *is* the plain assignment taken under `GroupElement::gated`, so
+//! there is one door and no `*_when` twin. Nothing in the build notices when a name loses the flag —
+//! the attribute simply stops being accepted conditionally, quietly — so every gated setter is called
+//! here on one builder: removing one is a compile error.
 //!
 //! The second half is the other direction. A conditional setter that applied its argument
 //! unconditionally would pass the audit above and still be wrong, so a `never`-conditioned clip is
@@ -36,8 +31,8 @@ fn never() -> bool {
     false
 }
 
-/// One call per schema-CONDITIONAL group property. `prop_when` is generic over user props, so it is
-/// not a schema property and is not enumerated here.
+/// One call per schema-`GATED` group property. `prop_when` is generic over user props, so it is not
+/// a schema property and is not enumerated here.
 fn every_conditional_setter() -> GroupElement {
     group()
         .gated(always, |g| g.w(Size::Fixed(320.0)))
