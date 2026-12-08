@@ -292,13 +292,35 @@ impl GroupElement {
     }
 }
 
+/// The states a group declares, written down as the interface they are.
+///
+/// One declaration, two projections: [`GroupAxes::AXES`] is what `view!` asserts a name against,
+/// and the field accessors are the typed readers (`axes.hovered()` is an `Axis<bool>`). It replaces
+/// a hand-written `&[HOVERED, PRESSED, FOCUSED, DISABLED, SELECTED]`, which could — and did — drift
+/// from the names the tag answers.
+#[riode_core::prelude::axes]
+pub struct GroupAxes {
+    hovered: bool,
+    pressed: bool,
+    focused: bool,
+    disabled: bool,
+    selected: bool,
+}
+
 impl HasAxes for GroupElement {
-    const AXES: &'static [AxisSpec] = &[HOVERED, PRESSED, FOCUSED, DISABLED, SELECTED];
+    const AXES: &'static [AxisSpec] = GroupAxes::AXES;
 }
 
 /// The axes `<g>` offers, named so `view!` can assert against them without
 /// knowing the element type behind the tag.
 pub const AXES: &[AxisSpec] = <GroupElement as HasAxes>::AXES;
+
+/// The type behind [`AXES`], for code that needs more than the names — a typed read of one axis.
+pub type AxisGroup = GroupAxes;
+
+impl riode_core::dsl::axis::AxesAccess for GroupElement {
+    type Group = GroupAxes;
+}
 
 struct VisualProps {
     z: i32,

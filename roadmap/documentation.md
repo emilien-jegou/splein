@@ -186,15 +186,27 @@ fragment but an opening example may not.
     the box's own handle. (The bit index it used to read is gone — an axis is read by name now — so the
     page should speak of the axis, not of a position in a list.)
 
-- [ ] 🧭 **An axis is typed, and no page can show it yet** (2026-12-16) — `#[axes] struct MeterAxes {
-  progress: f32 }` is legal, `expose!(progress = measured)` publishes it, and a body reads it with
-  `axes.handle().axis::<f32>("progress").get()`. The DSL cannot spell the read yet — `if @name` is the
-  boolean form and a float reads `false` there — so the honest page shows the Rust read and says the
-  value-position spelling is not there. Nobody should document `if @progress >= 0.8` until it compiles.
-  - Why: a reader who sees "axes are typed" and then cannot write `if @progress > 0.8` will assume they
-    misread the page; naming the gap is cheaper than the support conversation.
+- [ ] 🧭 **An axis is typed, and a condition can compare it** (landed 2026-12-16) — the DSL now spells
+  the whole thing:
+
+  ```rust
+  #[axes] struct MeterAxes { progress: f32 }
+
+  // in a body: the group is its own accessor surface
+  let measured = axes.progress();                     // Axis<f32>
+  // at a call site: the read is typed by the declaration, not by a cast
+  <Meter if @progress >= 0.8 { fill=0xFF0000 } />     // f32, because the field says f32
+  ```
+
+  A bare `if @hovered` is `Axis<bool>::is_set`, so an unwritten flag reads `false` (momentary means
+  "true while it holds"); a bare `if @progress` is a "no method" error rather than a silent `false`,
+  because `is_set` exists only for `Axis<bool>`. What pages must not teach yet: the *value* position
+  (`w={@progress * 300.0}`) does not parse — `@name` is a name, not an expression — and neither do
+  forwarding (`@hovered={hovered}` beyond a bool override) or struct axes.
+  - Why: this is the first page a reader can write a threshold from, and the gap list is what stops
+    them from trusting a half-true example.
   - Where: the axes pages (`roadmap/axes.md` owns them) and `38Components.mdx`.
-  - Gate: no page shows `@name` in a comparison until the lowering exists.
+  - Gate: one page shows `if @name >= value` and says the value position is not there yet.
 
 - [ ] 🧭 **A body publishes its own state as an axis with `expose!`** (landed 2026-12-16) — the fourth
   piece of the axes story, and the one that makes the feature worth having:

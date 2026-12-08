@@ -1,6 +1,6 @@
 // Responsibility: Declarative UI tree specification, builders, reconciliation dispatch, and motion hooks.
 
-pub use axis::{Axis, AxisKind, AxisSpec, Axes, HasAxes};
+pub use axis::{Axis, AxisKind, AxisSpec, Axes, AxesAccess, HasAxes};
 pub use children::{flatten_segments, ChildSegment};
 pub use children_list::{index_keyed_list, keyed_list};
 pub use component::{

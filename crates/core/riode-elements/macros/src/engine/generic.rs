@@ -929,10 +929,15 @@ fn axis_reading(scan: &AttributeScan) -> (HashMap<String, TokenStream2>, Vec<Tok
                 concat!("view!: this element does not declare `@", #name_lit, "`")
             );
         });
+        // The read is the *declaration's* accessor, so the type comes from the DSL's own group
+        // rather than from a string lookup: `<g if @hovered>` is `Axis<bool>`, and a typed name
+        // compares against its declared type with no cast at the call site.
+        let method = format_ident!("{}", name.replace('-', "_"));
         exposed.insert(
             name.clone(),
             quote! {
-                __axes.has(#name_lit)
+                <#elements::group::AxisGroup as ::riode::dsl::axis::AxesGroup>::with(__axes.clone())
+                    .#method()
             },
         );
     }

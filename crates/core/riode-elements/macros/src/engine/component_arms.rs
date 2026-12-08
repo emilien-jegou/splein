@@ -129,19 +129,21 @@ pub(crate) fn component_axis_arms(
         }
     }
     let tag_ident = format_ident!("{}", tag);
-    // The node's bits are indexed from the group element's list, not the component's: the mask is
-    // attached to the box the body builds, so the element that writes the bits is the one whose
-    // order the read must use. The `declares` assertion below still checks the component's own
-    // declaration, which is a different question.
     let elements = riode_macro_support::runtime_paths::elements_path();
     let mut cond_exposed = HashMap::new();
     let mut assertions = Vec::new();
     for name in &names {
         let name_lit = syn::LitStr::new(name, proc_macro2::Span::call_site());
+        // The component's own declaration answers the read, so `if @progress >= 0.8` compares an
+        // `f32` because the signature said `progress: f32` — the macro names the accessor and
+        // never the type.
+        let method = format_ident!("{}", name.replace('-', "_"));
         cond_exposed.insert(
             name.clone(),
             quote! {
-                __caxes.has(#name_lit)
+                <<#tag_ident as ::riode::dsl::AxesAccess>::Group as ::riode::dsl::axis::AxesGroup>::with(
+                    __caxes.clone(),
+                ).#method()
             },
         );
         assertions.push(quote! {
@@ -153,9 +155,7 @@ pub(crate) fn component_axis_arms(
                 ::std::concat!(
                     "view!: this component does not declare `@",
                     #name_lit,
-                    "` — declare it as an argument, `#[axe] ",
-                    #name_lit,
-                    ": bool`"
+                    "` — name it in the component's `#[axes]` group"
                 )
             );
         });

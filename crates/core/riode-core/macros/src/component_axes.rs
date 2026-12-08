@@ -26,5 +26,12 @@ pub(crate) fn axes_tokens(
         impl #runtime::dsl::HasAxes for #name {
             const AXES: &'static [#runtime::dsl::AxisSpec] = <#ty as #runtime::dsl::HasAxes>::AXES;
         }
+
+        // The tag can name the type that answers `@name`: a call site lowers `@open` to the
+        // group's own accessor, so the compiler sees `Axis<bool>` from the declaration instead of
+        // a name looked up in a table.
+        impl #runtime::dsl::AxesAccess for #name {
+            type Group = #ty;
+        }
     }
 }

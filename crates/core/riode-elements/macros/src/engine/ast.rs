@@ -47,6 +47,9 @@ pub(crate) fn condition_expression(
         let name = super::generic::exposed_name(&name).ok_or_else(|| {
             syn::Error::new_spanned(key, "view!: conditions must test an exposed `@name`")
         })?;
+        // The binding is the tag's *typed* read of that declaration — an `Axis<T>` — so a bare
+        // `if @name` asks the flag and a comparison asks the value, and the type of the comparison
+        // comes from the declaration rather than from the literal on the right.
         let binding = exposed.get(&name).ok_or_else(|| {
             syn::Error::new_spanned(
                 key,
@@ -56,15 +59,11 @@ pub(crate) fn condition_expression(
         Ok(
             if let (Some(comparison), Some(expected)) = (comparison, expected) {
                 quote! {
-                    ::riode::reactive::prop::IntoProp::into_prop(
-                        (#binding).clone()
-                    ).evaluate() #comparison (#expected)
+                    (#binding).get() #comparison (#expected)
                 }
             } else {
                 quote! {
-                    ::riode::reactive::prop::IntoProp::<bool>::into_prop(
-                        (#binding).clone()
-                    ).evaluate()
+                    (#binding).is_set()
                 }
             },
         )

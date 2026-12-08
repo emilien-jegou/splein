@@ -284,6 +284,19 @@ pub struct Axis<T> {
     _marker: PhantomData<fn() -> T>,
 }
 
+impl Axis<bool> {
+    /// Whether the flag is on — what a bare `if @name` asks.
+    ///
+    /// A flag that nothing has written reads `false`, which is what a momentary axis means ("true
+    /// while it holds"): before the first pointer event, `hovered` is not unknown, it is off. A
+    /// typed axis has no such answer, which is why this method exists only for `Axis<bool>` — a
+    /// bare `if @progress` on an `f32` is a "no method `is_set`" error at the call site rather than
+    /// a plausible `false`.
+    pub fn is_set(&self) -> bool {
+        self.handle.has(self.name)
+    }
+}
+
 impl<T: Clone + 'static> Axis<T> {
     /// The value this axis holds now.
     ///
@@ -370,6 +383,22 @@ pub trait AxesGroup: HasAxes + Clone + Default + 'static {
 
     /// The same group, pointed at the handle a call site minted.
     fn with(handle: Axes) -> Self;
+}
+
+/// A tag's axes interface: the type that answers `@name` by name.
+///
+/// [`HasAxes`] answers *which* names, as a const list — everything a compile-time assertion needs.
+/// This answers *which type* resolves them, which is what a typed read requires: `@progress` lowers
+/// to `<Tag as AxesAccess>::Group::with(handle).progress()`, so the compiler sees the declaration's
+/// own return type (`Axis<f32>`) instead of a string lookup. The macro never learns the type; it
+/// only names the accessor, and inference does the rest.
+///
+/// Separate from [`HasAxes`] rather than folded into it because an associated *type* has no stable
+/// default: a tag that declares no axes would have to name a type it does not have, so it stays a
+/// one-line `impl HasAxes for Tag {}` and simply does not implement this.
+pub trait AxesAccess {
+    /// The declared interface type — the `#[axes]` struct the tag's names come from.
+    type Group: AxesGroup;
 }
 
 /// Whether `axes` declares `name`.
