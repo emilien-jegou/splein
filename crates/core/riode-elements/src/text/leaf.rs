@@ -399,12 +399,23 @@ impl TextLeaf {
     }
 
     /// Runs the write-back handler, if any, with the text now on screen.
+    /// Tells the run's own `on:input` handler what the content is now.
+    ///
+    /// After the edit, not before it: the callback is a notification (see [`InputInfo`]), so the key
+    /// has already been consumed and the write already landed by the time it runs. The payload is the
+    /// whole content rather than a delta, because that is the question every caller asks — the widget
+    /// layer relays it straight into a `Signal<String>`, and a delta would need an offset model the
+    /// run would then have to keep true.
+    ///
+    /// [`InputInfo`]: riode_core::input::InputInfo
     fn notify(&self, handler: Option<crate::text::TextInput>) {
         let Some(handler) = handler else {
             return;
         };
-        let content = self.config.borrow().content.clone();
-        (handler.0)(&content);
+        let info = riode_core::input::InputInfo {
+            text: self.config.borrow().content.clone(),
+        };
+        (handler.0)(&info);
     }
 
 
@@ -1738,7 +1749,7 @@ mod edit_tests {
     fn edits_report_the_new_content_to_the_input_handler() {
         let seen = Rc::new(Cell::new(String::new()));
         let sink = Rc::clone(&seen);
-        let leaf = text("a").editable(true).on_input(move |next| sink.set(next.to_string()));
+        let leaf = text("a").editable(true).on_input(move |next| sink.set(next.text.clone()));
         let primitive = leaf.into_leaf().primitive;
         let mut state = state_with_span(&*primitive, ContentSpan::new(1, 1));
         press(&*primitive, &mut state, KeyCode::Char('b'));

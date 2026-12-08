@@ -39,7 +39,7 @@ fn runtime() -> Rc<RefCell<ReactiveRuntime>> {
 #[test]
 fn pass_through_props_land_on_the_run() {
     let spec = full_spec(true);
-    let relayed = TextInput(Rc::new(|_: &str| {}));
+    let relayed = TextInput(Rc::new(|_: &riode_core::input::InputInfo| {}));
     let run = editable_run(&spec, &relayed);
     assert_eq!(run.content.evaluate(), "seed");
     assert!(run.editable, "the field's run is the editable one");
@@ -73,7 +73,7 @@ fn unset_props_take_the_widget_defaults() {
         p: None,
         rounded: None,
     };
-    let relayed = TextInput(Rc::new(|_: &str| {}));
+    let relayed = TextInput(Rc::new(|_: &riode_core::input::InputInfo| {}));
     let run = editable_run(&spec, &relayed);
     assert!(!run.single_line, "TextArea leaves wrapping on");
     assert_eq!(run.max_chars, None, "`max_chars` unset means unbounded");
@@ -136,14 +136,18 @@ fn the_on_input_relay_forwards_verbatim_and_tracks_emptiness() {
     };
     let watch = empty;
     let relayed = relay(&spec, empty);
-    relayed.0("abc");
+    relayed.0(&riode_core::input::InputInfo {
+        text: "abc".to_string(),
+    });
     assert_eq!(
         *seen.borrow(),
         vec!["abc".to_string()],
         "the caller's callback fired with the run's content"
     );
     assert!(!watch.get(), "content arrived: the placeholder branch retired");
-    relayed.0("");
+    relayed.0(&riode_core::input::InputInfo {
+        text: String::new(),
+    });
     assert!(watch.get(), "the run emptied again: the placeholder returns");
 }
 

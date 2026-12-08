@@ -153,7 +153,7 @@ pub use click_burst::{ClickBurst, CLICK_BURST_SECS};
 pub use clipboard::{join_parts, CutPayload};
 pub use event::{
     CancelInfo, ClickInfo, ContextInfo, CursorIcon, DragInfo, FocusInfo, GesturePhase, HoverInfo,
-    LongPressInfo, PinchInfo, PointerButton, PointerEvent, PointerId, PointerKind, PointerPhase,
+    InputInfo, LongPressInfo, PinchInfo, PointerButton, PointerEvent, PointerId, PointerKind, PointerPhase,
     SwipeDirection, SwipeInfo, TrackerChange, WheelInfo,
 };
 pub use gesture::GestureTracker;

@@ -177,7 +177,7 @@ pub(crate) fn editable_run(spec: &FieldSpec, relay: &TextInput) -> TextElement {
         run = run.max_chars(max);
     }
     let handler = relay.0.clone();
-    run.on_input(move |next: &str| handler(next))
+    run.on_input(move |edit: &riode_core::input::InputInfo| handler(edit))
 }
 
 /// The placeholder run: non-editable, non-selectable, muted — it can never
@@ -202,10 +202,10 @@ pub(crate) fn placeholder_run(spec: &FieldSpec) -> TextElement {
 /// widget's own emptiness bookkeeping for the placeholder swap folded in.
 fn relay(spec: &FieldSpec, empty: Signal<bool>) -> TextInput {
     let caller = spec.on_input.clone();
-    TextInput(Rc::new(move |next: &str| {
-        empty.set(next.is_empty());
+    TextInput(Rc::new(move |edit: &riode_core::input::InputInfo| {
+        empty.set(edit.text.is_empty());
         if let Some(report) = &caller {
-            report(next);
+            report(&edit.text);
         }
     }))
 }

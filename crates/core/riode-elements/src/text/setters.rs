@@ -170,8 +170,13 @@ impl TextElement {
         self
     }
 
-    /// Called with the new content after every edit.
-    pub fn on_input(mut self, handler: impl Fn(&str) + 'static) -> Self {
+    /// Called with the run's content after every edit — `on:input`, a member of the same event
+    /// namespace as `on:click`.
+    ///
+    /// A notification rather than a filter: the edit has landed and the key was consumed before this
+    /// runs, so there is nothing here to cancel. Refusing a keystroke is declarative (`max-chars`,
+    /// `single-line`) or an `on:key` handler, which runs before the run writes.
+    pub fn on_input(mut self, handler: impl Fn(&riode_core::input::InputInfo) + 'static) -> Self {
         self.on_input = Some(crate::text::TextInput(std::rc::Rc::new(handler)));
         self
     }

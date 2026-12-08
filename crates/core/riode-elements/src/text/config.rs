@@ -330,7 +330,7 @@ pub struct TextConfig {
 /// two handlers are "the same" only if they are the same allocation, which is exactly the identity a
 /// diff wants.
 #[derive(Clone)]
-pub struct TextInput(pub Rc<dyn Fn(&str)>);
+pub struct TextInput(pub Rc<dyn Fn(&riode_core::input::InputInfo)>);
 
 impl PartialEq for TextInput {
     fn eq(&self, other: &Self) -> bool {

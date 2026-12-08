@@ -55,6 +55,15 @@ pub(crate) fn attr_method_at(attr: &KeyedAttribute) -> syn::Result<String> {
     if let Some(message) = not_a_spelling(&key) {
         return Err(syn::Error::new_spanned(&attr.key, message));
     }
+    // An event is a member of `on`, and the namespace is what knows the members: a flat `on-click`
+    // reaches a setter by name-mangling alone, so it could never tell an author which events exist.
+    // One door, and it is the one that lists them.
+    if let Some(member) = key.strip_prefix("on-") {
+        return Err(syn::Error::new_spanned(
+            &attr.key,
+            format!("view!: `{key}` is not an attribute spelling: an event is a member of the `on` namespace — write `on:{member}`"),
+        ));
+    }
     attr_method(&key).map_err(|message| syn::Error::new_spanned(&attr.key, message))
 }
 
@@ -222,5 +231,27 @@ mod unbraced_struct_literal_tests {
         let attribute = value(quote! { <g items=[Foo { a: 1 }] /> });
 
         refuse_unbraced_struct_literal("items", &attribute).expect("nested is unaffected");
+    }
+}
+
+#[cfg(test)]
+mod event_spelling_tests {
+    use quote::quote;
+
+    /// An event is a member of `on`, and the flat spelling is refused *by name*, pointing at the
+    /// namespace that lists the members.
+    ///
+    /// One name, one door: `on-input` reached `on_input` by name-mangling alone, so it could never
+    /// tell an author which events exist — the whole reason the namespace is the resolution point.
+    #[test]
+    fn a_flat_event_name_is_refused_with_its_namespaced_spelling() {
+        let message = crate::engine::view_expand(quote! {
+            <text on-input={move |_e: &riode_core::input::InputInfo| {}}>"x"</text>
+        })
+        .err()
+        .map(|error| error.to_string())
+        .unwrap_or_default();
+        assert!(message.contains("on:input"), "{message}");
+        assert!(message.contains("`on` namespace"), "{message}");
     }
 }

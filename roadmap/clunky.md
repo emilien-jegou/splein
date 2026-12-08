@@ -31,6 +31,18 @@ item carries a priority: `p1` is "an app author meets this today".
   be: both are `Element` at the end, liveness and hook scope belong to the props type rather than the
   case, and `<g>` and a component declare their axes the same way (`#[axes]` + `expose!`). Renaming the
   rule would cost a large refactor and buy a call site nothing.
+- **An event is a member of `on`, and the run's edit callback is one.** It is spelled `on:input` — a
+  member of the same namespace as `on:click`, with a payload (`InputInfo { text }`) — and a flat
+  `on-input` is refused by name, because a flat event name resolves by name-mangling alone and so can
+  never tell an author which events exist. A container hands the same callback to its own runs as
+  `text:on-input`: `text:` is "my runs", `on:` is "this tag", so those are two targets, not two names
+  for one slot.
+- **An edit callback is a notification, not a filter.** The edit has landed and the key was consumed
+  before `on:input` runs; the app's own key handlers run *before* the focused run writes
+  (`dispatch_key` walks them first and stops at the leaf only when it consumed). So there is nothing
+  left to cancel — refusing a keystroke is declarative (`max-chars`, `single-line`) or an `on:key`
+  handler. That is why the item sat `[PENDING]`: the question presumed a choice that the routing had
+  already made.
 - **A component tag's dispatch macro is crate-root scope, and that is a language limit.** The macro is
   named after the component (`Card_attr`) and `macro_rules!` cannot be namespaced per item — `pub macro`
   is nightly-only — so two components called `Card` in one crate collide and a path-qualified
@@ -88,17 +100,3 @@ item carries a priority: `p1` is "an app author meets this today".
     (`axes.md`'s `<text>` row: none today; an editable run's `focused` is the first name).
 
 ## p2 — the shape is wrong, the work is larger
-
-- [PENDING] 🧭 **The editable run's `on_input` is the last handler with a shape of its own** — an element's
-  `on:` setter and a component tag's surface setter both take one generic closure now (the return
-  type decides whether the event continues), but `TextElement::on_input` still takes
-  `impl Fn(&str)`, so the one control that *edits* is the one that cannot say it took the key.
-  - Why: it is the last place a handler has a weaker contract than its neighbours. The flag is on the
-    item because "cannot cancel" has two readings and only one of them is cheap: the callback runs from
-    `leaf.rs`'s `notify`, *after* the text has been written, so a `Propagation` return can govern
-    whether the key is also offered to the app — it cannot un-write the edit. Either that is the
-    meaning (a run stops the app's shortcut once it has taken the byte, which is what an editor
-    wants), or the handler has to run before the write, which is a different call site.
-  - Where: `riode-elements/src/text/{setters.rs,leaf.rs,config.rs}` (`TextInput`), `input/text_input.rs`.
-  - Gate: `on_input` returns a `Propagation`, and a Ctrl-key a focused run consumed does not also
-    fire the app's shortcut.

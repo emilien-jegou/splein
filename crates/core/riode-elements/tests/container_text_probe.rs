@@ -194,7 +194,7 @@ fn every_text_namespace_attribute_is_accepted_and_reaches_the_run() {
             text:glyph-shadow=GlyphShadow::web_like(0.0, 2.0, 4.0, 0.0, red())
             text:lh="1.4"
             text:ls=0.5
-            text:on-input={move |_: &str| {}}
+            text:on-input={move |_: &riode_core::input::InputInfo| {}}
         >"Ab"</g>
     }));
     assert_eq!(probe.runs.len(), 1, "the run is what the namespace styles");

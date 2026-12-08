@@ -13,14 +13,19 @@
 
 use riode_grammar::namespace::{flatten, Namespace};
 
-/// The `on` namespace: every event a box can listen to, one member each.
+/// The `on` namespace: every event a tag can listen to, one member each.
 ///
 /// One member per event is the whole point of the namespace: a member's handler decides whether the
 /// event continues by what it returns, so `pointer_down` and `pointer_down_handled` are one member
-/// and one word. The setters these members reach are the ones `handlers!` generates on
-/// `GroupElement` — that macro is the declaration of behaviour, this list is the declaration of
-/// spelling, and the compiler holds the two together because a member's setter is derived from its
-/// name.
+/// and one word. Most of these reach the setters `handlers!` generates on `GroupElement` — that
+/// macro is the declaration of behaviour, this list is the declaration of spelling, and the compiler
+/// holds the two together because a member's setter is derived from its name.
+///
+/// `input` is the one member whose setter is not `GroupElement`'s: an edit belongs to a text run, so
+/// `<text on:input=…>` reaches `TextElement::on_input`, and a container hands the same callback to
+/// its own runs as `text:on-input` (the `text:` namespace is "my runs", `on:` is "this tag"). It is
+/// a member here because it is an event like the rest, and a run's edit callback spelled `on-input`
+/// was the one event outside the namespace — a second door to the same word.
 pub const ON_MEMBERS: &[&str] = &[
     "blur",
     "click",
@@ -29,6 +34,7 @@ pub const ON_MEMBERS: &[&str] = &[
     "drag-start",
     "drag-step",
     "focus",
+    "input",
     "key",
     "key-up",
     "long-press",

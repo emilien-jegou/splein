@@ -219,6 +219,22 @@ pub struct ClickInfo {
     pub contacts: u8,
 }
 
+/// Data handed to an `on:input` callback: the run's content after the edit.
+///
+/// A *notification*, not a filter — the edit has already landed by the time this runs, and the key
+/// never reaches the app's handlers either way (the run consumed it). The declarative refusals are
+/// props (`max-chars`, `single-line`), because a refusal has to be known before the write, and this
+/// callback is deliberately after it: what an author wants here is "what does the field hold now",
+/// which is the same question a `use_signal` copy asks.
+///
+/// Owned rather than borrowed for the same reason every other payload is: a handler is `'static`,
+/// so it cannot be handed a slice of the run's buffer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InputInfo {
+    /// The run's whole content, after the edit.
+    pub text: String,
+}
+
 /// Data handed to a `long-press` callback.
 ///
 /// Fired once, when a press has been held past the engine's threshold without

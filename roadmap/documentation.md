@@ -432,6 +432,19 @@ fragment but an opening example may not.
   tries is the one that does not compile.
   - Gate: the components page shows the closure form beside `Handler`-typed arguments.
 
+- [ ] 🧭 **A run's edit callback is `on:input`, with a payload** (from `clunky.md`, landed 2026-12-16)
+  — the editable-run page teaches `on_input` as a `Rc<dyn Fn(&str)>` handed to a widget prop, which is
+  now two hops away from the truth:
+  ```rust
+  <text editable=true on:input={move |edit: &InputInfo| seen.set(edit.text.clone())}>"ab"</text>
+  <col text:on-input={move |edit: &InputInfo| seen.set(edit.text.clone())}>"ab"</col>
+  ```
+  It should say three things: the attribute is a member of `on` like every event; the payload is the
+  whole content after the edit (owned, so a `'static` handler can hold it); and it is a notification —
+  a refusal is `max-chars`/`single-line` or an `on:key` handler, which runs before the run writes.
+  - Gate: `22SelectableText.mdx` and `38Components.mdx` show `on:input` with the payload, and the
+    snippets compile.
+
 ## Found by the 2026-12-15 audit
 
 These are holes the pass could not close from the documentation side: each one needs a decision or a
