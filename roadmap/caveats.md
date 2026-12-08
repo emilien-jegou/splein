@@ -84,7 +84,10 @@ true".
 - [ ] 🧱 **Three conditional-layout mechanisms still exist** — `Conditional<T>` lists (w/h/z/transform/
   x/y/visible), `conditional_layout` actions (~19 names: col/row/justify/items/place/gap*/clip/
   position/anchor/absolute/scroll*/flow_wrap), and `GroupPropEntry.active` for painted slots. Each has
-  its own resolve path into the same snapshot. 17 names have left the middle one.
+  its own resolve path into the same snapshot. 24 names have left the middle one. A fourth exists on the
+  component tag, where the surface states `w`/`h` through a `SurfaceGate` (the base is the body's, and
+  only the reconcile can capture it) and every other value through `SurfaceProps::gated` — one table
+  with a `Gate` column, so it is one door with two locks rather than two doors.
   - Why: while three exist, "how does an arm reach this prop" has three answers, and the painted
     slots' answer (`prop_when`) is the only one that never composes.
   - Where: `elements/src/group/mod.rs` (`type Conditional`, `conditional_layout`, `prop_with_condition`),

@@ -1131,6 +1131,9 @@ impl GroupElement {
         let bindings = DynamicBindings {
             width: visuals.dyn_w,
             height: visuals.dyn_h,
+            // A group states its margin through the layout snapshot, where the parts already merge;
+            // this slot is the surface element's, one wrapper out.
+            margin: None,
             content: None,
             primitive_paint: None,
             transform: visuals.dyn_tf,

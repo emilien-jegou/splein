@@ -43,7 +43,13 @@ pub struct SurfaceProps {
     pub width_when: Option<SurfaceGate<Sizing>>,
     /// The `h` twin of [`SurfaceProps::width_when`].
     pub height_when: Option<SurfaceGate<Sizing>>,
-    pub margin: Option<Margin>,
+    /// The box's margin, as the parts the author wrote, in `Margin`'s own precedence — one field
+    /// (`m`/`mx`/`my`/`mt`/`mb`/`ml`/`mr`) rather than seven, so a part may be live and a part
+    /// written under an arm states nothing while the arm is off.
+    pub margin: Prop<Margin>,
+    /// The arm in force, if any: `if @open { m=8 }` runs the ordinary part-setter with this set, so
+    /// the conditional form of a slot is its plain form rather than a second setter that can drift.
+    gate: Option<Rc<dyn Fn() -> bool>>,
     pub x: Option<Prop<f32>>,
     pub y: Option<Prop<f32>>,
     pub z_index: Option<Prop<i32>>,
@@ -60,8 +66,78 @@ impl SurfaceProps {
         Self::default()
     }
 
-    pub fn merge_margin(&mut self, m: Margin) {
-        self.margin = Some(self.margin.unwrap_or(Margin::ZERO).merged(m));
+    /// Merges one part of the box's margin: `m=8 mx=4` is one field written in parts.
+    ///
+    /// The parts merge by precedence — `Margin`'s own rule, the more specific declaration wins and an
+    /// equal one wins by write order — so a live part composes with the parts around it rather than
+    /// replacing them, whether it came from `m={space}` or from an arm.
+    pub fn merge_margin(&mut self, part: impl crate::reactive::prop::IntoProp<Margin>) {
+        let part = self.arm_part(part.into_prop(), Margin::ZERO);
+        self.margin = Prop::combine(std::mem::take(&mut self.margin), part, Margin::merged);
+    }
+
+    /// Runs `apply` with `condition` in force: the arm's shape on a component tag.
+    ///
+    /// An arm over a component tag cannot state a value on every frame. It states one while it holds
+    /// and *nothing* while it does not, so the box keeps what its own body wrote — which is why the
+    /// condition rides the write rather than an else-branch on the slot.
+    pub fn gated(mut self, condition: Rc<dyn Fn() -> bool>, apply: impl FnOnce(&mut Self)) -> Self {
+        let previous = self.gate.replace(condition);
+        apply(&mut self);
+        self.gate = previous;
+        self
+    }
+
+    /// `x`, under an arm when one is in force: the caller's base while the condition holds, the arm
+    /// while it does not, and `0.0` when nothing stated a base.
+    ///
+    /// A zero translation *is* "nothing stated" for a pose, so this needs no gate on the node: the slot
+    /// is already a per-frame binding, and composing the arm into it makes the arm live for free.
+    pub fn set_x(&mut self, v: impl crate::reactive::prop::IntoProp<f32>) {
+        let base = self.x.take();
+        self.x = self.arm_or(base, 0.0, v);
+    }
+
+    /// The `y` twin of [`SurfaceProps::set_x`].
+    pub fn set_y(&mut self, v: impl crate::reactive::prop::IntoProp<f32>) {
+        let base = self.y.take();
+        self.y = self.arm_or(base, 0.0, v);
+    }
+
+    /// The `z` twin of [`SurfaceProps::set_x`]: `0` is the flow's own stacking, so an inert arm states
+    /// nothing here either.
+    pub fn set_z(&mut self, v: impl crate::reactive::prop::IntoProp<i32>) {
+        let base = self.z_index.take();
+        self.z_index = self.arm_or(base, 0, v);
+    }
+
+    /// A value slot written under a condition: the arm while it holds, the base otherwise.
+    fn arm_or<T: Clone + 'static>(
+        &self,
+        base: Option<Prop<T>>,
+        identity: T,
+        value: impl crate::reactive::prop::IntoProp<T>,
+    ) -> Option<Prop<T>> {
+        let value = value.into_prop();
+        let Some(condition) = self.gate.clone() else {
+            return Some(value);
+        };
+        let base = base.unwrap_or(Prop::Static(identity));
+        Some(base.when(move || condition(), value))
+    }
+
+    /// One written part, as an arm when a condition is in force: off states the merge identity.
+    fn arm_part<T: Clone + 'static>(&self, part: Prop<T>, identity: T) -> Prop<T> {
+        let Some(condition) = self.gate.clone() else {
+            return part;
+        };
+        Prop::dynamic(move || {
+            if condition() {
+                part.evaluate()
+            } else {
+                identity.clone()
+            }
+        })
     }
 
     pub fn bind_ref(&mut self, target: impl Into<super::ref_target::RefTarget>) {
@@ -131,7 +207,7 @@ impl SurfaceProps {
             && self.height.is_none()
             && self.width_when.is_none()
             && self.height_when.is_none()
-            && self.margin.is_none()
+            && matches!(self.margin, Prop::Static(m) if m == Margin::ZERO)
             && self.x.is_none()
             && self.y.is_none()
             && self.z_index.is_none()
@@ -169,6 +245,7 @@ impl ElementNode for SurfaceElement {
             || p.height.as_ref().is_some_and(Prop::is_dynamic)
             || p.width_when.is_some()
             || p.height_when.is_some()
+            || p.margin.is_dynamic()
             || p.presence.as_ref().is_some_and(Prop::is_dynamic);
         let dyn_paint = p.x.as_ref().is_some_and(Prop::is_dynamic)
             || p.y.as_ref().is_some_and(Prop::is_dynamic)
@@ -221,6 +298,21 @@ impl ElementNode for SurfaceElement {
         if let Some(c) = p.z_index.as_ref().and_then(Prop::dynamic_closure) {
             store.z_index = Some(c);
         }
+        // The box's margin is a rule when a part of it is live or an arm writes one: the statement
+        // the caller made merges over whatever the body said, and an arm that goes off withdraws with
+        // no rebuild because the merge's identity is what it contributes then.
+        let margin_rule = p.margin.is_dynamic().then(|| {
+            let base: Rc<dyn Fn() -> Margin> = match &store.margin {
+                Some(inner) => inner.clone(),
+                None => {
+                    let stated = style_before.margin;
+                    Rc::new(move || stated)
+                }
+            };
+            let part = p.margin.clone();
+            Rc::new(move || base().merged(part.evaluate())) as Rc<dyn Fn() -> Margin>
+        });
+        store.margin = margin_rule.clone();
         store.pose = pose.is_bound().then_some(pose);
         arena.get_mut(id).state.core.bindings = NodeBindings::from_store(store);
 
@@ -245,8 +337,14 @@ impl ElementNode for SurfaceElement {
         if let Some(presence) = evaluate_prop(&p.presence, m_sub, runtime) {
             node.state.core.presence = presence;
         }
-        if let Some(m) = p.margin {
-            node.style.margin = node.style.margin.merged(m);
+        // A rule writes the merged margin (the arm's statement withdrawn when it is off); a static
+        // margin merges once, exactly as it always did.
+        let margin_now = match &margin_rule {
+            Some(rule) => Some(evaluate_rule_margin(rule, m_sub, runtime)),
+            None => Some(p.margin.evaluate()),
+        };
+        if let Some(m) = margin_now {
+            node.style.margin = m;
         }
         if let Some(z) = evaluate_prop(&p.z_index, p_sub, runtime) {
             node.style.z_index = ZIndex::from(z);
@@ -341,6 +439,24 @@ fn evaluate_rule(
     sub: Option<crate::reactive::SubscriberId>,
     runtime: &Rc<std::cell::RefCell<crate::reactive::ReactiveRuntime>>,
 ) -> Sizing {
+    let Some(sub) = sub else { return rule() };
+    let _observer = crate::reactive::runtime::ObserverGuard::push(
+        runtime,
+        crate::reactive::Observer::Subscriber(sub),
+    );
+    rule()
+}
+
+/// Evaluates the margin rule against the node's measure subscriber.
+///
+/// The margin twin of [`evaluate_rule`], and the reason an arm's condition has to be read here: the
+/// read inside the observer is the only thing that subscribes the measure arm to whatever publishes
+/// the axis, so a live arm is asked again on the frame it changes.
+fn evaluate_rule_margin(
+    rule: &Rc<dyn Fn() -> Margin>,
+    sub: Option<crate::reactive::SubscriberId>,
+    runtime: &Rc<std::cell::RefCell<crate::reactive::ReactiveRuntime>>,
+) -> Margin {
     let Some(sub) = sub else { return rule() };
     let _observer = crate::reactive::runtime::ObserverGuard::push(
         runtime,

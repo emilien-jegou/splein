@@ -730,9 +730,13 @@ fn attr_dispatch(
             };
         });
     }
-    // The size slots have a gated form the box applies itself: `if @axis { w=… }` overrides the
-    // box's own size while the arm holds, and the arm is silent when it does not.
-    for name in ["w", "h"] {
+    // The surface names whose slot carries an arm: the record's own `__when_<name>` states it for as
+    // long as the condition holds and states nothing at all when it does not, which is what keeps the
+    // component's own declaration intact.
+    for (name, _, _, gate) in geometry_setter_defs(runtime) {
+        if gate == Gate::None {
+            continue;
+        }
         let setter = format_ident!("__when_{}", name);
         let ident = format_ident!("{}", name);
         arms.push(quote! {
@@ -743,7 +747,7 @@ fn attr_dispatch(
     }
     // The surface table: the arms call the very setters the builder has, so
     // no conversion is written twice.
-    for (setter, _, _) in geometry_setter_defs(runtime)
+    for (setter, _, _, gate) in geometry_setter_defs(runtime)
         .into_iter()
         .chain(event_setter_defs(runtime))
     {
@@ -751,12 +755,15 @@ fn attr_dispatch(
         arms.push(quote! {
             (#ident = $v:expr, syntax = $syntax:path, core = $core:ident) => { |__b| __b.#ident($v) };
         });
+        if gate != Gate::None {
+            continue;
+        }
         let refusal = syn::LitStr::new(
             &format!(
-                "view!: `if @axis {{ {setter}=… }}` on a `{name_str}` tag: `{setter}` is the box's, \
-                 and the box is the component's own. Write the condition where the box is \
-                 (`<col if @axis {{ {setter}=… }}>` inside the body), or take a prop the component \
-                 can see"
+                "view!: `if @axis {{ {setter}=… }}` on a `{name_str}` tag: `{setter}` is not a value \
+                 the component's box can hold while a condition holds. Write the condition where the \
+                 box is (`<col if @axis {{ {setter}=… }}>` inside the body), or take a prop the \
+                 component can see"
             ),
             proc_macro2::Span::call_site(),
         );
@@ -856,7 +863,22 @@ type SetterDef = (
     &'static str,
     TokenStream2,
     Box<dyn Fn(TokenStream2) -> TokenStream2>,
+    Gate,
 );
+
+/// How a surface name carries an arm (`if @axis { m=8 }`), which is a property of the *slot*.
+///
+/// `Size` and `Arm` differ in where the base comes from: a size's base is whatever the component's own
+/// body stated, which the reconcile can only capture, so `w` hands the node a gated rule
+/// (`width_when`); every other name states a value over the caller's own base, so the arm composes the
+/// prop itself (`SurfaceProps::gated`). `None` is a name with no live slot — `absolute` is a mode, and
+/// `bind_ref` is a ref — and the dispatch refuses its conditional form by name.
+#[derive(Clone, Copy, PartialEq)]
+enum Gate {
+    None,
+    Size,
+    Arm,
+}
 
 fn geometry_setter_defs(runtime: &TokenStream2) -> Vec<SetterDef> {
     // `Sizing` rather than `Size`, so a surface element takes `w=clamp(280, "fill", 600)` like a
@@ -872,51 +894,63 @@ fn geometry_setter_defs(runtime: &TokenStream2) -> Vec<SetterDef> {
     let margin_right = runtime.clone();
     let margin_bottom = runtime.clone();
     let margin_left = runtime.clone();
+    // Every body writes through `__s`, the surface the setter is applied to: the plain setter hands it
+    // `self.surface`, and the gated one hands it the same surface with a condition in force, so a name
+    // gains a conditional form without a second body to drift.
     vec![
         (
             "w",
             size.clone(),
-            Box::new(|v| quote! { self.surface.width = Some(#v.into_prop()); self }),
+            Box::new(|v| quote! { __s.width = Some(#v.into_prop()); }),
+            Gate::Size,
         ),
         (
             "h",
             size.clone(),
-            Box::new(|v| quote! { self.surface.height = Some(#v.into_prop()); self }),
+            Box::new(|v| quote! { __s.height = Some(#v.into_prop()); }),
+            Gate::Size,
         ),
         (
             "m",
             px.clone(),
-            Box::new(move |v| quote! { self.surface.merge_margin(#margin_all::prelude::Margin::all(#v.px())); self }),
+            Box::new(move |v| quote! { __s.merge_margin(#margin_all::prelude::Margin::all(#v.px())); }),
+            Gate::Arm,
         ),
         (
             "mx",
             px.clone(),
-            Box::new(move |v| quote! { self.surface.merge_margin(#margin_x::prelude::Margin::x(#v.px())); self }),
+            Box::new(move |v| quote! { __s.merge_margin(#margin_x::prelude::Margin::x(#v.px())); }),
+            Gate::Arm,
         ),
         (
             "my",
             px.clone(),
-            Box::new(move |v| quote! { self.surface.merge_margin(#margin_y::prelude::Margin::y(#v.px())); self }),
+            Box::new(move |v| quote! { __s.merge_margin(#margin_y::prelude::Margin::y(#v.px())); }),
+            Gate::Arm,
         ),
         (
             "mt",
             px.clone(),
-            Box::new(move |v| quote! { self.surface.merge_margin(#margin_top::prelude::Margin::top(#v.px())); self }),
+            Box::new(move |v| quote! { __s.merge_margin(#margin_top::prelude::Margin::top(#v.px())); }),
+            Gate::Arm,
         ),
         (
             "mr",
             px.clone(),
-            Box::new(move |v| quote! { self.surface.merge_margin(#margin_right::prelude::Margin::right(#v.px())); self }),
+            Box::new(move |v| quote! { __s.merge_margin(#margin_right::prelude::Margin::right(#v.px())); }),
+            Gate::Arm,
         ),
         (
             "mb",
             px.clone(),
-            Box::new(move |v| quote! { self.surface.merge_margin(#margin_bottom::prelude::Margin::bottom(#v.px())); self }),
+            Box::new(move |v| quote! { __s.merge_margin(#margin_bottom::prelude::Margin::bottom(#v.px())); }),
+            Gate::Arm,
         ),
         (
             "ml",
             px.clone(),
-            Box::new(move |v| quote! { self.surface.merge_margin(#margin_left::prelude::Margin::left(#v.px())); self }),
+            Box::new(move |v| quote! { __s.merge_margin(#margin_left::prelude::Margin::left(#v.px())); }),
+            Gate::Arm,
         ),
         (
             "absolute",
@@ -926,35 +960,41 @@ fn geometry_setter_defs(runtime: &TokenStream2) -> Vec<SetterDef> {
                 let flow = runtime.clone();
                 move |v| {
                     quote! {
-                        self.surface.position = if ::std::convert::Into::<bool>::into(#v) {
+                        __s.position = if ::std::convert::Into::<bool>::into(#v) {
                             #absolute::foundation::Position::Absolute
                         } else {
                             #flow::foundation::Position::Flow
                         };
-                        self
                     }
                 }
             }),
+            // A mode is not a value: `if @open { absolute }` states a different *layout rule*, which the
+            // arm would have to withdraw rather than replace, and no slot re-resolves it yet.
+            Gate::None,
         ),
         (
             "x",
             f32_p.clone(),
-            Box::new(|v| quote! { self.surface.x = Some(#v.into_prop()); self }),
+            Box::new(|v| quote! { __s.set_x(#v); }),
+            Gate::Arm,
         ),
         (
             "y",
             f32_p.clone(),
-            Box::new(|v| quote! { self.surface.y = Some(#v.into_prop()); self }),
+            Box::new(|v| quote! { __s.set_y(#v); }),
+            Gate::Arm,
         ),
         (
             "z",
             i32_p.clone(),
-            Box::new(|v| quote! { self.surface.z_index = Some(#v.into_prop()); self }),
+            Box::new(|v| quote! { __s.set_z(#v); }),
+            Gate::Arm,
         ),
         (
             "bind_ref",
             quote! { impl Into<#runtime::dsl::RefTarget> },
-            Box::new(|v| quote! { self.surface.bind_ref(#v); self }),
+            Box::new(|v| quote! { __s.bind_ref(#v); }),
+            Gate::None,
         ),
     ]
 }
@@ -974,57 +1014,68 @@ fn event_setter_defs(runtime: &TokenStream2) -> Vec<SetterDef> {
         (
             "on_click",
             handler("ClickInfo"),
-            Box::new(|v| quote! { self.surface.on_click(#v); self }),
+            Box::new(|v| quote! { __s.on_click(#v); }),
+            Gate::None,
         ),
         (
             "on_pointer_down",
             handler("PointerEvent"),
-            Box::new(|v| quote! { self.surface.on_pointer_down(#v); self }),
+            Box::new(|v| quote! { __s.on_pointer_down(#v); }),
+            Gate::None,
         ),
         (
             "on_pointer_up",
             handler("PointerEvent"),
-            Box::new(|v| quote! { self.surface.on_pointer_up(#v); self }),
+            Box::new(|v| quote! { __s.on_pointer_up(#v); }),
+            Gate::None,
         ),
         (
             "on_pointer_move",
             handler("PointerEvent"),
-            Box::new(|v| quote! { self.surface.on_pointer_move(#v); self }),
+            Box::new(|v| quote! { __s.on_pointer_move(#v); }),
+            Gate::None,
         ),
         (
             "on_pointer_enter",
             handler("HoverInfo"),
-            Box::new(|v| quote! { self.surface.on_pointer_enter(#v); self }),
+            Box::new(|v| quote! { __s.on_pointer_enter(#v); }),
+            Gate::None,
         ),
         (
             "on_pointer_leave",
             handler("HoverInfo"),
-            Box::new(|v| quote! { self.surface.on_pointer_leave(#v); self }),
+            Box::new(|v| quote! { __s.on_pointer_leave(#v); }),
+            Gate::None,
         ),
         (
             "on_drag_start",
             handler("DragInfo"),
-            Box::new(|v| quote! { self.surface.on_drag_start(#v); self }),
+            Box::new(|v| quote! { __s.on_drag_start(#v); }),
+            Gate::None,
         ),
         (
             "on_drag_step",
             handler("DragInfo"),
-            Box::new(|v| quote! { self.surface.on_drag_step(#v); self }),
+            Box::new(|v| quote! { __s.on_drag_step(#v); }),
+            Gate::None,
         ),
         (
             "on_drag_end",
             handler("DragInfo"),
-            Box::new(|v| quote! { self.surface.on_drag_end(#v); self }),
+            Box::new(|v| quote! { __s.on_drag_end(#v); }),
+            Gate::None,
         ),
         (
             "on_wheel",
             handler("WheelInfo"),
-            Box::new(|v| quote! { self.surface.on_wheel(#v); self }),
+            Box::new(|v| quote! { __s.on_wheel(#v); }),
+            Gate::None,
         ),
         (
             "on_key",
             handler("KeyEvent"),
-            Box::new(|v| quote! { self.surface.on_key(#v); self }),
+            Box::new(|v| quote! { __s.on_key(#v); }),
+            Gate::None,
         ),
     ]
 }
@@ -1036,8 +1087,8 @@ fn surface_setters(skip: &[String], runtime: &TokenStream2) -> Vec<TokenStream2>
     geometry_setter_defs(runtime)
         .into_iter()
         .chain(event_setter_defs(runtime))
-        .filter(|(name, _, _)| !skip.iter().any(|s| s == name))
-        .map(|(name, ty, apply)| {
+        .filter(|(name, _, _, _)| !skip.iter().any(|s| s == name))
+        .map(|(name, ty, apply, _)| {
             let ident = format_ident!("{}", name);
             let applied = apply(quote! { #ident });
             // An event's value type is a closure over `__R`, the caller's return type, so the
@@ -1049,35 +1100,68 @@ fn surface_setters(skip: &[String], runtime: &TokenStream2) -> Vec<TokenStream2>
             } else {
                 quote! {}
             };
-            quote! { pub fn #ident #generics(mut self, #ident: #ty) -> Self { #applied } }
+            quote! {
+                pub fn #ident #generics(mut self, #ident: #ty) -> Self {
+                    let __s = &mut self.surface;
+                    #applied
+                    self
+                }
+            }
         })
         .collect()
 }
 
-/// The gated half of the geometry table: `if @axis { w=… }` on a component tag.
+/// The gated half of the surface table: `if @axis { m=8 }` on a component tag.
 ///
-/// Only the two size slots have a gate, and the gate is why this is not just `__when_w` beside
-/// `w`: an arm over a component tag cannot state a value on every frame. It states one while it
-/// holds and *nothing* while it does not, so the box keeps the `w` its own body wrote. A `Prop::when`
-/// over `surface.width` would write the else-branch instead and silently override the body.
+/// One entry per name the *slot* can carry (`Gate`), generated from the same bodies the plain setters
+/// use — a `__s` receiver is the whole of the extra machinery — so a name gains a conditional form by
+/// being tagged, not by growing a second body.
+///
+/// The two kinds differ in where the base lives. A size's base is what the component's own body stated,
+/// which only the reconcile can capture, so `w` hands the node a gated rule and an inert arm writes the
+/// base instead of the arm. Every other name states a value over the caller's base, so the arm composes
+/// the prop and an inert arm contributes the slot's identity — `Margin::ZERO` for a part, `0` for a
+/// translation, which are exactly the values that state nothing.
 fn geometry_gate_setters(skip: &[String], runtime: &TokenStream2) -> Vec<TokenStream2> {
     let sizing = quote! { impl #runtime::reactive::prop::IntoProp<#runtime::__contract::Sizing> };
-    [("w", "width_when"), ("h", "height_when")]
+    geometry_setter_defs(runtime)
         .into_iter()
-        .filter(|(name, _)| !skip.iter().any(|s| s == name))
-        .map(|(name, slot)| {
+        .filter(|(name, _, _, gate)| *gate != Gate::None && !skip.iter().any(|s| s == name))
+        .map(|(name, ty, apply, gate)| {
             let ident = format_ident!("__when_{}", name);
-            let slot = format_ident!("{}", slot);
+            let param = format_ident!("{}", name);
+            if gate == Gate::Size {
+                // The two size slots are the ones whose base only the reconcile can capture, and they
+                // are spelled out (`width_when`) rather than derived, because `w_when` is nobody's word.
+                let slot = match name {
+                    "w" => format_ident!("width_when"),
+                    _ => format_ident!("height_when"),
+                };
+                return quote! {
+                    pub fn #ident(
+                        mut self,
+                        condition: impl ::core::ops::Fn() -> bool + 'static,
+                        #param: #sizing,
+                    ) -> Self {
+                        self.surface.#slot = Some(#runtime::dsl::SurfaceGate {
+                            active: ::std::rc::Rc::new(condition),
+                            value: #param.into_prop(),
+                        });
+                        self
+                    }
+                };
+            }
+            let applied = apply(quote! { #param });
             quote! {
                 pub fn #ident(
                     mut self,
                     condition: impl ::core::ops::Fn() -> bool + 'static,
-                    #ident: #sizing,
+                    #param: #ty,
                 ) -> Self {
-                    self.surface.#slot = Some(#runtime::dsl::SurfaceGate {
-                        active: ::std::rc::Rc::new(condition),
-                        value: #ident.into_prop(),
-                    });
+                    let __condition: ::std::rc::Rc<dyn ::core::ops::Fn() -> bool> =
+                        ::std::rc::Rc::new(condition);
+                    self.surface = ::core::mem::take(&mut self.surface)
+                        .gated(__condition, |__s| { #applied });
                     self
                 }
             }

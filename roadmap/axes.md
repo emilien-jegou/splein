@@ -75,7 +75,6 @@ What it replaces: the `Axes` mask minted at the call site and threaded positiona
 
 Two spellings read a vocabulary, one splats a group, and there is no fourth. This is the target, not
 today — and every one of these spellings is landed:
-
 ```rust
 <g if @hovered { … } />                      // ✓ declared by <g>
 <g @pressed={pressed} if @pressed { … } />   // ✓ declared by <g>, republished from the body's axis
@@ -217,23 +216,24 @@ That is the "vacuously true" shape: nothing to audit, because a mismatch cannot 
     runs the *ordinary* setter with the condition in force, so no twin is left to drift: the schema
     marks the name `GATED` and the lowering calls it plainly inside `gated`. Two helpers cover it —
     `arm_part` (a part merges, its identity when off) and `arm_or` (a value composes, the base when
-    off, the type's default when no base) — so a remaining name is one `Prop` plus one such call.
+    off, the type's default when no base).
   - **The merged families: padding and margin (14 names).** One `Prop<Padding>` the parts merge into,
     an inactive arm contributing the merge's *identity* rather than a zero: `if @pressed { p=16 }` over
     `p=4` reads 4 while the arm is off, because `Padding::ZERO` states nothing about any side (probe:
     `padding_part_probe.rs`). Margin is the same field and the same seven names.
   - **The replacing family: `is_overlay`, `overscroll`, `isolate_children`, `w`, `h`, `z`, `transform`,
     `visible`, both scroll offsets.** One-value props, so an arm is the base's `when` and an inactive
-    arm leaves the base standing (probe: `gated_value_probe.rs` — a size arm flips 100 → 320 → 100
-    through the engine). The three layout ones were static before, so `overscroll={producer}` is new.
+    arm leaves the base standing (probe: `gated_value_probe.rs`: 100 → 320 → 100 through the engine).
+    The three layout ones were static before, so `overscroll={producer}` is new.
   - **18 twins and two `prop_when` remain, and none is unblocked.** `col`/`row`/`justify`/`items`/
     `place`/`flow_wrap` write `LayoutConfig`, a core type shared with the style; `clip`/`gap` are
     part/whole cases whose siblings cannot say "unstated" (`ClipAxes` and `Gap` have no absent axis);
     `scrollable` implies `clip`, so a gated one has to gate a side effect; `position`/`anchor`/
     `aspect_ratio` have no `IntoProp` for their value types; and `x`/`y` are blocked by the finding
     below. So "delete the setters" is really "make every layout slot a `Prop`" — what the padding slice
-    demonstrates, and the same refactor `clunky.md`'s five-length-types item and its component-tag
-    margin half are gated on.
+    demonstrates, and the same refactor `clunky.md`'s five-length-types item is gated on. **The component
+    tag's half closed 2026-12-16 without it**: `DynamicBindings` gained a `margin` rule, so
+    `if @open { m=8 }` merges over the body's margin per frame.
   - **The transition finding, still true.** The gated `x`/`y` path consumes the arm list *as data* —
     `transition.gates(fallback).gate_all(gates)` in `into_def` — because interpolation needs each gate
     separately to animate an arm activating or deactivating. A composed `Prop` cannot hand that

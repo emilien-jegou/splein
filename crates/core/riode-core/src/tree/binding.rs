@@ -16,6 +16,10 @@ pub type PrimitivePaint = Rc<dyn Fn(&mut dyn Any) -> bool>;
 pub struct DynamicBindings {
     pub width: Option<Rc<dyn Fn() -> Sizing>>,
     pub height: Option<Rc<dyn Fn() -> Sizing>>,
+    /// The box's margin as one rule, when a part of it is live or an arm writes one. The outer twin of
+    /// `width`: a margin a caller writes on a component tag merges over what the body stated, so an arm
+    /// that goes off withdraws without a rebuild.
+    pub margin: Option<Rc<dyn Fn() -> Margin>>,
     pub content: Option<Rc<dyn Fn() -> String>>,
     /// Leaf-owned reactive bindings. Core passes the erased primitive state
     /// through unchanged; each leaf implementation downcasts its own config.
@@ -94,13 +98,17 @@ pub struct GroupLayoutTarget<'a> {
 impl DynamicBindings {
     #[inline(always)]
     pub fn has_dimension_bindings(&self) -> bool {
-        self.width.is_some() || self.height.is_some() || self.group_layout.is_some()
+        self.width.is_some()
+            || self.height.is_some()
+            || self.margin.is_some()
+            || self.group_layout.is_some()
     }
 
     #[inline(always)]
     pub fn is_empty(&self) -> bool {
         self.width.is_none()
             && self.height.is_none()
+            && self.margin.is_none()
             && self.content.is_none()
             && self.primitive_paint.is_none()
             && self.transform.is_none()
@@ -190,15 +198,23 @@ impl NodeBindings {
     }
 
     pub fn update_group_layout(&self, target: &mut GroupLayoutTarget<'_>) -> bool {
-        let Some(binding) = self
-            .inner
-            .as_deref()
-            .and_then(|bindings| bindings.group_layout.as_ref())
-        else {
+        let Some(bindings) = self.inner.as_deref() else {
             return false;
         };
-        let fresh = binding();
         let mut changed = false;
+        // The box's own margin: a surface element's rule, which merges the caller's parts over what the
+        // body stated. It comes before the group snapshot because that snapshot writes the whole field.
+        if let Some(binding) = &bindings.margin {
+            let fresh = binding();
+            if *target.margin != fresh {
+                *target.margin = fresh;
+                changed = true;
+            }
+        }
+        let Some(binding) = bindings.group_layout.as_ref() else {
+            return changed;
+        };
+        let fresh = binding();
         if *target.margin != fresh.margin {
             *target.margin = fresh.margin;
             changed = true;

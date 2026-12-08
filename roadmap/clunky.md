@@ -27,39 +27,34 @@ item carries a priority: `p1` is "an app author meets this today".
 
 ## p1 — an app author meets it now
 
-- [ ] 🐛 **Only `w` and `h` have a gated form on a component tag, and no other surface setter does** —
-  `if @open { w=320 }` works now (landed 2026-12-16: the arm carries a gate the box applies to its own
-  layout, so an inert arm states nothing and the body's own `w` survives — probe:
-  `component_box_gate_probe.rs`). The rest of the geometry table still refuses in its conditional form:
-  `if @open { m=8 }`, `if @open { absolute }`, `if @open { x=0 }` are compile errors naming the box.
-  - Why: a size is the arm a reader reaches for first, and a size is what landed; spacing and placement
-    are the same sentence with a different slot, so the refusal now reads as a leftover rather than as a
-    rule. The reason it was refused at all — "the box belongs to the component's body" — is gone for
-    `w`, and nothing distinguishes `m`.
-  - Where: `macros/src/engine/props.rs` (`geometry_gate_setters` is the two-row table; the refusal loop
-    beside it covers the other thirteen names), `dsl/surface.rs` (`SurfaceGate` is `Sizing`-shaped, one
-    per dimension).
-  - Gate: `<Comp if @open { m=8 } />` relayouts the component's box, per frame, with the body's own
-    margin back when the arm goes inert.
-  - Needs: **not a longer table — the same refactor the element side is blocked on.** A component tag's
-    surface is `SurfaceProps`, and there `w`/`h`/`x`/`y`/`z`/`presence` are `Prop`-shaped while
-    `margin`, `position` and `anchor` are plain values (`Option<Margin>`, `Position`, `Option<Anchor>`)
-    that the reconcile *writes once*. An arm is only live where the slot is: `w` is, because the reconcile
-    hands the node a measure rule that reads the gate per frame (`surface.rs`'s `gated`, `stated_rule`);
-    `m` would have to be, and there is nothing to hand. So `if @open { m=8 }` needs a live margin rule in
-    the node's bindings, which is the same missing piece that blocks `clip`/`gap`/`justify` on the element
-    side (`axes.md`, and item 126 here): *a layout slot the binding store can re-resolve*. One refactor
-    closes both; a `SurfaceGate` per slot would paper over it with six more fields and still write `m`
-    once. The vacuous shape when it does land: the surface's slots become props, the arm becomes
-    `Prop::when` on the slot, and `SurfaceGate` and the two `*_when` fields disappear.
+- [ ] 🐛 **Two surface names still refuse their conditional form: `absolute` and `bind_ref`** —
+  every *value* on a component tag carries an arm now (2026-12-16): `w`/`h` through a gate the box
+  applies to its own layout, `m`/`mx`/`my`/`mt`/`mb`/`ml`/`mr` as parts of one live `Prop<Margin>`, and
+  `x`/`y`/`z` through the pose the box already re-resolves. What is left is a *mode* (`absolute`) and a
+  ref, and both refuse with a message that says so.
+  - Why: the refusal was never about those two names — it was that a component's surface wrote its
+    slots once. `margin` moving to a rule (`DynamicBindings::margin`, drained by `update_group_layout`)
+    is what closed the honest half: `if @open { m=8 }` merges over the body's margin per frame and
+    withdraws with no rebuild (probe: `component_margin_arm_probe.rs`, both directions).
+  - Where: `dsl/surface.rs` (`SurfaceProps::gated`, `arm_part`, `arm_or`, the margin rule),
+    `macros/src/engine/props.rs` (`Gate` is a column of the one surface table — `None`/`Size`/`Arm` —
+    and `geometry_gate_setters` generates the gated setter from the same body the plain one uses).
+  - Gate: `if @open { absolute }` either becomes an arm the box can withdraw, or the message keeps
+    saying why a layout mode is not one. It needs the same question answered on the element side
+    (`clip`/`gap`/`justify`), which is `axes.md`'s p2.
+  - **Still two mechanisms, deliberately, and now one column.** A size's base is what the component's
+    own body stated, which only the reconcile can capture, so `w` hands the node a gated rule
+    (`SurfaceGate`, `width_when`); every other name states a value over the caller's own base and
+    composes the prop. `SurfaceGate` would disappear if a size's base could be captured into a prop at
+    build time, which it cannot — the box does not exist yet.
 
   ```rust
-  // today
-  <Comp if @open { w=320 } />        // ✓ the box takes the arm's width
-  <Comp if @open { m=8 } />          // ✗ `m` is the box's, and the box is the component's own
-  <Comp if @open { absolute } />     // ✗ same refusal
-  // after
-  <Comp if @open { m=8 } />          // ✓ the same sentence, a different slot
+  // landed — a value on a component tag takes an arm, and an inert arm states nothing
+  <Comp if @open { w=320 } />                 // the box's own size while inert
+  <Comp if @open { m=8 } if @open { mt=16 } /> // parts merge over the body's `m`
+  <Comp if @open { x=4 } />                   // the pose the box already re-resolves
+  // still refused, with a message that names why
+  <Comp if @open { absolute } />              // a layout mode, not a value
   ```
 
 - [ ] 🧭 **A text leaf's own attribute has no conditional form** — `color`, `fs`, `wrap`,

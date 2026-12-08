@@ -176,6 +176,12 @@ fragment but an opening example may not.
   - Where: `38Components.mdx` (where a component's props are introduced) and the axes pages.
   - Gate: the page shows all three, says the size arm is a per-frame gate rather than a value, and the
     still-refused names show the message they actually print.
+  - Fourth (2026-12-16): the component tag's own table is one rule now — `w`/`h` (a gate the box applies
+    to its layout), `m`/`mx`/`my`/`mt`/`mb`/`ml`/`mr` (parts of one live `Prop<Margin>`, so
+    `if @open { m=16 }` merges over the body's `m` and `if @open { mt=20 }` beside it wins on top), and
+    `x`/`y`/`z` (the pose the box already re-resolves). `absolute` and `bind_ref` still refuse with "is
+    not a value the component's box can hold while a condition holds", which is the sentence the page
+    quotes for the two names that remain.
 
 - [ ] 🧭 **A spacing prop is one field written in parts, and the pages teach a setter per name**
   (landed 2026-12-16) — `p=8 px=4` is one `Prop<Padding>` the parts merge into, so a part may be a

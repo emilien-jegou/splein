@@ -56,7 +56,12 @@ mod probe {
 
     #[test]
     fn the_has_axes_impl_carries_the_same_list() {
-        assert_eq!(<Button as HasAxes>::AXES, Button::AXES);
+        // Compared by name: a spec has no `PartialEq` of its own, because a declared default is a
+        // constructor and a comparison that cannot see one would be a promise nobody can assert.
+        let from_trait: Vec<&str> = <Button as HasAxes>::AXES.iter().map(|s| s.name).collect();
+        let own: Vec<&str> = Button::AXES.iter().map(|s| s.name).collect();
+        assert_eq!(from_trait, own);
+        assert_eq!(from_trait, vec!["hovered", "pressed"]);
     }
 
     #[test]
