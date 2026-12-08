@@ -2,8 +2,8 @@
 
 use super::icons::AppIcons;
 use riode::prelude::*;
+use riode::paint::props::{fill, rounded};
 use riode::scene::ImageSource;
-use riode_primitives::props::{fill, rounded};
 
 pub fn render_inspector(icons: &AppIcons) -> Element {
     view! {

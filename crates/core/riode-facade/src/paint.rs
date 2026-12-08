@@ -1,0 +1,55 @@
+// Responsibility: The paint vocabulary an app names — the value every painted slot takes, at one path.
+
+//! The stages, values and builders behind `fill=`, `stroke=`, `shadow=`, `mask=`, `filter=`,
+//! `shape=` and `blend=`.
+//!
+//! These values live in `riode-primitives`, which is a hidden implementation crate
+//! (`riode::__primitives`) because the macro-generated paths name it. An app could not reach
+//! `Paint`, `Gradient`, `Shadow` or `Stroke` at all: `fill={Paint::solid(0x1C1C22)}` did not
+//! compile, so the only spelling for a paint built by hand was the grammar string
+//! (`fill="solid #1C1C22"`), and every example imported `riode_primitives::…` directly — a
+//! path that promises nothing.
+//!
+//! This module is that promise. It is the Rust half of the grammar macros: `fill!("#101014")`
+//! parses a literal while compiling, and `Paint::solid(0x101014)` is the same value built by
+//! hand, from a path an app can name.
+//!
+//! ```ignore
+//! use riode::paint::{Fill, Gradient, Paint, Shadow, Stroke};
+//!
+//! view! {
+//!     <g fill={Paint::solid(0x1C1C22)}
+//!        stroke={Stroke::new(1.0, Color::hex(0x33333A))}
+//!        underlay={Shadow::web_like(0.0, 8.0, 16.0, 0.0, Color::BLACK)}>
+//!         "panel"
+//!     </g>
+//! }
+//! ```
+
+/// What a surface slot paints: a solid colour, a gradient, or an ordered list of both.
+pub use riode_primitives::primitives::fill::Paint;
+/// The `fill` stage itself — the value the grammar's one material lowers to.
+pub use riode_primitives::primitives::fill::{Fill, Gradient, GradientKind};
+/// The `stroke` stage and its outset twin (`outline=`).
+pub use riode_primitives::primitives::stroke::{OutsetStroke, Stroke};
+/// The `shadow` stage, as layers.
+pub use riode_primitives::primitives::shadow::{Shadow, ShadowLayer};
+/// The `filter` stage: one composed colour matrix.
+pub use riode_primitives::primitives::effects::ColorMatrix;
+/// The `mask` terms — what `mask="box(8)"` and `mask={MaskBox::new(8.0)}` both build.
+pub use riode_primitives::primitives::{MaskBand, MaskBox, MaskEllipse};
+/// The `shape` slot's signed-distance builders.
+pub use riode_primitives::primitives::shapes::{RoundedRect, Shape, Squircle};
+/// The `glass` material and the backend it is rendered with.
+pub use riode_primitives::primitives::glass::{Glass, GlassBackend};
+
+/// The prop markers `view!` names when it lowers a primitive-owned attribute.
+///
+/// A marker is a *type*, and the expander emits `prop::<fill>(…)` with the name the author wrote,
+/// so it has to be in scope at the call site. This namespace is that import — `use
+/// riode::paint::props::{fill, rounded};` — and it exists so the import names app surface instead
+/// of the hidden implementation crate. When the expander resolves these absolutely (the way it
+/// already does for the text markers) the import stops being needed.
+pub mod props {
+    pub use riode_primitives::props::*;
+}

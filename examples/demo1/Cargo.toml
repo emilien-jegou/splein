@@ -17,7 +17,6 @@ path = "main.rs"
 
 [dependencies]
 riode = { package = "riode-shared", path = "../../crates/core/riode-shared", version = "0.2.0" }
-riode-primitives = { path = "../../crates/core/riode-primitives" }
 riode-engine-wgpu = { path = "../../crates/engines/riode-engine-wgpu", version = "0.2.0", features = ["probe"] }
 
 [dev-dependencies]

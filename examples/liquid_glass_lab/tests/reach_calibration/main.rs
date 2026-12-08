@@ -48,7 +48,7 @@ mod scene;
 
 use harness::{measure, STEP};
 use ports::{declared_reach, glass, Port, Tap, TAP};
-use riode_primitives::primitives::glass::GlassBackend;
+use riode::paint::GlassBackend;
 use scene::{Card, CARDS};
 
 use liquid_glass_lab::labs::{LabAndroid, LabKit, LabMac26, LabMac27};

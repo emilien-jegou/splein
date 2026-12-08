@@ -2,8 +2,8 @@
 
 use super::icons::AppIcons;
 use riode::prelude::*;
-use riode_primitives::primitives::shadow::Shadow;
-use riode_primitives::props::{fill, rounded};
+use riode::paint::props::{fill, rounded};
+use riode::paint::Shadow;
 
 pub fn render_sidebar(icons: &AppIcons) -> Element {
     view! {

@@ -114,7 +114,10 @@ pub mod authoring {
     pub use super::positioning::{Anchor, Anchors, Position};
     pub use super::shape::ShapeContainer;
     pub use super::sizing::{AspectRatio, Size, Sizing};
-    pub use super::solid::{Solid, default_selection_color, default_selection_fill};
+    // `Solid` is a `Pass` — the engine's own fallback material — so it stays reachable at
+    // `foundation::Solid` and out of the glob an app imports: a paint an app builds is
+    // `riode::paint::Paint`. `default_selection_fill` is authoring vocabulary and stays.
+    pub use super::solid::{default_selection_color, default_selection_fill};
     pub use super::spacing::{Gap, Margin, Padding};
     pub use super::transform::Transform;
     pub use super::viewport::Viewport;

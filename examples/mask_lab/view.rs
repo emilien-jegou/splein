@@ -6,8 +6,8 @@
 
 use riode::foundation::Mask;
 use riode::prelude::*;
-use riode_primitives::props::{fill, mask, rounded};
-use riode_primitives::{MaskBand, MaskBox, MaskEllipse};
+use riode::paint::props::{fill, mask, rounded};
+use riode::paint::{MaskBand, MaskBox, MaskEllipse};
 use std::f32::consts::FRAC_PI_3;
 
 pub const HOT_TITLE: &str = "Aurora — Mask Lab";

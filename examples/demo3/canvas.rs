@@ -4,9 +4,9 @@ use super::hud::render_floating_hud;
 use super::icons::AppIcons;
 use riode::dsl::CoreElement;
 use riode::prelude::*;
-use riode_primitives::primitives::shadow::Shadow;
-use riode_primitives::props::{fill, rounded};
-use riode_primitives::Stroke;
+use riode::paint::props::{fill, rounded};
+use riode::paint::Shadow;
+use riode::paint::Stroke;
 
 pub fn render_canvas(icons: &AppIcons) -> Element {
     view! {

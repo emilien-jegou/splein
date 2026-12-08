@@ -2,8 +2,8 @@
 // differently sized glass cards, each rendered by one upstream implementation's shader.
 
 use riode::prelude::*;
-use riode_primitives::props::*;
-use riode_primitives::Fill;
+use riode::paint::props::*;
+use riode::paint::Fill;
 
 use crate::content::*;
 use crate::labs::android::lab_android;

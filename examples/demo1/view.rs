@@ -1,7 +1,7 @@
 use riode::dsl::{GroupElement, IntoElement};
 use riode::prelude::*;
-use riode_primitives::primitives::fill::Fill;
-use riode_primitives::props::{blend, fill, opacity, rounded, squircle};
+use riode::paint::props::{blend, fill, opacity, rounded, squircle};
+use riode::paint::Fill;
 
 pub const HOT_TITLE: &str = "Aurora — Demo 1";
 pub const HOT_WIDTH: u32 = 500;

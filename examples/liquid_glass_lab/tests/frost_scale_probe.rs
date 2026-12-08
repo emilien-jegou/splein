@@ -6,7 +6,7 @@ use riode::render::DamageRegion;
 use riode::scene::command::{LayerId, SceneCommand};
 use riode::scene::scene::Scene;
 use riode_engine_wgpu::{ReadbackBuffer, WgpuContext, WgpuRenderer};
-use riode_primitives::{Fill, Glass};
+use riode::paint::{Fill, Glass};
 
 /// The demo's surface, logical px.
 const SURFACE: (f32, f32) = (1024.0, 760.0);
@@ -43,7 +43,7 @@ fn scene(frost: f32, orb: bool, splay: f32) -> Scene {
             surface: Some(Fill::solid(0xFF8C00).into()),
             ..LayerPaint::default()
         };
-        paint.shape = Some(riode_primitives::Shape::rounded(ORB.2 * 0.5));
+        paint.shape = Some(riode::paint::Shape::rounded(ORB.2 * 0.5));
         chunk.push(SceneCommand::DrawSurface {
             rect: rect(ORB.0 - ORB.2 * 0.5, ORB.1 - ORB.2 * 0.5, ORB.2, ORB.2),
             extent: rect(ORB.0 - ORB.2 * 0.5, ORB.1 - ORB.2 * 0.5, ORB.2, ORB.2),

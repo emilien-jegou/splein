@@ -7,7 +7,7 @@ use riode::render::DamageRegion;
 use riode::scene::command::{LayerId, SceneCommand};
 use riode::scene::scene::Scene;
 use riode_engine_wgpu::{ReadbackBuffer, WgpuContext, WgpuRenderer};
-use riode_primitives::{Fill, Glass};
+use riode::paint::{Fill, Glass};
 
 const W: u32 = 480;
 const H: u32 = 320;

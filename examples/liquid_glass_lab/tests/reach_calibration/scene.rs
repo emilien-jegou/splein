@@ -3,8 +3,8 @@
 use riode::foundation::{Geo, LayerPaint, Point, ResolvedRect};
 use riode::scene::command::{LayerId, SceneCommand};
 use riode::scene::scene::Scene;
-use riode_primitives::primitives::shapes::Shape;
-use riode_primitives::Fill;
+use riode::paint::Shape;
+use riode::paint::Fill;
 
 pub(super) const W: u32 = 900;
 pub(super) const H: u32 = 700;

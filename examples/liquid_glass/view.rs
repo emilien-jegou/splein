@@ -2,8 +2,8 @@
 // handles, over a canvas with a cursor orb behind the glass.
 
 use riode::prelude::*;
-use riode_primitives::props::*;
-use riode_primitives::primitives::Shape;
+use riode::paint::props::*;
+use riode::paint::Shape;
 
 pub const HOT_TITLE: &str = "Forcefloat — Liquid Glass";
 pub const HOT_WIDTH: u32 = 1024;

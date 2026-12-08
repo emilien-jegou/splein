@@ -4,7 +4,7 @@
 mod motion_ui;
 
 use riode::prelude::*;
-use riode_primitives::props::{fill, rounded};
+use riode::paint::props::{fill, rounded};
 
 use motion_ui::*;
 

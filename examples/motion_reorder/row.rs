@@ -3,8 +3,8 @@
 use riode::dsl::flip::{use_ref, FlipHandle, FollowHandle, Trigger};
 use riode::foundation::Transform;
 use riode::prelude::*;
-use riode_primitives::props::{fill, rounded};
-use riode_primitives::Stroke;
+use riode::paint::props::{fill, rounded};
+use riode::paint::Stroke;
 use std::rc::Rc;
 
 use super::chrome::{hairline_dark, VERCEL_PILL};

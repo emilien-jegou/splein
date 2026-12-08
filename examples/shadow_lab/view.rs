@@ -1,6 +1,6 @@
 use riode::prelude::*;
-use riode_primitives::primitives::shadow::Shadow;
-use riode_primitives::props::{fill, rounded};
+use riode::paint::props::{fill, rounded};
+use riode::paint::Shadow;
 
 pub const HOT_TITLE: &str = "Aurora — Shadow Lab";
 pub const HOT_WIDTH: u32 = 1280;

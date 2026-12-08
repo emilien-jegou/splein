@@ -64,22 +64,6 @@ item carries a priority: `p1` is "an app author meets this today".
   <Card label={format!("{}", count)} />         // count: Signal<i32>
   ```
 
-- [ ] 🐛 **`Paint` and `Fill` are nameable, and `Solid` is renamed** — `fill` takes `IntoPropValue<Paint>`
-  while the prelude exports `Solid`, which is the engine's selection fallback pass, not a paint; the two
-  names a paint actually has are unreachable from `riode::`.
-  - Why: `fill={Solid::new(0x1C1C22)}` reads correctly and is refused, and two documentation pages teach
-    `Fill::solid(…)`, which cannot be named at all.
-  - Where: `riode-facade/src/prelude.rs`, `riode-core/src/foundation/authoring.rs`.
-  - Gate: `fill={…}` accepts every paint source with the prelude alone; no page teaches an unnameable path.
-
-  ```rust
-  // before
-  <g fill="linear-gradient(90deg, #fff, #000)" />   // the only spelling
-  <g fill={Solid::new(0x1C1C22)} />                  // `Solid` is a selection pass — refused
-  // after
-  <g fill={Paint::solid(0x1C1C22)} />                // Paint is in the prelude
-  ```
-
 - [ ] 🐛 **A `{expr}` child of `<text>` accepts anything `Display`** — the leaf's child slot requires
   exactly `String`, while the container's `IntoSplice` already takes numbers, `bool`, `Option`,
   `Prop<String>` and `Signal<T: Display>`.
@@ -88,14 +72,26 @@ item carries a priority: `p1` is "an app author meets this today".
   - Where: `riode-elements/src/text/leaf.rs`, `text/props.rs`.
   - Gate: `<text>{option}</text>` and `<text>{count}</text>` compile and update.
 
-- [ ] 🐛 **The grammar macros resolve the primitives crate through `runtime_paths`** — `shorthand.rs` and
-  the prop-macros value parsers emit `::riode_primitives::…` directly, so the facade's `__primitives`
-  re-export has no user and every app must depend on `riode-primitives` to write a literal paint.
-  - Why: an app that depends on `riode` alone cannot compile `fill="#fff"`; `examples/demo1` carries the
-    extra dependency as a workaround.
-  - Where: `riode-elements/macros/src/engine/shorthand.rs:114`,
-    `prop-macros/src/primitives/value_parser/{paint,geometry}.rs`.
-  - Gate: a fixture crate depending only on `riode` compiles `fill="#fff" stroke="1 #fff" shape="squircle 12"`.
+- [ ] 🐛 **A primitive-owned marker resolves absolutely, not through the call site's scope** — the
+  expander emits `prop::<fill>(…)` with the author's own name (`engine/generic.rs:521`), so the marker
+  *type* has to be imported in every module that writes the attribute; the text path already resolves
+  `#elements::text::props::#prop` for exactly this reason (`generic.rs:531`).
+  - Why: `use riode::paint::props::{fill, rounded};` is an import an author cannot derive from the
+    attribute they wrote, and it is the only reason app code still touches the primitives crate — the
+    facade's `paint::props` namespace exists so the path is at least public. An attribute should name
+    its own type.
+  - Where: `riode-elements/macros/src/engine/generic.rs` (the `prop::<#prop>` arm), plus the ownership
+    list it needs: which names belong to `riode_primitives::props` rather than to the element.
+  - Gate: a module with no marker import compiles `<g fill=… rounded=… mask=…>`, and
+    `grep "paint::props" examples` finds nothing.
+
+  ```rust
+  // before — the attribute does not compile without an import it never mentions
+  use riode::paint::props::fill;
+  view! { <g fill={Paint::solid(0x1C1C22)} /> }
+  // after
+  view! { <g fill={Paint::solid(0x1C1C22)} /> }
+  ```
 
 - [ ] 🧭 **`computed` means one thing** — the prelude exports the macro `computed!` and the function
   `computed` from `reactive`, so one word names two types (`Prop<T>` from one, and the read that

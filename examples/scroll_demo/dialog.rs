@@ -2,8 +2,8 @@
 
 use super::chrome::*;
 use riode::prelude::*;
+use riode::paint::props::fill;
 use riode::riode_input::{FocusScopeProps, FocusableProps, InputController, TabIndex};
-use riode_primitives::props::fill;
 use std::rc::Rc;
 
 /// This demo's scope id. Any `u32` that no other scope uses.

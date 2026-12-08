@@ -1,9 +1,9 @@
 // Responsibility: Floating bottom interactive HUD dock for font inspection and styling.
 
 use riode::prelude::*;
-use riode_primitives::primitives::shadow::Shadow;
-use riode_primitives::props::{fill, rounded};
-use riode_primitives::Stroke;
+use riode::paint::props::{fill, rounded};
+use riode::paint::Shadow;
+use riode::paint::Stroke;
 
 pub fn render_floating_hud() -> Element {
     view! {

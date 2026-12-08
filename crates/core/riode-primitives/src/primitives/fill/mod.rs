@@ -123,6 +123,18 @@ pub enum Paint {
     List(Vec<Paint>),
 }
 
+impl Paint {
+    /// A flat colour — the value `fill=0x…` and `fill="#…"` both lower to, built by hand.
+    pub fn solid(color: impl Into<Color>) -> Self {
+        Self::Solid(color.into())
+    }
+
+    /// One gradient — the value `fill="linear-gradient(…)"` lowers to.
+    pub fn gradient(gradient: impl Into<Gradient>) -> Self {
+        Self::Gradient(gradient.into())
+    }
+}
+
 impl From<Color> for Paint {
     fn from(color: Color) -> Self {
         Self::Solid(color)
@@ -150,6 +162,20 @@ impl IntoPropValue<Paint> for Color {
 impl IntoPropValue<Paint> for Gradient {
     fn into_prop_value(self) -> Prop<Paint> {
         Prop::Static(Paint::Gradient(self))
+    }
+}
+
+impl IntoPropValue<Paint> for &str {
+    /// The grammar string, read at the call site — `fill={"#101014, linear-gradient(…)"}` beside
+    /// the literal `fill="#101014"`. A malformed paint is the dev failure `From<&str>` already is.
+    fn into_prop_value(self) -> Prop<Paint> {
+        Prop::Static(Paint::from(self))
+    }
+}
+
+impl IntoPropValue<Paint> for String {
+    fn into_prop_value(self) -> Prop<Paint> {
+        Prop::Static(Paint::from(self.as_str()))
     }
 }
 

@@ -2,7 +2,7 @@
 
 use riode::dsl::GroupElement;
 use riode::prelude::*;
-use riode_primitives::props::{fill, squircle};
+use riode::paint::props::{fill, squircle};
 
 #[component(name = "images_demo::Page")]
 pub fn Page() -> GroupElement {

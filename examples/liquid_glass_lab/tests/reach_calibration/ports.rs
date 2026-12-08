@@ -1,7 +1,7 @@
 // Responsibility: The ports under measurement, and the wrapper that reruns one at any reach.
 
 use riode::foundation::{BlendMode, Chain, Geo, LayerPaint, Needs, Outsets, Pass, Reach};
-use riode_primitives::primitives::glass::{Glass, GlassBackend};
+use riode::paint::{Glass, GlassBackend};
 use std::rc::Rc;
 
 use super::scene::Card;

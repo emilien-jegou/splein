@@ -4,8 +4,8 @@
 mod motion_ui;
 
 use riode::prelude::*;
-use riode_primitives::props::{fill, opacity, rounded};
-use riode_primitives::Stroke;
+use riode::paint::props::{fill, opacity, rounded};
+use riode::paint::Stroke;
 
 use motion_ui::*;
 

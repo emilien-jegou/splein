@@ -7,6 +7,10 @@ pub use riode_core::prelude::*;
 #[allow(hidden_glob_reexports)]
 pub use crate::App;
 pub use crate::GroupPaintProps;
+// The paint values an attribute takes, so `fill={Paint::solid(0x1C1C22)}` needs no second
+// import and no hidden crate path. `Shape` stays in `riode::paint` — it shares its name with
+// the `shape=` slot's builder and a glob would put two `Shape`s in every file.
+pub use crate::paint::{ColorMatrix, Fill, Gradient, MaskBand, MaskBox, MaskEllipse, Paint, Shadow, Stroke};
 pub use riode_core::dsl::PropsWhen;
 pub use riode_elements::group::{GroupHandlers, GroupShorthands};
 // `ScrollView` rides here because a tag needs it; its *props record* rides beside it because the

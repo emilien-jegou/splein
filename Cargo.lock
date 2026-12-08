@@ -1105,7 +1105,6 @@ name = "demo-effects"
 version = "0.2.0"
 dependencies = [
  "riode-engine-wgpu",
- "riode-primitives",
  "riode-shared",
 ]
 
@@ -1115,7 +1114,6 @@ version = "0.2.0"
 dependencies = [
  "pollster",
  "riode-engine-wgpu",
- "riode-primitives",
  "riode-shared",
 ]
 
@@ -1124,7 +1122,6 @@ name = "demo3"
 version = "0.2.0"
 dependencies = [
  "riode-engine-wgpu",
- "riode-primitives",
  "riode-shared",
  "tracing",
 ]
@@ -1439,7 +1436,6 @@ name = "fixture_img_override"
 version = "0.2.0"
 dependencies = [
  "riode-engine-wgpu",
- "riode-primitives",
  "riode-shared",
 ]
 
@@ -1449,7 +1445,6 @@ version = "0.2.0"
 dependencies = [
  "fixture-video-elements",
  "riode-engine-wgpu",
- "riode-primitives",
  "riode-shared",
 ]
 
@@ -2351,7 +2346,6 @@ name = "images-demo"
 version = "0.2.0"
 dependencies = [
  "riode-engine-wgpu",
- "riode-primitives",
  "riode-shared",
 ]
 
@@ -2746,7 +2740,6 @@ version = "0.2.0"
 dependencies = [
  "pollster",
  "riode-engine-wgpu",
- "riode-primitives",
  "riode-render-contract",
  "riode-shared",
  "tracing",
@@ -2757,7 +2750,6 @@ name = "liquid_glass"
 version = "0.2.0"
 dependencies = [
  "riode-engine-wgpu",
- "riode-primitives",
  "riode-shared",
  "tracing",
 ]
@@ -2911,7 +2903,6 @@ name = "mask_lab"
 version = "0.2.0"
 dependencies = [
  "riode-engine-wgpu",
- "riode-primitives",
  "riode-shared",
  "tracing",
 ]
@@ -3037,7 +3028,6 @@ name = "motion_accordion"
 version = "0.2.0"
 dependencies = [
  "riode-engine-wgpu",
- "riode-primitives",
  "riode-shared",
  "tracing",
 ]
@@ -3047,7 +3037,6 @@ name = "motion_reorder"
 version = "0.2.0"
 dependencies = [
  "riode-engine-wgpu",
- "riode-primitives",
  "riode-shared",
  "tracing",
 ]
@@ -3749,7 +3738,6 @@ name = "portal_demo"
 version = "0.2.0"
 dependencies = [
  "riode-engine-wgpu",
- "riode-primitives",
  "riode-shared",
  "tracing",
 ]
@@ -4941,7 +4929,6 @@ version = "0.2.0"
 dependencies = [
  "pollster",
  "riode-engine-wgpu",
- "riode-primitives",
  "riode-shared",
 ]
 
@@ -5049,7 +5036,6 @@ name = "shadow_lab"
 version = "0.2.0"
 dependencies = [
  "riode-engine-wgpu",
- "riode-primitives",
  "riode-shared",
  "tracing",
 ]
@@ -5371,7 +5357,6 @@ name = "test-fig-gen"
 version = "0.2.0"
 dependencies = [
  "riode-engine-wgpu",
- "riode-primitives",
  "riode-shared",
 ]
 

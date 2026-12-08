@@ -1,7 +1,7 @@
 use riode::dsl::{ApplyGroupProp, IntoElement};
 use riode::foundation::{Chain, Geo, LayerPaint, Pass};
 use riode::prelude::*;
-use riode_primitives::props::{blend, fill, rounded, squircle};
+use riode::paint::props::{blend, fill, rounded, squircle};
 
 pub const HOT_TITLE: &str = "Riode — Post-Processing & Blending Showcase";
 pub const HOT_WIDTH: u32 = 760;

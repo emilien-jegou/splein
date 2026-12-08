@@ -86,6 +86,10 @@ pub use riode_elements_macros::bake_src;
 pub mod dev;
 
 pub use crate::bundle_props::GroupPaintProps;
+/// The paint vocabulary: the values `fill=`, `stroke=`, `shadow=`, `mask=`, `filter=`, `shape=`
+/// and `blend=` take, built by hand instead of parsed from a grammar string. It lives here because
+/// the crate those values are defined in is the macro's hidden path, not app surface.
+pub mod paint;
 // T5.6: the positional passthrough bundle a component takes and spreads onto
 // its own box.
 pub use riode_elements::group::GroupPositionProps;

@@ -148,6 +148,21 @@ fragment but an opening example may not.
   - Gate: the page shows the crate edge, states that a pass owns its source, and gives the three
     names an embedder needs (`compose_group`, `write_group_uniforms`, `Pass::body`).
 
+- [ ] 🧭 **A paint is nameable now, and the pages teach the unnameable path** (from `clunky.md`, the
+  `riode::paint` namespace and `Paint::solid`/`Paint::gradient` landed 2026-12-16) — `fill={Paint::solid(0x…)}`,
+  `fill={harvest}`, `stroke={Stroke::new(…)}`, `underlay={Shadow::…}`, `mask={MaskBox::new(…)}` and
+  `filter={ColorMatrix::…}` now compile from app surface: `riode::paint` exports the painted-slot
+  vocabulary, the prelude exports the six values an attribute takes (`Paint`, `Fill`, `Gradient`,
+  `Stroke`, `Shadow`, `ColorMatrix`) plus the three mask terms, `Paint` gained `solid`/`gradient`, and
+  `IntoPropValue<Paint>` now accepts a `&str`/`String` grammar string as well as a literal. `Solid` left
+  the prelude — it is the engine's fallback `Pass`, still at `riode::foundation::Solid`, and the paint an
+  app builds is `Paint`. Every page that shows an attribute should show its Rust value beside the grammar
+  string, and no page may spell `riode_primitives::…`; the prop markers stay an import
+  (`riode::paint::props::{fill, rounded}`) until the expander resolves them absolutely, so pages that
+  write a bare `fill=` in a snippet need that line.
+  - Gate: no `.mdx` fence names `riode_primitives`, `paint_vocabulary.rs` stays green, and the page that
+    teaches `fill` shows both spellings lowering to the same `Paint`.
+
 ## Found by the 2026-12-15 audit
 
 These are holes the pass could not close from the documentation side: each one needs a decision or a

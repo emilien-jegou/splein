@@ -1,8 +1,8 @@
 // Responsibility: Vercel-dark page chrome for this demo only.
 
 use riode::prelude::*;
-use riode_primitives::props::{fill, rounded};
-use riode_primitives::Stroke;
+use riode::paint::props::{fill, rounded};
+use riode::paint::Stroke;
 
 use crate::motion_ui::EyebrowProps;
 // The glob carries `Eyebrow_attr` — the component's attribute dispatch (T6.2).

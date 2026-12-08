@@ -3,8 +3,8 @@
 #![allow(dead_code)]
 
 use riode::prelude::*;
-use riode_primitives::props::{fill, rounded};
-use riode_primitives::Stroke;
+use riode::paint::props::{fill, rounded};
+use riode::paint::Stroke;
 
 /// Tinted application background.
 pub(super) const PAGE: u32 = 0xF4F5F7;
