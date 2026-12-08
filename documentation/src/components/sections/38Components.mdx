@@ -207,7 +207,7 @@ Declare the members as a record, then take the record whole:
 
 ```rust
 use riode::input::{ClickInfo, Handler, PointerEvent};
-use riode_elements_macros::Props;   // the `#[props(...)]` record derive
+use riode::Props;   // the `#[props(...)]` record derive
 
 // one member per event the component accepts
 #[derive(Clone, Props)]
@@ -284,6 +284,68 @@ Two errors, both at build time: an unknown member names the members the record
 declares, and an unknown namespace names the ones that exist. A member cannot
 collide with another, because a member *is* a field name — and `pointer-down` is not
 a Rust field, which is why the kebab spelling exists only at the call site.
+
+## A prop can own its grammar
+
+The framework's grammars (`fill="…"`, `shadow="…"`) are not privileged: a component's own string
+argument can have one, read at the same moment by the same kind of table. Declare the words with
+`riode_grammar!`, in a crate of its own:
+
+```rust
+use riode_grammar_macros::riode_grammar;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Accent {
+    Coral,
+    Teal,
+}
+
+riode_grammar! {
+    /// The accent words a card accepts.
+    pub accent: Accent {
+        "coral" => Accent::Coral,
+        "teal"  => Accent::Teal,
+    }
+}
+```
+
+One declaration, two doors: `accent!("coral")` resolves the literal while the caller compiles, and
+`parse_accent("teal")` reads the same table at run time, answering `Result<Accent, _>`. A word is
+compared the way every grammar in this tree compares one — lowercase, `_` read as `-`, surrounding
+space dropped — and that is the only leniency, so a table that wants `tea_green` *and* `tea-green`
+lists both.
+
+The argument then names the grammar, and the call site writes a string:
+
+```rust
+#[component]
+pub fn Card(
+    #[grammar(acme_card::accent)] tint: Option<Accent>,
+    label: String,
+) -> impl IntoElement {
+    let tinted = tint.is_some();
+    view! { <g fill={if tinted { 0x1C1C22 } else { 0x101014 }}>{label}</g> }
+}
+```
+
+```rust
+<Card tint="coral" label="hi" />         // Ok — one word, resolved at build time
+<Card tint="tangerine" label="hi" />     // `accent` has no word `tangerine`,
+                                         // expected one of: `coral`, `teal`
+```
+
+Two boundaries decide whether this is the right tool:
+
+- **A keyword table is all the kit can carry.** A grammar with a *shape* — several words in order, an
+  optional tail, `"0 2 4 #00000033"` — needs a parser, and a parser a proc macro can call has to live
+  in a library that macro depends on. That is `riode-grammar` plus a renderer, the route the
+  framework's own grammars take; a table cannot express one, by design.
+- **The macro must live in a crate the consuming crate can name.** `#[grammar(acme_card::accent)]` is
+  an absolute path, and a `macro_export` macro of the *calling* crate cannot be reached that way, so
+  the grammar crate and the component crate are two crates. Depend on both `riode-grammar-macros` and
+  `riode-grammar` in the first: the emitted code names the latter. A `#[props]` record works the same
+  way with one extra rule — its fields are *markers*, the field's name being the marker type it lands
+  on — so an ordinary argument belongs on the component, where the generated setter takes it.
 
 ## Axes: state a child publishes upward
 
