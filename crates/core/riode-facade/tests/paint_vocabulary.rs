@@ -7,7 +7,9 @@
 //! file names `riode_primitives`.
 
 use riode::paint::props::{fill, stroke};
-use riode::paint::{ColorMatrix, Fill, Gradient, MaskBox, OutsetStroke, Paint, Shadow, Stroke};
+use riode::paint::{
+    ColorMatrix, Fill, Gradient, MaskBox, OutsetStroke, Paint, PathStroke, Shadow, Stroke,
+};
 use riode::prelude::*;
 
 /// The bound a `fill=` slot states, spelled out so the probe compiles the same conversion the
@@ -37,6 +39,24 @@ fn every_paint_source_is_nameable_from_the_facade() {
     let _: Option<ColorMatrix> = None;
     let _: Option<Gradient> = None;
     let _ = MaskBox::new(8.0);
+    // A vector's stroke, at the same path: a stroke is one value, so it is a paint value.
+    let _ = PathStroke::new(2.0, Color::BLACK);
+    let _: PathStroke = "2 #ff0000".into();
+}
+
+#[test]
+fn a_live_paint_has_a_name() {
+    // The page about dynamic props had to reduce its live example to `opacity`: `fill` takes
+    // `IntoProp<Paint>`, the dynamic conversions need `T = Paint`, and `Paint` was not a path an app
+    // could name. It is — `riode::paint::Paint` — so a theme that switches a colour at run time is a
+    // `Computed<Paint>` and nothing else.
+    let runtime = std::rc::Rc::new(std::cell::RefCell::new(
+        riode::reactive::ReactiveRuntime::new(),
+    ));
+    let accent = riode::reactive::Signal::new(std::rc::Rc::clone(&runtime), Color::WHITE);
+    let theme = accent.map(|color| Paint::solid(color));
+    let _ = paint_slot(theme);
+    let _ = accent;
 }
 
 #[test]

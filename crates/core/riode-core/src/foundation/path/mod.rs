@@ -76,6 +76,39 @@ impl PathStroke {
     }
 }
 
+/// A stroke authored as one value: `(width, colour)` in code, `"2 #ff0000"` as an attribute.
+///
+/// The attribute language hands a setter *one* value, so the pair spelled two arguments only for as
+/// long as a stroke could not be written in a view at all. A tuple is the code spelling, and the
+/// string is the attribute's — `"<width> <colour>"`, the same two words a reader already says.
+impl From<(f32, crate::foundation::color::Color)> for PathStroke {
+    fn from((width, color): (f32, crate::foundation::color::Color)) -> Self {
+        Self::new(width, color)
+    }
+}
+
+impl From<&str> for PathStroke {
+    /// `"2 #ff0000"` — a width in logical px and one colour, which is everything a stroke is.
+    ///
+    /// A malformed string is refused by name in debug and degrades to a hairline in release, the same
+    /// policy the `d=` grammar keeps: a typo must not kill a build, but it must be seen.
+    fn from(text: &str) -> Self {
+        let mut words = text.split_whitespace();
+        let width = words.next().and_then(|w| w.parse::<f32>().ok());
+        let color = words.next().map(crate::foundation::color::Color::from);
+        match (width, color) {
+            (Some(width), Some(color)) => Self::new(width, color),
+            _ => {
+                debug_assert!(
+                    false,
+                    "vec stroke= expects \"<width> <colour>\", e.g. \"2 #ff0000\"; got {text:?}"
+                );
+                Self::new(1.0, crate::foundation::color::Color::BLACK)
+            }
+        }
+    }
+}
+
 /// Parsed vector path: segments in absolute coordinates.
 ///
 /// Clones are cheap to make expensive-to-regret decisions safe: an

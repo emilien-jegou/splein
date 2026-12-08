@@ -110,9 +110,13 @@ impl VectorElement {
         self
     }
 
-    /// A centred stroke: width in logical px, one colour.
-    pub fn stroke(mut self, width: f32, color: impl Into<Color>) -> Self {
-        self.stroke = Some(PathStroke::new(width, color.into()));
+    /// A centred stroke, as one value.
+    ///
+    /// `stroke(PathStroke::new(2.0, Color::BLACK))` in code, `stroke="2 #ff0000"` in a view — the
+    /// attribute language hands a setter one value, so the pair that used to be two arguments was a
+    /// stroke no view could write. `(width, colour)` still works in code, and so does `PathStroke`.
+    pub fn stroke(mut self, stroke: impl Into<PathStroke>) -> Self {
+        self.stroke = Some(stroke.into());
         self
     }
 

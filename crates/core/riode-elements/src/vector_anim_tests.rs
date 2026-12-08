@@ -9,7 +9,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 fn element() -> VectorElement {
-    vec::build().d("M 0 0 L 100 0").stroke(2.0, Color::BLACK)
+    vec::build().d("M 0 0 L 100 0").stroke((2.0, Color::BLACK))
 }
 
 #[test]
@@ -34,7 +34,7 @@ fn a_reveal_without_a_path_or_stroke_degrades_to_a_no_op() {
     let bare = vec::build().reveal(0.5);
     assert!(bare.stroke.is_none());
     assert!(bare.path.is_none());
-    let stroked = vec::build().stroke(2.0, Color::BLACK).reveal(0.5);
+    let stroked = vec::build().stroke((2.0, Color::BLACK)).reveal(0.5);
     assert!(stroked.path.is_none());
 }
 

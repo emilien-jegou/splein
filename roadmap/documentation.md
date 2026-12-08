@@ -53,6 +53,14 @@ fragment but an opening example may not.
 
 ## Queued from features
 
+- [ ] 🧭 **A vector's stroke is writable in a view, and its page lost the row** (fixed 2026-12-16) —
+  `VectorElement::stroke` took `(width, colour)` and an attribute lowers to one value, so a stroke
+  existed in builder code and nowhere a view could reach it; the page's row was deleted rather than
+  taught. A stroke is one value now — `stroke="2 #ff0000"` in a view, `(2.0, color)` or
+  `PathStroke::new(…)` in code, all one `From` — and `vector_stroke_probe.rs` compiles the view form
+  and reads the stroke back out of the scene.
+  - Gate: `23VectorGraphic.mdx` restores the `stroke=` row and the attribute is in the compile gate.
+
 - [ ] 🧭 **A run can blend, and no page says a run has a layer at all** (from `caveats.md`, fixed
   2026-12-16) — `<text blend="multiply">` and the container's `text:blend=` were accepted and inert;
   both now make the run paint into a layer of its own that lands with that mode, which is the same rule
@@ -508,31 +516,17 @@ fragment but an opening example may not.
 These are holes the pass could not close from the documentation side: each one needs a decision or a
 line of code before a page can tell the truth.
 
-- [ ] 🧭 **A live paint has no nameable type, so no page can teach a theme** — `fill` takes
-  `IntoPropValue<Paint>`, and the dynamic impls need `T = Paint` (`Computed<Paint>` and friends), but
-  **`Paint` is not reachable from any path the site names**: the prelude carries the *markers*
-  (`fill`, `rounded`, `stroke`) and not the value types, and `riode_primitives::props` re-exports the
-  same set. The only spelling today is `riode_primitives::primitives::fill::Paint`, which is an
-  internal path an app has no business writing. `Gradient`, `Shadow` and `PathStroke` have the same
-  problem.
-  - Why: `33DynamicProp.mdx` is the page about dynamic props, and it had to be reduced to `opacity`
-    for its live example, with the live `fill` explained rather than shown. A theme that switches a
-    colour at run time is the common case this blocks, and the code is one re-export away.
-  - Where: `crates/core/riode-primitives/src/props.rs` (or the façade's `prelude`) plus
-    `33DynamicProp.mdx` and `40PropReference.mdx`, which currently states that a live fill is
+- [ ] 🧭 **A live paint has a name now, and no page shows a live `fill`** — the value types were
+  unreachable: `Paint` lived in `riode-primitives`, the macros' hidden crate, so `fill=` accepted a
+  `Computed<Paint>` an app could not spell. `riode::paint` is that promise and it already carried
+  `Paint`, `Fill`, `Gradient`, `Stroke`, `Shadow` and the masks; **`PathStroke` and `PathData` were the
+  last two missing** and landed 2026-12-16, with `paint_vocabulary.rs` compiling a `Computed<Paint>`
+  fill and `"2 #ff0000"` as a stroke from `riode` alone.
+  - What is left is the page: `33DynamicProp.mdx` reduces its live example to `opacity` and explains
+    the live `fill` rather than showing it, and `40PropReference.mdx` says a live fill is
     `computed(…)` without saying what it must compute.
-  - Gate: `33DynamicProp.mdx` shows a `Computed<Paint>` fill using a path the page names, and the
+  - Gate: `33DynamicProp.mdx` shows a `Computed<Paint>` fill using the path the page names, and the
     example is in the compile gate.
-
-- [ ] 🧭 **`<vec stroke=>` cannot be written** — `VectorElement::stroke(width, color)` takes two
-  arguments and an attribute lowers to one, so the page's `stroke={PathStroke::new(w, c)}` row was
-  removed rather than fixed; `PathStroke` is `riode_core::foundation::path::PathStroke` and is not a
-  prelude name either. A one-argument `stroke(PathStroke)` setter or a `"w #rrggbb"` grammar would
-  make the attribute expressible.
-  - Why: a vector graphic without a stroke in the attribute language teaches that strokes only exist
-    in builder code, which is a DSL hole rather than a documentation one.
-  - Where: `crates/core/riode-elements/src/vector.rs:112`, `23VectorGraphic.mdx`.
-  - Gate: `23VectorGraphic.mdx`'s table row is executable, and the example is in the compile gate.
 
 - [ ] 🧭 **Fourteen hooks are documented nowhere** — `use_countdown`, `use_counter`,
   `use_desktop_entries_at`, `use_display_at`, `use_icon_theme_at`, `use_idle`, `use_interval_when`,

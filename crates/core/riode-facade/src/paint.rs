@@ -36,6 +36,11 @@ pub use riode_primitives::primitives::stroke::{OutsetStroke, Stroke};
 pub use riode_primitives::primitives::shadow::{Shadow, ShadowLayer};
 /// The `filter` stage: one composed colour matrix.
 pub use riode_primitives::primitives::effects::ColorMatrix;
+/// A vector path and its stroke — `<vec stroke={...}>`'s value, and `d=`'s parsed form.
+///
+/// A stroke is one value, so it belongs with the other paint values rather than beside the vector
+/// element: `PathStroke::new(2.0, Color::BLACK)`, `(2.0, color)` and `"2 #ff0000"` are one thing.
+pub use riode_core::foundation::path::{PathData, PathStroke};
 /// The `mask` terms — what `mask="box(8)"` and `mask={MaskBox::new(8.0)}` both build.
 pub use riode_primitives::primitives::{MaskBand, MaskBox, MaskEllipse};
 /// The `shape` slot's signed-distance builders.
