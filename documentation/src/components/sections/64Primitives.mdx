@@ -48,6 +48,39 @@ These are the `Fill`, `Shadow`, `Stroke`, `Mask`, `Transform` and `Glass` types 
 parsed at runtime** — a typo is a compile error that quotes the prop and the forms it
 accepts, which CSS has never been able to do.
 
+## The stages are not what a backend links
+
+`riode-primitives` holds the stages — that is what an *application* depends on. Turning a chain into
+modules, uniform blocks, draw counts and the capture levels a backdrop read samples is
+`riode-render-contract`'s job, and it names no stage:
+
+```rust
+use riode::foundation::{Geo, LayerPaint};
+use riode_render_contract::{compose_group, group_count, write_group_uniforms, ComposedGroup, Fusion, GroupPhase};
+
+fn draw(paint: &LayerPaint, geo: &Geo) {
+    let groups = group_count(paint, GroupPhase::Surface, Fusion::Fused);
+    for group in 0..groups {
+        let compiled: ComposedGroup = compose_group(paint, GroupPhase::Surface, group, Fusion::Fused);
+        // compiled.wgsl                     — one module, every pass's body spliced under its own name
+        // compiled.total_uniform_size / 4   — the lanes write_group_uniforms fills
+        // compiled.reads_backdrop, .needs_capture, .input, .landing, .space
+        let mut lanes = vec![0.0f32; compiled.total_uniform_size / 4];
+        write_group_uniforms(paint, GroupPhase::Surface, group, geo, &mut lanes, Fusion::Fused);
+    }
+}
+```
+
+Three things follow, and each one is a mistake a reader makes without them:
+
+- **The crate you add for a stage is not the crate a backend links.** `riode-engine-wgpu`'s ordinary
+  dependencies carry no `riode-primitives`; only its tests pull the stage library in, because a test
+  composes a chain that has to be real.
+- **A pass owns its source** (`Pass::body()`, below), which is why the contract can name nothing: it
+  asks each pass for WGSL instead of looking a stage up in a table.
+- **Replacing the stage library is a dependency change**, not a fork. That is the whole point of the
+  seam: a group is compiled from the shape of a chain, and a chain is a list of values.
+
 ## The pipeline, as a diff
 
 The stack is a fixed order, so the honest way to show it is the same box gaining one stage
