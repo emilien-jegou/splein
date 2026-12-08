@@ -104,9 +104,9 @@ which one took the word.
 | `key` | `key=` on the call site sets the element's identity | rename the argument, or set the key where the tag is written |
 | `surface` | the builder's paint stack, merged onto the element the body returns | rename it, or move that paint into the body |
 
-Every other word that sounds reserved is a prop. `when=` is the conditional bag on a
-*group* tag and `attach` is a builder method no attribute reaches, so a component may
-declare `when` or `attach` as an argument and a caller writes it like any other:
+Those two are the *only* reserved words, and the error names the one that took the name. Every other
+word that sounds reserved is a prop — `when` and `attach` included, since neither is a bag any more
+(`<g when=…>` does not exist at all; `attach=` is a real attribute, and it takes a `Behavior`):
 
 ```rust
 #[component]
@@ -158,6 +158,18 @@ One of those flat attributes is a placement **mode**, so it takes an arm like an
 
 `bind_ref` is the one name that refuses an arm: a handle is an *identity*, written unconditionally,
 and a conditionally-bound reference would be an address that sometimes is not there.
+
+A **painted** attribute under an `if` on a component tag is the other kind of arm, and it lands
+somewhere different:
+
+```rust
+<Panel if @open { fill=0x27272A } />     // paints the component's own root, over what the body stated
+```
+
+A painted slot is a *stage* in a layer, not a value on the props record, so its arm is delivered to the
+root node rather than resolved by the body the way a declared prop is. The body does not opt in and
+cannot refuse it; what it can rely on is that an inert arm states nothing, so the box's own `fill`
+survives — going off restores, it does not freeze.
 
 ## A live argument is `Prop<T>`, and everything else is a snapshot
 
