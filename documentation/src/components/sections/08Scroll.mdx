@@ -196,6 +196,49 @@ track size to map a pixel to an index, which is why a virtual axis takes a `Scro
 and a plain `ScrollView` takes measured children. `ScrollTrack` is f64, so a million rows
 of 24 px resolves exactly.
 
+## A canvas is the same two pieces, on two axes
+
+A grid whose coordinates may go negative — a board, a minimap, a spreadsheet — needs no component the
+framework forgot to ship. It is the window over two tracks plus one extra fact: **where index 0 sits**.
+
+```rust
+fn tile_canvas(cell: CellFn, tile: f32, rows: usize, cols: usize, pad: f32) -> impl IntoElement {
+    let marker = scroll_area();
+    let grid = ScrollTrack::uniform(tile);
+    let cells = ChildSegment::Dynamic(Rc::new(move || {
+        let window = ScrollWindow::cells(marker.evaluate(), grid.clone(), grid.clone())
+            .spans(0..rows, 0..cols)
+            .origin(pad, pad);                 // index 0 sits `pad` px into the canvas
+        window.mounted(|row, col| (cell.0)(row, col))
+    }));
+
+    // The same `pad`, twice more: the box states it, and a *paint* translation pays it back.
+    let content = view! { <col absolute=true isolate-children=true
+        scroll-offset-x=-pad scroll-offset-y=-pad /> }
+        .child_segments(vec![cells]);
+
+    view! { <g w={px(grid.total(cols)) + pad} h={px(grid.total(rows)) + pad}>{content}</g> }
+}
+```
+
+Two rules make the three numbers agree, and each one is a bug when skipped:
+
+- **The box states `pad + rows × tile`, not the grid.** It is what the viewport measures, so a box short
+  by `pad` caps scrolling exactly that far early — and "the far corner is unreachable" is the symptom.
+  `ScrollWindow::extent`, `height` and `width` are measured *from the origin*, so a box that has to cover
+  the dead space adds it back, exactly as above.
+- **The offset is a paint translation, not a layout one.** `scroll-offset-x` moves what is drawn and
+  leaves the layout box the size the viewport derived `max` from.
+
+And the window needs `origin(pad, pad)` for the same reason the group needs the translation: without it
+the window mounts the cells for one coordinate space while the translation draws them in the other, so
+the right pixels land on the wrong cells. Nothing throws.
+
+`examples/scroll_demo/canvas_probe.rs` reads all three numbers back through layout, headless and with no
+GPU. It prints the box, then cell `(0,0)` three times — parked at `(pad, pad)`, at `(0, 0)` once the
+viewport is scrolled to `pad`, and back at `(pad, pad)` after returning — and exits non-zero when any of
+them disagrees. The pixels are your own check; these numbers are the part a test can hold.
+
 ## One gesture, every axis it touches
 
 A viewport with both channels enabled is steered on both offsets at once, which is what
