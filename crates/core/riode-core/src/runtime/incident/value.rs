@@ -79,6 +79,12 @@ pub enum IncidentKind {
     Parse,
     /// A unit of off-thread work failed.
     Task,
+    /// A frame pass could not settle: reactive bindings kept re-dirtying themselves.
+    ///
+    /// Not a panic and not a panic's symptom — the engine stopped the work at its own budget and
+    /// carried on with last frame's answer. It is filed because the alternative is silence: an app
+    /// whose view oscillates reads as "the window is at 100% CPU", which is not a diagnosis.
+    Unstable,
 }
 
 impl IncidentKind {
@@ -90,6 +96,7 @@ impl IncidentKind {
             Self::Io => "io",
             Self::Parse => "parse",
             Self::Task => "task",
+            Self::Unstable => "unstable",
         }
     }
 }

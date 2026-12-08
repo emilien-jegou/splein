@@ -177,6 +177,15 @@ fragment but an opening example may not.
   - Gate: the page shows all three, says the size arm is a per-frame gate rather than a value, and the
     still-refused names show the message they actually print.
 
+- [ ] 🧭 **A view that never settles reports one row, and no page says the engine has a budget**
+  (behaviour change, 2026-12-16) — an axis that drives a prop whose evaluation writes it back (through
+  layout, the pointer, or the prop itself) used to spin the frame in silence. Both drains now stop at
+  their budget and file one `unstable` incident naming the stuck nodes, with repeats as a count.
+  - Why: "the window is at 100% CPU and the UI shivers" is the shape of this bug, and the page that
+    teaches `<Comp if @disabled { … } />` is exactly where a reader can write it.
+  - Where: the axes pages (a "what a loop looks like" note) and the incident/overlay page.
+  - Gate: the page shows the cycle, says the frame is bounded, and shows how the report reads.
+
 - [ ] 🧭 **An axis can state its own initial value, and no page says a declaration can** (landed
   2026-12-16) — `#[axe(default = …)]` on an `#[axes]` field is the value the axis reads before anything
   publishes one, so a component whose state only exists in one path can still answer `get()` honestly.

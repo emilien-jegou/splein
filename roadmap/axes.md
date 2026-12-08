@@ -236,14 +236,22 @@ That is the "vacuously true" shape: nothing to audit, because a mismatch cannot 
   - Gate: one tag publishes three axes of three different origins into one declared group, and no
     inner element needs a group of its own.
 
-- [ ] 🐛 **A cycle terminates, or is refused** — `<Comp if @disabled { disabled={false} } />` is a value that
-  depends on itself; `<g w=200 if @hovered { w=50 } />` oscillates when the pointer sits on the part that
-  disappears.
-  - Why: axes are the only feature that feeds a component's output back into its input; without a rule the
-    first app to write one hangs the frame and there is nothing in the tree to explain it.
-  - Where: `dsl/group_def.rs` (binding registration), `runtime/scheduler.rs` (drain passes).
-  - Gate: the direct case is a build error naming both sides; the mediated case settles within a bounded
-    number of passes and the frame reports the count.
+- [ ] 🐛 **A direct cycle is reported, not refused** — the *mediated* half landed 2026-12-16: a frame
+  that cannot settle is stopped at its budget and filed as one `unstable` incident with the stuck nodes
+  as its detail, so `<g w={…writes what it reads…} />` costs one row and one count instead of a silently
+  spinning frame (probe: `unstable_frame_probe.rs` — three frames, one row, `count >= 2`). What is still
+  open is the *direct* case the item asked to be refused at build: `<Comp if @disabled { disabled={false} } />`
+  compiles and oscillates, and a build error naming both sides is the only answer that helps an author
+  before they run it.
+  - Why: a report tells you a view spins after the fact; a refusal tells you which two lines made the
+    loop. The mediated case cannot be a compile error (the loop closes through layout or the pointer),
+    which is why the two halves are answered differently and this item keeps only the second.
+  - Where: `macros/src/engine/generic.rs` (`@name=` lowering — the write that closes the loop is the
+    override), `macros/src/engine/props.rs` (`__when_<prop>` — the read that closes it).
+  - Gate: `<Comp if @disabled { disabled={false} } />` is a build error naming the prop and the axis it
+    feeds; the mediated case keeps its `unstable` row.
+  - Where it is filed: `runtime/scheduler.rs` (`report_unsettled`, called by both bounded drains — 16
+    passes before layout, 8 after it), `runtime/incident/value.rs` (`IncidentKind::Unstable`).
 
 ## p3 — worth doing, nothing blocks on it
 

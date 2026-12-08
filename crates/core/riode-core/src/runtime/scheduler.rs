@@ -226,7 +226,16 @@ impl FrameScheduler {
             }
             passes += 1;
             if passes > MAX_DRAIN_PASSES {
-                // Requeue rather than drop: the batch was drained but not processed.
+                // The batch did not settle: something re-dirtied a binding it had just read, which
+                // is either a value that depends on state it writes (`<Comp if @disabled {
+                // disabled={false} } />`) or a feedback loop through layout or the pointer.
+                //
+                // The frame stays bounded either way — the requeue is what stops the work here, and
+                // the next frame picks it up. What is *not* allowed is silence: an oscillation an app
+                // never hears about reads as "the window is at 100% CPU", and that is not a
+                // diagnosis. Filed once per distinct set of subscribers, so a view that spins every
+                // frame costs one row and one count, not one line per frame.
+                report_unsettled(&self.router, &dirty_subs, MAX_DRAIN_PASSES);
                 self.runtime
                     .borrow_mut()
                     .requeue_dirty_subscribers(dirty_subs);
@@ -451,6 +460,10 @@ impl FrameScheduler {
             }
             passes += 1;
             if passes > MAX_DRAIN_PASSES {
+                // The paint side of the same wall: a binding that writes what it painted from keeps
+                // its own subscriber dirty. Bounded and requeued, and reported for the same reason
+                // the layout drain reports — a view that never settles must be a row, not a fan.
+                report_unsettled(&self.router, &dirty_subs, MAX_DRAIN_PASSES);
                 deferred.extend(dirty_subs);
                 break;
             }
@@ -614,4 +627,37 @@ impl FrameScheduler {
         }
         did_layout
     }
+}
+
+/// Files the one incident a spinning frame owes, once per distinct set of stuck bindings.
+///
+/// The message is deliberately fixed and the varying part — which nodes, which flags — rides the
+/// detail: the registry collapses repeats on `(kind, site, message)`, so a view that oscillates every
+/// frame costs one row with a count, while two *different* loops stay two rows because their node
+/// lists (and so their messages) differ.
+fn report_unsettled(
+    router: &SubscriberRouter,
+    stuck: &rustc_hash::FxHashSet<SubscriberId>,
+    budget: usize,
+) {
+    let mut nodes: Vec<String> = stuck
+        .iter()
+        .filter_map(|sub| router.lookup(*sub))
+        .map(|(node, flags)| format!("node {} {:?}", node.index, flags))
+        .collect();
+    nodes.sort();
+    let message = format!(
+        "the frame did not settle: reactive bindings were still dirty after {budget} drain passes \
+         — a value that depends on state it writes, or a feedback loop through layout or the pointer. \
+         The frame stopped at its budget and the next frame picks it up; nothing here settles by \
+         itself"
+    );
+    crate::runtime::incident::record(
+        crate::runtime::incident::Incident::new(
+            crate::runtime::incident::IncidentKind::Unstable,
+            crate::runtime::incident::Site::direct("frame"),
+            message,
+        )
+        .with_detail(nodes.join("\n")),
+    );
 }
