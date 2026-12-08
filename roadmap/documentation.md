@@ -53,6 +53,19 @@ fragment but an opening example may not.
 
 ## Queued from features
 
+- [ ] 🧭 **The tile canvas landed and has no page** (queued from `scroll.md`, 2026-12-16) — a
+  two-axis grid whose coordinates may be negative exists in `examples/scroll_demo/windowed.rs`
+  (`TileCanvas`) and no page teaches it, which is how a reader concludes a canvas needs a component
+  the framework deliberately does not ship. The lesson is the two mechanisms it is built from: the
+  content is translated with the `scroll_offset_x`/`scroll_offset_y` paint props (so the layout box
+  keeps the size the viewport derives `max` from), and the *window* reads the same offset through
+  `ScrollWindow::origin(dx, dy)`, because a window computed from `visible` alone windows the wrong
+  cells by the canvas's own origin.
+  - Gate: a page section showing the canvas builder and stating what `canvas_probe` pins headlessly
+    — box `pad + rows × tile`, cell `(0,0)` `pad` px inside the box at offset zero, at the box's
+    corner when scrolled to `pad`, back after returning — and that the pixels themselves are the
+    reader's own check.
+
 - [ ] 🧭 **A vector's stroke is writable in a view, and its page lost the row** (fixed 2026-12-16) —
   `VectorElement::stroke` took `(width, colour)` and an attribute lowers to one value, so a stroke
   existed in builder code and nowhere a view could reach it; the page's row was deleted rather than
