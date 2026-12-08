@@ -54,14 +54,6 @@ pub(crate) fn expand_axes_group(input: DeriveInput, runtime: &TokenStream2) -> s
             continue;
         };
         let key = ident.to_string();
-        let ty = &field.ty;
-        if !matches!(ty, syn::Type::Path(p) if p.path.is_ident("bool")) {
-            return Err(syn::Error::new_spanned(
-                ty,
-                "an axis is a `bool` today: a typed axis is `roadmap/axes.md`'s typed vocabulary, \
-                 and this tree cannot write one yet",
-            ));
-        }
         if seen.contains(&key) {
             return Err(syn::Error::new_spanned(ident, format!("axis `{key}` is declared twice")));
         }

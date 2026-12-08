@@ -207,6 +207,20 @@ the *macro* put in scope — the case this replaces. Nothing checks that the bod
 - [ ] 🧭 **The vocabulary is the component's, and an axis is typed** — `component_axes.rs:24` refuses
   anything but the five engine names, and every axis is a `bool`. `Option<ItemId>`, `f32` and an app enum
   are the same mechanism.
+  - Progress 2026-12-16: **the store is typed and the vocabulary is open.** `AxisSlot` holds
+    `Option<Rc<dyn Any>>` for the written value and `Option<Rc<dyn Fn() -> Rc<dyn Any>>>` for the
+    published source — `Any` rather than an enum of blessed types, because an enum would put a closed
+    list back where one was just deleted. `#[axes] struct MeterAxes { progress: f32 }` compiles; the
+    reader is `Axes::axis::<f32>("progress") -> Axis<T>` with `get`/`get_or`/`is_bound`, and an
+    unbound `get` panics naming the axis, its type and the `expose!` line to add. `has` stays the
+    boolean form (`if @name`): a float reads `false` there, not a coercion. `write_flag` kept the
+    changed-answer the router needs, `write` took the generic form the override needs. Pinned by
+    `axis_tests` (typed read, wrong-type read is `None`, unbound panic message) and
+    `expose_probe::a_typed_axis_carries_a_value_the_dsl_cannot_spell_yet`, where a body publishes an
+    `f32` and derives its own stroke condition from it. **What is left is the DSL spelling**:
+    `if @progress >= 0.8` and `w={@progress * 300.0}` need `@name` in value position, i.e. the
+    comparison parse plus a typed read emitted by the macro — not a store problem any more.
+
   - Why: `open`, `checked`, `dragging`, `empty`, `status` are the names an app's components have; a closed
     list means the feature stops at the engine's own five.
   - Where: `component_axes.rs` (vocabulary and spec generation), `dsl/axis.rs` (`AxisSpec`, `HasAxes`).

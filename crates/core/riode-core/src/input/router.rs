@@ -1338,7 +1338,7 @@ pub(crate) fn write_axis_bit(arena: &mut TreeArena, id: NodeId, target: AxisTarg
         AxisTarget::Pressed => "pressed",
         AxisTarget::Focused => "focused",
     };
-    if !axes.handle.write(name, on) {
+    if !axes.handle.write_flag(name, on) {
         return false;
     }
     arena.mark_dirty(id, crate::tree::flags::DirtyFlags::INTERACTION);

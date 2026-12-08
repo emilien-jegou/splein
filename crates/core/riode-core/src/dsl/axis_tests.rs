@@ -68,9 +68,9 @@ mod axis_tests {
     #[test]
     fn a_write_answers_whether_it_changed_anything() {
         let axes = Axes::declaring(GROUP);
-        assert!(axes.write("hovered", true), "clear to set is a change");
-        assert!(!axes.write("hovered", true), "set to set is not");
-        assert!(axes.write("hovered", false));
+        assert!(axes.write_flag("hovered", true), "clear to set is a change");
+        assert!(!axes.write_flag("hovered", true), "set to set is not");
+        assert!(axes.write_flag("hovered", false));
     }
 
     #[test]
@@ -79,7 +79,7 @@ mod axis_tests {
         // runtime writer that slips past it (a router writing `hovered` on a custom group) must be
         // inert, not a panic and not a phantom axis.
         let axes = Axes::declaring(&[OPEN]);
-        assert!(!axes.write("hovered", true));
+        assert!(!axes.write_flag("hovered", true));
         assert!(!axes.has("hovered"));
     }
 
@@ -96,6 +96,55 @@ mod axis_tests {
         assert!(axes.has("open"), "the read follows the source");
         axes.write("open", false);
         assert!(axes.has("open"), "a source is not overridden by a stored value");
+    }
+
+    #[test]
+    fn a_typed_axis_reads_its_own_type() {
+        // An axis is whatever the component says it is: `progress` is an `f32`, and the boolean
+        // form of the same name is simply "not a flag", not a coercion.
+        const PROGRESS: AxisSpec = AxisSpec {
+            name: "progress",
+            kind: AxisKind::Momentary,
+        };
+        let axes = Axes::declaring(&[PROGRESS]);
+        axes.publish("progress", || 0.42_f32);
+        assert_eq!(axes.axis::<f32>("progress").get(), 0.42);
+        assert!(!axes.has("progress"), "a float is not a flag");
+        assert_eq!(
+            axes.read::<u32>("progress"),
+            None,
+            "a read of the wrong type is nothing, not a reinterpretation"
+        );
+        assert_eq!(axes.kind("progress"), Some(AxisKind::Momentary));
+    }
+
+    #[test]
+    fn a_written_value_is_read_back_by_its_type() {
+        const COUNT: AxisSpec = AxisSpec {
+            name: "count",
+            kind: AxisKind::Selection,
+        };
+        let axes = Axes::declaring(&[COUNT]);
+        assert!(!axes.axis::<usize>("count").is_bound());
+        axes.write("count", 3_usize);
+        assert_eq!(axes.axis::<usize>("count").get(), 3);
+        assert_eq!(
+            axes.axis::<usize>("count").get_or(9),
+            3,
+            "`get_or` is the fallback, not an override"
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "axis `@progress` has no value of type")]
+    fn an_unbound_axis_names_itself_and_its_type() {
+        const PROGRESS: AxisSpec = AxisSpec {
+            name: "progress",
+            kind: AxisKind::Momentary,
+        };
+        let axes = Axes::declaring(&[PROGRESS]);
+        // `false`/`0.0` here would be a plausible lie: the declaration promised a value.
+        let _ = axes.axis::<f32>("progress").get();
     }
 
     #[test]

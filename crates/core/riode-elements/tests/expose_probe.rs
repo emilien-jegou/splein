@@ -11,10 +11,12 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use riode_core::dsl::element::Element;
 use riode_core::dsl::IntoElement;
+use riode_core::dsl::axis::AxesGroup;
 use riode_core::reactive::{Cx, ReactiveRuntime, use_signal};
 use riode_core::runtime::Engine;
 use riode_core::scene::{chunk_base, PlacedClip, PlacedGlyphs, PlacedImage, PlacedMaterial, SceneSink};
 use riode_macros::{axes, component, expose};
+use riode_primitives::props::stroke as stroke_prop;
 use riode_elements_macros::view;
 
 mod probe {
@@ -72,6 +74,69 @@ mod probe {
         counter.materials
     }
 
+
+
+    /// A typed axis: the declaration promises an `f32`, the body publishes whatever it measures,
+    /// and the box derives its own condition from it in Rust. This is the half the DSL cannot
+    /// spell yet (`if @progress > 0.8` needs `@name` in value position); the store is already
+    /// typed, so the body uses it directly.
+    #[axes]
+    pub struct MeterAxes {
+        progress: f32,
+    }
+
+    #[component]
+    fn Meter(#[axe(group)] axes: MeterAxes) -> impl IntoElement {
+        let progress = use_signal(0.0_f32);
+        expose!(progress = progress);
+        let handle = axes.handle();
+        let measured = handle.axis::<f32>("progress");
+        let bump = progress;
+        let base = riode_elements::group::group()
+            .axes(handle)
+            .w(100.0)
+            .h(100.0)
+            .prop_when::<stroke_prop>(
+                move || measured.get() > 0.5,
+                (2.0, 0xFF0000_u32),
+            );
+        base.child(view! { <g on:click={move |_| bump.set(1.0)} w=20.0 h=20.0 fill=0x333333 /> })
+    }
+
+    #[test]
+    fn a_typed_axis_carries_a_value_the_dsl_cannot_spell_yet() {
+        let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+        runtime.borrow_mut().begin_build_window();
+        let cx = Cx::new(Rc::clone(&runtime));
+        let handle = <MeterAxes as riode_core::dsl::axis::AxesGroup>::handle(&MeterAxes::default());
+        let minted = handle.clone();
+        let root: Element = cx.enter_keyed("meter", || MeterProps::props().axes(minted).build());
+        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 400, 400);
+        runtime.borrow_mut().end_build_window(true);
+        engine.advance(1.0 / 60.0);
+        engine.frame();
+        assert_eq!(
+            handle.axis::<f32>("progress").get_or(0.0),
+            0.0,
+            "the published source is the signal's current value"
+        );
+        assert_eq!(materials(&engine), 1, "no stroke while the measure is low");
+
+        engine.queue_pointer_down(10.0, 10.0);
+        engine.queue_pointer_up(10.0, 10.0);
+        engine.advance(1.0 / 60.0);
+        engine.frame();
+        assert_eq!(
+            handle.axis::<f32>("progress").get_or(0.0),
+            1.0,
+            "the source follows the signal"
+        );
+        assert_eq!(
+            materials(&engine),
+            2,
+            "the body's own threshold painted the stroke"
+        );
+    }
 
     #[test]
     fn the_bodys_signal_reaches_the_published_axis() {

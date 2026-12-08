@@ -186,6 +186,16 @@ fragment but an opening example may not.
     the box's own handle. (The bit index it used to read is gone — an axis is read by name now — so the
     page should speak of the axis, not of a position in a list.)
 
+- [ ] 🧭 **An axis is typed, and no page can show it yet** (2026-12-16) — `#[axes] struct MeterAxes {
+  progress: f32 }` is legal, `expose!(progress = measured)` publishes it, and a body reads it with
+  `axes.handle().axis::<f32>("progress").get()`. The DSL cannot spell the read yet — `if @name` is the
+  boolean form and a float reads `false` there — so the honest page shows the Rust read and says the
+  value-position spelling is not there. Nobody should document `if @progress >= 0.8` until it compiles.
+  - Why: a reader who sees "axes are typed" and then cannot write `if @progress > 0.8` will assume they
+    misread the page; naming the gap is cheaper than the support conversation.
+  - Where: the axes pages (`roadmap/axes.md` owns them) and `38Components.mdx`.
+  - Gate: no page shows `@name` in a comparison until the lowering exists.
+
 - [ ] 🧭 **A body publishes its own state as an axis with `expose!`** (landed 2026-12-16) — the fourth
   piece of the axes story, and the one that makes the feature worth having:
 

@@ -1,6 +1,8 @@
 // Responsibility: The axis vocabulary — the states an element or a component declares, the handle a condition reads, and the declared group a component publishes.
 
+use std::any::Any;
 use std::cell::RefCell;
+use std::marker::PhantomData;
 use std::rc::Rc;
 
 /// How the runtime resolves an axis once something writes it.
@@ -62,6 +64,13 @@ pub const SELECTED: AxisSpec = AxisSpec {
     kind: AxisKind::Selection,
 };
 
+/// One value, type-erased: what a write stores and what a published source returns.
+///
+/// `Any` rather than an enum of blessed types, because an axis is whatever the component says it
+/// is — `bool`, `f32`, `usize`, an app enum, `Option<ItemId>`. An enum would put a closed list back
+/// in a design that just deleted one.
+type Erased = Rc<dyn Any>;
+
 /// One named axis of one instance: its current value, and the source that publishes it.
 ///
 /// There is no bit index and no capacity limit. A name is a name: the position it holds in the
@@ -72,12 +81,24 @@ pub const SELECTED: AxisSpec = AxisSpec {
 struct AxisSlot {
     /// The name a condition tests, without the `@`. Static because it comes from a declaration.
     name: &'static str,
-    /// The value when nothing publishes one — an override (`@hovered={true}`) or the router.
-    value: bool,
+    /// What the runtime does with it once written.
+    kind: AxisKind,
+    /// The last value written — an override, or the router for the engine's own names.
+    value: Option<Erased>,
     /// A published source, which wins over `value`: `expose!(open = is_open)` puts one here, and
     /// the read stays lazy, so a signal behind it is read when the condition asks, not when the
     /// body ran.
-    source: Option<Rc<dyn Fn() -> bool>>,
+    source: Option<Rc<dyn Fn() -> Erased>>,
+}
+
+impl AxisSlot {
+    /// The value this axis holds now, source first. `None` when nothing has written or published.
+    fn resolved(&self) -> Option<Erased> {
+        match &self.source {
+            Some(read) => Some(read()),
+            None => self.value.clone(),
+        }
+    }
 }
 
 #[derive(Default)]
@@ -119,13 +140,14 @@ impl Axes {
         Self::default()
     }
 
-    /// A handle declaring the names `specs` list, in that order, all clear.
+    /// A handle declaring the names `specs` list, in that order, all empty.
     pub fn declaring(specs: &'static [AxisSpec]) -> Self {
         let slots = specs
             .iter()
             .map(|spec| AxisSlot {
                 name: spec.name,
-                value: false,
+                kind: spec.kind,
+                value: None,
                 source: None,
             })
             .collect();
@@ -139,44 +161,84 @@ impl Axes {
         self.state.borrow().index(name).is_some()
     }
 
-    /// Whether `name` holds right now.
+    /// The value of `name`, read as `T`.
     ///
-    /// A published source wins over the stored value, and an undeclared name is `false` rather
-    /// than an error: the compile-time [`declares`] assertion is what refuses a name a tag does not
-    /// publish, so a read that reaches here already has the vocabulary.
-    pub fn has(&self, name: &str) -> bool {
-        let (source, value) = {
+    /// `None` covers both "the handle does not declare it" and "nothing of that type has been
+    /// written or published yet". A caller that wants the difference asks [`declares`]
+    /// ([`Axes::declares`]) and then [`Axis::get`], which names the mistake.
+    pub fn read<T: Clone + 'static>(&self, name: &str) -> Option<T> {
+        let erased = {
             let state = self.state.borrow();
-            match state.index(name).map(|index| &state.slots[index]) {
-                Some(slot) => (slot.source.clone(), slot.value),
-                None => return false,
-            }
+            let slot = &state.slots[state.index(name)?];
+            slot.resolved()?
         };
-        source.map_or(value, |read| read())
+        erased.downcast_ref::<T>().cloned()
     }
 
-    /// Sets `name`. An undeclared name is ignored.
-    pub fn set(&self, name: &str) {
-        self.write(name, true);
-    }
-
-    /// Clears `name`. An undeclared name is ignored.
-    pub fn clear(&self, name: &str) {
-        self.write(name, false);
-    }
-
-    /// Writes `name` from one boolean, answering whether it changed.
+    /// The boolean form of `name`: what `if @name` tests.
     ///
-    /// The router, a call-site override and a body's `expose!` all go through this, so what a
-    /// condition reads and what a tool inspects are one store, never a copy of the writer's.
-    pub fn write(&self, name: &str, on: bool) -> bool {
+    /// A name holding something other than a boolean reads `false` rather than failing here — the
+    /// condition has no type to check against, and the reader that wants the value uses
+    /// [`Axes::axis`].
+    pub fn has(&self, name: &str) -> bool {
+        self.read::<bool>(name).unwrap_or(false)
+    }
+
+    /// What the declaration says the runtime should do with `name`, for a tool that renders it.
+    pub fn kind(&self, name: &str) -> Option<AxisKind> {
+        let state = self.state.borrow();
+        state.index(name).map(|index| state.slots[index].kind)
+    }
+
+    /// A read handle to `name`, typed as `T`.
+    ///
+    /// This is what a body uses to derive a condition from its own state:
+    /// `move || axes.axis::<f32>("progress").get() > 0.8`.
+    pub fn axis<T: Clone + 'static>(&self, name: &'static str) -> Axis<T> {
+        Axis {
+            handle: self.clone(),
+            name,
+            _marker: PhantomData,
+        }
+    }
+
+    /// Sets a boolean `name` to on. An undeclared name is ignored.
+    pub fn set(&self, name: &str) {
+        self.write_flag(name, true);
+    }
+
+    /// Clears a boolean `name`. An undeclared name is ignored.
+    pub fn clear(&self, name: &str) {
+        self.write_flag(name, false);
+    }
+
+    /// Writes a boolean `name`, answering whether it changed.
+    ///
+    /// The router and the engine's own latches go through this, and the answer is what tells the
+    /// writer whether the node needs dirtying at all.
+    pub fn write_flag(&self, name: &str, on: bool) -> bool {
         let mut state = self.state.borrow_mut();
         let Some(index) = state.index(name) else {
             return false;
         };
-        let changed = state.slots[index].value != on;
-        state.slots[index].value = on;
-        changed
+        let previous = state.slots[index]
+            .value
+            .as_ref()
+            .and_then(|value| value.downcast_ref::<bool>().copied());
+        state.slots[index].value = Some(Rc::new(on));
+        previous != Some(on)
+    }
+
+    /// Writes `name` from any value.
+    ///
+    /// A call-site override (`@open={true}`) and a published source's own body both land here, so
+    /// what a condition reads and what a tool inspects are one store, never a copy of the writer's.
+    pub fn write<T: Clone + 'static>(&self, name: &str, value: T) {
+        let mut state = self.state.borrow_mut();
+        let Some(index) = state.index(name) else {
+            return;
+        };
+        state.slots[index].value = Some(Rc::new(value));
     }
 
     /// Publishes a source for `name`: the axis is whatever `source` reads.
@@ -185,15 +247,16 @@ impl Axes {
     /// state instead of owning it — `hovered` comes from the router, `open` from a signal, and a
     /// caller cannot tell them apart. A name the handle does not declare is ignored, so a body
     /// cannot publish into a group that does not name it.
-    pub fn publish(&self, name: &str, source: impl Fn() -> bool + 'static) {
+    pub fn publish<T: Clone + 'static>(&self, name: &str, source: impl Fn() -> T + 'static) {
         let mut state = self.state.borrow_mut();
         let Some(index) = state.index(name) else {
             return;
         };
-        state.slots[index].source = Some(Rc::new(source));
+        let erased: Rc<dyn Fn() -> Erased> = Rc::new(move || Rc::new(source()) as Erased);
+        state.slots[index].source = Some(erased);
     }
 
-    /// Every declared name with the value it holds, for a tool that renders a variant switcher.
+    /// Every declared name with the boolean it holds, for a tool that renders a variant switcher.
     pub fn snapshot(&self) -> Vec<(&'static str, bool)> {
         let names: Vec<&'static str> = self
             .state
@@ -206,6 +269,69 @@ impl Axes {
             .into_iter()
             .map(|name| (name, self.has(name)))
             .collect()
+    }
+}
+
+/// A read handle to one named axis of one instance.
+///
+/// It cannot be written: the writer is the component that owns the state, or the engine. A caller
+/// reads it, and in Rust that means a condition closure it passes to a prop — the DSL spells the
+/// same read `if @name` and `@name` in value position.
+#[derive(Clone)]
+pub struct Axis<T> {
+    handle: Axes,
+    name: &'static str,
+    _marker: PhantomData<fn() -> T>,
+}
+
+impl<T: Clone + 'static> Axis<T> {
+    /// The value this axis holds now.
+    ///
+    /// Panics, naming the axis and its type, when the declaration publishes nothing of that type —
+    /// a `false` here would be a plausible lie, and `#[axes]` made the type a promise.
+    pub fn get(&self) -> T {
+        self.handle
+            .read::<T>(self.name)
+            .unwrap_or_else(|| panic!("{}", self.unbound_message()))
+    }
+
+    /// The value, or `fallback` when nothing publishes one yet.
+    pub fn get_or(&self, fallback: T) -> T {
+        self.handle.read::<T>(self.name).unwrap_or(fallback)
+    }
+
+    /// Whether the component declares this axis at all.
+    pub fn declared(&self) -> bool {
+        self.handle.declares(self.name)
+    }
+
+    /// Whether something publishes or has written a value of this axis's type.
+    pub fn is_bound(&self) -> bool {
+        self.handle.read::<T>(self.name).is_some()
+    }
+
+    /// The name, without the `@`.
+    pub fn name(&self) -> &'static str {
+        self.name
+    }
+
+    fn unbound_message(&self) -> String {
+        format!(
+            "axis `@{}` has no value of type `{}`: the component declares it, but nothing publishes \
+             it — add `expose!({} = …)` to its body, or a `#[axe(default = …)]` initial value",
+            self.name,
+            std::any::type_name::<T>(),
+            self.name.replace('-', "_"),
+        )
+    }
+}
+
+impl<T> std::fmt::Debug for Axis<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Axis")
+            .field("name", &self.name)
+            .field("bound", &self.handle.declares(self.name))
+            .finish()
     }
 }
 
@@ -324,11 +450,11 @@ impl AxisBits {
 
     /// Latches (or clears) the selected axis through the shared handle.
     pub fn set_selected(&self, on: bool) {
-        self.handle.write("selected", on);
+        self.handle.write_flag("selected", on);
     }
 
     /// Latches (or clears) the disabled axis through the shared handle.
     pub fn set_disabled(&self, on: bool) {
-        self.handle.write("disabled", on);
+        self.handle.write_flag("disabled", on);
     }
 }
