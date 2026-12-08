@@ -75,14 +75,26 @@ came to fail while `fill="white"` worked. A bare integer still forces alpha to 1
 ## Two ways to write it
 
 ```rust
+use riode::paint::props::{fill, stroke};   // the markers a primitive-owned attribute names
+use riode::paint::Shape;
+
 <g fill="#336699" stroke="1 #ffffff1a" shape="rounded 4 8 16 8" />
-<g fill={Color::hex(0x336699)}
+
+<g fill={Paint::solid(0x336699)}
    stroke={(1.0, Color::hex_alpha(0xffffff, 0.10))}
    shape={Shape::corners(4.0, 8.0, 16.0, 8.0)} />
+
+<g fill={Paint::gradient(Gradient::linear(90.0, [(0.0, 0xFF0000), (1.0, 0x0000FF)]))} />
 ```
 
 The string grammars parse at compile time; the Rust forms are the same values
-built by hand. Corners: `rounded 4 8 16 8` is `tl tr br bl`, and
+built by hand. `fill="#336699"` and `Paint::solid(0x336699)` are one `Paint`, and
+`fill="linear-gradient(…)"` and `Paint::gradient(…)` are the other — a theme can hold the value and a
+view can hold the string, and they meet. `stroke=` takes the `(width, colour)` pair its grammar lowers
+to rather than a `Stroke`, and `shape=` takes a `ShapeContainer` — `Shape` lives at `riode::paint`,
+not in the prelude, so it is one import away.
+
+Corners: `rounded 4 8 16 8` is `tl tr br bl`, and
 `Shape::corners` takes the same order. A squircle's exponent is the
 string's optional second number.
 
