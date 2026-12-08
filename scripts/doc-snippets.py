@@ -303,9 +303,22 @@ def main():
 
         if needs:
             # The page names a crate the façade does not depend on: the toolkit crate compiles
-            # it instead, from the same generated text.
+            # it instead, from the same generated text — the hero and every fence under it, since
+            # the crate that answers the hero answers its children too.
             toolkit_snippets[slug] = hero
-            toolkit_modules.append((name, slug, needs))
+            toolkit_modules.append((f"// {name} — needs {needs}.", f"p_{slug}", f"{slug}.rs"))
+            for index, lines in compiled_fences:
+                key = f"{slug}.f{index}"
+                toolkit_snippets[key] = "\n".join(
+                    [
+                        f"// {name}, fence {index} — compiled by `scripts/doc-snippets.py`.",
+                        "use riode::prelude::*;",
+                        "use riode_primitives::props::*;",
+                        "",
+                    ]
+                    + lines
+                ) + "\n"
+                toolkit_modules.append((f"// {name}, fence {index}.", f"p_{slug}_f{index}", f"{key}.rs"))
             continue
         if waived:
             continue
@@ -373,11 +386,11 @@ def main():
     os.makedirs(os.path.dirname(TOOLKIT_OUT), exist_ok=True)
     toolkit_files = {}
     toolkit_mods = []
-    for name, slug, needs in toolkit_modules:
+    for comment, module, file in toolkit_modules:
         toolkit_mods.append(
-            f"// {name} — needs {needs}.\n"
-            f"mod p_{slug} {{\n"
-            f'    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/{slug}.rs"));\n'
+            f"{comment}\n"
+            f"mod {module} {{\n"
+            f'    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/{file}"));\n'
             f"}}\n"
         )
     for slug, body in toolkit_snippets.items():

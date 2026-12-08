@@ -78,6 +78,14 @@ Every head is the same shape, which is what makes the table worth reading:
 ## One call site
 
 ```rust
+use riode_toolkit_common::{Cancel, HookResult};
+use riode_toolkit_query::use_query;
+
+// the work is a plain function, called on a backend thread
+fn fetch_profile(_key: &&str, _cancel: &Cancel) -> HookResult<String> {
+    Ok("Ada".to_string())
+}
+
 #[component]
 pub fn Page() -> impl IntoElement {
     // 1. declare the hook in the component body

@@ -13,6 +13,7 @@ riode-primitives = { path = "../../crates/core/riode-primitives" }
 riode-devtools = { path = "../../crates/core/riode-devtools" }
 riode-engine-wgpu = { path = "../../crates/engines/riode-engine-wgpu" }
 riode-toolkit-auth = { path = "../../crates/toolkit/riode-toolkit-auth" }
+tracing = { workspace = true }
 riode-toolkit-common = { path = "../../crates/toolkit/riode-toolkit-common" }
 riode-toolkit-dbus = { path = "../../crates/toolkit/riode-toolkit-dbus" }
 riode-toolkit-desktop = { path = "../../crates/toolkit/riode-toolkit-desktop" }

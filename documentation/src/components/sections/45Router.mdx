@@ -61,6 +61,7 @@ pub fn App() -> impl IntoElement {
 Routes are your enum — the router holds it, history records it, the view matches on it:
 
 ```rust
+// norun: the shape, not a program: an enum and the call site that reads it
 #[derive(Clone, PartialEq)]
 enum Route {
     Home,

@@ -50,6 +50,7 @@ Each `t(key)` returns a `Text`; `.arg(name, value)` adds an argument and
 the toolkit's job, not a format string of yours:
 
 ```rust
+// norun: continues the hero: `intl` is the `I18n` above
 <text fs=13>{intl.relative_at(timestamp)}</text>   // once
 <text fs=13>{intl.relative(last_seen_signal)}</text> // keeps itself current
 ```

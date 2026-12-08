@@ -4260,6 +4260,7 @@ dependencies = [
  "riode-toolkit-router",
  "riode-toolkit-store",
  "riode-toolkit-tray",
+ "tracing",
 ]
 
 [[package]]

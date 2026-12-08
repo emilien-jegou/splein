@@ -29,6 +29,7 @@ fn main() {
 registration is one line in the config:
 
 ```rust
+// norun: an expression, not a program: it is the tail of a `main`
 use riode_devtools::Inspector;
 
 App::config()
@@ -60,6 +61,8 @@ of thing a UI test can assert without a window.
 An inspected box carries its geometry, its applied props, and two things no page can express:
 
 ```rust
+use riode::dsl::{AppliedProp, axis::AxisReport, component_manifest::ComponentArg};
+
 pub struct InspectedBox {
     pub rect: ResolvedRect,          // absolute, what the outline and the pick use
     pub role: String,                // the component's type name, the key, or the kind

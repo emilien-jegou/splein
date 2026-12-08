@@ -27,6 +27,11 @@ mod p_43toolkits {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/43toolkits.rs"));
 }
 
+// 43Toolkits.mdx, fence 0.
+mod p_43toolkits_f0 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/43toolkits.f0.rs"));
+}
+
 // 44QueryStore.mdx — needs riode-toolkit-query.
 mod p_44querystore {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/44querystore.rs"));
@@ -47,6 +52,11 @@ mod p_47systemtoolkits {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/47systemtoolkits.rs"));
 }
 
+// 47SystemToolkits.mdx, fence 0.
+mod p_47systemtoolkits_f0 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/47systemtoolkits.f0.rs"));
+}
+
 // 65Gestures.mdx — needs riode-input.
 mod p_65gestures {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/65gestures.rs"));
@@ -55,6 +65,16 @@ mod p_65gestures {
 // 68Devtools.mdx — needs riode-devtools.
 mod p_68devtools {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/68devtools.rs"));
+}
+
+// 68Devtools.mdx, fence 1.
+mod p_68devtools_f1 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/68devtools.f1.rs"));
+}
+
+// 68Devtools.mdx, fence 2.
+mod p_68devtools_f2 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/68devtools.f2.rs"));
 }
 
 // libs-index.mdx — needs riode-toolkit-power.
@@ -67,9 +87,19 @@ mod p_libs_auth {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/libs_auth.rs"));
 }
 
+// libs/auth.mdx, fence 0.
+mod p_libs_auth_f0 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/libs_auth.f0.rs"));
+}
+
 // libs/desktop.mdx — needs riode-toolkit-desktop, riode-toolkit-intl.
 mod p_libs_desktop {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/libs_desktop.rs"));
+}
+
+// libs/desktop.mdx, fence 0.
+mod p_libs_desktop_f0 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/libs_desktop.f0.rs"));
 }
 
 // libs/display.mdx — needs riode-toolkit-display.
@@ -77,14 +107,29 @@ mod p_libs_display {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/libs_display.rs"));
 }
 
+// libs/display.mdx, fence 0.
+mod p_libs_display_f0 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/libs_display.f0.rs"));
+}
+
 // libs/polkit.mdx — needs riode-toolkit-polkit.
 mod p_libs_polkit {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/libs_polkit.rs"));
 }
 
+// libs/polkit.mdx, fence 0.
+mod p_libs_polkit_f0 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/libs_polkit.f0.rs"));
+}
+
 // libs/tray.mdx — needs riode-toolkit-tray.
 mod p_libs_tray {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/libs_tray.rs"));
+}
+
+// libs/tray.mdx, fence 0.
+mod p_libs_tray_f0 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/libs_tray.f0.rs"));
 }
 
 /// One call, so `cargo test` names the gate. The work is the compilation above it.

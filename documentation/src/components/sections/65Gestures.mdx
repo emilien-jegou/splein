@@ -92,6 +92,7 @@ axis of the throw — four values, not eight, because a diagonal flick is a slop
 flick and `Left | Right` on a diagonal is a guess a view should not have to make.
 
 ```rust
+// norun: a ladder rung: the handler is the subject, the values it writes belong to the page above
 <g on:swipe={move |s: &SwipeInfo| match s.direction {
     SwipeDirection::Left  => dismiss.call(),
     SwipeDirection::Right => pin.call(),
@@ -116,6 +117,7 @@ each time.
 (0.5 s) without moving far enough to be a drag:
 
 ```rust
+// norun: a ladder rung: the handler is the subject, the values it writes belong to the page above
 <g on:long-press={move |p: &LongPressInfo| peek.set(true)} />
 ```
 
@@ -132,6 +134,7 @@ than a timer.
 The menu convention is an event, and it fires on the **secondary press**:
 
 ```rust
+// norun: a ladder rung: the handler is the subject, the values it writes belong to the page above
 <g on:context-menu={move |c: &ContextInfo| menu.open_at(c.position)} />
 ```
 
@@ -151,6 +154,7 @@ The engine always cleared a gesture it could not finish. What it did not do was
 pressed axis clearing — was a guess:
 
 ```rust
+// norun: a ladder rung: the handler is the subject, the values it writes belong to the page above
 <g on:drag-step={move |d: &DragInfo| x.set(d.delta.x)}
    on:pointer-cancel={move |_c: &CancelInfo| spring_to_zero.call()} />
 ```
@@ -167,6 +171,7 @@ fingers made them: `click_count` is the burst, `contacts` is the fingers. The th
 spellings that fall out are the reason the second field exists:
 
 ```rust
+// norun: a ladder rung: the handler is the subject, the values it writes belong to the page above
 <g on:click={move |c: &ClickInfo| match (c.click_count, c.contacts) {
     (2, 1) => open.call(),      // a mouse double click
     (1, 2) => menu.call(),      // a two-finger tap — a secondary click on a trackpad
@@ -188,6 +193,7 @@ hover *is* enter/leave fired from position alone — a pen 5 mm above the glass 
 the same life as a cursor, and the kind is what a view reads to tell them apart:
 
 ```rust
+// norun: a ladder rung: the handler is the subject, the values it writes belong to the page above
 <g on:pointer-enter={move |h: &HoverInfo| {
     if h.kind.is_pen() {
         preview.set(h.force);   // None means "this device has no pressure"
@@ -207,8 +213,9 @@ see it the day a platform layer (X11 tablet protocols, Windows pointer types, ma
 the same `KeyEvent`, and `pressed` is the only thing that differs:
 
 ```rust
-<g on:key={move |k: &KeyEvent| if k.code == KeyCode::Space { peek.set(true) }}
-   on:key-up={move |k: &KeyEvent| if k.code == KeyCode::Space { peek.set(false) }} />
+// norun: continues the `peek` signal above
+<g on:key={move |k: &KeyEvent| if k.code == KeyCode::Char(' ') { peek.set(true) }}
+   on:key-up={move |k: &KeyEvent| if k.code == KeyCode::Char(' ') { peek.set(false) }} />
 ```
 
 They are two words because "while the key is held" cannot be written from a handler
@@ -225,6 +232,7 @@ run's, not the handler's.
 announcement:
 
 ```rust
+// norun: a ladder rung: the handler is the subject, the values it writes belong to the page above
 <g on:focus={move |_f: &FocusInfo| picker.set(true)}
    on:blur={move |_f: &FocusInfo| commit.call()} />
 ```
