@@ -99,7 +99,7 @@ fn the_report_names_every_declared_axis_with_what_feeds_it() {
 /// is unfed — which is the state a panel has to be able to say out loud, because "hovered is false"
 /// and "nothing feeds hovered" look identical at a call site.
 #[test]
-fn a_plain_box_reports_the_engines_own_names_as_unfed() {
+fn a_plain_box_reports_the_engines_own_names_with_their_off_value() {
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     runtime.borrow_mut().begin_build_window();
     let cx = Cx::new(Rc::clone(&runtime));
@@ -118,24 +118,24 @@ fn a_plain_box_reports_the_engines_own_names_as_unfed() {
         .iter()
         .flat_map(|b| b.axes.clone())
         .collect::<Vec<_>>();
-    // Momentary names: nothing has happened to this box, so nothing feeds them.
-    for name in ["hovered", "pressed", "focused"] {
+    // The engine's five are declared with their off value, so an untouched box reads `false` rather
+    // than answering nothing: a momentary axis that does not hold is *off*, not unknown, and the
+    // difference was a typed read panicking on a pointer that happens to be elsewhere.
+    for name in ["hovered", "pressed", "focused", "disabled"] {
         let axis = axes
             .iter()
             .find(|a| a.name == name)
             .unwrap_or_else(|| panic!("{name}"));
         assert_eq!(
             axis.source,
-            AxisSource::Unbound,
-            "`{name}` is declared by every box and fed only by an event"
+            AxisSource::Default,
+            "`{name}` is declared by every box and reads its off value until an event writes it"
         );
+        assert_eq!(axis.flag, Some(false), "`{name}` reads off");
     }
-    // `selected` is *written* off rather than unfed: the selection rule clears it at build, so it
-    // reads `false` and the report says why. `disabled` has no such latch, so it stays unfed — the two
-    // look the same through `if @name` and are not the same thing.
+    // `selected` is *written* off rather than defaulted: the selection rule latches it at build, so
+    // the report says a writer has spoken — the distinction that survives when both read `false`.
     let selected = axes.iter().find(|a| a.name == "selected").expect("selected");
     assert_eq!(selected.source, AxisSource::Written);
     assert_eq!(selected.flag, Some(false));
-    let disabled = axes.iter().find(|a| a.name == "disabled").expect("disabled");
-    assert_eq!(disabled.source, AxisSource::Unbound);
 }

@@ -121,6 +121,11 @@ impl GroupDef {
         }
         if let Some(handle) = &self.element_ref {
             handle.bind(id);
+            // The ref addresses the instance: its axes resolve to the store this group installs, so
+            // a sibling's condition can read a state this box owns.
+            if let Some(axes) = &self.axes {
+                handle.bind_axes(&axes.handle);
+            }
             arena.get_mut(id).state.input.typed = handle.listeners().clone();
         }
         if let Some(handle) = &self.portal_ref {
@@ -253,6 +258,11 @@ impl GroupDef {
         node.state.core.bindings = bindings;
         node.state.input.handlers = handlers;
         node.state.input.axes = self.axes.clone();
+        // The store learns which node owns it: a write reaches the nodes that read it, and the owner
+        // is one of them.
+        if let Some(axes) = &node.state.input.axes {
+            axes.handle.install(id);
+        }
         // T3.4: a disabled group latches its bit through the shared handle —
         // the same write path the router uses, so conditions and hit tests
         // see one mask.

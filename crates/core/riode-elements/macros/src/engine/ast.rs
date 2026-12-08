@@ -120,6 +120,12 @@ pub(crate) fn condition_expression(
 pub(crate) fn attribute_key(key: &str, attr: &rstml::node::KeyedAttribute) -> syn::Result<TokenStream2> {
     let span = attr.key.span();
     let Some((namespace, member)) = riode_grammar::namespace::split(key) else {
+        // `ref` is a Rust keyword, so it cannot be an identifier — and it is the spelling the ref
+        // page teaches. It names the setter it always named, on every tag, instead of being the one
+        // attribute a component tag refuses for a reason no author can act on.
+        if key == "ref" {
+            return Ok(quote! { bind_ref });
+        }
         // The plain branch takes the attribute spelling too: `tab-index=` names `tab_index`, and
         // the identifier is the Rust word, not the kebab one.
         return ident_at(&key.replace('-', "_"), span);

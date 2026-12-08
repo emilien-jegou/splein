@@ -242,20 +242,64 @@ is not quoted here: a debug build's microseconds would be a number with no meani
   hours of compilation and would poison the warm debug tree), which is why this is the one number
   still missing beside the counts.
 
-- [ ] 🧭 **An instance is addressable from outside its header** — `ref={username}` reusing `ElementRef`
-  (which today pulls geometry and events but never state, `dsl/element_ref.rs:33`) or a `@username.valid`
-  namespace. This one item is two, merged 2026-12-16: the single-name republish below is the same
-  missing capability, not a separate one.
-  - Why: two `Input`s in one body have two `focused` axes and no way for a sibling to read either; a form
-    that cannot ask "are both valid" cannot be built.
-  - Where: `dsl/element_ref.rs`, `engine/ast.rs` (`ref` attribute), `dsl/axis.rs`.
-  - Gate: a `Button` is configured from two children's axes with no signal of its own, and one tag
-    publishes three names of three different origins into one declared group
-    (`expose!(hovered = row.axis::<bool>("hovered"))`), with no inner element needing a group of its own.
-  - What the merge settled, measured 2026-12-16: `impl<T: Clone + 'static> IntoProp<T> for Axis<T>`
-    **compiles**, so the coherence wall this file used to name (`@hovered={hovered}` colliding with the
-    identity impl) does not exist — it was written down without being tried, then reverted because
-    nothing hands a body an `Axis` to pass. The conversion is the cheap half; the handle is the item.
+**An instance is addressable from outside its header (2026-12-16).** `ref={handle}` now carries the
+instance's *store*, not just its geometry and its events. One spelling everywhere: the attribute-key
+pass maps `ref` to `bind_ref` before it asks whether a word is a Rust identifier, because `ref` is a
+keyword and a component tag was the one place the taught spelling was refused. The handle is a deferred `Axes`: readable the moment the body that holds it
+runs, resolved when the element binds, and honest in between (an unbound store answers "nothing
+publishes this yet"). `ElementRef::axes()` hands the interface; `ElementRef::axis::<T>("valid")` is the
+typed read.
+
+```rust
+#[axes]
+struct FieldAxes { valid: bool }
+
+#[component]
+fn Field(#[axe(group)] axes: FieldAxes) -> impl IntoElement {
+    let typed = use_signal(0usize);
+    let valid = use_signal(false);
+    expose!(valid = valid);                       // the interface is the body's own state
+    view! { <g @=axes on:click={move |_| valid.toggle()} /> }
+}
+
+#[component]
+fn Form() -> impl IntoElement {
+    let first = use_ref();
+    let second = use_ref();
+    let (a, b) = (first.clone(), second.clone());
+    view! {
+        <col>
+            <Field ref={first} />
+            <Field ref={second} />
+            // no signal of its own: the prop is derived from two children's axes
+            <g w={move || {
+                let both = a.axis::<bool>("valid").is_set() && b.axis::<bool>("valid").is_set();
+                Into::<Sizing>::into(if both { 100.0 } else { 10.0 })
+            }} />
+        </col>
+    }
+}
+```
+
+Two halves had to land for that to be live rather than merely correct. **The read records its
+reader**: a store resolving a published source is on a thread-local resolve stack, and any store read
+underneath it registers it as a dependent — so `expose!(hovered = row.axis::<bool>("hovered")` is an
+edge discovered by reading, not declared by an API, and an opaque closure is no obstacle. **The write
+fans out**: `write_axis_bit` marks every node `Axes::watched_nodes()` answers with
+`DirtyFlags::INTERACTION`, the fact rather than a domain, so each reader's own subscribers pick what
+re-resolves. Before this a write reached exactly one node and every consumer of a republished axis
+froze on its first answer.
+
+`Axis<T>` is a `SignalRead<T>`, which is why `expose!` needs no axis-specific arm: an axis is
+readable, so it is a legal source for the same reason a signal is.
+
+One consequence was not optional. `hovered`, `pressed`, `focused`, `disabled` and `selected` are now
+declared with their **off value** (`AxisSpec::default = Some(off)`): a momentary axis that does not
+hold is off, not unknown, and the difference was a typed read of an unwritten `hovered` panicking —
+turning "the pointer is elsewhere" into an incident, which is what republishing a momentary axis does
+on its very first frame. `selected` still reports `Written` (the selection rule latches it at build);
+the other four now report `Default`, and `crates/core/riode-devtools/tests/axis_report.rs` pins the
+distinction that survives when both read `false`.
 
 **A panel can read an interface (2026-12-16).** `Axes::report()` answers per declared name: the
 kind, where the value comes from (`AxisSource::Published` for `expose!`, `Written` for a call-site
@@ -273,5 +317,6 @@ deleted.
 ## Where the design is written down
 
 The reasoning behind the shape is in the git log (`docs(axe): an axis is a component's reactive output`).
-Page work is queued in `documentation.md`. One capability is still
-outstanding — how an instance is addressed from outside its own header (p3, above).
+Page work is queued in `documentation.md`. Nothing in this file is
+outstanding: the interface can be declared, published, read, forwarded, addressed from outside its
+header, and inspected by a tool, and each of those has a probe.

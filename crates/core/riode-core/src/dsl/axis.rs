@@ -1,9 +1,11 @@
 // Responsibility: The axis vocabulary — the states an element or a component declares, the handle a condition reads, and the declared group a component publishes.
 
 use std::any::Any;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::marker::PhantomData;
 use std::rc::Rc;
+
+use crate::tree::NodeId;
 
 /// How the runtime resolves an axis once something writes it.
 ///
@@ -43,39 +45,65 @@ pub struct AxisSpec {
     pub default: Option<fn() -> AxisValue>,
 }
 
+/// The off value of a flag: what a momentary axis, a toggle and a selection read before anything
+/// writes one.
+fn off() -> AxisValue {
+    Rc::new(false)
+}
+
 /// `@hovered` — the pointer is over the box, or over something inside it.
 pub const HOVERED: AxisSpec = AxisSpec {
     name: "hovered",
     kind: AxisKind::Momentary,
-    default: None,
+    /// What the axis reads before anything publishes it: a momentary axis is *off*, not unknown —
+    /// "true while it holds" means it does not hold yet, and that is a value, not a gap. Without the
+    /// default a typed read of an unwritten `hovered` panics, which turns "the pointer is elsewhere"
+    /// into an incident.
+    default: Some(off),
 };
 
 /// `@pressed` — a button went down on the box and has not come up.
 pub const PRESSED: AxisSpec = AxisSpec {
     name: "pressed",
     kind: AxisKind::Momentary,
-    default: None,
+    /// What the axis reads before anything publishes it: a momentary axis is *off*, not unknown —
+    /// "true while it holds" means it does not hold yet, and that is a value, not a gap. Without the
+    /// default a typed read of an unwritten `hovered` panics, which turns "the pointer is elsewhere"
+    /// into an incident.
+    default: Some(off),
 };
 
 /// `@focused` — the focus owner is this box.
 pub const FOCUSED: AxisSpec = AxisSpec {
     name: "focused",
     kind: AxisKind::Momentary,
-    default: None,
+    /// What the axis reads before anything publishes it: a momentary axis is *off*, not unknown —
+    /// "true while it holds" means it does not hold yet, and that is a value, not a gap. Without the
+    /// default a typed read of an unwritten `hovered` panics, which turns "the pointer is elsewhere"
+    /// into an incident.
+    default: Some(off),
 };
 
 /// `@disabled` — latched by its owner; suppresses the other bits.
 pub const DISABLED: AxisSpec = AxisSpec {
     name: "disabled",
     kind: AxisKind::Toggle,
-    default: None,
+    /// What the axis reads before anything publishes it: a momentary axis is *off*, not unknown —
+    /// "true while it holds" means it does not hold yet, and that is a value, not a gap. Without the
+    /// default a typed read of an unwritten `hovered` panics, which turns "the pointer is elsewhere"
+    /// into an incident.
+    default: Some(off),
 };
 
 /// `@selected` — chosen among its siblings.
 pub const SELECTED: AxisSpec = AxisSpec {
     name: "selected",
     kind: AxisKind::Selection,
-    default: None,
+    /// What the axis reads before anything publishes it: a momentary axis is *off*, not unknown —
+    /// "true while it holds" means it does not hold yet, and that is a value, not a gap. Without the
+    /// default a typed read of an unwritten `hovered` panics, which turns "the pointer is elsewhere"
+    /// into an incident.
+    default: Some(off),
 };
 
 /// One value, type-erased: what a write stores and what a published source returns.
@@ -159,11 +187,45 @@ impl AxisSlot {
 #[derive(Default)]
 struct AxesState {
     slots: Vec<AxisSlot>,
+    /// The node this store was installed on, when reconciliation installed it. What a write has to
+    /// dirty, once a reader has been found.
+    owner: Cell<Option<NodeId>>,
+    /// The stores whose values are derived from this one — a body that publishes another instance's
+    /// read (`expose!(hovered = row.axis::<bool>("hovered"))`) registers itself here the first time
+    /// it actually reads. Written by [`Axes::note_reader`], so the edge is discovered rather than
+    /// declared: a published source is an opaque closure, and the read is the only moment both ends
+    /// are in hand.
+    readers: RefCell<Vec<Rc<RefCell<AxesState>>>>,
 }
 
 impl AxesState {
     fn index(&self, name: &str) -> Option<usize> {
         self.slots.iter().position(|slot| slot.name == name)
+    }
+}
+
+thread_local! {
+    /// The stores currently resolving, innermost last. An axis read that happens while this is
+    /// non-empty is a read *by* the store on top, which is what lets a republished axis reach the
+    /// node that consumes it without either side naming the other.
+    static RESOLVING: RefCell<Vec<Rc<RefCell<AxesState>>>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Puts a store on the resolve stack for as long as this frame lives.
+struct ResolveFrame;
+
+impl ResolveFrame {
+    fn enter(store: &Rc<RefCell<AxesState>>) -> Self {
+        RESOLVING.with(|stack| stack.borrow_mut().push(Rc::clone(store)));
+        Self
+    }
+}
+
+impl Drop for ResolveFrame {
+    fn drop(&mut self) {
+        RESOLVING.with(|stack| {
+            stack.borrow_mut().pop();
+        });
     }
 }
 
@@ -181,6 +243,10 @@ impl AxesState {
 #[derive(Clone, Default)]
 pub struct Axes {
     state: Rc<RefCell<AxesState>>,
+    /// The reconciler's slot, for a handle minted before the instance it names exists — a
+    /// `ref`'s axes, or an element that binds its store late. `None` for a handle that owns its
+    /// store outright, which is every handle a declaration mints.
+    deferred: Option<Rc<RefCell<Option<Rc<RefCell<AxesState>>>>>>,
 }
 
 impl std::fmt::Debug for Axes {
@@ -193,6 +259,100 @@ impl Axes {
     /// A handle that declares nothing.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// A handle whose store arrives later: reads answer "nothing published" until [`Axes::bind_to`]
+    /// points it at an instance.
+    ///
+    /// This is what a `ref` carries, because the address of an instance is written at the call site
+    /// and that instance does not exist yet. The handle is usable immediately — a sibling's
+    /// condition can read it in the same body — and resolves the moment the element binds.
+    pub fn deferred() -> Self {
+        Self {
+            state: Rc::new(RefCell::new(AxesState::default())),
+            deferred: Some(Rc::new(RefCell::new(None))),
+        }
+    }
+
+    /// Points a deferred handle at `source`'s store. Called by reconciliation, not by client code.
+    ///
+    /// A handle that owns its store ignores this: swapping the store out from under the writers
+    /// that already hold it would orphan every one of them.
+    pub(crate) fn bind_to(&self, source: &Axes) {
+        let Some(slot) = &self.deferred else {
+            return;
+        };
+        *slot.borrow_mut() = Some(source.store());
+    }
+
+    /// The store this handle reads and writes.
+    ///
+    /// A deferred handle answers its own empty placeholder until it is bound, which is the honest
+    /// answer: nothing publishes these names *yet*, and a condition reading them is false.
+    fn store(&self) -> Rc<RefCell<AxesState>> {
+        match &self.deferred {
+            Some(slot) => slot
+                .borrow()
+                .clone()
+                .unwrap_or_else(|| Rc::clone(&self.state)),
+            None => Rc::clone(&self.state),
+        }
+    }
+
+    /// Records the store on top of the resolve stack as a reader of this one, and enters this pair
+    /// around a resolution so a source's own reads are attributed to it.
+    fn note_reader(&self) {
+        let store = self.store();
+        RESOLVING.with(|stack| {
+            let stack = stack.borrow();
+            let Some(reader) = stack.last() else {
+                return;
+            };
+            if Rc::ptr_eq(reader, &store) {
+                return;
+            }
+            let owner = store.borrow();
+            let mut readers = owner.readers.borrow_mut();
+            if !readers.iter().any(|known| Rc::ptr_eq(known, reader)) {
+                readers.push(Rc::clone(reader));
+            }
+        });
+    }
+
+    /// The nodes whose props read this store, transitively, this store's owner included.
+    ///
+    /// The fan-out a write owes: an axis is read by conditions on other nodes, so dirtying only the
+    /// node that owns the store leaves every consumer frozen. The write path marks these nodes
+    /// `INTERACTION` — the fact, not a domain — and each node's own subscribers choose what
+    /// re-resolves.
+    pub(crate) fn watched_nodes(&self) -> Vec<NodeId> {
+        let mut out: Vec<NodeId> = Vec::new();
+        let mut visited: Vec<Rc<RefCell<AxesState>>> = Vec::new();
+        let mut pending = vec![self.store()];
+        while let Some(store) = pending.pop() {
+            if visited.iter().any(|seen| Rc::ptr_eq(seen, &store)) {
+                continue;
+            }
+            let (owner, readers) = {
+                let state = store.borrow();
+                let owner = state.owner.get();
+                let readers = state.readers.borrow().clone();
+                (owner, readers)
+            };
+            if let Some(node) = owner {
+                if !out.contains(&node) {
+                    out.push(node);
+                }
+            }
+            pending.extend(readers);
+            visited.push(store);
+        }
+        out
+    }
+
+    /// Records the node this store is installed on. Called by reconciliation.
+    pub(crate) fn install(&self, node: NodeId) {
+        self.store().borrow().owner.set(Some(node));
     }
 
     /// A handle declaring the names `specs` list, in that order, all empty.
@@ -208,13 +368,17 @@ impl Axes {
             })
             .collect();
         Self {
-            state: Rc::new(RefCell::new(AxesState { slots })),
+            state: Rc::new(RefCell::new(AxesState {
+                slots,
+                ..AxesState::default()
+            })),
+            deferred: None,
         }
     }
 
     /// Whether this handle publishes `name`.
     pub fn declares(&self, name: &str) -> bool {
-        self.state.borrow().index(name).is_some()
+        self.store().borrow().index(name).is_some()
     }
 
     /// The value of `name`, read as `T`.
@@ -223,9 +387,14 @@ impl Axes {
     /// written or published yet". A caller that wants the difference asks [`declares`]
     /// ([`Axes::declares`]) and then [`Axis::get`], which names the mistake.
     pub fn read<T: Clone + 'static>(&self, name: &str) -> Option<T> {
+        // Before anything else: whoever is resolving above us is a reader of this store, and the
+        // edge is what makes a write on it reach the node that consumes this name.
+        self.note_reader();
+        let store = self.store();
         let erased = {
-            let state = self.state.borrow();
+            let state = store.borrow();
             let slot = &state.slots[state.index(name)?];
+            let _frame = ResolveFrame::enter(&store);
             slot.resolved()?
         };
         erased.downcast_ref::<T>().cloned()
@@ -242,7 +411,8 @@ impl Axes {
 
     /// What the declaration says the runtime should do with `name`, for a tool that renders it.
     pub fn kind(&self, name: &str) -> Option<AxisKind> {
-        let state = self.state.borrow();
+        let store = self.store();
+        let state = store.borrow();
         state.index(name).map(|index| state.slots[index].kind)
     }
 
@@ -273,7 +443,8 @@ impl Axes {
     /// The router and the engine's own latches go through this, and the answer is what tells the
     /// writer whether the node needs dirtying at all.
     pub fn write_flag(&self, name: &str, on: bool) -> bool {
-        let mut state = self.state.borrow_mut();
+        let store = self.store();
+        let mut state = store.borrow_mut();
         let Some(index) = state.index(name) else {
             return false;
         };
@@ -290,7 +461,8 @@ impl Axes {
     /// A call-site override (`@open={true}`) and a published source's own body both land here, so
     /// what a condition reads and what a tool inspects are one store, never a copy of the writer's.
     pub fn write<T: Clone + 'static>(&self, name: &str, value: T) {
-        let mut state = self.state.borrow_mut();
+        let store = self.store();
+        let mut state = store.borrow_mut();
         let Some(index) = state.index(name) else {
             return;
         };
@@ -304,7 +476,8 @@ impl Axes {
     /// caller cannot tell them apart. A name the handle does not declare is ignored, so a body
     /// cannot publish into a group that does not name it.
     pub fn publish<T: Clone + 'static>(&self, name: &str, source: impl Fn() -> T + 'static) {
-        let mut state = self.state.borrow_mut();
+        let store = self.store();
+        let mut state = store.borrow_mut();
         let Some(index) = state.index(name) else {
             return;
         };
@@ -318,7 +491,8 @@ impl Axes {
     /// `Unbound` name is a condition nobody feeds, a `Published` one is live, and a `Written` one is
     /// a statement the call site made once.
     pub fn report(&self) -> Vec<AxisReport> {
-        let state = self.state.borrow();
+        let store = self.store();
+        let state = store.borrow();
         state
             .slots
             .iter()
@@ -348,7 +522,7 @@ impl Axes {
     /// Every declared name with the boolean it holds, for a tool that renders a variant switcher.
     pub fn snapshot(&self) -> Vec<(&'static str, bool)> {
         let names: Vec<&'static str> = self
-            .state
+            .store()
             .borrow()
             .slots
             .iter()
@@ -457,6 +631,15 @@ impl<T: Clone + 'static> Axis<T> {
             std::any::type_name::<T>(),
             self.name.replace('-', "_"),
         )
+    }
+}
+
+impl<T: Clone + 'static> crate::reactive::SignalRead<T> for Axis<T> {
+    /// Reads the axis, so an axis can be the source a body republishes or a prop follows — the
+    /// same door a signal goes through, which is why `expose!(hovered = row.axis::<bool>("hovered"))`
+    /// needs no axis-specific spelling of its own.
+    fn get(&self) -> T {
+        Axis::get(self)
     }
 }
 

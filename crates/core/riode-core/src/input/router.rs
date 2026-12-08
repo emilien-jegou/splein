@@ -1328,7 +1328,14 @@ pub(crate) enum AxisTarget {
 ///
 /// A node without axes, or with the axis undeclared in its `AXES`, skips.
 pub(crate) fn write_axis_bit(arena: &mut TreeArena, id: NodeId, target: AxisTarget, on: bool) -> bool {
-    let Some(axes) = arena.get(id).state.input.axes.as_ref() else {
+    let Some(handle) = arena
+        .get(id)
+        .state
+        .input
+        .axes
+        .as_ref()
+        .map(|axes| axes.handle.clone())
+    else {
         return false;
     };
     // The write answers whether it changed anything, and an undeclared name answers no: a node
@@ -1338,9 +1345,18 @@ pub(crate) fn write_axis_bit(arena: &mut TreeArena, id: NodeId, target: AxisTarg
         AxisTarget::Pressed => "pressed",
         AxisTarget::Focused => "focused",
     };
-    if !axes.handle.write_flag(name, on) {
+    if !handle.write_flag(name, on) {
         return false;
     }
+    // Every node that reads this store, the owner included: an axis read by another instance's
+    // condition is one write feeding two nodes, and dirtying only the owner would leave the reader
+    // showing a stale answer forever. `id` is marked unconditionally — it is the node the write came
+    // through, whatever the store has been told about its owner.
     arena.mark_dirty(id, crate::tree::flags::DirtyFlags::INTERACTION);
+    for reader in handle.watched_nodes() {
+        if reader != id {
+            arena.mark_dirty(reader, crate::tree::flags::DirtyFlags::INTERACTION);
+        }
+    }
     true
 }

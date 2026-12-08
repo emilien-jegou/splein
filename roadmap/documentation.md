@@ -53,6 +53,18 @@ fragment but an opening example may not.
 
 ## Queued from features
 
+- [ ] 🧭 **A `ref` handle carries an instance's state, and the ref page never says it** (from
+  `axes.md`, landed 2026-12-16) — the page teaches `bind_ref` as geometry and events. It now also
+  addresses the instance's axes: `handle.axes()` is the interface and `handle.axis::<T>("valid")` is a
+  typed read, both usable the moment the body holding the handle runs and live once the element binds.
+  Two things to write down:
+  - a ref is an *address*: a prop can be derived from two children's axes with no signal at the caller,
+    and the derivation follows them (a write fans out to every node whose props read that store);
+  - `expose!(hovered = row.axis::<bool>("hovered"))` is legal, which is how one declared interface
+    mixes a signal the body owns, a bit the engine writes, and another instance's axis.
+  - Gate: the ref page shows one `ref` on a component tag and a sibling prop derived from two
+    handles, and the fence compiles.
+
 - [ ] 🧭 **The inspector can name a component's axes, and no page says so** (from `axes.md`, landed
   2026-12-16) — `Axes::report()` gives each declared name its kind, its source (`Published`,
   `Written`, `Default`, `Unbound`) and the live flag, and the inspector hangs it on

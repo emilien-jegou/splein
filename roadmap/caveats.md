@@ -185,6 +185,19 @@ true".
 
 ## p3 — noted, nothing blocked
 
+- [ ] 🧱 **A reader edge is never pruned** — `Axes` records "who read me" as an `Rc` edge the first
+  time a name is read under a resolve frame (`Axes::note_reader`), and the write path fans out over
+  that graph (`Axes::watched_nodes`). Nothing removes an edge when the reading element unmounts: the
+  source store keeps the dead reader's `Rc` alive, so a long-lived box that is read by a stream of
+  short-lived ones grows a list of stores that will never read again. A stale *node* is harmless
+  (`mark_node_dirty` returns early on an invalid `NodeId`, so a write to a dead owner costs a lookup
+  and nothing else), which is why this is a leak and not a fault.
+  - Why: the edge is discovered lazily by design — a published source is an opaque closure, and the
+    read is the only moment both ends are in hand — so there is no unmount hook that knows about it.
+  - Where: `core/src/dsl/axis.rs` (`AxesState::readers`, `note_reader`, `watched_nodes`).
+  - Gate: an edge dies with its reader — either a weak reference plus a sweep on write, or a prune
+    driven by the node teardown that already runs (`reconcile_children`'s removals).
+
 - [ ] 🧱 **A paint rule only subscribes if it is resolved under an observer** — the surface wrapper
   resolves a component's painted arms at reconcile, and the reads inside the arms (a signal, an axis
   whose source is a signal) are what subscribe the node. Resolved outside an observer the arm has no

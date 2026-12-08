@@ -109,7 +109,6 @@ fn strip_prop_attrs(sig: &mut syn::Signature) {
 fn thread_implicit_params(
     input: &ItemFn,
     clean_sig: &mut syn::Signature,
-    runtime: &TokenStream2,
     group: Option<(&syn::Ident, &Type)>,
 ) -> syn::Result<()> {
     let own = |sig: &syn::Signature, name: &str| {
@@ -170,7 +169,7 @@ fn expand_component(input: ItemFn, args: ScopeArgs) -> syn::Result<proc_macro2::
     let group_refs = group
         .as_ref()
         .map(|(ident, ty)| (ident, ty));
-    thread_implicit_params(&input, &mut clean_sig, &runtime, group_refs)?;
+    thread_implicit_params(&input, &mut clean_sig, group_refs)?;
 
     // The `#[axe(group)]` argument stays the body's own to splat; the *handle* behind it is what
     // `expose!` publishes through, so it is put in scope here rather than spelled by every body.

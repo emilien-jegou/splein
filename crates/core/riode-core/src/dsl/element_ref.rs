@@ -3,6 +3,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use crate::dsl::axis::{Axes, Axis};
 use crate::event::{EventStream, TypedListeners};
 use crate::foundation::snapshot::GeometrySnapshot;
 use crate::foundation::{Point, ResolvedRect};
@@ -44,6 +45,13 @@ pub struct ElementRef {
     /// Created with the handle rather than at bind, so a subscription made before the element exists
     /// (the normal case — a body runs once, before reconciliation) is waiting for it.
     listeners: TypedListeners,
+    /// The axes of the element this handle names, deferred until the element binds.
+    ///
+    /// Geometry and events are pulled from an instance; its *state* was not reachable at all, which
+    /// is why two `Input`s in one body had two `focused` axes and a sibling could read neither. The
+    /// handle resolves when reconciliation installs the element's store, so a condition written
+    /// beside the element can already read it.
+    axes: Axes,
 }
 
 impl ElementRef {
@@ -56,6 +64,7 @@ impl ElementRef {
             snapshot,
             runtime,
             listeners: TypedListeners::default(),
+            axes: Axes::deferred(),
         }
     }
 
@@ -76,6 +85,30 @@ impl ElementRef {
     /// The runtime this handle reads from.
     pub fn runtime(&self) -> Rc<RefCell<ReactiveRuntime>> {
         Rc::clone(&self.runtime)
+    }
+
+    /// The axes of the element this handle names, as a deferred handle: readable now, live once the
+    /// element mounts.
+    ///
+    /// A read made before the bind answers "nothing publishes this", which is the truth at that
+    /// instant — the element does not exist. Cloning is a refcount bump, so a condition can hold one
+    /// copy and the reconciler another.
+    pub fn axes(&self) -> Axes {
+        self.axes.clone()
+    }
+
+    /// One named axis of the element this handle names: `user.axis::<bool>("valid")`.
+    ///
+    /// The typed form of [`ElementRef::axes`], so a sibling's prop can be
+    /// `disabled={move || !user.axis::<bool>("valid").is_set()}` without naming the store.
+    pub fn axis<T: Clone + 'static>(&self, name: &'static str) -> Axis<T> {
+        self.axes.axis(name)
+    }
+
+    /// Points this handle's axes at the store the element owns. Called by reconciliation, not by
+    /// client code.
+    pub(crate) fn bind_axes(&self, axes: &Axes) {
+        self.axes.bind_to(axes);
     }
 
     /// Whether the handle has been bound to a live element yet.

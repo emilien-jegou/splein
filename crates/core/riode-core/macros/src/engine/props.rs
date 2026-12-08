@@ -510,6 +510,13 @@ pub(crate) fn expand_props(
         },
         None => quote! {},
     };
+    // The instance's interface is handed to the wrapper, which installs it on the tag's own node:
+    // that is what gives `ref={handle}` something to address. A component that declares no group
+    // hands nothing — an empty store on the node would answer `false` to a name nobody declared.
+    let surface_axes = match group {
+        Some(_) => quote! { __surface.axes = ::std::option::Option::Some(self.axes.handle.clone()); },
+        None => quote! {},
+    };
 
     // Universal surface setters: every `#[component]` props builder carries a
     // `SurfaceProps`, and `SurfaceProps::apply` routes geometry, spacing, and
@@ -614,7 +621,9 @@ pub(crate) fn expand_props(
             #bundle_method
 
             pub fn build(self) -> #runtime::__contract::Element {
-                let props = #public_props { #(#takes,)* key: self.key, surface: self.surface };
+                let mut __surface = self.surface;
+                #surface_axes
+                let props = #public_props { #(#takes,)* key: self.key, surface: __surface };
                 #axes_value
                 let el = #runtime::dsl::component::IntoElement::into_element(#component_call);
                 let el = props.surface.apply(el);

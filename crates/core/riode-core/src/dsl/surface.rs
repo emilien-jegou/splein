@@ -70,6 +70,13 @@ pub struct SurfaceProps {
     /// carries. Delivering them here is what makes the arm impossible to drop in silence.
     pub paint_when: Vec<crate::dsl::PaintArm>,
     pub handlers: HandlerSet,
+    /// The axes interface this component instance publishes, when the component declares one.
+    ///
+    /// A component tag has no box of its own, so the interface would otherwise live only on the
+    /// root box the body splatted it onto — unreachable for anyone outside the body. Installing it
+    /// here is what makes `ref={user}` an address: the ref's axes resolve to this handle, which is
+    /// the same store the body publishes into.
+    pub axes: Option<crate::dsl::axis::Axes>,
     pub element_ref: Option<super::element_ref::ElementRef>,
     pub portal_ref: Option<super::portal_ref::PortalRef>,
 }
@@ -458,8 +465,24 @@ impl ElementNode for SurfaceElement {
             overlay_handlers(&mut handlers, p.handlers.clone());
             node.state.input.handlers = NodeHandlers::from_store(handlers);
         }
+        // An instance's interface reaches the tree here. A box the body already declared keeps its
+        // own store — the group's names and the engine's are one table, and overwriting it would
+        // silently retire `hovered` on the very box that owns it.
+        if let Some(axes) = &p.axes {
+            if arena.get(id).state.input.axes.is_none() {
+                arena.get_mut(id).state.input.axes = Some(crate::dsl::axis::AxisBits {
+                    handle: axes.clone(),
+                });
+                axes.install(id);
+            }
+        }
         if let Some(element_ref) = &p.element_ref {
             element_ref.bind(id);
+            // The ref addresses this instance's interface: the same store the body publishes into,
+            // so a read from beside the tag is a read of the component's own state.
+            if let Some(axes) = &p.axes {
+                element_ref.bind_axes(axes);
+            }
             arena.get_mut(id).state.input.typed = element_ref.listeners().clone();
         }
         if let Some(portal_ref) = &p.portal_ref {
