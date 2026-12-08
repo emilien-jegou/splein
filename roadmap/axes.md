@@ -41,8 +41,12 @@ What it replaces: the `Axes` mask minted at the call site and threaded positiona
 - **Invalidation follows the reader, not the writer.** The binding's domain decides what a change dirties;
   a node already registers one subscriber per domain (`dsl/group_def.rs:249`) and `router.bind` maps it to
   flags (`tree/router.rs:78`).
-- **Four operations, four spellings:** expose (the owner publishes), forward (an element republishes an
-  axis), override (a value substituted for a test), mutate (the owner's own signal — never a public setter).
+- **Three operations in the DSL, and forcing is the engine's.** Expose: the owner publishes a signal as
+  an axis. Forward: an element republishes one. Read: `if @name` and `@name` in value position. Forcing
+  — substituting a value for a test — has **no attribute at all** (owner's call, 2026-12-16): it is an
+  engine-side act on the handle (`Axes::set`, `dsl/axis.rs:140`), because a storybook that forces
+  `focused` must not be spellable in app code and must not claim the component really has focus. A
+  mutation of the owner's own state is the owner's signal, never a public setter.
 - **An axis is declared where it is owned.** A tag's axes are the axes *that tag* states: `<g>`
   declares the engine's five (`group::AXES`), a component declares its own in its signature. Nothing
   else can be named — `<g @my-thing={true}>` invents a vocabulary that no reader shares, so it is a
@@ -270,17 +274,33 @@ the *macro* put in scope — the case this replaces. Nothing checks that the bod
   }
   ```
 
-- [PENDING] 🧭 **`override` is its own door** — today `@name={true}` is one spelling for a header-local
-  override, a forward and a dead publish. The override substitutes what a condition reads and leaves
-  operational state alone.
-  - Why: forcing `@focused` in a storybook must not claim the component has keyboard focus; conflating the
-    two makes both untestable.
-  - Where: `engine/generic.rs` (`axis_seeded_exposed`), `engine/ast.rs`, `engine/component_arms.rs`.
-  - Gate: `<Field override @focused={true} />` renders the focused look while the focus controller reports
-    the field unfocused.
-  - Needs: choose the prefix keyword `override @focused={true}` (reads as a statement, one new token in the
-    attribute position) versus a trailing marker `@focused={true} override` (no new leading token, harder to
-    spot when scanning a tag).
+- [ ] 🧭 **A caller binds an axis, never forces one** — the `@name=` half on a tag is a *forward*: the
+  right-hand side is another declared axis (`<g @hovered={hovered}>`). Two things follow, and both are
+  deletions. `@hovered={true}` stops working — a literal is not an axis — and the header-local override
+  the macro builds today for it goes (`scan.exposed_values` seeding the condition, the shape axes.md
+  used to call "one spelling for an override, a forward and a dead publish"). The only way to force a
+  bit is the engine's `Axes::set` (`dsl/axis.rs:140`), which is what a devtools variant switcher or a
+  test harness calls.
+  - Why: forcing is a *test and tooling* capability that must not appear in a view, and while it is
+    spelled as an attribute, `<Comp @focused={true} />` reads like the caller configuring the component
+    — the one thing an axis cannot be. It also makes the operations countable: bind, read, and nothing
+    else in the DSL.
+  - Where: `engine/generic.rs` (`exposed_name` branch of the builder loop, `scan.exposed_values`),
+    `engine/component_arms.rs` (`cond_exposed`), `dsl/axis.rs:121` (`Axes::set`, `get`).
+  - Gate: `<g @hovered={true} />` is refused naming the rule; `ax.set(bit)` from an engine test is the
+    documented way to force an axis, and devtools renders the forced state as forced.
+  - Owner's call, 2026-12-16: "for the override spelling it will be a pure engine concept, so we won't
+    need to have it in the dsl."
+
+  ```rust
+  // today — an attribute that looks like configuring the component
+  <Field @focused={true} />                    // header-local override of `if @focused`
+  <g @hovered={hovered} if @hovered { … } />   // the forward, which stays
+  // after — the forward is the only `@name=`, and forcing happens on the handle
+  <g @hovered={hovered} if @hovered { … } />
+  <Field @focused={true} />                    // ✗ `@focused` binds an axis; a value is not one
+  ax.set(FOCUSED_BIT);                         // engine side: a storybook, a devtools switch
+  ```
 
 - [ ] 🐛 **A cycle terminates, or is refused** — `<Comp if @disabled { disabled={false} } />` is a value that
   depends on itself; `<g w=200 if @hovered { w=50 } />` oscillates when the pointer sits on the part that
@@ -320,4 +340,4 @@ the *macro* put in scope — the case this replaces. Nothing checks that the bod
 ## Where the design is written down
 
 The reasoning behind the shape is in the git log (`docs(axe): an axis is a component's reactive output`).
-Page work is queued in `documentation.md` when the two `[PENDING]` decisions land.
+Page work is queued in `documentation.md`; no spelling decision is outstanding.

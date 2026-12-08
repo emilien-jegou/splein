@@ -223,15 +223,17 @@ fragment but an opening example may not.
   - Gate: no `.mdx` fence names `riode_primitives`, `paint_vocabulary.rs` stays green, and the page that
     teaches `fill` shows both spellings lowering to the same `Paint`.
 
-- [ ] 🧭 **`@name` is an override, and no page says so** (found 2026-12-16 while closing `axes.md`'s
-  "`@name` is dropped on a component tag" as *wrong*) — the claim was that a component tag throws the
-  attribute away. It does not: `@name={expr}` is collected and the conditions on that same tag read it
-  (`engine/ast.rs`, `component_when_entries` → `cond_exposed`), so it is the storybook/snapshot override that
-  works today. What it does *not* do is reach the component or read the child's state, which is the
-  interface the axes work is for. The pages that show `@name` should say which of the two it is, and
-  the axes pages should not exist until the interface lands.
-  - Gate: the page that shows `@hovered={true}` calls it an override, and no page teaches it as a
-    child→parent read.
+- [ ] 🐛 **The pages that show `@name={expr}` teach a spelling that is being deleted** (found 2026-12-16,
+  re-decided the same day) — `@name={expr}` currently seeds the conditions on that tag, so
+  `<Comp @focused={true} />` is a header-local override that works *today*; that is the shape `axes.md`
+  now deletes, because forcing an axis is an engine act (`Axes::set`), not an attribute a caller writes.
+  A page that teaches it as a storybook trick is teaching what the next commit removes.
+  - Why: of the recon'd spellings, this is the one whose replacement is not another spelling — it is
+    "there is no spelling", which a page has to say out loud or a reader writes it and sees it fail.
+  - Where: `documentation/src/components/sections/{38Components,63Hooks}.mdx` (grep `@`), and the axes
+    pages when they are written.
+  - Gate: no fence writes `@name={…}` with a value on the right, and the axes page says forcing is
+    engine-side.
 
 - [ ] 🧭 **A condition costs what it reads** (behaviour change, 2026-12-16) — `if @hovered { fill=… }` and
   `if @hovered { w=320 }` now differ where it matters: the axis write no longer picks a domain, it names
