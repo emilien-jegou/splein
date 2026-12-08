@@ -87,6 +87,42 @@ pub type AxisValue = Rc<dyn Any>;
 
 type Erased = AxisValue;
 
+/// Where an axis's current value comes from, as a tool reports it.
+///
+/// The distinction is the one an author cannot see from the DSL: a name the call site wrote
+/// (`@open={true}`), a name a body publishes (`expose!(open = is_open)`), a name the declaration
+/// defaults, and a name nothing answers yet. An axis that "does nothing" is usually the last one, and
+/// this is what says so.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AxisSource {
+    /// A body published a source: the read stays live.
+    Published,
+    /// A value was written, once: a call-site override, or the engine's own latch.
+    Written,
+    /// The declaration states a default and nothing has overridden it.
+    Default,
+    /// Neither written, published, nor defaulted — the axis answers nothing.
+    Unbound,
+}
+
+/// One declared axis, as a tool reads it: the name, what the runtime does with it, where the value
+/// comes from, and the value itself when it is one this report can render.
+///
+/// A typed axis carries only [`AxisReport::flag`]'s absence: an `Rc<dyn Any>` has no `Display`, and
+/// inventing one (a blessed type list) is the closed vocabulary this design deleted. `bound` still
+/// answers the question that matters — *is anything publishing this name*.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AxisReport {
+    /// The name a condition tests, without the `@`.
+    pub name: &'static str,
+    /// What the runtime does with it once written.
+    pub kind: AxisKind,
+    /// Where the current value comes from.
+    pub source: AxisSource,
+    /// The live value, for a boolean axis — the only one the report can render without a type.
+    pub flag: Option<bool>,
+}
+
 /// One named axis of one instance: its current value, and the source that publishes it.
 ///
 /// There is no bit index and no capacity limit. A name is a name: the position it holds in the
@@ -274,6 +310,39 @@ impl Axes {
         };
         let erased: Rc<dyn Fn() -> Erased> = Rc::new(move || Rc::new(source()) as Erased);
         state.slots[index].source = Some(erased);
+    }
+
+    /// Every declared axis with where its value comes from and what it reads.
+    ///
+    /// What a devtools panel lists, and what makes "this axis does nothing" answerable: an
+    /// `Unbound` name is a condition nobody feeds, a `Published` one is live, and a `Written` one is
+    /// a statement the call site made once.
+    pub fn report(&self) -> Vec<AxisReport> {
+        let state = self.state.borrow();
+        state
+            .slots
+            .iter()
+            .map(|slot| {
+                let source = if slot.source.is_some() {
+                    AxisSource::Published
+                } else if slot.value.is_some() {
+                    AxisSource::Written
+                } else if slot.default.is_some() {
+                    AxisSource::Default
+                } else {
+                    AxisSource::Unbound
+                };
+                let flag = slot
+                    .resolved()
+                    .and_then(|value| value.downcast_ref::<bool>().copied());
+                AxisReport {
+                    name: slot.name,
+                    kind: slot.kind,
+                    source,
+                    flag,
+                }
+            })
+            .collect()
     }
 
     /// Every declared name with the boolean it holds, for a tool that renders a variant switcher.

@@ -53,6 +53,15 @@ fragment but an opening example may not.
 
 ## Queued from features
 
+- [ ] 🧭 **The inspector can name a component's axes, and no page says so** (from `axes.md`, landed
+  2026-12-16) — `Axes::report()` gives each declared name its kind, its source (`Published`,
+  `Written`, `Default`, `Unbound`) and the live flag, and the inspector hangs it on
+  `InspectedBox::axes` beside the argument manifest. The devtools page should show what the panel
+  says about state, and one sentence should explain the distinction that matters: an axis that
+  nothing feeds reads `false` exactly like one that is off, and `Unbound` is how a tool tells them
+  apart.
+  - Gate: the devtools page shows one `#[axes]` declaration and the report rows a panel draws for it.
+
 - [ ] 🧭 **A painted attribute under `if` on a component tag lands on its root, and `<g when=…>` is
   gone** (from `axes.md`, landed 2026-12-16) — `if @open { fill=0x27272A }` written on a component tag
   is a `PaintArm` on the surface wrapper: it paints the component's own root node, over whatever the

@@ -44,6 +44,7 @@ fn picks_the_topmost_box_containing_the_point() {
             fill: None,
             props: Vec::new(),
             manifest: &[],
+            axes: Vec::new(),
         },
         InspectedBox {
             rect: ResolvedRect::new(10.0, 10.0, 50.0, 50.0),
@@ -51,6 +52,7 @@ fn picks_the_topmost_box_containing_the_point() {
             fill: None,
             props: Vec::new(),
             manifest: &[],
+            axes: Vec::new(),
         },
     ];
     // Inside both: the later (topmost) box wins.
@@ -69,6 +71,7 @@ fn reports_size_role_and_fill() {
         fill: Some(Color::hex(0x1C1C22)),
         props: Vec::new(),
         manifest: &[],
+        axes: Vec::new(),
     };
     let text = crate::report::label(&inspected);
     assert!(text.contains("128"), "size missing: {text}");
@@ -84,6 +87,7 @@ fn reports_fill_none_without_a_solid_pass() {
         fill: None,
         props: Vec::new(),
         manifest: &[],
+        axes: Vec::new(),
     };
     let text = crate::report::label(&inspected);
     assert!(text.contains("fill none"), "fill none missing: {text}");

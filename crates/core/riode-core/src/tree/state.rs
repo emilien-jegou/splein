@@ -121,6 +121,22 @@ pub struct InputState {
     pub(crate) typed: crate::event::TypedListeners,
 }
 
+impl NodeState {
+    /// The axes this node declares, as a tool reads them: name, kind, where the value comes from,
+    /// and the value itself when it is a flag.
+    ///
+    /// Empty for a node whose element declares none. This is the seam a devtools panel paints from —
+    /// an axis that "does nothing" is `AxisSource::Unbound` here, which is the answer an author
+    /// cannot get from the view.
+    pub fn axes_report(&self) -> Vec<crate::dsl::axis::AxisReport> {
+        self.input
+            .axes
+            .as_ref()
+            .map(|bits| bits.handle.report())
+            .unwrap_or_default()
+    }
+}
+
 /// Retained paint output: owned by the scene domain.
 #[derive(Default, Clone)]
 pub struct SceneState {

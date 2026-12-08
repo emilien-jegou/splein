@@ -1,5 +1,6 @@
 // Responsibility: The inspector's data model — what one inspected box is, how boxes are sampled from the arena, and how a hover point picks one.
 
+use riode_core::dsl::axis::AxisReport;
 use riode_core::dsl::component_manifest::ComponentArg;
 use riode_core::dsl::AppliedProp;
 use riode_core::foundation::{Chain, Color, Key, ResolvedRect};
@@ -24,6 +25,12 @@ pub struct InspectedBox {
     /// where it lands, so naming a component needs no registry and a component's own arguments cost
     /// no per-component code. Empty for a box that is not a component's root.
     pub manifest: &'static [ComponentArg],
+    /// The axes this box declares, with where each value comes from and what it reads.
+    ///
+    /// The half of the surface a `@name` condition depends on and the view cannot show: `Unbound` is
+    /// a condition nobody feeds, `Published` is one a body drives, `Written` is a statement the call
+    /// site made once. Empty for a box that claims no state.
+    pub axes: Vec<AxisReport>,
 }
 
 /// The boxes an overlay frame outlines: non-empty, inside the viewport, in paint order.
@@ -50,6 +57,7 @@ fn visit(arena: &TreeArena, id: NodeId, viewport: ResolvedRect, out: &mut Vec<In
                 .component_owner
                 .as_ref()
                 .map_or(&[], |owner| owner.manifest),
+            axes: node.state.axes_report(),
         });
     }
     for child in arena.children(id) {

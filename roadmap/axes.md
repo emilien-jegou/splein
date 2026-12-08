@@ -244,15 +244,21 @@ group's paint entries now keep write order and sort internally instead of being 
     identity impl) does not exist — it was written down without being tried, then reverted because
     nothing hands a body an `Axis` to pass. The conversion is the cheap half; the handle is the item.
 
-- [ ] 🧭 **A devtools panel can read an interface** — names, types, sources and current values per
-  component instance.
-  - Why: an axis that "does nothing" is the current failure mode, and the panel is how an author tells a
-    broken invitation from a broken condition.
-  - Where: `crates/core/riode-devtools`.
-  - Gate: the panel lists a component's declared axes with their bound source and live value.
+**A panel can read an interface (2026-12-16).** `Axes::report()` answers per declared name: the
+kind, where the value comes from (`AxisSource::Published` for `expose!`, `Written` for a call-site
+override or an engine latch, `Default` for `#[axe(default = …)]`, `Unbound` for nothing), and the
+live flag when the axis is a boolean. The inspector samples it into `InspectedBox::axes`, beside the
+`MANIFEST` it already read — so the panel lists a component's interface without a registry and without
+per-component code. `Unbound` is the answer an author cannot get from the view: `if @hovered` is false
+and *nothing feeds hovered* are the same frame. Two facts fell out and are pinned: the engine's own
+`selected` is `Written` (the selection rule clears it at build) while `disabled` is `Unbound`, and a
+`<g>` declares all five names whether or not anything happens to it. What is still the owner's is the
+*drawing*: the panel paints from these fields, and a typed axis shows only that something answers —
+an `Rc<dyn Any>` has no `Display`, and a blessed type list is the closed vocabulary this design
+deleted.
 
 ## Where the design is written down
 
 The reasoning behind the shape is in the git log (`docs(axe): an axis is a component's reactive output`).
-Page work is queued in `documentation.md`. One spelling decision is still
-outstanding — how an axis is republished on an inner element (p2, above).
+Page work is queued in `documentation.md`. One capability is still
+outstanding — how an instance is addressed from outside its own header (p3, above).
