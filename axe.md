@@ -100,7 +100,10 @@ fn Button(
 }
 ```
 
-#[component]
+> **Settled in §2d: V2 only** — `#[axe(extend)] axes: Axes` (one name, not `GroupAxes`) and `@=axes`.
+> V1 is rejected because a bit lives in a mask and the mask has to enter the component as an argument,
+> so the per-axis publish degenerates to one line per axis of the plumbing it says it removes.
+
 
 `component_axes::axes_tokens` emits `impl Button { pub const AXES: &[AxisSpec] }` plus `impl HasAxes
 for Button`, both in *declaration order*, and the doc comment says so: "Declaration order is the bit
@@ -175,7 +178,7 @@ It is also half-wired to a second, dead mechanism: `@name=value` additionally lo
 a typed `read::<T>()` — into `GroupDef.exposed_attributes`. **Nothing reads that vector.** The only two
 uses of the field in the tree are the two `push`es, and `read::<T>()` has no caller. See §6.B.
 
-### d. Share a handle — and why `axes=axes` should not be a spelling
+### d. Share a handle — one argument, one splat
 
 Today the body receives an implicit `axes: Axes` and hands it to its own box, so the whole passthrough
 is written out by hand once per component:
@@ -193,38 +196,43 @@ says nothing — and worse, it is the author's job to remember, so a component t
 loses every axis condition. The handle is not information; it is plumbing that follows from the axis
 names the body tests.
 
-**Both proposed spellings replace it with a publish**, and the publish door already exists (`@name=`,
-§2c) — this is just what it is *for*:
+**The answer: the mask is one argument and one splat.**
 
 ```rust
-// V1, selective: the `#[axe]` name is in scope as a live read of that axis,
-// and `@name=` publishes it on this element
 #[component]
-fn Button(#[axe] hovered: bool, #[axe] pressed: bool, label: String) -> impl IntoElement {
-    view! { <g @hovered={hovered} @pressed={pressed}
-               if @hovered { fill="#2a2a31" }
-               if @pressed { fill="#3a3a44" } … /> }
-}
-
-// V2, whole mask: one argument names the group, `@=` splats it
-#[component]
-fn Button(#[axe(extend)] axes: GroupAxes, label: String) -> impl IntoElement {
+fn Button(#[axe(extend)] axes: Axes, label: String) -> impl IntoElement {
     view! { <g @=axes if @hovered { fill="#2a2a31" } if @pressed { fill="#3a3a44" } … /> }
 }
 ```
 
-What makes this better than a rename:
+`#[axe(extend)]` is the one declaration that names no axes: it says "this component takes the mask it
+was given and owns it". `@=axes` splats that mask onto the element, which is the only door that attaches
+a handle wholesale, and §D holds — one mask, one element.
 
-- **the mask becomes implied by the bindings.** If a condition reads `@hovered` and the element
-  publishes it, the element must hold the handle that bit lives on — so the macro attaches it. An author
-  cannot forget the line, because there is no line.
-- **one door, not two.** `@name=` is already "bind a value a condition can test"; V1 makes an axis one
-  more source of such a value, and V2 makes the whole mask one. Nothing new is learned.
-- **`#[axe]` stops being a dead argument.** Today the name vanishes from the signature and only its
-  order matters (§E); with V1 the name *is* the handle, so the declaration has a reason to be spelled as
-  an argument.
-- **V2 has one rule to state:** a mask is a bit set per axis, so one element owns it. Splatting `@=axes`
-  onto two boxes aliases their bits (§D) — one box per handle.
+What this buys, and why it is not a rename:
+
+- **the line is information.** `@=axes` says *this element owns the mask I was handed*; `axes=axes` said
+  the same thing through a handle name, which is why it read as noise and could be omitted.
+- **`axes=` stops being an author spelling.** A publish attaches a mask because an axis is being
+  published; a splat attaches one because a whole mask is being handed over. Two reasons, one type, and
+  no third spelling to remember.
+- **the declaration stays one door.** `#[axe] hovered: bool` declares one name, `#[axe(extend)] axes:
+  Axes` declares the rest — same attribute, same argument position.
+
+**The rejected per-axis form**, because it looks cleaner than it is:
+
+```rust
+// rejected: one publish per axis the body tests
+view! { <g @hovered={hovered} @pressed={pressed} if @hovered { … } if @pressed { … } /> }
+```
+
+`hovered` here is a live read of bit `HOVERED`. But a bit lives in a mask, and a mask has to *enter* the
+component from whoever owns it: `#[axe]` names carry no bits of their own. So the macro would have to
+reintroduce the implicit `axes` parameter behind the name, and `@hovered={hovered}` degenerates to "this
+element owns the mask that name came from" — one line per axis, the same plumbing under a new spelling.
+If instead the macro attaches the mask because the body *tests* `@hovered`, there is no line at all and
+also no mask to attach, because nothing was passed in. The mask must be an argument; that is the whole
+of the decision.
 
 `axes=handle` stays, for the case the DSL cannot imply: a hand-built element given a mask that came
 from somewhere other than its own component's parameters.
@@ -624,13 +632,14 @@ One page of DSL, so the rest of the plan has a target:
 
 ```rust
 #[component]
-#[axes(hovered, pressed, open)]           // one spelling (§6.6); `open` is an owner axis
-fn Menu(items: Prop<Vec<Item>>, open: Signal<bool>) -> impl IntoElement {
+fn Menu(
+    #[axe(extend)] axes: Axes,               // the mask enters once, as an argument (§2d)
+    #[axe] open: bool,                       // an owner axis, declared like an engine one (§6.6)
+    items: Prop<Vec<Item>>,
+) -> impl IntoElement {
     view! {
         <col gap=8
-             @hovered={hovered}                     // the mask is published by its bindings; there is
-             @pressed={pressed}                     //   no `axes=axes` line to forget (§2d)
-             @open={open}
+             @=axes                                 // one splat attaches it; no `axes=axes` line to forget
              disabled={!ready}                      // a value or a binding, and it clears
              if @hovered { fill="#18181b" }         // paint class: cheap, no relayout
              if @hovered { transform="scale 1.01" } // paint class
@@ -641,6 +650,9 @@ fn Menu(items: Prop<Vec<Item>>, open: Signal<bool>) -> impl IntoElement {
         </col>
     }
 }
+
+// the caller hands the axis over through the same door the router writes it by
+<Menu @open={open} items={rows} />
 
 // force a state — storybook, snapshot, demo — with no pointer and no declaration needed
 <Menu @hovered={true} if @hovered { fill="#18181b" } />
@@ -875,28 +887,36 @@ exposed value (B). Nothing in between.
 **Why.** Five names, three kinds, one kind in use. An app's own `open`/`checked`/`dragging` cannot join
 the handle, the router or `Axes::get`.
 
-**And `axes=` stops being an author spelling (§2d).** An axis name declared by `#[axe]` / `#[axes]` is in
-scope as a live read, `@name={it}` publishes it on the element, and the element acquires the handle
-because a published axis implies one. `@=axes` splats a whole mask for the component that wants all of
-it. The only survivor is `axes=handle` for a hand-built element whose mask came from elsewhere.
+**And `axes=` stops being an author spelling (§2d).** The mask is one argument and one splat — no
+per-axis publish, for the reason §2d gives: a bit lives in a mask, and the mask has to enter the
+component as an argument.
 
 ```rust
-// V1, selective: one publish per axis the body tests
-<g @hovered={hovered} @pressed={pressed} if @hovered { … } />
-
-// V2, whole mask: one argument, one splat, and one rule — a mask belongs to one element (§D)
+// one argument, one splat, one rule — a mask belongs to one element (§D)
 #[component]
-fn Button(#[axe(extend)] axes: GroupAxes, label: Prop<String>) -> impl IntoElement {
+fn Button(#[axe(extend)] axes: Axes, label: Prop<String>) -> impl IntoElement {
     view! { <g @=axes if @hovered { … } if @pressed { … }> {label} </g> }
 }
 ```
 
-```rust
-// declaration: an owner axis is a Toggle by default
-#[component]
-#[axes(hovered, open, loading)]     // hovered is engine; open and loading are owner axes
-fn Panel(…) -> impl IntoElement { … }
+An owner axis is declared the way an engine axis is — one argument, one attribute — and its kind is
+spelled only when it is not the default:
 
+```rust
+#[component]
+fn Panel(
+    #[axe(extend)] axes: Axes,
+    #[axe] open: bool,              // an owner axis; `Toggle` is the default kind for a declared name
+    #[axe(selection)] tab: bool,    // a `Selection`: one of a set the owner chooses
+    title: Prop<String>,
+) -> impl IntoElement { … }
+```
+
+`#[axes(...)]` does not exist and is not coming back (§5.F keeps the removal): a declaration is an
+argument, so it is checked like one — duplicated, misspelled against the engine vocabulary, or named
+twice is a compile error in the same place.
+
+```rust
 // the app writes it through the same door the router does
 <Panel @open={open} />              // a binding
 // or, for imperative code, the handle:
@@ -910,7 +930,7 @@ panel_axes.set(open_id, true);
 // axis.rs — capacity and the owner range
 #[derive(Clone, Copy)]
 pub struct AxisMask(u16);            // was u8; `AXIS_CAPACITY` follows to 16
-pub const FIRST_OWNER: u8 = 5;       // owner axes are assigned from here by the `#[axes]` macro
+pub const FIRST_OWNER: u8 = 5;       // owner axes are assigned from here by the `#[axe]` macro
 ```
 
 **Done when** a component declares `open`, a signal drives it, and `@open` behaves exactly like
@@ -935,11 +955,11 @@ pub const FIRST_OWNER: u8 = 5;       // owner axes are assigned from here by the
 | # | decision | default if nobody answers |
 | --- | --- | --- |
 | 1 | `@name`: delete the publish or wire it into the parent's scope (§6.5) | delete |
-| 2 | declaration spelling: `#[axes(...)]` on the component, or keep `#[axe]` arguments | `#[axes(...)]` |
+| 2 | declaration spelling: `#[axes(...)]` on the component, or keep `#[axe]` arguments | `#[axe]` arguments; `#[axes(...)]` is deleted — `#[axe] name: bool` declares one axis, `#[axe(extend)] axes: Axes` declares the rest |
 | 3 | does a conditional on a **required** prop become a compile error, or is `Prop` enough | compile error |
 | 4 | capacity: widen the mask to `u16` now, or keep 8 and refuse a sixth axis | widen in step 6 |
 | 5 | is `role`-style a11y a valid conditional target (§6.4 makes it legal) | yes |
-| 6 | axes passthrough: V1 selective `@hovered={hovered}`, or V2 `#[axe(extend)]` + `@=axes` (§2d) | both; V2 for a component that tests several axes |
+| 6 | axes passthrough: V1 selective `@hovered={hovered}`, or V2 `#[axe(extend)]` + `@=axes` (§2d) | V2 only. V1 is rejected: a bit lives in a mask, the mask must enter as an argument, so V1 reintroduces the implicit parameter behind one line per axis |
 | 7 | braces are getters (§3b): accept the side-effect footgun and document it, or land it as a hard error for `#[component]` props only | accept and document |
 
 ## 9. The rule, restated
