@@ -7,6 +7,30 @@ use crate::reactive::{ReactiveRuntime, SubscriberId};
 use crate::tree::flags::DirtyFlags;
 use crate::tree::id::NodeId;
 
+/// How many reactive subscribers the tree holds, per invalidation domain.
+///
+/// The number a binding costs, countable: a node gets **one** subscriber per domain it is dirty in,
+/// however many bindings it carries, so the cost of the reactive lane is the number of nodes that are
+/// dirty in a domain rather than the number of props written. `total` sums the four.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SubscriberCounts {
+    /// Nodes whose bindings can change a box (measure and layout).
+    pub measure: usize,
+    /// Nodes whose bindings can change a box's position without resizing it.
+    pub layout: usize,
+    /// Nodes whose bindings can change what is painted.
+    pub paint: usize,
+    /// Nodes whose bindings can move a scroll offset.
+    pub scroll: usize,
+}
+
+impl SubscriberCounts {
+    /// Every subscriber, across the four domains.
+    pub fn total(&self) -> usize {
+        self.measure + self.layout + self.paint + self.scroll
+    }
+}
+
 /// Manages subscriber allocation and invalidation routing for arena nodes.
 #[derive(Default)]
 pub struct SubscriberRouter {
@@ -22,6 +46,19 @@ impl SubscriberRouter {
     /// Creates a new subscriber routing table.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// How many subscribers each domain holds.
+    ///
+    /// For a tool, a benchmark, or a probe that has to state what a binding costs — the same data the
+    /// inspector reads, without keeping a second tally that could drift from the tables.
+    pub fn counts(&self) -> SubscriberCounts {
+        SubscriberCounts {
+            measure: self.node_measure_subs.len(),
+            layout: self.node_layout_subs.len(),
+            paint: self.node_paint_subs.len(),
+            scroll: self.node_scroll_subs.len(),
+        }
     }
 
     /// Obtains or allocates a measurement subscriber for a node.

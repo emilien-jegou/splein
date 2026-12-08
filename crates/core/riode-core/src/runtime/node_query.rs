@@ -76,6 +76,15 @@ impl<'a> NodeQuery<'a> {
         crate::input::hit::top_key(&self.scheduler.arena, self.scheduler.root, Point::new(x, y))
     }
 
+    /// How many reactive subscribers the tree holds, per invalidation domain.
+    ///
+    /// A node holds **one** subscriber per domain it is dirty in, however many bindings it carries, so
+    /// this answers what the reactive lane costs: nodes, not props. A probe that wants to state the
+    /// cost of a binding reads it before and after building the view.
+    pub fn subscriber_counts(&self) -> crate::tree::SubscriberCounts {
+        self.scheduler.router.counts()
+    }
+
     /// Runs a closure over the tree, for reads no key-based query covers.
     pub fn with_arena<R>(&self, visit: impl FnOnce(&TreeArena, NodeId) -> R) -> R {
         visit(&self.scheduler.arena, self.scheduler.root)

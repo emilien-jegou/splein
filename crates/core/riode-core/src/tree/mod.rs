@@ -112,7 +112,7 @@ pub use kind::{EditOutcome, LeafChange, LeafDirt, MeasureCtx, NodeKind, Primitiv
 pub use leaf_adapter::{LeafAdapter, LeafPaint, LeafRefit, LeafShape};
 pub use node::{LayoutNode, PaintLayer};
 pub use registry::KeyRegistry;
-pub use router::SubscriberRouter;
+pub use router::{SubscriberCounts, SubscriberRouter};
 pub(crate) use slot_phase::SlotPhase;
 pub use state::{CoreState, InputState, LeafStateSlot, NodeState, PaintState, SceneState};
 pub(crate) use state::StaticProof;

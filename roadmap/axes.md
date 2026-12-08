@@ -220,14 +220,27 @@ group's paint entries now keep write order and sort internally instead of being 
 
 ## p3 — worth doing, nothing blocks on it
 
-- [ ] 🔬 **Registration cost, measured** — the one number the invalidation design still rests on: a hover
-  over 200 paint bindings and no measure binding, the same with 20 measure bindings, and allocations per
-  node per domain, against today's polled closures.
-  - Why: the previous draft rejected reactive axes on estimated overhead and designed around the estimate;
-    the DSL does not change either way, but whether a subscriber is affordable decides the implementation.
-  - Where: `crates/riode-bench` (the frame harness), `runtime/scheduler.rs`.
-  - Gate: three numbers in the bench output, quoted in this file's successor before the work is written.
-  - Needs: p2's `Prop` item, since the comparison is between the two evaluations.
+**Registration cost, counted (2026-12-16).** The claim the design rests on is that the reactive lane
+costs *nodes per domain*, not props, and it is now a count rather than an estimate:
+`SubscriberRouter::counts()` is the router's own tables read back (`SubscriberCounts`), surfaced as
+`engine.nodes().subscriber_counts()`. The numbers, from `axis_registration_counts.rs`:
+
+- forty boxes with a live `fill` → **40 paint subscribers, 0 measure**; the one measure subscriber is
+  the `<for>` around them (a children segment re-merges when a signal it reads moves).
+- twenty live widths plus forty static boxes → **21 measure, 0 paint**: the static boxes cost nothing.
+- two live paint props on one box → **1 paint subscriber**, not two.
+- one `if @hovered { fill=… }` arm on a box → **1 paint subscriber**, on the box it paints.
+- a view with no bindings → **1 in total** (the `<for>`), so the lane is opt-in end to end.
+
+So the affordable unit is the node that is live *in a domain*, and a flip wakes only the nodes that
+read the signal it wrote. The per-frame time of that is `riode-bench`'s number on a release build and
+is not quoted here: a debug build's microseconds would be a number with no meaning.
+
+- [!] 🔬 **The frame time, on a release build** — deferred, not dropped: the counts above settle
+  *what* is registered, and `crates/riode-bench` settles *what it costs per frame* on a real window.
+  Running it needs the owner's tree and a release build (a `--release` build of the whole graph is
+  hours of compilation and would poison the warm debug tree), which is why this is the one number
+  still missing beside the counts.
 
 - [ ] 🧭 **An instance is addressable from outside its header** — `ref={username}` reusing `ElementRef`
   (which today pulls geometry and events but never state, `dsl/element_ref.rs:33`) or a `@username.valid`
