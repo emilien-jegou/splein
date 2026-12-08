@@ -213,45 +213,33 @@ That is the "vacuously true" shape: nothing to audit, because a mismatch cannot 
   - Gate: `rg "fn [a-z0-9_]+_when\b"` finds only `use_interval_when`; `conditional_setters_probe.rs` is
     deleted with the setters it pins; `<g w={100} if @hovered { w=320 } />` still compiles and its arm
     resolves through `Prop::when`.
-  - **Both shapes landed 2026-12-16: 24 names, 24 twins gone, and two helpers that cover the rest.**
+  - **Both shapes landed 2026-12-16: 24 names, 24 twins gone.** `GroupElement::gated(condition, |g| g.p(8))`
+    runs the *ordinary* setter with the condition in force, so no twin is left to drift: the schema
+    marks the name `GATED` and the lowering calls it plainly inside `gated`. Two helpers cover it —
     `arm_part` (a part merges, its identity when off) and `arm_or` (a value composes, the base when
-    off, the type's default when no base) are the whole of a conditional layout write — every remaining
-    name is one field made a `Prop` plus one of those two calls.**
-  - **The merged families: padding and margin (14 names).** `GroupElement::gated(condition, |g| g.p(8))`
-    runs the *ordinary* setter with the condition in force, so there is no `p_when` twin left to drift:
-    the schema marks `p`/`px`/`py`/`pt`/`pb`/`pl`/`pr` `GATED`, the lowering calls them plainly inside
-    `gated`, and the field is one `Prop<Padding>` the parts merge into (`Prop::combine`), with an
-    inactive arm contributing the merge's *identity* rather than a zero. That last part is the whole
-    trick: `if @pressed { p=16 }` over `p=4` reads 4 while the arm is off, because `Padding::ZERO` states
-    nothing about any side (probe: `padding_part_probe.rs`, both halves). Seven names and their twins
-    gone; margin is the same field and the same seven twins (`Border`-style precedence lives in
-    `Margin::merged`, so nothing new was needed).
+    off, the type's default when no base) — so a remaining name is one `Prop` plus one such call.
+  - **The merged families: padding and margin (14 names).** One `Prop<Padding>` the parts merge into,
+    an inactive arm contributing the merge's *identity* rather than a zero: `if @pressed { p=16 }` over
+    `p=4` reads 4 while the arm is off, because `Padding::ZERO` states nothing about any side (probe:
+    `padding_part_probe.rs`). Margin is the same field and the same seven names.
   - **The replacing family: `is_overlay`, `overscroll`, `isolate_children`, `w`, `h`, `z`, `transform`,
-    `visible`, `scroll_offset_x`, `scroll_offset_y`.** These are one-value props, so an arm is the
-    base's `when` and an inactive arm leaves the base standing (probes: `gated_value_probe.rs` —
-    a size arm flips 100 → 320 → 100 through the engine, and a plain slot stays static where a gated
-    one becomes a binding). The three layout ones were also *static* before (`is_overlay(on: bool)`),
-    so `overscroll={producer}` is new. **18 twins and two `prop_when` remain** (18 + 24 migrated + 2 =
-    the 44 the item counted), and none of them is unblocked: `col`/`row`/`justify`/`items`/`place`/
-    `flow_wrap` write `LayoutConfig`, which is a core type shared with the style, so they need that
-    field refactor first; `clip` (with `clip_x`/`clip_y`) and `gap` (with `gap_x`/`gap_y`) are
-    part/whole cases whose sibling parts cannot express "unstated" in the current types (`ClipAxes`
-    and `Gap` have no absent axis); `scrollable` implies `clip`, so a gated one has to gate a side
-    effect; `position`/`anchor`/`aspect_ratio` have no `IntoProp` impl for their value types; and the
-    `x`/`y` pair is blocked by the transition finding below.
-  - **Two findings block the rest, both checked in the tree 2026-12-16, neither a guess.**
-    First, the family is not one mechanism: seven names are already `Prop`-shaped
-    (`conditional_{width,height,z_index,transform,x,y,visibility}` are `Vec<(condition, Prop<T>)>`),
-    ~30 are plain values resolved through `DynamicGroupLayout`, and the painted slots are
-    `GroupPropEntry.active`. So "delete the setters" is really "make every layout slot a `Prop`" — the
-    shape the padding slice above now demonstrates —
-    which is the same refactor `clunky.md`'s five-length-types item is gated on. Second, the gated
-    `x`/`y` *transition* path consumes the arm list **as data** — `transition.gates(fallback).gate_all(gates)`
-    in `into_def`, because interpolation needs each gate separately to animate an arm activating or
-    deactivating. A composed `Prop` cannot hand that structure back, so a naive deletion costs
-    animated gated motion. The honest order is: layout slots become `Prop` (one field first), the
-    transition layer learns to read a composed prop's gates or the property is decided away, then the
-    setters go. Nothing here should be started by deleting a setter.
+    `visible`, both scroll offsets.** One-value props, so an arm is the base's `when` and an inactive
+    arm leaves the base standing (probe: `gated_value_probe.rs` — a size arm flips 100 → 320 → 100
+    through the engine). The three layout ones were static before, so `overscroll={producer}` is new.
+  - **18 twins and two `prop_when` remain, and none is unblocked.** `col`/`row`/`justify`/`items`/
+    `place`/`flow_wrap` write `LayoutConfig`, a core type shared with the style; `clip`/`gap` are
+    part/whole cases whose siblings cannot say "unstated" (`ClipAxes` and `Gap` have no absent axis);
+    `scrollable` implies `clip`, so a gated one has to gate a side effect; `position`/`anchor`/
+    `aspect_ratio` have no `IntoProp` for their value types; and `x`/`y` are blocked by the finding
+    below. So "delete the setters" is really "make every layout slot a `Prop`" — what the padding slice
+    demonstrates, and the same refactor `clunky.md`'s five-length-types item and its component-tag
+    margin half are gated on.
+  - **The transition finding, still true.** The gated `x`/`y` path consumes the arm list *as data* —
+    `transition.gates(fallback).gate_all(gates)` in `into_def` — because interpolation needs each gate
+    separately to animate an arm activating or deactivating. A composed `Prop` cannot hand that
+    structure back, so a naive deletion costs animated gated motion. The order is: layout slots become
+    `Prop`, the transition layer learns to read a composed prop's gates or the property is decided away,
+    then the setters go. Nothing here should be started by deleting a setter.
 
   ```rust
   // today — two doors for one concept: a setter, and a conditional twin per prop
