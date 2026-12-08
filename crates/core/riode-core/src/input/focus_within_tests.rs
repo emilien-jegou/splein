@@ -29,13 +29,13 @@ fn focus_bits_write_along_the_chain_and_clear_on_blur() {
     router.set_focus(&mut arena, Some(run));
     assert_eq!(router.focused(), Some(run));
     assert!(
-        handle.has(0),
+        handle.has("focused"),
         "the focus owner is inside the box: the box's focused bit is set"
     );
 
     router.set_focus(&mut arena, None);
     assert!(
-        !handle.has(0),
+        !handle.has("focused"),
         "focus left: the box's focused bit is clear"
     );
 }
@@ -59,15 +59,15 @@ fn focus_moving_between_fields_clears_the_field_left_behind() {
 
     let mut router = PointerRouter::new();
     router.set_focus(&mut arena, Some(runs[0]));
-    assert!(handles[0].has(0), "the first field's box sees the owner");
-    assert!(!handles[1].has(0), "the other box does not");
+    assert!(handles[0].has("focused"), "the first field's box sees the owner");
+    assert!(!handles[1].has("focused"), "the other box does not");
 
     router.set_focus(&mut arena, Some(runs[1]));
     assert!(
-        !handles[0].has(0),
+        !handles[0].has("focused"),
         "the focus moved: the field left behind stops ringing"
     );
-    assert!(handles[1].has(0), "the field taken starts ringing");
+    assert!(handles[1].has("focused"), "the field taken starts ringing");
 }
 
 // ── Pressing an empty field takes focus ──────────────────────────────────
@@ -103,7 +103,7 @@ fn pressing_an_empty_editable_run_takes_focus() {
         Some(run),
         "an empty field is still a field: the press focuses it"
     );
-    assert!(handle.has(0), "and its box rings (focus-within)");
+    assert!(handle.has("focused"), "and its box rings (focus-within)");
     let span = arena
         .get(run)
         .kind

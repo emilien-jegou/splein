@@ -182,8 +182,9 @@ fragment but an opening example may not.
   - Where: the axes pages when they are written (`roadmap/axes.md` owns them), plus `38Components.mdx`
     where a component's props are introduced.
   - Gate: no page shows `axes={…}` or `#[axe] name: bool`, and one page shows the three pieces.
-  - Also worth a line where focus is documented: the field wrapper reads `@focused` at the box's bit
-    index (it used to read the component's list's index 0, which is the box's `hovered`).
+  - Also worth a line where focus is documented: the field wrapper lights its ring from `@focused` on
+    the box's own handle. (The bit index it used to read is gone — an axis is read by name now — so the
+    page should speak of the axis, not of a position in a list.)
 
 - [ ] 🧭 **A prop carries its own condition, and the replacement spelling is untaught** (2026-12-16) —
   with the caller-published attributes deleted, "this value while that signal holds" is

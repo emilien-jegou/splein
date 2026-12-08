@@ -141,10 +141,7 @@ pub(crate) fn component_axis_arms(
         cond_exposed.insert(
             name.clone(),
             quote! {
-                __caxes.has(::riode::dsl::axis::bit(
-                    #elements::group::AXES,
-                    #name_lit,
-                ))
+                __caxes.has(#name_lit)
             },
         );
         assertions.push(quote! {

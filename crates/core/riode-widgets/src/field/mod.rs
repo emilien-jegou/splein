@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use riode_core::dsl::axis::{Axes, bit};
+use riode_core::dsl::axis::Axes;
 use riode_core::dsl::element::IntoElement;
 use riode_core::dsl::PropsWhen;
 use riode_core::dsl::flip::use_ref;
@@ -72,29 +72,19 @@ pub(crate) struct FieldSpec {
 }
 
 /// The state a component's `#[axe] focused` declaration provides: the shared
-/// mask the ring's condition reads and the engine writes, the call-site
-/// conditional bag, and the resolved `@focused` bit.
+/// handle the ring's condition reads and the engine writes, and the call-site
+/// conditional bag.
 pub(crate) struct FieldContext {
-    /// The component's axes mask handle.
+    /// The component's axes handle.
     pub(crate) axes: Axes,
     /// The call-site `if @axis { … }` bag (T5.9).
     pub(crate) props_when: PropsWhen,
-    /// The bit of `@focused` in the box's own `AXES`.
-    pub(crate) focused_bit: u8,
 }
 
 impl FieldContext {
     /// Resolves the context from the handle and the call-site bag.
-    ///
-    /// The bit is read from the *box's* list, never the component's: the router writes the bits of
-    /// the node that declared them (`GroupElement::AXES`), and a component's group is a subset in
-    /// its own order — reading `focused` at the group's index 0 would read the box's `hovered`.
     pub(crate) fn of(axes: Axes, props_when: PropsWhen) -> Self {
-        Self {
-            axes,
-            props_when,
-            focused_bit: bit(riode_elements::group::AXES, "focused"),
-        }
+        Self { axes, props_when }
     }
 }
 
@@ -106,14 +96,13 @@ pub(crate) fn field(ctx: FieldContext, spec: FieldSpec) -> GroupElement {
     let empty = use_signal(spec.initial.is_empty());
     let relay = relay(&spec, empty);
     let mask = ctx.axes.clone();
-    let focused_bit = ctx.focused_bit;
     let mut field_box = group()
         .axes(ctx.axes)
         .when(ctx.props_when)
         // The ring reads the same mask the router writes (T5.8); with
         // focus-within it lights the frame the run inside takes focus.
         .prop_when::<stroke_prop>(
-            move || mask.has(focused_bit),
+            move || mask.has("focused"),
             (FOCUS_RING_WIDTH, ACCENT),
         );
     if let Some(w) = spec.w {

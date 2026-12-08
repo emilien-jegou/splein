@@ -141,7 +141,7 @@ fn the_handler_runs_with_the_axis_bit_already_written() {
     let probe = handle.clone();
     arena.get_mut(boxed).state.input.handlers = NodeHandlers::from_store(HandlerSet {
         focus: Handler::new(move |_: &FocusInfo| {
-            sink.borrow_mut().push(probe.has(0));
+            sink.borrow_mut().push(probe.has("focused"));
             Propagation::Bubble
         }),
         ..Default::default()

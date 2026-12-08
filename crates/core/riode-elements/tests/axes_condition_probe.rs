@@ -44,14 +44,7 @@ fn declared_handle(engine: &Engine) -> (riode_core::dsl::axis::Axes, AxisBits) {
         let mut stack = vec![root];
         while let Some(id) = stack.pop() {
             if let Some(bits) = arena.axes_of(id) {
-                return (bits.handle.clone(), AxisBits {
-                    handle: riode_core::dsl::axis::Axes::new(),
-                    hovered: bits.hovered,
-                    pressed: bits.pressed,
-                    focused: bits.focused,
-                    disabled: bits.disabled,
-                    selected: bits.selected,
-                });
+                return (bits.handle.clone(), bits.clone());
             }
             stack.extend(arena.children(id));
         }
@@ -143,14 +136,14 @@ fn hovering_the_box_resolves_its_axis_conditioned_fill() {
     );
 
     let (handle, bits) = declared_handle(&engine);
-    assert_ne!(bits.hovered, AxisBits::UNDECLARED);
+    assert!(bits.declares("hovered"), "a plain group publishes the engine five");
 
     engine.queue_pointer_move(100.0, 100.0);
     engine.advance(1.0 / 60.0);
     engine.frame();
     engine.advance(1.0 / 60.0);
     engine.frame();
-    assert!(handle.has(bits.hovered), "the router wrote the hovered bit");
+    assert!(handle.has("hovered"), "the router wrote the hovered axis");
     assert_eq!(
         compiled_materials(&engine),
         1,
@@ -160,7 +153,7 @@ fn hovering_the_box_resolves_its_axis_conditioned_fill() {
     engine.queue_pointer_move(500.0, 500.0);
     engine.advance(1.0 / 60.0);
     engine.frame();
-    assert!(!handle.has(bits.hovered), "unhover cleared the bit");
+    assert!(!handle.has("hovered"), "unhover cleared the axis");
     assert_eq!(
         compiled_materials(&engine),
         0,
@@ -186,8 +179,8 @@ fn selected_latches_through_the_prop_and_resolves_the_arm() {
     engine.frame();
 
     let (handle, bits) = declared_handle(&engine);
-    assert_ne!(bits.selected, AxisBits::UNDECLARED, "`@selected` resolves on a plain group");
-    assert!(handle.has(bits.selected), "the prop latched the selected bit at reconcile");
+    assert!(bits.declares("selected"), "`@selected` resolves on a plain group");
+    assert!(handle.has("selected"), "the prop latched the selected axis at reconcile");
     assert_eq!(
         compiled_materials(&engine),
         1,
@@ -211,7 +204,10 @@ fn selected_latches_through_the_prop_and_resolves_the_arm() {
     engine.frame();
 
     let (plain_handle, _) = declared_handle(&engine);
-    assert!(!plain_handle.has(bits.selected), "an unselected box carries no bit");
+    assert!(
+        !plain_handle.has("selected"),
+        "an unselected box holds no selected axis"
+    );
     assert_eq!(
         compiled_materials(&engine),
         0,
@@ -244,9 +240,8 @@ fn a_condition_may_state_the_axis() {
     // Building is the assertion: the arm is accepted, and the box it runs on declares the axis
     // its condition reads.
     let (_handle, bits) = declared_handle(&engine);
-    assert_ne!(
-        bits.hovered,
-        AxisBits::UNDECLARED,
+    assert!(
+        bits.declares("hovered"),
         "the axis the arm states is the tag's own"
     );
 }

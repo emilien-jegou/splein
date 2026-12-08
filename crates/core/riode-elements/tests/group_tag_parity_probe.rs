@@ -92,7 +92,7 @@ fn hovered_declared(arena: &riode_core::tree::TreeArena, root: riode_core::tree:
     let mut stack = vec![root];
     while let Some(id) = stack.pop() {
         if let Some(bits) = arena.axes_of(id) {
-            if bits.hovered != riode_core::dsl::axis::AxisBits::UNDECLARED {
+            if bits.declares("hovered") {
                 return true;
             }
         }

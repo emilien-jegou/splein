@@ -1165,7 +1165,7 @@ fn hovers(arena: &TreeArena, id: NodeId) -> bool {
         .input
         .axes
         .as_ref()
-        .is_some_and(|axes| axes.hovered != crate::dsl::axis::AxisBits::UNDECLARED)
+        .is_some_and(|axes| axes.declares("hovered"))
 }
 
 /// The closest node that is an ancestor of both `a` and `b` — `a` itself when one
@@ -1331,21 +1331,15 @@ pub(crate) fn write_axis_bit(arena: &mut TreeArena, id: NodeId, target: AxisTarg
     let Some(axes) = arena.get(id).state.input.axes.as_ref() else {
         return false;
     };
-    let bit = match target {
-        AxisTarget::Hovered => axes.hovered,
-        AxisTarget::Pressed => axes.pressed,
-        AxisTarget::Focused => axes.focused,
+    // The write answers whether it changed anything, and an undeclared name answers no: a node
+    // that does not publish `hovered` is not dirtied by a hover over it.
+    let name = match target {
+        AxisTarget::Hovered => "hovered",
+        AxisTarget::Pressed => "pressed",
+        AxisTarget::Focused => "focused",
     };
-    if bit == crate::dsl::axis::AxisBits::UNDECLARED {
+    if !axes.handle.write(name, on) {
         return false;
-    }
-    if axes.handle.has(bit) == on {
-        return false;
-    }
-    if on {
-        axes.handle.set(bit);
-    } else {
-        axes.handle.clear(bit);
     }
     arena.mark_dirty(id, crate::tree::flags::DirtyFlags::INTERACTION);
     true

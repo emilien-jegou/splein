@@ -102,7 +102,11 @@ pub(crate) fn expand_axes_group(input: DeriveInput, runtime: &TokenStream2) -> s
 
         impl ::core::default::Default for #name {
             fn default() -> Self {
-                Self { handle: #runtime::dsl::axis::Axes::new() }
+                // The group's own declaration is its handle's vocabulary: an empty handle would
+                // name nothing, so nothing could ever write it.
+                Self {
+                    handle: #runtime::dsl::axis::Axes::declaring(Self::AXES),
+                }
             }
         }
 

@@ -639,7 +639,14 @@ fn apply_attributes(
             Some(binding) => quote! {
                 ::riode::dsl::axis::AxesGroup::handle(&#binding)
             },
-            None => quote! { ::riode::dsl::axis::Axes::new() },
+            // No group: the handle declares the element's own vocabulary, because a handle that
+            // named nothing could not be written at all — the box's `if @hovered` reads it.
+            None => {
+                let elements = riode_macro_support::runtime_paths::elements_path();
+                quote! {
+                    ::riode::dsl::axis::Axes::declaring(#elements::group::AXES)
+                }
+            }
         };
         let writes = axis_writes(scan);
         out = quote! {{
@@ -925,10 +932,7 @@ fn axis_reading(scan: &AttributeScan) -> (HashMap<String, TokenStream2>, Vec<Tok
         exposed.insert(
             name.clone(),
             quote! {
-                __axes.has(::riode::dsl::axis::bit(
-                    #elements::group::AXES,
-                    #name_lit,
-                ))
+                __axes.has(#name_lit)
             },
         );
     }
@@ -943,7 +947,7 @@ fn axis_writes(scan: &AttributeScan) -> TokenStream2 {
         let name_lit = syn::LitStr::new(name, proc_macro2::Span::call_site());
         writes = quote! { #writes
             __axes.write(
-                ::riode::dsl::axis::bit(#elements::group::AXES, #name_lit),
+                #name_lit,
                 ::riode::reactive::prop::IntoProp::<bool>::into_prop(#value).evaluate(),
             );
         };

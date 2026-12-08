@@ -160,6 +160,18 @@ the *macro* put in scope — the case this replaces. Nothing checks that the bod
     still reads `bit(group::AXES, name)` — the box's list — so a body may write `if @pressed` on a group
     that does not publish `pressed`, and the box is still what names the bits. That conflation is this
     item's, and it is the last thing keeping `AxisBits` alive.
+  - Progress 2026-12-16 (later): **the mask is gone from the store.** `AxisMask`, `AXIS_CAPACITY` and
+    `bit()` are deleted; `Axes` is now `{ state: Rc<RefCell<AxesState>> }` over `AxisSlot { name, value,
+    source }` and answers by **name** — `declares`, `has`, `set`, `clear`, `write`, `publish`,
+    `snapshot`. `AxisBits` survives as a two-field shim (`handle`) exposing only `declares`,
+    `is_disabled`, `is_selected`, `set_disabled`, `set_selected`, so the router and the hit test keep one
+    type to pass; it no longer names anything by index. The macro half follows: a condition emits
+    `has("hovered")` and a write emits `write("hovered", on)`, and a minted handle is
+    `Axes::declaring(<Tag as HasAxes>::AXES)` — which also fixed a real bug, an `AxesGroup::default()`
+    used to declare nothing at all, so a group's own splat wrote into an empty vocabulary. Two
+    consequences worth keeping: the "read the box's list, never the component's" rule that
+    `riode-widgets/src/field/mod.rs` had to carry is now unnecessary (a name is a name), and
+    `AxisSlot::publish` is the substrate `expose!` needs, so the next item is a macro, not a store.
 
   ```rust
   // before — the handle is opaque: the body cannot expose, the caller cannot read

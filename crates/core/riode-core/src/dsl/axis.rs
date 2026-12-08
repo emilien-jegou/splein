@@ -1,6 +1,6 @@
-// Responsibility: The axis vocabulary — the engine-owned states an element may declare, the bit set that holds them, the handle a condition reads, and the declared group a component publishes.
+// Responsibility: The axis vocabulary — the states an element or a component declares, the handle a condition reads, and the declared group a component publishes.
 
-use std::cell::Cell;
+use std::cell::RefCell;
 use std::rc::Rc;
 
 /// How the runtime resolves an axis once something writes it.
@@ -62,104 +62,150 @@ pub const SELECTED: AxisSpec = AxisSpec {
     kind: AxisKind::Selection,
 };
 
-/// How many axes one element may declare: the mask is a `u8`.
-pub const AXIS_CAPACITY: usize = 8;
+/// One named axis of one instance: its current value, and the source that publishes it.
+///
+/// There is no bit index and no capacity limit. A name is a name: the position it holds in the
+/// element's `AXES` list is documentation, not address, so a group may publish `open` beside
+/// `hovered` without either one owning an integer, and two declarations cannot disagree because
+/// one of them was written first.
+#[derive(Clone)]
+struct AxisSlot {
+    /// The name a condition tests, without the `@`. Static because it comes from a declaration.
+    name: &'static str,
+    /// The value when nothing publishes one — an override (`@hovered={true}`) or the router.
+    value: bool,
+    /// A published source, which wins over `value`: `expose!(open = is_open)` puts one here, and
+    /// the read stays lazy, so a signal behind it is read when the condition asks, not when the
+    /// body ran.
+    source: Option<Rc<dyn Fn() -> bool>>,
+}
 
-/// The set of axes an element is in right now.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct AxisMask(u8);
+#[derive(Default)]
+struct AxesState {
+    slots: Vec<AxisSlot>,
+}
 
-impl AxisMask {
-    /// The empty set.
-    pub const EMPTY: Self = Self(0);
-
-    /// Whether the axis at `bit` is set.
-    pub const fn has(self, bit: u8) -> bool {
-        self.0 & (1u8 << bit) != 0
-    }
-
-    /// Sets the axis at `bit`.
-    pub const fn insert(&mut self, bit: u8) {
-        self.0 |= 1u8 << bit;
-    }
-
-    /// Clears the axis at `bit`.
-    pub const fn remove(&mut self, bit: u8) {
-        self.0 &= !(1u8 << bit);
-    }
-
-    /// The raw bits, for a tool that enumerates states.
-    pub const fn bits(self) -> u8 {
-        self.0
+impl AxesState {
+    fn index(&self, name: &str) -> Option<usize> {
+        self.slots.iter().position(|slot| slot.name == name)
     }
 }
 
-/// A live handle to one element's axes.
+/// A live handle to one instance's axes.
 ///
-/// Created by the element's definition, so a condition can read it before the
-/// element is mounted; the input router writes the bits through the same
-/// handle once the node exists — the same joint ownership [`ElementRef`] uses
-/// for geometry. Cloning is a refcount bump, which is what lets the builder
-/// keep one copy and the condition closure keep another.
+/// Created by the element's or the component's declaration, so a condition can read it before the
+/// element is mounted; the input router, a call-site override and a body's `expose!` all write
+/// through the same handle. Cloning is a refcount bump, which is what lets the builder keep one
+/// copy and the condition closure keep another.
 ///
-/// A read never subscribes: conditions are closures polled when the prop
-/// resolves, so the obligation is invalidation, and the writer marks the node
-/// dirty.
+/// A read never subscribes: conditions are closures polled when the prop resolves, so the
+/// obligation is invalidation, and the writer marks the node dirty.
 ///
 /// [`ElementRef`]: crate::dsl::element_ref::ElementRef
 #[derive(Clone, Default)]
 pub struct Axes {
-    mask: Rc<Cell<AxisMask>>,
+    state: Rc<RefCell<AxesState>>,
 }
 
 impl std::fmt::Debug for Axes {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Axes").field("mask", &self.mask.get().bits()).finish()
+        f.debug_struct("Axes").field("slots", &self.snapshot()).finish()
     }
 }
 
 impl Axes {
-    /// A handle whose axes are all clear.
+    /// A handle that declares nothing.
     pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// A handle declaring the names `specs` list, in that order, all clear.
+    pub fn declaring(specs: &'static [AxisSpec]) -> Self {
+        let slots = specs
+            .iter()
+            .map(|spec| AxisSlot {
+                name: spec.name,
+                value: false,
+                source: None,
+            })
+            .collect();
         Self {
-            mask: Rc::new(Cell::new(AxisMask::EMPTY)),
+            state: Rc::new(RefCell::new(AxesState { slots })),
         }
     }
 
-    /// Whether the axis at `bit` is set.
-    pub fn has(&self, bit: u8) -> bool {
-        self.mask.get().has(bit)
+    /// Whether this handle publishes `name`.
+    pub fn declares(&self, name: &str) -> bool {
+        self.state.borrow().index(name).is_some()
     }
 
-    /// Every state at once, for a tool that renders a variant switcher.
-    pub fn get(&self) -> AxisMask {
-        self.mask.get()
-    }
-
-    /// Sets the axis at `bit`. Called by the router, the focus controller and a call-site override.
-    pub fn set(&self, bit: u8) {
-        let mut mask = self.mask.get();
-        mask.insert(bit);
-        self.mask.set(mask);
-    }
-
-    /// Writes the axis at `bit` from one boolean.
+    /// Whether `name` holds right now.
     ///
-    /// An override (`@hovered={true}`) and the router both go through this handle, so what a
-    /// condition reads and what a tool inspects are one mask, never a copy of the call site's.
-    pub fn write(&self, bit: u8, on: bool) {
-        if on {
-            self.set(bit);
-        } else {
-            self.clear(bit);
-        }
+    /// A published source wins over the stored value, and an undeclared name is `false` rather
+    /// than an error: the compile-time [`declares`] assertion is what refuses a name a tag does not
+    /// publish, so a read that reaches here already has the vocabulary.
+    pub fn has(&self, name: &str) -> bool {
+        let (source, value) = {
+            let state = self.state.borrow();
+            match state.index(name).map(|index| &state.slots[index]) {
+                Some(slot) => (slot.source.clone(), slot.value),
+                None => return false,
+            }
+        };
+        source.map_or(value, |read| read())
     }
 
-    /// Clears the axis at `bit`.
-    pub fn clear(&self, bit: u8) {
-        let mut mask = self.mask.get();
-        mask.remove(bit);
-        self.mask.set(mask);
+    /// Sets `name`. An undeclared name is ignored.
+    pub fn set(&self, name: &str) {
+        self.write(name, true);
+    }
+
+    /// Clears `name`. An undeclared name is ignored.
+    pub fn clear(&self, name: &str) {
+        self.write(name, false);
+    }
+
+    /// Writes `name` from one boolean, answering whether it changed.
+    ///
+    /// The router, a call-site override and a body's `expose!` all go through this, so what a
+    /// condition reads and what a tool inspects are one store, never a copy of the writer's.
+    pub fn write(&self, name: &str, on: bool) -> bool {
+        let mut state = self.state.borrow_mut();
+        let Some(index) = state.index(name) else {
+            return false;
+        };
+        let changed = state.slots[index].value != on;
+        state.slots[index].value = on;
+        changed
+    }
+
+    /// Publishes a source for `name`: the axis is whatever `source` reads.
+    ///
+    /// This is what a component body's `expose!` does, and it is the reason an axis can project
+    /// state instead of owning it — `hovered` comes from the router, `open` from a signal, and a
+    /// caller cannot tell them apart. A name the handle does not declare is ignored, so a body
+    /// cannot publish into a group that does not name it.
+    pub fn publish(&self, name: &str, source: impl Fn() -> bool + 'static) {
+        let mut state = self.state.borrow_mut();
+        let Some(index) = state.index(name) else {
+            return;
+        };
+        state.slots[index].source = Some(Rc::new(source));
+    }
+
+    /// Every declared name with the value it holds, for a tool that renders a variant switcher.
+    pub fn snapshot(&self) -> Vec<(&'static str, bool)> {
+        let names: Vec<&'static str> = self
+            .state
+            .borrow()
+            .slots
+            .iter()
+            .map(|slot| slot.name)
+            .collect();
+        names
+            .into_iter()
+            .map(|name| (name, self.has(name)))
+            .collect()
     }
 }
 
@@ -205,40 +251,14 @@ pub trait AxesGroup: HasAxes + Clone + Default + 'static {
 /// A `const` fn so the macro can make it a compile-time assertion: an
 /// undeclared name fails the build, naming the element.
 pub const fn declares(axes: &[AxisSpec], name: &str) -> bool {
-    find(axes, name).is_some()
-}
-
-/// The bit index of `name` in `axes`.
-///
-/// The macro emits this as a `const`, next to a [`declares`] assertion that
-/// carries the readable message — a formatting `panic!` is not const-callable,
-/// so the message is built in the macro and passed as a literal.
-pub const fn bit(axes: &[AxisSpec], name: &str) -> u8 {
-    match find(axes, name) {
-        Some(index) if index < AXIS_CAPACITY => {
-            // The guard is the proof: `AXIS_CAPACITY` is eight, and a `const fn` has no
-            // `try_from` to say so.
-            #[expect(
-                clippy::cast_possible_truncation,
-                reason = "guarded by `index < AXIS_CAPACITY` in this arm"
-            )]
-            let bit = index as u8;
-            bit
-        }
-        _ => panic!("riode: axis bit requested for an undeclared or over-capacity axis"),
-    }
-}
-
-/// The position of `name` in `axes`.
-const fn find(axes: &[AxisSpec], name: &str) -> Option<usize> {
     let mut index = 0;
     while index < axes.len() {
         if bytes_eq(axes[index].name, name) {
-            return Some(index);
+            return true;
         }
         index += 1;
     }
-    None
+    false
 }
 
 /// Compares two strings in a const context.
@@ -257,86 +277,58 @@ const fn bytes_eq(left: &str, right: &str) -> bool {
     true
 }
 
-/// The router-written axes of one node: the live handle plus the bit index
-/// each router-written axis resolved to in the element's own `AXES` list.
+/// The position of `name` in `axes`.
 ///
-/// Built at definition time (an element that declares axes creates one in
-/// `into_def`), stored on the node by reconciliation, written by the router
-/// on the transitions it already detects. A bit of `UNDECLARED` means the
-/// element's `AXES` does not carry that axis — the router skips the write.
+/// Position is *documentation* now, not address: a tool renders the declaration order, and a
+/// condition resolves by name. Kept because "which names does this tag publish, in what order" is
+/// a question both a reader and the devtools panel ask.
+pub fn position(axes: &[AxisSpec], name: &str) -> Option<usize> {
+    axes.iter().position(|spec| spec.name == name)
+}
+
+/// The axes of one node: the live handle, and nothing else.
+///
+/// It used to carry five bit indices — the resolved position of each router-written axis in the
+/// element's `AXES` list — because the store *was* a mask. The store is a name table now, so the
+/// type is the handle, and "does this node publish `hovered`" is a question the handle answers.
+/// Built at definition time (an element that declares axes creates one in `into_def`), stored on
+/// the node by reconciliation, written by the router on the transitions it already detects.
 #[derive(Clone, Debug, Default)]
 pub struct AxisBits {
-    /// The live mask; conditions read it, the router writes it.
+    /// The live store; conditions read it, the router and an override write it.
     pub handle: Axes,
-    /// The bit of `@hovered`, or [`Self::UNDECLARED`].
-    pub hovered: u8,
-    /// The bit of `@pressed`, or [`Self::UNDECLARED`].
-    pub pressed: u8,
-    /// The bit of `@focused`, or [`Self::UNDECLARED`].
-    pub focused: u8,
-    /// The bit of `@disabled`, or [`Self::UNDECLARED`].
-    pub disabled: u8,
-    /// The bit of `@selected`, or [`Self::UNDECLARED`].
-    pub selected: u8,
 }
 
 impl AxisBits {
-    /// A bit index for an axis the element's list does not carry.
-    pub const UNDECLARED: u8 = u8::MAX;
-
-    /// Resolves the router-written bits against an element's declaration.
+    /// A node's axes for an element that declares `specs`.
     pub fn from_specs(specs: &'static [AxisSpec]) -> Self {
-        let resolve = |name: &str| match find(specs, name) {
-            Some(index) if index < AXIS_CAPACITY => {
-                // The guard is the proof, as in `bit`: eight axes, one `u8`.
-                #[expect(
-                    clippy::cast_possible_truncation,
-                    reason = "guarded by `index < AXIS_CAPACITY` in this arm"
-                )]
-                let bit = index as u8;
-                bit
-            }
-            _ => Self::UNDECLARED,
-        };
         Self {
-            handle: Axes::new(),
-            hovered: resolve("hovered"),
-            pressed: resolve("pressed"),
-            focused: resolve("focused"),
-            disabled: resolve("disabled"),
-            selected: resolve("selected"),
+            handle: Axes::declaring(specs),
         }
     }
 
-    /// Whether the node is latched disabled: the bit is declared and set.
+    /// Whether the node publishes `name` at all.
+    pub fn declares(&self, name: &str) -> bool {
+        self.handle.declares(name)
+    }
+
+    /// Whether the node is latched disabled: the axis is declared and set.
     pub fn is_disabled(&self) -> bool {
-        self.disabled != Self::UNDECLARED && self.handle.has(self.disabled)
+        self.handle.has("disabled")
     }
 
     /// Whether the node is currently the chosen one of its sibling set.
     pub fn is_selected(&self) -> bool {
-        self.selected != Self::UNDECLARED && self.handle.has(self.selected)
+        self.handle.has("selected")
     }
 
-    /// Latches (or clears) the selected bit through the shared handle.
+    /// Latches (or clears) the selected axis through the shared handle.
     pub fn set_selected(&self, on: bool) {
-        if self.selected != Self::UNDECLARED {
-            if on {
-                self.handle.set(self.selected);
-            } else {
-                self.handle.clear(self.selected);
-            }
-        }
+        self.handle.write("selected", on);
     }
 
-    /// Latches (or clears) the disabled bit through the shared handle.
+    /// Latches (or clears) the disabled axis through the shared handle.
     pub fn set_disabled(&self, on: bool) {
-        if self.disabled != Self::UNDECLARED {
-            if on {
-                self.handle.set(self.disabled);
-            } else {
-                self.handle.clear(self.disabled);
-            }
-        }
+        self.handle.write("disabled", on);
     }
 }

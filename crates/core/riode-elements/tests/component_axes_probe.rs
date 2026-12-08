@@ -3,7 +3,7 @@
 
 //! One declaration — `#[axes] struct ButtonAxes { hovered: bool, pressed: bool }` carried by one
 //! `#[axe(group)]` argument — must produce the component's `AXES` const and the `HasAxes` impl,
-//! with the engine vocabulary as the only legal names and the declaration order as the bit order.
+//! with the declaration order preserved for tools and the names resolved by name, not by index.
 //! Nothing in the build notices when an axis is dropped from a hand-written list, so this probe
 //! names them: removing one is a test failure, not a silent narrowing of the DSL.
 
@@ -58,7 +58,7 @@ mod probe {
     }
 
     #[test]
-    fn declaration_order_is_the_bit_order() {
+    fn declaration_order_is_preserved_for_tools() {
         let axes = Button::AXES;
         assert_eq!(axes[0].name, "hovered");
         assert_eq!(axes[1].name, "pressed");
@@ -108,7 +108,9 @@ mod probe {
         // the body shares it with its box (`@=axes`), the box's own
         // `if @hovered` arm reads it.
         let element = cx.enter_keyed("button", || {
-            let handle = riode_core::dsl::axis::Axes::new();
+            // The group is the declaration: its handle is what a body splats, so it is what the
+            // call site mints — a bare `Axes::new()` declares nothing and could not be written.
+            let handle = <ButtonAxes as riode_core::dsl::axis::AxesGroup>::handle(&ButtonAxes::default());
             let element = ButtonProps::props()
                 .label("go".to_string())
                 .axes(handle.clone())
@@ -128,8 +130,8 @@ mod probe {
         engine.advance(1.0 / 60.0);
         engine.frame();
         assert!(
-            handle.has(0),
-            "the router wrote the builder's mask: builder, body, and node share it"
+            handle.has("hovered"),
+            "the router wrote the group's handle: builder, body, and node share it"
         );
         assert_eq!(
             compiled_materials(&engine),
@@ -140,7 +142,7 @@ mod probe {
         engine.queue_pointer_move(500.0, 500.0);
         engine.advance(1.0 / 60.0);
         engine.frame();
-        assert!(!handle.has(0), "unhover cleared the shared mask");
+        assert!(!handle.has("hovered"), "unhover cleared the shared handle");
         assert_eq!(compiled_materials(&engine), 0, "the fill withdrew");
     }
 

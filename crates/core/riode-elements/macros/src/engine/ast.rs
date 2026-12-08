@@ -146,6 +146,7 @@ pub(crate) fn element_expr(el: &Element, flow: &FlowTables) -> syn::Result<Token
     }
 
     let props = format_ident!("{}Props", tag);
+    let tag_ident = format_ident!("{}", tag);
     let mut chain = quote! { #props::builder() };
     // A component publishes its axes by declaring them; the splat belongs on the box in its body,
     // where the state lives. Accepting it here would publish a handle onto nothing.
@@ -268,7 +269,9 @@ pub(crate) fn element_expr(el: &Element, flow: &FlowTables) -> syn::Result<Token
     }
     if has_axis_work {
         chain = quote! {{
-            let __caxes = ::riode::dsl::axis::Axes::new();
+            let __caxes = ::riode::dsl::axis::Axes::declaring(
+                <#tag_ident as ::riode::dsl::HasAxes>::AXES,
+            );
             #chain
         }};
     }
@@ -297,7 +300,7 @@ fn component_axis_write(tag: &str, name: &str, value: &TokenStream2) -> TokenStr
             )
         );
         __caxes.write(
-            ::riode::dsl::axis::bit(#elements::group::AXES, #name_lit),
+            #name_lit,
             ::riode::reactive::prop::IntoProp::<bool>::into_prop(#value).evaluate(),
         );
     }
