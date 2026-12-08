@@ -14,6 +14,38 @@ Pages are `documentation/src/components/sections/*.mdx`; a new page exists only 
 in three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path), and
 `documentation/src/sections.ts` (`SECTIONS` entry plus a `TOPICS` row).
 
+## The third 2026-12-16 pass: is what the page says *reachable*?
+
+The first two passes asked whether the pages name the right things. This one asked whether a reader
+could *reach* what they name — a page that teaches `Blur::new(8.0)` is a dead end if no path hands
+that type to an app, and no spelling sweep can see it, because the spelling is correct.
+
+The method was to compile the question: 48 types the pages write as `Type::` were put through
+`use riode::prelude::*; use riode::paint::*;` and then through qualified guesses. Twelve resolved
+nowhere, and ten of those had a real home the pages simply never stated:
+
+| Type | The path a page now names |
+| :--- | :--- |
+| `Handler` | `riode::input::Handler` |
+| `ChildSegment` | `riode::dsl::ChildSegment` |
+| `Stagger` | `riode::anim::Stagger` |
+| `ReorderState` | `riode::dsl::reorder::ReorderState` |
+| `ReorderAutoscroll` | `riode::riode_input::ReorderAutoscroll` |
+| `LineHeight`, `LetterSpacing`, `Variations` | `riode::text::…` |
+| `FillRule` | `riode::foundation::path::FillRule` |
+| `ScrollSnap` | `riode::__elements::scroll::ScrollSnap` (also taught as the `"center"` word it parses) |
+| `IncidentKind` | `riode::runtime::incident::IncidentKind` |
+
+Two were not path problems. `Blur` — and by the same measure `Mask` and `Transform` — is a stage
+value with no app-facing path at all: `riode::paint` carries `ColorMatrix`, `Fill`, `Stroke`,
+`Shadow`, the masks and the shapes, but not these three. `48Effects` taught `composite={Blur::new(8.0)}`
+and now teaches `blur=8`, the shorthand that lowers to the same stage; the type itself is queued
+below rather than half-fixed. `Extent` is engine surface (`riode_engine_wgpu::Extent`) and the page
+already named that path, so it needed nothing.
+
+Also checked and clean in this pass: every `]( /docs/…)` link resolves against the 84 registered
+slugs, and every `// error:` comment a page quotes traces to wording that exists in the tree.
+
 ## The second 2026-12-16 pass: what the *code* says nobody documented
 
 The first pass read the pages against the macro's rules. This one enumerated the framework's own
@@ -104,6 +136,17 @@ example must be *self-contained* (declare the helper, or use the real door), and
 fragment but an opening example may not.
 
 ## Queued from features
+
+- [ ] 🧱 **Three paint stage values have no app-facing path** — `Blur`, `Mask` and `Transform` are
+  stages a `composite`/`filter`/`transform` slot takes, and `riode::paint` exports neither: an app
+  can write `blur=8` (the attribute) and `ColorMatrix::saturate(…)` (exported), but not the three
+  stage types. Same shape as `PathStroke`, which was the last row of this kind and landed 2026-12-16.
+  - Why: a page that shows `composite={Blur::new(8.0)}` is showing code no reader can compile, and
+    the only alternative it has today is `riode::__primitives::…`, which is the macros' hidden crate.
+  - Where: `crates/core/riode-facade/src/paint.rs`, `riode-primitives/src/primitives/{blur,mask}/`,
+    `riode-core/src/foundation/transform.rs`.
+  - Gate: `paint_vocabulary.rs` names all three from `riode::paint`, and `48Effects`/`40PropReference`
+    can show the builder form again beside the attribute.
 
 - [ ] 🧭 **Accessibility has props and no page** — `role`, `label`, `tab-index`, `selected` and
   `disabled` are in the reference table and taught nowhere as a concept: no page says what a role
