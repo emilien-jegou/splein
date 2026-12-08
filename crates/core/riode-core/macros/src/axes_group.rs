@@ -48,18 +48,30 @@ pub(crate) fn expand_axes_group(input: DeriveInput, runtime: &TokenStream2) -> s
         ));
     };
     let mut specs = Vec::new();
+    let mut accessors = Vec::new();
     let mut seen: Vec<String> = Vec::new();
     for field in &fields.named {
         let Some(ident) = field.ident.as_ref() else {
             continue;
         };
         let key = ident.to_string();
+        let ty = &field.ty;
         if seen.contains(&key) {
             return Err(syn::Error::new_spanned(ident, format!("axis `{key}` is declared twice")));
         }
         seen.push(key.clone());
         let name = ident.to_string().replace('_', "-");
         specs.push(spec_for(&name, runtime));
+        // One typed reader per declared name, so a body asks for the axis it declared rather than
+        // spelling the name twice: `axes.progress().get()`, typed by the field's own type.
+        let name_lit = syn::LitStr::new(&name, ident.span());
+        let ty_doc = format!("The `@{name}` axis of this instance, as [`Axis`] over `{}`.", quote! { #ty });
+        accessors.push(quote! {
+            #[doc = #ty_doc]
+            pub fn #ident(&self) -> #runtime::dsl::axis::Axis<#ty> {
+                self.handle.axis::<#ty>(#name_lit)
+            }
+        });
     }
     if specs.is_empty() {
         return Err(syn::Error::new_spanned(
@@ -83,6 +95,8 @@ pub(crate) fn expand_axes_group(input: DeriveInput, runtime: &TokenStream2) -> s
         impl #name {
             /// The axis names this group publishes, in declaration order.
             pub const AXES: &'static [#runtime::dsl::AxisSpec] = &[ #(#specs),* ];
+
+            #(#accessors)*
         }
 
         impl #runtime::dsl::HasAxes for #name {

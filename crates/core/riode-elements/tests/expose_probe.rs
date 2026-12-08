@@ -89,8 +89,10 @@ mod probe {
     fn Meter(#[axe(group)] axes: MeterAxes) -> impl IntoElement {
         let progress = use_signal(0.0_f32);
         expose!(progress = progress);
+        // The group generates one typed reader per declared field, so the body does not respell
+        // the name it declared nor its type.
+        let measured = axes.progress();
         let handle = axes.handle();
-        let measured = handle.axis::<f32>("progress");
         let bump = progress;
         let base = riode_elements::group::group()
             .axes(handle)

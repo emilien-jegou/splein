@@ -220,6 +220,18 @@ the *macro* put in scope — the case this replaces. Nothing checks that the bod
     `f32` and derives its own stroke condition from it. **What is left is the DSL spelling**:
     `if @progress >= 0.8` and `w={@progress * 300.0}` need `@name` in value position, i.e. the
     comparison parse plus a typed read emitted by the macro — not a store problem any more.
+  - Progress 2026-12-16 (later): the group generates **one typed reader per declared field**, so a
+    body writes `axes.progress().get()` — the name and the type come from the declaration it already
+    wrote, and an `#[axes]` struct is now both the vocabulary and the accessor surface. The DSL value
+    position has a design question left, and it is not a wiring detail: `@progress` must lower to a
+    typed read, and the call-site macro only sees the tag's `AXES` (names and kinds), not the field
+    types. Three ways out, none chosen yet: (a) `if @progress >= 0.8` stays illegal and the DSL keeps
+    the boolean form, with typed conditions written in Rust through the accessor; (b) `HasAxes` grows
+    an associated group type whose accessor trait lets the macro emit `progress(&__axes)` with the
+    type inferred from the declaration; (c) the spelling carries the type, `if @progress::<f32> >= 0.8`.
+    (a) is honest today, (b) is the one that satisfies the design's own example, and it costs a trait
+    per group — do not start it without deciding, because it is the public spelling of every typed
+    condition.
 
   - Why: `open`, `checked`, `dragging`, `empty`, `status` are the names an app's components have; a closed
     list means the feature stops at the engine's own five.
