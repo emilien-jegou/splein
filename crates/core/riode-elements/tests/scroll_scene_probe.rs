@@ -57,8 +57,8 @@ fn build_page(offset: &Signal<f32>) -> Element {
         .h(Size::Fixed(ROWS as f32 * ROW_H))
         .child(rows);
     let scroller = ScrollViewProps::builder()
-        .width(Size::Fill)
-        .height(Size::Fill)
+        .w(Size::Fill)
+        .h(Size::Fill)
         .offset(*offset)
         .thumb_fill(Chain::empty())
         .children(vec![content.into_element()])

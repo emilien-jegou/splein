@@ -40,8 +40,8 @@ pub fn DragScrollRow(label: &'static str) -> GroupElement {
             </row>
             <g w="fill" h="fill" clip>
                 <ScrollView
-                    width="fill"
-                    height="fill"
+                    w="fill"
+                    h="fill"
                     handle={handle.clone()}
                     thumb_fill={thumb_ink()}
                 >

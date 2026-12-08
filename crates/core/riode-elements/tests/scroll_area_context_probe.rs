@@ -27,8 +27,8 @@ fn page(seen: Rc<RefCell<Option<ScrollArea>>>) -> riode_core::dsl::element::Elem
         }))])
         .into_element();
     let scroller = ScrollViewProps::builder()
-        .width(Size::Fill)
-        .height(Size::Fill)
+        .w(Size::Fill)
+        .h(Size::Fill)
         .axis(ScrollAxes::BOTH)
         .thumb_fill(Chain::empty())
         .children(vec![consumer])

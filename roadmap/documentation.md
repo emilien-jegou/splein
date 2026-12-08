@@ -207,6 +207,12 @@ fragment but an opening example may not.
   argument `#[prop(default = …)]`.
   - Gate: the components page shows both signatures side by side and cites `component_prop_live_probe`.
 
+- [ ] 🧭 **A viewport states its extent in `w`/`h`** (2026-12-16) — `ScrollView`'s own arguments are `w`
+  and `h` now, like every element, so a page that shows a box beside a scrolling box uses the same two
+  letters. `08Scroll.mdx` already reads `w="fill" h="fill"`; any other fence that writes
+  `width=`/`height=` on a `ScrollView`, or `ScrollViewProps::builder().width(…)`, is stale.
+  - Gate: no `.mdx` fence spells `width`/`height` on a `ScrollView`, and `08Scroll.mdx`'s fence compiles.
+
 ## Found by the 2026-12-15 audit
 
 These are holes the pass could not close from the documentation side: each one needs a decision or a

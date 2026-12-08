@@ -27,8 +27,8 @@ pub fn TileCanvasRow(label: &'static str, handle: ScrollHandle) -> GroupElement 
             </row>
             <g w="fill" h="fill" clip cursor="grab">
                 <ScrollView
-                    width="fill"
-                    height="fill"
+                    w="fill"
+                    h="fill"
                     axis=ScrollAxes::BOTH
                     handle=handle
                     thumb_fill={thumb_ink()}

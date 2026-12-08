@@ -47,8 +47,8 @@ mod probe {
         view! {
             <col w="fill" h="fill">
                 <ScrollView
-                    width="fill"
-                    height={Size::Fixed(VIEW_H)}
+                    w="fill"
+                    h={Size::Fixed(VIEW_H)}
                     offset=offset
                     thumb_fill={Chain::empty()}
                 >

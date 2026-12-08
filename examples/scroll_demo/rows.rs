@@ -45,8 +45,8 @@ pub fn ScrollViewRow(label: &'static str, handle: ScrollHandle) -> GroupElement 
             </row>
             <g w="fill" h="fill" clip cursor="grab">
                 <ScrollView
-                    width="fill"
-                    height="fill"
+                    w="fill"
+                    h="fill"
                     handle=handle
                     thumb_fill={thumb_ink()}
                 >
@@ -69,7 +69,7 @@ pub fn VirtualScrollRow(
                 <Eyebrow label=label />
             </row>
             <g w="fill" h="fill" clip>
-                <ScrollView width="fill" height="fill" handle=handle thumb_fill={thumb_ink()}>
+                <ScrollView w="fill" h="fill" handle=handle thumb_fill={thumb_ink()}>
                     <VirtualList
                         len=logical_rows
                         track={ScrollTrack::uniform(VIRTUAL_ROW_HEIGHT)}
@@ -109,8 +109,8 @@ pub fn VirtualTableRow(label: &'static str, handle: ScrollHandle, logical_rows: 
             </row>
             <g w="fill" h="fill" clip>
                 <ScrollView
-                    width="fill"
-                    height="fill"
+                    w="fill"
+                    h="fill"
                     axis=ScrollAxes::BOTH
                     handle=handle
                     thumb_fill={thumb_ink()}
@@ -154,8 +154,8 @@ pub fn TwoAxisRow(label: &'static str, handle: ScrollHandle) -> GroupElement {
             </row>
             <g w="fill" h="fill" clip cursor="grab">
                 <ScrollView
-                    width="fill"
-                    height="fill"
+                    w="fill"
+                    h="fill"
                     axis=ScrollAxes::BOTH
                     handle=handle
                     thumb_fill={thumb_ink()}

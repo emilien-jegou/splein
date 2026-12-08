@@ -49,7 +49,7 @@ pub fn Page() -> impl IntoElement {
                 orb_move.set(e.position);
             }}
         >
-            <ScrollView width="fill" height="fill" handle=sc thumb_fill={thumb_ink()}>
+            <ScrollView w="fill" h="fill" handle=sc thumb_fill={thumb_ink()}>
                 <g w="fill" h=CONTENT_HEIGHT>
                     // Painted first, so it sits behind every card and in front of the page:
                     // exactly what a card's backdrop snapshot holds.

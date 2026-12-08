@@ -14,7 +14,7 @@ pub use crate::paint::{ColorMatrix, Fill, Gradient, MaskBand, MaskBox, MaskEllip
 pub use riode_core::dsl::PropsWhen;
 pub use riode_elements::group::{GroupHandlers, GroupShorthands};
 // `ScrollView` rides here because a tag needs it; its *props record* rides beside it because the
-// by-hand spelling is the builder — `ScrollViewProps::builder().width(…).children(…).build()` —
+// by-hand spelling is the builder — `ScrollViewProps::builder().w(…).children(…).build()` —
 // and the positional `ScrollView(…)` the component macro also generates takes one argument per
 // attribute. The builder is the advertised way to build a viewport without a `view!`.
 pub use riode_elements::scroll::{
