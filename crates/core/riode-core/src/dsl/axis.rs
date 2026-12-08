@@ -1,4 +1,4 @@
-// Responsibility: The axis vocabulary — the engine-owned states an element may declare, the bit set that holds them, and the handle a condition reads.
+// Responsibility: The axis vocabulary — the engine-owned states an element may declare, the bit set that holds them, the handle a condition reads, and the declared group a component publishes.
 
 use std::cell::Cell;
 use std::rc::Rc;

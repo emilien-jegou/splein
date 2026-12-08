@@ -1228,7 +1228,8 @@ pub(crate) fn props_type(name: &syn::Ident) -> syn::Ident {
 }
 
 /// The axes support an axes-declaring component's builder carries: the
-/// initialized `AxisBits` field and the two support methods.
+/// initialized `AxisBits` field and the one door the call site's minted handle
+/// comes through.
 fn axes_support(
     runtime: &TokenStream2,
     group: Option<(&syn::Ident, &Type)>,

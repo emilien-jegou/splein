@@ -1,4 +1,4 @@
-// Responsibility: The `axes(...)` annotation — one declaration generating the component's AXES export and HasAxes impl.
+// Responsibility: The component's axis interface — the group's spec list re-exported as the tag's `AXES` and `HasAxes`.
 
 use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;

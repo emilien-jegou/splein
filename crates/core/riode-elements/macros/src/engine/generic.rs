@@ -1,4 +1,4 @@
-// Responsibility: Uniform lowering for every lowercase tag: `tag::build()` plus attribute setters and child wiring.
+// Responsibility: Uniform lowering for every lowercase tag: `tag::build()` plus attribute setters, the axes splat, and child wiring.
 
 use super::ast::{condition_expression, node_name_string, Element, EngineContext};
 use super::children::children_segments_vec;
