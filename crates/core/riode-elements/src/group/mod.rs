@@ -100,7 +100,7 @@ pub struct GroupElement {
     /// handed to the def verbatim.
     pub accessibility: riode_core::a11y::Accessibility,
     pub position: Position,
-    pub is_overlay: bool,
+    pub is_overlay: Prop<bool>,
     pub reserve: bool,
     pub disabled: bool,
     /// Latched selection (T5.8): latches the `@selected` axis bit at
@@ -143,8 +143,8 @@ pub struct GroupElement {
     layout_motion: Option<bool>,
     pub scroll: Option<crate::scroll::ScrollAxis>,
     pub scrollable: bool,
-    pub overscroll: f32,
-    pub isolate_children: bool,
+    pub overscroll: Prop<f32>,
+    pub isolate_children: Prop<bool>,
     pub scroll_offset_x: Option<Prop<f32>>,
     pub scroll_offset_y: Option<Prop<f32>>,
     conditional_scroll_offset_x: Conditional<f32>,
@@ -501,6 +501,24 @@ impl GroupElement {
         })
     }
 
+    /// A value this slot *takes*, as an arm when one is in force.
+    ///
+    /// The replacing twin of [`GroupElement::arm_part`]: a slot with one value (`overscroll`,
+    /// `is_overlay`) has no merge to fall back on, so an arm is the base's `when` — the base while the
+    /// condition is false, and the type's own default when nothing stated a base at all. The two
+    /// helpers are the whole of conditional layout writes: parts merge, values compose.
+    fn arm_or<T: Clone + Default + 'static>(
+        &self,
+        base: Option<Prop<T>>,
+        value: impl IntoProp<T>,
+    ) -> Prop<T> {
+        let value = value.into_prop();
+        let Some(condition) = self.gate.clone() else {
+            return value;
+        };
+        base.unwrap_or_default().when(move || condition(), value)
+    }
+
     /// Merges one part of the box's margin: `m=8 mx=4` is one field written in parts.
     pub(crate) fn merge_margin(mut self, part: Prop<Margin>) -> Self {
         let part = self.arm_part(part, Margin::ZERO);
@@ -751,16 +769,9 @@ impl GroupElement {
         });
         self
     }
-    pub fn is_overlay(mut self, on: bool) -> Self {
-        self.is_overlay = on;
-        self
-    }
-    pub fn is_overlay_when(
-        mut self,
-        condition: impl Fn() -> bool + 'static,
-        is_overlay: bool,
-    ) -> Self {
-        self.push_conditional_layout(condition, move |layout| layout.is_overlay = is_overlay);
+    pub fn is_overlay(mut self, on: impl IntoProp<bool>) -> Self {
+        let base = std::mem::take(&mut self.is_overlay);
+        self.is_overlay = self.arm_or(Some(base), on);
         self
     }
     pub fn absolute(mut self, on: bool) -> Self {
@@ -912,8 +923,8 @@ impl GroupElement {
         self.scrollable = on;
         if on {
             self.clip = ClipAxes::BOTH;
-            if self.overscroll == 0.0 {
-                self.overscroll = crate::scroll::DEFAULT_OVERSCROLL;
+            if self.overscroll.peek() == 0.0 {
+                self.overscroll = Prop::Static(crate::scroll::DEFAULT_OVERSCROLL);
             }
         }
         self
@@ -932,25 +943,15 @@ impl GroupElement {
         });
         self
     }
-    pub fn overscroll(mut self, px: f32) -> Self {
-        self.overscroll = px.max(0.0);
+    pub fn overscroll(mut self, px: impl IntoProp<f32>) -> Self {
+        let px = px.into_prop().map(|px| px.max(0.0));
+        let base = std::mem::take(&mut self.overscroll);
+        self.overscroll = self.arm_or(Some(base), px);
         self
     }
-    pub fn overscroll_when(mut self, condition: impl Fn() -> bool + 'static, px: f32) -> Self {
-        let px = px.max(0.0);
-        self.push_conditional_layout(condition, move |layout| layout.overscroll = px);
-        self
-    }
-    pub fn isolate_children(mut self, on: bool) -> Self {
-        self.isolate_children = on;
-        self
-    }
-    pub fn isolate_children_when(
-        mut self,
-        condition: impl Fn() -> bool + 'static,
-        isolate: bool,
-    ) -> Self {
-        self.push_conditional_layout(condition, move |layout| layout.isolate_children = isolate);
+    pub fn isolate_children(mut self, on: impl IntoProp<bool>) -> Self {
+        let base = std::mem::take(&mut self.isolate_children);
+        self.isolate_children = self.arm_or(Some(base), on);
         self
     }
     pub fn x<P: IntoProp<f32>>(mut self, v: P) -> Self {
@@ -1224,7 +1225,7 @@ impl GroupElement {
             cursor: self.cursor,
             accessibility: self.accessibility,
             position: self.position,
-            is_overlay: self.is_overlay,
+            is_overlay: self.is_overlay.evaluate(),
             reserve: self.reserve,
             disabled: self.disabled,
             selected: self.selected,
@@ -1249,7 +1250,7 @@ impl GroupElement {
                 )
             }),
             scroll_timeline: timeline::resolve(self.from.take(), self.timeline.take()),
-            isolate_children: self.isolate_children,
+            isolate_children: self.isolate_children.evaluate(),
             anchor: self.anchor,
             aspect_ratio: self.aspect_ratio,
             presence: visuals.presence,
@@ -1372,32 +1373,40 @@ impl GroupElement {
             rotation: None,
         };
         let pose = pose.is_bound().then_some(pose);
-        // A live padding needs the group-layout drain even with no arm writing layout at all: the
-        // field is the arm now, so the binding is the price of a padding that moves.
-        let live_spacing = self.padding.is_dynamic() || self.margin.is_dynamic();
-        let group_layout = (!self.conditional_layout.is_empty() || live_spacing).then(|| {
-            let padding = self.padding.clone();
-            let margin = self.margin.clone();
+        // A live layout prop needs the group-layout drain even with no arm writing layout at all: the
+        // field is the arm now, so the binding is the price of a value that moves.
+        let live_layout = self.padding.is_dynamic()
+            || self.margin.is_dynamic()
+            || self.overscroll.is_dynamic()
+            || self.is_overlay.is_dynamic()
+            || self.isolate_children.is_dynamic();
+        let group_layout = (!self.conditional_layout.is_empty() || live_layout).then(|| {
             let base = DynamicGroupLayout {
-                margin: margin.evaluate(),
-                padding: padding.evaluate(),
+                margin: self.margin.evaluate(),
+                padding: self.padding.evaluate(),
                 layout: self.layout,
                 clip: self.clip,
                 position: self.position,
                 anchor: self.anchor,
                 aspect_ratio: self.aspect_ratio,
                 scrollable: self.scrollable,
-                overscroll: self.overscroll,
-                isolate_children: self.isolate_children,
-                is_overlay: self.is_overlay,
+                overscroll: self.overscroll.evaluate(),
+                isolate_children: self.isolate_children.evaluate(),
+                is_overlay: self.is_overlay.evaluate(),
             };
             let conditional_layout = self.conditional_layout.clone();
-            let read_padding = self.padding.clone();
-            let read_margin = self.margin.clone();
+            let padding = self.padding.clone();
+            let margin = self.margin.clone();
+            let overscroll = self.overscroll.clone();
+            let isolate_children = self.isolate_children.clone();
+            let is_overlay = self.is_overlay.clone();
             Rc::new(move || {
                 let mut current = DynamicGroupLayout {
-                    padding: read_padding.evaluate(),
-                    margin: read_margin.evaluate(),
+                    padding: padding.evaluate(),
+                    margin: margin.evaluate(),
+                    overscroll: overscroll.evaluate(),
+                    isolate_children: isolate_children.evaluate(),
+                    is_overlay: is_overlay.evaluate(),
                     ..base.clone()
                 };
                 for (condition, apply) in &conditional_layout {

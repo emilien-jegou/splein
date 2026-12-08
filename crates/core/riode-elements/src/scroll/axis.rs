@@ -67,10 +67,10 @@ pub fn finalize_scroll(mut def: GroupElement) -> GroupElement {
         return def;
     };
 
-    let settled = axis.settle(def.overscroll);
+    let settled = axis.settle(def.overscroll.evaluate());
     def.clip = settled.clip;
     def.scrollable = settled.scrollable;
-    def.overscroll = settled.overscroll;
+    def.overscroll = riode_core::reactive::prop::Prop::Static(settled.overscroll);
     def.layout.direction = settled.direction;
 
     def

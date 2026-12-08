@@ -213,7 +213,11 @@ That is the "vacuously true" shape: nothing to audit, because a mismatch cannot 
   - Gate: `rg "fn [a-z0-9_]+_when\b"` finds only `use_interval_when`; `conditional_setters_probe.rs` is
     deleted with the setters it pins; `<g w={100} if @hovered { w=320 } />` still compiles and its arm
     resolves through `Prop::when`.
-  - **The mechanism landed 2026-12-16, on the padding and margin families (14 names, 14 twins gone).** `GroupElement::gated(condition, |g| g.p(8))`
+  - **Both shapes landed 2026-12-16: 17 names, 17 twins gone, and two helpers that cover the rest.**
+    `arm_part` (a part merges, its identity when off) and `arm_or` (a value composes, the base when
+    off, the type's default when no base) are the whole of a conditional layout write — every remaining
+    name is one field made a `Prop` plus one of those two calls.**
+  - **The merged families: padding and margin (14 names).** `GroupElement::gated(condition, |g| g.p(8))`
     runs the *ordinary* setter with the condition in force, so there is no `p_when` twin left to drift:
     the schema marks `p`/`px`/`py`/`pt`/`pb`/`pl`/`pr` `GATED`, the lowering calls them plainly inside
     `gated`, and the field is one `Prop<Padding>` the parts merge into (`Prop::combine`), with an
@@ -221,8 +225,14 @@ That is the "vacuously true" shape: nothing to audit, because a mismatch cannot 
     trick: `if @pressed { p=16 }` over `p=4` reads 4 while the arm is off, because `Padding::ZERO` states
     nothing about any side (probe: `padding_part_probe.rs`, both halves). Seven names and their twins
     gone; margin is the same field and the same seven twins (`Border`-style precedence lives in
-    `Margin::merged`, so nothing new was needed); the other ~23 layout names still hold `_when` setters
-    and need their field made a `Prop` first.
+    `Margin::merged`, so nothing new was needed).
+  - **The replacing family: `is_overlay`, `overscroll`, `isolate_children`.** These are one-value
+    props, so an arm is the base's `when` and an inactive arm leaves the base standing (probe:
+    `gated_value_probe.rs`, four cases including a live amount). They were also *static* before
+    (`is_overlay(on: bool)`), so `overscroll={producer}` is new. ~20 names still hold `_when` setters;
+    `clip` (with `clip_x`/`clip_y`), `gap` (with `gap_x`/`gap_y`), `scrollable` (which implies `clip`)
+    and `position`/`anchor` are part/whole or side-effect cases that need a decision first, and the
+    `x`/`y` pair is blocked by the transition finding below.
   - **Two findings block the rest, both checked in the tree 2026-12-16, neither a guess.**
     First, the family is not one mechanism: seven names are already `Prop`-shaped
     (`conditional_{width,height,z_index,transform,x,y,visibility}` are `Vec<(condition, Prop<T>)>`),

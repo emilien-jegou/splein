@@ -192,6 +192,10 @@ fragment but an opening example may not.
     side takes a number — the page should not imply `p={4}` and `px={4}` are interchangeable. Margin is
     the same story one word over (`m`/`mx`/…), so the reference should present the two families
     together rather than as fourteen independent setters.
+  - Second half (2026-12-16): `overscroll`, `is_overlay` and `isolate_children` are live now too — they
+    take a value *or* a producer (`overscroll={producer}`), which the reference lists as plain values.
+    The rule a page can state in one line: a part merges, a value composes, and an arm that is off
+    leaves whatever the box already said.
 
 - [ ] 🧭 **A view that never settles reports one row, and no page says the engine has a budget**
   (behaviour change, 2026-12-16) — an axis that drives a prop whose evaluation writes it back (through
