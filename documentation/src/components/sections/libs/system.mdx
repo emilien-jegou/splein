@@ -3,7 +3,7 @@ export const meta = { title: "riode-toolkit-system", blurb: "logind for riode: s
 `riode-toolkit-system` wraps logind: the session list and the sleep/shutdown
 lifecycle as reactive state, the power verbs and inhibitors as calls.
 
-- `use_logind(runtime)`: the logind head. Signals: `sessions()`,
+- `use_logind()`: the logind head. Signals: `sessions()`,
 `addresses()`, `sleeping()` (true from `PrepareForSleep(true)` until wake),
 `availability()`. Each `LoginSession` has `state()`, `active()`, `locked()`
 as `Computed` values, plus `lock()`/`unlock()`.
@@ -29,7 +29,7 @@ The one degrade rule: no system bus or no logind, and the head is inert —
 ```rust
 #[component]
 pub fn Page() -> impl IntoElement {
-    let logind = use_logind(runtime);
+    let logind = use_logind();
     view! {
         <text fs=13>{logind.sleeping().map(|s| (if s { "suspending" } else { "awake" }).to_string())}</text>
     }

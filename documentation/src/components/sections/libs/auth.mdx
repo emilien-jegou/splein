@@ -2,12 +2,11 @@ import SectionShell from "../../layout/SectionShell"
 
 export const code = `// The auth toolkit: PAM on a forked helper, greetd for greeters.
 use riode_toolkit_auth::{use_pam, auth_greetd, PamStack, Secret};
-use std::{cell::RefCell, rc::Rc};
+use std::{rc::Rc};
 
 #[component]
 pub fn Page() -> impl IntoElement {
-    let runtime = Rc::new(RefCell::new(riode_core::reactive::ReactiveRuntime::new()));
-    let pam = use_pam(runtime);
+    let pam = use_pam();
     let password = use_signal(String::new);
     // The stack is a variant of an installed set, never a path: the helper runs
     // the libpam linker, so a caller-supplied directory would be code it ran.
@@ -47,7 +46,7 @@ thread. The crate ships:
 
 | Hook | Signature | What it gives |
 | :--- | :--- | :--- |
-| `use_pam` | `use_pam(runtime: Rc<RefCell<ReactiveRuntime>>) -> PamConversation` | `active`, `message`, `response_required`, `result` signals; `start(PamStack, user)`, `prompt() -> Option<Prompt>`, `abort()`, `pump()` drive the conversation |
+| `use_pam` | `use_pam() -> PamConversation` | `active`, `message`, `response_required`, `result` signals; `start(PamStack, user)`, `prompt() -> Option<Prompt>`, `abort()`, `pump()` drive the conversation |
 | `auth_greetd` | `auth_greetd(username: &str, cmd: &[String], answers: impl FnMut(bool) -> Option<String>) -> GreetdStep` | one blocking greetd conversation; the socket is `GREETD_SOCK` or the default, each exchange waits 30s (`GREETD_TIMEOUT`) |
 
 `GreetdStep` is `Message { message, secret, error }`, `Authenticated`, or

@@ -25,6 +25,7 @@ pub use wire::{PamEvent, PamMessage, PamResponse, PamResult};
 pub use helper::run_helper;
 
 use riode_core::reactive::ReactiveRuntime;
+use riode_toolkit_common::use_runtime;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
@@ -38,10 +39,9 @@ pub const GREETD_TIMEOUT: Duration = Duration::from_secs(30);
 ///
 /// ```rust,no_run
 /// use riode_toolkit_auth::{use_pam, auth_greetd, GreetdStep, PamStack, Secret};
-/// use std::{cell::RefCell, rc::Rc};
 ///
-/// let runtime = Rc::new(RefCell::new(riode_core::reactive::ReactiveRuntime::new()));
-/// let pam = use_pam(runtime);
+/// // In a component body: the hook finds the runtime the body runs on.
+/// let pam = use_pam();
 /// pam.start(PamStack::Polkit, "emilien");
 /// pam.message().watch(|message| {
 ///     if let Some(message) = message {
@@ -60,7 +60,8 @@ pub const GREETD_TIMEOUT: Duration = Duration::from_secs(30);
 /// });
 /// matches!(step, GreetdStep::Authenticated | GreetdStep::Failed(_));
 /// ```
-pub fn use_pam(runtime: Rc<RefCell<ReactiveRuntime>>) -> PamConversation {
+pub fn use_pam() -> PamConversation {
+    let runtime = use_runtime();
     PamConversation::new(runtime)
 }
 

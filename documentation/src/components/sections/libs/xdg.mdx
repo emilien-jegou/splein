@@ -5,7 +5,7 @@ The desktop already knows how it wants to look and where deleted files go.
 the xdg-desktop-portal Settings interface, and the home trash at
 `$XDG_DATA_HOME/Trash`.
 
-- `use_portal_settings(runtime)`: `use_portal_settings(runtime: Rc<RefCell<ReactiveRuntime>>) -> PortalSettings`. A live head — `appearance()` yields the `Signal<Appearance>` (`color_scheme` plus an optional `accent` RGB triple), `color_scheme()` a computed `ColorScheme` (NoPreference / Dark / Light), `available()` the `Availability`.
+- `use_portal_settings()`: `use_portal_settings() -> PortalSettings`. A live head — `appearance()` yields the `Signal<Appearance>` (`color_scheme` plus an optional `accent` RGB triple), `color_scheme()` a computed `ColorScheme` (NoPreference / Dark / Light), `available()` the `Availability`.
 - `Trash`: plain operations, not a subscription — `Trash::home()`, then `list() -> Vec<TrashEntry>`, `trash(&Path) -> io::Result<TrashEntry>`, `restore(&TrashId) -> io::Result<()>`, `empty() -> io::Result<()>`, each `io::Result` where it can fail. The shell wraps them in its own reactive state; trashing is a command.
 
   An entry is named by a `TrashId`, which only `list()` or `trash()` issues: it
@@ -27,14 +27,13 @@ silently through the same event.
 ## Example
 
 ```rust,no_run
-# use std::{cell::RefCell, rc::Rc};
+# use std::{rc::Rc};
 # use riode_core::reactive::ReactiveRuntime;
 use riode_toolkit_xdg::{use_portal_settings, Trash};
 
 #[component]
 pub fn Page() -> impl IntoElement {
-    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
-    let portal = use_portal_settings(runtime);
+    let portal = use_portal_settings();
     let scheme = portal.color_scheme().get();
     let trash = Trash::home().ok();
     let trashed = trash.as_ref().map(|trash| trash.list()).unwrap_or_default();

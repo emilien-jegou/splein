@@ -6,7 +6,7 @@ use riode_toolkit_power::use_power;
 
 #[component]
 pub fn Battery() -> impl IntoElement {
-    let power = use_power(runtime);
+    let power = use_power();
 
     view! {
         <text fs=13>{power.percentage().get().to_string()}</text>

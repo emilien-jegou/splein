@@ -4,7 +4,7 @@ export const code = `use riode_toolkit_display::{use_display, set_brightness};
 
 #[component]
 pub fn Page() -> impl IntoElement {
-    let display = use_display(runtime.clone());
+    let display = use_display();
     let backlights = display.backlights();
 
     view! {
@@ -23,7 +23,7 @@ pub fn Page() -> impl IntoElement {
 >
 
 `riode-toolkit-display` turns brightness hardware into reactive state. One
-hook, `use_display(runtime) -> Display`, polls `/sys/class/backlight` and
+hook, `use_display() -> Display`, polls `/sys/class/backlight` and
 `/sys/class/leds` (names ending in `kbd_backlight`) once a second on a
 backend thread and delivers a `Sync` snapshot of `Backlight`s and `Led`s —
 each with `name`, `brightness`, `max_brightness` and a `level()` fraction —
@@ -46,6 +46,6 @@ Nothing blocks the render. With no readable devices the backend emits `Gone`, th
 
 | Crate hook | React |
 | :--- | :--- |
-| `use_display(runtime)` | a `useSyncExternalStore` over a polled snapshot |
+| `use_display()` | a `useSyncExternalStore` over a polled snapshot |
 
 </SectionShell>

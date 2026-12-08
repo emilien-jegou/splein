@@ -10,7 +10,7 @@ pub use types::{AuthRequest, PolkitEvent, PolkitIdentity};
 use agent::authentication_response;
 use parking_lot::Mutex;
 use riode_core::reactive::ReactiveRuntime;
-use riode_toolkit_common::{Subscription, Availability, Bridge, BridgeSender};
+use riode_toolkit_common::{use_runtime, Subscription, Availability, Bridge, BridgeSender};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::mpsc;
@@ -58,10 +58,9 @@ impl Polkit {
 ///
 /// ```rust,no_run
 /// use riode_toolkit_polkit::use_polkit;
-/// use std::{cell::RefCell, rc::Rc};
 ///
-/// let runtime = Rc::new(RefCell::new(riode_core::reactive::ReactiveRuntime::new()));
-/// let polkit = use_polkit(runtime);
+/// // In a component body: the hook finds the runtime the body runs on.
+/// let polkit = use_polkit();
 ///
 /// // the dialog surface reacts as the authority starts and cancels requests
 /// let flow = polkit.flow();
@@ -69,7 +68,8 @@ impl Polkit {
 /// flow.submit("hunter2");            // answer the current PAM prompt
 /// flow.is_successful().get();        // true once the authority accepted
 /// ```
-pub fn use_polkit(runtime: Rc<RefCell<ReactiveRuntime>>) -> Polkit {
+pub fn use_polkit() -> Polkit {
+    let runtime = use_runtime();
     let flow = AuthFlow::new(Rc::clone(&runtime));
     let available = Availability::new(Rc::clone(&runtime));
     let (bridge, sender) = Bridge::<PolkitEvent>::channel();

@@ -6,7 +6,7 @@ use riode_toolkit_polkit::use_polkit;
 #[component]
 pub fn Page() -> impl IntoElement {
     let runtime = use_runtime();
-    let polkit = use_polkit(runtime);
+    let polkit = use_polkit();
     let flow = polkit.flow();
 
     view! {
@@ -24,7 +24,7 @@ pub fn Page() -> impl IntoElement {
 
 The polkit toolkit is the freedesktop authentication agent as a hook: it registers
 with the polkit authority, forwards begin/cancel requests into your component, and
-feeds the PAM conversation back. The head is `use_polkit(runtime)`, which returns a
+feeds the PAM conversation back. The head is `use_polkit()`, which returns a
 `Polkit` with a `flow()` (a reader over the `AuthFlow`) and an `available` field.
 The flow exposes the request surface — `request`, `prompt`, `response_required`,
 `is_successful` — and `submit(value)` / `cancel()` answer the conversation.

@@ -12,14 +12,15 @@ pub use trash_path::TrashId;
 pub use types::{Appearance, ColorScheme, XdgEvent};
 
 use riode_core::reactive::ReactiveRuntime;
-use riode_toolkit_common::{Bridge, Subscription};
+use riode_toolkit_common::{use_runtime, Bridge, Subscription};
 use std::cell::RefCell;
 use std::rc::Rc;
 
 /// A fresh portal-settings head, live over the session bus. Without the
 /// portal the head degrades (`available == false`) — the shell then falls
 /// back to a hardcoded light theme.
-pub fn use_portal_settings(runtime: Rc<RefCell<ReactiveRuntime>>) -> PortalSettings {
+pub fn use_portal_settings() -> PortalSettings {
+    let runtime = use_runtime();
     let head = PortalSettings::new(Rc::clone(&runtime));
     let (bridge, sender) = Bridge::channel();
     bridge.on_event({
@@ -64,10 +65,9 @@ pub fn use_portal_settings(runtime: Rc<RefCell<ReactiveRuntime>>) -> PortalSetti
 ///
 /// ```rust,no_run
 /// use riode_toolkit_xdg::{use_portal_settings, Trash};
-/// use std::{cell::RefCell, rc::Rc};
 ///
-/// let runtime = Rc::new(RefCell::new(riode_core::reactive::ReactiveRuntime::new()));
-/// let portal = use_portal_settings(runtime);
+/// // In a component body: the hook finds the runtime the body runs on.
+/// let portal = use_portal_settings();
 /// portal.color_scheme().get();       // the user's dark/light preference
 ///
 /// let Ok(trash) = Trash::home() else { return }; // no HOME, no home trash

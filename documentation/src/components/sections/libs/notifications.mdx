@@ -1,7 +1,7 @@
 export const meta = { title: "riode-toolkit-notifications", blurb: "The org.freedesktop.Notifications daemon side as reactive state" }
 
 The daemon side of `org.freedesktop.Notifications`: your shell becomes the
-notification daemon, with `use_notification_server(runtime)` handing you the
+notification daemon, with `use_notification_server()` handing you the
 live models — incoming notifications, the tracked set, and the verbs to close
 or expire them.
 
@@ -10,7 +10,7 @@ or expire them.
 ```rust
 #[component]
 pub fn Page() -> impl IntoElement {
-    let server = use_notification_server(runtime);
+    let server = use_notification_server();
 
     view! {
         <col gap=4>
@@ -32,7 +32,7 @@ the model, and the payload a peer sends is already capped at the wire decoder
 
 | React mapping | riode |
 | :--- | :--- |
-| `useNotifications()` context | `use_notification_server(runtime)` |
+| `useNotifications()` context | `use_notification_server()` |
 
 ## The degrade rule
 

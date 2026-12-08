@@ -5,7 +5,7 @@ use riode_toolkit_tray::use_tray;
 
 #[component]
 pub fn Page() -> impl IntoElement {
-    let tray = use_tray(use_runtime());
+    let tray = use_tray();
 
     view! {
         <col gap=4>
@@ -26,7 +26,7 @@ process with the session bus's tray watcher and the items become reactive state.
 
 | The surface | What it owns |
 | :--- | :--- |
-| `use_tray(runtime) -> Tray` | registers the host on a backend thread, pumps watcher events |
+| `use_tray() -> Tray` | registers the host on a backend thread, pumps watcher events |
 | `Tray::items()` | `Signal<Vec<TrayItem>>` — every ready item |
 | `Tray::addresses()` | the watcher's registered addresses, including items still syncing |
 | `Tray::availability()` | whether this host is registered with a watcher |
@@ -40,7 +40,7 @@ backs off before retrying.
 ```rust
 #[component]
 pub fn Page() -> impl IntoElement {
-    let tray = use_tray(use_runtime());
+    let tray = use_tray();
 
     view! {
         <col gap=4>

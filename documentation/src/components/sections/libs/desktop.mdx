@@ -4,12 +4,11 @@ import SectionShell from "../../layout/SectionShell"
 
 export const code = `// The desktop toolkit: XDG entries and icons, read live.
 use riode_toolkit_desktop::{use_desktop_entries, use_icon_theme};
-use std::{cell::RefCell, rc::Rc};
+use std::{rc::Rc};
 
 #[component]
 pub fn Page() -> impl IntoElement {
-    let runtime = Rc::new(RefCell::new(riode_core::reactive::ReactiveRuntime::new()));
-    let apps = use_desktop_entries(runtime);
+    let apps = use_desktop_entries();
     let icons = use_icon_theme("breeze-dark");
 
     view! {
@@ -29,7 +28,7 @@ icons. Two hooks ship in the crate:
 
 | Hook | Signature | What it gives |
 | :--- | :--- | :--- |
-| `use_desktop_entries` | `use_desktop_entries(runtime) -> DesktopEntries` | a live head of `Vec<AppEntry>`, synced every 2s (`POLL_INTERVAL`) |
+| `use_desktop_entries` | `use_desktop_entries() -> DesktopEntries` | a live head of `Vec<AppEntry>`, synced every 2s (`POLL_INTERVAL`) |
 | `use_icon_theme` | `use_icon_theme(name: &str) -> IconTheme` | `path(icon) -> Option<PathBuf>` and `has(icon) -> bool` |
 
 A head reads like any other: `apps.all().get()` is the sorted list,

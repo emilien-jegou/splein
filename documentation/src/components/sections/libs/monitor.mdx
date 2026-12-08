@@ -2,7 +2,7 @@ export const meta = { title: "riode-toolkit-monitor", blurb: "System monitor too
 
 ## The hooks
 
-`use_monitor(runtime)` reads `/proc` on a poll tick and publishes system
+`use_monitor()` reads `/proc` on a poll tick and publishes system
 load as reactive state: `cpu_usage()`, `mem_usage()`, `net()` — the network
 sample list, `load()` the 1/5/15 load averages, `availability()` the head's
 state. A different source path (`use_monitor_at`) watches the same sources
@@ -11,7 +11,7 @@ from an override.
 ```rust
 #[component]
 pub fn Page() -> impl IntoElement {
-    let monitor = use_monitor(runtime.clone());
+    let monitor = use_monitor();
 
     view! {
         <col gap=8>

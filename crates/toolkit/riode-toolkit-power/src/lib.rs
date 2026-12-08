@@ -33,14 +33,15 @@ pub use profiles::{use_power_profiles, PowerProfiles};
 /// use std::{cell::RefCell, rc::Rc};
 ///
 /// let runtime = Rc::new(RefCell::new(riode_core::reactive::ReactiveRuntime::new()));
-/// let power = use_power(Rc::clone(&runtime));
+/// let power = use_power();
 ///
 /// power.on_battery().get();
 /// let display = power.display_device().get();   // the battery the bar shows
 /// let profiles = use_power_profiles(Rc::clone(&runtime));
 /// profiles.profile().get();                     // performance / balanced / saver
 /// ```
-pub fn use_power(runtime: std::rc::Rc<std::cell::RefCell<ReactiveRuntime>>) -> Power {
+pub fn use_power() -> Power {
+    let runtime = use_runtime();
     let power = Power::new(std::rc::Rc::clone(&runtime));
     match riode_toolkit_dbus::DBusConnection::connect(riode_toolkit_dbus::BusKind::System) {
         Ok(conn) => {
@@ -69,3 +70,4 @@ pub fn use_power(runtime: std::rc::Rc<std::cell::RefCell<ReactiveRuntime>>) -> P
 }
 
 use riode_core::reactive::ReactiveRuntime;
+use riode_toolkit_common::use_runtime;

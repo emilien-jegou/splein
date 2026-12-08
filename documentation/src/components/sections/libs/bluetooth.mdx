@@ -1,6 +1,6 @@
 export const meta = { title: "riode-toolkit-bluetooth", blurb: "Bluetooth toolkit hooks for riode: BlueZ adapters, devices, battery, discovery" }
 
-The BlueZ side of the system bus as reactive state: `use_bluetooth(runtime)`
+The BlueZ side of the system bus as reactive state: `use_bluetooth()`
 hands you the live head — every adapter, every device, and the first adapter
 as the default — published through `GetManagedObjects` and kept current by
 `PropertiesChanged`.
@@ -10,7 +10,7 @@ as the default — published through `GetManagedObjects` and kept current by
 ```rust
 #[component]
 pub fn Page() -> impl IntoElement {
-    let bt = use_bluetooth(runtime);
+    let bt = use_bluetooth();
     let adapter = bt.default_adapter();     // Computed<Option<BtAdapter>>
 
     view! {
@@ -27,7 +27,7 @@ pub fn Page() -> impl IntoElement {
 
 | React mapping | riode |
 | :--- | :--- |
-| `useBluetooth()` context | `use_bluetooth(runtime)` |
+| `useBluetooth()` context | `use_bluetooth()` |
 
 ## The degrade rule
 

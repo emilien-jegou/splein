@@ -2,14 +2,14 @@ export const meta = { title: "riode-toolkit-media", blurb: "MPRIS media player h
 
 ## The hooks
 
-`use_media_players(runtime)` watches the MPRIS namespace on the session bus
+`use_media_players()` watches the MPRIS namespace on the session bus
 and publishes each connected player as reactive state: `players()` is the
 player list, `availability()` the head's state.
 
 ```rust
 #[component]
 pub fn Page() -> impl IntoElement {
-    let media = use_media_players(runtime.clone());
+    let media = use_media_players();
 
     view! {
         <col gap=8>

@@ -12,6 +12,7 @@ pub use types::{InhibitMode, InhibitWhat, SessionState};
 
 use riode_core::reactive::ReactiveRuntime;
 use riode_toolkit_common::Bridge;
+use riode_toolkit_common::use_runtime;
 use riode_toolkit_dbus::{BusKind, DBusConnection};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -26,17 +27,17 @@ use std::rc::Rc;
 ///
 /// ```rust,no_run
 /// use riode_toolkit_system::{use_logind, InhibitWhat, InhibitRequest, power, PowerAction};
-/// use std::{cell::RefCell, rc::Rc};
 ///
-/// let runtime = Rc::new(RefCell::new(riode_core::reactive::ReactiveRuntime::new()));
-/// let logind = use_logind(runtime);
+/// // In a component body: the hook finds the runtime the body runs on.
+/// let logind = use_logind();
 ///
 /// logind.sleeping().watch(|sleeping| if *sleeping { /* fade the screen */ });
 /// // the inhibitor lands on the signal once logind answers, never blocking a frame:
 /// let held = logind.inhibit(InhibitRequest::new(InhibitWhat::IDLE_ONLY, "rio-shell", "on battery"));
 /// power(PowerAction::Suspend);
 /// ```
-pub fn use_logind(runtime: Rc<RefCell<ReactiveRuntime>>) -> Logind {
+pub fn use_logind() -> Logind {
+    let runtime = use_runtime();
     let logind = Logind::new(Rc::clone(&runtime));
     let conn = DBusConnection::connect(BusKind::System);
     let Ok(conn) = conn else {

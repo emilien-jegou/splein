@@ -7,7 +7,7 @@ pub use head::{net_rates, mem_usage_fraction, Monitor, MonitorEvent, NetRate};
 pub use proc::{parse_loadavg, parse_net_dev, CpuSample, MemSample, NetSample};
 
 use riode_core::reactive::ReactiveRuntime;
-use riode_toolkit_common::{Bridge, BridgeSender, Cancel};
+use riode_toolkit_common::{use_runtime, Bridge, BridgeSender, Cancel};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::thread;
@@ -26,22 +26,19 @@ pub const POLL_INTERVAL: Duration = Duration::from_secs(1);
 /// use std::{cell::RefCell, rc::Rc};
 ///
 /// let runtime = Rc::new(RefCell::new(riode_core::reactive::ReactiveRuntime::new()));
-/// let monitor = use_monitor(Rc::clone(&runtime));
+/// let monitor = use_monitor();
 ///
 /// monitor.cpu_usage().get();     // Option<f32>, 0..=1, from sample deltas
 /// monitor.load().get();          // the 1/5/15 load averages
 /// let _mem = mem_usage_fraction(&monitor, Rc::clone(&runtime));
 /// ```
-pub fn use_monitor(runtime: Rc<RefCell<ReactiveRuntime>>) -> Monitor {
-    use_monitor_at(
-        runtime,
-        Source {
-            stat: "/proc/stat".into(),
-            meminfo: "/proc/meminfo".into(),
-            net_dev: "/proc/net/dev".into(),
-            loadavg: "/proc/loadavg".into(),
-        },
-    )
+pub fn use_monitor() -> Monitor {
+    use_monitor_at(Source {
+        stat: "/proc/stat".into(),
+        meminfo: "/proc/meminfo".into(),
+        net_dev: "/proc/net/dev".into(),
+        loadavg: "/proc/loadavg".into(),
+    })
 }
 
 /// The /proc file paths the hook reads.
@@ -54,7 +51,8 @@ pub struct Source {
 }
 
 /// [`use_monitor`] with explicit source paths (tests, sandboxes).
-pub fn use_monitor_at(runtime: Rc<RefCell<ReactiveRuntime>>, source: Source) -> Monitor {
+pub fn use_monitor_at(source: Source) -> Monitor {
+    let runtime = use_runtime();
     let monitor = Monitor::new(Rc::clone(&runtime));
     let (bridge, sender) = Bridge::channel();
     let monitor_pump = monitor.clone();

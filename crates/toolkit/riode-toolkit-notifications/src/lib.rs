@@ -17,6 +17,7 @@ pub use types::{ServerCapabilities, ServerEvent};
 pub use types::{CloseReason, NotificationAction, RawImage, Urgency};
 
 use riode_core::reactive::ReactiveRuntime;
+use riode_toolkit_common::use_runtime;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -31,10 +32,9 @@ use std::rc::Rc;
 ///
 /// ```rust,no_run
 /// use riode_toolkit_notifications::use_notification_server;
-/// use std::{cell::RefCell, rc::Rc};
 ///
-/// let runtime = Rc::new(RefCell::new(riode_core::reactive::ReactiveRuntime::new()));
-/// let server = use_notification_server(runtime);
+/// // In a component body: the hook finds the runtime the body runs on.
+/// let server = use_notification_server();
 ///
 /// server.tracked().get();        // the live model of visible notifications
 /// server.incoming().watch(|batch| {
@@ -43,6 +43,7 @@ use std::rc::Rc;
 ///     }
 /// });
 /// ```
-pub fn use_notification_server(runtime: Rc<RefCell<ReactiveRuntime>>) -> NotificationServer {
+pub fn use_notification_server() -> NotificationServer {
+    let runtime = use_runtime();
     NotificationServer::new(runtime)
 }

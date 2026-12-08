@@ -11,7 +11,7 @@ pub use peaks::{Observation, PeakSample, Peaks};
 pub use types::{NodeKind, SoundNode, VolumeProps};
 
 use riode_core::reactive::ReactiveRuntime;
-use riode_toolkit_common::{Availability, Bridge};
+use riode_toolkit_common::{use_runtime, Availability, Bridge};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::thread;
@@ -31,7 +31,7 @@ pub const POLL_INTERVAL: Duration = Duration::from_secs(2);
 /// use std::{cell::RefCell, rc::Rc};
 ///
 /// let runtime = Rc::new(RefCell::new(riode_core::reactive::ReactiveRuntime::new()));
-/// let sound = use_sound(Rc::clone(&runtime));
+/// let sound = use_sound();
 ///
 /// sound.nodes().get();           // sinks, sources, streams
 /// sound.default_sink().get();    // Option<String> node name
@@ -41,7 +41,8 @@ pub const POLL_INTERVAL: Duration = Duration::from_secs(2);
 /// let _tap = peaks.observe();    // sampling runs while the guard lives
 /// peaks.level(0);
 /// ```
-pub fn use_sound(runtime: Rc<RefCell<ReactiveRuntime>>) -> Sound {
+pub fn use_sound() -> Sound {
+    let runtime = use_runtime();
     let sound = Sound::new(Rc::clone(&runtime));
     let (bridge, sender) = Bridge::channel();
     let apply = {

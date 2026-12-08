@@ -97,24 +97,12 @@ item carries a priority: `p1` is "an app author meets this today".
   - Gate: a hand-written builder and a `#[component]` are interchangeable at a tag.
   - Needs: items 1 and 2.
 
-- [ ] 🧭 **The toolkit's hooks take nothing** — eleven take `Rc<RefCell<ReactiveRuntime>>` and nine take
-  nothing, while `use_runtime()` exists and returns the ambient one.
-  - Why: the runtime-taking half is exactly the half that cannot be copied out of a page, which is why
-    those pages drifted furthest.
-  - Where: `crates/toolkit/*/src/lib.rs`.
-  - Gate: a prelude-only test calls `use_monitor()` with no runtime.
-
 - [ ] 🧭 **One handler type** — an `on:` setter takes `impl Fn(&Event) -> impl Into<Propagation>`,
   `Handler<T>` exists in `input` and no setter takes it, and the text element's `on_input` takes
   `impl Fn(&str)` and cannot cancel.
   - Why: the editable control has the weaker contract of the three.
   - Where: `riode-elements/src/group/handlers.rs`, `text/setters.rs`, `riode-core/src/input`.
   - Gate: `on_input` can stop a byte, and a handler can be a value.
-
-- [ ] 🧭 **`_at` means one thing, or the four hooks are renamed** — `use_desktop_entries_at(dir)`,
-  `use_icon_theme_at(root, name)`, `use_display_at(runtime, index)`, `use_monitor_at(runtime, source)`.
-  - Where: `crates/toolkit/{desktop,display,monitor}/src/lib.rs`.
-  - Gate: one suffix, one meaning.
 
 - [ ] 🧭 **Five types for one length collapse into one** — `Sizing` for `w`/`h`, `Padding`/`Margin`/`Gap` for
   the shorthands, and `impl Px` for every side, min/max and `gap_x`/`gap_y`, which is the only one with

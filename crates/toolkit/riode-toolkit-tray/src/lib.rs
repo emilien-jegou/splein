@@ -17,7 +17,7 @@ pub use types::{TrayCategory, TrayPixmap, TrayStatus, TrayToolTip};
 pub use watcher::{serve_fallback_watcher, WatcherState};
 
 use riode_core::reactive::ReactiveRuntime;
-use riode_toolkit_common::{Bridge, BridgeSender, Subscription};
+use riode_toolkit_common::{use_runtime, Bridge, BridgeSender, Subscription};
 use riode_toolkit_dbus::{BusKind, DBusConnection};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -35,17 +35,17 @@ use std::sync::OnceLock;
 ///
 /// ```rust,no_run
 /// use riode_toolkit_tray::use_tray;
-/// use std::{cell::RefCell, rc::Rc};
 ///
-/// let runtime = Rc::new(RefCell::new(riode_core::reactive::ReactiveRuntime::new()));
-/// let tray = use_tray(runtime);
+/// // In a component body: the hook finds the runtime the body runs on.
+/// let tray = use_tray();
 ///
 /// for item in tray.items().get() {
 ///     item.title();              // the item's reactive fields
 /// }
 /// tray.addresses().get();        // watcher addresses, including syncing items
 /// ```
-pub fn use_tray(runtime: Rc<RefCell<ReactiveRuntime>>) -> Tray {
+pub fn use_tray() -> Tray {
+    let runtime = use_runtime();
     let tray = Tray::new(Rc::clone(&runtime));
     match session_connection() {
         Some(conn) => {

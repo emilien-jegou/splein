@@ -9,7 +9,7 @@ pub use head::{scan, xdg_data_dirs, DesktopEntries, DesktopEvent};
 pub use icons::IconTheme;
 
 use riode_core::reactive::ReactiveRuntime;
-use riode_toolkit_common::{Subscription, Bridge};
+use riode_toolkit_common::{use_runtime, Subscription, Bridge};
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -36,20 +36,20 @@ pub fn xdg_icon_dirs() -> Vec<PathBuf> {
 
 /// A fresh desktop-entries head, live over the XDG data dirs. Events feed
 /// through [`DesktopEntries::handle`] — tests drive it directly.
-pub fn use_desktop_entries(runtime: Rc<RefCell<ReactiveRuntime>>) -> DesktopEntries {
+pub fn use_desktop_entries() -> DesktopEntries {
     // The locale the toolkit already detects, not `"C"`: with the hardcoded `C` the
     // menu read `Name=` and never `Name[fr]=`, so a localised desktop showed an
     // English menu while `riode-toolkit-intl` sat next door unused.
     let locale = riode_toolkit_intl::Locale::detect().tag();
-    use_desktop_entries_at(runtime, xdg_data_dirs(), &locale)
+    use_desktop_entries_at(xdg_data_dirs(), &locale)
 }
 
 /// [`use_desktop_entries`] with explicit dirs and locale (tests, sandboxes).
 pub fn use_desktop_entries_at(
-    runtime: Rc<RefCell<ReactiveRuntime>>,
     dirs: Vec<PathBuf>,
     locale: &str,
 ) -> DesktopEntries {
+    let runtime = use_runtime();
     let head = DesktopEntries::new(Rc::clone(&runtime));
     let (bridge, sender) = Bridge::channel();
     let apply = {
@@ -92,10 +92,9 @@ pub fn use_desktop_entries_at(
 ///
 /// ```rust,no_run
 /// use riode_toolkit_desktop::{use_desktop_entries, use_icon_theme};
-/// use std::{cell::RefCell, rc::Rc};
 ///
-/// let runtime = Rc::new(RefCell::new(riode_core::reactive::ReactiveRuntime::new()));
-/// let apps = use_desktop_entries(runtime);
+/// // In a component body: the hook finds the runtime the body runs on.
+/// let apps = use_desktop_entries();
 ///
 /// apps.all().get();                  // Vec<AppEntry>, no_display filtered out
 /// let firefox = apps.by_id("firefox");
@@ -108,10 +107,12 @@ pub fn use_desktop_entries_at(
 /// icons.path("firefox");             // Option<PathBuf> for <img>
 /// ```
 pub fn use_icon_theme(name: &str) -> IconTheme {
+    let runtime = use_runtime();
     IconTheme::load_over(&xdg_icon_dirs(), name)
 }
 
 /// [`use_icon_theme`] with an explicit icons root (tests).
 pub fn use_icon_theme_at(icons_root: PathBuf, name: &str) -> IconTheme {
+    let runtime = use_runtime();
     IconTheme::load(&icons_root, name)
 }

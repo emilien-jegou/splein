@@ -2,7 +2,7 @@ export const meta = { title: "riode-toolkit-sound", blurb: "Sound toolkit hooks 
 
 ## The hooks
 
-`use_sound(runtime)` connects to PipeWire over the session bus and keeps the
+`use_sound()` connects to PipeWire over the session bus and keeps the
 node graph as reactive state: `nodes()` is the node list, `default_sink()` and
 `default_source()` the routing defaults, `availability()` the head's state.
 Volume and mute are set on nodes directly:
@@ -10,7 +10,7 @@ Volume and mute are set on nodes directly:
 ```rust
 #[component]
 pub fn Page() -> impl IntoElement {
-    let sound = use_sound(runtime.clone());
+    let sound = use_sound();
 
     view! {
         <col gap=8>

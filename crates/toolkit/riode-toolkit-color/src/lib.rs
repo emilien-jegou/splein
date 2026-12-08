@@ -8,6 +8,7 @@ pub use quantize::{median_cut, rescale, Rgb};
 
 use riode_core::reactive::ReactiveRuntime;
 use riode_toolkit_common::Bridge;
+use riode_toolkit_common::use_runtime;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -17,18 +18,17 @@ use std::rc::Rc;
 ///
 /// ```rust,no_run
 /// use riode_toolkit_color::use_color_quantizer;
-/// use std::{cell::RefCell, path::PathBuf, rc::Rc};
+/// use std::{path::PathBuf};
 ///
-/// let runtime = Rc::new(RefCell::new(riode_core::reactive::ReactiveRuntime::new()));
-/// let (quantizer, _bridge) = use_color_quantizer(runtime);
+/// // In a component body: the hook finds the runtime the body runs on.
+/// let (quantizer, _bridge) = use_color_quantizer();
 ///
 /// quantizer.set_source(PathBuf::from("wallpaper.png"));
 /// quantizer.colors().get();          // 8 colors (depth 3)
 /// quantizer.colors().get().first().map(|c| c.hex()); // "#1a1b2e"
 /// ```
-pub fn use_color_quantizer(
-    runtime: Rc<RefCell<ReactiveRuntime>>,
-) -> (ColorQuantizer, Bridge<ColorEvent>) {
+pub fn use_color_quantizer() -> (ColorQuantizer, Bridge<ColorEvent>) {
+    let runtime = use_runtime();
     let (bridge, sender) = Bridge::channel();
     let head = ColorQuantizer::new(Rc::clone(&runtime));
     bridge.on_event({

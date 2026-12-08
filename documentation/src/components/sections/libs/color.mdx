@@ -11,7 +11,7 @@ use riode_toolkit_color::use_color_quantizer;
 
 #[component]
 pub fn Page() -> impl IntoElement {
-    let (quantizer, _bridge) = use_color_quantizer(rt);
+    let (quantizer, _bridge) = use_color_quantizer();
     quantizer.set_source(PathBuf::from("wallpaper.png"));
 
     view! {
@@ -24,7 +24,7 @@ pub fn Page() -> impl IntoElement {
 
 | Item | What it is |
 | :--- | :--- |
-| `use_color_quantizer(runtime)` | The head: reactive palette over a worker thread |
+| `use_color_quantizer()` | The head: reactive palette over a worker thread |
 | `colors()` | The current palette, most-recently-computed first |
 | `source()` | The image currently being quantized (or last set) |
 

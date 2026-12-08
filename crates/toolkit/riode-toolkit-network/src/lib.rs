@@ -31,17 +31,17 @@ pub use wired::WiredDevice;
 ///
 /// ```rust,no_run
 /// use riode_toolkit_network::use_network;
-/// use std::{cell::RefCell, rc::Rc};
 ///
-/// let runtime = Rc::new(RefCell::new(riode_core::reactive::ReactiveRuntime::new()));
-/// let net = use_network(runtime);
+/// // In a component body: the hook finds the runtime the body runs on.
+/// let net = use_network();
 ///
 /// net.wifi_devices().get();      // adapters with their scan lists
 /// net.wifi_enabled().get();
 /// net.connectivity().get();      // full / portal / limited / none
 /// net.last_failure().get();      // the picker's error surface
 /// ```
-pub fn use_network(runtime: std::rc::Rc<std::cell::RefCell<ReactiveRuntime>>) -> Network {
+pub fn use_network() -> Network {
+    let runtime = use_runtime();
     let network = Network::new(std::rc::Rc::clone(&runtime));
     match riode_toolkit_dbus::DBusConnection::connect(riode_toolkit_dbus::BusKind::System) {
         Ok(conn) => {
@@ -74,6 +74,7 @@ pub fn use_network(runtime: std::rc::Rc<std::cell::RefCell<ReactiveRuntime>>) ->
 }
 
 use riode_core::reactive::ReactiveRuntime;
+use riode_toolkit_common::use_runtime;
 
 #[cfg(test)]
 mod live_tests {

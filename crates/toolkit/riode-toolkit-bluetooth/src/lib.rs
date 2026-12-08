@@ -8,10 +8,9 @@ mod types;
 ///
 /// ```rust,no_run
 /// use riode_toolkit_bluetooth::use_bluetooth;
-/// use std::{cell::RefCell, rc::Rc};
 ///
-/// let runtime = Rc::new(RefCell::new(riode_core::reactive::ReactiveRuntime::new()));
-/// let bt = use_bluetooth(runtime);
+/// // In a component body: the hook finds the runtime the body runs on.
+/// let bt = use_bluetooth();
 ///
 /// bt.default_adapter().get();    // Option<BtAdapter>
 /// for device in bt.devices().get() {

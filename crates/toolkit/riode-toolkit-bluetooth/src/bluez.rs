@@ -4,7 +4,7 @@ use crate::device::{BtAdapter, BtDevice};
 use riode_core::reactive::Computed;
 use riode_core::reactive::ReactiveRuntime;
 use riode_core::reactive::Signal;
-use riode_toolkit_common::Availability;
+use riode_toolkit_common::{use_runtime, Availability};
 use riode_toolkit_dbus::{ManagedObject, ObjectManager};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -80,7 +80,8 @@ impl Bluetooth {
 /// devices, and the battery interface riding the same objects), and updates
 /// ride `PropertiesChanged` per object — the object-manager watch handles
 /// both since the `PropertiesChanged` collector landed.
-pub fn use_bluetooth(runtime: Rc<RefCell<ReactiveRuntime>>) -> Bluetooth {
+pub fn use_bluetooth() -> Bluetooth {
+    let runtime = use_runtime();
     let mut bluetooth = Bluetooth::new(Rc::clone(&runtime));
     match riode_toolkit_dbus::DBusConnection::connect(riode_toolkit_dbus::BusKind::System) {
         Ok(conn) => {

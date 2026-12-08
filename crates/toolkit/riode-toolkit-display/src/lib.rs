@@ -13,6 +13,7 @@ pub use ddc::{ddc_monitors, set_ddc_brightness, DdcMonitor};
 
 use riode_core::reactive::ReactiveRuntime;
 use riode_toolkit_common::Bridge;
+use riode_toolkit_common::use_runtime;
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -29,9 +30,8 @@ pub const LED_SUFFIX: &str = "kbd_backlight";
 /// Brightness state as reactive hooks: backlights and keyboard LEDs, live
 /// over sysfs. With no devices the head degrades; events feed through
 /// [`Display::handle`] only.
-pub fn use_display(runtime: Rc<RefCell<ReactiveRuntime>>) -> Display {
+pub fn use_display() -> Display {
     use_display_at(
-        runtime,
         PathBuf::from("/sys/class/backlight"),
         PathBuf::from("/sys/class/leds"),
         LED_SUFFIX,
@@ -40,11 +40,11 @@ pub fn use_display(runtime: Rc<RefCell<ReactiveRuntime>>) -> Display {
 
 /// [`use_display`] with explicit class dirs (tests, sandboxes).
 pub fn use_display_at(
-    runtime: Rc<RefCell<ReactiveRuntime>>,
     backlight_dir: PathBuf,
     led_dir: PathBuf,
     led_suffix: &str,
 ) -> Display {
+    let runtime = use_runtime();
     let display = Display::new(Rc::clone(&runtime));
     let (bridge, sender) = Bridge::channel();
     let apply = {

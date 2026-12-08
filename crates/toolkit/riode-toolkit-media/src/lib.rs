@@ -10,6 +10,7 @@ pub use players::{MediaPlayers, MPRIS_PREFIX};
 pub use types::{LoopStatus, PlaybackStatus, TrackMeta};
 
 use riode_core::reactive::ReactiveRuntime;
+use riode_toolkit_common::use_runtime;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -19,17 +20,17 @@ use std::rc::Rc;
 ///
 /// ```rust,no_run
 /// use riode_toolkit_media::use_media_players;
-/// use std::{cell::RefCell, rc::Rc};
 ///
-/// let runtime = Rc::new(RefCell::new(riode_core::reactive::ReactiveRuntime::new()));
-/// let media = use_media_players(runtime);
+/// // In a component body: the hook finds the runtime the body runs on.
+/// let media = use_media_players();
 ///
 /// for player in media.players().get() {
 ///     player.identity().get();
 ///     player.status().get();     // Playing / Paused / Stopped
 /// }
 /// ```
-pub fn use_media_players(runtime: Rc<RefCell<ReactiveRuntime>>) -> MediaPlayers {
+pub fn use_media_players() -> MediaPlayers {
+    let runtime = use_runtime();
     match riode_toolkit_dbus::DBusConnection::connect(riode_toolkit_dbus::BusKind::Session) {
         Ok(conn) => {
             let players = MediaPlayers::attached(Rc::clone(&runtime), Some(conn));
@@ -66,9 +67,9 @@ pub fn use_media_players(runtime: Rc<RefCell<ReactiveRuntime>>) -> MediaPlayers 
 
 /// One player's reactive group for a known bus name (manual testing).
 pub fn player_group(
-    runtime: Rc<RefCell<ReactiveRuntime>>,
     name: String,
 ) -> (MprisPlayer, riode_toolkit_dbus::PropertyGroup) {
+    let runtime = use_runtime();
     let group = riode_toolkit_dbus::PropertyGroup::detached(Rc::clone(&runtime));
     let root = riode_toolkit_dbus::PropertyGroup::detached(Rc::clone(&runtime));
     let player = MprisPlayer::new(runtime, name, group.clone(), root);

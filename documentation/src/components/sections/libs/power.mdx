@@ -5,7 +5,7 @@ desktop's power story as reactive state — DBus calls block on a backend thread
 and a `Bridge` marshals the results so signals resolve on the reactive thread
 only.
 
-- `use_power` (`runtime: Rc<RefCell<ReactiveRuntime>>) -> Power`): the UPower
+- `use_power() -> Power`: the UPower
 head. `on_battery() -> Computed<bool>`, `display_device() -> Signal<Option<UpDevice>>`
 — the battery a bar widget shows — and `devices() -> Signal<Vec<UpDevice>>`,
 kept in sync through hot-plug events.
@@ -25,12 +25,11 @@ a `Gone` event silently — `availability()` false, devices emptied,
 ## Example
 
 ```rust,no_run
-# use std::{cell::RefCell, rc::Rc};
+# use std::{rc::Rc};
 # use riode_core::reactive::ReactiveRuntime;
 use riode_toolkit_power::use_power;
 
-let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
-let power = use_power(Rc::clone(&runtime));
+let power = use_power();
 
 power.on_battery().get();
 let display = power.display_device().get();   // the battery the bar shows
