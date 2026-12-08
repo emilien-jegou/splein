@@ -39,6 +39,12 @@ pub struct GroupDef {
     /// Viewport semantics: this group is a scroll viewport (damage's
     /// ancestor-clip threading + the blit shift rule key on it).
     pub scrollable: bool,
+    /// The rubber band a viewport spends past its own content — the *settled* value, hint included.
+    ///
+    /// It has a static path like `margin` and `padding` because it has a static value: a band that
+    /// nobody animates is a number the box states, and leaving it to the layout drain made
+    /// `<scroll overscroll=40>` depend on the drain being opened for an unrelated reason.
+    pub overscroll: f32,
     /// How this group animates out under a presence container (`exit=`).
     /// `None` — the default — leaves immediately.
     pub exit: Option<crate::dsl::presence::ExitDeclaration>,
@@ -155,6 +161,7 @@ impl GroupDef {
         node.style.is_overlay = self.is_overlay;
         node.style.has_layer = self.has_layer;
         node.style.scrollable = self.scrollable;
+        node.style.overscroll = self.overscroll;
         node.style.isolate_children = self.isolate_children;
         node.style.reserve = self.reserve;
         node.style.hit_test = self.hit_test;
@@ -460,6 +467,7 @@ mod tests {
                 is_overlay: false,
                 has_layer: false,
                 scrollable: false,
+                overscroll: 0.0,
                 isolate_children: false,
                 reserve: false,
                 disabled: false,
@@ -552,6 +560,7 @@ mod tests {
                 is_overlay: false,
                 has_layer: false,
                 scrollable: false,
+                overscroll: 0.0,
                 isolate_children: false,
                 reserve: false,
                 disabled: false,
@@ -629,6 +638,7 @@ mod tests {
                 is_overlay: false,
                 has_layer: false,
                 scrollable: false,
+                overscroll: 0.0,
                 isolate_children: false,
                 reserve: false,
                 disabled: false,

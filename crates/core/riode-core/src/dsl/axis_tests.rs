@@ -152,6 +152,39 @@ mod axis_tests {
     }
 
     #[test]
+    fn a_reader_edge_dies_with_its_reader() {
+        // The edge is discovered by reading: a store resolving a published source sits on the resolve
+        // stack, and a store read underneath it registers it as a dependent. That edge is *weak* —
+        // a long-lived box read by a stream of short-lived ones would otherwise keep every one of
+        // their stores alive for the life of the page.
+        const METER: &[AxisSpec] = &[HOVERED];
+        let source = Axes::declaring(METER);
+        let reader_node = super::super::super::tree::NodeId::new(1, 1);
+        {
+            let reader = Axes::declaring(METER);
+            reader.install(reader_node);
+            reader.publish("hovered", {
+                let source = source.clone();
+                move || source.has("hovered")
+            });
+            assert!(!reader.has("hovered"), "the published source is read lazily");
+            assert_eq!(
+                source.watched_nodes(),
+                vec![reader_node],
+                "the read registered the reader, so a write reaches the node that consumes it"
+            );
+            // The edge is weak: dropping the reader leaves nothing behind but a dead reference, which
+            // the next write sweeps.
+            drop(reader);
+        }
+        source.set("hovered");
+        assert!(
+            source.watched_nodes().is_empty(),
+            "a dropped reader leaves no edge behind"
+        );
+    }
+
+    #[test]
     fn the_snapshot_is_the_declaration_order() {
         let axes = Axes::declaring(&[HOVERED, OPEN]);
         axes.set("open");

@@ -27,6 +27,7 @@ mod portal_ref_tests {
             is_overlay: false,
             has_layer: false,
             scrollable: false,
+            overscroll: 0.0,
             enter: None,
             exit: None,
             scroll_timeline: None,

@@ -17,7 +17,10 @@ added are each pinned by a named probe: `component_box_gate_probe.rs` (a compone
 `axis_default_probe.rs` (`#[axe(default = …)]`), `padding_part_probe.rs` (a live spacing part and an
 arm on it), `gated_value_probe.rs` (a one-value prop's arm, and a size arm crossing the whole pipeline), `unstable_frame_probe.rs` (a frame that
 cannot settle reports once), `composed_context_probe.rs` (a `Prop::when` over a `Ctx<T>` answers the
-nearer of two providers, so composing does not snap a context read to the wrong node). The failures below are ones the probes do **not** cover, and none of them
+nearer of two providers, so composing does not snap a context read to the wrong node),
+`viewport_probe.rs` (a stated band reaches the style through `GroupDef` and the box carries no
+group-layout binding at all) and `axis_tests::a_reader_edge_dies_with_its_reader` (the reader edge is
+weak, so an unmounted consumer leaves nothing behind). The failures below are ones the probes do **not** cover, and none of them
 is a regression from this turn's work.
 
 Two sweeps back that up, and they are cheap enough to repeat. Every `*_probe.rs` and `*_tests.rs` named
@@ -44,24 +47,23 @@ true".
   - Where: `docs/riode-lint.md` (R2), `.agents/skills/riode-lint.md`.
   - Gate: `cargo lint` exits 0 on the branch, and the two warnings this session introduced are gone.
 
-- [ ] 🧭 **A conditional attribute has two doors, and nothing checks that a name uses the right one** —
-  the schema carries `CONDITIONAL` (a `_when` twin exists) and `GATED` (the plain setter composes the
-  arm) as separate bits on the same row, and the lowering picks the route from them. 18 `_when` twins
-  and two `prop_when` remain; 24 names are migrated. If a name is marked `GATED` but its setter does
-  not read `GroupElement::gate`, the arm is applied unconditionally and **nothing fails** — the
-  condition is silently dropped.
-  - Why: this is the one way the migration can produce a wrong frame instead of a compile error, and
-    it is exactly the failure mode the two-door design was supposed to end.
-  - Where: `elements/schema/src/lib.rs` (`GATED`), `macro-support/src/schema/group.rs`,
-    `macros/src/engine/generic.rs` (the `property.gate` branch), `elements/src/group/mod.rs` (`arm_or`,
-    `arm_part`).
-  - Gate: `conditional_setters_probe.rs` grows a case per migrated name — an arm that is `never()` must
-    leave the base standing — until deleting the `CONDITIONAL`/`GATED` distinction is possible. Today
-    that file calls all twenty-four migrated setters but under `always()`, which only proves the call
-    compiles; the *silence* of an inert arm is asserted for five names (`p`, `m`, `is_overlay`, `w`,
-    `visible`, in the two probes below), so nineteen would pass with a setter that ignored the gate.
-  - Verified: the flag semantics were read in all three files and the probe's coverage was counted, not
-    extended.
+- [ ] 🧱 **A `GATED` row and the setter that honours it are two facts nothing pairs** — the two-door
+  migration is finished (2026-12-16): `CONDITIONAL` and the last `_when` twins are deleted,
+  `conditional_group_property` is the only question the lowering asks, and a name without a gated
+  setter is refused by name. What remains is a *pair*: the schema says a name may be written under
+  `if`, and the setter is the half that has to read `GroupElement::gate` (through `arm_part`,
+  `arm_or`, the `x`/`y` lists or `clip_parts`). A setter that forgets applies its arm
+  unconditionally, and nothing fails — the arm simply stands while its condition is false.
+  - Why: `every_conditional_setter` in `conditional_setters_probe.rs` calls all forty-four setters
+    under `always()`, which proves they exist and compile; only five names have their *silence*
+    asserted (`p`, `m`, `is_overlay`, `w`, `visible`). The remaining thirty-nine would pass with a
+    setter that ignored the gate.
+  - Where: `elements/schema/src/lib.rs` (`GATED`), `macro-support/src/schema/group.rs`
+    (`conditional_group_property`), `elements/src/group/mod.rs` (`gated`, `arm_part`, `arm_or`).
+  - Gate: the gate is *consumed* rather than remembered — `gated` records that the setter read it
+    (`Cell<bool>` set by the one accessor every arm path goes through) and tripwires when an arm
+    returns without reading, so the audit probe at `always()` fails the moment a gated setter stops
+    composing. A per-name silence case is the fallback if the tripwire is judged too clever.
 
 - [ ] 🐛 **`<text blend=>` writes a field nothing reads** — `TextElement::blend` is a builder field that
   neither `base_config()` nor the leaf consults, so the attribute is accepted, the compile succeeds, and
@@ -96,27 +98,6 @@ true".
   - Gate: `rg "conditional_layout|push_conditional_layout"` finds nothing (**met 2026-12-16**); the pose
     pair either learns to read a composed prop's gates or the animated-gated-motion property is decided
     away, and the painted slots join `gated`.
-
-- [ ] 🧱 **A layout slot with no static path depends on the drain being opened** — `overscroll` is the
-  one group-layout field `GroupDef` does not carry, so its only writer is the layout binding, and that
-  binding exists only if some condition in `live_layout` is true. The band case is closed (2026-12-16: a
-  viewport, a stated band and an armed clip each open the drain, and `viewport_probe.rs` asserts the
-  value lands), but the guard is a hand-written condition list and nothing distinguishes *static and
-  absent* from *static and zero*: the next field added to the binding alone, with no line in that list,
-  is dropped in silence, exactly as the band was.
-
-  ```rust
-  // before — the band sits in the builder; `style.overscroll` stays 0
-  <scroll key={"band"} axis="vertical" overscroll=40.0>"x"</scroll>
-
-  // after — the same tag, the style carrying 40.0
-  ```
-
-  - Where: `elements/src/group/mod.rs` (`live_layout`, `resolve_aux`), `dsl/group_def.rs` (no field),
-    `tree/binding.rs` (`update_group_layout`, the only writer of `style.overscroll`).
-  - Gate: give the band a static path like margin and padding have (`into_def` carries it), so the drain
-    stops being load-bearing for a value that never moves — or derive the open condition from the fields
-    rather than writing it by hand.
 
 - [ ] ⚡ **An arm makes the whole field dynamic, including the parts around it** — `arm_part` and
   `arm_or` return `Prop::dynamic` whenever a gate is in force, so `p=4 if @pressed { p=16 }` evaluates
@@ -165,29 +146,6 @@ true".
     gated bag). Recording it here stops the next slot being added without that answer.
   - Where: `core/src/dsl/surface.rs`, `macros/src/engine/props.rs` (`geometry_gate_setters`).
   - Gate: `clunky.md`'s item is answered; this record goes with it.
-
-- [ ] 🧱 **`IncidentKind` has no extension seam** — the enum is not `#[non_exhaustive]`, so adding
-  `Unstable` (this turn) is a breaking change for any downstream exhaustive match.
-  - Why: incident kinds are exactly the enum an app or an overlay renders, so it is read exhaustively
-    by design; every future kind is then a major bump.
-  - Where: `core/src/runtime/incident/value.rs`.
-  - Gate: `#[non_exhaustive]` plus a `label()` (already total) so a matcher never has to name a kind it
-    does not render.
-
-## p3 — noted, nothing blocked
-
-- [ ] 🧱 **A reader edge is never pruned** — `Axes` records "who read me" as an `Rc` edge the first
-  time a name is read under a resolve frame (`Axes::note_reader`), and the write path fans out over
-  that graph (`Axes::watched_nodes`). Nothing removes an edge when the reading element unmounts: the
-  source store keeps the dead reader's `Rc` alive, so a long-lived box that is read by a stream of
-  short-lived ones grows a list of stores that will never read again. A stale *node* is harmless
-  (`mark_node_dirty` returns early on an invalid `NodeId`, so a write to a dead owner costs a lookup
-  and nothing else), which is why this is a leak and not a fault.
-  - Why: the edge is discovered lazily by design — a published source is an opaque closure, and the
-    read is the only moment both ends are in hand — so there is no unmount hook that knows about it.
-  - Where: `core/src/dsl/axis.rs` (`AxesState::readers`, `note_reader`, `watched_nodes`).
-  - Gate: an edge dies with its reader — either a weak reference plus a sweep on write, or a prune
-    driven by the node teardown that already runs (`reconcile_children`'s removals).
 
 - [ ] 🧱 **A paint rule only subscribes if it is resolved under an observer** — the surface wrapper
   resolves a component's painted arms at reconcile, and the reads inside the arms (a signal, an axis

@@ -3,7 +3,7 @@
 use std::any::Any;
 use std::cell::{Cell, RefCell};
 use std::marker::PhantomData;
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 
 use crate::tree::NodeId;
 
@@ -195,7 +195,12 @@ struct AxesState {
     /// it actually reads. Written by [`Axes::note_reader`], so the edge is discovered rather than
     /// declared: a published source is an opaque closure, and the read is the only moment both ends
     /// are in hand.
-    readers: RefCell<Vec<Rc<RefCell<AxesState>>>>,
+    ///
+    /// Weak, because the edge is a fact about a *reader* that may unmount: a long-lived box read by a
+    /// stream of short-lived ones would otherwise keep every one of their stores alive for the life of
+    /// the page. Dead edges are swept where they are written, so the list is a set of live readers
+    /// rather than a log of everyone who ever asked.
+    readers: RefCell<Vec<Weak<RefCell<AxesState>>>>,
 }
 
 impl AxesState {
@@ -313,8 +318,12 @@ impl Axes {
             }
             let owner = store.borrow();
             let mut readers = owner.readers.borrow_mut();
-            if !readers.iter().any(|known| Rc::ptr_eq(known, reader)) {
-                readers.push(Rc::clone(reader));
+            readers.retain(|known| known.strong_count() > 0);
+            if !readers
+                .iter()
+                .any(|known| known.upgrade().is_some_and(|known| Rc::ptr_eq(&known, reader)))
+            {
+                readers.push(Rc::downgrade(reader));
             }
         });
     }
@@ -336,7 +345,12 @@ impl Axes {
             let (owner, readers) = {
                 let state = store.borrow();
                 let owner = state.owner.get();
-                let readers = state.readers.borrow().clone();
+                let readers = state
+                    .readers
+                    .borrow()
+                    .iter()
+                    .filter_map(Weak::upgrade)
+                    .collect::<Vec<_>>();
                 (owner, readers)
             };
             if let Some(node) = owner {

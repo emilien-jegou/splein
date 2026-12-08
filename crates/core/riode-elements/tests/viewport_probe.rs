@@ -56,9 +56,9 @@ fn none_clips_without_being_a_viewport() {
     assert_eq!(def.layout.direction, Direction::Horizontal, "`<g>`'s own flow");
 }
 
-/// The band is the one layout slot with no static path — `GroupDef` carries none, so the style's copy is
-/// written by the layout drain. A viewport therefore has to open that drain even when nothing about it
-/// moves, or `overscroll=40` sits in the builder and the box keeps 0.
+/// The band has a static path like the margin: `GroupDef` carries the settled value, so a viewport that
+/// states one does not have to open the layout drain to get it. A band that *moves* still does — the
+/// value is a `Prop`, and a dynamic one is what the drain exists for.
 #[test]
 fn a_stated_band_reaches_the_style() {
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
@@ -79,4 +79,13 @@ fn a_stated_band_reaches_the_style() {
             .map(|id| arena.get(id).style.overscroll)
     });
     assert_eq!(band, Some(40.0), "`overscroll=40` reaches the style");
+    // The proof that it is the *static* path and not the drain: the box carries no group-layout
+    // binding at all. Before the field existed the guard here was `overscroll.peek() != 0.0` in
+    // `live_layout`, which meant a stated band bought a per-frame closure it never used.
+    let bound = engine.with_arena(|arena, _root| {
+        arena
+            .node_for_key(&Key::from("band"))
+            .is_some_and(|id| arena.get(id).has_group_layout_binding())
+    });
+    assert!(!bound, "a stated band is a number, not a binding");
 }

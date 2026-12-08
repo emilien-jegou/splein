@@ -27,6 +27,7 @@ fn boxed(key: &str, width: f32, height: f32, timeline: Option<ScrollTimeline>) -
         is_overlay: false,
         has_layer: false,
         scrollable: false,
+        overscroll: 0.0,
         enter: None,
         exit: None,
         scroll_timeline: timeline,

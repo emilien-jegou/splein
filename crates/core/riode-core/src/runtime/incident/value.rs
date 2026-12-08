@@ -67,6 +67,13 @@ pub fn with_run<T>(run: u64, body: impl FnOnce() -> T) -> T {
 
 /// What kind of failure this is — the discriminator that keeps one registry useful
 /// for panics, GPU validation, files and parsing alike.
+///
+/// Closed for extension on purpose: an app or an overlay reads every kind it renders, so a new variant
+/// is not a source-compatible change — `label()` is total and an exhaustive `match` downstream would
+/// break on the next one. `#[non_exhaustive]` makes that a compile error on the far side of the
+/// boundary rather than a semver-major surprise, and a matcher that only renders some kinds writes the
+/// `_` arm it should have written all along.
+#[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum IncidentKind {
     /// A caught panic: user or framework code unwound.

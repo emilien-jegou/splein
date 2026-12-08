@@ -76,6 +76,20 @@ pub struct LayoutNode {
 }
 
 impl LayoutNode {
+    /// Whether this node re-resolves its whole layout from a closure every drain.
+    ///
+    /// One group-layout binding answers every layout field the box can state live (margin, padding,
+    /// flow, clip, mode, band), so a box that pays for it pays for all of them. A probe or a tool asks
+    /// this to know whether a stated value is a number or a per-frame read — the difference the
+    /// static-path work exists to make visible.
+    pub fn has_group_layout_binding(&self) -> bool {
+        self.state
+            .core
+            .bindings
+            .store()
+            .is_some_and(|store| store.group_layout.is_some())
+    }
+
     /// The identity this node was bound under, if any.
     ///
     /// The read half of [`Self::key`]: consumers name a node, they do not re-key it.
