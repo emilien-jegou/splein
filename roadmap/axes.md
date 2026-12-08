@@ -215,20 +215,6 @@ That is the "vacuously true" shape: nothing to audit, because a mismatch cannot 
     lowering. Deleting the flag needs every remaining `CONDITIONAL`-only name to be `GATED` first, which
     is now true of every layout name and not of the painted slots.
 
-- [ ] 🧭 **An axis can be republished on an inner element** — `@=axes` publishes a whole declared group
-  and is landed; `@hovered={hovered}` does not exist, because `Axis::set` takes the declared type and
-  the blanket that would also accept an `Axis<T>` collides with the identity impl (the wall `From`
-  hits). A body can therefore republish an interface wholesale but not one name selectively, which is
-  what a `SearchBox` needs: `focused` from an `Input`, `hovered` from a `row`, `empty` from a computed.
-  - Why: a composition of three sources into one interface is the case the whole feature exists for,
-    and today it can only be spelled by giving each inner element its own group.
-  - Where: `dsl/axis.rs` (`Axis::set`'s bound), `engine/generic.rs` (`@name=` lowering).
-  - Needs: a decision between two doors, neither free. A wrapper type at the macro level
-    (`AxisSource::of(axis)`) keeps one spelling and costs a new name at every republish; a distinct
-    spelling (`@hovered=*hovered`) is unambiguous for free and puts the cost on the reader.
-  - Gate: one tag publishes three axes of three different origins into one declared group, and no
-    inner element needs a group of its own.
-
 - [ ] 🐛 **A direct cycle is reported, not refused** — the *mediated* half landed 2026-12-16: a frame
   that cannot settle is stopped at its budget and filed as one `unstable` incident with the stuck nodes
   as its detail, so `<g w={…writes what it reads…} />` costs one row and one count instead of a silently
@@ -259,11 +245,18 @@ That is the "vacuously true" shape: nothing to audit, because a mismatch cannot 
 
 - [ ] 🧭 **An instance is addressable from outside its header** — `ref={username}` reusing `ElementRef`
   (which today pulls geometry and events but never state, `dsl/element_ref.rs:33`) or a `@username.valid`
-  namespace.
+  namespace. This one item is two, merged 2026-12-16: the single-name republish below is the same
+  missing capability, not a separate one.
   - Why: two `Input`s in one body have two `focused` axes and no way for a sibling to read either; a form
     that cannot ask "are both valid" cannot be built.
   - Where: `dsl/element_ref.rs`, `engine/ast.rs` (`ref` attribute), `dsl/axis.rs`.
-  - Gate: a `Button` is configured from two children's axes with no signal of its own.
+  - Gate: a `Button` is configured from two children's axes with no signal of its own, and one tag
+    publishes three names of three different origins into one declared group
+    (`expose!(hovered = row.axis::<bool>("hovered"))`), with no inner element needing a group of its own.
+  - What the merge settled, measured 2026-12-16: `impl<T: Clone + 'static> IntoProp<T> for Axis<T>`
+    **compiles**, so the coherence wall this file used to name (`@hovered={hovered}` colliding with the
+    identity impl) does not exist — it was written down without being tried, then reverted because
+    nothing hands a body an `Axis` to pass. The conversion is the cheap half; the handle is the item.
 
 - [ ] 🧭 **A devtools panel can read an interface** — names, types, sources and current values per
   component instance.

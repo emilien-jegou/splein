@@ -43,8 +43,16 @@ fn a_shadow_literal_reaches_a_container_the_way_it_reaches_a_run() {
     let container = template(view! { <col text:glyph-shadow="0 2 12 #00000080">"x"</col> });
     let literal: riode_core::scene::glyph_shadow::GlyphShadow =
         crate::text::syntax::glyph_shadow::__prop!("0 2 12 #00000080");
+    // The shadow is a *deferred* entry rather than a builder field (2026-12-16, so that a binding or
+    // a condition can re-apply it), so the assertion reads the config the template folds into.
+    let leaf = container.into_leaf();
+    let shaped = leaf
+        .primitive
+        .as_any()
+        .downcast_ref::<crate::text::leaf::TextLeaf>()
+        .expect("a text template builds a text leaf");
     assert_eq!(
-        container.text_shadow,
+        shaped.config.borrow().text_shadow,
         Some(literal),
         "the container's `text:glyph-shadow=` is the glyph-shadow grammar"
     );
@@ -62,8 +70,9 @@ fn the_colour_words_reach_a_run_too() {
     // so `text:color="white"` cannot be the one place the word still fails.
     let container = template(view! { <col text:color="white">"x"</col> });
     let run = view! { <text color="white">"x"</text> };
-    assert_eq!(container.color, Color::WHITE);
-    assert_eq!(container.color, run.color);
+    // Both are deferred entries, so the ink is asked of the config rather than of a builder field.
+    assert_eq!(container.resolved_config().color, Color::WHITE);
+    assert_eq!(container.resolved_config().color, run.resolved_config().color);
 }
 
 #[test]

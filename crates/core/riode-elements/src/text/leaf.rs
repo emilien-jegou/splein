@@ -521,6 +521,37 @@ mod named_prop_tests {
         assert_eq!(text_leaf.config.borrow().color, Color::BLACK);
     }
 
+    /// The plain setter and the `text:` property are one lane: `color=` writes the same deferred entry
+    /// `text:color=` writes, so a binding is live through either spelling — the trap this closed was a
+    /// plain `color={sig}` that read as live and was a still frame.
+    #[test]
+    fn the_plain_colour_setter_is_the_deferred_entry() {
+        use riode_core::reactive::{ReactiveRuntime, Signal, ambient_guard};
+        let runtime = Rc::new(std::cell::RefCell::new(ReactiveRuntime::default()));
+        let _ambient = ambient_guard(&runtime);
+        let tint = Signal::new(Rc::clone(&runtime), Color::BLACK);
+        let read = tint.clone();
+        let leaf = text("live ink").color(move || read.get()).into_leaf();
+        assert!(leaf.paint_dynamic, "a producer opens the paint binding");
+
+        let bindings = NodeBindings::from_store(leaf.bindings.clone());
+        let text_leaf = leaf
+            .primitive
+            .as_any()
+            .downcast_ref::<TextLeaf>()
+            .expect("text builder creates a TextLeaf");
+        leaf.primitive.update_paint_bindings(&bindings);
+        assert_eq!(text_leaf.config.borrow().color, Color::BLACK);
+
+        tint.set(Color::rgba(1.0, 0.0, 0.0, 1.0));
+        leaf.primitive.update_paint_bindings(&bindings);
+        assert_eq!(
+            text_leaf.config.borrow().color,
+            Color::rgba(1.0, 0.0, 0.0, 1.0),
+            "`color={{…}}` re-reads"
+        );
+    }
+
     #[test]
     fn inactive_text_color_condition_restores_the_base_prop() {
         let active = Rc::new(Cell::new(false));

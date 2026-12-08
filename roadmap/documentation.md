@@ -398,6 +398,26 @@ fragment but an opening example may not.
   - Gate: the page lists `absolute` among the names a component tag takes conditionally, and cites
     `component_box_gate_probe`.
 
+- [ ] 🧭 **`attach` is the third entry point, and no page names it** (from `clunky.md`, 2026-12-16) — an
+  element takes props, children and a `Behavior`, and only the first two are described anywhere. The
+  view-macro page should show one of each, with `attach` as the one that keeps working after the
+  element is built (`riode-elements/src/group/mod.rs`).
+  - Gate: `01ViewMacro.mdx` names the three doors and its fences compile.
+
+- [ ] 🧭 **A run's `color=` and `text:color=` are one lane** (from `clunky.md`, landed 2026-12-16) —
+  both write the same deferred entry, so a literal, a grammar word and a binding all satisfy one bound
+  and re-paint either way:
+  ```rust
+  <text color="red">"a"</text>            // a grammar word
+  <text color={move || tint.get()}>"b"</text>   // a producer: the same slot, re-read
+  <col text:color={move || tint.get()}>…</col>  // the container's spelling of the same entry
+  ```
+  The `<text>` page should stop contrasting the two spellings as "one is live, one is not" — they are
+  the same entry, and the container's `text:` names are the ones that reach its own runs. A
+  consequence worth the sentence: `TextElement` has no `color` field, so code that asked a builder for
+  its ink asks `resolved_config()` instead (`base_config()` is the same run before the entries).
+  - Gate: the `<text>` page says one lane, and cites `live_paint_probe`.
+
 ## Found by the 2026-12-15 audit
 
 These are holes the pass could not close from the documentation side: each one needs a decision or a

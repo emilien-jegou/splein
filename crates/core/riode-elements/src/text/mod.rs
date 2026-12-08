@@ -161,8 +161,6 @@ pub struct TextElement {
     pub decoration: TextDecoration,
     pub overflow: TextOverflow,
     pub max_lines: Option<u32>,
-    pub color: Color,
-    pub text_shadow: Option<GlyphShadow>,
     /// Styled byte ranges within the content — `append_span` writes them.
     pub spans: Vec<TextSpan>,
     pub selectable: bool,
@@ -209,8 +207,6 @@ pub fn text<P: IntoText>(content: P) -> TextElement {
         decoration: TextDecoration::NONE,
         overflow: TextOverflow::Clip,
         max_lines: None,
-        color: Color::WHITE,
-        text_shadow: None,
         selectable: false,
         selection_fill: None,
         caret_fill: None,
@@ -359,20 +355,25 @@ impl TextElement {
         self
     }
 
-    pub fn into_leaf(self) -> riode_core::dsl::leaf_def::LeafDef {
-        let dynamic = self.content.is_dynamic();
+    /// The config this run builds before any named property is applied.
+    ///
+    /// `color` and `glyph-shadow` are not fields: they are deferred entries, so the builder's own
+    /// fields are partial and the ink lives here.
+    pub fn base_config(&self) -> TextConfig {
         let resolved = match &self.content {
             Prop::Static(s) => s.clone(),
             _ => String::new(),
         };
-        let mut config = TextConfig {
+        TextConfig {
             content: resolved,
+            color: Color::WHITE,
+            text_shadow: None,
             font_id: self.font_id,
-            family: self.family,
+            family: self.family.clone(),
             style: self.style,
             size: self.size,
             weight: self.weight,
-            variations: self.variations,
+            variations: self.variations.clone(),
             features: self.features.clone(),
             line_height: self.line_height,
             letter_spacing: self.letter_spacing,
@@ -381,12 +382,10 @@ impl TextElement {
             decoration: self.decoration,
             overflow: self.overflow,
             max_lines: self.max_lines,
-            color: self.color,
-            text_shadow: self.text_shadow,
             spans: self.spans.clone(),
             selectable: self.selectable,
-            selection_fill: self.selection_fill,
-            caret_fill: self.caret_fill,
+            selection_fill: self.selection_fill.clone(),
+            caret_fill: self.caret_fill.clone(),
             caret_theme: self.caret_theme,
             split: self.split,
             mask: self.mask,
@@ -394,8 +393,25 @@ impl TextElement {
             editable: self.editable,
             single_line: self.single_line,
             max_chars: self.max_chars,
-            on_input: self.on_input,
-        };
+            on_input: self.on_input.clone(),
+        }
+    }
+
+    /// The config this run builds, every named property applied — what a leaf paints from.
+    ///
+    /// A builder field is not the answer for an attribute that is an entry: `color=` is deferred, so
+    /// asking the run for its ink means asking the config.
+    pub fn resolved_config(&self) -> TextConfig {
+        let mut config = self.base_config();
+        for entry in &self.text_prop_entries {
+            (entry.apply)(&mut config);
+        }
+        config
+    }
+
+    pub fn into_leaf(self) -> riode_core::dsl::leaf_def::LeafDef {
+        let dynamic = self.content.is_dynamic();
+        let mut config = self.base_config();
         let paint_dynamic = self.text_prop_entries.iter().any(|entry| entry.dynamic);
         if !paint_dynamic {
             for entry in &self.text_prop_entries {

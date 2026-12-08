@@ -83,3 +83,16 @@ fn a_closure_fill_paints_like_a_literal() {
         "and does not pay for a binding it does not need"
     );
 }
+
+/// A run's ink is the same lane as a container's paint: a grammar literal and a producer both satisfy
+/// the one bound, because `color=` writes the deferred entry `text:color=` writes (2026-12-16). The
+/// trap this closes is a plain `color={sig}` that looked live and was a still frame.
+#[allow(dead_code)]
+fn live_run_ink(tint: Signal<Color>) -> impl IntoElement {
+    view! {
+        <col>
+            <text color="red">"literal"</text>
+            <text color={move || tint.get()}>"producer"</text>
+        </col>
+    }
+}

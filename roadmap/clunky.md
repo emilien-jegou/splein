@@ -28,31 +28,45 @@ item carries a priority: `p1` is "an app author meets this today".
   is legal: the arm speaks the body's mode while it holds and states that base back when it does not
   (`SurfaceProps::position_when`). A ref cannot, because a handle is an identity rather than a value —
   `if @x { bind_ref=… }` is refused with a message that says so.
+- **One length per slot, one type per arity.** `8` and a binding are accepted everywhere a length is
+  (`w=8`, `p=8`, `pt=4`, `gap=8`); the *type* differs because the value does — `p` is a whole
+  `Padding` (its arity is the value), a side is an `f32`, and `w` is a `Sizing`, which carries bounds
+  a number cannot. Unifying them would either lose the bounds or put the arity in the setter's name.
+- **`<vec fill>` takes a colour, and the container's `fill` takes a paint.** A path's paint is
+  resolved per path in the scene (`DrawPath { fill: Color }`), so a gradient on a `<vec>` is a scene
+  feature rather than a spelling; the tag says `Color` and a `Paint` is a type error at the call site.
 - **An axis under a condition is legal on any container.** `<col if @wide { row gap=40 }>` states its
   own axis as the base and lets the arm override it; `gap` stays on the tag that owns the flow. The
   plain form (`<col row>`) is still refused.
 
 ## p1 — an app author meets it now
 
-- [ ] 🧭 **A text leaf's own attribute has no conditional form** — `color`, `fs`, `wrap`,
-  `max_lines` and the rest are *setters* on the run builder: they take a value once, at build. Only
-  the named properties (`text:color`, `text:text_shadow`) are deferred entries that re-apply, so a
-  conditional write on a run only exists for those two, and `if @active { color=… }` is refused with
-  a message naming the spelling it wanted.
-  - Why: this is the axis lane in one tag. `<text color={sig}>` reads as live and is not — `color`
-    takes a value, not a `Prop` — while `text:color` is. Two spellings that look like the same
-    attribute differ in reactivity, which is exactly the trap `clunky.md` exists to close.
-  - Where: `elements/src/text/setters.rs` (25 setters, `impl Into<T>`), `text/mod.rs:266`
-    (`prop`), `text/props.rs` (the two `TextViewProp` impls).
-  - Gate: a leaf attribute written with a signal re-paints, and `if @x { color=… }` compiles.
-  - Needs: a decision on the end state — leaf properties become markers carrying a `Prop` value
-    (`TextViewProp` gaining the value type, the setters becoming sugar over `prop::<…>`), which is
-    what `axes.md`'s `Prop<T>` unification does for the group and component lanes. **The namespaced
-    half landed 2026-12-16** (`text:color` inside `if` compiles and re-applies); **its `view!` proof
-    went with the caller-published attributes** (`a_conditional_run_prop_is_the_named_spelling`
-    deleted 2026-12-16): a run declares no axes, so nothing can drive an arm on a `<text>` at all —
-    the runtime half stays pinned through `prop_when::<text_color>` on the builder. The setters and
-    the missing axes are what remain.
+- [ ] 🧭 **A run's shape-time attribute is a value, so a condition on it has nowhere to land** — the
+  *ink* lane is closed (2026-12-16): `color=` and `glyph-shadow=` on a run are now the same deferred
+  entry `text:color=` / `text:glyph-shadow=` write, so one bound (`IntoProp`) serves the literal, the
+  grammar word and the producer, and `color={sig}` re-paints through either spelling
+  (`leaf.rs::the_plain_colour_setter_is_the_deferred_entry`, `live_paint_probe.rs::live_run_ink`).
+  What is still a plain value is everything the *shaper* reads — `fs`, `fw`, `lh`, `ls`, `align`,
+  `wrap`, `max_lines`, `variations`, `features`, `family`, `split`, `mask` — because re-reading one
+  of those means re-shaping the run, and the leaf's binding lane reports PAINT only.
+  - Why it is not closed by a marker: a paint-frame entry that writes `config.size` would paint the
+    old glyph run at a new size. The missing piece is a *dirt answer*, not a second setter.
+  - What the ink half cost, recorded because it is the shape the rest will follow: `color` and
+    `text_shadow` are no longer `TextElement` fields (a field and an entry for one attribute is the
+    trap again), so the builder's ink is asked with `resolved_config()`, and `base_config()` is the
+    same run before the entries.
+  - Where: `elements/src/text/{setters.rs,mod.rs,leaf.rs}` (`paint_dynamic`, `update_paint_bindings`),
+    `tree/binding.rs` (`update_primitive_paint`), `runtime/scheduler.rs:371` (a boolean becomes
+    `PAINT` only), `text/config.rs` (`TextShapeParams`, which already lists exactly the shape inputs).
+  - Gate: `fs={sig}` re-shapes — the run's layout and its glyph run both move — and
+    `if @x { fs=… }` compiles on a tag that declares axes.
+  - Design, in two pieces and both structural rather than a per-attribute check: (1) the leaf answers a
+    three-valued `LeafDirt` (`None`/`Paint`/`Shape`) instead of a bool, and the scheduler turns `Shape`
+    into `MEASURE | LAYOUT | PAINT` — one line where the boolean is read today; (2) the leaf decides by
+    comparing `TextShapeParams` before and after the entries are applied, which is the shaper's own
+    input list rather than a second one written beside it.
+  - Needs: a run to declare axes at all before a condition can be written on a `<text>`
+    (`axes.md`'s `<text>` row: none today; an editable run's `focused` is the first name).
 
 ## p2 — the shape is wrong, the work is larger
 
@@ -102,34 +116,9 @@ item carries a priority: `p1` is "an app author meets this today".
   - Where: `riode-core/src/input/handler.rs`, `group/handlers.rs` (the `R: Into<Propagation>` shape).
   - Gate: either a decided spelling that takes a stored handler without a wrapper closure, or a
     documentation line stating the closure form beside the prop.
-
-- [ ] 🧭 **Five types for one length collapse into one** — `Sizing` for `w`/`h`, `Padding`/`Margin`/`Gap` for
-  the shorthands, and `impl Px` for every side, min/max and `gap_x`/`gap_y`, which is the only one with
-  neither grammar nor liveness.
-  - Where: `foundation/{sizing,spacing}.rs`, `dsl/prop.rs` (`Px`).
-  - Gate: `p=8`, `pt=4` and `w=8` take one type, and every one of them accepts a binding.
-  - **Padding and margin landed 2026-12-16**: `p`, `px`, `py`, `pt`, `pb`, `pl`, `pr` are parts of one
-    `Prop<Padding>`, and `m`/`mx`/`my`/`mt`/`mb`/`ml`/`mr` the same over `Prop<Margin>`, so a part may be live (`p={move || Padding::all(space.get())}`, `px={signal}`) and
-    merges with the parts around it. Two shape decisions came out of it and apply to margin/gap next:
-    `p` takes `IntoProp<Padding>` because its arity *is* the value (the grammar builds a `Padding`),
-    while a side takes `IntoProp<f32>` because a side is a length — so a live whole-padding is a
-    `Padding` producer rather than a number; and an arm composes by *identity* (`Padding::ZERO`), never
-    by a fabricated zero side. **`gap`/`gap_x`/`gap_y` landed 2026-12-16 in the same shape**, one field
-    per name on `FlowOverrides` rather than one `Gap` written in parts (`gap_x` is its own `Option<f32>`
-    slot, so the part/whole question dissolved: there was no part to merge into).
-  - Needs: item 1. The remaining half is the *types* — `Sizing` for `w`/`h` and `impl Px` for every side —
-    so `p=8`, `pt=4` and `w=8` take one type; the liveness half is done (every one of them accepts a
-    binding, through the merge rule for the shorthands and `arm_or` for the sizes).
-
 ## p3 — worth doing, nothing blocks on it
 
-- [ ] 🧭 **`<vec fill>` is a `Paint`, not a `Color`** — the same attribute name is a different type per tag,
-  so `fill="linear-gradient(…)"` is a container spelling and a vector error.
-  - Where: `riode-elements/src/vector.rs:108`.
-  - Gate: one `fill` grammar on every tag that paints.
-
-- [ ] 🧭 **`attach` is named as the third door** — an element takes props, children, and a `Behavior`; only
-  the first two are described anywhere.
-  - Where: `riode-elements/src/group/mod.rs` (`attach`), `01ViewMacro.mdx`.
-  - Gate: the page names the three entry points and shows one of each.
-
+Nothing open. Three items left this section on 2026-12-16 by being *decided* rather than fixed, and
+the decisions are in **Decisions that bind** above: one length type per arity (`p`/`pt`/`w` already
+take `8` and a binding), `<vec fill>` staying a `Color` while the container's `fill` is a `Paint`, and
+`attach` as the third entry point — the last is page work and moved to `documentation.md`.

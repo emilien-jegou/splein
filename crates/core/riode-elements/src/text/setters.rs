@@ -3,6 +3,7 @@
 use super::{CaretTheme, SplitGranularity, TextElement};
 use super::fonts::FontStyle;
 use riode_core::foundation::{BlendMode, Color, Chain};
+use riode_core::reactive::prop::IntoProp;
 use riode_core::scene::glyph_shadow::GlyphShadow;
 
 impl TextElement {
@@ -62,9 +63,11 @@ impl TextElement {
         self
     }
 
-    pub fn color(mut self, c: impl Into<Color>) -> Self {
-        self.color = c.into();
-        self
+    /// The run's ink, as the *same* entry `text:color=` writes: a value is painted once, a binding
+    /// re-paints, and a condition can gate it. One lane, so the two spellings cannot differ in
+    /// reactivity — the trap that used to make `color={sig}` look live and be still.
+    pub fn color(self, c: impl IntoProp<Color>) -> Self {
+        self.prop::<super::props::text_color>(c)
     }
 
     pub fn lh(mut self, height: impl Into<crate::text::LineHeight>) -> Self {
@@ -187,9 +190,8 @@ impl TextElement {
     /// scaled by the frame's `dpr`, offset, tinted by one colour, and composited
     /// under the run by the engine. Cached by run identity, so a stationary
     /// label pays for the blur once.
-    pub fn glyph_shadow(mut self, shadow: impl Into<GlyphShadow>) -> Self {
-        self.text_shadow = Some(shadow.into());
-        self
+    pub fn glyph_shadow(self, shadow: impl IntoProp<GlyphShadow>) -> Self {
+        self.prop::<super::props::glyph_shadow>(shadow)
     }
 }
 
