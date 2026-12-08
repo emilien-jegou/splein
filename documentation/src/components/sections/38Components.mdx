@@ -155,6 +155,7 @@ the component — and the positional bundle deliberately carries no layout prope
 and the three destinations are different mechanisms.
 
 ```rust
+// norun: continues the `Panel` component above
 <Panel if @open { tint=0x1C1C22 } />   // a prop the component declares — set while the arm holds
 <Panel if @open { fill=0x27272A } />   // a painted slot — appended to the component's own root
 <Panel if @open { w=200 } />           // the box's own size — a gate, not a value
@@ -345,6 +346,7 @@ pub fn Card(
 ```
 
 ```rust
+// norun: continues the `Card` component above
 <Card tint="coral" label="hi" />         // Ok — one word, resolved at build time
 <Card tint="tangerine" label="hi" />     // `accent` has no word `tangerine`,
                                          // expected one of: `coral`, `teal`
@@ -453,6 +455,7 @@ generated props type names it.
 arithmetic, a `Prop` you hand onward. The type comes from the declaration, never from inference.
 
 ```rust
+// norun: continues the `Button` component above
 <Button if @hovered { fill="#2a2a31" } />
 
 <Meter if @progress >= 0.8 { fill=0x22C55E } />       // f32 there, in the same units
@@ -462,6 +465,7 @@ A caller may also **state** an axis where it knows better — a test, a forced s
 `@name={value}`, which writes the axis instead of reading it:
 
 ```rust
+// norun: continues the `Chip` component above
 <Chip @hovered={true} if @hovered { tone=0xFF0000 } />
 ```
 

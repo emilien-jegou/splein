@@ -160,6 +160,7 @@ paints what the nearest provider holds, resolved where the node reconciles — n
 between.
 
 ```rust
+// norun: continues the `message` signal above
 <col gap=6 p=10 text:fs=12 text:color="#FFD9D6">{message}</col>
 <col gap=6 p=10 text:fs=12>"Your message: {message}"</col>
 ```
@@ -214,7 +215,12 @@ computed at runtime.
 <text fs=15 color="#9CA3AF">"a static run"</text>
 
 <text fs=15 color={Color::hex(0x9CA3AF)}>      // the same colour, spelled as a value
+    "a static run"
+</text>
+
 <text fs=15 color={Color::hex_alpha(0x9CA3AF, 0.6)}>   // with an explicit alpha
+    "a static run"
+</text>
 ```
 
 - **Strings are for statics** pasted from a design — `color="#9CA3AF"` reads and

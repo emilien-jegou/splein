@@ -34,10 +34,11 @@ colour.
 
 ## Layers, and the two things this stage cannot draw
 
-A comma is a layer, and a CSS snippet you already have usually needs no edit:
+A comma is a layer, and a snippet you already have usually needs one edit — the colour moves to the
+first layer:
 
 ```rust
-<g rounded=12 fill="#1C1C22" shadow="0 2 4 #00000033, 0 8 24 #0000004d" />
+<g rounded=12 fill="#1C1C22" shadow="0 2 4 #00000033, 0 8 24" />
 ```
 
 The layers **composite over one another, with one colour between them**: where

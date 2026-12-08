@@ -127,6 +127,7 @@ and returning `Propagation::Stop` keeps it from reaching the row that would
 otherwise start a grab.
 
 ```rust
+// norun: continues the `state` above
 <row on:drag-start={move |_| state.grab(&id)}>
     <g on:pointer-down={move |_| Propagation::Stop}>      // the control keeps its press
         {checkbox}

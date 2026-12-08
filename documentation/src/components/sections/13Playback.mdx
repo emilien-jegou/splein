@@ -201,6 +201,7 @@ The one consumer this exists for is `GesturePhase::Ended` — the moment the rea
 stops scrolling and no more intent is coming:
 
 ```rust
+// norun: continues the `handle` above
 <scroll axis="vertical" on:wheel={move |w: &WheelInfo| {
     if w.phase == GesturePhase::Ended {
         handle.snap_to_nearest_label(0.25);

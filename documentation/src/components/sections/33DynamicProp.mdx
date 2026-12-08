@@ -29,6 +29,7 @@ pub fn Page() -> impl IntoElement {
 ## Three ways to say a value
 
 ```rust
+// norun: continues the `width` signal above
 <g fill="#1C1C22" />                                    // a constant
 <g w=width />                                         // a Signal<Sizing>, not a Signal<f32>
 <g opacity={Prop::dynamic(move || if dark.get() { 1.0 } else { 0.5 })} />
@@ -93,6 +94,7 @@ dynamic — never style. The string literal is parsed at compile time; the Rust
 expression is evaluated per binding and can read signals.
 
 ```rust
+// norun: continues the `dark` signal above
 <g fill="#336699" />                 // a static colour, stated once
 <g opacity={Prop::dynamic(move || if dark.get() { 1.0 } else { 0.5 })} />
                                      // a live number that follows a signal

@@ -124,12 +124,21 @@ every prop family does: the literal for statics, the expression for anything
 computed.
 
 ```rust
-<g fill="#336699" />                                        // the string form
-<g fill={Gradient::linear(90.0, [(0.0, 0xFF0000), (0.6, 0x0000FF)])} />
-<g fill={Color::hex_alpha(0x18181B, 0.8)} />                // the Rust forms
-<g shadow={Shadow::drop((0, 8), 24, "#00000066")} />
-<g stroke={(2.0, Color::WHITE)} />
-<g shape={Shape::rounded(12.0)} />
+use riode::paint::props::{fill, shadow, stroke};   // the markers these attributes name
+use riode::paint::Shape;
+
+fn painted() -> impl IntoElement {
+    view! {
+        <g w=200 h=80>
+            <g fill="#336699" />                                        // the string form
+            <g fill={Gradient::linear(90.0, [(0.0, 0xFF0000), (0.6, 0x0000FF)])} />
+            <g fill={Color::hex_alpha(0x18181B, 0.8)} />                // the Rust forms
+            <g shadow={Shadow::drop((0, 8), 24, "#00000066")} />
+            <g stroke={(2.0, Color::WHITE)} />
+            <g shape={Shape::rounded(12.0)} />
+        </g>
+    }
+}
 ```
 
 - **Strings are for statics** a designer pastes — one line, checked at
@@ -262,6 +271,7 @@ riode::impl_chain_group_prop!(VignetteProp, surface);   // appends to the surfac
 ```
 
 ```rust
+// norun: continues the stage declaration above
 <g vignette=0.4 w=200 h=120>"frosted"</g>
 ```
 

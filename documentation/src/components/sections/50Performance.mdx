@@ -35,6 +35,7 @@ head is **who reads what**, and the cheap lever is scoping: a state value that
 only one widget needs should not be read by a whole subtree.
 
 ```rust
+// norun: continues the `grow` signal above
 // layout every frame: the size re-solves, and everything that couples to it
 <g w={grow.map(|p| 200.0 + p * 60.0)} />
 

@@ -27,6 +27,7 @@ pub fn Page() -> impl IntoElement {
 and no child can escape it:
 
 ```rust
+// norun: continues the `fade` signal above
 <g opacity=0.5 rounded=12 fill="#1C1C22">"half-faded"</g>
 
 // a live fade: a playback channel writes the signal every frame
@@ -41,6 +42,7 @@ prop: the motion comes from whatever writes the signal, which is why a playback
 channel (or a follower you bind yourself) is the tool:
 
 ```rust
+// norun: continues the `fade` signal above
 <g opacity="0.5">"spelled as a literal"</g>
 <g opacity=0.5>"the same, as a value"</g>
 

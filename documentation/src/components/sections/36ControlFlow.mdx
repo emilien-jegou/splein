@@ -137,6 +137,7 @@ children once at mount. Splicing that Vec later adds nothing. If the list can ch
 forms build, so the two spellings share one representation:
 
 ```rust
+// norun: continues the `open` signal above
 <if {open.get()}>
     <g p=12 rounded=8>"now you see me"</g>
     <else>

@@ -34,6 +34,7 @@ pub fn Page() -> impl IntoElement {
 ## The shape
 
 ```rust
+// norun: continues the `<row>` it is written in
 <for row in rows key={|row| row.id}>
     <Row row=row />
 </for>

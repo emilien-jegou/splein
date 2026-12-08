@@ -219,6 +219,16 @@ def main():
         body = example(page)
         raw = template(page)
         if body is None:
+            # A `libs/` page has no opening example and never had one, but its fences can
+            # still drift. They are hashed and not compiled — they name toolkit crates this
+            # façade does not depend on — so a prose edit stays free and a code edit does not.
+            fences = body_fences(page)
+            if fences:
+                name = os.path.relpath(page, SECTIONS)
+                rows.append(
+                    f'    (include_str!("../src/components/sections/{name}"), '
+                    f'"{name}", 0, {body_hash(fences)}),'
+                )
             continue
         name = os.path.relpath(page, SECTIONS)
         skip = NOT_COMPILED.get(name)
@@ -241,10 +251,18 @@ def main():
             fence_first = next(
                 (l for l in fence_lines if l.strip() and not l.strip().startswith("//")), ""
             )
-            if not ITEM.match(fence_first):
-                # A fragment, not a program: a bare `<g …/>`, a `let`, an expression.
-                # Only an *item* can be a module body on its own; the rest is what the
-                # hero and the item-shaped fences already cover in context.
+            if not ITEM.match(fence_first) and fence_first.startswith("<"):
+                # A sibling list of tags, which is what most of a page's ladder is: wrapped
+                # in a root and a `view!`, it is a program like any other.
+                indented = ["    " + line if line.strip() else "" for line in fence_lines]
+                fence_lines = (
+                    ["fn example() -> impl IntoElement {", "    view! {", "        <g>"]
+                    + ["        " + line for line in indented]
+                    + ["        </g>", "    }", "}"]
+                )
+            elif not ITEM.match(fence_first):
+                # A `let`, an expression, a mix of the two: not a program on its own, and
+                # not wrappable without deciding which half of the snippet is what.
                 continue
             compiled_fences.append((index, fence_lines))
 
@@ -252,6 +270,8 @@ def main():
             f'    (include_str!("../src/components/sections/{name}"), '
             f'"{name}", {fnv1a(raw)}, {body_hash(fences)}),'
         )
+        slug = re.sub(r"[^a-z0-9]+", "_", name[:-4].lower())        # The page-level waiver is about the *hero*: it names a crate this façade does not depend
+        # on. A fence on the same page may not, so the two halves are decided separately.
         if skip:
             continue
 
@@ -392,8 +412,20 @@ fn example(page: &str) -> Option<&str> {
 fn every_example_is_the_page_it_was_generated_from() {
     let mut stale = Vec::new();
     for (source, name, from, fences) in PAGES {
-        let page = example(source).unwrap_or_else(|| panic!("{name} carries no example"));
-        if fnv1a(page) != *from || body_fences(source) != *fences {
+        match example(source) {
+            // A page with no opening example: its fences are the whole record.
+            None => {
+                if *from != 0 {
+                    stale.push(*name);
+                }
+            }
+            Some(page) => {
+                if fnv1a(page) != *from {
+                    stale.push(*name);
+                }
+            }
+        }
+        if body_fences(source) != *fences {
             stale.push(*name);
         }
     }

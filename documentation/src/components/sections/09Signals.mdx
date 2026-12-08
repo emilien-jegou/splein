@@ -44,6 +44,7 @@ scalar converts into a *typed* `String` slot — not `f32`, `i32`, `u32`, `usize
 an argument declared `Prop<String>` needs the formatting done at the call site:
 
 ```rust
+// norun: continues the `Card` component above
 <Card label={count} />                            // error: no `String` slot takes a number
 <Card label={format!("{n}")} />                   // ok: a plain value, formatted once
 <Card label={count.map(|c| format!("{c}"))} />    // ok: live, re-read where it is painted

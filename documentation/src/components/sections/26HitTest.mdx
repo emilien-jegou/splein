@@ -30,6 +30,7 @@ handler; from there it bubbles outward through the ancestors. Handlers are
 closures stored on the box, not listeners added at runtime:
 
 ```rust
+// norun: continues the `log` helper above
 <g on:click={|_| log("outer")}>
     <g on:click={|_| log("inner")}>   // this one fires first
         "click me"
@@ -43,6 +44,7 @@ ends there. There is no `_handled` twin — the difference is one word in the cl
 not a second attribute:
 
 ```rust
+// norun: continues the `chip` above
 // bubbles to the card, and to the card's own on:click
 <g on:pointer-down={move |_e: &PointerEvent| chip.set(true)} />
 

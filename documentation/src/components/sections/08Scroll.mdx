@@ -26,6 +26,7 @@ either side of the edge, it applies the scroll damage rule, it owns an offset an
 rubber band. All of that follows from one word — so it is a tag.
 
 ```rust
+// norun: a shape of the markup, not a program
 <scroll axis="vertical" w="fill" h=400>…</scroll>
 ```
 
@@ -60,6 +61,7 @@ Everything else is the container vocabulary it shares with `<col>`/`<row>`: `gap
 used to look like it scrolled without being one:
 
 ```rust
+// norun: a fragment: the rest of the tag is in the prose
 <g scrollable>            // error: state it on <scroll axis=…>
 <g scroll="vertical">     // error: `scroll` is `<scroll axis=…>` now
 ```

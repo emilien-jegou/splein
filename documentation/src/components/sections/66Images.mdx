@@ -31,6 +31,7 @@ pub fn Page() -> impl IntoElement {
 `ImageSource`. Two spellings get one:
 
 ```rust
+// norun: a fragment: a `let` between two tags
 // a literal path: baked while compiling (see below)
 <img src="avatar.png" w=96 h=96 fit="cover" />
 
@@ -63,6 +64,7 @@ paint alike.
 `src` takes an `ImageSource`. It does **not** take a producer, so this does not compile:
 
 ```rust
+// norun: continues the `picture` above
 <img src={move || picture.get()} />      // error: expected `ImageSource`, found closure
 ```
 

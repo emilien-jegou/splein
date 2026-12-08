@@ -42,8 +42,17 @@ mod snippet_02group {
 mod snippet_02group_f2 {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/02group.f2.rs"));
 }
+mod snippet_02group_f7 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/02group.f7.rs"));
+}
+mod snippet_02group_f8 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/02group.f8.rs"));
+}
 mod snippet_03text {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/03text.rs"));
+}
+mod snippet_03text_f0 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/03text.f0.rs"));
 }
 mod snippet_03text_f1 {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/03text.f1.rs"));
@@ -54,14 +63,29 @@ mod snippet_03text_f2 {
 mod snippet_03text_f3 {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/03text.f3.rs"));
 }
+mod snippet_03text_f4 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/03text.f4.rs"));
+}
 mod snippet_03text_f6 {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/03text.f6.rs"));
+}
+mod snippet_03text_f7 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/03text.f7.rs"));
 }
 mod snippet_04marginpadding {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/04marginpadding.rs"));
 }
+mod snippet_04marginpadding_f0 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/04marginpadding.f0.rs"));
+}
+mod snippet_04marginpadding_f1 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/04marginpadding.f1.rs"));
+}
 mod snippet_05fillstrokeradius {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/05fillstrokeradius.rs"));
+}
+mod snippet_05fillstrokeradius_f0 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/05fillstrokeradius.f0.rs"));
 }
 mod snippet_05fillstrokeradius_f1 {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/05fillstrokeradius.f1.rs"));
@@ -72,6 +96,9 @@ mod snippet_05fillstrokeradius_f2 {
 mod snippet_06anchors {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/06anchors.rs"));
 }
+mod snippet_06anchors_f0 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/06anchors.f0.rs"));
+}
 mod snippet_07alignment {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/07alignment.rs"));
 }
@@ -80,6 +107,9 @@ mod snippet_07alignment_f0 {
 }
 mod snippet_08scroll {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/08scroll.rs"));
+}
+mod snippet_08scroll_f6 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/08scroll.f6.rs"));
 }
 mod snippet_09signals {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/09signals.rs"));
@@ -123,8 +153,26 @@ mod snippet_09signals_f14 {
 mod snippet_10transitions {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/10transitions.rs"));
 }
+mod snippet_10transitions_f0 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/10transitions.f0.rs"));
+}
+mod snippet_10transitions_f4 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/10transitions.f4.rs"));
+}
+mod snippet_10transitions_f5 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/10transitions.f5.rs"));
+}
+mod snippet_10transitions_f7 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/10transitions.f7.rs"));
+}
 mod snippet_11transform {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/11transform.rs"));
+}
+mod snippet_11transform_f0 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/11transform.f0.rs"));
+}
+mod snippet_11transform_f1 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/11transform.f1.rs"));
 }
 mod snippet_11transform_f2 {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/11transform.f2.rs"));
@@ -141,11 +189,17 @@ mod snippet_14springs {
 mod snippet_15pressfeedback {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/15pressfeedback.rs"));
 }
+mod snippet_15pressfeedback_f0 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/15pressfeedback.f0.rs"));
+}
 mod snippet_15pressfeedback_f1 {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/15pressfeedback.f1.rs"));
 }
 mod snippet_16dragreorder {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/16dragreorder.rs"));
+}
+mod snippet_16dragreorder_f0 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/16dragreorder.f0.rs"));
 }
 mod snippet_17frameclock {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/17frameclock.rs"));
@@ -156,14 +210,41 @@ mod snippet_17frameclock_f0 {
 mod snippet_18shadows {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/18shadows.rs"));
 }
+mod snippet_18shadows_f0 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/18shadows.f0.rs"));
+}
+mod snippet_18shadows_f1 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/18shadows.f1.rs"));
+}
+mod snippet_18shadows_f3 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/18shadows.f3.rs"));
+}
+mod snippet_18shadows_f4 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/18shadows.f4.rs"));
+}
 mod snippet_19textlayout {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/19textlayout.rs"));
+}
+mod snippet_19textlayout_f0 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/19textlayout.f0.rs"));
+}
+mod snippet_19textlayout_f1 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/19textlayout.f1.rs"));
 }
 mod snippet_20textwrap {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/20textwrap.rs"));
 }
+mod snippet_20textwrap_f0 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/20textwrap.f0.rs"));
+}
+mod snippet_20textwrap_f1 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/20textwrap.f1.rs"));
+}
 mod snippet_21autogrid {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/21autogrid.rs"));
+}
+mod snippet_21autogrid_f2 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/21autogrid.f2.rs"));
 }
 mod snippet_22selectabletext {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/22selectabletext.rs"));
@@ -173,6 +254,9 @@ mod snippet_22selectabletext_f1 {
 }
 mod snippet_23vectorgraphic {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/23vectorgraphic.rs"));
+}
+mod snippet_23vectorgraphic_f0 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/23vectorgraphic.f0.rs"));
 }
 mod snippet_23vectorgraphic_f1 {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/23vectorgraphic.f1.rs"));
@@ -185,6 +269,9 @@ mod snippet_25context {
 }
 mod snippet_26hittest {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/26hittest.rs"));
+}
+mod snippet_26hittest_f2 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/26hittest.f2.rs"));
 }
 mod snippet_27lightenvironment {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/27lightenvironment.rs"));
@@ -228,8 +315,17 @@ mod snippet_35fontfamily {
 mod snippet_36controlflow {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/36controlflow.rs"));
 }
+mod snippet_36controlflow_f0 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/36controlflow.f0.rs"));
+}
 mod snippet_37fonts {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/37fonts.rs"));
+}
+mod snippet_37fonts_f2 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/37fonts.f2.rs"));
+}
+mod snippet_37fonts_f4 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/37fonts.f4.rs"));
 }
 mod snippet_38components {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/38components.rs"));
@@ -261,6 +357,9 @@ mod snippet_39gotchas {
 mod snippet_40propreference {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/40propreference.rs"));
 }
+mod snippet_40propreference_f1 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/40propreference.f1.rs"));
+}
 mod snippet_40propreference_f2 {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/40propreference.f2.rs"));
 }
@@ -281,6 +380,9 @@ mod snippet_48effects_f3 {
 }
 mod snippet_48effects_f4 {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/48effects.f4.rs"));
+}
+mod snippet_48effects_f5 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/48effects.f5.rs"));
 }
 mod snippet_49focus {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/49focus.rs"));
@@ -324,6 +426,9 @@ mod snippet_64primitives {
 mod snippet_64primitives_f1 {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/64primitives.f1.rs"));
 }
+mod snippet_64primitives_f2 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/64primitives.f2.rs"));
+}
 mod snippet_64primitives_f3 {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/64primitives.f3.rs"));
 }
@@ -335,6 +440,9 @@ mod snippet_66images {
 }
 mod snippet_66images_f2 {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/66images.f2.rs"));
+}
+mod snippet_66images_f3 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/66images.f3.rs"));
 }
 mod snippet_67accessibility {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/67accessibility.rs"));
@@ -408,8 +516,20 @@ fn example(page: &str) -> Option<&str> {
 fn every_example_is_the_page_it_was_generated_from() {
     let mut stale = Vec::new();
     for (source, name, from, fences) in PAGES {
-        let page = example(source).unwrap_or_else(|| panic!("{name} carries no example"));
-        if fnv1a(page) != *from || body_fences(source) != *fences {
+        match example(source) {
+            // A page with no opening example: its fences are the whole record.
+            None => {
+                if *from != 0 {
+                    stale.push(*name);
+                }
+            }
+            Some(page) => {
+                if fnv1a(page) != *from {
+                    stale.push(*name);
+                }
+            }
+        }
+        if body_fences(source) != *fences {
             stale.push(*name);
         }
     }

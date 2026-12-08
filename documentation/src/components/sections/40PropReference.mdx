@@ -80,15 +80,15 @@ attached reader, so treat the published tree as the contract and the announcemen
 ### Arms: a value composes, an arm restores
 
 Every prop in the two tables above is one rule: **a value composes, and an arm that is off states
-nothing.** So `w=100 if @wide { w=320 }` is "320 while wide, else 100", `p=4 if @pressed { p=16 }` is 4
+nothing.** So `w=100 if @hovered { w=320 }` is "320 while hovered, else 100", `p=4 if @pressed { p=16 }` is 4
 at rest, and `clip=true if @narrow { clip-x=false }` withdraws one axis while the arm holds.
 
 The one surprise is write order, and it is worth stating plainly: a composed arm reads the base written
 **before** it.
 
 ```rust
-<g w=100 if @wide { w=320 } />     // 320 while wide, 100 otherwise
-<g if @wide { w=320 } w=100 />     // always 100 — the plain write after the arm replaces the whole prop
+<g w=100 if @hovered { w=320 } />  // 320 while hovered, 100 otherwise
+<g if @hovered { w=320 } w=100 />  // always 100 — the plain write after the arm replaces the whole prop
 ```
 
 So the base goes first. Which props take an arm is not a list to memorise — it is every value on these

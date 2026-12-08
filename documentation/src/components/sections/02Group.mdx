@@ -43,6 +43,7 @@ its axis: a viewport that cannot say which way it scrolls is a box that only loo
 one.
 
 ```rust
+// norun: a shape of the markup, not a program
 <row gap=8 items="center">…</row>      // ok
 <g gap=8>…</g>                         // error: `gap` states how a container's children flow,
                                        //        so it belongs to `<col>`/`<row>`, not `<g>`
@@ -54,6 +55,7 @@ The one exception is an axis chosen by a *condition*: a box whose flow follows a
 declares can state it under `if`, because the condition names the axis.
 
 ```rust
+// norun: a shape of the markup, not a program
 <g if @hovered { col }>…</g>           // ok: `<g>` declares `hovered`
 ```
 
@@ -129,6 +131,7 @@ anonymous text leaf beside its other children. Style it with the `text:` namespa
 the same prop names `<text>` uses, so the two can never drift:
 
 ```rust
+// norun: continues the `count` signal above
 <row gap=8 on:click={count.increment} text:fs=14 text:fw=700 text:color="#ffffff">
     "+1"                                 // this run, at this row's type
     {icon}                               // element children keep their own order
@@ -142,6 +145,7 @@ owned `String`, a signal, or a holed literal all mean "this box's own run" — t
 supplies the typography, because only it knows what it declared:
 
 ```rust
+// norun: continues the `message` signal above
 <col gap=6 p=10 text:fs=12 text:color="#FFD9D6">{message}</col>   // one run
 <col gap=6 p=10 text:fs=12>"Your message: {message}"</col>        // also one run
 <col gap=6>{rows}</col>                                            // a Vec<Element>, as-is
@@ -160,6 +164,7 @@ type, and there are three answers:
 | `{el}` — one element | that element | — |
 
 ```rust
+// norun: continues the `count` signal above
 <col gap=4 text:fs=13>
     {count}                              // a signal: a live run, not a rebuild
     {rows}                               // Vec<Row> — the list, in one hole
@@ -222,6 +227,7 @@ do; and **typography never descends** — a `text:` prop on a `<col>` is invisib
 percentage) or a Rust expression — the expression is the dynamic path:
 
 ```rust
+// norun: continues the `h` signal above
 <g w="fill" h={h.get()} />          // string literal vs live value
 ```
 

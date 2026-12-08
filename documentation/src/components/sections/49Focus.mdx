@@ -59,6 +59,7 @@ because a component builds before its parent. Two more make the walk order match
 what the user sees:
 
 ```rust
+// norun: a shape of the markup, not a program
 // Disabled: skipped by the walk, and it keeps its slot, so re-enabling does not
 // move it. The predicate is read per walk, so it can answer from live state.
 <Focusable input={input.clone()} name="apply"

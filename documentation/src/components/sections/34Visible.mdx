@@ -28,6 +28,7 @@ each has exactly one prop:
 | `<if false>` | no | no | **no — torn down** |
 
 ```rust
+// norun: a shape of the markup, not a program
 <g visible={open.get()}>…</g>                     // keeps the slot, skips paint
 <g layout-presence="absent">…</g>                 // leaves the flow, keeps state
 ```
@@ -47,6 +48,7 @@ once; it is gone.
 The one that bites: **`visible=false` still occupies layout.** If siblings
 should close up, that is `layout_presence` or `<if>`, not `visible`.
 ```rust
+// norun: continues the `shown` signal above
 // a signal drives it: the box keeps its slot, and paints or does not
 <g visible={shown} w=120 h=48 fill="#2A2A31" />
 

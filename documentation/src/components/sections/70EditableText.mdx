@@ -75,6 +75,7 @@ job of the props — `max-chars` stops the write at the limit, `single-line` ref
 `on:key` handler, which runs *before* the write and can consume the key.
 
 ```rust
+// norun: continues the `count` signal above
 <text editable=true max-chars=8 on:input={move |info: &InputInfo| count.set(info.text.chars().count())}>""</text>
 ```
 
