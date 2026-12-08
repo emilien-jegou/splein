@@ -77,6 +77,38 @@ embed-versus-runtime distinction and its two caps are unstated), **`attach`** (t
 point), and the **devtools inspector** (mentioned in passing in four pages, never taught). Each is a
 page, not a paragraph, which is why they are queued below rather than written here.
 
+## The component page, 2026-12-16
+
+Five queued items pointed at `38Components.mdx`, and the page had already grown the axes section they
+refer to, so they were written in one pass — each fence compiled in a throwaway probe:
+
+- **`### State a fallback`** — `#[axe(default = false)]` beside a field without one, the precedence
+  (*source, then a write, then the default*), and the refusal an axis with neither gives. Two mechanics
+  the queue did not have: the default is a **field** attribute, not an argument one, and the `#[axes]`
+  struct must be `pub` when the component is — the generated props type names it, which is a real
+  compiler error a reader would otherwise meet alone.
+- **`## A live argument is Prop<T>, and everything else is a snapshot`** — the two signatures side by
+  side, the fact that the call site looks identical either way, and the `Option<Prop<T>>` refusal.
+- **The forwarding `Chip`** — `on:click={state.on_click}` does not compile (a closure trait cannot be
+  implemented for a handler, and the blanket conversion collides with the identity impl), so forwarding
+  is calling `handler.invoke(info)`, which answers `Propagation`: "nobody listened" is `Bubble`.
+- **`absolute` takes an arm** on a component tag, with `bind_ref` as the one name that refuses it,
+  because a handle is an identity rather than a value.
+
+Two adjacent pages were wrong and got fixed in the same pass:
+
+- **`64Primitives.mdx` was teaching a deleted spelling** — "the slot prop (`surface={[…]}`) sets the
+  base chain" survived the slot deletion, and the page now shows the `{..paint}` bundle rule instead
+  (`paint: GroupMarkerProps` on the component, `{..paint}` on its box).
+- **`40PropReference.mdx` listed `composite` as a paint prop**, which no attribute reaches — the row is
+  `blur` now, and the table says out loud what the snippet harness hides: every name in it is an
+  **imported marker** (`use riode::paint::props::{fill, rounded, blur, …}`), with `transform=` named as
+  the one built-in on that row. That asymmetry was found by writing the `use` line and having the
+  compiler refuse `transform` in it.
+
+`09Signals.mdx` also gained the `Prop::when` spelling, since the queue's item pointed there: the three
+ways a prop gets a live value, in the order to reach for them.
+
 ## The text page, 2026-12-16
 
 `03Text.mdx` was carrying five queued items at once — the typography bindings, the two colour spellings,
@@ -291,7 +323,10 @@ fragment but an opening example may not.
     corner when scrolled to `pad`, back after returning — and that the pixels themselves are the
     reader's own check.
 
-- [ ] 🧭 **A vector's stroke is writable in a view, and its page lost the row** (fixed 2026-12-16) —
+- [ ] 🧭 **A vector's stroke is writable in a view, and its page lost the row** (fixed 2026-12-16;
+  **`23VectorGraphic.mdx` restored in the working tree** — the row says one value, `stroke="2 #ff0000"` /
+  `stroke={(2.0, color)}`, with the dash pattern named as the builder-only part because it is not one
+  value. Both view spellings compiled in a probe) —
   `VectorElement::stroke` took `(width, colour)` and an attribute lowers to one value, so a stroke
   existed in builder code and nowhere a view could reach it; the page's row was deleted rather than
   taught. A stroke is one value now — `stroke="2 #ff0000"` in a view, `(2.0, color)` or
@@ -538,7 +573,10 @@ fragment but an opening example may not.
   - Gate: the page shows the cycle, says the frame is bounded, and shows how the report reads.
 
 - [ ] 🧭 **An axis can state its own initial value, and no page says a declaration can** (landed
-  2026-12-16) — `#[axe(default = …)]` on an `#[axes]` field is the value the axis reads before anything
+  2026-12-16; **written into `38Components.mdx` in the working tree** — `### State a fallback`, with the
+  `#[axe(default = false)]` field beside one without, the precedence *source, then a write, then the
+  default*, and the two mechanical notes the queue did not have: the default is a **field** attribute and
+  the `#[axes]` struct must be `pub` when the component is, because the generated props type names it) — `#[axe(default = …)]` on an `#[axes]` field is the value the axis reads before anything
   publishes one, so a component whose state only exists in one path can still answer `get()` honestly.
   Precedence is source, then a write, then the default, and an axis with neither a default nor a source
   still refuses by name, its type and the `expose!` line to add.
@@ -551,7 +589,11 @@ fragment but an opening example may not.
   - Also: the `#[axe(default = …)]` spelling is on the *group field*, not the component argument — the
     argument is `#[axe(group)] axes: PanelAxes`, so the default belongs where the axis is named.
 
-- [ ] 🧭 **A prop carries its own condition, and the replacement spelling is untaught** (2026-12-16) —
+- [ ] 🧭 **A prop carries its own condition, and the replacement spelling is untaught** (2026-12-16;
+  **`09Signals.mdx` now teaches it** in `## A value that is only sometimes this one`, with the three
+  spellings in the order to reach for them — a signal of the prop's own type, a closure for a derived
+  value, `Prop::Static(…).when(cond, …)` for two constants — and `64Primitives.mdx`'s stale
+  `surface={[…]}` sentence is rewritten as the `{..paint}` bundle rule) —
   with the caller-published attributes deleted, "this value while that signal holds" is
   `Prop::Static(base).when(move || sig.get(), other)` (or a `Signal` handed straight to the prop). Two
   pages were migrated to it (`10Transitions.mdx`, `demo1`), and `62FrameworkComparison.mdx`'s paint
@@ -592,7 +634,10 @@ fragment but an opening example may not.
   is not a detour either.
   - Gate: no `.mdx` fence writes `.to_string()` into a text child, and `text_child_probe` is cited.
 
-- [ ] 🧭 **A component prop can be live, and the page that teaches components does not say so** (2026-12-16)
+- [ ] 🧭 **A component prop can be live, and the page that teaches components does not say so** (2026-12-16;
+  **written into `38Components.mdx`** as a `## A live argument is Prop<T>, and everything else is a
+  snapshot` section, with the two signatures side by side, the call-site invisibility called out, and the
+  `Option<Prop<T>>` refusal with both ways out)
   — an argument typed `Prop<T>` is a *binding*: the record stores it and the body reads it where it
   consumes it, so `<Card label={"name"} />` with a signal behind it keeps moving without the caller
   re-running. Any other argument type is a snapshot by construction, which is worth saying plainly
@@ -618,7 +663,9 @@ fragment but an opening example may not.
   is the precedence — a plain `gap=` written *after* the arm replaces it.
   - Gate: the flow page shows the arm and its withdrawal, and cites `flow_arm_probe`.
 
-- [ ] 🧭 **`if @open { absolute }` on a component tag** (from `clunky.md`, landed 2026-12-16) — a
+- [ ] 🧭 **`if @open { absolute }` on a component tag** (from `clunky.md`, landed 2026-12-16;
+  **written into `38Components.mdx`** beside the flat-attribute list, with `bind_ref` as the one name
+  that refuses an arm and the reason: a handle is an identity, not a value) — a
   placement *mode* takes an arm, and an inert arm gives the box's own mode back:
   ```rust
   <Panel if @open { absolute } />                 // the body's own mode while `open` is off
@@ -648,7 +695,10 @@ fragment but an opening example may not.
   its ink asks `resolved_config()` instead (`base_config()` is the same run before the entries).
   - Gate: the `<text>` page says one lane, and cites `live_paint_probe`.
 
-- [ ] 🧭 **A handler prop is forwarded by calling it** (from `clunky.md`, decided 2026-12-16) — a
+- [ ] 🧭 **A handler prop is forwarded by calling it** (from `clunky.md`, decided 2026-12-16;
+  **written into `38Components.mdx`** — the namespace section now says `on:click={state.on_click}` does
+  not compile and shows the forwarding `Chip` with `handler.invoke(info)`, plus that `invoke` answers
+  `Propagation` so "nobody listened" is `Bubble`) — a
   `Handler<T>` cannot be handed to `on:click=` directly; `Handler` cannot implement `Fn` (closure
   traits are unstable) and the blanket conversion collides with the identity impl, so the spelling is
   a closure that calls it:
