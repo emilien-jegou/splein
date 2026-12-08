@@ -80,9 +80,10 @@ length, and the colour when it does not.
 
 ## Where it paints
 
-`shadow` rides the **underlay** slot, beneath the box; `inset` stays in the same
-pass but flips it inward — the shadow draws inside the shape's edges instead of
-outside them, and its reach never extends past the box. A shadow with no
+`shadow` rides the **underlay** slot, beneath the box — the renderer draws it as its own pass before
+the box's surface, which is why a translucent `fill` shows it through ([the paint
+model](/docs/paint-model)). `inset` stays in the same pass but flips it inward: the shadow draws inside
+the shape's edges instead of outside them, and its reach never extends past the box. A shadow with no
 offset and a big blur is a glow; a shadow with spread and no offset is the
 outer ring.
 

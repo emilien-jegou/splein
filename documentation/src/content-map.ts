@@ -65,6 +65,7 @@ export const CONTENT: Record<string, string> = {
   "playback": "../../components/sections/13Playback.mdx",
   "portal": "../../components/sections/51Portal.mdx",
   "press-feedback": "../../components/sections/15PressFeedback.mdx",
+  "paint-model": "../../components/sections/69PaintModel.mdx",
   "primitives": "../../components/sections/64Primitives.mdx",
   "prop-reference": "../../components/sections/40PropReference.mdx",
   "query-store": "../../components/sections/44QueryStore.mdx",

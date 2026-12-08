@@ -122,6 +122,8 @@ not.
 `filter=` takes the CSS-shaped function list as a string; the dynamic path is
 the same functions built as Rust values and passed as the composite stage.
 Remember the slot rule: these are stages of one chain, applied in
-[Primitives](/docs/primitives)' documented order — not source order.
+[Primitives](/docs/primitives)' documented order — not source order. `blur`, `filter`, `opacity` and
+`blend` all land in `composite`, which is the slot that runs after the box's content exists — see [the
+paint model](/docs/paint-model) for what each slot is and why `composite` makes the box a layer.
 
 </SectionShell>

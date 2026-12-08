@@ -60,6 +60,7 @@ export const SECTIONS: Record<string, Section> = {
     "setup": { title: "Setup" },
   "why-riode": { title: "Why another framework?" },
   "hooks": { title: "Hooks" },
+  "paint-model": { title: "The paint model" },
   "primitives": { title: "Primitives" },
   "coming-from-react": { title: "Coming from react" },
   "framework-comparison": { title: "Framework comparison" },
@@ -114,6 +115,7 @@ export const TOPICS: { group: string; topics: { slug: string; section: string; b
       { slug: "hooks", section: "hooks", blurb: "The hook family, one table." },
       { slug: "press-feedback", section: "press-feedback", blurb: "@hovered, @pressed, @focused." },
       { slug: "primitives", section: "primitives", blurb: "Fill, shadow, glass — the paint types." },
+      { slug: "paint-model", section: "paint-model", blurb: "Five slots, one layer — what paints when." },
     ],
   },
   {

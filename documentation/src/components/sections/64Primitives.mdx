@@ -159,7 +159,8 @@ pub fn Card(paint: GroupMarkerProps) -> impl IntoElement {
 ```
 
 Inside a view the same rule one level down: a stage prop **appends** to the slot it names rather than
-replacing the box's look, so `shape=… stroke=… shadow=…` is one box wearing all three, and
+replacing the box's look, so `shape=… stroke=… shadow=…` is one box wearing all three ([the paint
+model](/docs/paint-model) names the five slots and when each runs), and
 `fill="…"` on a box that already carries a `shadow` adds a surface over it — not a replacement. What
 decides the result is the stage order in the next table, not the order you wrote them in.
 
