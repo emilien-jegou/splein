@@ -221,7 +221,7 @@ axes: {
 | spelling | outcome |
 | --- | --- |
 | `<g if @hovered { fill=… } />` | ✓ polled, repaints on pointer enter |
-| `<g if @hovered { w=320 } />` | ✓ compiles — and see §6.I about the dirty flag |
+| `<g if @hovered { w=320 } />` | ✗ compiles and **never moves the box** — the write is paint-only, §6.I |
 | `<g if @hovered == "hot" { … } />` | ✓ any comparison, any bound value |
 | `<g @hovered={true} if @hovered { … } />` | ✓ forced state, no pointer needed |
 | `<g @size={s} if @size == "lg" { … } />` | ✓ `@name` is a general header-local binding |
@@ -393,17 +393,47 @@ one of them is engine-written, so the enum's shape promises an extensibility the
 the same polled read, and the same `AXES` assertion for `open` as for `hovered`. The engine keeps the
 three momentary ones.
 
-### I. ⚠️ An axis flip marks `PAINT` — probe
+### I. 🐞 An axis flip re-applies **paint** bindings only, so every measure-class condition is frozen
 
-`write_axis_bit` marks `DirtyFlags::PAINT`. But the conditions the schema flags `CONDITIONAL` are
-overwhelmingly *layout* props: `w`, `h`, `gap`, `p`, `m`, `x`, `y`, `transform`, `visible`, `position`.
-A hover that changes `w` is a layout change, so either PAINT-dirty re-evaluates props and re-raises
-layout invalidation, or a hover-driven size change does not relayout. Worth one probe before trusting
-either answer:
+This one is settled, and it is the largest finding in the file. An axis write owns no subscriber — the
+scheduler says so in a doc comment and then does exactly one thing about it:
 
 ```rust
-<g if @hovered { w=320 } />        // does the box widen on hover?
+/// Re-applies paint-class bindings for externally-dirtied nodes — input
+/// and engine writes (the axis writer among them) own no subscriber, so
+/// the reactive drains never see them. Paint-only on purpose: a write
+/// that could move a box goes through reconciliation, not this pass.
+fn apply_external_paint_bindings(&mut self, marks: &[(NodeId, DirtyFlags)]) -> DirtyFlags {
+    …
+    if bindings.update_paint(&mut n.style.paint) { … }
+}
 ```
+
+`NodeBindings` has `update_layout` and `update_paint`, and only the second is called for an external
+mark. `write_axis_bit` marks `DirtyFlags::PAINT`, and nothing reconciles the node. So the domain a
+condition can drive is exactly the paint domain:
+
+```rust
+<g if @hovered { fill="#18181b" } />       // ✓ paint binding, re-applied
+<g if @hovered { transform="scale 1.02" } /> // ✓
+<g if @hovered { opacity=0.9 } />            // ✓
+<g if @hovered { w=320 } />                  // ✗ compiles, never moves the box
+<g if @hovered { gap=12 } />                 // ✗ measure class
+<g if @hovered { p=16 } />                   // ✗ measure class
+<g if @hovered { col } />                    // ✗ group_layout, measure class
+```
+
+And the schema advertises all of them as `CONDITIONAL`. The hover-reveal card — the first thing anyone
+builds — is the one that does not work, while a hover colour change does. `resolve_prop` is not at
+fault: it produces a live closure (`assignments.iter().rev().find(|(c, _)| c())`); the closure is simply
+never re-run in the domain that reads it.
+
+**Rework:** a write dirties what a *read* would change. `write_axis_bit` is already the single door
+(`devtools` reuses it "as the one write"), so the fix belongs there: ask the node's bindings which
+domains are dynamic and mark those — `MEASURE | LAYOUT` for a conditional size, `PAINT` otherwise. The
+post-layout pass keeps its paint-only rule; the pre-layout drain is where a geometry change is welcome,
+which is exactly what the deferred-subscriber branch already assumes. Alternatively the mask becomes a
+real signal and the drain does the domain work, which is more uniform and more plumbing.
 
 ### J. 🌀 Capacity, and the panic behind the assertion
 
@@ -423,55 +453,175 @@ the macro emits `bit(...)` in a runtime expression, so if an assertion were ever
 component path, a spread), the failure is a runtime panic naming the engine rather than the view. Eight
 is also small for an open vocabulary (§H): five engine axes leave three.
 
-## 6. The shape I would argue for
+## 6. The rework, in one model
 
-**One rule.** A condition tests a *binding* if the header wrote one, else the element's declared axis;
-an axis is one name in one engine-wide vocabulary, and a binding is a `Prop` like any other.
+Five facts force it: a bit index is per-type declaration order (§A); the write is paint-only (§I);
+`disabled` latches and never clears while `selected` does (§6.3); `@name` publishes into a store
+nobody reads (§B); and a conditional prop is stored twice, as `Option<T>` beside `Option<Rc<dyn Fn>>`,
+in `VisualProps` and again in `NodeBindings`, while `Prop<T>` — the type that exists for exactly this —
+is not used there.
 
-From that rule, four consequences with no new concepts:
+### 6.1 One numbering
 
-```rust
-// 1. declare: one spelling, and app axes are legal
-#[axes(hovered, pressed, open)]        // or #[axe] on args, kept — but ONE of them
-fn Menu(…) -> impl IntoElement { … }
-
-// 2. read: unchanged, and it works for every declared name
-<g if @open { h=240 } if @hovered { fill="#18181b" } />
-
-// 3. bind over: unchanged spelling, and now it is *only* a binding —
-//    the ExposedAttribute store either feeds the parent or is deleted
-<g @hovered={true} if @hovered { fill="#18181b" } />        // force, for a storybook
-<g @size={size} if @size == "lg" { gap=16 } />               // any name, any comparison
-
-// 4. carry: a node's axes are a value about that node, so a parent can read them
-<For each=rows key={.id}>                                    // the per-child channel of §D
-    <g if @hovered { … } if @hovered-of={0} { … } />         // (shape to be designed, not guessed)
-</For>
-```
-
-And the conditional write stops being a bag:
+A bit is a fact about an axis *name*, not about a type. Declare the engine vocabulary once, as ids:
 
 ```rust
-<Comp if @hovered { optional_prop = "hello" } />
-// → .optional_prop(Prop::Dynamic(move || axes.has(HOVERED).then(|| "hello".to_string())))
+// riode-core/src/dsl/axis.rs
+pub struct AxisId(u8);
+pub const HOVERED: AxisId = AxisId(0);
+pub const PRESSED: AxisId = AxisId(1);
+pub const FOCUSED: AxisId = AxisId(2);
+pub const DISABLED: AxisId = AxisId(3);
+pub const SELECTED: AxisId = AxisId(4);
+// owner-declared axes start here
+pub const FIRST_OWNER: u8 = 5;
+
+pub struct AxisSpec { id: AxisId, name: &'static str, kind: AxisKind }
+
+pub trait HasAxes { const AXES: &'static [AxisSpec]; }
+
+pub const fn bit(spec: &AxisSpec) -> u8 { spec.id.0 }     // no lookup, no panic, no capacity check
 ```
 
-which makes required-plus-conditional a compile error instead of a panic, makes optional a real
-`Some`/`None`, and deletes `PropsWhen` and the 43 `*_when` twins on the element side.
+`#[axes(hovered, pressed)]` then records *which* ids a tag offers, not *where* they land, so two lists
+can no longer disagree — §A dies by construction rather than by convention. `declares` still answers
+"may this tag be tested for that name", and keeps the compile-time assertion.
 
-## 7. Work, in the order the dependencies force
+### 6.2 One write, and it dirties what a read reads
 
-1. **One bit numbering.** Engine-wide indices, or pass the owner's `AXES` down. Fixes §A, which today
-   makes every component that declares a subset dead. This is a correctness bug, not a cleanup.
-2. **Decide what `@name` is.** Either the reconciler reads `exposed_attributes` into the parent's scope
-   (a real per-node publish, and the answer to §D) or the storage and `read::<T>()` are deleted and the
-   doc says "a header-local binding". Do not keep both halves.
-3. **Fold the condition into the binding** (§C): one setter, `PropsWhen` and the `_when` twins go.
-4. **One declaration spelling** (§E, §F): `#[axes(...)]` on the component, `#[axe]` args retired; the
-   `axes=` attribute and the implicit `axes` parameter keep their names.
-5. **Open the vocabulary to the owner** (§H): app axes as `Toggle`s, capacity raised or the mask
-   widened, `Axes::get()` documented as the tool door.
-6. **Settle the invalidation** (§I) with one probe: does an axis flip that changes a layout prop
-   relayout? Then either the router marks more than `PAINT` or `Prop` evaluation re-dirties layout —
-   and the one that is true should be written down next to `write_axis_bit`.
-7. **Fix the stale diagnostic** (§G). One string.
+```rust
+/// The only writer: the pointer, the focus ring, an owner latch, and the devtools pin.
+pub(crate) fn write_axis(arena: &mut TreeArena, id: NodeId, axis: AxisId, on: bool) -> bool {
+    let Some(bits) = arena.get(id).state.input.axes.as_ref() else { return false };
+    if bits.handle.has(bit) == on { return false }          // edge-triggered, as today
+    bits.handle.set_or_clear(bit, on);
+    let bindings = &arena.get(id).state.core.bindings;
+    let mut flags = DirtyFlags::PAINT;
+    if bindings.has_dynamic_measure() { flags |= DirtyFlags::MEASURE | DirtyFlags::LAYOUT }
+    arena.mark_dirty(id, flags);
+    true
+}
+```
+
+Three properties fall out: a hover-driven `w` relayouts (§I), a hover-driven `fill` stays cheap, and
+there is still exactly one function that writes a bit — the invariant `devtools.rs` already documents
+("a door that handed out `Axes` and let the caller `set` a bit would skip the invalidation").
+
+### 6.3 One latch
+
+`disabled` and `selected` are owner states, so they are written like any other owner state — on every
+evaluation, including the clear:
+
+```rust
+// today: latches at build, from a plain bool, and never clears
+if self.disabled { bits.set_disabled(true) }
+bits.set_selected(self.selected)          // this one does clear — the two disagree
+
+// rework: a prop, like everything else
+pub fn disabled(mut self, on: impl IntoProp<bool>) -> Self { self.disabled = on.into_prop(); self }
+// and the node applies it wherever it applies its other dynamic paint/layout props,
+// latching and clearing the same bit through `write_axis`
+```
+
+`GroupElement.disabled: bool` and `AxisBits.disabled` are the same fact stored twice; the def field
+goes, the bit stays, `is_disabled()` (§hit.rs) then means what it says.
+
+### 6.4 One conditional
+
+The `resolve_prop`/`Conditional<T>`/`_when`/`PropsWhen` family all become the one thing they are:
+
+```rust
+// riode-core/src/reactive/prop.rs — the combinator the DSL needs anyway
+impl<T: Clone + 'static> Prop<T> {
+    pub fn when<F: Fn() -> bool + 'static>(self, condition: F, value: impl IntoProp<T>) -> Prop<T>;
+}
+```
+
+and the lowering for `if @hovered { w=320 }` becomes *the setter, once*:
+
+```rust
+<g w={PROP.when(hovered, 320.0)} />        // what the author would write by hand
+<g if @hovered { w=320 } />                // → the same call, from the macro
+```
+
+Consequences: `Conditional<T>` and `resolve_prop`'s `(Option<T>, Option<Rc<dyn Fn>>)` pair disappear;
+`VisualProps`/`NodeBindings` hold `Prop<T>` instead of two fields per prop; `PropsWhen` and the 43
+`*_when` twins go; and a conditional write to a required component prop becomes satisfiable, because
+the field *is* written — with a binding (see §C).
+
+### 6.5 One binding, and one publish
+
+`@name={expr}` is a header-local binding — that is real, works, and should be documented as such. The
+other half is a decision:
+
+- **Delete it.** `ExposedAttribute`, `read::<T>()` and `GroupDef.exposed_attributes` go. `@name` is a
+  local alias, full stop. Cheapest, and honest.
+- **Make it the channel.** The reconciler copies a node's exposed set into the enclosing scope, so
+  `@name` is a per-node publish a parent can read — which is the per-child channel §D says is missing,
+  and the answer to "children provide reactive values to the parent". Costs a scope entry per node and
+  a rule for collisions.
+
+Pick one. Today's state — publish into a store nobody reads — is the only indefensible option.
+
+### 6.6 What the DSL looks like after
+
+```rust
+// declare: one spelling, and an app axis is a first-class Toggle
+#[component]
+#[axes(hovered, pressed, open)]
+fn Menu(…) -> impl IntoElement {
+    view! {
+        <col gap=8
+             if @hovered { fill="#18181b" }        // paint: cheap, unchanged
+             if @open   { h=240 }                  // measure: now actually moves
+             if @open   { gap=12 }>                // measure: ditto
+            …
+        </col>
+    }
+}
+
+// force a state, with no pointer and no declaration
+<Menu @hovered={true} if @hovered { fill="#18181b" } />
+
+// bind any value and test it
+<Menu @size={size} if @size == "lg" { gap=16 } />
+
+// a per-child channel, once §6.5 is decided the second way
+<for row in rows key={.id}>
+    <Row axes={axes_of(row.id)} />        // (shape to design, not to guess)
+</for>
+```
+
+## 6b. Migration order
+
+1. **`write_axis` dirties by domain** (§6.2). Independent, small, and it fixes the flagship example
+   `if @hovered { w=320 }` — which today compiles and does nothing.
+2. **One numbering** (§6.1). Fixes every subset declaration; touches `AXES`, `bit`, `declares`,
+   `from_specs` and both macro paths.
+3. **One latch** (§6.3). `disabled`/`selected` as `IntoProp<bool>`, clearing included; delete the def
+   bool.
+4. **One conditional** (§6.4). The widest: `resolve_prop`, `Conditional<T>`, `_when`, `PropsWhen`.
+   Depends on 1 (a combinator is live only if the write schedules it) and lands the `Prop` storage.
+5. **`@name` decided** (§6.5). Delete or wire; one commit either way.
+6. **Vocabulary opened** (§H) with `AxisId`, `AxisKind` honoured for owner axes, capacity widened.
+
+`#[axes(...)]` on the component is the spelling to standardise on (item 4 of the old list); it reads as
+a declaration, and `#[axe]` arguments were only ever a place to put the names.
+
+## 7. The rule, restated
+
+**A condition tests a binding if the header wrote one, else the element's declared axis; an axis is one
+name in one engine-wide vocabulary; and a write dirties what a read would change.**
+
+Everything above is that sentence applied. Where it holds — `fill`, `opacity`, `transform` — the DSL
+already behaves; where it does not, the failure is silent, which is why this file is long. Two
+consequences worth keeping in view while the six migration steps land:
+
+- the spelling does not change for anyone: `if @hovered { … }`, `@name={expr}`, `axes=` and `#[axe]`
+  keep working while the model underneath them becomes one numbering, one writer, one latch, one
+  conditional and one binding;
+- the four places the compiler can start telling the truth are, in order: a conditional on a required
+  prop (a contradiction, §C), a condition on an undeclared name (already asserted), a conditional on a
+  measure prop whose domain cannot observe the write (§6.I — until step 1 lands, this should be an
+  error, not a silent freeze), and `disabled`/`selected` written as values (§6.3).
+
