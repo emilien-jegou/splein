@@ -185,8 +185,8 @@ fn generate_setters(
             let inner = strip_outer_option(t).unwrap();
             if is_number_type(&inner) {
                 quote! {
-                    pub fn #n(mut self, v: impl #runtime::reactive::prop::IntoPropValue<#inner>) -> Self {
-                        self.#n = Some(Some(v.into_prop_value().evaluate()));
+                    pub fn #n(mut self, v: impl #runtime::reactive::prop::IntoProp<#inner>) -> Self {
+                        self.#n = Some(Some(v.into_prop().evaluate()));
                         self
                     }
                 }
@@ -200,8 +200,8 @@ fn generate_setters(
             }
         } else if is_number_type(t) {
             quote! {
-                pub fn #n(mut self, v: impl #runtime::reactive::prop::IntoPropValue<#t>) -> Self {
-                    self.#n = Some(v.into_prop_value().evaluate());
+                pub fn #n(mut self, v: impl #runtime::reactive::prop::IntoProp<#t>) -> Self {
+                    self.#n = Some(v.into_prop().evaluate());
                     self
                 }
             }
@@ -233,11 +233,11 @@ fn conditional_setter(f: &Field, runtime: &TokenStream2) -> TokenStream2 {
                 pub fn #when(
                     mut self,
                     condition: impl Fn() -> bool + 'static,
-                    v: impl #runtime::reactive::prop::IntoPropValue<#inner>,
+                    v: impl #runtime::reactive::prop::IntoProp<#inner>,
                 ) -> Self {
                     self.#when.push((
                         ::std::boxed::Box::new(condition),
-                        Some(v.into_prop_value().evaluate()),
+                        Some(v.into_prop().evaluate()),
                     ));
                     self
                 }
@@ -259,11 +259,11 @@ fn conditional_setter(f: &Field, runtime: &TokenStream2) -> TokenStream2 {
             pub fn #when(
                 mut self,
                 condition: impl Fn() -> bool + 'static,
-                v: impl #runtime::reactive::prop::IntoPropValue<#t>,
+                v: impl #runtime::reactive::prop::IntoProp<#t>,
             ) -> Self {
                 self.#when.push((
                     ::std::boxed::Box::new(condition),
-                    v.into_prop_value().evaluate(),
+                    v.into_prop().evaluate(),
                 ));
                 self
             }

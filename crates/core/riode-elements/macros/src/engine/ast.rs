@@ -56,13 +56,13 @@ pub(crate) fn condition_expression(
         Ok(
             if let (Some(comparison), Some(expected)) = (comparison, expected) {
                 quote! {
-                    ::riode::reactive::prop::IntoPropValue::into_prop_value(
+                    ::riode::reactive::prop::IntoProp::into_prop(
                         (#binding).clone()
                     ).evaluate() #comparison (#expected)
                 }
             } else {
                 quote! {
-                    ::riode::reactive::prop::IntoPropValue::<bool>::into_prop_value(
+                    ::riode::reactive::prop::IntoProp::<bool>::into_prop(
                         (#binding).clone()
                     ).evaluate()
                 }

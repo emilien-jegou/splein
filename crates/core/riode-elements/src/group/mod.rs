@@ -19,7 +19,7 @@ use riode_core::dsl::group_def::GroupDef;
 use riode_core::dsl::{ExposedAttribute, GroupViewProp, PropsWhen};
 use riode_core::foundation::*;
 use riode_core::input::{HandlerSet, HitTest};
-use riode_core::reactive::prop::{IntoProp, IntoPropValue, Prop};
+use riode_core::reactive::prop::{IntoProp, Prop};
 use riode_core::tree::binding::{DynamicBindings, DynamicGroupLayout};
 use riode_core::tree::pose::PoseBindings;
 use std::rc::Rc;
@@ -448,10 +448,10 @@ impl GroupElement {
     pub fn expose<T: Clone + 'static>(
         mut self,
         name: impl Into<String>,
-        value: impl IntoPropValue<T>,
+        value: impl IntoProp<T>,
     ) -> Self {
         self.exposed_attributes
-            .push(ExposedAttribute::new(name, value.into_prop_value()));
+            .push(ExposedAttribute::new(name, value.into_prop()));
         self
     }
 
@@ -538,8 +538,8 @@ impl GroupElement {
     /// Properties are applied in `(ORDER, NAME)` order, independently of the
     /// order of calls in the view source. The marker type is resolved by Rust,
     /// so the macro does not need a registry of imported props.
-    pub fn prop<P: GroupViewProp>(self, args: impl IntoPropValue<P::Args>) -> Self {
-        self.prop_with::<P>(args.into_prop_value())
+    pub fn prop<P: GroupViewProp>(self, args: impl IntoProp<P::Args>) -> Self {
+        self.prop_with::<P>(args.into_prop())
     }
 
     /// Adds a reactive named property. The argument producer is evaluated
@@ -553,9 +553,9 @@ impl GroupElement {
     pub fn prop_when<P: GroupViewProp>(
         self,
         condition: impl Fn() -> bool + 'static,
-        args: impl IntoPropValue<P::Args>,
+        args: impl IntoProp<P::Args>,
     ) -> Self {
-        self.prop_with_condition::<P>(args.into_prop_value(), Some(Rc::new(condition)))
+        self.prop_with_condition::<P>(args.into_prop(), Some(Rc::new(condition)))
     }
 
     fn prop_with<P: GroupViewProp>(self, args: Prop<P::Args>) -> Self {
@@ -998,10 +998,10 @@ impl GroupElement {
     pub fn visible_when(
         mut self,
         condition: impl Fn() -> bool + 'static,
-        visible: impl IntoPropValue<bool>,
+        visible: impl IntoProp<bool>,
     ) -> Self {
         self.conditional_visibility
-            .push((Rc::new(condition), visible.into_prop_value()));
+            .push((Rc::new(condition), visible.into_prop()));
         self
     }
     pub fn surface_opt(mut self, e: Option<Chain>) -> Self {

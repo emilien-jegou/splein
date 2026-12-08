@@ -172,8 +172,8 @@ fn hovering_the_box_resolves_its_axis_conditioned_fill() {
 #[test]
 fn a_literal_binding_needs_no_annotation_and_a_kebab_name_is_one_name() {
     // Two things at once, because they are one spelling: `@my-flag={true}` has to infer `bool` (it
-    // used to fail with "type annotations needed" — `bool` was both `IntoPropValue<bool>` and
-    // `IntoPropValue<String>`), and the kebab assignment and its snake condition have to be the same
+    // used to fail with "type annotations needed" — `bool` was both `IntoProp<bool>` and
+    // `IntoProp<String>`), and the kebab assignment and its snake condition have to be the same
     // binding, or the fill silently never appears.
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     runtime.borrow_mut().begin_build_window();

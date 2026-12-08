@@ -189,7 +189,7 @@ pub type CtxFallback = Rc<dyn Fn() -> Box<dyn Any>>;
 /// A lazily-resolved context read: identity plus a transform chain.
 ///
 /// Markers are data, never values: they compose (`.map()`), convert into
-/// props (`IntoPropValue`), and resolve during node evaluation against the
+/// props (`IntoProp`), and resolve during node evaluation against the
 /// retained ancestor chain. Reading one anywhere else (component bodies,
 /// effects, `derived!`) is meaningless — there is no node — so no such API
 /// exists, on purpose. Transform markers; bind them; read resolved signals

@@ -27,24 +27,6 @@ item carries a priority: `p1` is "an app author meets this today".
 
 ## p1 — an app author meets it now
 
-- [ ] 🐛 **One prop slot: `IntoProp<T>` everywhere, and `IntoPropValue` deleted** — the two traits are the
-  same trait written twice (29 impls against 23, both over the four handles), which is why `w` accepts a
-  signal and `fill` does not; the domain conversions become the `From` impls the types already carry.
-  - Why: 3 props of one inspector row need 3 spellings, and the cells that bridge a source to a slot type
-    are hand-written, so `w={f32_signal}` works and `w={size_signal}` does not.
-  - Where: `reactive/prop.rs`, `dsl/prop.rs`, every `GroupElement` setter, `riode-primitives` stages.
-  - Gate: a test crate that depends on `riode` alone compiles every prop with a signal; `grep
-    IntoPropValue` is empty.
-  - Needs: item 2 (the component side) for one commit series.
-
-  ```rust
-  // before — five families, three answers
-  <g w={width} min_w={width} p={pad} gap={gap} fill={bg} hit_test={ht} disabled={off} />
-  //   ✓ Signal     ✗ Px         ✗ Into   ✗ Into   ✗/✓        ✗ bare     ✗ bool
-  // after — one bound
-  <g w={width} min_w={width} p={pad} gap={gap} fill={bg} hit_test={ht} disabled={off} />
-  ```
-
 - [ ] 🐛 **A component prop is a `Prop<T>`, so a change is visible** — the generated setters take
   `impl Into<T>` and evaluate immediately, and the body is a `FnOnce` run once, so a prop is a snapshot;
   the solver is the one the rest of the tree already uses.
@@ -102,7 +84,6 @@ item carries a priority: `p1` is "an app author meets this today".
     that a prop's bound distinguishes.
   - Where: `riode-core/src/prelude.rs:10` and `:44`, `reactive/prop.rs`.
   - Gate: the rustdoc for one of the two names says which slot takes it, or one of them is renamed.
-  - Needs: item 1 (the slot that makes both spellings acceptable deletes the question).
 
 - [ ] 🐛 **A conditional write reaches a component prop** — `if @x { p=v }` on a component tag packs into a
   `PropsWhen` bag applied to the box, so a required prop panics and an optional one stays `None`.

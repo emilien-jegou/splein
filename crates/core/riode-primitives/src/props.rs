@@ -163,8 +163,8 @@ impl FilterProp {
     }
 }
 
-impl riode::reactive::prop::IntoPropValue<ColorMatrix> for ColorMatrix {
-    fn into_prop_value(self) -> riode::reactive::prop::Prop<ColorMatrix> {
+impl riode::reactive::prop::IntoProp<ColorMatrix> for ColorMatrix {
+    fn into_prop(self) -> riode::reactive::prop::Prop<ColorMatrix> {
         riode::reactive::prop::Prop::Static(self)
     }
 }
@@ -226,8 +226,8 @@ impl ShadowProp {
     }
 }
 
-impl riode::reactive::prop::IntoPropValue<Shadow> for Shadow {
-    fn into_prop_value(self) -> riode::reactive::prop::Prop<Shadow> {
+impl riode::reactive::prop::IntoProp<Shadow> for Shadow {
+    fn into_prop(self) -> riode::reactive::prop::Prop<Shadow> {
         riode::reactive::prop::Prop::Static(self)
     }
 }

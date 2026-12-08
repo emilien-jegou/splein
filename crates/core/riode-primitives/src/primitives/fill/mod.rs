@@ -13,7 +13,7 @@ mod imports {
 use imports::write_lanes;
 use riode::dsl::ApplyGroupProp;
 use riode::foundation::{Color, Geo, LayerPaint, Chain, Pass};
-use riode::reactive::prop::{IntoProp, IntoPropValue, Prop};
+use riode::reactive::prop::{IntoProp, Prop};
 use riode_prop_macros::ViewProps;
 
 pub const FILL_WGSL: &str = r#"
@@ -147,40 +147,40 @@ impl From<Gradient> for Paint {
     }
 }
 
-impl IntoPropValue<Paint> for Paint {
-    fn into_prop_value(self) -> Prop<Paint> {
+impl IntoProp<Paint> for Paint {
+    fn into_prop(self) -> Prop<Paint> {
         Prop::Static(self)
     }
 }
 
-impl IntoPropValue<Paint> for Color {
-    fn into_prop_value(self) -> Prop<Paint> {
+impl IntoProp<Paint> for Color {
+    fn into_prop(self) -> Prop<Paint> {
         Prop::Static(Paint::Solid(self))
     }
 }
 
-impl IntoPropValue<Paint> for Gradient {
-    fn into_prop_value(self) -> Prop<Paint> {
+impl IntoProp<Paint> for Gradient {
+    fn into_prop(self) -> Prop<Paint> {
         Prop::Static(Paint::Gradient(self))
     }
 }
 
-impl IntoPropValue<Paint> for &str {
+impl IntoProp<Paint> for &str {
     /// The grammar string, read at the call site — `fill={"#101014, linear-gradient(…)"}` beside
     /// the literal `fill="#101014"`. A malformed paint is the dev failure `From<&str>` already is.
-    fn into_prop_value(self) -> Prop<Paint> {
+    fn into_prop(self) -> Prop<Paint> {
         Prop::Static(Paint::from(self))
     }
 }
 
-impl IntoPropValue<Paint> for String {
-    fn into_prop_value(self) -> Prop<Paint> {
+impl IntoProp<Paint> for String {
+    fn into_prop(self) -> Prop<Paint> {
         Prop::Static(Paint::from(self.as_str()))
     }
 }
 
-impl IntoPropValue<Paint> for u32 {
-    fn into_prop_value(self) -> Prop<Paint> {
+impl IntoProp<Paint> for u32 {
+    fn into_prop(self) -> Prop<Paint> {
         Prop::Static(Paint::Solid(Color::from(self)))
     }
 }

@@ -12,8 +12,8 @@ use riode::prelude::*;
 
 /// The bound a `fill=` slot states, spelled out so the probe compiles the same conversion the
 /// attribute does.
-fn paint_slot(value: impl IntoPropValue<Paint>) -> Prop<Paint> {
-    value.into_prop_value()
+fn paint_slot(value: impl IntoProp<Paint>) -> Prop<Paint> {
+    value.into_prop()
 }
 
 #[test]

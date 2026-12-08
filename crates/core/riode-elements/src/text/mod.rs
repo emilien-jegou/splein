@@ -14,7 +14,7 @@ use std::sync::{Arc, OnceLock};
 use riode_core::dsl::leaf::LeafProps;
 use riode_core::dsl::ExposedAttribute;
 use riode_core::foundation::{Color, Chain};
-use riode_core::reactive::prop::{IntoProp, IntoPropValue, Prop};
+use riode_core::reactive::prop::{IntoProp, Prop};
 use riode_core::scene::glyph_shadow::GlyphShadow;
 use riode_core::tree::binding::DynamicBindings;
 use std::rc::Rc;
@@ -263,8 +263,8 @@ impl TextElement {
 
     /// Applies a text-owned named property. Its marker is resolved by Rust;
     /// group paint props cannot satisfy the `TextViewProp` bound.
-    pub fn prop<P: TextViewProp>(mut self, args: impl IntoPropValue<P::Args>) -> Self {
-        self.add_prop::<P>(args.into_prop_value(), None);
+    pub fn prop<P: TextViewProp>(mut self, args: impl IntoProp<P::Args>) -> Self {
+        self.add_prop::<P>(args.into_prop(), None);
         self
     }
 
@@ -272,9 +272,9 @@ impl TextElement {
     pub fn prop_when<P: TextViewProp>(
         mut self,
         condition: impl Fn() -> bool + 'static,
-        args: impl IntoPropValue<P::Args>,
+        args: impl IntoProp<P::Args>,
     ) -> Self {
-        self.add_prop::<P>(args.into_prop_value(), Some(Rc::new(condition)));
+        self.add_prop::<P>(args.into_prop(), Some(Rc::new(condition)));
         self
     }
 
@@ -300,10 +300,10 @@ impl TextElement {
     pub fn expose<T: Clone + 'static>(
         mut self,
         name: impl Into<String>,
-        value: impl IntoPropValue<T>,
+        value: impl IntoProp<T>,
     ) -> Self {
         self.exposed_attributes
-            .push(ExposedAttribute::new(name, value.into_prop_value()));
+            .push(ExposedAttribute::new(name, value.into_prop()));
         self
     }
 

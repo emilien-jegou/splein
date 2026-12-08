@@ -13,7 +13,7 @@ use std::rc::Rc;
 ///
 /// `Prop<String>` accepts a literal, `String`, `Signal<String>`, `Computed<String>`,
 /// a `move || …` closure, or a `Ctx<T>` context read — anything implementing
-/// [`IntoPropValue`]. `Option<Prop<T>>` means omissible; `Prop<Option<T>>` means
+/// [`IntoProp`]. `Option<Prop<T>>` means omissible; `Prop<Option<T>>` means
 /// dynamically absent/present.
 ///
 /// # The prop policy
@@ -133,44 +133,30 @@ impl<T> PropDefault for Option<T> {
     }
 }
 
-/// Conversion into a reactive prop value.
-///
-/// Like [`IntoProp`] but named for the component-props use case: setters on
-/// generated `*Props` builders take `impl IntoPropValue<T>` so literals,
-/// signals, derivations, and closures all satisfy one bound.
-pub trait IntoPropValue<T> {
-    fn into_prop_value(self) -> Prop<T>;
-}
-
-impl<T: Clone + 'static> IntoPropValue<T> for Prop<T> {
-    fn into_prop_value(self) -> Prop<T> {
+impl<T: Clone + 'static> IntoProp<T> for Prop<T> {
+    fn into_prop(self) -> Prop<T> {
         self
     }
 }
 
-impl IntoPropValue<String> for &'static str {
-    fn into_prop_value(self) -> Prop<String> {
+impl IntoProp<String> for &'static str {
+    fn into_prop(self) -> Prop<String> {
         Prop::Static(self.to_string())
     }
 }
 
-impl IntoPropValue<String> for String {
-    fn into_prop_value(self) -> Prop<String> {
+impl IntoProp<String> for String {
+    fn into_prop(self) -> Prop<String> {
         Prop::Static(self)
     }
 }
 
-impl IntoPropValue<f32> for f32 {
-    fn into_prop_value(self) -> Prop<f32> {
-        Prop::Static(self)
-    }
-}
 
 macro_rules! impl_integer_f32_prop_value {
     ($($number:ty),* $(,)?) => {
         $(
-            impl IntoPropValue<f32> for $number {
-                fn into_prop_value(self) -> Prop<f32> {
+            impl IntoProp<f32> for $number {
+                fn into_prop(self) -> Prop<f32> {
                     Prop::Static(self as f32)
                 }
             }
@@ -180,75 +166,70 @@ macro_rules! impl_integer_f32_prop_value {
 
 impl_integer_f32_prop_value!(i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize);
 
-impl IntoPropValue<bool> for bool {
-    fn into_prop_value(self) -> Prop<bool> {
+
+impl IntoProp<()> for () {
+    fn into_prop(self) -> Prop<()> {
         Prop::Static(self)
     }
 }
 
-impl IntoPropValue<()> for () {
-    fn into_prop_value(self) -> Prop<()> {
+impl IntoProp<Color> for Color {
+    fn into_prop(self) -> Prop<Color> {
         Prop::Static(self)
     }
 }
 
-impl IntoPropValue<Color> for Color {
-    fn into_prop_value(self) -> Prop<Color> {
-        Prop::Static(self)
-    }
-}
-
-impl IntoPropValue<Color> for u32 {
-    fn into_prop_value(self) -> Prop<Color> {
+impl IntoProp<Color> for u32 {
+    fn into_prop(self) -> Prop<Color> {
         Prop::Static(Color::from(self))
     }
 }
 
-impl IntoPropValue<Color> for i32 {
-    fn into_prop_value(self) -> Prop<Color> {
+impl IntoProp<Color> for i32 {
+    fn into_prop(self) -> Prop<Color> {
         Prop::Static(Color::from(self))
     }
 }
 
-impl IntoPropValue<BlendMode> for BlendMode {
-    fn into_prop_value(self) -> Prop<BlendMode> {
+impl IntoProp<BlendMode> for BlendMode {
+    fn into_prop(self) -> Prop<BlendMode> {
         Prop::Static(self)
     }
 }
 
-impl IntoPropValue<Mask> for Mask {
-    fn into_prop_value(self) -> Prop<Mask> {
+impl IntoProp<Mask> for Mask {
+    fn into_prop(self) -> Prop<Mask> {
         Prop::Static(self)
     }
 }
 
-impl IntoPropValue<GlyphShadow> for GlyphShadow {
-    fn into_prop_value(self) -> Prop<GlyphShadow> {
+impl IntoProp<GlyphShadow> for GlyphShadow {
+    fn into_prop(self) -> Prop<GlyphShadow> {
         Prop::Static(self)
     }
 }
 
 /// Tuple args, expanded element-wise into the prop's constructor.
-impl<A, B, C, D, E, IA, IB, IC, ID, IE> IntoPropValue<(A, B, C, D, E)> for (IA, IB, IC, ID, IE)
+impl<A, B, C, D, E, IA, IB, IC, ID, IE> IntoProp<(A, B, C, D, E)> for (IA, IB, IC, ID, IE)
 where
     A: Clone + 'static,
     B: Clone + 'static,
     C: Clone + 'static,
     D: Clone + 'static,
     E: Clone + 'static,
-    IA: IntoPropValue<A>,
-    IB: IntoPropValue<B>,
-    IC: IntoPropValue<C>,
-    ID: IntoPropValue<D>,
-    IE: IntoPropValue<E>,
+    IA: IntoProp<A>,
+    IB: IntoProp<B>,
+    IC: IntoProp<C>,
+    ID: IntoProp<D>,
+    IE: IntoProp<E>,
 {
-    fn into_prop_value(self) -> Prop<(A, B, C, D, E)> {
+    fn into_prop(self) -> Prop<(A, B, C, D, E)> {
         let (a, b, c, d, e) = self;
-        let a = a.into_prop_value();
-        let b = b.into_prop_value();
-        let c = c.into_prop_value();
-        let d = d.into_prop_value();
-        let e = e.into_prop_value();
+        let a = a.into_prop();
+        let b = b.into_prop();
+        let c = c.into_prop();
+        let d = d.into_prop();
+        let e = e.into_prop();
         match (a, b, c, d, e) {
             (
                 Prop::Static(a),
@@ -264,20 +245,20 @@ where
     }
 }
 
-impl<T: Clone + 'static> IntoPropValue<T> for Signal<T> {
-    fn into_prop_value(self) -> Prop<T> {
+impl<T: Clone + 'static> IntoProp<T> for Signal<T> {
+    fn into_prop(self) -> Prop<T> {
         Prop::Dynamic(Rc::new(move || self.get()))
     }
 }
 
-impl<T: Clone + 'static> IntoPropValue<T> for Computed<T> {
-    fn into_prop_value(self) -> Prop<T> {
+impl<T: Clone + 'static> IntoProp<T> for Computed<T> {
+    fn into_prop(self) -> Prop<T> {
         Prop::Dynamic(Rc::new(move || self.get()))
     }
 }
 
-impl<T: Clone + 'static> IntoPropValue<T> for Ctx<T> {
-    fn into_prop_value(self) -> Prop<T> {
+impl<T: Clone + 'static> IntoProp<T> for Ctx<T> {
+    fn into_prop(self) -> Prop<T> {
         Prop::Context(self)
     }
 }
@@ -292,29 +273,24 @@ impl<T: Clone + 'static> From<Ctx<T>> for Prop<T> {
     }
 }
 
-impl<T: Clone + 'static> IntoPropValue<Option<T>> for Option<T> {
-    fn into_prop_value(self) -> Prop<Option<T>> {
+impl<T: Clone + 'static> IntoProp<Option<T>> for Option<T> {
+    fn into_prop(self) -> Prop<Option<T>> {
         Prop::Static(self)
     }
 }
 
-impl<T: Clone + 'static, F: Fn() -> T + 'static> IntoPropValue<T> for F {
-    fn into_prop_value(self) -> Prop<T> {
-        Prop::Dynamic(Rc::new(self))
-    }
-}
 
-impl<A, B, IA, IB> IntoPropValue<(A, B)> for (IA, IB)
+impl<A, B, IA, IB> IntoProp<(A, B)> for (IA, IB)
 where
     A: Clone + 'static,
     B: Clone + 'static,
-    IA: IntoPropValue<A>,
-    IB: IntoPropValue<B>,
+    IA: IntoProp<A>,
+    IB: IntoProp<B>,
 {
-    fn into_prop_value(self) -> Prop<(A, B)> {
+    fn into_prop(self) -> Prop<(A, B)> {
         let (a, b) = self;
-        let a = a.into_prop_value();
-        let b = b.into_prop_value();
+        let a = a.into_prop();
+        let b = b.into_prop();
         match (a, b) {
             (Prop::Static(a), Prop::Static(b)) => Prop::Static((a, b)),
             (a, b) => Prop::Dynamic(Rc::new(move || (a.evaluate(), b.evaluate()))),
@@ -322,20 +298,20 @@ where
     }
 }
 
-impl<A, B, C, IA, IB, IC> IntoPropValue<(A, B, C)> for (IA, IB, IC)
+impl<A, B, C, IA, IB, IC> IntoProp<(A, B, C)> for (IA, IB, IC)
 where
     A: Clone + 'static,
     B: Clone + 'static,
     C: Clone + 'static,
-    IA: IntoPropValue<A>,
-    IB: IntoPropValue<B>,
-    IC: IntoPropValue<C>,
+    IA: IntoProp<A>,
+    IB: IntoProp<B>,
+    IC: IntoProp<C>,
 {
-    fn into_prop_value(self) -> Prop<(A, B, C)> {
+    fn into_prop(self) -> Prop<(A, B, C)> {
         let (a, b, c) = self;
-        let a = a.into_prop_value();
-        let b = b.into_prop_value();
-        let c = c.into_prop_value();
+        let a = a.into_prop();
+        let b = b.into_prop();
+        let c = c.into_prop();
         match (a, b, c) {
             (Prop::Static(a), Prop::Static(b), Prop::Static(c)) => Prop::Static((a, b, c)),
             (a, b, c) => Prop::Dynamic(Rc::new(move || (a.evaluate(), b.evaluate(), c.evaluate()))),
@@ -343,23 +319,23 @@ where
     }
 }
 
-impl<A, B, C, D, IA, IB, IC, ID> IntoPropValue<(A, B, C, D)> for (IA, IB, IC, ID)
+impl<A, B, C, D, IA, IB, IC, ID> IntoProp<(A, B, C, D)> for (IA, IB, IC, ID)
 where
     A: Clone + 'static,
     B: Clone + 'static,
     C: Clone + 'static,
     D: Clone + 'static,
-    IA: IntoPropValue<A>,
-    IB: IntoPropValue<B>,
-    IC: IntoPropValue<C>,
-    ID: IntoPropValue<D>,
+    IA: IntoProp<A>,
+    IB: IntoProp<B>,
+    IC: IntoProp<C>,
+    ID: IntoProp<D>,
 {
-    fn into_prop_value(self) -> Prop<(A, B, C, D)> {
+    fn into_prop(self) -> Prop<(A, B, C, D)> {
         let (a, b, c, d) = self;
-        let a = a.into_prop_value();
-        let b = b.into_prop_value();
-        let c = c.into_prop_value();
-        let d = d.into_prop_value();
+        let a = a.into_prop();
+        let b = b.into_prop();
+        let c = c.into_prop();
+        let d = d.into_prop();
         match (a, b, c, d) {
             (Prop::Static(a), Prop::Static(b), Prop::Static(c), Prop::Static(d)) => {
                 Prop::Static((a, b, c, d))
@@ -377,11 +353,6 @@ pub trait IntoProp<T> {
     fn into_prop(self) -> Prop<T>;
 }
 
-impl<T> IntoProp<T> for Prop<T> {
-    fn into_prop(self) -> Prop<T> {
-        self
-    }
-}
 
 /// The identity conversions: the literal already has the prop's type.
 macro_rules! impl_identity_prop {
@@ -398,46 +369,10 @@ macro_rules! impl_identity_prop {
 
 impl_identity_prop!(bool, f32);
 
-/// Integer literals into an `f32` prop: the cast is the whole conversion.
-macro_rules! impl_integer_f32_prop {
-    ($($number:ty),* $(,)?) => {
-        $(
-            impl IntoProp<f32> for $number {
-                fn into_prop(self) -> Prop<f32> {
-                    Prop::Static(self as f32)
-                }
-            }
-        )*
-    };
-}
 
-impl_integer_f32_prop!(i32, u32);
-
-/// Numbers and bools convert for the content element's string prop — the child slot, where
-/// `{count}` and `label=true` are spliced and the caller wrote no type.
-///
-/// Deliberately **not** `IntoPropValue<String>`: that trait is what a slot takes when the slot's type
-/// is already known (`expose`, a conditional's compared value), and a scalar that answers two
-/// questions at once makes the question unanswerable. `bool` was `IntoPropValue<bool>` and
-/// `IntoPropValue<String>`, so `<g @hovered={true} if @hovered { … } />` failed with "type
-/// annotations needed" — the one spelling an author reaches for first. A scalar that genuinely
-/// belongs in a string slot says so: `label={format!("{n}")}`.
-macro_rules! impl_display_prop {
-    ($($t:ty),*) => {
-        $(
-            impl IntoProp<String> for $t {
-                fn into_prop(self) -> Prop<String> {
-                    Prop::Static(self.to_string())
-                }
-            }
-        )*
-    };
-}
-
-impl_display_prop!(f32, i32, u32, usize, isize, bool);
 
 /// Integer literals into integer props (`count=7` on a `Prop<usize>`): an
-/// unsuffixed literal defaults to `i32`, and `IntoPropValue` is a *local* trait
+/// unsuffixed literal defaults to `i32`, and `IntoProp` is a *local* trait
 /// so the cast is legal here (unlike `From<i32> for usize`, which the orphan
 /// rule forbids). Mirrors `impl_num_prop!`'s i32/u32 sources.
 /// A literal whose value already fits the destination: `From` is the proof, so there is no
@@ -446,8 +381,8 @@ macro_rules! impl_widening_int_prop_value {
     ($($src:ty => $($dst:ty),*);* $(;)?) => {
         $(
             $(
-                impl IntoPropValue<$dst> for $src {
-                    fn into_prop_value(self) -> Prop<$dst> {
+                impl IntoProp<$dst> for $src {
+                    fn into_prop(self) -> Prop<$dst> {
                         Prop::Static(<$dst>::from(self))
                     }
                 }
@@ -462,8 +397,8 @@ macro_rules! impl_signed_int_prop_value {
     ($($src:ty => $($dst:ty),*);* $(;)?) => {
         $(
             $(
-                impl IntoPropValue<$dst> for $src {
-                    fn into_prop_value(self) -> Prop<$dst> {
+                impl IntoProp<$dst> for $src {
+                    fn into_prop(self) -> Prop<$dst> {
                         Prop::Static(<$dst>::try_from(self).unwrap_or_else(|_| {
                             if self < 0 {
                                 <$dst>::MIN
@@ -484,8 +419,8 @@ macro_rules! impl_unsigned_int_prop_value {
     ($($src:ty => $($dst:ty),*);* $(;)?) => {
         $(
             $(
-                impl IntoPropValue<$dst> for $src {
-                    fn into_prop_value(self) -> Prop<$dst> {
+                impl IntoProp<$dst> for $src {
+                    fn into_prop(self) -> Prop<$dst> {
                         Prop::Static(<$dst>::try_from(self).unwrap_or(<$dst>::MAX))
                     }
                 }
@@ -510,8 +445,8 @@ impl_unsigned_int_prop_value! {
 macro_rules! impl_identity_int_prop_value {
     ($($number:ty),* $(,)?) => {
         $(
-            impl IntoPropValue<$number> for $number {
-                fn into_prop_value(self) -> Prop<$number> {
+            impl IntoProp<$number> for $number {
+                fn into_prop(self) -> Prop<$number> {
                     Prop::Static(self)
                 }
             }
@@ -521,11 +456,6 @@ macro_rules! impl_identity_int_prop_value {
 
 impl_identity_int_prop_value!(u8, u16, u32, u64, u128, usize, i8, i16, i32, i64, i128, isize);
 
-impl IntoProp<i32> for i32 {
-    fn into_prop(self) -> Prop<i32> {
-        Prop::Static(self)
-    }
-}
 
 /// A value into the prop it already is: `Prop::from(100.0)`, `Prop::from("hi")`.
 ///
@@ -547,35 +477,10 @@ macro_rules! impl_from_scalar_prop {
 
 impl_from_scalar_prop!(f32, i32, u32, usize, isize, bool, String, &'static str);
 
-impl IntoProp<String> for String {
-    fn into_prop(self) -> Prop<String> {
-        Prop::Static(self)
-    }
-}
 
-impl IntoProp<String> for &'static str {
-    fn into_prop(self) -> Prop<String> {
-        Prop::Static(self.to_string())
-    }
-}
 
-impl<T: Clone + 'static> IntoProp<T> for Signal<T> {
-    fn into_prop(self) -> Prop<T> {
-        Prop::Dynamic(Rc::new(move || self.get()))
-    }
-}
 
-impl<T: Clone + 'static> IntoProp<T> for Computed<T> {
-    fn into_prop(self) -> Prop<T> {
-        Prop::Dynamic(Rc::new(move || self.get()))
-    }
-}
 
-impl<T: Clone + 'static> IntoProp<T> for Ctx<T> {
-    fn into_prop(self) -> Prop<T> {
-        Prop::Context(self)
-    }
-}
 
 impl<T: 'static, F: Fn() -> T + 'static> IntoProp<T> for F {
     fn into_prop(self) -> Prop<T> {
@@ -584,17 +489,17 @@ impl<T: 'static, F: Fn() -> T + 'static> IntoProp<T> for F {
 }
 
 #[cfg(test)]
-mod into_prop_value_tests {
-    use super::{IntoPropValue, Prop};
+mod into_prop_tests {
+    use super::{IntoProp, Prop};
     use crate::foundation::{BlendMode, Color};
 
     #[test]
     fn color_and_blend_constructor_arguments_become_static_props() {
-        let from_u32 = <u32 as IntoPropValue<Color>>::into_prop_value(0x336699);
-        let from_i32 = <i32 as IntoPropValue<Color>>::into_prop_value(0x336699);
+        let from_u32 = <u32 as IntoProp<Color>>::into_prop(0x336699);
+        let from_i32 = <i32 as IntoProp<Color>>::into_prop(0x336699);
         let color = Color::from(0x336699);
-        let direct = <Color as IntoPropValue<Color>>::into_prop_value(color);
-        let blend = <BlendMode as IntoPropValue<BlendMode>>::into_prop_value(BlendMode::Screen);
+        let direct = <Color as IntoProp<Color>>::into_prop(color);
+        let blend = <BlendMode as IntoProp<BlendMode>>::into_prop(BlendMode::Screen);
 
         assert!(matches!(from_u32, Prop::Static(value) if value == color));
         assert!(matches!(from_i32, Prop::Static(value) if value == color));

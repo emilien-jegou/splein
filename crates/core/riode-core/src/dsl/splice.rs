@@ -82,19 +82,27 @@ macro_rules! impl_text_splice {
     };
 }
 
-impl_text_splice!(
-    String,
-    &'static str,
-    Prop<String>,
-    // The same displayed set `IntoProp<String>` already accepts, so `{count}` and
-    // `{ready}` read as text in a child position exactly as they do in an attribute.
-    f32,
-    i32,
-    u32,
-    usize,
-    isize,
-    bool,
-);
+impl_text_splice!(String, &'static str, Prop<String>);
+
+/// A scalar is formatted here, not converted: `{count}` reads as text because the child slot
+/// formats it, and no slot elsewhere has to accept `f32` as a `String` for that to work.
+///
+/// That separation is what keeps inference honest — a source that converts into two slot types makes
+/// every untyped slot ambiguous, which is how `@hovered={true}` failed to compile when `bool` was both
+/// `IntoProp<bool>` and `IntoProp<String>`.
+macro_rules! impl_display_splice {
+    ($($ty:ty),* $(,)?) => {
+        $(
+            impl IntoSplice for $ty {
+                fn splice_into(self, out: &mut Vec<Element>, run: Run<'_>) {
+                    out.push(run(Prop::Static(self.to_string())));
+                }
+            }
+        )*
+    };
+}
+
+impl_display_splice!(f32, i32, u32, usize, isize, bool);
 
 /// A handle is a child when what it *reads* is displayable.
 ///

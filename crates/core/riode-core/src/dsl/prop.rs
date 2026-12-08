@@ -124,7 +124,6 @@ macro_rules! impl_num_prop {
     };
 }
 
-impl_num_prop!(Color);
 impl_num_prop!(Size);
 impl_num_prop!(Sizing);
 impl_num_prop!(Gap);

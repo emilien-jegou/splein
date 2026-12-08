@@ -36,7 +36,7 @@ mod imports {
     pub(super) use crate::dsl::element::{Element, IntoElement};
     pub(super) use crate::reactive::Computed;
     pub(super) use crate::reactive::SubscriberId;
-    pub(super) use crate::reactive::prop::{IntoProp, IntoPropValue, Prop};
+    pub(super) use crate::reactive::prop::{IntoProp, Prop};
     pub(super) use crate::foundation::{Chain, Geo, Key, LayerPaint, Pass, Position, ResolvedRect};
     #[cfg(test)]
     pub(super) use crate::anim::Spring;

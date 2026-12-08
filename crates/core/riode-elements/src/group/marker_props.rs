@@ -2,7 +2,7 @@
 // named GroupViewProp values applied in marker order; a duplicate is a debug panic and a
 // release last-wins.
 
-use riode_core::reactive::prop::IntoPropValue;
+use riode_core::reactive::prop::IntoProp;
 use riode_core::dsl::GroupViewProp;
 use std::rc::Rc;
 
@@ -43,7 +43,7 @@ impl GroupMarkerProps {
     /// the later value in the earlier slot with a log — the same no-crash
     /// contract as the foundation literals. Keeping the slot means the
     /// application order stays the one the caller wrote.
-    pub fn prop<M: GroupViewProp>(self, args: impl IntoPropValue<M::Args>) -> Self
+    pub fn prop<M: GroupViewProp>(self, args: impl IntoProp<M::Args>) -> Self
     where
         M::Args: Clone,
     {
@@ -57,7 +57,7 @@ impl GroupMarkerProps {
             #[cfg(not(debug_assertions))]
             tracing::warn!("{msg}; the later value wins");
         }
-        let value = args.into_prop_value();
+        let value = args.into_prop();
         let mut out = self;
         let op: MarkerOp = (
             M::NAME,

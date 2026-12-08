@@ -10,7 +10,7 @@
 //! applies the entries in `(ORDER, NAME)` order exactly like its own
 //! conditional props.
 
-use super::imports::{IntoPropValue, LayerPaint};
+use super::imports::{IntoProp, LayerPaint};
 use super::prop::Prop;
 use super::view_prop::GroupViewProp;
 use std::rc::Rc;
@@ -50,9 +50,9 @@ impl PropsWhen {
     /// paint refresh that evaluates it.
     pub fn of<P: GroupViewProp>(
         active: impl Fn() -> bool + 'static,
-        args: impl IntoPropValue<P::Args>,
+        args: impl IntoProp<P::Args>,
     ) -> WhenEntry {
-        let apply: Rc<dyn Fn(&mut LayerPaint)> = match args.into_prop_value() {
+        let apply: Rc<dyn Fn(&mut LayerPaint)> = match args.into_prop() {
             Prop::Static(args) => {
                 let value = Rc::new(P::build(args));
                 Rc::new(move |paint| P::apply((*value).clone(), paint))

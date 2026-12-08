@@ -41,7 +41,7 @@ pub(crate) fn component_when_entries(
                 let prop = format_ident!("{}", key);
                 // T6.3: a string literal parses through the key's grammar —
                 // the grammar module's name IS the marker's name; a typed
-                // value rides `IntoPropValue` as before.
+                // value rides `IntoProp` as before.
                 let is_literal = matches!(
                     crate::primitives::attr::attr_expr(attr),
                     Some(syn::Expr::Lit(syn::ExprLit { lit: syn::Lit::Str(_), .. }))
