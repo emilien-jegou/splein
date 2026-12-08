@@ -459,6 +459,18 @@ A caller may also **state** an axis where it knows better — a test, a forced s
 <Chip @hovered={true} if @hovered { tone=0xFF0000 } />
 ```
 
+### What a loop looks like
+
+An axis reads state the child owns; a prop writes configuration down. Wire one into the other and the
+frame has a cycle — `<Comp if @disabled { disabled=false } />`, where the axis is a projection of the
+very prop the arm writes, flips on every pass.
+
+That used to be a silent 100 % CPU frame. Both drains now stop at their budget of 16 passes and file one
+`unstable` incident naming the stuck nodes, so the symptom is a row that says *bindings were still dirty
+after 16 passes* plus the node it could not settle — see [panic boundaries](/docs/panic-boundaries). The
+rule to keep out of it: an axis is not a prop's mirror, and an arm that writes the state its own
+condition reads is a loop by construction.
+
 The vocabulary itself is where the two kinds of tag differ, and it is worth being exact about:
 a native box (`<g>`, `<col>`, `<row>`, `<text>`) declares the **engine's** axes — hovered, pressed,
 focused, disabled — so `<g if @pressed { … }>` compiles with no component in sight, and

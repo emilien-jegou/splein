@@ -200,7 +200,7 @@ repeat count:
 
 | Field | Meaning |
 | :--- | :--- |
-| `kind` | `Panic`, `Gpu`, `Io`, `Parse`, `Task` — the same registry serves all of them |
+| `kind` | `Panic`, `Gpu`, `Io`, `Parse`, `Task`, `Unstable` — the same registry serves all of them |
 | `site.boundary` | the innermost boundary: `component`, a component's name, `frame`, `present`, `task`… |
 | `site.chain` | every boundary running, outermost first |
 | `site.origin` | the boundary's own entry site — your `on_click`, your `mount` |
@@ -244,6 +244,25 @@ fn a_bad_row_mounts_a_blank_node_instead_of_dying() {
 A run that ends with failures in the registry also says so once, on the way out
 (`riode: N distinct failure(s), M total`), for the same reason: a run that ends
 silently reads as a clean run.
+
+## The frame that never settles
+
+One kind is not a failure at all: `Unstable`. A reactive binding that keeps re-dirtying itself — an
+axis that drives a prop whose evaluation writes the axis back, through layout or the pointer — would
+spin the frame forever. Both drains stop at their budget of 16 passes and file one incident naming the
+stuck nodes:
+
+```
+unstable@frame ×3 — the frame did not settle before layout: reactive bindings were still dirty after
+16 drain passes — a value that depends on state it writes, or a feedback loop through layout or the
+pointer. The frame stopped at its budget and the next frame picks it up; nothing here settles by
+itself
+```
+
+The `detail` is one line per node, `node <index> <flags>`, sorted — which is what tells you *which*
+binding is the loop. Repeats are the count, like every other kind, so a page that shivers on every
+frame is one row with a number after it rather than a log to grep. The drain's name is in the message
+(`before layout` / `after layout`) so two different loops do not collapse into one line.
 
 ## How it is put together
 
