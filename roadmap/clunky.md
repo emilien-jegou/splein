@@ -128,7 +128,10 @@ item carries a priority: `p1` is "an app author meets this today".
   neither grammar nor liveness.
   - Where: `foundation/{sizing,spacing}.rs`, `dsl/prop.rs` (`Px`).
   - Gate: `p=8`, `pt=4` and `w=8` take one type, and every one of them accepts a binding.
-  - Needs: item 1.
+  - Needs: item 1, and the same refactor `axes.md`'s `*_when` deletion is blocked on — every layout
+    slot becoming a `Prop`. Padding and margin are *merging* shorthands (`p=8 px=4` is one
+    `Padding`), so a binding per part composes through a merge rule rather than one `Prop<Padding>`
+    per name; that merge is the piece to design before any of the five types moves.
 
 ## p3 — worth doing, nothing blocks on it
 

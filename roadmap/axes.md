@@ -213,6 +213,18 @@ That is the "vacuously true" shape: nothing to audit, because a mismatch cannot 
   - Gate: `rg "fn [a-z0-9_]+_when\b"` finds only `use_interval_when`; `conditional_setters_probe.rs` is
     deleted with the setters it pins; `<g w={100} if @hovered { w=320 } />` still compiles and its arm
     resolves through `Prop::when`.
+  - **Two findings block the deletion, both checked in the tree 2026-12-16, neither a guess.**
+    First, the family is not one mechanism: seven names are already `Prop`-shaped
+    (`conditional_{width,height,z_index,transform,x,y,visibility}` are `Vec<(condition, Prop<T>)>`),
+    ~30 are plain values resolved through `DynamicGroupLayout`, and the painted slots are
+    `GroupPropEntry.active`. So "delete the setters" is really "make every layout slot a `Prop`",
+    which is the same refactor `clunky.md`'s five-length-types item is gated on. Second, the gated
+    `x`/`y` *transition* path consumes the arm list **as data** — `transition.gates(fallback).gate_all(gates)`
+    in `into_def`, because interpolation needs each gate separately to animate an arm activating or
+    deactivating. A composed `Prop` cannot hand that structure back, so a naive deletion costs
+    animated gated motion. The honest order is: layout slots become `Prop` (one field first), the
+    transition layer learns to read a composed prop's gates or the property is decided away, then the
+    setters go. Nothing here should be started by deleting a setter.
 
   ```rust
   // today — two doors for one concept: a setter, and a conditional twin per prop
