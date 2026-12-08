@@ -27,56 +27,6 @@ item carries a priority: `p1` is "an app author meets this today".
 
 ## p1 — an app author meets it now
 
-- [ ] 🐛 **A component prop is a `Prop<T>`, so a change is visible** — the generated setters take
-  `impl Into<T>` and evaluate immediately, and the body is a `FnOnce` run once, so a prop is a snapshot;
-  the solver is the one the rest of the tree already uses.
-  - Why: `<Card label={name} />` does not compile and `<Card w={live} />` compiles and freezes.
-  - Where: `riode-core/macros/src/engine/props.rs` (setters, `takes`), `riode-core/src/dsl/component.rs`.
-  - Gate: a test whose component re-reads a prop after the signal changes shows the new value.
-  - Needs: item 1.
-
-  A brace is the getter: `label={expr}` lowers to `Prop::Dynamic`, an unbraced literal to
-  `Prop::Static`, so the read happens where the value is consumed and a prop line stops being a caller
-  rebuild (`axes.md`, "`Prop<T>` reads, and `@name` becomes a value").
-
-  ```rust
-  // before — the read is in the caller, so the caller subscribes and the subtree is re-derived
-  <Card label={format!("{}", count.get())} />   // frozen if `.get()` is missing
-  // after — the read is inside the prop
-  <Card label={format!("{}", count)} />         // count: Signal<i32>
-  ```
-
-- [!] 🐛 **A primitive-owned marker resolves absolutely, not through the call site's scope** — the
-  expander emits `prop::<fill>(…)` with the author's own name (`engine/generic.rs:521`), so the marker
-  *type* has to be imported in every module that writes the attribute; the text path already resolves
-  `#elements::text::props::#prop` for exactly this reason (`generic.rs:531`).
-  - Why: `use riode::paint::props::{fill, rounded};` is an import an author cannot derive from the
-    attribute they wrote, and it is the only reason app code still touches the primitives crate — the
-    facade's `paint::props` namespace exists so the path is at least public. An attribute should name
-    its own type.
-  - Where: `riode-elements/macros/src/engine/generic.rs` (the `prop::<#prop>` arm), plus the ownership
-    list it needs: which names belong to `riode_primitives::props` rather than to the element.
-  - Gate: a module with no marker import compiles `<g fill=… rounded=… mask=…>`, and
-    `grep "paint::props" examples` finds nothing.
-  - Deferred 2026-12-16, with the reason: the obvious fix — emit
-    `use ::riode::__primitives::props::*;` inside every group expansion — works for an app and
-    breaks inside `riode-elements`, whose own `view!` calls resolve the facade name to `riode-core`,
-    a crate that by design has no primitives. So the glob can only be emitted when a primitive
-    marker is actually named, and knowing that is the ownership list this item asks for: the names
-    are `riode_primitives::props`'s exports, and `macro-support` cannot depend on that crate (it is
-    below it). Either the list lives duplicated in `macro-support` with a test pinning it, or the
-    derive writes the marker's owning path into a table the macro crate can read. Both are a
-    decision, not a patch, and the public path (`riode::paint::props`) already removes the hidden
-    crate from app code.
-
-  ```rust
-  // before — the attribute does not compile without an import it never mentions
-  use riode::paint::props::fill;
-  view! { <g fill={Paint::solid(0x1C1C22)} /> }
-  // after
-  view! { <g fill={Paint::solid(0x1C1C22)} /> }
-  ```
-
 - [ ] 🧭 **`computed` means one thing** — the prelude exports the macro `computed!` and the function
   `computed` from `reactive`, so one word names two types (`Prop<T>` from one, and the read that
   `signal.map()` returns from the other), and neither says which a prop wants.

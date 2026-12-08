@@ -198,6 +198,15 @@ fragment but an opening example may not.
   is not a detour either.
   - Gate: no `.mdx` fence writes `.to_string()` into a text child, and `text_child_probe` is cited.
 
+- [ ] 🧭 **A component prop can be live, and the page that teaches components does not say so** (2026-12-16)
+  — an argument typed `Prop<T>` is a *binding*: the record stores it and the body reads it where it
+  consumes it, so `<Card label={"name"} />` with a signal behind it keeps moving without the caller
+  re-running. Any other argument type is a snapshot by construction, which is worth saying plainly
+  beside it (`label: String` is read once, when the body runs). The page should also state the one rule
+  the macro enforces: `Prop<T>` cannot be `Option<Prop<T>>` — write `Prop<Option<T>>`, or give the
+  argument `#[prop(default = …)]`.
+  - Gate: the components page shows both signatures side by side and cites `component_prop_live_probe`.
+
 ## Found by the 2026-12-15 audit
 
 These are holes the pass could not close from the documentation side: each one needs a decision or a

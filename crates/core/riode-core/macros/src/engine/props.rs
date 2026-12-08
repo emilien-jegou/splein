@@ -23,6 +23,12 @@ struct Field {
     /// T6.3: `#[grammar(...)]` — the string form's grammar for this
     /// argument; a single ident names a framework grammar module.
     grammar: Option<syn::Path>,
+    /// The `T` of a `Prop<T>` argument, when that is the argument's type.
+    ///
+    /// A prop argument is a *binding*, not a value: the record stores the `Prop` and the body reads
+    /// it where it consumes it, so a signal behind it keeps moving instead of freezing at build. Any
+    /// other type stays a snapshot by construction, which is what `label: String` means.
+    live: Option<Type>,
 }
 
 /// `#[expand]` takes nothing; `#[expand(ns = "onv2")]` serves the record under another name.
@@ -118,6 +124,15 @@ fn parse_fields(input: &ItemFn) -> syn::Result<Vec<Field>> {
         let ty = (*pt.ty).clone();
         let is_children = arg_name == "children";
         let optional = strip_outer_option(&ty).is_some();
+        let live = prop_inner_type(&ty);
+        if live.is_some() && optional {
+            return Err(syn::Error::new_spanned(
+                &ty,
+                "a `Prop<T>` argument cannot also be `Option<Prop<T>>`: the prop already carries \
+                 the absent case. Write `Prop<Option<T>>` for an optional value, or give this one \
+                 `#[prop(default = …)]`.",
+            ));
+        }
         fields.push(Field {
             name: arg_name,
             ty,
@@ -127,6 +142,7 @@ fn parse_fields(input: &ItemFn) -> syn::Result<Vec<Field>> {
             expand,
             expand_ns,
             grammar,
+            live,
         });
     }
 
@@ -166,6 +182,22 @@ fn synthesize_lifetime(fields: &mut [Field]) -> bool {
     has_elided
 }
 
+/// The `T` of a `Prop<T>` type, when the argument is one.
+fn prop_inner_type(ty: &Type) -> Option<Type> {
+    let Type::Path(path) = ty else { return None };
+    let last = path.path.segments.last()?;
+    if last.ident != "Prop" {
+        return None;
+    }
+    let syn::PathArguments::AngleBracketed(args) = &last.arguments else {
+        return None;
+    };
+    args.args.iter().find_map(|arg| match arg {
+        syn::GenericArgument::Type(inner) => Some(inner.clone()),
+        _ => None,
+    })
+}
+
 fn generate_setters(
     fields: &[Field],
     runtime: &TokenStream2,
@@ -181,7 +213,14 @@ fn generate_setters(
             out.push(quote! { pub fn #n(mut self, v: #t) -> Self { self.#n = Some(v); self } });
             continue;
         }
-        let setter = if f.optional {
+        let setter = if let Some(inner) = &f.live {
+            quote! {
+                pub fn #n(mut self, v: impl #runtime::reactive::prop::IntoProp<#inner>) -> Self {
+                    self.#n = Some(#runtime::reactive::prop::IntoProp::into_prop(v));
+                    self
+                }
+            }
+        } else if f.optional {
             let inner = strip_outer_option(t).unwrap();
             if is_number_type(&inner) {
                 quote! {
@@ -286,6 +325,7 @@ fn generate_takes(
     fields: &[Field],
     name: &syn::Ident,
     held: &[syn::Ident],
+    runtime: &TokenStream2,
 ) -> Vec<TokenStream2> {
     fields
         .iter()
@@ -295,6 +335,9 @@ fn generate_takes(
             let base = if let Some(default_expr) = &f.default {
                 if f.optional {
                     quote! { self.#n.unwrap_or_else(|| ::std::option::Option::Some(#default_expr)) }
+                } else if f.live.is_some() {
+                    // A live prop's default is a value, so it becomes a constant binding.
+                    quote! { self.#n.unwrap_or_else(|| #runtime::reactive::prop::Prop::Static(#default_expr)) }
                 } else {
                     quote! { self.#n.unwrap_or_else(|| #default_expr) }
                 }
@@ -308,15 +351,29 @@ fn generate_takes(
                 quote! { #n: #base }
             } else {
                 let when = format_ident!("__when_{}", n);
-                quote! {
-                    #n: {
-                        let mut value = #base;
-                        for (condition, candidate) in self.#when {
-                            if condition() {
-                                value = candidate;
+                if f.live.is_some() {
+                    // A live prop composes: `if @x { p=v }` is "this value while the condition
+                    // holds", which is exactly `Prop::when`, so no second conditional system.
+                    quote! {
+                        #n: {
+                            let mut value = #base;
+                            for (condition, candidate) in self.#when {
+                                value = value.when(condition, candidate);
                             }
+                            value
                         }
-                        value
+                    }
+                } else {
+                    quote! {
+                        #n: {
+                            let mut value = #base;
+                            for (condition, candidate) in self.#when {
+                                if condition() {
+                                    value = candidate;
+                                }
+                            }
+                            value
+                        }
                     }
                 }
             }
@@ -359,7 +416,7 @@ pub(crate) fn expand_props(
     let direct = direct_held(passthrough.as_ref(), expand_field.as_ref());
     let builder_fields = builder_stored_lines(&fields, &direct);
     let builder_inits = builder_init_lines(&fields, &direct);
-    let mut takes = generate_takes(&fields, name, &direct);
+    let mut takes = generate_takes(&fields, name, &direct, runtime);
     let setters = generate_setters(&fields, runtime, &direct);
     finalize_takes(&mut takes, &direct);
 
