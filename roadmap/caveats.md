@@ -79,17 +79,6 @@ true".
   - Verified: the flag semantics were read in all three files and the probe's coverage was counted, not
     extended.
 
-- [ ] 🐛 **`AxisSpec: PartialEq` ignores the declared default** — `eq` compares name and kind only, so
-  two group declarations that differ in `#[axe(default = …)]` compare equal. An assertion that a
-  declaration kept its default cannot be written.
-  - Why: a default is a promise about what `get()` answers before anything publishes; a comparison that
-    cannot see it lets the promise be deleted without a failing test.
-  - Where: `core/src/dsl/axis.rs` (`impl PartialEq for AxisSpec`), which lost its derive when `default`
-    (a `fn` pointer) arrived.
-  - Gate: either compare `default.is_some()` (a partial lie: two different constructors still compare
-    equal) with the doc saying so, or drop `PartialEq` from `AxisSpec` and have call sites compare
-    names — the second is honest and the first is cheap.
-
 ## p2 — the shape is knowingly unfinished
 
 - [ ] 🧱 **Three conditional-layout mechanisms still exist** — `Conditional<T>` lists (w/h/z/transform/

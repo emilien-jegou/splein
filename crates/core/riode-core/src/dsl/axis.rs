@@ -26,6 +26,11 @@ pub enum AxisKind {
 /// The name is what `if @name` matches. It is declared in the element's own
 /// [`HasAxes`] and read by a `const` assertion at the call site, so the DSL
 /// holds no list of names to keep in sync.
+///
+/// Two declarations are the same axis when their *names* match — that is what
+/// [`declares`] and [`position`] compare — so the spec derives no equality at
+/// all: a [`default`](AxisSpec::default) is a constructor, and a comparison
+/// that cannot see one would be a promise nobody can assert.
 #[derive(Clone, Copy, Debug)]
 pub struct AxisSpec {
     /// The name a condition tests, without the `@`.
@@ -37,14 +42,6 @@ pub struct AxisSpec {
     /// declaration's own default is a constructor, so the value is built per instance.
     pub default: Option<fn() -> AxisValue>,
 }
-
-impl PartialEq for AxisSpec {
-    fn eq(&self, other: &Self) -> bool {
-        self.name == other.name && self.kind == other.kind
-    }
-}
-
-impl Eq for AxisSpec {}
 
 /// `@hovered` — the pointer is over the box, or over something inside it.
 pub const HOVERED: AxisSpec = AxisSpec {

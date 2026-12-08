@@ -41,9 +41,17 @@ item carries a priority: `p1` is "an app author meets this today".
     per dimension).
   - Gate: `<Comp if @open { m=8 } />` relayouts the component's box, per frame, with the body's own
     margin back when the arm goes inert.
-  - Needs: a decision on the shape — `SurfaceGate<T>` per slot (six more fields) versus one gated
-    *bag* of surface overrides the wrapper applies in order. The second is smaller at the call site and
-    larger in the apply path; the first is mechanical but edges `SurfaceProps` toward fifteen options.
+  - Needs: **not a longer table — the same refactor the element side is blocked on.** A component tag's
+    surface is `SurfaceProps`, and there `w`/`h`/`x`/`y`/`z`/`presence` are `Prop`-shaped while
+    `margin`, `position` and `anchor` are plain values (`Option<Margin>`, `Position`, `Option<Anchor>`)
+    that the reconcile *writes once*. An arm is only live where the slot is: `w` is, because the reconcile
+    hands the node a measure rule that reads the gate per frame (`surface.rs`'s `gated`, `stated_rule`);
+    `m` would have to be, and there is nothing to hand. So `if @open { m=8 }` needs a live margin rule in
+    the node's bindings, which is the same missing piece that blocks `clip`/`gap`/`justify` on the element
+    side (`axes.md`, and item 126 here): *a layout slot the binding store can re-resolve*. One refactor
+    closes both; a `SurfaceGate` per slot would paper over it with six more fields and still write `m`
+    once. The vacuous shape when it does land: the surface's slots become props, the arm becomes
+    `Prop::when` on the slot, and `SurfaceGate` and the two `*_when` fields disappear.
 
   ```rust
   // today
