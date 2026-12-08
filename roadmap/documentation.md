@@ -77,6 +77,22 @@ embed-versus-runtime distinction and its two caps are unstated), **`attach`** (t
 point), and the **devtools inspector** (mentioned in passing in four pages, never taught). Each is a
 page, not a paragraph, which is why they are queued below rather than written here.
 
+## A paint is nameable, and the fill page says so twice, 2026-12-16
+
+The gate had two halves and both now hold. No `.mdx` fence in the tree names `riode_primitives` (the
+hidden crate), and `paint_vocabulary.rs` is green. The second half was the page work: `05FillStrokeRadius`
+`## Two ways to write it` now shows one box three ways and names the meeting point — `fill="#336699"`
+and `Paint::solid(0x336699)` are one `Paint`, `fill="linear-gradient(…)"` and `Paint::gradient(…)` are
+the other — with the import line a reader needs (`riode::paint::props::{fill, stroke}` for the markers,
+`riode::paint::Shape` for the shape).
+
+Three facts came out of compiling it rather than reading it. `stroke=` does **not** take a `Stroke`: it
+takes the `(width, colour)` pair the grammar lowers to, so the page's rust spelling stays the tuple and a
+`Stroke` stays a stage value. `shape=` needs no marker import — a literal there goes through the
+framework's own grammar module — while `fill=` and `stroke=` do, because they are primitive-owned. And
+`Shape` is deliberately not in the prelude (the six paint *values* are), which is why the import is part
+of the example instead of an implicit.
+
 ## The stages are not what a backend links, 2026-12-16
 
 `64Primitives` gained `## The stages are not what a backend links`, between the grammar table and the
@@ -510,21 +526,6 @@ fragment but an opening example may not.
     — box `pad + rows × tile`, cell `(0,0)` `pad` px inside the box at offset zero, at the box's
     corner when scrolled to `pad`, back after returning — and that the pixels themselves are the
     reader's own check.
-
-- [ ] 🧭 **A paint is nameable now, and the pages teach the unnameable path** (from `clunky.md`, the
-  `riode::paint` namespace and `Paint::solid`/`Paint::gradient` landed 2026-12-16) — `fill={Paint::solid(0x…)}`,
-  `stroke={Stroke::new(…)}`, `underlay={Shadow::…}`, `mask={MaskBox::new(…)}` and
-  `filter={ColorMatrix::…}` now compile from app surface: `riode::paint` exports the painted-slot
-  vocabulary, the prelude exports the six values an attribute takes (`Paint`, `Fill`, `Gradient`,
-  `Stroke`, `Shadow`, `ColorMatrix`) plus the three mask terms, `Paint` gained `solid`/`gradient`, and
-  `IntoPropValue<Paint>` now accepts a `&str`/`String` grammar string as well as a literal. `Solid` left
-  the prelude — it is the engine's fallback `Pass`, still at `riode::foundation::Solid`, and the paint an
-  app builds is `Paint`. Every page that shows an attribute should show its Rust value beside the grammar
-  string, and no page may spell `riode_primitives::…`; the prop markers stay an import
-  (`riode::paint::props::{fill, rounded}`) until the expander resolves them absolutely, so pages that
-  write a bare `fill=` in a snippet need that line.
-  - Gate: no `.mdx` fence names `riode_primitives`, `paint_vocabulary.rs` stays green, and the page that
-    teaches `fill` shows both spellings lowering to the same `Paint`.
 
 - [ ] 🧭 **A call-site arm writes a prop, a painted slot, or the box's own size** (behaviour change,
   2026-12-16) — `if @axis { … }` on a component tag now has three outcomes, and pages must say which: a
