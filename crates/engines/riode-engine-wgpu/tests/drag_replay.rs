@@ -24,7 +24,7 @@ use riode::render::DamageRegion;
 use riode::runtime::RendererCounters;
 use riode::scene::command::SceneCommand;
 use riode::scene::scene::Scene;
-use riode_engine_wgpu::{RenderOptions, WgpuRenderer};
+use riode_engine_wgpu::{EncodeCensus, RenderOptions, WgpuRenderer};
 use riode_primitives::Fill;
 
 /// How far the subtree moves per frame. Small enough that a pan crosses a good part of the surface
@@ -53,6 +53,18 @@ fn bands(count: u32) -> Vec<LayerPaint> {
             ..LayerPaint::default()
         })
         .collect()
+}
+
+/// The same count of bands, all sharing one paint.
+///
+/// Beside the distinct-paint arm it separates "the encode slice is a cost per band" from "per
+/// distinct material". Measured, it is the former: an identical paint merges nothing, because every
+/// band still carries its own geometry uniforms, so `merged` is zero in both arms. That matters for
+/// the item this exists to cost — a culling pass shrinks the slice in proportion to the *bands* it
+/// drops, not the paints they share.
+fn one_band() -> Vec<LayerPaint> {
+    let only = bands(1);
+    vec![only[0].clone(); 200]
 }
 
 /// The dragged subtree: five bands, the same commands every frame, the origin as the only
@@ -91,15 +103,25 @@ struct Arm {
     misses: u64,
     scene_build_ns: u64,
     encode_ns: u64,
+    /// Draws the frame issued, and how many the plan absorbed. The encode slice is a cost per
+    /// *draw*, and a draw is only separate from its neighbour when the two carry different
+    /// materials — so a fixture whose bands each have their own paint measures the worst case and
+    /// must say so.
+    draws: u64,
+    merged: u64,
     frames: u64,
 }
 
 impl Arm {
-    fn add(&mut self, counters: &RendererCounters) {
+    fn add(&mut self, counters: &RendererCounters, census: Option<&EncodeCensus>) {
         self.hits += counters.chunk_cache_hits.unwrap_or(0);
         self.misses += counters.chunk_cache_misses.unwrap_or(0);
         self.scene_build_ns += counters.scene_build_ns.unwrap_or(0);
         self.encode_ns += counters.encode_submit_cpu_ns.unwrap_or(0);
+        if let Some(census) = census {
+            self.draws += u64::from(census.draws);
+            self.merged += u64::from(census.merged);
+        }
         self.frames += 1;
     }
 
@@ -127,24 +149,27 @@ fn drag(renderer: &mut WgpuRenderer, paints: &[LayerPaint]) -> Arm {
             .render_scene_offscreen_counted(&scene, Color::hex(0x1C1C1C), &dragged_damage(offset))
             .expect("render");
         if frame >= WARMUP {
-            arm.add(&counters);
+            arm.add(&counters, renderer.last_encode_census().as_ref());
         }
     }
     arm
 }
 
-fn report(subtree: &str, arm: &str, arm_data: &Arm) {
+fn report(subtree: &str, arm: &str, data: &Arm) {
     println!(
-        "{subtree:<10} {arm:<10} {:>5.1} %  {:>10.1}  {:>16.1}",
-        arm_data.hit_rate() * 100.0,
-        arm_data.mean(arm_data.scene_build_ns) / 1000.0,
-        arm_data.mean(arm_data.encode_ns) / 1000.0,
+        "{subtree:<10} {arm:<11} {:>8.1} % {:>10.1} {:>9.1} {:>8.1} {:>7.1}",
+        data.hit_rate() * 100.0,
+        data.mean(data.scene_build_ns) / 1000.0,
+        data.mean(data.encode_ns) / 1000.0,
+        data.mean(data.draws),
+        data.mean(data.merged),
     );
 }
 
 #[test]
 fn a_translating_drag_replays_its_chunk() {
     riode::runtime::set_renderer_timing_enabled(true);
+    riode_engine_wgpu::set_encode_census_enabled(true);
     let mut reuse = renderer_at_with(WIDTH, HEIGHT, RenderOptions::default()).0;
     // Two subtrees, because the answer is not one number: five draws are cheap to recompute and a
     // repaint clip is not free to apply, so the crossing between "replay wins" and "re-emit wins"
@@ -160,9 +185,16 @@ fn a_translating_drag_replays_its_chunk() {
     .0;
 
     println!("\n=== drag replay: replay vs re-render ({FRAMES} frames, {WIDTH}x{HEIGHT}) ===");
-    println!("subtree    arm          hit rate  scene_build us/f  encode+submit us/f");
-    for (name, count) in [("5 bands", 5u32), ("200 bands", 200u32)] {
-        let paints = bands(count);
+    println!(
+        "subtree    arm         hit rate  build us/f  encode us/f  draws/f  merged/f"
+    );
+    let cases: [(&str, Vec<LayerPaint>); 3] = [
+        ("5 bands", bands(5)),
+        ("200 bands", bands(200)),
+        ("200 shared", one_band()),
+    ];
+    for (name, paints) in cases {
+        let paints = &paints;
         let replayed = drag(&mut reuse, &paints);
         let rerendered = drag(&mut reference, &paints);
         report(name, "reuse", &replayed);

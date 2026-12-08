@@ -59,14 +59,25 @@ their content hash changes with size.
     cheaper.
   - Where: `crates/engines/riode-engine-wgpu/src/renderer/scene_build/`, `command/`.
   - Gate: a written estimate against the measured encode slice, after the scene graph is queryable.
-  - Measured (`tests/drag_replay.rs`): a 200-band subtree dragged under a repaint clip costs
-    **1 311 µs of encode+submit per frame** with replay on, against 2 747 µs with every reuse off.
-    Per draw that is ~6.5 µs, so the estimate this item was waiting for is arithmetic: a culling pass
-    that drops half the bands at the drawer's edge is worth ~650 µs a frame on this fixture, and one
-    that drops a tenth is worth nothing worth building. The same arithmetic on the five-band case
-    (338 µs / 5 draws = 67 µs per draw, but only 47 µs per frame saved in total) is the caution:
-    these are debug-build numbers on a software rasterizer, so read the per-draw slope against the
-    frame it is measured in, never the milliseconds.
+  - **Costed 2026-12-15** (`tests/drag_replay.rs`, 60 frames, 320×200, µs per frame):
+
+    | subtree | arm | draws | scene build | encode+submit |
+    |---|---|---|---|---|
+    | 5 bands | reuse | 3 | 20.6 | 347.8 |
+    | 5 bands | reference | 5 | 12.7 | 391.6 |
+    | 200 bands | reuse | 81 | 57.9 | 1 276.2 |
+    | 200 bands | reference | 200 | 130.8 | 2 711.6 |
+    | 200 bands, one paint | reuse | 81 | 59.7 | 1 303.0 |
+
+    The slice is **~15.8 µs per draw**, and `merged` is zero in every arm: an identical paint merges
+    nothing, because each band still carries its own geometry uniforms. So the estimate is
+    arithmetic, and it cuts both ways. A pass that drops half of what the repaint clip already keeps
+    is worth **~640 µs a frame** on the 200-band fixture — but the clip already drops 60 % of it
+    (200 draws become 81), which is the part that was not obvious before the measurement, and on a
+    5-band subtree the same pass is worth nothing worth building. The item therefore stands only for
+    subtrees over ~100 draws — a list or a canvas, not a drawer — and the two folds already in the
+    tree (the repaint clip, the chunk replay) are where the wins are. Read the slope, not the
+    milliseconds: debug build, software rasterizer.
 
 ## The planner
 
