@@ -657,18 +657,23 @@ build` reaches it, and the one command that does is
 cargo test --manifest-path documentation/snippets-toolkits/Cargo.toml
 ```
 
-Being compiled is the assertion, so the test holds none. The script's table says *which crate* compiles
+It compiles the hero *and* every fence under it — the crate that answers the hero answers its
+children too — so a toolkit page has no silent half left. Being compiled is the assertion, so the
+test holds none. The script's table says *which crate* compiles
 a page (`TOOLKIT_PAGES`) rather than only that one cannot (`NOT_COMPILED`, now just `00Setup`, whose
 example needs an application's own root component).
 
-Compiling them for the first time found four wrong heroes and five structurally wrong ones. `libs-index`
+Compiling them for the first time found four wrong heroes, five structurally wrong ones, and five
+wrong fences. `libs-index`
 read `power.percentage()`; a battery's percentage is on the device, not on the head. `libs/polkit` took
-`unwrap_or_default` on a `String` prompt and put a bool where a text hole goes. `libs/tray` iterated a
-`Signal<Vec<TrayItem>>` with no `.get()` and no `key`. `45Router` called `.call()` on a builder whose
+`unwrap_or_default` on a `String` prompt and put a bool where a text hole goes. `45Router` called `.call()` on a builder whose
 route type never implemented `Route`, and its arms used the retired `<match>` tag. `46IntlUtil` never
 imported `Locale`, and chained `.default_locale(…).detect()` — the contradiction `detect` exists to
 undo. `44QueryStore`, `65Gestures`, `libs/display`, `libs/desktop` and `68Devtools` opened with several
-roots, a control node as a root, a `<match>` without `on=`, or a `Page` that was never defined.
+roots, a control node as a root, a `<match>` without `on=`, or a `Page` that was never defined. The
+fences taught `KeyCode::Space` (the variant is `KeyCode::Char(' ')`), iterated a `Signal<Vec<TrayItem>>`
+with neither `.get()` nor `key`, tested a bool in an `if` arm where only an `@axis` is legal, and named
+`AppliedProp`/`AxisReport`/`ComponentArg` with no import.
 
 ## Depth passes
 

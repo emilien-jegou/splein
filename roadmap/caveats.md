@@ -146,29 +146,22 @@ true".
     paint props are — then the sentence and the code agree without a rebuild.
 
 - [ ] 🧱 **The gate compiles *programs*, and half the site's fences are not one** — measured
-  2026-12-16, after the JSX half landed. The site carries **281 `rust` fences**. 89 are heroes and 54
-  more are compiled as modules; **77 say why they are not** in a `// norun: <reason>` first line; and
-  **150 are skipped by shape, silently**: the first non-comment line is a `let`, an expression, or a mix
-  of statement and tag that cannot be wrapped without deciding which half is what.
-  - What the wrapping half fixed, and what it says: a bare-JSX fence is now a program (`view! { <g>…</g> }`)
-    and five real page defects fell out of it — a colour on the second shadow layer, `@wide` which is not
-    an engine axis, a `Shape` imported from the wrong path, two unclosed `<text>` tags. The silent 150 are
-    where the next such defect will live.
+  2026-12-16, across both crates. The site carries **281 `rust` fences**: 102 are heroes, **63 more
+  compile** as modules (54 in the façade crate, 9 in the toolkit crate), **88 say why they do not** in a
+  `// norun: <reason>` first line, and **130 are skipped by shape, silently** — the first non-comment
+  line is a `let`, an expression, or a mix of statement and tag that cannot be wrapped without deciding
+  which half is what.
+  - What the compiled half caught, and what it says: five page defects from the JSX wrapping (a colour on
+    the second shadow layer, `@wide` which is not an engine axis, a `Shape` imported from the wrong path,
+    two unclosed `<text>` tags), plus `KeyCode::Space` — which does not exist, the variant is
+    `KeyCode::Char(' ')` — a `<for>` over a `Signal` with no `.get()` and no `key`, and an `if` arm tested
+    with a bool where only an `@axis` is legal. The silent 130 are where the next one lives.
   - Why the rest is skipped: a `let` sequence continues the code above it, and inventing the values it
-    names is writing a program the page did not. Where that is what a fence means, the fence says so.
+    names is writing a program the page did not. Where that is what a fence means — a ladder rung whose
+    subject is the handler, not the signal it writes — the fence says so in its first line.
   - Where: `scripts/doc-snippets.py` (`ITEM`, `NORUN`, `body_fences`) and the fences.
-  - Gate: the silently-skipped count falls to zero — every remaining fence either compiles or carries a
-    `norun:` reason of its own.
-
-- [ ] 🧱 **Thirteen heroes compile in a second crate; their body fences compile nowhere** — the two-crate
-  split of 2026-12-16 (`TOOLKIT_PAGES`) compiles a toolkit page's *hero* and hashes its fences. A page that
-  lists `use_query` in its opening example is now checked; the four fences under it are not, and they name
-  the same crates the crate that compiles the hero already depends on.
-  - Why: the same hole `documentation.md` closed for the heroes, one level down — and these are the pages
-    that drifted most (nine wrong heroes on the gate's first run).
-  - Where: `scripts/doc-snippets.py`'s toolkit half, which currently emits only the hero.
-  - Gate: the toolkit crate compiles `documentation/snippets-toolkits/<page>.f<n>.rs` for every fence of
-    every page in `TOOLKIT_PAGES`, as the façade crate does for the rest.
+  - Gate: the silently-skipped count falls toward zero — every remaining fence either compiles or carries
+    a `norun:` reason of its own.
 
 - [ ] 🧱 **Nineteen `libs/` pages have no hero at all, so nothing about them is compiled** — they carry
   only fences. They are hashed (`pages.rs`, hero hash `0`) so an edit is caught, and that is the whole
