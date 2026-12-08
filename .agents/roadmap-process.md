@@ -69,6 +69,14 @@ convenient that week.
 `Why` is what stops the item being dropped by the next person. `Gate` is what makes "done" a fact
 rather than an opinion: a named test, a measurement, or — for anything visual — the developer's eye.
 
+### Items are grouped by priority
+
+A file orders its items under `## p1`, `## p2`, `## p3` headings, and the group is the priority — there
+is no per-item priority line to drift out of step with the order. `p1` is "an app author meets this
+today": a spelling that misleads, a capability that is expected and absent, an error naming the wrong
+thing. `p2` is a shape that is wrong and whose fix is larger. `p3` is worth doing with nothing blocked on
+it. Within a group, the order is the order to work in.
+
 ### An item that changes the DSL carries a before/after snippet
 
 If an item changes what an app author writes — a tag, a prop, a hook, a component signature, an
@@ -102,6 +110,7 @@ writes in a view — carries no snippet. Do not invent DSL surface to fill the t
 | `[ ]` | open, nobody has landed it |
 | `[!]` | deferred, with the reason on the item. A deferral without a reason is a bug in the file. |
 | `[?]` | a completion claim that could not be confirmed against the tree |
+| `[PENDING]` | open, and waiting on an owner decision the item names. Not a deferral: the work is wanted, the question is not the agent's to answer. An item marked `[PENDING]` states the options and what each costs, so the answer is a choice rather than a briefing. |
 
 **There is no `[~]`.** It used to mean "the code is in, a human still owes the visual check", and it
 was retired (owner's call, 2026-12-07) because it turned the roadmap into a list of things only one
