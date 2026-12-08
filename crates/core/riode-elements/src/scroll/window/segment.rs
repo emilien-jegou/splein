@@ -51,6 +51,11 @@ pub(super) fn segment(
 }
 
 /// Where one cell sits: absolute in content pixels, so a cell never has to state its own geometry.
+///
+/// "Content pixels" are the window's own space — [`super::ScrollWindow::origin`] is where index 0
+/// sits, so a canvas with dead space above it gets cell 0 at 0 here and the ancestor group's paint
+/// translation moves it into place. The two halves are stated in different crates' terms and must
+/// agree; the window owns the arithmetic, the builder owns the translation.
 struct Slot {
     row: usize,
     col: usize,

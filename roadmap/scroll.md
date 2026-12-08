@@ -81,10 +81,22 @@ and `Tiles` may not come back as a tag, an element, a `_attr` macro or a prelude
       `Signal::map` yields `Computed<U>`, so a component cannot build one. The other repair is a
       window origin — `ScrollWindow::origin(dx, dy)` subtracted in `axis_extent` — which is ~5 lines
       and one consumer, i.e. exactly the seam this item exists to justify.
-  - What it takes, in order: decide between those two shapes (the window origin is the small one and
-    makes the canvas expressible without touching `ScrollArea`), land it with a headless test that
-    windows a canvas at `sky = 2 × tile` from offset 0 and from offset `sky`, and only then write the
-    component in `windowed.rs` and hand the pixels to the owner.
+  - **The small shape landed, 2026-12-15, and the witness found a second bug under it.**
+    `ScrollWindow::origin(dx, dy)` reads the offset in the window's own space (`units::local_at`, one
+    door, used by the extent and by both ranges), so a canvas at `sky` windows its own cells while the
+    builder keeps doing the paint translation. `index_range` stopped clamping the start and then adding
+    the full extent, which mounted a dead space's worth of extra tracks at every offset straddling the
+    origin. Writing the test exposed the second bug: `Computed::new` evaluates its closure
+    immediately, so *every* fluent builder — `.span(..)`, `.spans(..)`, `.overscan(..)`, `.grow(..)`,
+    `.lead(..)` — was settled before it ran and took effect only once the area next moved. The
+    derivation moved to `window/derived.rs` and is built on the first read (`ScrollWindow::derived`),
+    so a builder is effective by construction and no builder added later has to know the rule. Pinned
+    by `origin_tests.rs` ×4 (the canvas at its origin, the band straddling it, the extent a bounded
+    axis still states, a builder reaching the first derivation) and
+    `range_tests.rs::a_band_left_of_zero_covers_only_the_pixels_it_has`.
+  - What is left: the component. `examples/scroll_demo/windowed.rs`, a canvas opened at a negative
+    coordinate over `<scroll>`, its group stating `scroll_offset_x={-sky}` / `scroll_offset_y={-sky}`
+    and its window told `.origin(sky, sky)`; the pixels are then the owner's to check.
 
 ## Deferred
 

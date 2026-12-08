@@ -3,6 +3,7 @@
 
 use super::super::*;
 use super::*;
+use super::super::units::wire_eaten;
 
 #[test]
 fn a_uniform_axis_covers_the_rect_it_spans() {
@@ -27,6 +28,15 @@ fn hidden_tracks_are_skipped_by_the_window_not_just_by_the_lookup() {
     // Rows 0..=9 minus row 5: row 5's pixel band belongs to row 6, so the range still walks 6, 7, …
     let range = index_range(&track, 0.0, 100.0, 0);
     assert!(range.contains(&6) && range.contains(&4));
+}
+
+#[test]
+fn a_band_left_of_zero_covers_only_the_pixels_it_has() {
+    let track = ScrollTrack::uniform(10.0);
+    // A viewport straddling the origin: 40 px of dead space, then 60 px of track. The band is
+    // [0, 20), so the window walks three tracks — the two it covers and the one its end lands in —
+    // not the eleven a full extent measured from a clamped start would reach.
+    assert_eq!(index_range(&track, -40.0, 60.0, 0), 0..3);
 }
 
 #[test]

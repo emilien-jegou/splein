@@ -20,6 +20,12 @@ pub(super) enum Side {
 /// A hidden track contains no pixel, so it can never be the first visible one —
 /// [`ScrollTrack::index_at`] guarantees that — but a run of hidden tracks can sit inside the window,
 /// which is why the range is not "two lookups and a subtraction".
+///
+/// The rect may start left of zero: a coordinate space with dead space above its index 0 (the origin
+/// a canvas states) puts the viewport at a negative local offset. The floor is dropped from the band
+/// rather than from the low end alone, so the window covers exactly the pixels it is looking at —
+/// clamping the start and then adding the full extent would mount a dead space's worth of extra
+/// tracks at every scroll position near the canvas edge.
 pub(super) fn index_range(
     track: &ScrollTrack,
     offset: f64,
@@ -27,7 +33,7 @@ pub(super) fn index_range(
     overscan: usize,
 ) -> Range<usize> {
     let start = offset.max(0.0);
-    let end = (start + extent.max(0.0)).max(start);
+    let end = (offset + extent.max(0.0)).max(start);
     let first = track.index_at(start).saturating_sub(overscan);
     let last = (track.index_at(end) + 1 + overscan).max(first);
     first..last

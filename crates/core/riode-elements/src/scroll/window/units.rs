@@ -146,6 +146,16 @@ pub(super) fn axis_extent(args: AxisExtent<'_>) -> f64 {
     ratchet(args.claimed, need, args.viewport, quantum)
 }
 
+/// One axis' content offset as the window reads it: where the viewport is looking, measured from
+/// where that axis' index 0 sits.
+///
+/// The area publishes content pixels; a track table's index 0 is not necessarily at content 0 (a
+/// canvas with negative coordinates puts dead space above and left of it). Every place the window
+/// turns an offset into an index goes through here, so the translation is stated once.
+pub(super) fn local_at(at: f32, origin: f32) -> f64 {
+    f64::from(at - origin)
+}
+
 /// Whether a viewport measured less content than the window claims for it — the sized-wrapper
 /// mistake, said out loud.
 ///

@@ -35,8 +35,9 @@ impl ScrollWindow {
     /// times over the sixty frames of that scroll. Advisory only — growing the data is the app's job.
     pub fn on_reach(&self, f: impl Fn(Reach) + 'static) {
         let spec = Rc::clone(&self.spec);
-        let window = self.window.clone();
-        let extent = self.extent.clone();
+        let derived = self.derived();
+        let window = derived.window;
+        let extent = derived.extent;
         let seen_extent = Rc::new(Cell::new((0.0f64, 0.0f64)));
         let armed = Rc::new(Cell::new((None::<Side>, None::<Side>)));
         use_effect_post_layout(move |_dt| {
