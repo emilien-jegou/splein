@@ -202,6 +202,10 @@ fragment but an opening example may not.
     take a value *or* a producer (`overscroll={producer}`), which the reference lists as plain values.
     The rule a page can state in one line: a part merges, a value composes, and an arm that is off
     leaves whatever the box already said.
+  - Clip half (2026-12-16): `clip`, `clip-x` and `clip-y` compose an arm, and the reference must say the
+    precedence is *write order* — `clip=true clip-x=false` cuts the vertical axis only, and an inert arm
+    states nothing about its axis rather than `false`. A page that lists the three as independent
+    setters leaves a reader to guess, which is the one thing this trio cannot afford.
   - Placement half (2026-12-16): `position`, `absolute`, `anchor` and `aspect_ratio` compose an arm too,
     and `anchor` implies `absolute` — the fold states that once, so `if @pinned { anchor=Center }` places
     the box and takes it out of the flow without a second `absolute` in the arm. A page says the rule

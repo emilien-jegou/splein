@@ -13,7 +13,6 @@ locator, checked 2026-12-16.
 | **axis** | child → parent | observe the component's state | `if @open { … }`, `w={@progress * 300.0}` |
 | **event** | child → parent | notify of an occurrence | `on:click={…}` |
 | **signal** | internal | the state source a component keeps | `use_signal(false)` |
-
 ```rust
 // declare — the public interface; the type is the type, not always bool
 #[component]
@@ -90,7 +89,6 @@ today — and every one of these spellings is landed:
 The two halves of a component's surface take the same shape, and they should look it. Props groups
 exist today (`#[props] struct ChipProps { click: Option<Handler<ClickInfo>>, … }` + `#[expand] on:
 ChipProps`); axes get the mirror, and `@=` splats it:
-
 ```rust
 #[axes]
 struct GroupAxes { open: bool, pressed: bool }        // the interface, written down
@@ -208,7 +206,7 @@ That is the "vacuously true" shape: nothing to audit, because a mismatch cannot 
   - Gate: `rg "fn [a-z0-9_]+_when\b"` finds only `use_interval_when`; `conditional_setters_probe.rs` is
     deleted with the setters it pins; `<g w={100} if @hovered { w=320 } />` still compiles and its arm
     resolves through `Prop::when`.
-  - **37 names, 37 twins gone.** `GroupElement::gated(condition, |g| g.p(8))` runs the *ordinary* setter
+  - **38 names, 38 twins gone.** `GroupElement::gated(condition, |g| g.p(8))` runs the *ordinary* setter
     with the condition in force, so no twin is left to drift: the schema marks the name `GATED` and the
     lowering calls it plainly inside `gated`. Three helpers cover it — `arm_part` (a part merges, its
     identity when off), `arm_or` (a value composes, the base when off), and `flow_field` (a flow field,
@@ -221,18 +219,20 @@ That is the "vacuously true" shape: nothing to audit, because a mismatch cannot 
     arm leaves the base standing (probe: `gated_value_probe.rs`: 100 → 320 → 100). The three layout
     ones were static before, so `overscroll={producer}` is new.
   - **The placement family landed 2026-12-16 (4 twins): `position`, `absolute`, `anchor`, `aspect_ratio`.**
-    `PlacementOverrides` holds one `Prop` per field and `resolve` folds them over the static base, with one
-    rule stated once: an anchor forces `absolute`, so a plain write and an arm cannot disagree (probe:
-    `placement_arm_probe.rs` takes a box out of the flow and puts it back). `absolute(on)` is now
-    `position(...)` under a name, not a second field.
-  - **5 twins and two `prop_when` remain.** `clip` (with `clip_x`/`clip_y`) is part/whole with no absent
-    axis in `ClipAxes`; `scrollable` implies `clip`, so a gated one gates a side effect; `scroll` names a
-    viewport; `x`/`y` are blocked by the transition finding below.
+    `PlacementOverrides` holds one `Prop` per field and `resolve` folds them, with one rule stated once: an
+    anchor forces `absolute`, so a plain write and an arm cannot disagree (probe:
+    `placement_arm_probe.rs`). `absolute(on)` is `position(...)` under a name, not a second field.
+  - **The clip trio landed 2026-12-16: `clip`, `clip_x`, `clip_y`.** Two axes and three spellings, so
+    precedence is *order*: `ClipParts` keeps one `Prop<Option<bool>>` per statement (`None` = states
+    nothing about its axis, which is what an inert arm is) and folds them over `clip` where it is read —
+    no rank in the `Copy + Eq + Hash` type the hit test compares (probe: `clip_arm_probe.rs`).
+  - **4 twins and two `prop_when` remain.** `scrollable` implies `clip`, so a gated one gates a side
+    effect; `scroll` names a viewport rather than a value; `x`/`y` are blocked by the transition finding
+    below.
   - **The flow family landed 2026-12-16 (9 twins): `col`, `row`, `justify`, `items`, `place`, `gap`,
-    `gap_x`, `gap_y`, `flow_wrap`.** `GroupElement::flow` (`FlowOverrides`) holds one `Prop` per field
-    over the static `layout`; the snapshot folds them, so a live field is live because the drain
-    re-resolves the snapshot — the same reason `margin` is. `flow_field` composes the arm, the base being
-    the caller's own write when there is one (probe: `flow_arm_probe.rs` moves a child 28 → 60 → 28).
+    `gap_x`, `gap_y`, `flow_wrap`.** `FlowOverrides` holds one `Prop` per field over the static `layout`
+    and the snapshot folds them, so a live field is live because the drain re-resolves that snapshot —
+    the same reason `margin` is (probe: `flow_arm_probe.rs` moves a child 28 → 60 → 28).
   - **The component tag's half closed 2026-12-16 without any refactor**: `DynamicBindings` gained a
     `margin` rule, so `if @open { m=8 }` merges over the body's margin per frame.
   - **The transition finding, still true.** The gated `x`/`y` path consumes the arm list *as data* —

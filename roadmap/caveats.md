@@ -84,7 +84,7 @@ true".
 - [ ] 🧱 **Three conditional-layout mechanisms still exist** — `Conditional<T>` lists (w/h/z/transform/
   x/y/visible), `conditional_layout` actions (~19 names: col/row/justify/items/place/gap*/clip/
   position/anchor/absolute/scroll*/flow_wrap), and `GroupPropEntry.active` for painted slots. Each has
-  its own resolve path into the same snapshot. 37 names have left the middle one. A fourth exists on the
+  its own resolve path into the same snapshot. 38 names have left the middle one. A fourth exists on the
   component tag, where the surface states `w`/`h` through a `SurfaceGate` (the base is the body's, and
   only the reconcile can capture it) and every other value through `SurfaceProps::gated` — one table
   with a `Gate` column, so it is one door with two locks rather than two doors.
@@ -116,6 +116,16 @@ true".
   - Where: `elements/src/group/mod.rs` (`arm_part`, `arm_or`, `resolve_aux`).
   - Gate: a measurement — build time and per-frame cost of a `g` with one gated spacing prop against
     one with the same value unconditional. Only worth doing if the difference shows.
+
+- [ ] 🧭 **A deliberately panicking test can fail a neighbouring test** — the panic hook is process-wide,
+  so a test that asserts the remedy for a panic (there are several, on purpose) records an incident that
+  another test's engine can pick up; `a_clean_component_is_untouched_by_the_boundary` failed once this way
+  and passed alone.
+  - Why: the boundary's incident ledger is global by design (it is what a devtools panel reads), and the
+    hook cannot know which engine a panic "belongs" to unless the panicking test is the only thing running.
+  - Where: `core/src/runtime/panic/hook.rs`, `core/src/dsl/component_boundary_tests.rs`.
+  - Gate: either the incident assertion reads its own engine's incidents only, or the panic tests run in a
+    serial block with the ledger cleared between them. Nothing here is wrong today — it is a flake.
 
 - [ ] 🧭 **`p` and `px` take different types, on purpose, and the page must say so** — `p` takes
   `IntoProp<Padding>` because its arity is the value, `px`/`py`/`pt`/… take `IntoProp<f32>` because a

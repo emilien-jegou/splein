@@ -2,9 +2,11 @@
 
 #[cfg(feature = "devtools")]
 mod applied_props;
+mod clip_parts;
 mod flow_overrides;
 mod placement_overrides;
 
+use clip_parts::{ClipAxis, ClipParts};
 use placement_overrides::placement_field;
 pub mod handlers;
 pub mod shorthands;
@@ -104,8 +106,14 @@ pub struct GroupElement {
     gate: Option<Rc<dyn Fn() -> bool>>,
     /// Shrink, grow and the four bounds — stored here and handed to the node as `CoreProps::flex`.
     pub flex: Flex,
-    /// Which axes this box cuts at its own edge. `clip` states both, `clip_x`/`clip_y` one.
+    /// Which axes this box cuts at its own edge, as a value the style can hold.
+    ///
+    /// The author's statements — `clip` for both axes, `clip_x`/`clip_y` for one — are kept in
+    /// [`GroupElement::clip_parts`], in write order, and folded over this base wherever the clip is read.
     pub clip: ClipAxes,
+    /// The clip statements as the author wrote them, arms included: an inert arm states nothing about
+    /// its axis rather than stating `false`, which is why the precedence is order rather than a rank.
+    pub(crate) clip_parts: ClipParts,
     /// The cursor this group asks for, or `None` to inherit from an ancestor.
     pub cursor: Option<riode_core::input::CursorIcon>,
     /// The accessibility declaration (T4.4): role, label and tab position,
@@ -694,7 +702,7 @@ impl GroupElement {
     /// Clips both axes when `on`, and neither when not — one name per flag, the same
     /// `on` its neighbours (`clip_x`, `clip_y`, `disabled`, `selected`) take.
     pub fn clip(mut self, on: bool) -> Self {
-        self.clip = ClipAxes::from(on);
+        self.clip_parts.push(ClipAxis::Both, &self.gate, on);
         self
     }
     /// Cuts horizontally only: content may still paint above and below the box.
@@ -702,12 +710,12 @@ impl GroupElement {
     /// The pair is separate on purpose — a horizontally scrolling strip that wants its drop shadow
     /// to escape vertically is the case that a single `clip` cannot express.
     pub fn clip_x(mut self, on: bool) -> Self {
-        self.clip = self.clip.with_axis(true, on);
+        self.clip_parts.push(ClipAxis::X, &self.gate, on);
         self
     }
     /// Cuts vertically only.
     pub fn clip_y(mut self, on: bool) -> Self {
-        self.clip = self.clip.with_axis(false, on);
+        self.clip_parts.push(ClipAxis::Y, &self.gate, on);
         self
     }
     /// Asks for a cursor while the pointer is over this group.
@@ -747,12 +755,6 @@ impl GroupElement {
         self
     }
 
-    pub fn clip_when(mut self, condition: impl Fn() -> bool + 'static, clip: bool) -> Self {
-        self.push_conditional_layout(condition, move |layout| {
-            layout.clip = ClipAxes::from(clip);
-        });
-        self
-    }
     pub fn is_overlay(mut self, on: impl IntoProp<bool>) -> Self {
         let base = std::mem::take(&mut self.is_overlay);
         self.is_overlay = self.arm_or(Some(base), false, on);
@@ -1145,7 +1147,7 @@ impl GroupElement {
             // first frame and every drain afterwards agree about it.
             layout: self.flow.fold(self.layout),
             padding: self.padding.evaluate(),
-            clip: self.clip,
+            clip: self.clip_parts.fold(self.clip),
             cursor: self.cursor,
             accessibility: self.accessibility,
             position: placement.position,
@@ -1288,7 +1290,8 @@ impl GroupElement {
             || self.is_overlay.is_dynamic()
             || self.isolate_children.is_dynamic()
             || self.flow.is_live()
-            || self.placement.is_live();
+            || self.placement.is_live()
+            || self.clip_parts.is_live();
         let group_layout = (!self.conditional_layout.is_empty() || live_layout).then(|| {
             let (position_base, anchor_base, ratio_base) =
                 (self.position, self.anchor, self.aspect_ratio);
@@ -1299,7 +1302,7 @@ impl GroupElement {
                 margin: self.margin.evaluate(),
                 padding: self.padding.evaluate(),
                 layout: self.flow.fold(self.layout),
-                clip: self.clip,
+                clip: self.clip_parts.fold(self.clip),
                 position: placement.position,
                 anchor: placement.anchor,
                 aspect_ratio: placement.aspect_ratio,
@@ -1311,6 +1314,8 @@ impl GroupElement {
             let conditional_layout = self.conditional_layout.clone();
             let flow = self.flow.clone();
             let flow_base = self.layout;
+            let clip_parts = self.clip_parts.clone();
+            let clip_base = self.clip;
             let placement_ov = self.placement.clone();
             let padding = self.padding.clone();
             let margin = self.margin.clone();
@@ -1323,6 +1328,7 @@ impl GroupElement {
                     padding: padding.evaluate(),
                     margin: margin.evaluate(),
                     layout: flow.fold(flow_base),
+                    clip: clip_parts.fold(clip_base),
                     position: placement.position,
                     anchor: placement.anchor,
                     aspect_ratio: placement.aspect_ratio,

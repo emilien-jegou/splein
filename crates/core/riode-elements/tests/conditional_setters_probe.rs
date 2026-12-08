@@ -47,7 +47,7 @@ fn every_conditional_setter() -> GroupElement {
         .gated(always, |g| g.z(2))
         .gated(always, |g| g.transform(Transform::from_translation(1.0, 0.0)))
         .gated(always, |g| g.visible(true))
-        .clip_when(always, true)
+        .gated(always, |g| g.clip(true))
         .gated(always, |g| g.is_overlay(true))
         .gated(always, |g| g.absolute(true))
         .gated(always, |g| g.anchor(Anchor::Center))
@@ -97,7 +97,7 @@ fn clip_pushes(condition: impl Fn() -> bool + 'static) -> usize {
                 group()
                     .w(Size::Fixed(200.0))
                     .h(Size::Fixed(40.0))
-                    .clip_when(condition, true)
+                    .gated(condition, |g| g.clip(true))
                     .into_element(),
             )
             .into_element()
