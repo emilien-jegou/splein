@@ -98,6 +98,16 @@ impl<T: Clone + 'static> Prop<T> {
         }
     }
 
+    /// A property whose value is recomputed from `f` wherever it is resolved.
+    ///
+    /// The constructor for the `Dynamic` arm, named for the arm: a prop slot asks for a `Prop<T>`,
+    /// and this is how one is built from a closure. It used to be a free `computed(f)`, which read
+    /// as the same word as the `computed!` macro and the `Computed<T>` read handle — three things
+    /// named `computed`, none of them the one a prop wanted.
+    pub fn dynamic(f: impl Fn() -> T + 'static) -> Self {
+        Prop::Dynamic(Rc::new(f))
+    }
+
     /// Extracts a clone of the dynamic closure handle, if dynamic.
     ///
     /// Context markers resolve through a fresh closure capturing the marker:
@@ -113,10 +123,7 @@ impl<T: Clone + 'static> Prop<T> {
     }
 }
 
-/// Constructs a dynamic property from a computation closure.
-pub fn computed<T, F: Fn() -> T + 'static>(f: F) -> Prop<T> {
-    Prop::Dynamic(Rc::new(f))
-}
+
 
 /// Default used when a `#[prop(default)]` prop is omitted from RSX.
 ///

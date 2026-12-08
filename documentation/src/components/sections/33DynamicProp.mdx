@@ -11,7 +11,7 @@ pub fn Page() -> impl IntoElement {
     view! {
         <col gap=8>
             // a closure prop re-evaluates when the values it reads change
-            <g fill="#101014" opacity={computed(move || if dark.get() { 1.0 } else { 0.5 })} text:fs=13 text:color="#E4E4E7">
+            <g fill="#101014" opacity={Prop::dynamic(move || if dark.get() { 1.0 } else { 0.5 })} text:fs=13 text:color="#E4E4E7">
                 // text children interpolate: the binding re-runs on change
                 "radius: {radius}"
             </g>
@@ -31,7 +31,7 @@ pub fn Page() -> impl IntoElement {
 ```rust
 <g fill="#1C1C22" />                                    // a constant
 <g w=width />                                         // a Signal<Sizing>, not a Signal<f32>
-<g opacity={computed(move || if dark.get() { 1.0 } else { 0.5 })} />
+<g opacity={Prop::dynamic(move || if dark.get() { 1.0 } else { 0.5 })} />
 ```
 
 A prop bound to a signal or a `computed` closure is a **live binding**: when a
@@ -58,7 +58,7 @@ child is a constant run — the run renders what it was handed at build. Drop th
 
 | riode | web |
 | :--- | :--- |
-| `computed(move || …)` | a `useMemo` that cannot go stale |
+| `Prop::dynamic(move || …)` | a `useMemo` that cannot go stale |
 | the prop updating | re-running the component — here only the binding |
 | `Signal::combine` | deriving from several states |
 
@@ -73,14 +73,14 @@ expression is evaluated per binding and can read signals.
 
 ```rust
 <g fill="#336699" />                 // a static colour, stated once
-<g opacity={computed(move || if dark.get() { 1.0 } else { 0.5 })} />
+<g opacity={Prop::dynamic(move || if dark.get() { 1.0 } else { 0.5 })} />
                                      // a live number that follows a signal
 "radius: {radius}"                   // interpolation: a live run
 ```
 
 - **Strings are for statics** pasted from a design or spec — the compiler checks
   the spelling and nothing re-runs.
-- **Rust values are for computed or dynamic props** — `fill={computed(…)}`,
+- **Rust values are for computed or dynamic props** — `fill={Prop::dynamic(…)}`,
   `shadow={Shadow::drop(…)}` — anything whose value depends on state. A live
   `fill` is a `Computed<Paint>`, so the closure has to return a `Paint`: the
   prelude does not carry the type, `use riode_primitives::primitives::fill::Paint;`
@@ -94,7 +94,7 @@ literal string, not a binding; use the Rust expression form for that.
 
 | riode | web |
 | :--- | :--- |
-| a prop from `computed(...)` | a `useMemo` value |
+| a prop from `Prop::dynamic(...)` | a `useMemo` value |
 | `Signal::combine` | deriving from several states |
 | the prop updating | React re-running the component — here only the binding updates |
 | `style={{ ... }}` objects | the same idea: props are values, the binding is live |

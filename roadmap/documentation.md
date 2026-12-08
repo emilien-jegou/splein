@@ -236,6 +236,16 @@ fragment but an opening example may not.
   - Gate: the page shows the override beside the declaration that permits it, and says the write reaches
     the component, not just the caller's conditions.
 
+- [ ] 🧭 **A dynamic prop is `Prop::dynamic`, and one page still says `computed`** (landed 2026-12-16) —
+  the free `computed(f) -> Prop<T>` is gone; the constructor is the `Dynamic` arm's own name,
+  `Prop::dynamic(f)`. Three things were called `computed` (the `computed!` macro, the `Computed<T>` read
+  handle, and the prop builder) and only one of them is what a prop slot wants.
+  - Why: a page that teaches `fill={computed(…)}` for a prop now names a function that does not exist.
+  - Where: any page that shows a closure prop — `33DynamicProp.mdx` is migrated, and the grep is
+    `grep -rn 'computed(' documentation/src`.
+  - Gate: no page passes `computed(…)` where a prop is wanted, and the page's React table says
+    `Prop::dynamic`.
+
 - [ ] 🧭 **A component publishes its axes as one declared type** (landed 2026-12-16) — the interface is
   `#[axes] struct ButtonAxes { hovered: bool, pressed: bool }`, the argument is
   `#[axe(group)] axes: ButtonAxes`, and the body publishes the whole set with `<row @=axes>`. Gone with

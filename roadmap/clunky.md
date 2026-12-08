@@ -27,14 +27,6 @@ item carries a priority: `p1` is "an app author meets this today".
 
 ## p1 — an app author meets it now
 
-- [ ] 🧭 **`computed` means one thing** — the prelude exports the macro `computed!` and the function
-  `computed` from `reactive`, so one word names two types (`Prop<T>` from one, and the read that
-  `signal.map()` returns from the other), and neither says which a prop wants.
-  - Why: it is the whole of the `computed`-vs-`map` trap; a reader has one word for the two spellings
-    that a prop's bound distinguishes.
-  - Where: `riode-core/src/prelude.rs:10` and `:44`, `reactive/prop.rs`.
-  - Gate: the rustdoc for one of the two names says which slot takes it, or one of them is renamed.
-
 - [ ] 🐛 **A conditional write reaches a component prop** — `if @x { p=v }` on a component tag packs into a
   `PropsWhen` bag applied to the box, so a required prop panics and an optional one stays `None`.
   - Why: the spelling promises `Some("hi")` and delivers a panic or silence.

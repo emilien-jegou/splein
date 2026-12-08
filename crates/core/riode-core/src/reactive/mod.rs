@@ -138,7 +138,7 @@ pub use hooks::{
 };
 pub use id::{SignalId, SubscriberId};
 pub use observer::Observer;
-pub use prop::{computed, IntoProp, Prop, PropDefault};
+pub use prop::{IntoProp, Prop, PropDefault};
 pub use readable::{Readable, SignalRead};
 pub use runtime::{run_post_layout, tick, PostLayoutId, ReactiveRuntime};
 pub use signal::Signal;

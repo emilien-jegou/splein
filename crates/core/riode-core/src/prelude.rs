@@ -31,7 +31,7 @@ pub use crate::input::{
     SwipeInfo, WheelInfo,
 };
 pub use crate::reactive::{
-    ambient_guard, batch, computed, pump_tasks, spawn_task, use_async, use_clipboard, use_effect,
+    ambient_guard, batch, pump_tasks, spawn_task, use_async, use_clipboard, use_effect,
     use_effect_post_layout, use_frame_clock, use_interval, use_interval_toggle,
     use_signal, use_signal_keyed, use_timeout, use_window_size, AmbientGuard, AsyncValue,
     Computed, Context, Ctx,

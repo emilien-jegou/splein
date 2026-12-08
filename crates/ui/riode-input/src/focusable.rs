@@ -10,7 +10,7 @@ use riode_core::dsl::{Element, IntoElement};
 use riode_core::foundation::Key;
 use riode_core::input::event::PointerEvent;
 use riode_core::reactive::hooks::use_effect;
-use riode_core::reactive::prop::computed;
+use riode_core::reactive::prop::Prop;
 use riode_macros::component;
 use std::rc::Rc;
 
@@ -93,7 +93,7 @@ pub fn Focusable(
             }}
         >{children}</g>
     }
-    .after_children(computed(move || {
+    .after_children(Prop::dynamic(move || {
         ring_material(
             &ring_input.theme(),
             ring_input.is_focused(&ring_key),

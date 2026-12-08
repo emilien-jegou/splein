@@ -33,7 +33,7 @@
     (include_str!("../src/components/sections/30HotReload.mdx"), "30HotReload.mdx", 7424910416555440713),
     (include_str!("../src/components/sections/31KeyedFor.mdx"), "31KeyedFor.mdx", 304080141974620778),
     (include_str!("../src/components/sections/32ElementRef.mdx"), "32ElementRef.mdx", 1970666445240711068),
-    (include_str!("../src/components/sections/33DynamicProp.mdx"), "33DynamicProp.mdx", 10725301135025543871),
+    (include_str!("../src/components/sections/33DynamicProp.mdx"), "33DynamicProp.mdx", 10771027346699861542),
     (include_str!("../src/components/sections/34Visible.mdx"), "34Visible.mdx", 13915678944592754258),
     (include_str!("../src/components/sections/35FontFamily.mdx"), "35FontFamily.mdx", 440314326573152523),
     (include_str!("../src/components/sections/36ControlFlow.mdx"), "36ControlFlow.mdx", 10683860135823516816),

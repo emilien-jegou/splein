@@ -12,7 +12,7 @@ pub fn Pg33_Page() -> impl IntoElement {
     view! {
         <col gap=8>
             // a closure prop re-evaluates when the values it reads change
-            <g fill="#101014" opacity={computed(move || if dark.get() { 1.0 } else { 0.5 })} text:fs=13 text:color="#E4E4E7">
+            <g fill="#101014" opacity={Prop::dynamic(move || if dark.get() { 1.0 } else { 0.5 })} text:fs=13 text:color="#E4E4E7">
                 // text children interpolate: the binding re-runs on change
                 "radius: {radius}"
             </g>
