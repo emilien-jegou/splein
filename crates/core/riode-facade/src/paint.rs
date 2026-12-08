@@ -45,6 +45,12 @@ pub use riode_core::foundation::path::{PathData, PathStroke};
 pub use riode_primitives::primitives::{MaskBand, MaskBox, MaskEllipse};
 /// The `shape` slot's signed-distance builders.
 pub use riode_primitives::primitives::shapes::{RoundedRect, Shape, Squircle};
+/// The lighting direction an elevation shadow resolves against, and the channel that declares it.
+///
+/// A direction is a property of the scene, not of one box, so it is declared once — `LIGHT` is the
+/// context a provider hands it to, and every elevation shadow below reads it instead of the
+/// default. `Shadow::elevation(8.0)` under two providers is two different shadows.
+pub use riode_primitives::foundation::{LightEnvironment, LIGHT};
 /// The `glass` material and the backend it is rendered with.
 pub use riode_primitives::primitives::glass::{Glass, GlassBackend};
 

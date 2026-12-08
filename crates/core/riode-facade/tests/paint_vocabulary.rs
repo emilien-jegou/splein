@@ -6,9 +6,10 @@
 //! every source a painted slot accepts is compiled here from `riode` alone, and nothing in this
 //! file names `riode_primitives`.
 
-use riode::paint::props::{fill, stroke};
+use riode::paint::props::{fill, rounded, shadow, stroke};
 use riode::paint::{
-    ColorMatrix, Fill, Gradient, MaskBox, OutsetStroke, Paint, PathStroke, Shadow, Stroke,
+    ColorMatrix, Fill, Gradient, LightEnvironment, MaskBox, OutsetStroke, Paint, PathStroke, Shadow,
+    Stroke, LIGHT,
 };
 use riode::prelude::*;
 
@@ -45,6 +46,22 @@ fn every_paint_source_is_nameable_from_the_facade() {
 }
 
 #[test]
+fn a_shadow_direction_is_declarable_from_the_facade() {
+    // The page promised "one declaration feeds every glass surface in the subtree" and nothing consumed
+    // one: the direction was `LightEnvironment::DEFAULT` inside the uniform writer, and the page had to
+    // spell the type as `riode_primitives::foundation::LightEnvironment` to mention it at all. Both are
+    // app surface now — the value, and the channel a provider hands it to, which is all a scene with two
+    // lighting moods needs.
+    let env = LightEnvironment::from_angles(120.0, 30.0);
+    let (x, y) = env.offset_for(8.0);
+    assert!(x < 0.0 && y > 0.0, "a light from upper-left casts down-right: ({x}, {y})");
+    // The declaration site: `group().provider(LIGHT.provide(cx.signal(env)))`.
+    let runtime = std::rc::Rc::new(std::cell::RefCell::new(riode::reactive::ReactiveRuntime::new()));
+    let declared = riode::reactive::Signal::new(std::rc::Rc::clone(&runtime), env);
+    let _grant = LIGHT.provide(declared);
+}
+
+#[test]
 fn a_live_paint_has_a_name() {
     // The page about dynamic props had to reduce its live example to `opacity`: `fill` takes
     // `IntoProp<Paint>`, the dynamic conversions need `T = Paint`, and `Paint` was not a path an app
@@ -69,4 +86,26 @@ fn the_panel_poses_compile_as_attributes() {
         </g>
     };
     let _ = panel;
+}
+
+#[test]
+fn the_declared_light_compiles_as_the_page_spells_it() {
+    // The spelling `27LightEnvironment.mdx` teaches, compiled so the page cannot drift from the tree:
+    // a direction declared once, an inner declaration that wins, and elevation shadows that read it.
+    #[component]
+    fn Page() -> impl IntoElement {
+        let env = use_signal(LightEnvironment::from_angles(135.0, 55.0));
+        let lamp = use_signal(LightEnvironment::from_angles(45.0, 20.0));
+        view! {
+            <Provider grant={LIGHT.provide(env)}>
+                <col gap=16>
+                    <g rounded=16 w=220 h=120 fill="#FFFFFF" shadow={Shadow::elevation(8.0)} />
+                    <Provider grant={LIGHT.provide(lamp)}>
+                        <g rounded=16 w=220 h=120 fill="#E8E8F0" shadow={Shadow::elevation(16.0)} />
+                    </Provider>
+                </col>
+            </Provider>
+        }
+    }
+    let _ = Page;
 }

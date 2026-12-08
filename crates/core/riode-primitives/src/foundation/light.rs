@@ -1,6 +1,24 @@
-// Single responsibility: global lighting direction for shadow stages.
+// Single responsibility: global lighting direction for shadow stages, and the channel that declares it.
 //
 // Shader-side notion: lives here now, `riode` no longer carries lighting.
+
+use riode::initContext;
+use riode::reactive::context::Context;
+
+/// The declared light every elevation shadow in a subtree resolves against.
+///
+/// A direction belongs to a scene, not to one box, so it is a provider's business: declare it once
+/// and every elevation shadow below reads it.
+///
+/// ```ignore
+/// let env = cx.signal(LightEnvironment::from_angles(120.0, 30.0));
+/// group().provider(LIGHT.provide(env)).child(card_with_elevation_shadow)
+/// ```
+///
+/// The read happens where the framework already resolves a context prop — during the node's own
+/// evaluation — so a nearer declaration wins and a changing one re-resolves the shadows under it.
+/// With nothing declared, [`LightEnvironment::DEFAULT`] answers and no shadow pays for the channel.
+pub static LIGHT: Context<LightEnvironment> = initContext!();
 
 /// Lighting direction shared by elevation-based shadows.
 ///

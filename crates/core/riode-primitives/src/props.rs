@@ -11,6 +11,7 @@ use crate::primitives::Fill;
 use crate::primitives::Opacity;
 use crate::primitives::Shadow;
 use crate::primitives::Squircle;
+use crate::foundation::{LightEnvironment, LIGHT};
 use riode::dsl::ApplyGroupProp;
 use riode::foundation::{BlendMode, Color, LayerPaint};
 use riode::impl_chain_group_prop;
@@ -228,6 +229,17 @@ impl ShadowProp {
 
 impl riode::reactive::prop::IntoProp<Shadow> for Shadow {
     fn into_prop(self) -> riode::reactive::prop::Prop<Shadow> {
+        // An elevation offset is a direction, and a direction is declared, not constant: the value
+        // therefore resolves where the node's providers are live, and a nearer `LIGHT` wins. A
+        // shadow whose layers all name their own offset reads no light, so it stays static and pays
+        // nothing for a channel it cannot use.
+        if self.resolves_through_light() {
+            return riode::reactive::prop::Prop::Context(
+                LIGHT
+                    .get_or(LightEnvironment::DEFAULT)
+                    .map(move |declared| self.clone().with_light(declared)),
+            );
+        }
         riode::reactive::prop::Prop::Static(self)
     }
 }

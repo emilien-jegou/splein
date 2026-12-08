@@ -41,6 +41,12 @@ pub struct Shadow {
     pub spread: f32,
     pub inset: bool,
     layers: Vec<ShadowLayer>,
+    /// The light an elevation offset resolves against.
+    ///
+    /// Not a prop: it is baked where the shadow value is built, which is where a declared
+    /// [`LIGHT`](crate::foundation::LIGHT) is readable (`props.rs`). Everything downstream —
+    /// the uniform block and the outsets a node reserves — therefore reads one direction.
+    light: LightEnvironment,
 }
 
 pub trait IntoF32 {
@@ -150,6 +156,7 @@ impl Shadow {
             spread: 0.0,
             inset: false,
             layers: Vec::new(),
+            light: LightEnvironment::DEFAULT,
         }
     }
 
@@ -242,6 +249,28 @@ impl Shadow {
         &self.layers
     }
 
+    /// The light this shadow resolves its elevation against.
+    #[must_use]
+    pub fn light(&self) -> LightEnvironment {
+        self.light
+    }
+
+    /// Bakes the declared light into the shadow. Crate-internal: a caller declares a
+    /// [`LIGHT`](crate::foundation::LIGHT) provider rather than setting one box's direction.
+    pub(crate) fn with_light(mut self, light: LightEnvironment) -> Self {
+        self.light = light;
+        self
+    }
+
+    /// Whether this shadow has an offset only a light direction can answer.
+    ///
+    /// Explicit offsets name their own direction, and a layer that states `offset: Some(_)` does
+    /// too, so a shadow made entirely of those must not pay for the channel.
+    #[must_use]
+    pub(crate) fn resolves_through_light(&self) -> bool {
+        self.offset == ShadowOffset::Elevation && self.layers.iter().any(|l| l.offset.is_none())
+    }
+
     pub fn resolve_offset(&self, light: &LightEnvironment) -> (f32, f32) {
         match self.offset {
             ShadowOffset::Elevation => light.offset_for(self.elevation),
@@ -283,6 +312,7 @@ impl Default for Shadow {
             elevation: 0.0,
             blend: BlendMode::Normal,
             shape: ShadowShape::Box,
+            light: LightEnvironment::DEFAULT,
         }
     }
 }
@@ -391,7 +421,7 @@ impl Pass for Shadow {
         ]);
         values[8..12].copy_from_slice(&geo.corners);
         for (index, layer) in self.layers.iter().take(6).enumerate() {
-            let (offset_x, offset_y) = self.layer_offset(&LightEnvironment::DEFAULT, layer);
+            let (offset_x, offset_y) = self.layer_offset(&self.light, layer);
             let vector = 12 + index * 8;
             values[vector..vector + 4].copy_from_slice(&[
                 offset_x,
@@ -412,7 +442,7 @@ impl Pass for Shadow {
             .iter()
             .take(6)
             .fold(Outsets::ZERO, |outsets, layer| {
-                let (dx, dy) = self.layer_offset(&LightEnvironment::DEFAULT, layer);
+                let (dx, dy) = self.layer_offset(&self.light, layer);
                 let pad = (self.spread + layer.extent.max(3.0 * layer.softness.max(0.5))).max(0.0);
                 outsets.max(Outsets {
                     left: pad - dx,

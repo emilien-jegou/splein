@@ -570,15 +570,40 @@ line of code before a page can tell the truth.
   - Gate: the thirteen pages move from hash-only to compiled, and the script's `NOT_COMPILED` table
     is empty.
 
-- [ ] 🐛 **`27LightEnvironment` promises a declaration nothing consumes** — the page says "one
-  declaration feeds every glass surface in the subtree", but no API takes a declared environment:
-  shadows resolve against `LightEnvironment::DEFAULT` inside the engine, and the worked example has
-  to build the offset and pass it by hand (`env.offset_for(8.0)` into `Shadow::web_like`). Either the
-  page stops promising a declaration, or the declaration becomes a prop.
-  - Why: this is the one page whose *subject* is a promise the code does not keep, so it is a decision
-    before it is a page.
-  - Where: `27LightEnvironment.mdx`, `crates/core/riode-primitives/src/foundation/light.rs`.
-  - Gate: the page's sentences and the API agree, whichever way the decision goes.
+- [ ] 🧭 **A light direction is declared once, and the page teaches the declaration** (landed
+  2026-12-16, from the row that used to read *"`27LightEnvironment` promises a declaration nothing
+  consumes"*) — the page promised "one declaration feeds every glass surface in the subtree" while
+  the engine resolved every elevation shadow against `LightEnvironment::DEFAULT` inside the uniform
+  writer, and the page had to spell the type as `riode_primitives::foundation::LightEnvironment` to
+  mention it at all. The promise is real now: `LIGHT` is a context channel
+  (`riode::paint`), an elevation shadow resolves it where a context prop resolves — during the
+  node's own evaluation — and bakes the direction into the value, so the uniform block and the
+  outsets a node reserves read one direction. A shadow whose layers all state their own offset
+  stays a constant and reads no light.
+  - Cost: an elevation shadow is a `Prop::Context`, i.e. a dynamic paint binding, where it used to be
+    a constant. Paid only by shadows that actually consult the light; on a settled signal it
+    evaluates once and never invalidates.
+  ```rust
+  // before — the direction was a constant the engine picked, and the app recomputed the offset by hand
+  let env = riode_primitives::foundation::LightEnvironment::from_angles(135.0, 55.0);
+  let (dx, dy) = env.offset_for(8.0);
+  <g shadow={Shadow::web_like(dx, dy, 24.0, 0.0, Color::BLACK)} />
+
+  // after — one declaration for the subtree, and an elevation that reads it
+  <Provider grant={LIGHT.provide(env)}>
+      <g rounded=16 shadow={Shadow::elevation(8.0)} />
+  </Provider>
+  ```
+  - Gate: `the_declared_light_compiles_as_the_page_spells_it` (`paint_vocabulary`) compiles the
+    spelling the page teaches, and the two probes read the offset lanes back —
+    `a_declared_light_reaches_the_shadow_a_subtree_paints`,
+    `an_undeclared_light_is_the_default_direction`.
+  - Still owed, and it is one edit: the page's **headline** example is the by-hand form it always
+    taught (`riode_primitives::…::web_like(dx, dy, …)`), and that template is what
+    `documentation_page_snippets` compiles, so swapping it means regenerating a committed file from
+    an uncommitted page. A `## Declaring one` section was written under it in the working tree on
+    2026-12-16; the headline swap is the owner's commit.
+
 
 ## Pages that do not exist
 
