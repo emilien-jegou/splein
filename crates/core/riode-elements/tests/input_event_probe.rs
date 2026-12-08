@@ -32,15 +32,14 @@ fn on_the_run(text: riode_core::reactive::Signal<String>) -> impl IntoElement {
     }
 }
 
-/// The container's door: the same callback handed to the runs it owns. `text:` is "my runs", `on:`
-/// is "this tag", so the two spellings are not two names for one slot — they are two targets.
-#[allow(dead_code)]
-fn on_the_container(text: riode_core::reactive::Signal<String>) -> impl IntoElement {
-    let mirror = text;
-    view! {
-        <col text:on-input={move |edit: &InputInfo| mirror.set(edit.text.clone())}>"ab"</col>
-    }
-}
+/// And the container has no door to it: a handler is not styling.
+///
+/// `text:` is "the runs I own", which is why it carries values — a fill, a size, a wrap. An event is
+/// not a value: a handler belongs to the tag whose state it reads, so it is written on the `<text>`
+/// itself. That refusal is pinned where the name resolves, as a macro test:
+/// `primitives::attr::event_spelling_tests::the_text_namespace_carries_no_handler`. A container that
+/// wants to expose a run's edit as its own event is a component with a prop (`riode-widgets`'
+/// `Input`), not an attribute.
 
 #[test]
 fn the_payload_is_the_content_after_the_edit() {

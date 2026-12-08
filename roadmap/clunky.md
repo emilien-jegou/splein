@@ -34,9 +34,12 @@ item carries a priority: `p1` is "an app author meets this today".
 - **An event is a member of `on`, and the run's edit callback is one.** It is spelled `on:input` — a
   member of the same namespace as `on:click`, with a payload (`InputInfo { text }`) — and a flat
   `on-input` is refused by name, because a flat event name resolves by name-mangling alone and so can
-  never tell an author which events exist. A container hands the same callback to its own runs as
-  `text:on-input`: `text:` is "my runs", `on:` is "this tag", so those are two targets, not two names
-  for one slot.
+  never tell an author which events exist.
+- **A handler is not styling, so `text:` carries none.** The `text:` namespace is "the runs I own"
+  and carries *values* (`text:fs`, `text:color`, …); an event belongs to the tag whose state it
+  reads, so a run's `on:input` is written on the `<text>` itself and `text:on-input` is refused with
+  the member list. A container that wants a run's edit as its own event is a component with a prop
+  (`riode-widgets`' `Input`).
 - **An edit callback is a notification, not a filter.** The edit has landed and the key was consumed
   before `on:input` runs; the app's own key handlers run *before* the focused run writes
   (`dispatch_key` walks them first and stops at the leaf only when it consumed). So there is nothing

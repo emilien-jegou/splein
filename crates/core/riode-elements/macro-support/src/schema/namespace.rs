@@ -22,10 +22,14 @@ use riode_grammar::namespace::{flatten, Namespace};
 /// holds the two together because a member's setter is derived from its name.
 ///
 /// `input` is the one member whose setter is not `GroupElement`'s: an edit belongs to a text run, so
-/// `<text on:input=…>` reaches `TextElement::on_input`, and a container hands the same callback to
-/// its own runs as `text:on-input` (the `text:` namespace is "my runs", `on:` is "this tag"). It is
-/// a member here because it is an event like the rest, and a run's edit callback spelled `on-input`
-/// was the one event outside the namespace — a second door to the same word.
+/// `<text on:input=…>` reaches `TextElement::on_input`. It is a member here because it is an event
+/// like the rest — a run's edit callback used to be spelled `on-input`, flat, which is the one event
+/// that could not be listed.
+///
+/// It has no container form, and that is deliberate: `text:` carries *values* ("the runs I own"), and
+/// a handler is not one — it belongs to the tag whose state it reads. A container that wants to
+/// expose a run's edit as its own event is a component with a prop (`riode-widgets`' `Input`), which
+/// is also why `text:on-input` is not a member of the `text` namespace.
 pub const ON_MEMBERS: &[&str] = &[
     "blur",
     "click",

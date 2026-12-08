@@ -164,6 +164,12 @@ fn col_and_row_carry_the_text_namespace_too() {
 /// Every `text:` attribute the container documents, spelled once. The schema table and the
 /// setter list are hand-written, so the only proof they cannot drift is a compile: a name in
 /// one list and not the other either fails here or silently styles nothing.
+///
+/// Run **styling** only, and that is the point of the namespace: `text:` is "the runs I own", so it
+/// carries values. An event is not one — a handler belongs to the tag whose state it reads, so
+/// `on:input` is written on the `<text>` itself and `text:on-input` is refused by name. A container
+/// that wants to *expose* a run's edit as its own event is a component with a prop, not an
+/// attribute.
 #[test]
 fn every_text_namespace_attribute_is_accepted_and_reaches_the_run() {
     let probe = painted(IntoElement::into_element(view! {
@@ -194,7 +200,6 @@ fn every_text_namespace_attribute_is_accepted_and_reaches_the_run() {
             text:glyph-shadow=GlyphShadow::web_like(0.0, 2.0, 4.0, 0.0, red())
             text:lh="1.4"
             text:ls=0.5
-            text:on-input={move |_: &riode_core::input::InputInfo| {}}
         >"Ab"</g>
     }));
     assert_eq!(probe.runs.len(), 1, "the run is what the namespace styles");

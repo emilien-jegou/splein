@@ -243,6 +243,26 @@ mod event_spelling_tests {
     ///
     /// One name, one door: `on-input` reached `on_input` by name-mangling alone, so it could never
     /// tell an author which events exist — the whole reason the namespace is the resolution point.
+    /// A run's events are written on the run: `text:` is "the runs I own" and carries *values*, so
+    /// no handler is a member of it.
+    ///
+    /// The refusal is the namespace answering, which is why it lists the members an author *can*
+    /// write — and a container that wants a run's edit as its own event is a component with a prop.
+    #[test]
+    fn the_text_namespace_carries_no_handler() {
+        let message = crate::engine::view_expand(quote! {
+            <col text:on-input={move |_e: &riode_core::input::InputInfo| {}}>"x"</col>
+        })
+        .err()
+        .map(|error| error.to_string())
+        .unwrap_or_default();
+        assert!(
+            message.contains("not a member of the `text` namespace"),
+            "{message}"
+        );
+        assert!(!message.contains("`on_input`"), "no member is a handler: {message}");
+    }
+
     #[test]
     fn a_flat_event_name_is_refused_with_its_namespaced_spelling() {
         let message = crate::engine::view_expand(quote! {

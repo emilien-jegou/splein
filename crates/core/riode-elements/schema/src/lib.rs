@@ -183,7 +183,6 @@ pub const GROUP_PROPERTIES: &[GroupProperty] = &[
     property!("text_mask", BUILTIN | LITERAL),
     property!("text_max_chars", BUILTIN | LITERAL),
     property!("text_max_lines", BUILTIN | LITERAL),
-    property!("text_on_input", BUILTIN),
     property!("text_overflow", BUILTIN | LITERAL),
     property!("text_selectable", BUILTIN | LITERAL),
     property!("text_selection_fill", BUILTIN | LITERAL),

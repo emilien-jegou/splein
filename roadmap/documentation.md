@@ -437,11 +437,13 @@ fragment but an opening example may not.
   now two hops away from the truth:
   ```rust
   <text editable=true on:input={move |edit: &InputInfo| seen.set(edit.text.clone())}>"ab"</text>
-  <col text:on-input={move |edit: &InputInfo| seen.set(edit.text.clone())}>"ab"</col>
   ```
-  It should say three things: the attribute is a member of `on` like every event; the payload is the
-  whole content after the edit (owned, so a `'static` handler can hold it); and it is a notification —
-  a refusal is `max-chars`/`single-line` or an `on:key` handler, which runs before the run writes.
+  It should say four things: the attribute is a member of `on` like every event, written on the run
+  that owns the edit (there is no `text:on-input` — `text:` carries values, not handlers, and a
+  container that wants the event is a component with a prop, `riode-widgets`' `Input`); the payload is
+  the whole content after the edit (owned, so a `'static` handler can hold it); it is a notification —
+  a refusal is `max-chars`/`single-line` or an `on:key` handler, which runs before the run writes; and
+  the flat `on-input` is refused.
   - Gate: `22SelectableText.mdx` and `38Components.mdx` show `on:input` with the payload, and the
     snippets compile.
 

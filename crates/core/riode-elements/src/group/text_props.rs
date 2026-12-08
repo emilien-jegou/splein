@@ -134,5 +134,4 @@ text_props! {
     text_lh: impl Into<LineHeight> => lh,
     text_ls: impl Into<LetterSpacing> => ls,
     text_color: impl IntoProp<Color> => color,
-    text_on_input: impl Fn(&riode_core::input::InputInfo) + 'static => on_input,
 }
