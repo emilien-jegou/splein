@@ -11,7 +11,7 @@ pub use shorthands::GroupShorthands;
 
 pub use riode_core::dsl::{flatten_segments, index_keyed_list, keyed_list, ChildSegment};
 
-use riode_core::dsl::axis::{AxisSpec, HasAxes, DISABLED, FOCUSED, HOVERED, PRESSED, SELECTED};
+use riode_core::dsl::axis::{AxisSpec, HasAxes};
 use riode_core::dsl::core_props::CoreProps;
 use riode_core::dsl::element::{Element, IntoElement};
 use riode_core::dsl::element_ref::ElementRef;

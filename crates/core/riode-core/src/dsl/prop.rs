@@ -73,6 +73,23 @@ impl IntoProp<Size> for Computed<f32> {
     }
 }
 
+// A live value that lands in a sizing slot: `w={@progress * 300.0}` reads an `f32` and the slot
+// wants a `Sizing`, so the conversion happens where the prop is evaluated rather than at the call
+// site. The same pair the signal lane already has, one level of indirection further out.
+impl IntoProp<Sizing> for Prop<f32> {
+    fn into_prop(self) -> Prop<Sizing> {
+        Prop::Dynamic(std::rc::Rc::new(move || {
+            Sizing::of(Size::Fixed(self.evaluate()))
+        }))
+    }
+}
+
+impl IntoProp<Size> for Prop<f32> {
+    fn into_prop(self) -> Prop<Size> {
+        Prop::Dynamic(std::rc::Rc::new(move || Size::Fixed(self.evaluate())))
+    }
+}
+
 impl IntoProp<Sizing> for Signal<f32> {
     fn into_prop(self) -> Prop<Sizing> {
         Prop::Dynamic(std::rc::Rc::new(move || Sizing::of(Size::Fixed(self.get()))))

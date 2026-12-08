@@ -314,11 +314,20 @@ impl<T: Clone + 'static> Axis<T> {
 5. ✓ **landed** `Axis<bool>::is_set` — a flag reads `false` when nothing wrote it, and the method
    exists only for `Axis<bool>`, so a bare `if @progress` is a "no method" error instead of a
    plausible `false`.
-6. Value position: the `Prop::dynamic` wrapper, plus the `IntoProp<Args> for Prop<T>` pairs a typed
-   prop needs. **It needs a token pre-pass**: `@name` is only valid in *name* position
-   (`rstml::NodeName::Exposed`), so `w={@progress * 300.0}` does not parse as an `Expr` today. The
-   pass rewrites `@ident` inside each tag's attribute brace groups before rstml sees the stream,
-   substituting the same accessor the conditions use, and marks the value live.
+6. ✓ **landed** Value position. `@name` in a value needed a **token pre-pass**, because `@name` is
+   only valid in *name* position (`rstml::NodeName::Exposed`) — `w={@progress * 300.0}` does not parse
+   as an `Expr` at all. `engine/axis_value.rs` runs ahead of the parser and rewrites each tag's value
+   groups, and one rule covers every prop and every type: **a value that mentions an axis is live**.
+   The whole expression becomes `axis::__riode_axis_live(move || …)`, the marker the scan looks for to
+   know the tag must mint its handle at all (a tag with no condition and no override still binds one
+   when a value reads an axis). `@name` inside an `if` arm's body is rewritten too, and a tag that
+   declares no axes gets a `compile_error!` at the name instead of a parse error in the middle of an
+   expression. Two conversions the live value needed (`Propf32 → Sizing/Size`, the same pairs the
+   signal lane has); a `Prop<f32>` reaching a `Sizing` slot is now one impl, and `scroll/thumb.rs`
+   spells its two sizes as typed props because `f32` reaching both a `Sizing` and a `Prop<f32>` slot
+   stopped being inferrable as one tuple. Two probes, one per lane: a body reading its own axis
+   (`w={@progress * 300.0 + 40.0}`, 40 → 340 after the press) and a call site reading the child's
+   (`<Frame w={@progress * 300.0 + 40.0} />`).
 7. `Axis::set` + `IntoAxis` for override and forward, replacing the `IntoProp::<bool>` coercion in
    `axis_writes`.
 8. A probe per remaining position: a typed value, a struct axis, a forward.

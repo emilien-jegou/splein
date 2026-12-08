@@ -192,7 +192,17 @@ pub(crate) fn element_expr(el: &Element, flow: &FlowTables) -> syn::Result<Token
     // every arm's condition captures a clone — one mask from the call site
     // through the body to the router.
     let (axis_conditions, cond_exposed, axis_assertions) = component_axis_arms(el, &tag);
-    let has_axis_work = !axis_conditions.is_empty() || !overrides.is_empty();
+    let reads_an_axis = el.attributes().iter().any(|a| match a {
+        rstml::node::NodeAttribute::Attribute(attr) => {
+            crate::engine::generic::value_reads_axis(attr)
+        }
+        rstml::node::NodeAttribute::Conditional(cond) => cond
+            .attributes
+            .iter()
+            .any(|nested| matches!(nested, rstml::node::NodeAttribute::Attribute(attr) if crate::engine::generic::value_reads_axis(attr))),
+        _ => false,
+    });
+    let has_axis_work = !axis_conditions.is_empty() || !overrides.is_empty() || reads_an_axis;
     if has_axis_work {
         chain = quote! { #chain.axes(__caxes.clone()) };
     }

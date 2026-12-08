@@ -7,6 +7,7 @@ pub(crate) mod child_if;
 pub(crate) mod child_match;
 pub(crate) mod component_arms;
 pub(crate) mod attr_node;
+pub(crate) mod axis_value;
 pub(crate) mod children;
 pub(crate) mod flow;
 pub(crate) mod flow_util;
@@ -31,6 +32,10 @@ use rstml::node::Node;
 
 pub(crate) fn view_expand(tokens: TokenStream2) -> syn::Result<TokenStream2> {
     let tokens = shorthand::rewrite(tokens)?;
+    // `@name` inside an attribute value is a read, not a name: it becomes the tag's typed accessor
+    // and the value becomes live, before the parser (which only knows `@name` in name position)
+    // ever sees it.
+    let tokens = axis_value::rewrite(tokens);
     let mut flow = flow::FlowTables::default();
     let rewritten = flow.extract(tokens);
     flow.warn();

@@ -58,6 +58,14 @@ fn is_text_named_prop(key: &str) -> bool {
     key.starts_with("text_")
 }
 
+/// Whether a tag is a component: everything the builtin element list does not name.
+///
+/// The DSL reads a tag by its spelling, so this is the same rule the lowering uses to decide
+/// between an element builder and a component record — not a second opinion about it.
+pub(crate) fn is_component_tag(tag: &str) -> bool {
+    !is_builtin_element(tag)
+}
+
 fn is_builtin_element(tag: &str) -> bool {
     matches!(
         tag,
@@ -338,6 +346,21 @@ struct AttributeScan {
     /// An explicit `when=bag` attribute: a call-site conditional bag the
     /// body's box applies (T5.9).
     when_binding: Option<TokenStream2>,
+    /// A value that reads an axis (`w={@progress * 300.0}`): the tag has to mint its handle even
+    /// with no condition and no override, because the read is a live one.
+    axis_values: bool,
+}
+
+/// Whether an attribute's value reads an axis — `w={@progress * 300.0}`.
+///
+/// The value pass rewrote the read into a call to `axis::__riode_axis_live`, which is what makes the
+/// prop live; spotting that call is how the scan learns the tag must mint its handle at all.
+pub(crate) fn value_reads_axis(attr: &rstml::node::KeyedAttribute) -> bool {
+    attr.value().is_some_and(|value| {
+        quote::quote!(#value)
+            .to_string()
+            .contains(crate::engine::axis_value::LIVE_MARKER)
+    })
 }
 
 fn scan_attributes(tag: &str, el: &Element) -> syn::Result<AttributeScan> {
@@ -348,12 +371,22 @@ fn scan_attributes(tag: &str, el: &Element) -> syn::Result<AttributeScan> {
         axis_conditions: Vec::new(),
         axes_splat: None,
         when_binding: None,
+        axis_values: false,
     };
     let mut seen_props = std::collections::HashSet::new();
     for a in el.attributes() {
+        if let NodeAttribute::Conditional(cond) = a {
+            // An arm's own values are values too: `if @hovered { w={@progress * 2.0} }`.
+            scan.axis_values |= cond
+                .attributes
+                .iter()
+                .any(|nested| matches!(nested, NodeAttribute::Attribute(attr) if value_reads_axis(attr)));
+            continue;
+        }
         let NodeAttribute::Attribute(attr) = a else {
             continue;
         };
+        scan.axis_values |= value_reads_axis(attr);
         let key = node_name_string(&attr.key);
         reject_longhand(tag, &key, &attr.key)?;
         reject_flow(tag, &key, false, &attr.key)?;
@@ -540,7 +573,8 @@ fn apply_attributes(
     // `if @axis` closure captures a clone.
     let axes_bound = !scan.axis_conditions.is_empty()
         || !scan.axis_overrides.is_empty()
-        || scan.axes_splat.is_some();
+        || scan.axes_splat.is_some()
+        || scan.axis_values;
     let mut out = if axes_bound {
         quote! { #tag_ident::build().axes(__axes.clone()) }
     } else {

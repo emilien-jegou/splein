@@ -200,9 +200,10 @@ fragment but an opening example may not.
 
   A bare `if @hovered` is `Axis<bool>::is_set`, so an unwritten flag reads `false` (momentary means
   "true while it holds"); a bare `if @progress` is a "no method" error rather than a silent `false`,
-  because `is_set` exists only for `Axis<bool>`. What pages must not teach yet: the *value* position
-  (`w={@progress * 300.0}`) does not parse — `@name` is a name, not an expression — and neither do
-  forwarding (`@hovered={hovered}` beyond a bool override) or struct axes.
+  because `is_set` exists only for `Axis<bool>`. A `!` negates any predicate (`if !@hovered`), and a
+  **value that mentions an axis is live**: `w={@progress * 300.0}` re-reads on every resolution
+  instead of freezing at build time. What pages must not teach yet: forwarding
+  (`@hovered={hovered}` beyond a bool override) and struct axes.
   - Why: this is the first page a reader can write a threshold from, and the gap list is what stops
     them from trusting a half-true example.
   - Where: the axes pages (`roadmap/axes.md` owns them) and `38Components.mdx`.

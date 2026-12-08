@@ -272,6 +272,19 @@ impl Axes {
     }
 }
 
+/// A value read from an axis: the marker a view's `@name` in a value position expands to.
+///
+/// `w={@progress * 300.0}` cannot be a snapshot — the expression would freeze at build time and
+/// look identical at the call site — so the whole expression becomes this closure, and the prop
+/// re-reads it wherever it resolves. The name is deliberately ugly: it appears in generated code
+/// and in one macro's marker check, never in an app.
+#[doc(hidden)]
+pub fn __riode_axis_live<T: Clone + 'static>(
+    read: impl Fn() -> T + 'static,
+) -> crate::reactive::prop::Prop<T> {
+    crate::reactive::prop::Prop::dynamic(read)
+}
+
 /// A read handle to one named axis of one instance.
 ///
 /// It cannot be written: the writer is the component that owns the state, or the engine. A caller

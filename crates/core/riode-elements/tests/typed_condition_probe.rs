@@ -10,6 +10,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use riode_core::dsl::axis::AxesGroup;
+use riode_core::foundation::Sizing;
+use riode_core::reactive::prop::Prop;
 use riode_core::dsl::element::Element;
 use riode_core::dsl::IntoElement;
 use riode_core::reactive::{Cx, ReactiveRuntime, use_signal};
@@ -99,6 +101,124 @@ mod probe {
         );
     }
 
+
+
+    /// A value that mentions an axis is live: `w={@progress * 300.0}` cannot be a snapshot, or it
+    /// would freeze at build time and look identical at the call site. The pass wraps the whole
+    /// expression, so the box's width follows the child's own axis.
+    #[axes]
+    pub struct TrackAxes {
+        progress: f32,
+    }
+
+    #[component]
+    fn Track(#[axe(group)] axes: TrackAxes) -> impl IntoElement {
+        let progress = use_signal(0.0_f32);
+        expose!(progress = progress);
+        let grow = progress;
+        view! {
+            <g
+                key={"track"}
+                @=axes
+                when={props_when}
+                w={@progress * 300.0 + 40.0}
+                h=20.0
+                fill=0x333333
+                on:click={move |_| grow.set(1.0)}
+            />
+        }
+    }
+
+    /// A host box: the root of an engine is laid out with the window's own tight constraints, so
+    /// the box whose width the axis drives has to sit inside one.
+    #[component]
+    fn Ruler() -> impl IntoElement {
+        view! {
+            <g w=600.0 h=200.0>
+                <Track />
+            </g>
+        }
+    }
+
+    #[test]
+    fn a_value_that_reads_an_axis_is_live() {
+        let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+        runtime.borrow_mut().begin_build_window();
+        let cx = Cx::new(Rc::clone(&runtime));
+        let root: Element = cx.enter_keyed("ruler", || RulerProps::props().build());
+        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 600, 200);
+        runtime.borrow_mut().end_build_window(true);
+        engine.advance(1.0 / 60.0);
+        engine.frame();
+        let width = |engine: &Engine| {
+            engine
+                .rect("track")
+                .expect("the track box is laid out")
+                .width
+        };
+        assert_eq!(width(&engine), 40.0, "`0 * 300 + 40` before the press");
+
+        engine.queue_pointer_down(10.0, 10.0);
+        engine.queue_pointer_up(10.0, 10.0);
+        engine.advance(1.0 / 60.0);
+        engine.frame();
+        assert_eq!(
+            width(&engine),
+            340.0,
+            "the width followed the axis instead of freezing at build time"
+        );
+    }
+
+
+    /// The same read at a *call site*: `w={@progress * 300.0}` is the spelling a page shows, and the
+    /// prop it lands on is the component's own (`Prop<Sizing>`), so the live value crosses the
+    /// component boundary rather than staying inside the body.
+    #[component]
+    fn Frame(#[axe(group)] axes: TrackAxes, w: Prop<Sizing>) -> impl IntoElement {
+        let progress = use_signal(0.0_f32);
+        expose!(progress = progress);
+        let grow = progress;
+        view! {
+            <g
+                key={"frame"}
+                @=axes
+                when={props_when}
+                w={w}
+                h=20.0
+                fill=0x333333
+                on:click={move |_| grow.set(1.0)}
+            />
+        }
+    }
+
+    #[component]
+    fn Sheet() -> impl IntoElement {
+        view! {
+            <g w=600.0 h=200.0>
+                <Frame w={@progress * 300.0 + 40.0} />
+            </g>
+        }
+    }
+
+    #[test]
+    fn a_call_site_value_reads_the_childs_axis_live() {
+        let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+        runtime.borrow_mut().begin_build_window();
+        let cx = Cx::new(Rc::clone(&runtime));
+        let root: Element = cx.enter_keyed("sheet", || SheetProps::props().build());
+        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 600, 200);
+        runtime.borrow_mut().end_build_window(true);
+        engine.advance(1.0 / 60.0);
+        engine.frame();
+        let width = |engine: &Engine| engine.rect("frame").expect("laid out").width;
+        assert_eq!(width(&engine), 40.0, "`0 * 300 + 40` before the press");
+
+        engine.queue_pointer_down(10.0, 10.0);
+        engine.queue_pointer_up(10.0, 10.0);
+        engine.advance(1.0 / 60.0);
+        engine.frame();
+        assert_eq!(width(&engine), 340.0, "the caller's prop followed the axis");
+    }
 
     /// `if !@hovered` — a predicate can be negated, on its own or inside a join, and the read is
     /// still the declaration's own accessor.

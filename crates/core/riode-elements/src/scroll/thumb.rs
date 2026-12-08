@@ -8,9 +8,9 @@ use super::*;
 use super::imports::*;
 use riode_core::dsl::element::Element;
 use riode_core::dsl::IntoElement;
-use riode_core::foundation::{Anchor, Chain, Direction};
+use riode_core::foundation::{Anchor, Chain, Direction, Sizing};
 use riode_core::input::{DragInfo, HoverInfo, PointerEvent, Propagation};
-use riode_core::reactive::prop::IntoProp;
+use riode_core::reactive::prop::{IntoProp, Prop};
 use riode_core::reactive::Signal;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -134,20 +134,26 @@ pub(crate) fn scroll_thumb(args: ThumbArgs<'_>) -> Element {
     let up = Rc::clone(&drag);
     let extent = *size;
     let span = *travel;
+    // One typed prop per number, then the arms only choose an order: `f32` reaches both a `Sizing`
+    // and a `Prop<f32>` slot, and the two arms cannot be inferred apart as one tuple.
+    let thumb: Prop<Sizing> = THUMB_WIDTH.into_prop();
+    let along: Prop<Sizing> = extent.into_prop();
+    let inset: Prop<f32> = (-THUMB_INSET).into_prop();
+    let along_pos: Prop<f32> = (*pos).into_prop();
     let (anchor, width, height, x, y) = match direction {
         Direction::Vertical => (
             Anchor::TopRight,
-            THUMB_WIDTH.into_prop(),
-            extent.into_prop(),
-            (-THUMB_INSET).into_prop(),
-            (*pos).into_prop(),
+            thumb,
+            along,
+            inset,
+            along_pos,
         ),
         Direction::Horizontal => (
             Anchor::BottomLeft,
-            extent.into_prop(),
-            THUMB_WIDTH.into_prop(),
-            (*pos).into_prop(),
-            (-THUMB_INSET).into_prop(),
+            along,
+            thumb,
+            along_pos,
+            inset,
         ),
     };
     let opacity = *op;
