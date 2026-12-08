@@ -55,10 +55,9 @@ fn off() -> AxisValue {
 pub const HOVERED: AxisSpec = AxisSpec {
     name: "hovered",
     kind: AxisKind::Momentary,
-    /// What the axis reads before anything publishes it: a momentary axis is *off*, not unknown —
-    /// "true while it holds" means it does not hold yet, and that is a value, not a gap. Without the
-    /// default a typed read of an unwritten `hovered` panics, which turns "the pointer is elsewhere"
-    /// into an incident.
+    // Off, not unknown: "true while it holds" means it does not hold yet, and that is a value. Without
+    // it a typed read of an unwritten `hovered` panics, which turns "the pointer is elsewhere" into an
+    // incident.
     default: Some(off),
 };
 
@@ -66,10 +65,9 @@ pub const HOVERED: AxisSpec = AxisSpec {
 pub const PRESSED: AxisSpec = AxisSpec {
     name: "pressed",
     kind: AxisKind::Momentary,
-    /// What the axis reads before anything publishes it: a momentary axis is *off*, not unknown —
-    /// "true while it holds" means it does not hold yet, and that is a value, not a gap. Without the
-    /// default a typed read of an unwritten `hovered` panics, which turns "the pointer is elsewhere"
-    /// into an incident.
+    // Off, not unknown: "true while it holds" means it does not hold yet, and that is a value. Without
+    // it a typed read of an unwritten `hovered` panics, which turns "the pointer is elsewhere" into an
+    // incident.
     default: Some(off),
 };
 
@@ -77,10 +75,9 @@ pub const PRESSED: AxisSpec = AxisSpec {
 pub const FOCUSED: AxisSpec = AxisSpec {
     name: "focused",
     kind: AxisKind::Momentary,
-    /// What the axis reads before anything publishes it: a momentary axis is *off*, not unknown —
-    /// "true while it holds" means it does not hold yet, and that is a value, not a gap. Without the
-    /// default a typed read of an unwritten `hovered` panics, which turns "the pointer is elsewhere"
-    /// into an incident.
+    // Off, not unknown: "true while it holds" means it does not hold yet, and that is a value. Without
+    // it a typed read of an unwritten `hovered` panics, which turns "the pointer is elsewhere" into an
+    // incident.
     default: Some(off),
 };
 
@@ -88,10 +85,9 @@ pub const FOCUSED: AxisSpec = AxisSpec {
 pub const DISABLED: AxisSpec = AxisSpec {
     name: "disabled",
     kind: AxisKind::Toggle,
-    /// What the axis reads before anything publishes it: a momentary axis is *off*, not unknown —
-    /// "true while it holds" means it does not hold yet, and that is a value, not a gap. Without the
-    /// default a typed read of an unwritten `hovered` panics, which turns "the pointer is elsewhere"
-    /// into an incident.
+    // Off, not unknown: "true while it holds" means it does not hold yet, and that is a value. Without
+    // it a typed read of an unwritten `hovered` panics, which turns "the pointer is elsewhere" into an
+    // incident.
     default: Some(off),
 };
 
@@ -99,10 +95,9 @@ pub const DISABLED: AxisSpec = AxisSpec {
 pub const SELECTED: AxisSpec = AxisSpec {
     name: "selected",
     kind: AxisKind::Selection,
-    /// What the axis reads before anything publishes it: a momentary axis is *off*, not unknown —
-    /// "true while it holds" means it does not hold yet, and that is a value, not a gap. Without the
-    /// default a typed read of an unwritten `hovered` panics, which turns "the pointer is elsewhere"
-    /// into an incident.
+    // Off, not unknown: "true while it holds" means it does not hold yet, and that is a value. Without
+    // it a typed read of an unwritten `hovered` panics, which turns "the pointer is elsewhere" into an
+    // incident.
     default: Some(off),
 };
 

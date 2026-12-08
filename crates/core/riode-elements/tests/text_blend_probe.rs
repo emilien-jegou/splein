@@ -112,6 +112,52 @@ fn a_containers_runs_inherit_the_blend_it_states() {
 }
 
 #[test]
+fn a_blended_run_lands_on_the_pass_its_box_paints_into() {
+    // The claim the page will make, as far as code can make it: a multiplied run darkens what is
+    // *under it in paint order*, not "the layer around it". The run opens a layer of its own, and the
+    // box that holds it paints into the same pass, before it — so the run's landing blend composites
+    // over the box's own surface instead of over an isolated copy of the subtree.
+    //
+    // What this cannot say is whether the pixels look right: the GPU's blend is the engine's business,
+    // and a multiply over a solid is a frame the owner has to see.
+    let engine = mounted(|| {
+        view! {
+            <g w=240.0 h=120.0 fill=0x204060>
+                <text fs=16 blend="multiply">"ink"</text>
+            </g>
+        }
+        .into_element()
+    });
+    let mut box_draw = None;
+    let mut run_layer = None;
+    for chunk in engine.scene().iter() {
+        let mut surface = None;
+        let mut layer = false;
+        for command in chunk.commands.iter() {
+            match command {
+                SceneCommand::DrawSurface { rect, .. } => surface = Some(*rect),
+                SceneCommand::BeginLayer { paint, .. } => {
+                    layer = paint.composite.is_some();
+                }
+                _ => {}
+            }
+        }
+        if layer {
+            run_layer = Some(surface.is_some());
+        }
+        if surface.is_some() {
+            box_draw = surface;
+        }
+    }
+    assert!(box_draw.is_some(), "the box states a fill, so it paints a surface");
+    assert_eq!(
+        run_layer,
+        Some(true),
+        "the run's layer is opened in the chunk that also paints the box's surface: one pass, in order"
+    );
+}
+
+#[test]
 fn a_producer_carries_the_mode_and_the_frame_follows_it() {
     // The live half: the mode is a producer, so the leaf keeps a paint binding and a drain
     // re-composites. Without the translation into `bindings.paint` the run would paint the mode it

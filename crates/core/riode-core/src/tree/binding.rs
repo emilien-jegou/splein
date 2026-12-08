@@ -294,13 +294,24 @@ impl NodeBindings {
         false
     }
 
-    /// Evaluates the paint rule, if this node has one.
+    /// Evaluates the paint rule under `sub`, the node's own paint subscriber.
     ///
-    /// The caller decides what an observer is: reconcile resolves it under the node's own paint
-    /// subscriber so the reads inside the rule become this node's dependencies.
-    pub fn inner_paint(&self) -> Option<LayerPaint> {
-        let b = self.inner.as_ref()?;
-        b.paint.as_ref().map(|rule| rule())
+    /// The observer is a *parameter* because a rule is a closure over conditions, and a condition
+    /// reads a signal or an axis: that read is what subscribes this node to whatever the rule asked.
+    /// Resolved outside an observer, the rule keeps no dependency and the frame that should requeue it
+    /// never comes back — so there is no door here that resolves one without naming who is watching.
+    /// The guard is pushed here rather than by the caller, so a panic inside the rule releases it.
+    pub fn inner_paint(
+        &self,
+        sub: crate::reactive::SubscriberId,
+        runtime: &Rc<std::cell::RefCell<crate::reactive::ReactiveRuntime>>,
+    ) -> Option<LayerPaint> {
+        let rule = self.inner.as_ref()?.paint.as_ref()?;
+        let _observer = crate::reactive::runtime::ObserverGuard::push(
+            runtime,
+            crate::reactive::Observer::Subscriber(sub),
+        );
+        Some(rule())
     }
 
     /// Updates leaf-owned state without teaching core the concrete leaf type.

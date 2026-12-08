@@ -403,14 +403,9 @@ impl ElementNode for SurfaceElement {
         // all — the shape of a frame that never comes back.
         let paint_now = {
             let bindings = arena.get(id).state.core.bindings.clone();
-            if let Some(sub) = p_sub {
-                runtime.borrow_mut().push_observer(Observer::Subscriber(sub));
-            }
-            let resolved = bindings.inner_paint();
-            if p_sub.is_some() {
-                runtime.borrow_mut().pop_observer();
-            }
-            resolved
+            // The subscriber *is* the request to observe: with none there is no rule to resolve (an
+            // arm is what opens the paint lane), and with one the rule's reads become this node's.
+            p_sub.and_then(|sub| bindings.inner_paint(sub, runtime))
         };
         let node = arena.get_mut(id);
         if let Some(paint) = paint_now {

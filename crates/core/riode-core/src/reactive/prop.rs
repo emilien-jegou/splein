@@ -159,13 +159,24 @@ impl<T> PropDefault for Option<T> {
     }
 }
 
-/// "Nothing written" is the value's own default, stated.
+/// A value whose own default is what a slot states when nothing was written.
 ///
-/// A slot that has to hold a `Prop` from the first line (`GroupElement::padding`, which is one rule
-/// the parts merge into) needs a starting value, and `T::default()` is the one that states nothing —
-/// provided the slot's merge treats the default as its identity, which is why this is documented
-/// here rather than assumed at each use.
-impl<T: Default> Default for Prop<T> {
+/// The licence for [`Prop`]'s `Default`: a slot that has to hold a `Prop` from the first line
+/// (`GroupElement::padding`, one rule its parts merge into) needs a starting value, and `T::default()`
+/// is the one that states nothing — *provided the slot's merge treats the default as its identity*.
+/// That is a property of the type, not of the slot, so it is declared here once per type instead of
+/// being assumed at every field: a future `Prop<Something>` whose default is not its identity cannot
+/// inherit the lie, because it will not compile.
+pub trait PropIdentity: Default {}
+
+impl PropIdentity for bool {}
+impl PropIdentity for f32 {}
+impl PropIdentity for i32 {}
+impl PropIdentity for crate::foundation::Margin {}
+impl PropIdentity for crate::foundation::Padding {}
+
+/// "Nothing written" is the value's own default, stated. See [`PropIdentity`].
+impl<T: PropIdentity> Default for Prop<T> {
     fn default() -> Self {
         Prop::Static(T::default())
     }

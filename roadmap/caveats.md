@@ -33,7 +33,11 @@ producer follows the signal, and a container's `text:blend` reaches the runs it 
 the one member of a class — a prop accepted and never read — so the class got swept: every field of
 `TextElement`, `LeafProps`, `GroupElement` and `GroupDef` was grepped for a read outside its own setter,
 and the three that looked suspicious (`font_id`, `fit`, `timeline`) each resolve on a path the count does
-not show (`base_config`, `ImageConfig`, `scroll_timeline`). The failures below are ones the probes do **not** cover, and none of them
+not show (`base_config`, `ImageConfig`, `scroll_timeline`). Two rules that were documented rather than
+enforced became impossible instead: a paint rule has no door that resolves it without naming the
+subscriber that watches it (`NodeBindings::inner_paint` takes one and pushes the guard itself), and
+`Prop<T>: Default` is opt-in through `PropIdentity`, so a slot whose default is not its identity fails
+to compile rather than inheriting the lie. The failures below are ones the probes do **not** cover, and none of them
 is a regression from this turn's work.
 
 Two sweeps back that up, and they are cheap enough to repeat. Every `*_probe.rs` and `*_tests.rs` named
@@ -104,19 +108,6 @@ true".
   - Where: `core/src/dsl/surface.rs`, `macros/src/engine/props.rs` (`geometry_gate_setters`).
   - Gate: `clunky.md`'s item is answered; this record goes with it.
 
-- [ ] 🧱 **A paint rule only subscribes if it is resolved under an observer** — the surface wrapper
-  resolves a component's painted arms at reconcile, and the reads inside the arms (a signal, an axis
-  whose source is a signal) are what subscribe the node. Resolved outside an observer the arm has no
-  dependency, so the flip never requeues it and the frame never comes back: exactly the bug the
-  `PropsWhen` replacement first had. The wrapper pushes `Observer::Subscriber(p_sub)` around the
-  first resolution for this reason (`dsl/surface.rs`), and `NodeBindings::inner_paint` exists so a
-  caller other than the scheduler can decide what an observer is. Nothing enforces the rule — a
-  second caller that evaluates `paint` outside a drain would reintroduce it silently.
-  - Where: `core/src/dsl/surface.rs` (the `paint_now` block), `core/src/tree/binding.rs`
-    (`inner_paint`), `runtime/scheduler.rs` (`ObserverGuard`, the only other place that pushes one).
-  - Gate: `expose_probe::an_exposed_signal_drives_a_callers_paint` — a body that never mentions the
-    arm still repaints when the published signal flips.
-
 - [ ] 🧱 **The unsettled report is visibility, not a fix** — a frame that cannot settle is stopped at
   its budget and filed once, but the requeue keeps the loop alive: the frame pays 16 drain passes
   before layout (8 after) forever, and the incident's count grows each frame without limit. There is no
@@ -128,16 +119,6 @@ true".
   - Gate: a decision about what the engine does *after* the first report — deny the loop its passes for
     a frame, name the drain in the message, or both. None of it is needed to diagnose, all of it is
     needed to survive a bad app.
-
-- [ ] 🧭 **`Prop<T>: Default` is a convention, not an invariant** — a blanket `Default` gives every
-  prop "the value's own default stated", which is only honest where the field's merge treats that
-  default as its identity (`Padding::ZERO`, `Margin::ZERO`). A future `Prop` field whose default is not
-  its identity inherits a silent lie.
-  - Why: the impl exists so a composing slot can start from nothing; misuse looks correct and reads
-    nothing.
-  - Where: `core/src/reactive/prop.rs` (`impl<T: Default> Default for Prop<T>`).
-  - Gate: the doc comment (present) is the guard; a second user of the impl is the moment to reconsider
-    it.
 
 - [ ] 👁️ **No page was written for any spelling this branch added** — the five DSL changes are queued
   in `documentation.md` (component-tag size arms, `#[axe(default)]`, spacing parts and their arms, the
