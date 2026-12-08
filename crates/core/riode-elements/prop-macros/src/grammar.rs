@@ -32,13 +32,13 @@ pub(crate) fn filter_macro(input: TokenStream2) -> syn::Result<TokenStream2> {
     crate::primitives::value_parser::filter_value(&literal)
 }
 
-/// `text_shadow!("0 2 4 #00000066")` — the glyph run's shadow, as a value.
+/// `glyph_shadow!("0 2 4 #00000066")` — the glyph run's shadow, as a value.
 ///
 /// One colour for the whole shadow and layered falloff, exactly the box
 /// `shadow=` grammar lowered to `scene::glyph_shadow::GlyphShadow` instead of
-/// the box stage's payload. `text-shadow="none"` is the identity.
-pub(crate) fn text_shadow_macro(input: TokenStream2) -> syn::Result<TokenStream2> {
-    let literal = literal(input, "text_shadow")?;
+/// the box stage's payload. `glyph-shadow="none"` is the identity.
+pub(crate) fn glyph_shadow_macro(input: TokenStream2) -> syn::Result<TokenStream2> {
+    let literal = literal(input, "glyph_shadow")?;
     crate::primitives::value_parser::text_shadow_value(&literal)
 }
 

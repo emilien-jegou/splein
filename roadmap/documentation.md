@@ -246,6 +246,16 @@ fragment but an opening example may not.
   - Gate: no page passes `computed(…)` where a prop is wanted, and the page's React table says
     `Prop::dynamic`.
 
+- [ ] 🧭 **The glyph shadow lost its doubled word** (landed 2026-12-16) — the row is `glyph_shadow`,
+  so a run writes `<text glyph-shadow="0 2 4 #00000066">`, a container writes
+  `<col text:glyph-shadow=…>`, and the call-site macro is `glyph_shadow!(…)`. The old `text_shadow`
+  spelling is refused with a message naming the new one (leaf and `text:` form both).
+  - Why: it was the only member of its namespace that repeated the namespace name, and a page that
+    still shows `text:text-shadow=` now shows an error.
+  - Where: `18Shadows.mdx` and `40PropReference.mdx` are migrated; the axes/typography pages when
+    they are written must use the one word.
+  - Gate: `grep -rn 'text-shadow=\|text_shadow!' documentation/src` is empty.
+
 - [ ] 🧭 **A call-site arm writes a prop, a painted slot, or nothing** (behaviour change, 2026-12-16) —
   `if @axis { … }` on a component tag now has three outcomes, and pages must say which: a prop the
   component declares is set (`__when_<prop>`), a painted slot rides the bag to the box (`fill`,

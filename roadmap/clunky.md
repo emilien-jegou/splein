@@ -97,14 +97,6 @@ item carries a priority: `p1` is "an app author meets this today".
   - Gate: a hand-written builder and a `#[component]` are interchangeable at a tag.
   - Needs: items 1 and 2.
 
-- [ ] 🧭 **`text_shadow` becomes `glyph-shadow`** — the row is `text_text_shadow`, so the attribute is
-  `<text text_shadow=…>` and the container's is `<g text:text_shadow=…>`, the only member of its own
-  namespace that doubles the word.
-  - Why: a rename also deletes the doubled member, because `text:glyph-shadow` flattens to one row.
-  - Where: `schema/lib.rs`, `text/props.rs`, `prop-macros` (`text_shadow!`), `18Shadows.mdx`.
-  - Gate: `<text glyph-shadow="0 4 8 #000" />` and `<g text:glyph-shadow=… />` compile; the old spelling is
-    refused with a message naming the new one.
-
 - [ ] 🧭 **The toolkit's hooks take nothing** — eleven take `Rc<RefCell<ReactiveRuntime>>` and nine take
   nothing, while `use_runtime()` exists and returns the ambient one.
   - Why: the runtime-taking half is exactly the half that cannot be copied out of a page, which is why

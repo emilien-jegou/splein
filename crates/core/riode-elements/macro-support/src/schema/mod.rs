@@ -56,6 +56,10 @@ pub fn removed_longhand(target: &str, name: &str) -> Option<&'static str> {
         "s" if group => Some("text:fs"),
         "weight" if group => Some("text:fw"),
         "color" if group => Some("text:color"),
+        // The glyph shadow dropped its doubled word: the row is `glyph_shadow`, so the leaf writes
+        // `glyph-shadow=` and a container writes `text:glyph-shadow=`.
+        "text_shadow" | "text-shadow" if target == "text" => Some("glyph-shadow"),
+        "text:text_shadow" | "text:text-shadow" if group => Some("text:glyph-shadow"),
         "size" if target == "text" => Some("fs"),
         "weight" if target == "text" => Some("fw"),
         "line_height" if target == "text" => Some("lh"),

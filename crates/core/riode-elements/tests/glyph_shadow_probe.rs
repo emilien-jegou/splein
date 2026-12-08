@@ -1,7 +1,7 @@
-// Responsibility: End-to-end proof of the `text-shadow=` prop — the shared
+// Responsibility: End-to-end proof of the `glyph-shadow=` prop — the shared
 // shadow grammar reaches the glyph draw call as a resolved payload (T1.18).
 
-//! The plan's Hero example, laid out for real: `text-shadow=` takes the same
+//! The plan's Hero example, laid out for real: `glyph-shadow=` takes the same
 //! string `shadow=` takes on a box, the literal parses at macro expansion, and
 //! the lowered `PlacedGlyphs` carries the resolved layers the engine paints
 //! under the sharp run. A run without the prop carries no shadow payload.
@@ -20,7 +20,7 @@ use riode_core::scene::{
 use riode_core::scene::glyph_shadow::GlyphShadow;
 use riode_elements::group::group;
 use riode_elements::text::build;
-use riode_elements::text::props::text_shadow;
+use riode_elements::text::props::glyph_shadow;
 use riode_elements_macros::view;
 
 /// Captures the shadow payload of every glyph stamp the scene paints.
@@ -65,7 +65,7 @@ fn compiled(paragraph: Element) -> ShadowProbe {
 #[test]
 fn the_literal_grammar_reaches_the_draw_call() {
     let probe = compiled(IntoElement::into_element(view! {
-        <text fs=48.0 text-shadow="0 2 12 0 #00000080"> "Riode" </text>
+        <text fs=48.0 glyph-shadow="0 2 12 0 #00000080"> "Riode" </text>
     }));
     assert!(!probe.shadows.is_empty(), "the run painted");
     for shadow in &probe.shadows {
@@ -98,7 +98,7 @@ fn a_run_without_the_prop_carries_no_payload() {
 #[test]
 fn the_none_spelling_is_no_payload() {
     let probe = compiled(IntoElement::into_element(view! {
-        <text fs=14.0 text-shadow="none"> "Riode" </text>
+        <text fs=14.0 glyph-shadow="none"> "Riode" </text>
     }));
     assert!(!probe.shadows.is_empty());
     assert!(

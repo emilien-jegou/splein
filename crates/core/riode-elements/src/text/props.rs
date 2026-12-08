@@ -28,12 +28,12 @@ impl TextViewProp for text_color {
 }
 
 /// The run's shadow: the same string grammar `shadow=` takes on a box, painted
-/// under the sharp run. Applied by `prop::<text_shadow>` and by the fluent
-/// `text_shadow` setter, which both fold into [`TextConfig::text_shadow`].
+/// under the sharp run. Applied by `prop::<glyph_shadow>` and by the fluent
+/// `glyph_shadow` setter, which both fold into [`TextConfig::text_shadow`].
 #[allow(non_camel_case_types)]
-pub struct text_shadow;
+pub struct glyph_shadow;
 
-impl TextViewProp for text_shadow {
+impl TextViewProp for glyph_shadow {
     type Args = GlyphShadow;
 
     fn apply(shadow: Self::Args, config: &mut TextConfig) {

@@ -114,32 +114,32 @@ their layering, which the constructor form restates by hand.
 ## The same grammar on text
 
 A shadow under a glyph run is a different pass — the box stage cannot blur
-letterforms — so it is its own prop, `text_shadow`, and its own value,
+letterforms — so it is its own prop, `glyph-shadow`, and its own value,
 `GlyphShadow`. The string grammar is the box one:
 
 ```rust
-<col text:text-shadow="0 2 4 #00000066" text:fs=14>"legible over anything"</col>
-<col text:text-shadow={text_shadow!("0 2 4 #00000066")}>"the same value"</col>
+<col text:glyph-shadow="0 2 4 #00000066" text:fs=14>"legible over anything"</col>
+<col text:glyph-shadow={glyph_shadow!("0 2 4 #00000066")}>"the same value"</col>
 ```
 
-On the `<text>` element itself the prop is `text_shadow`, and it takes the same
+On the `<text>` element itself the prop is `glyph-shadow`, and it takes the same
 string — the literal is lowered while compiling, so nothing has to be imported to
 write it:
 
 ```rust
-<text text-shadow="0 2 4 #00000066">"legible"</text>
-<text text-shadow={text_shadow!("0 2 4 #00000066")}>"the same value"</text>
+<text glyph-shadow="0 2 4 #00000066">"legible"</text>
+<text glyph-shadow={glyph_shadow!("0 2 4 #00000066")}>"the same value"</text>
 ```
 
 One colour for the whole shadow and layers of falloff, bottom first, so a soft
 halo plus a tight core is one literal:
 
 ```rust
-let halo = text_shadow!("0 0 12 #00000055, 0 1 2 #00000099");
+let halo = glyph_shadow!("0 0 12 #00000055, 0 1 2 #00000099");
 ```
 
 A glyph shadow has the same six-layer budget as a box one, and composites the
-same way — layers over one another, one colour, coverage accumulating to full. `text_shadow!("none")` is the identity — an
+same way — layers over one another, one colour, coverage accumulating to full. `glyph_shadow!("none")` is the identity — an
 unshadowed run, as a value, so a disabled state does not need a second code path.
 
 ## The one that bites
@@ -156,7 +156,7 @@ one colour, one spread, six layers, and a stack that composites rather than adds
 | `shadow="inset …"` | `box-shadow: inset …` |
 | `shadow="8"` | Material's elevation, which CSS spells as a stack |
 | layers on one comma | the same comma list |
-| `text_shadow` | `text-shadow`, in its own pass |
+| `glyph-shadow` | `text-shadow`, in its own pass |
 
 The one that bites: **shadows ride the shape, not the box.** A shadow follows the
 rounded corners exactly — there is no separate border-radius mismatch to debug —

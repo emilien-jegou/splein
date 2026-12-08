@@ -138,12 +138,12 @@ fn the_filter_macro_is_the_from_str_twin() {
 /// The glyph shadow, whose layers are the other list the DSL spells as a string.
 #[test]
 fn the_glyph_shadow_grammar_is_a_value() {
-    let shadow: riode::scene::glyph_shadow::GlyphShadow = text_shadow!("0 2 4 #00000066");
+    let shadow: riode::scene::glyph_shadow::GlyphShadow = glyph_shadow!("0 2 4 #00000066");
     assert_eq!(shadow.layers.len(), 1);
     assert!(!shadow.layers[0].is_noop());
 
     // `none` is the identity in both, so a disabled state is a value too.
-    let flat: riode::scene::glyph_shadow::GlyphShadow = text_shadow!("none");
+    let flat: riode::scene::glyph_shadow::GlyphShadow = glyph_shadow!("none");
     assert!(flat.layers.iter().all(|layer| layer.is_noop()));
 }
 

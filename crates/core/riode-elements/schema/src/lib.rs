@@ -173,6 +173,7 @@ pub const GROUP_PROPERTIES: &[GroupProperty] = &[
     property!("text_font_family", BUILTIN | LITERAL),
     property!("text_fs", BUILTIN | LITERAL),
     property!("text_fw", BUILTIN | LITERAL),
+    property!("text_glyph_shadow", BUILTIN | LITERAL),
     property!("text_inline", BUILTIN),
     property!("text_italic", BUILTIN | LITERAL),
     property!("text_lh", BUILTIN | LITERAL),
@@ -186,9 +187,10 @@ pub const GROUP_PROPERTIES: &[GroupProperty] = &[
     property!("text_selection_fill", BUILTIN | LITERAL),
     property!("text_single_line", BUILTIN | LITERAL),
     property!("text_split", BUILTIN | LITERAL),
-    property!("text_text_shadow", BUILTIN | LITERAL),
     property!("text_variations", BUILTIN | LITERAL),
     property!("text_wrap", BUILTIN | LITERAL),
+    // The leaf's own attribute (the container reaches the same grammar as `text:glyph-shadow`).
+    property!("glyph_shadow", BUILTIN | LITERAL),
 ];
 
 /// Whether the property table carries a row with exactly this name.
@@ -283,7 +285,7 @@ pub fn text_literal(name: &str) -> bool {
             | "selection_fill"
             | "single_line"
             | "split"
-            | "text_shadow"
+            | "glyph_shadow"
             | "variations"
             | "wrap"
     )

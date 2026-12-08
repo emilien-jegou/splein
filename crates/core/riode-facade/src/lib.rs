@@ -70,7 +70,7 @@ pub use riode_elements::{g, group, svg};
 // The call-site grammar macros. Every one of them parses its literal with the
 // same `riode-grammar` parser the matching `view!` attribute uses at startup, so
 // a typo is a build error here rather than a panic in the app.
-pub use riode_prop_macros::{drag, text_shadow, transition};
+pub use riode_prop_macros::{drag, glyph_shadow, transition};
 /// `filter!("saturate 0.5, grayscale")` — a `ColorMatrix`, parsed while compiling.
 ///
 /// Documented in full at [`grammar::filter`].
@@ -263,12 +263,12 @@ pub mod grammar {
 ///
 /// Only the grammars with more than one part to order earn a macro: `shadow`,
 /// `fill`, `stroke`, `outline`, `shape`, `mask`, `transform`, plus `filter` and
-/// `text_shadow`, whose lists and layers are the reason a string form exists.
+/// `glyph_shadow`, whose lists and layers are the reason a string form exists.
 /// A prop whose string form is one word or one number is spelled as its value
 /// (`CursorIcon::Grab`, `8.0`) — a macro there renames a constant instead of
 /// shortening a grammar.
 ///
-/// `filter!` and `text_shadow!` are proc macros like `transition!`, not
+/// `filter!` and `glyph_shadow!` are proc macros like `transition!`, not
 /// re-exports of a `syntax` wrapper, because neither prop has a string setter to
 /// wrap: their literals lower straight to a value (`ColorMatrix`,
 /// `GlyphShadow`) that the typed prop accepts.

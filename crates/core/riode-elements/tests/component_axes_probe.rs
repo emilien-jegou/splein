@@ -100,7 +100,7 @@ mod probe {
 
     #[test]
     fn one_mask_flows_from_the_builder_through_the_body_to_the_router() {
-        let runtime = Rc::new(RefCell::new(riode_core::reactive::ReactiveRuntime::new()));
+        let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
         runtime.borrow_mut().begin_build_window();
         let cx = Cx::new(Rc::clone(&runtime));
 
@@ -184,7 +184,7 @@ mod probe {
 
     #[test]
     fn a_call_site_arm_reaches_the_components_own_prop() {
-        let runtime = Rc::new(RefCell::new(riode_core::reactive::ReactiveRuntime::new()));
+        let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
         runtime.borrow_mut().begin_build_window();
         let cx = Cx::new(Rc::clone(&runtime));
 
@@ -207,7 +207,7 @@ mod probe {
         );
 
         // The same tag with the bit clear: the prop is never written.
-        let runtime = Rc::new(RefCell::new(riode_core::reactive::ReactiveRuntime::new()));
+        let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
         runtime.borrow_mut().begin_build_window();
         let cx = Cx::new(Rc::clone(&runtime));
         let element = cx.enter_keyed("chip", || {
@@ -229,7 +229,7 @@ mod probe {
 
     #[test]
     fn a_call_site_arm_reaches_the_body_box_through_the_bag() {
-        let runtime = Rc::new(RefCell::new(riode_core::reactive::ReactiveRuntime::new()));
+        let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
         runtime.borrow_mut().begin_build_window();
         let cx = Cx::new(Rc::clone(&runtime));
 

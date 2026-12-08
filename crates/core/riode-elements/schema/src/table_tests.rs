@@ -84,7 +84,7 @@ fn the_axis_rows_take_no_value() {
 /// grammar, so a name on one side has to mean the same on the other.
 #[test]
 fn the_text_grammar_list_names_the_text_properties() {
-    for name in ["color", "fs", "font_family", "text_shadow", "wrap"] {
+    for name in ["color", "fs", "font_family", "glyph_shadow", "wrap"] {
         assert!(text_literal(name), "`text:{name}` has a grammar");
         assert!(declares(&format!("text_{name}")), "`text_{name}` is a row");
     }
@@ -108,7 +108,7 @@ fn the_grammar_routes_are_one_question_with_three_answers() {
     assert_eq!(group_grammar("on_click"), None);
 
     assert_eq!(text_grammar("color"), Some(Grammar::Text));
-    assert_eq!(text_grammar("text_shadow"), Some(Grammar::Text));
+    assert_eq!(text_grammar("glyph_shadow"), Some(Grammar::Text));
     assert_eq!(text_grammar("nonsense"), None);
     // The `text:` namespace is a prefix on the attribute, not part of the name: a container's
     // `text:color` and a `<text color=…>` ask the same question and get the same answer.

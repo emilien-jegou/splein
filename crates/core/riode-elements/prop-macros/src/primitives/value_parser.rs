@@ -46,13 +46,13 @@ pub(crate) fn filter_value(input: &syn::LitStr) -> syn::Result<proc_macro2::Toke
     filter::parse_filter(&syn::LitStr::new("filter", input.span()), input)
 }
 
-/// The glyph-shadow grammar as a value: `text_shadow!("0 2 4 #00000066")` lowers
+/// The glyph-shadow grammar as a value: `glyph_shadow!("0 2 4 #00000066")` lowers
 /// to the run's `GlyphShadow` — the string half of the box `shadow=`, published
 /// so a theme can spell it without a constructor chain.
 pub(crate) fn text_shadow_value(input: &syn::LitStr) -> syn::Result<proc_macro2::TokenStream> {
     let base = quote::quote! { ::riode::scene::glyph_shadow::GlyphShadow };
     shadow::parse_shadow(
-        &syn::LitStr::new("text_shadow", input.span()),
+        &syn::LitStr::new("glyph_shadow", input.span()),
         input,
         base,
         // The glyph shadow is built from parsed ops at expansion; it has no run-time parser to

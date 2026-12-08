@@ -130,7 +130,7 @@ text_props! {
     text_mask: impl Into<SplitGranularity> => mask,
     text_inline: bool => inline,
     text_blend: impl Into<BlendMode> => blend,
-    text_text_shadow: impl Into<GlyphShadow> => text_shadow,
+    text_glyph_shadow: impl Into<GlyphShadow> => glyph_shadow,
     text_lh: impl Into<LineHeight> => lh,
     text_ls: impl Into<LetterSpacing> => ls,
     text_color: impl Into<Color> => color,

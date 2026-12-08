@@ -49,13 +49,13 @@ pub fn filter(tokens: TokenStream) -> TokenStream {
     grammar_entry(grammar::filter_macro(tokens.into()))
 }
 
-/// The glyph-shadow grammar at the call site: `text_shadow!("0 2 4 #00000066")`.
+/// The glyph-shadow grammar at the call site: `glyph_shadow!("0 2 4 #00000066")`.
 ///
 /// The same string grammar `shadow=` takes, lowered to the run's `GlyphShadow`: one colour, layered
-/// falloff. `text_shadow!("none")` is the identity.
+/// falloff. `glyph_shadow!("none")` is the identity.
 #[proc_macro]
-pub fn text_shadow(tokens: TokenStream) -> TokenStream {
-    grammar_entry(grammar::text_shadow_macro(tokens.into()))
+pub fn glyph_shadow(tokens: TokenStream) -> TokenStream {
+    grammar_entry(grammar::glyph_shadow_macro(tokens.into()))
 }
 
 /// The drag grammar at the call site: `drag!("x snap=0,110,220 elastic=0.15 momentum")`.

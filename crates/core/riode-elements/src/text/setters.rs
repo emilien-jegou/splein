@@ -187,7 +187,7 @@ impl TextElement {
     /// scaled by the frame's `dpr`, offset, tinted by one colour, and composited
     /// under the run by the engine. Cached by run identity, so a stationary
     /// label pays for the blur once.
-    pub fn text_shadow(mut self, shadow: impl Into<GlyphShadow>) -> Self {
+    pub fn glyph_shadow(mut self, shadow: impl Into<GlyphShadow>) -> Self {
         self.text_shadow = Some(shadow.into());
         self
     }
