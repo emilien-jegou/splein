@@ -12,10 +12,10 @@ see where the overstatement came from.
 ## What stands verified (2026-12-16, this branch)
 
 `cargo check --workspace --all-targets` is clean; `cargo test` over `riode-core`, `riode-elements`,
-`riode`, `riode-input`, `riode-widgets` is **1107 passed, 0 failed**. The five spellings this turn
+`riode`, `riode-input`, `riode-widgets` is **1109 passed, 0 failed**. The five spellings this turn
 added are each pinned by a named probe: `component_box_gate_probe.rs` (a component-tag size arm),
 `axis_default_probe.rs` (`#[axe(default = …)]`), `padding_part_probe.rs` (a live spacing part and an
-arm on it), `gated_value_probe.rs` (a one-value prop's arm), `unstable_frame_probe.rs` (a frame that
+arm on it), `gated_value_probe.rs` (a one-value prop's arm, and a size arm crossing the whole pipeline), `unstable_frame_probe.rs` (a frame that
 cannot settle reports once). The four failures below are ones the probes do **not** cover, and none of
 them is a regression from this turn's work.
 
@@ -62,8 +62,8 @@ true".
 
 - [ ] 🧭 **A conditional attribute has two doors, and nothing checks that a name uses the right one** —
   the schema carries `CONDITIONAL` (a `_when` twin exists) and `GATED` (the plain setter composes the
-  arm) as separate bits on the same row, and the lowering picks the route from them. 25 `_when` twins
-  and two `prop_when` remain; 17 names are migrated. If a name is marked `GATED` but its setter does
+  arm) as separate bits on the same row, and the lowering picks the route from them. 18 `_when` twins
+  and two `prop_when` remain; 24 names are migrated. If a name is marked `GATED` but its setter does
   not read `GroupElement::gate`, the arm is applied unconditionally and **nothing fails** — the
   condition is silently dropped.
   - Why: this is the one way the migration can produce a wrong frame instead of a compile error, and
@@ -73,10 +73,9 @@ true".
     `arm_part`).
   - Gate: `conditional_setters_probe.rs` grows a case per migrated name — an arm that is `never()` must
     leave the base standing — until deleting the `CONDITIONAL`/`GATED` distinction is possible. Today
-    that file calls all seventeen migrated setters but under `always()`, which only proves the call
-    compiles; the *silence* of an inert arm is asserted for one name per family (`p`, `m`,
-    `is_overlay`, in the two probes below), so twelve names (the `px`/`mx` sides) would pass with a
-    setter that ignored the gate.
+    that file calls all twenty-four migrated setters but under `always()`, which only proves the call
+    compiles; the *silence* of an inert arm is asserted for five names (`p`, `m`, `is_overlay`, `w`,
+    `visible`, in the two probes below), so nineteen would pass with a setter that ignored the gate.
   - Verified: the flag semantics were read in all three files and the probe's coverage was counted, not
     extended.
 

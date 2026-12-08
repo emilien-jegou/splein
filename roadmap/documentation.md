@@ -196,6 +196,14 @@ fragment but an opening example may not.
     take a value *or* a producer (`overscroll={producer}`), which the reference lists as plain values.
     The rule a page can state in one line: a part merges, a value composes, and an arm that is off
     leaves whatever the box already said.
+  - Third half (2026-12-16): the geometry values join them — `w`, `h`, `z`, `transform`, `visible`,
+    `scroll_offset_x`, `scroll_offset_y` all read a base *and* accept an arm, so `w=100 if @wide { w=320 }`
+    needs no `_when` spelling and the reference's "arms" column is one rule for every value now, not a
+    short list. A page can stop saying "these three take an arm"; it says a value composes.
+  - **A composed arm reads the base written before it, in write order.** `w=100 if @wide { w=320 }` is
+    "320 while wide, else 100", but `if @wide { w=320 } w=100` ends at 100 — the plain write *after*
+    the arm replaces the composed prop rather than becoming its fallback. This is the one place a
+    reader can be surprised, so the page puts the base first in every example and says why.
 
 - [ ] 🧭 **A view that never settles reports one row, and no page says the engine has a budget**
   (behaviour change, 2026-12-16) — an axis that drives a prop whose evaluation writes it back (through

@@ -8,8 +8,9 @@
 //!
 //! There are two doors, and the schema says which: a name carrying `GATED` composes the arm in its
 //! own setter (`gated(condition, |g| g.p(10.0))` — the arm *is* the plain assignment), and a name
-//! without it still holds a `*_when` twin. Padding and margin moved to the first on 2026-12-16; the
-//! rest follow one field at a time, so this list is the migration's ledger.
+//! without it still holds a `*_when` twin. Padding, margin, the five value props (`w`, `h`, `z`,
+//! `transform`, `visible`) and the scroll pair moved to the first on 2026-12-16; the rest follow one
+//! field at a time, so this list is the migration's ledger.
 //!
 //! The second half is the other direction. A conditional setter that applied its argument
 //! unconditionally would pass the audit above and still be wrong, so a `never`-conditioned clip is
@@ -39,13 +40,13 @@ fn never() -> bool {
 /// not a schema property and is not enumerated here.
 fn every_conditional_setter() -> GroupElement {
     group()
-        .w_when(always, Size::Fixed(320.0))
-        .h_when(always, Size::Fixed(180.0))
+        .gated(always, |g| g.w(Size::Fixed(320.0)))
+        .gated(always, |g| g.h(Size::Fixed(180.0)))
         .x_when(always, 4.0)
         .y_when(always, 8.0)
-        .z_when(always, 2)
-        .transform_when(always, Transform::from_translation(1.0, 0.0))
-        .visible_when(always, true)
+        .gated(always, |g| g.z(2))
+        .gated(always, |g| g.transform(Transform::from_translation(1.0, 0.0)))
+        .gated(always, |g| g.visible(true))
         .clip_when(always, true)
         .gated(always, |g| g.is_overlay(true))
         .absolute_when(always, true)
@@ -54,8 +55,8 @@ fn every_conditional_setter() -> GroupElement {
         .gated(always, |g| g.isolate_children(true))
         .scroll_when(always, ScrollAxis::Vertical)
         .scrollable_when(always, true)
-        .scroll_offset_x_when(always, 12.0)
-        .scroll_offset_y_when(always, 24.0)
+        .gated(always, |g| g.scroll_offset_x(12.0))
+        .gated(always, |g| g.scroll_offset_y(24.0))
         .gated(always, |g| g.overscroll(40.0))
         .flow_wrap_when(always, FlowWrap::Wrap)
         .col_when(always)
@@ -119,7 +120,7 @@ fn clip_pushes(condition: impl Fn() -> bool + 'static) -> usize {
 #[test]
 fn every_schema_conditional_group_property_has_a_when_setter() {
     let mut element = every_conditional_setter();
-    element = element.visible_when(never, false);
+    element = element.gated(never, |g| g.visible(false));
     let _ = element.into_element();
 }
 

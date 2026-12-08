@@ -213,7 +213,7 @@ That is the "vacuously true" shape: nothing to audit, because a mismatch cannot 
   - Gate: `rg "fn [a-z0-9_]+_when\b"` finds only `use_interval_when`; `conditional_setters_probe.rs` is
     deleted with the setters it pins; `<g w={100} if @hovered { w=320 } />` still compiles and its arm
     resolves through `Prop::when`.
-  - **Both shapes landed 2026-12-16: 17 names, 17 twins gone, and two helpers that cover the rest.**
+  - **Both shapes landed 2026-12-16: 24 names, 24 twins gone, and two helpers that cover the rest.**
     `arm_part` (a part merges, its identity when off) and `arm_or` (a value composes, the base when
     off, the type's default when no base) are the whole of a conditional layout write — every remaining
     name is one field made a `Prop` plus one of those two calls.**
@@ -226,13 +226,18 @@ That is the "vacuously true" shape: nothing to audit, because a mismatch cannot 
     nothing about any side (probe: `padding_part_probe.rs`, both halves). Seven names and their twins
     gone; margin is the same field and the same seven twins (`Border`-style precedence lives in
     `Margin::merged`, so nothing new was needed).
-  - **The replacing family: `is_overlay`, `overscroll`, `isolate_children`.** These are one-value
-    props, so an arm is the base's `when` and an inactive arm leaves the base standing (probe:
-    `gated_value_probe.rs`, four cases including a live amount). They were also *static* before
-    (`is_overlay(on: bool)`), so `overscroll={producer}` is new. 25 `_when` twins and two
-    `prop_when` remain (25 + 17 migrated + 2 = the 44 the item counted);
-    `clip` (with `clip_x`/`clip_y`), `gap` (with `gap_x`/`gap_y`), `scrollable` (which implies `clip`)
-    and `position`/`anchor` are part/whole or side-effect cases that need a decision first, and the
+  - **The replacing family: `is_overlay`, `overscroll`, `isolate_children`, `w`, `h`, `z`, `transform`,
+    `visible`, `scroll_offset_x`, `scroll_offset_y`.** These are one-value props, so an arm is the
+    base's `when` and an inactive arm leaves the base standing (probes: `gated_value_probe.rs` —
+    a size arm flips 100 → 320 → 100 through the engine, and a plain slot stays static where a gated
+    one becomes a binding). The three layout ones were also *static* before (`is_overlay(on: bool)`),
+    so `overscroll={producer}` is new. **18 twins and two `prop_when` remain** (18 + 24 migrated + 2 =
+    the 44 the item counted), and none of them is unblocked: `col`/`row`/`justify`/`items`/`place`/
+    `flow_wrap` write `LayoutConfig`, which is a core type shared with the style, so they need that
+    field refactor first; `clip` (with `clip_x`/`clip_y`) and `gap` (with `gap_x`/`gap_y`) are
+    part/whole cases whose sibling parts cannot express "unstated" in the current types (`ClipAxes`
+    and `Gap` have no absent axis); `scrollable` implies `clip`, so a gated one has to gate a side
+    effect; `position`/`anchor`/`aspect_ratio` have no `IntoProp` impl for their value types; and the
     `x`/`y` pair is blocked by the transition finding below.
   - **Two findings block the rest, both checked in the tree 2026-12-16, neither a guess.**
     First, the family is not one mechanism: seven names are already `Prop`-shaped

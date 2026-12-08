@@ -113,11 +113,6 @@ pub struct GroupElement {
     pub presence: Option<Prop<LayoutPresence>>,
     /// Whether this group is drawn at all, `visible={…}`. Independent of whether it holds a slot.
     pub visible: Option<Prop<bool>>,
-    conditional_visibility: Conditional<bool>,
-    conditional_width: Conditional<Sizing>,
-    conditional_height: Conditional<Sizing>,
-    conditional_z_index: Conditional<i32>,
-    conditional_transform: Conditional<Transform>,
     pub x: Option<Prop<f32>>,
     pub y: Option<Prop<f32>>,
     conditional_x: Conditional<f32>,
@@ -147,8 +142,6 @@ pub struct GroupElement {
     pub isolate_children: Prop<bool>,
     pub scroll_offset_x: Option<Prop<f32>>,
     pub scroll_offset_y: Option<Prop<f32>>,
-    conditional_scroll_offset_x: Conditional<f32>,
-    conditional_scroll_offset_y: Conditional<f32>,
     conditional_layout: Vec<ConditionalLayoutAction>,
     pub element_ref: Option<ElementRef>,
     pub portal_ref: Option<riode_core::dsl::PortalRef>,
@@ -364,13 +357,29 @@ type ResolvedProp<T> = (Option<T>, DynamicClosure<T>);
 /// box and move nothing at all. A fixed origin is the same translation every frame, so it becomes a
 /// constant binding and the box moves; zero stays unbound, because identity is not worth a
 /// subscription.
-fn scroll_binding(
-    prop: Option<Prop<f32>>,
-    conditional: &Conditional<f32>,
-) -> Option<Rc<dyn Fn() -> f32>> {
-    match resolve_prop(prop, conditional, 0.0) {
+/// A scroll offset as the scheduler wants it: a binding, and nothing at all when it is zero.
+///
+/// Zero is "no offset" rather than "an offset of zero", so a static zero is dropped instead of costing
+/// a closure per frame.
+fn scroll_binding(slot: Option<Prop<f32>>) -> Option<Rc<dyn Fn() -> f32>> {
+    match resolve_slot(slot) {
         (Some(value), None) => (value != 0.0).then(|| Rc::new(move || value) as Rc<dyn Fn() -> f32>),
         (_, dynamic) => dynamic,
+    }
+}
+
+/// A prop slot as the layout wants it: the static value when it has one, the binding otherwise.
+///
+/// The arm is *inside* the slot (`arm_or` composed it in), so there is no list to walk here and no
+/// separate resolution rule — the value a caller stated and the value an arm states are one prop.
+fn resolve_slot<T>(slot: Option<Prop<T>>) -> ResolvedProp<T>
+where
+    T: Clone + 'static,
+{
+    match slot {
+        Some(Prop::Static(value)) => (Some(value), None),
+        Some(dynamic) => (None, dynamic.dynamic_closure()),
+        None => (None, None),
     }
 }
 
@@ -507,16 +516,18 @@ impl GroupElement {
     /// `is_overlay`) has no merge to fall back on, so an arm is the base's `when` — the base while the
     /// condition is false, and the type's own default when nothing stated a base at all. The two
     /// helpers are the whole of conditional layout writes: parts merge, values compose.
-    fn arm_or<T: Clone + Default + 'static>(
+    fn arm_or<T: Clone + 'static>(
         &self,
         base: Option<Prop<T>>,
+        fallback: T,
         value: impl IntoProp<T>,
     ) -> Prop<T> {
         let value = value.into_prop();
         let Some(condition) = self.gate.clone() else {
             return value;
         };
-        base.unwrap_or_default().when(move || condition(), value)
+        base.unwrap_or(Prop::Static(fallback))
+            .when(move || condition(), value)
     }
 
     /// Merges one part of the box's margin: `m=8 mx=4` is one field written in parts.
@@ -551,57 +562,18 @@ impl GroupElement {
         self
     }
     pub fn w<P: IntoProp<Sizing>>(mut self, p: P) -> Self {
-        self.width = Some(p.into_prop());
+        let base = std::mem::take(&mut self.width);
+        self.width = Some(self.arm_or(base, Sizing::of(Size::Fit), p));
         self
     }
     pub fn h<P: IntoProp<Sizing>>(mut self, p: P) -> Self {
-        self.height = Some(p.into_prop());
-        self
-    }
-    /// Adds a conditional `w` assignment. Later active assignments win.
-    pub fn w_when(
-        mut self,
-        condition: impl Fn() -> bool + 'static,
-        width: impl IntoProp<Sizing>,
-    ) -> Self {
-        self.conditional_width
-            .push((Rc::new(condition), width.into_prop()));
-        self
-    }
-    /// Adds a conditional `h` assignment. Later active assignments win.
-    pub fn h_when(
-        mut self,
-        condition: impl Fn() -> bool + 'static,
-        height: impl IntoProp<Sizing>,
-    ) -> Self {
-        self.conditional_height
-            .push((Rc::new(condition), height.into_prop()));
-        self
-    }
-    /// Adds a conditional stacking-order assignment. Later active assignments
-    /// win; when none are active, the ordinary z-index (or zero) is retained.
-    pub fn z_when(
-        mut self,
-        condition: impl Fn() -> bool + 'static,
-        z_index: impl IntoProp<i32>,
-    ) -> Self {
-        self.conditional_z_index
-            .push((Rc::new(condition), z_index.into_prop()));
+        let base = std::mem::take(&mut self.height);
+        self.height = Some(self.arm_or(base, Sizing::of(Size::Fit), p));
         self
     }
     pub fn transform<P: IntoProp<Transform>>(mut self, t: P) -> Self {
-        self.transform = Some(t.into_prop());
-        self
-    }
-    /// Adds a conditional transform assignment. Later active assignments win;
-    /// when none are active, the ordinary transform (or identity) is retained.
-    pub fn transform_when(
-        mut self,
-        condition: impl Fn() -> bool + 'static,
-        transform: impl IntoProp<Transform>,
-    ) -> Self {
-        self.conditional_transform
-            .push((Rc::new(condition), transform.into_prop()));
+        let base = std::mem::take(&mut self.transform);
+        self.transform = Some(self.arm_or(base, Transform::IDENTITY, t));
         self
     }
     pub fn shape<P: IntoProp<ShapeContainer>>(mut self, s: P) -> Self {
@@ -771,7 +743,7 @@ impl GroupElement {
     }
     pub fn is_overlay(mut self, on: impl IntoProp<bool>) -> Self {
         let base = std::mem::take(&mut self.is_overlay);
-        self.is_overlay = self.arm_or(Some(base), on);
+        self.is_overlay = self.arm_or(Some(base), false, on);
         self
     }
     pub fn absolute(mut self, on: bool) -> Self {
@@ -855,37 +827,18 @@ impl GroupElement {
         self
     }
     pub fn z<P: IntoProp<i32>>(mut self, z: P) -> Self {
-        self.z_index = Some(z.into_prop());
+        let base = std::mem::take(&mut self.z_index);
+        self.z_index = Some(self.arm_or(base, 0, z));
         self
     }
     pub fn scroll_offset_x<P: IntoProp<f32>>(mut self, p: P) -> Self {
-        self.scroll_offset_x = Some(p.into_prop());
+        let base = std::mem::take(&mut self.scroll_offset_x);
+        self.scroll_offset_x = Some(self.arm_or(base, 0.0, p));
         self
     }
     pub fn scroll_offset_y<P: IntoProp<f32>>(mut self, p: P) -> Self {
-        self.scroll_offset_y = Some(p.into_prop());
-        self
-    }
-    /// Adds a conditional horizontal scroll-offset assignment. Later active
-    /// assignments win; otherwise the existing offset (or zero) is retained.
-    pub fn scroll_offset_x_when(
-        mut self,
-        condition: impl Fn() -> bool + 'static,
-        offset: impl IntoProp<f32>,
-    ) -> Self {
-        self.conditional_scroll_offset_x
-            .push((Rc::new(condition), offset.into_prop()));
-        self
-    }
-    /// Adds a conditional vertical scroll-offset assignment. Later active
-    /// assignments win; otherwise the existing offset (or zero) is retained.
-    pub fn scroll_offset_y_when(
-        mut self,
-        condition: impl Fn() -> bool + 'static,
-        offset: impl IntoProp<f32>,
-    ) -> Self {
-        self.conditional_scroll_offset_y
-            .push((Rc::new(condition), offset.into_prop()));
+        let base = std::mem::take(&mut self.scroll_offset_y);
+        self.scroll_offset_y = Some(self.arm_or(base, 0.0, p));
         self
     }
     pub fn scroll(mut self, axis: crate::scroll::ScrollAxis) -> Self {
@@ -946,12 +899,12 @@ impl GroupElement {
     pub fn overscroll(mut self, px: impl IntoProp<f32>) -> Self {
         let px = px.into_prop().map(|px| px.max(0.0));
         let base = std::mem::take(&mut self.overscroll);
-        self.overscroll = self.arm_or(Some(base), px);
+        self.overscroll = self.arm_or(Some(base), 0.0, px);
         self
     }
     pub fn isolate_children(mut self, on: impl IntoProp<bool>) -> Self {
         let base = std::mem::take(&mut self.isolate_children);
-        self.isolate_children = self.arm_or(Some(base), on);
+        self.isolate_children = self.arm_or(Some(base), false, on);
         self
     }
     pub fn x<P: IntoProp<f32>>(mut self, v: P) -> Self {
@@ -1073,18 +1026,8 @@ impl GroupElement {
     /// means, and what a step that is "done" needs — the tick has to leave the space it reserved.
     /// A box that should not take space is `layout-presence="absent"`.
     pub fn visible<P: IntoProp<bool>>(mut self, v: P) -> Self {
-        self.visible = Some(v.into_prop());
-        self
-    }
-    /// Adds a conditional visibility assignment. Later active assignments win;
-    /// when none are active, the ordinary `visible` value is retained.
-    pub fn visible_when(
-        mut self,
-        condition: impl Fn() -> bool + 'static,
-        visible: impl IntoProp<bool>,
-    ) -> Self {
-        self.conditional_visibility
-            .push((Rc::new(condition), visible.into_prop()));
+        let base = std::mem::take(&mut self.visible);
+        self.visible = Some(self.arm_or(base, true, v));
         self
     }
     /// `surface` with the absent case spelled, for the reconciler's own paint.
@@ -1274,25 +1217,14 @@ impl GroupElement {
     }
 
     fn resolve_visuals(&self) -> VisualProps {
-        let (z, dyn_z) = resolve_prop(self.z_index.clone(), &self.conditional_z_index, 0);
-        let (width, dyn_w) = resolve_prop(
-            self.width.clone(),
-            &self.conditional_width,
-            Sizing::of(Size::Fit),
-        );
-        let (height, dyn_h) = resolve_prop(
-            self.height.clone(),
-            &self.conditional_height,
-            Sizing::of(Size::Fit),
-        );
-        let (transform, dyn_tf) = resolve_prop(
-            self.transform.clone(),
-            &self.conditional_transform,
-            Transform::IDENTITY,
-        );
+        // The slot *is* the arm now — a gated assignment composed into the prop — so these resolve
+        // like any other prop: a static value at build, a binding otherwise.
+        let (z, dyn_z) = resolve_slot(self.z_index.clone());
+        let (width, dyn_w) = resolve_slot(self.width.clone());
+        let (height, dyn_h) = resolve_slot(self.height.clone());
+        let (transform, dyn_tf) = resolve_slot(self.transform.clone());
         let (presence, dyn_presence) = resolve_presence(self.presence.clone());
-        let (visible, dyn_visible) =
-            resolve_prop(self.visible.clone(), &self.conditional_visibility, true);
+        let (visible, dyn_visible) = resolve_slot(self.visible.clone());
         VisualProps {
             z: z.unwrap_or(0),
             dyn_z,
@@ -1356,14 +1288,8 @@ impl GroupElement {
     }
 
     fn resolve_aux(&self) -> AuxBindings {
-        let scroll_x = scroll_binding(
-            self.scroll_offset_x.clone(),
-            &self.conditional_scroll_offset_x,
-        );
-        let scroll_y = scroll_binding(
-            self.scroll_offset_y.clone(),
-            &self.conditional_scroll_offset_y,
-        );
+        let scroll_x = scroll_binding(self.scroll_offset_x.clone());
+        let scroll_y = scroll_binding(self.scroll_offset_y.clone());
         let (_, pose_x) = resolve_prop(self.x.clone(), &self.conditional_x, 0.0);
         let (_, pose_y) = resolve_prop(self.y.clone(), &self.conditional_y, 0.0);
         let pose = PoseBindings {

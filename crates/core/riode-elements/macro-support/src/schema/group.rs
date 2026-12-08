@@ -37,7 +37,7 @@ pub fn conditional_group_property(name: &str) -> Option<ConditionalGroupProperty
         .map(|property| ConditionalGroupProperty {
             setter: property.conditional_setter().unwrap_or(property.name()),
             takes_value: true,
-            gate: false,
+            gate: property.gated(),
         })
 }
 
