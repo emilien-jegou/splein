@@ -80,7 +80,14 @@ pub struct GroupElement {
     pub composite: Option<Prop<Chain>>,
     pub layout: LayoutConfig,
     pub margin: Margin,
-    pub padding: Padding,
+    /// The box's padding, as the parts the author wrote, in `Padding`'s own precedence.
+    ///
+    /// One field rather than seven: `p=8 px=4` is one decision (how much air inside the box) with a
+    /// rule for who wins, so the parts compose into one rule and either part may be live.
+    pub padding: Prop<Padding>,
+    /// The arm in force, if any: `if @hovered { p=8 }` runs the ordinary setter with this set, so the
+    /// conditional form of a prop is its plain form rather than a second setter that can drift.
+    gate: Option<Rc<dyn Fn() -> bool>>,
     /// Shrink, grow and the four bounds — stored here and handed to the node as `CoreProps::flex`.
     pub flex: Flex,
     /// Which axes this box cuts at its own edge. `clip` states both, `clip_x`/`clip_y` one.
@@ -456,6 +463,53 @@ fn static_paint(
 }
 
 impl GroupElement {
+    /// Runs `arm` with `condition` in force: every prop it states holds only while the condition does.
+    ///
+    /// A conditional attribute is not a different assignment, it is the same assignment taken under a
+    /// condition — which is why this takes a closure over the ordinary setters instead of a `_when`
+    /// twin per prop. A slot that composes (`padding`) merges the arm as a gated part; a slot that
+    /// replaces takes the arm as its base's `when`. Either way the arm's spelling is the one the
+    /// attribute already has, so a prop cannot have a conditional form that disagrees with its own.
+    pub fn gated(
+        mut self,
+        condition: impl Fn() -> bool + 'static,
+        arm: impl FnOnce(Self) -> Self,
+    ) -> Self {
+        let previous = self.gate.replace(Rc::new(condition));
+        let mut out = arm(self);
+        out.gate = previous;
+        out
+    }
+
+    /// One part of a merged slot: the part itself, or the arm's `identity` when its condition is false.
+    ///
+    /// The identity is what makes an inactive arm silent instead of destructive: merging
+    /// `Padding::ZERO` states nothing about any side, so `if @hovered { p=8 }` leaves the padding the
+    /// box already had.
+    fn arm_part<T: Clone + 'static>(&self, part: Prop<T>, identity: T) -> Prop<T> {
+        let Some(condition) = self.gate.clone() else {
+            return part;
+        };
+        Prop::dynamic(move || {
+            if condition() {
+                part.evaluate()
+            } else {
+                identity.clone()
+            }
+        })
+    }
+
+    /// Merges one part of the box's padding: `p=8 px=4` is one field written in parts.
+    ///
+    /// The parts merge by precedence — `Padding`'s own rule, the more specific declaration wins and an
+    /// equal one wins by write order — so a live part composes with the parts around it rather than
+    /// replacing them, whether it came from `p={space}` or from an arm.
+    pub(crate) fn merge_padding(mut self, part: Prop<Padding>) -> Self {
+        let part = self.arm_part(part, Padding::ZERO);
+        self.padding = Prop::combine(self.padding, part, Padding::merged);
+        self
+    }
+
     pub(super) fn push_conditional_layout(
         &mut self,
         condition: impl Fn() -> bool + 'static,
@@ -1156,7 +1210,7 @@ impl GroupElement {
             transform: visuals.transform,
             paint: static_paint,
             layout: self.layout,
-            padding: self.padding,
+            padding: self.padding.evaluate(),
             clip: self.clip,
             cursor: self.cursor,
             accessibility: self.accessibility,
@@ -1309,10 +1363,14 @@ impl GroupElement {
             rotation: None,
         };
         let pose = pose.is_bound().then_some(pose);
-        let group_layout = (!self.conditional_layout.is_empty()).then(|| {
+        // A live padding needs the group-layout drain even with no arm writing layout at all: the
+        // field is the arm now, so the binding is the price of a padding that moves.
+        let live_padding = self.padding.is_dynamic();
+        let group_layout = (!self.conditional_layout.is_empty() || live_padding).then(|| {
+            let padding = self.padding.clone();
             let base = DynamicGroupLayout {
                 margin: self.margin,
-                padding: self.padding,
+                padding: padding.evaluate(),
                 layout: self.layout,
                 clip: self.clip,
                 position: self.position,
@@ -1324,8 +1382,12 @@ impl GroupElement {
                 is_overlay: self.is_overlay,
             };
             let conditional_layout = self.conditional_layout.clone();
+            let read_padding = self.padding.clone();
             Rc::new(move || {
-                let mut current = base.clone();
+                let mut current = DynamicGroupLayout {
+                    padding: read_padding.evaluate(),
+                    ..base.clone()
+                };
                 for (condition, apply) in &conditional_layout {
                     if condition() {
                         apply(&mut current);

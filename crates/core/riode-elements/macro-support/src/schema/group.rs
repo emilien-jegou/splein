@@ -15,6 +15,9 @@ pub use riode_elements_schema::{
 pub struct ConditionalGroupProperty {
     pub setter: &'static str,
     pub takes_value: bool,
+    /// The setter composes the arm itself: the lowering calls it plainly inside `GroupElement::gated`
+    /// instead of reaching for a `_when` twin.
+    pub gate: bool,
 }
 
 pub fn group_builtin(name: &str) -> bool {
@@ -26,6 +29,7 @@ pub fn conditional_group_property(name: &str) -> Option<ConditionalGroupProperty
         return Some(ConditionalGroupProperty {
             setter: property.setter,
             takes_value: property.takes_value,
+            gate: property.gate,
         });
     }
     size(name)
@@ -33,6 +37,7 @@ pub fn conditional_group_property(name: &str) -> Option<ConditionalGroupProperty
         .map(|property| ConditionalGroupProperty {
             setter: property.conditional_setter().unwrap_or(property.name()),
             takes_value: true,
+            gate: false,
         })
 }
 

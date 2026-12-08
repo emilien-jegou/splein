@@ -46,6 +46,10 @@ pub const AXIS: u8 = 16;
 /// box may use.
 /// The property belongs to a scroll viewport.
 pub const VIEWPORT: u8 = 32;
+/// The property's *plain* setter already composes an arm: it reads the condition the builder carries
+/// (`GroupElement::gated`), so `if @hovered { p=8 }` is `p(8)` under a gate rather than a `p_when`
+/// twin. The flag is the migration marker — a name carrying it has no `_when` setter at all.
+pub const GATED: u8 = 64;
 
 /// One row of the table.
 #[derive(Clone, Copy, Debug)]
@@ -131,13 +135,13 @@ pub const GROUP_PROPERTIES: &[GroupProperty] = &[
     property!("filter", LITERAL),
     property!("outline", LITERAL),
     property!("overscroll", BUILTIN | LITERAL | CONDITIONAL | VIEWPORT),
-    property!("p", BUILTIN | LITERAL | CONDITIONAL),
-    property!("pb", BUILTIN | LITERAL | CONDITIONAL),
-    property!("pl", BUILTIN | LITERAL | CONDITIONAL),
-    property!("pr", BUILTIN | LITERAL | CONDITIONAL),
-    property!("pt", BUILTIN | LITERAL | CONDITIONAL),
-    property!("px", BUILTIN | LITERAL | CONDITIONAL),
-    property!("py", BUILTIN | LITERAL | CONDITIONAL),
+    property!("p", BUILTIN | LITERAL | CONDITIONAL | GATED),
+    property!("pb", BUILTIN | LITERAL | CONDITIONAL | GATED),
+    property!("pl", BUILTIN | LITERAL | CONDITIONAL | GATED),
+    property!("pr", BUILTIN | LITERAL | CONDITIONAL | GATED),
+    property!("pt", BUILTIN | LITERAL | CONDITIONAL | GATED),
+    property!("px", BUILTIN | LITERAL | CONDITIONAL | GATED),
+    property!("py", BUILTIN | LITERAL | CONDITIONAL | GATED),
     property!("rounded", LITERAL),
     property!("row", BUILTIN | CONDITIONAL | AXIS, "row", false),
     property!("axis", BUILTIN | LITERAL | VIEWPORT),
@@ -254,6 +258,7 @@ pub fn conditional(name: &str) -> Option<Conditional> {
         .map(|property| Conditional {
             setter: property.setter.unwrap_or(property.name),
             takes_value: property.takes_value,
+            gate: property.flags & GATED != 0,
         })
 }
 
@@ -298,6 +303,9 @@ pub struct Conditional {
     pub setter: &'static str,
     /// Whether the setter takes the value, rather than naming a mode.
     pub takes_value: bool,
+    /// Whether the setter composes the arm itself (`GroupElement::gated`), so the lowering calls it
+    /// plainly, or whether the name still holds a `_when` twin the lowering must call instead.
+    pub gate: bool,
 }
 
 fn property(name: &str) -> Option<&'static GroupProperty> {

@@ -298,13 +298,23 @@ fn lower_conditional_attributes(
                 if is_group_tag(target) {
                     if let Some(property) = riode_macro_support::schema::conditional_group_property(&key)
                     {
-                        let method = format_ident!("{}_when", property.setter);
-                        if property.takes_value {
-                            let condition_closure = condition_closure(&condition);
-                            lowered.push(quote! { .#method(#condition_closure, #value) });
+                        let condition_closure = condition_closure(&condition);
+                        let method = format_ident!("{}", property.setter);
+                        if property.gate {
+                            // The setter composes the arm itself, so the arm *is* the plain
+                            // assignment taken under a gate: one door, and no `_when` twin to drift.
+                            if property.takes_value {
+                                lowered.push(quote! { .gated(#condition_closure, |__g| __g.#method(#value)) });
+                            } else {
+                                lowered.push(quote! { .gated(#condition_closure, |__g| __g.#method()) });
+                            }
                         } else {
-                            let condition_closure = condition_closure(&condition);
-                            lowered.push(quote! { .#method(#condition_closure) });
+                            let method = format_ident!("{}_when", property.setter);
+                            if property.takes_value {
+                                lowered.push(quote! { .#method(#condition_closure, #value) });
+                            } else {
+                                lowered.push(quote! { .#method(#condition_closure) });
+                            }
                         }
                         continue;
                     }

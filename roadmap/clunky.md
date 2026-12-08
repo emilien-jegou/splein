@@ -128,6 +128,13 @@ item carries a priority: `p1` is "an app author meets this today".
   neither grammar nor liveness.
   - Where: `foundation/{sizing,spacing}.rs`, `dsl/prop.rs` (`Px`).
   - Gate: `p=8`, `pt=4` and `w=8` take one type, and every one of them accepts a binding.
+  - **Padding landed 2026-12-16**: `p`, `px`, `py`, `pt`, `pb`, `pl`, `pr` are parts of one
+    `Prop<Padding>`, so a part may be live (`p={move || Padding::all(space.get())}`, `px={signal}`) and
+    merges with the parts around it. Two shape decisions came out of it and apply to margin/gap next:
+    `p` takes `IntoProp<Padding>` because its arity *is* the value (the grammar builds a `Padding`),
+    while a side takes `IntoProp<f32>` because a side is a length — so a live whole-padding is a
+    `Padding` producer rather than a number; and an arm composes by *identity* (`Padding::ZERO`), never
+    by a fabricated zero side.
   - Needs: item 1, and the same refactor `axes.md`'s `*_when` deletion is blocked on — every layout
     slot becoming a `Prop`. Padding and margin are *merging* shorthands (`p=8 px=4` is one
     `Padding`), so a binding per part composes through a merge rule rather than one `Prop<Padding>`

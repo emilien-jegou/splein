@@ -78,6 +78,25 @@ impl<T: Clone + 'static> Prop<T> {
         }))
     }
 
+    /// Two props as one value, folded through `merge` wherever this is resolved.
+    ///
+    /// The composing twin of [`Prop::when`], for a slot an author writes in *parts*: padding, margin
+    /// and gap are one field (`p=8 px=4`), so a live part has to compose with the parts around it
+    /// instead of replacing them. `merge` is the field's own rule — `Padding::merged` is precedence by
+    /// specificity, not `+` — which is why it is a parameter rather than an operator.
+    ///
+    /// Both static is static: `p=8 px=4` is a plain `Padding` at build time, not a closure per frame.
+    pub fn combine<U: Clone + 'static>(
+        self,
+        other: Prop<U>,
+        merge: impl Fn(T, U) -> T + 'static,
+    ) -> Self {
+        match (self, other) {
+            (Prop::Static(base), Prop::Static(part)) => Prop::Static(merge(base, part)),
+            (base, part) => Prop::Dynamic(Rc::new(move || merge(base.evaluate(), part.evaluate()))),
+        }
+    }
+
     /// Whether this property encapsulates a reactive computation closure.
     ///
     /// Context reads count as dynamic: they subscribe (via the provider
@@ -140,6 +159,18 @@ impl<T> PropDefault for Option<T> {
     }
 }
 
+/// "Nothing written" is the value's own default, stated.
+///
+/// A slot that has to hold a `Prop` from the first line (`GroupElement::padding`, which is one rule
+/// the parts merge into) needs a starting value, and `T::default()` is the one that states nothing —
+/// provided the slot's merge treats the default as its identity, which is why this is documented
+/// here rather than assumed at each use.
+impl<T: Default> Default for Prop<T> {
+    fn default() -> Self {
+        Prop::Static(T::default())
+    }
+}
+
 impl<T: Clone + 'static> IntoProp<T> for Prop<T> {
     fn into_prop(self) -> Prop<T> {
         self
@@ -177,6 +208,34 @@ impl_integer_f32_prop_value!(i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, 
 impl IntoProp<()> for () {
     fn into_prop(self) -> Prop<()> {
         Prop::Static(self)
+    }
+}
+
+/// A spacing value reaches the slot that takes it, so one setter serves every spelling of it:
+/// `p=8`, `p="2px"` (the grammar builds a `Padding`), and `p={part}` where the part is a `Padding`
+/// producer. A per-side amount (`px=4`) takes `IntoProp<f32>`, because a side is a length and a
+/// `p` is a whole declaration — the arity is in the type, not in the setter's name.
+impl IntoProp<crate::foundation::Padding> for crate::foundation::Padding {
+    fn into_prop(self) -> Prop<crate::foundation::Padding> {
+        Prop::Static(self)
+    }
+}
+
+impl IntoProp<crate::foundation::Padding> for f32 {
+    fn into_prop(self) -> Prop<crate::foundation::Padding> {
+        Prop::Static(crate::foundation::Padding::from(self))
+    }
+}
+
+impl IntoProp<crate::foundation::Padding> for i32 {
+    fn into_prop(self) -> Prop<crate::foundation::Padding> {
+        Prop::Static(crate::foundation::Padding::from(self))
+    }
+}
+
+impl IntoProp<crate::foundation::Padding> for u32 {
+    fn into_prop(self) -> Prop<crate::foundation::Padding> {
+        Prop::Static(crate::foundation::Padding::from(self))
     }
 }
 

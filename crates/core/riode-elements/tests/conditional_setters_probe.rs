@@ -2,9 +2,14 @@
 // condition leaves the layout alone.
 
 //! The schema marks a group property CONDITIONAL when it can be applied under a runtime condition.
-//! That promise is only kept if a `*_when` setter exists for the property, and nothing in the build
-//! notices when one is deleted — the attribute simply stops being accepted by the DSL, quietly. So
-//! every conditional setter is called here on one builder: removing one is a compile error.
+//! That promise is only kept if the property has a conditional door, and nothing in the build notices
+//! when one is deleted — the attribute simply stops being accepted by the DSL, quietly. So every
+//! conditional door is called here on one builder: removing one is a compile error.
+//!
+//! There are two doors, and the schema says which: a name carrying `GATED` composes the arm in its
+//! own setter (`gated(condition, |g| g.p(10.0))` — the arm *is* the plain assignment), and a name
+//! without it still holds a `*_when` twin. The padding family moved to the first on 2026-12-16; the
+//! rest follow one field at a time, so this list is the migration's ledger.
 //!
 //! The second half is the other direction. A conditional setter that applied its argument
 //! unconditionally would pass the audit above and still be wrong, so a `never`-conditioned clip is
@@ -61,13 +66,13 @@ fn every_conditional_setter() -> GroupElement {
         .gap_when(always, 6.0)
         .gap_x_when(always, 6.0)
         .gap_y_when(always, 6.0)
-        .p_when(always, 10.0)
-        .px_when(always, 10.0)
-        .py_when(always, 10.0)
-        .pt_when(always, 10.0)
-        .pb_when(always, 10.0)
-        .pl_when(always, 10.0)
-        .pr_when(always, 10.0)
+        .gated(always, |g| g.p(10.0))
+        .gated(always, |g| g.px(10.0))
+        .gated(always, |g| g.py(10.0))
+        .gated(always, |g| g.pt(10.0))
+        .gated(always, |g| g.pb(10.0))
+        .gated(always, |g| g.pl(10.0))
+        .gated(always, |g| g.pr(10.0))
         .m_when(always, 10.0)
         .mx_when(always, 10.0)
         .my_when(always, 10.0)

@@ -177,6 +177,20 @@ fragment but an opening example may not.
   - Gate: the page shows all three, says the size arm is a per-frame gate rather than a value, and the
     still-refused names show the message they actually print.
 
+- [ ] 🧭 **A spacing prop is one field written in parts, and the pages teach a setter per name**
+  (landed 2026-12-16) — `p=8 px=4` is one `Prop<Padding>` the parts merge into, so a part may be a
+  signal (`px={gutter}`) and the parts keep `Padding`'s precedence (the more specific declaration wins,
+  an equal one by write order). An arm on a part is the plain setter under a gate, and an arm that is
+  *off* states nothing: `p=4 if @pressed { p=16 }` reads 4 when the arm is off, not zero.
+  - Why: the reference lists `p`/`px`/`pt`/… as independent setters, which reads as "last wins" and as
+    "static only"; both are wrong, and a reader who believed either would write a padding that
+    silently collapses.
+  - Where: the spacing reference and `01ViewMacro.mdx` (where attributes as values are introduced).
+  - Gate: the page says parts merge with precedence rather than overriding, shows a live part, and
+    shows the arm reading the base when it is off.
+  - Also: `p` takes a whole `Padding` (so `p="10 20"` and `p={Padding::symmetric(…) }` both read) and a
+    side takes a number — the page should not imply `p={4}` and `px={4}` are interchangeable.
+
 - [ ] 🧭 **A view that never settles reports one row, and no page says the engine has a budget**
   (behaviour change, 2026-12-16) — an axis that drives a prop whose evaluation writes it back (through
   layout, the pointer, or the prop itself) used to spin the frame in silence. Both drains now stop at

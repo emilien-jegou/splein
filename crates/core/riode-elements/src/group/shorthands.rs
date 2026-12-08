@@ -1,6 +1,7 @@
 // Responsibility: Ergonomic Tailwind layout, alignment, and spacing shorthands for GroupElement.
 
 use crate::group::GroupElement;
+use riode_core::reactive::prop::IntoProp;
 use riode_core::foundation::{
     Alignment, Direction, Distribution, Gap, Margin, Padding, Place,
 };
@@ -14,13 +15,13 @@ pub trait GroupShorthands: Sized {
     fn gap(self, g: impl Into<Gap>) -> Self;
     fn gap_x(self, px: impl riode_core::dsl::prop::Px) -> Self;
     fn gap_y(self, px: impl riode_core::dsl::prop::Px) -> Self;
-    fn p(self, v: impl Into<Padding>) -> Self;
-    fn px(self, v: impl riode_core::dsl::prop::Px) -> Self;
-    fn py(self, v: impl riode_core::dsl::prop::Px) -> Self;
-    fn pt(self, v: impl riode_core::dsl::prop::Px) -> Self;
-    fn pb(self, v: impl riode_core::dsl::prop::Px) -> Self;
-    fn pl(self, v: impl riode_core::dsl::prop::Px) -> Self;
-    fn pr(self, v: impl riode_core::dsl::prop::Px) -> Self;
+    fn p(self, v: impl IntoProp<Padding>) -> Self;
+    fn px(self, v: impl IntoProp<f32>) -> Self;
+    fn py(self, v: impl IntoProp<f32>) -> Self;
+    fn pt(self, v: impl IntoProp<f32>) -> Self;
+    fn pb(self, v: impl IntoProp<f32>) -> Self;
+    fn pl(self, v: impl IntoProp<f32>) -> Self;
+    fn pr(self, v: impl IntoProp<f32>) -> Self;
     fn m(self, v: impl Into<Margin>) -> Self;
     fn mx(self, v: impl riode_core::dsl::prop::Px) -> Self;
     fn my(self, v: impl riode_core::dsl::prop::Px) -> Self;
@@ -100,83 +101,6 @@ impl GroupElement {
     ) -> Self {
         let gap = gap.px();
         self.push_conditional_layout(condition, move |layout| layout.layout.gap_y = Some(gap));
-        self
-    }
-    pub fn p_when(
-        mut self,
-        condition: impl Fn() -> bool + 'static,
-        padding: impl riode_core::dsl::prop::Px,
-    ) -> Self {
-        let padding = Padding::all(padding.px());
-        self.push_conditional_layout(condition, move |layout| {
-            layout.padding = layout.padding.merged(padding)
-        });
-        self
-    }
-    pub fn px_when(
-        mut self,
-        condition: impl Fn() -> bool + 'static,
-        padding: impl riode_core::dsl::prop::Px,
-    ) -> Self {
-        let padding = Padding::x(padding.px());
-        self.push_conditional_layout(condition, move |layout| {
-            layout.padding = layout.padding.merged(padding)
-        });
-        self
-    }
-    pub fn py_when(
-        mut self,
-        condition: impl Fn() -> bool + 'static,
-        padding: impl riode_core::dsl::prop::Px,
-    ) -> Self {
-        let padding = Padding::y(padding.px());
-        self.push_conditional_layout(condition, move |layout| {
-            layout.padding = layout.padding.merged(padding)
-        });
-        self
-    }
-    pub fn pt_when(
-        mut self,
-        condition: impl Fn() -> bool + 'static,
-        padding: impl riode_core::dsl::prop::Px,
-    ) -> Self {
-        let padding = Padding::top(padding.px());
-        self.push_conditional_layout(condition, move |layout| {
-            layout.padding = layout.padding.merged(padding)
-        });
-        self
-    }
-    pub fn pb_when(
-        mut self,
-        condition: impl Fn() -> bool + 'static,
-        padding: impl riode_core::dsl::prop::Px,
-    ) -> Self {
-        let padding = Padding::bottom(padding.px());
-        self.push_conditional_layout(condition, move |layout| {
-            layout.padding = layout.padding.merged(padding)
-        });
-        self
-    }
-    pub fn pl_when(
-        mut self,
-        condition: impl Fn() -> bool + 'static,
-        padding: impl riode_core::dsl::prop::Px,
-    ) -> Self {
-        let padding = Padding::left(padding.px());
-        self.push_conditional_layout(condition, move |layout| {
-            layout.padding = layout.padding.merged(padding)
-        });
-        self
-    }
-    pub fn pr_when(
-        mut self,
-        condition: impl Fn() -> bool + 'static,
-        padding: impl riode_core::dsl::prop::Px,
-    ) -> Self {
-        let padding = Padding::right(padding.px());
-        self.push_conditional_layout(condition, move |layout| {
-            layout.padding = layout.padding.merged(padding)
-        });
         self
     }
     pub fn m_when(
@@ -298,39 +222,38 @@ impl GroupElement {
         self.layout.gap_y = Some(px.px());
         self
     }
-    /// Padding on all four sides — `p=12`, or the whole box when the value
-    /// is one: `p={Padding::symmetric(10.0, 20.0)}`.
+    /// Padding on all four sides — `p=12`, or a live amount: `p={space}`.
     ///
-    /// The box form is what makes `p="10 20"` a spelling at all: the literal
-    /// grammar lowers each arity to the constructor that *is* that declaration
-    /// (`all`, `symmetric`, `sides`), and each carries its own precedence rank,
-    /// so a later `px=` still wins over `p="10 20"` exactly as it does in Rust.
-    pub fn p(mut self, v: impl Into<Padding>) -> Self {
-        self.padding = self.padding.merged(v.into());
+    /// Every padding shorthand is a *part* of one field, so `p=12 px=4` is two parts merged by
+    /// `Padding`'s own precedence (the more specific declaration wins, an equal one wins by write
+    /// order), and a part may be a signal — it composes with the parts around it instead of replacing
+    /// them. The literal grammar lowers `p="10 20"` to the same parts (`p` then `px`/`py` per arity).
+    pub fn p(mut self, v: impl IntoProp<Padding>) -> Self {
+        self = self.merge_padding(v.into_prop());
         self
     }
-    pub fn px(mut self, v: impl riode_core::dsl::prop::Px) -> Self {
-        self.padding = self.padding.merged(Padding::x(v.px()));
+    pub fn px(mut self, v: impl IntoProp<f32>) -> Self {
+        self = self.merge_padding(v.into_prop().map(Padding::x));
         self
     }
-    pub fn py(mut self, v: impl riode_core::dsl::prop::Px) -> Self {
-        self.padding = self.padding.merged(Padding::y(v.px()));
+    pub fn py(mut self, v: impl IntoProp<f32>) -> Self {
+        self = self.merge_padding(v.into_prop().map(Padding::y));
         self
     }
-    pub fn pt(mut self, v: impl riode_core::dsl::prop::Px) -> Self {
-        self.padding = self.padding.merged(Padding::top(v.px()));
+    pub fn pt(mut self, v: impl IntoProp<f32>) -> Self {
+        self = self.merge_padding(v.into_prop().map(Padding::top));
         self
     }
-    pub fn pb(mut self, v: impl riode_core::dsl::prop::Px) -> Self {
-        self.padding = self.padding.merged(Padding::bottom(v.px()));
+    pub fn pb(mut self, v: impl IntoProp<f32>) -> Self {
+        self = self.merge_padding(v.into_prop().map(Padding::bottom));
         self
     }
-    pub fn pl(mut self, v: impl riode_core::dsl::prop::Px) -> Self {
-        self.padding = self.padding.merged(Padding::left(v.px()));
+    pub fn pl(mut self, v: impl IntoProp<f32>) -> Self {
+        self = self.merge_padding(v.into_prop().map(Padding::left));
         self
     }
-    pub fn pr(mut self, v: impl riode_core::dsl::prop::Px) -> Self {
-        self.padding = self.padding.merged(Padding::right(v.px()));
+    pub fn pr(mut self, v: impl IntoProp<f32>) -> Self {
+        self = self.merge_padding(v.into_prop().map(Padding::right));
         self
     }
     /// How readily this row gives way when its line overflows. `0` holds the size it asked for.
@@ -416,26 +339,26 @@ impl GroupShorthands for GroupElement {
     fn gap_y(self, px: impl riode_core::dsl::prop::Px) -> Self {
         self.gap_y(px)
     }
-    fn p(self, v: impl Into<Padding>) -> Self {
-        self.p(v)
+    fn p(self, v: impl IntoProp<Padding>) -> Self {
+        GroupElement::p(self, v)
     }
-    fn px(self, v: impl riode_core::dsl::prop::Px) -> Self {
-        self.px(v)
+    fn px(self, v: impl IntoProp<f32>) -> Self {
+        GroupElement::px(self, v)
     }
-    fn py(self, v: impl riode_core::dsl::prop::Px) -> Self {
-        self.py(v)
+    fn py(self, v: impl IntoProp<f32>) -> Self {
+        GroupElement::py(self, v)
     }
-    fn pt(self, v: impl riode_core::dsl::prop::Px) -> Self {
-        self.pt(v)
+    fn pt(self, v: impl IntoProp<f32>) -> Self {
+        GroupElement::pt(self, v)
     }
-    fn pb(self, v: impl riode_core::dsl::prop::Px) -> Self {
-        self.pb(v)
+    fn pb(self, v: impl IntoProp<f32>) -> Self {
+        GroupElement::pb(self, v)
     }
-    fn pl(self, v: impl riode_core::dsl::prop::Px) -> Self {
-        self.pl(v)
+    fn pl(self, v: impl IntoProp<f32>) -> Self {
+        GroupElement::pl(self, v)
     }
-    fn pr(self, v: impl riode_core::dsl::prop::Px) -> Self {
-        self.pr(v)
+    fn pr(self, v: impl IntoProp<f32>) -> Self {
+        GroupElement::pr(self, v)
     }
     fn m(self, v: impl Into<Margin>) -> Self {
         self.m(v)
