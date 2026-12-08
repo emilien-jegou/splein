@@ -138,12 +138,27 @@ Nothing in `riode-elements` windows anything. The two pieces an app composes are
   drain time, which is what keeps the mounted cells in the frame that scrolled.
 
 ```rust
+/// The extent the box states: a bounded axis from the track table, an open one from
+/// `open_extent` — the ratchet, as a prop, because only a prop may read the area.
+fn extent(track: &ScrollTrack, len: Option<usize>, marker: Prop<ScrollArea>) -> Prop<Sizing> {
+    match len {
+        Some(len) => Prop::Static(Sizing::of(Size::Fixed(px(track.total(len))))),
+        None => open_extent(marker, track.clone(), ExtentAxis::Rows, 0.0),
+    }
+}
+
+/// The cells, built where the viewport can be read: inside a segment builder.
+fn windowed(marker: Prop<ScrollArea>, track: ScrollTrack, cell: CellFn) -> ChildSegment {
+    ChildSegment::Dynamic(Rc::new(move || {
+        ScrollWindow::rows(marker.evaluate(), track.clone()).mounted(|row, _| (cell.0)(row, 0))
+    }))
+}
+
 #[component]
-fn VirtualList(cell: CellFn, track: Option<ScrollTrack>, len: Option<usize>) -> impl IntoElement {
-    let window = ScrollWindow::rows(scroll_area().evaluate(), track.unwrap_or_else(|| ScrollTrack::uniform(36.0)))
-        .span(0..len.unwrap_or(usize::MAX));
-    let height = window.height();                 // the ratcheted extent, on an open axis
-    let cells = window.segment(move |row, _| (cell.0)(row, 0));
+fn VirtualList(cell: CellFn, track: ScrollTrack, len: Option<usize>) -> impl IntoElement {
+    let marker = scroll_area();                   // a prop marker, not a value
+    let height = extent(&track, len, marker.clone());
+    let cells = windowed(marker, track, cell);
     view! { <g w="fill" h=height /> }.child_segments(vec![cells])
 }
 ```
@@ -152,6 +167,20 @@ The box's stated height **is** the extent: the viewport measures the content and
 `max` from it, so the window never talks to the scroll engine. That is why the split
 works — and why the components are examples (`examples/scroll_demo/windowed.rs`), not
 elements.
+
+Three traps the shape above encodes, each of which was a bug first:
+
+- **`scroll_area()` is a marker, not a value.** A component body has no node, so evaluating
+  it there is a panic placeholder, not a read. It resolves inside a segment builder — which
+  is where the window is built.
+- **`mounted`, not `segment`, for a window built in a drain.** A derivation created inside a
+  drain is disposed with it, taking the subscription with it: the segment then never re-runs
+  and the cells freeze on the window they were born with. `mounted` reads the area *now*,
+  from the builder that resolved it, so the subscription belongs to the segment.
+- **An open axis states `open_extent`, not a number.** Its extent is the ratchet, and the
+  ratchet is a read of the viewport; `open_extent(area, track, axis, origin)` hands back the
+  `h=`/`w=` prop that reads it where that is legal and claims forward, so the box never
+  shrinks when the user scrolls back.
 
 Which also means a sized box *around* the window breaks it, silently: the wrapper becomes
 what the viewport measures, so the stated extent never arrives, `max` comes out short and
