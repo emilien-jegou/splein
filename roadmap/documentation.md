@@ -77,6 +77,30 @@ embed-versus-runtime distinction and its two caps are unstated), **`attach`** (t
 point), and the **devtools inspector** (mentioned in passing in four pages, never taught). Each is a
 page, not a paragraph, which is why they are queued below rather than written here.
 
+## The picture page, 2026-12-16
+
+`<img>` had no page and the remote half had no door at all, so both closed in one pass — a page plus two
+exports:
+
+- **`riode::image` grew the remote door.** `fetch_image`, `fetch_image_with`, `image::decode_image`,
+  `image::ImageLimits` and `image::Fetch` are re-exported beside `load_asset`, so a page can teach the
+  caps from an app-facing path instead of `riode_image_assets::…`.
+- **`66Images.mdx`** — registered in the three places (the `.mdx`, `content-map.ts`, and a `SECTIONS`
+  title plus a `TOPICS` row under *API*). It teaches the two ways to say where the bytes are, and the
+  fact the item got wrong is now the page's central correction: a literal `src="a.png"` is read at
+  expansion, sized, and **registered with maio under a content id** — the element ends up as
+  `load_asset(id, …)`, so the picture is *not* embedded in the binary and a missing file is a warning
+  plus a transparent placeholder, not a build error.
+- **`src` is a value, not a binding.** `src={move || picture.get()}` does not compile — the prop takes
+  an `ImageSource` — so a picture that changes is a changing **branch**: the page shows `use_async` +
+  a `match` over `AsyncValue` whose arms are child lists (a `view!` inside an arm is not a child, which
+  the compiler said twice before the spelling settled).
+- **The caps, verified where the dependencies live.** `ImageLimits { transfer, max_pixels,
+  max_dimension }` (8 MiB / 32 MP / 8192 by default) and `Fetch { url, limits, cancel }` were compiled
+  in a throwaway test *inside* `riode-image-assets`, because the façade does not depend on
+  `riode-toolkit-common` or `-net` and `Cancel` comes from the former. The page names both crates,
+  which is the cost of the capped form.
+
 ## The three unnameable stages, 2026-12-16
 
 `Blur`, `Mask` and `Transform` were the last stage values with no app-facing path, and the pass kept
@@ -349,11 +373,6 @@ fragment but an opening example may not.
     user.
   - Where: a page beside `49Focus.mdx`, plus the `a11y.rs` prop surface in `riode-elements`.
   - Gate: the page's example compiles and names what the engine actually forwards.
-- [ ] 🧭 **`<img>` has no page** — the element exists (embed at compile time vs a runtime source, and
-  two caps) and appears only as a fragment inside other pages. Queued from the closed
-  `paint-assets` work and still true after this pass.
-  - Gate: a page whose opening example compiles, naming both spellings the same way the light page
-    names its declaration.
 - [ ] 🧭 **The devtools inspector is mentioned, never taught** — four pages say "the inspector
   shows…" without a page that opens it, says what a tree row reports, or how axes appear there.
   - Gate: a page whose commands run as written.
@@ -401,21 +420,6 @@ fragment but an opening example may not.
   - an inert arm states nothing, so the box's own `fill` survives it — going off restores, it does not
     freeze.
   - Gate: the page's example writes one painted arm on a component tag and its fence compiles.
-
-- [ ] 🧭 **A remote picture has no page, so its two caps are invisible** (from the closed
-  `hardening.md`) — `libs/net.mdx` now names `Scheme`/`Authority`/`RequestTarget` and `HttpDate`, but
-  nothing in the site teaches `riode-image-assets`: `fetch_image(url)` and
-  `fetch_image_with(transport, Fetch { url, limits, cancel })`, where `ImageLimits` bounds the
-  download (`transfer`) and the decode (`max_pixels`, `max_dimension`), and the decode reads the
-  picture's header before allocating — so a picture claiming 40000² is refused instead of becoming
-  6.4 GB of RGBA. `decode_image(bytes, limits)` is the in-memory door with the same caps, and the
-  result is the premultiplied RGBA8 `ImageSource` the scene and the baked-asset pipeline share.
-  - Why: an author who reaches for the loader assumes it decodes at whatever size the file claims;
-    the caps are the reason it does not, and no page says they exist.
-  - Where: a new page in the `64Primitives.mdx` / `media.mdx` class — three registrations.
-  - Gate: the page names `ImageLimits` and both decode caps, shows `Fetch`, and states that a remote
-    picture and a baked asset are the same `ImageSource` downstream — the fact
-    `remote_tests.rs::a_fetched_picture_decodes_to_premultiplied_rgba8` asserts.
 
 - [ ] 🧭 **A custom paint is a body and a lane count, and no page says so** (from the
   closed `architecture.md` paint ABI) — `Pass` is the whole contract for writing a primitive:

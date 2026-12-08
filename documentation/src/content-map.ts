@@ -26,6 +26,7 @@ export const CONTENT: Record<string, string> = {
   "hit-test": "../../components/sections/26HitTest.mdx",
   "hooks": "../../components/sections/63Hooks.mdx",
   "hot-reload": "../../components/sections/30HotReload.mdx",
+  "images": "../../components/sections/66Images.mdx",
   "intl": "../../components/sections/46IntlUtil.mdx",
   "keyed-for": "../../components/sections/31KeyedFor.mdx",
   "libs-auth": "../../components/sections/libs/auth.mdx",

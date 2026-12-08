@@ -11,6 +11,7 @@ export default function CodePanel({
 }) {
   return (
     <div
+      data-comment-text
       className={`overflow-clip rounded-xl bg-[#131314] shadow-[#28282A_0px_0px_0px_1px_inset] ${className}`}
     >
       {children}

@@ -11,6 +11,9 @@ import { IconProvider } from "@/lib/icon-context";
 import { SidebarInset, SidebarProvider, useSidebar } from "@/components/ui/sidebar";
 import DocsSidebar from "./Sidebar";
 import TopBar from "./TopBar";
+import Comments from "./Comments";
+import DatabaseProvider from "./DatabaseProvider";
+import CommentProvider from "./CommentProvider";
 import { ChevronRightIcon, PanelLeftIcon } from "./icons";
 
 // The vendored parts look up their glyphs by role name; hand them the set the
@@ -59,27 +62,32 @@ export default function AppShell({
   children: ReactNode;
 }) {
   return (
-    <IconProvider icons={SHELL_ICONS}>
-      <SidebarProvider
-        width="268px"
-        defaultOpen
-        persist={false}
-        peek="hover"
-        className="h-full min-h-0 pt-1.5 pr-3.5 pb-3.5"
-      >
-        <SidebarOpenSync />
-        <DocsSidebar pathname={pathname} />
-        {/* The card is the scroll root: the top bar sticks to its top edge and
-            the article scrolls underneath it, instead of the document growing
-            and dragging the rounded card's edges off-screen. */}
-        <SidebarInset
-          data-scroll-root
-          className="min-w-0 flex-1 overflow-y-auto overscroll-contain rounded-2xl [box-shadow:#333335_0px_0px_0px_1px_inset]"
-        >
-          <TopBar />
-          {children}
-        </SidebarInset>
-      </SidebarProvider>
-    </IconProvider>
+    <DatabaseProvider>
+      <CommentProvider>
+        <IconProvider icons={SHELL_ICONS}>
+          <SidebarProvider
+            width="268px"
+            defaultOpen
+            persist={false}
+            peek="hover"
+            className="h-full min-h-0 pt-1.5 pr-3.5 pb-3.5"
+          >
+            <SidebarOpenSync />
+            <DocsSidebar pathname={pathname} />
+            {/* The card is the scroll root: the top bar sticks to its top edge and
+                the article scrolls underneath it, instead of the document growing
+                and dragging the rounded card's edges off-screen. */}
+            <SidebarInset
+              data-scroll-root
+              className="min-w-0 flex-1 overflow-y-auto overscroll-contain rounded-2xl [box-shadow:#333335_0px_0px_0px_1px_inset]"
+            >
+              <TopBar />
+              {children}
+            </SidebarInset>
+            <Comments pathname={pathname} />
+          </SidebarProvider>
+        </IconProvider>
+      </CommentProvider>
+    </DatabaseProvider>
   );
 }

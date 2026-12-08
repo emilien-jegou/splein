@@ -1,0 +1,167 @@
+import SectionShell from "../../layout/SectionShell"
+
+export const code = `use riode::image::load_asset;
+
+#[component]
+pub fn Page() -> impl IntoElement {
+    // what a \`src="avatar.png"\` literal produces: the picture maio baked for one id
+    let avatar = load_asset(
+        "0123456789abcdef0123456789abcdef",
+        96,
+        96,
+        std::path::Path::new("assets"),
+    );
+
+    view! {
+        <col gap=8>
+            <img src={avatar} w=96 h=96 fit="cover" />
+        </col>
+    }
+}
+`
+
+<SectionShell
+  description="<img> — a picture baked while compiling or fetched at runtime, scaled by fit, modulated by tint, and bounded by the loader's own caps."
+  code={code}
+>
+
+## Where the bytes come from
+
+`<img>` is a leaf like `<text>`: it has an intrinsic size, it scales inside a box, and it holds an
+`ImageSource`. Two spellings get one:
+
+```rust
+// a literal path: baked while compiling (see below)
+<img src="avatar.png" w=96 h=96 fit="cover" />
+
+// a value: any ImageSource, wherever it came from
+let avatar = load_asset("0123456789abcdef0123456789abcdef", 96, 96, std::path::Path::new("assets"));
+<img src={avatar} w=96 h=96 fit="cover" />
+```
+
+A **literal** `src="…"` is read at expansion: the file's size is measured (fitted within a literal `w`
+and `h` when both are written), an image task is registered with maio under a content id, and the
+element becomes `load_asset(…id, …)` for that id. So the picture is **not embedded in the binary** — the
+artifact is produced by the asset pipeline and read at runtime, which is why a missing file is a
+**warning plus a transparent placeholder** rather than a build error. What the literal buys is the
+registration: the id, the dependency tracking, and a rebuild when the file changes.
+
+A **value** is what a bake or a fetch hands you, and the element does not care which:
+
+| Door | Gives | Bounded by |
+| :--- | :--- | :--- |
+| `src="path.png"` | the baked artifact's id, resolved now | the file |
+| `riode::image::load_asset(id, w, h, dir)` | one baked artifact, by id and target size | the file |
+| `riode::image::fetch_image(url)` | a downloaded picture | `ImageLimits` (below) |
+| `riode::image::decode_image(bytes, limits)` | in-memory bytes, same caps | `ImageLimits` |
+
+All four land on the same `ImageSource` (premultiplied RGBA8), so a remote picture and a baked asset
+paint alike.
+
+## `src` is a value, not a binding
+
+`src` takes an `ImageSource`. It does **not** take a producer, so this does not compile:
+
+```rust
+<img src={move || picture.get()} />      // error: expected `ImageSource`, found closure
+```
+
+A picture that changes is a branch that changes — the leaf is rebuilt with a new source, which is
+exactly what a `match` arm does when the async value moves:
+
+```rust
+use riode::image::fetch_image;
+
+#[component]
+pub fn Remote() -> impl IntoElement {
+    let picture = use_async(move || fetch_image("https://example.com/a.png"));
+
+    view! {
+        <col gap=8>
+            match picture.get() {
+                AsyncValue::Ready(Ok(source)) => {
+                    <img src={source} w=320 h=200 fit="cover" />
+                },
+                AsyncValue::Ready(Err(_)) => {
+                    <text fs=12 color="#F87171">"could not load the picture"</text>
+                },
+                _ => {
+                    <g w=320 h=200 fill="#1C1C22" />
+                },
+            }
+        </col>
+    }
+}
+```
+
+`use_async` runs the fetch on a worker thread and reports `Loading`/`Ready`/`Failed`, so the UI thread
+never waits on a socket. The blocking call belongs inside it.
+
+## `fit` and `tint`
+
+`fit` decides how the source fills the box, and `tint` modulates it — which is how one monochrome icon
+serves every state a control has.
+
+| `fit` | CSS `object-fit` |
+| :--- | :--- |
+| `cover` (default, also `crop`) | `cover` — fills, cropping the overflow |
+| `center-crop` (also `center`) | cover, anchored to the centre |
+| `contain` | `contain` — fits inside, leaving gaps |
+| `fill` (also `stretch`) | `fill` — distorts to the box |
+| `none` (also `native`) | `none` — paints at its own size |
+
+`tint` is a multiply: white is the identity, and anything else modulates every pixel. A white-on-
+transparent icon takes the theme's ink; a photograph takes the arithmetic, which is what you asked for
+and not always what you wanted.
+
+```rust
+<img src="icon.svg" w=16 h=16 fit="contain" tint={Color::hex(0x9CA3AF)} />
+```
+
+## A remote picture is bounded
+
+A URL is peer input and a picture is compressed data, so the sizes are decided by the caller rather than
+by whatever the response claims:
+
+```rust
+use riode::image::{fetch_image_with, Fetch, ImageLimits};
+use riode_toolkit_common::Cancel;
+use riode_toolkit_net::transport::TcpTransport;
+
+let limits = ImageLimits {
+    transfer: 2 * 1024 * 1024,     // the largest body worth downloading
+    max_pixels: 4 * 1024 * 1024,   // width × height, after decode
+    max_dimension: 4096,           // either side, after decode
+};
+
+let picture = use_async(move || {
+    fetch_image_with(
+        &TcpTransport::new(),
+        Fetch { url: "https://example.com/a.png", limits, cancel: Cancel::never() },
+    )
+});
+```
+
+`fetch_image(url)` is the short door: the default `ImageLimits` — 8 MiB, 32 megapixels, 8192 px per
+side. The caps exist because a few kilobytes of PNG can claim 40000², which is 6.4 GB of RGBA if a
+decoder believed the header before allocating; the loader reads the header first and refuses instead.
+`decode_image(bytes, limits)` carries the same caps for bytes you already have.
+
+Two dependencies travel with the capped form, and they are the reason `Fetch` is one value rather than
+three arguments: `ImageLimits` (the cap) and `Cancel` (from `riode-toolkit-common`, the token a
+transport interrupts its own reads with) are meaningless apart — a cap with no way to abandon a
+slow-drip server is not a bound. `fetch_image_with` also takes the transport, so a caller with its own
+pooling or TLS backend supplies it.
+
+## In React terms
+
+| riode | web |
+| :--- | :--- |
+| `<img src="a.png">` (baked) | `import a from "./a.png"` — resolved at build |
+| `src={load_asset(…)}` | a URL string produced at runtime |
+| `src` cannot be a producer | `src={url}` where the browser re-fetches on change |
+| `fit` | `object-fit` |
+| `tint` | `filter: brightness(...)` on a monochrome asset |
+| `ImageLimits` | nothing — a browser decides, and an `<img>` decode is unbounded |
+
+</SectionShell>

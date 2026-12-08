@@ -44,6 +44,7 @@ export const SECTIONS: Record<string, Section> = {
   fonts: { title: "Fonts — the whole story" },
   components: { title: "Defining components" },
   gestures: { title: "Gestures" },
+  images: { title: "Images" },
   gotchas: { title: "Gotchas" },
   "prop-reference": { title: "Prop reference" },
   testing: { title: "Testing" },
@@ -134,6 +135,7 @@ export const TOPICS: { group: string; topics: { slug: string; section: string; b
       { slug: "opacity", section: "opacity", blurb: "Subtree alpha." },
       { slug: "effects", section: "effects", blurb: "Filter, blur, glass." },
       { slug: "visible", section: "visible", blurb: "Hide without reflow." },
+      { slug: "images", section: "images", blurb: "<img> — baked or fetched, fit and tint, and the caps." },
     ],
   },
   {

@@ -115,10 +115,19 @@ pub struct App;
 
 mod bundle_props;
 
-/// Application-facing raster-image elements and their asset loader.
+/// Application-facing raster-image elements, their asset loader, and the remote door.
+///
+/// The two halves are the same thing downstream: a baked asset and a fetched picture are both an
+/// `ImageSource`, so `<img src=…>` does not care which one it was handed. What differs is where the
+/// bytes came from and what bounded them — `load_asset` reads what maio baked, and `fetch_image`
+/// downloads under `ImageLimits` (a transfer cap and two decode caps), because a URL is peer input
+/// and a picture header can claim 40000².
 pub mod image {
     pub use riode_elements::image::*;
-    pub use riode_image_assets::{load_asset, ImageProcessor};
+    pub use riode_image_assets::{
+        decode_image, fetch_image, ImageLimits, ImageProcessor, Fetch,
+    };
+    pub use riode_image_assets::load_asset;
 }
 
 pub use image as img;

@@ -24,6 +24,14 @@
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
+:root {
+  --comment-highlight: var(--color-blue-600);
+}
+
+.dark {
+  --comment-highlight: var(--color-blue-400);
+}
+
 /* Collapse: the sanctioned accordion pattern. Grid rows retarget cleanly
    when interrupted; transform cannot express "collapse to content height". */
 .collapse-grid {
@@ -101,6 +109,37 @@ body {
   font-family: var(--font-sans);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
+}
+
+.doc-comment-highlight {
+  display: inline;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  vertical-align: baseline;
+  appearance: none;
+  border-radius: 0.2em;
+  background: color-mix(in oklab, var(--comment-highlight) 20%, transparent);
+  text-decoration: underline;
+  text-decoration-color: var(--comment-highlight);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.doc-comment-highlight:focus-visible {
+  outline: 2px solid var(--comment-highlight);
+  outline-offset: 2px;
+}
+
+.doc-comment-target-preview {
+  border-radius: 0.25rem;
+  background: color-mix(in oklab, var(--comment-highlight) 14%, transparent);
+  outline: 1px solid color-mix(in oklab, var(--comment-highlight) 38%, transparent);
+  outline-offset: 2px;
+  transition: background-color 90ms ease-out, outline-color 90ms ease-out;
 }
 
 code,
