@@ -77,6 +77,46 @@ embed-versus-runtime distinction and its two caps are unstated), **`attach`** (t
 point), and the **devtools inspector** (mentioned in passing in four pages, never taught). Each is a
 page, not a paragraph, which is why they are queued below rather than written here.
 
+## The toolkit pages, 2026-12-16
+
+The same pass over `documentation/src/components/sections/libs/`. These pages were not prose-only —
+each one had a headline example — but four had **no second fence**, so the page made its claim in
+paragraphs after the hero and never showed the call it was arguing for:
+
+- **`polkit`** — the dialog end to end: `response_required()` as the gate, the request's own message,
+  and `submit`/`cancel` answering the *current* prompt. Three properties a reader cannot guess from the
+  hero: the prompt is empty when nothing asks, the answers have no prompt id, and the four
+  `is_*`/`failed` signals are what make a dialog survive a failed attempt.
+- **`display`** — reading and writing the same fraction (`level()` out, `set_brightness` in), and the
+  fact that the setter does **not** echo: the signal moves when the poll answers, so a bar drawn
+  optimistically would lie.
+- **`desktop`** — an entry as a launcher row needs it: name, `argv(&[])` expanded, and the icon *name*
+  resolved through the theme, which is the step the hero skipped.
+- **`auth`** — the greeter path, which the page described but never showed: `auth_greetd` on a backend
+  thread, `answers` asked once per prompt with `secret: bool`, `None` to cancel.
+
+Five more had a section that promised code and showed none, or a fence that repeated the hero:
+
+- **`tray`** — its body fence was the hero verbatim. Replaced with a bar's worth: the icon, the
+  `TrayStatus::Passive` skip, and `activate(x, y)` carrying the click's window coordinates (a bar that
+  always sends `(0, 0)` gets its item menus in the screen's corner).
+- **`media`** — per-player transport: `metadata()` as one `Computed` over `TrackMeta`, the `toggle`/
+  `next`/`previous` verbs, and the `can_*` guards that let a button be omitted rather than shown dead.
+- **`monitor`** — three gauges: why `cpu_usage()` is an `Option`, `mem_usage_fraction(&monitor,
+  runtime)` as a supplied derivation, and `load()` as one `(1, 5, 15)` tuple.
+- **`notifications`** — the hero collected hand-built `view!`s into a `Vec`; it is a `<for>` now.
+- **`util`** — a paragraph was split in half by its own `## The degrade rule` heading.
+
+**Two pages carried code that does not compile**, which is the finding worth keeping: `auth`'s hero
+and `util`'s example both wrote `use_signal(String::new)` without the call parentheses, so `T` was
+inferred as the *function item* `fn() -> String` and `set(...)` could not take a `String`. Neither
+could be caught, and for two different reasons that together cover the whole surface: `auth.mdx` is on
+`scripts/doc-snippets.py`'s `NOT_COMPILED` list (six of the toolkit pages are, for build cost), and
+`util.mdx`'s fence is in the page *body* — the gate compiles the `export const code` hero only, so a
+body fence is unverified on every page, toolkit or not. The seven fences this pass added or rewrote are all
+body fences; their DSL shapes were compiled by hand in a throwaway probe, which is discipline, not a
+gate — and the toolkit calls in them were read out of the crates, not compiled.
+
 ## The code-forward pass, 2026-12-16
 
 The site explained the API more often than it showed it: eight pages had **no code in their body at
@@ -667,6 +707,20 @@ line of code before a page can tell the truth.
     slots filled on one box — and it joins the snippet gate.
 
 ## Depth passes
+
+- [ ] 🧭 **The gate compiles the hero and nothing else, and six pages compile nothing at all**
+  (2026-12-16) — `scripts/doc-snippets.py` extracts `export const code` and ignores every other fence, so
+  the body of a page has no arbiter; separately, its `NOT_COMPILED` list holds thirteen pages whose
+  example names a crate the façade does not depend on (six of them `libs/*`, plus `00Setup` and the six
+  `4x`/`65` toolkit pages). Two pages were wrong when this pass read them —
+  `use_signal(String::new)`, the function item rather than a value, in `auth`'s hero (not compiled) and
+  `util`'s body fence (never compiled) — which is one instance of each half of the hole. Everything the
+  code-forward pass added was compiled by hand in a throwaway probe; that is discipline, and it should
+  be the gate. The cheap candidates: have the generator pull *every* fenced `rust` block into a
+  `#[doc = include_str!]`-style probe file per page, and give the toolkit examples one workspace crate
+  that owns those eight dependencies (a `dev`-only member, so the façade never pays for them).
+  - Gate: an edit that breaks any fence on any page fails a command the repo runs, the `NOT_COMPILED`
+    list shrinks to `00Setup`'s backend instantiation, and the two examples that drifted are pinned.
 
 ## Reference integrity
 
