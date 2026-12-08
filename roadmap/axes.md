@@ -229,7 +229,8 @@ That is the "vacuously true" shape: nothing to audit, because a mismatch cannot 
   - **The replacing family: `is_overlay`, `overscroll`, `isolate_children`.** These are one-value
     props, so an arm is the base's `when` and an inactive arm leaves the base standing (probe:
     `gated_value_probe.rs`, four cases including a live amount). They were also *static* before
-    (`is_overlay(on: bool)`), so `overscroll={producer}` is new. ~20 names still hold `_when` setters;
+    (`is_overlay(on: bool)`), so `overscroll={producer}` is new. 25 `_when` twins and two
+    `prop_when` remain (25 + 17 migrated + 2 = the 44 the item counted);
     `clip` (with `clip_x`/`clip_y`), `gap` (with `gap_x`/`gap_y`), `scrollable` (which implies `clip`)
     and `position`/`anchor` are part/whole or side-effect cases that need a decision first, and the
     `x`/`y` pair is blocked by the transition finding below.
