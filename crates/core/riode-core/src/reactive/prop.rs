@@ -50,6 +50,34 @@ impl<T: Clone + 'static> Prop<T> {
         }
     }
 
+    /// Reads the value without subscribing to what it reads.
+    ///
+    /// The twin of [`Prop::evaluate`]: a reader that must not become a dependent uses this — a
+    /// devtools panel, a test assertion, a comparison that should not re-run when the value changes.
+    pub fn peek(&self) -> T {
+        crate::reactive::runtime::untracked(|| self.evaluate())
+    }
+
+    /// This value while `condition` holds, the value it would have been otherwise.
+    ///
+    /// The whole of conditional props: `if @hovered { w=320 }` is one of these composed from the
+    /// binding that was there and the one the arm states, so there is no second prop system, no
+    /// `_when` setter and no schema flag deciding which props may be conditional.
+    pub fn when<C: Fn() -> bool + 'static>(self, condition: C, then: impl IntoProp<T>) -> Self
+    where
+        T: Clone + 'static,
+    {
+        let then = then.into_prop();
+        let base = self;
+        Prop::Dynamic(Rc::new(move || {
+            if condition() {
+                then.evaluate()
+            } else {
+                base.evaluate()
+            }
+        }))
+    }
+
     /// Whether this property encapsulates a reactive computation closure.
     ///
     /// Context reads count as dynamic: they subscribe (via the provider

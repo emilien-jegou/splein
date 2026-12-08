@@ -1052,6 +1052,9 @@ impl ReactiveRuntime {
     }
 
     pub fn track_read(&mut self, id: SignalId) {
+        if untracked_active() {
+            return;
+        }
         if let Some(current) = self.observer_stack.last() {
             let subs = self.subscribers.entry(id).or_default();
             if !subs.contains(&current) {
@@ -1300,4 +1303,33 @@ mod teardown_tests {
             "the registry is empty afterwards: a second drop abandons nothing"
         );
     }
+}
+
+thread_local! {
+    /// Non-zero while an untracked read is in progress (see [`untracked`]).
+    static UNTRACKED_DEPTH: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+fn untracked_active() -> bool {
+    UNTRACKED_DEPTH.with(|depth| depth.get() > 0)
+}
+
+/// Runs `read` without registering a dependency on anything it touches.
+///
+/// Replaces the observer stack with "nothing is watching" for the duration, so a `get` inside `read`
+/// reads the value and subscribes to nothing. This is the read a *question* uses — a devtools panel
+/// asking a signal its value, a `Prop::peek`, an `Axis::peek` — and it is the only way to ask without
+/// making the asker a dependent of the answer.
+///
+/// Re-entrant, so a peek inside a peek restores depth correctly.
+pub fn untracked<T>(read: impl FnOnce() -> T) -> T {
+    struct Restore;
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            UNTRACKED_DEPTH.with(|depth| depth.set(depth.get().saturating_sub(1)));
+        }
+    }
+    UNTRACKED_DEPTH.with(|depth| depth.set(depth.get() + 1));
+    let _restore = Restore;
+    read()
 }

@@ -223,6 +223,23 @@ item carries a priority: `p1` is "an app author meets this today".
 
 ## p3 — worth doing, nothing blocks on it
 
+- [ ] 🧱 **A static prop has a spelling** — `Prop::from(100.0)` is what the axes design's examples write,
+  and it does not exist: a blanket `impl<T> From<T> for Prop<T>` collides with `From<Ctx<T>>`, and
+  nothing replaced it, so the honest spelling is `Prop::Static(100.0)` — the enum's own constructor,
+  which is not what an app author should have to know.
+  - Why: every example of `Prop::when` starts by naming a `Prop`, and the first thing an author tries is
+    `Prop::from(value)`.
+  - Where: `riode-core/src/reactive/prop.rs` (beside `PropDefault`).
+  - Gate: `Prop::from(100.0).when(|| hovered, 320.0)` compiles in a doc example and in
+    `prop_read_tests`, and no page writes `Prop::Static`.
+
+  ```rust
+  // before — the enum's constructor, in every example that needs a base value
+  let w = Prop::Static(100.0).when(move || hovered.get(), 320.0);
+  // after
+  let w = Prop::from(100.0).when(move || hovered.get(), 320.0);
+  ```
+
 - [ ] 🧭 **`<vec fill>` is a `Paint`, not a `Color`** — the same attribute name is a different type per tag,
   so `fill="linear-gradient(…)"` is a container spelling and a vector error.
   - Where: `riode-elements/src/vector.rs:108`.

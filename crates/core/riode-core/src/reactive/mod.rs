@@ -116,6 +116,9 @@ mod fmt_tests;
 #[path = "watch_tests.rs"]
 mod watch_tests;
 #[cfg(test)]
+#[path = "prop_read_tests.rs"]
+mod prop_read_tests;
+#[cfg(test)]
 #[path = "runtime_tests.rs"]
 mod runtime_tests;
 #[cfg(test)]

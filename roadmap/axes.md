@@ -61,6 +61,12 @@ What it replaces: the `Axes` mask minted at the call site and threaded positiona
     `elements/schema/src/lib.rs`, `macro-support/src/schema/group.rs`.
   - Gate: `rg "fn [a-z0-9_]+_when\b"` finds only `use_interval_when`; `conditional_setters_probe.rs` is
     deleted with the setters it pins; `<Comp label={format!("{}", count)} />` is live without a rebuild.
+  - Progress 2026-12-16: `Prop::peek` and `Prop::when` landed with an untracked read
+    (`reactive::runtime::untracked`, which the runtime did not have — every read subscribed, so a
+    question could not be asked without becoming a dependent). `prop_read_tests` pins that `evaluate`
+    subscribes and `peek` does not, that `when` re-reads its condition, and that nesting composes.
+    What remains is the lowering: `if @x { p=v }` still emits `*_when`, and `@name` is still not a
+    value position.
   - Needs: `clunky.md`'s one-slot `IntoProp` item, so a `Prop<f32>` can reach a `Sizing` slot.
 
   ```rust
