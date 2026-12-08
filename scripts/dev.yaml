@@ -32,6 +32,11 @@ commands:
   - name: desktop-glass
     description: Run the desktop-glass overlay with hot-reloadable view.
 
+  - name: parked
+    description: Check the platform/shim crates the workspace parks.
+    completion:
+      positionalany: ["riode-platform-wayland\tWayland layer-shell backend", "riode-wayland\tWayland shim"]
+
   - name: relacher
     description: Generate release commit and git tags.
   - name: release-github

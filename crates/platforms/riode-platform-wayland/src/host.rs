@@ -28,7 +28,7 @@ use riode_shared::app::runner::frame_flow;
 use riode_shared::foundation::{Point, ResolvedRect};
 use riode_shared::hot_reload::contract::LoadedUiContract;
 use riode_shared::hot_reload::events::SupervisorEvent;
-use riode_shared::hot_reload::{DevSupervisor, SharedFactory};
+use riode_shared::hot_reload::{ComponentRootFn, DevSupervisor, SharedFactory};
 use riode_shared::prelude::*;
 use riode_shared::runtime::Engine;
 
@@ -57,7 +57,7 @@ pub(crate) struct HostConfig {
     pub namespace: String,
     pub interactive: bool,
     /// The backdrop paint to compose and send, or `None` for the compositor's own fallback.
-    pub backdrop: Option<riode_shared::prelude::LayerPaint>,
+    pub backdrop: Option<riode_shared::foundation::LayerPaint>,
 }
 
 fn placeholder_root() -> impl IntoElement {
@@ -269,6 +269,8 @@ impl OverlayHost {
             position,
             button: PointerButton::Primary,
             phase,
+            // The overlay is a mouse surface: one contact, and the platform reports no others.
+            id: riode_shared::input::PointerId::PRIMARY,
             click_count: 0,
             kind: riode_shared::input::PointerKind::Mouse,
             force: None,

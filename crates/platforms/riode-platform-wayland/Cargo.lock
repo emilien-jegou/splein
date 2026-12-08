@@ -2844,6 +2844,7 @@ dependencies = [
  "riode-image-assets",
  "riode-input",
  "riode-primitives",
+ "riode-prop-macros",
 ]
 
 [[package]]
@@ -2878,6 +2879,7 @@ dependencies = [
  "riode-elements-tasks",
  "riode-grammar",
  "riode-macros",
+ "riode-prop-macros",
  "rustc-hash 2.1.3",
  "smallvec",
  "tracing",
@@ -2894,9 +2896,9 @@ dependencies = [
  "proc-macro2",
  "quote",
  "resvg",
- "riode-elements-schema",
  "riode-elements-tasks",
  "riode-grammar",
+ "riode-macro-support",
  "rstml",
  "syn 2.0.119",
  "tiny-skia",
@@ -2924,7 +2926,7 @@ dependencies = [
  "parking_lot",
  "pollster",
  "riode-core",
- "riode-primitives",
+ "riode-render-contract",
  "rustc-hash 2.1.3",
  "swash",
  "tracing",
@@ -2965,6 +2967,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "riode-macro-support"
+version = "0.2.0"
+dependencies = [
+ "proc-macro-crate",
+ "proc-macro2",
+ "quote",
+ "riode-elements-schema",
+ "riode-grammar",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "riode-macros"
 version = "0.2.0"
 dependencies = [
@@ -2989,7 +3003,6 @@ dependencies = [
  "wayland-client",
  "wayland-protocols 0.32.13",
  "wayland-scanner",
- "wgpu",
 ]
 
 [[package]]
@@ -2998,8 +3011,27 @@ version = "0.2.0"
 dependencies = [
  "bon",
  "riode-core",
- "riode-elements-macros",
  "riode-grammar",
+ "riode-prop-macros",
+ "riode-render-contract",
+]
+
+[[package]]
+name = "riode-prop-macros"
+version = "0.2.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "riode-grammar",
+ "riode-macro-support",
+ "syn 2.0.119",
+]
+
+[[package]]
+name = "riode-render-contract"
+version = "0.2.0"
+dependencies = [
+ "riode-core",
 ]
 
 [[package]]
@@ -3009,6 +3041,7 @@ dependencies = [
  "riode",
  "riode-engine-wgpu",
  "riode-primitives",
+ "riode-render-contract",
 ]
 
 [[package]]

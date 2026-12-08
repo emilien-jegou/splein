@@ -27,7 +27,7 @@ use riode_shared::prelude::*;
 use riode_shared::reactive::{Cx, ReactiveRuntime};
 use riode_shared::runtime::Engine;
 use riode_shared::text;
-use riode_shared::backend::{Presenting, WgpuContext, WgpuRenderer};
+use riode_shared::backend::{Extent, Presenting, RenderOptions, WgpuContext, WgpuRenderer};
 
 use crate::host::{HostConfig, HostSurface, OverlayHost};
 use crate::item_hints::{bind_item_manager, item_for_surface};
@@ -75,7 +75,7 @@ pub struct OverlayConfig {
     ///
     /// Only the paint's *composite* chain rides the wire: its surface phase is this surface's own
     /// content, which the compositor already has. See [`crate::stage::stages_for`].
-    pub backdrop: Option<riode_shared::prelude::LayerPaint>,
+    pub backdrop: Option<riode_shared::foundation::LayerPaint>,
 }
 
 /// How long the loop waits for wayland traffic before it laps hot reload again.
@@ -190,10 +190,10 @@ pub fn overlay_run(cfg: &OverlayConfig) -> Result<(), Box<dyn std::error::Error>
     // The environment is read here — at the host bootstrap, once, for the whole app — and the
     // engine below never reads it again: a frame's picture must not depend on when a variable was
     // consulted (`roadmap/audit.md` M7).
-    let options = riode_engine_wgpu::RenderOptions::from_env();
+    let options = RenderOptions::from_env();
     let gpu = pollster::block_on(WgpuContext::init_target(
         surface_target(&conn, &layer),
-        riode_engine_wgpu::Extent::new(width, height),
+        Extent::new(width, height),
         options,
     ))
     .map_err(|e| format!("{}: gpu init failed: {e}", cfg.namespace))?;
@@ -248,7 +248,8 @@ pub fn overlay_run(cfg: &OverlayConfig) -> Result<(), Box<dyn std::error::Error>
                 return Err(format!(
                     "{}: the wayland connection is gone: {error}",
                     cfg.namespace
-                ));
+                )
+                .into());
             }
         }
     }

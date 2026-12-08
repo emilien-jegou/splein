@@ -53,27 +53,32 @@ splices nothing — so `{maybe_label}` with `Option<String>` no longer needs an 
   - Reopens when: a documented snippet ships broken a second time, and the fix is then the one that
     cost only 27 rewrites — a pin for the page that broke.
 
-- [!] 🧱 **The platform crates are excluded from the workspace, so nothing gates them** — the six
-  `crates/platforms/*` and seven `crates/shims/*` are `exclude`d in the root manifest, each with its
-  own gitignored lockfile, which is deliberate: they pull protocol stacks the demo graph should not.
-  The cost surfaced 2026-12-10: `riode-platform-wayland` no longer compiles against the current
-  `riode-shared` — `LayerPaint` and `ComponentRootFn` have moved out of the prelude, `PointerEvent`
-  grew an `id` field, and `riode_engine_wgpu` is not even a dependency there, so the crate cannot
-  name the types it presents with. Nothing noticed, because nothing in the workspace builds it.
-  - **Deferred 2026-12-11 *(owner's call on the day: "if you find something that doesn't feel right,
-    defer it — since tasks may have become irrelevant")*.** The finding stands and is worth knowing:
-    a published backend (`publish = true`) has been drifting against a seam nobody exercises. But
-    re-pointing it is not a gate, it is a rewrite of a host integration that no build, no test and no
-    app in this tree runs — a hundred-plus lines against a `Presenting`-shaped engine written by
-    reading rather than by running. Guessing a compositor backend's present path is how a plausible
-    diff lands that nobody can check, which is worse than a recorded break.
-  - What would reopen it, in order of likelihood: a host that actually ships this backend (the
-    `load-plugin` path in `scripts/toolbox.nu`, or a compositor CI runner), or the same question
-    reaching a crate the workspace *does* build — the gate and the re-point are one job, and the job
-    starts where something runs.
-  - Where, when it reopens: `Cargo.toml` (`exclude`), `crates/platforms/riode-platform-wayland/src/
-    {runner.rs,host.rs}`; the same question applies to the other five and to `crates/shims/*`.
-  - Needs: the owner's decision on where a non-`cargo lint` gate runs, plus a machine that can run it.
+- [!] 🧱 **Eight platform and shim crates are excluded from the workspace, and only their own OS
+  can gate them** — the five `crates/platforms/*` and six `crates/shims/*` are `exclude`d in the
+  root manifest, each with its own gitignored lockfile, which is deliberate: they pull protocol
+  stacks the demo graph should not. The cost surfaced 2026-12-10 and was paid 2026-12-16: nothing in
+  the workspace built them, so `riode-platform-wayland` had drifted nine errors behind
+  `riode-shared` (`LayerPaint` and `ComponentRootFn` had left the prelude, `PointerEvent` grew `id`,
+  and the crate still named `riode_engine_wgpu` types directly instead of the `backend` module the
+  H10 seam introduced). All nine were drift, not design: the present path H10 was said to owe was
+  already there.
+  - **The deferral's premise was wrong, and that is the finding.** This item argued on 2026-12-11
+    that re-pointing the crate would be "a hundred-plus lines against a `Presenting`-shaped engine
+    written by reading rather than by running". It was nine one-line repoints, because the shape
+    existed and only the *names* had moved. A stale crate is not a rewrite waiting to happen; it is
+    a rename debt that grows a line a week, and reading over it is what let it grow.
+  - **The durable half landed with it:** `scripts/check-parked.sh` (`dev parked`) checks every
+    parked crate a native build *can* check, and prints the ones it cannot with the reason. Three of
+    the eleven are checked — `riode-platform-wayland`, the `riode-wayland` shim and the
+    `riode-wgpu` shim — and the platform crate's eleven tests pass: the poll classifier at four, the
+    stage composer at five, the protocol-sync pair at two.
+  - **Still deferred, and only this:** the eight cross-OS crates (android, ios, macos, windows, and
+    their shims) cannot be compiled here at all — they need the NDK, the Xcode SDKs or the Windows
+    SDK — so `dev parked` names them as unchecked rather than reporting them green. A gate for them
+    is a runner with those SDKs, which is a machine, not a commit.
+  - Where: `Cargo.toml` (`exclude`), `scripts/check-parked.sh`, `scripts/toolbox.nu`,
+    `crates/platforms/riode-platform-wayland/src/`.
+  - Needs: a runner with the other SDKs, or a release that names those crates as untested.
 
 ## Verification debt
 

@@ -25,11 +25,12 @@
 //! One paint composes to one stage per fusion group: the composer splits a chain where a pass needs
 //! something the open draw cannot give it, and each group is a draw. Their order is the stack.
 
-use riode_shared::prelude::{Geo, LayerPaint};
-use riode_shared::riode_primitives::{
+use riode_shared::contract::{
     compose_group, group_count, write_group_uniforms, ElementGeoFrame, Fusion, GroupPhase,
     ELEMENT_GEO_LANES,
 };
+use riode_shared::foundation::LayerPaint;
+use riode_shared::prelude::Geo;
 
 use crate::item_hints::BackdropNeed;
 

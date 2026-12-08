@@ -38,6 +38,7 @@ def main [] {
     { command: "load-plugin", args: "", about: "Rebuild hyprland-plugin-riode.so and reload it into Hyprland." },
     { command: "apps", args: "[app=dock]", about: "Run a standalone overlay app with hot-reloadable UI." },
     { command: "relacher", args: "", about: "Generate release commit and git tags." },
+    { command: "parked", args: "[name...]", about: "Check the platform/shim crates the workspace parks." },
     { command: "release-github", args: "", about: "Generate release patch for github and deploy changes." },
   ]
   let plain = ($cmds | each {|c| if $c.args == "" { $c.command } else { $"($c.command) ($c.args)" } })
@@ -176,6 +177,16 @@ export def test [...args: string] {
 
 export def watch [] {
   main watch
+}
+
+# Check the crates the workspace parks: excluded platforms and shims, which no other command builds.
+def "main parked" [...args: string] {
+  cd (spleen--root)
+  ^./scripts/check-parked.sh ...$args
+}
+
+export def parked [...args: string] {
+  main parked ...$args
 }
 
 export def relacher [] {

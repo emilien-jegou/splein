@@ -4447,6 +4447,7 @@ dependencies = [
  "riode",
  "riode-engine-wgpu",
  "riode-primitives",
+ "riode-render-contract",
 ]
 
 [[package]]

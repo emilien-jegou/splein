@@ -33,6 +33,11 @@ use wayland_client::Proxy;
 /// The two proxies are clones, and they are fields rather than arguments for a reason: each one
 /// keeps the address its accessor hands out valid until this value is dropped, so the engine's
 /// `'static` erasure cannot dangle.
+///
+/// `Send` and `Sync` are the fields' own: a wayland proxy is reference-counted and thread-safe, so
+/// the compiler derives both. This type used to `unsafe impl` them on the belief that the handle
+/// pair it builds is a raw pointer pair — it is not, it is two proxies — and a hand-written impl
+/// would have kept promising that after a field arrived that is neither.
 pub struct ForeignSurface {
     surface: WlSurface,
     display: WlDisplay,
@@ -77,9 +82,3 @@ impl HasWindowHandle for ForeignSurface {
     }
 }
 
-// SAFETY: the engine boxes this as a `Send + Sync` trait object and a raw-pointer pair is neither
-// on its own, so the impls stay. What makes them sound is that nothing is written through these
-// values: the accessors mint a borrowed handle and hand it to the backend, which is the only reader.
-unsafe impl Send for ForeignSurface {}
-// SAFETY: as above; `Sync` only says the box may be shared, and it is read-only.
-unsafe impl Sync for ForeignSurface {}

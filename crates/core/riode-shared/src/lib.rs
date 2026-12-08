@@ -17,6 +17,21 @@ pub mod backend {
     };
 }
 
+/// The paint contract this image composes with, named as a seam.
+///
+/// Same allow-list as [`backend`], for a sharper reason: a platform backend on the far side of this
+/// dylib asks the contract for the module the engine would draw with, and hands it a
+/// `foundation::LayerPaint`. Both have to be *this image's* composition code — an owner of a second
+/// static copy would be a second definition of "what this paint looks like", and the two sides
+/// would disagree about a paint neither of them can see. So the contract is reachable here, through
+/// the one image, and a platform crate that needs it says `riode_shared::contract`.
+pub mod contract {
+    pub use riode_render_contract::{
+        compose_group, group_count, group_pass_counts, write_group_uniforms, ComposedGroup,
+        ElementGeoFrame, Fusion, GroupPhase, ELEMENT_GEO_LANES,
+    };
+}
+
 #[cfg(feature = "hot-reload")]
 pub mod host;
 #[cfg(feature = "hot-reload")]
