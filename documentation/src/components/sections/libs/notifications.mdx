@@ -13,11 +13,11 @@ pub fn Page() -> impl IntoElement {
     let server = use_notification_server(runtime);
 
     view! {
-        <stack>
+        <col gap=4>
             {server.tracked().get().iter().map(|n| {
-                view! { <text>{n.summary().clone()}</text> }
+                view! { <text>{n.summary().to_string()}</text> }
             }).collect::<Vec<_>>()}
-        </stack>
+        </col>
     }
 }
 ```

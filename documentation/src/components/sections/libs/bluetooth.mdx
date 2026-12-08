@@ -14,9 +14,11 @@ pub fn Page() -> impl IntoElement {
     let adapter = bt.default_adapter();     // Computed<Option<BtAdapter>>
 
     view! {
-        {bt.devices().get().iter().map(|d| {
-            view! { <text>{d.name().get()}</text> }
-        }).collect::<Vec<_>>()}
+        <col gap=4>
+            <for device in bt.devices()>
+                <text fs=13>{device.name().get()}</text>
+            </for>
+        </col>
     }
 }
 ```

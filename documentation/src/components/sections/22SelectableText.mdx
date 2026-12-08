@@ -38,6 +38,9 @@ The flag is either spelled bare or as a boolean value; the highlight colour is a
 paint value, not a string:
 
 ```rust
+// `Fill` is a primitive stage, not a prelude name:
+use riode_primitives::primitives::fill::Fill;
+
 <text selectable>"the bare flag"</text>
 <text selectable=true>"the same, as a value"</text>
 

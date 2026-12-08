@@ -75,7 +75,7 @@ pub fn Page() -> impl IntoElement {
 | `on:key` never fired | keyboard belongs to the root's `use_input` router |
 | no pointer hand on a clickable card | `cursor` is not implied by a handler — declare it |
 | no caret in my text field | `caret_fill` is required, and the run must be `selectable` |
-| `scrollable=true` scrolls nothing | it implies the clip and the band; the offset lives on the scroll handle |
+| `<g scrollable=true>` will not compile | the viewport vocabulary belongs to `<scroll axis=…>`; it implies the clip and the band, and the offset lives on the scroll handle |
 
 The general shape of a riode gotcha: **an HTML default you assumed, that riode
 declares instead.** When something surprises you, look for the prop that states the

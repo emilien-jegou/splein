@@ -6,7 +6,7 @@ export const code = `use riode::prelude::*;
 pub fn Page() -> impl IntoElement {
     view! {
         <col gap=8>
-            // a first-class vector: an SVG `d` string, filled with a literal or a value
+            // a first-class vector: an SVG path string, filled with a literal or a value
             <vec d="M 0 20 C 10 0 30 0 40 20 Z" fill="#2563eb" />
             <vec d="M 0 0 L 40 0 L 40 40 L 0 40 Z M 12 28 L 28 28 L 28 12 L 12 12 Z"
                  fill={Color::hex(0xE4E4E7)} />
@@ -15,7 +15,7 @@ pub fn Page() -> impl IntoElement {
 }`
 
 <SectionShell
-  description="SVG path data as a first-class element: fills honour the winding rules, strokes mitre, dashes animate."
+  description="SVG path data as a first-class element: fills follow the engine's non-zero rule, strokes mitre, dashes animate."
   code={code}
 >
 
@@ -28,24 +28,29 @@ directly — no bitmap, no bake step.
 | :--- | :--- |
 | `d` | the SVG path grammar, parsed at build |
 | `fill` | one colour for the whole path |
-| `stroke` | `PathStroke::new(width, colour)`, dashes with `.dashed(&[4.0, 2.0])` |
+| `stroke` | **not an attribute**: `VectorElement::stroke(width, colour)` takes two arguments, so a stroke is set on the builder — `vec::build().d(…).stroke(2.0, colour).dash(&[4.0, 2.0])` |
 
 ## Two ways to write it
 
-The fill takes a string literal or a Rust value; the stroke is a Rust value
-always, because it carries a dash pattern with it:
+The fill takes a string literal or a Rust value; the stroke is a builder call
+always, because its constructor carries the width and the dash pattern with it:
 
 ```rust
 <vec d="M 0 0 L 40 40 Z" fill="#2563eb" />
 <vec d="M 0 0 L 40 40 Z" fill={Color::hex(0x2563EB)} />
 
-// a stroke is a value: width, colour, dash pattern in one constructor
-<vec d="M 0 0 L 40 40 Z" stroke={PathStroke::new(2.0, Color::hex(0x336699)).dashed(&[4.0, 2.0])} />
+// a stroke is a value: width, colour, dash pattern on the builder
+vec::build()
+    .d("M 0 0 L 40 40 Z")
+    .stroke(2.0, Color::hex(0x336699))
+    .dash(&[4.0, 2.0])
 ```
 
 - **The string literal** is for a static fill pasted from a design: `fill="#2563eb"`.
-- **The Rust value** is when the colour is computed or the stroke is parameterised —
-  a theme accent, a width read from a signal: `stroke={PathStroke::new(2.0, accent)}`.
+- **The Rust value** is when the colour is computed — a theme accent, a width
+  read from a signal: `fill={accent}`. A stroke is the builder's `stroke(width,
+  colour)` plus `.dash(&[…])`; there is no `stroke=` attribute, because the setter
+  takes two arguments.
 
 A malformed `d` is refused **by name** in debug and degrades to an empty path
 in release — a typo must not kill a build, but it must be seen. The path's own
@@ -63,12 +68,13 @@ anything the theme or a signal touches, `<vec>`.
 
 | riode | web |
 | :--- | :--- |
-| `<svg view_box=…>` + `<path d=…>` | `<svg viewBox=…><path d=…></path></svg>` |
-| `fill_rule="evenodd"` | `fill-rule="evenodd"` |
+| `<svg>` markup baked to a bitmap + `<vec d=…>` for a live path | `<svg viewBox=…><path d=…></path></svg>` |
+| the fill rule | `fill-rule`, which riode does not expose — see below |
 | dashes with an animated offset | `stroke-dasharray` + `stroke-dashoffset` |
 | a path built at runtime | JSX with a template string `d` |
 
-The one that bites: **winding rules are honoured, not approximated.** Two paths with
-the same points and different `fill_rule` paint differently, exactly as SVG says —
-so a copied `.svg` keeps its holes.
+The one that bites: **there is one fill rule, and it is non-zero.** The engines
+triangulate every `<vec>` with `FillRule::NonZero`, so a copied `.svg` keeps its
+holes only where the inner contour winds the other way — an even-odd path filled
+on paper can come out solid here, and there is no prop that switches the rule.
 </SectionShell>

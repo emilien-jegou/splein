@@ -19,7 +19,8 @@ request the server sees twice, and only the caller knows whether that is safe.
 `std::net`; it links no TLS stack, so `https` reports the transport it needs
 rather than failing obscurely. `UreqBackend` (feature `ureq`) is that transport,
 rustls included.
-- `use_online`: connectivity as a signal, for `refetch_on_reconnect`.
+- `use_online`: connectivity as a `Signal<Reachability>`, for the deferred
+`refetch_on_reconnect` policy.
 
 Deferred: `on_status` *callbacks* (the policy picks the verdicts; a user closure
 does not), multipart bodies, cookie jars, compression and HTTP/2 — each is
@@ -30,9 +31,11 @@ listed in `roadmap/toolkit.md`, in the net section.
 The one degrade rule is shared with the family: no daemon or service means the
 hooks still resolve, they just do less. `use_http_client()` needs no service at
 all — every failure shows up as a typed `NetError` — while `use_online()` reads
-the kernel's routing table; where `/proc/net/route` is unreadable it reports
-online rather than guessing, so nothing blocks the render and no refetch is
-silently disabled.
+the kernel's routing table into a `Reachability`: `Online`, `Offline`, or
+`Unknown` when `/proc/net/route` cannot be read at all. An `Unknown` reading is
+not published, so the last known answer stands instead of flapping every tick,
+and "cannot tell" is never reported as online — which would have suppressed
+every offline path in the toolkit.
 
 ## The wire is typed
 
@@ -102,7 +105,7 @@ resolution *and* the handshake — one budget, as its doc says.
 # use riode_core::reactive::hooks::Cx;
 # use riode_core::reactive::{ambient_guard, ReactiveRuntime};
 use riode_toolkit_common::Cancel;
-use riode_toolkit_net::{use_http_client, NetError};
+use riode_toolkit_net::{use_http_client, NetError, Url};
 # let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
 # let _ambient = ambient_guard(&runtime);
 # let cx = Cx::new(Rc::clone(&runtime));

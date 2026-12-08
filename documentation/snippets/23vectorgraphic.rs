@@ -7,7 +7,7 @@ use riode_primitives::props::*;
 pub fn Pg23_Page() -> impl IntoElement {
     view! {
         <col gap=8>
-            // a first-class vector: an SVG `d` string, filled with a literal or a value
+            // a first-class vector: an SVG path string, filled with a literal or a value
             <vec d="M 0 20 C 10 0 30 0 40 20 Z" fill="#2563eb" />
             <vec d="M 0 0 L 40 0 L 40 40 L 0 40 Z M 12 28 L 28 28 L 28 12 L 12 12 Z"
                  fill={Color::hex(0xE4E4E7)} />

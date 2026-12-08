@@ -4,7 +4,7 @@ export const meta = { title: "riode-toolkit-monitor", blurb: "System monitor too
 
 `use_monitor(runtime)` reads `/proc` on a poll tick and publishes system
 load as reactive state: `cpu_usage()`, `mem_usage()`, `net()` — the network
-sample list, `load()` the one-minute triple, `availability()` the head's
+sample list, `load()` the 1/5/15 load averages, `availability()` the head's
 state. A different source path (`use_monitor_at`) watches the same sources
 from an override.
 
@@ -15,7 +15,7 @@ pub fn Page() -> impl IntoElement {
 
     view! {
         <col gap=8>
-            "cpu {monitor.cpu_usage().map(|c| format!("{:.0}", c * 100.0))}"
+            <text fs=13>{monitor.cpu_usage().map(|c| format!("{:.0}", c.unwrap_or(0.0) * 100.0))}</text>
         </col>
     }
 }
@@ -23,9 +23,10 @@ pub fn Page() -> impl IntoElement {
 
 ## Two ways to write it
 
-Rates come from two samples: `net_rates(earlier, later, interval_secs)` turns
-two sample lists into per-connection deltas, and `mem_usage_fraction` is the
-same read as a fraction. With no source, `MonitorEvent::Gone` clears the
+Rates come from two samples: `net_rates(earlier, later, interval)` turns
+two sample lists into per-connection deltas — the interval is a `Duration`, not
+a seconds count — and `mem_usage_fraction(monitor, runtime)` is the same memory
+read as a `Computed<f32>`. With no source, `MonitorEvent::Gone` clears the
 samples and the head goes inert — availability flips to `false`, nothing
 blocks the render, and the degrade is silent.
 

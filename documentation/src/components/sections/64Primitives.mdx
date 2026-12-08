@@ -36,12 +36,12 @@ Each prop has one grammar, one production per keyword:
 
 | Prop | Literal | Behind it |
 | :--- | :--- | :--- |
-| `fill` | `fill="linear-gradient(90deg, #f00, #00f 60%)"` | `Fill` (`linear-gradient`, `radial-gradient`, `frosted n`) |
+| `fill` | `fill="linear-gradient(90deg, #f00, #00f 60%)"` | `Fill` (`linear-gradient`, `radial-gradient`, a colour) |
 | `shape` | `shape="rounded 4 8 16 8"` | `RoundedRect` / `Squircle` |
-| `shadow` | `shadow="0 8 24 #00000066"` | `Shadow` (`inset`? x y blur? spread? color) |
+| `shadow` | `shadow="0 8 24 #00000066"` | `Shadow` (x y blur, then a colour — no `inset`) |
 | `stroke` | `stroke="2 #ffffff"` | `Stroke` (width, color) |
 | `mask` | `mask="box(24, 8) minus band(45, 40)"` | `Mask` (`box`, `ellipse`, `band`; `plus`/`and`/`minus`) |
-| `transform` | `transform="rotate 12 scale 1.2"` | `Transform` (`translate` `scale` `rotate` `skew`) |
+| `transform` | `transform="rotate 12 scale 1.2"` | `Transform` (`translate` `scale` `rotate`) |
 
 These are the `Fill`, `Shadow`, `Stroke`, `Mask`, `Transform` and `Glass` types in
 `riode-primitives/src/primitives/`, reached through `parse_prop!` macros. **Nothing is

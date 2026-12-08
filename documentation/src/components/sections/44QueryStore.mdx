@@ -1,22 +1,29 @@
 import SectionShell from "../layout/SectionShell"
 
-export const code = `use riode_toolkit_query::use_query;
+export const code = `use riode_toolkit_query::{use_query, QueryStatus};
 
 #[component]
 pub fn Profile(id: u32) -> impl IntoElement {
     let profile = use_query(id)
-        .fetch(|_key, _cancel| {
+        .fetch(|key, _cancel| {
             // the blocking work: this runs on a backend thread
-            let response = http_get(format!("/users/{id}"))?;
-            Ok::<_, HookError>(decode(response))
+            Ok(format!("user {key}"))
         })
         .call();
 
-    match profile.status.get() {
-        QueryStatus::Pending => spinner(),
-        QueryStatus::Success => view! { <text>{profile.data.get().map(|p| p.name.clone())}</text> },
-        QueryStatus::Error => view! { <text color="#FF0000">{profile.error.get().map(|e| e.to_string())}</text> },
-        QueryStatus::Idle => view! {},
+    view! {
+        <col gap=4>
+            // four states, one branch each: the status is a signal, so only the
+            // run that reads it re-runs
+            <match profile.status.get()>
+                QueryStatus::Idle => { "idle" }
+                QueryStatus::Pending => { "loading…" }
+                QueryStatus::Success => { profile.data.get().unwrap_or_default() }
+                QueryStatus::Error => {
+                    profile.error.get().map(|e| e.to_string()).unwrap_or_default()
+                }
+            </match>
+        </col>
     }
 }`
 
@@ -63,7 +70,7 @@ A mutation invalidates by key — the queries that read the mutated resource ref
 
 ```rust
 let client = use_query_client();
-let save = use_mutation().run(move |user: &User| {
+let save = use_mutation().run(move |user: &User, _cancel: &Cancel| {
     http_put("/user", user)?;
     client.invalidate(&Exact("user"));   // every query over this key refetches
     Ok::<_, HookError>(())
@@ -97,7 +104,7 @@ theme.set(Theme::Light);               // persisted, debounced
 | `use_query(key).fetch(fetcher)` | `useQuery` |
 | `use_mutation().run(work)` | `useMutation` |
 | a keyed cache | the query client's cache |
-| `AsyncValue` to branch on | `isLoading` / `isError` / `data` |
+| `QueryStatus` to branch on | `isLoading` / `isError` / `data` |
 
 The one that bites: **the key is the identity.** A different key is a different
 entry, so a rebuild does not refetch and a changed key does — there is no

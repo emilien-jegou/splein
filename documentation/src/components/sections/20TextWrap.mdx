@@ -35,13 +35,14 @@ pub fn Page() -> impl IntoElement {
 ```rust
 <text wrap="balance">"a short display heading"</text>
 
-<text wrap=TextWrap::Wrap>"break at word boundaries"</text>
+<text wrap=text::TextWrap::Wrap>"break at word boundaries"</text>
 ```
 
 - The **string literal** is what you write in a fixture or a design pass —
   `"wrap"`, `"nowrap"`, `"balance"`.
-- The **Rust value** (`TextWrap::Wrap`) is for when the wrapping mode is
-  computed — chosen per breakpoint or read from a theme.
+- The **Rust value** (`text::TextWrap::Wrap`) is for when the wrapping mode is
+  computed — chosen per breakpoint or read from a theme. The enum is
+  `riode::text::TextWrap`; the prelude brings the `text` module, not its members.
 
 ## Which one for what
 

@@ -15,7 +15,7 @@ pub fn Page() -> impl IntoElement {
     view! {
         <col gap=8>
             <for node in sound.nodes()>
-                "{node.name}"
+                <text fs=13>{node.name}</text>
             </for>
         </col>
     }
@@ -28,7 +28,7 @@ pub fn Page() -> impl IntoElement {
 set_node_volume(node_id, &[1.0, 0.5]);     // per-channel volumes
 set_node_volume(node_id, &[0.8; 2]);       // same, both channels
 set_node_mute(node_id, false);
-set_default(node_id, DefaultKind::Sink);
+set_default(node_id);
 ```
 
 The verbs are free functions on a backend thread; the reactive view reads

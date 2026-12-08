@@ -1,18 +1,19 @@
 import SectionShell from "../layout/SectionShell"
 
 export const code = `use riode::prelude::*;
+use riode_toolkit_common::use_runtime;
 use riode_toolkit_dbus::{BusKind, PropertyGroup};
 
 // One DBus object's properties as reactive state — the BlueZ pattern:
 #[component]
 pub fn Page() -> impl IntoElement {
     let battery = PropertyGroup::subscribe(
-        runtime, BusKind::System,
+        use_runtime(), BusKind::System,
         "org.bluez", "/org/bluez/hci0/dev_XX",   // destination, object path
         "org.bluez.Battery1",                    // the interface to watch
     );
     view! {
-        <text fs=13>{battery.get::<u32>("Percentage").map(|v| v.to_string())}</text>
+        <text fs=13>{battery.get::<u32>("Percentage").map(|v| v.to_string()).unwrap_or_default()}</text>
     }
 }`
 
@@ -42,17 +43,18 @@ before the first sync completes.
 ```rust
 #[component]
 pub fn Page() -> impl IntoElement {
+    use riode_toolkit_common::use_runtime;
     use riode_toolkit_dbus::{BusKind, PropertyGroup};
 
     let battery = PropertyGroup::subscribe(
-        runtime, BusKind::System,
+        use_runtime(), BusKind::System,
         "org.bluez", "/org/bluez/hci0/dev_XX",    // destination, object path
         "org.bluez.Battery1",                     // the interface to watch
     );
 
     view! {
         // the head updates on PropertiesChanged; the view re-reads
-        <text fs=13>{battery.get::<u32>("Percentage").map(|v| v.to_string())}</text>
+        <text fs=13>{battery.get::<u32>("Percentage").map(|v| v.to_string()).unwrap_or_default()}</text>
     }
 }
 ```
@@ -74,7 +76,7 @@ read `availability()` first — an absent daemon is a normal state, not an error
 
 | riode | web |
 | :--- | :--- |
-| `use_notifications()` | the Notification API |
+| `use_notification_server(…)` | the Notification API |
 | a DBus daemon as a hook | `navigator` APIs, or nothing |
 | `use_polkit(…)` | a permission prompt |
 | a tray icon | nothing — a page has no tray |

@@ -329,13 +329,13 @@ pub fn Basket() -> impl IntoElement {
 ## Batch related writes
 
 When several writes to the same runtime must be observed as one coherent
-update, use `riode_core::reactive::batch::batch` around them. Subscribers are
+update, use `riode::reactive::batch::batch` around them. Subscribers are
 flushed when the outer batch ends, including when its closure exits by
 unwinding. Batching groups notifications; it does not make the writes
 transactional or roll them back if the closure fails.
 
 ```rust
-riode_core::reactive::batch::batch(&runtime, || {
+riode::reactive::batch::batch(&runtime, || {
     first.set(next_first);
     second.set(next_second);
 });

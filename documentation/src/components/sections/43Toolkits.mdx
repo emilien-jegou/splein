@@ -7,7 +7,7 @@ use riode_toolkit_store::use_stored;
 #[component]
 pub fn Profile() -> impl IntoElement {
     // keyed, cached, cancellable. The work is a plain function:
-    // `Fn(&key, &Cancel) -> HookResult<T>`, called on a backend thread.
+    // Fn(&key, &Cancel) -> HookResult<T>, called on a backend thread.
     let profile = use_query("profile")
         .fetch(|_key, _cancel| Ok("Ada".to_string()))
         .call();
@@ -58,7 +58,7 @@ pub fn Page() -> impl IntoElement {
     // 1. declare the hook in the component body
     let data = use_query("profile").fetch(fetch_profile).call();
     // 2. read it in the view — the hook re-runs the view when the data lands
-    view! { <text>{data.data.get()}</text> }
+    view! { <text>{data.data.get().unwrap_or_default()}</text> }
 }
 ```
 

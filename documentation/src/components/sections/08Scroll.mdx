@@ -277,13 +277,13 @@ one-axis code reads them exactly as before; `x` and `y` reach the channels direc
 | `scroll_into_view(pos, size, view_size)` | the arithmetic of a reveal, in axis coordinates |
 | `crawl(speed)` / `stop()` / `is_animating()` | the slow auto-scroll a marquee or a drag-to-edge needs |
 | `reveal(rect, margin, smooth)` / `viewport_rect()` / `axis()` | "bring this measured rect on screen", where the viewport is, and which axis this handle moves |
-| the `offset`, `max`, `velocity` signals | public fields, to read in a handler or bind in a style |
+| `offset()`, `max()`, `velocity()` | the leading channel's signals, to read in a handler or bind in a style — `x` and `y` carry the same three as public fields |
 
 `ScrollInfoExt::scroll_info(max)` packages an axis's signals into a `ScrollInfo`
 — `offset`, a `progress` `Computed<f32>` in `0.0..=1.0`, and a `dir` of
 `1.0`/`-1.0` — so a custom scrollbar paints from one read instead of
 recomputing the arithmetic, and never resets when a wheel retargets mid-fling.
-It is a method on the offset signal: `handle.offset.scroll_info(handle.max)`.
+It is a method on the offset signal: `handle.offset().scroll_info(handle.max())`.
 
 ## In React terms
 

@@ -13,7 +13,7 @@ pub fn App() -> impl IntoElement {
     let router = use_router(Route::Home).call();
 
     view! {
-        <match {*router.location_value()}>
+        <match router.location_value()>
             <case Route::Home>          <HomeView /> </case>
             <case Route::Settings{tab}> <SettingsView tab={*tab} /> </case>
         </match>
@@ -52,10 +52,14 @@ router.can_go_back();
 A guard runs before a route lands — cancel or redirect:
 
 ```rust
-router.guard(|_from, route| match route {
-    Route::Settings { .. } if !signed_in.get() => Guard::Redirect(Route::Home),
-    _ => Guard::Allow,
-});
+// Guards are declared on the builder, before `.call()` — the first `use_router`
+// for a route type decides them, and a second call site joins that router.
+let router = use_router(Route::Home)
+    .guard(|_from, to| match to {
+        Route::Settings { .. } if !signed_in.get() => Guard::Redirect(Route::Home),
+        _ => Guard::Allow,
+    })
+    .call();
 ```
 
 ## The web parallel
@@ -65,7 +69,7 @@ router.guard(|_from, route| match route {
 | `use_router(Route::Home)` | `useRouter` / the router context |
 | `router.push(...)` | `navigate()` |
 | the guard | a loader/interceptor |
-| `<match {*router.location_value()}>` | the route switch at the app root |
+| `<match {router.location_value()}>` | the route switch at the app root |
 
 The one that bites: **routes are values, not URLs** — there is no string path to
 parse, so a typo is a compile error, and deep-linking (if wanted) is a serialization

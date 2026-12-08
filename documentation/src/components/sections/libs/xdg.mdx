@@ -6,7 +6,7 @@ the xdg-desktop-portal Settings interface, and the home trash at
 `$XDG_DATA_HOME/Trash`.
 
 - `use_portal_settings(runtime)`: `use_portal_settings(runtime: Rc<RefCell<ReactiveRuntime>>) -> PortalSettings`. A live head — `appearance()` yields the `Signal<Appearance>` (`color_scheme` plus an optional `accent` RGB triple), `color_scheme()` a computed `ColorScheme` (NoPreference / Dark / Light), `available()` the `Availability`.
-- `Trash`: plain operations, not a subscription — `Trash::home()`, then `list() -> Vec<TrashEntry>`, `trash(&Path) -> TrashEntry`, `restore(&TrashId)`, `empty()`, each `io::Result` where it can fail. The shell wraps them in its own reactive state; trashing is a command.
+- `Trash`: plain operations, not a subscription — `Trash::home()`, then `list() -> Vec<TrashEntry>`, `trash(&Path) -> io::Result<TrashEntry>`, `restore(&TrashId) -> io::Result<()>`, `empty() -> io::Result<()>`, each `io::Result` where it can fail. The shell wraps them in its own reactive state; trashing is a command.
 
   An entry is named by a `TrashId`, which only `list()` or `trash()` issues: it
   is exactly one normal path component, so a stored or forged entry cannot name

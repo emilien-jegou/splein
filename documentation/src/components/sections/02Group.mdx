@@ -51,7 +51,7 @@ The one exception is an axis chosen at runtime — a box whose flow follows a si
 states it, because the condition names the axis:
 
 ```rust
-<g if @dense == "dense" { col }>…</g>   // accepted: the condition names the axis
+<g @dense=dense if @dense == "dense" { col }>…</g>   // accepted: the condition names the axis
 ```
 
 ## The props that shape a box
@@ -60,7 +60,7 @@ These are on all three tags:
 
 | Prop | Meaning |
 | :--- | :--- |
-| `w`, `h` | a number (`400`), a string (`"fill"`, `"fit"`), or `clamp(280, "fill", 600)` |
+| `w`, `h` | a number (`400`), a string (`"fill"`, `"fit"`, `"fold"`), a percentage (`"50%"`) or a viewport unit (`"100vw"`) |
 | `p`, `px`, `py`, `pt`… | padding, same shorthand family as margins |
 | `m`, `mx`, `my`, `mt`… | margin, outside the box |
 | `fill`, `rounded`, `stroke`, `shadow` | paint and shape |
@@ -188,7 +188,7 @@ percentage) or a Rust expression — the expression is the dynamic path:
 ```
 
 Paint on the same box has the same twin: `fill="#101014"` is
-`fill={Fill::solid(Color::hex(0x101014))}` at rest, and a signal of colours is
+`fill={Color::hex(0x101014)}` at rest, and a signal of colours is
 just the expression form. Strings are for statics; expressions for anything
 that reads a signal.
 

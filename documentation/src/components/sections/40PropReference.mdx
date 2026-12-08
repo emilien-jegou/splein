@@ -101,8 +101,8 @@ uses, and `transform` is the same thing in its general form.
 | `color` | hex string, integer, `Color::` | white |
 | `font_family` | loaded family name | the embedded face |
 | `italic` | flag | off |
-| `ls` | px, `"em"`, `"normal"` | `normal` |
-| `lh` | px | the face's |
+| `ls` | px, or `"em"` | `0` |
+| `lh` | a multiplier (`1.5`), `%`, or px | `1.2` |
 | `wrap` | `"wrap"`, `"nowrap"`, `"balance"` | `wrap` |
 | `align` | `"start" "center" "end"` | `start` |
 | `selectable`, `editable` | flags | off |
@@ -122,7 +122,7 @@ namespace exists because `color` and `fill` on a box already mean paint. See [Gr
 | Prop | Takes | Page |
 | :--- | :--- | :--- |
 | `fill` | colour string/`Color`/gradient | Fills & shapes |
-| `rounded` | px, or four | Fills & shapes |
+| `rounded` | px — one number; four corners are `shape="rounded a b c d"` | Fills & shapes |
 | `shape` | `"rounded a b c d"`, `"squircle r e"`, `"rect"` | Fills & shapes |
 | `outline` | px width (+ colour) | Fills & shapes |
 | `shadow` | `"ox oy blur spread color"` | Shadows |
@@ -166,9 +166,11 @@ twin — the difference is one word in the closure, not a second attribute.
 | `on:context-menu` | `impl Fn(&ContextInfo)` — the secondary *press* |
 | `on:key`, `on:key-up` | `impl Fn(&KeyEvent)` — the press, and the release |
 | `on:focus`, `on:blur` | `impl Fn(&FocusInfo)` |
-| `on:reorder` | the move a reorder list hands back |
 | `key` | a stable identity for the reconciler |
 | `bind_ref` | an `ElementRef` handle |
+
+A reorder list's move is not an event: it is `ReorderState::on_reorder(…)`, a call on
+the state the list owns — see [Drag & reorder](/docs/drag-reorder).
 
 The member is written **kebab** (`on:pointer-down`); the snake spelling parses too —
 one member, two spellings — but kebab is what the docs and the errors use. The

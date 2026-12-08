@@ -60,8 +60,8 @@ let tz = use_time_zone();               // the system zone, as a value
 
 | riode | web |
 | :--- | :--- |
-| `use_i18n().t(...)` | `useTranslation().t(...)` (react-intl / i18next) |
-| `relative` | `Intl.RelativeTimeFormat` |
+| `intl.t(...)` | `useTranslation().t(...)` (react-intl / i18next) |
+| `relative` / `relative_at` | `Intl.RelativeTimeFormat` |
 | `catalog_path` | the i18n resource bundles |
 | `use_time_zone` | `Intl.DateTimeFormat().resolvedOptions().timeZone` |
 
@@ -71,9 +71,9 @@ plural rules per locale, so a new locale needs no `if` anywhere.
 
 | riode | web |
 | :--- | :--- |
-| `format_relative(…)` | `Intl.RelativeTimeFormat` |
+| `intl.relative_at(…)` | `Intl.RelativeTimeFormat` |
 | a locale from the environment | `navigator.language` |
-| `format_number(…)` | `Intl.NumberFormat` |
+| `intl.number(…, style)` | `Intl.NumberFormat` |
 | a translation table | an i18n library |
 
 The one that bites: **the locale is the platform's.** It is read from the app's

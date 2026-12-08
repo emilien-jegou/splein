@@ -160,7 +160,6 @@ pub fn Page() -> impl IntoElement {
     view! {
         <col w="fill" gap=8>
             "Card title"
-            <rows/>
             <g ref=layer w="fill" h=120.0 />
         </col>
     }
@@ -186,7 +185,7 @@ pub fn Page() -> impl IntoElement {
 | riode | web |
 | :--- | :--- |
 | `use_portal()` | `useRef` + `createPortal` |
-| `<g portal={handle}>` | `createPortal(children, node)` |
+| `<portal on={handle}>` | `createPortal(children, node)` |
 | a portal anchor | the DOM node you portal into |
 | z-order by tree position | stacking contexts, and the bugs that come with them |
 

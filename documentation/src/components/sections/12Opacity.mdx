@@ -30,7 +30,7 @@ and no child can escape it:
 <g opacity=0.5 rounded=12 fill="#1C1C22">"half-faded"</g>
 
 // a live fade: a playback channel writes the signal every frame
-<g opacity=fade />            // fade = Transition::playback(0.0, 1.0).0
+<g opacity=fade />            // fade = Transition::snappy().playback(0.0, 1.0).0
 ```
 
 ## Two ways to write it
@@ -44,7 +44,7 @@ channel (or a follower you bind yourself) is the tool:
 <g opacity="0.5">"spelled as a literal"</g>
 <g opacity=0.5>"the same, as a value"</g>
 
-<g opacity=fade />   // fade = Transition::playback(0.0, 1.0).0 — a live binding
+<g opacity=fade />   // fade = Transition::snappy().playback(0.0, 1.0).0 — a live binding
 ```
 
 - **The literal** (`opacity="0.5"`) is for a fixed fade pasted from a design.

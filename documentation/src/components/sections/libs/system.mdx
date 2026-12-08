@@ -9,9 +9,12 @@ lifecycle as reactive state, the power verbs and inhibitors as calls.
 as `Computed` values, plus `lock()`/`unlock()`.
 - `power(action)`: `PowerAction::PowerOff`/`Reboot`/`Suspend`/`Hibernate`/
 `SuspendThenHibernate`/`HybridSleep` — fire-and-forget on a backend thread.
-- `Inhibitor::take(what, who, why, mode)`: a held sleep inhibitor; the lock
-lives as long as the handle. `what` is an `InhibitWhat` mask (`IDLE_ONLY`,
-`SLEEP_AND_SHUTDOWN`), `mode` is `InhibitMode::Block` or `Delay`.
+- `Inhibitor::take(request)`: a held sleep inhibitor; the lock lives as long
+as the handle. The request is an `InhibitRequest` — `InhibitRequest::new(what,
+who, why)`, where `what` is an `InhibitWhat` mask (`IDLE_ONLY`,
+`SLEEP_AND_SHUTDOWN`) — and `InhibitRequest::mode` takes
+`InhibitMode::Block` or `Delay`. `Logind::inhibit(request)` is the same call
+off the reactive thread, arriving as `Signal<Option<Inhibitor>>`.
 
 ## The degrade rule
 
@@ -28,7 +31,7 @@ The one degrade rule: no system bus or no logind, and the head is inert —
 pub fn Page() -> impl IntoElement {
     let logind = use_logind(runtime);
     view! {
-        <text fs=13>{logind.sleeping().map(|s| if s { "suspending" } else { "awake" })}</text>
+        <text fs=13>{logind.sleeping().map(|s| (if s { "suspending" } else { "awake" }).to_string())}</text>
     }
 }
 ```

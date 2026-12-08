@@ -91,9 +91,9 @@ when `snap` is non-empty, otherwise along the velocity projection, clamped to
 ## Reordering lists
 
 `ReorderState` owns the slot geometry: `grab`, `drag`, `release` move a row
-through the slots, `on:reorder` hands you the move so your handler updates the
-array, and the tree reconciles. Rows follow by FLIP — the layout pass seeds the
-motion — so there is no separate animation state to keep in sync.
+through the slots, `state.on_reorder(…)` hands you the move so your handler
+updates the array, and the tree reconciles. Rows follow by FLIP — the layout
+pass seeds the motion — so there is no separate animation state to keep in sync.
 
 ## A list longer than its viewport: edge autoscroll
 
@@ -168,7 +168,7 @@ layout pass, before a single delta is computed.
 | :--- | :--- |
 | `drag!("x snap=0,110,220")` | a `snap` config object on a drag library |
 | `drag!("…").bind()` | dnd-kit's `useDraggable`, without the library |
-| `<on:reorder>` / `ReorderState` | `framer-motion`'s `Reorder` component |
+| `ReorderState` and its `on_reorder` | `framer-motion`'s `Reorder` component |
 | the FLIP follow | `layout` animations, built in |
 
 Two that bite: **read `drag.value`, not `drag.raw`** — `raw` is the gesture's

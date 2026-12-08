@@ -27,11 +27,11 @@ pub fn Page() -> impl IntoElement {
     let net = use_network(runtime);
 
     view! {
-        <stack>
+        <col gap=4>
             {net.wifi_devices().get().iter().flat_map(|d| d.networks().get()).map(|n| {
                 view! { <text>{format!("{} — {}", n.name().get(), n.strength().get())}</text> }
             }).collect::<Vec<_>>()}
-        </stack>
+        </col>
     }
 }
 ```

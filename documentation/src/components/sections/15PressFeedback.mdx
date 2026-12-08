@@ -51,23 +51,13 @@ identity.
 
 | riode | web |
 | :--- | :--- |
-| `if @pressed { … }` | `:active` |
+| `if @pressed { … }` | the `:active` pseudo-class |
 | `if @hovered { … }` | `:hover` |
 | `if @focused { … }` | `:focus-visible` |
-| per-prop switch | conditional classNames |
-
-The one that bites: **there is no hover stylesheet rule to reach for.** A
-pseudo-class instinct is really a signal change here, and the switch is resolved
-on the same node — a `<g>` that only restyles never rebuilds its children.
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| `if @pressed { ... }` | the `:active` pseudo-class |
-| `if @hovered { ... }` | `:hover` |
-| `if @focused { ... }` | `:focus-visible` |
 | the prop switch | conditional classNames |
 
-The one that bites: **the switch is per-prop, not per-stylesheet** — you say exactly
-which value changes on press, and nothing else on the box is touched.
+The one that bites: **the switch is per-prop, not per-stylesheet, and there is no
+hover rule to reach for.** A pseudo-class instinct is really a signal change here:
+you say exactly which value changes on press, nothing else on the box is touched,
+and a `<g>` that only restyles never rebuilds its children.
 </SectionShell>

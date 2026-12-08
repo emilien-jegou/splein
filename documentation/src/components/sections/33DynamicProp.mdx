@@ -30,7 +30,7 @@ pub fn Page() -> impl IntoElement {
 
 ```rust
 <g fill="#1C1C22" />                                    // a constant
-<g w=width />                                         // a Signal<f32>
+<g w=width />                                         // a Signal<Sizing>, not a Signal<f32>
 <g opacity={computed(move || if dark.get() { 1.0 } else { 0.5 })} />
 ```
 
@@ -81,7 +81,10 @@ expression is evaluated per binding and can read signals.
 - **Strings are for statics** pasted from a design or spec — the compiler checks
   the spelling and nothing re-runs.
 - **Rust values are for computed or dynamic props** — `fill={computed(…)}`,
-  `shadow={Shadow::drop(…)}` — anything whose value depends on state.
+  `shadow={Shadow::drop(…)}` — anything whose value depends on state. A live
+  `fill` is a `Computed<Paint>`, so the closure has to return a `Paint`: the
+  prelude does not carry the type, `use riode_primitives::primitives::fill::Paint;`
+  names it.
 
 Interpolation holes (`{ident}`) belong to **text children only**:
 `"count: {count}"` binds the rendered string to the signal. String *prop

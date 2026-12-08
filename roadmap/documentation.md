@@ -10,88 +10,71 @@
 > queue item is written first is not decided here: it follows the feature priority in `status.md`, and
 > an item whose feature has landed outranks one whose spelling is still only planned.
 
-The site covers the page map bar three pages, and the reference group is written. Pages are
-`documentation/src/components/sections/*.mdx`; a new page exists only once it is registered in
-three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path), and
+Pages are `documentation/src/components/sections/*.mdx`; a new page exists only once it is registered
+in three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path), and
 `documentation/src/sections.ts` (`SECTIONS` entry plus a `TOPICS` row).
+
+## What the 2026-12-15 pass established
+
+The site had never been checked against the tree as a whole. Every page was written from the code by
+hand, then the code moved: a prop was renamed, a tag arrived, a type went crate-private, a page kept
+teaching the old spelling and the site kept building, because MDX is prose to a compiler.
+
+`scripts/doc-snippets.py` closes that. It reads each page's opening example — the `export const code`
+template the page hands its `<SectionShell>`, which is the page's promise to a reader — and writes it
+into `documentation/snippets/`, compiled by
+`crates/core/riode-facade/tests/documentation_page_snippets.rs`. Sixty-five pages carry an example:
+**fifty-two compile**, thirteen are hash-only (below), and the compiled copy cannot drift from the
+page because each page's template hash is recomputed from the `.mdx` on every run.
+
+What the first run found, and what it says about how the site fails:
+
+- **A page taught a component that does not exist.** `08Scroll` showed `<VirtualList len=100_000>`;
+  there is no `VirtualList` anywhere in this repository, and the page's own next section says
+  windowing is app code. The same page named `use_scroll_info`, which is `pub(crate)`.
+- **A spelling moved and the page kept the old one.** `<g align="center">` after `align` became
+  `place`; `<g scrollable>` after the viewport became a tag; `on:reorder` after the API became
+  `ReorderState::on_reorder`; `format_relative`/`format_number` after they became methods on `I18n`;
+  `use_scroll_info(offset, max)` after it became `offset.scroll_info(max)`.
+- **Two DSL rules the pages wrote against.** A component argument cannot be `impl Trait` (it is a
+  props field — the callback prop is `Handler<T>`); `@name` is an exposed *attribute* on an element,
+  not a component parameter.
+- **Values a page assumed and never declared.** `runtime`, `root`, `cx`, `open`, `do_thing`, `log`,
+  `Row`, `Theme`, `QueryStatus`, `HookResult`, `Rc`, `Locator` — the hero of a page has to stand on
+  its own, and about twenty did not.
+- **Structural rules nobody applied.** A `view!` body takes exactly one root and a `if`/`match`/`for`
+  node is not a layout root: sixteen pages opened with several roots or with a control node.
+- **Options that reached a text run.** `<text>{…get().map(…)}</text>` is a `String` prop, so an
+  `Option<String>` hole does not compile. Five pages, and `libs/` four more.
+
+Two lessons are decisions now, and they are the "Decisions that bind" bullets at the bottom: an
+example must be *self-contained* (declare the helper, or use the real door), and a fragment may be a
+fragment but an opening example may not.
 
 ## Queued from features
 
 - [?] 🧭 **Child control flow reads as Rust now, and the page still teaches tags** (from
   `dsl-control-flow.md`, `if`, `match` and `for` landed 2026-12-15) — **written 2026-12-15:**
-  `36ControlFlow.mdx` now leads with the bare chain (a body is a child list, several siblings or
-  none), the `match` with guards and `|` alternatives, and `for` as the keyed list with all three key
-  spellings and the typed-closure wart; the tag form follows with `presence=` named as its one
-  reason to exist, and the React table and the closing paragraph are re-cut around it. Evidence for
-  each claim is the probe below. **The site build was broken, and is not any more** —
-  `sections/libs/auth.mdx` carried a nested backtick inside its `export const code` template, which
-  is an unterminated template literal to MDX and failed all 88 pages; `astro build` is green again,
-  so this page is verified by the build and awaits the owner's read. — between children,
-  `if cond { …children… } else if cond { … } else { … }`,
-  `match scrutinee { PAT [if GUARD] => { …children… }, … }` and
-  `for item in items key={|item| item.id} { …children… }` are accepted, each body an ordinary child
-  list (several siblings, text beside elements, or nothing).
-  Each lowers to the same node its tag form builds (`IfNode`, `MatchNode`), so the two spellings are
-  one runtime representation. The condition and the scrutinee are Rust's: `let Some(x) = it.get()` and
-  a block work, an unbraced struct literal does not (its braces would be the body's); arms take
-  bindings, `|` alternatives, guards and exhaustiveness because Rust checks them; the loop is the
-  keyed list, so `key=` is identity, `key={.id}` / `key={|item| …}` / `key=_` mean what they mean on
-  the tag, and one wart to teach: a closure key needs its parameter type written
-  (`key={|row: &u32| *row}`). The `<if>` tag keeps its `presence=` attribute and has no bare spelling,
-  so the page must teach the three bare forms as the default and say when a tag is still the right
-  door.
-  - Why: `36ControlFlow.mdx` shows a tag pair per branch, a nested `<else>` sibling and a closing tag
-    that carries no information Rust's braces do not — an author reading the site writes the retired
-    spelling and never learns the new one exists.
-  - Where: `documentation/src/components/sections/36ControlFlow.mdx` (the branch section), and the
-    React-comparison table on the same page.
-  - Gate: the page shows the chain as the primary spelling beside the tag form it replaces, names the
-    condition rule (let-chains and blocks, no unbraced struct literal), and says `presence=` is
-    tag-only — pinned by `child_control_flow_probe` (compiles, nested chain, branch child counts) and
-    `child_if_tests` (the extraction cases).
+  `36ControlFlow.mdx` leads with the bare chain (a body is a child list, several siblings or none),
+  the `match` with guards and `|` alternatives, and `for` as the keyed list with all three key
+  spellings and the typed-closure wart; the tag form follows with `presence=` named as its one reason
+  to exist. **Re-read 2026-12-15 by the audit:** one bad fence, `<if {*open}>` — the header is one
+  Rust expression and `Signal` has no `Deref` — now `<if {open.get()}>`. `astro build` green; awaits
+  the owner's read. The page's wart ("a closure key needs its parameter type written") is still
+  neither confirmed nor refuted: the bound reads inferable, every compiling probe annotates.
+  - Gate: `36ControlFlow.mdx`'s fences compile, `child_control_flow_probe` stays green.
+
 - [?] 🧭 **A component's own arguments are readable now, and no page says where** (from the closed
   `dsl.md` `MANIFEST` item) — **written 2026-12-15:** `63Hooks.mdx` gains *What a component
-  publishes*: the `Mixer` signature beside `MixerProps::MANIFEST`, the five entry shapes (required,
-  a stated default, `Default::default()`, a grammar'd string form, the children slot), the node half
-  (`ComponentOwner::manifest`), the inspector's third readout line as its one reader, and the warning
-  that parsing a `stringify!` rendering to drive behaviour is reading a debug format.
-  `ComponentArg::is_required()` is named as the question a panel asks. `astro build` green. — every `#[component]` publishes `PropsType::MANIFEST`, a
-  `&'static [ComponentArg]` of name / type / default / `children` / `#[expand]` / grammar, each entry
-  the author's own token text. It is a *rendering* of the signature, not a second declaration, so it
-  cannot drift from the arguments it names, and nothing interprets a type: `Option<T>`, an enum and a
-  bundle read as their own text for a tool to decide. The boundary stows it on the node it owns
-  (`ComponentOwner::manifest`), so the inspector answers "what does this box take" from the box: the
-  hover reads `volume: f32 = 0.8 · children: Vec<Element> (children)` — no name-to-manifest registry
-  and no per-component code in the tool.
-  - Why: `@` state and the applied prop list were enumerable and a component's own arguments were
-    not, which is the one question a panel exists to answer. The page also has to say the manifest is
-    for *tools*: it is `stringify!` text, and an app that parsed it to drive its own behaviour would
-    be reading a debug format.
-  - Where: `63Hooks.mdx` (the component contract) and whichever page teaches the inspector badge — it
-    draws the badge, the applied props and now the argument list, one line each.
-  - Gate: the page shows the `MANIFEST` const beside the signature it renders, names
-    `ComponentOwner::manifest` as the node half, and states that `riode-devtools`'s hover report is
-    its one reader — pinned by `component_manifest_probe` (five argument shapes),
-    `a_component_node_carries_its_manifest` (core) and `a_sampled_box_carries_its_component_manifest`
-    (devtools).
-- [ ] 🧭 **Four toolkit builders gained a runtime-taking door, and no page teaches it** (from the
-  closed `audit.md` L6) — `Storage::for_scope(runtime, scope)`, `HttpClient::install(runtime)`,
-  `query_client_of(runtime)`, `RouterBuilder::install(runtime)` and `LayoutBuilder::install(runtime)`
-  are what their `use_*` heads are ambient shorthand for: each builds one per-runtime resource and the
-  hook adds only the ambient read. `use_storage`, `use_http_client()…call()`, `use_query_client` and
-  `use_router(..).call()` are unchanged for an app.
-  - Why: a `use_*` head is the *only* spelling on the page today, so an author writing anything without
-    a component body — a backend thread that reports into the engine, an extension that owns a store, a
-    probe — is told the resource exists and given no way to name it. "The hook is the ambient shorthand
-    for the door" is the sentence that fixes that, and it is the fact the page is missing.
-  - **Recorded honestly:** in this tree the four doors have no non-test caller yet — the only call sites
-    outside their own one-line hooks are `tests/`. That is why this is a page item, not a proposal: the
-    doors are public surface whose consumer is still hypothetical, and the page must say who that is or
-    the doors should go back to `pub(crate)` and take their proof tests in-crate with them.
-  - Where: `libs/store.mdx`, `libs/net.mdx`, `libs/query.mdx`, `libs/router.mdx`.
-  - Gate: each page names its door beside the hook, and says the hook adds the ambient read and
-    nothing else — the fact `crates/toolkit/riode-toolkit-store/tests/storage_door.rs` and
-    `crates/toolkit/riode-toolkit-router/tests/layout.rs` now assert by building with no guard at all.
+  publishes*: the `Mixer` signature beside `MixerProps::MANIFEST`, the five entry shapes, the node
+  half (`ComponentOwner::manifest`), the inspector's third readout line as its one reader, and the
+  warning that parsing a `stringify!` rendering to drive behaviour is reading a debug format.
+  `ComponentArg::is_required()` is named as the question a panel asks. `astro build` green.
+  - Gate: the page shows `MANIFEST` beside the signature it renders, names `ComponentOwner::manifest`
+    as the node half, and states that `riode-devtools`'s hover report is its one reader — pinned by
+    `component_manifest_probe`, `a_component_node_carries_its_manifest` and
+    `a_sampled_box_carries_its_component_manifest`.
+
 - [ ] 🧭 **A remote picture has no page, so its two caps are invisible** (from the closed
   `hardening.md`) — `libs/net.mdx` now names `Scheme`/`Authority`/`RequestTarget` and `HttpDate`, but
   nothing in the site teaches `riode-image-assets`: `fetch_image(url)` and
@@ -102,22 +85,11 @@ three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path
   result is the premultiplied RGBA8 `ImageSource` the scene and the baked-asset pipeline share.
   - Why: an author who reaches for the loader assumes it decodes at whatever size the file claims;
     the caps are the reason it does not, and no page says they exist.
-  - Where: a new page in the `64Primitives.mdx` / `media.mdx` class — it needs the three
-    registrations (`<slug>.mdx`, `documentation/src/content-map.ts`, `documentation/src/sections.ts`).
+  - Where: a new page in the `64Primitives.mdx` / `media.mdx` class — three registrations.
   - Gate: the page names `ImageLimits` and both decode caps, shows `Fetch`, and states that a remote
     picture and a baked asset are the same `ImageSource` downstream — the fact
     `remote_tests.rs::a_fetched_picture_decodes_to_premultiplied_rgba8` asserts.
-- [ ] 🧭 **Three toolkit spellings moved, and no page says so** (from the closed
-  `hardening-state.md`) — `QueryClient::find` answers an `EntryRead`, whose accessors are
-  `SignalRead` (`get`, never `set`), and `entry` is crate-only; `Cx::enter_keyed` and
-  `ChildSegment::keyed` take a key that is `Hash + Eq + Clone + Debug + 'static` rather than
-  anything `ToString`, so the key's type is part of a row's identity; `Mutation::reset` is the
-  same supersession as `cancel`.
-  - Why: a reader who calls `find` expecting a `Signal` has no way to learn it is a view, and a
-    keyed list whose key type changed is a behaviour change the page should state in one line.
-  - Where: the toolkit query page (the `63Hooks.mdx` class) for the read view, the control-flow
-    page for keyed lists.
-  - Gate: each page names the new spelling in one line and its example compiles.
+
 - [ ] 🧭 **A custom paint is a body and a lane count, and no page says so** (from the
   closed `architecture.md` paint ABI) — `Pass` is the whole contract for writing a primitive:
   `body()` returns the WGSL in full, `param_lanes()` says how many `f32` lanes it fills and
@@ -131,126 +103,204 @@ three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path
     what a stage is.
   - Gate: the page shows one `impl Pass` end to end — a stage name, a lane count, a `params` body —
     and states that the composer writes the block, not the pass.
+
 - [ ] 🧭 **Every grammar has a run-time door, and only three pages say so** (from the
   closed `grammars.md`) — the migration gave `filter`, `shape`, `transform`, `stroke`, `outline`,
   `cols`, `place` and `mask` a parser Rust can call for a string that only exists at run time.
   Three pages were updated as the work landed (`48Effects.mdx` for `filter`, `11Transform.mdx`,
   `05FillStrokeRadius.mdx` for `Shape::parse`); the rest of the surface is silent, and the naming
   differs by design — `FromStr` where the value is the crate's own type (`Shadow`, `Transition`,
-  `GridCols`, `Place`, `Stroke`, `OutsetStroke`, `ColorMatrix`, `Transform`), an inherent `Shape::parse`
-  where the *passes* live elsewhere, and `primitives::parse_mask` for `Mask`. One page needs to say
-  which door a theme file uses and why the three spellings exist.
+  `GridCols`, `Place`, `Stroke`, `OutsetStroke`, `ColorMatrix`, `Transform`), an inherent
+  `Shape::parse` where the *passes* live elsewhere, and `primitives::parse_mask` for `Mask`. One page
+  needs to say which door a theme file uses and why the three spellings exist.
   - Why: a reader who has the string cannot find the function, and the doc comment is on the
     function, not the page.
-  - Where: `05FillStrokeRadius.mdx` (stroke/outline), `09Grid.mdx`-class page for `cols` and `place`,
-    `18Shadows.mdx` (already has `Shadow::from_str`), `48Effects.mdx` (mask next to filter).
-  - Gate: each of those pages names its grammar's run-time door in one line, and the example
-    compiles — a doc-test or a probe in `crates/core/riode-facade/tests/`.
+  - Where: `05FillStrokeRadius.mdx` (stroke/outline), the grid page for `cols` and `place`,
+    `18Shadows.mdx` (has `Shadow::from_str`), `48Effects.mdx` (mask next to filter).
+  - Gate: each of those pages names its grammar's run-time door in one line.
   - With it, two spelling facts the pages do not state: a gradient **stop takes either order**
     (`0.2 red`, and CSS's `red 20%`), and `Paint::from_str` is new — a theme file could not spell a
-    gradient before it, so `05FillStrokeRadius.mdx`'s "the grammar as a value" section is now
-    incomplete in the other direction.
+    gradient before it.
 
-- [ ] 🧭 **A prop outside the framework can own its grammar** (from the closed `grammars.md`) — `riode_grammar!`
-  is new surface (`riode-grammar-macros`, `cargo doc -p riode-grammar-macros`): one word table emits
-  the build-time dispatch macro a `#[prop]` bundle names, and `parse_<name>` for the `&str` door. No
-  page mentions it, and the boundary it draws is the part a reader needs: a keyword table is the
-  kit's, a grammar with a *shape* (`"0 2 4 #00000033"`) stays in `riode-grammar` plus a renderer,
-  which is `dsl.md`'s `riode-macro-grammar`.
-  - Why: an extension author's only copyable example today is the framework's own `enum_prop!`,
-    which is `#[doc(hidden)]` and drags the property schema with it.
+- [ ] 🧭 **A prop outside the framework can own its grammar** (from the closed `grammars.md`) —
+  `riode_grammar!` is new surface (`riode-grammar-macros`, `cargo doc -p riode-grammar-macros`): one
+  word table emits the build-time dispatch macro a `#[prop]` bundle names, and `parse_<name>` for the
+  `&str` door. No page mentions it, and the boundary it draws is the part a reader needs: a keyword
+  table is the kit's, a grammar with a *shape* (`"0 2 4 #00000033"`) stays in `riode-grammar` plus a
+  renderer.
+  - Why: an extension author's only copyable example today is the framework's own `enum_prop!`, which
+    is `#[doc(hidden)]` and drags the property schema with it.
   - Where: `28AppExtension.mdx` — the page that already teaches what an app may add.
-  - Gate: the page shows the declaration, both doors, and the compile error an undeclared word gets;
-    the example compiles.
-- [ ] 🧭 **A renderer compiles a contract, and the stage library is swappable**
-  (from the closed `dsl.md` `riode-render-contract` item) — `riode-render-contract` sits between
-  `riode-core` and any rasterizer: it owns `compose_group`/`ComposedGroup`/`GroupPhase`,
-  `write_group_uniforms`, `group_count`, the capture chain's constants and the blend library. A pass
-  carries its own WGSL (`Pass::body()`), so the contract names no stage and `riode-engine-wgpu`'s
-  normal dependency graph carries no `riode-primitives` at all. Two things a reader gets wrong
-  without a page: the crate they are told to add for a primitive is *not* what a backend links
-  against, and "replace the stage library" is a dependency change rather than a fork — which is the
-  point of the seam.
+  - Gate: the page shows the declaration, both doors, and the compile error an undeclared word gets.
+
+- [ ] 🧭 **A renderer compiles a contract, and the stage library is swappable** (from the closed
+  `dsl.md` `riode-render-contract` item) — `riode-render-contract` sits between `riode-core` and any
+  rasterizer: it owns `compose_group`/`ComposedGroup`/`GroupPhase`, `write_group_uniforms`,
+  `group_count`, the capture chain's constants and the blend library. A pass carries its own WGSL
+  (`Pass::body()`), so the contract names no stage and `riode-engine-wgpu`'s normal dependency graph
+  carries no `riode-primitives` at all. Two things a reader gets wrong without a page: the crate they
+  are told to add for a primitive is *not* what a backend links against, and "replace the stage
+  library" is a dependency change rather than a fork — which is the point of the seam.
   - Why: `64Primitives.mdx` describes `riode-primitives` as the thing that composes a chain, which
-    stops being true now that the composer left; an embedder writing a backend would link the wrong
-    crate and conclude the seam does not exist.
+    stops being true now that the composer left.
   - Where: `64Primitives.mdx` (the "what this crate is" opening, and the pass table it introduces)
     plus `28AppExtension.mdx`, which is where a third-party stage belongs.
-  - Gate: the page shows the crate edge as a diagram or a `cargo tree` line, states that a pass is
-    the thing that owns its source, and gives the three names an embedder needs
-    (`compose_group`, `write_group_uniforms`, `Pass::body`) with the stage library named as the
-    application's choice.
+  - Gate: the page shows the crate edge, states that a pass owns its source, and gives the three
+    names an embedder needs (`compose_group`, `write_group_uniforms`, `Pass::body`).
+
+## Found by the 2026-12-15 audit
+
+These are holes the pass could not close from the documentation side: each one needs a decision or a
+line of code before a page can tell the truth.
+
+- [ ] 🧭 **A live paint has no nameable type, so no page can teach a theme** — `fill` takes
+  `IntoPropValue<Paint>`, and the dynamic impls need `T = Paint` (`Computed<Paint>` and friends), but
+  **`Paint` is not reachable from any path the site names**: the prelude carries the *markers*
+  (`fill`, `rounded`, `stroke`) and not the value types, and `riode_primitives::props` re-exports the
+  same set. The only spelling today is `riode_primitives::primitives::fill::Paint`, which is an
+  internal path an app has no business writing. `Gradient`, `Shadow` and `PathStroke` have the same
+  problem.
+  - Why: `33DynamicProp.mdx` is the page about dynamic props, and it had to be reduced to `opacity`
+    for its live example, with the live `fill` explained rather than shown. A theme that switches a
+    colour at run time is the common case this blocks, and the code is one re-export away.
+  - Where: `crates/core/riode-primitives/src/props.rs` (or the façade's `prelude`) plus
+    `33DynamicProp.mdx` and `40PropReference.mdx`, which currently states that a live fill is
+    `computed(…)` without saying what it must compute.
+  - Gate: `33DynamicProp.mdx` shows a `Computed<Paint>` fill using a path the page names, and the
+    example is in the compile gate.
+
+- [ ] 🧭 **`<vec stroke=>` cannot be written** — `VectorElement::stroke(width, color)` takes two
+  arguments and an attribute lowers to one, so the page's `stroke={PathStroke::new(w, c)}` row was
+  removed rather than fixed; `PathStroke` is `riode_core::foundation::path::PathStroke` and is not a
+  prelude name either. A one-argument `stroke(PathStroke)` setter or a `"w #rrggbb"` grammar would
+  make the attribute expressible.
+  - Why: a vector graphic without a stroke in the attribute language teaches that strokes only exist
+    in builder code, which is a DSL hole rather than a documentation one.
+  - Where: `crates/core/riode-elements/src/vector.rs:112`, `23VectorGraphic.mdx`.
+  - Gate: `23VectorGraphic.mdx`'s table row is executable, and the example is in the compile gate.
+
+- [ ] 🧭 **Fourteen hooks are documented nowhere** — `use_countdown`, `use_counter`,
+  `use_desktop_entries_at`, `use_display_at`, `use_icon_theme_at`, `use_idle`, `use_interval_when`,
+  `use_list`, `use_mounted`, `use_previous`, `use_set`, `use_stopwatch`, `use_throttled`,
+  `use_toggle` appear on no page in the site (checked against every `pub fn use_*` in `crates/`).
+  `libs/util.mdx` is where the first ten belong; the `_at` trio belongs beside the page that teaches
+  the plain hook.
+  - Why: the toolkit's own value is that a view reads state, and a hook a reader cannot discover is
+    a hook nobody uses. `use_mounted` and `use_previous` in particular are the answer to questions
+    every UI has.
+  - Where: `libs/util.mdx` (one row each in the surface table plus a sentence), and `libs/desktop.mdx`
+    / `libs/display.mdx` for the `_at` doors.
+  - Gate: each hook name appears on a page with its signature, and `rg` over the site finds all of
+    them.
+
+- [ ] 🧱 **Thirteen pages are hash-only, and three of them had real defects** — the compile gate covers
+  fifty-two of the sixty-five pages with an example. The rest name a crate `riode` does not depend on
+  (`00Setup` instantiates the wgpu backend and the app's own `my_app_ui`; `43`–`47`, `65`,
+  `libs-index` and five `libs/` pages run on toolkits). They keep the drift hash but nothing type-checks
+  them, and the audit found three broken examples there by hand: `libs/auth` mapped an
+  `Option<String>` into a text run, `libs/polkit` read the private `Polkit::flow` field, `libs/tray`
+  rendered a `Vec<String>` as a child.
+  - Why: the pages the gate cannot see are exactly the ones that drifted, and `riode` dev-depending on
+    eight toolkits and a rasterizer to compile them would charge every `cargo test -p riode` their
+    build.
+  - Where: a `documentation/snippets` crate (not a workspace member by default) that depends on the
+    toolkits and compiles the same generated files, run where the developer asks for it.
+  - Gate: the thirteen pages move from hash-only to compiled, and the script's `NOT_COMPILED` table
+    is empty.
+
+- [ ] 🐛 **`27LightEnvironment` promises a declaration nothing consumes** — the page says "one
+  declaration feeds every glass surface in the subtree", but no API takes a declared environment:
+  shadows resolve against `LightEnvironment::DEFAULT` inside the engine, and the worked example has
+  to build the offset and pass it by hand (`env.offset_for(8.0)` into `Shadow::web_like`). Either the
+  page stops promising a declaration, or the declaration becomes a prop.
+  - Why: this is the one page whose *subject* is a promise the code does not keep, so it is a decision
+    before it is a page.
+  - Where: `27LightEnvironment.mdx`, `crates/core/riode-primitives/src/foundation/light.rs`.
+  - Gate: the page's sentences and the API agree, whichever way the decision goes.
 
 ## Pages that do not exist
 
 - [ ] 🧭 **The editable text run** (plan page C4) — `editable` on a text run: the basic form, caret
-  appearance via `text_caret_fill` / `text_caret_theme`
-  (`riode-elements/src/group/text_props.rs:102–107`, `CaretTheme`/`CaretBlink` in
-  `text/caret.rs`), then the gotchas.
-  - Why: it is the one authoring surface with no page. `22SelectableText.mdx:59–63` ends on
-    "if the run should take input, skip `selectable` and write `editable`; the input element
-    itself is the `riode-input` crate" — and there is nowhere to link. `riode-input` is the focus,
-    keymap and tab-order crate (`controller.rs`, `keymap.rs`); it holds no text controller.
-  - Where: new section in `documentation/src/components/sections/` + `content-map.ts` +
-    `sections.ts` (API group, beside `22SelectableText`).
-  - Gate: the page's first code block compiles against `crates/core` as it exists, and
-    `22SelectableText.mdx` links to it where it currently points nowhere.
-  - Needs: only the placeholder rung is still missing — no `placeholder` spelling exists in
-    `riode-elements` or `riode-input`. The change handler and IME landed: `text_on_input`
-    (`group/text_props.rs:116` → `TextInput` in `text/config.rs:324`), and composition steps are
-    applied by `compose` in `text/leaf.rs`, already shown on `38Components.mdx:107–118` through the
-    `riode-widgets` `Input`/`TextArea` fields. So the page is writable now: `editable`, caret,
-    `on_input`, with the placeholder named as absent rather than promised.
+  appearance via `text:caret_fill` / `text:caret_theme`
+  (`riode-elements/src/group/text_props.rs`, `CaretTheme`/`CaretBlink` in `text/caret.rs`), then the
+  gotchas.
+  - Why: it is the one authoring surface with no page. `22SelectableText.mdx` ends on "if the run
+    should take input, skip `selectable` and write `editable`" — and there is nowhere to link.
+  - Where: new section beside `22SelectableText.mdx` + `content-map.ts` + `sections.ts`.
+  - Gate: the page's first code block compiles (it joins the snippet gate), and `22SelectableText.mdx`
+    links to it where it currently points nowhere.
+  - Needs: the change handler and IME landed (`text:on_input` → `TextInput`, composition applied by
+    `compose` in `text/leaf.rs`, already shown on `38Components.mdx` through the `riode-widgets`
+    `Input`/`TextArea` fields). No `placeholder` spelling exists — the page names it as absent rather
+    than promised.
 
 - [ ] 🧭 **The paint model** (plan page D1) — the five slots (`shape`, `underlay`, `surface`,
-  `after_children`, `composite`), what paints into each, the stage order, and when a backdrop read
-  is legal.
-  - Why: the model is named only in passing (`18Shadows.mdx:35` on the underlay slot,
-    `62FrameworkComparison.mdx:35,67` on the five slots). No page defines `underlay`, `surface` or
-    `composite`, so `18Shadows`, `48Effects` and `64Primitives` each describe a slot nobody has
-    named — every paint page links to a definition that does not exist.
+  `after_children`, `composite`), what paints into each, the stage order, and when a backdrop read is
+  legal.
+  - Why: the model is named only in passing (`18Shadows.mdx` on the underlay slot,
+    `62FrameworkComparison.mdx` on the five slots). No page defines `underlay`, `surface` or
+    `composite`, so `18Shadows`, `48Effects` and `64Primitives` each describe a slot nobody has named,
+    and every paint page links to a definition that does not exist.
   - Where: new `.mdx` + `content-map.ts` + `sections.ts`; link in from `18Shadows`, `48Effects`,
     `64Primitives`, `62FrameworkComparison`.
-  - Gate: those four pages link instead of re-describing, and the new page's first example shows
-    two slots filled on one box.
+  - Gate: those four pages link instead of re-describing, and the new page's first example shows two
+    slots filled on one box — and it joins the snippet gate.
 
 ## Depth passes
 
 ## Reference integrity
 
-- [ ] 🧱 **The prop reference is hand-maintained** — `40PropReference.mdx` (169 lines) is a
-  hand-written table; the plan requires it "generated from the schema, never hand-maintained", and
-  no generator exists in `scripts/`.
-  - Why: a hand table drifts on the first new prop and then teaches a prop that does not exist —
-    the failure the plan calls worse than a missing page.
-  - Where: `documentation/src/components/sections/40PropReference.mdx`; generator under
-    `scripts/`, run at build time.
-  - Gate: regenerating the page from source produces no diff, and a removed prop disappears from it
-    without an edit.
+- [ ] 🧱 **The prop reference is hand-maintained, and it has already lost a namespace** —
+  `40PropReference.mdx` is a hand-written table; the plan requires it "generated from the schema,
+  never hand-maintained", and no generator exists in `scripts/`. The audit is the argument: the pass
+  corrected four rows by hand (`ls` offered `"normal"` where the grammar takes `em`/`px`, `lh` said
+  "the face's" where the default is `1.2`, `rounded` promised four corners where only `shape` has
+  them, and `on:reorder` is not an `on:` member at all) — and counted what the table never had:
+  **twenty `text:` props** (`text:align`, `text:blend`, `text:caret_fill`, `text:caret_theme`,
+  `text:decoration`, `text:editable`, `text:features`, `text:inline`, `text:italic`, `text:ls`,
+  `text:mask`, `text:max_chars`, `text:max_lines`, `text:on_input`, `text:overflow`, `text:selectable`,
+  `text:selection_fill`, `text:single_line`, `text:variations`, `text:wrap`) and **three group props**
+  (`isolate_children`, `layout_id`, `surface_opt`).
+  - Why: a hand table drifts on the first new prop and then teaches a prop that does not exist — the
+    failure the plan calls worse than a missing page.
+  - Where: `documentation/src/components/sections/40PropReference.mdx`; generator under `scripts/`, run
+    at build time beside `doc-snippets.py`.
+  - Gate: regenerating the page from source produces no diff, a removed prop disappears from it
+    without an edit, and the twenty `text:` rows and the three group props are present.
 
 ## Decisions that bind
 
+- **An example is checked by building it.** `scripts/doc-snippets.py` generates
+  `documentation/snippets/` and the test that compiles it; the page's own template is hashed into that
+  test, so a page that changes without the script being re-run fails the build with the page's name.
+  Edit the page, run the script, fix what stops compiling. A page whose example needs a crate the
+  façade does not depend on is hash-only, and its reason is in the script's table — never silently
+  dropped.
+- **An opening example is self-contained.** It may be a fragment further down, but the first example a
+  reader copies declares its own helper, names every type it uses (an import line is part of the
+  example), and pays for its own values. "The page explains it two sections later" is a defect.
+- **A page never teaches a spelling a compile would refuse.** The bare `view!` rules apply: one root
+  per body, no control node as a root, a child that is a `String` prop takes `&str`/`String`, an
+  `Option` is unwrapped at the call site.
 - Page structure, every page: one complete runnable example first (no preamble longer than a
-  sentence), then the ladder (basic → shorthand → escape hatches → gotchas, one sentence of prose
-  per rung), then only the edge notes a user will hit. A page never teaches a second feature; it
-  links.
+  sentence), then the ladder (basic → shorthand → escape hatches → gotchas, one sentence of prose per
+  rung), then only the edge notes a user will hit. A page never teaches a second feature; it links.
 - One concept, one page: the conditional prop spellings are documented once (prop reference); B/C/D
-  pages link rather than repeat.
-- Current grammar only: `view!` with lowercase tags, every example compiling against `crates/core`
-  as it exists. A stale example is worse than a missing page.
-- A feature without a page is a documentation bug — which is why the two missing pages are tasks
-  and not ideas.
+  pages link rather than repeat. A page carries **one** `## In React terms` section — the audit found
+  two pages with the section twice, which is the shape a bad merge takes.
+- Current grammar only: `view!` with lowercase tags, every example compiling against `crates/core` as
+  it exists. A stale example is worse than a missing page.
+- A feature without a page is a documentation bug — which is why the two missing pages are tasks and
+  not ideas.
 - **A feature file carries no site item.** Its page work is queued here, in *Queued from features*,
-  with the feature's name in the item; the feature file keeps its code and its gate. Deciding the
-  spelling and writing the page are different jobs, and the page is written once for every feature
-  that touched it.
+  with the feature's name in the item; the feature file keeps its code and its gate.
 - Every **section** page carries the web-parallel block, and the standing mappings are used verbatim
   so the reader builds the model once. Three groups are exempt, and the exemption is the decision:
   `61ComingFromReact.mdx` *is* the mapping; `libs-index.mdx` is a directory page; and the twelve
-  `libs/*` pages have no React counterpart to map to — a toolkit crate answers to an npm package or
-  an OS API, so an "In React terms" table there would be a list of non sequiturs (`use_color_quantizer`
-  → "no web equivalent" is not a mapping, it is a shrug). A lib page that later grows a real parallel
-  adds its own block; the exemption is per page, not a licence to skip one that fits.
+  `libs/*` pages have no React counterpart to map to — a toolkit crate answers to an npm package or an
+  OS API, so an "In React terms" table there would be a list of non sequiturs. A lib page that later
+  grows a real parallel adds its own block; the exemption is per page, not a licence to skip one that
+  fits.
 - The standing mappings:
 
   | riode | web |
@@ -268,8 +318,8 @@ three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path
   | `on:click` | `onClick` |
   | paint props | CSS (fill/shadow/rounded) |
   | the headless engine | a test renderer |
-  | `scrollable` | `overflow: auto` |
+  | `<scroll axis=…>` | `overflow: auto` |
 
 - The web term is the hook, not the definition: riode's semantics win, and where they differ
-  (margin rank precedence, no cascade, signal identity) the page says so in one sentence. A page
-  never teaches React.
+  (margin rank precedence, no cascade, signal identity) the page says so in one sentence. A page never
+  teaches React.

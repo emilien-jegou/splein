@@ -25,7 +25,8 @@ not reflow anything — siblings never close up, and the box still takes its
 normal place in layout underneath.
 
 For a box that must not be clipped by the boxes it escapes, pair it with
-`fixed`: an overlay anchored to the window ([Anchors](/docs/anchors)) is exempt from
+`position="fixed"` (`fixed` is a value of `position=`, not a prop of its own): an
+overlay anchored to the window ([Anchors](/docs/anchors)) is exempt from
 ancestor clips,
 which is what makes a toast work from anywhere in the tree.
 

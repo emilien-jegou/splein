@@ -29,7 +29,7 @@ An extension is a Rust type implementing `AppExtension`, registered on the app �
 it is not a view element:
 
 ```rust
-struct MyTimers { /* ... */ }
+struct MyTimers;
 
 impl AppExtension for MyTimers {
     fn on_update(&mut self, engine: &mut Engine) -> bool {
@@ -38,7 +38,7 @@ impl AppExtension for MyTimers {
     }
 }
 
-App::config().extension(MyTimers::default()).run(|| Root(PropsWhen::new()));
+App::config().extension(MyTimers).run(|| Root(PropsWhen::new()));
 ```
 
 ## The hooks
@@ -71,7 +71,7 @@ happened.** Do work only when your own state says so, and return `false` — a
 | riode | web |
 | :--- | :--- |
 | an app extension | a `requestAnimationFrame` loop in a `useEffect` |
-| `App::config().extend(…)` | registering a plugin with the renderer |
+| `App::config().extension(…)` | registering a plugin with the renderer |
 | the extension's own state | a module-level ref |
 | work after layout, before paint | a layout effect, but with the frame's timing |
 

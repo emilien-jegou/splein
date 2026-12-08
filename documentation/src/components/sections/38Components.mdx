@@ -113,11 +113,17 @@ pub fn Panel(props: riode::GroupPositionProps) -> impl IntoElement {
 // <Panel props={riode::GroupPositionProps::new().w(320.0).h(200.0)} />
 ```
 
-Position decides who wins. Attributes written **after** the spread override
-what the spread carries; attributes before it are overridden by it. So a
-caller can specialize a component (`<Panel p=32 />` beats the panel's own
-`p=16` only when the spread carries `p`), and the component can lock a
-property by writing it after the spread.
+Position decides who wins, and there are two positions. Inside the component,
+attributes written **after** the spread override what the spread carries;
+attributes before it are overridden by it — so a component locks a property by
+writing it after the spread. At the call site, the flat attributes a component
+tag accepts are the ones it can forward to its own box: `w`, `h`, the margins,
+`x`/`y`/`z`, `absolute`, `bind_ref` and the `on:` events. They ride a surface
+applied *around* the returned element, after the component's own box, so
+`<Panel w=320 />` beats the `w` the panel wrote. Nothing else is an attribute of
+the component: a name outside that set — `p`, `fill`, `gap` — is a compile error
+at the call site, and the positional bundle deliberately carries no layout
+property either.
 
 ## A component can own a namespace
 
@@ -197,12 +203,14 @@ owns subsequent edits and reports them through `on_input`, whose argument is
 ```rust
 use riode_widgets::Input;
 
-let name = use_signal(String::new);
+let name = use_signal(String::new());
+// `on_input` is an `Rc<dyn Fn(&str)>`: name the typed handle, then pass it.
+let on_input: std::rc::Rc<dyn Fn(&str)> =
+    std::rc::Rc::new(move |value: &str| name.set(value.to_owned()));
 view! {
-    // `on_input` is an `Rc<dyn Fn(&str)>`, not a bare closure.
     <Input
         value={name.get()}
-        on_input={std::rc::Rc::new(move |value: &str| name.set(value.to_owned()))}
+        on_input=on_input
     />
 }
 ```

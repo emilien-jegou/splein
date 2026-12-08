@@ -64,13 +64,14 @@ values when they come from somewhere computed:
 ```rust
 <text variations="wght 600">"spelled as a literal"</text>
 
-<text variations={Variations::parse("wght 600")}>"the same axes, as a value"</text>
+<text variations={text::Variations::parse("wght 600")}>"the same axes, as a value"</text>
 ```
 
 - The **string literal** (`"wght 600"`, `"ss01, tnum"`) is what you write when the
   axes are known: tags, not code.
 - The **Rust value** is for axes driven by state — a display-density setting that
-  re-weights every run: `variations={Variations::parse(&axes)}`.
+  re-weights every run: `variations={text::Variations::parse(&axes)}`. The type is
+  `riode::text::Variations`; the prelude brings the `text` module, not its members.
 
 The one that bites: an unknown axis tag in the list is **silently dropped** — the
 shaper skips it rather than refusing the run, so a typo'd tag just does nothing.
@@ -113,7 +114,7 @@ pub fn Page() -> impl IntoElement {
 | riode | web |
 | :--- | :--- |
 | an embedded face | a base64 `@font-face` |
-| `use_font(bytes)` at startup | `document.fonts.add(…)` |
+| `load_font(bytes)` at startup | `document.fonts.add(…)` |
 | loading is a frame fact | `document.fonts.ready` |
 | a missing glyph | `.notdef` / a fallback per run |
 

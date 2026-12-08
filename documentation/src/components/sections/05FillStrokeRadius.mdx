@@ -76,14 +76,14 @@ came to fail while `fill="white"` worked. A bare integer still forces alpha to 1
 
 ```rust
 <g fill="#336699" stroke="1 #ffffff1a" shape="rounded 4 8 16 8" />
-<g fill={Fill::solid(Color::hex(0x336699))}
-   stroke={Stroke::new(1.0, Color::hex_alpha(0xffffff, 0.10))}
-   shape={RoundedRect::corners(4.0, 8.0, 16.0, 8.0)} />
+<g fill={Color::hex(0x336699)}
+   stroke={(1.0, Color::hex_alpha(0xffffff, 0.10))}
+   shape={Shape::corners(4.0, 8.0, 16.0, 8.0)} />
 ```
 
 The string grammars parse at compile time; the Rust forms are the same values
 built by hand. Corners: `rounded 4 8 16 8` is `tl tr br bl`, and
-`RoundedRect::corners` takes the same order. A squircle's exponent is the
+`Shape::corners` takes the same order. A squircle's exponent is the
 string's optional second number.
 
 ## The grammar as a value, not an attribute
@@ -97,11 +97,11 @@ let surface: Color = fill!("#1C1C22");
 let sky: Gradient = fill!("linear-gradient(90deg, #ff0000, #0000ff)");
 let edge: (f32, Color) = stroke!("1 #FFFFFF11");
 let ring: (f32, Color, f32) = outline!("2 #00000066");
-let radius: f32 = rounded!("8");
+let radius: f32 = 8.0;   // `rounded=` takes one number, so it has no grammar and no macro
 let cut = shape!("squircle 12 2.4");
 ```
 
-Each of these is parsed **while compiling**, so a typo is an error at the literal
+Each string above is parsed **while compiling**, so a typo is an error at the literal
 — the same vocabulary the attribute reads at startup, checked one step earlier.
 A shape string that only exists at run time goes through `Shape::parse`, the
 crate-level twin: `Shape::parse("rounded 8")` is the `ShapeContainer` the

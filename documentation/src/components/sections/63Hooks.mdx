@@ -87,7 +87,7 @@ body, state filed in the hook scope, recalled by call order:
 | `handle.shared_from("hero")` | the shared-id hand-off — one call after the flip, for the one case the engine cannot diff: an unmount followed by a mount |
 | `use_observer(\|o\| o.on_down(…).on_up(…).tolerance(10.0))` | one wheel/pointer detector for the app; dropping the handle unregisters it |
 | `use_motion_config()` / `use_reduced_motion()` | the app's motion policy, and whether the platform asked for less motion |
-| `use_scroll(initial)` / `use_scroll_info(offset, max)` | a `ScrollHandle` you can drive, and the clamped geometry of a viewport |
+| `use_scroll(initial)` / `offset.scroll_info(max)` | a `ScrollHandle` you can drive, and the clamped geometry of a viewport |
 | `use_gesture()` | a `Signal<Option<Point>>` for the pointer, when you need the position rather than a drag |
 | `use_async(move \|\| fetch())` | a `Signal<AsyncValue<T>>` fed from a worker thread: `Loading`, `Ready`, `Failed` |
 | `spawn_task(work, apply)` / `pump_tasks(&runtime)` | the two halves `use_async` is built from, for a task whose result you apply yourself |

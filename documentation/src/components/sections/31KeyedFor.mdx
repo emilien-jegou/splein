@@ -39,7 +39,10 @@ pub fn Page() -> impl IntoElement {
 </for>
 ```
 
-`row` is the loop variable the header binds; `key` is a closure producing a **stable identity** per item; the body renders one row per item, with `index` and `item` in scope. The tag adds no box of its
+`row` is the loop variable the header binds; `key` is a closure over `&item`
+producing a **stable identity** per item — one argument, the item, not the index.
+The body renders one row per item; the index is in scope only when the header
+pattern asks for it, `for (index, row) in rows`. The tag adds no box of its
 own — rows splice into the parent's flex line, so a `<for>` in a row yields row
 items.
 
@@ -56,7 +59,12 @@ from a removed row goes nowhere.
 ```rust
 #[component]
 pub fn Page() -> impl IntoElement {
-    items.map(|i| view! { <Row row=i /> })   // a Vec<Element>, built once
+    // a plain map: a child list spliced once, at mount
+    view! {
+        <col>
+            {items.into_iter().map(|i| view! { <Row row=i /> }).collect::<Vec<_>>()}
+        </col>
+    }
 }
 ```
 
@@ -65,7 +73,8 @@ children that never update. `<for>` is the reactive version.
 
 The one that bites: **the key must be stable across reorders**, not derived
 from the item's index — a key of `|row| row.id` keeps a row's text field alive
-while it is dragged; `|row, i| i` does not.
+while it is dragged; keying by position is the explicit `key=_`, which resets
+state to the slot.
 ## In React terms
 
 | riode | web |

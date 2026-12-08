@@ -18,4 +18,4 @@ pub fn Pg52_Card(row: Pg52_Row) -> impl IntoElement {
 
 // The component and everything under it do not mount; the frame keeps the
 // scene it last drew, the next frame repaints, and the rest of the app runs.
-// The failure is recorded, not lost — `engine.incidents()` reads it back.
+// The failure is recorded, not lost — engine.incidents() reads it back.

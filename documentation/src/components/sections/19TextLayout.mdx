@@ -90,7 +90,7 @@ checks the three ranges and their adjoining rects, then does the same for lines 
 | `lh`, `align` | `line-height`, `text-align` |
 | `max_lines` + `overflow="ellipsis"` | `-webkit-line-clamp` |
 | `split="words"` | a SplitText library |
-| `measure()` on the ref | `getBoundingClientRect` after paint |
+| `rect()` on the ref | `getBoundingClientRect` after paint |
 
 The one that bites: **the run measures, then wraps at its box.** There is no inline
 flow, so a run never reflows around a sibling the way an HTML inline element does.

@@ -40,7 +40,7 @@ rather than swallowing the error.
 #[component]
 pub fn Page() -> impl IntoElement {
     let volume = use_stored("audio.volume", 0.8);
-    view! { <slider value=volume /> }
+    view! { <text fs=13>{volume.get().to_string()}</text> }
 }
 ```
 
@@ -56,7 +56,7 @@ pub fn Settings() -> impl IntoElement {
     let settings = use_storage(Scope::Persistent).namespace("settings");
     let accent = settings.stored("theme.accent", "blue".to_string());
     let prefs = settings.record::<Prefs>("prefs").default(Prefs::default).call();
-    view! { <slider value=accent /> }
+    view! { <text fs=13>{accent.get()}</text> }
 }
 ```
 
@@ -71,11 +71,12 @@ distinction runs through the typed layers: a key that is *not there* is the only
 That matters at the one moment it can bite — a default written over a value the
 process merely failed to read is data loss wearing the mask of a first run.
 
-The raw byte verbs (`read`, `write`) are not part of the public surface: a store
-value is written and read by the typed layers above, each of which writes a shape
-its own reader can parse, so nobody can plant bytes no reader understands. Where a
-scope lives is `Paths::detect().dir(scope)` — one public answer to that question,
-which is why a `Storage` has no `dir()` of its own.
+The raw byte `write` is not part of the public surface: a store value is written
+by the typed layers above, each of which writes a shape its own reader can parse,
+so nobody can plant bytes no reader understands. `Storage::read` is public — it is
+the reading side, and a key that is absent and one that is unreadable stay two
+answers there. Where a scope lives is `Paths::detect().dir(scope)` — one public
+answer to that question, which is why a `Storage` has no `dir()` of its own.
 
 ## In React terms
 

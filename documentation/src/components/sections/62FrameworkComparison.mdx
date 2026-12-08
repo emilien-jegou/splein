@@ -68,8 +68,9 @@ browser's quirks — or Blitz's subset of them.
 gpui composes quad passes with hitbox-based blending; effects exist but are not
 props on a box. In riode the paint stage pipeline is first-class: a box is up to
 five slots (`shape`, `underlay`, `surface`, `after_children`, `composite`), and
-`Glass`, `Blur`, `Mask` are stage values you put in them — `fill` + `blur=8` is
-frosted glass, and `mask={MaskBox::new(24).feather(8)}` cuts with SDF coverage.
+`Glass`, `Blur` and `Mask` are stage values you put in them — `fill` + `blur=8` is
+frosted glass, and `mask={Mask::new(MaskBox::new(24.0).feather(8.0))}` cuts with SDF
+coverage (`MaskBox` is the SDF, `Mask` is what the prop takes).
 The cost is honest: a `composite` stage isolates the box into its own layer, so
 put effects on containers, not on list rows.
 

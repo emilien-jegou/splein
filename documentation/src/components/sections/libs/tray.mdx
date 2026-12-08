@@ -1,20 +1,17 @@
 import SectionShell from "../../layout/SectionShell"
 
-export const code = `use riode_toolkit_tray::use_tray;
-use std::cell::{Rc, RefCell};
+export const code = `use riode_toolkit_common::use_runtime;
+use riode_toolkit_tray::use_tray;
 
 #[component]
 pub fn Page() -> impl IntoElement {
-    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
-    let tray = use_tray(runtime);
+    let tray = use_tray(use_runtime());
 
     view! {
         <col gap=4>
-            {move || tray.items()
-                .get()
-                .iter()
-                .map(|item| item.title().get())
-                .collect::<Vec<String>>()}
+            <for item in tray.items()>
+                <text fs=13>{item.title().get()}</text>
+            </for>
         </col>
     }
 }`
@@ -43,16 +40,13 @@ backs off before retrying.
 ```rust
 #[component]
 pub fn Page() -> impl IntoElement {
-    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
-    let tray = use_tray(runtime);
+    let tray = use_tray(use_runtime());
 
     view! {
         <col gap=4>
-            {move || tray.items()
-                .get()
-                .iter()
-                .map(|notify_item| notify_item.title().get())
-                .collect::<Vec<String>>()}
+            <for item in tray.items()>
+                <text fs=13>{item.title().get()}</text>
+            </for>
         </col>
     }
 }
