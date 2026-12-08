@@ -18,8 +18,16 @@ use crate::report::{texture_bytes, GpuAllocation, GpuMeter};
 
 /// Retained GPU adapter, device, and surface swapchain container.
 pub struct WgpuContext {
-    /// Instance handle. Kept for allocation reporting (`generate_report`) and
-    /// future device sharing; the adapter/device alone cannot enumerate totals.
+    /// The instance every surface, adapter and device below was created from.
+    ///
+    /// Held rather than dropped after init: a surface belongs to the instance that made it, and a
+    /// renderer that kept only the device would be relying on wgpu's internals to keep the parent
+    /// alive. Read by the `probe` feature's accessor and by nothing else — a device does not need
+    /// it, which is why the field is allowed to be unread in a shipped build.
+    #[cfg_attr(
+        not(feature = "probe"),
+        expect(dead_code, reason = "read through `instance()` under `probe`, held for ownership")
+    )]
     pub(crate) instance: Arc<Instance>,
     /// Retained adapter, so a surface whose capabilities were unavailable at
     /// init (window not mapped) can be configured once it is.
