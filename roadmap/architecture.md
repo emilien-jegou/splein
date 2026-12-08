@@ -126,7 +126,7 @@ second backend. Domain-isolation findings keep their IDs in `audit.md`; defensiv
     double-buffer the scene.** The saving is in moving ~13 ms per signature off the frame, and that is available
     without touching the paint ABI: compose and `create_render_pipeline` on a worker, keyed by the signature the
     cache already computes. Full precompilation (a build-time variant set) would reach the same saving and take the
-    chain extension door with it — `Pass::own_body()` returns WGSL linked at runtime, and a precompiled set cannot
+    chain extension door with it — `Pass::body()` returns WGSL linked at runtime, and a precompiled set cannot
     link arbitrary text, so a third-party primitive would have to register at build time instead of shipping a
     shader. That is a DSL-level loss for a renderer-level win.
   - **The worker's head start is the *present*, not a second scene.** An earlier draft of this item said the worker
