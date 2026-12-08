@@ -278,7 +278,19 @@ impl Parse for NodeName {
     fn parse(input: syn::parse::ParseStream) -> syn::Result<Self> {
         if input.peek(At) {
             let at = input.parse::<At>()?;
-            let name = Ident::parse_any(input)?;
+            let first = Ident::parse_any(input)?;
+            // An exposed name is an attribute name, so it takes the attribute spelling: `@my-flag`
+            // and `@my_flag` are one name. Kebab is the spelling every other attribute accepts, and
+            // refusing it here was the one namespace where an author had to guess. The pieces are
+            // joined with `_` at the span of the first, so everything downstream sees one identifier
+            // and does not have to normalize again.
+            let mut name = first.clone();
+            while input.peek(syn::Token![-]) {
+                let _dash: syn::Token![-] = input.parse()?;
+                let next = Ident::parse_any(input)?;
+                let joined = format!("{}_{}", name, next);
+                name = Ident::new(&joined, first.span());
+            }
             Ok(NodeName::Exposed(at, name))
         } else if input.peek(LitInt) {
             Err(syn::Error::new(

@@ -49,27 +49,46 @@ What it replaces: the `Axes` mask minted at the call site and threaded positiona
 
 ## p1 — an app author meets it now
 
-- [ ] 🐛 **An `@` name takes kebab, and both tag paths validate it** — the RSX parser refuses the
-  token before any name check runs (`@my-flag` is an "invalid tag name or attribute key"), so kebab
-  `@` names do not reach the tree at all; separately, the component path validated nothing, so
-  `@Some-Thing` was accepted there while the group path checked.
-  - Why: `@` is the one attribute namespace refusing the spelling every other attribute accepts, and
-    the asymmetry between the two tag paths is the kind of thing that makes an author stop guessing.
-  - Where: the `@` key parse step (`engine/`, before `NodeAttribute::Attribute` is built), then
-    `engine/generic.rs` (`exposed_name`, which now normalizes `-` to `_` and is used by all five
-    name sites) and `engine/ast.rs` (the component path, which now validates).
-  - Gate: `@my-flag={on}` and `if @my_flag` resolve one binding in a probe, and `@Some-Thing` is one
-    message on both paths.
-  - Progress: the normalization helper and the missing component-side check landed 2026-12-16
-    (`exposed_name`, used by the assignment, the condition reference, the `.expose` emission and both
-    component sites); the parse step is what remains, and the probe in `axes_condition_probe.rs` that
-    would pin it cannot compile until it does.
+- [ ] 🐛 **An `@` binding of a literal cannot infer its type** — `expose` takes `impl
+  IntoPropValue<T>`, and `bool` implements both `IntoPropValue<bool>` and `IntoPropValue<String>`, so
+  `<g @hovered={true} if @hovered { … } />` fails with `E0283: type annotations needed` — the override
+  spelling the design leans on does not compile at all.
+  - Why: `@name={value}` is how a storybook, a snapshot and a demo force a state, and it only works
+    when the value is a typed handle (`@size={size}` with `size: Signal<String>`); every literal an
+    author reaches for first is ambiguous.
+  - Where: `elements/group/mod.rs` (`expose`, `text/mod.rs` twin), `engine/generic.rs` (the `.expose`
+    emission), `reactive/prop.rs` (`IntoPropValue`).
+  - Gate: `@hovered={true}`, `@size="lg"` and `@progress={0.4}` all compile without a turbofish, and a
+    compared condition (`if @size == "lg"`) still picks the compared type.
+  - Found 2026-12-16: the kebab probe could not be written until this is settled, because the value
+    and the condition have to agree on a type before the name can be tested.
 
   ```rust
-  // before — ✗ the parser rejects the key outright
-  <g @my-flag={on} if @my-flag { fill="#333" } />
+  // before — ✗ E0283: `bool: IntoPropValue<_>` is satisfied twice
+  <g @hovered={true} if @hovered { fill="#18181b" } />
   // after
-  <g @my-flag={on} if @my-flag { fill="#333" } />
+  <g @hovered={true} if @hovered { fill="#18181b" } />
+  ```
+
+- [ ] 🐛 **An `@` name takes kebab, and both tag paths validate it** — the forked parser joined `@` + a
+  single ident, so `@my-flag` was refused as "invalid tag name or attribute key" before any name check
+  ran; it now joins the dash-separated pieces into one identifier, and both tag paths validate the
+  result (the component path previously accepted anything).
+  - Why: `@` is the one attribute namespace that refused the spelling every other attribute accepts, and
+    a binding whose assignment and condition spell the name differently silently stops matching.
+  - Where: `crates/core/rstml/src/node/node_name.rs` (`NodeName::Exposed`), `engine/generic.rs`
+    (`exposed_name`, one helper for the five name sites), `engine/ast.rs` (component validation).
+  - Gate: `@my-flag={…}` and `if @my_flag` resolve one binding in a probe, and `@Some-Thing` is one
+    message on both paths.
+  - Progress 2026-12-16: the parse step and the normalization landed; the probe is blocked on the
+    inference item above, which has to be settled first (written once, it failed to compile on `E0283`,
+    not on the name).
+
+  ```rust
+  // before — ✗ the parser refused the key outright
+  <g @my-flag={on} if @my_flag { fill="#333" } />
+  // after
+  <g @my-flag={on} if @my_flag { fill="#333" } />
   ```
 
 ## p2 — the shape is wrong, the work is larger
