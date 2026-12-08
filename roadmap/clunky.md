@@ -171,7 +171,3 @@ item carries a priority: `p1` is "an app author meets this today".
   - Where: `riode-elements/src/group/mod.rs` (`attach`), `01ViewMacro.mdx`.
   - Gate: the page names the three entry points and shows one of each.
 
-- [ ] 🧭 **`ScrollView`'s own props spell `w`/`h`** — its builder uses `width`/`height` where every element
-  uses `w`/`h`, in one line of any page that shows both.
-  - Where: `riode-elements/src/scroll`.
-  - Gate: the page's snippet shows the same letters on both.
