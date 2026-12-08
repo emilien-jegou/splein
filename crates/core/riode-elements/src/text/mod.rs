@@ -14,7 +14,6 @@ use std::sync::{Arc, OnceLock};
 use riode_core::dsl::leaf::LeafProps;
 use riode_core::foundation::{Color, Chain};
 use riode_core::reactive::prop::{IntoProp, Prop};
-use riode_core::scene::glyph_shadow::GlyphShadow;
 use riode_core::tree::binding::DynamicBindings;
 use std::rc::Rc;
 

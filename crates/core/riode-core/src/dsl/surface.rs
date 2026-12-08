@@ -281,20 +281,6 @@ impl ElementNode for SurfaceElement {
         let _eval_node = crate::reactive::context::enter_node(id, arena);
 
         let p = &self.props;
-        let dyn_measure = p.width.as_ref().is_some_and(Prop::is_dynamic)
-            || p.height.as_ref().is_some_and(Prop::is_dynamic)
-            || p.width_when.is_some()
-            || p.height_when.is_some()
-            || p.margin.is_dynamic()
-            || p.position.as_ref().is_some_and(Prop::is_dynamic)
-            || p.position_when.is_some()
-            || p.presence.as_ref().is_some_and(Prop::is_dynamic);
-        let dyn_paint = p.x.as_ref().is_some_and(Prop::is_dynamic)
-            || p.y.as_ref().is_some_and(Prop::is_dynamic)
-            || p.z_index.as_ref().is_some_and(Prop::is_dynamic);
-        let m_sub = dyn_measure.then(|| router.measure_sub(id, &mut runtime.borrow_mut()));
-        let p_sub = dyn_paint.then(|| router.paint_sub(id, &mut runtime.borrow_mut()));
-
         // Dynamic props join the node's existing binding store; the inner
         // reconcile just wrote it, so the clone carries the inner closures.
         let mut store = arena
@@ -372,7 +358,15 @@ impl ElementNode for SurfaceElement {
         });
         store.margin = margin_rule.clone();
         store.pose = pose.is_bound().then_some(pose);
+        // The subscriptions are read off the store rather than off the props that filled it: a slot
+        // that holds a rule is a slot the frame has to re-resolve, so a field added to the store is
+        // subscribed to by construction — there is no second list here to forget it in.
+        let dyn_measure = store.has_dimension_bindings() || store.presence.is_some();
+        let dyn_paint =
+            store.z_index.is_some() || store.pose.as_ref().is_some_and(|pose| pose.is_bound());
         arena.get_mut(id).state.core.bindings = NodeBindings::from_store(store);
+        let m_sub = dyn_measure.then(|| router.measure_sub(id, &mut runtime.borrow_mut()));
+        let p_sub = dyn_paint.then(|| router.paint_sub(id, &mut runtime.borrow_mut()));
 
         let node = arena.get_mut(id);
         // The bounds land with the size: a static `clamp(..)` on a surface element and a signal

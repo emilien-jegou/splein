@@ -42,60 +42,62 @@ pub struct DynamicBindings {
     pub children: Option<Vec<crate::dsl::children::ChildSegment>>,
 }
 
-/// Current dynamic value of group layout properties that share the measure /
-/// layout lifecycle. Core owns the storage and invalidation, elements own how
-/// conditional declarations resolve into this snapshot.
-#[derive(Clone, Debug, PartialEq)]
-pub struct DynamicGroupLayout {
-    pub margin: Margin,
-    pub padding: Padding,
-    pub layout: LayoutConfig,
-    pub clip: ClipAxes,
-    pub position: Position,
-    pub anchor: Option<Anchor>,
-    pub aspect_ratio: Option<f32>,
-    pub scrollable: bool,
-    pub overscroll: f32,
-    pub isolate_children: bool,
-    pub is_overlay: bool,
-}
-
-/// Mutable style fields written by a group-layout binding.
-impl<'a> GroupLayoutTarget<'a> {
-    /// Every style field a group-layout binding may rewrite, borrowed from one style.
-    ///
-    /// Written once because there are two drains -- reconcile's first evaluation and the scheduler's
-    /// MEASURE arm -- and a field added to one of them and forgotten in the other is a prop that
-    /// works on mount and freezes on change.
-    pub fn of(style: &'a mut NodeStyle) -> Self {
-        Self {
-            margin: &mut style.margin,
-            padding: &mut style.padding,
-            layout: &mut style.layout,
-            clip: &mut style.clip,
-            position: &mut style.position,
-            anchor: &mut style.anchor,
-            aspect_ratio: &mut style.aspect_ratio,
-            scrollable: &mut style.scrollable,
-            overscroll: &mut style.overscroll,
-            isolate_children: &mut style.isolate_children,
-            is_overlay: &mut style.is_overlay,
+/// The group-layout fields, stated once for the three shapes they have to take.
+///
+/// A snapshot ([`DynamicGroupLayout`]), the borrowed writable view of a style
+/// ([`GroupLayoutTarget`]), and the comparison-and-copy between them are three projections of one
+/// list. Written out by hand they drift: a field added to the snapshot and forgotten in the writer is
+/// a prop that works on mount and freezes on change, which is exactly what the two drains (reconcile's
+/// first evaluation and the scheduler's MEASURE arm) used to risk. Here the field is added once and
+/// all three follow, and the style's own field names are checked by `of`.
+macro_rules! group_layout_fields {
+    ($($field:ident : $ty:ty),* $(,)?) => {
+        /// Current dynamic value of group layout properties that share the measure / layout
+        /// lifecycle. Core owns the storage and invalidation, elements own how conditional
+        /// declarations resolve into this snapshot.
+        #[derive(Clone, Debug, PartialEq)]
+        pub struct DynamicGroupLayout {
+            $(pub $field: $ty,)*
         }
-    }
+
+        /// The style fields a group-layout binding may rewrite, borrowed from one style.
+        pub struct GroupLayoutTarget<'a> {
+            $(pub $field: &'a mut $ty,)*
+        }
+
+        impl<'a> GroupLayoutTarget<'a> {
+            /// Borrows every writable field from one style.
+            pub fn of(style: &'a mut NodeStyle) -> Self {
+                Self { $($field: &mut style.$field,)* }
+            }
+
+            /// Writes the snapshot's fields in, reporting whether anything moved.
+            pub fn write(&mut self, fresh: &DynamicGroupLayout) -> bool {
+                let mut changed = false;
+                $(
+                    if *self.$field != fresh.$field {
+                        *self.$field = fresh.$field.clone();
+                        changed = true;
+                    }
+                )*
+                changed
+            }
+        }
+    };
 }
 
-pub struct GroupLayoutTarget<'a> {
-    pub margin: &'a mut Margin,
-    pub padding: &'a mut Padding,
-    pub layout: &'a mut LayoutConfig,
-    pub clip: &'a mut ClipAxes,
-    pub position: &'a mut Position,
-    pub anchor: &'a mut Option<Anchor>,
-    pub aspect_ratio: &'a mut Option<f32>,
-    pub scrollable: &'a mut bool,
-    pub overscroll: &'a mut f32,
-    pub isolate_children: &'a mut bool,
-    pub is_overlay: &'a mut bool,
+group_layout_fields! {
+    margin: Margin,
+    padding: Padding,
+    layout: LayoutConfig,
+    clip: ClipAxes,
+    position: Position,
+    anchor: Option<Anchor>,
+    aspect_ratio: Option<f32>,
+    scrollable: bool,
+    overscroll: f32,
+    isolate_children: bool,
+    is_overlay: bool,
 }
 
 impl DynamicBindings {
@@ -217,65 +219,13 @@ impl NodeBindings {
                 changed = true;
             }
         }
-        let Some(binding) = bindings.group_layout.as_ref() else {
-            // No snapshot, but a caller's arm may still state the mode.
-            if let Some(rule) = &bindings.position {
-                let position = rule();
-                if *target.position != position {
-                    *target.position = position;
-                    changed = true;
-                }
-            }
-            return changed;
-        };
-        let fresh = binding();
-        if *target.margin != fresh.margin {
-            *target.margin = fresh.margin;
-            changed = true;
+        if let Some(binding) = bindings.group_layout.as_ref() {
+            changed |= target.write(&binding());
         }
-        if *target.padding != fresh.padding {
-            *target.padding = fresh.padding;
-            changed = true;
-        }
-        if *target.layout != fresh.layout {
-            *target.layout = fresh.layout;
-            changed = true;
-        }
-        if *target.clip != fresh.clip {
-            *target.clip = fresh.clip;
-            changed = true;
-        }
-        if *target.position != fresh.position {
-            *target.position = fresh.position;
-            changed = true;
-        }
-        if *target.anchor != fresh.anchor {
-            *target.anchor = fresh.anchor;
-            changed = true;
-        }
-        if *target.aspect_ratio != fresh.aspect_ratio {
-            *target.aspect_ratio = fresh.aspect_ratio;
-            changed = true;
-        }
-        if *target.scrollable != fresh.scrollable {
-            *target.scrollable = fresh.scrollable;
-            changed = true;
-        }
-        if *target.overscroll != fresh.overscroll {
-            *target.overscroll = fresh.overscroll;
-            changed = true;
-        }
-        if *target.isolate_children != fresh.isolate_children {
-            *target.isolate_children = fresh.isolate_children;
-            changed = true;
-        }
-        if *target.is_overlay != fresh.is_overlay {
-            *target.is_overlay = fresh.is_overlay;
-            changed = true;
-        }
-        // The caller's `if @x { absolute }` speaks last, because the wrapper is the outer statement.
-        if let Some(rule) = &bindings.position {
-            let position = rule();
+        // The caller's own statement speaks last, because the wrapper is the outer statement — and it
+        // is here rather than inside the snapshot above because a surface element may state a mode
+        // with no group snapshot at all (a component tag whose body root is a leaf).
+        if let Some(position) = bindings.position.as_ref().map(|rule| rule()) {
             if *target.position != position {
                 *target.position = position;
                 changed = true;
