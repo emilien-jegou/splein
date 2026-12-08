@@ -43,11 +43,126 @@ What it replaces: the `Axes` mask minted at the call site and threaded positiona
   flags (`tree/router.rs:78`).
 - **Four operations, four spellings:** expose (the owner publishes), forward (an element republishes an
   axis), override (a value substituted for a test), mutate (the owner's own signal — never a public setter).
+- **An axis is declared where it is owned.** A tag's axes are the axes *that tag* states: `<g>`
+  declares the engine's five (`group::AXES`), a component declares its own in its signature. Nothing
+  else can be named — `<g @my-thing={true}>` invents a vocabulary that no reader shares, so it is a
+  compile error and not a publish. A condition already says this (`declares(…, "@foo")`, the
+  `view!: this element does not declare `@foo`` assertion); the assignment `@foo=` is the half that
+  still accepts any name, because it reaches `GroupElement::expose` (`group/mod.rs:448`), which no one
+  reads. Both halves say no, and the message names the vocabulary the tag does have.
+- **`@=group` takes a declared group, never a bare handle.** There is no "axes in scope": an
+  interface is a type, written down and published, and the argument that carries it is declared
+  (`#[axe(group)] axes: GroupAxes`) exactly as a props group is (`#[props] struct ChipProps { … }` +
+  `#[expand] on: ChipProps`). The `Axes`/`AxisBits` handle an element minted at the call site
+  (`ast.rs:246`, `props.rs:1203` `with_axes`) is what the type replaces.
 - **An unbound axis is an error, never `false`.** A mask's zero is indistinguishable from "off", and for a
   typed axis `0` is a legal `usize`.
 - **A rename is not worth a churn:** the declaration stays `#[axe]`; the doc says "axis".
 
+## What an element's axes are
+
+| where | the vocabulary | who states it |
+| --- | --- | --- |
+| `<g>`, `<col>`, `<row>`, `<scroll>` | `hovered`, `pressed`, `focused`, `disabled`, `selected` — closed | `group::AXES`, one list, the element's own |
+| `<text>` | none today — an editable run takes focus, so `focused` is the first name it would own | it declares its own list or none |
+| `<Comp>` | whatever the signature declares | `#[axe] open: bool`, or the group the component takes |
+
+Two spellings read a vocabulary, one splats a group, and there is no fourth. This is the target, not
+today — the two p1 items below are the halves that are still open:
+
+```rust
+<g if @hovered { … } />                      // ✓ declared by <g>
+<g @pressed={pressed} if @pressed { … } />   // ✓ declared by <g>, republished from the body's axis
+<g @=axes />                                 // ✓ `axes: CompAxes`, a declared group
+<g @my-thing={true} if @my-thing { … } />    // ✗ `view!: this element does not declare `@my-thing``
+<Comp if @open { … } />                      // ✓ `open` is in Comp's signature
+<Comp if @counts { … } />                    // ✗ not declared: the error names what Comp publishes
+```
+
+### A group is declared like a props group
+
+The two halves of a component's surface take the same shape, and they should look it. Props groups
+exist today (`#[props] struct ChipProps { click: Option<Handler<ClickInfo>>, … }` + `#[expand] on:
+ChipProps`); axes get the mirror, and `@=` splats it:
+
+```rust
+#[axes]
+struct GroupAxes { open: bool, pressed: bool }        // the interface, written down
+
+#[component]
+fn Comp(#[axe(group)] axes: GroupAxes, label: Prop<String>) -> impl IntoElement {
+    let is_open = use_signal(false);
+    expose!(open = is_open);                          // the signal IS the axis
+    view! { <g @=axes @pressed={…} if @open { … } /> } // splat, or one publish per axis
+}
+```
+
+A splat does not forward a handle — it publishes *this* component's implementation of the group's
+names, so a body that binds only `pressed` gets a build error naming `open`, where `axes=axes` was
+one line that could be forgotten in silence. Today's version is in `component_axes_probe.rs:33`:
+the body writes `<row axes={axes} when={props_when} …>`, where `axes` and `props_when` are bindings
+the *macro* put in scope — the case this replaces. Nothing checks that the body used them.
+
 ## p1 — an app author meets it now
+
+- [ ] 🐛 **An undeclared axis is refused, on every tag** — `@foo=` reaches `GroupElement::expose`
+  (`group/mod.rs:448`) for any name at all, and no one reads the list: `<g @my-thing={true}>` compiles,
+  does nothing, and reads exactly like the `@pressed=` one line above it that works. The *condition* half
+  is already refused (`declares(…, "@foo")` → `view!: this element does not declare `@foo``); the
+  assignment half has no check at all, and `<text>`/`ref`-style elements carry the same `expose`.
+  - Measured 2026-12-16: `<g @my-thing={true} if @my-thing { w=20.0 } />` **compiles and never fires** —
+    the assignment puts `my_thing` in `exposed_values`, and `collect_axis_conditions` skips a name that is
+    already exposed, so the `declares` assertion is never planted. The condition *without* the assignment
+    is refused (`evaluation panicked: view!: this element does not declare `@my_thing``). Two paths, two
+    answers, and the one that compiles is the one the owner wrote.
+  - Why: this is the failure the whole feature exists to end — "the axis did nothing" — and the tree can
+    produce it in one line without a component in sight.
+  - Where: `engine/generic.rs` (`exposed_name` branch of the builder loop, `axis_seeded_exposed`),
+    `elements/group/mod.rs:448` (`expose`), `elements/text/mod.rs` (`expose`), `dsl/axis.rs` (`declares`).
+  - Gate: `<g @my-thing={true} />` fails to build naming the element's vocabulary; `expose` disappears
+    from the element surface (the component half keeps it, scoped to the names its signature declares).
+  - Found 2026-12-16 in the owner's review: "no more `<g @myundefinedaxe={true} if @myundefinedaxe { … }>`".
+
+  ```rust
+  // today — the assignment claims the name, and claiming it is what silences the check
+  <g @my-thing={true} if @my-thing { w=20.0 } />   // compiles, never fires
+  <g if @my-thing { w=20.0 } />                    // ✗ `view!: this element does not declare `@my-thing``
+  // after — one answer: the assignment is refused, naming what <g> actually has
+  <g @hovered={true} />                            // ✓ declared by <g>
+  <g @my-thing={true} />                           // ✗ `view!: this element does not declare `@my-thing``
+  ```
+
+- [ ] 🧭 **An axes group is a declared type** — the mirror of a props group. `#[axes] struct ButtonAxes {
+  hovered: bool, pressed: bool }` states the interface; `#[axe(group)] axes: ButtonAxes` declares the
+  argument that carries it; `@=axes` publishes it on an element. What it replaces is everything an author
+  can name today without declaring anything: the `axes` and `props_when` bindings the macro injects into
+  the body (`component_axes_probe.rs:33`), the `axes={handle}` attribute (`engine/generic.rs`,
+  `axes_binding`), and the builder's `with_axes`/`axes_handle` (`props.rs:1203`).
+  - Why: props already have this shape and axes do not, so a component's two halves read as two different
+    mechanisms. A group also makes "which names does this component publish" a *type*, which is what the
+    call site, the devtools panel and the missing-half error all need to read.
+  - Where: new `#[axes]` attribute macro beside `#[props]` (`riode-core/macros/src/lib.rs`),
+    `engine/props.rs` (`axe_names`, the `#[axe]` skip at `:62`), `component_axes.rs` (specs, bit order),
+    `engine/generic.rs` (`@=`, `axes_binding` deletion), `props.rs:1203` (`axes_support`).
+  - Gate: a component declaring a group exposes exactly its names; `@=axes` on a tag publishes them; a
+    body that binds half the group fails to build naming the other half; `grep 'axes_handle\|with_axes'`
+    is empty.
+  - Needs: the owner's call on the struct attribute's spelling — `#[axes]` (the analogue of `#[props]`,
+    and the word the rest of the file uses) versus `#[prop_group]`-style symmetry if props are ever
+    renamed. The argument attribute is `#[axe(group)]`, as sketched.
+
+  ```rust
+  // before — nothing declared, two names in scope, a handle passed by hand
+  #[component] fn Button(#[axe] hovered: bool, #[axe] pressed: bool, label: String) -> impl IntoElement {
+      view! { <row axes={axes} when={props_when} if @hovered { fill="#2a2a31" } /> }
+  }
+  // after — the interface is a type, the splat publishes it, the missing half is an error
+  #[axes] struct ButtonAxes { hovered: bool, pressed: bool }
+
+  #[component] fn Button(#[axe(group)] axes: ButtonAxes, label: Prop<String>) -> impl IntoElement {
+      view! { <row @=axes if @hovered { fill="#2a2a31" } /> }
+  }
+  ```
 
 ## p2 — the shape is wrong, the work is larger
 
@@ -79,9 +194,12 @@ What it replaces: the `Axes` mask minted at the call site and threaded positiona
   ```
 
 - [ ] 🧭 **The component's interface replaces the mask argument** — the mask is minted at the call site
-  (`ast.rs:246`) and passed positionally into the body beside `props_when` (`props.rs:1181`), so a body can
+  (`ast.rs:246`) and put in scope for the body beside `props_when` (`props.rs:1181`), so a body can
   neither expose anything nor be read. New: `<Comp>Axes` with one `AxisSlot<T>` per declared axis, an
-  `Axis<T>` reader for the caller, and `expose!(open = is_open)` in the body.
+  `Axis<T>` reader for the caller, and `expose!(open = is_open)` in the body. **Nothing is in scope
+  that the signature does not name:** a body that wants to splat an interface takes the group as an
+  argument (`#[axe(group)] axes: CompAxes`), and the bare `axes` binding the macro injects today
+  (`component_axes_probe.rs:33`) is deleted.
   - Why: the caller builds props before the body runs, so a caller can only capture *where* the value will
     be — the slot is that deferred connection, and it is what turns a write-only handle into an interface.
   - Where: `riode-core/macros/src/component_axes.rs`, `dsl/axis.rs`, `dsl/component.rs`,
@@ -126,21 +244,30 @@ What it replaces: the `Axes` mask minted at the call site and threaded positiona
   <Download if @progress >= 0.8 { fill="green" } if @status == Failed { fill="red" } />
   ```
 
-- [ ] 🧭 **Forwarding is forwarding** — `@hovered={hovered}` republishes one axis on an inner element;
-  `@=axes` forwards a whole interface (`#[axe(extend)] axes: GroupAxes`); a body can compose several
-  sources into one interface.
-  - Why: `axes=axes` is the same handle as the parameter, so the line says nothing and a body that forgets
-    it loses every condition silently. A forward says which element publishes which state.
-  - Where: `engine/generic.rs` (`@name=` lowering), `component_arms.rs`, `elements/group/mod.rs` (`axes`).
+- [ ] 🧭 **Forwarding is forwarding, and a splat is a declaration** — `@hovered={hovered}` republishes one
+  axis on an inner element; `@=axes` publishes a whole declared group (the p1 item above); a body can
+  compose several sources into one interface. Every one of these names something the tag or the group
+  already declares — a republish never invents a name, so `@hovered={hovered}` on a `<g>` is legal only
+  because `<g>` declares `hovered`.
+  - Why: `axes=axes` is a handle that arrives and is never checked, so a body that forgets the line loses
+    every condition silently, and a body that binds half the group still looks finished. A splat over a
+    declared group makes the missing half a build error.
+  - Where: `engine/generic.rs` (`@name=` lowering), `component_arms.rs`, `elements/group/mod.rs`.
+  - Needs: the p1 group item, which is the mechanism the splat publishes.
   - Gate: a `SearchBox` whose `focused` comes from an `Input`, `hovered` from a `row` and `empty` from a
-    computed works, and `axes=handle` remains only for a hand-built element.
+    computed works; `axes=handle` no longer exists in the tree; a group with an unbound name fails to
+    build, naming it.
 
   ```rust
-  // before — plumbing, one line, forgotten silently
-  view! { <g axes=axes if @hovered { fill="#2a2a31" } … /> }
-  // after — one argument and one splat, or one publish per axis
-  view! { <g @=axes if @hovered { fill="#2a2a31" } … /> }
-  view! { <g @hovered={hovered} @pressed={pressed} if @hovered { … } /> }
+  // before — plumbing in scope, one line, forgotten silently
+  #[component] fn Button(#[axe] hovered: bool, #[axe] pressed: bool, label: String) -> impl IntoElement {
+      view! { <row axes={axes} when={props_when} if @hovered { … } /> }
+  }
+  // after — the group is a type, and the splat publishes it
+  #[axes] struct ButtonAxes { hovered: bool, pressed: bool }
+  #[component] fn Button(#[axe(group)] axes: ButtonAxes, label: Prop<String>) -> impl IntoElement {
+      view! { <row @=axes @hovered={hovered} if @hovered { … } /> }
+  }
   ```
 
 - [PENDING] 🧭 **`override` is its own door** — today `@name={true}` is one spelling for a header-local
