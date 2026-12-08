@@ -77,6 +77,39 @@ embed-versus-runtime distinction and its two caps are unstated), **`attach`** (t
 point), and the **devtools inspector** (mentioned in passing in four pages, never taught). Each is a
 page, not a paragraph, which is why they are queued below rather than written here.
 
+## The code-forward pass, 2026-12-16
+
+The site explained the API more often than it showed it: eight pages had **no code in their body at
+all** — 21 AutoGrid, 24 Overlay, 06 Anchors, 17 FrameClock, 25 Context, 50 Performance, 39 Gotchas,
+40 Prop Reference — and five more had a single fence for forty-odd lines of prose. A reader who
+scans for the example had nothing to scan.
+
+Eleven pages now lead with one, and every one of them was compiled before it was written down
+(concatenated into a throwaway probe and checked against the real macro):
+
+- **06 Anchors** — one box carrying a corner badge, a centre bias, and a window anchor, so the
+  three anchoring modes are visible in one screen.
+- **17 FrameClock** — a clock-driven box, plus the wall-clock line a timeout needs.
+- **21 AutoGrid** — a fixed three-column row and an `auto-fit` row, with the keyed `<for>` inside it.
+- **24 Overlay** — a badge over a card and a window-anchored toast, which is the pair the page is
+  about.
+- **25 Context** — a provider, a read bound into a prop, a nearer provider that wins, and `get_or`.
+- **39 Gotchas** — the "my children sit side by side" trap, side by side with the fix.
+- **40 Prop Reference** — one `<g>` with every slot stated, as the page's own example.
+- **50 Performance** — the layout-versus-paint pair, so the advice has a diff to look at.
+- **11 Transform**, **20 TextWrap**, **34 Visible** — the vocabulary each page names, in one fence.
+
+Two of these were corrected by the compiler rather than by taste, which is the argument for
+compiling them: `<for each={…}>` is not the spelling (it is `<for item in items key={…}>`), and a
+dynamic transform cannot be written at all right now — the prop takes a `Transform`, `Transform` has
+no app-facing path, and so the FrameClock and Performance examples drive `x` instead, which is
+paint-only and exists on every box. The unnameable stage values are already queued above; this pass
+made their cost concrete.
+
+No page on the site is prose-only any more. What is still thin — one short fence for a long
+argument — is `30HotReload`, `62FrameworkComparison`, `07Alignment`, `15PressFeedback`,
+`64Primitives` and `23VectorGraphic`; the next pass should start there.
+
 ## The 2026-12-16 pass, in one paragraph
 
 Every page was swept against the macro's own rules rather than against memory: the retire table in
@@ -627,6 +660,16 @@ line of code before a page can tell the truth.
     slots filled on one box — and it joins the snippet gate.
 
 ## Depth passes
+
+- [ ] 🧭 **Six pages state an argument and show one short fence for it** (2026-12-16, the code-forward
+  pass) — the pass gave a compiled example to every page that had none in its body, and six still carry
+  a single short one beneath a long argument: `30HotReload`, `62FrameworkComparison`, `07Alignment`,
+  `15PressFeedback`, `64Primitives`, `23VectorGraphic`. The pattern that worked on the other eleven is
+  the one to repeat — one fence that *is* the page's claim (the press-feedback timeline as four `frame`
+  lines, the comparison as the same counter in both spellings, the primitives page as one box per
+  constructor it names) — compiled in a throwaway probe before it is written down.
+  - Gate: each of the six leads with a fence that exercises the thing it argues, and a reader can walk
+    off the page with code that runs.
 
 ## Reference integrity
 
