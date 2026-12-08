@@ -64,7 +64,7 @@ item carries a priority: `p1` is "an app author meets this today".
   <Card label={format!("{}", count)} />         // count: Signal<i32>
   ```
 
-- [ ] 🐛 **A primitive-owned marker resolves absolutely, not through the call site's scope** — the
+- [!] 🐛 **A primitive-owned marker resolves absolutely, not through the call site's scope** — the
   expander emits `prop::<fill>(…)` with the author's own name (`engine/generic.rs:521`), so the marker
   *type* has to be imported in every module that writes the attribute; the text path already resolves
   `#elements::text::props::#prop` for exactly this reason (`generic.rs:531`).
@@ -76,6 +76,16 @@ item carries a priority: `p1` is "an app author meets this today".
     list it needs: which names belong to `riode_primitives::props` rather than to the element.
   - Gate: a module with no marker import compiles `<g fill=… rounded=… mask=…>`, and
     `grep "paint::props" examples` finds nothing.
+  - Deferred 2026-12-16, with the reason: the obvious fix — emit
+    `use ::riode::__primitives::props::*;` inside every group expansion — works for an app and
+    breaks inside `riode-elements`, whose own `view!` calls resolve the facade name to `riode-core`,
+    a crate that by design has no primitives. So the glob can only be emitted when a primitive
+    marker is actually named, and knowing that is the ownership list this item asks for: the names
+    are `riode_primitives::props`'s exports, and `macro-support` cannot depend on that crate (it is
+    below it). Either the list lives duplicated in `macro-support` with a test pinning it, or the
+    derive writes the marker's owning path into a table the macro crate can read. Both are a
+    decision, not a patch, and the public path (`riode::paint::props`) already removes the hidden
+    crate from app code.
 
   ```rust
   // before — the attribute does not compile without an import it never mentions
