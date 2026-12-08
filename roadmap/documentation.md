@@ -223,17 +223,17 @@ fragment but an opening example may not.
   - Gate: no `.mdx` fence names `riode_primitives`, `paint_vocabulary.rs` stays green, and the page that
     teaches `fill` shows both spellings lowering to the same `Paint`.
 
-- [ ] 🐛 **The pages that show `@name={expr}` teach a spelling that is being deleted** (found 2026-12-16,
-  re-decided the same day) — `@name={expr}` currently seeds the conditions on that tag, so
-  `<Comp @focused={true} />` is a header-local override that works *today*; that is the shape `axes.md`
-  now deletes, because forcing an axis is an engine act (`Axes::set`), not an attribute a caller writes.
-  A page that teaches it as a storybook trick is teaching what the next commit removes.
-  - Why: of the recon'd spellings, this is the one whose replacement is not another spelling — it is
-    "there is no spelling", which a page has to say out loud or a reader writes it and sees it fail.
+- [ ] 🧭 **`@name={value}` is an override, and no page says what it writes** (found 2026-12-16) —
+  `<Comp @open={true} />` sets that instance's `open` for as long as the element lives, and it is legal
+  only because `Comp` declares `open`; `@bogus={true}` is refused. Today the same spelling only seeds the
+  caller's own arms, so a page that shows it teaches a behaviour that is about to get *more* powerful —
+  and the page has to say which readers see the value (the component's body included).
+  - Why: this is the one attribute that writes someone else's state, so it is the one where "what does
+    the component see" is the actual question a reader has.
   - Where: `documentation/src/components/sections/{38Components,63Hooks}.mdx` (grep `@`), and the axes
     pages when they are written.
-  - Gate: no fence writes `@name={…}` with a value on the right, and the axes page says forcing is
-    engine-side.
+  - Gate: the page shows the override beside the declaration that permits it, and says the write reaches
+    the component, not just the caller's conditions.
 
 - [ ] 🧭 **A condition costs what it reads** (behaviour change, 2026-12-16) — `if @hovered { fill=… }` and
   `if @hovered { w=320 }` now differ where it matters: the axis write no longer picks a domain, it names
