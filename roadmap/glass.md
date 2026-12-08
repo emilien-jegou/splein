@@ -93,15 +93,6 @@ findable in `glass-shaders-findings.md` until that file is retired.
 
 ## Declarations — the documents that are audited instead of the code
 
-- [ ] 🐛 **X2 — declare the approximations the ports actually take.** All four lab passes leave
-  `Pass::approximations()` at its default, which documents as "renders exactly". Three of the four
-  carry their own sRGB encode/decode pair (`Approximation::EncodedBody`) and the RN pair additionally
-  read a sub-level tap (`SubLevelTap`).
-  - Why: the hook exists for exactly this, it is empty, and it is the declaration that would have caught
-    A3 before a human read the shader.
-  - Where: `labs/{android,kit,mac26,mac27}.rs`; `foundation/pass.rs`.
-  - Gate: `every_body_that_encodes_says_so` passes with all four declaring, and `compose` prints them.
-
 - [ ] 🐛 **X1 — rewrite `synthesis/wgpu/README.md`'s deviation list.** Six stale claims, each of which
   sends the next auditor to the wrong place: `abs_pos = sample_pos + ortho.ox` (all four use
   `abs_pos = sample_pos`, which is **correct** — `FragmentPayload.pos` is device-absolute in every

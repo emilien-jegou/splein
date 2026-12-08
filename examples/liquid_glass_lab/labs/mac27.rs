@@ -1,7 +1,7 @@
 // Responsibility: The React Native macOS 27 shader as an inline composite stage.
 
 use riode::dsl::ApplyGroupProp;
-use riode::foundation::{Chain, Geo, LayerPaint, Needs, Outsets, Pass, Reach};
+use riode::foundation::{Approximation, Chain, Geo, LayerPaint, Needs, Outsets, Pass, Reach};
 use riode::prelude::*;
 
 use super::{half_extents, write_lanes};
@@ -88,6 +88,13 @@ impl ApplyGroupProp for LabMac27 {
 impl Pass for LabMac27 {
     fn body(&self) -> &'static str {
         WGSL
+    }
+
+    /// The sRGB pair is the reference's own (`r27_to_srgb` / `r27_to_linear`). No fixed level is
+    /// read — every tap goes through `backdrop_blurred(sigma)` — so this port declares no
+    /// sub-level tap; the 26 port is the one that reads the top mip for its panel mean.
+    fn approximations(&self) -> &'static [Approximation] {
+        &[Approximation::EncodedBody]
     }
 
     fn param_lanes(&self) -> usize {

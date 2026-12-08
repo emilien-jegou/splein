@@ -21,7 +21,7 @@
 //!   adapt it twice.
 
 use liquid_glass_lab::labs::{LabAndroid, LabKit, LabMac26, LabMac27};
-use riode::foundation::{Chain, Geo, LayerPaint, Pass, Space};
+use riode::foundation::{Approximation, Chain, Geo, LayerPaint, Pass, Space};
 use riode_render_contract::{group_count, Fusion, GroupPhase};
 
 /// A card-sized geometry, so a port that fits its reach to the shape reports what it means.
@@ -77,6 +77,60 @@ fn every_port_declares_the_contract_its_reference_needs() {
     check("kit", &LabKit::new(), true);
     check("rn26", &LabMac26::new(), true);
     check("rn27", &LabMac27::new(), true);
+}
+
+/// Whether a body carries the sRGB transfer pair — decode **and** encode: `2.4` is the decode
+/// exponent and `0.41666…` is `1/2.4`, the encode one. Both, because a port with only one of them
+/// is not round-tripping anything.
+fn carries_an_srgb_pair(body: &str) -> bool {
+    body.contains("2.4") && body.contains("0.41666666666")
+}
+
+/// Whether a body reads a fixed pyramid level by name (`log2` of the capture size, i.e. the top
+/// mip) rather than asking `backdrop_blurred` for a sigma. That is a level whose sigma is not the
+/// one any tap asked for, which is exactly what `SubLevelTap` declares.
+fn reads_a_fixed_level(body: &str) -> bool {
+    body.contains("floor(log2(")
+}
+
+/// A shortcut taken silently and one taken deliberately look identical in the output, so the
+/// declaration is checked against the source that would have to earn it — the same pairing
+/// `every_body_that_encodes_says_so` holds over the shipped paints, applied to the four ports a
+/// reference is transcribed into.
+///
+/// This is the test that would have caught A3 before a human read the shader: a port that adds an
+/// sRGB pair (or starts reading a fixed level) without saying so fails here, and one that claims
+/// an approximation its body no longer takes fails too.
+#[test]
+fn every_port_declares_the_approximations_its_body_takes() {
+    for (name, pass) in [
+        ("android", Box::new(LabAndroid::new()) as Box<dyn Pass>),
+        ("kit", Box::new(LabKit::new())),
+        ("rn26", Box::new(LabMac26::new())),
+        ("rn27", Box::new(LabMac27::new())),
+    ] {
+        let declared = pass.approximations();
+        assert_eq!(
+            carries_an_srgb_pair(pass.body()),
+            declared.contains(&Approximation::EncodedBody),
+            "{name}: a body that encodes to gamma must declare `EncodedBody`, and a body that \
+             does not must not claim it"
+        );
+        assert_eq!(
+            reads_a_fixed_level(pass.body()),
+            declared.contains(&Approximation::SubLevelTap),
+            "{name}: a body that names a pyramid level must declare `SubLevelTap`"
+        );
+        // And the declaration reaches the trace: a group prints what its passes admit to, so a
+        // silent shortcut is a *visible* one on the frame line.
+        let composed =
+            riode_render_contract::compose_group(&paint(pass), GroupPhase::Composite, 0, Fusion::Fused);
+        assert!(
+            composed.declaration().contains("encoded-body") == declared.contains(&Approximation::EncodedBody),
+            "{name}: the composed group declares what its passes declared: {}",
+            composed.declaration()
+        );
+    }
 }
 
 /// One pass, one draw: the four ports are single composite passes now, and the scheduler is what

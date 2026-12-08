@@ -1,7 +1,7 @@
 // Responsibility: The AndroidLiquidGlass lens as an inline composite stage.
 
 use riode::dsl::ApplyGroupProp;
-use riode::foundation::{Chain, Geo, LayerPaint, Needs, Outsets, Pass, Reach};
+use riode::foundation::{Approximation, Chain, Geo, LayerPaint, Needs, Outsets, Pass, Reach};
 use riode::prelude::*;
 
 use super::{half_extents, write_lanes};
@@ -67,6 +67,14 @@ impl ApplyGroupProp for LabAndroid {
 impl Pass for LabAndroid {
     fn body(&self) -> &'static str {
         WGSL
+    }
+
+    /// Nothing to declare, and that is itself the finding: this port has no sRGB pair, so the
+    /// grades it inherited were fitted on gamma-encoded values it never recovers (A3). The hook
+    /// has no word for "mixes in the wrong space" — a claim of exactness here is a claim that
+    /// nothing is approximated, and the colour-space error is a bug rather than a shortcut.
+    fn approximations(&self) -> &'static [Approximation] {
+        &[]
     }
 
     fn param_lanes(&self) -> usize {

@@ -1,7 +1,7 @@
 // Responsibility: The LiquidGlassKit fragment as an inline composite stage.
 
 use riode::dsl::ApplyGroupProp;
-use riode::foundation::{Chain, Geo, LayerPaint, Needs, Outsets, Pass, Reach};
+use riode::foundation::{Approximation, Chain, Geo, LayerPaint, Needs, Outsets, Pass, Reach};
 use riode::prelude::*;
 
 use super::{half_extents, tightest_corner, write_lanes};
@@ -61,6 +61,13 @@ impl ApplyGroupProp for LabKit {
 impl Pass for LabKit {
     fn body(&self) -> &'static str {
         WGSL
+    }
+
+    /// Its Fresnel and glare terms run in LCH, which means the body decodes to linear light and
+    /// re-encodes inside itself (`kit_linearize` / `kit_xyz_to_srgb`) rather than declaring
+    /// `Space::Gamma` and wrapping the whole group.
+    fn approximations(&self) -> &'static [Approximation] {
+        &[Approximation::EncodedBody]
     }
 
     fn param_lanes(&self) -> usize {

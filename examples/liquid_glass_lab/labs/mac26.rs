@@ -1,7 +1,7 @@
 // Responsibility: The React Native macOS 26 shader as an inline composite stage.
 
 use riode::dsl::ApplyGroupProp;
-use riode::foundation::{Chain, Geo, LayerPaint, Needs, Outsets, Pass, Reach};
+use riode::foundation::{Approximation, Chain, Geo, LayerPaint, Needs, Outsets, Pass, Reach};
 use riode::prelude::*;
 
 use super::{half_extents, write_lanes};
@@ -98,6 +98,13 @@ impl ApplyGroupProp for LabMac26 {
 impl Pass for LabMac26 {
     fn body(&self) -> &'static str {
         WGSL
+    }
+
+    /// The sRGB pair is the reference's own (`rn_to_srgb` / `rn_to_linear`), and
+    /// `rn_tap_average` reads the capture's **top mip by name** — a level whose sigma is not the
+    /// one any tap asked for, which is what `SubLevelTap` names.
+    fn approximations(&self) -> &'static [Approximation] {
+        &[Approximation::EncodedBody, Approximation::SubLevelTap]
     }
 
     fn param_lanes(&self) -> usize {
