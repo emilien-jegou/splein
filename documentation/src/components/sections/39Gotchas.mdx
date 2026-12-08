@@ -50,7 +50,7 @@ pub fn Page() -> impl IntoElement {
 | :--- | :--- |
 | `{sig.get()}` in a view froze | `{sig.get()}` reads once; `{sig.map(...)}` or the handle stays live |
 | my component's local variable is stale | bodies run once per mount — the changing value lives in a signal |
-| `use_computed` isn't in `riode::prelude` | core has `.map()` and `computed(move \|\| ...)`; the remembered variant lives in `riode-toolkit-util` |
+| `use_computed` isn't in `riode::prelude` | core has `.map()` and `Prop::dynamic(move \|\| ...)`; the remembered variant lives in `riode-toolkit-util` |
 | `{sig.get()}` froze as a child | `.get()` hands over a plain value; the child `{sig}` (no `.get()`) is a binding and stays live |
 | hover styling did nothing | there are no pseudo-classes — the `@hovered` axis or a signal drives it |
 

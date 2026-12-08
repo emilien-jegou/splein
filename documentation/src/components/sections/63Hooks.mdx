@@ -64,7 +64,7 @@ not (right for a one-off).
 | the FLIP follower alone | a `Signal<Transform>` plus a `FlipHandle` | `use_layout(&r, Spring::snappy())` | the escape hatch: layout motion is builtin (`layout-motion="none"` opts out) |
 
 There is no `use_computed` in `riode::prelude`: derive with `.map()` when a
-value is reused, or build a one-off prop with `computed(move || …)`. The
+value is reused, or build a one-off prop with `Prop::dynamic(move || …)`. The
 remembered variant (`use_computed`, `use_derived`) does exist, in
 `riode-toolkit-util`, for a derivation you want to keep across rebuilds by key.
 
