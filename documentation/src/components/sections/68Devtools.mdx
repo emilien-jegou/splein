@@ -84,6 +84,35 @@ The distinction that matters is `Unbound` versus everything else: an axis nothin
 exactly like one that is off, so a component that forgot its `expose!` looks like a component that is
 closed. `source` is how a tool tells them apart, and why a report is worth more than a value.
 
+## One declaration, three rows
+
+The panel is the only place a declared interface becomes visible, so it is worth seeing what a
+declaration turns into. Given:
+
+```rust
+#[axes]
+pub struct PanelAxes {
+    #[axe(default = false)]
+    open: bool,      // a declared fallback, published by the body
+    hovered: bool,   // the engine's bit, exposed from the box the group binds
+    selected: bool,  // nothing feeds it
+}
+```
+
+the axes panel draws one row per field, and the three differ in exactly the column that matters:
+
+| name | kind | source | flag |
+| :--- | :--- | :--- | :--- |
+| `open` | `Momentary` | `Default` | `Some(false)` — until an `expose!` or a `@open={…}` write |
+| `hovered` | `Momentary` | `Published` | `Some(false)` — the engine's bit, live |
+| `selected` | `Selection` | `Unbound` | `None` |
+
+`kind` comes from the name when the name is one of the engine's five (`hovered`/`pressed`/`focused` are
+`Momentary`, `disabled` is `Toggle`, `selected` is `Selection`) and is `Momentary` otherwise — so a
+declaration borrows the engine's semantics by naming its axis after one. `source` is where the current
+value came from, and `Unbound` in that column is the panel's whole reason for existing beside a value:
+`selected` reads `false`, and so does an axis that is off.
+
 ## It is not a profiler
 
 There is no flame graph here and no frame timeline: this panel answers "what is this box, what did it

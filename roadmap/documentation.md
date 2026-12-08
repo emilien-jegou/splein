@@ -77,6 +77,25 @@ embed-versus-runtime distinction and its two caps are unstated), **`attach`** (t
 point), and the **devtools inspector** (mentioned in passing in four pages, never taught). Each is a
 page, not a paragraph, which is why they are queued below rather than written here.
 
+## A ref is an address, and the panel reads it, 2026-12-16
+
+Two items that were one subject on two pages — the handle's state, and the panel that renders it:
+
+- **`32ElementRef.mdx` — `## An address has state, and that is live`.** The page said geometry is a pull
+  and stopped there, which read as "a ref is inert". It also addresses the axes: `handle.axes()` is the
+  untyped interface, `handle.axis::<bool>("valid")` a typed read, and `ref=` on a *component* tag names
+  the instance, so a parent can ask a child a question the child never prop-drilled. The fence derives
+  one box's `fill` from two `Field`s' `valid` axes, compiled in a probe — including the trap that
+  `ElementRef` is **not `Copy`**, so a producer takes clones while `bind_ref` keeps the original.
+- Two facts the page needed and did not have: an axis read **registers a reader edge** (`Axes::read`
+  calls `note_reader` first), which is why this is live while geometry is not; and `disabled=` takes a
+  `bool`, not a producer, so a derived condition has to ride a prop that accepts one.
+- **`68Devtools.mdx` — `## One declaration, three rows`.** The panel's axes table is the only place a
+  declared interface becomes visible, so the page now shows one `#[axes]` struct and the rows it draws,
+  with the column that matters: `source` (`Default`, `Published`, `Unbound`). `kind` follows the *name*
+  — the engine's five borrow their semantics (`selected` is `Selection`), everything else is
+  `Momentary` — which is why a declaration named after an engine axis reports the engine's kind.
+
 ## The inspector page, 2026-12-16
 
 `68Devtools.mdx` — four pages said "the inspector shows…" and none said how to open it. Written from
@@ -415,27 +434,6 @@ fragment but an opening example may not.
     — box `pad + rows × tile`, cell `(0,0)` `pad` px inside the box at offset zero, at the box's
     corner when scrolled to `pad`, back after returning — and that the pixels themselves are the
     reader's own check.
-
-- [ ] 🧭 **A `ref` handle carries an instance's state, and the ref page never says it** (from
-  `axes.md`, landed 2026-12-16) — the page teaches `bind_ref` as geometry and events. It now also
-  addresses the instance's axes: `handle.axes()` is the interface and `handle.axis::<T>("valid")` is a
-  typed read, both usable the moment the body holding the handle runs and live once the element binds.
-  Two things to write down:
-  - a ref is an *address*: a prop can be derived from two children's axes with no signal at the caller,
-    and the derivation follows them (a write fans out to every node whose props read that store);
-  - `expose!(hovered = row.axis::<bool>("hovered"))` is legal, which is how one declared interface
-    mixes a signal the body owns, a bit the engine writes, and another instance's axis.
-  - Gate: the ref page shows one `ref` on a component tag and a sibling prop derived from two
-    handles, and the fence compiles.
-
-- [ ] 🧭 **The inspector can name a component's axes, and no page says so** (from `axes.md`, landed
-  2026-12-16) — `Axes::report()` gives each declared name its kind, its source (`Published`,
-  `Written`, `Default`, `Unbound`) and the live flag, and the inspector hangs it on
-  `InspectedBox::axes` beside the argument manifest. The devtools page should show what the panel
-  says about state, and one sentence should explain the distinction that matters: an axis that
-  nothing feeds reads `false` exactly like one that is off, and `Unbound` is how a tool tells them
-  apart.
-  - Gate: the devtools page shows one `#[axes]` declaration and the report rows a panel draws for it.
 
 - [ ] 🧭 **A painted attribute under `if` on a component tag lands on its root, and `<g when=…>` is
   gone** (from `axes.md`, landed 2026-12-16) — `if @open { fill=0x27272A }` written on a component tag

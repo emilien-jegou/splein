@@ -58,6 +58,75 @@ again after the element unmounts — never a zero rect, so a delta computed
 against "nothing" cannot animate out of the origin. Sample a ref from a ticker,
 a gesture, or `use_effect_post_layout`, not from build time.
 
+## An address has state, and that is live
+
+Geometry is a pull — the section above — but the *state* of the instance a handle names is not. A ref
+also addresses the element's axes:
+
+```rust
+#[axes]
+pub struct FieldAxes {
+    valid: bool,
+    hovered: bool,
+}
+
+#[component]
+pub fn Field(#[axe(group)] axes: FieldAxes) -> impl IntoElement {
+    let row = use_ref();
+    let valid = use_signal(true);
+
+    // one declared interface, three kinds of source: a signal the body owns,
+    // and the engine's own `hovered` bit for the element this handle names
+    expose!(valid = valid);
+    expose!(hovered = row.axis::<bool>("hovered"));
+
+    view! { <g @=axes ref={row.clone()} w=120 h=40 /> }
+}
+```
+
+A sibling can then derive from two instances with no signal at the caller — the handle *is* the
+address, and a read of it registers the consumer:
+
+```rust
+#[component]
+pub fn Form() -> impl IntoElement {
+    let user = use_ref();
+    let pass = use_ref();
+    // the handle is not `Copy`: the producer takes copies, `bind_ref` keeps the original
+    let (u, p) = (user.clone(), pass.clone());
+    let okay = move || {
+        u.axis::<bool>("valid").get_or(false) && p.axis::<bool>("valid").get_or(false)
+    };
+
+    view! {
+        <col gap=8>
+            <Field ref={user.clone()} />
+            <Field ref={pass.clone()} />
+            <g w=120 h=40 fill={move || {
+                if okay() { Paint::from(Color::hex(0x22C55E)) }
+                else { Paint::from(Color::hex(0x7F1D1D)) }
+            }} />
+        </col>
+    }
+}
+```
+
+`ref=` on a **component** tag is the same handle: it names the instance, so `axis::<T>` reads that
+component's declared interface — which is how a parent asks a child a question the child never had to
+prop-drill. `handle.axes()` is the untyped form (`declares(name)`, `kind(name)`, `report()`), and
+`report()` is what the devtools panel draws.
+
+Three things worth knowing before writing one:
+
+- **A read before the bind answers "nothing publishes this"**, which is the truth at that instant: the
+  element does not exist yet. That is why `get_or(fallback)` and `is_set()` exist — `get()` panics, with
+  a message naming the axis and the `expose!` line to add.
+- **The engine's own axes carry a default of `false`**, so reading `hovered` off a fresh handle is a
+  considered value rather than an incident. A *component's* declared axis has no default unless the
+  declaration states one (`#[axe(default = false)]`), so an unpublished one is [`Unbound`].
+- **`disabled=` takes a `bool`, not a producer** — so a derived condition rides a prop that does take
+  one (`fill`, or a `Prop<T>` argument), the same rule as any value prop.
+
 ## In React terms
 
 | riode | web |
