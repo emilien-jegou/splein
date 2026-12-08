@@ -145,6 +145,34 @@ true".
   - What would retire it: `fill`/`stroke` becoming `IntoPropValue` at the leaf's setter, the same way
     paint props are — then the sentence and the code agree without a rebuild.
 
+- [ ] 🧱 **`riode_grammar!` works, but only in one crate shape** — found 2026-12-16 writing
+  `38Components`' grammar section, by building it. The kit itself is sound (its own `kit_probe`
+  asserts both doors), and the wiring a page can teach compiles: a grammar in crate A, a
+  `#[component]` argument `#[grammar(a::accent)] tint: Option<Accent>` in crate B, `<Card tint="coral" />`
+  at the call site, and `` `accent` has no word `tangerine` — expected one of: `coral`, `teal` `` for a
+  word nobody declared. Three edges are not documented anywhere a reader would survive:
+  - **The grammar and the consumer must be different crates.** `#[grammar(crate::accent)]` and
+    `#[grammar(super::accent)]` both fail with rustc's "macro-expanded `macro_export` macros from the
+    current crate cannot be referred to by absolute paths": the derive emits `path!($v)` and any path
+    with a `::` is absolute. A grammar declared beside the component that uses it is unspellable, and
+    a single-ident path is *reserved* — it means a framework grammar, resolved through
+    `$syntax::<name>::__prop!`.
+  - **A `#[props]` record field's name doubles as a marker type.** `apply_to` emits
+    `builder.prop::<#field>(value)`, so a field called `tint` fails with "cannot find type `tint`", and
+    a `#[set]` field is the only escape — which is `IntoProp`-shaped, so it does not accept a grammar
+    literal. An ordinary grammar-carrying argument therefore belongs on the component, whose generated
+    setter takes the value directly.
+  - **A component or record at a crate root module fails to compile.** `#[component]` emits
+    `#[macro_export] macro_rules! X_attr` plus `pub use X_attr;` and the derive does the same for
+    `XArgs_attrs`; at the root module the two land in one scope and collide ("defined multiple
+    times"). Every framework component lives in a submodule, so nothing in-tree ever hit it.
+  - Why: each edge is a message a user meets and cannot act on, and the page can only teach the one
+    shape that works.
+  - Where: `crates/core/riode-grammar/macros/src/render.rs` (the absolute path), the `#[props]`
+    derive's `bundle_apply.rs` (the marker name), `props_bundle.rs` and the `#[component]` macro (the
+    root-module collision).
+  - Gate: a grammar declared in the same crate as its consumer resolves, or the page says why not.
+
 - [!] 🧱 **The unsettled report tells you which drain, and nothing more** — a frame that cannot settle
   is stopped at its budget and filed once, but the requeue keeps the loop alive: the frame pays 16 drain
   passes before layout (8 after) forever, and the incident's count grows each frame without limit.

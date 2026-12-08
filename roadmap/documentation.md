@@ -77,6 +77,21 @@ embed-versus-runtime distinction and its two caps are unstated), **`attach`** (t
 point), and the **devtools inspector** (mentioned in passing in four pages, never taught). Each is a
 page, not a paragraph, which is why they are queued below rather than written here.
 
+## A prop outside the framework owns its grammar, 2026-12-16
+
+`38Components` gained `## A prop can own its grammar`, and it is written against a build rather than
+against the kit's doc comment: `riode_grammar!` in one crate, `#[grammar(acme_card::accent)] tint:
+Option<Accent>` on a component argument in a second, `<Card tint="coral" />` at the call site, and
+`` `accent` has no word `tangerine` — expected one of: `coral`, `teal` `` for a word nobody declared.
+The section states the two boundaries a reader needs: a keyword table is what the kit can carry alone
+(a grammar with a *shape* needs `riode-grammar` plus a renderer), and the two crates are two crates.
+
+Two app-surface fixes came out of it. `riode::Props` is in the prelude now — `#[derive(Props)]` was
+not reachable from `riode` at all, so every page that teaches a record imported
+`riode_elements_macros::Props` by name. And the three edges that make the feature narrower than it
+looks (same-crate grammar paths, the marker-named record field, the crate-root `X_attr` collision) are
+`caveats.md`'s item rather than a page's prose: a page can only teach the shape that compiles.
+
 ## Every grammar's run-time door, 2026-12-16
 
 The façade's `grammar` namespace already documented a "run-time twin" per grammar, and every one of
@@ -481,17 +496,6 @@ fragment but an opening example may not.
     — box `pad + rows × tile`, cell `(0,0)` `pad` px inside the box at offset zero, at the box's
     corner when scrolled to `pad`, back after returning — and that the pixels themselves are the
     reader's own check.
-
-- [ ] 🧭 **A prop outside the framework can own its grammar** (from the closed `grammars.md`) —
-  `riode_grammar!` is new surface (`riode-grammar-macros`, `cargo doc -p riode-grammar-macros`): one
-  word table emits the build-time dispatch macro a `#[prop]` bundle names, and `parse_<name>` for the
-  `&str` door. No page mentions it, and the boundary it draws is the part a reader needs: a keyword
-  table is the kit's, a grammar with a *shape* (`"0 2 4 #00000033"`) stays in `riode-grammar` plus a
-  renderer.
-  - Why: an extension author's only copyable example today is the framework's own `enum_prop!`, which
-    is `#[doc(hidden)]` and drags the property schema with it.
-  - Where: `28AppExtension.mdx` — the page that already teaches what an app may add.
-  - Gate: the page shows the declaration, both doors, and the compile error an undeclared word gets.
 
 - [ ] 🧭 **A renderer compiles a contract, and the stage library is swappable** (from the closed
   `dsl.md` `riode-render-contract` item) — `riode-render-contract` sits between `riode-core` and any
