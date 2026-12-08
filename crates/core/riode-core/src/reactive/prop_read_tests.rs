@@ -65,7 +65,7 @@ fn when_picks_by_its_condition_and_re_reads_it() {
     let _ambient = ambient_guard(&runtime);
     let hovered = Signal::new(Rc::clone(&runtime), false);
     let condition = hovered;
-    let width = Prop::Static(100.0_f32).when(move || condition.get(), 320.0);
+    let width = Prop::from(100.0_f32).when(move || condition.get(), 320.0);
 
     assert_eq!(width.evaluate(), 100.0, "the base holds while the condition is false");
 
@@ -91,8 +91,8 @@ fn when_nests_the_way_nested_conditions_do() {
 
     let outer_flag = outer;
     let inner_flag = inner;
-    let width = Prop::Static(100.0_f32)
-        .when(move || outer_flag.get(), Prop::Static(200.0_f32).when(move || inner_flag.get(), 320.0));
+    let width = Prop::from(100.0_f32)
+        .when(move || outer_flag.get(), Prop::from(200.0_f32).when(move || inner_flag.get(), 320.0));
 
     assert_eq!(width.evaluate(), 100.0);
     outer.set(true);

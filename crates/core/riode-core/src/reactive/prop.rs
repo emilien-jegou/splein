@@ -527,6 +527,26 @@ impl IntoProp<i32> for i32 {
     }
 }
 
+/// A value into the prop it already is: `Prop::from(100.0)`, `Prop::from("hi")`.
+///
+/// Concrete impls, not a blanket `impl<T> From<T> for Prop<T>` — a blanket would swallow
+/// `Ctx<T>` (which must land on `Prop::Context`, so that a context read resolves at evaluation
+/// rather than freezing) and the two impls would overlap. The scalar list is the one the slot macros
+/// already keep, so a new scalar joins one place.
+macro_rules! impl_from_scalar_prop {
+    ($($t:ty),* $(,)?) => {
+        $(
+            impl From<$t> for Prop<$t> {
+                fn from(value: $t) -> Self {
+                    Prop::Static(value)
+                }
+            }
+        )*
+    };
+}
+
+impl_from_scalar_prop!(f32, i32, u32, usize, isize, bool, String, &'static str);
+
 impl IntoProp<String> for String {
     fn into_prop(self) -> Prop<String> {
         Prop::Static(self)
