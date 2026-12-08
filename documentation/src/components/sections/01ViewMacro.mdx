@@ -75,9 +75,35 @@ events a box listens to, and `text:` the typography a container lends its runs, 
 a component of yours can declare one too (see [Components](/docs/components)).
 
 The member is written the way the vocabulary spells it, which for events is
-**kebab**: `on:pointer-down`, not `on:pointer_down`. Both parse — one member, two
-spellings — but the kebab form is the one to write, because it is the one the docs
-and the errors use.
+**kebab**: `on:pointer-down`. The snake form is refused by name — `on:pointer_down`
+tells you to write `on:pointer-down` — because one member with two spellings is one
+more thing a reader has to guess at.
+
+## In handler position, the expression is the handler
+
+`on:` is the one namespace whose meaning depends on the *shape* of the value, and
+there is one rule: the expression you write is the handler, and a method path is
+called.
+
+```rust
+fn close(_: &ClickInfo) {}                       // a function item
+
+<g on:click={close} />                            // the function item itself
+<g on:click={count.increment} />                  // a method path → move |_| count.increment()
+<g on:click={move |e: &ClickInfo| log(e)} />      // a closure: this one reads the event
+<g on:click={(state.on_close)} />                 // a stored Handler<ClickInfo>, in brackets
+```
+
+Three consequences worth knowing before you need them:
+
+- **The return type decides whether the event continues.** A closure that returns
+  nothing bubbles; one that returns `Propagation::Stop` stops the walk, so there is
+  no `_handled` twin to reach for. That holds on an element and on a component tag.
+- **A method path drops the event.** `{count.increment}` becomes `move |_| …` because
+  Rust has no value for a method; a handler that wants the event is a closure.
+- **A stored handler is forwarded by calling it.** A `Handler<T>` is a value you can
+  hold (a prop, a struct field), and handler position takes the call rather than the
+  value: `on:click={move |e| (state.on_close)(e)}`.
 
 ## What the shape gives you
 

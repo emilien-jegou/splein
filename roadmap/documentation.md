@@ -53,20 +53,6 @@ fragment but an opening example may not.
 
 ## Queued from features
 
-- [ ] 🧭 **The handler rule is one line and no page states it** (from `clunky.md`, decided 2026-12-16) —
-  in handler position the *expression* is the handler, and a method path is called: `on:click={close}`
-  hands over the function item, `on:click={count.increment}` becomes `move |_| count.increment()`
-  because Rust has no value for a method. The two things a reader needs beside that: the call drops the
-  event (a handler that wants it is a closure), and a *stored* handler is forwarded by changing the
-  shape — `on:click={(state.on_close)}`, which is the value, or `{move |e| (state.on_close)(e)}`.
-  `01ViewMacro.mdx` teaches `on:` and stops at "a closure".
-  - Why: this is the only place an attribute's meaning depends on the shape of its value, so it is the
-    one that most needs a sentence where the spelling is taught.
-  - Where: `documentation/src/components/sections/01ViewMacro.mdx` (the `on:` section), and the
-    handler rows in `40PropReference.mdx`.
-  - Gate: the page shows all four shapes — function item, method, stored value, closure — and its
-    fences compile.
-
 - [ ] 🧭 **The four paint layers are builders now, and a page teaches `stroke={Stroke::new(…)}` as a
   value** (from `clunky.md`, landed 2026-12-16) — `surface`, `underlay`, `after_children`, `composite`
   and `surface-opt` are gone as attributes; each slot keeps the name it already had (`fill`,
