@@ -92,7 +92,7 @@ fn close(_: &ClickInfo) {}                       // a function item
 <g on:click={close} />                            // the function item itself
 <g on:click={count.increment} />                  // a method path → move |_| count.increment()
 <g on:click={move |e: &ClickInfo| log(e)} />      // a closure: this one reads the event
-<g on:click={move |e: &ClickInfo| (state.on_close)(e)} />  // a stored Handler<ClickInfo>, called
+<g on:click={move |e: &ClickInfo| state.on_close.invoke(e)} />  // a stored Handler<ClickInfo>
 ```
 
 Three consequences worth knowing before you need them:
@@ -102,9 +102,24 @@ Three consequences worth knowing before you need them:
   no `_handled` twin to reach for. That holds on an element and on a component tag.
 - **A method path drops the event.** `{count.increment}` becomes `move |_| …` because
   Rust has no value for a method; a handler that wants the event is a closure.
-- **A stored handler is forwarded by calling it.** A `riode::input::Handler<T>` is a value
-  you can hold (a prop, a struct field), and handler position takes the call rather than the
-  value: `on:click={move |e| (state.on_close)(e)}`.
+- **A stored handler is forwarded through `invoke`.** A `riode::input::Handler<T>` is a value you
+  can hold (a prop, a struct field), but it is not a closure: `on:click={state.on_close}` asks for a
+  *method* of that name (`E0599`), `on:click={stored}` — a local — is "expected an `Fn`, found
+  `Handler`" (`E0277`), and even `(state.on_close)(e)` is `E0618`, "expected function". What works is
+  `on:click={move |e: &ClickInfo| state.on_close.invoke(e)}`, and `invoke` answers `Propagation`, so
+  the stored handler's own decision — stop or bubble — survives the forward.
+
+  The line is worth seeing four ways, because three of them read the same:
+
+  ```rust
+  // norun: four lowerings side by side; three need values this page does not declare,
+  // and one is a compile error on purpose
+  <g on:click={close} />                                   // a function item: handed over as written
+  <g on:click={count.increment} />                          // a method path: lowered to move |_| (count).increment()
+  <g on:click={state.on_close} />                           // a *field* access: lowered to move |_| (state).on_close()
+                                                            //   → E0599, no method `on_close`
+  <g on:click={move |e: &ClickInfo| state.on_close.invoke(e)} />   // the value, invoked
+  ```
 
 ## Three doors, not two
 

@@ -105,11 +105,14 @@ pub(crate) fn strip_braces(block: &syn::Block) -> TokenStream2 {
 /// wants it is written as a closure.
 ///
 /// That is the whole rule, and it is *not* "a field access is special": the shape decides, and the
-/// shapes are Rust's own. A field holding a handler (`on:click={state.on_close}`) does not become a
-/// call either — it fails to compile, because `(state).on_close()` asks for a method, so nothing is
-/// silently invoked that the author meant to forward. Forwarding that value is a shape change, the
-/// same one Rust asks for in call position: parentheses, `on:click={(state.on_close)}` — the value,
-/// not a call — or a closure when the event is wanted, `on:click={move |e| (state.on_close)(e)}`.
+/// shapes are Rust's own. A field holding a handler (`on:click={state.on_close}`) is the same shape
+/// as `count.increment`, so it is rewritten the same way — and then fails, because
+/// `(state).on_close()` asks for a method that does not exist (`E0599`). Nothing is silently invoked
+/// that the author meant to forward, which is the point, but the diagnostic names a missing method
+/// rather than the real mistake. Forwarding a stored handler is `invoke`, inside a closure:
+/// `on:click={move |e| state.on_close.invoke(e)}`. A `Handler<T>` is not callable — `(h)(e)` is
+/// `E0618` — and it is not a closure either, so the bare value is `E0277`; `invoke` is the one
+/// shape that works, and it carries the stored handler's own `Propagation`.
 pub(crate) fn attr_value(key: &str, attr: &KeyedAttribute) -> TokenStream2 {
     if key.starts_with("on:") {
         if let Some(syn::Expr::Field(syn::ExprField { base, member, .. })) = attr_expr(attr) {
