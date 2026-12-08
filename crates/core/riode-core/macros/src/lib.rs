@@ -110,7 +110,6 @@ fn thread_implicit_params(
     input: &ItemFn,
     clean_sig: &mut syn::Signature,
     runtime: &TokenStream2,
-    threads_when: bool,
     group: Option<(&syn::Ident, &Type)>,
 ) -> syn::Result<()> {
     let own = |sig: &syn::Signature, name: &str| {
@@ -118,16 +117,6 @@ fn thread_implicit_params(
             |i| matches!(i, syn::FnArg::Typed(pt) if matches!(&*pt.pat, syn::Pat::Ident(p) if p.ident == name)),
         )
     };
-    if threads_when {
-        if own(clean_sig, "props_when") {
-            return Err(syn::Error::new_spanned(
-                &input.sig.ident,
-                "#[component] threads an implicit `props_when` parameter; rename the component's own argument",
-            ));
-        }
-        let param: syn::FnArg = syn::parse_quote!(props_when: #runtime::dsl::PropsWhen);
-        clean_sig.inputs.push(param);
-    }
     if let Some((ident, ty)) = group {
         let name = ident.to_string();
         if own(clean_sig, &name) {
@@ -175,18 +164,13 @@ fn expand_component(input: ItemFn, args: ScopeArgs) -> syn::Result<proc_macro2::
         .filter(|i| !matches!(i, syn::FnArg::Typed(pt) if pt.attrs.iter().any(|a| a.path().is_ident("axe"))))
         .collect();
 
-    // T5.8 step 4 + T5.9: the wrapper threads the implicit trailing
-    // parameters every body receives — the call-site conditional bag
-    // (`props_when`), then the axes mask handle (`axes`) — so the body can
-    // hand both to its box (`<g when=props_when axes=axes>`) and a
-    // caller's `if @axis { prop=value }` re-resolves at runtime on the
-    // shared mask.
-    let threads_when = args.path.is_none();
+    // T5.8 step 4: the wrapper threads the axes mask handle (`axes`) every body receives, so a
+    // caller's `if @axis { prop=value }` re-resolves at runtime on the shared mask.
     let group = engine::props::axes_group(&input)?;
     let group_refs = group
         .as_ref()
         .map(|(ident, ty)| (ident, ty));
-    thread_implicit_params(&input, &mut clean_sig, &runtime, threads_when, group_refs)?;
+    thread_implicit_params(&input, &mut clean_sig, &runtime, group_refs)?;
 
     // The `#[axe(group)]` argument stays the body's own to splat; the *handle* behind it is what
     // `expose!` publishes through, so it is put in scope here rather than spelled by every body.
@@ -216,9 +200,6 @@ fn expand_component(input: ItemFn, args: ScopeArgs) -> syn::Result<proc_macro2::
     })?;
 
     let mut call_args = arg_names.clone();
-    if threads_when {
-        call_args.push(quote! { props_when });
-    }
     if let Some((ident, _)) = &group {
         call_args.push(quote! { #ident });
     }

@@ -19,7 +19,6 @@ use riode::reactive::{Cx, ReactiveRuntime};
 use riode::runtime::Engine;
 use scroll_demo::tiles::*;
 use scroll_demo::windowed::*;
-use riode::prelude::PropsWhen;
 use scroll_demo::{TileCanvas_attr, TileCell_attr};
 
 /// The viewport this probe gives the canvas.
@@ -93,7 +92,7 @@ fn main() {
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     runtime.borrow_mut().begin_build_window();
     let cx = Cx::new(Rc::clone(&runtime));
-    let root = cx.enter_keyed("root", || probe::CanvasProbe(PropsWhen::new()).into_element());
+    let root = cx.enter_keyed("root", || probe::CanvasProbe().into_element());
     let handle = HANDLE
         .with(|slot| slot.borrow().clone())
         .expect("the probe's component ran and kept its handle");

@@ -33,7 +33,7 @@ mod probe {
             <g
                 key={"box"}
                 @=axes
-                when={props_when}
+               
                 if @cut { clip=true }
                 if @cut { clip-x=false }
                 w=200.0

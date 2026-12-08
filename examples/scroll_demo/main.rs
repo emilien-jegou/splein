@@ -15,5 +15,5 @@ fn main() {
         .extension(fps::Fps::new())
         .extension(scroll_demo::autoscroll::DragScroll::new())
         .hot_reload(true);
-    config.run(|| scroll_demo::Page(PropsWhen::new()));
+    config.run(|| scroll_demo::Page());
 }

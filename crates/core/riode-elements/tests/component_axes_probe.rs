@@ -32,7 +32,7 @@ mod probe {
     #[component]
     fn Button(#[axe(group)] axes: ButtonAxes, label: String) -> impl IntoElement {
         view! {
-            <row @=axes when={props_when} w=120.0 h=40.0 if @hovered { fill=0x27272A }>
+            <row @=axes w=120.0 h=40.0 if @hovered { fill=0x27272A }>
                 <text fs=13>{label}</text>
             </row>
         }
@@ -205,10 +205,9 @@ fn an_app_named_axis_is_the_components_to_declare() {
     );
 }
 
-    /// A host whose view writes a conditional arm on the component tag itself —
-    /// the T5.9 shape: the arm packs into a `PropsWhen` bag at the call site,
-    /// rides the builder into `Button`'s body as `props_when`, and the body
-    /// spreads it onto its box with `when={props_when}`.
+    /// A host whose view writes a conditional arm on the component tag itself: the arm rides the
+    /// surface wrapper onto `Button`'s own root node, so the body takes no part in it and cannot
+    /// forget to.
     #[axes]
     pub struct HostAxes {
         hovered: bool,

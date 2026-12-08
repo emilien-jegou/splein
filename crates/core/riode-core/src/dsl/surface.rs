@@ -4,12 +4,15 @@ use crate::dsl::core_props::CoreProps;
 use crate::dsl::element::{Element, ElementNode};
 use crate::dsl::reconcile_ctx::ReconcileCtx;
 use crate::dsl::reconciler::evaluate_prop;
-use crate::foundation::{Anchor, Key, LayoutPresence, Margin, Position, Sizing, Transform, ZIndex};
+use crate::foundation::{
+    Anchor, Key, LayerPaint, LayoutPresence, Margin, Position, Sizing, Transform, ZIndex,
+};
 use crate::input::{
     ClickInfo, DragInfo, Handler, HandlerSet, HoverInfo, KeyEvent, NodeHandlers, PointerEvent,
     Propagation, WheelInfo,
 };
 use crate::reactive::prop::Prop;
+use crate::reactive::Observer;
 use crate::tree::binding::NodeBindings;
 use crate::tree::{DirtyFlags, NodeId};
 use std::rc::Rc;
@@ -60,6 +63,12 @@ pub struct SurfaceProps {
     pub position_when: Option<SurfaceGate<Position>>,
     pub anchor: Option<Anchor>,
     pub presence: Option<Prop<LayoutPresence>>,
+    /// The painted arms a call site wrote on the component tag: `if @hovered { fill=… }`.
+    ///
+    /// They land on the component's *root node*, composed over whatever the body stated, because the
+    /// call site has no box of its own and the wrapper is the one thing every component tag already
+    /// carries. Delivering them here is what makes the arm impossible to drop in silence.
+    pub paint_when: Vec<crate::dsl::PaintArm>,
     pub handlers: HandlerSet,
     pub element_ref: Option<super::element_ref::ElementRef>,
     pub portal_ref: Option<super::portal_ref::PortalRef>,
@@ -246,6 +255,7 @@ impl SurfaceProps {
             && self.position_when.is_none()
             && self.anchor.is_none()
             && self.presence.is_none()
+            && self.paint_when.is_empty()
             && self.handlers.is_empty()
             && self.element_ref.is_none()
             && self.portal_ref.is_none()
@@ -349,18 +359,56 @@ impl ElementNode for SurfaceElement {
             Rc::new(move || base().merged(part.evaluate())) as Rc<dyn Fn() -> Margin>
         });
         store.margin = margin_rule.clone();
+        // The painted arms: the body's own paint with the active arms applied over it, recomputed on
+        // the paint lane. Captured from what the inner reconcile just wrote, so "the body's paint" is
+        // literally the paint the body stated rather than a second guess at it.
+        if !p.paint_when.is_empty() {
+            let base: Rc<dyn Fn() -> LayerPaint> = match &store.paint {
+                Some(inner) => Rc::clone(inner),
+                None => {
+                    let stated = style_before.paint.clone();
+                    Rc::new(move || stated.clone())
+                }
+            };
+            let arms = p.paint_when.clone();
+            store.paint = Some(Rc::new(move || {
+                let mut paint = base();
+                let borrowed = arms.iter().collect::<Vec<_>>();
+                crate::dsl::apply_arms(&borrowed, &mut paint);
+                paint
+            }));
+        }
         store.pose = pose.is_bound().then_some(pose);
         // The subscriptions are read off the store rather than off the props that filled it: a slot
         // that holds a rule is a slot the frame has to re-resolve, so a field added to the store is
         // subscribed to by construction — there is no second list here to forget it in.
         let dyn_measure = store.has_dimension_bindings() || store.presence.is_some();
-        let dyn_paint =
-            store.z_index.is_some() || store.pose.as_ref().is_some_and(|pose| pose.is_bound());
+        let dyn_paint = store.z_index.is_some()
+            || store.pose.as_ref().is_some_and(|pose| pose.is_bound())
+            || !p.paint_when.is_empty();
         arena.get_mut(id).state.core.bindings = NodeBindings::from_store(store);
         let m_sub = dyn_measure.then(|| router.measure_sub(id, &mut runtime.borrow_mut()));
         let p_sub = dyn_paint.then(|| router.paint_sub(id, &mut runtime.borrow_mut()));
-
+        // The first frame is painted from the rule rather than one frame late from an empty bundle,
+        // and it is *resolved under the node's own paint observer*: the rule polls a condition, and a
+        // condition reads a signal or an axis, so the read is what subscribes this node to whatever
+        // the arm asks. Resolving it outside an observer would leave the arm with no dependency at
+        // all — the shape of a frame that never comes back.
+        let paint_now = {
+            let bindings = arena.get(id).state.core.bindings.clone();
+            if let Some(sub) = p_sub {
+                runtime.borrow_mut().push_observer(Observer::Subscriber(sub));
+            }
+            let resolved = bindings.inner_paint();
+            if p_sub.is_some() {
+                runtime.borrow_mut().pop_observer();
+            }
+            resolved
+        };
         let node = arena.get_mut(id);
+        if let Some(paint) = paint_now {
+            node.style.paint = paint;
+        }
         // The bounds land with the size: a static `clamp(..)` on a surface element and a signal
         // carrying one both reach the same three fields.
         // An inert arm writes the base rather than the arm, so the box keeps the statement its own

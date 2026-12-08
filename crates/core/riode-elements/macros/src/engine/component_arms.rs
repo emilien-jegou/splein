@@ -1,4 +1,4 @@
-// Responsibility: Component-tag conditional lowering — axis arms against the component's AXES, exposed-attribute arms, and the T5.9 `PropsWhen` bag.
+// Responsibility: Component-tag conditional lowering — axis arms against the component's AXES, exposed-attribute arms, and painted arms onto the root node.
 
 use proc_macro2::TokenStream as TokenStream2;
 use quote::{format_ident, quote};

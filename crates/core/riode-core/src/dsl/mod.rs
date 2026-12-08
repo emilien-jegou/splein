@@ -111,7 +111,7 @@ pub mod presence;
 pub mod presence_exit;
 pub mod ref_target;
 pub mod prop;
-pub mod props_when;
+pub mod painted_arms;
 pub mod scroll_timeline;
 pub mod reconcile_children;
 pub mod reconcile_ctx;
@@ -126,7 +126,7 @@ pub mod variant;
 
 pub use variant::VariantsExt;
 pub mod view_prop;
-pub use props_when::{PropsWhen, WhenEntry};
+pub use painted_arms::{apply_arms, PaintArm};
 #[cfg(feature = "devtools")]
 pub use view_prop::AppliedProp;
 pub use view_prop::{ApplyGroupProp, GroupViewProp};

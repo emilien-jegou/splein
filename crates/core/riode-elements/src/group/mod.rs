@@ -22,7 +22,7 @@ use riode_core::dsl::core_props::CoreProps;
 use riode_core::dsl::element::{Element, IntoElement};
 use riode_core::dsl::element_ref::ElementRef;
 use riode_core::dsl::group_def::GroupDef;
-use riode_core::dsl::{GroupViewProp, PropsWhen};
+use riode_core::dsl::{apply_arms, GroupViewProp, PaintArm};
 use riode_core::foundation::*;
 use riode_core::input::{HandlerSet, HitTest};
 use riode_core::reactive::prop::{IntoProp, Prop};
@@ -33,42 +33,20 @@ use std::rc::Rc;
 /// A condition closure paired with the prop it selects when true.
 type Conditional<T> = Vec<(Rc<dyn Fn() -> bool>, Prop<T>)>;
 
+/// One paint entry this box owns: the arm, and whether it must ride the dynamic paint path.
+///
+/// The arm itself is core's ([`PaintArm`]): the same shape a component tag's call-site arm has, so
+/// the precedence rule that decides which arm wins is one implementation
+/// ([`apply_arms`]), whether the arm was written on the box or on the tag that wraps it.
 #[derive(Clone)]
 struct GroupPropEntry {
-    order: u32,
-    name: &'static str,
-    exclusive: Option<&'static str>,
-    sequence: usize,
+    arm: PaintArm,
     dynamic: bool,
-    active: Option<Rc<dyn Fn() -> bool>>,
-    apply: Rc<dyn Fn(&mut LayerPaint)>,
 }
 
 fn apply_prop_entries(entries: &[GroupPropEntry], paint: &mut LayerPaint) {
-    let active_entries = entries
-        .iter()
-        .map(|entry| entry.active.as_ref().is_none_or(|active| active()))
-        .collect::<Vec<_>>();
-
-    for (index, entry) in entries.iter().enumerate() {
-        if !active_entries[index] {
-            continue;
-        }
-        let replaced_later = entries
-            .iter()
-            .zip(&active_entries)
-            .any(|(later, is_active)| {
-                let same_identity = later.name == entry.name;
-                let same_exclusive_group =
-                    entry.exclusive.is_some() && entry.exclusive == later.exclusive;
-                (same_identity || same_exclusive_group)
-                    && later.sequence > entry.sequence
-                    && *is_active
-            });
-        if !replaced_later {
-            (entry.apply)(paint);
-        }
-    }
+    let arms = entries.iter().map(|entry| &entry.arm).collect::<Vec<_>>();
+    apply_arms(&arms, paint);
 }
 
 #[derive(Clone, Default)]
@@ -664,33 +642,16 @@ impl GroupElement {
         // dynamic paint path or its first evaluation freezes forever.
         let dynamic = value.is_dynamic() || active.is_some();
         self.prop_entries.push(GroupPropEntry {
-            order: P::ORDER,
-            name: P::NAME,
-            exclusive: P::EXCLUSIVE,
-            sequence: self.prop_entries.len(),
-            dynamic: dynamic || active.is_some(),
-            active,
-            apply: Rc::new(move |paint| P::apply(value.evaluate(), paint)),
+            arm: PaintArm {
+                order: P::ORDER,
+                name: P::NAME,
+                exclusive: P::EXCLUSIVE,
+                // An entry with no condition is always in force: the arm's own "on" is the constant.
+                active: active.unwrap_or_else(|| Rc::new(|| true)),
+                apply: Rc::new(move |paint| P::apply(value.evaluate(), paint)),
+            },
+            dynamic,
         });
-        self
-    }
-    /// Applies a call-site conditional bag (T5.9): the arms a caller wrote
-    /// on a component tag. Entries ride the dynamic paint path and apply in
-    /// `(ORDER, NAME)` order, exactly like this group's own conditional
-    /// props — the condition reads the shared axes mask, so a call-site
-    /// `if @hovered` re-resolves when the router flips the bit.
-    pub fn when(mut self, bag: PropsWhen) -> Self {
-        for entry in bag.entries() {
-            self.prop_entries.push(GroupPropEntry {
-                order: entry.order,
-                name: entry.name,
-                exclusive: entry.exclusive,
-                sequence: self.prop_entries.len(),
-                dynamic: true,
-                active: Some(entry.active.clone()),
-                apply: entry.apply.clone(),
-            });
-        }
         self
     }
     /// Clips both axes when `on`, and neither when not — one name per flag, the same
@@ -1205,8 +1166,9 @@ impl GroupElement {
     }
 
     fn resolve_paint(&self) -> (LayerPaint, Option<Rc<dyn Fn() -> LayerPaint>>) {
-        let mut prop_entries = self.prop_entries.clone();
-        prop_entries.sort_by_key(|entry| (entry.order, entry.name));
+        // Write order, not application order: the precedence rule needs to know which arm a caller
+        // wrote last, and `apply_prop_entries` sorts by `(ORDER, NAME)` itself for the layering.
+        let prop_entries = self.prop_entries.clone();
         let has_dyn_paint = self.underlay.as_ref().is_some_and(|p| p.is_dynamic())
             || self.surface.as_ref().is_some_and(|p| p.is_dynamic())
             || self.shape.as_ref().is_some_and(|p| p.is_dynamic())

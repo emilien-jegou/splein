@@ -6,8 +6,6 @@ use crate::dsl::element::{Element, ElementNode, IntoElement};
 use crate::dsl::element_ref::ElementRef;
 use crate::dsl::reconcile_children::reconcile_children;
 use crate::dsl::reconcile_ctx::ReconcileCtx;
-#[cfg(test)]
-use crate::dsl::PropsWhen;
 use crate::foundation::*;
 use crate::input::handlers::NodeHandlers;
 use crate::input::{HandlerSet, HitTest};
@@ -649,7 +647,7 @@ mod tests {
             let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
             runtime.borrow_mut().begin_build_window();
             let cx = Cx::new(Rc::clone(&runtime));
-            let root = cx.enter_keyed("root", || ProbeTransformPage(PropsWhen::new()).into_element());
+            let root = cx.enter_keyed("root", || ProbeTransformPage().into_element());
             let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 300, 400);
             runtime.borrow_mut().end_build_window(true);
 
@@ -673,7 +671,7 @@ mod tests {
             let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
             runtime.borrow_mut().begin_build_window();
             let cx = Cx::new(Rc::clone(&runtime));
-            let root = cx.enter_keyed("root", || ProbePage(PropsWhen::new()).into_element());
+            let root = cx.enter_keyed("root", || ProbePage().into_element());
             let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 300, 400);
             runtime.borrow_mut().end_build_window(true);
 

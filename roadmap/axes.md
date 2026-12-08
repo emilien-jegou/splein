@@ -195,41 +195,6 @@ That is the "vacuously true" shape: nothing to audit, because a mismatch cannot 
 
 ## p2 — the shape is wrong, the work is larger
 
-- [ ] 🧭 **A call-site arm on a painted slot rides a bag, and it can be dropped in silence** — the
-  `*_when` family is gone (41 names, 41 twins deleted 2026-12-16) and the schema's second flag went
-  with it: `GATED` is now the whole question, the lowering has one route
-  (`.gated(condition, |g| g.setter(…))`), and a name without it is refused by name. What is left is
-  the one shape that has no setter to gate: **a painted slot on a component tag**.
-  - Why it needs its own mechanism: a prop of the component's own record takes `__when_<name>`; a
-    painted slot (`fill`, `stroke`, `outline`, `shadow`, `mask`) is not a value on the record but a
-    *stage list* on the body's box (`LayerPaint`, ordered by `(ORDER, NAME)` with exclusive families),
-    and the call site cannot reach that box. So the arm is packed into `PropsWhen` — order, name,
-    exclusive, condition, apply — and the body opts in with `<g when=props_when>`.
-  - **The bug this hides (found 2026-12-16):** `#[component]` injects `props_when` into every
-    component's arguments (`macros/src/lib.rs:128`), but the body only consumes it by *writing*
-    `when={props_when}`. A component that never writes it accepts `if @hovered { fill=0xFF0000 }` at a
-    call site, compiles, and paints nothing — where the same attribute written unconditionally is
-    refused by the record's dispatch ("`fill` is not an attribute of `Button`"). The conditional form
-    is the *less* checked of the two, which is backwards.
-  - The route, and it makes the DSL stricter in the honest direction: route the arm into the marker
-    bundle the component already declares for paint (`paint: GroupMarkerProps`, spread by
-    `{..paint}`), whose ops are `Fn(GroupElement) -> GroupElement`. The bundle gains
-    `prop_when::<M>(condition, args)`, recording `|g| g.prop_when::<M>(cond, value)` — the *same*
-    call a `<g>`'s own arm lowers to, so the two deliveries stop being two evaluations. A component
-    that declares no `paint:` bundle then refuses a conditional painted arm exactly as it refuses an
-    unconditional one, at compile time, with the message it already has.
-  - What that deletes: `dsl/props_when.rs`, `GroupElement::when`, the reserved `<g when=…>` attribute,
-    the `props_when` argument `#[component]` injects (and its MANIFEST entry), `FieldContext::props_when`
-    in `riode-widgets`, and the `when={props_when}` line in thirteen probes.
-  - Where: `core/src/dsl/props_when.rs` (delete), `core/macros/src/engine/props.rs` (the `when =`
-    dispatch arm, `__when_bag`), `core/macros/src/lib.rs` (the injected argument),
-    `elements/src/group/marker_props.rs` (`prop_when` on the bundle),
-    `elements/macros/src/engine/component_arms.rs` (the arm it emits).
-  - Gate: `if @hovered { fill=… }` on a component that declares `paint:` lands in the bundle and moves
-    its box; on one that does not, it is a compile error naming the attribute; `PropsWhen` and
-    `when=props_when` are gone from the tree, and `component_axes_probe.rs` asserts the painted half
-    through the bundle.
-
 **Both halves of the cycle question are answered (2026-12-16).** The *mediated* half (a frame that
 cannot settle) is one `unstable` incident with the stuck nodes as its detail — it cannot be a compile
 error, because the loop closes through layout or the pointer. The *direct* half was refused at last and
@@ -237,6 +202,21 @@ is a name comparison, not an analysis: `if @disabled { disabled=… }` on a comp
 naming both sides, because the arm would be evaluated against the value it sets. It is one comparison
 of two names the lowering already holds (`component_arms.rs`), so there is nothing to keep in sync —
 pinned by `direct_loop_tests`, which also pins that the same shape on a different prop is *not* refused.
+
+**A call-site arm on a painted slot lands on the root node (2026-12-16).** It used to ride a
+`PropsWhen` bag that the component's body had to consume with `<g when={props_when}>` — and
+`#[component]` injected the bag into *every* component's arguments, so a body that never wrote that
+line accepted `if @hovered { fill=0xFF0000 }` and painted nothing, while the same attribute written
+unconditionally was refused by the record's dispatch. The conditional form was the less-checked one.
+Now the arm is a `PaintArm` on `SurfaceProps` — the one wrapper every component tag already carries —
+and the wrapper composes it into the root node's paint rule, over whatever the body stated. No body
+cooperation is asked for, so none can be forgotten. The precedence rule (a later arm wins over the
+same name or the same exclusive family) moved to core with it, so a box's own arm and a tag's arm are
+one implementation. `PropsWhen`, `GroupElement::when`, the reserved `<g when=…>` attribute and the
+injected argument are gone. Two things fell out of the move and are worth keeping in mind: the rule
+has to be resolved *under the node's paint observer* at reconcile (a condition reads a signal, and the
+read is what subscribes the node — resolved outside an observer, the arm never comes back), and the
+group's paint entries now keep write order and sort internally instead of being pre-sorted.
 
 ## p3 — worth doing, nothing blocks on it
 

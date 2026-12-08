@@ -294,6 +294,15 @@ impl NodeBindings {
         false
     }
 
+    /// Evaluates the paint rule, if this node has one.
+    ///
+    /// The caller decides what an observer is: reconcile resolves it under the node's own paint
+    /// subscriber so the reads inside the rule become this node's dependencies.
+    pub fn inner_paint(&self) -> Option<LayerPaint> {
+        let b = self.inner.as_ref()?;
+        b.paint.as_ref().map(|rule| rule())
+    }
+
     /// Updates leaf-owned state without teaching core the concrete leaf type.
     pub fn update_primitive_paint(&self, primitive: &mut dyn Any) -> LeafDirt {
         let b = match &self.inner {

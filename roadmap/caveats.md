@@ -185,6 +185,19 @@ true".
 
 ## p3 — noted, nothing blocked
 
+- [ ] 🧱 **A paint rule only subscribes if it is resolved under an observer** — the surface wrapper
+  resolves a component's painted arms at reconcile, and the reads inside the arms (a signal, an axis
+  whose source is a signal) are what subscribe the node. Resolved outside an observer the arm has no
+  dependency, so the flip never requeues it and the frame never comes back: exactly the bug the
+  `PropsWhen` replacement first had. The wrapper pushes `Observer::Subscriber(p_sub)` around the
+  first resolution for this reason (`dsl/surface.rs`), and `NodeBindings::inner_paint` exists so a
+  caller other than the scheduler can decide what an observer is. Nothing enforces the rule — a
+  second caller that evaluates `paint` outside a drain would reintroduce it silently.
+  - Where: `core/src/dsl/surface.rs` (the `paint_now` block), `core/src/tree/binding.rs`
+    (`inner_paint`), `runtime/scheduler.rs` (`ObserverGuard`, the only other place that pushes one).
+  - Gate: `expose_probe::an_exposed_signal_drives_a_callers_paint` — a body that never mentions the
+    arm still repaints when the published signal flips.
+
 - [ ] 🧱 **The unsettled report is visibility, not a fix** — a frame that cannot settle is stopped at
   its budget and filed once, but the requeue keeps the loop alive: the frame pays 16 drain passes
   before layout (8 after) forever, and the incident's count grows each frame without limit. There is no

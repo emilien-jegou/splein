@@ -53,6 +53,17 @@ fragment but an opening example may not.
 
 ## Queued from features
 
+- [ ] 🧭 **A painted attribute under `if` on a component tag lands on its root, and `<g when=…>` is
+  gone** (from `axes.md`, landed 2026-12-16) — `if @open { fill=0x27272A }` written on a component tag
+  is a `PaintArm` on the surface wrapper: it paints the component's own root node, over whatever the
+  body stated, and the body no longer opts in (the reserved `when={props_when}` line and the implicit
+  `props_when` argument are deleted). Two sentences for the page that teaches conditional attributes:
+  - a painted slot is a *stage* in a layer, not a value on the props record, so its arm is delivered
+    to the root node rather than resolved by the body like a declared prop;
+  - an inert arm states nothing, so the box's own `fill` survives it — going off restores, it does not
+    freeze.
+  - Gate: the page's example writes one painted arm on a component tag and its fence compiles.
+
 - [ ] 🧭 **Every typography attribute is a binding, and a page still teaches them as constants** (from
   `clunky.md`, landed 2026-12-16) — `fs`, `fw`, `lh`, `ls`, `align`, `wrap`, `overflow`, `decoration`,
   `max-lines`, `variations`, `features`, `font-family`, `split`, `mask`, `max-chars`, `italic`,

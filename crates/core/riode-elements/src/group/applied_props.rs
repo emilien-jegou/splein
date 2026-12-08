@@ -15,7 +15,7 @@ use riode_core::dsl::AppliedProp;
 pub(super) fn applied(entries: &[GroupPropEntry]) -> Vec<AppliedProp> {
     let mut sorted: Vec<(u32, &'static str)> = entries
         .iter()
-        .map(|entry| (entry.order, entry.name))
+        .map(|entry| (entry.arm.order, entry.arm.name))
         .collect();
     sorted.sort_by_key(|(order, name)| (*order, *name));
     sorted

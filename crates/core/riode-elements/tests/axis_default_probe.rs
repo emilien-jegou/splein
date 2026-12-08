@@ -31,7 +31,7 @@ mod probe {
     fn Panel(#[axe(group)] axes: PanelAxes) -> impl IntoElement {
         let height = axes.progress().get() * 100.0 + 10.0;
         view! {
-            <g key={"panel"} when={props_when} @=axes w=100.0 h={height} />
+            <g key={"panel"} @=axes w=100.0 h={height} />
         }
     }
 

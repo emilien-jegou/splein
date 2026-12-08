@@ -4,7 +4,6 @@ use std::rc::Rc;
 
 use riode_core::dsl::axis::Axes;
 use riode_core::dsl::element::IntoElement;
-use riode_core::dsl::PropsWhen;
 use riode_core::dsl::flip::use_ref;
 use riode_core::dsl::LeafBuilder;
 use riode_core::foundation::{Chain, Color, Solid, Sizing};
@@ -72,19 +71,16 @@ pub(crate) struct FieldSpec {
 }
 
 /// The state a component's `#[axe] focused` declaration provides: the shared
-/// handle the ring's condition reads and the engine writes, and the call-site
-/// conditional bag.
+/// handle the ring's condition reads and the engine writes.
 pub(crate) struct FieldContext {
     /// The component's axes handle.
     pub(crate) axes: Axes,
-    /// The call-site `if @axis { … }` bag (T5.9).
-    pub(crate) props_when: PropsWhen,
 }
 
 impl FieldContext {
-    /// Resolves the context from the handle and the call-site bag.
-    pub(crate) fn of(axes: Axes, props_when: PropsWhen) -> Self {
-        Self { axes, props_when }
+    /// Resolves the context from the handle.
+    pub(crate) fn of(axes: Axes) -> Self {
+        Self { axes }
     }
 }
 
@@ -98,7 +94,6 @@ pub(crate) fn field(ctx: FieldContext, spec: FieldSpec) -> GroupElement {
     let mask = ctx.axes.clone();
     let mut field_box = group()
         .axes(ctx.axes)
-        .when(ctx.props_when)
         // The ring reads the same mask the router writes (T5.8); with
         // focus-within it lights the frame the run inside takes focus.
         .prop_when::<stroke_prop>(

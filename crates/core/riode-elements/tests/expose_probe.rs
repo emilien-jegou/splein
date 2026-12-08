@@ -38,7 +38,7 @@ mod probe {
         expose!(open = open);
         let toggle = open;
         view! {
-            <g @=axes when={props_when} w=100.0 h=100.0>
+            <g @=axes w=100.0 h=100.0>
                 <g on:click={move |_| toggle.toggle()} w=20.0 h=20.0 fill=0x333333 />
             </g>
         }

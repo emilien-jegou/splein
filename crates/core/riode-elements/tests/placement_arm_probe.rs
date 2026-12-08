@@ -33,7 +33,7 @@ mod probe {
             <col
                 key={"pin"}
                 @=axes
-                when={props_when}
+               
                 if @pinned { anchor=Anchor::Center }
                 w=300.0
                 h=200.0

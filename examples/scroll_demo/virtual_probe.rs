@@ -16,7 +16,6 @@
 // This isolates offscreen rendering from compositor and window pacing; it
 // does not establish that every pipeline stage is sound.
 
-use riode::prelude::PropsWhen;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -75,7 +74,7 @@ fn main() {
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     runtime.borrow_mut().begin_build_window();
     let cx = Cx::new(Rc::clone(&runtime));
-    let root = cx.enter_keyed("root", || Page(PropsWhen::new()).into_element());
+    let root = cx.enter_keyed("root", || Page().into_element());
     let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, w, h);
     runtime.borrow_mut().end_build_window(true);
 

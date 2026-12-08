@@ -35,7 +35,7 @@ mod probe {
         expose!(progress = progress);
         let fill = progress;
         view! {
-            <g @=axes when={props_when} w=100.0 h=100.0>
+            <g @=axes w=100.0 h=100.0>
                 <g on:click={move |_| fill.set(1.0)} w=20.0 h=20.0 fill=0x333333 />
             </g>
         }
@@ -120,7 +120,7 @@ mod probe {
             <g
                 key={"track"}
                 @=axes
-                when={props_when}
+               
                 w={@progress * 300.0 + 40.0}
                 h=20.0
                 fill=0x333333
@@ -182,7 +182,7 @@ mod probe {
             <g
                 key={"frame"}
                 @=axes
-                when={props_when}
+               
                 w={w}
                 h=20.0
                 fill=0x333333
@@ -230,7 +230,7 @@ mod probe {
             <g
                 key={"dial"}
                 @=axes
-                when={props_when}
+               
                 w=100.0
                 h=20.0
                 fill=0x333333
@@ -296,7 +296,7 @@ mod probe {
             <g
                 key={"row"}
                 @=axes
-                when={props_when}
+               
                 w={@item.width}
                 h=20.0
                 fill=0x333333

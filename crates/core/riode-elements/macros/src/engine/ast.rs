@@ -231,9 +231,8 @@ pub(crate) fn element_expr(el: &Element, flow: &FlowTables) -> syn::Result<Token
     // for this crate context; the dispatch body names neither.
     let core = riode_macro_support::runtime_paths::facade_ident();
     let attr_macro = format_ident!("{}_attr", tag);
-    // T5.9: call-site arms pack into a `PropsWhen` bag. The component's
-    // body applies it to its box (`<g when=props_when>`), where the
-    // conditions re-evaluate at runtime against the shared mask.
+    // A call-site arm on a prop the record does not serve rides the surface wrapper onto the
+    // component's own root node (`PaintArm`), where the condition re-evaluates on the paint lane.
     // T6.3: string literals in arms parse through the key's grammar — the
     // element syntax base resolved HERE, for this crate context.
     let elements = riode_macro_support::runtime_paths::elements_path();

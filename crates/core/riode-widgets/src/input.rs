@@ -51,7 +51,7 @@ pub fn Input(
     #[axe(group)] axes: InputAxes,
 ) -> impl IntoElement {
     field(
-        FieldContext::of(axes.handle(), props_when),
+        FieldContext::of(axes.handle()),
         FieldSpec {
             initial: value.unwrap_or_default(),
             single_line: true,

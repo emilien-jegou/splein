@@ -33,7 +33,7 @@ mod probe {
             <col
                 key={"strip"}
                 @=axes
-                when={props_when}
+               
                 gap=8.0
                 if @wide { gap=40.0 }
                 w=300.0
@@ -59,7 +59,7 @@ mod probe {
             <col
                 key={"switch"}
                 @=axes
-                when={props_when}
+               
                 gap=8.0
                 if @wide { row gap=40.0 }
                 w=300.0

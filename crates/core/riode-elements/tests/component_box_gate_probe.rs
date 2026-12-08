@@ -38,7 +38,7 @@ mod probe {
             <g
                 key={"panel"}
                 @=axes
-                when={props_when}
+               
                 w=100.0
                 h=40.0
                 fill=0x333333

@@ -543,7 +543,6 @@ pub(crate) fn expand_props(
             key: ::std::option::Option<#runtime::foundation::Key>,
             surface: #runtime::dsl::SurfaceProps,
             axes: #runtime::dsl::axis::AxisBits,
-            props_when: #runtime::dsl::PropsWhen,
         }
 
         impl #impl_g #public_props #ty_g #where_c {
@@ -560,7 +559,6 @@ pub(crate) fn expand_props(
                     key: None,
                     surface: #runtime::dsl::SurfaceProps::new(),
                     axes: #axes_init,
-                    props_when: ::core::default::Default::default(),
                 }
             }
 
@@ -588,24 +586,23 @@ pub(crate) fn expand_props(
             }
             #(#axes_builder_methods)*
 
-            /// Attaches the call-site conditional bag (T5.9): the arms a
-            /// caller wrote as `if @axis { prop=value }` on this component
-            /// tag. The body applies it to its box with `when=props_when`.
-            pub fn props_when(mut self, bag: #runtime::dsl::PropsWhen) -> Self {
-                self.props_when = bag;
-                self
-            }
-
             /// One call-site arm the record does not serve: a painted slot
             /// (`fill`, `stroke`, …). The marker is resolved absolutely, so the
-            /// arm needs no import at the call site, and the entry rides the bag
-            /// to the box, which is what owns paint.
-            pub fn __when_bag<P: #runtime::dsl::GroupViewProp>(
+            /// arm needs no import at the call site.
+            ///
+            /// The arm rides the surface wrapper onto this component's *root* node, composed over
+            /// whatever the body stated — a painted slot is a stage in a `LayerPaint`, not a value
+            /// the record can hold, and the wrapper is the one thing every component tag carries.
+            /// That is also what stops the arm being accepted and dropped: no body cooperation is
+            /// asked for, so none can be forgotten.
+            pub fn __painted_arm<P: #runtime::dsl::GroupViewProp>(
                 mut self,
                 condition: impl Fn() -> bool + 'static,
                 args: impl #runtime::reactive::prop::IntoProp<P::Args>,
             ) -> Self {
-                self.props_when.push(#runtime::dsl::PropsWhen::of::<P>(condition, args));
+                self.surface
+                    .paint_when
+                    .push(#runtime::dsl::PaintArm::of::<P>(condition, args));
                 self
             }
 
@@ -617,7 +614,6 @@ pub(crate) fn expand_props(
             #bundle_method
 
             pub fn build(self) -> #runtime::__contract::Element {
-                let props_when = self.props_when;
                 let props = #public_props { #(#takes,)* key: self.key, surface: self.surface };
                 #axes_value
                 let el = #runtime::dsl::component::IntoElement::into_element(#component_call);
@@ -809,7 +805,7 @@ fn attr_dispatch(
     // runtime-path rewrite, so the painted slot resolves in the caller's crate without an import.
     arms.push(quote! {
         ($key:ident = $v:expr, when = $c:expr, marker = $marker:ty, syntax = $syntax:path, core = $core:ident) => {
-            |__b| __b.__when_bag::<$marker>($c, $v)
+            |__b| __b.__painted_arm::<$marker>($c, $v)
         };
     });
     arms.push(quote! {
@@ -1493,12 +1489,9 @@ fn component_call(
     arg_names: &[TokenStream2],
     group: Option<(&syn::Ident, &Type)>,
 ) -> TokenStream2 {
-    // T5.9: every component body receives the call-site conditional bag as
-    // an implicit `props_when` parameter, before the axes handle. The
-    // implicit names join the list, so a zero-prop component still gets a
+    // The implicit names join the list, so a zero-prop component still gets a
     // well-formed call.
     let mut call: Vec<TokenStream2> = arg_names.to_vec();
-    call.push(quote! { props_when });
     if let Some((ident, _)) = group {
         call.push(quote! { #ident });
     }
