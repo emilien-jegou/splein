@@ -15,62 +15,24 @@ is a hint, the symbol is the claim.
 The direction already agreed and half-shipped: a prop owns its literal grammar and its
 diagnostics; `view!` lowering emits the property's macro path and knows nothing else.
 
-- [ ] 🧭 **`format!`-style holes in grammar values** — `shadow="0 8 {blur} 0 #00000040"`,
-  `filter="grayscale, saturate {amount}"`. **Landed for the eight grammars whose value has a runtime
-  parser (2026-12-15); the four that remain need a prop channel, not a parser.**
-  - How it works now: the literal is scanned by `crate::holes` — the *same* brace scanner `view!`'s text
-    interpolation uses, so `{{` means one thing in this crate — and split at expansion
-    (`value_parser/holes.rs`). Fixed text stays a compile-time grammar parse, so a typo is still a build
-    error; each hole is parsed as a Rust **expression** at expansion and re-spanned onto the attribute,
-    because `syn::parse_str` answers tokens belonging to the proc macro and the name the hole reads
-    (`blur`) lives in the author's context — without the re-span it is a hygiene error, not a
-    resolution. The lowered value is `Prop::Dynamic(move || { let rendered = format!(…); T::from_str(…)
-    .unwrap_or(identity) })`, which the marker channel already carries: a live paint prop was spellable
-    all along (`IntoPropValue` has the `Fn() -> T` impl), pinned by
-    `riode-elements/tests/live_paint_probe.rs`.
-  - Done: `shadow` (`Shadow::elevation(0.0)` as the identity), `filter` (`ColorMatrix::identity`),
-    `fill` (`Paint::List(vec![])`, which paints nothing), `outline` and `stroke` (a zero-width ring and
-    a zero-width edge, from `OutsetStroke::from_str` / `Stroke::from_str`), `shape`
-    (`Shape::rect()`, the box unclipped), `mask` (`empty_mask()`, the same covers-nothing box
-    `parse_mask` falls back to) and `transform` (`Transform::IDENTITY`, the box where it sits). A hole
-    formats with `{}`, so the value has to be `Display` — which is why `Color` grew the grammar's own
-    spelling (`#RRGGBB`, `#RRGGBBAA` when it is not opaque):
-    `fill="linear-gradient(90deg, #101014, {tint.get()})"` needs the colour to print as the string the
-    grammar reads back, and printing it that way is worth having for a theme file or a panel too.
-    Pinned by `holes_tests` (split, order, escapes, three refusals), `shadow_tests::
-    a_hole_lowers_to_a_dynamic_prop`, `filter_hole_tests`, `paint_hole_tests`, `geometry_tests::
-    a_holed_geometry_value_lowers_to_a_dynamic_prop` and `mask_tests::a_holed_mask_lowers_to_a_dynamic_cut`
-    (holed lowers dynamic, hole-free stays compile-time, and the identity is the one the checked door
-    uses), `color_display_tests` (the print round-trips through the parser), and
-    `live_paint_probe::holed_geometry`, a `view!` that compiles with every holed grammar in one box.
-  - **The quiet twin.** Three of these grammars had a *checked* runtime door that asserts on a bad
-    string (`Shape::parse`, `parse_mask`, and `Color`'s `FromStr` family before it). A hole re-reads its
-    text on every signal change, so asserting in the middle of a frame is the one outcome a live value
-    must not have: `Shape::try_parse` and `try_parse_mask` are the same parser answering `Err`, the
-    checked doors are now thin wrappers that assert *once* around them, and the attribute path keeps its
-    loudness. One parser, two dispositions, and the disposition is chosen by who is reading.
-  - **Remains: four grammars whose setter takes a value, not a prop** — `transition`
-    (`impl Into<Transition>`), `drag` (`DragSpec`), `phases` (`exit=`/`enter=`, an `impl Into<String>` the
-    element re-parses) and `timeline` (same shape as `phases`). Each has a `FromStr` already; what is
-    missing is the *channel*: a `{hole}` lowers to a producer, a producer needs a prop slot, and these
-    four store the value itself. That is a change to the setter and to where the value is consumed, not
-    to the grammar, so it is a row of its own and not a hole row. Until then a hole there is refused by
-    name, like `text_shadow=`'s.
-  - `text_shadow=` (`GlyphShadow`) is refused *by name* rather than lowered: it has no runtime parser,
-    and a hole that silently did nothing would be worse than an error. That is the rule for every
-    grammar until its row lands.
-  - Gate: `blur`'s signal re-evaluates the hole and nothing else; hole-free literals emit byte-identical
-    uniforms to today.
-
-  ```rust
-  // before — a computed stop has no string form, so the whole shadow becomes a constructor
-  <g shadow="0 8 24 #00000066" />                      // the literal, no live part
-  <g shadow={Shadow::blur(blur.get())} />              // the value, restated by hand
-
-  // after — the literal keeps its grammar and takes the live segment
-  <g shadow="0 8 {blur.get()} #00000066" />
-  <g filter="grayscale, saturate {amount}" />
-  ```
+- [!] 🧭 **Holes in the four grammars whose setter takes a value, not a prop** — deferred
+  *(2026-12-15)*: `transition`, `drag`, and the `phases`/`timeline` pair (`exit=`/`enter=`/`timeline=`)
+  are the only grammars with no `{hole}` support, and the blocker is the channel rather than the
+  parser — each already has a `FromStr`, but each *stores the value* (`Option<Transition>`,
+  `DragSpec`, a `String` the element re-parses) instead of a `Prop<T>`, so a producer has nowhere to
+  land.
+  - Why deferred: making a slot a prop is a setter-and-consumer change in four places, and a live
+    transition or drag would buy something no author has asked for. The live cases that *do* come up
+    are covered today — a conditional transition is `if @flag { transition="spring" }`, and a computed
+    one is `transition(Transition::spring(...))` with the parameters as Rust values. Meanwhile a hole
+    in these four is refused *by name* at expansion, which is the honest answer until a screen wants
+    the fifth case.
+  - What it takes, when one does: the slot becomes a prop, the consumer evaluates it where it reads
+    (the presence/enter/exit resolution and the drag installer), and the emitter drops to the same
+    `Prop::Dynamic(format! → FromStr → identity)` shape the eight landed grammars use. `text_shadow=`
+    stays refused regardless — `GlyphShadow` has no runtime parser at all.
+  - Where: `riode-elements/src/group/mod.rs` (`transition`, `exit`, `enter`, `timeline`, `drag`),
+    `riode-primitives/src/props.rs`, `engine/{transition,drag,phases,timeline}.rs`.
 
 ## Tooling surface the DSL has to expose
 

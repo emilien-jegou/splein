@@ -98,7 +98,13 @@ are relative to `crates/core/riode-core/src/` unless they start with `crates/`, 
     *sequence* (`animate="opacity 1 then y 0"`), or a pose whose axes cannot be spelled as props.
     Until then, `animate=` would be a second spelling of four props.
 
-- [ ] 🧭 **Variant propagation to children, and orchestration inside a variant.** `VariantMachine`
+- [!] 🧭 **Variant propagation to children, and orchestration inside a variant** — deferred
+  *(2026-12-15)*: **nothing in the tree uses `use_variants`.** The hook has no caller outside
+  `riode-core`, so building parent-name propagation, `stagger_children` and a `variants=` attribute on
+  top of it would be two layers of speculative surface: a spelling decided without the screen that
+  needs it, and a mechanism with nothing to exercise it. The reason to build it is a real list that
+  reveals item-by-item; until such a screen exists, the per-hook form is the honest answer and this
+  item is a note about what the hook does not do. `VariantMachine`
   (`anim/variant.rs`) maps names to timelines and holds nothing else: a child does not resolve its
   parent's active name against its own variants, and there is no `staggerChildren`/`delayChildren`
   equivalent. There is also no `variants=` attribute — only the `use_variants` hook.
@@ -119,7 +125,10 @@ are relative to `crates/core/riode-core/src/` unless they start with `crates/`, 
 
 ## Presence
 
-- [ ] 🧭 **Presence: the entrant that waits for the leaver.** `PresenceMode` has `Wait` and `Pop`, and
+- [!] 🧭 **Presence: the entrant that waits for the leaver** — deferred *(2026-12-15)*: no screen
+  needs it yet, and the two honest designs below each cost a real thing (tree surgery with an
+  insertion op, or a re-derivation with different semantics). Named rather than rediscovered, taken
+  when an app asks. `PresenceMode` has `Wait` and `Pop`, and
   both are about **flow**: `Wait` keeps the leaver in the parent's child order until its exit lands,
   `Pop` takes it out at once so siblings reflow while it ghosts. Neither is about *concurrency*, and
   this item was written as if one were — "a tab switch that fades through rather than out-then-in"
