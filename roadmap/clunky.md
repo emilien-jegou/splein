@@ -54,23 +54,6 @@ item carries a priority: `p1` is "an app author meets this today".
     `riode-core/src/reactive/prop.rs` (`IntoProp` impl surface).
   - Gate: `-p riode --all-targets` compiles and `group_page_snippets` passes.
 
-- [PENDING] 🐛 **`on:click={self.close}` is a call, and the spelling has to be chosen** — the lowering
-  rewrites a *field access* on an `on:` attribute into `move |_| (self).close()`, so a value reads as a
-  call and a field holding a closure is called instead of forwarded.
-  - Why: the sugar fires on syntax shape; nothing about the source says "this will be invoked".
-  - Where: `riode-elements/macros/src/primitives/attr.rs` (`attr_value`).
-  - Gate: one rule with one meaning, documented on `01ViewMacro.mdx`.
-  - The owner's call: **A** braces always mean "this expression is the handler" (delete the rewrite, cost
-    is one closure per method handler), or **B** a bare value means "call this method with the event"
-    (`on:click=self.close`), keeping braces unambiguous.
-
-  ```rust
-  // A (predictable, verbose)
-  <g on:click={move |_| self.close()} />   <g on:click={close} />
-  // B (predictable, one new grammar rule)
-  <g on:click={move |_| self.close()} />   <g on:click=self.close />
-  ```
-
 - [ ] 🧭 **A text leaf's own attribute has no conditional form** — `color`, `fs`, `wrap`,
   `max_lines` and the rest are *setters* on the run builder: they take a value once, at build. Only
   the named properties (`text:color`, `text:text_shadow`) are deferred entries that re-apply, so a

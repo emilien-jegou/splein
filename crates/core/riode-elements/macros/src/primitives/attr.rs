@@ -86,6 +86,21 @@ pub(crate) fn strip_braces(block: &syn::Block) -> TokenStream2 {
     block.to_token_stream()
 }
 
+/// The value an attribute lowers to, and the one place a handler is not just a value.
+///
+/// **A handler expression is the handler**, with one exception Rust forces: a method path has no
+/// value. `on:click={close}` is a function item, which is a `Fn`, so it is handed over as written.
+/// `on:click={count.increment}` names a method on a signal — `increment(&self)` — and Rust has no
+/// partial application to turn that into a value, so the macro supplies the call: `move |_| (count).
+/// increment()`. The event is dropped, because the methods this serves take none; a handler that
+/// wants it is written as a closure.
+///
+/// That is the whole rule, and it is *not* "a field access is special": the shape decides, and the
+/// shapes are Rust's own. A field holding a handler (`on:click={state.on_close}`) does not become a
+/// call either — it fails to compile, because `(state).on_close()` asks for a method, so nothing is
+/// silently invoked that the author meant to forward. Forwarding that value is a shape change, the
+/// same one Rust asks for in call position: parentheses, `on:click={(state.on_close)}` — the value,
+/// not a call — or a closure when the event is wanted, `on:click={move |e| (state.on_close)(e)}`.
 pub(crate) fn attr_value(key: &str, attr: &KeyedAttribute) -> TokenStream2 {
     if key.starts_with("on:") {
         if let Some(syn::Expr::Field(syn::ExprField { base, member, .. })) = attr_expr(attr) {
