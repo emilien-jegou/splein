@@ -93,6 +93,22 @@ framework's own grammar module — while `fill=` and `stroke=` do, because they 
 `Shape` is deliberately not in the prelude (the six paint *values* are), which is why the import is part
 of the example instead of an implicit.
 
+## A spacing prop is one field, and an arm restores, 2026-12-16
+
+Two pages, one rule. `04MarginPadding` replaced "the side form" and "which declaration wins" with `## One
+field, written in parts` (rank, a live part, and the fact that `p` takes a whole `Padding` while a part
+takes a number) and `## An arm on a part states nothing when it is off` (4 at rest, 16 pressed, 4 again —
+`padding_part_probe`, including the margin twin). `40PropReference` split the two spacing rows into four
+(whole box versus part, per family) and gained `### Arms: a value composes, an arm restores`: the rule,
+the write-order surprise that a base must come *before* its arm, the list of families that carry one, and
+the three folds — `anchor` implies `absolute`, `axis=` implies clip/scroll/rubber-band, and `scroll` is a
+node kind whose arm is refused.
+
+Compiled before it was written, and two claims were corrected by doing so. A live flow field is **typed**
+— `justify` takes a `Distribution` and `gap` a `Gap`, so a producer returns those, not a string or an
+`f32`. And `overscroll` is not on the layout table at all: it is refused on `<g>` ("belongs to a scroll
+viewport"), so it is taught as the viewport's arm rather than among the geometry ones.
+
 ## What an arm on a component tag writes, 2026-12-16
 
 `38Components` gained `### What an arm on a component tag can write`, replacing a paragraph that had
@@ -567,52 +583,6 @@ example must be *self-contained* (declare the helper, or use the real door), and
 fragment but an opening example may not.
 
 ## Queued from features
-
-- [ ] 🧭 **A spacing prop is one field written in parts, and the pages teach a setter per name**
-  (landed 2026-12-16) — `p=8 px=4` is one `Prop<Padding>` the parts merge into, so a part may be a
-  signal (`px={gutter}`) and the parts keep `Padding`'s precedence (the more specific declaration wins,
-  an equal one by write order). An arm on a part is the plain setter under a gate, and an arm that is
-  *off* states nothing: `p=4 if @pressed { p=16 }` reads 4 when the arm is off, not zero.
-  - Why: the reference lists `p`/`px`/`pt`/… as independent setters, which reads as "last wins" and as
-    "static only"; both are wrong, and a reader who believed either would write a padding that
-    silently collapses.
-  - Where: the spacing reference and `01ViewMacro.mdx` (where attributes as values are introduced).
-  - Gate: the page says parts merge with precedence rather than overriding, shows a live part, and
-    shows the arm reading the base when it is off.
-  - Also: `p` takes a whole `Padding` (so `p="10 20"` and `p={Padding::symmetric(…) }` both read) and a
-    side takes a number — the page should not imply `p={4}` and `px={4}` are interchangeable. Margin is
-    the same story one word over (`m`/`mx`/…), so the reference should present the two families
-    together rather than as fourteen independent setters.
-  - Second half (2026-12-16): `overscroll`, `is_overlay` and `isolate_children` are live now too — they
-    take a value *or* a producer (`overscroll={producer}`), which the reference lists as plain values.
-    The rule a page can state in one line: a part merges, a value composes, and an arm that is off
-    leaves whatever the box already said.
-  - Scroll half (2026-12-16): `scrollable` takes an arm, and what being a viewport *implies* — it clips,
-    it scrolls, it gets a rubber band — is one rule rather than three writes, so the page says it once:
-    `axis=` makes the box a viewport and implies the rest; an arm may withdraw the hint but not the clip.
-    `scroll` (the axis itself) is a *node kind*, not a value: an arm there is refused, and the page says
-    why — a viewport is registered at build, so a conditional one would be a lie.
-  - Clip half (2026-12-16): `clip`, `clip-x` and `clip-y` compose an arm, and the reference must say the
-    precedence is *write order* — `clip=true clip-x=false` cuts the vertical axis only, and an inert arm
-    states nothing about its axis rather than `false`. A page that lists the three as independent
-    setters leaves a reader to guess, which is the one thing this trio cannot afford.
-  - Placement half (2026-12-16): `position`, `absolute`, `anchor` and `aspect_ratio` compose an arm too,
-    and `anchor` implies `absolute` — the fold states that once, so `if @pinned { anchor=Center }` places
-    the box and takes it out of the flow without a second `absolute` in the arm. A page says the rule
-    beside the reference's `position` row rather than leaving it to be discovered.
-  - Flow half (2026-12-16): `col`, `row`, `justify`, `items`, `place`, `gap`, `gap_x`, `gap_y` and
-    `flow_wrap` compose an arm too, so `if @pressed { gap=16 }` on a `<col>` states the spacing while the
-    arm holds and gives the tag's own `gap` back when it does not, and `justify`/`items`/`place` take a
-    live value (`justify={space}`) where the reference lists enumerated words only. A page states the
-    rule once: a flow field is a value, so an arm replaces it and an inert arm restores it.
-  - Third half (2026-12-16): the geometry values join them — `w`, `h`, `z`, `transform`, `visible`,
-    `scroll_offset_x`, `scroll_offset_y` all read a base *and* accept an arm, so `w=100 if @wide { w=320 }`
-    needs no `_when` spelling and the reference's "arms" column is one rule for every value now, not a
-    short list. A page can stop saying "these three take an arm"; it says a value composes.
-  - **A composed arm reads the base written before it, in write order.** `w=100 if @wide { w=320 }` is
-    "320 while wide, else 100", but `if @wide { w=320 } w=100` ends at 100 — the plain write *after*
-    the arm replaces the composed prop rather than becoming its fallback. This is the one place a
-    reader can be surprised, so the page puts the base first in every example and says why.
 
 - [ ] 🧭 **A view that never settles reports one row, and no page says the engine has a budget**
   (behaviour change, 2026-12-16) — an axis that drives a prop whose evaluation writes it back (through
