@@ -25,7 +25,7 @@ those entries say **Decided:** and the verdict, so the next reader does not re-a
 
 | # | tag | what | the cost in one line |
 | --- | --- | --- | --- |
-| 1 | 🐞 | A paint prop has no reactive source, and `Paint`/`Fill` are unnameable while `Solid` — a selection pass — is in the prelude | The one prop a theme needs live accepts four concrete types and no wrapper, and the name the prelude gives you is the wrong "solid". |
+| 1 | 🐞 | A slot takes a handle whose inner type is already the slot type, and the cells that bridge a source to a target are hand-written | `w={f32_signal}` works and `w={size_signal}` does not; `fill={paint_signal}` works and `fill={color_signal}` does not — same prop, same wrapper, opposite answer. |
 | 2 | 🐞 | A component prop is a value evaluated at the call site | A one-shot body plus eager props means a prop that changes can produce no change at all — Solid's one-shot bodies without Solid's lazy getters. |
 | 3 | 🐞 | `on:click={self.close}` is rewritten into `move \|_\| self.close()` | A value that reads as a value is a call. A field holding a closure is called instead of forwarded. |
 | 4 | 🐞 | Every `#[component]` function takes a hidden `props_when` argument | `App::run(\|\| Page(PropsWhen::new()))` — the entry point of every app mints an implementation detail. |
@@ -57,6 +57,9 @@ those entries say **Decided:** and the verdict, so the next reader does not re-a
 | 30 | 🌀 | `fw` is a raw `u16` while every other scalar is a newtype | `<text fs=13>` takes `Px`; `<text fw=600>` takes an integer. |
 | 31 | 🌀 | A bare attribute lowers to `true` whatever the setter wants | `<text wrap>` becomes `.wrap(true)` and the error is about `bool`. |
 | 32 | 🌀 | `_at` means a directory, a root, a source and an index | Four hooks, four meanings, one suffix. |
+| 33 | 🌀 | A conditional attribute works for some props and is a compile error for the rest | `if @hovered { w=320 }` and `gap=12` compile; `role="button"` and `hit_test="opaque"` are refused — the difference is a schema flag. |
+| 34 | 🌀 | Six bound families for one "give this prop a value" gesture | Three props of one inspector row need three different spellings, and only one of them can be live. |
+| 35 | 🌀 | Five types for one length, and the sides take the only one with no liveness | `p=8` is `Padding`, `pt=4` is `Px`, `w=8` is `Sizing`. |
 
 Everything below is the long form. The rest of the file keeps the 2026-12-15 pass and the items it
 found, now tagged the same way.
@@ -65,18 +68,27 @@ found, now tagged the same way.
 
 ## Values and dynamism
 
-🐞 **A paint prop cannot be dynamic in any spelling, and the reason is the blanket impl.** `fill`
-takes `IntoPropValue<Paint>`, implemented for exactly four types — `Paint`, `Color`, `Gradient`,
-`u32` — and for nothing else. `Prop<T>` gets its conversion from the blanket
-`impl<T: Clone + 'static> IntoPropValue<T> for Prop<T>`, which yields `IntoPropValue<Color>` for
-`Prop<Color>` and never `IntoPropValue<Paint>`. Rust does not chain, so:
+🐞 **The handle impls are generic over the slot type; the value impls are per source — so the two
+halves do not compose.** `IntoPropValue<T> for Signal<T>` is one generic impl, and it is why
+`opacity={signal}` works. `IntoPropValue<Paint>` is written by hand for `Paint`, `Color`, `Gradient`
+and `u32`. Rust does not chain, so a wrapper around a *source* never reaches a slot declared as the
+*target*:
 
 ```rust
-<g fill=0x1C1C22 />                                  // u32 → Paint        ✓
-<g fill={Color::rgb(28, 28, 34)} />                  // Color → Paint      ✓
-<g fill={computed(move || Color::rgb(28,28,34))} />   // Prop<Color>        ✗ no IntoPropValue<Paint>
-<g fill={theme.fill} />                              // Signal<Paint>      ✗
+<g fill=0x1C1C22 />                                  // u32 → Paint          ✓ (value, per source)
+<g fill={Color::rgb(28, 28, 34)} />                  // Color → Paint        ✓
+<g fill={paint_signal} />                            // Signal<Paint>        ✓ (handle, per slot)
+<g fill={color_signal} />                            // Signal<Color>        ✗
+<g fill={computed(move || Color::rgb(28,28,34))} />   // Computed<Color>      ✗
+<g w={f32_signal} />                                 // Signal<f32>          ✓ — hand-written
+<g w={size_signal} />                                // Signal<Size>         ✗
 ```
+
+The conversion is a matrix of *sources* against *slot types*, and every cell in it is a hand-written
+impl: `Signal<f32> → Sizing` exists because someone needed it, `Signal<Size> → Sizing` does not
+although `Size → Sizing` does. That is the same defect as the two trait names, one dimension further
+out — and the `U: From<T>` shape in the proposal deletes the matrix by deriving every cell from the
+`From` impl the types already carry.
 
 🌀 **`Paint`, `Fill` and `Solid` are three different things, and only the least useful is in the
 prelude.** The enum a paint *is* is `Paint { Solid(Color), Gradient(Gradient), List(Vec<Paint>) }`; the
@@ -138,8 +150,9 @@ happen to have an impl:
 
 `IntoProp<T>` is implemented for `Prop<T>`, `Signal<T>`, `Computed<T>` and `Ctx<T>` as a family — so
 `Ctx<String>` and `Ctx<f32>` are fine everywhere a `String` or an `f32` is accepted — but `Sizing`
-and `Paint` are newtypes that received a short, hand-written list instead, and the paint slot never
-got one. The article on context has the example that proves it: a `Ctx<Color>` has nowhere to go.
+and `Paint` are newtypes that received a short, hand-written list instead, and neither list crosses
+from a source type to the slot (see the matrix above). The article on context has the example that
+proves it: a `Ctx<Color>` has nowhere to go.
 
 🌀 **Accessibility is dynamic nowhere.** `role` takes `Role`, `label` takes `impl Into<String>`,
 `tab_index` takes `i32`. A box whose role or name changes with state — the one case a screen reader
@@ -288,6 +301,106 @@ half of `IntoProp` (the value blanket covers it); turn the leaf `impl Into<X>` s
 `impl IntoProp<X>`; drop the eager `.evaluate()`/`.into()` in the generated component setters; replace
 `IntoSplice`'s text list with `Child`. It is wide and mechanical, and it removes code rather than
 adding it.
+
+## What one slot opens elsewhere
+
+If the slot is one type and every source converts into it, five other enumerations in the same
+surface have no reason to exist. Each is listed with what it costs at a call site today.
+
+🌀 **Six bound families for one idea.** Every setter in `GroupElement` was written by hand, so the
+same "give this prop a value" gesture has six shapes:
+
+| bound | setters | live? | literal? |
+| --- | --- | --- | --- |
+| `impl IntoPropValue<X>` | `fill`, `opacity`, `shadow`, `stroke`, `filter`, `blend`, `prop` | yes, per slot | via grammar |
+| `impl Into<X>` | `p`, `m`, `gap`, `items`, `justify`, `place`, `position`, `anchor`, `cols`, `flow_wrap` | no | via grammar |
+| `impl Px` | `pt`/`pl`/`pr`/`pb`, `px`/`py`, `mt`…`my`, `min_w`/`max_w`, `min_h`/`max_h`, `gap_x`/`gap_y`, `grow`, `fs` | **no** | no |
+| `bool` | `absolute`, `clip`, `clip_x`, `clip_y`, `disabled`, `isolate_children`, `is_overlay`, `scrollable`, `reserve` | no | bare |
+| `X` bare | `hit_test(HitTest)`, `cursor(CursorIcon)`, `axis(ScrollAxis)`, `scroll(ScrollAxis)`, `overscroll(f32)`, `drag(DragSpec)` | no | via grammar |
+| `impl Fn() -> bool` + value | the 43 `*_when` twins | the value is | no |
+
+```rust
+// one row of an inspector, six props, three answers
+<g w={width} />          // ✓ Signal<f32>
+<g min_w={width} />      // ✗ impl Px
+<g p={pad} />            // ✗ Into<Padding>
+<g gap={gap} />          // ✗ Into<Gap>
+<g fill={bg} />          // ✗ unless bg: Signal<Paint>
+<g hit_test={ht} />      // ✗ HitTest, bare
+<g disabled={off} />     // ✗ bool, bare
+```
+
+After the proposal: one bound, `impl IntoProp<Slot>`, on all of them.
+
+🌀 **A conditional attribute is a per-prop opt-in that the user cannot see.** `if @hovered { … }` works
+only for a prop the schema flags `CONDITIONAL` — `w`, `h`, `gap`, `p`, `m`, `x`, `y`, `z`,
+`transform`, `visible`, `clip`, `anchor`, `position`, `aspect_ratio`, the axis flags — and is a
+compile error for everything else:
+
+```rust
+<g if @hovered { w=320 } />               // ✓ w is a CONDITIONAL row, and `w_when` exists
+<g if @hovered { gap=12 } />              // ✓ likewise
+<g if @hovered { role="button" } />       // ✗ "this element target does not support the conditional assignment"
+<g if @hovered { hit_test="opaque" } />   // ✗ the same sentence
+```
+
+Two props of one hover state compile and two do not, and the difference is a flag in the property
+table — `CONDITIONAL` — that nothing in the DSL surfaces. The 43 `*_when` setters are the same
+enumeration on the builder side, kept in step by hand; a component gets a *fourth* mechanism for the
+same thing (`props_when` and the `PropsWhen` bag); and the paint props do not take either branch
+(they route through the named-prop path, which needs a marker type named after the attribute). One
+combinator — a condition folded into the value — replaces all of them: `w={value.when(hovered)}`.
+
+🌀 **Three write paths per prop, four for a component.** `x(v)`, `x_when(cond, v)`, and
+`prop::<X>(v)` exist for the same slot, and `prop_dynamic::<X>(args)` is the live twin of `prop` — the
+generic door is the one that takes a *value*:
+
+```rust
+<g w=320 />                                   // the bespoke setter
+<g if @hovered { w=320 } />                    // its _when twin
+<g w={HoverWidth { … }} />                     // prop::<HoverWidth>, a named GroupViewProp
+```
+
+🌀 **Five types for one length, and the least live one is the most used.** `w`/`h` take
+`IntoProp<Sizing>`; `p` takes `Into<Padding>`, `m` `Into<Margin>`, `gap` `Into<Gap>`; the individual
+sides, the min/max pair and both axes of `gap` take `impl Px` — a trait that returns `f32`, so it has
+no string grammar and no liveness at all. Plus `Size`, `Outsets` and `Edges` in the foundation for the
+same idea:
+
+```rust
+<g p=8 pt=4 />            // Padding, then Px — two types for the same number, one of them live-able
+<g gap=6 gap_x=6 />       // Gap, then Px
+<g w=8 min_w=8 max_w=8 /> // Sizing, then Px, then Px
+```
+
+One `Len` with `From<f32>/From<i32>/From<&str>/From<Size>` and `IntoProp<Len>` on every one of them
+collapses the five into the slot the proposal already needs.
+
+🌀 **The same attribute name is a different type per tag.** `fill` is a `Paint` on `<g>` (via the
+`Fill` stage) and a plain `Color` on `<vec>`, whose setter is `fill(impl Into<Color>)`. So
+`fill="linear-gradient(…)"` is a `<g>` spelling and a `<vec>` error, and `fill={paint}` is a `<vec>`
+error:
+
+```rust
+<g fill="linear-gradient(90deg, #fff, #000)" />   // ✓
+<vec fill="linear-gradient(90deg, #fff, #000)" /> // ✗ `Color`, not `Paint`
+<vec fill="#fff" />                               // ✓ — and this is where a reader learns nothing
+```
+
+🌀 **A handler has three contracts.** An `on:` setter takes `impl Fn(&Event) -> impl Into<Propagation>`
+and can stop the event; `Handler<T>` exists in `input` and no setter takes it; the text element's
+`on_input` takes `impl Fn(&str)` and returns nothing. With `IntoProp<Handler<T>>` a handler becomes a
+value that can itself be a binding, and the return type is one.
+
+🌀 **A child is four doors.** `impl<T: IntoElement> IntoSplice for T`, the text list, `Vec<Element>`,
+`child_segments(Vec<ChildSegment>)` and `children_of(impl Fn() -> Vec<Element>)` — five paths to the
+same slot, and the component/leaf split (`Vec<Element>` for a component, segments for a container) is
+the same dual dispatch as the props. One `Child` and one `IntoSplice` collapses them.
+
+🌀 **`attach` is a third door into an element.** Props and children are the two obvious ways in;
+`attach<B: Behavior>(b)` mutates the finished `GroupElement` and is how gestures and drag are wired.
+It is a good mechanism with no name in the vocabulary — nothing tells a reader that an element has
+three entry points, not two.
 
 ## The prop grammar
 
