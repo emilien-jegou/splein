@@ -60,6 +60,8 @@ those entries say **Decided:** and the verdict, so the next reader does not re-a
 | 33 | 🌀 | A conditional attribute works for some props and is a compile error for the rest | `if @hovered { w=320 }` and `gap=12` compile; `role="button"` and `hit_test="opaque"` are refused — the difference is a schema flag. |
 | 34 | 🌀 | Six bound families for one "give this prop a value" gesture | Three props of one inspector row need three different spellings, and only one of them can be live. |
 | 35 | 🌀 | Five types for one length, and the sides take the only one with no liveness | `p=8` is `Padding`, `pt=4` is `Px`, `w=8` is `Sizing`. |
+| 36 | 🐞 | A conditional prop on a component tag never reaches the prop: required panics, optional silently yields `None` | `<Comp if @x { opt="hi" } />` cannot become `Some("hi")` — the write lands in a `PropsWhen` bag that the body applies to its box. |
+| 37 | 🐞 | The exposed-attribute channel is written and never read | `.expose(name, value)` fills `GroupDef.exposed_attributes`, `read::<T>()` has zero callers, and conditions inline the caller's expression instead. |
 
 Everything below is the long form. The rest of the file keeps the 2026-12-15 pass and the items it
 found, now tagged the same way.
@@ -874,6 +876,59 @@ the `n` replaced every match, so a symbol that exists looked absent and a retire
 Its artifacts are still on disk in `crates/platforms/riode-platform-wayland/target/`.
 
 ---
+
+## What an axis carries, and what a conditional write does not
+
+**A conditional prop on a component tag is a write that never happens.** `if @x { p=v }` on a
+`<Comp>` tag lowers into a `PropsWhen` bag, the body applies it to its own box with `when=bag`, and
+the props struct is untouched. So `takes` decides from a field nobody wrote:
+
+```rust
+<SomeComp if @hovered { required = 0xffffff } />       // .expect() panics, even when true
+<SomeComp if @hovered { optional_prop = "hello" } />   // Some(String) never arrives; unwrap_or(None) → None
+```
+
+Required and optional fail differently — loud and silent — and neither is the meaning the spelling
+suggests. Two earlier stops make it worse: `@hovered` on a component must be declared in its
+`#[axes]` (the vocabulary is closed to five names) or a `const` assertion fails, and a *literal*
+value routes through `group::syntax::<prop>::__prop!(…)`, an element grammar module named after the
+attribute, which a component argument does not have.
+
+**An axis is one level, engine to owner, polled.** `Axes` is `Rc<Cell<AxisMask>>`, eight bits.
+`write_axis_bit` is the only writer outside `Axes::set`: the input router sets `hovered`, `pressed`
+and `focused` on **the node that holds the handle**, edge-triggered, and marks `PAINT` dirty —
+"the invalidation the polled conditions rely on". So a condition is a closure re-evaluated per frame,
+not a subscription, and `disabled`/`selected` are written by the owner's own props rather than the
+router. `axes=` (a group) and `with_axes` (a component tag) pass the handle **down**, which is what
+lets a component body read the pointer state of its own box — the one upward hop, and it is
+parent→child→the same handle.
+
+**So "children provide a reactive value to the parent" is true for exactly one child.** The mask is a
+fixed bit set: bits are per axis, not per child, and the handle attaches to one node. Two boxes
+sharing a handle alias their bits, so `hovered` would mean "any of them" and clearing one clears all.
+There is no sibling→parent or deep-child→parent channel.
+
+**The channel that looks like one is dead.** `@name=value` lowers to `.expose(name, value)`, which
+pushes an `ExposedAttribute` — a name, an `Rc<dyn Fn() -> Box<dyn Any>>`, and a typed `read::<T>()` —
+into `GroupDef.exposed_attributes`, and **nothing reads it**: the only two uses of the field are the
+two `push`es, and `read::<T>()` has no caller. Conditions do not consult it either: `if @name` inlines
+the caller's own expression (`(#binding).clone().into_prop_value().evaluate()`), so `@name=x` plus
+`if @name` is a local alias for `x`, not a publish. A complete-looking publish with no consumer is
+worse than none, because it reads as the answer to exactly this question.
+
+**What would make the spelling mean what it says.** One write, not a bag: lower `if @x { p=v }` to the
+same setter with the condition folded into the binding —
+
+```rust
+<Comp if @hovered { optional_prop = "hello" } />
+// → .optional_prop(Prop::Dynamic(Rc::new(move || axes.has(HOVERED).then(|| "hello".to_string()))))
+```
+
+— and then the optional field is `Some(binding)` whenever the write exists, `None` only when the
+author never wrote it, and a toggle happens in the value instead of in the assignment. Required-plus-
+conditional stays a compile error (a non-`Option` prop has no absent state), the `PropsWhen` bag and
+the 43 `_when` twins both disappear, and a `Prop` is what carries "appears and disappears" — which is
+the same conclusion the one-slot proposal reaches from the other end.
 
 ## The removal list, with a size
 
