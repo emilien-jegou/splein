@@ -1091,6 +1091,9 @@ impl GroupElement {
             visible: visuals.dyn_visible,
             z_index: visuals.dyn_z,
             pose: aux.pose,
+            // The mode is a group's own business here: it rides `group_layout`'s snapshot, which the
+            // layout drain writes in one go. The slot exists for a caller's arm, one wrapper out.
+            position: None,
             scroll_offset_x: aux.scroll_x,
             scroll_offset_y: aux.scroll_y,
             group_layout: aux.group_layout,

@@ -32,6 +32,9 @@ pub struct DynamicBindings {
     pub visible: Option<Rc<dyn Fn() -> bool>>,
     pub z_index: Option<Rc<dyn Fn() -> i32>>,
     pub pose: Option<crate::tree::pose::PoseBindings>,
+    /// The box's placement mode as one rule, when a caller's arm writes it: an inert arm states the
+    /// box's own mode back, because a mode has no identity value the way a margin or a size has.
+    pub position: Option<Rc<dyn Fn() -> Position>>,
     pub scroll_offset_x: Option<Rc<dyn Fn() -> f32>>,
     pub scroll_offset_y: Option<Rc<dyn Fn() -> f32>>,
     /// Dynamic group-owned layout properties authored by the element layer.
@@ -101,6 +104,8 @@ impl DynamicBindings {
         self.width.is_some()
             || self.height.is_some()
             || self.margin.is_some()
+            // A mode change re-flows the box's siblings, exactly as a size change does.
+            || self.position.is_some()
             || self.group_layout.is_some()
     }
 
@@ -114,6 +119,7 @@ impl DynamicBindings {
             && self.transform.is_none()
             && self.paint.is_none()
             && self.presence.is_none()
+            && self.position.is_none()
             && self.visible.is_none()
             && self.z_index.is_none()
             && self.pose.as_ref().is_none_or(|p| !p.is_bound())
@@ -212,6 +218,14 @@ impl NodeBindings {
             }
         }
         let Some(binding) = bindings.group_layout.as_ref() else {
+            // No snapshot, but a caller's arm may still state the mode.
+            if let Some(rule) = &bindings.position {
+                let position = rule();
+                if *target.position != position {
+                    *target.position = position;
+                    changed = true;
+                }
+            }
             return changed;
         };
         let fresh = binding();
@@ -258,6 +272,14 @@ impl NodeBindings {
         if *target.is_overlay != fresh.is_overlay {
             *target.is_overlay = fresh.is_overlay;
             changed = true;
+        }
+        // The caller's `if @x { absolute }` speaks last, because the wrapper is the outer statement.
+        if let Some(rule) = &bindings.position {
+            let position = rule();
+            if *target.position != position {
+                *target.position = position;
+                changed = true;
+            }
         }
         changed
     }

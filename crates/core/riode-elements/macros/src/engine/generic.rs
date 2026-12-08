@@ -89,6 +89,11 @@ fn reject_longhand(target: &str, name: &str, span: impl quote::ToTokens) -> syn:
 /// vocabulary (`gap`, `justify`, `items`, `place`, `cols`, `content`, `flow_wrap`, and the two
 /// direction flags) is theirs alone. Stating it anywhere else is a compile error rather than a
 /// silent row, which is the whole point of naming the axis on the tag.
+///
+/// An **axis under a condition is always legal**, on any container: the tag's own axis is the base
+/// and the arm speaks over it, which is the rule every other prop follows. It is how a box whose
+/// flow follows its state is written at all — `<col if @wide { row gap=40 }>` — because `gap`
+/// belongs to the tag that states the axis and `<g>` refuses it.
 fn reject_flow(
     target: &str,
     name: &str,
@@ -96,12 +101,11 @@ fn reject_flow(
     span: impl quote::ToTokens,
 ) -> syn::Result<()> {
     let message = if riode_macro_support::schema::axis_property(name) {
+        if conditional {
+            return Ok(());
+        }
         if is_group_tag(target) && !matches!(target, "g" | "group") {
             format!("view!: `<{target}>` already states its main axis; drop `{name}`")
-        } else if conditional {
-            // A viewport that picks its axis from a signal is a real case: the axis is the
-            // only flow word a `<g>` still answers, and only when the condition chooses it.
-            return Ok(());
         } else {
             format!("view!: `{name}` is not an attribute: state the axis with `<col>` or `<row>`")
         }

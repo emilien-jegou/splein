@@ -53,7 +53,11 @@ pub struct SurfaceProps {
     pub x: Option<Prop<f32>>,
     pub y: Option<Prop<f32>>,
     pub z_index: Option<Prop<i32>>,
-    pub position: Position,
+    /// The box's placement mode, `absolute` being the statement.
+    pub position: Option<Prop<Position>>,
+    /// The mode written under a condition: an inert arm states the box's own mode back, because a
+    /// *mode* has no identity value — `None` here would leave the previous arm's mode standing.
+    pub position_when: Option<SurfaceGate<Position>>,
     pub anchor: Option<Anchor>,
     pub presence: Option<Prop<LayoutPresence>>,
     pub handlers: HandlerSet,
@@ -109,6 +113,41 @@ impl SurfaceProps {
     pub fn set_z(&mut self, v: impl crate::reactive::prop::IntoProp<i32>) {
         let base = self.z_index.take();
         self.z_index = self.arm_or(base, 0, v);
+    }
+
+    /// `absolute`, under an arm when one is in force: the mode while the condition holds, the box's
+    /// own while it does not.
+    ///
+    /// A mode is not a value: there is no mode that states nothing, so an arm is a gate over the mode
+    /// the box's own body stated ([`SurfaceProps::position_when`]), and an inert arm states that base
+    /// back rather than a fabricated `Flow` that would overwrite it.
+    pub fn set_absolute(&mut self, value: impl crate::reactive::prop::IntoProp<bool>) {
+        use crate::reactive::prop::Prop;
+        let mode = |live: Prop<bool>| move || {
+            if live.evaluate() {
+                Position::Absolute
+            } else {
+                Position::Flow
+            }
+        };
+        let value = value.into_prop();
+        match self.gate.clone() {
+            // A plain `absolute` written from a constant stays static: it must not force a binding.
+            None => {
+                self.position = Some(match value {
+                    Prop::Static(on) => {
+                        Prop::Static(if on { Position::Absolute } else { Position::Flow })
+                    }
+                    live => Prop::dynamic(mode(live)),
+                })
+            }
+            Some(condition) => {
+                self.position_when = Some(SurfaceGate {
+                    active: condition,
+                    value: Prop::dynamic(mode(value)),
+                })
+            }
+        }
     }
 
     /// A value slot written under a condition: the arm while it holds, the base otherwise.
@@ -211,7 +250,8 @@ impl SurfaceProps {
             && self.x.is_none()
             && self.y.is_none()
             && self.z_index.is_none()
-            && !self.position.is_absolute()
+            && self.position.is_none()
+            && self.position_when.is_none()
             && self.anchor.is_none()
             && self.presence.is_none()
             && self.handlers.is_empty()
@@ -246,6 +286,8 @@ impl ElementNode for SurfaceElement {
             || p.width_when.is_some()
             || p.height_when.is_some()
             || p.margin.is_dynamic()
+            || p.position.as_ref().is_some_and(Prop::is_dynamic)
+            || p.position_when.is_some()
             || p.presence.as_ref().is_some_and(Prop::is_dynamic);
         let dyn_paint = p.x.as_ref().is_some_and(Prop::is_dynamic)
             || p.y.as_ref().is_some_and(Prop::is_dynamic)
@@ -298,6 +340,22 @@ impl ElementNode for SurfaceElement {
         if let Some(c) = p.z_index.as_ref().and_then(Prop::dynamic_closure) {
             store.z_index = Some(c);
         }
+        // The mode: the arm while it holds, the box's own otherwise — captured as a rule for the same
+        // reason a size is, because the base is whatever the body stated and only this pass can see it.
+        let position_base = p
+            .position
+            .as_ref()
+            .map(|prop| prop.evaluate())
+            .unwrap_or(style_before.position);
+        let position_rule = match &p.position_when {
+            Some(gate) => {
+                let gate = gate.clone();
+                Some(Rc::new(move || gate.resolve().unwrap_or(position_base))
+                    as Rc<dyn Fn() -> Position>)
+            }
+            None => p.position.as_ref().and_then(Prop::dynamic_closure),
+        };
+        store.position = position_rule.clone();
         // The box's margin is a rule when a part of it is live or an arm writes one: the statement
         // the caller made merges over whatever the body said, and an arm that goes off withdraws with
         // no rebuild because the merge's identity is what it contributes then.
@@ -340,7 +398,7 @@ impl ElementNode for SurfaceElement {
         // A rule writes the merged margin (the arm's statement withdrawn when it is off); a static
         // margin merges once, exactly as it always did.
         let margin_now = match &margin_rule {
-            Some(rule) => Some(evaluate_rule_margin(rule, m_sub, runtime)),
+            Some(rule) => Some(evaluate_rule(rule, m_sub, runtime)),
             None => Some(p.margin.evaluate()),
         };
         if let Some(m) = margin_now {
@@ -349,8 +407,12 @@ impl ElementNode for SurfaceElement {
         if let Some(z) = evaluate_prop(&p.z_index, p_sub, runtime) {
             node.style.z_index = ZIndex::from(z);
         }
-        if p.position.is_absolute() {
-            node.style.position = Position::Absolute;
+        let position_now = match &position_rule {
+            Some(rule) => Some(evaluate_rule(rule, m_sub, runtime)),
+            None => p.position.as_ref().map(|prop| prop.evaluate()),
+        };
+        if let Some(position) = position_now {
+            node.style.position = position;
         }
         if let Some(a) = p.anchor {
             node.style.anchor = Some(a);
@@ -434,29 +496,11 @@ fn stated_from_style(style: &crate::tree::style::NodeStyle, is_width: bool) -> S
 /// A gate reads whatever published its axis — a signal, usually — so the read has to happen
 /// *inside* the observer: that read is the only thing that subscribes the node's measure arm to
 /// the writer, and without it a live arm would be evaluated once and then never asked again.
-fn evaluate_rule(
-    rule: &Rc<dyn Fn() -> Sizing>,
+fn evaluate_rule<T>(
+    rule: &Rc<dyn Fn() -> T>,
     sub: Option<crate::reactive::SubscriberId>,
     runtime: &Rc<std::cell::RefCell<crate::reactive::ReactiveRuntime>>,
-) -> Sizing {
-    let Some(sub) = sub else { return rule() };
-    let _observer = crate::reactive::runtime::ObserverGuard::push(
-        runtime,
-        crate::reactive::Observer::Subscriber(sub),
-    );
-    rule()
-}
-
-/// Evaluates the margin rule against the node's measure subscriber.
-///
-/// The margin twin of [`evaluate_rule`], and the reason an arm's condition has to be read here: the
-/// read inside the observer is the only thing that subscribes the measure arm to whatever publishes
-/// the axis, so a live arm is asked again on the frame it changes.
-fn evaluate_rule_margin(
-    rule: &Rc<dyn Fn() -> Margin>,
-    sub: Option<crate::reactive::SubscriberId>,
-    runtime: &Rc<std::cell::RefCell<crate::reactive::ReactiveRuntime>>,
-) -> Margin {
+) -> T {
     let Some(sub) = sub else { return rule() };
     let _observer = crate::reactive::runtime::ObserverGuard::push(
         runtime,

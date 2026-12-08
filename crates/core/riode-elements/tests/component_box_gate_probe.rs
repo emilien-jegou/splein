@@ -5,6 +5,10 @@
 //! and that width would silently override the `w` the body wrote. The arm instead carries a gate
 //! that states a value while it holds and states nothing at all while it does not, so a closed arm
 //! leaves the body's own `w` standing — and the box re-lays-out per frame, not at build.
+//!
+//! A *mode* (`absolute`) is the same statement with one difference: there is no value that states
+//! nothing, so its slot is `Prop<Option<Position>>` and an inert arm contributes `None` rather than a
+//! fabricated `Flow` that would overwrite the mode the body wrote.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -50,6 +54,59 @@ mod probe {
         view! {
             <g w=600.0 h=200.0>
                 <Panel if @open { w=320.0 } />
+            </g>
+        }
+    }
+
+    #[test]
+    fn a_component_tag_arm_states_a_mode_and_withdraws_it() {
+        let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+        runtime.borrow_mut().begin_build_window();
+        let cx = Cx::new(Rc::clone(&runtime));
+        let root: Element = cx.enter_keyed("sheet", || ModeSheetProps::props().build());
+        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 600, 200);
+        runtime.borrow_mut().end_build_window(true);
+        engine.advance(1.0 / 60.0);
+        engine.frame();
+        let mode = |engine: &Engine| {
+            engine.with_arena(|arena, _root| {
+                arena
+                    .node_for_key(&riode_core::foundation::Key::from("panel"))
+                    .map(|id| arena.get(id).style.position)
+            })
+        };
+        assert_eq!(
+            mode(&engine),
+            Some(riode_core::foundation::Position::Flow),
+            "the body's own mode while the arm is inert"
+        );
+
+        engine.queue_pointer_down(10.0, 10.0);
+        engine.queue_pointer_up(10.0, 10.0);
+        engine.advance(1.0 / 60.0);
+        engine.frame();
+        assert_eq!(
+            mode(&engine),
+            Some(riode_core::foundation::Position::Absolute),
+            "`if @open {{ absolute }}` reached the box"
+        );
+
+        engine.queue_pointer_down(10.0, 10.0);
+        engine.queue_pointer_up(10.0, 10.0);
+        engine.advance(1.0 / 60.0);
+        engine.frame();
+        assert_eq!(
+            mode(&engine),
+            Some(riode_core::foundation::Position::Flow),
+            "an inert arm states no mode at all"
+        );
+    }
+
+    #[component]
+    fn ModeSheet() -> impl IntoElement {
+        view! {
+            <g w=600.0 h=200.0>
+                <Panel if @open { absolute } />
             </g>
         }
     }

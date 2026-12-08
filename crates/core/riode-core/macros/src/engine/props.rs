@@ -758,15 +758,20 @@ fn attr_dispatch(
         if gate != Gate::None {
             continue;
         }
-        let refusal = syn::LitStr::new(
-            &format!(
+        let message = if setter == "bind_ref" {
+            format!(
+                "view!: `if @axis {{ bind_ref=… }}` on a `{name_str}` tag: a ref binds a *handle* to \
+                 the box, and a handle is an identity rather than a value — it is written \
+                 unconditionally"
+            )
+        } else {
+            format!(
                 "view!: `if @axis {{ {setter}=… }}` on a `{name_str}` tag: `{setter}` is not a value \
-                 the component's box can hold while a condition holds. Write the condition where the \
-                 box is (`<col if @axis {{ {setter}=… }}>` inside the body), or take a prop the \
-                 component can see"
-            ),
-            proc_macro2::Span::call_site(),
-        );
+                 the component's box can hold while a condition holds. Take a prop the component can \
+                 see, and write the condition where the box is"
+            )
+        };
+        let refusal = syn::LitStr::new(&message, proc_macro2::Span::call_site());
         arms.push(quote! {
             (#ident = $v:expr, when = $c:expr, marker = $marker:ty, syntax = $syntax:path, core = $core:ident) => {
                 ::core::compile_error!(#refusal)
@@ -954,23 +959,11 @@ fn geometry_setter_defs(runtime: &TokenStream2) -> Vec<SetterDef> {
         ),
         (
             "absolute",
-            quote! { impl ::std::convert::Into<bool> },
-            Box::new({
-                let absolute = runtime.clone();
-                let flow = runtime.clone();
-                move |v| {
-                    quote! {
-                        __s.position = if ::std::convert::Into::<bool>::into(#v) {
-                            #absolute::foundation::Position::Absolute
-                        } else {
-                            #flow::foundation::Position::Flow
-                        };
-                    }
-                }
-            }),
-            // A mode is not a value: `if @open { absolute }` states a different *layout rule*, which the
-            // arm would have to withdraw rather than replace, and no slot re-resolves it yet.
-            Gate::None,
+            quote! { impl #runtime::reactive::prop::IntoProp<bool> },
+            Box::new(|v| quote! { __s.set_absolute(#v); }),
+            // A mode has no identity value, so the arm's slot is `Prop<Option<Position>>`: an inert arm
+            // states nothing and the box keeps the mode its own body wrote.
+            Gate::Arm,
         ),
         (
             "x",

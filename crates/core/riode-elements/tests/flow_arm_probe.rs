@@ -46,6 +46,75 @@ mod probe {
         }
     }
 
+    /// The axis itself carrying the arm, with `gap` stated beside it on the tag that owns the flow.
+    ///
+    /// `gap` belongs to `<col>`/`<row>`, and a box whose flow follows its own state could not state
+    /// it at all while an axis arm on a container was refused — the one shape this proves writable.
+    #[component]
+    fn FlowSwitch(#[axe(group)] axes: LayoutAxes) -> impl IntoElement {
+        let wide = use_signal(false);
+        expose!(wide = wide);
+        let toggle = wide;
+        view! {
+            <col
+                key={"switch"}
+                @=axes
+                when={props_when}
+                gap=8.0
+                if @wide { row gap=40.0 }
+                w=300.0
+                h=200.0
+                on:click={move |_| toggle.toggle()}
+            >
+                <g key={"c"} w=20.0 h=20.0 />
+                <g key={"d"} w=20.0 h=20.0 />
+            </col>
+        }
+    }
+
+    #[component]
+    fn SwitchHost() -> impl IntoElement {
+        view! {
+            <g w=600.0 h=300.0>
+                <FlowSwitch />
+            </g>
+        }
+    }
+
+    #[test]
+    fn an_axis_arm_on_a_col_switches_the_flow_and_keeps_its_gap() {
+        let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+        runtime.borrow_mut().begin_build_window();
+        let cx = Cx::new(Rc::clone(&runtime));
+        let root: Element = cx.enter_keyed("host", || SwitchHostProps::props().build());
+        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 600, 300);
+        runtime.borrow_mut().end_build_window(true);
+        engine.advance(1.0 / 60.0);
+        engine.frame();
+
+        // `<col gap=8>`: the tag's own axis, so the second child stacks under the first.
+        let d = engine.rect("d").expect("the second child is laid out");
+        assert_eq!((d.x, d.y), (0.0, 28.0), "the tag's base axis is a column");
+
+        // The arm switches the axis, and `gap=40` beside it is the flow's own spacing in both.
+        let switch = engine.rect("switch").expect("the switch is laid out");
+        engine.queue_pointer_down(switch.x + 5.0, switch.y + 5.0);
+        engine.queue_pointer_up(switch.x + 5.0, switch.y + 5.0);
+        engine.advance(1.0 / 60.0);
+        engine.frame();
+        let d = engine.rect("d").expect("the second child is laid out");
+        assert_eq!((d.x, d.y), (60.0, 0.0), "`if @wide {{ row gap=40 }}`: 20 + 40 along the row");
+
+        // And it withdraws to the tag's own axis.
+        let switch = engine.rect("switch").expect("the switch is laid out");
+        engine.queue_pointer_down(switch.x + 5.0, switch.y + 5.0);
+        engine.queue_pointer_up(switch.x + 5.0, switch.y + 5.0);
+        engine.advance(1.0 / 60.0);
+        engine.frame();
+        let d = engine.rect("d").expect("the second child is laid out");
+        assert_eq!((d.x, d.y), (0.0, 28.0), "an inert arm gives the axis back");
+    }
+
     #[component]
     fn Host() -> impl IntoElement {
         view! {

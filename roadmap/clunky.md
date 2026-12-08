@@ -24,38 +24,15 @@ item carries a priority: `p1` is "an app author meets this today".
 - **An element and a component are one concept.** A tag is a builder with a props type; liveness and
   hook scope belong to the props type, not to the casing.
 - **`src` is the only image source name.**
+- **A mode takes an arm where it has a base to return to.** `if @open { absolute }` on a component tag
+  is legal: the arm speaks the body's mode while it holds and states that base back when it does not
+  (`SurfaceProps::position_when`). A ref cannot, because a handle is an identity rather than a value —
+  `if @x { bind_ref=… }` is refused with a message that says so.
+- **An axis under a condition is legal on any container.** `<col if @wide { row gap=40 }>` states its
+  own axis as the base and lets the arm override it; `gap` stays on the tag that owns the flow. The
+  plain form (`<col row>`) is still refused.
 
 ## p1 — an app author meets it now
-
-- [ ] 🐛 **Two surface names still refuse their conditional form: `absolute` and `bind_ref`** —
-  every *value* on a component tag carries an arm now (2026-12-16): `w`/`h` through a gate the box
-  applies to its own layout, `m`/`mx`/`my`/`mt`/`mb`/`ml`/`mr` as parts of one live `Prop<Margin>`, and
-  `x`/`y`/`z` through the pose the box already re-resolves. What is left is a *mode* (`absolute`) and a
-  ref, and both refuse with a message that says so.
-  - Why: the refusal was never about those two names — it was that a component's surface wrote its
-    slots once. `margin` moving to a rule (`DynamicBindings::margin`, drained by `update_group_layout`)
-    is what closed the honest half: `if @open { m=8 }` merges over the body's margin per frame and
-    withdraws with no rebuild (probe: `component_margin_arm_probe.rs`, both directions).
-  - Where: `dsl/surface.rs` (`SurfaceProps::gated`, `arm_part`, `arm_or`, the margin rule),
-    `macros/src/engine/props.rs` (`Gate` is a column of the one surface table — `None`/`Size`/`Arm` —
-    and `geometry_gate_setters` generates the gated setter from the same body the plain one uses).
-  - Gate: `if @open { absolute }` either becomes an arm the box can withdraw, or the message keeps
-    saying why a layout mode is not one. It needs the same question answered on the element side
-    (`clip`/`gap`/`justify`), which is `axes.md`'s p2.
-  - **Still two mechanisms, deliberately, and now one column.** A size's base is what the component's
-    own body stated, which only the reconcile can capture, so `w` hands the node a gated rule
-    (`SurfaceGate`, `width_when`); every other name states a value over the caller's own base and
-    composes the prop. `SurfaceGate` would disappear if a size's base could be captured into a prop at
-    build time, which it cannot — the box does not exist yet.
-
-  ```rust
-  // landed — a value on a component tag takes an arm, and an inert arm states nothing
-  <Comp if @open { w=320 } />                 // the box's own size while inert
-  <Comp if @open { m=8 } if @open { mt=16 } /> // parts merge over the body's `m`
-  <Comp if @open { x=4 } />                   // the pose the box already re-resolves
-  // still refused, with a message that names why
-  <Comp if @open { absolute } />              // a layout mode, not a value
-  ```
 
 - [ ] 🧭 **A text leaf's own attribute has no conditional form** — `color`, `fs`, `wrap`,
   `max_lines` and the rest are *setters* on the run builder: they take a value once, at build. Only
@@ -78,22 +55,6 @@ item carries a priority: `p1` is "an app author meets this today".
     the missing axes are what remain.
 
 ## p2 — the shape is wrong, the work is larger
-
-- [ ] 🧭 **A `<g>` can switch axis but cannot state a spacing, so the two cannot be written together** —
-  `if @open { col } if !@open { row }` on a `<g>` compiles (an AXIS row is legal *conditionally*), and
-  `gap` is refused on `<g>` outright ("`gap` states how a container's children flow, so it belongs to
-  `<col>`/`<row>`"), including inside an arm. So a box that picks its axis from an axis of its own has no
-  way to state the gap for each arm: the `<col>`/`<row>` tag is the only place `gap` lives, and it
-  refuses a contradicting arm ("`<col>` already states its main axis; drop `row`").
-  - Why: these two rules were written independently — one protects `<g>` from claiming a flow, the other
-    protects `<col>` from being contradicted — and each is reasonable alone. Together they make the one
-    thing an axis arm is *for* (a box whose flow follows its state) unwritable.
-  - Where: `macros/src/engine/generic.rs` (`reject_flow`), `macro-support/src/schema/group.rs`
-    (`AXIS` rows).
-  - Gate: one spelling lets a box state its axis and its gap per arm. The likeliest shape is to let
-    `<col>`/`<row>` accept an axis arm that *replaces* their own (`<col if @wide { row gap=40 }>`), since
-    the tag is already the flow's owner and "the tag states the base, an arm overrides it" is the rule
-    every other prop follows.
 
 - [ ] 🧭 **A component's dispatch macro leaves crate-root scope** — `#[macro_export] macro_rules! Card_attr`
   means two components named `Card` in two modules collide crate-wide, and `<module::Card>` is refused, so

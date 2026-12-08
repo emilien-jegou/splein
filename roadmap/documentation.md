@@ -377,6 +377,27 @@ fragment but an opening example may not.
   `width=`/`height=` on a `ScrollView`, or `ScrollViewProps::builder().width(…)`, is stale.
   - Gate: no `.mdx` fence spells `width`/`height` on a `ScrollView`, and `08Scroll.mdx`'s fence compiles.
 
+- [ ] 🧭 **A container can switch its own axis, and the page that teaches flow does not say so**
+  (from `clunky.md`, landed 2026-12-16) — an axis written under a condition is legal on any container
+  now, and the tag's own axis is the base:
+  ```rust
+  <col gap=8 if @wide { row gap=40 }>"…"</col>   // the arm replaces the axis, the gap follows
+  ```
+  The page has to say that a plain `<col row>` is still refused (one axis, stated once), that
+  `gap` belongs to the tag that states the axis (`<g gap=…>` is still an error), and that write order
+  is the precedence — a plain `gap=` written *after* the arm replaces it.
+  - Gate: the flow page shows the arm and its withdrawal, and cites `flow_arm_probe`.
+
+- [ ] 🧭 **`if @open { absolute }` on a component tag** (from `clunky.md`, landed 2026-12-16) — a
+  placement *mode* takes an arm, and an inert arm gives the box's own mode back:
+  ```rust
+  <Panel if @open { absolute } />                 // the body's own mode while `open` is off
+  ```
+  The components page's surface table should carry it beside `w`/`m`/`x`, with the reason `bind_ref`
+  is the one name that refuses: a handle is an identity, written unconditionally.
+  - Gate: the page lists `absolute` among the names a component tag takes conditionally, and cites
+    `component_box_gate_probe`.
+
 ## Found by the 2026-12-15 audit
 
 These are holes the pass could not close from the documentation side: each one needs a decision or a
