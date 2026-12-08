@@ -118,8 +118,8 @@ letterforms — so it is its own prop, `text_shadow`, and its own value,
 `GlyphShadow`. The string grammar is the box one:
 
 ```rust
-<col text:text_shadow="0 2 4 #00000066" text:fs=14>"legible over anything"</col>
-<col text:text_shadow={text_shadow!("0 2 4 #00000066")}>"the same value"</col>
+<col text:text-shadow="0 2 4 #00000066" text:fs=14>"legible over anything"</col>
+<col text:text-shadow={text_shadow!("0 2 4 #00000066")}>"the same value"</col>
 ```
 
 On the `<text>` element itself the prop is `text_shadow`, and it takes the same
@@ -127,8 +127,8 @@ string — the literal is lowered while compiling, so nothing has to be imported
 write it:
 
 ```rust
-<text text_shadow="0 2 4 #00000066">"legible"</text>
-<text text_shadow={text_shadow!("0 2 4 #00000066")}>"the same value"</text>
+<text text-shadow="0 2 4 #00000066">"legible"</text>
+<text text-shadow={text_shadow!("0 2 4 #00000066")}>"the same value"</text>
 ```
 
 One colour for the whole shadow and layers of falloff, bottom first, so a soft

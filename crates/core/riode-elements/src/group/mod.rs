@@ -129,7 +129,7 @@ pub struct GroupElement {
     /// The shared-element identity (§5.2): the id this holder records its
     /// rect under, so a later holder of the same id springs from here.
     layout_id: Option<String>,
-    /// The `layout_motion=` opt-out: `None` keeps the builtin (a box whose slot
+    /// The `layout-motion=` opt-out: `None` keeps the builtin (a box whose slot
     /// moved glides), `Some(false)` makes the box jump.
     layout_motion: Option<bool>,
     pub scroll: Option<crate::scroll::ScrollAxis>,
@@ -330,7 +330,7 @@ type ResolvedProp<T> = (Option<T>, DynamicClosure<T>);
 ///
 /// `resolve_prop` splits a prop into its static half and its dynamic half, and layout reads the
 /// static one directly. A scroll offset has no such reader: it only exists as a binding, so dropping
-/// the static half because it is not a signal is how `scroll_offset_x={-pad}` used to be stated on a
+/// the static half because it is not a signal is how `scroll-offset-x={-pad}` used to be stated on a
 /// box and move nothing at all. A fixed origin is the same translation every frame, so it becomes a
 /// constant binding and the box moves; zero stays unbound, because identity is not worth a
 /// subscription.
@@ -912,7 +912,7 @@ impl GroupElement {
     ///
     /// The builtin needs no attribute: with layout motion enabled
     /// ([`riode_core::anim::config::set_layout_motion`]), a box whose slot
-    /// moved is drawn where it was and springs home. `layout_motion="none"` is
+    /// moved is drawn where it was and springs home. `layout-motion="none"` is
     /// the opt-out — the only thing that has to be *stated*, because a box that
     /// must jump (a resize grip, a scrolled row, a scrubber mid-drag) cannot be
     /// told from its geometry.
@@ -988,7 +988,7 @@ impl GroupElement {
     /// A paint fact, not a layout one: the box keeps its slot, its children keep their geometry and
     /// the subtree keeps its state, and nothing of it reaches the frame. That is what the word
     /// means, and what a step that is "done" needs — the tick has to leave the space it reserved.
-    /// A box that should not take space is `layout_presence="absent"`.
+    /// A box that should not take space is `layout-presence="absent"`.
     pub fn visible<P: IntoProp<bool>>(mut self, v: P) -> Self {
         self.visible = Some(v.into_prop());
         self

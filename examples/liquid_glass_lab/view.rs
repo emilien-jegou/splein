@@ -66,46 +66,46 @@ pub fn Page() -> impl IntoElement {
                         </col>
 
                         <row w="fill" gap=GAP>
-                            <col w=320.0 h=200.0 rounded=28.0 lab_android=()>
+                            <col w=320.0 h=200.0 rounded=28.0 lab-android=()>
                                 <CardText title="ANDROIDLIQUIDGLASS" note="AGSL lens, 7-tap dispersion, additive rim" />
                             </col>
-                            <col w=260.0 h=200.0 rounded=22.0 lab_kit=()>
+                            <col w=260.0 h=200.0 rounded=22.0 lab-kit=()>
                                 <CardText title="LIQUIDGLASSKIT" note="Metal Snell lens, LCH Fresnel and glare" />
                             </col>
                         </row>
 
                         <row w="fill" gap=GAP>
-                            <col w=240.0 h=170.0 rounded=18.0 lab_mac26=()>
+                            <col w=240.0 h=170.0 rounded=18.0 lab-mac26=()>
                                 <CardText title="REACT NATIVE 26" note="two refraction lobes, mip blur, edge bleed" />
                             </col>
-                            <col w=340.0 h=170.0 rounded=34.0 lab_mac27=()>
+                            <col w=340.0 h=170.0 rounded=34.0 lab-mac27=()>
                                 <CardText title="REACT NATIVE 27" note="shadow first, ring, key fill, blur fill" />
                             </col>
                         </row>
 
                         <row w="fill" gap=GAP>
-                            <col w=200.0 h=150.0 rounded=24.0 lab_android=()>
+                            <col w=200.0 h=150.0 rounded=24.0 lab-android=()>
                                 <CardText title="ANDROIDLIQUIDGLASS" note="small" />
                             </col>
-                            <col w=200.0 h=150.0 rounded=24.0 lab_kit=()>
+                            <col w=200.0 h=150.0 rounded=24.0 lab-kit=()>
                                 <CardText title="LIQUIDGLASSKIT" note="small" />
                             </col>
-                            <col w=200.0 h=150.0 rounded=24.0 lab_mac26=()>
+                            <col w=200.0 h=150.0 rounded=24.0 lab-mac26=()>
                                 <CardText title="REACT NATIVE 26" note="small" />
                             </col>
-                            <col w=200.0 h=150.0 rounded=24.0 lab_mac27=()>
+                            <col w=200.0 h=150.0 rounded=24.0 lab-mac27=()>
                                 <CardText title="REACT NATIVE 27" note="small" />
                             </col>
                         </row>
 
                         <row w="fill" gap=GAP>
-                            <col w=300.0 h=180.0 rounded=40.0 lab_mac27=()>
+                            <col w=300.0 h=180.0 rounded=40.0 lab-mac27=()>
                                 <CardText title="REACT NATIVE 27" note="roundest corner" />
                             </col>
-                            <col w=180.0 h=180.0 rounded=90.0 lab_android=()>
+                            <col w=180.0 h=180.0 rounded=90.0 lab-android=()>
                                 <CardText title="ANDROID" note="pill" />
                             </col>
-                            <col w=220.0 h=180.0 rounded=16.0 lab_kit=()>
+                            <col w=220.0 h=180.0 rounded=16.0 lab-kit=()>
                                 <CardText title="LIQUIDGLASSKIT" note="shallow radius" />
                             </col>
                         </row>

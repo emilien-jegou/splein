@@ -162,7 +162,7 @@ pub fn build_ui() -> impl IntoElement {
                     h=240.0
                     rounded=24.0
                     fill=0x0000FF // Pure Blue
-                    invert_glow=()                   // Inverts to Pure Yellow
+                    invert-glow=()                   // Inverts to Pure Yellow
                     p=20.0
                     items="center"
                     justify="space_between"
@@ -184,7 +184,7 @@ pub fn build_ui() -> impl IntoElement {
                     h=240.0
                     squircle=32.0
                     fill=0x831843 // Berry pink surface
-                    gold_border=() // 4px Gold inner border contouring squircle
+                    gold-border=() // 4px Gold inner border contouring squircle
                     p=20.0
                     items="center"
                     justify="space_between"

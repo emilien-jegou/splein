@@ -8,6 +8,6 @@ pub fn Pg35_Page() -> impl IntoElement {
     riode::text::load_font_file("assets/inter-var.ttf").unwrap();
 
     view! {
-        <text fs=15 font_family="Inter">"Variable weight, any axis."</text>
+        <text fs=15 font-family="Inter">"Variable weight, any axis."</text>
     }
 }

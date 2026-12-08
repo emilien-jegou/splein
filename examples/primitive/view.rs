@@ -14,10 +14,10 @@ pub fn Page() -> impl IntoElement {
             items="center"
             justify="center"
         >
-            <hello name="John" birth_date="00-00-1990" />
-            <hello name="John" birth_date="28yo" />
-            <hello name="John" birth_date=28 />
-            <hello name="John" birth_date=28.0 />
+            <hello name="John" birth-date="00-00-1990" />
+            <hello name="John" birth-date="28yo" />
+            <hello name="John" birth-date=28 />
+            <hello name="John" birth-date=28.0 />
             <g on:click={move |_| {
                 let next = if toggle_birth_date.get() == "00-00-1990" {
                     "28yo"
@@ -26,7 +26,7 @@ pub fn Page() -> impl IntoElement {
                 };
                 toggle_birth_date.set(next);
             }}>
-                <hello name="John" birth_date=birth_date />
+                <hello name="John" birth-date=birth_date />
             </g>
         </col>
     }

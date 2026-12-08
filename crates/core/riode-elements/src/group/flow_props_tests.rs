@@ -64,13 +64,13 @@ fn every_flow_prop_accepts_its_string_spelling() {
     let layout = view! {
         <row
             gap="8 16"
-            gap_x="8"
-            gap_y="6"
+            gap-x="8"
+            gap-y="6"
             justify="between"
             items="center"
             content="between"
             cols="repeat(auto-fit, 180)"
-            flow_wrap="wrap"
+            flow-wrap="wrap"
         >
             "x"
         </row>

@@ -38,5 +38,5 @@ pub fn size(name: &str) -> Option<Size> {
     Size::ALL
         .iter()
         .copied()
-        .find(|property| property.name() == name)
+        .find(|property| property.name() == name.replace('-', "_"))
 }

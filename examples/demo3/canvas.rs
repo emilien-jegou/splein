@@ -46,7 +46,7 @@ fn render_toolbar(icons: &AppIcons) -> Element {
             <row
                 h=32.0
                 rounded=999
-                after_children={Stroke::new(1.0, Color::hex_alpha(0x000000, 0.1))}
+                after-children={Stroke::new(1.0, Color::hex_alpha(0x000000, 0.1))}
                 items="center"
                 justify="center"
                 gap=6.0
@@ -112,7 +112,7 @@ fn font_card(icons: &AppIcons, name: &'static str, sample: &'static str) -> Elem
             h=220.0
             rounded=16.0
             fill=Color::WHITE
-            after_children={Stroke::new(1.0, Color::hex_alpha(0x08090C, 0.06))}
+            after-children={Stroke::new(1.0, Color::hex_alpha(0x08090C, 0.06))}
         >
             <row w="fill" items="center" m=8.0>
                 <g w=6.0 h=6.0 rounded=999 fill=0x999999 />

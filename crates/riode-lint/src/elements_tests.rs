@@ -1,7 +1,7 @@
 // Responsibility: Regression tests for the element-tree analysis — view blocks, opening tags, and
 // the `<text>`-wrapped string the shorthand replaces.
 
-use super::{redundant_brace_sites, text_child_sites, underscore_event_sites, view_blocks};
+use super::{redundant_brace_sites, snake_attribute_sites, text_child_sites, view_blocks};
 
 fn lines(source: &str) -> Vec<String> {
     source.lines().map(str::to_owned).collect()
@@ -164,21 +164,39 @@ fn each_braced_attribute_is_its_own_site() {
 
 /// The event name is not a Rust name: the platform vocabulary is hyphenated.
 #[test]
-fn an_underscored_event_name_is_a_site() {
+fn an_underscored_attribute_name_is_a_site() {
     for tree in [
         r##"<g on:pointer_down={press} />"##,
         r##"<g on:key_down={press} on:drag_step={step} />"##,
+        r##"<g max_lines=3 />"##,
+        r##"<col text:font_family="Inter">"x"</col>"##,
+        r##"<img bind_ref={handle} />"##,
+        r##"<Comp required_prop=1 />"##,
     ] {
-        assert!(!underscore_event_sites(tree).is_empty(), "should be a site: {tree}");
+        assert!(
+            !snake_attribute_sites(tree).is_empty(),
+            "should be a site: {tree}"
+        );
     }
-    assert_eq!(underscore_event_sites(r##"<g on:key_down={press} />"##).len(), 1);
+    assert_eq!(snake_attribute_sites(r##"<g on:key_down={press} />"##).len(), 1);
+    // The name, not the value: a value is code and its identifiers are Rust's.
+    assert!(snake_attribute_sites(r##"<g w={let max_w = 4; max_w} />"##).is_empty());
+    assert!(snake_attribute_sites(r##"<g label="a_b" />"##).is_empty());
 }
 
 /// The preferred spelling.
 #[test]
-fn a_kebab_event_name_is_not_a_site() {
-    assert!(underscore_event_sites(r##"<g on:pointer-down={press} />"##).is_empty());
-    assert!(underscore_event_sites(r##"<g on:drag-start={press} />"##).is_empty());
+fn a_kebab_attribute_name_is_not_a_site() {
+    for tree in [
+        r##"<g on:pointer-down={press} />"##,
+        r##"<g on:drag-start={press} />"##,
+        r##"<g max-lines=3 />"##,
+        r##"<col text:font-family="Inter">"x"</col>"##,
+        r##"<img bind-ref={handle} />"##,
+        r##"<g @my-flag={on} if @my-flag { fill="red" } />"##,
+    ] {
+        assert!(snake_attribute_sites(tree).is_empty(), "not a site: {tree}");
+    }
 }
 
 /// A path followed by another brace keeps its own: `fill=tone {..paint}` would

@@ -205,7 +205,7 @@ impl FlipHandle {
     /// The builtin glides a box whose slot moved, but a *mount* has no previous rect to
     /// diff: the arriving node is new, and the box it replaces is already gone. That case is
     /// why the registry exists — the unmounting holder records its rect under its
-    /// `layout_id=`, the arriving holder spends it — and it is the only part of FLIP the
+    /// `layout-id=`, the arriving holder spends it — and it is the only part of FLIP the
     /// engine cannot see on its own.
     ///
     /// The hand-off is once per cell: the flag lives on the cell, so a rebuild cannot

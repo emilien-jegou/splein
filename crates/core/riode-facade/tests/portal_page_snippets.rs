@@ -132,8 +132,8 @@ mod snippets {
                 </text>
                 <if confirming.get() presence="pop">
                     <portal on={modal.clone()}>
-                        <g w="fill" h="fill" hit_test="opaque" on:click={move |_| confirming.set(false)}>
-                            <col w=320 h=140 place="center" gap=12 fill="#FFFFFF" hit_test="opaque">
+                        <g w="fill" h="fill" hit-test="opaque" on:click={move |_| confirming.set(false)}>
+                            <col w=320 h=140 place="center" gap=12 fill="#FFFFFF" hit-test="opaque">
                                 <text fs=14 color={INK}>"Really delete?"</text>
                                 <text fs=13 color={DANGER} on:click={move |_| confirming.set(false)}>
                                     "Yes"

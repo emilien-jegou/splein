@@ -12,7 +12,7 @@ pub fn render_floating_hud() -> Element {
             h=48.0
             rounded=999
             fill={0x0A0A0A}
-            after_children={Stroke::new(1.0, Color::white_alpha(0.15))}
+            after-children={Stroke::new(1.0, Color::white_alpha(0.15))}
             underlay={Shadow::web_like(
                 0.0,
                 25.0,
@@ -22,7 +22,7 @@ pub fn render_floating_hud() -> Element {
             )}
             anchor="bottom"
             mb=12.0
-            is_overlay=true
+            is-overlay=true
             z=100
             items="center"
             gap=10.0
@@ -31,7 +31,7 @@ pub fn render_floating_hud() -> Element {
                 w=280.0
                 h=36.0
                 rounded=999
-                after_children={Stroke::new(1.0, Color::white_alpha(0.15))}
+                after-children={Stroke::new(1.0, Color::white_alpha(0.15))}
                 items="center"
                 mx=6
             >

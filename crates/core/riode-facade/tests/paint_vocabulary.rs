@@ -44,7 +44,7 @@ fn the_panel_poses_compile_as_attributes() {
     // The spelling a page teaches, through the prelude and the paint namespace only.
     let panel = view! {
         <g w=200 h=120 fill={Paint::solid(0x1C1C22)}
-           after_children={Stroke::new(1.0, Color::hex(0x33333A))}>
+           after-children={Stroke::new(1.0, Color::hex(0x33333A))}>
             "panel"
         </g>
     };

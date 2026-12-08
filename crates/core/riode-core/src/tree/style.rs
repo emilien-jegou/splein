@@ -162,7 +162,7 @@ impl NodeStyle {
     }
 }
 
-/// Parses the `layout_motion=` vocabulary.
+/// Parses the `layout-motion=` vocabulary.
 ///
 /// Two words, and the interesting one is the default: a box glides unless it
 /// says otherwise, so `"animate"` exists only to say out loud what an absent

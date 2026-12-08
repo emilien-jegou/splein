@@ -138,7 +138,9 @@ pub(super) fn lower(target: &str, key: &str, attr: &KeyedAttribute) -> syn::Resu
             ));
         }
     }
-    let text_grammar = string_literal(attr) || key == "selection_fill" || key == "caret_fill";
+    // The two colour slots parse their string grammar even when the value is not a literal, and the
+    // names here are the *methods*: `selection-fill=` is the spelling, `selection_fill` the row.
+    let text_grammar = string_literal(attr) || method == "selection_fill" || method == "caret_fill";
     if target == "text" && text_grammar {
         let elements = elements_path();
         let grammar = riode_macro_support::schema::group_grammar(key).unwrap_or(Grammar::Group);

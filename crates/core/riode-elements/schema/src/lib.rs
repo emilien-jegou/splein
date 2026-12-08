@@ -266,7 +266,7 @@ pub fn conditional(name: &str) -> Option<Conditional> {
 /// The names are the text element's property paths verbatim: one grammar, two tags.
 pub fn text_literal(name: &str) -> bool {
     matches!(
-        name,
+        underscorized(name).as_ref(),
         "align"
             | "blend"
             | "caret_fill"
@@ -306,7 +306,22 @@ pub struct Conditional {
 fn property(name: &str) -> Option<&'static GroupProperty> {
     GROUP_PROPERTIES
         .iter()
-        .find(|property| property.name == name)
+        .find(|property| property.name == underscorized(name))
+}
+
+/// The row name a spelling asks for: an attribute is kebab (`max-lines`), a row is a Rust name
+/// (`max_lines`).
+///
+/// The normalization lives here, at the one lookup, rather than at each of the fifteen questions
+/// built on it. It used to live at the call site — `prop_value` asked `text_grammar` twice, once
+/// with the spelling and once with the method — and every question that forgot was a spelling that
+/// silently stopped resolving the moment an attribute turned kebab.
+fn underscorized(name: &str) -> std::borrow::Cow<'_, str> {
+    if name.contains('-') {
+        std::borrow::Cow::Owned(name.replace('-', "_"))
+    } else {
+        std::borrow::Cow::Borrowed(name)
+    }
 }
 
 #[cfg(test)]

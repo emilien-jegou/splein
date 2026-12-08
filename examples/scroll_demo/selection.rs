@@ -73,8 +73,8 @@ pub fn EditableLine() -> impl IntoElement {
             color=INK
             w="fill"
             editable
-            caret_fill={caret_ink()}
-            on_input=on_input
+            caret-fill={caret_ink()}
+            on-input=on_input
         >{value.get()}</text>
     }
 }
@@ -82,7 +82,7 @@ pub fn EditableLine() -> impl IntoElement {
 /// A single-line field: no soft wrap, `Enter` does nothing, and the run stops at 24 characters.
 #[component]
 pub fn CappedField() -> impl IntoElement {
-    let value = use_signal(String::from("single_line · max_chars=24"));
+    let value = use_signal(String::from("single-line · max-chars=24"));
     let sink = value;
     let on_input = move |next: &str| sink.set(next.to_string());
     let used = value.get().chars().count();
@@ -95,10 +95,10 @@ pub fn CappedField() -> impl IntoElement {
                     color=INK
                     w="fill"
                     editable
-                    single_line
-                    max_chars=24
-                    caret_fill={caret_ink()}
-                    on_input=on_input
+                    single-line
+                    max-chars=24
+                    caret-fill={caret_ink()}
+                    on-input=on_input
                 >{value.get()}</text>
             </row>
             <text fs=12 color=INK>{format!("{used}/24")}</text>
@@ -115,8 +115,8 @@ pub fn SelectionLine(text: &'static str, band: bool) -> impl IntoElement {
             color=INK
             w="fill"
             selectable
-            selection_fill={selection_ink_active(band)}
-            caret_fill={caret_ink()}
+            selection-fill={selection_ink_active(band)}
+            caret-fill={caret_ink()}
         >{text}</text>
     }
 }

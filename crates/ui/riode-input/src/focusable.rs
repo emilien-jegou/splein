@@ -80,9 +80,9 @@ pub fn Focusable(
     let ring_key = key.clone();
     view! {
         <g
-            bind_ref=node
+            bind-ref=node
             cursor="pointer"
-            after_children={computed(move || {
+            after-children={computed(move || {
                 ring_material(
                     &ring_input.theme(),
                     ring_input.is_focused(&ring_key),

@@ -24,12 +24,12 @@ each has exactly one prop:
 | You write | Keeps its space | Paints | Subtree stays mounted |
 | :--- | :--- | :--- | :--- |
 | `visible=false` | yes | no | yes |
-| `layout_presence="absent"` | no | no | yes |
+| `layout-presence="absent"` | no | no | yes |
 | `<if false>` | no | no | **no — torn down** |
 
 ```rust
 <g visible={open.get()}>…</g>                     // keeps the slot, skips paint
-<g layout_presence="absent">…</g>                 // leaves the flow, keeps state
+<g layout-presence="absent">…</g>                 // leaves the flow, keeps state
 ```
 
 The pair composes: `absent` keeps state without taking a slot, `visible=false`
@@ -41,7 +41,7 @@ branch's `use_signal`s are gone when it comes back).
 
 `visible=false` is enforced in the compiler, not the painter: the subtree is
 skipped the same way an offscreen one is, so a hidden box costs no draw calls
-and no glyph runs. There was a `layout_presence="placeholder"` promising both at
+and no glyph runs. There was a `layout-presence="placeholder"` promising both at
 once; it is gone.
 
 The one that bites: **`visible=false` still occupies layout.** If siblings

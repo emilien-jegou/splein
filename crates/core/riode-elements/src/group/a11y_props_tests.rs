@@ -15,7 +15,7 @@ fn the_grammar_resolves_role_label_and_tab_index_onto_the_def() {
 
     let def = cx.enter_keyed("a11y", || {
         view! {
-            <g role="button" label="Close dialog" tab_index={0} />
+            <g role="button" label="Close dialog" tab-index={0} />
         }
         .into_def()
     });

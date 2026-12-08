@@ -334,7 +334,7 @@ impl Transition {
     /// every other hook does.
     ///
     /// The verb is `bind`, not `use`: `use` is a Rust keyword, and `bind` already means
-    /// "tie a value to a live thing" in `bind_ref=`, in the keymap and in the drag region.
+    /// "tie a value to a live thing" in `bind-ref=`, in the keymap and in the drag region.
     pub fn bind(self, target: impl Readable<f32> + 'static) -> Signal<f32> {
         crate::reactive::hooks::bind_transition(self, target)
     }

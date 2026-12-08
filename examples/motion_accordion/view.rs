@@ -127,7 +127,7 @@ fn Item(
             rounded=12
             clip
             fill=SURFACE
-            after_children={Stroke::new(1.0, hairline())}
+            after-children={Stroke::new(1.0, hairline())}
         >
             <Header index=index title=title is_open={is_open.clone()} open=open />
             <PanelBody index=index copy=copy is_open=is_open />

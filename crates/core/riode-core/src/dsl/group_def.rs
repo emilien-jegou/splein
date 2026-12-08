@@ -55,7 +55,7 @@ pub struct GroupDef {
     /// The shared-element identity (§5.2).
     pub layout_id: Option<String>,
     /// Whether a relayout of this box glides into place. `None` — the default —
-    /// keeps the box's own default (it glides); `layout_motion="none"` states
+    /// keeps the box's own default (it glides); `layout-motion="none"` states
     /// the opt-out.
     pub layout_motion: Option<bool>,
     /// Children compile as their own chunks (the virtual-list split).

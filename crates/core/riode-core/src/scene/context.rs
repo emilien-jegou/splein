@@ -114,7 +114,7 @@ impl<'a> PaintContext<'a> {
 
     /// Scopes commands within a clip that cuts only the axes named.
     ///
-    /// `clip_y=false` is what lets a horizontally scrolling strip keep the shadow its children
+    /// `clip-y=false` is what lets a horizontally scrolling strip keep the shadow its children
     /// cast above the box: the scissor is narrowed on x and left alone on y.
     pub fn with_clip_axes<F: FnOnce(&mut PaintContext)>(
         &mut self,

@@ -28,9 +28,9 @@ fn hello_text(active: Signal<bool>) -> impl IntoElement {
                             selectable=true
                             fs=16.0
                             lh=20.0
-                            text_color=Color::WHITE
+                            text-color=Color::WHITE
                             if @active {
-                                text_color=Color::BLACK
+                                text-color=Color::BLACK
                             }
                         >"Hello you"</text>
                     </col>
@@ -47,16 +47,16 @@ fn compile_only_probes(active: Signal<bool>) {
         let _ = view! {
             <col
                 w="50%"
-                aspect_ratio="16:9"
+                aspect-ratio="16:9"
                 my="4px"
                 mx="8px"
                 p="2px"
                 z="3"
                 items="stretch"
                 justify="space-between"
-                flow_wrap="wrap"
+                flow-wrap="wrap"
                 anchor="center"
-                hit_test="opaque"
+                hit-test="opaque"
                 clip="false"
                 gap="8px"
                 visible="false"
@@ -65,7 +65,7 @@ fn compile_only_probes(active: Signal<bool>) {
                 opacity="0.5"
                 rounded="8px"
                 surface={[Fill::solid(Color::WHITE)]}
-                after_children={[Fill::solid(Color::WHITE)]}
+                after-children={[Fill::solid(Color::WHITE)]}
                 composite={Chain::empty()}
             />
         };
@@ -77,9 +77,9 @@ fn compile_only_probes(active: Signal<bool>) {
                 decoration="underline | overline"
                 lh="120%"
                 color="#336699"
-                selection_fill={[Fill::solid(Color::WHITE)]}
+                selection-fill={[Fill::solid(Color::WHITE)]}
                 fw="700"
-                max_lines="2"
+                max-lines="2"
             >"compile probe"</text>
         };
         let _ = view! { <text align=center>"typed expression"</text> };
@@ -245,8 +245,8 @@ fn conditional_visibility_compile_probe() {
             if @level == 3 { x=12.0 }
             if @level != 0 { y=8.0 }
             if @level > 2 { transform={Transform::from_translation(1.0, 2.0)} }
-            if @level == 3 { scroll_offset_x=2.0 }
-            if @level != 0 { scroll_offset_y=4.0 }
+            if @level == 3 { scroll-offset-x=2.0 }
+            if @level != 0 { scroll-offset-y=4.0 }
             if @level == 999 {
                 fill="#112233"
                 py="4px"
@@ -260,9 +260,9 @@ fn conditional_visibility_compile_probe() {
                 clip=true
                 absolute=true
                 anchor="center"
-                aspect_ratio=1.5
-                isolate_children=true
-                is_overlay=true
+                aspect-ratio=1.5
+                isolate-children=true
+                is-overlay=true
             }
             if @level > 1 {
                 mx=8
@@ -270,8 +270,8 @@ fn conditional_visibility_compile_probe() {
                 justify="end"
                 items="start"
                 gap=10
-                gap_x=3
-                gap_y=2
+                gap-x=3
+                gap-y=2
             }
         />
     };

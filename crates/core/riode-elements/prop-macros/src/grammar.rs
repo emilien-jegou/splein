@@ -36,7 +36,7 @@ pub(crate) fn filter_macro(input: TokenStream2) -> syn::Result<TokenStream2> {
 ///
 /// One colour for the whole shadow and layered falloff, exactly the box
 /// `shadow=` grammar lowered to `scene::glyph_shadow::GlyphShadow` instead of
-/// the box stage's payload. `text_shadow="none"` is the identity.
+/// the box stage's payload. `text-shadow="none"` is the identity.
 pub(crate) fn text_shadow_macro(input: TokenStream2) -> syn::Result<TokenStream2> {
     let literal = literal(input, "text_shadow")?;
     crate::primitives::value_parser::text_shadow_value(&literal)

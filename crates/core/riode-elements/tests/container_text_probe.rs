@@ -172,29 +172,29 @@ fn every_text_namespace_attribute_is_accepted_and_reaches_the_run() {
             text:fw=600
             text:color=red()
             text:italic=true
-            text:font_family="Inter"
+            text:font-family="Inter"
             text:variations="wght 600"
             text:features="ss01"
             text:align="center"
             text:wrap="wrap"
             text:overflow="clip"
             text:decoration="underline"
-            text:max_lines=2
+            text:max-lines=2
             text:selectable=true
             text:editable=false
-            text:single_line=false
-            text:max_chars=80
-            text:selection_fill=Chain::empty()
-            text:caret_fill=Chain::empty()
-            text:caret_theme=CaretTheme::default()
+            text:single-line=false
+            text:max-chars=80
+            text:selection-fill=Chain::empty()
+            text:caret-fill=Chain::empty()
+            text:caret-theme=CaretTheme::default()
             text:split=SplitGranularity::Words
             text:mask=SplitGranularity::Lines
             text:inline=true
             text:blend="normal"
-            text:text_shadow=GlyphShadow::web_like(0.0, 2.0, 4.0, 0.0, red())
+            text:text-shadow=GlyphShadow::web_like(0.0, 2.0, 4.0, 0.0, red())
             text:lh="1.4"
             text:ls=0.5
-            text:on_input={move |_: &str| {}}
+            text:on-input={move |_: &str| {}}
         >"Ab"</g>
     }));
     assert_eq!(probe.runs.len(), 1, "the run is what the namespace styles");

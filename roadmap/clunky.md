@@ -70,14 +70,16 @@ item carries a priority: `p1` is "an app author meets this today".
   <g fill={Solid::new(0x1C1C22)} />
   ```
 
-- [ ] 🧭 **Attribute names are kebab, everywhere, enforced** — builtin props accept both spellings
-  (`plain_method` maps `-` to `_`), named props and `@` names refuse a hyphen on one path and accept it on
-  another, and only the `on:` namespace is linted.
-  - Why: the schema states the kebab doctrine and applies it to 19 names out of 100; the docs teach the
-    snake form everywhere, so the taught spelling and the enforced spelling disagree.
-  - Where: `primitives/attr.rs` (`plain_method`, `is_prop_name`), `engine/generic.rs`, `riode-lint/src/elements.rs`.
-  - Gate: a lint rule fails `max_lines=` the way it fails `on:pointer_down`; the docs' fences are renamed.
-  - Needs: the rename touches ~20 names and hundreds of fences; do it after item 1 so the setters move once.
+- [ ] 🐛 **An `@name == "literal"` arm does not compile at HEAD** — `<g @vertical={vertical.clone()} if @vertical == "vertical" { col }>` fails with `E0283: type annotations needed … the type must implement PartialEq<&str>` in
+  `crates/core/riode-facade/tests/group_page_snippets.rs`, which is a documentation page's own
+  example. It is not the kebab work's: it fails the same way with the macro crate reverted, so it has
+  been broken since the `IntoProp` sweep and nothing compiled that target.
+  - Why: the predicate wraps the binding in `IntoProp::into_prop(...).evaluate()` and lets the
+    comparison infer the prop's type; a bare `@x` (whose type comes from `bool`) is fine, and a
+    comparison against a literal has nothing to pin `T` to.
+  - Where: `riode-elements/macros/src/engine/ast.rs` (`predicate`, the comparison arm),
+    `riode-core/src/reactive/prop.rs` (`IntoProp` impl surface).
+  - Gate: `-p riode --all-targets` compiles and `group_page_snippets` passes.
 
 - [PENDING] 🐛 **`on:click={self.close}` is a call, and the spelling has to be chosen** — the lowering
   rewrites a *field access* on an `on:` attribute into `move |_| (self).close()`, so a value reads as a

@@ -246,7 +246,7 @@ vocabulary is verified while compiling.
 | `manual-layout-motion` | a `use_layout(…)` call site | nothing: the engine glides a moved box by itself (`layout_motion="none"` is the opt-out) |
 | `display-as-identity` | a type parameter bounded by `Display` or `ToString` (`K: ToString`, `+ Display`) | `Hash + Eq` for identity, `Display` for messages — two values can print alike and still be different keys |
 | `redundant-braces` | an attribute written `={…}` whose braces hold one literal or one path | the bare value — `gap=8`, not `gap={8}` |
-| `prop-separator` | an `on:` attribute whose event name is written with underscores | `on:pointer-down` — an event name is not a Rust name |
+| `prop-separator` | an attribute name written with underscores, whichever namespace owns it | `on:pointer-down`, `max-lines` — an attribute name is not a Rust name |
 | `long-body` | a function body reaching 80 code lines, counted from the signature to its closing brace | one body, one job — split at the seam the name already implies |
 | `hook-subject` | a hook whose first argument is the thing it is about (`use_transition(t, x)`, `use_flip(r, …)`) | the method on that value — `t.bind(x)`, `r.flip(…)`, `card.viewport_progress()` |
 
@@ -261,10 +261,13 @@ the shorthand cannot express. A `<g><text fs={16}>"…"</text></g>` becomes
 text run (`IntoSplice::splice_into(…, &text::run)`), so the wrapper was an
 element and a layout box that said nothing the string did not.
 
-`redundant-braces` and `prop-separator` are the two rules that hold a *spelling* the compiler
-cannot see, because it accepts both forms: `={8}` and `=8` reach the setter as the same tokens
-(`strip_braces` unwraps a block of one expression), and `attr_method` maps `-` and `:` to `_`
-before it resolves the setter. The rule is narrow on purpose — a block of several statements, a
+`redundant-braces` and `prop-separator` are the two rules that hold a *spelling*. `redundant-braces`
+is the one the compiler cannot see at all: `={8}` and `=8` reach the setter as the same tokens
+(`strip_braces` unwraps a block of one expression). `prop-separator` is the one the compiler *does*
+refuse — `attr_method_at` declines a name that carries an underscore, because the attribute spelling
+is kebab and the underscore belongs to the setter — and the rule exists so the site is named in the
+file the author is looking at rather than only in a macro error. It is the whole vocabulary, not the
+`on:` namespace: `max_lines=` is as wrong as `on:pointer_down=`. The rule is narrow on purpose — a block of several statements, a
 struct literal and an `if` expression keep their braces. A struct literal keeps them because the
 compiler insists: an eager brace is allowed in a value, so `fill=tone {..paint}` reads as the struct
 literal `tone { ..paint }` and loses the attribute after it, and `x=Foo { a: 1 }` is refused at

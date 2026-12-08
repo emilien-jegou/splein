@@ -153,7 +153,7 @@ Every layout container (`<Group>`) exposes paint by when it runs in the layer cy
         Glass::frosted(12.0),
         Fill::solid(0xFF8800).blend(BlendMode::ColorDodge),
     ]
-    after_children=[
+    after-children=[
         GoldBorderOverlay,
     ]
     composite={[
@@ -537,7 +537,7 @@ let (transform_sig, flip_handle) = use_flip(
 view! {
     <Group
         transform={transform_sig}
-        bind_ref={target_ref}
+        bind-ref={target_ref}
     >
         <g>"Movable Row"</g>
     </Group>

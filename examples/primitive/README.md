@@ -7,7 +7,7 @@ This crate adds `<hello>` as a leaf `Primitive`, not as a `#[component]`.
   generates the shared leaf builder plumbing and per-property const parser
   entry points.
 - `view.rs` uses the globally exported `view!` directly:
-  `<hello name="John" birth_date="00-00-1990" />`.
+  `<hello name="John" birth-date="00-00-1990" />`.
 
 For custom lowercase tags, string literals go through the generated associated
 const parser before the builder setter. Other Rust expressions pass through to

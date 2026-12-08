@@ -223,7 +223,7 @@ One pass does:
 1. **measure** each child's intrinsic size (content-driven);
 2. **allocate the main axis** — who gets space, who shrinks;
 3. **allocate the cross axis** — placement across, or stretch to fill;
-4. **wrap**, if `flow_wrap="wrap"`, bucketing children into lines;
+4. **wrap**, if `flow-wrap="wrap"`, bucketing children into lines;
 5. **place absolute children** against the parent's content box;
 6. **finalise**: rects, caches, damage.
 
@@ -334,7 +334,7 @@ itself `fit`, it never fires — which is the usual reason "my aspect ratio does
 nothing".
 
 ```
-<g w="fill" aspect_ratio="16:9" />
+<g w="fill" aspect-ratio="16:9" />
 <div class="aspect-video w-full">
 ```
 
@@ -425,7 +425,7 @@ painted glyph run / bitmap and its hit area, and (like a box) imply nothing abou
 
 | You write | Box keeps its space | Paints | Node stays mounted (state, refs, handlers alive) | CSS |
 | :--- | :--- | :--- | :--- | :--- |
-| `layout_presence="absent"` | no | no | **yes** | `display: none` |
+| `layout-presence="absent"` | no | no | **yes** | `display: none` |
 | `visible={false}` | **yes** | no | **yes** | `visibility: hidden` |
 | `<if false>…</if>` | no | no | **no** — the subtree is torn down | conditional render |
 
@@ -438,7 +438,7 @@ while `<if>` destroys them (the branch's `use_signal`s are gone when it comes ba
 
 `visible={false}` is enforced in the compiler, not the painter: the subtree is skipped
 the same way an offscreen one is, so a hidden box costs no draw calls and no glyph
-runs. `layout_presence="placeholder"` used to be a third value promising both at once
+runs. `layout-presence="placeholder"` used to be a third value promising both at once
 and delivering neither; it is gone, and the two props above are what replaced it.
 
 ---
@@ -488,7 +488,7 @@ one of them.
 <g underlay={Shadow::drop((0, 8), 24, "#00000066")} />
 <div class="shadow-[0_8px_24px_#0006]">
 
-<g after_children={Stroke::new(1.0, c)} />
+<g after-children={Stroke::new(1.0, c)} />
 <div class="border border-…">
 
 <g opacity={0.5} blend="multiply" />
@@ -548,7 +548,7 @@ Use `fill` for one flat colour, `surface` when you need more than one stage
 growing it. An outer ring is a shadow with spread and no offset — there is no
 `outline-offset`, and there are no per-side border widths.
 
-`stroke={Stroke::new(w, c)}` and `after_children={Stroke::new(w, c)}` are the same
+`stroke={Stroke::new(w, c)}` and `after-children={Stroke::new(w, c)}` are the same
 thing; the prop is a shorthand for the slot.
 
 ### 5.2.1 How to write a colour
@@ -766,7 +766,7 @@ fn App_() -> impl IntoElement {
     view! {
         <Provider grant={TOKENS.provide(tokens)}>
             <col gap={GAP} fill={TOKENS.get().map(|t| t.accent)}>
-                <text fs={14} text_color={TOKENS.get().map(|t| t.ink)}>"themed"</text>
+                <text fs={14} text-color={TOKENS.get().map(|t| t.ink)}>"themed"</text>
             </col>
         </Provider>
     }
@@ -941,7 +941,7 @@ struct TaskDone { id: u32 }
 let board = use_ref();
 let done = board.subscribe::<TaskDone>();   // EventStream<TaskDone>
 view! {
-    <col bind_ref={board}>…</col>
+    <col bind-ref={board}>…</col>
 }
 ```
 
@@ -1009,7 +1009,7 @@ element plus the clamping, the fling, the rubber band and the thumb.
 
 ```rust
 <scroll axis="vertical" w="fill" h={400}>
-    <col gap={8} scroll_offset_y={offset}>{rows}</col>
+    <col gap={8} scroll-offset-y={offset}>{rows}</col>
 </scroll>
 ```
 
@@ -1019,7 +1019,7 @@ The viewport words, and what each one does **not** do:
 | :--- | :--- |
 | `axis` | **required** on `<scroll>` — `"vertical"`, `"horizontal"`, `"both"` or `"none"`. It is the scroll axis *and* the content's main axis, so one word decides clip, viewport mode, band default and flow. `both` flows vertically (a page pans sideways); `none` clips like `overflow: hidden` and is not scrollable |
 | `overscroll={px}` | the preload band kept encoded beyond each edge, so scrolling replays retained chunks instead of re-encoding entering rows. Explicit pixels; `0` means viewport-only |
-| `scroll_offset_x={sig}` / `scroll_offset_y={sig}` | the live translation itself, and **not** a viewport word: it is `Transform::from_translation(-x, -y)` composed into the paint transform, so any box may use it. Put it on the content child of the viewport |
+| `scroll-offset-x={sig}` / `scroll-offset-y={sig}` | the live translation itself, and **not** a viewport word: it is `Transform::from_translation(-x, -y)` composed into the paint transform, so any box may use it. Put it on the content child of the viewport |
 
 `axis`, `overscroll` and `scrollable` are refused on `<g>`/`<col>`/`<row>`, and `scroll=`
 is gone (`use axis= on <scroll>`). That is T0.9 closed by construction: the old
@@ -1205,7 +1205,7 @@ px, `em`-relative, or `normal`), `italic=`, `variations={Variations::new().weigh
 (the variable-font axes, which is how weight/optical size/slant are really asked for),
 `features="smcp, tabular-nums"` (OpenType feature tags), and `tint` for a baked icon.
 There is no `text-shadow` yet — legibility over a busy image means a blurred copy of
-the run painted by you (`text_shadow=` landed with `GlyphShadow`; see the Text page).
+the run painted by you (`text-shadow=` landed with `GlyphShadow`; see the Text page).
 
 Fonts: an Inter variable face is embedded and always available;
 `font_family("…")` picks another once you load it with `load_font(bytes)` or

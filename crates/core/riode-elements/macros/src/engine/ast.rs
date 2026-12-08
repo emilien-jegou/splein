@@ -110,7 +110,9 @@ pub(crate) fn condition_expression(
 fn attribute_key(key: &str, attr: &rstml::node::KeyedAttribute) -> syn::Result<TokenStream2> {
     let span = attr.key.span();
     let Some((namespace, member)) = riode_grammar::namespace::split(key) else {
-        return ident_at(key, span);
+        // The plain branch takes the attribute spelling too: `tab-index=` names `tab_index`, and
+        // the identifier is the Rust word, not the kebab one.
+        return ident_at(&key.replace('-', "_"), span);
     };
     let namespace = ident_at(namespace, span)?;
     let member = ident_at(&riode_grammar::namespace::normalize(member), span)?;

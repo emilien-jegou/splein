@@ -73,7 +73,7 @@ pub(crate) fn scroll_viewport_group(
             w=width
             h=height
             overscroll=overscroll
-            bind_ref=viewport_ref
+            bind-ref=viewport_ref
             on:pointer-enter={move |_: &HoverInfo| hover_enter.hovered.set(true)}
             on:pointer-move={move |_: &PointerEvent| hover_move.hovered.set(true)}
             on:pointer-leave={move |_: &HoverInfo| leave.hovered.set(false)}

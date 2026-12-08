@@ -366,19 +366,14 @@ fn scan_attributes(tag: &str, el: &Element) -> syn::Result<AttributeScan> {
         // the resolved name or the namespaced spelling becomes a setter call that does not exist.
         let is_named_prop = (is_group_tag(tag) && !is_builtin)
             || (tag == "text" && is_text_named_prop(&method));
-        // The name the prop is declared under: the method for a run (so `text:color` and
-        // `text_color` are one prop) and the written word for a group, where the identifier rule is
-        // what keeps a kebab spelling from becoming a named prop nobody declared.
-        let prop_name = if tag == "text" && is_text_named_prop(&method) {
-            method.clone()
-        } else {
-            key.clone()
-        };
+        // The name the prop is declared under is the resolved method, never the written word:
+        // `my-prop=` declares `my_prop`, and `text:color=` and `text_color=` are one prop.
+        let prop_name = method.clone();
         if is_named_prop {
             if !is_prop_name(&prop_name) {
                 return Err(syn::Error::new_spanned(
                     &attr.key,
-                    "view!: named prop names must be snake_case Rust identifiers",
+                    format!("view!: `{key}` does not name a prop: a prop is a Rust identifier in kebab"),
                 ));
             }
             if !seen_props.insert(prop_name.clone()) {
@@ -550,13 +545,13 @@ fn apply_attributes(
         let method_name = attr_method_at(attr)?;
         let is_builtin = is_engine_owned(&key);
         if is_group_tag(tag) && !is_builtin {
-            if !is_prop_name(&key) {
+            if !is_prop_name(&method_name) {
                 return Err(syn::Error::new_spanned(
                     &attr.key,
-                    "view!: named prop names must be snake_case Rust identifiers",
+                    format!("view!: `{key}` does not name a prop: a prop is a Rust identifier in kebab"),
                 ));
             }
-            let prop = format_ident!("{}", key);
+            let prop = format_ident!("{}", method_name);
             let value = lower_prop_value(tag, &key, attr)?;
             out = quote! { #out.prop::<#prop>(#value) };
             continue;

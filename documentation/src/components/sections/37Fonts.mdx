@@ -8,8 +8,8 @@ use riode::text::{load_font, load_font_file};
 pub fn Page() -> impl IntoElement {
     view! {
         <col gap=8>
-            <text font_family="Inter">"the default face"</text>
-            <text font_family="Commit Mono">"a second face, loaded at startup"</text>
+            <text font-family="Inter">"the default face"</text>
+            <text font-family="Commit Mono">"a second face, loaded at startup"</text>
         </col>
     }
 }`
@@ -43,15 +43,15 @@ and suits faces the user installed. Both feed the same registry.
 
 ## Switching faces
 
-`font_family=` picks which registry entry a run renders with. Nothing is inherited, so a
+`font-family=` picks which registry entry a run renders with. Nothing is inherited, so a
 run that does not ask for a family gets the embedded default.
 
 ```rust
 #[component]
 pub fn Page() -> impl IntoElement {
     view! {
-        <text fs=15 font_family="Inter">"body text"</text>
-        <text fs=13 font_family="Commit Mono">"let x = 42;"</text>
+        <text fs=15 font-family="Inter">"body text"</text>
+        <text fs=13 font-family="Commit Mono">"let x = 42;"</text>
     }
 }
 ```
@@ -108,7 +108,7 @@ pub fn Page() -> impl IntoElement {
   slant when it does not.
 - **Weight is not a family.** If you loaded separate static faces per weight
   (`Inter-Regular.ttf`, `Inter-Bold.ttf`), they are *different families* — pick them
-  with `font_family=`, or use the variable face and set weight with `variations=`.
+  with `font-family=`, or use the variable face and set weight with `variations=`.
 ## In React terms
 
 | riode | web |

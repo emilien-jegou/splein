@@ -24,8 +24,8 @@ pub fn LiveAppendLine() -> impl IntoElement {
             color=INK
             w="fill"
             selectable
-            selection_fill={selection_ink()}
-            caret_fill={caret_ink()}
+            selection-fill={selection_ink()}
+            caret-fill={caret_ink()}
         >{content}</text>
     }
 }
@@ -54,8 +54,8 @@ pub fn RemountLine() -> impl IntoElement {
                     color=INK
                     w="fill"
                     selectable
-                    selection_fill={selection_ink()}
-                    caret_fill={caret_ink()}
+                    selection-fill={selection_ink()}
+                    caret-fill={caret_ink()}
                 >{row}</text>
             </for>
         </col>

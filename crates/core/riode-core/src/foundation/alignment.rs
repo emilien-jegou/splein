@@ -179,7 +179,7 @@ impl LayoutConfig {
 
     /// The flow-relative gap with the physical axes folded in: `gap_x` is the
     /// horizontal spacing and `gap_y` the vertical one, in every direction —
-    /// a `col`'s `gap_x=16` spaces its children horizontally, never vertically
+    /// a `col`'s `gap-x=16` spaces its children horizontally, never vertically
     /// (T5.5). An undeclared physical axis falls back to the `gap` value.
     pub fn effective_gap(&self) -> Gap {
         let base = match self.gap {

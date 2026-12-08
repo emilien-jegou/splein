@@ -1,7 +1,7 @@
 // Responsibility: Pin that a *static* `scroll_offset_x`/`_y` moves the box it is stated on.
 //
 // The two props only exist as a transform binding — layout reads nothing from them — and the prop
-// resolver used to hand back a static value with no binding. So `scroll_offset_x={-pad}` on a group
+// resolver used to hand back a static value with no binding. So `scroll-offset-x={-pad}` on a group
 // stated a translation and moved nothing, which is the kind of silence that leaves a canvas drawing
 // its first cell under its box's corner. A signal-spelled offset always worked, because a dynamic
 // prop *is* a binding; this is about the literal spelling behaving the same.

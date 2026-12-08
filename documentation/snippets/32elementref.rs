@@ -7,7 +7,7 @@ pub fn Pg32_Measured() -> impl IntoElement {
     let r = use_ref();
 
     view! {
-        <g bind_ref=r>
+        <g bind-ref=r>
             // the ref reads the box's resolved rect once laid out
         </g>
     }

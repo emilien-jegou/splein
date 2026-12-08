@@ -139,7 +139,7 @@ fn element_sites(matcher: &Matcher, text: &str) -> Vec<usize> {
     match matcher {
         Matcher::TextChild => elements::text_child_sites(text),
         Matcher::RedundantBraces => elements::redundant_brace_sites(text),
-        Matcher::PropSeparator => elements::underscore_event_sites(text),
+        Matcher::PropSeparator => elements::snake_attribute_sites(text),
         _ => Vec::new(),
     }
 }

@@ -58,7 +58,7 @@ pub fn Heading(title: &'static str) -> impl IntoElement {
             w=700
             color=INK
             selectable
-            selection_fill={selection_ink()}
+            selection-fill={selection_ink()}
         >{title}</text>
     }
 }
@@ -72,7 +72,7 @@ pub fn Blurb(copy: &'static str) -> impl IntoElement {
             color=BODY
             w="fill"
             selectable
-            selection_fill={selection_ink()}
+            selection-fill={selection_ink()}
         >{copy}</text>
     }
 }

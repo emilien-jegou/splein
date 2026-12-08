@@ -135,7 +135,7 @@ fn the_gap_pair_names_rows_then_columns_in_every_container() {
 fn a_named_axis_wins_over_the_pair_it_belongs_to() {
     // The same rank `px=` has over `p=`: `gap_x` states the horizontal spacing on its own and the
     // pair's second number is what it replaces, in either container.
-    let overridden = view! { <col gap="8 16" gap_x="4" /> }.into_def();
+    let overridden = view! { <col gap="8 16" gap-x="4" /> }.into_def();
     assert_eq!(overridden.layout.effective_gap().horizontal_px(), 4.0);
     assert_eq!(overridden.layout.effective_gap().vertical_px(), 8.0);
 

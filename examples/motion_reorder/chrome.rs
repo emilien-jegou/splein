@@ -71,7 +71,7 @@ pub fn VercelPanel(head: Element, children: Vec<Element>) -> impl IntoElement {
             h="fill"
             rounded=16
             fill=VERCEL_SURFACE
-            after_children={Stroke::new(1.0, hairline_dark())}
+            after-children={Stroke::new(1.0, hairline_dark())}
         >
             {head}
             <g w="fill" h=1 fill={hairline_dark()} />

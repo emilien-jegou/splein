@@ -6,7 +6,7 @@ pub fn Page() -> impl IntoElement {
     riode::text::load_font_file("assets/inter-var.ttf").unwrap();
 
     view! {
-        <text fs=15 font_family="Inter">"Variable weight, any axis."</text>
+        <text fs=15 font-family="Inter">"Variable weight, any axis."</text>
     }
 }`
 
@@ -33,7 +33,7 @@ load_font(bytes);              // load_font_file(path)? reads from disk
 #[component]
 pub fn Page() -> impl IntoElement {
     view! {
-        <text fs=15 font_family="Commit Mono">"Loaded face."</text>
+        <text fs=15 font-family="Commit Mono">"Loaded face."</text>
         <text fs=15 fw=640>"Inter, at a variable weight."</text>
     }
 }
@@ -63,7 +63,7 @@ defaults. Wrap a `<text>` in a component if a face should be the default.
 
 | riode | web |
 | :--- | :--- |
-| `font_family="Inter"` | `font-family: Inter` |
+| `font-family="Inter"` | `font-family: Inter` |
 | `variations="wght 650"` | `font-variation-settings: "wght" 650` |
 | `features="smcp, tabular-nums"` | `font-feature-settings` |
 | a family loaded at startup | `@font-face` + `document.fonts.ready` |

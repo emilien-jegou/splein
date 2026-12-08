@@ -296,29 +296,91 @@ fn is_lone_value(value: &str) -> bool {
     })
 }
 
-/// Byte offsets of `on:` props written with underscores: `on:pointer_down`.
+/// Byte offsets of attribute names written with underscores: `max_lines=`, `on:pointer_down=`.
 ///
-/// The macro maps `-` and `:` to `_` before it resolves the setter, so both
-/// spellings work and only the convention chooses between them — and the
-/// convention is kebab, because an event name is not a Rust name: the vocabulary
-/// it belongs to (ARIA, CSS, DOM events) is hyphenated.
-pub(crate) fn underscore_event_sites(text: &str) -> Vec<usize> {
+/// Every attribute is kebab. The underscore is the *Rust* spelling of the same word — the setter an
+/// attribute reaches is `max_lines` — so both used to parse and only the convention chose between
+/// them. The macro refuses the underscore spelling now; this rule names it before the compiler has
+/// to, and it covers the whole vocabulary rather than the `on:` namespace alone, which is where the
+/// rule was first written down.
+///
+/// A site is a name at the depth of the tag itself. The scan skips braced values, so `{let a_b = 1}`
+/// inside an attribute is code rather than a name, and it skips quoted values, so a `>` inside a
+/// string does not end the tag. A conditional write (`if @x { max_lines=3 }`) is inside a brace and
+/// is left to the compiler, which refuses it by name.
+pub(crate) fn snake_attribute_sites(text: &str) -> Vec<usize> {
+    let bytes = text.as_bytes();
     let mut out = Vec::new();
-    let mut at = 0;
-    while let Some(offset) = text[at..].find("on:") {
-        let start = at + offset;
-        at = start + 3;
-        let name: String = text[start + 3..]
-            .chars()
-            .take_while(|ch| ch.is_alphanumeric() || matches!(ch, '_' | '-' | ':'))
-            .collect();
-        if name.contains('_') {
-            out.push(start);
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] != b'<' {
+            i += 1;
+            continue;
         }
+        let mut k = i + 1;
+        while k < bytes.len() && bytes[k].is_ascii_whitespace() {
+            k += 1;
+        }
+        if k < bytes.len() && bytes[k] == b'/' {
+            i = k;
+            continue;
+        }
+        let mut depth = 0usize;
+        let mut expect_name = true;
+        while k < bytes.len() {
+            let b = bytes[k];
+            match b {
+                b'{' => {
+                    depth += 1;
+                    expect_name = false;
+                }
+                b'}' => {
+                    depth = depth.saturating_sub(1);
+                }
+                b'"' => {
+                    k += 1;
+                    while k < bytes.len() && bytes[k] != b'"' {
+                        k += 1;
+                    }
+                    expect_name = false;
+                }
+                b'>' if depth == 0 => {
+                    k += 1;
+                    break;
+                }
+                b'=' if depth == 0 => expect_name = true,
+                b' ' | b'\t' | b'\n' | b'\r' if depth == 0 => expect_name = true,
+                _ if depth == 0 && expect_name && (b.is_ascii_alphabetic() || b == b'@') => {
+                    let start = k;
+                    while k < bytes.len()
+                        && (bytes[k].is_ascii_alphanumeric()
+                            || matches!(bytes[k], b'_' | b'-' | b':' | b'@'))
+                    {
+                        k += 1;
+                    }
+                    let mut after = k;
+                    while after < bytes.len() && bytes[after].is_ascii_whitespace() {
+                        after += 1;
+                    }
+                    if after < bytes.len()
+                        && bytes[after] == b'='
+                        && text[start..k].contains('_')
+                    {
+                        out.push(start);
+                    }
+                    expect_name = false;
+                    continue;
+                }
+                _ => {}
+            }
+            k += 1;
+        }
+        i = k;
     }
     out
 }
 
+#[cfg(test)]
 #[cfg(test)]
 #[path = "elements_tests.rs"]
 mod tests;

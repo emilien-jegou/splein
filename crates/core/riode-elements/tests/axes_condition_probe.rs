@@ -182,7 +182,7 @@ fn a_literal_binding_needs_no_annotation_and_a_kebab_name_is_one_name() {
         view! {
             <g w=200.0 h=200.0
                 @my-flag={true}
-                if @my_flag { fill=0x00FF00 }
+                if @my-flag { fill=0x00FF00 }
             />
         }
     }));

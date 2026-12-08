@@ -164,8 +164,8 @@ pub fn TileCanvas(
     // The cells land in the canvas's own space; this is the half that moves them into the box.
     let origin_back = -pad;
     let content = view! {
-        <col absolute=true isolate_children=true
-            scroll_offset_x=origin_back scroll_offset_y=origin_back />
+        <col absolute=true isolate-children=true
+            scroll-offset-x=origin_back scroll-offset-y=origin_back />
     }
     .child_segments(vec![cells]);
     view! { <g w=width h=height>{content}</g> }

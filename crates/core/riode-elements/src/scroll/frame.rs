@@ -42,19 +42,19 @@ pub(super) fn build_viewport(args: ViewportArgs<'_>) -> Vec<Element> {
     let (ox, oy) = (x.offset, y.offset);
     let content_group = match (axes.x, axes.y) {
         (false, true) => view! {
-            <col absolute=true isolate_children=true scroll_offset_y=oy
-                w={Size::Percent(1.0)} bind_ref={content_ref.clone()}>{children}</col>
+            <col absolute=true isolate-children=true scroll-offset-y=oy
+                w={Size::Percent(1.0)} bind-ref={content_ref.clone()}>{children}</col>
         },
         (true, false) => view! {
-            <row absolute=true isolate_children=true scroll_offset_x=ox
-                h={Size::Percent(1.0)} bind_ref={content_ref.clone()}>{children}</row>
+            <row absolute=true isolate-children=true scroll-offset-x=ox
+                h={Size::Percent(1.0)} bind-ref={content_ref.clone()}>{children}</row>
         },
         (true, true) => view! {
-            <col absolute=true isolate_children=true scroll_offset_x=ox scroll_offset_y=oy
-                bind_ref={content_ref.clone()}>{children}</col>
+            <col absolute=true isolate-children=true scroll-offset-x=ox scroll-offset-y=oy
+                bind-ref={content_ref.clone()}>{children}</col>
         },
         (false, false) => view! {
-            <col absolute=true isolate_children=true bind_ref={content_ref.clone()}>{children}</col>
+            <col absolute=true isolate-children=true bind-ref={content_ref.clone()}>{children}</col>
         },
     };
     viewport_frame(content_group.into_element(), sticky, thumbs)

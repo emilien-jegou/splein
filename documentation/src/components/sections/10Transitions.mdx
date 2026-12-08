@@ -188,7 +188,7 @@ anim::config::set_layout_motion(true);
 view! {
     <col gap=6>
         <g> "a row that glides when the list reflows" </g>
-        <g layout_motion="none"> "this one must jump" </g>
+        <g layout-motion="none"> "this one must jump" </g>
     </col>
 }
 ```
@@ -207,7 +207,7 @@ What it deliberately does **not** do:
   so motion settles instantly for the duration of the resize.
 - **A scroll is not a move.** Scrolling translates content through a viewport;
   the boxes did not change slots, and they do not animate.
-- **A box that must jump says so.** `layout_motion="none"` is the opt-out: a
+- **A box that must jump says so.** `layout-motion="none"` is the opt-out: a
   resize grip under the pointer, a scrubber mid-drag, a row being dragged.
 - The spring is the engine-wide one (`anim::config::set_layout_spring`,
   snappy by default), not the container's `transition=`.

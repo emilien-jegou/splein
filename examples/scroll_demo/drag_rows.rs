@@ -19,8 +19,8 @@ fn DragLine(index: usize) -> impl IntoElement {
             color=INK
             w="fill"
             selectable
-            selection_fill={selection_ink()}
-            caret_fill={caret_ink()}
+            selection-fill={selection_ink()}
+            caret-fill={caret_ink()}
         >
             {format!("line {index:02} — hold a drag past the edge and this view keeps crawling")}
         </text>

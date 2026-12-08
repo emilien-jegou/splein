@@ -67,15 +67,15 @@ whether the box participates at all:
 The string literal and the typed value lower to the same `HitTest`:
 
 ```rust
-<g hit_test="opaque">"a modal backdrop"</g>
+<g hit-test="opaque">"a modal backdrop"</g>
 
-<g hit_test=HitTest::Opaque>"the same, as a value"</g>
+<g hit-test=HitTest::Opaque>"the same, as a value"</g>
 ```
 
-- **The literal** is for a fixed participation mode — `hit_test="passthrough"` on
+- **The literal** is for a fixed participation mode — `hit-test="passthrough"` on
   a decorative overlay.
 - **The value** is when participation is computed — enabled versus disabled state:
-  `hit_test={if enabled { HitTest::Auto } else { HitTest::Passthrough }}`.
+  `hit-test={if enabled { HitTest::Auto } else { HitTest::Passthrough }}`.
 
 The one that bites: **stopping is a decision the closure makes**, so a handler that
 returns `Stop` cannot be written by accident — a body that ends in a statement

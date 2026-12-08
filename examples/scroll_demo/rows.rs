@@ -249,12 +249,12 @@ pub fn DriftRows(x: Computed<f32>, y: Computed<f32>, xy: Computed<Transform>) ->
     view! {
         <col w="fill" gap=16>
             <ScrollRow label="X SCROLL">
-                <g absolute scroll_offset_x=x>
+                <g absolute scroll-offset-x=x>
                     <ScrollContent axis="x" />
                 </g>
             </ScrollRow>
             <ScrollRow label="Y SCROLL">
-                <g absolute scroll_offset_y=y>
+                <g absolute scroll-offset-y=y>
                     <ScrollContent axis="y" />
                 </g>
             </ScrollRow>

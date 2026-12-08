@@ -102,7 +102,7 @@ pub fn DialogRow(input: Rc<InputController>) -> impl IntoElement {
                     <Focusable
                         input={input.clone()}
                         name="dialog-open"
-                        tab_index=TabIndex::Auto
+                        tab-index=TabIndex::Auto
                         on_activate=on_activate
                     >
                         <row w=132 h=44 fill=SURFACE place="center">

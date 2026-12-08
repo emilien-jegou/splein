@@ -74,7 +74,7 @@ fn display_none_removes_the_box_from_the_flow() {
 
 #[test]
 fn layout_presence_absent_behaves_the_same_as_display_none() {
-    let (y, _) = layout(view_box! { layout_presence = "absent" });
+    let (y, _) = layout(view_box! { layout-presence = "absent" });
     assert_eq!(y, 0.0, "the legacy spelling keeps its meaning");
 }
 

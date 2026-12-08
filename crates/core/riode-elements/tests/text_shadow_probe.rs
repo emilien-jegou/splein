@@ -1,7 +1,7 @@
-// Responsibility: End-to-end proof of the `text_shadow=` prop — the shared
+// Responsibility: End-to-end proof of the `text-shadow=` prop — the shared
 // shadow grammar reaches the glyph draw call as a resolved payload (T1.18).
 
-//! The plan's Hero example, laid out for real: `text_shadow=` takes the same
+//! The plan's Hero example, laid out for real: `text-shadow=` takes the same
 //! string `shadow=` takes on a box, the literal parses at macro expansion, and
 //! the lowered `PlacedGlyphs` carries the resolved layers the engine paints
 //! under the sharp run. A run without the prop carries no shadow payload.
@@ -65,7 +65,7 @@ fn compiled(paragraph: Element) -> ShadowProbe {
 #[test]
 fn the_literal_grammar_reaches_the_draw_call() {
     let probe = compiled(IntoElement::into_element(view! {
-        <text fs=48.0 text_shadow="0 2 12 0 #00000080"> "Riode" </text>
+        <text fs=48.0 text-shadow="0 2 12 0 #00000080"> "Riode" </text>
     }));
     assert!(!probe.shadows.is_empty(), "the run painted");
     for shadow in &probe.shadows {
@@ -98,7 +98,7 @@ fn a_run_without_the_prop_carries_no_payload() {
 #[test]
 fn the_none_spelling_is_no_payload() {
     let probe = compiled(IntoElement::into_element(view! {
-        <text fs=14.0 text_shadow="none"> "Riode" </text>
+        <text fs=14.0 text-shadow="none"> "Riode" </text>
     }));
     assert!(!probe.shadows.is_empty());
     assert!(

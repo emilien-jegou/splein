@@ -203,7 +203,7 @@ fn DangerCard(modal: PortalRef, toasts: Prop<PortalRef>) -> impl IntoElement {
             </row>
             <if confirming.get()>
                 <portal on={modal.clone()}>
-                    <g w="fill" h="fill" fill={Color::rgba(0.04, 0.04, 0.05, 0.45)} hit_test="opaque" on:click={move |_| confirming.set(false)}>
+                    <g w="fill" h="fill" fill={Color::rgba(0.04, 0.04, 0.05, 0.45)} hit-test="opaque" on:click={move |_| confirming.set(false)}>
                         <col
                             absolute
                             x=280.0
@@ -215,7 +215,7 @@ fn DangerCard(modal: PortalRef, toasts: Prop<PortalRef>) -> impl IntoElement {
                             place="center"
                             fill=SURFACE
                             rounded=12
-                            hit_test="opaque"
+                            hit-test="opaque"
                         >
                             <text fs=16 fw=700 color=INK>"Really delete it?"</text>
                             <text fs=12 color=MUTED>"This modal lives above the whole page."</text>

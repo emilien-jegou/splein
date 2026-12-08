@@ -71,7 +71,7 @@ mod probe {
         let _engine = mounted(move || {
             let handler = Rc::clone(&handler);
             view! {
-                <g w=180.0 h=80.0 on:pointer_down={move |_e: &riode_core::input::event::PointerEvent| handler.set(handler.get() + 1)}>
+                <g w=180.0 h=80.0 on:pointer-down={move |_e: &riode_core::input::event::PointerEvent| handler.set(handler.get() + 1)}>
                     <text fs=12>"press"</text>
                 </g>
             }

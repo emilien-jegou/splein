@@ -40,20 +40,20 @@ fn the_split_words_are_the_ones_the_enum_names() {
 
 #[test]
 fn a_shadow_literal_reaches_a_container_the_way_it_reaches_a_run() {
-    let container = template(view! { <col text:text_shadow="0 2 12 #00000080">"x"</col> });
+    let container = template(view! { <col text:text-shadow="0 2 12 #00000080">"x"</col> });
     let literal: riode_core::scene::glyph_shadow::GlyphShadow =
         crate::text::syntax::text_shadow::__prop!("0 2 12 #00000080");
     assert_eq!(
         container.text_shadow,
         Some(literal),
-        "the container's `text:text_shadow=` is the glyph-shadow grammar"
+        "the container's `text:text-shadow=` is the glyph-shadow grammar"
     );
 
     // The run's own attribute is the second door, and until now it needed the author to import the
     // marker struct — the generated call was a bare `prop::<text_shadow>`. It is a *deferred* prop
     // entry, not a field write (it lands on `TextConfig` at build, so a conditional or signal value
     // re-applies), which is why this half asserts that it builds rather than that the field is set.
-    let _run = view! { <text text_shadow="0 2 12 #00000080">"x"</text> };
+    let _run = view! { <text text-shadow="0 2 12 #00000080">"x"</text> };
 }
 
 #[test]

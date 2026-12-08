@@ -26,11 +26,35 @@ pub(crate) fn attr_method(key: &str) -> Result<String, String> {
     }
 }
 
+/// The reason a name is not a spelling, or `None` when it is one.
+///
+/// An attribute is written kebab: `max-lines`, `on:pointer-down`. The underscore is the *Rust*
+/// spelling of the same word — `max_lines` is the setter, `pointer_down` the member — and accepting
+/// both meant the taught spelling and the parsed spelling disagreed, which is how a page stays wrong
+/// for a year while the compiler says nothing.
+fn not_a_spelling(key: &str) -> Option<String> {
+    if !key.contains('_') {
+        return None;
+    }
+    let kebab = key.replace('_', "-");
+    Some(match riode_grammar::namespace::split(key) {
+        Some(_) => format!(
+            "view!: `{key}` is not a member spelling: a namespace member is kebab — write `{kebab}`"
+        ),
+        None => format!(
+            "view!: `{key}` is not an attribute spelling: an attribute is kebab — write `{kebab}`"
+        ),
+    })
+}
+
 /// [`attr_method`] for the attribute that carries the name, with the sentence placed on it.
 ///
 /// The message is the schema's; the span is this layer's, because the schema never sees a view.
 pub(crate) fn attr_method_at(attr: &KeyedAttribute) -> syn::Result<String> {
     let key = crate::engine::ast::node_name_string(&attr.key);
+    if let Some(message) = not_a_spelling(&key) {
+        return Err(syn::Error::new_spanned(&attr.key, message));
+    }
     attr_method(&key).map_err(|message| syn::Error::new_spanned(&attr.key, message))
 }
 

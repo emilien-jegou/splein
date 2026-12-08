@@ -112,7 +112,7 @@ impl ScrollWindow {
     /// A canvas whose coordinates go negative has dead space above and to the left of its index 0,
     /// so the placement of the tiles and the reading of the offset disagree unless the window is told
     /// about it. The builder must do both halves: the group holding the cells states
-    /// `scroll_offset_x={-dx}` / `scroll_offset_y={-dy}` — a paint translation, so the layout box
+    /// `scroll-offset-x={-dx}` / `scroll-offset-y={-dy}` — a paint translation, so the layout box
     /// keeps the extent the viewport derives `max` from — and the window is told the same `(dx, dy)`
     /// here. Without both, the translation draws the right pixels over the wrong cells.
     ///

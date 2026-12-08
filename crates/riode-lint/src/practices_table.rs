@@ -124,8 +124,8 @@ pub(crate) const PRACTICES: &[Practice] = &[
     Practice {
         id: "prop-separator",
         matcher: Matcher::PropSeparator,
-        preferred: "`on:pointer-down` — the event name is kebab-case",
-        why: "an event name is not a Rust name; the vocabulary it belongs to is hyphenated",
+        preferred: "`on:pointer-down`, `max-lines` — an attribute name is kebab-case",
+        why: "an attribute name is not a Rust name; the setter it reaches keeps the underscore",
     },
     Practice {
         id: "hook-subject",
@@ -145,7 +145,7 @@ pub(crate) const PRACTICES: &[Practice] = &[
     Practice {
         id: "manual-layout-motion",
         matcher: Matcher::Call(&["use_layout"]),
-        preferred: "the builtin layout motion — delete the hook; `layout_motion=\"none\"` opts a box out",
+        preferred: "the builtin layout motion — delete the hook; `layout-motion=\"none\"` opts a box out",
         why: "the engine measures the box's move and springs it home; `use_layout` samples a frame late and needs a trigger the engine does not",
     },
     Practice {

@@ -5,7 +5,7 @@ pub fn Measured() -> impl IntoElement {
     let r = use_ref();
 
     view! {
-        <g bind_ref=r>
+        <g bind-ref=r>
             // the ref reads the box's resolved rect once laid out
         </g>
     }
@@ -29,7 +29,7 @@ pub fn Page() -> impl IntoElement {
     use_effect_post_layout(move |_dt| measured.set(sampled.rect()));
 
     view! {
-        <g bind_ref={r.clone()}>/* ... */</g>
+        <g bind-ref={r.clone()}>/* ... */</g>
     }
 }
 ```
@@ -73,7 +73,7 @@ to the same setter:
 
 ```rust
 view! {
-    <g bind_ref={r.clone()}>/* the box the handle reads */</g>
+    <g bind-ref={r.clone()}>/* the box the handle reads */</g>
     <g ref={r.clone()}>/* identical, spelled at the attribute */</g>
 }
 ```
@@ -90,7 +90,7 @@ view! {
 ```
 
 For components, the handle rides the position-props bundle: `<Panel
-props={GroupPositionProps { .. }} bind_ref={r}>` — the bundle forwards it to
+props={GroupPositionProps { .. }} bind-ref={r}>` — the bundle forwards it to
 the box it wraps.
 
 ## Events, typed
@@ -115,7 +115,7 @@ pub fn Board() -> impl IntoElement {
     let epoch = done.epoch();                   // the count as a Signal<u64>
 
     view! {
-        <col bind_ref=board text:fs=13>
+        <col bind-ref=board text:fs=13>
             <TaskCard id=1 />
             {format!("{label} done")}
         </col>

@@ -53,8 +53,8 @@ fn SaveButton(label: Signal<String>) -> impl IntoElement {
             text:fs=14
             text:lh=18
             text:color=INK
-            on_pointer_enter={move |_: &HoverInfo| hovered.set(true)}
-            on_pointer_leave={move |_: &HoverInfo| hovered.set(false)}
+            on:pointer-enter={move |_: &HoverInfo| hovered.set(true)}
+            on:pointer-leave={move |_: &HoverInfo| hovered.set(false)}
         >
             {label}
             <if hovered.get()>
@@ -177,8 +177,8 @@ pub fn Page() -> impl IntoElement {
 - The mounted portal keeps its own handle alive, so `on=anchor` may be the
   last reference you hold: let the variable go and the content still renders.
   The handle is released when the portal goes away.
-- Click-through is `hit_test="passthrough"` on the portaled root; a modal
-  scrim is the opposite, `hit_test="opaque"`.
+- Click-through is `hit-test="passthrough"` on the portaled root; a modal
+  scrim is the opposite, `hit-test="opaque"`.
 
 ## In React terms
 
