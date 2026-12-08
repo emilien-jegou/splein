@@ -1,6 +1,6 @@
 import SectionShell from "../layout/SectionShell"
 
-export const code = `use riode_primitives::props::{fill, rounded, stroke};
+export const code = `use riode::paint::props::{fill, rounded, stroke};
 
 #[component]
 pub fn Page() -> impl IntoElement {
@@ -99,9 +99,15 @@ let edge: (f32, Color) = stroke!("1 #FFFFFF11");
 let ring: (f32, Color, f32) = outline!("2 #00000066");
 let radius: f32 = 8.0;   // `rounded=` takes one number, so it has no grammar and no macro
 let cut = shape!("squircle 12 2.4");
+let faded = filter!("saturate 1.2");
+let drop = glyph_shadow!("0 4 8 #00000066");
+let tilted = transform!("scale 1.2 rotate 3");
+let cut_out = mask!("box(8)");
 ```
 
-Each string above is parsed **while compiling**, so a typo is an error at the literal
+One grammar per attribute, one name each: `fill!`, `stroke!`, `outline!`, `shadow!`, `shape!`,
+`filter!`, `mask!`, `transform!`, `sizing!`, `glyph_shadow!` — and `drag!`/`transition!` for the two
+that are not paint at all. Each string above is parsed **while compiling**, so a typo is an error at the literal
 — the same vocabulary the attribute reads at startup, checked one step earlier.
 A shape string that only exists at run time goes through `Shape::parse`, the
 crate-level twin: `Shape::parse("rounded 8")` is the `ShapeContainer` the

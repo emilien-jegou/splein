@@ -39,13 +39,13 @@ paint value, not a string:
 
 ```rust
 // `Fill` is a primitive stage, not a prelude name:
-use riode_primitives::primitives::fill::Fill;
+use riode::paint::Fill;
 
 <text selectable>"the bare flag"</text>
 <text selectable=true>"the same, as a value"</text>
 
 // the highlight is a paint value — stage-list spelling:
-<text selection_fill={[Fill::solid(Color::hex(0x2563EB))]} caret_fill={[Fill::solid(Color::hex(0x2563EB))]}>
+<text selection-fill={[Fill::solid(Color::hex(0x2563EB))]} caret-fill={[Fill::solid(Color::hex(0x2563EB))]}>
     "styled selection and caret"
 </text>
 ```

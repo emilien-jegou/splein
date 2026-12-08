@@ -2,7 +2,7 @@
 use riode::prelude::*;
 use riode_primitives::props::*;
 
-use riode_primitives::Paint;
+use riode::paint::Paint;
 
 #[derive(Clone)]
 pub struct Pg25_Theme { pub surface: Paint }

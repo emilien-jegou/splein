@@ -83,7 +83,7 @@ expression is evaluated per binding and can read signals.
 - **Rust values are for computed or dynamic props** — `fill={Prop::dynamic(…)}`,
   `shadow={Shadow::drop(…)}` — anything whose value depends on state. A live
   `fill` is a `Computed<Paint>`, so the closure has to return a `Paint`: the
-  prelude does not carry the type, `use riode_primitives::primitives::fill::Paint;`
+  prelude does not carry the type, `use riode::paint::Paint;`
   names it.
 
 Interpolation holes (`{ident}`) belong to **text children only**:

@@ -37,20 +37,43 @@ returns an inert head — empty signals, nothing blocks the render, and the
 degrade is silent. On a live bus a rejected registration logs a warning and
 backs off before retrying.
 
+## A bar's worth of tray
+
+The hero renders the titles; a real bar renders the icons, skips what the item says is idle, and
+activates on click. `TrayItem` is `Clone`, so a handler can hold one.
+
 ```rust
+use riode_toolkit_tray::{use_tray, TrayStatus};
+
 #[component]
-pub fn Page() -> impl IntoElement {
+pub fn Tray() -> impl IntoElement {
     let tray = use_tray();
 
     view! {
-        <col gap=4>
+        <row gap=6 items="center">
             <for item in tray.items()>
-                <text fs=13>{item.title().get()}</text>
+                // Passive is "idle — the shell may hide it"; NeedsAttention wants a mark
+                if item.status().get() != TrayStatus::Passive {
+                    <g px=6 py=6 rounded=6
+                       if @hovered { fill="#2A2A31" }
+                       if item.status().get() == TrayStatus::NeedsAttention { fill="#7F1D1D" }
+                       on:click={let item = item.clone(); move |_| item.activate(0, 0)}>
+                        <text fs=13>
+                            {item.icon_name().map(|n| if n.is_empty() { "•".to_string() } else { n })}
+                        </text>
+                    </g>
+                }
             </for>
-        </col>
+        </row>
     }
 }
 ```
+
+`activate(x, y)` takes the click's window coordinates because the SNI protocol passes them to the
+item — a tray icon positions its own menu from them, so a bar that always sends `(0, 0)` gets a menu
+in the top-left corner of the screen. `menu()` is the items that draw their menu through
+`com.dbusmenu` rather than on activate, and `addresses()` includes items still syncing, which is how
+a bar can show a placeholder instead of a gap.
 
 ## In React terms
 

@@ -2,7 +2,7 @@
 use riode::prelude::*;
 use riode_primitives::props::*;
 
-use riode_primitives::props::{fill, rounded};
+use riode::paint::props::{fill, rounded};
 
 #[component]
 pub fn Pg02_Page() -> impl IntoElement {

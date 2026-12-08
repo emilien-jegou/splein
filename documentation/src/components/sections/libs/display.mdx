@@ -36,6 +36,51 @@ through `backlights()` and `leds()` signals.
 feature, `ddc_monitors() -> Vec<DdcMonitor>` and
 `set_ddc_brightness(id, level)` cover external monitors over `/dev/i2c`.
 
+## Reading is a fraction, writing is a fraction
+
+`level()` is `brightness / max_brightness`, and `set_brightness` takes the same 0..1 fraction —
+so nothing in a caller has to know the panel's resolution.
+
+```rust
+use riode_toolkit_display::{set_brightness, use_display};
+
+#[component]
+pub fn Brightness() -> impl IntoElement {
+    let backlights = use_display().backlights();
+
+    // one read: the first panel's name and its current fraction
+    let panel = backlights.map(|list| list.first().map(|b| (b.name.clone(), b.level())));
+
+    // one write: the same fraction, clamped where a slider would clamp it
+    let nudge = {
+        let backlights = backlights.clone();
+        move |delta: f32| {
+            if let Some(b) = backlights.get().first() {
+                set_brightness(&b.name, (b.level() + delta).clamp(0.05, 1.0));
+            }
+        }
+    };
+
+    view! {
+        <row gap=8 items="center">
+            <text fs=13>
+                {panel.map(|p| p
+                    .map(|(name, level)| format!("{name} {:.0}%", level * 100.0))
+                    .unwrap_or_else(|| "no backlight".to_string()))}
+            </text>
+            <g px=8 py=4 rounded=6 fill="#3F3F46"
+               on:click={let nudge = nudge.clone(); move |_| nudge(-0.1)}>"-"</g>
+            <g px=8 py=4 rounded=6 fill="#3F3F46"
+               on:click={let nudge = nudge.clone(); move |_| nudge(0.1)}>"+"</g>
+        </row>
+    }
+}
+```
+
+The write is fire-and-forget: it tries logind's `Session.SetBrightness` first and falls back to a
+sysfs write, and the next poll (once a second) is what updates the signal — the setter does not
+echo optimistically, so the bar moves when the hardware answers, not when the click lands.
+
 ## The degrade rule
 
 Nothing blocks the render. With no readable devices the backend emits `Gone`, the signals empty and

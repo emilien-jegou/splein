@@ -18,5 +18,5 @@ fn Pg42_main() {
         .hot_reload(true)                             // default in debug builds
         .dev_console(riode::dev::DevConsole::Normal)  // the debug overlay
         .parse_cli()                                  // --width --height --fps --uncapped
-        .run(|| Pg42_Page(PropsWhen::new()));
+        .run(|| Pg42_Page());
 }

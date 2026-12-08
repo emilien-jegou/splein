@@ -16,7 +16,7 @@ fn main() {
         .hot_reload(true)                             // default in debug builds
         .dev_console(riode::dev::DevConsole::Normal)  // the debug overlay
         .parse_cli()                                  // --width --height --fps --uncapped
-        .run(|| Page(PropsWhen::new()));
+        .run(|| Page());
 }`
 
 <SectionShell
@@ -39,7 +39,7 @@ App::config()
     .dev_console(riode::dev::DevConsole::Verbose)   // Normal | Verbose | Off
     .extension(MyExtension::new())      // per-frame work
     .parse_cli()                        // the shell flags
-    .run(|| Page(PropsWhen::new()));
+    .run(|| Page());
 ```
 
 ## The shell
@@ -61,7 +61,7 @@ so two renderers in one process can carry different arms and a probe says what i
 use riode_engine_wgpu::{create_backend_with, Extent, RenderOptions, PipelineCache};
 
 // what a host bootstrap does (RIODE_SCALE=2, RIODE_REFERENCE=1, …)
-App::config().backend_factory(riode_engine_wgpu::create_backend).run(|| Page(PropsWhen::new()));
+App::config().backend_factory(riode_engine_wgpu::create_backend).run(|| Page());
 
 // what a probe does: the arm is stated, the environment is not touched
 let backend = create_backend_with(window, Extent::new(800, 600), RenderOptions {

@@ -147,7 +147,7 @@ names the index:
 
 That is five rows arriving 40 ms apart, because the engine turns one declaration
 into one offset per child: `index * 0.04`, which is exactly what
-`Stagger::new(count, 0.04).offset(index)` does by hand
+`riode::anim::Stagger::new(count, 0.04).offset(index)` does by hand
 (`dsl/presence_stagger_tests.rs::the_element_site_stagger_is_one_offset_per_child_index`
 pins it). The index is the child's position in the container, not its position in
 the run — a `<for>` body is one child per item, so the two agree.

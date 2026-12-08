@@ -56,7 +56,7 @@ pub fn Page() -> impl IntoElement {
         .call();
 
     view! {
-        <text>{unread.data.get().unwrap_or(0).to_string()}</text>
+        <text>{unread.data.map(|d| d.unwrap_or(0))}</text>
     }
 }
 ```

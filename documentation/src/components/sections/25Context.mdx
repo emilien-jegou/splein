@@ -1,6 +1,6 @@
 import SectionShell from "../layout/SectionShell"
 
-export const code = `use riode_primitives::Paint;
+export const code = `use riode::paint::Paint;
 
 #[derive(Clone)]
 pub struct Theme { pub surface: Paint }
@@ -28,6 +28,34 @@ pub fn Card(paint: Prop<Paint>) -> impl IntoElement {
   description="Values that many components share ride a typed context, provided once at the top and resolved where it is bound."
   code={code}
 >
+
+```rust
+static THEME: Context<Theme> = initContext!();
+
+#[component]
+fn Page() -> impl IntoElement {
+    let theme = use_signal(Theme::dark());
+    view! {
+        <Provider grant={THEME.provide(theme)}>
+            <col gap=8>
+                // the read is a marker bound into a prop — resolved at the node's own evaluation
+                <g fill={THEME.get().map(|t| t.surface)} rounded=12 p=16>"panel"</g>
+                // a nearer provider wins for everything inside it
+                <Provider grant={THEME.provide(use_signal(Theme::light()))}>
+                    <g fill={THEME.get().map(|t| t.surface)} rounded=12 p=16>"inverted"</g>
+                </Provider>
+            </col>
+        </Provider>
+    }
+}
+```
+
+`get_or` is the same marker with an eager fallback, so a component can be used
+outside any provider:
+
+```rust
+let surface = THEME.get_or(Theme::dark()).map(|t| t.surface);
+```
 
 ## A marker, not a value
 

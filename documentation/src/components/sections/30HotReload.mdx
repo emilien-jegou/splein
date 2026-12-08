@@ -30,6 +30,32 @@ dev example demo1        # nu scripts/toolbox.nu example demo1
 The loop is one incremental `cargo` build of the example crate; how long that
 takes is dominated by whatever else in the crate graph changed.
 
+## What survives, concretely
+
+Hook storage is the thing being preserved, so the check is a signal you keep and a line you
+edit:
+
+```rust
+#[component]
+pub fn Page() -> impl IntoElement {
+    // A hook: it lives in the instance's slot, not in the component body.
+    let count = use_signal(0);
+
+    view! {
+        <col p=24 gap=8>
+            // edit this text, save: the number keeps its value across the swap
+            <text fs=18>{count.map(|n| format!("{n} — edit me and save"))}</text>
+            <g px=12 py=6 rounded=6 fill="#2563eb"
+               on:click={move |_| count.set(count.get() + 1)}>"+1"</g>
+        </col>
+    }
+}
+```
+
+Click a few times, change the sentence, save: the count is still there and the window never
+blinked. That works because the signal lives in the retained tree, which the dylib swap does
+not rebuild — the new library only supplies new *bodies* for the same instance.
+
 ## What a swap refuses
 
 The reloaded library is checked against the host before it activates, by an ABI

@@ -10,10 +10,9 @@ storage write-behind and the query key-change path both need.
 - `timed`: debounce, throttle, countdown, stopwatch, gated interval — all
   reading the injected `riode_toolkit_common::Clock`, so tests never sleep.
 
-Because the crate ships no daemon- or service-backed hook, the family's one
-
 ## The degrade rule
 
+Because the crate ships no daemon- or service-backed hook, the family's one
 degrade rule never fires here: there is no absent daemon to make a head
 inert, and no hook that can block the render. Degrade is silent — nothing
 logs, because there is no degrade path at all.
@@ -27,7 +26,7 @@ use riode_toolkit_util::use_debounced;
 
 #[component]
 pub fn Page() -> impl IntoElement {
-    let query = use_signal(String::new);
+    let query = use_signal(String::new());
     let settled = use_debounced(&query, Duration::from_millis(200));
 
     view! {

@@ -37,6 +37,25 @@ the **wall** delta is kept unclamped beside the animation one, because a double
 click's burst has to expire after an idle stretch and a clamped delta would make
 that impossible. Animation reads the animated one; a timeout reads the wall one.
 
+```rust
+#[component]
+fn Counter() -> impl IntoElement {
+    let clock = use_frame_clock();                          // Signal<f64>, animation time
+    let sweep = clock.map(|t| (t / 2.0).fract() as f32);    // one sweep every 2 s
+    view! {
+        // `x` moves the box in paint, so the frame re-encodes and layout does not re-solve
+        <g w=200 h=48 fill="#2A2A31" rounded=24 x={sweep.map(|p| p * 160.0)} />
+    }
+}
+```
+
+A timeout that must survive an idle stretch reads the wall clock instead — the
+animation clock is quantised on purpose:
+
+```rust
+let wall = use_frame_clock().map(|_| std::time::Instant::now());
+```
+
 ## In React terms
 
 | riode | web |

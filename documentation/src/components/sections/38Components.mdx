@@ -150,6 +150,40 @@ the component: a name outside that set — `p`, `fill`, `gap` — is a compile e
 at the call site, and the positional bundle deliberately carries no layout
 property either.
 
+One of those flat attributes is a placement **mode**, so it takes an arm like any other value:
+
+```rust
+<Panel if @open { absolute } />     // absolutely placed while `open`, the body's own mode after
+```
+
+`bind_ref` is the one name that refuses an arm: a handle is an *identity*, written unconditionally,
+and a conditionally-bound reference would be an address that sometimes is not there.
+
+## A live argument is `Prop<T>`, and everything else is a snapshot
+
+An argument's type decides whether the body sees a value or a binding:
+
+```rust
+#[component]
+fn Card(label: Prop<String>) -> impl IntoElement {   // live: read where it is consumed
+    view! { <g>{label}</g> }
+}
+
+#[component]
+fn Badge(label: String) -> impl IntoElement {        // a snapshot: read once, when the body runs
+    view! { <g>{label}</g> }
+}
+```
+
+`<Card label={name} />` with a signal behind it keeps moving after the caller's body has returned;
+`<Badge label={name} />` paints what the signal held at mount. Both are legitimate — a snapshot is how
+a component says "this is an input, not a channel" — but they look identical at the call site, so it is
+the signature a reader has to look at.
+
+The macro enforces one rule about the pair: `Prop<T>` cannot be `Option<Prop<T>>` — write
+`Prop<Option<T>>`, or give the argument a default with `#[prop(default = …)]`. Two layers of "maybe"
+make the props record's builder unable to tell *absent* from *present and empty*.
+
 ## A component can own a namespace
 
 The `on:` in `on:click` is not a keyword: an attribute name splits at its colon into
@@ -201,6 +235,31 @@ Four things to know:
 - **`#[expand(ns = "onv2")]` serves one record under another name** — a legacy
   spelling is a call site, not a second record kept in step.
 
+A `Handler<T>` is **not** an event value: `on:click={state.on_click}` does not compile, because a
+closure trait cannot be implemented for it and the blanket conversion collides with the identity one.
+Forwarding is calling:
+
+```rust
+#[component]
+pub fn Chip(#[expand] on: Listener, label: &'static str) -> impl IntoElement {
+    let click = on.click.clone();
+
+    view! {
+        <g on:click={move |info: &ClickInfo| {
+            // a `Handler` is called, never handed to the attribute
+            if let Some(handler) = &click {
+                handler.invoke(info);
+            }
+        }}>
+            {label}
+        </g>
+    }
+}
+```
+
+`Handler::invoke` answers `Propagation`, so "nobody listened" is `Bubble` rather than a branch at every
+forwarding site.
+
 `crates/core/riode-elements/tests/namespace_probe.rs` pins all three: the member
 reaching the component's box, an unnamed member staying empty, and the renamed
 namespace resolving the same members.
@@ -209,6 +268,119 @@ Two errors, both at build time: an unknown member names the members the record
 declares, and an unknown namespace names the ones that exist. A member cannot
 collide with another, because a member *is* a field name — and `pointer-down` is not
 a Rust field, which is why the kebab spelling exists only at the call site.
+
+## Axes: state a child publishes upward
+
+A prop goes down; an **axis** comes back up. It is how a caller says *while this is hovered,
+paint it differently* without the component growing a `hovered: Prop<bool>` it has to keep in sync
+with its own reality. Three operations, and the compiler holds all three.
+
+### Declare
+
+One annotation declares the interface. The fields are vocabulary, not storage: order is the bit
+order, and the type of each field is what a caller's comparison sees.
+
+```rust
+#[axes]
+struct ButtonAxes {
+    hovered: bool,
+    pressed: bool,
+}
+
+#[component]
+fn Button(#[axe(group)] axes: ButtonAxes, label: String) -> impl IntoElement {
+    view! {
+        <row @=axes w=120 h=40
+             if @hovered { fill=0x27272A }
+             if @pressed  { fill=0x3A3A44 }>
+            {label}
+        </row>
+    }
+}
+```
+
+`@=axes` hands the instance's interface to a node, which is where the state is actually produced:
+a `<row>` knows when it is hovered. Nothing is stored twice and nothing is polled.
+
+### Publish what the body owns
+
+State that no engine interaction produces is exposed from the body. `expose!` binds a declared
+name to the signal the body already keeps; the read is lazy, so a caller's `if @open` asks that
+signal when the prop resolves.
+
+```rust
+#[axes]
+struct PanelAxes { open: bool }
+
+#[component]
+fn Panel(#[axe(group)] axes: PanelAxes) -> impl IntoElement {
+    let open = use_signal(false);
+    expose!(open = open);                     // one binding, not a second copy of the state
+    view! { <col @=axes>…</col> }
+}
+```
+
+### State a fallback
+
+A declaration can state the value an axis reads *before* anything publishes one, which is what lets a
+component whose state only exists on one path answer a caller honestly:
+
+```rust
+#[axes]
+pub struct PanelAxes {
+    #[axe(default = false)]
+    open: bool,          // reads `false` until the body exposes, or a caller writes it
+    hovered: bool,       // no default: requires a source, or the write below is the only answer
+}
+
+#[component]
+fn Panel(#[axe(group)] axes: PanelAxes) -> impl IntoElement {
+    let open = use_signal(false);
+    expose!(open = open);
+    view! { <col @=axes>…</col> }
+}
+```
+
+Precedence is **source, then a write, then the default**: an exposed signal wins over a `@open={true}`
+the caller wrote, which wins over the declared default. An axis with neither a default nor a source
+does not quietly read `false` — it refuses by name, naming its type and the `expose!` line to add,
+because a silent `false` is indistinguishable from "off".
+
+Two mechanical notes: the default is spelled on the **field** (`#[axe(default = …)] open: bool`), not
+on the component argument — the argument is `#[axe(group)] axes: PanelAxes`, so the place an axis is
+named is the place its fallback belongs. And the struct has to be `pub` when the component is: the
+generated props type names it.
+
+### Consume
+
+`@name` is a typed read of the declaration, so everything after it is ordinary Rust — comparison,
+arithmetic, a `Prop` you hand onward. The type comes from the declaration, never from inference.
+
+```rust
+<Button if @hovered { fill="#2a2a31" } />
+
+<Meter if @progress >= 0.8 { fill=0x22C55E } />       // f32 there, in the same units
+```
+
+A caller may also **state** an axis where it knows better — a test, a forced state — with
+`@name={value}`, which writes the axis instead of reading it:
+
+```rust
+<Chip @hovered={true} if @hovered { tone=0xFF0000 } />
+```
+
+The vocabulary itself is where the two kinds of tag differ, and it is worth being exact about:
+a native box (`<g>`, `<col>`, `<row>`, `<text>`) declares the **engine's** axes — hovered, pressed,
+focused, disabled — so `<g if @pressed { … }>` compiles with no component in sight, and
+`<g @hovered={sig}>` states one from a signal. A component declares its **own** set, and only
+through the `#[axes] struct` above: there is no per-argument spelling, because the declaration is
+what fixes both the types a caller compares against and the order the bits live in. An undeclared
+`@name` is a compile error naming what is available — an axis is interface, not a global.
+
+What the tree pins: `component_axes_probe` (the single annotation produces the `AXES` list and the
+`HasAxes` impl, in declaration order), `typed_condition_probe` (`if @progress >= 0.8` compiles
+without a cast), `axis_default_probe` and `axes_condition_probe`. What no test claims is how the
+result reads under your pointer — that is a frame.
 
 ## When a component re-renders
 

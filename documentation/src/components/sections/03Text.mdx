@@ -48,6 +48,97 @@ flex item of its parent, not inline flow.
 what a run does not state, it does not get. A theme reaches a `<text>` through
 its props (usually a context), never through the tree.
 
+## Every value is a binding
+
+A run's typography is not a set of constants set at build: each attribute takes a producer, so a
+signal re-shapes or re-paints the run without rebuilding anything.
+
+```rust
+#[component]
+pub fn Heading() -> impl IntoElement {
+    let size = use_signal(28.0f32);         // `use_signal` takes a value, not a closure
+    let ink = use_signal(Color::hex(0xFFFFFF));
+
+    view! {
+        // a condition on a run is an attribute of its container: a run holds no axes
+        <col gap=8 text:fs={size} text:color={ink}
+             if @hovered { text:fs=30 }>
+            // the signal goes in bare when it already has the prop's type
+            <text fs={size} color={ink}>"Display"</text>
+            // a derived value is a closure, read where the run is measured
+            <text fs={move || size.get() * 0.6}>"deck"</text>
+        </col>
+    }
+}
+```
+
+Three rules make that code what it is:
+
+- **A signal of the right type goes in bare.** `fs` is an `f32` prop, so `fs={size}` needs
+  `Signal<f32>`; a `Signal<i32>` is a type error, which is the compiler keeping you honest rather
+  than a cast hidden in the macro.
+- **A derived value is a closure.** `fs={move || size.get() * 0.6}` is read where the run is
+  measured, so it tracks whatever the closure reads.
+- **An arm is a subclass of base.** `if @hovered { text:fs=30 }` means "30 while hovered, the base
+  value otherwise" — going off **restores**, it does not freeze at the last value. It is an attribute
+  of the *container* because a run holds no axes of its own, and it is an attribute rather than a child
+  because an arm modifies the node it is written on, it does not render beside it.
+
+## One lane, two spellings
+
+`color=` and `text:color=` are the same deferred entry written at two places, not a live form and a
+dead one:
+
+```rust
+#[component]
+pub fn Inked() -> impl IntoElement {
+    let tint = use_signal(Color::hex(0x9CA3AF));
+
+    view! {
+        <col gap=4 text:color={move || tint.get()}
+             if @hovered { text:color="#FFFFFF" }>
+            <text color="red">"a grammar word"</text>
+            <text color={move || tint.get()}>"a producer: the same slot, re-read"</text>
+        </col>
+    }
+}
+```
+
+- **On a run**, `color=` writes that run's entry, whether the value is a word, a literal or a producer.
+  There is no second, deferred spelling waiting behind it.
+- **On a container**, `text:color=` writes the entry its own anonymous runs inherit — the container has
+  no other way to state run typography, and the runs inside it have no axes, which is why an arm like
+  `if @hovered { text:color=… }` is always written on the box.
+- **In code**, `TextElement` carries no `color` field: it carries the entry. Ask it for the run after
+  its entries with `resolved_config()`, or for the unmodified run with `base_config()`.
+
+## A run can have a layer
+
+`blend` is the one run prop that is not typography: it decides how the run's own **layer**
+composites, so asking for it asks for a layer.
+
+```rust
+#[component]
+pub fn Marked() -> impl IntoElement {
+    let mode = use_signal(BlendMode::Multiply);
+
+    view! {
+        <col gap=6>
+            <text fs=15 blend="multiply">"ink that multiplies with what is under it"</text>
+            <text fs=15 blend={mode}>"the same, following a signal"</text>
+            // the container form: every anonymous run it owns composites that way
+            <g text:blend={mode}>"a run with no <text> around it"</g>
+        </col>
+    }
+}
+```
+
+Three things about it: `normal` is the identity and asks for no layer at all, so a run that states
+nothing pays nothing; it takes a producer like every other member (`blend={mode}` follows the signal
+without a rebuild); and the layer is the **run's**, not the box's — blending a run never blends the
+container around it, which is why `<g blend="multiply">` and `<text blend="multiply">` are different
+pictures.
+
 ## When you do not need a `<text>` at all
 
 Most of the text in an app is a label inside a box, and there `<text>` is noise:
@@ -72,6 +163,32 @@ between.
 <col gap=6 p=10 text:fs=12 text:color="#FFD9D6">{message}</col>
 <col gap=6 p=10 text:fs=12>"Your message: {message}"</col>
 ```
+
+`<text>`'s own content slot takes the same set — a `String`, a `&'static str`, a scalar, a `char`,
+an `Option` (`None` is an empty run), a `Signal`/`Computed` of anything displayable, a `Prop<String>`,
+or a closure — so a value in a run is not a detour through `to_string()`:
+
+```rust
+#[component]
+pub fn Counts() -> impl IntoElement {
+    let n = use_signal(3);
+    let unit = use_signal(0.5f64);
+
+    view! {
+        <col gap=4>
+            // the signal paints itself; no `.get().to_string()`
+            <text fs=13>{n}</text>
+            <text fs=13>{unit}</text>
+            // a formatted value is a `Computed<String>`, not a `String` field
+            <text fs=13>{n.map(|v| format!("{v} items"))}</text>
+        </col>
+    }
+}
+```
+
+The one place `to_string()` earns its keep is a **borrowed** string from a struct — `entry.name()`
+hands back a `&str` tied to `entry`, and a child must be `'static`, so `{entry.name().to_string()}`
+is the spelling. A whole `String` you already own goes in as itself.
 
 Both rows paint one run at the column's own type. Reach for `<text>` when you need the
 run *as an element*: the styled paragraph grammar, a leaf that is nothing but text, or a

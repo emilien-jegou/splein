@@ -46,6 +46,18 @@ once; it is gone.
 
 The one that bites: **`visible=false` still occupies layout.** If siblings
 should close up, that is `layout_presence` or `<if>`, not `visible`.
+```rust
+// a signal drives it: the box keeps its slot, and paints or does not
+<g visible={shown} w=120 h=48 fill="#2A2A31" />
+
+// out of the flow entirely: the siblings close up
+<g display={open.map(|on| if on { Display::Flow } else { Display::None })} />
+```
+
+The difference is worth keeping straight: `visible` is a *paint* gate, `display`
+is a *layout* gate. A subtree that must keep its state and its slot is
+`visible`; one that must not occupy space is `display`.
+
 ## In React terms
 
 | riode | web |

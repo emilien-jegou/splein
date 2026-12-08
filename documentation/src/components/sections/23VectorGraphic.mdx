@@ -28,34 +28,59 @@ directly — no bitmap, no bake step.
 | :--- | :--- |
 | `d` | the SVG path grammar, parsed at build |
 | `fill` | one colour for the whole path |
-| `stroke` | **not an attribute**: `VectorElement::stroke(width, colour)` takes two arguments, so a stroke is set on the builder — `vec::build().d(…).stroke(2.0, colour).dash(&[4.0, 2.0])` |
+| `stroke` | one value: the width then the colour — `stroke="2 #ff0000"` in a view, `(2.0, color)` or `PathStroke::new(…)` in code. A dash pattern has no attribute: `.dash(&[4.0, 2.0])` on the builder |
 
 ## Two ways to write it
 
-The fill takes a string literal or a Rust value; the stroke is a builder call
-always, because its constructor carries the width and the dash pattern with it:
+Every value on this leaf takes a string literal *or* the Rust value it parses to, the stroke included:
 
 ```rust
-<vec d="M 0 0 L 40 40 Z" fill="#2563eb" />
-<vec d="M 0 0 L 40 40 Z" fill={Color::hex(0x2563EB)} />
-
-// a stroke is a value: width, colour, dash pattern on the builder
-vec::build()
-    .d("M 0 0 L 40 40 Z")
-    .stroke(2.0, Color::hex(0x336699))
-    .dash(&[4.0, 2.0])
+<vec d="M 0 0 L 40 40 Z" fill="#2563eb" />                    // both as grammar strings
+<vec d="M 0 0 L 40 40 Z" fill={Color::hex(0x2563EB)} />        // the fill as a value
+<vec d="M 0 0 L 40 40 Z" stroke="2 #ff0000" />                 // a stroke: width, then colour
+<vec d="M 0 0 L 40 40 Z" stroke={(2.0, Color::hex(0x336699))} />
 ```
 
-- **The string literal** is for a static fill pasted from a design: `fill="#2563eb"`.
-- **The Rust value** is when the colour is computed — a theme accent, a width
-  read from a signal: `fill={accent}`. A stroke is the builder's `stroke(width,
-  colour)` plus `.dash(&[…])`; there is no `stroke=` attribute, because the setter
-  takes two arguments.
+- **The string literal** is for a static look pasted from a design: `stroke="2 #ff0000"`.
+- **The Rust value** is when either half is computed — a width read from a signal, a theme colour:
+  `stroke={(width, accent)}`.
+- **A dash pattern is builder-only**, because it is not one value: `vec::build().d(…).stroke(2.0,
+  colour).dash(&[4.0, 2.0])`.
 
-A malformed `d` is refused **by name** in debug and degrades to an empty path
-in release — a typo must not kill a build, but it must be seen. The path's own
-bounds are the leaf's intrinsic size, so with neither `w` nor `h` the element
-is exactly the path; give it a box and it scales like any leaf.
+`fill` and `stroke` are taken at build: a `<vec>` recolours by being rebuilt with a different value (an
+`if` arm or a component that takes the colour as a prop), not by following a signal the way `fill=` on a
+`<g>` does.
+
+A malformed `d` is refused **by name** in debug and degrades to an empty path in release — a typo must
+not kill a build, but it must be seen. The path's own bounds are the leaf's intrinsic size, so with
+neither `w` nor `h` the element is exactly the path; give it a box and it scales like any leaf.
+
+## One path, three sizes
+
+A path is data, so the same `d` serves an inline glyph, a icon-button, and a hero mark: the
+leaf has no intrinsic size beyond the path's own bounds, and a box scales it.
+
+```rust
+#[component]
+pub fn Page() -> impl IntoElement {
+    let d = "M 0 12 L 4 16 L 12 6 L 8 2 Z";
+
+    view! {
+        <row gap=12 items="center">
+            // no w or h: the element is exactly the path
+            <vec d={d} fill={Color::hex(0x2563EB)} />
+            // a box scales it, so one path covers every size an app needs
+            <vec d={d} fill={Color::hex(0x2563EB)} w=48 h=48 />
+            <vec d={d} fill={Color::hex(0xE4E4E7)} w=96 h=96 />
+        </row>
+    }
+}
+```
+
+Two limits to know while writing it: `d` and `fill` are taken as values at build time, so a
+`<vec>`'s colour is **not** a live prop the way `fill=` on a `<g>` is — recolouring means
+rebuilding the leaf with a different colour (a `<for>`/`if` arm, or a component that takes
+the colour as a prop). And the stroke is builder-only, as the table above says.
 
 ## vec versus svg
 
@@ -74,7 +99,7 @@ anything the theme or a signal touches, `<vec>`.
 | a path built at runtime | JSX with a template string `d` |
 
 The one that bites: **there is one fill rule, and it is non-zero.** The engines
-triangulate every `<vec>` with `FillRule::NonZero`, so a copied `.svg` keeps its
+triangulate every `<vec>` with `riode::foundation::path::FillRule::NonZero`, so a copied `.svg` keeps its
 holes only where the inner contour winds the other way — an even-odd path filled
 on paper can come out solid here, and there is no prop that switches the rule.
 </SectionShell>

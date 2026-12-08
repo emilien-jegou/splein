@@ -100,7 +100,7 @@ built from a `ScrollWindow` and a `ScrollTrack` in a few lines.
 | `on_scroll` | an `OnScroll` over `ScrollOffsets { x, y }` — one callback carries the pair, so a two-axis viewport does not need two |
 | `scrollbar` | `Scrollbar::Auto` (default, fades), `Visible`, `Hidden` |
 | `thumb_fill`, `overscroll`, `bounce`, `sticky` | the thumb's paint, the preload band, whether the release coasts past the end, and an `Element` pinned over the content |
-| `snap`, `snap_offset` | `ScrollSnap::{None, Start, End, Center}`, applied per channel: a two-axis viewport settles both |
+| `snap`, `snap_offset` | a word per channel — `"none"`, `"start"`, `"end"`, `"center"` (`ScrollSnap` is the type behind it, at `riode::__elements::scroll::ScrollSnap`) |
 | `children` | the content. There is no `len`: virtualisation is not the viewport's business |
 
 ```rust
@@ -148,7 +148,7 @@ fn extent(track: &ScrollTrack, len: Option<usize>, marker: Prop<ScrollArea>) -> 
 }
 
 /// The cells, built where the viewport can be read: inside a segment builder.
-fn windowed(marker: Prop<ScrollArea>, track: ScrollTrack, cell: CellFn) -> ChildSegment {
+fn windowed(marker: Prop<ScrollArea>, track: ScrollTrack, cell: CellFn) -> riode::dsl::ChildSegment {
     ChildSegment::Dynamic(Rc::new(move || {
         ScrollWindow::rows(marker.evaluate(), track.clone()).mounted(|row, _| (cell.0)(row, 0))
     }))
@@ -180,7 +180,10 @@ Three traps the shape above encodes, each of which was a bug first:
 - **An open axis states `open_extent`, not a number.** Its extent is the ratchet, and the
   ratchet is a read of the viewport; `open_extent(area, track, axis, origin)` hands back the
   `h=`/`w=` prop that reads it where that is legal and claims forward, so the box never
-  shrinks when the user scrolls back.
+  shrinks when the user scrolls back. What the tree checks is the number, not the scrollbar:
+  `an_open_axis_states_an_extent_that_only_grows` parks two viewports and pins that the extent
+  is larger after a page of scroll and unchanged after scrolling back. That the *thumb* grows
+  the same way is a frame on screen, and no headless test claims it.
 
 Which also means a sized box *around* the window breaks it, silently: the wrapper becomes
 what the viewport measures, so the stated extent never arrives, `max` comes out short and

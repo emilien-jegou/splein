@@ -2,24 +2,25 @@ import SectionShell from "../layout/SectionShell"
 
 export const code = `#[component]
 pub fn Page() -> impl IntoElement {
-    // the environment elevation shadows resolve against; set it from angles
-    let env = riode_primitives::foundation::LightEnvironment::from_angles(135.0, 55.0);
-    // where an 8px elevation lands under that light
-    let (dx, dy) = env.offset_for(8.0);
+    // A direction, declared once. Every elevation shadow below resolves against it.
+    let sun = use_signal(LightEnvironment::from_angles(135.0, 55.0));
+    // A second mood, for the panel that sits under a different light.
+    let lamp = use_signal(LightEnvironment::from_angles(45.0, 20.0));
     view! {
-        <g
-            rounded=16
-            w=220
-            h=120
-            fill="#FFFFFF"
-            shadow={riode_primitives::Shadow::web_like(dx, dy, 24.0, 0.0, Color::BLACK)}
-        />
+        <Provider grant={LIGHT.provide(sun)}>
+            <col gap=16>
+                <g rounded=16 w=220 h=120 fill="#FFFFFF" shadow={Shadow::elevation(8.0)} />
+                <Provider grant={LIGHT.provide(lamp)}>
+                    <g rounded=16 w=220 h=120 fill="#E8E8F0" shadow={Shadow::elevation(16.0)} />
+                </Provider>
+            </col>
+        </Provider>
     }
 }
 `
 
 <SectionShell
-  description="The glass pipeline reads a light environment: one declaration feeds every glass surface in the subtree."
+  description="A light direction is declared once for a subtree, and every elevation shadow below resolves against it."
   code={code}
 >
 
@@ -35,10 +36,35 @@ against. It is three numbers, not a scene:
 | `intensity` | 0..1 multiplier on shadow opacity |
 
 ```rust
-let light = riode_primitives::foundation::LightEnvironment::from_angles(135.0, 45.0);
 // the built-in default: azimuth 135, altitude 45, intensity 1.0
-riode_primitives::foundation::LightEnvironment::DEFAULT
+LightEnvironment::DEFAULT
 ```
+
+## Declaring one
+
+`LIGHT` is the channel, and a provider is where a declaration lives:
+
+```rust
+let env = LightEnvironment::from_angles(135.0, 45.0);
+// one declaration feeds every elevation shadow below this box
+<Provider grant={LIGHT.provide(env)}>
+    <col gap=16>{cards}</col>
+</Provider>
+```
+
+Both names come from `riode::paint` (`use riode::paint::{LightEnvironment, LIGHT};`),
+and the attribute markers ride beside them (`use riode::paint::props::{rounded, shadow};`).
+
+Read it once and the rest follows: the *nearest* declaration wins, so one panel
+can sit under a different sun than the window around it, and a declaration that
+changes at run time re-resolves the shadows beneath it — a theme that moves the
+light is a signal, not a rebuild. With nothing declared, the default answers and
+no shadow pays for the channel.
+
+What the tree holds: `an_undeclared_light_is_the_default_direction` and
+`a_declared_light_reaches_the_shadow_a_subtree_paints` read the offset lanes the
+shadow writes, so "the declaration arrived" is a number, not a promise. What no
+test claims is how the shadow *looks* — that is a frame on screen.
 
 ## What reads it
 
@@ -51,6 +77,10 @@ never looks at the light, so mixing the two forms on one surface is how a
 
 The light is a direction, not a colour or a glow: nothing in it tints glass or
 brightens fills. If a design wants those, they are their own paint stages.
+
+One cost worth knowing: an elevation shadow is a *context* read, so its value
+resolves where the node's providers are live rather than in the component body.
+A shadow made only of explicit offsets stays a constant and reads no light.
 ## In React terms
 
 | riode | web |

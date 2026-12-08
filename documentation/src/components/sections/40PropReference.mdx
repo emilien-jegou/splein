@@ -25,6 +25,25 @@ pub fn Page() -> impl IntoElement {
   code={code}
 >
 
+One box with every slot stated, as the reference in one example:
+
+```rust
+view! {
+    <g w=320 h=200                      // size: number, "fill", "fit", "fold", "50%"
+       p=16 px=20                       // padding, then the horizontal override
+       m=8                              // margin
+       fill=0x1C1C22                    // paint: colour, gradient, Paint::…
+       rounded=16                       // one radius; four corners are shape="rounded a b c d"
+       stroke={(1.0, Color::hex(0x33333A))}
+       shadow=Shadow::elevation(8.0)    // an elevation shadow reads the declared light
+       clip=true                        // clip children to this box
+       opacity=0.96
+       z=1>
+        "panel"
+    </g>
+}
+```
+
 ## Layout props (every container: `<g>`, `<col>`, `<row>`)
 
 | Prop | Takes | Default | Page |
@@ -43,6 +62,11 @@ pub fn Page() -> impl IntoElement {
 | `cursor` | `"pointer"`, `"text"`, `"grab"`, `"grabbing"`, `"move"`, `"crosshair"`, `"not_allowed"`, `"wait"`, `"progress"`, `"help"`, `"zoom_in"`, `"zoom_out"`, `"all_scroll"`, `"resize_ew"`, `"resize_ns"`, `"resize_nwse"`, `"resize_nesw"`, `"copy"`, `"default"` | `default` | Pointer |
 | `display` | `"flow"`, `"none"` | `flow` | Visible |
 | `role`, `label`, `tab-index`, `selected`, `disabled` | a11y attributes; `selected` and `disabled` are latched state | — | Accessibility |
+| `blend` | a blend mode (`"multiply"`, `"screen"`, `"overlay"`, …) — how this box composites with what is under it | `normal` | Stacking |
+| `layer` / `is-overlay` | `"overlay"` raises the box above its siblings; `is-overlay` is the older boolean spelling of the same fact | base | Stacking |
+| `isolate-children` | every child paints into its own stacking context, so a child's blend or mask cannot reach a sibling | `false` | Stacking |
+| `layout-id` | a shared-element name: the rect is recorded while mounted and the next holder springs from it (`FlipHandle::shared_from`) | — | Motion |
+| `layout-presence` | `"present"`, `"absent"`, `"placeholder"`; `display="flow"/"none"` writes the same field | `present` | Motion |
 
 Those five are what the screen reader sees. The engine publishes them over the AT-SPI bridge: a
 labelled box answers `GetItems` with its role and label, and an app whose session has no accessibility
@@ -106,18 +130,39 @@ uses, and `transform` is the same thing in its general form.
 | `wrap` | `"wrap"`, `"nowrap"`, `"balance"` | `wrap` |
 | `align` | `"start" "center" "end"` | `start` |
 | `selectable`, `editable` | flags | off |
-| `variations` | `Variations::new().weight(…)` | — |
+| `variations` | `riode::text::Variations::new().weight(…)` | — |
 | `features` | `"smcp, tabular-nums"` | — |
 | `decoration` | `"underline"`, `"line-through"`, `"overline"`, joined with `\|` | none |
 | `split` | `"chars"` / `"words"` / `"lines"` — one piece per unit, for staging | whole run |
 | `mask` | the same words — the same cut, carrying the reveal | — |
 | `glyph-shadow` | `"ox oy blur color"`, layered on commas | — |
+| `blend` | the run's own blend mode — a text layer, not the box's | `normal` |
+| `single-line` | flag: never wrap; the run stays one line however narrow the box | off |
+| `max-lines` | a line budget; what falls outside is decided by `overflow` | — |
+| `max-chars` | a character budget, spent before the line budget | — |
+| `overflow` | `"clip"` (draw all, the parent clips) or `"ellipsis"` | `clip` |
+| `selection-fill` | a `Fill` chain — hand it a stage, not a hex string | the theme's |
+| `caret-fill` | a `Fill` chain for the caret | the theme's |
+| `caret-theme` | a `CaretTheme` value — `{ on, off, width }` in seconds and px, no string form | `0.53`/`0.53`, 1 px |
+| `inline` | flag: the run joins the line around it instead of opening a block | off |
 
 A container spells the same vocabulary namespaced — `text:fs`, `text:fw`, `text:color` — and
 those props style the *runs it owns directly*, never the containers nested inside it. The
 namespace exists because `color` and `fill` on a box already mean paint. See [Group](/docs/group).
 
-## Paint props (imported from `riode_primitives::props`)
+## Paint props (imported from `riode::paint::props`)
+
+Every name in this table is an **imported marker**, not a built-in attribute — a page's snippet may
+omit the line because the snippet harness injects it, but a file you write needs it:
+
+```rust
+use riode::paint::props::{blur, fill, mask, opacity, rounded, shadow, stroke};
+// now `fill=`, `rounded=`, `blur=` … are attributes of the tag
+```
+
+`transform=` is the exception on that row: it is a built-in attribute and needs no marker — which is
+exactly the kind of asymmetry a reference exists to state rather than leave to an error message.
+
 
 | Prop | Takes | Page |
 | :--- | :--- | :--- |
@@ -127,7 +172,7 @@ namespace exists because `color` and `fill` on a box already mean paint. See [Gr
 | `outline` | px width (+ colour) | Fills & shapes |
 | `shadow` | `"ox oy blur spread color"` | Shadows |
 | `opacity` | 0.0–1.0 | Opacity |
-| `composite` | effect chains (`Blur`, `ColorMatrix`…) | Effects |
+| `blur` | px — the backdrop blur behind the surface | Effects |
 | `filter` | the CSS filter-function grammar | Effects |
 | `transform` | `Transform::…` list | Transform |
 
@@ -169,7 +214,7 @@ twin — the difference is one word in the closure, not a second attribute.
 | `key` | a stable identity for the reconciler |
 | `bind-ref` | an `ElementRef` handle |
 
-A reorder list's move is not an event: it is `ReorderState::on_reorder(…)`, a call on
+A reorder list's move is not an event: it is `riode::dsl::reorder::ReorderState::on_reorder(…)`, a call on
 the state the list owns — see [Drag & reorder](/docs/drag-reorder).
 
 The member is written **kebab** (`on:pointer-down`); the snake spelling parses too —
@@ -208,7 +253,7 @@ type you have to name. These are the ones that come up; all are in
 | `Color` | `Color::hex(0x336699)` (alpha forced to 1), `Color::hex_alpha(0x18181B, 0.8)`, `Color::WHITE` |
 | `Gradient` / `Paint` / `Fill` | `Gradient::linear(angle, stops)` / `Gradient::radial(radius, center, stops)`; `Paint` is the enum a `fill` prop takes; `Fill::solid(…)` / `Fill::paint(…)` when you want to store one |
 | `Stroke` / `Shadow` / `Shape` / `Mask` | `Stroke::new(width, color)`, `Shadow::drop((0, 8), 24, …)`, `Shape::rounded(r)` / `Shape::squircle(r)` / `Shape::corners(tl, tr, br, bl)` — as *arguments*: `stroke={(2.0, Color::WHITE)}` is how the attribute spells `Stroke::new`, because the marker takes the constructor's arguments rather than a value |
-| `Blur` / `ColorMatrix` | the composite stages: `Blur::new(sigma)`, `ColorMatrix::saturate(0.5)` |
+| `ColorMatrix` | a composite stage: `ColorMatrix::saturate(0.5)`, from `riode::paint` |
 | `Transform` | `from_translation(x, y)`, `from_scale(sx, sy)`, `from_rotation_degrees(deg)`, composed with `.multiply(&other)` |
 | `ImageFit` | `Cover` (default), `CenterCrop`, `Contain`, `Fill`, `None` |
 | `CursorIcon` | what `cursor="…"` lowers to |

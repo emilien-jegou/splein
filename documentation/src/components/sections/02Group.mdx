@@ -1,6 +1,6 @@
 import SectionShell from "../layout/SectionShell"
 
-export const code = `use riode_primitives::props::{fill, rounded};
+export const code = `use riode::paint::props::{fill, rounded};
 
 #[component]
 pub fn Page() -> impl IntoElement {
@@ -25,8 +25,9 @@ pub fn Page() -> impl IntoElement {
 
 ## One element, four tags
 
-`<col>`, `<row>`, `<scroll>` and `<g>` build the same box. What separates them is what
-they say about the children:
+`<col>`, `<row>`, `<scroll>` and `<g>` build the same box, and two of them have a long
+spelling that means exactly the same thing (`<group>` for `<g>`, `<image>` for `<img>`).
+What separates them is what they say about the children:
 
 | Tag | Main axis | For |
 | :--- | :--- | :--- |
@@ -56,11 +57,31 @@ declares can state it under `if`, because the condition names the axis.
 <g if @hovered { col }>…</g>           // ok: `<g>` declares `hovered`
 ```
 
-A direction that follows an app's own state is not an axis (`@` reads what a tag declares, and
-a `<g>` declares the engine's five), so it is chosen where the body is written:
+A container that already states an axis can switch it the same way, and the arm carries the spacing
+with it — the tag's own axis is the base:
 
 ```rust
-// the body picks the tag; a hand-written builder can also use `col_when`/`row_when`
+#[component]
+pub fn Pair() -> impl IntoElement {
+    view! {
+        // vertical normally; side by side while hovered, with its own gap
+        <col gap=8 if @hovered { row gap=40 }>
+            <g w=40 h=40 />
+            <g w=40 h=40 />
+        </col>
+    }
+}
+```
+
+Two rules keep that unambiguous. **An axis is stated once**: `<col row>` is refused — "already states
+its main axis; drop `row`" — and `gap` belongs to the tag that states the axis, so `<g gap=8>` is
+still an error. **Write order is precedence**: the base is whatever the tag said before the arm, so an
+arm replaces the axis and its spacing, and a plain `gap=` written after the arm replaces the arm's.
+
+A direction that follows an app's own state is not an axis (`@` reads what a tag declares, and a `<g>`
+declares the engine's five), so it is chosen where the body is written:
+
+```rust
 if vertical.get() { view! { <col>…</col> } } else { view! { <row>…</row> } }
 ```
 
@@ -75,6 +96,8 @@ These are on all three tags:
 | `m`, `mx`, `my`, `mt`… | margin, outside the box |
 | `fill`, `rounded`, `stroke`, `shadow` | paint and shape |
 | `text:fs`, `text:color`, … | the typography of the runs this box owns |
+| `isolate-children` | every child paints into its own stacking context — the escape hatch when a child's blend or mask must not reach its siblings |
+| `layout-id` | names this box a shared element: its rect is recorded while mounted, and the next holder of the same id springs from where it sat (`FlipHandle::shared_from`, `10Transitions`) |
 
 And these are on `<col>` / `<row>` only:
 
@@ -86,12 +109,17 @@ And these are on `<col>` / `<row>` only:
 | `place` | the `place-content` shorthand over both axes |
 | `cols`, `content`, `flow_wrap` | the wrapping grid: cell count, band distribution, wrap mode |
 
+`isolate-children` is not a performance dial and not a default: a box whose children blend,
+mask or carry a filter already isolates the ones that need it. Reach for it when a child's
+paint must not composite with a sibling's — a blurred card beside a sharp one, a wash that
+would otherwise pick up the neighbour's colour.
+
 **Boxes are `fit` by default** — a container is exactly as big as its content, so a
 page root states `w="fill" h="fill"` to take the window. `"fill"` claims a share of the
 parent's free space; the flex weights behind it (`.grow(2.0)`, `.shrink(0.0)`) are
 builder methods, not props — `view!` has no `grow=`.
 
-Paint props are imported, not built in: `use riode_primitives::props::{fill, rounded};`
+Paint props are imported, not built in: `use riode::paint::props::{fill, rounded};`
 is why the snippet above can say `fill="#101014"`.
 
 ## A container owns its text

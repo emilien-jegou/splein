@@ -156,7 +156,7 @@ panic and must enter a reactive scope itself if it needs one:
 ```rust
 use riode::prelude::*;
 use riode::runtime::panic::{install_surface, PanicSurface};
-use riode_primitives::props::fill;   // `fill=` is an imported paint prop
+use riode::paint::props::fill;   // `fill=` is an imported paint prop
 use std::sync::Arc;
 
 struct Labelled;

@@ -39,6 +39,31 @@ delivered as state. A hook reads like the elements it feeds.
 | `riode-toolkit-intl` | translations, plurals, dates | `use_i18n`, `use_time_zone` |
 | `riode-toolkit-router` | routes, history, guards | `use_router` |
 
+## Every hook, not just the headline one
+
+The table above names the hook each crate is *for*; these are the rest, and they are
+the ones a page reader used to have to find by reading the crate.
+
+| Hook | Crate | What it is |
+| :--- | :--- | :--- |
+| `use_counter` | util | an integer with increment, decrement and reset |
+| `use_toggle` | util | a boolean whose name says what it is for |
+| `use_list`, `use_set` | util | a `Vec` / a `HashSet` as reactive state |
+| `use_throttled` | util | a value that updates at most once per window, leading edge first |
+| `use_stopwatch` | util | an elapsed-time counter with start, stop and reset |
+| `use_countdown` | util | counts down to a deadline, checking the injected clock on a coarse tick |
+| `use_interval_when` | util | the polling shape with a lease the caller controls — a widget that scrolled off screen stops polling without unmounting |
+| `use_idle` | util | time since the last event somebody else fed it: idle is an *absence*, so it is not a timer this crate can start |
+| `use_previous` | util | the value from the build before, as a build-time fact (`None` on the first) — "what was it before" is not a signal |
+| `use_mounted` | util | whether this instance has survived its first frame: what an entrance animation and a don't-fetch-twice guard read |
+| `use_scoped`, `use_cached` | store | a typed value in a named scope; a cache entry with a lifetime (`ttl`) that is never authoritative |
+| `use_persist` | store | write-behind durability: the signal stays the source of truth, the disk catches up |
+| `use_record` | store | a typed record opened at a key, in the app's own key space |
+
+Two doors exist for tests and sandboxes and are not the spelling an app writes:
+`use_desktop_entries_at`, `use_display_at`, `use_icon_theme_at`, `use_monitor_at` take their
+directories or sources explicitly instead of reading the environment.
+
 ## The shape they share
 
 Every head is the same shape, which is what makes the table worth reading:

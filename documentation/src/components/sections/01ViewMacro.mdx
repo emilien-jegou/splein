@@ -91,7 +91,7 @@ fn close(_: &ClickInfo) {}                       // a function item
 <g on:click={close} />                            // the function item itself
 <g on:click={count.increment} />                  // a method path → move |_| count.increment()
 <g on:click={move |e: &ClickInfo| log(e)} />      // a closure: this one reads the event
-<g on:click={(state.on_close)} />                 // a stored Handler<ClickInfo>, in brackets
+<g on:click={(state.on_close)} />                 // a stored riode::input::Handler<ClickInfo>, in brackets
 ```
 
 Three consequences worth knowing before you need them:
@@ -101,9 +101,38 @@ Three consequences worth knowing before you need them:
   no `_handled` twin to reach for. That holds on an element and on a component tag.
 - **A method path drops the event.** `{count.increment}` becomes `move |_| …` because
   Rust has no value for a method; a handler that wants the event is a closure.
-- **A stored handler is forwarded by calling it.** A `Handler<T>` is a value you can
-  hold (a prop, a struct field), and handler position takes the call rather than the
+- **A stored handler is forwarded by calling it.** A `riode::input::Handler<T>` is a value
+  you can hold (a prop, a struct field), and handler position takes the call rather than the
   value: `on:click={move |e| (state.on_close)(e)}`.
+
+## Three doors, not two
+
+A tag takes props and children — and a third thing, a **behavior**: a value that keeps working after
+the element is built, because it owns state the attribute cannot. `attach=` is that door; `drag="…"` is
+the shorthand one gesture has for it.
+
+```rust
+use riode::paint::props::{fill, rounded};
+
+#[component]
+pub fn Sheet() -> impl IntoElement {
+    // a spec plus its signals, recalled across rebuilds
+    let drag = DragSpec::default().axis(DragAxis::X).bounds(0.0, 200.0).bind();
+    // read the signal before the behavior moves into the tag: `DragValue` is not `Clone`
+    let value = drag.value;
+
+    view! {
+        <g attach=drag w=40 h=40 rounded=8 fill="#2563EB">
+            {value}
+        </g>
+    }
+}
+```
+
+The three doors divide by *lifetime*: a prop is a value the node is configured with, a child is
+something the node contains, and a behavior is a machine the node keeps running — a drag, a gesture, a
+reorder. `attach` is a builder method too — `g::build().attach(drag)` — for a value assembled across
+statements; the attribute is the form to write when the value fits inline.
 
 ## What the shape gives you
 

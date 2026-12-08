@@ -26,6 +26,20 @@ pub fn Page() -> impl IntoElement {
   code={code}
 >
 
+The three that account for most of the "why is it in a row" reports:
+
+```rust
+// what you probably meant: a column of two things
+<col gap=8>
+    <Header />
+    <Body />
+</col>
+
+// what a <g> does instead: its children share a line
+<g gap=8 />        // error: `gap` belongs to <col>/<row>, and a <g> lays its children out in a row
+<g><Header /><Body /></g>   // compiles — and puts them side by side
+```
+
 ## Layout
 
 | Symptom | Cause |

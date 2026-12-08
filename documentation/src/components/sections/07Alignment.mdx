@@ -42,6 +42,37 @@ axes; two tokens are `<cross> <main>`, the CSS `place-content` order. Each word
 is read through its own axis's table, so an axis-mismatched value is refused by
 name.
 
+## A row that has to work
+
+The three props, in the shape they are actually used: a bar with a word at each end, a
+cluster of items that stays together, and an empty state centred both ways.
+
+```rust
+#[component]
+pub fn Toolbar() -> impl IntoElement {
+    view! {
+        <col gap=8>
+            // `between` pushes the two children apart; `items="center"` keeps the
+            // nested row on the bar's centre line rather than stretching it.
+            <row justify="between" items="center" w="fill" px=16 h=56 fill="#1C1C22">
+                <text fs=15 fw=600>"riode"</text>
+                <row gap=8 items="center">
+                    <g px=6 py=4 rounded=6 if @hovered { fill="#2A2A31" }>"docs"</g>
+                    <g px=6 py=4 rounded=6 if @hovered { fill="#2A2A31" }>"blog"</g>
+                </row>
+            </row>
+            // one child, both axes: `place` instead of `justify` + `items`
+            <row place="center" w="fill" h=120 fill="#101014">
+                <text fs=13>"empty state"</text>
+            </row>
+        </col>
+    }
+}
+```
+
+`w="fill"` on the bar is what gives `between` room to push: a `<row>` with `w="fit"`
+has no free space, and `between` on no free space is `start`.
+
 ## The one that bites
 
 `between` with one child, or in a `fit` box with no leftover room, is identical

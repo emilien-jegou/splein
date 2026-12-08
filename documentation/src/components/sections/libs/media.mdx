@@ -21,6 +21,48 @@ pub fn Page() -> impl IntoElement {
 }
 ```
 
+## A player, not just its name
+
+The hero lists players. A transport needs the per-player handles: `status()`, `metadata()`,
+`can_*` guards, and the verbs.
+
+```rust
+use riode_toolkit_media::use_media_players;
+
+#[component]
+pub fn NowPlaying() -> impl IntoElement {
+    let media = use_media_players();
+
+    view! {
+        <col gap=6>
+            <for player in media.players()>
+                <col gap=2 px=10 py=8 rounded=10 fill="#1C1C22">
+                    // metadata() is one Computed over the whole TrackMeta
+                    <text fs=13>{player.metadata().map(|m| m.title.unwrap_or_default())}</text>
+                    <text fs=11 color="#71717A">
+                        {player.metadata().map(|m| m.artist.unwrap_or_default())}
+                    </text>
+                    <row gap=8>
+                        <g px=10 py=4 rounded=6 fill="#3F3F46"
+                           if @hovered { fill="#4B4B55" }
+                           on:click={let player = player.clone(); move |_| player.previous()}>"prev"</g>
+                        <g px=10 py=4 rounded=6 fill="#2563EB"
+                           on:click={let player = player.clone(); move |_| player.toggle()}>"play/pause"</g>
+                        <g px=10 py=4 rounded=6 fill="#3F3F46"
+                           if @hovered { fill="#4B4B55" }
+                           on:click={let player = player.clone(); move |_| player.next()}>"next"</g>
+                    </row>
+                </col>
+            </for>
+        </col>
+    }
+}
+```
+
+Every `can_*` handle is the guard the protocol wants: `can_go_next()` false means the item would
+refuse, so the button is omitted rather than shown dead — and `can_control()` gates the whole
+transport, because a browser tab playing audio is often read-only.
+
 ## Two ways to write it
 
 Playback state reads per player: `identity()`, `status()`, `loop_status()`,

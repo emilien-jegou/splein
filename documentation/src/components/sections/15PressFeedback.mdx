@@ -47,6 +47,37 @@ the box is touched. The node stays **mounted** — no re-mount, no state loss,
 which is why a press can change padding without the text re-flowing its
 identity.
 
+## The press, as a timeline
+
+A press is three values changing in the same frame — the fill darkens, the box drops a
+pixel, and the shadow loses its offset, so it reads as the surface meeting the box rather
+than the box moving on its own.
+
+```rust
+#[component]
+pub fn PressCounter() -> impl IntoElement {
+    let presses = use_signal(0);
+
+    view! {
+        <col gap=12 place="center" w="fill" h=200>
+            <g px=16 py=10 rounded=10 fill="#2563eb" shadow="0 2 0 #1e40af"
+               if @hovered { fill="#3b82f6" }
+               if @pressed { fill="#1d4ed8" y=1 }
+               on:click={move |_| presses.set(presses.get() + 1)}>
+                {presses.map(|n| format!("pressed {n} times"))}
+            </g>
+        </col>
+    }
+}
+```
+
+Two details worth copying: `y=1` is a **paint** offset, so a press never touches layout —
+the row does not reflow under the pointer. And the label is `presses.map(…)`, a derived
+value, so the click writes one signal and only that text run is rebuilt.
+
+`@pressed` stays true for as long as the button is down, wherever the pointer goes; it is
+the down/up pair, not the click.
+
 ## In React terms
 
 | riode | web |

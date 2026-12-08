@@ -48,6 +48,41 @@ These are the `Fill`, `Shadow`, `Stroke`, `Mask`, `Transform` and `Glass` types 
 parsed at runtime** — a typo is a compile error that quotes the prop and the forms it
 accepts, which CSS has never been able to do.
 
+## The pipeline, as a diff
+
+The stack is a fixed order, so the honest way to show it is the same box gaining one stage
+at a time — each line here is the whole node, and the difference from the one above is the
+stage being added.
+
+```rust
+#[component]
+pub fn StageOrder() -> impl IntoElement {
+    view! {
+        <row gap=16 w="fill" h=160 place="center">
+            // 1. shape: the geometry every later stage is clipped to
+            <g w=120 h=88 shape="rounded 12 12 12 12" fill="#1C1C22" />
+
+            // 2. + stroke: the outline lands on that geometry's edge
+            <g w=120 h=88 shape="rounded 12 12 12 12" fill="#1C1C22" stroke="2 #3F3F46" />
+
+            // 3. + shadow: under the surface, above the shape
+            <g w=120 h=88 shape="rounded 12 12 12 12" fill="#1C1C22" stroke="2 #3F3F46"
+               shadow="0 8 24 #00000066" />
+
+            // 4. + mask: the surface is cut, the stroke and shadow above it are not
+            <g w=120 h=88 shape="rounded 12 12 12 12" fill="#1C1C22" stroke="2 #3F3F46"
+               shadow="0 8 24 #00000066" mask="box(120, 60)" />
+        </row>
+    }
+}
+```
+
+Read the four boxes left to right and the order stops being a claim: the stroke follows the
+rounded corner, the shadow sits *behind* the fill, and the mask clips the fill without
+touching what was painted after it. `mask` is an imported paint marker like `fill`
+(`use riode::paint::props::{fill, mask};`), and its argument is a mask tree — `box(w, h)`,
+`ellipse(…)`, `band(…)`, composed with `plus`, `and` and `minus`.
+
 ## Two ways to write it
 
 Every grammar above has a Rust twin, and the two spellings divide the same way
@@ -74,10 +109,20 @@ computed.
 ## The slot rule
 
 A component that lets its caller paint the box takes a bundle argument —
-`paint: GroupMarkerProps` — and forwards it with `{..paint}`. The same rule inside a
-view: the slot prop (`surface={[…]}`) sets the base chain; named props append to it.
-**`fill=` on a box that also has a `surface` adds a layer over the material — it is
-not a replacement.**
+`paint: GroupMarkerProps` — and forwards it with `{..paint}`, so the call site hands the whole
+paint over as one value:
+
+```rust
+#[component]
+pub fn Card(paint: GroupMarkerProps) -> impl IntoElement {
+    view! { <g {..paint} rounded=12 p=16>{/* … */}</g> }
+}
+```
+
+Inside a view the same rule one level down: a stage prop **appends** to the slot it names rather than
+replacing the box's look, so `shape=… stroke=… shadow=…` is one box wearing all three, and
+`fill="…"` on a box that already carries a `shadow` adds a surface over it — not a replacement. What
+decides the result is the stage order in the next table, not the order you wrote them in.
 
 ## The paint order
 

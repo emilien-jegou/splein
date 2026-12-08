@@ -1,6 +1,6 @@
 import SectionShell from "../layout/SectionShell"
 
-export const code = `use riode_primitives::props::{fill, rounded};
+export const code = `use riode::paint::props::{fill, rounded};
 
 #[component]
 pub fn Page() -> impl IntoElement {
@@ -32,6 +32,32 @@ pub fn Page() -> impl IntoElement {
 The count recomputes **from the content width on every layout pass**, so a
 `fill` parent of unknown width works with no `ResizeObserver` wiring — resize
 the window and the grid reflows live.
+
+```rust
+view! {
+    <col gap=16 w="fill">
+        // a fixed three-column row: every cell is one third, whatever fits inside
+        <row cols=3 gap=12>
+            <Tile /> <Tile /> <Tile />
+        </row>
+
+        // as many 180px columns as the width allows, the rest wrapping
+        <row cols="repeat(auto-fit, 180)" gap=12>
+            <for item in items key={|item: &Item| item.id}>
+                <Tile item={item} />
+            </for>
+        </row>
+    </col>
+}
+```
+
+A cell that needs to span is a nested group, not a new prop:
+
+```rust
+<row cols="repeat(auto-fit, 180)" gap=12>
+    <g w="fill"> "spans one cell, and can be as wide as you like inside it" </g>
+</row>
+```
 
 ## The limits
 

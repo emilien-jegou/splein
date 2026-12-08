@@ -17,5 +17,5 @@ impl AppExtension for Pg28_Timers {
 fn Pg28_main() {
     App::config()
         .extension(Pg28_Timers)
-        .run(|| Pg28_Root(PropsWhen::new()));
+        .run(|| Pg28_Root());
 }

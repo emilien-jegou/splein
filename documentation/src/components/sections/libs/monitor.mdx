@@ -21,6 +21,49 @@ pub fn Page() -> impl IntoElement {
 }
 ```
 
+## A panel of three gauges
+
+The hero reads one number. A panel reads three, and the two derived helpers are how the raw signals
+become the values a gauge wants.
+
+```rust
+use riode_toolkit_monitor::{mem_usage_fraction, use_monitor};
+use riode_toolkit_common::use_runtime;
+
+#[component]
+pub fn Gauges() -> impl IntoElement {
+    let runtime = use_runtime();
+    let monitor = use_monitor();
+
+    // CPU is an Option (the first tick has no delta); memory is a fraction, computed for you
+    let cpu = monitor.cpu_usage().map(|c| c.unwrap_or(0.0));
+    let mem = mem_usage_fraction(&monitor, runtime);
+    // load is one (1, 5, 15) tuple in a single signal
+    let load = monitor.load();
+
+    view! {
+        <col gap=8 w=240>
+            <row justify="between">
+                <text fs=12 color="#9CA3AF">"cpu"</text>
+                <text fs=12>{cpu.map(|c| format!("{:.0}%", c * 100.0))}</text>
+            </row>
+            <row justify="between">
+                <text fs=12 color="#9CA3AF">"mem"</text>
+                <text fs=12>{mem.map(|m| format!("{:.0}%", m * 100.0))}</text>
+            </row>
+            <row justify="between">
+                <text fs=12 color="#9CA3AF">"load"</text>
+                <text fs=12>{load.map(|(one, _, _)| format!("{one:.2}"))}</text>
+            </row>
+        </col>
+    }
+}
+```
+
+`mem_usage_fraction` takes the head and the runtime rather than being a method, because it composes
+two signals into one `Computed` and the runtime is what a `Computed` needs; the same call answers a
+gauge and a progress bar without either re-deriving the division.
+
 ## Two ways to write it
 
 Rates come from two samples: `net_rates(earlier, later, interval)` turns

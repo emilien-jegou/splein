@@ -7,7 +7,7 @@ use std::{rc::Rc};
 #[component]
 pub fn Page() -> impl IntoElement {
     let pam = use_pam();
-    let password = use_signal(String::new);
+    let password = use_signal(String::new());
     // The stack is a variant of an installed set, never a path: the helper runs
     // the libpam linker, so a caller-supplied directory would be code it ran.
     pam.start(PamStack::Polkit, "emilien");
@@ -51,6 +51,43 @@ thread. The crate ships:
 
 `GreetdStep` is `Message { message, secret, error }`, `Authenticated`, or
 `Failed(String)`; return `None` from `answers` to cancel.
+
+## A greeter walks the conversation itself
+
+A greeter is not a client of a session manager — it *is* one, so it uses the blocking
+entry point on a backend thread. `answers` is called once per prompt with `secret: bool`
+("is this a password?") and returns `None` to cancel.
+
+```rust
+use riode_toolkit_auth::{auth_greetd, GreetdStep};
+
+fn login(user: &str, password: String) -> bool {
+    let mut answered = false;
+
+    match auth_greetd(user, &["Hyprland".to_string()], |secret| {
+        if secret && !answered {
+            answered = true;
+            Some(password.clone())
+        } else {
+            None // a second prompt, or a visible one, cancels rather than guesses
+        }
+    }) {
+        GreetdStep::Authenticated => true,
+        GreetdStep::Message { message, error, .. } => {
+            tracing::warn!("greetd: {message} (error: {error})");
+            false
+        }
+        GreetdStep::Failed(message) => {
+            tracing::warn!("greetd: {message}");
+            false
+        }
+    }
+}
+```
+
+`GreetdStep::Message` is also what carries a hint ("password incorrect, try again" arrives as a
+`Message` with `error: true`), so a greeter's error text and its prompt text come from the same
+place. Each exchange waits 30 s (`GREETD_TIMEOUT`) and the socket is `GREETD_SOCK` first.
 
 ## The reply is a token
 

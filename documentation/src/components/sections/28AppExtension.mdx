@@ -15,7 +15,7 @@ impl AppExtension for Timers {
 fn main() {
     App::config()
         .extension(Timers)
-        .run(|| Root(PropsWhen::new()));
+        .run(|| Root());
 }`
 
 <SectionShell
@@ -38,7 +38,7 @@ impl AppExtension for MyTimers {
     }
 }
 
-App::config().extension(MyTimers).run(|| Root(PropsWhen::new()));
+App::config().extension(MyTimers).run(|| Root());
 ```
 
 ## The hooks

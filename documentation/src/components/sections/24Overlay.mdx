@@ -30,6 +30,22 @@ overlay anchored to the window ([Anchors](/docs/anchors)) is exempt from
 ancestor clips,
 which is what makes a toast work from anywhere in the tree.
 
+```rust
+<col w="fill" h="fill">
+    <Card />
+
+    // in flow underneath, painted in a later pass: siblings do not close up
+    <g layer="overlay" absolute anchor="top-right" m=16 fill="#FFFFFF" rounded=12 p=12>
+        "badge"
+    </g>
+
+    // escape the ancestor clips too: a toast from anywhere in the tree
+    <g layer="overlay" position="fixed" anchor="bottom" mb=24 fill="#101014" rounded=16 p=16>
+        "saved"
+    </g>
+</col>
+```
+
 ## The ordering rule
 
 A box is above another because its **layer is later**, not because a z-index

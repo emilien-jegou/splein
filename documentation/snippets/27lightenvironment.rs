@@ -4,17 +4,18 @@ use riode_primitives::props::*;
 
 #[component]
 pub fn Pg27_Page() -> impl IntoElement {
-    // the environment elevation shadows resolve against; set it from angles
-    let env = riode_primitives::foundation::LightEnvironment::from_angles(135.0, 55.0);
-    // where an 8px elevation lands under that light
-    let (dx, dy) = env.offset_for(8.0);
+    // A direction, declared once. Every elevation shadow below resolves against it.
+    let sun = use_signal(LightEnvironment::from_angles(135.0, 55.0));
+    // A second mood, for the panel that sits under a different light.
+    let lamp = use_signal(LightEnvironment::from_angles(45.0, 20.0));
     view! {
-        <g
-            rounded=16
-            w=220
-            h=120
-            fill="#FFFFFF"
-            shadow={riode_primitives::Shadow::web_like(dx, dy, 24.0, 0.0, Color::BLACK)}
-        />
+        <Provider grant={LIGHT.provide(sun)}>
+            <col gap=16>
+                <g rounded=16 w=220 h=120 fill="#FFFFFF" shadow={Shadow::elevation(8.0)} />
+                <Provider grant={LIGHT.provide(lamp)}>
+                    <g rounded=16 w=220 h=120 fill="#E8E8F0" shadow={Shadow::elevation(16.0)} />
+                </Provider>
+            </col>
+        </Provider>
     }
 }

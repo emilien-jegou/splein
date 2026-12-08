@@ -29,6 +29,17 @@ changes — no component re-runs, no diff, the text's content is simply rewritte
 
 The first thing to get used to is where the read lives.
 
+**`use_signal` takes a value, not a closure.** `use_signal(Vec::new())` is a `Signal<Vec<T>>`;
+`use_signal(|| Vec::new())` is a `Signal<closure>` — the hook has no lazy form because a component body
+already runs once, and the mistake surfaces far from the call site, as a type error on whatever prop or
+child the signal is handed to:
+
+```rust
+let items = use_signal(Vec::<String>::new());   // Signal<Vec<String>>
+let wrong = use_signal(|| Vec::<String>::new()); // Signal<{closure}>
+```
+
+
 ## Reading is a hole in the string
 
 A text child is a string, and `{name}` is a hole in it. The hole is filled from
@@ -162,6 +173,32 @@ pub fn InProps() -> impl IntoElement {
 A layout prop that changes costs a re-measure; a paint prop (`fill`, `opacity`)
 costs a re-encode. Either way it is the element's own prop being written, not a
 render pass over the tree.
+
+## A value that is only sometimes this one
+
+A prop does not need a signal behind it to be live: `Prop::when` composes a base value with a
+condition, which is the replacement for the deleted `*_when` attributes and for `surface={[…]}`:
+
+```rust
+#[component]
+pub fn Sheet() -> impl IntoElement {
+    let open = use_signal(false);
+
+    view! {
+        <g w=320 h=200
+           x={Prop::Static(0.0f32).when(move || open.get(), 240.0f32)} />
+    }
+}
+```
+
+`x` is `240` while `open` holds and `0` otherwise, and the write is a prop write like any other —
+nothing re-runs. The three spellings you have, in the order to reach for them:
+
+| The value | The spelling |
+| :--- | :--- |
+| comes from a signal of the prop's own type | `x={pos}` |
+| is derived from something | `x={move \|\| pos.get() * 2.0}` |
+| is one of two constants | `x={Prop::Static(0.0f32).when(cond, 240.0f32)}` |
 
 ## Two signals at once
 

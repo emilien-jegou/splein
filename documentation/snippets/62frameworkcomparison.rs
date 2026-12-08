@@ -5,7 +5,7 @@ use riode_primitives::props::*;
 
 // the same card in riode — props are parsed at compile time,
 // paint stages are props that append to one slot, and nothing is inherited
-use riode_primitives::Shadow;
+use riode::paint::Shadow;
 
 #[component]
 pub fn Pg62_Page() -> impl IntoElement {

@@ -4,7 +4,7 @@ export const code = `use riode::prelude::*;
 
 // the same card in riode — props are parsed at compile time,
 // paint stages are props that append to one slot, and nothing is inherited
-use riode_primitives::Shadow;
+use riode::paint::Shadow;
 
 #[component]
 pub fn Page() -> impl IntoElement {
@@ -50,6 +50,35 @@ reconciliation compares them. riode has neither a diff nor a rebuild: a componen
 body runs once per mount, and a signal write invalidates exactly the props,
 control-flow tags and text contents that read it. There is no reconciliation step
 to pay for or to reason about — but also nothing to paper over a wrong dependency.
+
+## What a write touches
+
+The claim above is easier to check than to argue: this counter's body runs once, and the
+write at the bottom reaches exactly two places — the text run and the click handler's own
+signal, which is not re-read.
+
+```rust
+#[component]
+pub fn Counter() -> impl IntoElement {
+    let count = use_signal(0);   // hook storage: survives anything short of unmounting
+
+    view! {
+        <col gap=6>
+            // `map` is the only reader: one derived value, one text run.
+            <text fs=13>{count.map(|n| format!("clicks: {n}"))}</text>
+            <g px=12 py=6 rounded=6 fill="#2563eb"
+               on:click={move |_| count.set(count.get() + 1)}>
+                "click"
+            </g>
+        </col>
+    }
+}
+```
+
+In gpui this is an `Entity` notification plus a frame; in dioxus it is a `rsx!` body
+re-running and a reconciliation pass. Here it is one invalidation with nothing to diff —
+and the cost of that is that a dependency you forget to read is a value that never
+updates. That is the trade, stated plainly.
 
 ## Styling
 

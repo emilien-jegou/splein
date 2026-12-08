@@ -11,7 +11,7 @@ fn main() {
         .backend_factory(riode_engine_wgpu::create_backend)
         .parse_cli()
         .hot_reload(true)
-        .run(|| my_app_ui::Page(PropsWhen::new()));
+        .run(|| my_app_ui::Page());
 }`
 
 <SectionShell

@@ -112,7 +112,7 @@ not.
 
 ```rust
 <g fill="#101014" blur=8 />            // the shorthand: frost over the backdrop
-<g composite={Blur::new(8.0)} />         // the stage the shorthand lowers to
+<g blur=8 />                             // the shorthand, which lowers to the blur stage
 ```
 
 `filter=` takes the CSS-shaped function list as a string; the dynamic path is

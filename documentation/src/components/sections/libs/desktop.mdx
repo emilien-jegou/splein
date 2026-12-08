@@ -36,6 +36,43 @@ A head reads like any other: `apps.all().get()` is the sorted list,
 `no_display` entries are filtered out, and the first data dir wins on
 duplicate ids.
 
+## An entry, and the icon that goes with it
+
+`AppEntry` is what a launcher row needs — the name, the icon *name* (not a path), and the
+`Exec` line expanded for a spawn — and the theme is what turns that name into a file.
+
+```rust
+use riode_toolkit_desktop::{use_desktop_entries, use_icon_theme};
+
+#[component]
+pub fn AppList() -> impl IntoElement {
+    let apps = use_desktop_entries();
+    let theme = use_icon_theme("Adwaita");
+
+    view! {
+        <col gap=2 w=280>
+            <for entry in apps.all().get() key={|e| e.id.clone()}>
+                <row gap=8 items="center" px=8 py=6 rounded=6
+                     if @hovered { fill="#2A2A31" }>
+                    <text fs=13>{entry.name.clone()}</text>
+                    // the Exec line, expanded — exactly what a click would spawn
+                    <text fs=11 color="#71717A">{entry.argv(&[]).join(" ")}</text>
+                    // `has` is the check; `path` the file, `None` when the theme lacks it
+                    <text fs=11 color="#71717A">
+                        {if theme.has(&entry.icon) { "themed" } else { "unthemed" }}
+                    </text>
+                </row>
+            </for>
+        </col>
+    }
+}
+```
+
+`apps.by_id("firefox")` answers one entry for a taskbar's pinned list, and `argv(&["--new-window"])`
+appends arguments to the expanded `Exec` — that is the whole spawn contract. The list is rescanned
+every two seconds (`POLL_INTERVAL`), so a freshly installed application appears without a restart,
+and the poller stops once the last handle drops.
+
 ## The degrade rule
 
 With no backing source, the head constructs from the

@@ -45,6 +45,19 @@ box by **half** its value, because the centring maths uses `(m_start − m_end) 
 Two consequences worth knowing: an absolute child is excluded from its parent's
 intrinsic size (a corner badge cannot make its card taller — use a spacer
 sibling), and it still needs a `w`/`h` or it will `fit` onto its content.
+```rust
+<g w=320 h=200 fill="#1C1C22" rounded=16>
+    // in the flow: a child that needs a corner
+    <g absolute anchor="top-left" m=12 w=24 h=24 fill="#FF8A00" rounded=6 />
+
+    // centred, then biased: one-sided margins shift a centred box by half
+    <g absolute anchor="center" mr=20 w=80 h=32 fill="#2A2A31" rounded=8 />
+
+    // anchored to the window, not the parent — exempt from ancestor clips
+    <g position="fixed" anchor="bottom-right" m=24 w=48 h=48 fill="#0F766E" rounded=24 />
+</g>
+```
+
 ## In React terms
 
 | riode | web |

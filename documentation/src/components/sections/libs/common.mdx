@@ -61,7 +61,7 @@ pub fn Page() -> impl IntoElement {
     let scratch = use_cell(|| Vec::new());
     scratch.borrow_mut().extend(cache.iter().cloned());
 
-    view! { <text fs=15>{scratch.borrow().len().to_string()}</text> }
+    view! { <text fs=15>{scratch.borrow().len()}</text> }
 }
 ```
 

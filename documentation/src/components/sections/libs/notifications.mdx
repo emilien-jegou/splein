@@ -14,9 +14,9 @@ pub fn Page() -> impl IntoElement {
 
     view! {
         <col gap=4>
-            {server.tracked().get().iter().map(|n| {
-                view! { <text>{n.summary().to_string()}</text> }
-            }).collect::<Vec<_>>()}
+            <for notification in server.tracked().get()>
+                <text fs=13>{notification.summary().to_string()}</text>
+            </for>
         </col>
     }
 }
