@@ -14,6 +14,37 @@ Pages are `documentation/src/components/sections/*.mdx`; a new page exists only 
 in three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path), and
 `documentation/src/sections.ts` (`SECTIONS` entry plus a `TOPICS` row).
 
+## The second 2026-12-16 pass: what the *code* says nobody documented
+
+The first pass read the pages against the macro's rules. This one enumerated the framework's own
+surface — every `pub fn use_*`, every grammar macro in the prelude, every property row, every
+element tag — and asked which of it no page names. That is the question a page sweep cannot ask,
+because a missing page leaves no fingerprint to grep.
+
+What it found, worst first:
+
+- **Axes had no page at all.** `#[axe]`, `#[axes]`, `expose!`, `GroupAxes` and `@=axes` appeared
+  nowhere on the site; `@hovered` appeared as an unexplained fragment on six pages. This is the
+  largest concept the framework shipped without prose, and it is now a section of `38Components`
+  ("Axes: state a child publishes upward") covering declare / publish / consume. Writing it
+  corrected me twice, both times against the compiler: there is **no per-argument `#[axe]`** — the
+  error says "an axis is declared by its group" — and while a native box declares the engine's axes
+  (`<g if @pressed>`), a component declares only its own set through `#[axes]`.
+- **21 public hooks** were named on no page, all in the toolkits: `use_counter`, `use_toggle`,
+  `use_list`, `use_set`, `use_throttled`, `use_stopwatch`, `use_countdown`, `use_interval_when`,
+  `use_idle`, `use_previous`, `use_mounted`, `use_scoped`, `use_cached`, `use_persist`,
+  `use_record`, plus the four `*_at` sandbox doors. `43Toolkits` now indexes them in one table.
+- **`mask!` and `transform!`** were never written with a bang on any page: `05FillStrokeRadius`
+  listed nine grammar macros and stopped at seven. Adding them compiled to two more corrections —
+  `filter!`'s vocabulary has no `blur` (`saturate`, `grayscale`, `brightness`, `contrast`, `invert`,
+  `hue-rotate`, `none`), and `mask!` takes `box(8)`, not `box 8`.
+
+Still undocumented, and now named rather than implied: **accessibility** (`role=`, `label=`,
+`tab-index` exist as props and on no page as a concept), **images** (`<img src>` has no page: the
+embed-versus-runtime distinction and its two caps are unstated), **`attach`** (the third entry
+point), and the **devtools inspector** (mentioned in passing in four pages, never taught). Each is a
+page, not a paragraph, which is why they are queued below rather than written here.
+
 ## The 2026-12-16 pass, in one paragraph
 
 Every page was swept against the macro's own rules rather than against memory: the retire table in
@@ -73,6 +104,25 @@ example must be *self-contained* (declare the helper, or use the real door), and
 fragment but an opening example may not.
 
 ## Queued from features
+
+- [ ] 🧭 **Accessibility has props and no page** — `role`, `label`, `tab-index`, `selected` and
+  `disabled` are in the reference table and taught nowhere as a concept: no page says what a role
+  does, how a focus order is decided, or what a screen reader receives. `49Focus` covers focus
+  behaviour and stops there.
+  - Why: it is the one surface where getting it wrong is invisible to the developer and not to the
+    user.
+  - Where: a page beside `49Focus.mdx`, plus the `a11y.rs` prop surface in `riode-elements`.
+  - Gate: the page's example compiles and names what the engine actually forwards.
+- [ ] 🧭 **`<img>` has no page** — the element exists (embed at compile time vs a runtime source, and
+  two caps) and appears only as a fragment inside other pages. Queued from the closed
+  `paint-assets` work and still true after this pass.
+  - Gate: a page whose opening example compiles, naming both spellings the same way the light page
+    names its declaration.
+- [ ] 🧭 **The devtools inspector is mentioned, never taught** — four pages say "the inspector
+  shows…" without a page that opens it, says what a tree row reports, or how axes appear there.
+  - Gate: a page whose commands run as written.
+- [ ] 🧭 **`attach` is the third entry point, and no page names it** — already queued below for the
+  behaviour trait; kept here so the audit's finding and the page work stay one item.
 
 - [ ] 🧭 **The tile canvas landed and has no page** (queued from `scroll.md`, 2026-12-16) — a
   two-axis grid whose coordinates may be negative exists in `examples/scroll_demo/windowed.rs`
@@ -247,19 +297,6 @@ fragment but an opening example may not.
   - Gate: no `.mdx` fence names `riode_primitives`, `paint_vocabulary.rs` stays green, and the page that
     teaches `fill` shows both spellings lowering to the same `Paint`.
 
-- [ ] 🧭 **`@name={value}` is an override now, and no page says what it writes** (landed 2026-12-16) —
-  the write goes into the *instance's* axis handle (`Axes::write`), so the component's body, the router,
-  a caller arm and a tool all read one bit; it is legal only because the tag declares the name
-  (`<Comp @open={true} />` needs `#[axe] open: bool`, `@bogus={true}` is refused by name), and a `<text>`
-  declares no axes at all. The caller-published binding this used to be is gone, so any page that shows
-  `@name=` as "a local value the same tag's condition reads" now teaches a program that does not compile.
-  - Why: this is the one attribute that writes someone else's state, so it is the one where "what does
-    the component see" is the actual question a reader has — and the answer changed.
-  - Where: `documentation/src/components/sections/{38Components,63Hooks}.mdx` (grep `@`), and the axes
-    pages when they are written.
-  - Gate: the page shows the override beside the declaration that permits it, and says the write reaches
-    the component, not just the caller's conditions.
-
 - [ ] 🧭 **A call-site arm writes a prop, a painted slot, or the box's own size** (behaviour change,
   2026-12-16) — `if @axis { … }` on a component tag now has three outcomes, and pages must say which: a
   prop the component declares is set (`__when_<prop>`), a painted slot rides the bag to the box
@@ -349,77 +386,6 @@ fragment but an opening example may not.
     before the body publishes.
   - Also: the `#[axe(default = …)]` spelling is on the *group field*, not the component argument — the
     argument is `#[axe(group)] axes: PanelAxes`, so the default belongs where the axis is named.
-
-- [ ] 🧭 **A component publishes its axes as one declared type** (landed 2026-12-16) — the interface is
-  `#[axes] struct ButtonAxes { hovered: bool, pressed: bool }`, the argument is
-  `#[axe(group)] axes: ButtonAxes`, and the body publishes the whole set with `<row @=axes>`. Gone with
-  the old spelling: `#[axe] name: bool` per axis, `axes={handle}`, and the bare `axes` binding the macro
-  used to inject. The pages that will teach axes have to show the three pieces together, because the
-  group is what makes "which names does this component publish" a question with a type for an answer.
-  - Why: a page that shows `if @hovered` without the group teaches a read the reader cannot make.
-  - Where: the axes pages when they are written (`roadmap/axes.md` owns them), plus `38Components.mdx`
-    where a component's props are introduced.
-  - Gate: no page shows `axes={…}` or `#[axe] name: bool`, and one page shows the three pieces.
-  - Also worth a line where focus is documented: the field wrapper lights its ring from `@focused` on
-    the box's own handle. (The bit index it used to read is gone — an axis is read by name now — so the
-    page should speak of the axis, not of a position in a list.)
-
-- [ ] 🧭 **An axis is typed, and a condition can compare it** (landed 2026-12-16) — the DSL now spells
-  the whole thing:
-
-  ```rust
-  #[axes] struct MeterAxes { progress: f32 }
-
-  // in a body: the group is its own accessor surface
-  let measured = axes.progress();                     // Axis<f32>
-  // at a call site: the read is typed by the declaration, not by a cast
-  <Meter if @progress >= 0.8 { fill=0xFF0000 } />     // f32, because the field says f32
-  ```
-
-  A bare `if @hovered` is `Axis<bool>::is_set`, so an unwritten flag reads `false` (momentary means
-  "true while it holds"); a bare `if @progress` is a "no method" error rather than a silent `false`,
-  because `is_set` exists only for `Axis<bool>`. A `!` negates any predicate (`if !@hovered`), and a
-  **value that mentions an axis is live**: `w={@progress * 300.0}` re-reads on every resolution
-  instead of freezing at build time. A field of a struct axis reads too (`if @item.kind == Wide`), and
-  an override takes the declared type (`@progress={0.5}`). What pages must not teach yet: forwarding
-  (`@hovered={hovered}` — no spelling is settled).
-  - Why: this is the first page a reader can write a threshold from, and the gap list is what stops
-    them from trusting a half-true example.
-  - Where: the axes pages (`roadmap/axes.md` owns them) and `38Components.mdx`.
-  - Gate: one page shows `if @name >= value` and says the value position is not there yet.
-
-- [ ] 🧭 **A body publishes its own state as an axis with `expose!`** (landed 2026-12-16) — the fourth
-  piece of the axes story, and the one that makes the feature worth having:
-
-  ```rust
-  #[axes]
-  struct PanelAxes { open: bool }
-
-  #[component]
-  fn Panel(#[axe(group)] axes: PanelAxes) -> impl IntoElement {
-      let open = use_signal(false);
-      expose!(open = open);                      // the axis IS the signal
-      let toggle = open;
-      view! { <g @=axes when={props_when}><g on:click={move |_| toggle.toggle()} /></g> }
-  }
-
-  <Panel if @open { fill=0xFF0000 } />           // the caller configures from the child's state
-  ```
-
-  `expose!(name = signal)` is the only spelling: the source is a signal or a `computed`, read lazily,
-  so a caller's arm re-resolves without the calling body running again (pinned by
-  `expose_probe.rs`). A body may publish several pairs in one call. Nothing here is new syntax for
-  the reader of the page — `@open` in a condition already exists — so the page needs the *producer*
-  half: `#[axes]`, `#[axe(group)]`, `@=axes`, `expose!`, and the rule that an axis is a name the
-  component declares, never a name the caller invents.
-  - Why: today the only axes a page can teach are the engine's five, so a reader cannot derive that
-    `if @open` is something their own component can offer.
-  - Where: `38Components.mdx` (a component's interface) and the axes pages (`roadmap/axes.md`).
-  - Gate: one page shows the four pieces together, and no page shows `axes={handle}` or
-    `#[axe] name: bool`.
-  - Not yet true, and the page must not claim it: an app-named axis is declared and published, but a
-    call-site arm only re-resolves where the body threads `when={props_when}` into its box; the
-    `Prop::when` lowering is what removes that line.
 
 - [ ] 🧭 **A prop carries its own condition, and the replacement spelling is untaught** (2026-12-16) —
   with the caller-published attributes deleted, "this value while that signal holds" is
