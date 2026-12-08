@@ -162,15 +162,20 @@ fragment but an opening example may not.
   - Gate: the page shows the override beside the declaration that permits it, and says the write reaches
     the component, not just the caller's conditions.
 
-- [ ] 🧭 **A call-site arm writes a prop, a painted slot, or nothing** (behaviour change, 2026-12-16) —
-  `if @axis { … }` on a component tag now has three outcomes, and pages must say which: a prop the
-  component declares is set (`__when_<prop>`), a painted slot rides the bag to the box (`fill`,
-  `stroke`, `shadow`, … and no longer needs the marker import), and the box's own geometry
-  (`w`, `p`, `gap`, `items`) is refused by name because the box belongs to the component's body.
+- [ ] 🧭 **A call-site arm writes a prop, a painted slot, or the box's own size** (behaviour change,
+  2026-12-16) — `if @axis { … }` on a component tag now has three outcomes, and pages must say which: a
+  prop the component declares is set (`__when_<prop>`), a painted slot rides the bag to the box
+  (`fill`, `stroke`, `shadow`, … and no longer needs the marker import), and `w`/`h` become a *gate*
+  the box applies to its own layout — the arm speaks while it holds and says nothing when it does not,
+  so the body's own `w` comes back. Every other geometry name (`m`, `absolute`, `x`, …) is still
+  refused by name.
   - Why: the old behaviour was one outcome for all three — a bag nothing reads for the first, and
-    `cannot find type w` for the third.
+    `cannot find type w` for the third. Now the third is a real spelling with a rule of its own ("an
+    inert arm states nothing"), which is the sentence a page has to teach, because the alternative a
+    reader assumes — "the else branch wins" — is exactly what would silently override the body.
   - Where: `38Components.mdx` (where a component's props are introduced) and the axes pages.
-  - Gate: the page shows all three, and the refused one shows the message it actually prints.
+  - Gate: the page shows all three, says the size arm is a per-frame gate rather than a value, and the
+    still-refused names show the message they actually print.
 
 - [ ] 🧭 **A component publishes its axes as one declared type** (landed 2026-12-16) — the interface is
   `#[axes] struct ButtonAxes { hovered: bool, pressed: bool }`, the argument is

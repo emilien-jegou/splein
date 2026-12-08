@@ -516,6 +516,7 @@ pub(crate) fn expand_props(
     // position onto container and leaf nodes alike — no per-tag facet table.
     let skip: Vec<String> = fields.iter().map(|f| f.name.to_string()).collect();
     let surface_setters = surface_setters(&skip, runtime);
+    let geometry_gates = geometry_gate_setters(&skip, runtime);
 
     let wholesale_setters = wholesale_setters(passthrough.as_ref(), expand_field.as_ref(), &fields);
     let manifest = manifest_lines(&fields, runtime);
@@ -575,6 +576,7 @@ pub(crate) fn expand_props(
         impl #impl_g #builder_name #ty_g #where_c {
             #(#setters)*
             #(#surface_setters)*
+            #(#geometry_gates)*
             #(#wholesale_setters)*
 
             /// Applies one attribute gathered at the call site (T6.2): the
@@ -725,6 +727,17 @@ fn attr_dispatch(
         arms.push(quote! {
             (#f = $v:expr, when = $c:expr, marker = $marker:ty, syntax = $syntax:path, core = $core:ident) => {
                 |__b| __b.#when($c, $v)
+            };
+        });
+    }
+    // The size slots have a gated form the box applies itself: `if @axis { w=… }` overrides the
+    // box's own size while the arm holds, and the arm is silent when it does not.
+    for name in ["w", "h"] {
+        let setter = format_ident!("__when_{}", name);
+        let ident = format_ident!("{}", name);
+        arms.push(quote! {
+            (#ident = $v:expr, when = $c:expr, marker = $marker:ty, syntax = $syntax:path, core = $core:ident) => {
+                |__b| __b.#setter($c, $v)
             };
         });
     }
@@ -1037,6 +1050,37 @@ fn surface_setters(skip: &[String], runtime: &TokenStream2) -> Vec<TokenStream2>
                 quote! {}
             };
             quote! { pub fn #ident #generics(mut self, #ident: #ty) -> Self { #applied } }
+        })
+        .collect()
+}
+
+/// The gated half of the geometry table: `if @axis { w=… }` on a component tag.
+///
+/// Only the two size slots have a gate, and the gate is why this is not just `__when_w` beside
+/// `w`: an arm over a component tag cannot state a value on every frame. It states one while it
+/// holds and *nothing* while it does not, so the box keeps the `w` its own body wrote. A `Prop::when`
+/// over `surface.width` would write the else-branch instead and silently override the body.
+fn geometry_gate_setters(skip: &[String], runtime: &TokenStream2) -> Vec<TokenStream2> {
+    let sizing = quote! { impl #runtime::reactive::prop::IntoProp<#runtime::__contract::Sizing> };
+    [("w", "width_when"), ("h", "height_when")]
+        .into_iter()
+        .filter(|(name, _)| !skip.iter().any(|s| s == name))
+        .map(|(name, slot)| {
+            let ident = format_ident!("__when_{}", name);
+            let slot = format_ident!("{}", slot);
+            quote! {
+                pub fn #ident(
+                    mut self,
+                    condition: impl ::core::ops::Fn() -> bool + 'static,
+                    #ident: #sizing,
+                ) -> Self {
+                    self.surface.#slot = Some(#runtime::dsl::SurfaceGate {
+                        active: ::std::rc::Rc::new(condition),
+                        value: #ident.into_prop(),
+                    });
+                    self
+                }
+            }
         })
         .collect()
 }

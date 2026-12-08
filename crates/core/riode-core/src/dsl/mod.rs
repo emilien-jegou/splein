@@ -24,7 +24,7 @@ pub use reconcile_ctx::ReconcileCtx;
 pub use ref_target::RefTarget;
 pub use scroll_timeline::ScrollTimeline;
 pub use splice::{view_child, IntoSplice, Run};
-pub use surface::SurfaceProps;
+pub use surface::{SurfaceGate, SurfaceProps};
 
 mod imports {
     pub(super) use crate::anim::{

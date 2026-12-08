@@ -325,7 +325,7 @@ impl<T: Clone + 'static> Axis<T> {
             // A context read resolves against the node that evaluates it, which is where a
             // published source is read too.
             Prop::Context(context) => self.handle.publish(self.name, move || {
-                crate::reactive::prop::Prop::Context(context.clone()).evaluate()
+                Prop::Context(context.clone()).evaluate()
             }),
         }
     }

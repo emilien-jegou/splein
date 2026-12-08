@@ -27,35 +27,31 @@ item carries a priority: `p1` is "an app author meets this today".
 
 ## p1 — an app author meets it now
 
-- [ ] 🐛 **A component-tag arm cannot reach the box's own layout** — `if @open { w=320 }` on a
-  component tag is refused now (`if @axis { w=… }` on a `Card` tag: `w` is the box's, and the box is
-  the component's own), which is an honest message instead of `cannot find type w`, but the spelling
-  still does not do what it looks like: the box belongs to the component's body, and a call site
-  cannot reach it. A declared prop and a painted slot both work (`__when_<prop>`, the bag).
-  - Why: "configure the component's own box from the component's state" is the motivating example of
-    the whole axes design, and this is the one act it cannot express. Refusing it by name is the floor,
-    not the feature.
-  - Where: `engine/props.rs` (`attr_dispatch`, the refusal arm beside each geometry setter),
-    `dsl/props_when.rs` (a bag entry the box can gate), `elements/group/mod.rs` (`when`).
-  - Gate: `<Comp if @open { w=320 } />` relayouts the component's box, and the pass is per-frame (the
-    box's own conditional layout), not build-time.
-  - Needs: `axes.md`'s interface item — a gated entry has to carry a layout apply, and `PropsWhen`
-    only carries paint today. Do not add a second conditional system for it.
-  - Ruled out 2026-12-16, so nobody re-derives it: the arm could look like a `Prop::when` on the
-    surface slot (`SurfaceProps.width` is already `Option<Prop<Sizing>>`), and that is wrong. When the
-    condition is false the arm's branch would still write a width, and the surface wrapper is applied
-    *on top of* the component's box — so a `Fold` (or any base) would silently override the `w` the
-    body set, which is the opposite of "the arm states an override". The wrapper has no way to say
-    "nothing this frame": `store.width` is a `Fn() -> Sizing`, not a `Fn() -> Option<Sizing>`. A gated
-    entry the *box* applies is the only shape that leaves an inactive arm inert.
+- [ ] 🐛 **Only `w` and `h` have a gated form on a component tag, and no other surface setter does** —
+  `if @open { w=320 }` works now (landed 2026-12-16: the arm carries a gate the box applies to its own
+  layout, so an inert arm states nothing and the body's own `w` survives — probe:
+  `component_box_gate_probe.rs`). The rest of the geometry table still refuses in its conditional form:
+  `if @open { m=8 }`, `if @open { absolute }`, `if @open { x=0 }` are compile errors naming the box.
+  - Why: a size is the arm a reader reaches for first, and a size is what landed; spacing and placement
+    are the same sentence with a different slot, so the refusal now reads as a leftover rather than as a
+    rule. The reason it was refused at all — "the box belongs to the component's body" — is gone for
+    `w`, and nothing distinguishes `m`.
+  - Where: `macros/src/engine/props.rs` (`geometry_gate_setters` is the two-row table; the refusal loop
+    beside it covers the other thirteen names), `dsl/surface.rs` (`SurfaceGate` is `Sizing`-shaped, one
+    per dimension).
+  - Gate: `<Comp if @open { m=8 } />` relayouts the component's box, per frame, with the body's own
+    margin back when the arm goes inert.
+  - Needs: a decision on the shape — `SurfaceGate<T>` per slot (six more fields) versus one gated
+    *bag* of surface overrides the wrapper applies in order. The second is smaller at the call site and
+    larger in the apply path; the first is mechanical but edges `SurfaceProps` toward fifteen options.
 
   ```rust
-  // today — refused by name, which is the floor
-  <Comp if @open { w=320 } />          // ✗ `w` is the box's, and the box is the component's own
-  <Comp if @open { fill="red" } />     // ✓ a painted slot rides the bag
-  <Comp if @open { tone=0x3355FF } />  // ✓ a prop the component declares
+  // today
+  <Comp if @open { w=320 } />        // ✓ the box takes the arm's width
+  <Comp if @open { m=8 } />          // ✗ `m` is the box's, and the box is the component's own
+  <Comp if @open { absolute } />     // ✗ same refusal
   // after
-  <Comp if @open { w=320 } />          // ✓ one gated entry the box applies to its own layout
+  <Comp if @open { m=8 } />          // ✓ the same sentence, a different slot
   ```
 
 - [ ] 🧭 **A text leaf's own attribute has no conditional form** — `color`, `fs`, `wrap`,
