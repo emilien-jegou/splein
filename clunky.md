@@ -185,6 +185,88 @@ prop path (`scan_attributes` handles `when` and `axes` first, `key` is a builtin
 cannot define a component prop with any of those names — and the error it gets is about the
 attribute, not about the reservation.
 
+## One prop, one trait — **Proposed**
+
+The behaviour is enforced weirdly because the trait is written twice. `IntoProp<T>` and
+`IntoPropValue<T>` are the same trait: the same method shape, both returning `Prop<T>`, both
+implemented for `Prop<T>`, `Signal<T>`, `Computed<T>` and `Ctx<T>`, 29 impls against 23, and the two
+impl macros emit both side by side (`impl_display_prop!` writes each twice). They diverge only in the
+domain types, so "does this prop accept a signal" is answered by which impl list its author
+remembered — `w` takes `IntoProp<Sizing>` (and so accepts `Signal<f32>`), `fill` takes
+`IntoPropValue<Paint>` (and so accepts nothing wrapped). Three leaks sit around the pair: leaf setters
+take `impl Into<Color>`/`Into<Px>`/`Into<String>` and have no liveness at all, component setters
+`.evaluate()` the moment they are handed a value, and the grammar macros emit `IntoPropValue`.
+
+The shape that makes the answer vacuous — one trait, three generics, and no per-slot impl to forget:
+
+```rust
+pub trait IntoProp<T> { fn into_prop(self) -> Prop<T>; }
+
+impl<T> IntoProp<T> for T                                  { … Prop::Static(self) }   // a value: read once
+impl<T, U> IntoProp<U> for Signal<T>   where T: Into<U> + Clone + 'static { … }         // a handle: live
+impl<T, U> IntoProp<U> for Computed<T> where T: Into<U> + Clone + 'static { … }
+impl<T, U> IntoProp<U> for Ctx<T>      where T: Into<U> + Clone + 'static { … }
+impl<T> IntoProp<T> for Prop<T>                            { self }
+```
+
+The domain conversions then stop being prop-layer work: they are the `From` impls the types already
+carry — `From<f32>/From<Size>/From<i32> for Sizing`, `From<Color>/From<Gradient>/From<&str> for Paint`.
+So `fill={theme.bg}` where `theme.bg: Signal<Color>` compiles because `Paint: From<Color>`, with no
+new impl and nothing to remember. A slot *cannot* be missing its handle conversion, because there is
+no per-slot conversion any more.
+
+What a setter becomes:
+
+```rust
+pub fn w(mut self, v: impl IntoProp<Sizing>) -> Self { self.w = v.into_prop(); self }   // stores Prop<Sizing>
+pub fn fill(mut self, v: impl IntoProp<Paint>) -> Self { … }
+pub fn role(mut self, v: impl IntoProp<Role>) -> Self { … }
+```
+
+`Prop::Static` is the value-read-once case; `Prop::Dynamic`/`Prop::Context` is the live one. The two
+halves of the rule the owner stated are therefore the two enum variants, and nothing else chooses:
+a raw value cannot be mistaken for a binding and a binding cannot silently become a value.
+
+The macro then chooses nothing. One `#out.#method(#value)` covers every family — no per-family bound
+selection, no `IntoPropValue` branch, no grammar path deciding the bound, because the grammar macro
+returns a `Prop<T>` (as it already does for a holed literal) like any other source. And the table can
+enforce it instead of documenting it: the schema row already carries the name, the setter and the
+flags, so the setter can be generated from the row, and one compile-time assertion per row —
+`const _: () = assert_accepts::<Signal<Slot>, Slot>();` — fails the build if a setter takes a concrete
+value.
+
+`Option` keeps both meanings unchanged: a slot of `Option<T>` accepts `impl IntoProp<Option<T>>`, and
+`Prop<Option<T>>` stays the dynamically-absent case.
+
+**Consequence for a component, and the one sentence a user has to learn.** A `Prop` in the props
+struct is necessary but not sufficient, because the body runs once: the component must **pass, not
+read**.
+
+```rust
+#[component]
+fn Card(label: Prop<String>) -> impl IntoElement {
+    view! { <g><text>{label}</text></g> }     // live: interpolation formats inside a computed! closure
+}
+
+#[component]
+fn Badge(label: Prop<String>) -> impl IntoElement {
+    let text = label.evaluate();             // a snapshot, by construction — and it looks identical
+    view! { <g><text>{text}</text></g> }
+}
+```
+
+The first is live because `text_child` already wraps a holed literal in `computed!(move || format!(…))`
+and reads each hole through `FmtRead`; the missing piece is `FmtRead for Prop<T>`. The second is a
+frozen string, and no type or lint distinguishes it from the first. The rule: *a prop is a binding;
+read it only where something re-evaluates — an element prop, a `computed`, or a `{…}` child. A
+component body never reads; it passes.* A decision that depends on a prop's value is a `{…}` or `if`
+segment, which re-evaluates, not a statement in the body.
+
+**Cost.** Delete `IntoPropValue` (23 impls, plus every signature that names it); delete the identity
+half of `IntoProp` (the value blanket covers it); turn the leaf `impl Into<X>` setters into
+`impl IntoProp<X>`; drop the eager `.evaluate()`/`.into()` in the generated component setters; add
+`FmtRead for Prop<T>`. It is wide and mechanical, and it removes code rather than adding it.
+
 ## The prop grammar
 
 🌀 **Three naming regimes, and only one of them is enforced.** The vocabulary a user writes has three
@@ -672,15 +754,16 @@ Every "Decided: remove" above, counted in the tree (crates, examples, docs sourc
 
 ## If only five of these were fixed
 
-1. **A component prop that is a `Prop`.** The setter stores `Prop<T>`, the body reads it, and the
-   component has the liveness an element already has. It settles #2, makes the number/string split
-   disappear, and it is the same model Solid uses — one-shot body, live read.
+1. **One trait, one storage.** `IntoProp<T>` alone, `T`/the four handles/the `From` impls as its
+   three generic families, and every setter storing `Prop<T>` — see the proposal above. It settles #1
+   and #2 together, makes the number/string split disappear, and it is the same model Solid uses:
+   one-shot body, live read.
 2. **One constructor for a tag.** Liveness and hook scope belong to the props type, not to the
    casing: this disposes of the capital-letter rule, the crate-root `_attr`, the refused
    path-qualified tag and the `<Group>`-shaped diagnostics together.
-3. **`Paint` (and `Fill`) nameable from `riode::prelude`,** with an `IntoPropValue<Paint>` for the
-   wrappers the rest of the props accept. It unblocks every dynamic colour, every theme, and the page
-   about dynamic props.
+3. **`Paint` (and `Fill`) nameable from `riode::prelude`,** and `Solid` renamed to what it is — the
+   selection fallback pass. The paint then has a spelling and the prelude stops naming the wrong
+   "solid"; with #1 the slot accepts every handle for free.
 4. **The Rust `if`/`match` as the only conditional child,** with the `<if>`/`<case>` tags deleted. It
    is the grammar the DSL already uses inside an opening tag, and the two lowerings already meet at
    `ChildSegment::Dynamic` / `MatchNode`.
