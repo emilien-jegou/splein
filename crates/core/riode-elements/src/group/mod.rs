@@ -3,6 +3,9 @@
 #[cfg(feature = "devtools")]
 mod applied_props;
 mod flow_overrides;
+mod placement_overrides;
+
+use placement_overrides::placement_field;
 pub mod handlers;
 pub mod shorthands;
 pub mod syntax;
@@ -86,6 +89,8 @@ pub struct GroupElement {
     pub layout: LayoutConfig,
     /// The flow fields a caller can state live — one `Prop` per field, folded over `layout`.
     pub(crate) flow: flow_overrides::FlowOverrides,
+    /// The placement fields a caller can state live, folded over `position`/`anchor`/`aspect_ratio`.
+    pub(crate) placement: placement_overrides::PlacementOverrides,
     /// The box's margin, as the parts the author wrote, in `Margin`'s own precedence — the twin of
     /// [`GroupElement::padding`], one field the `m`/`mx`/`my`/`mt`/`mb`/`ml`/`mr` parts merge into.
     pub margin: Prop<Margin>,
@@ -753,14 +758,6 @@ impl GroupElement {
         self.is_overlay = self.arm_or(Some(base), false, on);
         self
     }
-    pub fn absolute(mut self, on: bool) -> Self {
-        self.position = if on {
-            Position::Absolute
-        } else {
-            Position::Flow
-        };
-        self
-    }
     /// Measured with the flow while placed by its anchor: the parent's content
     /// size counts this box, but no sibling flows around it.
     pub fn reserve(mut self, on: bool) -> Self {
@@ -776,19 +773,10 @@ impl GroupElement {
     /// What this box is measured against: `flow` (the default) is laid out by
     /// its parent; `absolute` is placed by its `anchor` and excluded from the
     /// flow (T5.4). The prop-boundary word — `absolute` stays as its alias.
-    pub fn position(mut self, p: impl Into<Position>) -> Self {
-        self.position = p.into();
-        self
-    }
-    /// Adds a conditional position assignment. Later active assignments win;
-    /// when none are active, the ordinary `position` value is retained.
-    pub fn position_when(
-        mut self,
-        condition: impl Fn() -> bool + 'static,
-        position: impl Into<Position>,
-    ) -> Self {
-        let position = position.into();
-        self.push_conditional_layout(condition, move |layout| layout.position = position);
+    pub fn position(mut self, p: impl IntoProp<Position>) -> Self {
+        let base = self.position;
+        let current = self.placement.position.take();
+        self.placement.position = placement_field(&self.gate, current, base, p);
         self
     }
     /// Whether this box takes part in the flow — `display="none"` contributes
@@ -798,39 +786,24 @@ impl GroupElement {
         self.presence = Some(d.into_prop().map(LayoutPresence::from));
         self
     }
-    pub fn absolute_when(mut self, condition: impl Fn() -> bool + 'static, absolute: bool) -> Self {
-        self.push_conditional_layout(condition, move |layout| {
-            layout.position = if absolute {
-                Position::Absolute
-            } else {
-                Position::Flow
-            };
-        });
+    /// The `absolute` word as a value: it *is* the position, so an arm over it is an arm over
+    /// [`position`](Self::position) and the two cannot drift.
+    pub fn absolute(mut self, on: bool) -> Self {
+        self.position(if on { Position::Absolute } else { Position::Flow })
+    }
+    pub fn anchor(mut self, a: impl IntoProp<Anchor>) -> Self {
+        let base = self.anchor;
+        let current = self.placement.anchor.take();
+        let stated = a.into_prop().map(Some);
+        // The anchor rides the prop, not the static field: `PlacementOverrides::resolve` is what turns
+        // an anchor into `absolute`, so an arm and a plain write agree about it.
+        self.placement.anchor = placement_field(&self.gate, current, base, stated);
         self
     }
-    pub fn anchor(mut self, a: impl Into<Anchor>) -> Self {
-        self.anchor = Some(a.into());
-        self.position = Position::Absolute;
-        self
-    }
-    pub fn anchor_when(
-        mut self,
-        condition: impl Fn() -> bool + 'static,
-        anchor: impl Into<Anchor>,
-    ) -> Self {
-        let anchor = anchor.into();
-        self.push_conditional_layout(condition, move |layout| {
-            layout.anchor = Some(anchor);
-            layout.position = Position::Absolute;
-        });
-        self
-    }
-    pub fn aspect_ratio(mut self, ratio: impl Into<Option<f32>>) -> Self {
-        self.aspect_ratio = ratio.into();
-        self
-    }
-    pub fn aspect_ratio_when(mut self, condition: impl Fn() -> bool + 'static, ratio: f32) -> Self {
-        self.push_conditional_layout(condition, move |layout| layout.aspect_ratio = Some(ratio));
+    pub fn aspect_ratio(mut self, ratio: impl IntoProp<Option<f32>>) -> Self {
+        let base = self.aspect_ratio;
+        let current = self.placement.aspect_ratio.take();
+        self.placement.aspect_ratio = placement_field(&self.gate, current, base, ratio);
         self
     }
     pub fn z<P: IntoProp<i32>>(mut self, z: P) -> Self {
@@ -1128,6 +1101,9 @@ impl GroupElement {
         let visuals = self.resolve_visuals();
         let (static_paint, dyn_paint) = self.resolve_paint();
         let aux = self.resolve_aux();
+        let placement = self
+            .placement
+            .resolve(self.position, self.anchor, self.aspect_ratio);
         let bindings = DynamicBindings {
             width: visuals.dyn_w,
             height: visuals.dyn_h,
@@ -1165,14 +1141,14 @@ impl GroupElement {
             height: visuals.height,
             transform: visuals.transform,
             paint: static_paint,
-            // The static read of the flow: a field the caller stated live is folded in here too, so the
-            // style's first frame and every drain afterwards agree.
+            // The static reads: a field the caller stated live is folded in here too, so the style's
+            // first frame and every drain afterwards agree about it.
             layout: self.flow.fold(self.layout),
             padding: self.padding.evaluate(),
             clip: self.clip,
             cursor: self.cursor,
             accessibility: self.accessibility,
-            position: self.position,
+            position: placement.position,
             is_overlay: self.is_overlay.evaluate(),
             reserve: self.reserve,
             disabled: self.disabled,
@@ -1199,8 +1175,8 @@ impl GroupElement {
             }),
             scroll_timeline: timeline::resolve(self.from.take(), self.timeline.take()),
             isolate_children: self.isolate_children.evaluate(),
-            anchor: self.anchor,
-            aspect_ratio: self.aspect_ratio,
+            anchor: placement.anchor,
+            aspect_ratio: placement.aspect_ratio,
             presence: visuals.presence,
             visible: visuals.visible,
             hit_test: self.hit_test,
@@ -1311,16 +1287,22 @@ impl GroupElement {
             || self.overscroll.is_dynamic()
             || self.is_overlay.is_dynamic()
             || self.isolate_children.is_dynamic()
-            || self.flow.is_live();
+            || self.flow.is_live()
+            || self.placement.is_live();
         let group_layout = (!self.conditional_layout.is_empty() || live_layout).then(|| {
+            let (position_base, anchor_base, ratio_base) =
+                (self.position, self.anchor, self.aspect_ratio);
+            let placement = self
+                .placement
+                .resolve(position_base, anchor_base, ratio_base);
             let base = DynamicGroupLayout {
                 margin: self.margin.evaluate(),
                 padding: self.padding.evaluate(),
                 layout: self.flow.fold(self.layout),
                 clip: self.clip,
-                position: self.position,
-                anchor: self.anchor,
-                aspect_ratio: self.aspect_ratio,
+                position: placement.position,
+                anchor: placement.anchor,
+                aspect_ratio: placement.aspect_ratio,
                 scrollable: self.scrollable,
                 overscroll: self.overscroll.evaluate(),
                 isolate_children: self.isolate_children.evaluate(),
@@ -1329,16 +1311,21 @@ impl GroupElement {
             let conditional_layout = self.conditional_layout.clone();
             let flow = self.flow.clone();
             let flow_base = self.layout;
+            let placement_ov = self.placement.clone();
             let padding = self.padding.clone();
             let margin = self.margin.clone();
             let overscroll = self.overscroll.clone();
             let isolate_children = self.isolate_children.clone();
             let is_overlay = self.is_overlay.clone();
             Rc::new(move || {
+                let placement = placement_ov.resolve(position_base, anchor_base, ratio_base);
                 let mut current = DynamicGroupLayout {
                     padding: padding.evaluate(),
                     margin: margin.evaluate(),
                     layout: flow.fold(flow_base),
+                    position: placement.position,
+                    anchor: placement.anchor,
+                    aspect_ratio: placement.aspect_ratio,
                     overscroll: overscroll.evaluate(),
                     isolate_children: isolate_children.evaluate(),
                     is_overlay: is_overlay.evaluate(),

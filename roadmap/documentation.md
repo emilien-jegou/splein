@@ -202,6 +202,10 @@ fragment but an opening example may not.
     take a value *or* a producer (`overscroll={producer}`), which the reference lists as plain values.
     The rule a page can state in one line: a part merges, a value composes, and an arm that is off
     leaves whatever the box already said.
+  - Placement half (2026-12-16): `position`, `absolute`, `anchor` and `aspect_ratio` compose an arm too,
+    and `anchor` implies `absolute` — the fold states that once, so `if @pinned { anchor=Center }` places
+    the box and takes it out of the flow without a second `absolute` in the arm. A page says the rule
+    beside the reference's `position` row rather than leaving it to be discovered.
   - Flow half (2026-12-16): `col`, `row`, `justify`, `items`, `place`, `gap`, `gap_x`, `gap_y` and
     `flow_wrap` compose an arm too, so `if @pressed { gap=16 }` on a `<col>` states the spacing while the
     arm holds and gives the tag's own `gap` back when it does not, and `justify`/`items`/`place` take a

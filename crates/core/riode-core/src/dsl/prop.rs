@@ -59,7 +59,19 @@ impl_flow_prop!(
     crate::foundation::Gap,
     crate::foundation::FlowWrap,
     crate::foundation::Place,
+    crate::foundation::Anchor,
+    crate::foundation::Position,
 );
+
+/// A slot whose value is itself absent (`aspect_ratio`): the number states one, and `None` states none.
+///
+/// `Into<Option<T>>` used to give both for free; a prop needs them written out, because `IntoProp` is
+/// this crate's trait and std's blanket cannot reach it.
+impl IntoProp<Option<f32>> for f32 {
+    fn into_prop(self) -> Prop<Option<f32>> {
+        Prop::Static(Some(self))
+    }
+}
 
 /// A number where the field takes a constructed value: `gap=8.0` is `Gap::both(8.0)`, the same
 /// conversion `Gap::from` does for the integer spellings.

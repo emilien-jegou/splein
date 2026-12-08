@@ -118,7 +118,6 @@ boolean flag. Three facts decide the design, so they come first.
 
 **1. The grammar is not the blocker.** The vendored parser (`crates/core/rstml`, our fork) already
 parses the whole shape:
-
 ```rust
 // crates/core/rstml/src/node/attribute.rs:240 — ConditionalAttribute
 pub struct ConditionalAttribute {
@@ -132,7 +131,6 @@ pub struct ConditionalAttribute {
 ```
 
 and the lowering is already comparison-aware (`engine/ast.rs:57`):
-
 ```rust
 if let (Some(comparison), Some(expected)) = (comparison, expected) {
     quote! { IntoProp::into_prop((#binding).clone()).evaluate() #comparison (#expected) }
@@ -210,7 +208,7 @@ That is the "vacuously true" shape: nothing to audit, because a mismatch cannot 
   - Gate: `rg "fn [a-z0-9_]+_when\b"` finds only `use_interval_when`; `conditional_setters_probe.rs` is
     deleted with the setters it pins; `<g w={100} if @hovered { w=320 } />` still compiles and its arm
     resolves through `Prop::when`.
-  - **33 names, 33 twins gone.** `GroupElement::gated(condition, |g| g.p(8))` runs the *ordinary* setter
+  - **37 names, 37 twins gone.** `GroupElement::gated(condition, |g| g.p(8))` runs the *ordinary* setter
     with the condition in force, so no twin is left to drift: the schema marks the name `GATED` and the
     lowering calls it plainly inside `gated`. Three helpers cover it — `arm_part` (a part merges, its
     identity when off), `arm_or` (a value composes, the base when off), and `flow_field` (a flow field,
@@ -222,17 +220,19 @@ That is the "vacuously true" shape: nothing to audit, because a mismatch cannot 
     `visible`, both scroll offsets.** One-value props, so an arm is the base's `when` and an inactive
     arm leaves the base standing (probe: `gated_value_probe.rs`: 100 → 320 → 100). The three layout
     ones were static before, so `overscroll={producer}` is new.
-  - **9 twins and two `prop_when` remain.** `clip` (with `clip_x`/`clip_y`) is part/whole with no absent
-    axis in `ClipAxes`; `scrollable` implies `clip`, so a gated one gates a side effect; `position`/
-    `absolute`/`anchor`/`aspect_ratio` have no `IntoProp`; `scroll` names a viewport; `x`/`y` are blocked
-    by the transition finding below.
+  - **The placement family landed 2026-12-16 (4 twins): `position`, `absolute`, `anchor`, `aspect_ratio`.**
+    `PlacementOverrides` holds one `Prop` per field and `resolve` folds them over the static base, with one
+    rule stated once: an anchor forces `absolute`, so a plain write and an arm cannot disagree (probe:
+    `placement_arm_probe.rs` takes a box out of the flow and puts it back). `absolute(on)` is now
+    `position(...)` under a name, not a second field.
+  - **5 twins and two `prop_when` remain.** `clip` (with `clip_x`/`clip_y`) is part/whole with no absent
+    axis in `ClipAxes`; `scrollable` implies `clip`, so a gated one gates a side effect; `scroll` names a
+    viewport; `x`/`y` are blocked by the transition finding below.
   - **The flow family landed 2026-12-16 (9 twins): `col`, `row`, `justify`, `items`, `place`, `gap`,
-    `gap_x`, `gap_y`, `flow_wrap`.** `layout` stays the static base and `GroupElement::flow`
-    (`FlowOverrides`) holds one `Prop` per field; the snapshot folds them over the base, so a live field
-    is live because the layout drain re-resolves the snapshot — the same reason `margin` is. The setters
-    compose through `flow_field`: the arm while it holds, the base while it does not, and the base is
-    the caller's own write when there is one (probe: `flow_arm_probe.rs` moves a child 28 → 60 → 28 with
-    `if @wide { gap=40 }` on a `<col>`, no body re-running).
+    `gap_x`, `gap_y`, `flow_wrap`.** `GroupElement::flow` (`FlowOverrides`) holds one `Prop` per field
+    over the static `layout`; the snapshot folds them, so a live field is live because the drain
+    re-resolves the snapshot — the same reason `margin` is. `flow_field` composes the arm, the base being
+    the caller's own write when there is one (probe: `flow_arm_probe.rs` moves a child 28 → 60 → 28).
   - **The component tag's half closed 2026-12-16 without any refactor**: `DynamicBindings` gained a
     `margin` rule, so `if @open { m=8 }` merges over the body's margin per frame.
   - **The transition finding, still true.** The gated `x`/`y` path consumes the arm list *as data* —

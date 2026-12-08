@@ -84,7 +84,7 @@ true".
 - [ ] 🧱 **Three conditional-layout mechanisms still exist** — `Conditional<T>` lists (w/h/z/transform/
   x/y/visible), `conditional_layout` actions (~19 names: col/row/justify/items/place/gap*/clip/
   position/anchor/absolute/scroll*/flow_wrap), and `GroupPropEntry.active` for painted slots. Each has
-  its own resolve path into the same snapshot. 33 names have left the middle one. A fourth exists on the
+  its own resolve path into the same snapshot. 37 names have left the middle one. A fourth exists on the
   component tag, where the surface states `w`/`h` through a `SurfaceGate` (the base is the body's, and
   only the reconcile can capture it) and every other value through `SurfaceProps::gated` — one table
   with a `Gate` column, so it is one door with two locks rather than two doors.

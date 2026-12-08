@@ -84,14 +84,14 @@ macro_rules! property {
 }
 
 pub const GROUP_PROPERTIES: &[GroupProperty] = &[
-    property!("absolute", BUILTIN | LITERAL | CONDITIONAL),
+    property!("absolute", BUILTIN | LITERAL | CONDITIONAL | GATED),
     property!("justify", BUILTIN | LITERAL | CONDITIONAL | FLOW | GATED),
     property!("items", BUILTIN | LITERAL | CONDITIONAL | FLOW | GATED),
     property!("place", BUILTIN | LITERAL | CONDITIONAL | FLOW | GATED),
-    property!("anchor", BUILTIN | LITERAL | CONDITIONAL),
+    property!("anchor", BUILTIN | LITERAL | CONDITIONAL | GATED),
     property!("cols", BUILTIN | LITERAL | CONDITIONAL | FLOW),
     property!("content", BUILTIN | LITERAL | CONDITIONAL | FLOW),
-    property!("aspect_ratio", BUILTIN | LITERAL | CONDITIONAL),
+    property!("aspect_ratio", BUILTIN | LITERAL | CONDITIONAL | GATED),
     property!("attach", BUILTIN),
     property!("bind_ref", BUILTIN),
     property!("blend", LITERAL),
@@ -115,7 +115,7 @@ pub const GROUP_PROPERTIES: &[GroupProperty] = &[
     property!("hit_test", BUILTIN | LITERAL),
     property!("is_overlay", BUILTIN | LITERAL | CONDITIONAL | GATED),
     property!("mask", LITERAL),
-    property!("position", BUILTIN | LITERAL | CONDITIONAL),
+    property!("position", BUILTIN | LITERAL | CONDITIONAL | GATED),
     property!("layer", BUILTIN | LITERAL),
     property!("isolate_children", BUILTIN | LITERAL | CONDITIONAL | GATED),
     property!("key", BUILTIN),
