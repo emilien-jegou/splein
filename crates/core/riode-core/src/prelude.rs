@@ -41,5 +41,5 @@ pub use crate::reactive::{
 pub use crate::runtime::{Engine, FrameDiagnostics, FrameReport};
 pub use crate::tree::{LeafAdapter, LeafShape, Primitive};
 pub use crate::use_signal;
-pub use riode_macros::component;
+pub use riode_macros::{axes, component};
 pub use riode_macros::use_format;

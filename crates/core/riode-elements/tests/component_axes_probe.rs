@@ -1,12 +1,11 @@
 // Responsibility: Audit that `#[axe]` argument declarations generate the axis export
 // a component tag's conditions will test against.
 
-//! One declaration — `#[axe] hovered: bool`, `#[axe] pressed: bool` — must produce the
-//! component's `AXES` const and the `HasAxes` impl, with the engine vocabulary
-//! as the only legal names and the declaration order as the bit order. Nothing
-//! in the build notices when an axis is dropped from a hand-written list, so
-//! this probe names them: removing one is a test failure, not a silent
-//! narrowing of the DSL.
+//! One declaration — `#[axes] struct ButtonAxes { hovered: bool, pressed: bool }` carried by one
+//! `#[axe(group)]` argument — must produce the component's `AXES` const and the `HasAxes` impl,
+//! with the engine vocabulary as the only legal names and the declaration order as the bit order.
+//! Nothing in the build notices when an axis is dropped from a hand-written list, so this probe
+//! names them: removing one is a test failure, not a silent narrowing of the DSL.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -16,21 +15,23 @@ use riode_core::dsl::{Element, IntoElement};
 use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;
 use riode_core::scene::{chunk_base, PlacedClip, PlacedGlyphs, PlacedImage, PlacedMaterial, SceneSink};
-use riode_macros::component;
+use riode_macros::{axes, component};
 use riode_elements_macros::view;
 use riode_primitives::props::fill;
 
 mod probe {
     use super::*;
 
+    #[axes]
+    pub struct ButtonAxes {
+        hovered: bool,
+        pressed: bool,
+    }
+
     #[component]
-    fn Button(
-        #[axe] hovered: bool,
-        #[axe] pressed: bool,
-        label: String,
-    ) -> impl IntoElement {
+    fn Button(#[axe(group)] axes: ButtonAxes, label: String) -> impl IntoElement {
         view! {
-            <row axes={axes} when={props_when} w=120.0 h=40.0 if @hovered { fill=0x27272A }>
+            <row @=axes when={props_when} w=120.0 h=40.0 if @hovered { fill=0x27272A }>
                 <text fs=13>{label}</text>
             </row>
         }
@@ -104,14 +105,18 @@ mod probe {
         runtime.borrow_mut().begin_build_window();
         let cx = Cx::new(Rc::clone(&runtime));
 
-        // Build the component the way a view does: the builder mints the mask,
-        // the body shares it with its box (`axes={axes}`), the box's own
+        // Build the component the way a view does: the call site mints the mask,
+        // the body shares it with its box (`@=axes`), the box's own
         // `if @hovered` arm reads it.
-        let (element, handle) = cx.enter_keyed("button", || {
-            let builder = ButtonProps::props().label("go".to_string());
-            let handle = builder.axes_handle();
-            (builder.build(), handle)
+        let element = cx.enter_keyed("button", || {
+            let handle = riode_core::dsl::axis::Axes::new();
+            let element = ButtonProps::props()
+                .label("go".to_string())
+                .axes(handle.clone())
+                .build();
+            (element, handle)
         });
+        let (element, handle) = element;
 
         let mut engine = Engine::with_runtime(Rc::clone(&runtime), element, 200, 200);
         runtime.borrow_mut().end_build_window(true);
@@ -144,10 +149,15 @@ mod probe {
     /// the T5.9 shape: the arm packs into a `PropsWhen` bag at the call site,
     /// rides the builder into `Button`'s body as `props_when`, and the body
     /// spreads it onto its box with `when={props_when}`.
+    #[axes]
+    pub struct HostAxes {
+        hovered: bool,
+    }
+
     #[component]
-    fn Host(#[axe] hovered: bool) -> impl IntoElement {
+    fn Host(#[axe(group)] axes: HostAxes) -> impl IntoElement {
         view! {
-            <g axes={axes} w=200 h=200>
+            <g @=axes w=200 h=200>
                 <Button label={"go".to_string()} if @hovered { fill=0x27272A } />
             </g>
         }

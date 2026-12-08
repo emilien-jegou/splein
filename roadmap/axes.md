@@ -112,37 +112,6 @@ the *macro* put in scope — the case this replaces. Nothing checks that the bod
 
 ## p1 — an app author meets it now
 
-- [ ] 🧭 **An axes group is a declared type** — the mirror of a props group. `#[axes] struct ButtonAxes {
-  hovered: bool, pressed: bool }` states the interface; `#[axe(group)] axes: ButtonAxes` declares the
-  argument that carries it; `@=axes` publishes it on an element. What it replaces is everything an author
-  can name today without declaring anything: the `axes` and `props_when` bindings the macro injects into
-  the body (`component_axes_probe.rs:33`), the `axes={handle}` attribute (`engine/generic.rs`,
-  `axes_binding`), and the builder's `with_axes`/`axes_handle` (`props.rs:1203`).
-  - Why: props already have this shape and axes do not, so a component's two halves read as two different
-    mechanisms. A group also makes "which names does this component publish" a *type*, which is what the
-    call site, the devtools panel and the missing-half error all need to read.
-  - Where: new `#[axes]` attribute macro beside `#[props]` (`riode-core/macros/src/lib.rs`),
-    `engine/props.rs` (`axe_names`, the `#[axe]` skip at `:62`), `component_axes.rs` (specs, bit order),
-    `engine/generic.rs` (`@=`, `axes_binding` deletion), `props.rs:1203` (`axes_support`).
-  - Gate: a component declaring a group exposes exactly its names; `@=axes` on a tag publishes them; a
-    body that binds half the group fails to build naming the other half; `grep 'axes_handle\|with_axes'`
-    is empty.
-  - **Decided 2026-12-16: the struct attribute is `#[axes]`**, the argument's is `#[axe(group)]`. No
-    open question left on the spelling; what the item owes is the mechanism.
-
-  ```rust
-  // before — nothing declared, two names in scope, a handle passed by hand
-  #[component] fn Button(#[axe] hovered: bool, #[axe] pressed: bool, label: String) -> impl IntoElement {
-      view! { <row axes={axes} when={props_when} if @hovered { fill="#2a2a31" } /> }
-  }
-  // after — the interface is a type, the splat publishes it, the missing half is an error
-  #[axes] struct ButtonAxes { hovered: bool, pressed: bool }
-
-  #[component] fn Button(#[axe(group)] axes: ButtonAxes, label: Prop<String>) -> impl IntoElement {
-      view! { <row @=axes if @hovered { fill="#2a2a31" } /> }
-  }
-  ```
-
 ## p2 — the shape is wrong, the work is larger
 
 - [ ] 🧭 **`Prop<T>` reads, and `@name` becomes a value** — `Prop` has three variants and no `get`, `peek`
@@ -185,6 +154,12 @@ the *macro* put in scope — the case this replaces. Nothing checks that the bod
     `macros/src/engine/props.rs` (`build`, `component_call`), `reactive/prop.rs`.
   - Gate: a component exposes a signal as `@open`, a caller configures a prop from it, and a test shows the
     prop changing without the calling body re-running.
+  - Progress 2026-12-16: the group is a declared type now (`#[axes] struct ButtonAxes { … }`,
+    `#[axe(group)] axes: ButtonAxes`, `<row @=axes>`), and the bare `axes` binding, `axes={handle}`,
+    `with_axes` and `axes_handle` are gone. What the group did **not** change is the bit order: a splat
+    still reads `bit(group::AXES, name)` — the box's list — so a body may write `if @pressed` on a group
+    that does not publish `pressed`, and the box is still what names the bits. That conflation is this
+    item's, and it is the last thing keeping `AxisBits` alive.
 
   ```rust
   // before — the handle is opaque: the body cannot expose, the caller cannot read

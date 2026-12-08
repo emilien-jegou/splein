@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use riode_core::dsl::axis::{Axes, AxisSpec, bit};
+use riode_core::dsl::axis::{Axes, bit};
 use riode_core::dsl::element::IntoElement;
 use riode_core::dsl::PropsWhen;
 use riode_core::dsl::flip::use_ref;
@@ -79,17 +79,21 @@ pub(crate) struct FieldContext {
     pub(crate) axes: Axes,
     /// The call-site `if @axis { … }` bag (T5.9).
     pub(crate) props_when: PropsWhen,
-    /// The bit of `@focused` in the component's own `AXES`.
+    /// The bit of `@focused` in the box's own `AXES`.
     pub(crate) focused_bit: u8,
 }
 
 impl FieldContext {
-    /// Resolves the context from a component's axes declaration.
-    pub(crate) fn of(specs: &'static [AxisSpec], axes: Axes, props_when: PropsWhen) -> Self {
+    /// Resolves the context from the handle and the call-site bag.
+    ///
+    /// The bit is read from the *box's* list, never the component's: the router writes the bits of
+    /// the node that declared them (`GroupElement::AXES`), and a component's group is a subset in
+    /// its own order — reading `focused` at the group's index 0 would read the box's `hovered`.
+    pub(crate) fn of(axes: Axes, props_when: PropsWhen) -> Self {
         Self {
             axes,
             props_when,
-            focused_bit: bit(specs, "focused"),
+            focused_bit: bit(riode_elements::group::AXES, "focused"),
         }
     }
 }

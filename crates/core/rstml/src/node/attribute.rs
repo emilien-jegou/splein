@@ -561,6 +561,28 @@ mod exposed_attribute_tests {
     }
 
     #[test]
+    fn parses_a_group_splat() {
+        // `@=axes` publishes a whole group; the name after the `=` is a binding, so it is not the
+        // `@name` spelling and the two cannot be confused for one another.
+        let parsed =
+            Parser::new(ParserConfig::default()).parse_recoverable(quote! { <g @=axes w=10 /> });
+        let (nodes, errors) = parsed.split_vec();
+        assert!(errors.is_empty(), "{errors:#?}");
+        let [Node::Element(group)] = nodes.as_slice() else {
+            panic!("expected one group element");
+        };
+        let [NodeAttribute::Attribute(attribute), NodeAttribute::Attribute(width)] =
+            group.attributes()
+        else {
+            panic!("expected the splat and one prop");
+        };
+        assert_eq!(attribute.key.to_string(), "@=axes");
+        assert!(matches!(attribute.key, NodeName::Splat(_, _, _)));
+        assert!(attribute.value().is_none());
+        assert_eq!(width.key.to_string(), "w");
+    }
+
+    #[test]
     fn parses_inline_conditional_attributes() {
         let parsed = Parser::new(ParserConfig::default())
             .parse_recoverable(quote! { <g @hover={hover} if @hover == true { fill=0x112233 } /> });

@@ -236,6 +236,19 @@ fragment but an opening example may not.
   - Gate: the page shows the override beside the declaration that permits it, and says the write reaches
     the component, not just the caller's conditions.
 
+- [ ] 🧭 **A component publishes its axes as one declared type** (landed 2026-12-16) — the interface is
+  `#[axes] struct ButtonAxes { hovered: bool, pressed: bool }`, the argument is
+  `#[axe(group)] axes: ButtonAxes`, and the body publishes the whole set with `<row @=axes>`. Gone with
+  the old spelling: `#[axe] name: bool` per axis, `axes={handle}`, and the bare `axes` binding the macro
+  used to inject. The pages that will teach axes have to show the three pieces together, because the
+  group is what makes "which names does this component publish" a question with a type for an answer.
+  - Why: a page that shows `if @hovered` without the group teaches a read the reader cannot make.
+  - Where: the axes pages when they are written (`roadmap/axes.md` owns them), plus `38Components.mdx`
+    where a component's props are introduced.
+  - Gate: no page shows `axes={…}` or `#[axe] name: bool`, and one page shows the three pieces.
+  - Also worth a line where focus is documented: the field wrapper reads `@focused` at the box's bit
+    index (it used to read the component's list's index 0, which is the box's `hovered`).
+
 - [ ] 🧭 **A prop carries its own condition, and the replacement spelling is untaught** (2026-12-16) —
   with the caller-published attributes deleted, "this value while that signal holds" is
   `Prop::Static(base).when(move || sig.get(), other)` (or a `Signal` handed straight to the prop). Two

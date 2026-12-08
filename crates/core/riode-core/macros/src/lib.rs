@@ -3,14 +3,16 @@
 use proc_macro::TokenStream;
 use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
-use syn::{parse_macro_input, ItemFn};
+use syn::{parse_macro_input, ItemFn, Type};
 
+mod axes_group;
 mod component_axes;
 mod engine;
 mod template;
 mod runtime_path;
 mod scope_args;
 
+use axes_group::expand_axes_group;
 use component_axes::axes_tokens;
 use engine::fmt as fmt_engine;
 use scope_args::{parse_scope_arg, ScopeArgs};
@@ -20,6 +22,30 @@ use scope_args::{parse_scope_arg, ScopeArgs};
 pub fn use_format(input: TokenStream) -> TokenStream {
     match runtime_path::resolve() {
         Ok(runtime) => fmt_engine::format_impl_entry(input, runtime),
+        Err(err) => err.to_compile_error().into(),
+    }
+}
+
+/// Declares a component's axis interface: the names it publishes, as one type.
+///
+/// `#[axes] struct ButtonAxes { hovered: bool, pressed: bool }` generates the type, its specs (in
+/// declaration order, which is the bit order) and the trait impls a component tag and a `@=axes`
+/// splat need. The fields are vocabulary, not storage.
+#[proc_macro_attribute]
+pub fn axes(attr: TokenStream, item: TokenStream) -> TokenStream {
+    if !attr.is_empty() {
+        let attr: TokenStream2 = attr.into();
+        return syn::Error::new_spanned(attr, "`#[axes]` takes no arguments")
+            .to_compile_error()
+            .into();
+    }
+    let input = parse_macro_input!(item as syn::DeriveInput);
+    let runtime = match runtime_path::resolve() {
+        Ok(runtime) => runtime,
+        Err(err) => return err.to_compile_error().into(),
+    };
+    match expand_axes_group(input, &runtime) {
+        Ok(tokens) => tokens.into(),
         Err(err) => err.to_compile_error().into(),
     }
 }
@@ -59,7 +85,7 @@ fn thread_implicit_params(
     clean_sig: &mut syn::Signature,
     runtime: &TokenStream2,
     threads_when: bool,
-    declares_axes: bool,
+    group: Option<(&syn::Ident, &Type)>,
 ) -> syn::Result<()> {
     let own = |sig: &syn::Signature, name: &str| {
         sig.inputs.iter().any(
@@ -76,14 +102,18 @@ fn thread_implicit_params(
         let param: syn::FnArg = syn::parse_quote!(props_when: #runtime::dsl::PropsWhen);
         clean_sig.inputs.push(param);
     }
-    if declares_axes {
-        if own(clean_sig, "axes") {
+    if let Some((ident, ty)) = group {
+        let name = ident.to_string();
+        if own(clean_sig, &name) {
             return Err(syn::Error::new_spanned(
                 &input.sig.ident,
-                "#[component(axes(...))] threads an implicit `axes` parameter; rename the component's own argument",
+                format!(
+                    "#[component] threads the `#[axe(group)]` argument as an implicit `{name}` \
+                     parameter; rename the component's own argument"
+                ),
             ));
         }
-        let param: syn::FnArg = syn::parse_quote!(axes: #runtime::dsl::axis::Axes);
+        let param: syn::FnArg = syn::parse_quote!(#ident: #ty);
         clean_sig.inputs.push(param);
     }
     Ok(())
@@ -109,8 +139,9 @@ fn expand_component(input: ItemFn, args: ScopeArgs) -> syn::Result<proc_macro2::
 
     let mut clean_sig = sig.clone();
     strip_prop_attrs(&mut clean_sig);
-    // T6.7: `#[axe]` arguments declare vocabulary and then vanish — the body
-    // reads axes through the mask, never as a frozen value.
+    // T6.7: the `#[axe(group)]` argument is threaded by the wrapper (see
+    // `thread_implicit_params`), never taken from the call site, so the
+    // declaration leaves the signature the author wrote.
     clean_sig.inputs = clean_sig
         .inputs
         .clone()
@@ -125,9 +156,11 @@ fn expand_component(input: ItemFn, args: ScopeArgs) -> syn::Result<proc_macro2::
     // caller's `if @axis { prop=value }` re-resolves at runtime on the
     // shared mask.
     let threads_when = args.path.is_none();
-    let axe = engine::props::axe_names(&input);
-    let declares_axes = !axe.is_empty();
-    thread_implicit_params(&input, &mut clean_sig, &runtime, threads_when, declares_axes)?;
+    let group = engine::props::axes_group(&input)?;
+    let group_refs = group
+        .as_ref()
+        .map(|(ident, ty)| (ident, ty));
+    thread_implicit_params(&input, &mut clean_sig, &runtime, threads_when, group_refs)?;
 
     let mut body_sig = clean_sig.clone();
     body_sig.ident = body_name.clone();
@@ -147,11 +180,11 @@ fn expand_component(input: ItemFn, args: ScopeArgs) -> syn::Result<proc_macro2::
     if threads_when {
         call_args.push(quote! { props_when });
     }
-    if declares_axes {
-        call_args.push(quote! { axes });
+    if let Some((ident, _)) = &group {
+        call_args.push(quote! { #ident });
     }
     let custom_scope = args.path.is_some();
-    let (props_surface, manifest) = published_props(&input, &runtime, declares_axes, custom_scope)?;
+    let (props_surface, manifest) = published_props(&input, &runtime, group_refs, custom_scope)?;
     let mut wrapper_sig = clean_sig.clone();
     let scope_call = if let Some(path) = args.path {
         wrapper_sig.output = syn::parse_quote!(-> impl IntoElement);
@@ -184,7 +217,7 @@ fn expand_component(input: ItemFn, args: ScopeArgs) -> syn::Result<proc_macro2::
         false => props_surface.unwrap_or_else(|| quote! {}),
     };
 
-    let axes_tokens = axes_tokens(&name, &axe, &runtime);
+    let axes_tokens = axes_tokens(&name, group_refs, &runtime);
 
     let build_tokens = if custom_scope || !input.sig.generics.params.is_empty() {
         quote! {}
@@ -223,12 +256,12 @@ fn expand_component(input: ItemFn, args: ScopeArgs) -> syn::Result<proc_macro2::
 fn published_props(
     input: &ItemFn,
     runtime: &proc_macro2::TokenStream,
-    declares_axes: bool,
+    group: Option<(&syn::Ident, &Type)>,
     custom_scope: bool,
 ) -> syn::Result<(Option<proc_macro2::TokenStream>, proc_macro2::TokenStream)> {
     let surface = match custom_scope {
         true => None,
-        false => engine::props::expand_props(input, runtime, declares_axes)?,
+        false => engine::props::expand_props(input, runtime, group)?,
     };
     let manifest = match (&surface, input.sig.generics.params.is_empty()) {
         (Some(_), true) => {
@@ -241,8 +274,8 @@ fn published_props(
 }
 
 fn call_arg_names(input: &ItemFn) -> Vec<proc_macro2::TokenStream> {
-    // T6.7: `#[axe]` arguments are vocabulary, not values — no generated
-    // call passes them; the axes travel through the mask handle instead.
+    // T6.7: the group argument is a value the wrapper threads, not a
+    // call-site prop, so no generated call reads it from the props record.
     input
         .sig
         .inputs

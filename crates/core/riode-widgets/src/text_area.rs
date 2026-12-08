@@ -1,11 +1,11 @@
 // Responsibility: The TextArea component — the same field wrapper, unwrapped to many lines.
 
 
-use riode_core::dsl::axis::HasAxes;
+use riode_core::dsl::axis::AxesGroup;
 use riode_core::dsl::element::IntoElement;
 use riode_core::foundation::{Chain, Color, Sizing};
 use riode_elements::text::LineHeight;
-use riode_macros::component;
+use riode_macros::{axes, component};
 use riode_primitives::primitives::fill::Paint;
 
 use crate::field::{field, FieldContext, FieldSpec, OnInput};
@@ -16,6 +16,12 @@ use crate::field::{field, FieldContext, FieldSpec, OnInput};
 /// The value semantics are the run's: `value` seeds the initial content, the
 /// run owns the string afterwards, and `on_input` (never `on_change`)
 /// observes every edit.
+/// The axes this field publishes: the ring lights on `@focused`, and that is the whole interface.
+#[axes]
+pub struct TextAreaAxes {
+    focused: bool,
+}
+
 #[component]
 #[allow(clippy::too_many_arguments)] // The props expose the run's configuration directly.
 pub fn TextArea(
@@ -34,10 +40,10 @@ pub fn TextArea(
     fill: Option<Paint>,
     p: Option<f32>,
     rounded: Option<f32>,
-    #[axe] focused: bool,
+    #[axe(group)] axes: TextAreaAxes,
 ) -> impl IntoElement {
     field(
-        FieldContext::of(<TextArea as HasAxes>::AXES, axes, props_when),
+        FieldContext::of(axes.handle(), props_when),
         FieldSpec {
             initial: value.unwrap_or_default(),
             single_line: false,

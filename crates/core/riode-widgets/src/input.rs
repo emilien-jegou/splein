@@ -1,11 +1,11 @@
 // Responsibility: The Input component — the field wrapper pinned to a single line.
 
 
-use riode_core::dsl::axis::HasAxes;
+use riode_core::dsl::axis::AxesGroup;
 use riode_core::dsl::element::IntoElement;
 use riode_core::foundation::{Chain, Color, Sizing};
 use riode_elements::text::LineHeight;
-use riode_macros::component;
+use riode_macros::{axes, component};
 use riode_primitives::primitives::fill::Paint;
 
 use crate::field::{field, FieldContext, FieldSpec, OnInput};
@@ -24,6 +24,12 @@ use crate::field::{field, FieldContext, FieldSpec, OnInput};
 /// Focus: the run takes focus on press through the engine's selection router;
 /// the wrapper declares `focused`, so a caller may write
 /// `<Input if @focused { stroke=… }>`.
+/// The axes this field publishes: the ring lights on `@focused`, and that is the whole interface.
+#[axes]
+pub struct InputAxes {
+    focused: bool,
+}
+
 #[component]
 #[allow(clippy::too_many_arguments)] // The props expose the run's configuration directly.
 pub fn Input(
@@ -42,10 +48,10 @@ pub fn Input(
     fill: Option<Paint>,
     p: Option<f32>,
     rounded: Option<f32>,
-    #[axe] focused: bool,
+    #[axe(group)] axes: InputAxes,
 ) -> impl IntoElement {
     field(
-        FieldContext::of(<Input as HasAxes>::AXES, axes, props_when),
+        FieldContext::of(axes.handle(), props_when),
         FieldSpec {
             initial: value.unwrap_or_default(),
             single_line: true,

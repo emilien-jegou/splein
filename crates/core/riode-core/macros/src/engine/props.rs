@@ -149,26 +149,60 @@ fn parse_fields(input: &ItemFn) -> syn::Result<Vec<Field>> {
     Ok(fields)
 }
 
-/// The `#[axe]` argument names, in declaration order (T6.7): the component's
-/// axis vocabulary, replacing the `#[component(axes(...))]` annotation.
-pub(crate) fn axe_names(input: &ItemFn) -> Vec<syn::Ident> {
-    input
-        .sig
-        .inputs
-        .iter()
-        .filter_map(|arg| {
-            let FnArg::Typed(pt) = arg else {
-                return None;
-            };
-            if !pt.attrs.iter().any(|attr| attr.path().is_ident("axe")) {
-                return None;
-            }
-            let Pat::Ident(pat) = &*pt.pat else {
-                return None;
-            };
-            Some(pat.ident.clone())
-        })
-        .collect()
+/// The axes group a component declares — `#[axe(group)] axes: ButtonAxes`.
+///
+/// One argument carries the interface, and it is a value in the body: the body splats it onto the
+/// box that owns the state (`@=axes`), so there is no `axes` handle for the macro to inject and no
+/// way to read a name the component did not declare. `#[axe] name: bool` is gone with it — a
+/// vocabulary with two spellings is a vocabulary an author guesses at.
+pub(crate) fn axes_group(
+    input: &ItemFn,
+) -> syn::Result<Option<(syn::Ident, Type)>> {
+    let mut found: Option<(syn::Ident, Type)> = None;
+    for arg in &input.sig.inputs {
+        let FnArg::Typed(pt) = arg else { continue };
+        let Some(attr) = pt
+            .attrs
+            .iter()
+            .find(|attr| attr.path().is_ident("axe"))
+        else {
+            continue;
+        };
+        let mut names_group = false;
+        if !matches!(attr.meta, syn::Meta::Path(_)) {
+            attr.parse_nested_meta(|meta| {
+                if !meta.path.is_ident("group") {
+                    return Err(meta.error(
+                        "`#[axe(group)]` is the only form: one argument carrying a `#[axes]` type",
+                    ));
+                }
+                names_group = true;
+                Ok(())
+            })?;
+        }
+        if !names_group {
+            return Err(syn::Error::new_spanned(
+                attr,
+                "an axis is declared by its group, not one argument at a time: write \
+                 `#[axe(group)] axes: ButtonAxes` against an `#[axes] struct`",
+            ));
+        }
+        if found.is_some() {
+            return Err(syn::Error::new_spanned(
+                attr,
+                "a component publishes one axes group; a second `#[axe(group)]` argument has no \
+                 reader",
+            ));
+        }
+        let Pat::Ident(pat) = &*pt.pat else {
+            return Err(syn::Error::new_spanned(
+                &pt.pat,
+                "an axes group is a named argument (`axes: ButtonAxes`)",
+            ));
+        };
+        found = Some((pat.ident.clone(), (*pt.ty).clone()));
+    }
+    Ok(found)
 }
 
 fn synthesize_lifetime(fields: &mut [Field]) -> bool {
@@ -385,7 +419,7 @@ fn generate_takes(
 pub(crate) fn expand_props(
     input: &ItemFn,
     runtime: &TokenStream2,
-    axes_declared: bool,
+    group: Option<(&syn::Ident, &Type)>,
 ) -> syn::Result<Option<TokenStream2>> {
     let name = &input.sig.ident;
     let type_stem = type_stem_of(name);
@@ -440,8 +474,16 @@ pub(crate) fn expand_props(
         quote! { props.#n }
     });
     let arg_names: Vec<TokenStream2> = arg_names.collect();
-    let (axes_init, axes_builder_methods) = axes_support(name, runtime, axes_declared);
-    let component_call = component_call(name, &arg_names, axes_declared);
+    let (axes_init, axes_builder_methods) = axes_support(runtime, group);
+    let component_call = component_call(name, &arg_names, group);
+    // The group the body receives: the call site's minted handle when there is one, the group's own
+    // otherwise (a component built directly in a test still has a handle to splat).
+    let axes_value = match group {
+        Some((ident, ty)) => quote! {
+            let #ident = <#ty as #runtime::dsl::axis::AxesGroup>::with(self.axes.handle.clone());
+        },
+        None => quote! {},
+    };
 
     // Universal surface setters: every `#[component]` props builder carries a
     // `SurfaceProps`, and `SurfaceProps::apply` routes geometry, spacing, and
@@ -535,7 +577,7 @@ pub(crate) fn expand_props(
             pub fn build(self) -> #runtime::__contract::Element {
                 let props_when = self.props_when;
                 let props = #public_props { #(#takes,)* key: self.key, surface: self.surface };
-                let axes_handle = self.axes.handle.clone();
+                #axes_value
                 let el = #runtime::dsl::component::IntoElement::into_element(#component_call);
                 let el = props.surface.apply(el);
                 match props.key {
@@ -1188,29 +1230,23 @@ pub(crate) fn props_type(name: &syn::Ident) -> syn::Ident {
 /// The axes support an axes-declaring component's builder carries: the
 /// initialized `AxisBits` field and the two support methods.
 fn axes_support(
-    name: &syn::Ident,
     runtime: &TokenStream2,
-    declared: bool,
+    group: Option<(&syn::Ident, &Type)>,
 ) -> (TokenStream2, Vec<TokenStream2>) {
-    if !declared {
+    let Some((_, ty)) = group else {
         return (quote! { #runtime::dsl::axis::AxisBits::default() }, Vec::new());
-    }
+    };
     let init = quote! { #runtime::dsl::axis::AxisBits::from_specs(
-        <#name as #runtime::dsl::HasAxes>::AXES,
+        <#ty as #runtime::dsl::HasAxes>::AXES,
     ) };
-    let methods = vec![
-        quote! {
-            pub fn with_axes(mut self, handle: #runtime::dsl::axis::Axes) -> Self {
-                self.axes.handle = handle;
-                self
-            }
-        },
-        quote! {
-            pub fn axes_handle(&self) -> #runtime::dsl::axis::Axes {
-                self.axes.handle.clone()
-            }
-        },
-    ];
+    // The call site mints one mask per instance (`@name=` writes it, `if @name` reads it); this is
+    // the one door it reaches the component through, and the body then splats the group.
+    let methods = vec![quote! {
+        pub fn axes(mut self, handle: #runtime::dsl::axis::Axes) -> Self {
+            self.axes.handle = handle;
+            self
+        }
+    }];
     (init, methods)
 }
 
@@ -1238,7 +1274,7 @@ fn finalize_takes(takes: &mut Vec<TokenStream2>, held: &[syn::Ident]) {
 fn component_call(
     name: &syn::Ident,
     arg_names: &[TokenStream2],
-    axes_declared: bool,
+    group: Option<(&syn::Ident, &Type)>,
 ) -> TokenStream2 {
     // T5.9: every component body receives the call-site conditional bag as
     // an implicit `props_when` parameter, before the axes handle. The
@@ -1246,8 +1282,8 @@ fn component_call(
     // well-formed call.
     let mut call: Vec<TokenStream2> = arg_names.to_vec();
     call.push(quote! { props_when });
-    if axes_declared {
-        call.push(quote! { axes_handle });
+    if let Some((ident, _)) = group {
+        call.push(quote! { #ident });
     }
     quote! { #name(#(#call),*) }
 }

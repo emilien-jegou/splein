@@ -147,6 +147,20 @@ pub(crate) fn element_expr(el: &Element, flow: &FlowTables) -> syn::Result<Token
 
     let props = format_ident!("{}Props", tag);
     let mut chain = quote! { #props::builder() };
+    // A component publishes its axes by declaring them; the splat belongs on the box in its body,
+    // where the state lives. Accepting it here would publish a handle onto nothing.
+    for attr in el.attributes() {
+        if let NodeAttribute::Attribute(attr) = attr {
+            let key = node_name_string(&attr.key);
+            if super::generic::axes_splat_name(&key).is_some() {
+                return Err(syn::Error::new_spanned(
+                    &attr.key,
+                    "view!: `@=axes` publishes a group onto the box that owns the state; a component \
+                     tag declares its axes instead, and splats them inside its body",
+                ));
+            }
+        }
+    }
     // `@name={value}` on a component tag overrides an axis the component declares. The write goes
     // into the instance's own handle — the one the body and the router share — so the body's
     // `if @name`, a call-site arm and a tool all read the same bit.
@@ -179,7 +193,7 @@ pub(crate) fn element_expr(el: &Element, flow: &FlowTables) -> syn::Result<Token
     let (axis_conditions, cond_exposed, axis_assertions) = component_axis_arms(el, &tag);
     let has_axis_work = !axis_conditions.is_empty() || !overrides.is_empty();
     if has_axis_work {
-        chain = quote! { #chain.with_axes(__caxes.clone()) };
+        chain = quote! { #chain.axes(__caxes.clone()) };
     }
     for assertion in &axis_assertions {
         chain = quote! { #assertion #chain };

@@ -175,6 +175,31 @@ pub trait HasAxes {
     const AXES: &'static [AxisSpec] = &[];
 }
 
+/// A declared set of axes a component publishes as one value.
+///
+/// The group is the interface, not a bag of bools: its type names what the component exposes, the
+/// body splats it onto the box that owns the state (`@=axes`), and the call site can override a
+/// name in it. One handle travels with the value, so the box, the body and a tool read one mask.
+///
+/// Written with `#[axes]`:
+///
+/// ```ignore
+/// #[axes]
+/// pub struct ButtonAxes { hovered: bool, pressed: bool }
+///
+/// #[component]
+/// fn Button(#[axe(group)] axes: ButtonAxes, label: Prop<String>) -> impl IntoElement {
+///     view! { <row @=axes if @hovered { fill="#2a2a31" } /> }
+/// }
+/// ```
+pub trait AxesGroup: HasAxes + Clone + Default + 'static {
+    /// The instance's handle — the one the router writes and a condition reads.
+    fn handle(&self) -> Axes;
+
+    /// The same group, pointed at the handle a call site minted.
+    fn with(handle: Axes) -> Self;
+}
+
 /// Whether `axes` declares `name`.
 ///
 /// A `const` fn so the macro can make it a compile-time assertion: an

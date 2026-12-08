@@ -140,6 +140,15 @@ pub(crate) fn exposed_name(key: &str) -> Option<String> {
     key.strip_prefix('@').map(|name| name.replace('-', "_"))
 }
 
+/// The binding a `@=name` splat publishes, when the key is one.
+///
+/// `@name={v}` publishes one axis; `@=name` publishes the group the binding carries. The name is a
+/// value in scope, so this returns it as written — nothing here decides which axes exist, the
+/// group's own declaration does.
+pub(crate) fn axes_splat_name(key: &str) -> Option<String> {
+    key.strip_prefix("@=").map(ToString::to_string)
+}
+
 pub(crate) fn is_prop_name(key: &str) -> bool {
     let mut chars = key.chars();
     matches!(chars.next(), Some('a'..='z'))
@@ -307,10 +316,9 @@ struct AttributeScan {
     /// Axis names an `if @name` condition tests that no `@name=` exposure
     /// backs: they read the tag's own axes handle (T5.8 step 3).
     axis_conditions: Vec<String>,
-    /// An explicit `axes=handle` attribute: the handle this tag's axis
-    /// conditions read instead of a minted one — how a component shares its
-    /// mask with its box (T5.8 step 4).
-    axes_binding: Option<TokenStream2>,
+    /// A `@=axes` splat: the group whose handle this tag carries, and whose
+    /// names its conditions read.
+    axes_splat: Option<syn::Ident>,
     /// An explicit `when=bag` attribute: a call-site conditional bag the
     /// body's box applies (T5.9).
     when_binding: Option<TokenStream2>,
@@ -322,7 +330,7 @@ fn scan_attributes(tag: &str, el: &Element) -> syn::Result<AttributeScan> {
         prop_types: Vec::new(),
         axis_overrides: HashMap::new(),
         axis_conditions: Vec::new(),
-        axes_binding: None,
+        axes_splat: None,
         when_binding: None,
     };
     let mut seen_props = std::collections::HashSet::new();
@@ -344,14 +352,26 @@ fn scan_attributes(tag: &str, el: &Element) -> syn::Result<AttributeScan> {
             scan.when_binding = Some(attr_value("when", attr));
             continue;
         }
-        if key == "axes" && is_group_tag(tag) {
-            if scan.axes_binding.is_some() {
+        if let Some(name) = axes_splat_name(&key) {
+            if !is_group_tag(tag) {
                 return Err(syn::Error::new_spanned(
                     &attr.key,
-                    "view!: `axes=` is assigned more than once",
+                    format!("view!: `<{tag}>` declares no axes, so `@={name}` publishes nothing"),
                 ));
             }
-            scan.axes_binding = Some(attr_value("axes", attr));
+            if let Err(_not_ident) = syn::parse_str::<syn::Ident>(&name) {
+                return Err(syn::Error::new_spanned(
+                    &attr.key,
+                    "view!: `@=` names a binding in scope (`@=axes`)",
+                ));
+            }
+            if scan.axes_splat.is_some() {
+                return Err(syn::Error::new_spanned(
+                    &attr.key,
+                    "view!: one tag carries one axes group; `@=axes` is written once",
+                ));
+            }
+            scan.axes_splat = syn::parse_str::<syn::Ident>(&name).ok();
             continue;
         }
         if let Some(name) = exposed_name(&key) {
@@ -502,8 +522,9 @@ fn apply_attributes(
     // Axis conditions bind one handle per tag: the element carries it (so
     // the router writes the same mask the conditions read), and every
     // `if @axis` closure captures a clone.
-    let axes_bound =
-        !scan.axis_conditions.is_empty() || !scan.axis_overrides.is_empty() || scan.axes_binding.is_some();
+    let axes_bound = !scan.axis_conditions.is_empty()
+        || !scan.axis_overrides.is_empty()
+        || scan.axes_splat.is_some();
     let mut out = if axes_bound {
         quote! { #tag_ident::build().axes(__axes.clone()) }
     } else {
@@ -544,9 +565,6 @@ fn apply_attributes(
             continue;
         };
         let key = node_name_string(&attr.key);
-        if key == "axes" && scan.axes_binding.is_some() {
-            continue;
-        }
         if key == "when" && scan.when_binding.is_some() {
             continue;
         }
@@ -597,10 +615,15 @@ fn apply_attributes(
         out = quote! { #out.when(#bag) };
     }
     if axes_bound {
-        let minted = scan
-            .axes_binding
-            .clone()
-            .unwrap_or_else(|| quote! { ::riode::dsl::axis::Axes::new() });
+        // The handle is the group's when this tag splats one, and a minted one otherwise: a box that
+        // only reads its own bits needs no group, and a box that publishes an interface reads the
+        // very handle its caller writes overrides into.
+        let minted = match &scan.axes_splat {
+            Some(binding) => quote! {
+                ::riode::dsl::axis::AxesGroup::handle(&#binding)
+            },
+            None => quote! { ::riode::dsl::axis::Axes::new() },
+        };
         let writes = axis_writes(scan);
         out = quote! {{
             let __axes = #minted;

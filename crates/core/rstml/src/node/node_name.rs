@@ -83,6 +83,13 @@ pub enum NodeName {
     /// User-exposed attribute name prefixed by `@`, e.g. `@hover`.
     Exposed(At, Ident),
 
+    /// A whole group splatted onto a tag, written `@=axes`.
+    ///
+    /// The name is a binding in scope, not a vocabulary word: `@hover={v}` publishes one name,
+    /// `@=axes` publishes the group the binding carries, so a tag states the set it shares in one
+    /// word instead of listing what the group already declares.
+    Splat(At, syn::Token![=], Ident),
+
     /// Arbitrary rust code in braced `{}` blocks.
     Block(Block),
 }
@@ -242,6 +249,10 @@ impl PartialEq for NodeName {
                 Self::Exposed(_, other) => this == other,
                 _ => false,
             },
+            Self::Splat(_, _, this) => match other {
+                Self::Splat(_, _, other) => this == other,
+                _ => false,
+            },
             Self::Block(this) => match other {
                 Self::Block(other) => this == other,
                 _ => false,
@@ -268,6 +279,7 @@ impl fmt::Display for NodeName {
                         .collect::<String>()
                 }
                 NodeName::Exposed(_, name) => format!("@{name}"),
+                NodeName::Splat(_, _, name) => format!("@={name}"),
                 NodeName::Block(_) => String::from("{}"),
             }
         )
@@ -276,6 +288,14 @@ impl fmt::Display for NodeName {
 
 impl Parse for NodeName {
     fn parse(input: syn::parse::ParseStream) -> syn::Result<Self> {
+        if input.peek(At) && input.peek2(syn::Token![=]) {
+            // `@=group`: the splat spelling. The `@` stays the marker for "this attribute is
+            // about axes", and the `=` says the whole group is published, not one name.
+            let at = input.parse::<At>()?;
+            let eq = input.parse::<syn::Token![=]>()?;
+            let name = Ident::parse_any(input)?;
+            return Ok(NodeName::Splat(at, eq, name));
+        }
         if input.peek(At) {
             let at = input.parse::<At>()?;
             let first = Ident::parse_any(input)?;

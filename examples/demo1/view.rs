@@ -172,15 +172,20 @@ pub fn build_ui() -> GroupElement {
     }
 }
 
+#[axes]
+pub struct ForwardingProbeAxes {
+    hovered: bool,
+}
+
 #[component]
 fn ForwardingProbe(
-    #[axe] hovered: bool,
+    #[axe(group)] axes: ForwardingProbeAxes,
     tone: Color,
     alternate: Option<Color>,
     paint: riode::GroupMarkerProps,
 ) -> impl IntoElement {
     let _ = alternate;
-    view! { <g fill={tone} {..paint} /> }
+    view! { <g @=axes fill={tone} {..paint} /> }
 }
 
 #[allow(dead_code)]
@@ -203,11 +208,17 @@ fn component_conditional_forwarding_compile_probe() {
 /// `@name` is only ever a name the tag declares, so a probe that needs two conditions declares two
 /// axes. A value that is not a state — a count, a measurement — is not an axis: it composes into
 /// the prop it drives (`Prop::when`), which is what `build_ui` does above.
+#[axes]
+pub struct VocabularyAxes {
+    hovered: bool,
+    pressed: bool,
+}
+
 #[component]
-fn ConditionalVocabulary(#[axe] hovered: bool, #[axe] pressed: bool) -> impl IntoElement {
+fn ConditionalVocabulary(#[axe(group)] axes: VocabularyAxes) -> impl IntoElement {
     view! {
         <col
-            axes={axes.clone()}
+            @=axes
             visible=true
             w=120.0
             h=40.0
