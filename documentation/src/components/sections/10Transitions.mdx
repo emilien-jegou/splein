@@ -2,11 +2,16 @@ import SectionShell from "../layout/SectionShell"
 
 export const code = `#[component]
 pub fn Page() -> impl IntoElement {
+    let open = use_signal(false);
+
     view! {
         // a gated paint prop rides the box's transition: the value changes
         // and the follower glides, instead of the box jumping there.
-        <g x_when={move || if open { 240.0 } else { 0.0 }}
+        <g @open=open
+           if @open { x=240 }
            transition={Transition::spring(Spring::snappy())}>
+            "glides"
+        </g>
     }
 }
 `

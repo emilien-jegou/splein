@@ -3,10 +3,12 @@ import SectionShell from "../layout/SectionShell"
 export const code = `#[component]
 pub fn Page() -> impl IntoElement {
     view! {
-        // Presets: snappy (default), bouncy, smooth. Or explicit stiffness/damping.
-        <g transition={Transition::spring(Spring::snappy())} />
-        <g transition={Transition::spring(Spring::bouncy())} />
-        <g transition={Transition::spring(Spring::new(400.0, 34.0, 1.0))} />
+        <g>
+            // Presets: snappy (default), bouncy, smooth. Or explicit stiffness/damping.
+            <g transition={Transition::spring(Spring::snappy())} />
+            <g transition={Transition::spring(Spring::bouncy())} />
+            <g transition={Transition::spring(Spring::new(400.0, 34.0, 1.0))} />
+        </g>
     }
 }
 `

@@ -1,12 +1,27 @@
 import SectionShell from "../layout/SectionShell"
 
-export const code = `#[component]
+export const code = `use riode::prelude::*;
+
+#[derive(Clone)]
+struct Item {
+    id: u32,
+    title: &'static str,
+}
+
+#[component]
 pub fn Page() -> impl IntoElement {
+    let rows = use_signal(vec![
+        Item { id: 1, title: "first" },
+        Item { id: 2, title: "second" },
+    ]);
+
     view! {
-        // key is a stable identity: a reorder keeps each row's state
-        <for row in rows key={|row| row.id}>
-            {row.title}
-        </for>
+        <g>
+            // key is a stable identity: a reorder keeps each row's state
+            <for row in rows key={|row: &Item| row.id}>
+                {row.title}
+            </for>
+        </g>
     }
 }
 `

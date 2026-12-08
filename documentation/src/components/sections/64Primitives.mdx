@@ -10,7 +10,7 @@ pub fn Page() -> impl IntoElement {
             stroke="2 #ffffff"
             mask="box(24, 8) minus band(45, 40)"
             transform="rotate 12 scale 1.2"
-            glass="frost 20"
+            glass={{ frost: 20.0 }}
             blend="multiply"
             opacity=0.9
             text:fs=14 text:color="#FFFFFF">

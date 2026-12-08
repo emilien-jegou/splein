@@ -2,10 +2,18 @@ import SectionShell from "../layout/SectionShell"
 
 export const code = `#[component]
 pub fn Page() -> impl IntoElement {
-    // the environment feeds elevation shadows; set it from angles
-    let env = LightEnvironment::from_angles(135.0, 55.0);
+    // the environment elevation shadows resolve against; set it from angles
+    let env = riode_primitives::foundation::LightEnvironment::from_angles(135.0, 55.0);
+    // where an 8px elevation lands under that light
+    let (dx, dy) = env.offset_for(8.0);
     view! {
-        <g rounded=16 w=220 h=120 fill="#FFFFFF" shadow="8" />
+        <g
+            rounded=16
+            w=220
+            h=120
+            fill="#FFFFFF"
+            shadow={riode_primitives::Shadow::web_like(dx, dy, 24.0, 0.0, Color::BLACK)}
+        />
     }
 }
 `
@@ -27,9 +35,9 @@ against. It is three numbers, not a scene:
 | `intensity` | 0..1 multiplier on shadow opacity |
 
 ```rust
-let light = LightEnvironment::from_angles(135.0, 45.0);
+let light = riode_primitives::foundation::LightEnvironment::from_angles(135.0, 45.0);
 // the built-in default: azimuth 135, altitude 45, intensity 1.0
-LightEnvironment::DEFAULT
+riode_primitives::foundation::LightEnvironment::DEFAULT
 ```
 
 ## What reads it

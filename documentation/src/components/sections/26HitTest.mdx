@@ -2,6 +2,12 @@ import SectionShell from "../layout/SectionShell"
 
 export const code = `use riode::prelude::*;
 
+/// Stands in for the app's own effect: the order the lines print is the order
+/// the handlers ran.
+fn log(what: &str) {
+    println!("click: {what}");
+}
+
 #[component]
 pub fn Page() -> impl IntoElement {
     view! {

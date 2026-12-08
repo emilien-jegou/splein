@@ -2,11 +2,12 @@ import SectionShell from "../layout/SectionShell"
 
 export const code = `#[component]
 pub fn Spinner() -> impl IntoElement {
+    let progress = use_signal(0.0);
+    let angle = use_signal(0.0);
+
     // A timeline: sequenced writes behind one seekable cursor.
-    let (angle, progress, _binding) = cx.enter_keyed("spin", || {
-        let progress = use_signal(0.0);
-        let angle = use_signal(0.0);
-        let handle = timeline()
+    let _binding = Cx::expect_current().enter_keyed("spin", move || {
+        let handle = riode::anim::timeline()
             .at()
             .position(0.0)
             .segment(Segment::new(0.0, 6.283).ease(1.2))
@@ -14,8 +15,7 @@ pub fn Spinner() -> impl IntoElement {
             .call()                       // the builder ends, and the handle begins
             .play()                       // one pass, on the ambient runtime
             .repeat_forever();            // and it never stops
-        let binding = scrub_with(handle.clone(), progress, Scrub::Direct);
-        (handle, progress, binding)
+        riode::anim::scrub_with(handle, progress, riode::anim::Scrub::Direct)
     });
 
     view! {

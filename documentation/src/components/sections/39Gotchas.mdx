@@ -5,16 +5,18 @@ export const code = `use riode::prelude::*;
 #[component]
 pub fn Page() -> impl IntoElement {
     view! {
-        // The trap: a box hugs its content, and only <col> stacks its children.
-        // WRONG: a 400px box with the two runs side by side
-        <g w=400>
-            "row one"
-            "row two"
-        </g>
-        // RIGHT: col stacks them
-        <col w=400 gap=4>
-            "row one"
-            "row two"
+        <col gap=8>
+            // The trap: a box hugs its content, and only <col> stacks its children.
+            // WRONG: a 400px box with the two runs side by side
+            <g w=400>
+                "row one"
+                "row two"
+            </g>
+            // RIGHT: col stacks them
+            <col w=400 gap=4>
+                "row one"
+                "row two"
+            </col>
         </col>
     }
 }`

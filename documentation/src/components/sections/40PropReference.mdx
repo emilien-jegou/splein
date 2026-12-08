@@ -4,14 +4,19 @@ export const code = `use riode::prelude::*;
 
 #[component]
 pub fn Page() -> impl IntoElement {
+    let width_signal = use_signal(320.0);
+    let open = use_signal(true);
+
     view! {
-        // Every prop is one of three things. Know which one you wrote:
-        // 1. a value: set once, never changes
-        <g w=320 />
-        // 2. a signal: live for the prop's whole life
-        <g w=width_signal />
-        // 3. a closure/computed: re-evaluates when its reads change
-        <g w={computed(move || if open.get() { 320.0 } else { 0.0 })} />
+        <col gap=8>
+            // Every prop is one of three things. Know which one you wrote:
+            // 1. a value: set once, never changes
+            <g w=320 />
+            // 2. a signal: live for the prop's whole life
+            <g w=width_signal />
+            // 3. a computed: re-evaluates when its reads change
+            <g w={open.map(|open| if open { 320.0 } else { 0.0 })} />
+        </col>
     }
 }`
 

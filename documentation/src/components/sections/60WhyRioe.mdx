@@ -1,9 +1,10 @@
 import SectionShell from "../layout/SectionShell"
 
 export const code = `#[component]
-pub fn Card(@hovered: bool) -> impl IntoElement {
+pub fn Card(hover: Signal<bool>) -> impl IntoElement {
     view! {
         <g
+            @hovered=hover
             p=16
             rounded=12
             fill="#ffffff"

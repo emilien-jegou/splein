@@ -1,16 +1,33 @@
 import SectionShell from "../layout/SectionShell"
 
 export const code = `#[component]
-pub fn Button(label: String, on_press: impl Fn() + 'static) -> impl IntoElement {
+pub fn Button(label: &'static str, on_press: riode::input::Handler<ClickInfo>) -> impl IntoElement {
     view! {
-        <g p=10 rounded=8 fill="#2563eb" on:click={move |_| on_press()} text:fs=13 text:color="#FFFFFF">
+        <g
+            p=10
+            rounded=8
+            fill="#2563eb"
+            text:fs=13
+            text:color="#FFFFFF"
+            on:click={move |info: &ClickInfo| on_press.invoke(info)}
+        >
             {label}
         </g>
     }
 }
 
 // at the call site — props are positional or named, exactly like Rust:
-<Button label="Save" on_press=save />`
+#[component]
+pub fn Toolbar() -> impl IntoElement {
+    let saved = use_signal(0u32);          // a Copy handle: closures copy it in
+    let press = riode::input::Handler::new(move |_: &ClickInfo| saved.increment());
+    view! {
+        <row gap=8 items="center">
+            <Button label="Save" on_press=press />
+            <text fs=13>"{saved}"</text>
+        </row>
+    }
+}`
 
 <SectionShell
   description="A component is a function: its arguments are its props, its body is the view, and call sites look like every other tag."
@@ -21,9 +38,16 @@ pub fn Button(label: String, on_press: impl Fn() + 'static) -> impl IntoElement 
 
 ```rust
 #[component]
-pub fn Button(label: String, on_press: impl Fn() + 'static) -> impl IntoElement {
+pub fn Button(label: &'static str, on_press: riode::input::Handler<ClickInfo>) -> impl IntoElement {
     view! {
-        <g p=10 rounded=8 fill="#2563eb" on:click={move |_| on_press()} text:fs=13 text:color="#FFFFFF">
+        <g
+            p=10
+            rounded=8
+            fill="#2563eb"
+            text:fs=13
+            text:color="#FFFFFF"
+            on:click={move |info: &ClickInfo| on_press.invoke(info)}
+        >
             {label}
         </g>
     }
@@ -33,7 +57,8 @@ pub fn Button(label: String, on_press: impl Fn() + 'static) -> impl IntoElement 
 Arguments are props; the body is the tree; the call site writes the tag:
 
 ```rust
-<Button label="Save" on_press=save />
+let press = riode::input::Handler::new(|_: &ClickInfo| save());
+// <Button label="Save" on_press=press />
 ```
 
 ## Children: a component takes them with `children`
@@ -72,12 +97,12 @@ pub fn Row(id: u32, title: String) -> impl IntoElement {
 
 A component that wraps a box usually wants to forward props. Typed passthrough
 bundles do that: the component declares what it forwards (`props: GroupPositionProps`
-for placement, `paint: GroupMarkerProps` for the paint markers), and the call site
-writes `w=`, `h=` and friends on the component tag as if it were the box.
+for placement, `paint: GroupMarkerProps` for the paint markers), spreads that bundle
+onto its own box, and the call site hands the bundle over as one value.
 
 ```rust
 #[component]
-pub fn Panel(props: GroupPositionProps) -> impl IntoElement {
+pub fn Panel(props: riode::GroupPositionProps) -> impl IntoElement {
     view! {
         <g {..props} rounded=12 p=16 fill="#1C1C22">
             // ...the panel's content
@@ -85,7 +110,7 @@ pub fn Panel(props: GroupPositionProps) -> impl IntoElement {
     }
 }
 
-// <Panel w=320 h=200 /> — w/h land on the box, typed and checked.
+// <Panel props={riode::GroupPositionProps::new().w(320.0).h(200.0)} />
 ```
 
 Position decides who wins. Attributes written **after** the spread override
@@ -105,6 +130,7 @@ Declare the members as a record, then take the record whole:
 
 ```rust
 use riode::input::{ClickInfo, Handler, PointerEvent};
+use riode_elements_macros::Props;   // the `#[props(...)]` record derive
 
 // one member per event the component accepts
 #[derive(Clone, Props)]
@@ -169,8 +195,16 @@ owns subsequent edits and reports them through `on_input`, whose argument is
 `&str`. Copy it when storing into an owned `Signal<String>`:
 
 ```rust
+use riode_widgets::Input;
+
 let name = use_signal(String::new);
-view! { <Input value={name.get()} on_input={move |value| name.set(value.to_owned())} /> }
+view! {
+    // `on_input` is an `Rc<dyn Fn(&str)>`, not a bare closure.
+    <Input
+        value={name.get()}
+        on_input={std::rc::Rc::new(move |value: &str| name.set(value.to_owned()))}
+    />
+}
 ```
 
 `TextArea` has the same value/callback contract and wraps multiline text; Enter

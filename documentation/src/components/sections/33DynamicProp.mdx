@@ -5,16 +5,19 @@ export const code = `use riode::prelude::*;
 #[component]
 pub fn Page() -> impl IntoElement {
     let dark = use_signal(false);
+    let accent = use_signal(0.4_f32);
     let radius = use_signal(12);
 
     view! {
-        // a closure prop re-evaluates when the values it reads change
-        <g fill={computed(move || if dark.get() { 0x101014 } else { 0xFFFFFF })} text:fs=13 text:color="#E4E4E7">
-            // text children interpolate: the binding re-runs on change
-            "radius: {radius}"
-        </g>
-        // two signals, one prop
-        <g fill={dark.combine(accent, |d, a| blend(d, a))} />
+        <col gap=8>
+            // a closure prop re-evaluates when the values it reads change
+            <g fill="#101014" opacity={computed(move || if dark.get() { 1.0 } else { 0.5 })} text:fs=13 text:color="#E4E4E7">
+                // text children interpolate: the binding re-runs on change
+                "radius: {radius}"
+            </g>
+            // two signals, one prop
+            <g fill="#1C1C22" opacity={dark.combine(accent, |dark, accent| if dark { accent } else { 1.0 })} />
+        </col>
     }
 }`
 
@@ -28,7 +31,7 @@ pub fn Page() -> impl IntoElement {
 ```rust
 <g fill="#1C1C22" />                                    // a constant
 <g w=width />                                         // a Signal<f32>
-<g fill={computed(move || if dark.get() { 0x101014 } else { 0xFFFFFF })} />
+<g opacity={computed(move || if dark.get() { 1.0 } else { 0.5 })} />
 ```
 
 A prop bound to a signal or a `computed` closure is a **live binding**: when a
@@ -70,8 +73,8 @@ expression is evaluated per binding and can read signals.
 
 ```rust
 <g fill="#336699" />                 // a static colour, stated once
-<g fill={computed(move || if dark.get() { 0x101014 } else { 0xFFFFFF })} />
-                                     // a live colour that follows a signal
+<g opacity={computed(move || if dark.get() { 1.0 } else { 0.5 })} />
+                                     // a live number that follows a signal
 "radius: {radius}"                   // interpolation: a live run
 ```
 

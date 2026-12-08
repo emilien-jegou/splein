@@ -1,6 +1,7 @@
 import SectionShell from "../layout/SectionShell"
 
-export const code = `use riode::prelude::*;
+export const code = `use std::rc::Rc;
+use riode::prelude::*;
 use riode::riode_input::*;
 
 const DIALOG: ScopeId = 1;
@@ -17,7 +18,8 @@ pub fn Dialog(on_close: Rc<dyn Fn()>) -> impl IntoElement {
         let close = Rc::clone(&on_close);
         move || close()
     };
-    input.bind("Escape", "dismiss", on_escape).capture();
+    // bind answers a Result, so the chord is settled before the chain runs.
+    input.bind("Escape", "dismiss", on_escape).expect("a literal chord").capture();
 
     view! {
         // The root owns Tab, Shift+Tab, Enter and Space for the whole tree.

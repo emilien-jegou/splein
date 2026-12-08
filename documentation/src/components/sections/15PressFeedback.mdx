@@ -2,12 +2,14 @@ import SectionShell from "../layout/SectionShell"
 
 export const code = `#[component]
 pub fn Page() -> impl IntoElement {
+    let presses = use_signal(0);
+
     view! {
         // switches a prop while the pointer is down — the node stays
         // mounted, only the value switches.
         <g p=8 rounded=8 fill="#2563eb"
            if @pressed { p=6 }
-           on:click=do_thing>
+           on:click={move |_| presses.set(presses.get() + 1)}>
             "press me"
         </g>
     }

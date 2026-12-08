@@ -1,17 +1,22 @@
 import SectionShell from "../layout/SectionShell"
 
-export const code = `fn main() {
+export const code = `#[component]
+pub fn Page() -> impl IntoElement {
+    view! { <col w="fill" h="fill" place="center" /> }
+}
+
+fn main() {
     App::config()
         .title("Riode")
         .size(1200, 800)
         .background(0x101014)
-        .resizable(true)                  // default
-        .font("Inter", include_bytes!("assets/inter.ttf"))
-        .fps_limit(FpsLimit::Auto)        // or a cap
-        .hot_reload(true)                 // default in debug builds
-        .dev_console(DevConsole::Normal)  // the debug overlay
-        .parse_cli()                      // --width --height --fps --uncapped
-        .run(Page);
+        .resizable(true)                              // default
+        .font("Inter", riode::text::DEFAULT_FONT)     // or your own include_bytes!(…)
+        .fps_limit(FpsLimit::Auto)                    // or a cap
+        .hot_reload(true)                             // default in debug builds
+        .dev_console(riode::dev::DevConsole::Normal)  // the debug overlay
+        .parse_cli()                                  // --width --height --fps --uncapped
+        .run(|| Page(PropsWhen::new()));
 }`
 
 <SectionShell
@@ -28,13 +33,13 @@ App::config()
     .title("Riode")
     .size(1200, 800)
     .background(0x101014)
-    .font("Inter", include_bytes!("assets/inter.ttf"))
+    .font("Inter", riode::text::DEFAULT_FONT)       // or your own include_bytes!(…)
     .fps_limit(FpsLimit::Auto)          // a cap, or auto (vsync)
     .hot_reload(true)                   // debug builds only
-    .dev_console(DevConsole::Verbose)   // Normal | Verbose | Off
+    .dev_console(riode::dev::DevConsole::Verbose)   // Normal | Verbose | Off
     .extension(MyExtension::new())      // per-frame work
     .parse_cli()                        // the shell flags
-    .run(Page);
+    .run(|| Page(PropsWhen::new()));
 ```
 
 ## The shell
@@ -56,7 +61,7 @@ so two renderers in one process can carry different arms and a probe says what i
 use riode_engine_wgpu::{create_backend_with, Extent, RenderOptions, PipelineCache};
 
 // what a host bootstrap does (RIODE_SCALE=2, RIODE_REFERENCE=1, …)
-App::config().backend_factory(riode_engine_wgpu::create_backend).run(Page);
+App::config().backend_factory(riode_engine_wgpu::create_backend).run(|| Page(PropsWhen::new()));
 
 // what a probe does: the arm is stated, the environment is not touched
 let backend = create_backend_with(window, Extent::new(800, 600), RenderOptions {

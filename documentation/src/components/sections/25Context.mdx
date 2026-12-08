@@ -1,25 +1,27 @@
 import SectionShell from "../layout/SectionShell"
 
-export const code = `#[derive(Clone)]
-pub struct Theme { pub text: Color }
+export const code = `use riode_primitives::Paint;
+
+#[derive(Clone)]
+pub struct Theme { pub surface: Paint }
 
 static THEME: Context<Theme> = initContext!();
 
 #[component]
 pub fn App() -> impl IntoElement {
-    let theme = use_signal(Theme { text: Color::WHITE });
+    let theme = use_signal(Theme { surface: Paint::Solid(Color::hex(0x1C1C22)) });
     view! {
         <Provider grant={THEME.provide(theme)}>
-            <Content />
+            // A marker, not a value: it travels as a prop and resolves below,
+            // against the provider above it.
+            <Card paint={THEME.get().map(|theme: Theme| theme.surface)} />
         </Provider>
     }
 }
 
 #[component]
-pub fn Content() -> impl IntoElement {
-    // A marker, not a value: transform it, then bind it into a prop.
-    let ink = THEME.map(|theme: Theme| theme.text);
-    view! { <text color=ink>"themed"</text> }
+pub fn Card(paint: Prop<Paint>) -> impl IntoElement {
+    view! { <g w=200 h=80 rounded=12 fill={paint}>"themed"</g> }
 }`
 
 <SectionShell
@@ -39,8 +41,8 @@ it is bound into. That is why the read lives in a prop and not in the body:
 | `THEME.provide(signal)` | erases the typed `Signal<Theme>` into a `Provided` grant |
 | `<Provider grant={…}>` | establishes the value for the subtree; innermost provider wins |
 | `THEME.get()` / `THEME.get_or(default)` | a marker; `get_or` supplies an eager fallback instead of panicking |
-| `THEME.map(\|t\| t.text)` | a marker of a *different* type — statically checked (`Ctx<Theme>` → `Ctx<Color>`) |
-| `color={marker}` | where resolution happens: during node evaluation, with the ancestor chain live |
+| `THEME.get().map(\|t\| t.surface)` | a marker of a *different* type — statically checked (`Ctx<Theme>` → `Ctx<Paint>`) |
+| `fill={marker}` | where resolution happens: during node evaluation, with the ancestor chain live |
 
 Reading a marker in a component body, an effect or a `derived!` is meaningless —
 there is no node yet — so the API offers no eager read at all. The panic message

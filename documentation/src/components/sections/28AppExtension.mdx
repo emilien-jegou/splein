@@ -1,7 +1,9 @@
 import SectionShell from "../layout/SectionShell"
 
 export const code = `#[component]
-pub fn App() -> impl IntoElement { /* ... */ }
+pub fn Root() -> impl IntoElement {
+    view! { <g w="fill" h="fill" /> }
+}
 
 struct Timers;
 
@@ -13,7 +15,7 @@ impl AppExtension for Timers {
 fn main() {
     App::config()
         .extension(Timers)
-        .run(App);
+        .run(|| Root(PropsWhen::new()));
 }`
 
 <SectionShell
@@ -36,7 +38,7 @@ impl AppExtension for MyTimers {
     }
 }
 
-App::config().extension(MyTimers::default()).run(App);
+App::config().extension(MyTimers::default()).run(|| Root(PropsWhen::new()));
 ```
 
 ## The hooks

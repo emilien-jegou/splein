@@ -6,13 +6,18 @@ use riode_toolkit_store::use_stored;
 
 #[component]
 pub fn Profile() -> impl IntoElement {
+    // keyed, cached, cancellable. The work is a plain function:
+    // `Fn(&key, &Cancel) -> HookResult<T>`, called on a backend thread.
     let profile = use_query("profile")
-        .fetch(fetch_profile)             // keyed, cached, cancellable
+        .fetch(|_key, _cancel| Ok("Ada".to_string()))
         .call();
-    let theme  = use_stored("theme", Theme::Dark);   // persisted, coalesced
+    let compact = use_stored("ui.compact", false);   // persisted, coalesced
 
     view! {
-        <text fs=15>{profile.data.get().map(|p| p.name.clone())}</text>
+        // a stored value driving a text size: the two hooks feed one view
+        <text fs={if compact.get() { 12 } else { 15 }}>
+            {profile.data.get().unwrap_or_default()}
+        </text>
     }
 }`
 

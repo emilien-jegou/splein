@@ -1,6 +1,10 @@
 import SectionShell from "../layout/SectionShell"
 
-export const code = `#[component]
+export const code = `pub struct Row {
+    pub title: Option<String>,
+}
+
+#[component]
 pub fn Card(row: Row) -> impl IntoElement {
     // A bug in here costs this component — not the window.
     let title = row.title.clone().unwrap();   // panics on a None
@@ -12,11 +16,7 @@ pub fn Card(row: Row) -> impl IntoElement {
 
 // The component and everything under it do not mount; the frame keeps the
 // scene it last drew, the next frame repaints, and the rest of the app runs.
-// The failure is recorded, not lost:
-for incident in engine.incidents() {
-    eprintln!("{}", incident.headline());
-    eprintln!("   {}", incident.message);
-}`
+// The failure is recorded, not lost — `engine.incidents()` reads it back.`
 
 <SectionShell
   description="Every entry point that runs your code is a boundary: a panic there costs the component, the frame, the task or the present — never the process. Each one is recorded with the chain, the line and a stack."

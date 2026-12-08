@@ -7,8 +7,10 @@ use riode::text::{load_font, load_font_file};
 #[component]
 pub fn Page() -> impl IntoElement {
     view! {
-        <text font_family="Inter">"the default face"</text>
-        <text font_family="Commit Mono">"a second face, loaded at startup"</text>
+        <col gap=8>
+            <text font_family="Inter">"the default face"</text>
+            <text font_family="Commit Mono">"a second face, loaded at startup"</text>
+        </col>
     }
 }`
 

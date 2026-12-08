@@ -2,6 +2,8 @@ import SectionShell from "../layout/SectionShell"
 
 export const code = `#[component]
 pub fn Page() -> impl IntoElement {
+    let open = use_signal(true);
+
     view! {
         // visible: not painted, but the slot stays — siblings do not move
         <g visible={open.get()}>"only painted while open"</g>

@@ -7,10 +7,12 @@ pub fn Page() -> impl IntoElement {
     let alpha = use_signal(1.0);
 
     view! {
-        // opacity applies to the whole subtree
-        <g opacity=0.5>"half-faded"</g>
-        // interpolation lives in text children: the binding re-runs on change
-        "alpha: {alpha}"
+        <col gap=8>
+            // opacity applies to the whole subtree
+            <g opacity=0.5>"half-faded"</g>
+            // interpolation lives in text children: the binding re-runs on change
+            "alpha: {alpha}"
+        </col>
     }
 }`
 

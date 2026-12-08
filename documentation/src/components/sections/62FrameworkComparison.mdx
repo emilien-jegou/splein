@@ -3,19 +3,22 @@ import SectionShell from "../layout/SectionShell"
 export const code = `use riode::prelude::*;
 
 // the same card in riode — props are parsed at compile time,
-// paint stages are list values, and nothing is inherited
+// paint stages are props that append to one slot, and nothing is inherited
+use riode_primitives::Shadow;
+
 #[component]
 pub fn Page() -> impl IntoElement {
+    let open = use_signal(false);
+
     view! {
-        <g w="fill" h="fill" align="center" fill="#101014">
-            <col gap=8 p=16 rounded=12 fill="#1C1C22"
- surface={[Fill::solid(0x1C1C22cc), Blur::new(8)]}
- underlay={Shadow::drop((0, 8), 24, "#00000066")}
- on:click={open.toggle}>
+        <col w="fill" h="fill" place="center" fill="#101014">
+            <col gap=8 p=16 rounded=12 fill="#1C1C22" blur=8
+                 underlay={Shadow::drop((0, 8), 24, "#00000066")}
+                 on:click={open.toggle}>
                 <text fs=14 fw=600 color="#FFFFFF">"Frosted card"</text>
                 <text fs=12 color="#9CA3AF">"blur + fill is glass, not a filter"</text>
             </col>
-        </g>
+        </col>
     }
 }`
 

@@ -10,7 +10,7 @@ pub fn Page() -> impl IntoElement {
             blur=12
             p=16
             text:color="#FFFFFF"
-        >Frosted</g>
+        >"Frosted"</g>
     }
 }
 `
@@ -29,10 +29,13 @@ argument is a compile error that quotes the known list:
 ```rust
 #[component]
 pub fn Page() -> impl IntoElement {
+    // one root: siblings take a <col>, a <row> or a <g>
     view! {
-        <g filter="grayscale" />
-        <g filter="saturate 0.5, hue-rotate 90deg" />
-        <g filter="brightness 1.2, contrast 0.9, invert 1.0" />
+        <col gap=8>
+            <g filter="grayscale" />
+            <g filter="saturate 0.5, hue-rotate 90deg" />
+            <g filter="brightness 1.2, contrast 0.9, invert 1.0" />
+        </col>
     }
 }
 ```

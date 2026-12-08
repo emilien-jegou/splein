@@ -6,14 +6,19 @@ export const code = `use riode::prelude::*;
 // Signals are the unit of invalidation — scope them as tight as the data.
 #[component]
 pub fn Page() -> impl IntoElement {
-    let volume = use_signal(0.8);          // changes at drag rate
-    let muted  = use_signal(false);        // changes rarely
+    let level = use_signal(0.8_f32);       // changes at drag rate
+    let muted = use_signal(false);         // changes rarely
 
     view! {
-        <g>
-            <VolumeKnob value=volume />   // re-lays out only this subtree
-            <MuteIcon muted=muted />
-        </g>
+        <col gap=8>
+            // One reader, and it reads a paint-side prop: a drag re-encodes the
+            // filled bar, it does not re-solve any layout.
+            <g w=160 h=10 rounded=5 fill=0x2A2A33>
+                <g w=160 h=10 rounded=5 fill=0x6366F1 opacity={level} />
+            </g>
+            // A second, unrelated reader: only this run subscribes to \`muted\`.
+            <text fs=13>{muted.map(|off| if off { "muted" } else { "on" }).get()}</text>
+        </col>
     }
 }`
 

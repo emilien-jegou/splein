@@ -5,11 +5,12 @@ export const code = `use riode::prelude::*;
 #[component]
 pub fn Page() -> impl IntoElement {
     view! {
-        // a first-class vector: fill, stroke, dash — all in the DSL
-        <vec d="M 0 20 C 10 0 30 0 40 20 Z" fill="#2563eb" />
-        <vec d="M 0 0 L 40 0 L 40 40 L 0 40 Z M 12 28 L 28 28 L 28 12 L 12 12 Z"
-             fill="#E4E4E7"
-             stroke={PathStroke::new(2.0, Color::hex(0x336699)).dashed(&[4.0, 2.0])} />
+        <col gap=8>
+            // a first-class vector: an SVG `d` string, filled with a literal or a value
+            <vec d="M 0 20 C 10 0 30 0 40 20 Z" fill="#2563eb" />
+            <vec d="M 0 0 L 40 0 L 40 40 L 0 40 Z M 12 28 L 28 28 L 28 12 L 12 12 Z"
+                 fill={Color::hex(0xE4E4E7)} />
+        </col>
     }
 }`
 

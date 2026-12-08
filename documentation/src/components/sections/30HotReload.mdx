@@ -1,7 +1,15 @@
 import SectionShell from "../layout/SectionShell"
 
-export const code = `# the run helper rebuilds and reloads the view on save
-nu scripts/toolbox.nu example demo1`
+export const code = `#[component]
+pub fn Page() -> impl IntoElement {
+    // edit this line, save, and the running app shows the new one:
+    // the window, the tree and every signal's state survive the swap.
+    view! {
+        <col p=24 gap=8 text:fs=18 text:color="#E4E4E7">
+            "Save, and this line reloads"
+        </col>
+    }
+}`
 
 <SectionShell
   description="Save, see it: the view reloads in a running app while state and window survive."
