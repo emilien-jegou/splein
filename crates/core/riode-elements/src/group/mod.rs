@@ -517,6 +517,13 @@ impl GroupElement {
         self.shape = Some(s.into_prop());
         self
     }
+    /// The paint layer below this box's own surface.
+    ///
+    /// Builder-only: the DSL door for this layer is `shadow=`, which is a stage in it with a name.
+    /// The four layer setters (`underlay`, `surface`, `after_children`, `composite`) exist for code
+    /// that builds an element by hand — a framework crate, a `view!` result chained afterwards —
+    /// because the reviewer's rule is one door per slot, and a raw chain written as an attribute is
+    /// a second door to a slot that already has a name (`clunky.md`, 2026-12-16).
     pub fn underlay<P: IntoProp<Chain>>(mut self, m: P) -> Self {
         self.underlay = Some(m.into_prop());
         self
@@ -525,10 +532,12 @@ impl GroupElement {
         self.surface = Some(m.into_prop());
         self
     }
+    /// The paint layer above this box's children (`stroke=`, `outline=` land here).
     pub fn after_children<P: IntoProp<Chain>>(mut self, o: P) -> Self {
         self.after_children = Some(o.into_prop());
         self
     }
+    /// The layer that composites the finished subtree (`opacity=`, `blend=`, `blur=` land here).
     pub fn composite<P: IntoProp<Chain>>(mut self, e: P) -> Self {
         self.composite = Some(e.into_prop());
         self
@@ -1004,7 +1013,8 @@ impl GroupElement {
             .push((Rc::new(condition), visible.into_prop()));
         self
     }
-    pub fn surface_opt(mut self, e: Option<Chain>) -> Self {
+    /// `surface` with the absent case spelled, for the reconciler's own paint.
+    pub(crate) fn surface_opt(mut self, e: Option<Chain>) -> Self {
         if let Some(m) = e {
             self.surface = Some(m.into_prop());
         }

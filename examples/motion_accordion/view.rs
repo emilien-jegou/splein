@@ -4,7 +4,7 @@
 mod motion_ui;
 
 use riode::prelude::*;
-use riode::paint::props::{fill, opacity, rounded};
+use riode::paint::props::{fill, opacity, rounded, stroke};
 use riode::paint::Stroke;
 
 use motion_ui::*;
@@ -127,7 +127,7 @@ fn Item(
             rounded=12
             clip
             fill=SURFACE
-            after-children={Stroke::new(1.0, hairline())}
+            stroke={(1.0, hairline())}
         >
             <Header index=index title=title is_open={is_open.clone()} open=open />
             <PanelBody index=index copy=copy is_open=is_open />

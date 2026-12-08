@@ -96,9 +96,10 @@ pub use z_index::*;
 pub mod authoring {
     pub use super::alignment::{Alignment, Direction, Distribution, FlowWrap, GridCols, LayoutConfig, Place};
     pub use super::blend::BlendMode;
-    // `composite={Chain::empty()}` is written in a view, and a paint chain is what the
-    // `composite` prop takes: the builder is authoring vocabulary even though the passes it
-    // holds are not.
+    // A paint chain reaches a box's layer slots from code — `element.after_children(chain)` — because
+    // the four slots have taught names in a view (`fill=`, `shadow=`, `stroke=`, `opacity=`) and a raw
+    // chain written as an attribute was a second door to each. The builder is authoring vocabulary
+    // even though the passes it holds are not.
     pub use super::chain::{Chain, GeoFn};
     pub use super::clip_axes::ClipAxes;
     pub use super::color::Color;

@@ -81,7 +81,6 @@ macro_rules! property {
 
 pub const GROUP_PROPERTIES: &[GroupProperty] = &[
     property!("absolute", BUILTIN | LITERAL | CONDITIONAL),
-    property!("after_children", BUILTIN | LITERAL),
     property!("justify", BUILTIN | LITERAL | CONDITIONAL | FLOW),
     property!("items", BUILTIN | LITERAL | CONDITIONAL | FLOW),
     property!("place", BUILTIN | LITERAL | CONDITIONAL | FLOW),
@@ -96,7 +95,6 @@ pub const GROUP_PROPERTIES: &[GroupProperty] = &[
     property!("clip_x", BUILTIN | LITERAL),
     property!("clip_y", BUILTIN | LITERAL),
     property!("col", BUILTIN | CONDITIONAL | AXIS, "col", false),
-    property!("composite", BUILTIN | LITERAL),
     property!("cursor", BUILTIN | LITERAL),
     property!("label", BUILTIN | LITERAL),
     property!("role", BUILTIN | LITERAL),
@@ -150,8 +148,6 @@ pub const GROUP_PROPERTIES: &[GroupProperty] = &[
     property!("shadow", LITERAL),
     property!("stroke", LITERAL),
     property!("squircle", LITERAL),
-    property!("surface", BUILTIN | LITERAL),
-    property!("surface_opt", BUILTIN),
     property!("transition", BUILTIN),
     property!("exit", BUILTIN),
     property!("layout_id", BUILTIN),
@@ -160,7 +156,6 @@ pub const GROUP_PROPERTIES: &[GroupProperty] = &[
     property!("from", BUILTIN | LITERAL),
     property!("timeline", BUILTIN | LITERAL),
     property!("transform", BUILTIN | CONDITIONAL | LITERAL),
-    property!("underlay", BUILTIN | LITERAL),
     property!("visible", BUILTIN | LITERAL | CONDITIONAL),
     property!("x", BUILTIN | LITERAL | CONDITIONAL),
     property!("y", BUILTIN | LITERAL | CONDITIONAL),

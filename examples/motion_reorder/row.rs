@@ -3,7 +3,7 @@
 use riode::dsl::flip::{use_ref, FlipHandle, FollowHandle, Trigger};
 use riode::foundation::Transform;
 use riode::prelude::*;
-use riode::paint::props::{fill, rounded};
+use riode::paint::props::{fill, rounded, stroke};
 use riode::paint::Stroke;
 use std::rc::Rc;
 
@@ -19,7 +19,7 @@ fn row_content(index: usize, label: String) -> Element {
                 h="fill"
                 rounded=14
                 fill=VERCEL_PILL
-                after-children={Stroke::new(1.0, hairline_dark())}
+                stroke={(1.0, hairline_dark())}
                 items="center"
                 gap=24
                 mx=2

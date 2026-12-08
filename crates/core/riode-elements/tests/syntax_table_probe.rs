@@ -46,10 +46,9 @@ const GRAMMAR_PROPS: &[&str] = &[
     "shape",
     "mask",
     "transform",
-    "surface",
-    "underlay",
-    "after_children",
-    "composite",
+    // `surface`, `underlay`, `after_children` and `composite` were the layer slots written as raw
+    // chains. They are builder methods now: each slot has a taught name (`fill`, `shadow`, `stroke`,
+    // `opacity`), so the wrappers went with the rows (2026-12-16).
     // `group/syntax/flow.rs`
     "cols",
     // The spacing and value grammars share one tokenizer with the paint props.

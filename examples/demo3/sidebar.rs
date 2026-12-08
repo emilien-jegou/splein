@@ -2,7 +2,7 @@
 
 use super::icons::AppIcons;
 use riode::prelude::*;
-use riode::paint::props::{fill, rounded};
+use riode::paint::props::{fill, rounded, shadow};
 use riode::paint::Shadow;
 
 pub fn render_sidebar(icons: &AppIcons) -> Element {
@@ -81,7 +81,7 @@ fn nav_item_with_status(
                         h=7
                         rounded=999
                         fill=dot
-                        underlay={Shadow::from("0 0 4 0 #D5FFD7")}
+                        shadow={Shadow::from("0 0 4 0 #D5FFD7")}
                     />
                 }
                 .into_element(),

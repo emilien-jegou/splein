@@ -82,15 +82,6 @@ pub fn Focusable(
         <g
             bind-ref=node
             cursor="pointer"
-            after-children={computed(move || {
-                ring_material(
-                    &ring_input.theme(),
-                    ring_input.is_focused(&ring_key),
-                    ring_input.mode(),
-                    ring_input.window_active(),
-                    ring_radius,
-                )
-            })}
             on:pointer-down={move |_: &PointerEvent| {
                 // A press says how the user is driving even when it is not this control's to take.
                 press_input.set_mode(Some(FocusMode::Pointer));
@@ -102,4 +93,13 @@ pub fn Focusable(
             }}
         >{children}</g>
     }
+    .after_children(computed(move || {
+        ring_material(
+            &ring_input.theme(),
+            ring_input.is_focused(&ring_key),
+            ring_input.mode(),
+            ring_input.window_active(),
+            ring_radius,
+        )
+    }))
 }

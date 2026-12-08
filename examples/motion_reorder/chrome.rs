@@ -1,7 +1,7 @@
 // Responsibility: Vercel-dark page chrome for this demo only.
 
 use riode::prelude::*;
-use riode::paint::props::{fill, rounded};
+use riode::paint::props::{fill, rounded, stroke};
 use riode::paint::Stroke;
 
 use crate::motion_ui::EyebrowProps;
@@ -71,7 +71,7 @@ pub fn VercelPanel(head: Element, children: Vec<Element>) -> impl IntoElement {
             h="fill"
             rounded=16
             fill=VERCEL_SURFACE
-            after-children={Stroke::new(1.0, hairline_dark())}
+            stroke={(1.0, hairline_dark())}
         >
             {head}
             <g w="fill" h=1 fill={hairline_dark()} />

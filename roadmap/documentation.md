@@ -53,6 +53,19 @@ fragment but an opening example may not.
 
 ## Queued from features
 
+- [ ] 🧭 **The four paint layers are builders now, and a page teaches `stroke={Stroke::new(…)}` as a
+  value** (from `clunky.md`, landed 2026-12-16) — `surface`, `underlay`, `after_children`, `composite`
+  and `surface-opt` are gone as attributes; each slot keeps the name it already had (`fill`,
+  `shadow`, `stroke`/`outline`, `opacity`/`blend`/`blur`) and the four raw setters are builder-only.
+  `64Primitives.mdx` taught `<g stroke={Stroke::new(2.0, Color::WHITE)} />`, which no longer compiles —
+  the marker takes the constructor's arguments, `stroke={(2.0, Color::WHITE)}` — and `40PropReference`'s
+  value table should say so beside `Stroke::new`.
+  - Why: this is the third variant of the same drift (a page teaching a spelling the macro now refuses),
+    and the probe that caught it is `syntax_table_probe`, not the site.
+  - Where: `documentation/src/components/sections/{64Primitives,40PropReference,05FillStrokeRadius}.mdx`,
+    `riode-facade/src/paint.rs` (the module doc's example).
+  - Gate: the pages' fences compile and no page names a raw layer chain in `view!`.
+
 - [ ] 🐛 **A dozen pages name attributes in the old snake spelling, in prose**
   (from `clunky.md`, the kebab enforcement landed 2026-12-16) — the fences were renamed mechanically,
   so the compiled examples are right; the *tables and sentences* are not. `40PropReference`'s prop

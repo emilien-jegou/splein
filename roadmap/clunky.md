@@ -43,33 +43,6 @@ item carries a priority: `p1` is "an app author meets this today".
     a required prop written only conditionally is a compile error.
   - Needs: `axes.md`'s `Prop<T>` item (the same lowering change) and its interface item.
 
-- [PENDING] 🧭 **The paint slots are five attributes with no taught spelling** — `surface`,
-  `underlay`, `after_children`, `composite` are `Chain` slots the schema exposes as attributes, and
-  `surface_opt` is a reconciler internal (`Option<Chain>`) that is an attribute only because it has a
-  row. `surface=` is a second door to `fill=`: both write the surface chain, and `fill=` already
-  takes a stage list (`<g fill="#101014, linear-gradient(…)" />`).
-  - Why: an author who finds these rows in the schema has no way to tell which is *the* door, and
-    `documentation/` teaches none of the five. `surface_opt` is not paint surface at all.
-  - Where: `schema/src/lib.rs:84,99,153,154,163`; `group/mod.rs:520-535` (four builders),
-    `:1007` (`surface_opt`); `primitives/fill/mod.rs:97` (where `fill=` writes `paint.surface`).
-  - Gate: `grep` for `<g … surface=` in `examples/` and `documentation/` is empty, and each surviving
-    slot has exactly one taught spelling.
-  - Options: **(a)** delete the four public rows and `surface_opt`, keep `underlay`/`after_children`/
-    `composite` as builders only (the six examples that write `after_children={Stroke::new(…)}` call
-    the builder instead) — `fill=` becomes the only paint spelling in a view; **(b)** keep them as
-    attributes and teach each one as a *layer position* (`underlay` below, `surface` at, `after-children`
-    above, `composite` blended), naming the row `paint` rather than `surface` so it stops reading as a
-    second `fill`. (a) is the smaller surface and matches one door per slot; (b) keeps a chained paint
-    expressible inside the view, which is the only thing (a) costs.
-
-  ```rust
-  // today — two doors to the surface chain, one of them untaught
-  <g fill={Solid::new(0x1C1C22)} />            // the taught spelling
-  <g surface={Chain::from(Solid::new(0x1C1C22))} />   // the same slot, from the schema
-  // after (a) — the attributes are gone, the builders stay
-  <g fill={Solid::new(0x1C1C22)} />
-  ```
-
 - [ ] 🐛 **An `@name == "literal"` arm does not compile at HEAD** — `<g @vertical={vertical.clone()} if @vertical == "vertical" { col }>` fails with `E0283: type annotations needed … the type must implement PartialEq<&str>` in
   `crates/core/riode-facade/tests/group_page_snippets.rs`, which is a documentation page's own
   example. It is not the kebab work's: it fails the same way with the macro crate reverted, so it has

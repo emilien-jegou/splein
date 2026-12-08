@@ -19,8 +19,8 @@
 //!
 //! view! {
 //!     <g fill={Paint::solid(0x1C1C22)}
-//!        stroke={Stroke::new(1.0, Color::hex(0x33333A))}
-//!        underlay={Shadow::web_like(0.0, 8.0, 16.0, 0.0, Color::BLACK)}>
+//!        stroke={(1.0, Color::hex(0x33333A))}
+//!        shadow={Shadow::web_like(0.0, 8.0, 16.0, 0.0, Color::BLACK)}>
 //!         "panel"
 //!     </g>
 //! }

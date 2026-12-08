@@ -4,7 +4,7 @@ use super::hud::render_floating_hud;
 use super::icons::AppIcons;
 use riode::dsl::CoreElement;
 use riode::prelude::*;
-use riode::paint::props::{fill, rounded};
+use riode::paint::props::{fill, rounded, shadow, stroke};
 use riode::paint::Shadow;
 use riode::paint::Stroke;
 
@@ -46,7 +46,7 @@ fn render_toolbar(icons: &AppIcons) -> Element {
             <row
                 h=32.0
                 rounded=999
-                after-children={Stroke::new(1.0, Color::hex_alpha(0x000000, 0.1))}
+                stroke={(1.0, Color::hex_alpha(0x000000, 0.1))}
                 items="center"
                 justify="center"
                 gap=6.0
@@ -70,7 +70,7 @@ fn render_toolbar(icons: &AppIcons) -> Element {
                     h=28.0
                     rounded=999
                     fill=Color::WHITE
-                    underlay={Shadow::web_like(
+                    shadow={Shadow::web_like(
                         0.0,
                         1.0,
                         3.0,
@@ -112,7 +112,7 @@ fn font_card(icons: &AppIcons, name: &'static str, sample: &'static str) -> Elem
             h=220.0
             rounded=16.0
             fill=Color::WHITE
-            after-children={Stroke::new(1.0, Color::hex_alpha(0x08090C, 0.06))}
+            stroke={(1.0, Color::hex_alpha(0x08090C, 0.06))}
         >
             <row w="fill" items="center" m=8.0>
                 <g w=6.0 h=6.0 rounded=999 fill=0x999999 />

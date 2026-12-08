@@ -64,9 +64,6 @@ fn compile_only_probes(active: Signal<bool>) {
                 blend="multiply"
                 opacity="0.5"
                 rounded="8px"
-                surface={[Fill::solid(Color::WHITE)]}
-                after-children={[Fill::solid(Color::WHITE)]}
-                composite={Chain::empty()}
             />
         };
         let _ = view! {

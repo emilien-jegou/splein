@@ -1,5 +1,5 @@
 use riode::prelude::*;
-use riode::paint::props::{fill, rounded};
+use riode::paint::props::{fill, rounded, shadow};
 use riode::paint::Shadow;
 
 pub const HOT_TITLE: &str = "Aurora — Shadow Lab";
@@ -11,21 +11,21 @@ const INK: u32 = 0x483050;
 const LABEL: f32 = 16.0;
 
 #[component]
-fn ShadowCard(label: &'static str, shadow: Shadow) -> impl IntoElement {
+fn ShadowCard(label: &'static str, shade: Shadow) -> impl IntoElement {
     view! {
         <col gap=24 items="center">
             <text fs=LABEL fw=500 color=INK>{label}</text>
-            <g w=150 h=150 rounded=8 fill=0xFFFFFF underlay=shadow />
+            <g w=150 h=150 rounded=8 fill=0xFFFFFF shadow={shade} />
         </col>
     }
 }
 
 #[component]
-fn CircleCard(label: &'static str, shadow: Shadow) -> impl IntoElement {
+fn CircleCard(label: &'static str, shade: Shadow) -> impl IntoElement {
     view! {
         <col gap=24 items="center">
             <text fs=LABEL fw=500 color=INK>{label}</text>
-            <g w=150 h=150 rounded=75 fill=0xFFFFFF underlay=shadow />
+            <g w=150 h=150 rounded=75 fill=0xFFFFFF shadow={shade} />
         </col>
     }
 }
@@ -38,24 +38,24 @@ pub fn Page() -> impl IntoElement {
                 <row w="fill" gap=48 px=48 items="center" justify="center">
                 <ShadowCard
                     label="Typical Shadow"
-                    shadow={Shadow::web_like(3.0, 6.0, 6.0, 0.0, Color::rgba(0.0, 0.0, 0.0, 0.35))}
+                    shade={Shadow::web_like(3.0, 6.0, 6.0, 0.0, Color::rgba(0.0, 0.0, 0.0, 0.35))}
                 />
                 <ShadowCard
                     label="Optimized Shadow"
-                    shadow={Shadow::layered(Color::rgba(122.0 / 255.0, 61.0 / 255.0, 143.0 / 255.0, 0.15))
+                    shade={Shadow::layered(Color::rgba(122.0 / 255.0, 61.0 / 255.0, 143.0 / 255.0, 0.15))
                         .drops(&[(0.5, 1.0, 1.0), (1.0, 2.0, 2.0), (2.0, 4.0, 4.0), (4.0, 8.0, 8.0), (8.0, 16.0, 16.0)])}
                 />
                 <ShadowCard
                     label="Inset Top"
-                    shadow={Shadow::web_like(0.0, 4.0, 12.0, 0.0, Color::rgba(0.0, 0.0, 0.0, 0.3)).inset()}
+                    shade={Shadow::web_like(0.0, 4.0, 12.0, 0.0, Color::rgba(0.0, 0.0, 0.0, 0.3)).inset()}
                 />
                 <ShadowCard
                     label="Inset Ring"
-                    shadow={Shadow::web_like(0.0, 0.0, 12.0, 0.0, Color::rgba(0.0, 0.0, 0.0, 0.25)).inset()}
+                    shade={Shadow::web_like(0.0, 0.0, 12.0, 0.0, Color::rgba(0.0, 0.0, 0.0, 0.25)).inset()}
                 />
                 <CircleCard
                     label="Rounded Shape"
-                    shadow={Shadow::web_like(0.0, 8.0, 16.0, 0.0, Color::rgba(0.0, 0.0, 0.0, 0.4))}
+                    shade={Shadow::web_like(0.0, 8.0, 16.0, 0.0, Color::rgba(0.0, 0.0, 0.0, 0.4))}
                 />
                 </row>
             </col>

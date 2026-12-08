@@ -3,7 +3,7 @@
 #![allow(dead_code)]
 
 use riode::prelude::*;
-use riode::paint::props::{fill, rounded};
+use riode::paint::props::{fill, rounded, stroke};
 use riode::paint::Stroke;
 
 /// Tinted application background.
@@ -88,7 +88,7 @@ pub fn Arena(children: Vec<Element>) -> impl IntoElement {
             rounded=12
             clip
             fill=CHIP
-            after-children={Stroke::new(1.0, Color::white_alpha(0.08))}
+            stroke={(1.0, Color::white_alpha(0.08))}
         >
             <col w="fill" h="fill" m=16 items="center">
                 {children}
@@ -106,7 +106,7 @@ pub fn StatusChip(children: Vec<Element>) -> impl IntoElement {
             h=26
             rounded=999
             fill=CHIP
-            after-children={Stroke::new(1.0, Color::white_alpha(0.15))}
+            stroke={(1.0, Color::white_alpha(0.15))}
             items="center"
         >
             <row h="fill" items="center" mx=12>{children}</row>
@@ -123,7 +123,7 @@ pub fn Panel(head: Element, children: Vec<Element>) -> impl IntoElement {
             h="fill"
             rounded=16
             fill=SURFACE
-            after-children={Stroke::new(1.0, hairline())}
+            stroke={(1.0, hairline())}
         >
             {head}
             <g w="fill" h=1 fill={hairline()} />

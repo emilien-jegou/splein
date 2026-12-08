@@ -6,7 +6,7 @@
 //! every source a painted slot accepts is compiled here from `riode` alone, and nothing in this
 //! file names `riode_primitives`.
 
-use riode::paint::props::fill;
+use riode::paint::props::{fill, stroke};
 use riode::paint::{ColorMatrix, Fill, Gradient, MaskBox, OutsetStroke, Paint, Shadow, Stroke};
 use riode::prelude::*;
 
@@ -44,7 +44,7 @@ fn the_panel_poses_compile_as_attributes() {
     // The spelling a page teaches, through the prelude and the paint namespace only.
     let panel = view! {
         <g w=200 h=120 fill={Paint::solid(0x1C1C22)}
-           after-children={Stroke::new(1.0, Color::hex(0x33333A))}>
+           stroke={(1.0, Color::hex(0x33333A))}>
             "panel"
         </g>
     };

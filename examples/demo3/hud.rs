@@ -1,7 +1,7 @@
 // Responsibility: Floating bottom interactive HUD dock for font inspection and styling.
 
 use riode::prelude::*;
-use riode::paint::props::{fill, rounded};
+use riode::paint::props::{fill, rounded, shadow, stroke};
 use riode::paint::Shadow;
 use riode::paint::Stroke;
 
@@ -12,8 +12,8 @@ pub fn render_floating_hud() -> Element {
             h=48.0
             rounded=999
             fill={0x0A0A0A}
-            after-children={Stroke::new(1.0, Color::white_alpha(0.15))}
-            underlay={Shadow::web_like(
+            stroke={(1.0, Color::white_alpha(0.15))}
+            shadow={Shadow::web_like(
                 0.0,
                 25.0,
                 50.0,
@@ -31,7 +31,7 @@ pub fn render_floating_hud() -> Element {
                 w=280.0
                 h=36.0
                 rounded=999
-                after-children={Stroke::new(1.0, Color::white_alpha(0.15))}
+                stroke={(1.0, Color::white_alpha(0.15))}
                 items="center"
                 mx=6
             >

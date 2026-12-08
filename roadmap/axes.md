@@ -217,15 +217,16 @@ the *macro* put in scope — the case this replaces. Nothing checks that the bod
   }
   ```
 
-- [PENDING] 🧭 **An unbound axis is an error, never `false`** — a declared axis with no source reads a
-  named initialization error, not a default. The spelling of the initial value is the owner's call.
+- [ ] 🧭 **An unbound axis is an error, never `false`** — a declared axis with no source reads a
+  named initialization error, not a default. The initial value is declared as
+  `#[axe(default = false)] open: bool` (owner's call, 2026-12-16: keeps the type the only thing after
+  the name).
   - Why: a mask's zero is indistinguishable from "off"; for `@count: usize` zero is a legal count, and a
     caller reading it gets a plausible lie.
   - Where: `component_axes.rs` (parse), `dsl/axis.rs` (`AxisSlot::bind`, `Axis::get`).
   - Gate: reading before `bind` is one error naming component, axis and the element that read it.
-  - Needs: choose `#[axe] open: bool = false` (the default value is part of the declaration and is visible
-    in the signature) versus `#[axe(initial = false)] open: bool` (keeps the type the only thing after the
-    name, costs a second attribute form). Either way a declared axis without one is a compile error.
+  - Gate detail: a component that declares `open` with no `default` and binds nothing fails to build,
+    naming `open`; `#[axe(default = false)] open: bool` binds it to `false`.
 
 - [ ] 🧭 **The vocabulary is the component's, and an axis is typed** — `component_axes.rs:24` refuses
   anything but the five engine names, and every axis is a `bool`. `Option<ItemId>`, `f32` and an app enum
