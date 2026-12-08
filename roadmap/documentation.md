@@ -93,6 +93,24 @@ framework's own grammar module — while `fill=` and `stroke=` do, because they 
 `Shape` is deliberately not in the prelude (the six paint *values* are), which is why the import is part
 of the example instead of an implicit.
 
+## The canvas is a section on the scroll page, 2026-12-16
+
+`08Scroll.mdx` gained `## A canvas is the same two pieces, on two axes`, between "the window is app
+code" and the gesture section — the two mechanisms the tile canvas is built from, not a component. The
+fence is `tile_canvas` as `examples/scroll_demo/windowed.rs` writes it: `ScrollTrack::uniform`, a
+`ChildSegment::Dynamic` that resolves the marker inside the drain, `ScrollWindow::cells(...).spans(0..rows,
+0..cols).origin(pad, pad)`, and a `<col absolute isolate-children>` carrying `scroll-offset-x/y={-pad}`.
+
+The point the section makes twice is that the *same* `pad` appears in three places and each is a
+different kind of number: the box's size (`pad + rows × tile`, which the viewport derives `max` from),
+the paint translation (so the layout box keeps that size), and the window's origin (so the mounted cells
+match the coordinate space the translation draws in). `ScrollWindow::extent`/`height`/`width` are
+measured from the origin, which is why the dead space is added back rather than subtracted.
+
+What `canvas_probe` pins is stated as what it prints rather than as a claim: the box, then cell `(0,0)`
+parked at `(pad, pad)`, at `(0, 0)` scrolled to `pad`, and back — headless, no GPU, non-zero exit when
+they disagree. The pixels are the reader's own check.
+
 ## The paint model has a page, 2026-12-16
 
 `69PaintModel.mdx` (slug `paint-model`, Basics group, after `primitives`) is the definition the four
@@ -531,19 +549,6 @@ example must be *self-contained* (declare the helper, or use the real door), and
 fragment but an opening example may not.
 
 ## Queued from features
-
-- [ ] 🧭 **The tile canvas landed and has no page** (queued from `scroll.md`, 2026-12-16) — a
-  two-axis grid whose coordinates may be negative exists in `examples/scroll_demo/windowed.rs`
-  (`TileCanvas`) and no page teaches it, which is how a reader concludes a canvas needs a component
-  the framework deliberately does not ship. The lesson is the two mechanisms it is built from: the
-  content is translated with the `scroll_offset_x`/`scroll_offset_y` paint props (so the layout box
-  keeps the size the viewport derives `max` from), and the *window* reads the same offset through
-  `ScrollWindow::origin(dx, dy)`, because a window computed from `visible` alone windows the wrong
-  cells by the canvas's own origin.
-  - Gate: a page section showing the canvas builder and stating what `canvas_probe` pins headlessly
-    — box `pad + rows × tile`, cell `(0,0)` `pad` px inside the box at offset zero, at the box's
-    corner when scrolled to `pad`, back after returning — and that the pixels themselves are the
-    reader's own check.
 
 - [ ] 🧭 **A call-site arm writes a prop, a painted slot, or the box's own size** (behaviour change,
   2026-12-16) — `if @axis { … }` on a component tag now has three outcomes, and pages must say which: a
