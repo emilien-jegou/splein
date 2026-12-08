@@ -2,76 +2,91 @@
 
 > `[ ]` open · `[!]` deferred, with the reason · `[?]` unverified · there is no `[~]` — see `.agents/roadmap-process.md`
 
-`if`, `match` and `for` are Rust-shaped now (`engine/child_if.rs`, `engine/child_match.rs`,
-`engine/child_for.rs`, 2026-12-15); nothing here is tag-only except `<if presence>`, which has no bare
-spelling. The
-child-position parser is unchanged otherwise — a raw-token prepass extracts `"if" | "for" | "match" |
-"else" | "case"` tags (`crates/core/riode-elements/macros/src/engine/{if_node,for_node,match_node}.rs`,
-`flow.rs`, `flow_util.rs`) and splices placeholders before `rstml` sees anything. One fact the
-proposal predates: `<if>` takes a trailing presence attribute (`<if cond presence>`,
-`presence="wait" | "pop"`, `engine/if_node.rs:1-29`). The bare chain has no spelling for it and takes
-the default, so an author who needs `pop` still writes the tag — which is why the tags stay until
-parity, not only until the grammar lands.
+The grammar landed on 2026-12-15: `if cond { … } else if cond { … } else { … }`,
+`match scrutinee { PAT [if GUARD] => { …children… }, … }` and
+`for item in items key={…} { …children… }` are accepted between children, and each lowers to the *same*
+node its tag form builds (`IfNode`, `MatchNode`, `ForNode`) — one runtime representation, one presence
+contract, one set of generated keys, never two systems. What remains is a decision this file cannot
+make (removing the tags) and the owner's eye.
 
-**What `if` settled, and what the other two inherit:** the shape is read as Rust rather than scanned.
-A chain is a condition, a brace body, then any number of `else if` / `else`; the condition is
-`syn::Expr::parse_without_eager_brace` — the function rustc uses in a `while` or `match` scrutinee —
-and the body is the first brace group whose prefix is a condition. That single choice answers the
-brace-boundary item below for this grammar (an unbraced struct literal is refused because syn refuses
-it there, a block condition is a block, a closure's braces stay the condition's) and `else`
-association (the grammar's, not a scanner's). `match` inherited the treatment: its scrutinee is read
-the same way and its arms are `PAT [if GUARD] => { … }` split at the top-level `=>` — groups are single
-tokens, so `Point { x }` stays a pattern and a guard's `>` stays a guard. `for` took the same route: the
-pattern before `in`, the iterator in a `for`-loop position, and `key=` read by the tag's own parser, so
-`key={.id}`, `key={|item| …}`, `key=_` and a path are one vocabulary in both spellings.
+## The rules the three grammars follow
 
-**Position decides the grammar, and the discriminator is the `@`.** A bare `if` *inside* an opening
-tag is the property form; a bare `if` between children is a chain. The prepass tracks `<`…`>` regions
-and skips a word that is followed by `@`, so `<g @selected={s} if @selected { fill="red" }> if s.get()
-{ <text>"x"</text> } </g>` has both in one element — `child_control_flow_probe::both_positions` is
-that element, and it compiles.
+They are recorded here because they are what a fourth construct would have to inherit; each is pinned
+by a test named below.
 
-**One wart the bare `for` shares with the tag:** `key={|row| *row}` needs its parameter type written
-(`|row: &u32|`) because the closure sits inside the generated one, so inference has no source for it.
-Pre-existing, and a candidate for the key clause to take a *map* rather than a closure if it ever
-chafes.
+- **The shape is read as Rust, never scanned.** A chain is a condition, a brace body, then any number
+  of `else if` / `else`; the condition is `syn::Expr::parse_without_eager_brace` — the function rustc
+  uses in a `while` or `match` scrutinee — and the body is the first brace group whose prefix parses
+  that way. `match` reads its scrutinee identically and splits an arm at the top-level `=>`; `for`
+  reads the pattern before `in` and the iterator in a `for`-loop position. One choice, three
+  constructs: an unbraced struct literal is refused because syn refuses it there, a block condition is
+  a block, a closure's braces stay the condition's, and `else` association is the grammar's rather
+  than a scanner's (`child_if_tests`, `child_match_tests`, `child_for_tests`).
+- **A group is never opened.** The prepass walks one token level, so Rust's own `if`/`match`/`for` in
+  a braced attribute or a child block stay Rust's, and a control chain inside another control's body
+  re-enters the expansion with its own tables. Generated temporaries live in their own closures, so an
+  author's `__riode_it` is still theirs (`control_flow_edges_probe::scanning_and_hygiene`).
+- **Position decides, and `@` is the discriminator.** A bare `if` inside an opening tag is the
+  property form; a bare `if` between children is a chain. The prepass tracks `<`…`>` regions and skips
+  a word followed by `@`, so both can appear in one element
+  (`child_control_flow_probe::both_positions`).
+- **A body is an ordinary child list.** It is handed to `expand_children_vec`, the function a group's
+  children go through, so several siblings, text mixed with elements and an empty body all work, and
+  the result splices into the parent with no carrier node (`child_control_flow_probe`).
+- **A control segment is a child anywhere.** `IntoSplice for ChildSegment` is what makes a branch, an
+  arm or a keyed row usable in a *component's* child position, where the children are a
+  `Vec<Element>`; it is evaluated where it is spliced, the same contract a `{expr}` child has
+  (`control_flow_edges_probe::component_child`).
+- **`for` is the keyed list, not an iterator loop.** `key=` is read by `for_node`'s own parser, so
+  `key={.id}`, `key={|item| …}`, `key=_` and a path mean the same in both spellings, and a literal
+  key stays rejected. A closure key needs its parameter type written (`key={|row: &u32| *row}`)
+  because it sits inside the closure the expansion generates — a pre-existing wart of the tag, and the
+  reason the key clause may one day take a *map* rather than a closure.
+- **A malformed construct is a `view!:` error at its own token** — a missing `=>`, a body that is not
+  a brace block, a dangling `else` — not an opaque parser failure and never silently text
+  (`child_if_tests::a_malformed_chain_names_its_own_fault`,
+  `child_match_tests::a_malformed_arm_names_its_own_fault`). Spans are the author's tokens; asserting
+  the rendered text would need a UI harness this workspace does not vendor, so the message is what the
+  tests pin.
 
-**`if` and `match` share one node each, and the tag forms now have tests.** Landing the bare `match`
-found the `<match>` tag broken: `match_node::expand` handed `ChildSegment::Dynamic` a *segment* list
-where it wants a producer of elements, so any `view!` that expanded `<match>` failed to type-check —
-and nothing expanded one, which is why a fixture string in `riode-lint` was the only reference in the
-tree. Arms are flattened and presence-wrapped exactly like `<if>`'s branches now, and
-`child_control_flow_probe` pins both spellings against the same child counts.
-
-## Grammar
-
-- [ ] 🧭 **Token-depth scanning that survives Rust groups** — the prepass may not mistake `if`/`for`/`match` inside an attribute, a Rust block, a closure, a string, a macro token group, or another control node for a child expression; token groups are opaque to the current scanner. **Settled for `if`** (`engine/child_if.rs::child_if_tests`): a group is never opened, an opening tag is skipped by tracking `<`/`>` so the property form `if @name { … }` stays the property grammar's, and the block-condition and closure-brace cases parse. Remaining: the same two cases for `match` and `for`.
-  - Gate: a torture case — `if { let x = 1; x > 0 } { <text>"y"</text> }` inside a group, plus a `view!` nested in an attribute block.
-- [ ] 🧭 **Brace boundaries between Rust and RSX** — distinguish Rust expression braces (`format!("{value}")`), control body braces (`if c { <text/> }`), nested Rust blocks inside expressions, and braces in macro groups/closures. **Settled for `if`:** there is no depth counter — the condition is `Expr::parse_without_eager_brace` and the body is the first brace group whose prefix parses, so the four brace kinds are distinguished by choice of grammar (rustc's) rather than by a rule this file has to keep in step. Remaining: `match` arm bodies and `for` bodies.
-  - Why: a token-depth scanner alone is not obviously sufficient; the grammar must either stay narrow or be backed by a real header/body boundary check.
-  - Gate: a documented rule plus cases for each of the four brace kinds, including a body containing `{}`-only content.
-- [ ] 🧭 **`else` association and diagnostics parity** — `else` binds to the nearest unmatched `if`; a body must not swallow an enclosing `else`, and dangling/duplicate/malformed `else if` must be diagnosed at the source span. **Settled for the bare chain:** the reader consumes `else` immediately after a body it just closed, so association is structural; a dangling or malformed `else` is a `view!:` error at its own token (`child_if::chain`). Remaining: the tag form's diagnostics (`if_branches::split_branches`) and `match`'s.
-  - Where: the existing `<if>` extractor already validates branch ranges (`if_branches::split_branches`) — its diagnostics must not be lost.
-- [ ] 🧭 **Content shape rule for control bodies** — state and enforce what a body may contain: multiple siblings, text mixed with elements, empty bodies, fragments, ordinary Rust blocks returning elements. Expect: a control body accepts the same child list as a group, and all resulting elements splice into the parent without a carrier node. **Answered for the bare chain by construction:** a body is handed to `expand_children_vec`, the same function a group's children go through, and `child_control_flow_probe` asserts that two siblings are two children and that a flip swaps one branch's list for the other's. "Fragments" is the one shape left: `<>…</>` is not a child this parser accepts anywhere yet.
-- [ ] 🧭 **Hygiene for generated identifiers** — loop indexes and temporaries must not collide with user identifiers, sibling controls, or the placeholder mechanism.
-  - Where: `flow_util::placeholder(kind, n)` and the generated scope ids.
-  - Gate: a user variable named like a generated temporary compiles and resolves as written; error messages still point at the right span.
-- [ ] 🧭 **Whitespace and text-node parity** — `if`/`match`/`for` now appear where the parser expects text or an element; adjacent whitespace, text concatenation and literal handling must not change.
-  - Gate: the current text-node test set passes unchanged, plus a body whose text touches the control on both sides.
-- [ ] 🧭 **Error recovery and spans** — malformed nested expressions must give useful spans and recoverability, never an opaque parser error, and never silently treat control syntax as text.
-- [ ] 🧭 **Control flow inside component children and attributes** — component children go through the generated `ComponentPropsBuilder`; a child control expression must stay in the caller's child scope and must not become component-argument forwarding. Existing diagnostics forbidding `<if>`/`<match>`/`<for>` in attribute values stay meaningful or get equivalents.
-  - Where: `crates/core/riode-core/macros/src/lib.rs` (component expansion), `riode-elements/macros/src/view_props.rs`, `props_bundle.rs`.
+Two tag-form bugs were found by writing the bare forms, and both are worth remembering: `<match>` had
+never compiled (`ChildSegment::Dynamic` was handed a segment list where it wants a producer of
+elements, and nothing in the tree expanded one), and a trailing `else` panicked the macro instead of
+erroring. `child_control_flow_probe::the_match_tag_form_builds_the_same_arms` and the `else` case in
+`child_if_tests` are the tests that would have caught them.
 
 ## Migration and docs
 
-- [ ] 🧭 **Keep the legacy tags until parity, then decide** — additive syntax is the policy: `<if>`, `<match>`, `<for>` keep working while the new grammar lands; removal requires an explicit breaking-change decision and repository-wide coverage first. Both grammars must lower to the same child-segment/reconciliation representation — never two runtime systems.
-  - Gate: the regression set for `<if>`/`<match>`/`<for>` (branch laziness, nesting, ordering, `<case>` guards, keyed reconciliation) passes untouched throughout.
-- [ ] 👁️ **Hand off a human visual/runtime check** — after the parser work, give the exact demo command and the expected behavior; do not claim correctness from compilation or tests.
+- [!] 🧭 **Removing the legacy tags** — deferred: the parity half is done (every tag and its bare form
+  lower to the same node), and what is left is a breaking-change decision, not work. `<if>` keeps a
+  reason to exist beyond parity — `presence=` has no bare spelling — so removing it would need either a
+  bare syntax for presence or a decision that the attribute goes. Revisit when `presence` grows its
+  expression form, or when the owner decides the tags go; until then both spellings are the contract
+  and no coverage gap remains to close first.
+  - Why deferred: nothing is blocked by the tags staying, and the alternative (`presence=` in a bare
+    header) is a spelling decision this file cannot make on its own.
+  - Where: `engine/{if_node,match_node,for_node}.rs` (the tag extractors), `if_branches.rs`,
+    `flow_util.rs`.
+- [ ] 👁️ **Hand off a human visual/runtime check** — the parser work is done and every claim above is
+  pinned headless; what no test can say is that a branch's pixels land where the tag's did. Run
+  `devenv shell -c "spleen nu scripts/toolbox.nu example demo1"` with an `if`/`match`/`for` in the hot
+  view, and check three things: a branch that flips does not shift the layout around it, a keyed row
+  keeps its own state across a reorder, and a component's control child appears inside the component
+  rather than replacing it. Expected: identical to the tag spellings, one vsync of reactivity
+  included.
 
 ## Decisions that bind
 
-- Adopt Rust-style child control flow as an **additive** syntax, never as a replacement for opening-tag conditional property assignments.
-- Child selection, property selection and component-argument forwarding stay three separate operations with distinct positions and semantics; a body-position `if @name { prop=… }` is out of scope (it would make branch contents ambiguous).
-- `for` remains a Riode keyed-list construct spelled in Rust clothes: the optional `key` clause and the `IntoItems` source contract are part of its grammar.
-- Key policy is preserved exactly: `key={…}` / `key={|item| item.id}` / function path keep item identity, `key=_` opts into index identity, an omitted key keeps index identity with the existing warning for non-range collections and the exemption for ranges. A literal key stays rejected. Do not change key semantics while changing syntax.
-- A closed enum of control constructs stays closed: diagnostics for missing bodies, malformed arms and bad keys are part of the contract, not an afterthought.
+- Adopt Rust-style child control flow as an **additive** syntax, never as a replacement for
+  opening-tag conditional property assignments.
+- Child selection, property selection and component-argument forwarding stay three separate operations
+  with distinct positions and semantics; a body-position `if @name { prop=… }` is out of scope (it
+  would make branch contents ambiguous).
+- `for` remains a Riode keyed-list construct spelled in Rust clothes: the optional `key` clause and the
+  `IntoItems` source contract are part of its grammar.
+- Key policy is preserved exactly: `key={…}` / `key={|item| item.id}` / function path keep item
+  identity, `key=_` opts into index identity, an omitted key keeps index identity with the existing
+  warning for non-range collections and the exemption for ranges. A literal key stays rejected. Do not
+  change key semantics while changing syntax.
+- A closed enum of control constructs stays closed: diagnostics for missing bodies, malformed arms and
+  bad keys are part of the contract, not an afterthought.

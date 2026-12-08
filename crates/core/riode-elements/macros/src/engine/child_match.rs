@@ -232,6 +232,20 @@ mod child_match_tests {
         assert_eq!(nodes[0].arms.len(), 2, "both arms found");
     }
 
+    /// A malformed arm is a `view!:` error at its own token — the missing `=>`, and a body that is
+    /// not a brace block.
+    #[test]
+    fn a_malformed_arm_names_its_own_fault() {
+        let (lowered, _) = extract(quote! { match x { 0 { } } });
+        let text = lowered.to_string();
+        assert!(text.contains("compile_error"), "{text}");
+        assert!(text.contains("needs `=>`"), "{text}");
+
+        let (lowered, _) = extract(quote! { match x { 0 => (1) } });
+        let text = lowered.to_string();
+        assert!(text.contains("not a parenthesised"), "{text}");
+    }
+
     /// A bare `match` inside an opening tag is not a child expression.
     #[test]
     fn a_match_inside_a_tag_is_left_alone() {

@@ -1,5 +1,6 @@
 // Responsibility: The child-value seam — one child position accepting either an element tree or text the container owns.
 
+use super::children::{flatten_segments, ChildSegment};
 use super::imports::*;
 
 /// Builds one text run for the container that owns the child.
@@ -126,6 +127,25 @@ impl<T: IntoSplice> IntoSplice for Option<T> {
 impl<T: std::fmt::Display + Clone + 'static> IntoSplice for Computed<T> {
     fn splice_into(self, out: &mut Vec<Element>, run: Run<'_>) {
         out.push(run(self.map(|value| value.to_string()).into_prop()));
+    }
+}
+
+/// A control-flow *segment* is a child list too.
+///
+/// `<if>`/`<match>`/`<for>` and their bare spellings lower to a `ChildSegment`, which is what a
+/// container's own children take. A component's children do not go through that path — a component
+/// takes `Vec<Element>` — so a control expression in the child position of a component's tag used to
+/// fail the child bound with "`ChildSegment` cannot be a child". The segment is the child list it
+/// already is; flattening it here is what makes a branch, an arm and a keyed row usable anywhere a
+/// child is, with no second lowering.
+///
+/// It is evaluated where it is spliced, so a control child of a *component* is built with the
+/// component's children rather than re-evaluated per frame — which is the same contract a `{expr}`
+/// spliced as a child has, and the reason a live region belongs in a prop or in a container's own
+/// child list.
+impl IntoSplice for ChildSegment {
+    fn splice_into(self, out: &mut Vec<Element>, _run: Run<'_>) {
+        out.extend(flatten_segments(&[self]));
     }
 }
 

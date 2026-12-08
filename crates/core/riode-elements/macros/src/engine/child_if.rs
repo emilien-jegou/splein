@@ -89,8 +89,10 @@ fn chain(toks: &[TokenTree], start: usize) -> syn::Result<Option<(IfNode, usize)
                 at += 1;
             }
             _ => {
+                // A trailing `else` has no token to point at, so the error points at the word.
+                let span = toks.get(at).map_or_else(|| toks[at - 1].span(), TokenTree::span);
                 return Err(syn::Error::new(
-                    toks[at].span(),
+                    span,
                     "view!: `else` needs a `{ … }` body or another `if`",
                 ));
             }
@@ -207,6 +209,22 @@ mod child_if_tests {
         });
         assert!(nodes.is_empty(), "left to the property grammar");
         assert!(lowered.to_string().contains("@ selected"), "{lowered}");
+    }
+
+    /// A malformed chain is a `view!:` error at its own token, not an opaque parser failure and not
+    /// text: the message names the construct that is wrong.
+    #[test]
+    fn a_malformed_chain_names_its_own_fault() {
+        let (lowered, nodes) = extract(quote! { if a { } else if });
+        assert!(nodes.is_empty(), "nothing is built from a malformed chain");
+        let text = lowered.to_string();
+        assert!(text.contains("compile_error"), "{text}");
+        assert!(text.contains("`else if` needs a condition"), "{text}");
+
+        let (lowered, nodes) = extract(quote! { if a { } else });
+        assert!(nodes.is_empty());
+        let text = lowered.to_string();
+        assert!(text.contains("`else` needs a `{ … }` body"), "{text}");
     }
 
     /// No body, no chain: the tokens stay as written for rstml to report.

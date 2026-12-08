@@ -23,6 +23,7 @@ use riode_core::dsl::IntoElement;
 use riode_core::reactive::{Cx, ReactiveRuntime, Signal};
 use riode_core::runtime::Engine;
 use riode_elements_macros::view;
+use riode_macros::component;
 use riode_primitives::props::fill;
 
 /// The compile claim: `else if`, an `else`, multiple siblings per body, and a body inside another
