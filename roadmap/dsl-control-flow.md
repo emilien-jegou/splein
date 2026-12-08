@@ -2,8 +2,9 @@
 
 > `[ ]` open · `[!]` deferred, with the reason · `[?]` unverified · there is no `[~]` — see `.agents/roadmap-process.md`
 
-`if` and `match` are Rust-shaped now (`engine/child_if.rs`, `engine/child_match.rs`, 2026-12-15); `for`
-is still tag-only. The
+`if`, `match` and `for` are Rust-shaped now (`engine/child_if.rs`, `engine/child_match.rs`,
+`engine/child_for.rs`, 2026-12-15); nothing here is tag-only except `<if presence>`, which has no bare
+spelling. The
 child-position parser is unchanged otherwise — a raw-token prepass extracts `"if" | "for" | "match" |
 "else" | "case"` tags (`crates/core/riode-elements/macros/src/engine/{if_node,for_node,match_node}.rs`,
 `flow.rs`, `flow_util.rs`) and splices placeholders before `rstml` sees anything. One fact the
@@ -20,7 +21,20 @@ brace-boundary item below for this grammar (an unbraced struct literal is refuse
 it there, a block condition is a block, a closure's braces stay the condition's) and `else`
 association (the grammar's, not a scanner's). `match` inherited the treatment: its scrutinee is read
 the same way and its arms are `PAT [if GUARD] => { … }` split at the top-level `=>` — groups are single
-tokens, so `Point { x }` stays a pattern and a guard's `>` stays a guard. `for` still owes it.
+tokens, so `Point { x }` stays a pattern and a guard's `>` stays a guard. `for` took the same route: the
+pattern before `in`, the iterator in a `for`-loop position, and `key=` read by the tag's own parser, so
+`key={.id}`, `key={|item| …}`, `key=_` and a path are one vocabulary in both spellings.
+
+**Position decides the grammar, and the discriminator is the `@`.** A bare `if` *inside* an opening
+tag is the property form; a bare `if` between children is a chain. The prepass tracks `<`…`>` regions
+and skips a word that is followed by `@`, so `<g @selected={s} if @selected { fill="red" }> if s.get()
+{ <text>"x"</text> } </g>` has both in one element — `child_control_flow_probe::both_positions` is
+that element, and it compiles.
+
+**One wart the bare `for` shares with the tag:** `key={|row| *row}` needs its parameter type written
+(`|row: &u32|`) because the closure sits inside the generated one, so inference has no source for it.
+Pre-existing, and a candidate for the key clause to take a *map* rather than a closure if it ever
+chafes.
 
 **`if` and `match` share one node each, and the tag forms now have tests.** Landing the bare `match`
 found the `<match>` tag broken: `match_node::expand` handed `ChildSegment::Dynamic` a *segment* list
@@ -30,42 +44,6 @@ tree. Arms are flattened and presence-wrapped exactly like `<if>`'s branches now
 `child_control_flow_probe` pins both spellings against the same child counts.
 
 ## Grammar
-
-- [ ] 🧭 **Rust-style keyed `for` in child position** — accept `for item in items key={…} { …RSX… }` (and `for (i, item) in items …`), still lowered to keyed child segments with per-item component hook scopes and generated child keys.
-  - Why: this is a keyed, reactive list construct, not a Rust iterator loop; the key clause gives the per-item scope and child identity.
-  - Where: `engine/for_node.rs`, `crates/core/riode-core/src/dsl/children_list.rs` (`IntoItems`, `ForKey`), the keyed-list helpers.
-  - Gate: reorder preserves component state under `key={|item| item.id}`; `key=_` still opts into index identity; nested loops do not reuse each other's generated identity.
-  - Needs: the loop-source contract decided first — `IntoItems<T>` (not `IntoIterator`), vectors/arrays cloned per rebuild, `Signal`/`Computed` collections read, and no accidental double evaluation or consuming the collection.
-
-  ```rust
-  // before — `in` and the key live inside a tag header, the body between tags
-  <for (i, row) in rows key={|row| row.id}>
-      <Row row={row} />
-  </for>
-
-  // after — the same keyed construct, header read as Rust, body in braces
-  for (i, row) in rows key={|row| row.id} {
-      <Row row={row} />
-  }
-  ```
-
-## Parsing hazards to close while implementing
-
-- [ ] 🧭 **Position-based grammar selection for `if`** — a child-position `if cond { children }` selects elements; an opening-tag `if @name { prop=value }` assigns a property. The parser must pick the grammar from position, not from the word `if`.
-  - Where: `engine/flow.rs` dispatch, `engine/props.rs`, `engine/flow_util.rs:192-266` (the `"for" | "if" | "match" | "attr"` scanner).
-  - Gate: cases proving both positions unambiguous in one element — `<g @selected={selected} fill=… if @selected { fill=… }> if selected.get() { <text>"x"</text> } </g>`.
-
-  ```rust
-  // before — each `if` is told apart by its spelling: a tag for a branch, an arm for a prop
-  <g @hovered={hovered} if @hovered { fill=0x27272A }>
-      <if hovered.get()> <text fs={13}>"on"</text> </if>
-  </g>
-
-  // after — both read as Rust, and position alone decides which grammar applies
-  <g @hovered={hovered} if @hovered { fill=0x27272A }>
-      if hovered.get() { <text fs={13}>"on"</text> }
-  </g>
-  ```
 
 - [ ] 🧭 **Token-depth scanning that survives Rust groups** — the prepass may not mistake `if`/`for`/`match` inside an attribute, a Rust block, a closure, a string, a macro token group, or another control node for a child expression; token groups are opaque to the current scanner. **Settled for `if`** (`engine/child_if.rs::child_if_tests`): a group is never opened, an opening tag is skipped by tracking `<`/`>` so the property form `if @name { … }` stays the property grammar's, and the block-condition and closure-brace cases parse. Remaining: the same two cases for `match` and `for`.
   - Gate: a torture case — `if { let x = 1; x > 0 } { <text>"y"</text> }` inside a group, plus a `view!` nested in an attribute block.

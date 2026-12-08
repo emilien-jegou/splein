@@ -164,7 +164,7 @@ fn parse_header(
     Ok((index, item, items, key))
 }
 
-fn is_single_eq(toks: &[proc_macro2::TokenTree], j: usize) -> bool {
+pub(super) fn is_single_eq(toks: &[proc_macro2::TokenTree], j: usize) -> bool {
     use proc_macro2::TokenTree::*;
     if !matches!(toks.get(j), Some(Punct(p)) if p.as_char() == '=') {
         return false;
@@ -172,7 +172,7 @@ fn is_single_eq(toks: &[proc_macro2::TokenTree], j: usize) -> bool {
     !matches!(toks.get(j + 1), Some(Punct(p)) if p.as_char() == '=' || p.as_char() == '>')
 }
 
-fn parse_pattern(pat_ts: TokenStream2) -> syn::Result<(Option<syn::Ident>, syn::Ident)> {
+pub(super) fn parse_pattern(pat_ts: TokenStream2) -> syn::Result<(Option<syn::Ident>, syn::Ident)> {
     use syn::parse::Parser;
     if let Ok(syn::Pat::Tuple(pair)) = syn::Pat::parse_single.parse2(pat_ts.clone()) {
         if pair.elems.len() != 2 {
@@ -202,7 +202,7 @@ fn pat_ident(pat: &syn::Pat) -> syn::Result<syn::Ident> {
     }
 }
 
-fn parse_key(val_ts: TokenStream2) -> syn::Result<ForKey> {
+pub(super) fn parse_key(val_ts: TokenStream2) -> syn::Result<ForKey> {
     let inner = flow_util::unbrace(&val_ts);
     let itoks: Vec<proc_macro2::TokenTree> = inner.clone().into_iter().collect();
 

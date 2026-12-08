@@ -2,6 +2,7 @@
 use std::collections::HashSet;
 
 pub(crate) mod ast;
+pub(crate) mod child_for;
 pub(crate) mod child_if;
 pub(crate) mod child_match;
 pub(crate) mod component_arms;
