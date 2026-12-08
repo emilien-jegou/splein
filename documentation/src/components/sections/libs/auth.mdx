@@ -13,7 +13,7 @@ pub fn Page() -> impl IntoElement {
     pam.start(PamStack::Polkit, "emilien");
 
     // Answering takes the prompt, because a reply with nothing outstanding would
-    // become the answer to the next prompt — and it takes a `Secret`, because the
+    // become the answer to the next prompt — and it takes a Secret, because the
     // helper hands the bytes to libpam as a C string: a NUL-bearing answer used to
     // arrive there as the empty password, which PAM accepts as a real answer.
     if let Some(prompt) = pam.prompt() {

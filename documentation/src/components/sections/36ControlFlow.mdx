@@ -5,72 +5,151 @@ export const code = `use riode::prelude::*;
 #[component]
 pub fn Page() -> impl IntoElement {
     let open = use_signal(true);
+    let pending = use_signal(false);
 
     view! {
         <col gap=12 fill="#101014">
-            // if is a real branch: the branch's children mount and unmount with it
-            <if {*open}>
+            // Rust's chain, between children: the branch's children mount and unmount with it
+            if open.get() {
                 <g p=12 rounded=8 fill="#1C1C22">"now you see me"</g>
-                <else>
-                    <text fs=13 color="#9CA3AF">"hidden"</text>
-                </else>
-            </if>
+            } else if pending.get() {
+                <text fs=13 color="#9CA3AF">"one moment"</text>
+            } else {
+                <text fs=13 color="#9CA3AF">"hidden"</text>
+            }
         </col>
     }
 }`
 
 <SectionShell
-  description="if/else branches mount and unmount their children; for renders lists reactively; match dispatches on any Rust value."
+  description="if/else, match and for are Rust's own, read between children; each branch mounts and unmounts its children."
   code={code}
 >
 
-Riode has three control-flow tags, and the choice between them is the choice
-between mounting and prop-switching:
+Three constructs decide what exists, and you write them as the Rust you already
+write: between children, `if`, `match` and `for` are parsed with the rules Rust
+uses in those positions. The choice between them is the choice between mounting
+and prop-switching:
 
-| Tag | Mounts/unmounts | Use when |
+| Form | Mounts/unmounts | Use when |
 | :--- | :--- | :--- |
-| `<if>` | yes — the branch's children (and their `use_signal`s) come and go | the subtree exists or does not |
-| `<for>` | per item | a list whose length or order changes |
-| `<match>` | per arm | several mutually-exclusive subtrees on one Rust value |
+| `if` | yes — the branch's children (and their `use_signal`s) come and go | the subtree exists or does not |
+| `for` | per item | a list whose length or order changes |
+| `match` | per arm | several mutually-exclusive subtrees on one Rust value |
 
 The other tool is the **prop switch** (`if @hovered { fill=… }`,
 [Press feedback](/docs/press-feedback)): no mount, no
 unmount — the node stays and a value flips. Reach for that when the subtree is the
-same shape in both states; reach for `<if>` when it is not.
+same shape in both states; reach for the chain when it is not.
 
-`<for>` and the key:
+## The chain
+
+A condition, a brace body, then any number of `else if` and a final `else`:
 
 ```rust
-#[component]
-pub fn Page() -> impl IntoElement {
-    view! {
-        // `key` is a stable identity: a reorder keeps each row's state,
-        // and a removed row drops its subscriptions.
-        <for (index, row) in rows key={|row| row.id}>
-            <text fs=13>{format!("{index}: {}", row.title)}</text>
-        </for>
-    }
+view! {
+    <col gap=8>
+        if open.get() {
+            <g w="fill" h=40 />
+            <text fs=13>"two siblings — a body is a child list"</text>
+        } else {
+            <text fs=13>"nothing open"</text>
+        }
+    </col>
 }
 ```
+
+The condition is whatever Rust accepts in a `while` or a `match` scrutinee: a call,
+a block, or a `let` binding that must succeed before the branch runs. Braces always
+delimit the body, so an unbraced struct literal is not a condition — its braces
+would be the body's:
+
+```rust
+if let Some(row) = selected.get() {
+    <text fs=13>{row.title.clone()}</text>
+}
+```
+
+A body is an ordinary child list, and chains nest: a branch may hold elements, text
+beside elements, another chain, or nothing at all.
+
+## The match
+
+Arms are Rust's patterns, so bindings, guards, `|` alternatives and exhaustiveness
+all come from the compiler rather than from this grammar:
+
+```rust
+match status.get() {
+    Status::Loading => { <g w=40.0 h=40.0 rounded=20.0 fill="#3B82F6" /> }
+    Status::Ready if retries.get() > 0 => {
+        <text fs=13>"retrying"</text>
+        <text fs=12 color="#9CA3AF">{format!("retries: {}", retries.get())}</text>
+    }
+    Status::Ready | Status::Failed => { <text fs=13>"settled"</text> }
+    _ => { }
+}
+```
+
+Each arm's body is a child list; an empty arm is `{ }` and builds nothing.
+
+## The loop
+
+`for` is the **keyed list**, not a Rust iterator: the body is one row's children and
+`key` is the row's identity. A reorder keeps each row's state; a removed row drops
+its subscriptions.
+
+```rust
+for (index, row) in rows.get() key={|row: &Row| row.id} {
+    <text fs=13>{format!("{index}: {}", row.title)}</text>
+}
+```
+
+`key` is the same attribute the `<for>` tag takes: `key={.id}` for a field,
+`key={|item| item.id}` for an expression, `key=_` for position. One wart, and it is
+rustc's rather than the macro's: a closure key needs its parameter type written
+(`key={|row: &Row| row.id}`), because the closure is checked before the item type is
+known.
 
 Without `key`, the diff falls back to position — state follows the slot instead of
 the item, which is almost never what a list means.
 
 A `.map()` over a Vec in the component body is **not** reactive: it builds its
 children once at mount. Splicing that Vec later adds nothing. If the list can change,
-`<for>` is the spelling.
+`for` is the spelling.
+
+## The tag form
+
+`<if>`, `<match>` and `<for>` still parse, and they lower to the same node the bare
+forms build, so the two spellings share one representation:
+
+```rust
+<if {*open}>
+    <g p=12 rounded=8>"now you see me"</g>
+    <else>
+        <text fs=13>"hidden"</text>
+    </else>
+</if>
+```
+
+Reach for the tag only when you need something a chain has no place for. The one
+case today is `presence=` on `<if>` — how a branch's departure is animated — which is
+tag-only: a bare chain has no spelling for it.
+
+Inside an *opening tag*, the same word means the prop switch, and the `@` is what
+tells the two apart: `if @selected { fill="red" }` sets a prop, `if selected.get() { … }`
+between children builds a branch. Both can appear in one element.
 
 ## In React terms
 
 | riode | web |
 | :--- | :--- |
-| `<if {*on}>` | `cond && <...>` / a ternary in JSX |
-| `<match {*state}>` | a switch expression returning JSX |
-| `<for x in xs key>` | `items.map(...)` + the `key` prop |
+| `if cond { … } else { … }` | `cond && <…>` / a ternary in JSX |
+| `match value { … }` | a switch expression returning JSX |
+| `for x in xs key={…} { … }` | `items.map(...)` + the `key` prop |
 | the keyed diff | React's reconciler, same rules |
 | no `useEffect` dependencies | the signal reads are the dependency array, automatically |
 
-The one that bites: **conditionals are statements, not expressions.** A branch renders
+The one that bites: **a branch is a child list, not an expression.** It renders
 subtrees; it does not interpolate into an attribute — that is the prop switch's job
-(`if @name { ... }`), and the two spellings are deliberately distinct.
+(`if @name { … }`), and the two spellings are deliberately distinct.
 </SectionShell>

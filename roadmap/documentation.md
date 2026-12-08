@@ -17,8 +17,16 @@ three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path
 
 ## Queued from features
 
-- [ ] 🧭 **Child control flow reads as Rust now, and the page still teaches tags** (from
-  `dsl-control-flow.md`, `if`, `match` and `for` landed 2026-12-15) — between children,
+- [?] 🧭 **Child control flow reads as Rust now, and the page still teaches tags** (from
+  `dsl-control-flow.md`, `if`, `match` and `for` landed 2026-12-15) — **written 2026-12-15:**
+  `36ControlFlow.mdx` now leads with the bare chain (a body is a child list, several siblings or
+  none), the `match` with guards and `|` alternatives, and `for` as the keyed list with all three key
+  spellings and the typed-closure wart; the tag form follows with `presence=` named as its one
+  reason to exist, and the React table and the closing paragraph are re-cut around it. Evidence for
+  each claim is the probe below. **The site build was broken, and is not any more** —
+  `sections/libs/auth.mdx` carried a nested backtick inside its `export const code` template, which
+  is an unterminated template literal to MDX and failed all 88 pages; `astro build` is green again,
+  so this page is verified by the build and awaits the owner's read. — between children,
   `if cond { …children… } else if cond { … } else { … }`,
   `match scrutinee { PAT [if GUARD] => { …children… }, … }` and
   `for item in items key={|item| item.id} { …children… }` are accepted, each body an ordinary child
