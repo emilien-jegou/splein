@@ -53,6 +53,16 @@ fragment but an opening example may not.
 
 ## Queued from features
 
+- [ ] 🧭 **A run can blend, and no page says a run has a layer at all** (from `caveats.md`, fixed
+  2026-12-16) — `<text blend="multiply">` and the container's `text:blend=` were accepted and inert;
+  both now make the run paint into a layer of its own that lands with that mode, which is the same rule
+  `<g blend>` states one node up. Three sentences the `<text>` page is missing:
+  - a run's typography is glyph attributes, but `blend` is not: it decides how the run's *layer*
+    composites, so it needs one — `normal` is the identity and asks for none;
+  - it takes a producer like every other member, so `blend={mode}` follows the signal without a rebuild;
+  - it is the run's own layer, not its parent's: blending a run never blends the box around it.
+  - Gate: the `<text>` page shows `blend="multiply"` and `blend={mode}`, and both fences compile.
+
 - [ ] 🧭 **A `ref` handle carries an instance's state, and the ref page never says it** (from
   `axes.md`, landed 2026-12-16) — the page teaches `bind_ref` as geometry and events. It now also
   addresses the instance's axes: `handle.axes()` is the interface and `handle.axis::<T>("valid")` is a

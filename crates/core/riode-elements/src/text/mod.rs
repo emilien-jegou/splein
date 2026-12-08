@@ -12,6 +12,7 @@ mod setters;
 use std::sync::{Arc, OnceLock};
 
 use riode_core::dsl::leaf::LeafProps;
+use riode_core::foundation::LayerPaint;
 
 use riode_core::reactive::prop::{IntoProp, Prop};
 use riode_core::tree::binding::{DynamicBindings, PrimitivePaint};
@@ -152,8 +153,6 @@ pub struct TextElement {
     pub spans: Vec<TextSpan>,
     /// Notified with the new content after every edit.
     pub on_input: Option<TextInput>,
-    /// Composite blend mode applied when this run is painted into its parent layer.
-    pub blend: riode_core::foundation::BlendMode,
     /// Every other typography value: one entry per `text:` attribute, in write order.
     text_prop_entries: Vec<TextPropEntry>,
 }
@@ -165,7 +164,6 @@ pub fn text<P: IntoText>(content: P) -> TextElement {
         font_id: None,
         spans: Vec::new(),
         on_input: None,
-        blend: riode_core::foundation::BlendMode::Normal,
         text_prop_entries: Vec::new(),
     }
 }
@@ -367,18 +365,58 @@ impl TextElement {
                 config.dirt_since(&before)
             }) as PrimitivePaint)
         };
+        // A run has no box, so its blend cannot be a glyph attribute: it is the *layer* the run lands
+        // in. The config owns the value (that is where an attribute writes it, statically, under an
+        // arm or through a producer) and it is translated here into the leaf's paint bundle — the one
+        // field of a node that states how its content composites. A live value needs both halves:
+        // the paint bundle *now*, and a paint binding so a drain re-composites instead of painting
+        // the mode the run was built with forever.
+        let base_config = self.base_config();
+        let mut props = self.props;
+        let unblended = props.paint.clone();
+        props.paint = landed(&unblended, config.blend);
+        let paint_binding = if !paint_dynamic {
+            None
+        } else {
+            let entries = self.text_prop_entries.clone();
+            let base_config = base_config.clone();
+            let unblended = unblended.clone();
+            Some(Rc::new(move || {
+                let mut config = base_config.clone();
+                for entry in &entries {
+                    if entry.active.as_ref().is_none_or(|active| active()) {
+                        (entry.apply)(&mut config);
+                    }
+                }
+                landed(&unblended, config.blend)
+            }) as Rc<dyn Fn() -> LayerPaint>)
+        };
         riode_core::dsl::leaf_def::LeafDef {
-            props: self.props,
+            props,
             primitive: Rc::new(TextLeaf::new(config)),
             bindings: DynamicBindings {
                 content: self.content.dynamic_closure(),
                 primitive_paint: primitive_binding,
+                paint: paint_binding,
                 ..Default::default()
             },
             dynamic,
             paint_dynamic,
         }
     }
+}
+
+/// The run's paint bundle with its landing blend stated, or with none stated when the mode is the
+/// identity.
+///
+/// One function for both halves of the translation — the value the leaf mounts with and the one a
+/// drain recomputes — so a static run and a live one cannot disagree about what `normal` means: no
+/// composite chain at all, and a non-normal mode a chain of exactly that landing pass, which is what
+/// [`LayerPaint::requires_isolation`] reads to decide the run needs a layer.
+fn landed(paint: &LayerPaint, mode: riode_core::foundation::BlendMode) -> LayerPaint {
+    let mut paint = paint.clone();
+    paint.composite = (!mode.is_normal()).then(|| riode_core::foundation::Chain::from(mode));
+    paint
 }
 
 #[cfg(test)]

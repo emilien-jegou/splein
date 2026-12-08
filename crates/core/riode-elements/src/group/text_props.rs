@@ -141,7 +141,7 @@ text_props! {
     text_split: impl IntoProp<SplitGranularity> => split,
     text_mask: impl IntoProp<SplitGranularity> => mask,
     text_inline: impl IntoProp<bool> => inline,
-    text_blend: impl Into<BlendMode> => blend,
+    text_blend: impl IntoProp<BlendMode> => blend,
     text_glyph_shadow: impl IntoProp<GlyphShadow> => glyph_shadow,
     text_lh: impl IntoProp<LineHeight> => lh,
     text_ls: impl IntoProp<LetterSpacing> => ls,

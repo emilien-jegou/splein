@@ -7,7 +7,7 @@ use crate::text::decoration::TextDecoration;
 use crate::text::fonts::{FontId, FontStyle, FontVariation};
 use crate::text::overflow::TextOverflow;
 use crate::text::wrap::TextWrap;
-use riode_core::foundation::{Color, Constraints, Chain};
+use riode_core::foundation::{BlendMode, Chain, Color, Constraints};
 use riode_core::input::ClickInfo;
 use riode_core::scene::glyph_shadow::GlyphShadow;
 use riode_core::tree::kind::LeafDirt;
@@ -303,6 +303,12 @@ pub struct TextConfig {
     pub max_lines: Option<u32>,
     /// Text foreground color.
     pub color: Color,
+    /// How this run composites into the layer it lands in (`blend=`).
+    ///
+    /// A run has no box to hang a material on, so the mode is not a glyph attribute: it makes the run
+    /// paint into a layer of its own and that layer land with this blend — the same rule `<g blend>`
+    /// states, one node down. `Normal` is the identity and asks for no layer at all.
+    pub blend: BlendMode,
     /// The run's shadow (T1.18), authored with the same grammar `shadow=` takes on a box.
     /// `None` paints no shadow stage. Resolved into the command payload at paint time.
     pub text_shadow: Option<GlyphShadow>,
@@ -444,6 +450,7 @@ impl Default for TextConfig {
             caret_theme: None,
             split: None,
             mask: None,
+            blend: BlendMode::Normal,
             inline: false,
             editable: false,
             single_line: false,

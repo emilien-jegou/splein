@@ -109,6 +109,13 @@ text_prop_markers! {
     /// The run's ink: what `color=` and `text:color=` both write, as one entry.
     text_color: Color => |color, config| config.color = color,
 
+    /// How the run composites into the layer it lands in: `<text blend="multiply">`, or the
+    /// container's `text:blend=` for every run it owns.
+    ///
+    /// Not a glyph attribute — the leaf turns it into a layer of its own with this landing blend,
+    /// which is the point of the property: a run can darken what is under it, like any other box.
+    text_blend: riode_core::foundation::BlendMode => |mode, config| config.blend = mode,
+
     /// The run's shadow, with the grammar `shadow=` takes on a box.
     text_glyph_shadow: GlyphShadow => |shadow, config| config.text_shadow = Some(shadow),
 

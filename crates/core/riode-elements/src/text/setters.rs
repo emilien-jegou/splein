@@ -152,10 +152,12 @@ impl TextElement {
         self
     }
 
-    /// Composite blend mode applied when this text is painted into its parent layer.
-    pub fn blend(mut self, mode: impl Into<BlendMode>) -> Self {
-        self.blend = mode.into();
-        self
+    /// How this run composites into the layer it lands in — `blend="multiply"`, or a producer.
+    ///
+    /// The run paints into a layer of its own and that layer lands with this mode, exactly as
+    /// `<g blend>` does one node up; `normal` is the identity and asks for no layer.
+    pub fn blend(self, mode: impl IntoProp<riode_core::foundation::BlendMode>) -> Self {
+        self.prop::<super::props::text_blend>(mode)
     }
 
     /// The run's shadow, authored with the same grammar `shadow=` takes on a box
