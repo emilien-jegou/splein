@@ -31,7 +31,7 @@ pub fn Page() -> impl IntoElement {
 ```rust
 // norun: continues the `width` signal above
 <g fill="#1C1C22" />                                    // a constant
-<g w=width />                                         // a Signal<Sizing>, not a Signal<f32>
+<g w=width />                                         // a Signal<f32> or a Signal<Sizing> — both bind
 <g opacity={Prop::dynamic(move || if dark.get() { 1.0 } else { 0.5 })} />
 ```
 

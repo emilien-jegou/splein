@@ -12,7 +12,7 @@ pub fn Page() -> impl IntoElement {
 `
 
 <SectionShell
-  description="visible hides a box without giving up its slot; layout_presence removes it from the flow entirely."
+  description="visible hides a box without giving up its slot; layout-presence removes it from the flow entirely."
   code={code}
 >
 
@@ -40,13 +40,15 @@ branch's `use_signal`s are gone when it comes back).
 
 ## The cost
 
-`visible=false` is enforced in the compiler, not the painter: the subtree is
-skipped the same way an offscreen one is, so a hidden box costs no draw calls
-and no glyph runs. There was a `layout-presence="placeholder"` promising both at
+`visible=false` is one predicate read by the paint walk, the hit chain and the
+focus walk together (`Node::contributes_paint`), so a hidden box costs no draw
+commands, no glyph runs, and cannot be clicked or tabbed to. It is a node flag,
+not a compile-time decision: the subtree still exists, and its signals, refs and
+layout slots are untouched. There was a `layout-presence="placeholder"` promising both at
 once; it is gone.
 
 The one that bites: **`visible=false` still occupies layout.** If siblings
-should close up, that is `layout_presence` or `<if>`, not `visible`.
+should close up, that is `layout-presence` or `<if>`, not `visible`.
 ```rust
 // norun: continues the `shown` signal above
 // a signal drives it: the box keeps its slot, and paints or does not
@@ -65,10 +67,10 @@ is a *layout* gate. A subtree that must keep its state and its slot is
 | riode | web |
 | :--- | :--- |
 | `visible=false` | `visibility: hidden` — the box keeps its space |
-| `layout_presence` removal | unmounting the element (the flow collapses) |
+| `layout-presence` removal | unmounting the element (the flow collapses) |
 | animating the exit | framer-motion's exit props; here, the presence machinery |
 | `display: none` vs `visibility` | the same distinction, same two spellings |
 
 The one that bites: **`visible=false` still occupies layout.** If the box should
-vanish from the flow, that is `layout_presence` (or an `<if>`), not `visible`.
+vanish from the flow, that is `layout-presence` (or an `<if>`), not `visible`.
 </SectionShell>

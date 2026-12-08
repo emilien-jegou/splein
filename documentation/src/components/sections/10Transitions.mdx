@@ -2,13 +2,11 @@ import SectionShell from "../layout/SectionShell"
 
 export const code = `#[component]
 pub fn Page() -> impl IntoElement {
-    let open = use_signal(false);
-
     view! {
-        // a gated paint prop rides the box's transition: the value changes
-        // and the follower glides, instead of the box jumping there.
-        <g x={Prop::Static(0.0f32).when(move || open.get(), 240.0f32)}
-           transition={Transition::spring(Spring::snappy())}>
+        // a *gated* x rides the box's transition: the gate opens, the follower
+        // glides there, and the box does not jump. A plain x= writes and snaps.
+        <g transition={Transition::spring(Spring::snappy())}
+           if @hovered { x=240 }>
             "glides"
         </g>
     }
@@ -36,18 +34,23 @@ The value is either a spring (`Transition::spring(...)`, or the presets
 **What it animates is narrow, and worth knowing before you reach for it.** The
 declared transition serves two consumers:
 
-1. **the gated paint props** — `x_when` and `y_when`. Those are the two props that
-   route through the follower today, so `x_when={…}` glides to its new value and
-   everything else snaps;
+1. **a gated `x` or `y` arm** — the two placement props that route through the
+   follower today, so `if @hovered { x=40 }` glides to its new value while every
+   other prop snaps:
 2. **`enter=` and `exit=`**, which ride it when the phase names no timing of its
    own (see the phase grammar below).
 
 Everything else lands at once: `w`, `h` and `gap` are re-measured, and a plain
-`x={…}` is not routed through the follower either. The follower is built on a
-scalar track, and width and transform followers are not written yet — so a size
-that has to move smoothly is animated on the paint channel (`x`, `y`, `transform`,
-`opacity`) or left to the builtin layout motion below, which is what a relayout
-wants anyway.
+`x={…}` — a write with no gate on it — is not routed through the follower either.
+The gate is what makes the difference: an arm says "this value while that holds",
+which is a target the follower can chase, while a plain write is one value and no
+history. The follower is built on a scalar track, and width and transform followers are
+not written yet — so a size that has to move smoothly either becomes a gated
+`x`/`y` arm (the one pair the follower owns), or is driven by hand: bind a
+`Spring` to a signal and read it inside a producer,
+`transform={move || Transform::scale(zoom.get())}`, which is a live binding and
+not the follower. A layout change that has to move can also be left to the
+builtin layout motion below, which is what a relayout wants anyway.
 
 ### A timed ease is linear until you name a curve
 
@@ -244,7 +247,7 @@ exactly what `exit=` under a presence container is for.
 
 | riode | web |
 | :--- | :--- |
-| `x_when` / `y_when` changing a value | a style/className switch |
+| `if @hovered { x=40 }` under `transition=` | a style/className switch |
 | `Transition::spring(...)` | framer-motion's `transition` prop |
 | interruption | retargeting is automatic — no exit/re-enter dance |
 | `enter=` / `exit=` under presence | `<AnimatePresence>`'s enter/exit variants |

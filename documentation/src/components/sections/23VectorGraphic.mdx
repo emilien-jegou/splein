@@ -44,8 +44,9 @@ Every value on this leaf takes a string literal *or* the Rust value it parses to
 - **The string literal** is for a static look pasted from a design: `stroke="2 #ff0000"`.
 - **The Rust value** is when either half is computed — a width read from a signal, a theme colour:
   `stroke={(width, accent)}`.
-- **A dash pattern is builder-only**, because it is not one value: `vec::build().d(…).stroke(2.0,
-  colour).dash(&[4.0, 2.0])`.
+- **A dash pattern is builder-only**, because it is not one value: `vec::build().d(…).stroke((2.0,
+  colour)).dash(&[4.0, 2.0])` — the builder's `stroke` takes the pair as one value, the same tuple
+  the attribute takes.
 
 `fill` and `stroke` are taken at build: a `<vec>` recolours by being rebuilt with a different value (an
 `if` arm or a component that takes the colour as a prop), not by following a signal the way `fill=` on a

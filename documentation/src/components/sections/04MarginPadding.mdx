@@ -37,7 +37,7 @@ shorthand — clockwise from the top:
 | `m="8 16 24 32"` | 8 | 16 | 24 | 32 |
 
 A `px` suffix on a value is accepted and ignored, per value: `m="16px 8px"` is
-`m="8 16"`'s shape read the long way. Five values or a bare word is a compile
+`m="16 8"` — vertical first, horizontal second, the same order the table reads. Five values or a bare word is a compile
 error that quotes the form the prop accepts — the grammar is read while
 compiling, so `m="8 x 24"` never reaches the app.
 

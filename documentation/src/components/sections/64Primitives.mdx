@@ -38,7 +38,7 @@ Each prop has one grammar, one production per keyword:
 | :--- | :--- | :--- |
 | `fill` | `fill="linear-gradient(90deg, #f00, #00f 60%)"` | `Fill` (`linear-gradient`, `radial-gradient`, a colour) |
 | `shape` | `shape="rounded 4 8 16 8"` | `RoundedRect` / `Squircle` |
-| `shadow` | `shadow="0 8 24 #00000066"` | `Shadow` (x y blur, then a colour — no `inset`) |
+| `shadow` | `shadow="0 8 24 #00000066"`, or `shadow="inset 0 1 1 #ffffff1a"` | `Shadow` (x y blur, then a colour; `inset` leads any layer, and `Shadow::inset()` is the value form) |
 | `stroke` | `stroke="2 #ffffff"` | `Stroke` (width, color) |
 | `mask` | `mask="box(24, 8) minus band(45, 40)"` | `Mask` (`box`, `ellipse`, `band`; `plus`/`and`/`minus`) |
 | `transform` | `transform="rotate 12 scale 1.2"` | `Transform` (`translate` `scale` `rotate`) |
@@ -183,16 +183,22 @@ result is the same. This table is the order, from `riode-primitives/src/props.rs
 
 | Prop | ORDER | Paints |
 | :--- | --: | :--- |
-| `shape` | 0 | the box geometry |
+| `shape`, `rounded`, `squircle`, `superellipse` | 0 | the box geometry — one of them, they are exclusive |
 | `fill` | 100 | the surface chain |
-| `glass_tint` | 200 | tint under the glass |
+| `glass-tint` | 200 | tint under the glass |
 | `glass` | 600 | backdrop material |
 | `blend` | 700 | subtree composite mode |
 | `mask` | 750 | the alpha cut |
 | `opacity` | 800 | the whole subtree |
+| `blur` | 850 | the backdrop pass, reading the parent's pixels |
+| `filter` | 860 | the colour matrix over the box's own content |
+| `filter-chain` | 861 | one `filter` pass per member, in the written order |
+| `shadow` | 880 | the emission layer, under the border |
 | `stroke` | 900 | the border, above children |
+| `outline` | 900 | the ring outside the box, over its contents |
 
-So a fill sits under a mask, and a stroke hugs the box edge *above* the children.
+So a fill sits under a mask, `blur` runs after the box's own content exists (it reads
+the parent capture), and a stroke hugs the box edge *above* the children.
 Document the order wherever a prop table appears, or it becomes folklore.
 
 ## Writing a pass

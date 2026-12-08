@@ -4,13 +4,11 @@ use riode_primitives::props::*;
 
 #[component]
 pub fn Pg10_Page() -> impl IntoElement {
-    let open = use_signal(false);
-
     view! {
-        // a gated paint prop rides the box's transition: the value changes
-        // and the follower glides, instead of the box jumping there.
-        <g x={Prop::Static(0.0f32).when(move || open.get(), 240.0f32)}
-           transition={Transition::spring(Spring::snappy())}>
+        // a *gated* x rides the box's transition: the gate opens, the follower
+        // glides there, and the box does not jump. A plain x= writes and snaps.
+        <g transition={Transition::spring(Spring::snappy())}
+           if @hovered { x=240 }>
             "glides"
         </g>
     }

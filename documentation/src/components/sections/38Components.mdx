@@ -122,9 +122,11 @@ fn Chip(when: String, attach: bool) -> impl IntoElement {
 ## Props passthrough
 
 A component that wraps a box usually wants to forward props. Typed passthrough
-bundles do that: the component declares what it forwards (`props: GroupPositionProps`
-for placement, `paint: GroupMarkerProps` for the paint markers), spreads that bundle
-onto its own box, and the call site hands the bundle over as one value.
+bundles do that: the component declares what it forwards and spreads that bundle
+onto its own box, and the call site hands the bundle over as one value. There are
+three, one per family of props — `GroupPositionProps` (placement, size and the
+spacing parts), `GroupMarkerProps` (the imported paint markers) and `GroupFlowProps`
+(`gap`/`justify`/`items`/`place`/`cols`, for a component that owns `<col>`/`<row>`).
 
 ```rust
 #[component]
@@ -261,9 +263,10 @@ Four things to know:
 - **`#[expand(ns = "onv2")]` serves one record under another name** — a legacy
   spelling is a call site, not a second record kept in step.
 - **`input` is the one member a box does not own.** Every other member reaches a `GroupElement` setter;
-  an edit belongs to a text run, so `<text on:input={…}>` reaches `TextElement::on_input`. It is still
-  written `on:input`, and there is no container form: a container that wants a run's edit as its own
-  event declares a prop for it.
+  an edit belongs to a text run, so `<text on:input={…}>` reaches `TextElement::on_input` and takes
+  `impl Fn(&InputInfo)` — the whole content after the edit, owned. It is still written `on:input`, and
+  there is no container form: a container that wants a run's edit as its own event declares a prop
+  for it.
 
 A `Handler<T>` is **not** an event value: `on:click={state.on_click}` does not compile, because a
 closure trait cannot be implemented for it and the blanket conversion collides with the identity one.

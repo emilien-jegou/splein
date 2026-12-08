@@ -130,7 +130,7 @@ mod bundle_props;
 pub mod image {
     pub use riode_elements::image::*;
     pub use riode_image_assets::{
-        decode_image, fetch_image, ImageLimits, ImageProcessor, Fetch,
+        decode_image, fetch_image, fetch_image_with, Fetch, ImageLimits, ImageProcessor,
     };
     pub use riode_image_assets::load_asset;
 }

@@ -94,15 +94,15 @@ built from a `ScrollWindow` and a `ScrollTrack` in a few lines.
 
 | Prop | Meaning |
 | :--- | :--- |
-| `width`, `height` | the viewport's size — a `Size`, so `"fill"` works |
+| `w`, `h` | the viewport's size — a `Size`, so `"fill"` works, the same two letters every box uses |
 | `axis` | `ScrollAxes::Y` (the default), `X`, `BOTH` or `NONE`: one settling clamp and one thumb per enabled channel |
 | `offset` | a `Signal<f32>` to bind instead of letting the view own its scroll position |
-| `offsets` | both channels at once, for `axis=ScrollAxes::BOTH`; `offset` binds one channel and is refused as ambiguous on a two-axis view |
+| `offsets` | both channels at once, `(x, y)`; `offset` binds the one moving channel and warns — binding neither — when the view has two or none |
 | `handle` | a `ScrollHandle` from `use_scroll(initial)` to drive it imperatively |
-| `on_scroll` | an `OnScroll` over `ScrollOffsets { x, y }` — one callback carries the pair, so a two-axis viewport does not need two |
+| `on-scroll` | an `OnScroll` over `ScrollOffsets { x, y }` — one callback carries the pair, so a two-axis viewport does not need two |
 | `scrollbar` | `Scrollbar::Auto` (default, fades), `Visible`, `Hidden` |
-| `thumb_fill`, `overscroll`, `bounce`, `sticky` | the thumb's paint, the preload band, whether the release coasts past the end, and an `Element` pinned over the content |
-| `snap`, `snap_offset` | a word per channel — `"none"`, `"start"`, `"end"`, `"center"` (`ScrollSnap` is the type behind it, at `riode::__elements::scroll::ScrollSnap`) |
+| `thumb-fill`, `overscroll`, `bounce`, `sticky` | the thumb's paint (a `Chain`), the preload band, whether the release coasts past the end, and an `Element` pinned over the content |
+| `snap`, `snap-offset` | one word for the whole viewport — `"none"`, `"start"`, `"end"`, `"center"` — plus the offset the snap is measured from (`ScrollSnap` is the type behind it, at `riode::__elements::scroll::ScrollSnap`) |
 | `children` | the content. There is no `len`: virtualisation is not the viewport's business |
 
 ```rust

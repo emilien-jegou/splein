@@ -27,7 +27,7 @@ let i18n = use_i18n()
 .fallback(Locale::en())
 .call();
 
-i18n.t("mail.unread").count(3).get();       // "3 unread"
+i18n.t("mail-unread").count(3).get();      // "3 unread" — the Fluent id verbatim (a dot would read as an attribute)
 i18n.number(1234.5, NumberStyle::Decimal);  // "1,234.5" / "1 234,5"
 i18n.date(NOON, DateStyle::Medium);         // "Nov 30, 2026"
 i18n.relative_at(NOON - 180);               // "3 minutes ago", once

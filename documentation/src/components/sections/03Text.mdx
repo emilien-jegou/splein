@@ -228,10 +228,13 @@ computed at runtime.
 - **Rust values are for computed colours** — anything derived from a signal or a
   token table: `color={accent}`.
 
-The colour grammar is `#rrggbb` or `#rrggbbaa` — there is no `#rgb` shorthand
-and no `rgb()`/`rgba()` function spelling. The one that bites: a **bare integer
-drops the alpha channel** (`0x80FFFFFF` is not "80% white" — the integer form
-carries no alpha; use the string form or `Color::hex_alpha`).
+The colour grammar is every hex width CSS accepts — `#rgb`, `#rgba`, `#rrggbb`,
+`#rrggbbaa`, each short form expanded by doubling its digits — plus the six words
+(`transparent`, `black`, `white`, `red`, `green`, `blue`). There is no `rgb()` /
+`rgba()` function spelling. The one that bites: a **bare integer carries no alpha**,
+and one past `0xFFFFFF` is refused where it is written rather than flattened —
+`0x80FFFFFF` is not "50% white", it is a compile error that tells you to write the
+string form or drop the last two digits.
 
 For the wrapping, clamping and selection props see the next sections.
 ## In React terms

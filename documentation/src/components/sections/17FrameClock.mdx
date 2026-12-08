@@ -49,12 +49,13 @@ fn Counter() -> impl IntoElement {
 }
 ```
 
-A timeout that must survive an idle stretch reads the wall clock instead — the
-animation clock is quantised on purpose:
-
-```rust
-let wall = use_frame_clock().map(|_| std::time::Instant::now());
-```
+The wall delta is the engine's, and **no hook reaches it**: `Clock::wall_delta` is
+read where gesture timeouts advance (`pointer_input`, the click-burst ledger), so a
+double click still expires after an idle stretch even though animation time stopped.
+An app-level timeout is not that clock — write `use_timeout(0.4, move || burst.set(false))`,
+the hook built for it, rather than mapping the frame signal onto `Instant::now()`: the
+frame signal does not fire while the on-demand loop is idle, so the mapped value arrives
+late, or not at all.
 
 ## In React terms
 

@@ -92,7 +92,7 @@ fn close(_: &ClickInfo) {}                       // a function item
 <g on:click={close} />                            // the function item itself
 <g on:click={count.increment} />                  // a method path → move |_| count.increment()
 <g on:click={move |e: &ClickInfo| log(e)} />      // a closure: this one reads the event
-<g on:click={(state.on_close)} />                 // a stored riode::input::Handler<ClickInfo>, in brackets
+<g on:click={move |e: &ClickInfo| (state.on_close)(e)} />  // a stored Handler<ClickInfo>, called
 ```
 
 Three consequences worth knowing before you need them:

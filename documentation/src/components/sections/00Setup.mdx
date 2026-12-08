@@ -58,8 +58,8 @@ riode::define_hot_ui!(Page);
 
 The binary's job is configuration only: window facts (`title`, `size`,
 `background`), the render backend (`backend_factory`), CLI parsing
-(`parse_cli` — that is where `--width`, `--fps` and `--no-hot` come from), and
-`run`, which takes a closure returning the root component:
+(`parse_cli` — where `--width`, `--height`, `--fps` and `--uncapped` come from)
+and `run`, which takes the root component — and is where `--no-hot` is read:
 
 ```rust
 use riode::prelude::*;

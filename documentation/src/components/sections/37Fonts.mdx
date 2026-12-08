@@ -107,8 +107,9 @@ pub fn Page() -> impl IntoElement {
 
 - **A family name that matches nothing renders with the fallback face** — no error,
   no crash. If text looks wrong, check the spelling first.
-- **`italic` is the real italic face when the font has one**, and a synthesized
-  slant when it does not.
+- **`italic` selects the italic *face*.** It is not a synthesised slant: a family
+  that ships only an upright face renders upright, and the fix is to load the
+  italic file (or a variable face whose `ital` axis you can set).
 - **Weight is not a family.** If you loaded separate static faces per weight
   (`Inter-Regular.ttf`, `Inter-Bold.ttf`), they are *different families* — pick them
   with `font-family=`, or use the variable face and set weight with `variations=`.

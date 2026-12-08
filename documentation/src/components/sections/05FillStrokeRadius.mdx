@@ -32,8 +32,10 @@ all ride it. The string grammar has three words:
 | `shape="squircle 24"` | superellipse, exponent 4 |
 | `shape="squircle 24 3.2"` | superellipse with your exponent |
 
-The `rounded=n` and `squircle=n` shorthands are the one-radius cases; the
-three are mutually exclusive on one box, and using two is a compile error.
+The `rounded=n` and `squircle=n` shorthands are the one-radius cases, and the
+exponent has a shorthand of its own — `superellipse=(24.0, 3.2)`, the same pair
+`shape="squircle 24 3.2"` spells. All of them state the one shape, so they are
+mutually exclusive on a box: using two is a compile error.
 
 ## Fill and stroke
 

@@ -16,8 +16,9 @@ pub fn Page() -> impl IntoElement {
             <g w=160 h=10 rounded=5 fill=0x2A2A33>
                 <g w=160 h=10 rounded=5 fill=0x6366F1 opacity={level} />
             </g>
-            // A second, unrelated reader: only this run subscribes to muted.
-            <text fs=13>{muted.map(|off| if off { "muted" } else { "on" }).get()}</text>
+            // A second, unrelated reader: only this run subscribes to muted — and it
+            // keeps subscribing, because the child is the signal's computed, not its value.
+            <text fs=13>{muted.map(|off| if off { "muted" } else { "on" })}</text>
         </col>
     }
 }`

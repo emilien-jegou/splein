@@ -45,8 +45,9 @@ authoring moment:
 
 - **Strings are for statics**: `lh="24px"`, `ls="0.05em"` read directly and are
   checked at compile time.
-- **Rust values are for computed layout**: `lh={LineHeight::Absolute(24.0)}` when
-  the value comes from a token table or a signal.
+- **Rust values are for computed layout**: `lh={riode::text::LineHeight::Absolute(24.0)}`
+  when the value comes from a token table or a signal. The `text` module is re-exported
+  by the prelude but its *members* are not, so the type is written with its path.
 
 `align` takes `start` `center` `end` `justify` (the `left`/`right` spellings are
 accepted aliases); `overflow` takes `clip` or `ellipsis`.

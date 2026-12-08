@@ -48,7 +48,7 @@ view! {
 
 | Prop | Takes | Default | Page |
 | :--- | :--- | :--- | :--- |
-| `w` / `h` | number, `"fill"`, `"fit"`, `"fold"`, `clamp(min, size, max)`, `"50%"` | `fit` | Sizing |
+| `w` / `h` | number, `"fill"`, `"fit"`, `"fold"`, `"50%"`, a viewport ratio (`"50vw"`, `"60vh"`, `"80vmin"`, `"50vmax"`), `clamp(min, size, max)`; a signal of `f32` or of `Sizing` | `fit` | Sizing |
 | `p` | a number, or a whole `Padding` (`"10 20"`, `Padding::symmetric(…)`) | `0` | Spacing |
 | `px`, `py`, `pt/pr/pb/pl` | a number — a *part* of the same `Padding`, live if you pass a producer | — | Spacing |
 | `m` | a number, or a whole `Margin` (`"8 16 24 32"`) | `0` | Spacing |
@@ -68,7 +68,7 @@ view! {
 | `layer` / `is-overlay` | `"overlay"` raises the box above its siblings; `is-overlay` is the older boolean spelling of the same fact | base | Stacking |
 | `isolate-children` | every child paints into its own stacking context, so a child's blend or mask cannot reach a sibling | `false` | Stacking |
 | `layout-id` | a shared-element name: the rect is recorded while mounted and the next holder springs from it (`FlipHandle::shared_from`) | — | Motion |
-| `layout-presence` | `"present"`, `"absent"`, `"placeholder"`; `display="flow"/"none"` writes the same field | `present` | Motion |
+| `layout-presence` | `"present"`, `"absent"` (or its alias `"hidden"`); `display="flow"/"none"` writes the same field | `present` | Motion |
 
 Those five are what the screen reader sees. The engine publishes them over the AT-SPI bridge: a
 labelled box answers `GetItems` with its role and label, and an app whose session has no accessibility
@@ -150,7 +150,7 @@ there are refused everywhere else.
 
 | Prop | Takes | Default | Page |
 | :--- | :--- | :--- | :--- |
-| `axis` | `"vertical"`, `"horizontal"`, `"both"`, `"none"` — **required**, and it is the content's main axis too | — | Scroll |
+| `axis` | `"vertical"`, `"horizontal"`, `"both"`, `"none"` (aliases `"y"`, `"x"`, `"xy"`, `"hidden"`) — **required**, and it is the content's main axis too | — | Scroll |
 | `overscroll` | px of preload band kept encoded beyond each edge | the scroll default | Scroll |
 
 `scroll` is no longer a property: the axis is the tag's. `scroll-offset-x`/`scroll-offset-y`
@@ -171,7 +171,7 @@ uses, and `transform` is the same thing in its general form.
 | `wrap` | `"wrap"`, `"nowrap"`, `"balance"` | `wrap` |
 | `align` | `"start" "center" "end"` | `start` |
 | `selectable`, `editable` | flags | off |
-| `variations` | `riode::text::Variations::new().weight(…)` | — |
+| `variations` | a variable-font axis list — the literal `"opsz 32, wght 320"`, or `riode::text::Variations::parse(…)` | — |
 | `features` | `"smcp, tabular-nums"` | — |
 | `decoration` | `"underline"`, `"line-through"`, `"overline"`, joined with `\|` | none |
 | `split` | `"chars"` / `"words"` / `"lines"` — one piece per unit, for staging | whole run |
@@ -197,7 +197,10 @@ Every name in this table is an **imported marker**, not a built-in attribute —
 omit the line because the snippet harness injects it, but a file you write needs it:
 
 ```rust
-use riode::paint::props::{blur, fill, mask, opacity, rounded, shadow, stroke};
+use riode::paint::props::{
+    blend, blur, fill, filter, glass, glass_tint, mask, opacity, outline, rounded, shadow,
+    squircle, stroke, superellipse,
+};
 // now `fill=`, `rounded=`, `blur=` … are attributes of the tag
 ```
 
@@ -209,29 +212,43 @@ exactly the kind of asymmetry a reference exists to state rather than leave to a
 | :--- | :--- | :--- |
 | `fill` | colour string/`Color`/gradient, or any producer of a `Paint` (`fill={move \|\| Paint::from(c.get())}`) | Fills & shapes |
 | `rounded` | px — one number; four corners are `shape="rounded a b c d"` | Fills & shapes |
+| `squircle` | px radius at exponent `4.0`; any other exponent is `superellipse` or `shape="squircle r e"` | Fills & shapes |
+| `superellipse` | a `(radius, exponent)` pair — `2.0` is a circle, larger is flatter | Fills & shapes |
 | `shape` | `"rounded a b c d"`, `"squircle r e"`, `"rect"` | Fills & shapes |
-| `outline` | px width (+ colour) | Fills & shapes |
+| `stroke` | a `(width, colour)` pair, painted **inside** the outline (the border eats into the box) — or `stroke!`'s grammar | Fills & shapes |
+| `outline` | a `(width, colour, gap)` triple — the gap is the space between the edge and the ring | Fills & shapes |
 | `shadow` | `"ox oy blur spread color"` | Shadows |
+| `mask` | a `Mask` value — the mask itself, not one stage: `mask={Mask::new(MaskBox::new(24.0)).subtract(…)}` | Paint model |
 | `opacity` | 0.0–1.0 | Opacity |
 | `blur` | px — the backdrop blur behind the surface | Effects |
-| `filter` | the CSS filter-function grammar | Effects |
+| `filter` | the CSS filter-function grammar; a comma list is one pass per member, left to right | Effects |
+| `blend` | a blend mode, as a word (`blend="multiply"`) or a `BlendMode` | Paint model |
+| `glass` | a `Glass` value, or `glass={{ frost: 20.0, backend: Verbatim }}` | Paint model |
+| `glass-tint` | a `(colour, alpha)` pair — the tint a glass surface lays over what it blurs | Paint model |
 | `transform` | `Transform::…` list | Transform |
+
+`filter-chain` exists as the lowering target of `filter`'s comma list and as a row of its own, but
+only a producer reaches it: `filter-chain={vec![…]}` is a trait error, because the prop wants a
+`FnOnce() -> Vec<ColorMatrix>` and not the `Vec` itself. Write the comma grammar instead.
 
 ## Animation & presence props (every element)
 
 | Prop | Takes | Page |
 | :--- | :--- | :--- |
 | `transition` | `Transition::…`, or the string grammar `"spring:snappy"`, `"ease-out 250ms"` — parsed while compiling | Transitions |
-| `x_when` / `y_when` | the two props that ride it: a gate plus a value, glided instead of snapped | Transitions |
+| `x` / `y` under an arm | the two placement props that ride `transition=`: `if @hovered { x=40 }` glides, a plain `x=40` snaps | Transitions |
 | `enter` | a phase — `"opacity 0 y 20"`, `"scale 0.94"` | Transitions |
 | `exit` | a phase, same vocabulary, plus `ease <secs> [curve]` and `stagger <secs>` | Transitions |
 | `from` + `timeline` | a scroll-driven pair: a phase pose (`from="opacity 0 y 24"`) and the band that drives it (`timeline="view entry 0% cover 40%"`). One without the other is a compile error | Scroll |
 | `layout-motion` | `"none"` opts one box out of the builtin FLIP | Transitions |
 
-A `_when` suffix exists on several props (`w_when`, `h_when`, `z_when`,
-`transform_when`, and the generic `prop_when`), and they all mean one thing: a
-condition plus a value, last active wins. Only `x_when` and `y_when` are routed
-through the box's `transition` today; the rest swap immediately.
+There is no `_when` twin to learn, and no `x_when=` to write: the arm **is** the
+conditional form. Every gated name lowers through one door — `prop_when` on the
+element, `text_prop_when` on a text run — so `if @vertical { col }` and
+`if @pressed { transform="scale 0.96" }` are the same shape as `if @hovered { x=40 }`.
+The resolution rule is *the last active arm wins, else the base*. Only a gated `x`
+or `y` is routed through the box's `transition` today; every other arm swaps
+immediately.
 
 ## Handlers & identity (every element)
 
@@ -258,9 +275,10 @@ twin — the difference is one word in the closure, not a second attribute.
 A reorder list's move is not an event: it is `riode::dsl::reorder::ReorderState::on_reorder(…)`, a call on
 the state the list owns — see [Drag & reorder](/docs/drag-reorder).
 
-The member is written **kebab** (`on:pointer-down`); the snake spelling parses too —
-one member, two spellings — but kebab is what the docs and the errors use. The
-namespace is not the engine's private vocabulary: a component declares its own record
+The member is written **kebab** (`on:pointer-down`) and nothing else: `on_click` is
+refused by name, and so is `on-click` — the second with a message saying an event is a
+member of the `on` namespace. The namespace is not the engine's private vocabulary: a
+component declares its own record
 with `#[props(default_namespace = "on")]` and takes it with `#[expand] on: Listener`,
 so `<Chip on:click={…}>` resolves against *its* member list. See
 [Components](/docs/components).
@@ -279,7 +297,7 @@ immediately, and the diff stays readable.
 
 | Changing | Costs |
 | :--- | :--- |
-| paint (`fill`, `transform`, `z`, `surface`) | re-encode only — no reflow |
+| paint (`fill`, `stroke`, `shadow`, `transform`, `z`) | re-encode only — no reflow |
 | layout (`w`, `h`, `visible`, gaps) | re-measure + re-layout |
 | presence | mount/unmount of the subtree |
 

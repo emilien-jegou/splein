@@ -21,6 +21,7 @@ pub fn Pg13_Spinner() -> impl IntoElement {
     });
 
     view! {
-        <g transform={Transform::from_rotation_degrees(angle.get())}>"⟳"</g>
+        // the producer, not `.get()`: a plain Transform is a build-time snapshot
+        <g transform={move || Transform::from_rotation_degrees(angle.get())}>"⟳"</g>
     }
 }

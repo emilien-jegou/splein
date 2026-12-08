@@ -227,7 +227,7 @@ slots written next to it:
 | release | `PointerEvent` with `Up`, then `ClickInfo` | `on:pointer-up`, `on:click` |
 | move | `PointerEvent` with `Move` | `on:pointer-move` |
 | drag | `DragInfo` — started, step, ended | `on:drag-start`, `on:drag-step`, `on:drag-end` |
-| wheel | `WheelInfo`, carrying its `ScrollPhase` | the viewport's own wheel handling |
+| wheel | `WheelInfo`, whose `phase` is a `GesturePhase` | the viewport's own wheel handling |
 | hover | `HoverInfo` on the node entered | `on:pointer-enter` / `on:pointer-leave` |
 | key | `KeyEvent` | `on:key` |
 

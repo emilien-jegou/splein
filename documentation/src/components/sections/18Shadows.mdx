@@ -96,8 +96,9 @@ outer ring.
 ```
 
 Stacks and tokens have both forms too: `shadow="0 2 4 #0002, 0 8 16"` is
-`Shadow::drop((0, 2), 4, Color::hex_alpha(0x000000, 0.13)).drops(&[(0, 8, 16)])`,
-and `shadow="8"` — the bare-number elevation — is `Shadow::elevation(8.0)`.
+`Shadow::drop((0, 2), 4, Color::hex_alpha(0x000000, 0.13)).drops(&[(0.0, 8.0, 16.0)])`
+— and those are `f32` triples, so an integer literal does not reach them. `shadow="8"`,
+the bare-number elevation, is `Shadow::elevation(8.0)`.
 `inset` is a flag on the same shadow, not a different pass.
 
 There is a third: the grammar as a value, for a shadow that lives in Rust —
