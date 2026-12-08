@@ -238,34 +238,56 @@ value.
 `Option` keeps both meanings unchanged: a slot of `Option<T>` accepts `impl IntoProp<Option<T>>`, and
 `Prop<Option<T>>` stays the dynamically-absent case.
 
-**Consequence for a component, and the one sentence a user has to learn.** A `Prop` in the props
-struct is necessary but not sufficient, because the body runs once: the component must **pass, not
-read**.
+**The parameter type is the contract, and the body never converts.** A component body runs once, so a
+`Prop` in the props struct is necessary but not sufficient: the component **passes**, it does not
+read. The child slot already does the rest, because a container's run is
+`&mut dyn FnMut(Prop<String>) -> Element` — every text child is stored as a `Prop<String>` and read
+per frame. So the signature alone decides liveness, and the body is identical in both cases:
 
 ```rust
 #[component]
-fn Card(label: Prop<String>) -> impl IntoElement {
-    view! { <g><text>{label}</text></g> }     // live: interpolation formats inside a computed! closure
+fn Card(label: Signal<String>) -> impl IntoElement {
+    view! { <g>{label}</g> }          // live: the child slot holds the binding, not the string
 }
 
 #[component]
-fn Badge(label: Prop<String>) -> impl IntoElement {
-    let text = label.evaluate();             // a snapshot, by construction — and it looks identical
-    view! { <g><text>{text}</text></g> }
+fn Badge(label: String) -> impl IntoElement {
+    view! { <g>{label}</g> }          // static: a value is a `Prop::Static`
+}
+
+#[component]
+fn Themed(accent: Ctx<Color>) -> impl IntoElement {
+    view! { <g fill={accent} /> }     // the one source the slots do not carry yet — see below
 }
 ```
 
-The first is live because `text_child` already wraps a holed literal in `computed!(move || format!(…))`
-and reads each hole through `FmtRead`; the missing piece is `FmtRead for Prop<T>`. The second is a
-frozen string, and no type or lint distinguishes it from the first. The rule: *a prop is a binding;
-read it only where something re-evaluates — an element prop, a `computed`, or a `{…}` child. A
-component body never reads; it passes.* A decision that depends on a prop's value is a `{…}` or `if`
-segment, which re-evaluates, not a statement in the body.
+`IntoSplice` already carries four of these: `String` and `&'static str` splice a static run,
+`Prop<String>` splices itself, and `Signal<T: Display>`/`Computed<T: Display>` splice
+`map(to_string).into_prop()` — a reactive run, not a snapshot (`dsl/splice.rs`). `evaluate()` therefore
+has no place in a component body: it is the one spelling that turns a binding into a photograph, it
+looks like the live version, and the only reason to want it is a `if`/`match` that should be a child
+segment instead.
+
+**The two gaps that stop this from being the whole story.** A `Ctx<T>` is not in the child list (nor in
+the paint slot), so the theme case — the one every app writes — is the one that fails. And the
+generated component setter takes `impl Into<T>`, so a `Prop<String>` parameter accepts a `Prop<String>`
+and nothing else: `label="hi"` does not compile. `impl IntoProp<T>` fixes the second and makes the
+parameter type a declaration of *sources* rather than of one type.
+
+**Why the child list is hand-written, and what replaces it.** `IntoSplice` is not generic over text
+sources for a stated reason: `impl<T: IntoElement> IntoSplice for T` is the element blanket, and a
+blanket over `IntoProp<String>` beside it cannot be proven disjoint — "two local traits, no way to
+prove a future type implements only one". The answer is the same move as this section's: **one
+`Child`** (`Element` | `Text(Prop<String>)` | `List`), a single `impl<T: Into<Child>> IntoSplice for T`,
+and one `From` impl per source on `Child`. Then the list disappears, `Ctx`, `Option`, `Signal<T>` and
+`Vec<T>` compose through the same conversion, and the child slot and the prop slot are one design
+instead of two parallel enumerations.
 
 **Cost.** Delete `IntoPropValue` (23 impls, plus every signature that names it); delete the identity
 half of `IntoProp` (the value blanket covers it); turn the leaf `impl Into<X>` setters into
-`impl IntoProp<X>`; drop the eager `.evaluate()`/`.into()` in the generated component setters; add
-`FmtRead for Prop<T>`. It is wide and mechanical, and it removes code rather than adding it.
+`impl IntoProp<X>`; drop the eager `.evaluate()`/`.into()` in the generated component setters; replace
+`IntoSplice`'s text list with `Child`. It is wide and mechanical, and it removes code rather than
+adding it.
 
 ## The prop grammar
 
@@ -537,7 +559,11 @@ this and every one of them was an `Option` or a signal:
 <text fs=13>{message}</text>        // Option<String> — "expected String"
 ```
 
-A child that accepts anything `Display` would fix nine pages and one concept.
+The container is the spelling that works, and it is the one to teach: `<g>{…}</g>` splices through
+`IntoSplice`, which already accepts numbers, `bool`, `Option<T>`, `Prop<String>`, `Signal<T: Display>`
+and `Computed<T: Display>` — so `<g>{label}</g>` is live where `<text>{label}</text>` is an error. The
+leaf is not merely stricter, it is stricter in a way that pushes a reader toward the wrapper form the
+passthrough exists to remove.
 
 🌀 **A bare identifier is not text.** `>Frosted</g>` is `RawText` and fails as "unsupported child node";
 it must be `>\"Frosted\"</g>`. A page written that way looks completely normal.
