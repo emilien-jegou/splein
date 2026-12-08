@@ -2,6 +2,7 @@
 
 #[cfg(feature = "devtools")]
 mod applied_props;
+mod flow_overrides;
 pub mod handlers;
 pub mod shorthands;
 pub mod syntax;
@@ -78,7 +79,13 @@ pub struct GroupElement {
     pub surface: Option<Prop<Chain>>,
     pub after_children: Option<Prop<Chain>>,
     pub composite: Option<Prop<Chain>>,
+    /// The static flow base: direction, gap, alignment and the rest, as the style holds them.
+    ///
+    /// A flow field that a caller states *live* lives in [`GroupElement::flow`] instead, as one `Prop`;
+    /// the two are folded together wherever the layout is read, so there is one value and not two.
     pub layout: LayoutConfig,
+    /// The flow fields a caller can state live — one `Prop` per field, folded over `layout`.
+    pub(crate) flow: flow_overrides::FlowOverrides,
     /// The box's margin, as the parts the author wrote, in `Margin`'s own precedence — the twin of
     /// [`GroupElement::padding`], one field the `m`/`mx`/`my`/`mt`/`mb`/`ml`/`mr` parts merge into.
     pub margin: Prop<Margin>,
@@ -1002,17 +1009,10 @@ impl GroupElement {
         self.conditional_y.push((Rc::new(condition), y.into_prop()));
         self
     }
-    pub fn flow_wrap(mut self, w: impl Into<FlowWrap>) -> Self {
-        self.layout.flow_wrap = w.into();
-        self
-    }
-    pub fn flow_wrap_when(
-        mut self,
-        condition: impl Fn() -> bool + 'static,
-        flow_wrap: impl Into<FlowWrap>,
-    ) -> Self {
-        let flow_wrap = flow_wrap.into();
-        self.push_conditional_layout(condition, move |layout| layout.layout.flow_wrap = flow_wrap);
+    pub fn flow_wrap(mut self, w: impl IntoProp<FlowWrap>) -> Self {
+        let base = self.layout.flow_wrap;
+        let current = self.flow.flow_wrap.take();
+        self.flow.flow_wrap = crate::group::flow_overrides::flow_field(&self.gate, current, base, w);
         self
     }
     pub fn layout_presence<P: IntoProp<LayoutPresence>>(mut self, p: P) -> Self {
@@ -1165,7 +1165,9 @@ impl GroupElement {
             height: visuals.height,
             transform: visuals.transform,
             paint: static_paint,
-            layout: self.layout,
+            // The static read of the flow: a field the caller stated live is folded in here too, so the
+            // style's first frame and every drain afterwards agree.
+            layout: self.flow.fold(self.layout),
             padding: self.padding.evaluate(),
             clip: self.clip,
             cursor: self.cursor,
@@ -1308,12 +1310,13 @@ impl GroupElement {
             || self.margin.is_dynamic()
             || self.overscroll.is_dynamic()
             || self.is_overlay.is_dynamic()
-            || self.isolate_children.is_dynamic();
+            || self.isolate_children.is_dynamic()
+            || self.flow.is_live();
         let group_layout = (!self.conditional_layout.is_empty() || live_layout).then(|| {
             let base = DynamicGroupLayout {
                 margin: self.margin.evaluate(),
                 padding: self.padding.evaluate(),
-                layout: self.layout,
+                layout: self.flow.fold(self.layout),
                 clip: self.clip,
                 position: self.position,
                 anchor: self.anchor,
@@ -1324,6 +1327,8 @@ impl GroupElement {
                 is_overlay: self.is_overlay.evaluate(),
             };
             let conditional_layout = self.conditional_layout.clone();
+            let flow = self.flow.clone();
+            let flow_base = self.layout;
             let padding = self.padding.clone();
             let margin = self.margin.clone();
             let overscroll = self.overscroll.clone();
@@ -1333,6 +1338,7 @@ impl GroupElement {
                 let mut current = DynamicGroupLayout {
                     padding: padding.evaluate(),
                     margin: margin.evaluate(),
+                    layout: flow.fold(flow_base),
                     overscroll: overscroll.evaluate(),
                     isolate_children: isolate_children.evaluate(),
                     is_overlay: is_overlay.evaluate(),

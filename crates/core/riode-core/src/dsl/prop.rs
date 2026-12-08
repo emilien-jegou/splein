@@ -37,6 +37,38 @@ impl IntoProp<Sizing> for f32 {
     }
 }
 
+/// The identity conversions for the flow vocabulary: a value that already has the field's type.
+///
+/// Each one is the plain write. A *live* flow field is a `Prop<T>` from a signal or a closure, which
+/// the identity impl says nothing about — that is the point: `justify={space}` composes, `justify=Center`
+/// is static.
+macro_rules! impl_flow_prop {
+    ($($ty:ty),* $(,)?) => {
+        $(impl IntoProp<$ty> for $ty {
+            fn into_prop(self) -> Prop<$ty> {
+                Prop::Static(self)
+            }
+        })*
+    };
+}
+
+impl_flow_prop!(
+    crate::foundation::Direction,
+    crate::foundation::Distribution,
+    crate::foundation::Alignment,
+    crate::foundation::Gap,
+    crate::foundation::FlowWrap,
+    crate::foundation::Place,
+);
+
+/// A number where the field takes a constructed value: `gap=8.0` is `Gap::both(8.0)`, the same
+/// conversion `Gap::from` does for the integer spellings.
+impl IntoProp<crate::foundation::Gap> for f32 {
+    fn into_prop(self) -> Prop<crate::foundation::Gap> {
+        Prop::Static(crate::foundation::Gap::both(self))
+    }
+}
+
 impl IntoProp<Transform> for Transform {
     fn into_prop(self) -> Prop<Transform> {
         Prop::Static(self)

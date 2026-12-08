@@ -79,6 +79,22 @@ item carries a priority: `p1` is "an app author meets this today".
 
 ## p2 — the shape is wrong, the work is larger
 
+- [ ] 🧭 **A `<g>` can switch axis but cannot state a spacing, so the two cannot be written together** —
+  `if @open { col } if !@open { row }` on a `<g>` compiles (an AXIS row is legal *conditionally*), and
+  `gap` is refused on `<g>` outright ("`gap` states how a container's children flow, so it belongs to
+  `<col>`/`<row>`"), including inside an arm. So a box that picks its axis from an axis of its own has no
+  way to state the gap for each arm: the `<col>`/`<row>` tag is the only place `gap` lives, and it
+  refuses a contradicting arm ("`<col>` already states its main axis; drop `row`").
+  - Why: these two rules were written independently — one protects `<g>` from claiming a flow, the other
+    protects `<col>` from being contradicted — and each is reasonable alone. Together they make the one
+    thing an axis arm is *for* (a box whose flow follows its state) unwritable.
+  - Where: `macros/src/engine/generic.rs` (`reject_flow`), `macro-support/src/schema/group.rs`
+    (`AXIS` rows).
+  - Gate: one spelling lets a box state its axis and its gap per arm. The likeliest shape is to let
+    `<col>`/`<row>` accept an axis arm that *replaces* their own (`<col if @wide { row gap=40 }>`), since
+    the tag is already the flow's owner and "the tag states the base, an arm overrides it" is the rule
+    every other prop follows.
+
 - [ ] 🧭 **A component's dispatch macro leaves crate-root scope** — `#[macro_export] macro_rules! Card_attr`
   means two components named `Card` in two modules collide crate-wide, and `<module::Card>` is refused, so
   there is no workaround.

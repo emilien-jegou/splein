@@ -202,6 +202,11 @@ fragment but an opening example may not.
     take a value *or* a producer (`overscroll={producer}`), which the reference lists as plain values.
     The rule a page can state in one line: a part merges, a value composes, and an arm that is off
     leaves whatever the box already said.
+  - Flow half (2026-12-16): `col`, `row`, `justify`, `items`, `place`, `gap`, `gap_x`, `gap_y` and
+    `flow_wrap` compose an arm too, so `if @pressed { gap=16 }` on a `<col>` states the spacing while the
+    arm holds and gives the tag's own `gap` back when it does not, and `justify`/`items`/`place` take a
+    live value (`justify={space}`) where the reference lists enumerated words only. A page states the
+    rule once: a flow field is a value, so an arm replaces it and an inert arm restores it.
   - Third half (2026-12-16): the geometry values join them — `w`, `h`, `z`, `transform`, `visible`,
     `scroll_offset_x`, `scroll_offset_y` all read a base *and* accept an arm, so `w=100 if @wide { w=320 }`
     needs no `_when` spelling and the reference's "arms" column is one rule for every value now, not a

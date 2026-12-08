@@ -1,5 +1,6 @@
 // Responsibility: Ergonomic Tailwind layout, alignment, and spacing shorthands for GroupElement.
 
+use crate::group::flow_overrides::flow_field;
 use crate::group::GroupElement;
 use riode_core::reactive::prop::IntoProp;
 use riode_core::foundation::{
@@ -9,10 +10,10 @@ use riode_core::foundation::{
 pub trait GroupShorthands: Sized {
     fn col(self) -> Self;
     fn row(self) -> Self;
-    fn justify(self, d: impl Into<Distribution>) -> Self;
-    fn items(self, a: impl Into<Alignment>) -> Self;
-    fn place(self, p: impl Into<Place>) -> Self;
-    fn gap(self, g: impl Into<Gap>) -> Self;
+    fn justify(self, d: impl IntoProp<Distribution>) -> Self;
+    fn items(self, a: impl IntoProp<Alignment>) -> Self;
+    fn place(self, p: impl IntoProp<Place>) -> Self;
+    fn gap(self, g: impl IntoProp<Gap>) -> Self;
     fn gap_x(self, px: impl riode_core::dsl::prop::Px) -> Self;
     fn gap_y(self, px: impl riode_core::dsl::prop::Px) -> Self;
     fn p(self, v: impl IntoProp<Padding>) -> Self;
@@ -32,116 +33,62 @@ pub trait GroupShorthands: Sized {
 }
 
 impl GroupElement {
-    pub fn col_when(mut self, condition: impl Fn() -> bool + 'static) -> Self {
-        self.push_conditional_layout(condition, |layout| {
-            layout.layout.direction = Direction::Vertical
-        });
-        self
-    }
-    pub fn row_when(mut self, condition: impl Fn() -> bool + 'static) -> Self {
-        self.push_conditional_layout(condition, |layout| {
-            layout.layout.direction = Direction::Horizontal
-        });
-        self
-    }
-    pub fn justify_when(
-        mut self,
-        condition: impl Fn() -> bool + 'static,
-        distribution: impl Into<Distribution>,
-    ) -> Self {
-        let distribution = distribution.into();
-        self.push_conditional_layout(condition, move |layout| {
-            layout.layout.distribution = distribution
-        });
-        self
-    }
-    pub fn items_when(
-        mut self,
-        condition: impl Fn() -> bool + 'static,
-        alignment: impl Into<Alignment>,
-    ) -> Self {
-        let alignment = alignment.into();
-        self.push_conditional_layout(condition, move |layout| layout.layout.alignment = alignment);
-        self
-    }
-    pub fn place_when(
-        mut self,
-        condition: impl Fn() -> bool + 'static,
-        place: impl Into<Place>,
-    ) -> Self {
-        let place = place.into();
-        self.push_conditional_layout(condition, move |layout| {
-            layout.layout.alignment = place.items;
-            layout.layout.distribution = place.justify;
-        });
-        self
-    }
-    pub fn gap_when(
-        mut self,
-        condition: impl Fn() -> bool + 'static,
-        gap: impl riode_core::dsl::prop::Px,
-    ) -> Self {
-        let gap = gap.px();
-        self.push_conditional_layout(condition, move |layout| layout.layout.gap = Gap::both(gap));
-        self
-    }
-    pub fn gap_x_when(
-        mut self,
-        condition: impl Fn() -> bool + 'static,
-        gap: impl riode_core::dsl::prop::Px,
-    ) -> Self {
-        let gap = gap.px();
-        self.push_conditional_layout(condition, move |layout| layout.layout.gap_x = Some(gap));
-        self
-    }
-    pub fn gap_y_when(
-        mut self,
-        condition: impl Fn() -> bool + 'static,
-        gap: impl riode_core::dsl::prop::Px,
-    ) -> Self {
-        let gap = gap.px();
-        self.push_conditional_layout(condition, move |layout| layout.layout.gap_y = Some(gap));
-        self
-    }
+    /// The main axis, as an arm of its own: `if @wide { col }` is this setter under a gate.
     pub fn col(mut self) -> Self {
-        self.layout.direction = Direction::Vertical;
+        let base = self.layout.direction;
+        let current = self.flow.direction.take();
+        self.flow.direction = flow_field(&self.gate, current, base, Direction::Vertical);
         self
     }
     pub fn row(mut self) -> Self {
-        self.layout.direction = Direction::Horizontal;
+        let base = self.layout.direction;
+        let current = self.flow.direction.take();
+        self.flow.direction = flow_field(&self.gate, current, base, Direction::Horizontal);
         self
     }
-    pub fn justify(mut self, d: impl Into<Distribution>) -> Self {
-        self.layout.distribution = d.into();
+    pub fn justify(mut self, d: impl IntoProp<Distribution>) -> Self {
+        let base = self.layout.distribution;
+        let current = self.flow.distribution.take();
+        self.flow.distribution = flow_field(&self.gate, current, base, d);
         self
     }
-    pub fn items(mut self, a: impl Into<Alignment>) -> Self {
-        self.layout.alignment = a.into();
+    pub fn items(mut self, a: impl IntoProp<Alignment>) -> Self {
+        let base = self.layout.alignment;
+        let current = self.flow.alignment.take();
+        self.flow.alignment = flow_field(&self.gate, current, base, a);
         self
     }
     /// CSS's `place-content` word: `items` + `justify` in one — one value
     /// sets both axes, two values are `<cross> <main>` (T2.1).
-    pub fn place(mut self, p: impl Into<Place>) -> Self {
-        let place = p.into();
-        self.layout.alignment = place.items;
-        self.layout.distribution = place.justify;
+    pub fn place(mut self, p: impl IntoProp<Place>) -> Self {
+        let place = p.into_prop();
+        let (base_a, base_d) = (self.layout.alignment, self.layout.distribution);
+        let (current_a, current_d) = (self.flow.alignment.take(), self.flow.distribution.take());
+        self.flow.alignment = flow_field(&self.gate, current_a, base_a, place.clone().map(|p| p.items));
+        self.flow.distribution = flow_field(&self.gate, current_d, base_d, place.map(|p| p.justify));
         self
     }
     /// One to two values: `gap=8` is both axes, `gap="8 16"` is the
     /// positional pair — main first, then cross (T2.2).
-    pub fn gap(mut self, g: impl Into<Gap>) -> Self {
-        self.layout.gap = g.into();
+    pub fn gap(mut self, g: impl IntoProp<Gap>) -> Self {
+        let base = self.layout.gap;
+        let current = self.flow.gap.take();
+        self.flow.gap = flow_field(&self.gate, current, base, g);
         self
     }
     // T5.5: the physical names point at the physical axes — `gap_x` is the
     // horizontal spacing in every direction, `gap_y` the vertical one. The
     // solver folds them into the flow-relative gap by direction.
     pub fn gap_x(mut self, px: impl riode_core::dsl::prop::Px) -> Self {
-        self.layout.gap_x = Some(px.px());
+        let base = self.layout.gap_x;
+        let current = self.flow.gap_x.take();
+        self.flow.gap_x = flow_field(&self.gate, current, base, Some(px.px()));
         self
     }
     pub fn gap_y(mut self, px: impl riode_core::dsl::prop::Px) -> Self {
-        self.layout.gap_y = Some(px.px());
+        let base = self.layout.gap_y;
+        let current = self.flow.gap_y.take();
+        self.flow.gap_y = flow_field(&self.gate, current, base, Some(px.px()));
         self
     }
     /// Padding on all four sides — `p=12`, or a live amount: `p={space}`.
@@ -238,22 +185,22 @@ impl GroupElement {
 
 impl GroupShorthands for GroupElement {
     fn col(self) -> Self {
-        self.col()
+        GroupElement::col(self)
     }
     fn row(self) -> Self {
-        self.row()
+        GroupElement::row(self)
     }
-    fn justify(self, d: impl Into<Distribution>) -> Self {
-        self.justify(d)
+    fn justify(self, d: impl IntoProp<Distribution>) -> Self {
+        GroupElement::justify(self, d)
     }
-    fn items(self, a: impl Into<Alignment>) -> Self {
-        self.items(a)
+    fn items(self, a: impl IntoProp<Alignment>) -> Self {
+        GroupElement::items(self, a)
     }
-    fn place(self, p: impl Into<Place>) -> Self {
-        self.place(p)
+    fn place(self, p: impl IntoProp<Place>) -> Self {
+        GroupElement::place(self, p)
     }
-    fn gap(self, g: impl Into<Gap>) -> Self {
-        self.gap(g)
+    fn gap(self, g: impl IntoProp<Gap>) -> Self {
+        GroupElement::gap(self, g)
     }
     fn gap_x(self, px: impl riode_core::dsl::prop::Px) -> Self {
         self.gap_x(px)
@@ -314,18 +261,20 @@ mod tests {
     /// fails if `gap` ever becomes logical again.
     #[test]
     fn every_gap_spelling_names_a_direction_rather_than_an_axis() {
+        // The read every consumer uses: the live fields folded over the static base.
+        let layout = |el: &GroupElement| el.flow.fold(el.layout);
         let col = GroupElement::default().col().gap(8.0).gap_x(16.0).gap_y(4.0);
-        assert_eq!(col.layout.gap_x, Some(16.0));
-        assert_eq!(col.layout.gap_y, Some(4.0));
+        assert_eq!(layout(&col).gap_x, Some(16.0));
+        assert_eq!(layout(&col).gap_y, Some(4.0));
         // Folded against the direction: a col's main axis is vertical, so main is `gap_y`.
-        assert_eq!(col.layout.effective_gap().along(Direction::Vertical), (4.0, 16.0));
+        assert_eq!(layout(&col).effective_gap().along(Direction::Vertical), (4.0, 16.0));
 
         let row = GroupElement::default().row().gap(8.0).gap_x(16.0);
-        assert_eq!(row.layout.effective_gap().along(Direction::Horizontal), (16.0, 8.0));
+        assert_eq!(layout(&row).effective_gap().along(Direction::Horizontal), (16.0, 8.0));
 
         // An undeclared physical axis falls back to `gap`.
         let plain = GroupElement::default().col().gap(8.0);
-        assert_eq!(plain.layout.effective_gap().along(Direction::Vertical), (8.0, 8.0));
+        assert_eq!(layout(&plain).effective_gap().along(Direction::Vertical), (8.0, 8.0));
 
         // And the pair form does not flip with the direction: `gap="8 16"` is 8 between rows and
         // 16 between columns in a `<col>` *and* in a `<row>`.

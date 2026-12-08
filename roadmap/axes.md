@@ -155,7 +155,6 @@ should not — a `&'static [AxisSpec]` cannot hold a type. The declaration's *ac
 
 > `@name` is not a flag, it is a read of the tag's declared axis. The declaration says the type, so
 > the read is typed: `@name` lowers to the group's own accessor.
-
 ```rust
 #[axes]
 struct DownloadAxes { progress: f32, status: Status }
@@ -166,7 +165,6 @@ struct DownloadAxes { progress: f32, status: Status }
 
 The macro names the **accessor**, never the type. `Axis<f32>` in hand, the rest of the expression is
 ordinary Rust, checked by ordinary inference:
-
 ```rust
 if @progress >= 0.8 { … }          // Axis<f32>.get() >= 0.8        — 0.8 infers as f32
 if @status == Status::Failed { … } // Axis<Status>.get() == …       — a struct/enum axis
@@ -212,34 +210,36 @@ That is the "vacuously true" shape: nothing to audit, because a mismatch cannot 
   - Gate: `rg "fn [a-z0-9_]+_when\b"` finds only `use_interval_when`; `conditional_setters_probe.rs` is
     deleted with the setters it pins; `<g w={100} if @hovered { w=320 } />` still compiles and its arm
     resolves through `Prop::when`.
-  - **Both shapes landed 2026-12-16: 24 names, 24 twins gone.** `GroupElement::gated(condition, |g| g.p(8))`
-    runs the *ordinary* setter with the condition in force, so no twin is left to drift: the schema
-    marks the name `GATED` and the lowering calls it plainly inside `gated`. Two helpers cover it —
-    `arm_part` (a part merges, its identity when off) and `arm_or` (a value composes, the base when
-    off, the type's default when no base).
+  - **33 names, 33 twins gone.** `GroupElement::gated(condition, |g| g.p(8))` runs the *ordinary* setter
+    with the condition in force, so no twin is left to drift: the schema marks the name `GATED` and the
+    lowering calls it plainly inside `gated`. Three helpers cover it — `arm_part` (a part merges, its
+    identity when off), `arm_or` (a value composes, the base when off), and `flow_field` (a flow field,
+    the base when off, the caller's own write as that base).
   - **The merged families: padding and margin (14 names).** One `Prop<Padding>` the parts merge into,
     an inactive arm contributing the merge's *identity* rather than a zero: `if @pressed { p=16 }` over
-    `p=4` reads 4 while the arm is off, because `Padding::ZERO` states nothing about any side (probe:
-    `padding_part_probe.rs`). Margin is the same field and the same seven names.
+    `p=4` reads 4 while the arm is off (probe: `padding_part_probe.rs`). Margin is the same field.
   - **The replacing family: `is_overlay`, `overscroll`, `isolate_children`, `w`, `h`, `z`, `transform`,
     `visible`, both scroll offsets.** One-value props, so an arm is the base's `when` and an inactive
-    arm leaves the base standing (probe: `gated_value_probe.rs`: 100 → 320 → 100 through the engine).
-    The three layout ones were static before, so `overscroll={producer}` is new.
-  - **18 twins and two `prop_when` remain, and none is unblocked.** `col`/`row`/`justify`/`items`/
-    `place`/`flow_wrap` write `LayoutConfig`, a core type shared with the style; `clip`/`gap` are
-    part/whole cases whose siblings cannot say "unstated" (`ClipAxes` and `Gap` have no absent axis);
-    `scrollable` implies `clip`, so a gated one has to gate a side effect; `position`/`anchor`/
-    `aspect_ratio` have no `IntoProp` for their value types; and `x`/`y` are blocked by the finding
-    below. So "delete the setters" is really "make every layout slot a `Prop`" — what the padding slice
-    demonstrates, and the same refactor `clunky.md`'s five-length-types item is gated on. **The component
-    tag's half closed 2026-12-16 without it**: `DynamicBindings` gained a `margin` rule, so
-    `if @open { m=8 }` merges over the body's margin per frame.
+    arm leaves the base standing (probe: `gated_value_probe.rs`: 100 → 320 → 100). The three layout
+    ones were static before, so `overscroll={producer}` is new.
+  - **9 twins and two `prop_when` remain.** `clip` (with `clip_x`/`clip_y`) is part/whole with no absent
+    axis in `ClipAxes`; `scrollable` implies `clip`, so a gated one gates a side effect; `position`/
+    `absolute`/`anchor`/`aspect_ratio` have no `IntoProp`; `scroll` names a viewport; `x`/`y` are blocked
+    by the transition finding below.
+  - **The flow family landed 2026-12-16 (9 twins): `col`, `row`, `justify`, `items`, `place`, `gap`,
+    `gap_x`, `gap_y`, `flow_wrap`.** `layout` stays the static base and `GroupElement::flow`
+    (`FlowOverrides`) holds one `Prop` per field; the snapshot folds them over the base, so a live field
+    is live because the layout drain re-resolves the snapshot — the same reason `margin` is. The setters
+    compose through `flow_field`: the arm while it holds, the base while it does not, and the base is
+    the caller's own write when there is one (probe: `flow_arm_probe.rs` moves a child 28 → 60 → 28 with
+    `if @wide { gap=40 }` on a `<col>`, no body re-running).
+  - **The component tag's half closed 2026-12-16 without any refactor**: `DynamicBindings` gained a
+    `margin` rule, so `if @open { m=8 }` merges over the body's margin per frame.
   - **The transition finding, still true.** The gated `x`/`y` path consumes the arm list *as data* —
     `transition.gates(fallback).gate_all(gates)` in `into_def` — because interpolation needs each gate
-    separately to animate an arm activating or deactivating. A composed `Prop` cannot hand that
-    structure back, so a naive deletion costs animated gated motion. The order is: layout slots become
-    `Prop`, the transition layer learns to read a composed prop's gates or the property is decided away,
-    then the setters go. Nothing here should be started by deleting a setter.
+    separately to animate an arm activating or deactivating, which a composed `Prop` cannot hand back.
+    So a naive deletion costs animated gated motion: the transition layer learns to read a composed
+    prop's gates, or the property is decided away, before the setters go.
 
   ```rust
   // today — two doors for one concept: a setter, and a conditional twin per prop
