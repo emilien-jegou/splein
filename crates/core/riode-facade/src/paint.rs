@@ -55,6 +55,16 @@ pub use riode_primitives::foundation::{LightEnvironment, LIGHT};
 pub use riode_primitives::primitives::blur::Blur;
 /// The `mask` tree itself — the value beside its three terms, for a mask assembled in code.
 pub use riode_core::foundation::mask::Mask;
+/// The `mask=` grammar read as a value — the twin of `mask="…"` and of the `mask!` macro.
+///
+/// `parse_mask` asserts in debug and cuts nothing in release, because a literal is checked while
+/// compiling: a bad string there is a dev bug and says so. `try_parse_mask` answers with the error
+/// instead, for a live `{hole}` whose text a user typed.
+///
+/// Two functions rather than a `FromStr` on `Mask`, because `Mask` is `riode-core`'s type and the
+/// mask terms — `MaskBox`, `MaskEllipse`, `MaskBand` — are the primitives'; only that crate can
+/// name both.
+pub use riode_primitives::primitives::{parse_mask, try_parse_mask};
 /// The `transform` stage, so a live transform is a value an app can name.
 ///
 /// Without this path `transform=` accepted only its grammar string: the prop takes a `Transform`,

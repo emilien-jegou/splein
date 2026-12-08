@@ -33,6 +33,21 @@ The count recomputes **from the content width on every layout pass**, so a
 `fill` parent of unknown width works with no `ResizeObserver` wiring — resize
 the window and the grid reflows live.
 
+Both spellings of `cols` read one grammar, and that grammar has a door at run
+time — a column count coming out of a settings file is not a rebuild:
+
+```rust
+use riode::foundation::{GridCols, Place};
+use std::str::FromStr;
+
+let cols = GridCols::from_str("repeat(auto-fit, 180)").unwrap();   // GridCols::Fit { min: 180.0 }
+let cols = GridCols::from_str("3").unwrap();                        // GridCols::Count(3)
+let where_ = Place::from_str("center").unwrap();                    // `place=` reads the same way
+```
+
+`cols` also takes a `u32` directly (`GridCols::from(3)`), so only the `repeat(…)`
+form needs a string.
+
 ```rust
 view! {
     <col gap=16 w="fill">

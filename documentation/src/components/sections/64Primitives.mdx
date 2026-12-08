@@ -105,6 +105,12 @@ computed.
 - The **integer colour literal is a trap**: `fill=0x18181BCC` reads the low
   three bytes and forces alpha to 1 — the `CC` silently drops. For
   translucency write `"#18181bcc"` or `Color::hex_alpha(0x18181B, 0.8)`.
+- A **string that only exists at run time** re-enters the same parser rather than
+  being reduced to a Rust constructor: `Paint::from_str`, `Shadow::from_str`,
+  `Stroke::from_str`, `OutsetStroke::from_str`, `ColorMatrix::from_str`,
+  `Shape::parse`, and `riode::paint::parse_mask` (`try_parse_mask` for a hole whose
+  text a user typed). A theme file and a view cannot drift apart, because there is
+  one parser behind both.
 
 ## The slot rule
 

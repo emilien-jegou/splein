@@ -134,6 +134,37 @@ attribute would have built.
 list does not fork either: `fill!("#f808")` is `#FF880088`, and
 `Color::from("#f80")` is the same `Color` the attribute would have built.
 
+### The same grammar at run time
+
+A string that only exists once the process is running — out of a theme file, a
+settings row, a user-typed field — goes through one of these:
+
+```rust
+use riode::paint::{parse_mask, try_parse_mask, ColorMatrix, OutsetStroke, Paint, Shape, Shadow, Stroke};
+use std::str::FromStr;
+
+let wash: Paint = Paint::from_str("linear-gradient(90deg, 0.2 red, blue 80%)").unwrap();
+let edge: Stroke = Stroke::from_str("1 #FFFFFF11").unwrap();
+let ring: OutsetStroke = OutsetStroke::from_str("2 #00000066 2").unwrap();
+let lift: Shadow = Shadow::from_str("0 8 24 #00000066").unwrap();
+let fade: ColorMatrix = ColorMatrix::from_str("saturate 1.2").unwrap();
+let cut = Shape::parse("rounded 8");
+let hole = parse_mask("box(24) minus band(45, 40)");
+```
+
+Every one of those reads the *same* parser the attribute and the macro read, so a
+spelling cannot mean one thing in a view and another in a theme. The shapes of
+the door differ on purpose: a `FromStr` where the value is the crate's own type
+(`Paint`, `Stroke`, `OutsetStroke`, `Shadow`, `ColorMatrix`), an inherent
+`Shape::parse` where the passes live in another crate and a foreign trait could
+not be implemented, and free functions for a mask — `parse_mask` asserting in
+debug (a literal was checked while compiling, so a bad one is a dev bug) and
+`try_parse_mask` answering with the error, which is what a live hole needs.
+
+A gradient stop takes **either order**: `0.2 red` reads like a hand-written stop
+list, and CSS's `red 20%` is accepted too — a fraction parses as a number and a
+colour does not, so the two cannot be confused.
+
 ## In React terms
 
 | riode | web |

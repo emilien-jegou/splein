@@ -111,6 +111,11 @@ that literal naming the colour — a colour is checked against the same vocabula
 `fill` reads, not accepted as "whatever is not a length". Layered shadows keep
 their layering, which the constructor form restates by hand.
 
+The fourth door is the one a theme file uses, where the string arrives at run
+time: `Shadow::from_str("0 8 24 #00000066")` runs the same parser and answers with
+the error instead of a value. It is a `FromStr` rather than free function because
+`Shadow` is the primitives' own type — the trait has a home.
+
 ## The same grammar on text
 
 A shadow under a glyph run is a different pass — the box stage cannot blur
