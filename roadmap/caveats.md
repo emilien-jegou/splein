@@ -22,7 +22,10 @@ nearer of two providers, so composing does not snap a context read to the wrong 
 group-layout binding at all), `axis_tests::a_reader_edge_dies_with_its_reader` (the reader edge is
 weak, so an unmounted consumer leaves nothing behind) and `conditional_setters_probe.rs` (every one of
 the forty-one `GATED` names — plus the two sizes — is called under `always()`, the count is asserted
-against the table, and an arm that returns without reading the gate panics). The failures below are ones the probes do **not** cover, and none of them
+against the table, and an arm that returns without reading the gate panics). Two flake-shaped items
+left by being attributed rather than re-run: the boundary tests read *their own* run's incidents
+(`with_run`, so a neighbouring `#[should_panic]` test can no longer decide the answer), and an axis
+default's capture error carries a generated `#[doc]` naming the axis and the remedy. The failures below are ones the probes do **not** cover, and none of them
 is a regression from this turn's work.
 
 Two sweeps back that up, and they are cheap enough to repeat. Every `*_probe.rs` and `*_tests.rs` named
@@ -93,16 +96,6 @@ true".
   - Gate: a measurement — build time and per-frame cost of a `g` with one gated spacing prop against
     one with the same value unconditional. Only worth doing if the difference shows.
 
-- [ ] 🧭 **A deliberately panicking test can fail a neighbouring test** — the panic hook is process-wide,
-  so a test that asserts the remedy for a panic (there are several, on purpose) records an incident that
-  another test's engine can pick up; `a_clean_component_is_untouched_by_the_boundary` failed once this way
-  and passed alone.
-  - Why: the boundary's incident ledger is global by design (it is what a devtools panel reads), and the
-    hook cannot know which engine a panic "belongs" to unless the panicking test is the only thing running.
-  - Where: `core/src/runtime/panic/hook.rs`, `core/src/dsl/component_boundary_tests.rs`.
-  - Gate: either the incident assertion reads its own engine's incidents only, or the panic tests run in a
-    serial block with the ledger cleared between them. Nothing here is wrong today — it is a flake.
-
 - [ ] 🧭 **`p` and `px` take different types, on purpose, and the page must say so** — `p` takes
   `IntoProp<Padding>` because its arity is the value, `px`/`py`/`pt`/… take `IntoProp<f32>` because a
   side is a length. A consequence: `px={signal}` reads a signal, while a live *whole* padding has to
@@ -112,16 +105,6 @@ true".
   - Where: `elements/src/group/shorthands.rs`, `core/src/reactive/prop.rs` (the `IntoProp<Padding>`
     impls), `documentation.md` (item queued).
   - Gate: the queued documentation item lands with the asymmetry stated.
-
-- [ ] 🧭 **An axis default is rebuilt per group and cannot capture** — `#[axe(default = …)]` is compiled
-  into a `fn` stored in a `const` spec, so the expression may not reference anything, and the value is
-  constructed each time a group's handle is built. Fine for `false`, an allocation per declaration for
-  anything owning one.
-  - Why: the error a reader gets from a capturing default is a `const`-context error naming the
-    generated function, which is not obviously about their default.
-  - Where: `macros/src/axes_group.rs` (`defaulted_spec`), `core/src/dsl/axis.rs` (`Axes::declaring`).
-  - Gate: the macro's error is given a `#[track_caller]`-style span on the expression, or the doc says
-    "a default is a value, not a closure" — the second is cheaper and probably enough.
 
 - [ ] 🧱 **`SurfaceGate` is one field per dimension** — `SurfaceProps` carries `width_when` and
   `height_when` as two `Option<SurfaceGate<Sizing>>`; a third gated dimension would be a third field,

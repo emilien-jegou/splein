@@ -40,6 +40,12 @@ fn native_spec(name: &str, runtime: &TokenStream2) -> Option<TokenStream2> {
 /// A default is a statement about the axis, not an event on it: it is what the axis reads before
 /// anything publishes one, so a declaration can answer honestly in every path instead of leaving
 /// `get()` to fail and pushing a `get_or` into every read site.
+///
+/// A **value, not a closure**: the expression is compiled into a `fn` stored in the spec's `const`, so
+/// it may not capture anything and it is evaluated each time a group's handle is built. `false` and an
+/// `Option::None` cost nothing; anything that owns an allocation is one per declaration, per group.
+/// The error a capture produces is a `const`-context error naming the generated function, which is why
+/// the sentence lives here rather than only in the page.
 fn declared_default(field: &syn::Field) -> syn::Result<Option<syn::Expr>> {
     let Some(attr) = field.attrs.iter().find(|attr| attr.path().is_ident("axe")) else {
         return Ok(None);
@@ -78,8 +84,20 @@ fn defaulted_spec(
         None => quote! { #runtime::dsl::AxisKind::Momentary },
     };
     let name_lit = syn::LitStr::new(name, proc_macro2::Span::call_site());
+    // The sentence a capture fails with names the author's axis, not only the generated function:
+    // `#[axe(default = …)]` is a value, and a value cannot reach into the body it is declared in.
+    let hint = syn::LitStr::new(
+        &format!(
+            "`@{}`: a default is a value, not a closure — it is built per group and cannot capture \
+             anything from the body. Publish the live value instead (`expose!({} = …)`)",
+            name,
+            name.replace('-', "_")
+        ),
+        proc_macro2::Span::call_site(),
+    );
     quote! {
         {
+            #[doc = #hint]
             fn #make() -> #runtime::dsl::axis::AxisValue {
                 let value: #ty = #expr;
                 ::std::rc::Rc::new(value)

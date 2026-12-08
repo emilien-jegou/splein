@@ -9,7 +9,25 @@ mod component_boundary_tests {
         ambient_guard, default_registry, incidents, serial, Cx, Engine, IncidentKind,
         ReactiveRuntime,
     };
+    use crate::runtime::incident::with_run;
     use std::rc::Rc;
+
+    /// A run id no engine in this binary claims, so a test reads *its own* incidents.
+    ///
+    /// The ledger is process-wide on purpose — it is what a devtools panel polls — so a test that
+    /// asserted `incidents().is_empty()` was asserting a fact about every other test in the binary,
+    /// including the ones that panic on purpose. Attribution is per run, so a test takes a run id and
+    /// asks about that one; the serial lock and the clear stay for the tests that read the whole
+    /// ledger.
+    const THIS_TEST_RUN: u64 = 9_001;
+
+    /// The incidents this test filed, and no one else's.
+    fn own_incidents() -> Vec<crate::runtime::incident::Incident> {
+        incidents()
+            .into_iter()
+            .filter(|incident| incident.run == THIS_TEST_RUN)
+            .collect()
+    }
 
     /// Clears the process-wide registry, serialised against the other tests that
     /// read it.
@@ -26,16 +44,18 @@ mod component_boundary_tests {
         let _ambient = ambient_guard(&runtime);
         let cx = Cx::new(Rc::clone(&runtime));
 
-        let element: Element = cx.enter_keyed("boom", || component_scope(|| -> Element {
-            panic!("component boundary boom")
-        }));
+        let element: Element = with_run(THIS_TEST_RUN, || {
+            cx.enter_keyed("boom", || component_scope(|| -> Element {
+                panic!("component boundary boom")
+            }))
+        });
 
         assert_eq!(
             element.summarize(),
             Element::empty().summarize(),
             "the component and everything under it must not mount"
         );
-        let incident = incidents()
+        let incident = own_incidents()
             .into_iter()
             .find(|incident| incident.message.contains("component boundary boom"))
             .expect("the panic is filed, not swallowed");
@@ -55,14 +75,16 @@ mod component_boundary_tests {
         let _ambient = ambient_guard(&runtime);
         let cx = Cx::new(Rc::clone(&runtime));
 
-        let element: Element = cx.enter_keyed("card", || {
-            component_scope_named("Card", "component_boundary_tests.rs", &[], || -> Element {
-                panic!("named component boom")
+        let element: Element = with_run(THIS_TEST_RUN, || {
+            cx.enter_keyed("card", || {
+                component_scope_named("Card", "component_boundary_tests.rs", &[], || -> Element {
+                    panic!("named component boom")
+                })
             })
         });
 
         assert_eq!(element.summarize(), Element::empty().summarize());
-        let incident = incidents()
+        let incident = own_incidents()
             .into_iter()
             .find(|incident| incident.message.contains("named component boom"))
             .expect("filed");
@@ -84,14 +106,16 @@ mod component_boundary_tests {
         let _ambient = ambient_guard(&runtime);
         let cx = Cx::new(Rc::clone(&runtime));
 
-        let element: Element = cx.enter_keyed("fine", || {
-            component_scope_named("Fine", "component_boundary_tests.rs", &[], Element::empty)
+        let element: Element = with_run(THIS_TEST_RUN, || {
+            cx.enter_keyed("fine", || {
+                component_scope_named("Fine", "component_boundary_tests.rs", &[], Element::empty)
+            })
         });
         assert_eq!(element.summarize(), Element::empty().summarize());
         assert!(
-            incidents().is_empty(),
+            own_incidents().is_empty(),
             "a clean build files nothing: {:?}",
-            incidents()
+            own_incidents()
         );
     }
 
