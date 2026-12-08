@@ -53,6 +53,14 @@ fragment but an opening example may not.
 
 ## Queued from features
 
+- [ ] 🧭 **`text:color=` inside `if` compiles, and no page says a run's props have two spellings**
+  (from `clunky.md`, landed 2026-12-16) — the namespaced spelling of a leaf property now lowers to
+  the marker (`text_color`) instead of a setter the text builder never had, and it is the only
+  spelling a run can write conditionally, while `color=` stays a value-taker. The page that teaches
+  `<text>` needs the sentence: the plain attribute is a setter (applied at build), the `text:` one is
+  a property (deferred, and the only one `if` accepts).
+  - Gate: the `<text>` page shows both spellings and says which is live; its fences compile.
+
 - [ ] 🐛 **`02Group.mdx` quotes an error message the macro no longer emits** (from `clunky.md`, the
   legacy batch landed 2026-12-16) — the page's table of counter-examples says
   `<g col>…</g>  // error: `<g>` has no axis; use <col>`, and `reject_flow` emits

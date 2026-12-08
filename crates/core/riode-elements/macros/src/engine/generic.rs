@@ -196,25 +196,35 @@ fn lower_conditional_attributes(
                         "view!: exposed attributes cannot be declared inside a conditional",
                     ));
                 }
+                // The setter the attribute resolves to, not the word it was written with: a
+                // conditional write is a named prop on every target that has one, and `text:color`
+                // and `text_color` are the same prop (`text_color`) reached two ways.
+                let method = attr_method_at(attr)?;
                 let is_conditional_layout = is_group_tag(target)
                     && riode_macro_support::schema::conditional_group_property(&key).is_some();
-                if (is_group_tag(target)
-                    && is_engine_owned(&key)
-                    && !is_conditional_layout)
-                    || (target == "text" && !is_text_named_prop(&key))
-                {
+                if is_group_tag(target) && is_engine_owned(&key) && !is_conditional_layout {
                     return Err(syn::Error::new_spanned(
                         &attr.key,
                         "view!: this element target does not support the conditional assignment",
                     ));
                 }
-                if !is_prop_name(&key) {
+                if target == "text" && !is_text_named_prop(&method) {
+                    return Err(syn::Error::new_spanned(
+                        &attr.key,
+                        format!(
+                            "view!: `{key}` on `<text>` is a leaf setter, and a conditional write \
+                             needs a named property: write `text:{key}=` (the same parser, the same \
+                             slot, and it can be written under `if`)"
+                        ),
+                    ));
+                }
+                if !is_prop_name(&method) {
                     return Err(syn::Error::new_spanned(
                         &attr.key,
                         "view!: conditional prop names must be snake_case Rust identifiers",
                     ));
                 }
-                let prop = format_ident!("{}", key);
+                let prop = format_ident!("{}", method);
                 if is_group_tag(target) && !is_conditional_layout {
                     prop_checks.push(prop_name_check(&prop));
                 }
@@ -222,6 +232,15 @@ fn lower_conditional_attributes(
                 let condition = parent_condition.as_ref().ok_or_else(|| {
                     syn::Error::new_spanned(attr, "view!: missing conditional predicate")
                 })?;
+                if target == "text" {
+                    // The marker lives in `text::props`, resolved absolutely for the same reason the
+                    // static path resolves it that way: the author writes the name, not the import.
+                    let elements = riode_macro_support::runtime_paths::elements_path();
+                    lowered.push(
+                        quote! { .prop_when::<#elements::text::props::#prop>(move || #condition, #value) },
+                    );
+                    continue;
+                }
                 if is_group_tag(target) {
                     if let Some(property) = riode_macro_support::schema::conditional_group_property(&key)
                     {
@@ -340,25 +359,36 @@ fn scan_attributes(tag: &str, el: &Element) -> syn::Result<AttributeScan> {
             }
             continue;
         }
-        attr_method_at(attr)?;
+        let method = attr_method_at(attr)?;
         let is_builtin = is_engine_owned(&key);
+        // A run's named properties are its `text_` markers, and the word that reaches one is the
+        // *method*: `text:text_shadow` and `text_text_shadow` are one prop, so the check has to be on
+        // the resolved name or the namespaced spelling becomes a setter call that does not exist.
         let is_named_prop = (is_group_tag(tag) && !is_builtin)
-            || (tag == "text" && is_text_named_prop(&key));
+            || (tag == "text" && is_text_named_prop(&method));
+        // The name the prop is declared under: the method for a run (so `text:color` and
+        // `text_color` are one prop) and the written word for a group, where the identifier rule is
+        // what keeps a kebab spelling from becoming a named prop nobody declared.
+        let prop_name = if tag == "text" && is_text_named_prop(&method) {
+            method.clone()
+        } else {
+            key.clone()
+        };
         if is_named_prop {
-            if !is_prop_name(&key) {
+            if !is_prop_name(&prop_name) {
                 return Err(syn::Error::new_spanned(
                     &attr.key,
                     "view!: named prop names must be snake_case Rust identifiers",
                 ));
             }
-            if !seen_props.insert(key.clone()) {
+            if !seen_props.insert(prop_name.clone()) {
                 return Err(syn::Error::new_spanned(
                     &attr.key,
-                    format!("view!: prop `{key}` is assigned more than once in this scope"),
+                    format!("view!: prop `{prop_name}` is assigned more than once in this scope"),
                 ));
             }
             if is_group_tag(tag) {
-                scan.prop_types.push(format_ident!("{}", key));
+                scan.prop_types.push(format_ident!("{}", prop_name));
             }
         }
         if key == "src" {
@@ -531,11 +561,15 @@ fn apply_attributes(
             out = quote! { #out.prop::<#prop>(#value) };
             continue;
         }
-        if tag == "text" && is_text_named_prop(&key) {
+        if tag == "text" && is_text_named_prop(&method_name) {
             // The marker is a type, and it lives in `text::props` — resolved absolutely, because a
             // bare `prop::<text_shadow>` made the author import the marker struct to write the
             // attribute at all. `view!` names the type; the author names the value.
-            let prop = format_ident!("{}", key);
+            //
+            // The name is the resolved method, not the attribute: `<text text:color=>` and
+            // `<text text_color=>` are one marker, and the first one lowered to `.text_color(…)`
+            // — a setter no text builder has — because this asked the spelling it was given.
+            let prop = format_ident!("{}", method_name);
             let elements = riode_macro_support::runtime_paths::elements_path();
             let value = lower_prop_value(tag, &key, attr)?;
             out = quote! { #out.prop::<#elements::text::props::#prop>(#value) };

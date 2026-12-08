@@ -96,23 +96,22 @@ item carries a priority: `p1` is "an app author meets this today".
   <g on:click={move |_| self.close()} />   <g on:click=self.close />
   ```
 
-- [ ] 🐛 **`text:color` is not conditional while `text_color` is** — the namespaced spelling of the
-  leaf's own row is refused inside `if @x { … }` ("this element target does not support the conditional
-  assignment") and the flat `text_color=` is accepted, so the retired spelling is the more capable one.
-  - Why: the flat form is on its way out (`text` keeps `legacy_flat` only until its row pass), and
-    removing it today would remove the only conditional spelling of that row.
-  - Where: `elements/schema/src/lib.rs` (`CONDITIONAL` on the `text:` rows), `engine/generic.rs`
-    (the conditional gate), `elements/text/mod.rs` (`text_color`).
-  - Gate: `text:color` inside a condition compiles and `text_color` is gone.
-  - Found 2026-12-16 while migrating `on_` flats: `examples/demo1/view.rs` was the one file whose
-    `text_color=` could not be renamed, which is what surfaced it.
-
-  ```rust
-  // before — the capable spelling is the retired one
-  <text text_color=Color::WHITE if @active { text_color=Color::BLACK } />
-  // after
-  <text color=Color::WHITE if @active { color=Color::BLACK } />
-  ```
+- [ ] 🧭 **A text leaf's own attribute has no conditional form** — `color`, `fs`, `wrap`,
+  `max_lines` and the rest are *setters* on the run builder: they take a value once, at build. Only
+  the named properties (`text:color`, `text:text_shadow`) are deferred entries that re-apply, so a
+  conditional write on a run only exists for those two, and `if @active { color=… }` is refused with
+  a message naming the spelling it wanted.
+  - Why: this is the axis lane in one tag. `<text color={sig}>` reads as live and is not — `color`
+    takes a value, not a `Prop` — while `text:color` is. Two spellings that look like the same
+    attribute differ in reactivity, which is exactly the trap `clunky.md` exists to close.
+  - Where: `elements/src/text/setters.rs` (25 setters, `impl Into<T>`), `text/mod.rs:266`
+    (`prop`), `text/props.rs` (the two `TextViewProp` impls).
+  - Gate: a leaf attribute written with a signal re-paints, and `if @x { color=… }` compiles.
+  - Needs: a decision on the end state — leaf properties become markers carrying a `Prop` value
+    (`TextViewProp` gaining the value type, the setters becoming sugar over `prop::<…>`), which is
+    what `axes.md`'s `Prop<T>` unification does for the group and component lanes. **The namespaced
+    half landed 2026-12-16** (`text:color` inside `if` compiles and re-applies, pinned by
+    `a_conditional_run_prop_is_the_named_spelling`); the setters are what remains.
 
 ## p2 — the shape is wrong, the work is larger
 
