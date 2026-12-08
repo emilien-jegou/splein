@@ -12,6 +12,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 mod derived;
+mod extent;
 mod range;
 mod reach;
 mod segment;
@@ -28,6 +29,7 @@ mod units;
 
 use derived::Derived;
 
+pub use extent::{open_extent, ExtentAxis};
 pub use units::{Coord, CoordRange, Edge, Grow, Reach, Span};
 
 /// The window configuration, kept behind a `RefCell` so the fluent builders can run after the
@@ -187,15 +189,17 @@ impl ScrollWindow {
         segment::segment(Rc::clone(&self.spec), window, build)
     }
 
-    /// The mounted cells as elements, for a builder that resolved the area itself.
+    /// The mounted cells as elements, read from the area *now* — for a builder that resolved the
+    /// area itself.
     ///
-    /// [`Self::segment`] is these same cells behind a [`ChildSegment`]. This is the form a component
-    /// body needs when the area arrives as a *marker*: a context prop can only be read where a
-    /// segment builder runs, so the window is built there and asks for its cells — no window value
-    /// ever exists in the body, which is what keeps the mistake unrepresentable.
+    /// [`Self::segment`] is the same cells behind a [`ChildSegment`], memoised from the derivations
+    /// this window made when it was first read. That is wrong for a window built inside a segment
+    /// closure, which is the only place a context prop can be read: a segment re-runs because of the
+    /// reads *it* makes, and a derivation created inside the drain is disposed with it, taking the
+    /// subscription with it — the segment then never re-runs and the cells freeze on the window they
+    /// were born with. Reading the area here puts the subscription where it belongs, on the segment.
     pub fn mounted(&self, build: impl Fn(usize, usize) -> Element) -> Vec<Element> {
-        let window = self.derived().window;
-        segment::cells(Rc::clone(&self.spec), window, build)
+        segment::cells(Rc::clone(&self.spec), None, build)
     }
 
     /// The derived state, built from the config as it stands on the first read and kept after.

@@ -146,6 +146,18 @@ pub(super) fn axis_extent(args: AxisExtent<'_>) -> f64 {
     ratchet(args.claimed, need, args.viewport, quantum)
 }
 
+/// An extent as the `f32` a computed property publishes.
+///
+/// An extent arrives as `f64` from the track and is drawn as `f32`: the narrowing is the grammar's
+/// own precision, stated once instead of at each of the places an extent is read.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "the layout grammar's extents are `f32` and this is the one door into it"
+)]
+pub(super) fn as_px(value: f64) -> f32 {
+    value as f32
+}
+
 /// One axis' content offset as the window reads it: where the viewport is looking, measured from
 /// where that axis' index 0 sits.
 ///

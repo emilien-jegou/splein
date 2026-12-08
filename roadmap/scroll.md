@@ -95,18 +95,24 @@ and `Tiles` may not come back as a tag, an element, a `_attr` macro or a prelude
     zero, at the box's corner once the viewport is scrolled to `pad`, and back at `pad` after
     returning — the three numbers agreeing at every step.
 
-- [ ] ⚡ **An open axis has no body-readable extent** — a feed cannot state the height it does not
-  have yet, because the ratchet is a read of the viewport.
-  - Why it is worth an item: this is what the old `VirtualScrollView` did with `RIODE_VIRTUAL_*` arms
-    and what `Grow`/`on_reach` still support *inside* the window — but an **example component** cannot
-    reach it: the box's height is a prop, props are built in a body, and the only value that knows an
-    open axis' extent is a `Computed` derived from an area a body cannot read.
-  - What closing it would mean: an extent that a body can state before the viewport exists — either a
-    `Provider`-scoped read (providers on the reactive scope, so a body inside one can resolve) or a
-    box that states "at least two viewports, and grow", i.e. the ratchet moved from the window to the
-    layout. Both are engine changes; neither is a demo change.
-  - Until then: `VirtualList`, `VirtualTable` and `TileCanvas` take a required `len`/`rows`, and an
-    open feed over a published `ScrollArea` is written against `ScrollWindow` directly.
+- [?] ⚡ **An open axis has no body-readable extent** — a feed cannot state the height it does not
+  have yet, because the ratchet is a read of the viewport. **Closed 2026-12-15: it never needed a
+  body read.**
+  - Why it looked blocked: the box's height is a prop, props are built in a body, and the only value
+    that knows an open axis' extent is one derived from an area a body cannot resolve.
+  - What it actually was: a *prop* resolves later, at the node's own evaluation, which is precisely
+    where a context prop is legal. `scroll::open_extent(area, track, ExtentAxis, origin)` returns
+    that prop — it resolves the marker, reads the visible band, ratchets through a claim it owns, and
+    the box that states it re-measures as the viewport moves. Separately, `ScrollWindow::mounted`
+    now reads the area *directly* instead of through its derivations, which is what a segment needs:
+    a segment re-runs because of the reads it makes, and a derivation created inside a drain is
+    disposed with it, taking the subscription along — the cells froze on the window they were born
+    with. Both are pinned (`tests/open_extent_probe.rs` for the prop, and `canvas_probe` scrolls).
+  - So `VirtualList`, `VirtualTable` and `TileCanvas` take an optional `len` again: `Some` states the
+    extent from the track table, `None` states the ratcheting prop and an open span.
+  - Gate left for the eye: an open feed's thumb should extend as the user approaches the tail and
+    never grow back. The headless half is `an_open_axis_states_an_extent_that_only_grows` — two
+    viewports parked, larger after one page of scroll, and unchanged after scrolling back.
 
 ## Deferred
 

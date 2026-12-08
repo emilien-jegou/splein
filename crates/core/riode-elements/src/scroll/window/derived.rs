@@ -92,7 +92,7 @@ fn claimed_extent(spec: &Spec, claimed: &Cell<(f64, f64)>, warned: &Cell<bool>) 
 }
 
 /// The indices a viewport covering `visible` touches on both axes.
-fn cell_range(spec: &Spec, overscan: usize) -> CoordRange {
+pub(super) fn cell_range(spec: &Spec, overscan: usize) -> CoordRange {
     let visible = spec.area.visible.get();
     CoordRange {
         rows: clamp_range(

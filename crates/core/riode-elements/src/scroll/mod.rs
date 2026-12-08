@@ -54,7 +54,9 @@ pub use axis::{finalize_scroll, AxisSettlement, ScrollAxis};
 pub use handle::{use_scroll, ScrollHandle, ScrollViewport, Scrollbar};
 pub use area::{scroll_area, ScrollArea, SCROLL_AREA};
 pub use tracks::{ScrollTrack, TrackEdit};
-pub use window::{Coord, CoordRange, Edge, Grow, Reach, ScrollWindow, Span};
+pub use window::{
+    open_extent, Coord, CoordRange, Edge, ExtentAxis, Grow, Reach, ScrollWindow, Span,
+};
 pub use report::{OnScroll, ScrollOffsets};
 pub use info::{ScrollInfo, ScrollInfoExt};
 pub use motion::{Regime, Release, ScrollMotion};

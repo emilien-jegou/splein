@@ -18,11 +18,17 @@ impl<F: Fn(usize, usize) -> Element + 'static> From<F> for CellFn {
     }
 }
 
-/// A track's extent as the `f32` a box states.
+/// A track's extent as the size a box states.
 ///
-/// The box is what the viewport measures, so a bounded window states its own extent from the track
+/// The box is what the viewport measures, so a bounded axis states its own extent from the track
 /// table — no area, no node, nothing to read. An *open* axis cannot: its extent is the viewport's
-/// ratchet, which only a read of the area produces, and a body has no node to read it from.
+/// ratchet, which only a read of the area produces, and a body has no node to read it from. So it is
+/// stated as a prop instead (`open_extent`), which resolves where the node is evaluated.
+fn bounded(extent: f64) -> Prop<Sizing> {
+    Prop::Static(Sizing::of(Size::Fixed(px(extent))))
+}
+
+/// A length as the `f32` the layout grammar takes.
 #[expect(
     clippy::cast_possible_truncation,
     reason = "the layout grammar's extents are `f32` and this is the one door into it"
@@ -62,17 +68,24 @@ fn windowed(
 pub fn VirtualList(
     cell: CellFn,
     track: Option<ScrollTrack>,
-    len: usize,
+    len: Option<usize>,
     area: Option<Prop<ScrollArea>>,
 ) -> impl IntoElement {
     let marker = area.unwrap_or_else(scroll_area);
     let track = track.unwrap_or_else(|| ScrollTrack::uniform(36.0));
-    let height = px(track.total(len));
+    // A bounded axis states its own height; an open one states the prop that ratchets.
+    let height = match len {
+        Some(len) => bounded(track.total(len)),
+        None => open_extent(marker.clone(), track.clone(), ExtentAxis::Rows, 0.0),
+    };
     let cells = windowed(
         marker,
         {
             let track = track.clone();
-            move |area| ScrollWindow::rows(area, track.clone()).span(0..len)
+            move |area| match len {
+                Some(len) => ScrollWindow::rows(area, track.clone()).span(0..len),
+                None => ScrollWindow::rows(area, track.clone()),
+            }
         },
         cell,
     );

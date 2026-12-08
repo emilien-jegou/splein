@@ -23,7 +23,7 @@ pub(super) fn segment(
     build: impl Fn(usize, usize) -> Element + 'static,
 ) -> ChildSegment {
     ChildSegment::Dynamic(Rc::new(move || {
-        cells(Rc::clone(&spec), window.clone(), &build)
+        cells(Rc::clone(&spec), Some(window.clone()), &build)
     }))
 }
 
@@ -32,10 +32,19 @@ pub(super) fn segment(
 /// prop asks for the cells rather than for the segment.
 pub(super) fn cells(
     spec: Rc<RefCell<Spec>>,
-    window: Computed<super::CoordRange>,
+    window: Option<Computed<super::CoordRange>>,
     build: impl Fn(usize, usize) -> Element,
 ) -> Vec<Element> {
-    let range = window.get();
+    // A memoised range for a window built in a body; a direct read for one built in a segment. The
+    // direct read is what makes the segment re-run: a drain's reads are what subscribe it, and a memo
+    // created *inside* the drain is disposed with it, taking the subscription with it.
+    let range = match &window {
+        Some(window) => window.get(),
+        None => {
+            let spec = spec.borrow();
+            super::derived::cell_range(&spec, spec.overscan)
+        }
+    };
     let slots = {
         let spec = spec.borrow();
         let mut slots = Vec::with_capacity(range.rows.len().saturating_mul(range.cols.len()));
