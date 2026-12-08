@@ -145,25 +145,39 @@ true".
   - What would retire it: `fill`/`stroke` becoming `IntoPropValue` at the leaf's setter, the same way
     paint props are — then the sentence and the code agree without a rebuild.
 
-- [ ] 🧱 **The gate compiles *programs*, and most of the site's fences are fragments** — added
-  2026-12-16 with the body half of `scripts/doc-snippets.py`. Of the 274 `rust` fences on the site, 52
-  are compiled as modules (plus 55 heroes). The rest fall into two buckets:
-  - **184 are skipped by shape, silently.** A fence whose first non-comment line is not an item — a bare
-    `<g …/>`, a `let`, an expression — is not a program and is never handed to the compiler. That is the
-    bucket the historical bug lived in: `<g align="center">` is a bare-JSX fence, so a spelling that
-    stopped existing would still not fail this gate.
-  - **38 say why, in a `// norun: <reason>` first line.** They are hashed but not compiled: continuations
-    of the code above (`08Scroll`'s `px`/`windowed`, `38Components`' `Listener`, `51Portal`'s `INK`) and
-    shapes rather than programs (`28AppExtension`'s trait methods, `63Hooks`' `…` signature). Three are
-    excluded for where they *run*: the grammar declaration needs `riode-grammar`, the contract example
-    needs `riode-render-contract`, and `37Fonts` names `assets/inter.ttf`.
-  - Why: a fragment is exactly what a page's ladder is made of, and compiling one means wrapping it in a
-    `view!` — which works for a list of sibling elements and fails for the fences that mix a `let` with
-    a tag, so the rule would be arbitrary. The wrappable half is worth doing next, and the count above is
-    the size of the job.
-  - Where: `scripts/doc-snippets.py` (`ITEM`, and the `body_fences` walk), and the fences themselves.
-  - Gate: a JSX-first fence whose body is a sibling list is wrapped in `view! { <g>…</g> }` and compiled,
-    leaving only the `let`-mixed ones skipped; the `norun:` count only falls.
+- [ ] 🧱 **The gate compiles *programs*, and half the site's fences are not one** — measured
+  2026-12-16, after the JSX half landed. The site carries **281 `rust` fences**. 89 are heroes and 54
+  more are compiled as modules; **77 say why they are not** in a `// norun: <reason>` first line; and
+  **150 are skipped by shape, silently**: the first non-comment line is a `let`, an expression, or a mix
+  of statement and tag that cannot be wrapped without deciding which half is what.
+  - What the wrapping half fixed, and what it says: a bare-JSX fence is now a program (`view! { <g>…</g> }`)
+    and five real page defects fell out of it — a colour on the second shadow layer, `@wide` which is not
+    an engine axis, a `Shape` imported from the wrong path, two unclosed `<text>` tags. The silent 150 are
+    where the next such defect will live.
+  - Why the rest is skipped: a `let` sequence continues the code above it, and inventing the values it
+    names is writing a program the page did not. Where that is what a fence means, the fence says so.
+  - Where: `scripts/doc-snippets.py` (`ITEM`, `NORUN`, `body_fences`) and the fences.
+  - Gate: the silently-skipped count falls to zero — every remaining fence either compiles or carries a
+    `norun:` reason of its own.
+
+- [ ] 🧱 **Thirteen heroes compile in a second crate; their body fences compile nowhere** — the two-crate
+  split of 2026-12-16 (`TOOLKIT_PAGES`) compiles a toolkit page's *hero* and hashes its fences. A page that
+  lists `use_query` in its opening example is now checked; the four fences under it are not, and they name
+  the same crates the crate that compiles the hero already depends on.
+  - Why: the same hole `documentation.md` closed for the heroes, one level down — and these are the pages
+    that drifted most (nine wrong heroes on the gate's first run).
+  - Where: `scripts/doc-snippets.py`'s toolkit half, which currently emits only the hero.
+  - Gate: the toolkit crate compiles `documentation/snippets-toolkits/<page>.f<n>.rs` for every fence of
+    every page in `TOOLKIT_PAGES`, as the façade crate does for the rest.
+
+- [ ] 🧱 **Nineteen `libs/` pages have no hero at all, so nothing about them is compiled** — they carry
+  only fences. They are hashed (`pages.rs`, hero hash `0`) so an edit is caught, and that is the whole
+  check: a page that teaches a spelling the crate refuses fails nothing.
+  - Why: `libs/bluetooth`, `libs/color`, `libs/intl`, `libs/system` and fifteen others are the reference
+    for their toolkit, and the reference is unverified.
+  - Where: those pages; `documentation/snippets-toolkits` is the crate that can compile them.
+  - Gate: each gains an opening example — one complete program per page, compiled — or the page stops
+    being a reference and becomes a table of signatures that names no code.
 
 - [ ] 🧱 **A refused arm name on a component tag fails in the marker lookup** — found 2026-12-16
   documenting the arm's outcomes. `if @axis { … }` on a component tag accepts a declared prop, a marker

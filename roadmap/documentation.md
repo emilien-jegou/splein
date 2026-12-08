@@ -643,25 +643,32 @@ fragment but an opening example may not.
 
 ## Queued from features
 
-## Found by the 2026-12-15 audit
+## The gate has a second crate, 2026-12-16
 
-These are holes the pass could not close from the documentation side: each one needs a decision or a
-line of code before a page can tell the truth.
+Thirteen pages named a crate `riode` has no business depending on — five toolkits, the devtools
+inspector, the wgpu backend — so the gate hashed them and compiled nothing, and those are exactly
+the pages that drift.
 
-- [ ] 🧱 **Thirteen pages are hash-only, and three of them had real defects** — the compile gate covers
-  fifty-two of the sixty-five pages with an example. The rest name a crate `riode` does not depend on
-  (`00Setup` instantiates the wgpu backend and the app's own `my_app_ui`; `43`–`47`, `65`,
-  `libs-index` and five `libs/` pages run on toolkits). They keep the drift hash but nothing type-checks
-  them, and the audit found three broken examples there by hand: `libs/auth` mapped an
-  `Option<String>` into a text run, `libs/polkit` read the private `Polkit::flow` field, `libs/tray`
-  rendered a `Vec<String>` as a child.
-  - Why: the pages the gate cannot see are exactly the ones that drifted, and `riode` dev-depending on
-    eight toolkits and a rasterizer to compile them would charge every `cargo test -p riode` their
-    build.
-  - Where: a `documentation/snippets` crate (not a workspace member by default) that depends on the
-    toolkits and compiles the same generated files, run where the developer asks for it.
-  - Gate: the thirteen pages move from hash-only to compiled, and the script's `NOT_COMPILED` table
-    is empty.
+`documentation/snippets-toolkits` is the crate that answers them. It is a workspace member but not a
+default one: it shares the lockfile and the target dir, no `cargo test -p riode` or plain `cargo
+build` reaches it, and the one command that does is
+
+```bash
+cargo test --manifest-path documentation/snippets-toolkits/Cargo.toml
+```
+
+Being compiled is the assertion, so the test holds none. The script's table says *which crate* compiles
+a page (`TOOLKIT_PAGES`) rather than only that one cannot (`NOT_COMPILED`, now just `00Setup`, whose
+example needs an application's own root component).
+
+Compiling them for the first time found four wrong heroes and five structurally wrong ones. `libs-index`
+read `power.percentage()`; a battery's percentage is on the device, not on the head. `libs/polkit` took
+`unwrap_or_default` on a `String` prompt and put a bool where a text hole goes. `libs/tray` iterated a
+`Signal<Vec<TrayItem>>` with no `.get()` and no `key`. `45Router` called `.call()` on a builder whose
+route type never implemented `Route`, and its arms used the retired `<match>` tag. `46IntlUtil` never
+imported `Locale`, and chained `.default_locale(…).detect()` — the contradiction `detect` exists to
+undo. `44QueryStore`, `65Gestures`, `libs/display`, `libs/desktop` and `68Devtools` opened with several
+roots, a control node as a root, a `<match>` without `on=`, or a `Page` that was never defined.
 
 ## Depth passes
 
@@ -675,7 +682,9 @@ line of code before a page can tell the truth.
   `documentation/snippets/` and the test that compiles it; the page's own template is hashed into that
   test, so a page that changes without the script being re-run fails the build with the page's name.
   Edit the page, run the script, fix what stops compiling. A page whose example needs a crate the
-  façade does not depend on is hash-only, and its reason is in the script's table — never silently
+  façade does not depend on is compiled by `documentation/snippets-toolkits` instead, and the script's
+  `TOOLKIT_PAGES` table names which crate; there is exactly one page the gate does not compile
+  (`00Setup`, which needs an app's own root), and it is in the table with its reason — never silently
   dropped.
 - **An opening example is self-contained.** It may be a fragment further down, but the first example a
   reader copies declares its own helper, names every type it uses (an import line is part of the
