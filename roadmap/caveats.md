@@ -117,6 +117,18 @@ true".
   - Gate: the owner answers whether a call site may state a component's inner spacing; whichever way,
     the setter list and the answer say the same thing.
 
+- [ ] 🧭 **A `<vec>`'s colour is a value, not a live prop** — found 2026-12-16 while compiling the
+  `23VectorGraphic` example. `VectorElement` holds `fill: Color` and `path: Option<Arc<PathData>>` as
+  plain fields, with `d(&str)` and `fill(impl Into<Color>)` as build-time setters, so
+  `<vec fill={signal} />` is a trait error (`Color: From<Signal<…>>` is not satisfied) while
+  `<g fill={signal} />` is a binding. A caller who wants a themed icon therefore rebuilds the leaf —
+  a `<for>`/`if` arm, or a component taking the colour as a prop — which works, but it is the one
+  painted leaf whose colour cannot follow a signal the way every other surface can.
+  - Claim: "`fill` and `stroke` are live props you can recolour or animate" (`23VectorGraphic`), which
+    is true of the *element tree* (a rebuilt leaf recolours) and not of one node.
+  - What would retire it: `fill`/`stroke` becoming `IntoPropValue` at the leaf's setter, the same way
+    paint props are — then the sentence and the code agree without a rebuild.
+
 - [!] 🧱 **The unsettled report tells you which drain, and nothing more** — a frame that cannot settle
   is stopped at its budget and filed once, but the requeue keeps the loop alive: the frame pays 16 drain
   passes before layout (8 after) forever, and the incident's count grows each frame without limit.

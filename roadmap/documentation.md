@@ -106,9 +106,16 @@ no app-facing path, and so the FrameClock and Performance examples drive `x` ins
 paint-only and exists on every box. The unnameable stage values are already queued above; this pass
 made their cost concrete.
 
-No page on the site is prose-only any more. What is still thin — one short fence for a long
-argument — is `30HotReload`, `62FrameworkComparison`, `07Alignment`, `15PressFeedback`,
-`64Primitives` and `23VectorGraphic`; the next pass should start there.
+No page on the site is prose-only any more, and the six that were left with a single short fence were
+given one that *is* the page's claim: `07Alignment` a toolbar with a nested cluster, `15PressFeedback`
+a press as three values in one frame (`y=1`, which is paint, so nothing reflows), `62FrameworkComparison`
+the counter whose write reaches exactly two places, `30HotReload` the signal that survives the swap, and
+`23VectorGraphic` one `d` at three sizes. All five compiled, and two of them only compiled after a
+correction: a closure is not a child (`{count.map(|n| format!(…))}`, not `{move || …}`), and a `<vec>`'s
+`fill` takes a `Color`, so it cannot be handed a signal at all — that is `caveats.md`'s item now.
+`64Primitives` was the last one and got the pipeline as a diff — the same box gaining `shape`,
+`stroke`, `shadow`, `mask` one line at a time, so the stage order is read off the code instead of a
+sentence; it also taught that `mask=` is an imported marker.
 
 ## The 2026-12-16 pass, in one paragraph
 
@@ -660,16 +667,6 @@ line of code before a page can tell the truth.
     slots filled on one box — and it joins the snippet gate.
 
 ## Depth passes
-
-- [ ] 🧭 **Six pages state an argument and show one short fence for it** (2026-12-16, the code-forward
-  pass) — the pass gave a compiled example to every page that had none in its body, and six still carry
-  a single short one beneath a long argument: `30HotReload`, `62FrameworkComparison`, `07Alignment`,
-  `15PressFeedback`, `64Primitives`, `23VectorGraphic`. The pattern that worked on the other eleven is
-  the one to repeat — one fence that *is* the page's claim (the press-feedback timeline as four `frame`
-  lines, the comparison as the same counter in both spellings, the primitives page as one box per
-  constructor it names) — compiled in a throwaway probe before it is written down.
-  - Gate: each of the six leads with a fence that exercises the thing it argues, and a reader can walk
-    off the page with code that runs.
 
 ## Reference integrity
 
