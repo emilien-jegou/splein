@@ -65,7 +65,7 @@ view! {
 | `display` | `"flow"`, `"none"` | `flow` | Visible |
 | `role`, `label`, `tab-index`, `selected`, `disabled` | a11y attributes; `selected` and `disabled` are latched state | — | Accessibility |
 | `blend` | a blend mode (`"multiply"`, `"screen"`, `"overlay"`, …) — how this box composites with what is under it | `normal` | Stacking |
-| `layer` / `is-overlay` | `"overlay"` raises the box above its siblings; `is-overlay` is the older boolean spelling of the same fact | base | Stacking |
+| `layer` / `is-overlay` | `"overlay"` raises the box above its siblings; `is-overlay` is the older boolean spelling of the same fact. `layer` accepts any word and only `"overlay"` means anything — every other string is the base layer, which is why `is-overlay` exists | base | Stacking |
 | `isolate-children` | every child paints into its own stacking context, so a child's blend or mask cannot reach a sibling | `false` | Stacking |
 | `layout-id` | a shared-element name: the rect is recorded while mounted and the next holder springs from it (`FlipHandle::shared_from`) | — | Motion |
 | `layout-presence` | `"present"`, `"absent"` (or its alias `"hidden"`); `display="flow"/"none"` writes the same field | `present` | Motion |

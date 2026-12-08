@@ -46,12 +46,21 @@ App::config().extension(MyTimers).run(|| Root());
 
 | Hook | When | Returns |
 | :--- | :--- | :--- |
+| `on_startup_phase(StartupPhase, Duration)` | once per synchronous bootstrap phase | — |
+| `on_backend_startup(&BackendStartupInfo)` | when the presentation backend is up | — |
+| `on_backend_startup_phase(BackendStartupPhaseTiming)` | optional subphase timings of the above | — |
+| `on_console_reload()` | a rebuild was asked for by the console | `true` when handled |
+| `on_event(&WindowEvent)` | desktop window input (**`desktop` feature**) | `true` if redraw requested |
+| `on_window(&Window, &mut Engine)` | every frame, with the live window (**`desktop` feature**) | — |
 | `on_update(&mut Engine)` | before each frame | `true` requests a redraw |
-| `on_event(&WindowEvent)` | desktop window input | `true` if redraw requested |
 | `on_frame(&FrameDiagnostics)` | after the frame, telemetry | — |
 | `on_idle()` | polled between frames | `true` requests a redraw |
 | `render_overlay(&mut OverlayPainter, &OverlayCaps, &FrameDiagnostics)` | injects overlay drawing | — |
+| `overlay_damage()` | the bounds the overlay repainted | `Option<ResolvedRect>` |
 | `should_exit()` | polled | `true` exits after the current frame |
+
+The two `desktop` hooks only exist behind that feature: a headless embedder drives
+`Engine` directly and has no window to hand over.
 
 Every hook has a default no-op, so an extension implements only what it needs.
 `OverlayCaps` hands the overlay the backend tag, the viewport rect and the clear
