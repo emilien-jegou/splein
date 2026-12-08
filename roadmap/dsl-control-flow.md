@@ -2,7 +2,8 @@
 
 > `[ ]` open · `[!]` deferred, with the reason · `[?]` unverified · there is no `[~]` — see `.agents/roadmap-process.md`
 
-`if` is Rust-shaped now (`engine/child_if.rs`, 2026-12-15); `match` and `for` are still tag-only. The
+`if` and `match` are Rust-shaped now (`engine/child_if.rs`, `engine/child_match.rs`, 2026-12-15); `for`
+is still tag-only. The
 child-position parser is unchanged otherwise — a raw-token prepass extracts `"if" | "for" | "match" |
 "else" | "case"` tags (`crates/core/riode-elements/macros/src/engine/{if_node,for_node,match_node}.rs`,
 `flow.rs`, `flow_util.rs`) and splices placeholders before `rstml` sees anything. One fact the
@@ -17,28 +18,18 @@ A chain is a condition, a brace body, then any number of `else if` / `else`; the
 and the body is the first brace group whose prefix is a condition. That single choice answers the
 brace-boundary item below for this grammar (an unbraced struct literal is refused because syn refuses
 it there, a block condition is a block, a closure's braces stay the condition's) and `else`
-association (the grammar's, not a scanner's). `match` and `for` each owe the same treatment rather
-than their own depth counter.
+association (the grammar's, not a scanner's). `match` inherited the treatment: its scrutinee is read
+the same way and its arms are `PAT [if GUARD] => { … }` split at the top-level `=>` — groups are single
+tokens, so `Point { x }` stays a pattern and a guard's `>` stays a guard. `for` still owes it.
+
+**`if` and `match` share one node each, and the tag forms now have tests.** Landing the bare `match`
+found the `<match>` tag broken: `match_node::expand` handed `ChildSegment::Dynamic` a *segment* list
+where it wants a producer of elements, so any `view!` that expanded `<match>` failed to type-check —
+and nothing expanded one, which is why a fixture string in `riode-lint` was the only reference in the
+tree. Arms are flattened and presence-wrapped exactly like `<if>`'s branches now, and
+`child_control_flow_probe` pins both spellings against the same child counts.
 
 ## Grammar
-
-- [ ] 🧭 **Rust-style `match` in child position** — accept `match scrutinee { PAT [if GUARD] => { …RSX… }, … }`, preserving arm-local bindings, `|` alternatives, guards and exhaustiveness (Rust checks them), and arm laziness.
-  - Where: `engine/match_node.rs` today splits `<case PAT if GUARD>` headers with `flow_util::find_ident_depth0`; the new form must not read a guard's `if` as a child-level `if`, and now that `if` *is* a child grammar the two have to be told apart by position — the guard is between `PAT` and `=>`, the chain is a body. `child_if.rs` is the model: `syn` reads the header, the braces it did not consume are the bodies.
-  - Gate: patterns with bindings used in nested attribute expressions; unmatched arms build no elements.
-
-  ```rust
-  // before — an arm is a tag pair, and the header is a bare Rust scrutinee, not a prop
-  <match state.get()>
-      <case Some(id) if id > 0> <Row id={id} /> </case>
-      <case _> "none" </case>
-  </match>
-
-  // after — bindings, guards, `|` alternatives and exhaustiveness come from Rust
-  match state.get() {
-      Some(id) if id > 0 => { <Row id={id} /> },
-      _ => { "none" },
-  }
-  ```
 
 - [ ] 🧭 **Rust-style keyed `for` in child position** — accept `for item in items key={…} { …RSX… }` (and `for (i, item) in items …`), still lowered to keyed child segments with per-item component hook scopes and generated child keys.
   - Why: this is a keyed, reactive list construct, not a Rust iterator loop; the key clause gives the per-item scope and child identity.

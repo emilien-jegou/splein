@@ -186,10 +186,21 @@ fn parse_arm_shape(
 
 pub(crate) fn expand(node: &MatchNode) -> syn::Result<TokenStream2> {
     let scrut = &node.scrut;
+    // An arm's body is child *content*, not a segment list: `ChildSegment::Dynamic` holds a producer
+    // of elements, so each body is flattened the way `<if>`'s branches are — and wrapped in the same
+    // presence transport, because a match arm's child leaves under this control's contract exactly
+    // like a branch's does. (`<match>` has no `presence=` attribute, so the mode is the tag's
+    // default.)
+    let mode = quote! { ::riode::__contract::PresenceMode::Wait };
     let mut arms = Vec::new();
     for arm in &node.arms {
         let pat = &arm.pat;
         let body = expand_children_vec(arm.body.clone())?;
+        let body = quote! {
+            ::riode::__contract::flatten_segments(&{ #body }).into_iter()
+                .map(|e| ::riode::__contract::presence_wrap(e, #mode))
+                .collect::<::std::vec::Vec<_>>()
+        };
         if let Some(g) = &arm.guard {
             arms.push(quote! { #pat if #g => #body, });
         } else {

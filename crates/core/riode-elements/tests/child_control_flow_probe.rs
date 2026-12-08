@@ -1,11 +1,15 @@
 // Responsibility: Rust-style `if` between children — the chain compiles, its branches are child
 // content, and flipping the condition swaps one branch's children for the other's.
 
-//! The tag form (`<if cond> … </if>`) is the spelling this replaces, so the claim is twofold: the
+//! The tag form (`<if cond> … </if>`, `<match scrut> <case …>` ) is the spelling this replaces, so the
+//! claim is twofold: the
 //! bare chain lowers to the *same* `IfNode` (one representation, not two) and a branch body is an
 //! ordinary child list — several siblings, text beside elements, or nothing at all. The runtime half
 //! is the part a compile check cannot reach: a branch that builds two children and a branch that
 //! builds one have to leave the container with two and then one.
+//!
+//! `match` is the same claim with arms: Rust's patterns, guards and alternatives, bodies as child
+//! lists, and the arm that matches is the one that builds.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -68,4 +72,106 @@ fn child_count(open: bool) -> usize {
 fn a_chain_builds_one_branch_s_children() {
     assert_eq!(child_count(true), 2, "two siblings are two children");
     assert_eq!(child_count(false), 1, "the else branch is the other list");
+}
+
+/// What a `match` scrutinee can be: an enum, so the arms are Rust's patterns rather than a spelling
+/// this test invents.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Status {
+    Loading,
+    Ready,
+    Failed,
+}
+
+/// The compile claim for `match`: arms, a guard, alternatives and an empty body, all as children.
+#[allow(dead_code)]
+fn matched(status: Signal<Status>, retries: Signal<u32>) -> impl IntoElement {
+    view! {
+        <col>
+            match status.get() {
+                Status::Loading => { <text>"…"</text> }
+                Status::Ready if retries.get() > 0 => {
+                    <text>"ready"</text>
+                    <text>"!"</text>
+                }
+                Status::Ready | Status::Failed => { <text>"settled"</text> }
+            }
+        </col>
+    }
+}
+
+/// The children the container ends up with, for one scrutinee value.
+fn matched_child_count(status: Status) -> usize {
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    runtime.borrow_mut().begin_build_window();
+    let root: Element = {
+        let cx = Cx::new(Rc::clone(&runtime));
+        cx.enter_keyed("root", || {
+            view! {
+                <col w=240.0 h=120.0>
+                    match status {
+                        Status::Loading => { <text>"…"</text> }
+                        Status::Ready => {
+                            <text>"a"</text>
+                            <text>"b"</text>
+                        }
+                        _ => { }
+                    }
+                </col>
+            }
+            .into_element()
+        })
+    };
+    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 240, 120);
+    runtime.borrow_mut().end_build_window(true);
+    engine.advance(1.0 / 60.0);
+    engine.frame();
+    engine.with_arena(|arena, root| arena.children(root).len())
+}
+
+/// The arm that matches is the one that builds, and an empty arm builds nothing.
+#[test]
+fn a_match_builds_the_matching_arm_s_children() {
+    assert_eq!(matched_child_count(Status::Loading), 1);
+    assert_eq!(matched_child_count(Status::Ready), 2);
+    assert_eq!(
+        matched_child_count(Status::Failed),
+        0,
+        "the `_` arm is empty, so the container keeps no child"
+    );
+}
+
+/// The tag form, which had no test at all: `<match>`'s arms are the same node as the bare chain's,
+/// so they have to produce elements, not a segment list. (They produced the latter, which is a type
+/// error the moment anything expands the tag.)
+fn match_tag_child_count(status: Status) -> usize {
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    runtime.borrow_mut().begin_build_window();
+    let root: Element = {
+        let cx = Cx::new(Rc::clone(&runtime));
+        cx.enter_keyed("root", || {
+            view! {
+                <col w=240.0 h=120.0>
+                    <match status>
+                        <case Status::Loading> <text>"…"</text> </case>
+                        <case Status::Ready> <text>"a"</text> <text>"b"</text> </case>
+                        <case _> </case>
+                    </match>
+                </col>
+            }
+            .into_element()
+        })
+    };
+    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 240, 120);
+    runtime.borrow_mut().end_build_window(true);
+    engine.advance(1.0 / 60.0);
+    engine.frame();
+    engine.with_arena(|arena, root| arena.children(root).len())
+}
+
+#[test]
+fn the_match_tag_form_builds_the_same_arms() {
+    assert_eq!(match_tag_child_count(Status::Loading), 1);
+    assert_eq!(match_tag_child_count(Status::Ready), 2);
+    assert_eq!(match_tag_child_count(Status::Failed), 0);
 }
