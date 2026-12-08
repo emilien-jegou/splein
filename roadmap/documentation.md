@@ -93,6 +93,25 @@ framework's own grammar module — while `fill=` and `stroke=` do, because they 
 `Shape` is deliberately not in the prelude (the six paint *values* are), which is why the import is part
 of the example instead of an implicit.
 
+## The editable text run, 2026-12-16
+
+`70EditableText.mdx` (slug `editable-text`, API group before `fill-stroke-radius`) is the page
+`22SelectableText` was pointing at with nowhere to go. Its hero is one editable run with a live mirror
+— `editable`, `single-line`, `max-chars`, `caret-fill`, `caret-theme`, `on:input` — compiled.
+
+What it teaches that only the source knew: `editable` implies `selectable` (a caret needs a span); a
+container writes the same facts through `text:` (`<g text:editable=true text:caret-fill={…}>`) while the
+*handler* stays `on:input` on the run, because `text:` carries values and a handler is not one; and the
+caret's four rules — phase reset on every input, never for a range or a pause, advanced by the observed
+clock, one origin per run — with the 530 ms defaults. `CaretTheme` is `riode::text::CaretTheme`, and
+`caret-fill` takes a stage list rather than a hex string, the same rule `selection-fill` has.
+
+Two absences are stated rather than implied: there is no `text:on-input` and no `placeholder`. The
+closure is that a controlled field is a component — `riode-widgets`' `Input`.
+
+Compiled before writing, and the gate then caught the one fence I had written as a `let`: it is a
+`const` now.
+
 ## The gate compiles the body too, 2026-12-16
 
 `scripts/doc-snippets.py` no longer stops at `export const code`. It pulls every `rust` fence that is a
@@ -643,20 +662,6 @@ line of code before a page can tell the truth.
     toolkits and compiles the same generated files, run where the developer asks for it.
   - Gate: the thirteen pages move from hash-only to compiled, and the script's `NOT_COMPILED` table
     is empty.
-
-- [ ] 🧭 **The editable text run** (plan page C4) — `editable` on a text run: the basic form, caret
-  appearance via `text:caret_fill` / `text:caret_theme`
-  (`riode-elements/src/group/text_props.rs`, `CaretTheme`/`CaretBlink` in `text/caret.rs`), then the
-  gotchas.
-  - Why: it is the one authoring surface with no page. `22SelectableText.mdx` ends on "if the run
-    should take input, skip `selectable` and write `editable`" — and there is nowhere to link.
-  - Where: new section beside `22SelectableText.mdx` + `content-map.ts` + `sections.ts`.
-  - Gate: the page's first code block compiles (it joins the snippet gate), and `22SelectableText.mdx`
-    links to it where it currently points nowhere.
-  - Needs: the change handler and IME landed (`text:on_input` → `TextInput`, composition applied by
-    `compose` in `text/leaf.rs`, already shown on `38Components.mdx` through the `riode-widgets`
-    `Input`/`TextArea` fields). No `placeholder` spelling exists — the page names it as absent rather
-    than promised.
 
 ## Depth passes
 
