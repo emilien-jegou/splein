@@ -45,7 +45,7 @@ pub fn Page() -> impl IntoElement {
             w="fill"
             h="fill"
             fill=HOT_BG
-            on_pointer_move={move |e| {
+            on:pointer-move={move |e| {
                 orb_move.set(e.position);
             }}
         >

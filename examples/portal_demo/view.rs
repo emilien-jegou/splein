@@ -90,8 +90,8 @@ fn TipTrigger(tip: PortalRef) -> impl IntoElement {
             place="center"
             fill=CHIP
             rounded=6
-            on_pointer_enter={move |_: &HoverInfo| hovered.set(true)}
-            on_pointer_leave={move |_: &HoverInfo| hovered.set(false)}
+            on:pointer-enter={move |_: &HoverInfo| hovered.set(true)}
+            on:pointer-leave={move |_: &HoverInfo| hovered.set(false)}
         >
             <text fs=12 color="#FFFFFF">"hover me"</text>
             <if hovered.get()>
@@ -122,7 +122,7 @@ fn MenuCard(menu: PortalRef) -> impl IntoElement {
                 place="center"
                 fill=PAGE
                 rounded=6
-                on_click={move |_| open.set(!open.get())}
+                on:click={move |_| open.set(!open.get())}
             >
                 <text fs=13 color=INK>"{value}"</text>
             </row>
@@ -149,7 +149,7 @@ fn MenuItem(label: &'static str, value: Signal<String>, open: Signal<bool>) -> i
             place="center"
             fill=SURFACE
             rounded=6
-            on_click={move |_| {
+            on:click={move |_| {
                 value.set(label.to_string());
                 open.set(false);
             }}
@@ -180,7 +180,7 @@ fn DangerCard(modal: PortalRef, toasts: Prop<PortalRef>) -> impl IntoElement {
                     place="center"
                     fill=DANGER
                     rounded=6
-                    on_click={move |_| {
+                    on:click={move |_| {
                         toasts.clone().evaluate().mount(view! {
                             <row w=360.0 h=44.0 p=12 place="center" fill=CHIP rounded=8>
                                 <text fs=13 color="#FFFFFF">"Account deleted"</text>
@@ -196,14 +196,14 @@ fn DangerCard(modal: PortalRef, toasts: Prop<PortalRef>) -> impl IntoElement {
                     place="center"
                     fill=ACCENT
                     rounded=6
-                    on_click={move |_| confirming.set(true)}
+                    on:click={move |_| confirming.set(true)}
                 >
                     <text fs=13 color="#FFFFFF">"open a modal"</text>
                 </row>
             </row>
             <if confirming.get()>
                 <portal on={modal.clone()}>
-                    <g w="fill" h="fill" fill={Color::rgba(0.04, 0.04, 0.05, 0.45)} hit_test="opaque" on_click={move |_| confirming.set(false)}>
+                    <g w="fill" h="fill" fill={Color::rgba(0.04, 0.04, 0.05, 0.45)} hit_test="opaque" on:click={move |_| confirming.set(false)}>
                         <col
                             absolute
                             x=280.0
@@ -225,7 +225,7 @@ fn DangerCard(modal: PortalRef, toasts: Prop<PortalRef>) -> impl IntoElement {
                                 place="center"
                                 fill=DANGER
                                 rounded=6
-                                on_click={move |_| confirming.set(false)}
+                                on:click={move |_| confirming.set(false)}
                             >
                                 <text fs=13 color="#FFFFFF">"close"</text>
                             </row>

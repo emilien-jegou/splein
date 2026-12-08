@@ -162,8 +162,8 @@ pub(crate) fn scroll_thumb(args: ThumbArgs<'_>) -> Element {
             surface_opt=thumb_fill
             visible={move || span.get() > 0.0 && opacity.get() > 0.0}
             on:click={move |_| Propagation::Stop}
-            on_pointer_enter={move |_: &HoverInfo| enter.hovered.set(true)}
-            on_pointer_move={move |_: &PointerEvent| moved.hovered.set(true)}
+            on:pointer-enter={move |_: &HoverInfo| enter.hovered.set(true)}
+            on:pointer-move={move |_: &PointerEvent| moved.hovered.set(true)}
             on:drag-start={move |info: &DragInfo| down.start(info)}
             on:drag-step={move |info: &DragInfo| stepping.step(info)}
             on:drag-end={move |info: &DragInfo| up.end(info)}

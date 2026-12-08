@@ -91,7 +91,7 @@ pub fn Focusable(
                     ring_radius,
                 )
             })}
-            on_pointer_down={move |_: &PointerEvent| {
+            on:pointer-down={move |_: &PointerEvent| {
                 // A press says how the user is driving even when it is not this control's to take.
                 press_input.set_mode(Some(FocusMode::Pointer));
                 // An opaque scope above this control owns the press: the page must not react to a

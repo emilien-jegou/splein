@@ -18,7 +18,7 @@ pub fn Page() -> impl IntoElement {
             <hello name="John" birth_date="28yo" />
             <hello name="John" birth_date=28 />
             <hello name="John" birth_date=28.0 />
-            <g on_click={move |_| {
+            <g on:click={move |_| {
                 let next = if toggle_birth_date.get() == "00-00-1990" {
                     "28yo"
                 } else {

@@ -160,7 +160,7 @@ pub fn build_ui() -> GroupElement {
                 <g
                     w=460.0
                     h=58.0
-                    on_click={move |_| click_active.set(!click_active.get())}
+                    on:click={move |_| click_active.set(!click_active.get())}
                     @active={active.clone()}
                     rounded=12.0
                     fill=0x182A38

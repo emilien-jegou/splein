@@ -52,6 +52,16 @@ item carries a priority: `p1` is "an app author meets this today".
   - Where: `macro-support/src/schema/namespace.rs` (`is_flat_member`), `schema/lib.rs` (rows),
     `engine/generic.rs` (`src`/`source`/`graphic`), 14 `on_*=` sites.
   - Gate: `grep` for each retired spelling is empty and `cargo lint` is green.
+  - Progress 2026-12-16 — **the `on_` half is done**, and it was the one with a real inventory:
+    13 call sites migrated to `on:` (`on_click` 14 including one in `scroll/gesture.rs`, plus
+    `on_pointer_down`/`move`/`enter`/`leave`), and `NamespaceDecl` gained `legacy_flat` so the flat
+    form is off for `on` and still on for `text` until its own row pass. What the batch still owes,
+    with the counts that make each a decision rather than a sweep:
+    `text_fs=`/`text_wrap=`/`text_max_lines=` (0 each — deletable now), `<g col>`/`<g row>`
+    (a second door to `<col>`; used in the parity probe), `source=`/`graphic=` (0 — deletable now),
+    and `surface=`/`underlay=`/`composite=`/`after_children=`/`surface_opt=`, which examples use
+    (`after_children={Stroke::new(…)}` is in six example files) so removing the attribute means
+    naming the setter each one should write instead.
 
   ```rust
   // before — two doors each
@@ -87,6 +97,24 @@ item carries a priority: `p1` is "an app author meets this today".
   <g on:click={move |_| self.close()} />   <g on:click={close} />
   // B (predictable, one new grammar rule)
   <g on:click={move |_| self.close()} />   <g on:click=self.close />
+  ```
+
+- [ ] 🐛 **`text:color` is not conditional while `text_color` is** — the namespaced spelling of the
+  leaf's own row is refused inside `if @x { … }` ("this element target does not support the conditional
+  assignment") and the flat `text_color=` is accepted, so the retired spelling is the more capable one.
+  - Why: the flat form is on its way out (`text` keeps `legacy_flat` only until its row pass), and
+    removing it today would remove the only conditional spelling of that row.
+  - Where: `elements/schema/src/lib.rs` (`CONDITIONAL` on the `text:` rows), `engine/generic.rs`
+    (the conditional gate), `elements/text/mod.rs` (`text_color`).
+  - Gate: `text:color` inside a condition compiles and `text_color` is gone.
+  - Found 2026-12-16 while migrating `on_` flats: `examples/demo1/view.rs` was the one file whose
+    `text_color=` could not be renamed, which is what surfaced it.
+
+  ```rust
+  // before — the capable spelling is the retired one
+  <text text_color=Color::WHITE if @active { text_color=Color::BLACK } />
+  // after
+  <text color=Color::WHITE if @active { color=Color::BLACK } />
   ```
 
 ## p2 — the shape is wrong, the work is larger

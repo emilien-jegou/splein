@@ -50,12 +50,18 @@ fn the_property_table_carries_no_event_row() {
     assert!(rows.is_empty(), "the namespace owns these: {rows:?}");
 }
 
-/// Both spellings are recognised as the engine's own vocabulary, so neither becomes a named prop.
+/// The namespaced spelling is the engine's own vocabulary, so it never becomes a named prop.
+///
+/// The flat form is not: `on_pointer_down` is a retired spelling, and a retired spelling is deleted
+/// rather than recognised forever. `text_` keeps its flat form only until its own pass.
 #[test]
-fn namespaced_and_flat_spellings_are_engine_owned() {
+fn the_namespaced_spelling_is_engine_owned_and_the_flat_one_is_gone() {
     assert!(is_namespaced("on:pointer-down"));
     assert!(!is_namespaced("pointer-down"));
-    assert!(is_flat_member("on_pointer_down"));
-    assert!(is_flat_member("text_fs"));
+    assert!(
+        !is_flat_member("on_pointer_down"),
+        "`on_click=` is retired, not deprecated"
+    );
+    assert!(is_flat_member("text_fs"), "`text_` keeps it until its pass");
     assert!(!is_flat_member("on_clik"));
 }

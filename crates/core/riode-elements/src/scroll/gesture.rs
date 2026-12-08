@@ -74,15 +74,15 @@ pub(crate) fn scroll_viewport_group(
             h=height
             overscroll=overscroll
             bind_ref=viewport_ref
-            on_pointer_enter={move |_: &HoverInfo| hover_enter.hovered.set(true)}
-            on_pointer_move={move |_: &PointerEvent| hover_move.hovered.set(true)}
-            on_pointer_leave={move |_: &HoverInfo| leave.hovered.set(false)}
+            on:pointer-enter={move |_: &HoverInfo| hover_enter.hovered.set(true)}
+            on:pointer-move={move |_: &PointerEvent| hover_move.hovered.set(true)}
+            on:pointer-leave={move |_: &HoverInfo| leave.hovered.set(false)}
             on:drag-start={move |info: &DragInfo| drag_start.drag_start(info)}
             on:drag-step={move |info: &DragInfo| drag_step.drag_step(info)}
             on:drag-end={move |info: &DragInfo| drag_end.drag_end(info)}
             on:wheel={move |info: &WheelInfo| wheel.wheel(info)}
             on:key={move |info: &KeyEvent| key.key(info)}
-            on_click={move |info: &ClickInfo| click.click(info)}
+            on:click={move |info: &ClickInfo| click.click(info)}
         >
             {children}
         </scroll>

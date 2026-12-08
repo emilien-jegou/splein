@@ -796,7 +796,10 @@ mod builtin_tests {
     fn builtin_and_custom_properties_remain_distinct() {
         assert!(is_group_builtin(Size::W.name()));
         assert!(!is_group_builtin("on_click"), "the namespace owns the event names now");
-        assert!(riode_macro_support::schema::is_flat_member("on_click"));
+        assert!(
+            !riode_macro_support::schema::is_flat_member("on_click"),
+            "`on_click=` is retired; `on:click=` is the spelling"
+        );
         assert!(!is_group_builtin("fill"));
         assert!(!is_group_builtin("custom_property"));
     }

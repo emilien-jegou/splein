@@ -61,6 +61,11 @@ pub struct NamespaceDecl {
     pub name: &'static str,
     /// Where its members come from.
     members: Members,
+    /// Whether the flat `name_member=` spelling still parses.
+    ///
+    /// Only namespaces whose flat form has not had its pass yet. `on` is done — a retired spelling is
+    /// deleted, not deprecated — and `text` follows when its row becomes `glyph-shadow`.
+    legacy_flat: bool,
 }
 
 /// Every namespace the element vocabulary declares.
@@ -68,10 +73,17 @@ pub const NAMESPACES: &[NamespaceDecl] = &[
     NamespaceDecl {
         name: "on",
         members: Members::Declared(ON_MEMBERS),
+        // `on_click=` was the pre-namespace spelling and it is gone: a retired spelling is deleted,
+        // not deprecated, and the flat form was the only reason `is_flat_member` existed for this
+        // namespace at all.
+        legacy_flat: false,
     },
     NamespaceDecl {
         name: "text",
         members: Members::PropertyTable,
+        // The one survivor, and only until its own pass: `text_text_shadow=` is the flat form of
+        // `text:text_shadow`, and the row itself is due to become `glyph-shadow` (`clunky.md`).
+        legacy_flat: true,
     },
 ];
 
@@ -122,10 +134,13 @@ pub fn is_namespaced(key: &str) -> bool {
 /// legal, and this is what keeps it recognised as the engine's own vocabulary rather than a named
 /// prop nobody declared.
 pub fn is_flat_member(key: &str) -> bool {
-    NAMESPACES.iter().any(|declared| {
-        key.strip_prefix(&format!("{}_", declared.name))
-            .is_some_and(|member| declared.owns(member))
-    })
+    NAMESPACES
+        .iter()
+        .filter(|declared| declared.legacy_flat)
+        .any(|declared| {
+            key.strip_prefix(&format!("{}_", declared.name))
+                .is_some_and(|member| declared.owns(member))
+        })
 }
 
 /// The namespaces that exist, as the message fragment an error names them by.

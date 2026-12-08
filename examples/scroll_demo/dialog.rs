@@ -62,7 +62,7 @@ fn DialogBody(input: Rc<InputController>, hits: Signal<u32>, close: Rc<dyn Fn()>
 #[component]
 fn DialogClosed(open: Signal<bool>) -> impl IntoElement {
     view! {
-        <g on_pointer_down={move |_: &PointerEvent| open.set(true)}>
+        <g on:pointer-down={move |_: &PointerEvent| open.set(true)}>
             <text fs=12 color=MUTED>
                 {"closed — Enter on the opener, or click this line, to open a trapped scope"}
             </text>

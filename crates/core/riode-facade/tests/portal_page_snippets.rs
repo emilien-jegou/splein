@@ -36,8 +36,8 @@ mod snippets {
                 text:fs=14
                 text:lh=18
                 text:color={INK}
-                on_pointer_enter={move |_: &HoverInfo| hovered.set(true)}
-                on_pointer_leave={move |_: &HoverInfo| hovered.set(false)}
+                on:pointer-enter={move |_: &HoverInfo| hovered.set(true)}
+                on:pointer-leave={move |_: &HoverInfo| hovered.set(false)}
             >
                 {label}
                 <if hovered.get()>
@@ -59,7 +59,7 @@ mod snippets {
         view! {
             <col w=220>
                 <g ref={menu.clone()} />
-                <row w="fill" h=36 p=8 on_click={move |_| open.set(!open.get())}>
+                <row w="fill" h=36 p=8 on:click={move |_| open.set(!open.get())}>
                     <text fs=13 color={INK}>"{value}"</text>
                     <text fs=13 color={MUTED}>"v"</text>
                 </row>
@@ -125,17 +125,17 @@ mod snippets {
                 <text
                     fs=14
                     color={DANGER}
-                    on_click={move |_| push_toast(&raised, "Account deleted".into())}
+                    on:click={move |_| push_toast(&raised, "Account deleted".into())}
                 >"Delete account"</text>
-                <text fs=14 color={DANGER} on_click={move |_| confirming.set(true)}>
+                <text fs=14 color={DANGER} on:click={move |_| confirming.set(true)}>
                     "Delete account, for real"
                 </text>
                 <if confirming.get() presence="pop">
                     <portal on={modal.clone()}>
-                        <g w="fill" h="fill" hit_test="opaque" on_click={move |_| confirming.set(false)}>
+                        <g w="fill" h="fill" hit_test="opaque" on:click={move |_| confirming.set(false)}>
                             <col w=320 h=140 place="center" gap=12 fill="#FFFFFF" hit_test="opaque">
                                 <text fs=14 color={INK}>"Really delete?"</text>
-                                <text fs=13 color={DANGER} on_click={move |_| confirming.set(false)}>
+                                <text fs=13 color={DANGER} on:click={move |_| confirming.set(false)}>
                                     "Yes"
                                 </text>
                             </col>
