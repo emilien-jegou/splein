@@ -4,8 +4,8 @@ What a person writing an app hits: spellings that mislead, capabilities the fram
 does not, and errors that name the wrong thing. Each item is small enough to land alone; the ones
 marked `[PENDING]` need the owner's call before they can be written.
 
-The axes half of the DSL has its own file: `axe.md` (root, under review 2026-12-16). Items here that
-depend on it say so under `Needs`.
+The axes half of the DSL has its own file: `axes.md`, in this folder. Items here that depend on it say
+so under `Needs`.
 
 Flags: `[ ]` open · `[?]` unverified · `[!]` deferred · `[PENDING]` awaiting an owner decision. Each
 item carries a priority: `p1` is "an app author meets this today".
@@ -55,7 +55,7 @@ item carries a priority: `p1` is "an app author meets this today".
 
   A brace is the getter: `label={expr}` lowers to `Prop::Dynamic`, an unbraced literal to
   `Prop::Static`, so the read happens where the value is consumed and a prop line stops being a caller
-  rebuild (`axe.md` §6.1).
+  rebuild (`axes.md`, "`Prop<T>` reads, and `@name` becomes a value").
 
   ```rust
   // before — the read is in the caller, so the caller subscribes and the subtree is re-derived
@@ -112,7 +112,7 @@ item carries a priority: `p1` is "an app author meets this today".
   - Where: `engine/component_arms.rs`, `riode-core/macros/src/engine/props.rs` (`takes`), `dsl/props_when.rs`.
   - Gate: `<Comp if @x { optional_prop="hi" } />` yields `Some("hi")` when true and `None` when false;
     a required prop written only conditionally is a compile error.
-  - Needs: `axe.md` §6.6 and §13.1 (the same lowering change).
+  - Needs: `axes.md`'s `Prop<T>` item (the same lowering change) and its interface item.
 
 - [ ] 🧭 **The legacy batch is deleted** (owner's call, 2026-12-16) — every survivor of an old spelling
   goes in one series, with the removal list's counts as the gate.
@@ -159,15 +159,6 @@ item carries a priority: `p1` is "an app author meets this today".
   // B (predictable, one new grammar rule)
   <g on:click={move |_| self.close()} />   <g on:click=self.close />
   ```
-
-- [PENDING] 🐛 **`@name`'s publish is either wired or deleted** — `@name={expr}` is a working header-local
-  binding, and it also pushes an `ExposedAttribute` into `GroupDef.exposed_attributes`, a vector with no
-  reader (`read::<T>()` has no caller).
-  - Why: a publish with a name, a boxed closure and a typed read door and no consumer reads as the
-    child→parent channel, which is the question every newcomer asks.
-  - Where: `riode-core/src/dsl/view_prop.rs`, `group_def.rs`, `engine/generic.rs` (`.expose` emission).
-  - Gate: `grep exposed_attributes` empty (delete) or a test where a parent reads a child's value (wire).
-  - Needs: owner's call; `axe.md` §9 and §13.2 replace the dead publish with typed exposure.
 
 ## p2 — the shape is wrong, the work is larger
 
