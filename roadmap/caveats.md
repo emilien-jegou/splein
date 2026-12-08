@@ -12,12 +12,12 @@ see where the overstatement came from.
 ## What stands verified (2026-12-16, this branch)
 
 `cargo check --workspace --all-targets` is clean; `cargo test` over `riode-core`, `riode-elements`,
-`riode`, `riode-input`, `riode-widgets` is **1109 passed, 0 failed**. The five spellings this turn
+`riode`, `riode-input`, `riode-widgets` is **1116 passed, 0 failed**. The five spellings this turn
 added are each pinned by a named probe: `component_box_gate_probe.rs` (a component-tag size arm),
 `axis_default_probe.rs` (`#[axe(default = …)]`), `padding_part_probe.rs` (a live spacing part and an
 arm on it), `gated_value_probe.rs` (a one-value prop's arm, and a size arm crossing the whole pipeline), `unstable_frame_probe.rs` (a frame that
-cannot settle reports once). The four failures below are ones the probes do **not** cover, and none of
-them is a regression from this turn's work.
+cannot settle reports once). The failures below are ones the probes do **not** cover, and none of them
+is a regression from this turn's work.
 
 Two sweeps back that up, and they are cheap enough to repeat. Every `*_probe.rs` and `*_tests.rs` named
 in `roadmap/*.md` was checked to exist (one stale name found: `dsl-deferred.md`'s row credited
@@ -29,23 +29,6 @@ the wrong thing, so the sweeps say "nobody renamed a file out from under the led
 true".
 
 ## p1 — wrong today
-
-- [ ] 🐛 **A static `overscroll` band never reaches the style** — `<g overscroll=40 />` and even
-  `<scroll overscroll="12px" />` lay out with `style.overscroll == 0`. `GroupDef` has no `overscroll`
-  field, so the only writer is the group-layout binding, and that binding exists only when some
-  layout prop is live or a conditional arm writes layout. A viewport's rubber band therefore depends on
-  something unrelated being animated.
-  - Claim: `ea2e6ecb` says `finalize_scroll` "reads the band and writes it back through the field,
-    which is where the `<scroll overscroll=…>` tag passes". It writes it back into the *builder*
-    field, which this item shows is then dropped. Read that sentence as "the value survives up to
-    `into_def`", nothing further.
-  - Where: `dsl/group_def.rs` (no field), `elements/src/group/mod.rs` (`resolve_aux` is the only
-    carry), `tree/binding.rs` (`update_group_layout` is the only writer of `style.overscroll`).
-  - Gate: a probe that reads `nodes().with_arena(|arena, id| arena.get(id).style.overscroll)` for a
-    purely static `<g scrollable overscroll=40>` and asserts 40. Verified wrong 2026-12-16 by exactly
-    that read (it printed 0), so the probe is half-written already.
-  - Verified: read the tree and ran the scratch probe; no assertion exists yet, which is why this is
-    the first item rather than a landed fix.
 
 - [ ] 🧱 **`cargo lint` has not run on this branch** — every commit this session used `--no-verify` on
   the owner's instruction ("we will fix lint after all tasks are complete"), so module boundaries, the
@@ -94,6 +77,27 @@ true".
   - Gate: `rg "conditional_layout|push_conditional_layout"` finds nothing (**met 2026-12-16**); the pose
     pair either learns to read a composed prop's gates or the animated-gated-motion property is decided
     away, and the painted slots join `gated`.
+
+- [ ] 🧱 **A layout slot with no static path depends on the drain being opened** — `overscroll` is the
+  one group-layout field `GroupDef` does not carry, so its only writer is the layout binding, and that
+  binding exists only if some condition in `live_layout` is true. The band case is closed (2026-12-16: a
+  viewport, a stated band and an armed clip each open the drain, and `viewport_probe.rs` asserts the
+  value lands), but the guard is a hand-written condition list and nothing distinguishes *static and
+  absent* from *static and zero*: the next field added to the binding alone, with no line in that list,
+  is dropped in silence, exactly as the band was.
+
+  ```rust
+  // before — the band sits in the builder; `style.overscroll` stays 0
+  <scroll key={"band"} axis="vertical" overscroll=40.0>"x"</scroll>
+
+  // after — the same tag, the style carrying 40.0
+  ```
+
+  - Where: `elements/src/group/mod.rs` (`live_layout`, `resolve_aux`), `dsl/group_def.rs` (no field),
+    `tree/binding.rs` (`update_group_layout`, the only writer of `style.overscroll`).
+  - Gate: give the band a static path like margin and padding have (`into_def` carries it), so the drain
+    stops being load-bearing for a value that never moves — or derive the open condition from the fields
+    rather than writing it by hand.
 
 - [ ] 🧭 **A composed prop erases `Prop::Context`** — `Prop::when` and the new `Prop::combine` collapse
   a context read into `Dynamic`, so a `Ctx<T>`-valued padding or arm resolves when the drain evaluates

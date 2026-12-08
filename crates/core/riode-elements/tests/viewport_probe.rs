@@ -1,8 +1,13 @@
 // Responsibility: Proof that `<scroll axis=…>` is the viewport — the clip, the band, the four words,
 // and the flow each one states.
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use riode_core::dsl::IntoElement;
-use riode_core::foundation::Direction;
+use riode_core::foundation::{Direction, Key};
+use riode_core::reactive::{Cx, ReactiveRuntime};
+use riode_core::runtime::Engine;
 use riode_elements_macros::view;
 
 #[test]
@@ -49,4 +54,29 @@ fn none_clips_without_being_a_viewport() {
     assert!(def.clip.x && def.clip.y, "it still clips");
     assert!(!def.scrollable, "but nothing may scroll it");
     assert_eq!(def.layout.direction, Direction::Horizontal, "`<g>`'s own flow");
+}
+
+/// The band is the one layout slot with no static path — `GroupDef` carries none, so the style's copy is
+/// written by the layout drain. A viewport therefore has to open that drain even when nothing about it
+/// moves, or `overscroll=40` sits in the builder and the box keeps 0.
+#[test]
+fn a_stated_band_reaches_the_style() {
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    runtime.borrow_mut().begin_build_window();
+    let cx = Cx::new(Rc::clone(&runtime));
+    let root = cx.enter_keyed("root", || {
+        IntoElement::into_element(
+            view! { <scroll key={"band"} axis="vertical" w=200.0 h=100.0 overscroll=40.0>"x"</scroll> },
+        )
+    });
+    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 200, 100);
+    runtime.borrow_mut().end_build_window(true);
+    engine.advance(1.0 / 60.0);
+    engine.frame();
+    let band = engine.with_arena(|arena, _root| {
+        arena
+            .node_for_key(&Key::from("band"))
+            .map(|id| arena.get(id).style.overscroll)
+    });
+    assert_eq!(band, Some(40.0), "`overscroll=40` reaches the style");
 }

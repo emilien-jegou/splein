@@ -1263,7 +1263,13 @@ impl GroupElement {
             || self.flow.is_live()
             || self.placement.is_live()
             || self.scrollable.as_ref().is_some_and(Prop::is_dynamic)
-            || self.clip_parts.is_live();
+            || self.clip_parts.is_live()
+            // `overscroll` is the one layout slot with no static path: `GroupDef` carries no band, so the
+            // style's copy is written by the layout drain — which a viewport, and a stated band, have to
+            // open even when nothing about them moves. Without this `<scroll overscroll=40>` keeps 0.
+            || self.overscroll.peek() != 0.0
+            || self.scroll.is_some()
+            || self.scrollable.is_some();
         let group_layout = live_layout.then(|| {
             let (position_base, anchor_base, ratio_base) =
                 (self.position, self.anchor, self.aspect_ratio);
