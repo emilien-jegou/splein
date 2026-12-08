@@ -160,10 +160,14 @@ fn MenuItem(label: &'static str, value: Signal<String>, open: Signal<bool>) -> i
 }
 
 /// A feature that raises a toast and a modal without threading anything.
+///
+/// `toasts` arrives as a *marker*, not a value, and it is resolved inside the click handler rather
+/// than in the body. A body has no node, so a context read there does not fail loudly at build — the
+/// panic boundary turns the whole card into a placeholder — while a handler runs with the node it was
+/// dispatched to entered, which is exactly where the nearest provider is reachable.
 #[component]
 fn DangerCard(modal: PortalRef, toasts: Prop<PortalRef>) -> impl IntoElement {
     let confirming = use_signal(false);
-    let stack = toasts.evaluate();
 
     view! {
         <col w="fill" gap=12 p=16 fill=SURFACE rounded=12>
@@ -177,7 +181,7 @@ fn DangerCard(modal: PortalRef, toasts: Prop<PortalRef>) -> impl IntoElement {
                     fill=DANGER
                     rounded=6
                     on_click={move |_| {
-                        stack.mount(view! {
+                        toasts.clone().evaluate().mount(view! {
                             <row w=360.0 h=44.0 p=12 place="center" fill=CHIP rounded=8>
                                 <text fs=13 color="#FFFFFF">"Account deleted"</text>
                             </row>

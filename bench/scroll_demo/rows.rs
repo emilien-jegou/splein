@@ -1,6 +1,8 @@
 // Responsibility: Minimal scroll content used only by benchmark scenarios.
 
+use riode::dsl::ChildSegment;
 use riode::prelude::*;
+use std::rc::Rc;
 use riode_primitives::props::fill;
 
 pub(crate) const SCROLL_VIEW_ROW_COUNT: usize = 24;
@@ -69,13 +71,35 @@ pub fn VirtualListWorkload(handle: ScrollHandle, row_count: usize) -> impl IntoE
 }
 
 /// The same three lines an app writes: a track table, a window over the published area, a segment.
+///
+/// The window is built *inside* the segment, because that is the only place the viewport can be read:
+/// `scroll_area()` is a marker that resolves during node evaluation, and a component body has no
+/// node. Reading it in the body — which this workload used to do — turns the whole row into a panic
+/// placeholder, so the scenario would have benchmarked an empty surface. The box states its height
+/// from the track table for the same reason: a bounded axis knows its own extent, and only an open one
+/// needs a read of the viewport.
 #[component]
 fn WindowedRows(row_count: usize) -> impl IntoElement {
-    let area = scroll_area().evaluate();
-    let window = ScrollWindow::rows(area, ScrollTrack::uniform(VIRTUAL_ROW_HEIGHT)).span(0..row_count);
-    let height = window.height();
-    let cells = window.segment(|index, _| view! { <VirtualScrollRow index=index /> }.into_element());
+    let marker = scroll_area();
+    let track = ScrollTrack::uniform(VIRTUAL_ROW_HEIGHT);
+    let height = extent(track.total(row_count));
+    let cells = {
+        let track = track.clone();
+        ChildSegment::Dynamic(Rc::new(move || {
+            let window = ScrollWindow::rows(marker.evaluate(), track.clone()).span(0..row_count);
+            window.mounted(|index, _| view! { <VirtualScrollRow index=index /> }.into_element())
+        }))
+    };
     view! { <g w="fill" h=height /> }.child_segments(vec![cells])
+}
+
+/// A track's extent as the `f32` the layout grammar takes.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "the layout grammar's extents are `f32` and this is the one door into it"
+)]
+fn extent(value: f64) -> f32 {
+    value as f32
 }
 
 #[component(name = "scroll_bench::LinearScrollRow")]

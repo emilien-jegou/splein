@@ -153,10 +153,15 @@ tree.
 - `Span` stays `usize`; negative-coordinate canvases translate in the builder and open with the
   `scroll_offset_x`/`scroll_offset_y` translation. A static offset is the same translation as a
   signal one (`group::scroll_binding`), so the two spellings cannot disagree.
-- A context prop resolves **where a segment builder runs**, never in a component body. A body read is
-  not a compile error — it becomes a panic placeholder — so `scroll_area()` consumers build their
-  window inside the segment and ask for `ScrollWindow::mounted`, and the box states its extent from
-  the track table. `tests/scroll_area_context_probe.rs` is the witness.
+- A context prop resolves **where a segment builder (or a handler) runs**, never in a component body.
+  A body read is not a compile error — it becomes a panic placeholder — so `scroll_area()` consumers
+  build their window inside the segment and ask for `ScrollWindow::mounted`, and the box states its
+  extent from the track table. `tests/scroll_area_context_probe.rs` is the witness. The class has
+  three more sites, all fixed 2026-12-15: `examples/scroll_demo`'s `VirtualList`/`VirtualTable`, the
+  `scroll-demo-bench` virtual-list workload (which was benchmarking an empty placeholder), and
+  `examples/portal_demo`'s `DangerCard`, where the marker is now resolved in the click handler — the
+  router enters the node it dispatches to (`input/router.rs`), which is what makes a handler a legal
+  place for the read.
 - The f32 ceiling is recorded, not fixed: `ScrollAxisChannel.offset`/`max` are `Signal<f32>` while
   `ScrollTrack` is `f64`, so the track table resolves exactly but `max` and the landed offset
   quantise at ~2 px around 3 × 10⁷ px. A million rows at 24 px is 2.4 × 10⁷ px — inside it. Cells
