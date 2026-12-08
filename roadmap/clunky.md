@@ -41,6 +41,13 @@ item carries a priority: `p1` is "an app author meets this today".
     box's own conditional layout), not build-time.
   - Needs: `axes.md`'s interface item — a gated entry has to carry a layout apply, and `PropsWhen`
     only carries paint today. Do not add a second conditional system for it.
+  - Ruled out 2026-12-16, so nobody re-derives it: the arm could look like a `Prop::when` on the
+    surface slot (`SurfaceProps.width` is already `Option<Prop<Sizing>>`), and that is wrong. When the
+    condition is false the arm's branch would still write a width, and the surface wrapper is applied
+    *on top of* the component's box — so a `Fold` (or any base) would silently override the `w` the
+    body set, which is the opposite of "the arm states an override". The wrapper has no way to say
+    "nothing this frame": `store.width` is a `Fn() -> Sizing`, not a `Fn() -> Option<Sizing>`. A gated
+    entry the *box* applies is the only shape that leaves an inactive arm inert.
 
   ```rust
   // today — refused by name, which is the floor
