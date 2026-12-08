@@ -68,22 +68,6 @@ What it replaces: the `Axes` mask minted at the call site and threaded positiona
   <g w=320 if @hovered { w=400 } />
   ```
 
-- [ ] 🐛 **A component tests the node's bits, not its own list** — the component path emits
-  `bit(<Comp as HasAxes>::AXES, name)` (`component_arms.rs:139`) while the node's bits are indexed from
-  `GroupElement::AXES` (`generic.rs:817`), so a component declaring a subset reads another axis's bit.
-  - Why: a component that declares only `pressed` reacts to `hovered`; the condition typechecks, the
-    assertion passes, and the frame is wrong with no message anywhere.
-  - Where: `riode-elements/macros/src/engine/component_arms.rs` (the read and the `const` assertion).
-  - Gate: a component declaring `pressed` alone does not react to a hover (probe: hover the box, assert
-    the condition did not fire).
-
-  ```rust
-  // before — `pressed` reads bit 0, which is `hovered`
-  #[component] fn Scrub(#[axe] pressed: bool) -> impl IntoElement { … }
-  // after — same declaration; the bit is the one the node declared
-  #[component] fn Scrub(#[axe] pressed: bool) -> impl IntoElement { … }
-  ```
-
 - [ ] 🐛 **`@name` on a component tag is refused instead of dropped** — `ast.rs:219` skips every `@`
   attribute, so `<Comp @open={o} if @open { … } />` compiles and silently means nothing.
   - Why: the spelling reads as the child→parent channel, which is the whole feature; a silent no-op is the
@@ -112,19 +96,6 @@ What it replaces: the `Axes` mask minted at the call site and threaded positiona
   <g @my-flag={on} if @my-flag { fill="#333" } />
   // after
   <g @my-flag={on} if @my-flag { fill="#333" } />
-  ```
-
-- [ ] 🐛 **A diagnostic names a spelling that exists** — `component_arms.rs:154` says "declare it with
-  `#[component(axes(...))]`", and `tests/component_axes_probe.rs`'s header teaches the same removed form.
-  - Why: the message sends the reader to a spelling that cannot compile, in a file whose job is to teach.
-  - Where: `engine/component_arms.rs`, `riode-elements/tests/component_axes_probe.rs`.
-  - Gate: the message names `#[axe]` arguments, and the probe header matches the tree.
-
-  ```text
-  // before — a spelling that was removed, in a message and in a test's header doc
-  view!: this component does not declare `@pressed` — declare it with #[component(axes(...))]
-  // after — the declaration the tree accepts
-  view!: this component does not declare `@pressed` — declare it as an argument, `#[axe] pressed: bool`
   ```
 
 ## p2 — the shape is wrong, the work is larger

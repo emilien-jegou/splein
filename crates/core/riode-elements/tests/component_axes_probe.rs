@@ -1,7 +1,7 @@
-// Responsibility: Audit that `#[component(axes(...))]` generates the axis export
+// Responsibility: Audit that `#[axe]` argument declarations generate the axis export
 // a component tag's conditions will test against.
 
-//! One declaration — `#[component(axes(hovered, pressed))]` — must produce the
+//! One declaration — `#[axe] hovered: bool`, `#[axe] pressed: bool` — must produce the
 //! component's `AXES` const and the `HasAxes` impl, with the engine vocabulary
 //! as the only legal names and the declaration order as the bit order. Nothing
 //! in the build notices when an axis is dropped from a hand-written list, so

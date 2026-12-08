@@ -129,6 +129,11 @@ pub(crate) fn component_axis_arms(
         }
     }
     let tag_ident = format_ident!("{}", tag);
+    // The node's bits are indexed from the group element's list, not the component's: the mask is
+    // attached to the box the body builds, so the element that writes the bits is the one whose
+    // order the read must use. The `declares` assertion below still checks the component's own
+    // declaration, which is a different question.
+    let elements = riode_macro_support::runtime_paths::elements_path();
     let mut cond_exposed = exposed.clone();
     let mut assertions = Vec::new();
     for name in &names {
@@ -137,7 +142,7 @@ pub(crate) fn component_axis_arms(
             name.clone(),
             quote! {
                 __caxes.has(::riode::dsl::axis::bit(
-                    <#tag_ident as ::riode::dsl::HasAxes>::AXES,
+                    #elements::group::AXES,
                     #name_lit,
                 ))
             },
@@ -151,7 +156,9 @@ pub(crate) fn component_axis_arms(
                 ::std::concat!(
                     "view!: this component does not declare `@",
                     #name_lit,
-                    "` — declare it with #[component(axes(...))]"
+                    "` — declare it as an argument, `#[axe] ",
+                    #name_lit,
+                    ": bool`"
                 )
             );
         });
