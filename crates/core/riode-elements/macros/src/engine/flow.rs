@@ -1,6 +1,6 @@
 // Responsibility: Control-flow placeholder registration, warning emits, and AST splicing.
 
-use super::{attr_node, flow_util, for_node, if_node, match_node};
+use super::{attr_node, child_if, flow_util, for_node, if_node, match_node};
 use proc_macro2::TokenStream as TokenStream2;
 
 #[derive(Default)]
@@ -15,6 +15,8 @@ impl FlowTables {
     pub(crate) fn extract(&mut self, tokens: TokenStream2) -> TokenStream2 {
         let t = for_node::extract(tokens, &mut self.for_nodes);
         let t = if_node::extract(t, &mut self.if_nodes);
+        // After the tag form, so `<if>` is already a placeholder and only a bare `if` is left to read.
+        let t = child_if::extract(t, &mut self.if_nodes);
         let t = match_node::extract(t, &mut self.match_nodes);
         attr_node::extract(t, &mut self.attr_raw)
     }

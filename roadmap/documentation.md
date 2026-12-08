@@ -17,6 +17,23 @@ three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path
 
 ## Queued from features
 
+- [ ] 🧭 **Child control flow reads as Rust now, and the page still teaches tags** (from
+  `dsl-control-flow.md`, `if` landed 2026-12-15) — between children, `if cond { …children… } else if
+  cond { … } else { … }` is accepted, each body being an ordinary child list (several siblings, text
+  beside elements, or nothing). It lowers to the same `IfNode` the `<if>` tag builds, so the two
+  spellings are one runtime representation. The condition is Rust's: `let Some(x) = it.get()` and a
+  block condition work, an unbraced struct literal does not (its braces would be the body's). The tag
+  form keeps its `presence=` attribute and has no bare spelling, so the page must teach the chain as
+  the default and say when the tag is still the right door.
+  - Why: `36ControlFlow.mdx` shows a tag pair per branch, a nested `<else>` sibling and a closing tag
+    that carries no information Rust's braces do not — an author reading the site writes the retired
+    spelling and never learns the new one exists.
+  - Where: `documentation/src/components/sections/36ControlFlow.mdx` (the branch section), and the
+    React-comparison table on the same page.
+  - Gate: the page shows the chain as the primary spelling beside the tag form it replaces, names the
+    condition rule (let-chains and blocks, no unbraced struct literal), and says `presence=` is
+    tag-only — pinned by `child_control_flow_probe` (compiles, nested chain, branch child counts) and
+    `child_if_tests` (the extraction cases).
 - [ ] 🧭 **A component's own arguments are readable now, and no page says where** (from the closed
   `dsl.md` `MANIFEST` item) — every `#[component]` publishes `PropsType::MANIFEST`, a
   `&'static [ComponentArg]` of name / type / default / `children` / `#[expand]` / grammar, each entry

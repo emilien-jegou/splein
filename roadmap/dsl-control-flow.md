@@ -2,32 +2,28 @@
 
 > `[ ]` open · `[!]` deferred, with the reason · `[?]` unverified · there is no `[~]` — see `.agents/roadmap-process.md`
 
-The whole of `update-proposition.md` is still ahead: no part of the proposed grammar exists. The
-child-position parser is unchanged — a raw-token prepass extracts `"if" | "for" | "match" | "else"
-| "case"` tags (`crates/core/riode-elements/macros/src/engine/{if_node,for_node,match_node}.rs`,
+`if` is Rust-shaped now (`engine/child_if.rs`, 2026-12-15); `match` and `for` are still tag-only. The
+child-position parser is unchanged otherwise — a raw-token prepass extracts `"if" | "for" | "match" |
+"else" | "case"` tags (`crates/core/riode-elements/macros/src/engine/{if_node,for_node,match_node}.rs`,
 `flow.rs`, `flow_util.rs`) and splices placeholders before `rstml` sees anything. One fact the
-proposal predates: `<if>` now takes a trailing presence attribute (`<if cond presence>`,
-`presence="wait" | "pop"`, `engine/if_node.rs:1-29`), so a rewritten `if` must carry the same
-information.
+proposal predates: `<if>` takes a trailing presence attribute (`<if cond presence>`,
+`presence="wait" | "pop"`, `engine/if_node.rs:1-29`). The bare chain has no spelling for it and takes
+the default, so an author who needs `pop` still writes the tag — which is why the tags stay until
+parity, not only until the grammar lands.
+
+**What `if` settled, and what the other two inherit:** the shape is read as Rust rather than scanned.
+A chain is a condition, a brace body, then any number of `else if` / `else`; the condition is
+`syn::Expr::parse_without_eager_brace` — the function rustc uses in a `while` or `match` scrutinee —
+and the body is the first brace group whose prefix is a condition. That single choice answers the
+brace-boundary item below for this grammar (an unbraced struct literal is refused because syn refuses
+it there, a block condition is a block, a closure's braces stay the condition's) and `else`
+association (the grammar's, not a scanner's). `match` and `for` each owe the same treatment rather
+than their own depth counter.
 
 ## Grammar
 
-- [ ] 🧭 **Rust-style `if` in child position** — accept `if cond { … } else if cond { … } else { … }` between children, each branch body being RSX child content (multiple elements, text, nested control flow, or empty), lowering to the existing dynamic child segment.
-  - Why: the tag form (`<if cond> … </if>`) is the current spelling and the closing tag carries no information Rust's braces do not.
-  - Where: new prepass beside `engine/if_node.rs`; lowering through the existing `ChildSegment::Dynamic` machinery; `engine/children.rs::expand_children_vec` re-enters for each body.
-  - Gate: parser cases for nested `if`/`else if`/`else`, empty branches, and a guard `if` inside a `match` arm; the legacy `<if>` output is unchanged for the same input.
-
-  ```rust
-  // before — a tag pair per branch, `else` nested in the `if` body, and a closing tag
-  // that carries no information Rust's braces do not
-  <if {*open}> <g p={12}>"on"</g> <else> <text fs={13}>"off"</text> </else> </if>
-
-  // after — one expression, braces where Rust puts them
-  if *open { <g p={12}>"on"</g> } else { <text fs={13}>"off"</text> }
-  ```
-
 - [ ] 🧭 **Rust-style `match` in child position** — accept `match scrutinee { PAT [if GUARD] => { …RSX… }, … }`, preserving arm-local bindings, `|` alternatives, guards and exhaustiveness (Rust checks them), and arm laziness.
-  - Where: `engine/match_node.rs` today splits `<case PAT if GUARD>` headers with `flow_util::find_ident_depth0`; the new form must not read a guard's `if` as a child-level `if`.
+  - Where: `engine/match_node.rs` today splits `<case PAT if GUARD>` headers with `flow_util::find_ident_depth0`; the new form must not read a guard's `if` as a child-level `if`, and now that `if` *is* a child grammar the two have to be told apart by position — the guard is between `PAT` and `=>`, the chain is a body. `child_if.rs` is the model: `syn` reads the header, the braces it did not consume are the bodies.
   - Gate: patterns with bindings used in nested attribute expressions; unmatched arms build no elements.
 
   ```rust
@@ -80,14 +76,14 @@ information.
   </g>
   ```
 
-- [ ] 🧭 **Token-depth scanning that survives Rust groups** — the prepass may not mistake `if`/`for`/`match` inside an attribute, a Rust block, a closure, a string, a macro token group, or another control node for a child expression; token groups are opaque to the current scanner.
+- [ ] 🧭 **Token-depth scanning that survives Rust groups** — the prepass may not mistake `if`/`for`/`match` inside an attribute, a Rust block, a closure, a string, a macro token group, or another control node for a child expression; token groups are opaque to the current scanner. **Settled for `if`** (`engine/child_if.rs::child_if_tests`): a group is never opened, an opening tag is skipped by tracking `<`/`>` so the property form `if @name { … }` stays the property grammar's, and the block-condition and closure-brace cases parse. Remaining: the same two cases for `match` and `for`.
   - Gate: a torture case — `if { let x = 1; x > 0 } { <text>"y"</text> }` inside a group, plus a `view!` nested in an attribute block.
-- [ ] 🧭 **Brace boundaries between Rust and RSX** — distinguish Rust expression braces (`format!("{value}")`), control body braces (`if c { <text/> }`), nested Rust blocks inside expressions, and braces in macro groups/closures.
+- [ ] 🧭 **Brace boundaries between Rust and RSX** — distinguish Rust expression braces (`format!("{value}")`), control body braces (`if c { <text/> }`), nested Rust blocks inside expressions, and braces in macro groups/closures. **Settled for `if`:** there is no depth counter — the condition is `Expr::parse_without_eager_brace` and the body is the first brace group whose prefix parses, so the four brace kinds are distinguished by choice of grammar (rustc's) rather than by a rule this file has to keep in step. Remaining: `match` arm bodies and `for` bodies.
   - Why: a token-depth scanner alone is not obviously sufficient; the grammar must either stay narrow or be backed by a real header/body boundary check.
   - Gate: a documented rule plus cases for each of the four brace kinds, including a body containing `{}`-only content.
-- [ ] 🧭 **`else` association and diagnostics parity** — `else` binds to the nearest unmatched `if`; a body must not swallow an enclosing `else`, and dangling/duplicate/malformed `else if` must be diagnosed at the source span.
+- [ ] 🧭 **`else` association and diagnostics parity** — `else` binds to the nearest unmatched `if`; a body must not swallow an enclosing `else`, and dangling/duplicate/malformed `else if` must be diagnosed at the source span. **Settled for the bare chain:** the reader consumes `else` immediately after a body it just closed, so association is structural; a dangling or malformed `else` is a `view!:` error at its own token (`child_if::chain`). Remaining: the tag form's diagnostics (`if_branches::split_branches`) and `match`'s.
   - Where: the existing `<if>` extractor already validates branch ranges (`if_branches::split_branches`) — its diagnostics must not be lost.
-- [ ] 🧭 **Content shape rule for control bodies** — state and enforce what a body may contain: multiple siblings, text mixed with elements, empty bodies, fragments, ordinary Rust blocks returning elements. Expect: a control body accepts the same child list as a group, and all resulting elements splice into the parent without a carrier node.
+- [ ] 🧭 **Content shape rule for control bodies** — state and enforce what a body may contain: multiple siblings, text mixed with elements, empty bodies, fragments, ordinary Rust blocks returning elements. Expect: a control body accepts the same child list as a group, and all resulting elements splice into the parent without a carrier node. **Answered for the bare chain by construction:** a body is handed to `expand_children_vec`, the same function a group's children go through, and `child_control_flow_probe` asserts that two siblings are two children and that a flip swaps one branch's list for the other's. "Fragments" is the one shape left: `<>…</>` is not a child this parser accepts anywhere yet.
 - [ ] 🧭 **Hygiene for generated identifiers** — loop indexes and temporaries must not collide with user identifiers, sibling controls, or the placeholder mechanism.
   - Where: `flow_util::placeholder(kind, n)` and the generated scope ids.
   - Gate: a user variable named like a generated temporary compiles and resolves as written; error messages still point at the right span.
