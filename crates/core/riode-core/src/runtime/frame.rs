@@ -7,7 +7,7 @@ use crate::pipeline::{CompileResult, DamageOptions, DamagePlan};
 use crate::runtime::scheduler::FrameScheduler;
 use crate::runtime::{
     CompileDiagnostics, FrameDiagnostics, FrameTimings, InvalidationDiagnostics, LayoutDiagnostics,
-    SpatialDiagnostics,
+    SpatialDiagnostics, SubtreeTiming,
 };
 use crate::scene::Scene;
 use crate::tree::NodeId;
@@ -95,6 +95,14 @@ fn build_diagnostics(input: DiagnosticsInput<'_>) -> FrameDiagnostics {
             cached_nodes: layout.cached_nodes.clone(),
             boundary_nodes: layout.boundary_nodes.clone(),
             total_nodes: layout.total_nodes,
+            subtrees: layout
+                .subtrees
+                .iter()
+                .map(|subtree| SubtreeTiming {
+                    rect: subtree.rect,
+                    elapsed: subtree.elapsed,
+                })
+                .collect(),
             laid_out: stats.laid_out,
         },
         spatial: SpatialDiagnostics {

@@ -71,6 +71,9 @@ mod imports {
     pub(super) use crate::tree::{DirtyFlags, LayoutCache, LayoutNode, NodeId, NodeStyle, TreeArena};
     pub(super) use crate::runtime::frame_profile::component_work_span;
     pub(super) use crate::dsl::ElementRef;
+    // The report attributes time per subtree (`report::SubtreeLayout`), and the pass times
+    // boundaries as it reaches them.
+    pub(super) use std::time::{Duration, Instant};
     #[cfg(test)]
     pub(super) use crate::foundation::Margin;
     #[cfg(test)]

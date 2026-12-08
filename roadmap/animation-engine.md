@@ -70,13 +70,6 @@ their content hash changes with size.
 
 ## The planner
 
-- [ ] 📊 **Land the planner's cheap prerequisites.** Per-subtree layout timing, the dirty-set histogram,
-  and a `planner_decisions` counter beside `encode_census`. Worth landing regardless of the verdict:
-  they are what any later decision would be made from.
-  - Why: without them the planner can only ever be argued for, never judged on measurement.
-  - Where: `crates/engines/riode-engine-wgpu/src/renderer/encode_census.rs` (the counter lands beside
-    an existing one), `layout/engine.rs`.
-  - Gate: a frame's log line carries per-subtree layout time and the decision count.
 - [!] ⚡ **A layout motion planner — interpolate displaced geometry instead of relaying out.** The
   invariant is *the tree holds truth, the paint interpolates*: on engagement the live tree adopts the
   target layout and displaced siblings render `lerp(from_rect, to_rect, p)`, so landing is a no-op by

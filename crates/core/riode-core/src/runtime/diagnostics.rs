@@ -212,7 +212,33 @@ pub struct LayoutDiagnostics {
     pub cached_nodes: Vec<ResolvedRect>,
     pub boundary_nodes: Vec<ResolvedRect>,
     pub total_nodes: usize,
+    /// Every boundary subtree that recomputed this frame, with its own wall time.
+    ///
+    /// The attribution `timings.layout` cannot give: a frame whose layout costs 300 µs because
+    /// one marker subtree relaid out and a frame whose 300 µs are forty cached hits read the same
+    /// in the total. One entry per executed boundary, children included in its parent's clock.
+    pub subtrees: Vec<SubtreeTiming>,
     pub laid_out: bool,
+}
+
+impl LayoutDiagnostics {
+    /// How many layout disposition decisions the pass made: one per node it evaluated.
+    ///
+    /// Recompute, cache hit and boundary are the three answers, and their sum is the work a
+    /// motion planner would exist to reduce — a count of the decisions, not of the boxes.
+    #[must_use]
+    pub fn decisions(&self) -> usize {
+        self.recomputed_nodes.len() + self.cached_nodes.len() + self.boundary_nodes.len()
+    }
+}
+
+/// One boundary subtree that recomputed, and what it cost.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SubtreeTiming {
+    /// The subtree's box in screen coordinates, once it has landed.
+    pub rect: ResolvedRect,
+    /// Wall time spent computing it, children included.
+    pub elapsed: Duration,
 }
 
 #[derive(Clone, Debug, Default)]

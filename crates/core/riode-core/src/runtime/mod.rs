@@ -68,7 +68,7 @@ pub use component_metrics::{set_component_build_metrics_enabled, ComponentBuildM
 pub use diagnostics::{
     renderer_timing_enabled, set_renderer_timing_enabled, CompileDiagnostics, EngineDiagnostics,
     FrameDiagnostics, FrameTimings, GlyphCounters, GpuPassTimes, InvalidationDiagnostics,
-    LayoutDiagnostics, RendererCounters, SpatialDiagnostics,
+    LayoutDiagnostics, RendererCounters, SpatialDiagnostics, SubtreeTiming,
 };
 #[cfg(feature = "devtools")]
 pub use engine::DevAxis;

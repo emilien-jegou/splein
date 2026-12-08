@@ -2,6 +2,19 @@
 
 use super::imports::*;
 
+/// One independent layout subtree that recomputed this frame, and what it cost.
+///
+/// A frame's layout total says nothing about where it went: one marker subtree relaid out from
+/// scratch and forty nodes served from cache are the same millisecond. This is the attribution —
+/// the unit is the boundary, because that is the unit the engine can skip, cache or replay.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct SubtreeLayout {
+    /// The subtree's box in screen coordinates, once it has landed.
+    pub(crate) rect: ResolvedRect,
+    /// Wall time spent computing it, children included.
+    pub(crate) elapsed: Duration,
+}
+
 /// Layout execution result detailing exact work performed this frame.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct LayoutResult {
@@ -13,6 +26,8 @@ pub(crate) struct LayoutResult {
     pub(crate) boundary_nodes: Vec<ResolvedRect>,
     /// Total nodes inspected during the layout pass.
     pub(crate) total_nodes: usize,
+    /// Every boundary subtree that recomputed, with its own wall time.
+    pub(crate) subtrees: Vec<SubtreeLayout>,
     /// Whether any layout calculation was executed.
     pub(crate) laid_out: bool,
 }
@@ -55,6 +70,15 @@ impl LayoutResult {
     pub(crate) fn record_boundary(&mut self, screen_rect: ResolvedRect) {
         self.boundary_nodes.push(screen_rect);
     }
+
+    /// Records one boundary subtree's recompute, in screen coordinates and wall time.
+    #[inline]
+    pub(crate) fn record_subtree(&mut self, screen_rect: ResolvedRect, elapsed: Duration) {
+        self.subtrees.push(SubtreeLayout {
+            rect: screen_rect,
+            elapsed,
+        });
+    }
 }
 
 /// Whether `outer` strictly contains `inner` as axis-aligned boxes.
@@ -64,3 +88,7 @@ fn rect_contains(outer: ResolvedRect, inner: ResolvedRect) -> bool {
         && outer.x + outer.width >= inner.x + inner.width
         && outer.y + outer.height >= inner.y + inner.height
 }
+
+#[cfg(test)]
+#[path = "report_tests.rs"]
+mod tests;

@@ -1,17 +1,14 @@
 // Single responsibility: Background telemetry worker for asynchronous diagnostics logging.
 
-use std::collections::VecDeque;
 use std::sync::mpsc::{sync_channel, Receiver, SyncSender, TrySendError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use crate::runtime::FrameDiagnostics;
 
-/// Samples retained for rolling frame statistics (average / p95).
-const ROLLING_SAMPLES: usize = 120;
-
-/// Exponential moving average weight for per-frame updates.
-const EMA_ALPHA: f64 = 0.1;
+#[path = "telemetry/rolling.rs"]
+mod rolling;
+use rolling::RollingStats;
 
 /// Asynchronous background worker dispatching frame metrics to Tracy and logging.
 pub struct TelemetryWorker {
@@ -96,7 +93,13 @@ impl TelemetryWorker {
 
     fn record_diagnostics(diag: &FrameDiagnostics, stats: &mut RollingStats) {
         let phases = phase_ms(diag);
-        stats.push(phases.total_ms, phases.layout_ms, phases.raster_ms);
+        let subtrees = layout_subtrees(diag);
+        stats.push(
+            phases.total_ms,
+            phases.layout_ms,
+            phases.raster_ms,
+            diag.invalidation.nodes_dirtied,
+        );
 
         #[cfg(feature = "tracy")]
         {
@@ -105,6 +108,10 @@ impl TelemetryWorker {
                 tracy_client::plot!("Frame p95 (ms)", stats.p95_total());
                 tracy_client::plot!("Layout Avg (ms)", stats.avg_layout);
                 tracy_client::plot!("Raster Avg (ms)", stats.avg_raster);
+                // The two a drag frame's verdict is read from: which boundary spent the layout
+                // millisecond, and how big a frame's dirty set actually is.
+                tracy_client::plot!("Layout Worst Subtree (ms)", subtrees.worst_ms);
+                tracy_client::plot!("Dirty Nodes", stats.avg_dirty);
             }
         }
 
@@ -119,6 +126,19 @@ impl TelemetryWorker {
             throughput_fps = fps_of(phases.total_ms),
             frame_avg_ms = stats.avg_total,
             frame_p95_ms = stats.p95_total(),
+            // Where the layout millisecond went: the boundaries that recomputed, the largest of
+            // them, and how many dispositions the pass evaluated. A planner is argued from these
+            // and cannot be from `layout_ms` alone.
+            layout_subtrees = subtrees.count,
+            layout_subtree_ms = subtrees.total_ms,
+            layout_worst_subtree_ms = subtrees.worst_ms,
+            layout_decisions = diag.layout.decisions(),
+            // The dirty-set distribution, which is what decides whether a planner would ever have
+            // a small enough set to be worth consulting: `dirty_nodes` is this frame's, the two
+            // beside it are the rolling window's, so one noisy frame cannot set the expectation.
+            dirty_nodes = diag.invalidation.nodes_dirtied,
+            dirty_avg = stats.avg_dirty,
+            dirty_p95 = stats.p95_dirty(),
             "worker_frame"
         );
     }
@@ -168,6 +188,28 @@ fn phase_ms(diag: &FrameDiagnostics) -> PhaseMs {
     }
 }
 
+/// A frame's layout attribution, summed from the boundaries that recomputed.
+struct SubtreeSummary {
+    count: usize,
+    total_ms: f64,
+    worst_ms: f64,
+}
+
+fn layout_subtrees(diag: &FrameDiagnostics) -> SubtreeSummary {
+    let mut summary = SubtreeSummary {
+        count: 0,
+        total_ms: 0.0,
+        worst_ms: 0.0,
+    };
+    for subtree in &diag.layout.subtrees {
+        let ms = subtree.elapsed.as_secs_f64() * 1000.0;
+        summary.count += 1;
+        summary.total_ms += ms;
+        summary.worst_ms = summary.worst_ms.max(ms);
+    }
+    summary
+}
+
 fn fps_of(total_ms: f64) -> f64 {
     if total_ms > 0.0 {
         (1000.0 / total_ms).min(10000.0)
@@ -176,81 +218,33 @@ fn fps_of(total_ms: f64) -> f64 {
     }
 }
 
-/// Rolling frame statistics: exponential moving averages plus a bounded
-/// window of totals for p95. Trend data only — never exact per-frame truth.
-#[derive(Default)]
-struct RollingStats {
-    totals: VecDeque<f64>,
-    avg_total: f64,
-    avg_layout: f64,
-    avg_raster: f64,
-}
-
-impl RollingStats {
-    fn push(&mut self, total_ms: f64, layout_ms: f64, raster_ms: f64) {
-        let ema = |avg: f64, sample: f64| {
-            if avg == 0.0 {
-                sample
-            } else {
-                avg * (1.0 - EMA_ALPHA) + sample * EMA_ALPHA
-            }
-        };
-        self.avg_total = ema(self.avg_total, total_ms);
-        self.avg_layout = ema(self.avg_layout, layout_ms);
-        self.avg_raster = ema(self.avg_raster, raster_ms);
-        self.totals.push_back(total_ms);
-        while self.totals.len() > ROLLING_SAMPLES {
-            self.totals.pop_front();
-        }
-    }
-
-    fn p95_total(&self) -> f64 {
-        if self.totals.is_empty() {
-            return 0.0;
-        }
-        let mut sorted: Vec<f64> = self.totals.iter().copied().collect();
-        sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-        // Nearest rank in whole numbers: which sample stands at the 95th is an index.
-        let idx = sorted
-            .len()
-            .saturating_mul(95)
-            .div_ceil(100)
-            .clamp(1, sorted.len())
-            - 1;
-        sorted[idx]
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    /// A frame's layout cost attributed to the boundaries that recomputed, with the worst named.
     #[test]
-    fn ema_converges_toward_samples() {
-        let mut stats = RollingStats::default();
-        assert_eq!(stats.p95_total(), 0.0);
-        for _ in 0..200 {
-            stats.push(10.0, 4.0, 5.0);
-        }
-        assert!((stats.avg_total - 10.0).abs() < 0.01);
-        assert!((stats.avg_layout - 4.0).abs() < 0.01);
-        assert!((stats.avg_raster - 5.0).abs() < 0.01);
-        assert!((stats.p95_total() - 10.0).abs() < 0.01);
-    }
-
-    #[test]
-    fn p95_ignores_fast_majority() {
-        let mut stats = RollingStats::default();
-        for _ in 0..100 {
-            stats.push(10.0, 1.0, 1.0);
-        }
-        for _ in 0..10 {
-            stats.push(100.0, 1.0, 1.0);
-        }
-        // 95th percentile of 110 samples lands on a slow sample...
-        assert!((stats.p95_total() - 100.0).abs() < 0.01);
-        // ...while the average stays well below the tail.
-        assert!(stats.avg_total < stats.p95_total());
+    fn a_frame_attributes_layout_to_its_boundary_subtrees() {
+        let mut diag = FrameDiagnostics::default();
+        assert_eq!(layout_subtrees(&diag).count, 0);
+        diag.layout.subtrees = vec![
+            crate::runtime::SubtreeTiming {
+                rect: crate::foundation::ResolvedRect::new(0.0, 0.0, 10.0, 10.0),
+                elapsed: Duration::from_micros(200),
+            },
+            crate::runtime::SubtreeTiming {
+                rect: crate::foundation::ResolvedRect::new(0.0, 0.0, 4.0, 4.0),
+                elapsed: Duration::from_micros(50),
+            },
+        ];
+        let summary = layout_subtrees(&diag);
+        assert_eq!(summary.count, 2);
+        assert!((summary.total_ms - 0.25).abs() < 1e-9, "200 + 50 µs");
+        assert!((summary.worst_ms - 0.2).abs() < 1e-9, "the worst boundary, not the last");
+        diag.layout.recomputed_nodes = vec![crate::foundation::ResolvedRect::new(0.0, 0.0, 1.0, 1.0)];
+        diag.layout.cached_nodes = diag.layout.recomputed_nodes.clone();
+        diag.layout.boundary_nodes = diag.layout.recomputed_nodes.clone();
+        assert_eq!(diag.layout.decisions(), 3, "one decision per node evaluated");
     }
 
     #[test]

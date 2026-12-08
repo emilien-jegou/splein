@@ -630,10 +630,36 @@ fn grid_col_count(
     cols.map(|c| c.column_count(Px::from(content_w), gap_main))
 }
 
+/// Times a boundary's whole subtree, then hands the work to the dispatcher.
+///
+/// The unit is the boundary, because it is the only box the engine can skip, cache or replay —
+/// a node's own recompute is not a cost anyone can act on, and the frame's layout total says
+/// nothing about which subtree spent it. Nested boundaries nest: each call times its own subtree,
+/// the parent's clock already running.
+///
+/// A node that is not a boundary pays one dirty-flag read and takes no clock. The record is taken
+/// after the dispatcher returns rather than in `finalize_layout`, so every early return inside the
+/// placement code is covered by construction.
+fn perform_node_layout(
+    arena: &mut TreeArena,
+    node_id: NodeId,
+    constraints: Constraints,
+    result: &mut LayoutResult,
+    parent_abs: Point,
+) {
+    if !arena.get(node_id).is_layout_boundary() {
+        return perform_node_layout_inner(arena, node_id, constraints, result, parent_abs);
+    }
+    let started = Instant::now();
+    perform_node_layout_inner(arena, node_id, constraints, result, parent_abs);
+    let elapsed = started.elapsed();
+    result.record_subtree(arena.get(node_id).absolute_rect, elapsed);
+}
+
 // The hot inner dispatcher; most of its lines are the three placement
 // calls' plumbing, not logic.
 #[allow(clippy::too_many_lines)]
-fn perform_node_layout(
+fn perform_node_layout_inner(
     arena: &mut TreeArena,
     node_id: NodeId,
     constraints: Constraints,
