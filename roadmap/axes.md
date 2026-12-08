@@ -83,16 +83,24 @@ What it replaces: the `Axes` mask minted at the call site and threaded positiona
   <Dropdown @open={true} />   // view!: a component's axes are read, not bound
   ```
 
-- [ ] 🐛 **An `@` name takes kebab, like every other attribute** — group and text validate with
-  `is_prop_name` (snake only, `generic.rs:133`), so `@my-flag` is refused; the component path validates
-  nothing (`ast.rs:150`). Kebab is the attribute spelling everywhere else (`attribute_key`, `plain_method`).
-  - Why: one namespace refusing the spelling the rest of the tag accepts is the kind of thing that makes an
-    author stop guessing and read the macro.
-  - Where: `engine/generic.rs` (`is_prop_name`, `@` name check), `engine/ast.rs` (component path).
-  - Gate: `@my-flag={v}` and `@my_flag={v}` are the same name on every tag, and a bad name is one message.
+- [ ] 🐛 **An `@` name takes kebab, and both tag paths validate it** — the RSX parser refuses the
+  token before any name check runs (`@my-flag` is an "invalid tag name or attribute key"), so kebab
+  `@` names do not reach the tree at all; separately, the component path validated nothing, so
+  `@Some-Thing` was accepted there while the group path checked.
+  - Why: `@` is the one attribute namespace refusing the spelling every other attribute accepts, and
+    the asymmetry between the two tag paths is the kind of thing that makes an author stop guessing.
+  - Where: the `@` key parse step (`engine/`, before `NodeAttribute::Attribute` is built), then
+    `engine/generic.rs` (`exposed_name`, which now normalizes `-` to `_` and is used by all five
+    name sites) and `engine/ast.rs` (the component path, which now validates).
+  - Gate: `@my-flag={on}` and `if @my_flag` resolve one binding in a probe, and `@Some-Thing` is one
+    message on both paths.
+  - Progress: the normalization helper and the missing component-side check landed 2026-12-16
+    (`exposed_name`, used by the assignment, the condition reference, the `.expose` emission and both
+    component sites); the parse step is what remains, and the probe in `axes_condition_probe.rs` that
+    would pin it cannot compile until it does.
 
   ```rust
-  // before — ✗ "exposed attribute names must be snake_case identifiers after `@`"
+  // before — ✗ the parser rejects the key outright
   <g @my-flag={on} if @my-flag { fill="#333" } />
   // after
   <g @my-flag={on} if @my-flag { fill="#333" } />

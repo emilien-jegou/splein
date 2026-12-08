@@ -44,10 +44,10 @@ pub(crate) fn condition_expression(
         exposed: &HashMap<String, TokenStream2>,
     ) -> syn::Result<TokenStream2> {
         let name = node_name_string(key);
-        let name = name.strip_prefix('@').ok_or_else(|| {
+        let name = super::generic::exposed_name(&name).ok_or_else(|| {
             syn::Error::new_spanned(key, "view!: conditions must test an exposed `@name`")
         })?;
-        let binding = exposed.get(name).ok_or_else(|| {
+        let binding = exposed.get(&name).ok_or_else(|| {
             syn::Error::new_spanned(
                 key,
                 format!("view!: condition uses `@{name}` without an exposed binding"),
@@ -149,11 +149,17 @@ pub(crate) fn element_expr(el: &Element, flow: &FlowTables) -> syn::Result<Token
     for attr in el.attributes() {
         if let NodeAttribute::Attribute(attr) = attr {
             let key = node_name_string(&attr.key);
-            if let Some(name) = key.strip_prefix('@') {
+            if let Some(name) = super::generic::exposed_name(&key) {
+                if !super::generic::is_prop_name(&name) {
+                    return Err(syn::Error::new_spanned(
+                        &attr.key,
+                        "view!: exposed attribute names must be a Rust identifier after `@`, kebab or snake",
+                    ));
+                }
                 if exposed
                     .insert(
-                        name.to_owned(),
-                        crate::primitives::attr::attr_value(name, attr),
+                        name.clone(),
+                        crate::primitives::attr::attr_value(&name, attr),
                     )
                     .is_some()
                 {

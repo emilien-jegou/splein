@@ -105,7 +105,7 @@ pub(crate) fn component_axis_arms(
     ) {
         let mut push = |key: &NodeName| {
             let name = node_name_string(key);
-            let Some(name) = name.strip_prefix('@').map(|n| n.to_string()) else {
+            let Some(name) = super::generic::exposed_name(&name) else {
                 return;
             };
             if exposed.contains_key(&name) || names.contains(&name) {

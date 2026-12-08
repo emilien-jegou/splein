@@ -130,6 +130,15 @@ fn reject_viewport(
     ))
 }
 
+/// The name an `@` exposes or tests.
+///
+/// Kebab and snake are the same name, as they are for every other attribute (`attribute_key`,
+/// `attr::plain_method` normalize the same way), so `@my-flag={on}` and `if @my_flag { … }` name one
+/// binding. One function, so an assignment and a condition cannot disagree about which.
+pub(crate) fn exposed_name(key: &str) -> Option<String> {
+    key.strip_prefix('@').map(|name| name.replace('-', "_"))
+}
+
 pub(crate) fn is_prop_name(key: &str) -> bool {
     let mut chars = key.chars();
     matches!(chars.next(), Some('a'..='z'))
@@ -305,22 +314,22 @@ fn scan_attributes(tag: &str, el: &Element) -> syn::Result<AttributeScan> {
             scan.axes_binding = Some(attr_value("axes", attr));
             continue;
         }
-        if let Some(name) = key.strip_prefix('@') {
+        if let Some(name) = exposed_name(&key) {
             if !(is_group_tag(tag) || tag == "text") {
                 return Err(syn::Error::new_spanned(
                     &attr.key,
                     "view!: exposed attributes are unsupported on this element",
                 ));
             }
-            if !is_prop_name(name) {
+            if !is_prop_name(&name) {
                 return Err(syn::Error::new_spanned(
                     &attr.key,
-                    "view!: exposed attribute names must be snake_case identifiers after `@`",
+                    "view!: exposed attribute names must be a Rust identifier after `@`, kebab or snake",
                 ));
             }
             if scan
                 .exposed_values
-                .insert(name.to_owned(), attr_value(name, attr))
+                .insert(name.clone(), attr_value(&name, attr))
                 .is_some()
             {
                 return Err(syn::Error::new_spanned(
@@ -379,8 +388,8 @@ fn collect_axis_conditions(
     ) {
         let mut push = |key: &rstml::node::NodeName| {
             let name = node_name_string(key);
-            let name = match name.strip_prefix('@') {
-                Some(n) => n.to_string(),
+            let name = match exposed_name(&name) {
+                Some(n) => n,
                 None => return,
             };
             if exposed.contains_key(&name) || out.contains(&name) || !is_prop_name(&name) {
@@ -501,9 +510,9 @@ fn apply_attributes(
         if key == "when" && scan.when_binding.is_some() {
             continue;
         }
-        if let Some(name) = key.strip_prefix('@') {
-            let name_lit = syn::LitStr::new(name, attr.key.span());
-            let value = attr_value(name, attr);
+        if let Some(name) = exposed_name(&key) {
+            let name_lit = syn::LitStr::new(&name, attr.key.span());
+            let value = attr_value(&name, attr);
             out = quote! { #out.expose(#name_lit, #value) };
             continue;
         }
