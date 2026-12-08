@@ -104,6 +104,7 @@ built from a `ScrollWindow` and a `ScrollTrack` in a few lines.
 | `children` | the content. There is no `len`: virtualisation is not the viewport's business |
 
 ```rust
+// norun: continues the `ScrollOffsets` helpers above
 pub struct ScrollArea {
     pub axes: ScrollAxes,
     pub visible: Signal<ResolvedRect>,   // content-space rect in view: origin = offset, size = viewport
@@ -138,6 +139,7 @@ Nothing in `riode-elements` windows anything. The two pieces an app composes are
   drain time, which is what keeps the mounted cells in the frame that scrolled.
 
 ```rust
+// norun: continues the `extent` and `windowed` helpers above
 /// The extent the box states: a bounded axis from the track table, an open one from
 /// `open_extent` — the ratchet, as a prop, because only a prop may read the area.
 fn extent(track: &ScrollTrack, len: Option<usize>, marker: Prop<ScrollArea>) -> Prop<Sizing> {
@@ -202,6 +204,7 @@ A grid whose coordinates may go negative — a board, a minimap, a spreadsheet �
 framework forgot to ship. It is the window over two tracks plus one extra fact: **where index 0 sits**.
 
 ```rust
+// norun: continues `tile_canvas` above
 fn tile_canvas(cell: CellFn, tile: f32, rows: usize, cols: usize, pad: f32) -> impl IntoElement {
     let marker = scroll_area();
     let grid = ScrollTrack::uniform(tile);

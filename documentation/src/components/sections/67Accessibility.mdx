@@ -58,6 +58,10 @@ stays out of the projection but still threads its children through, so a labelle
 unlabelled boxes is still reachable.
 
 ```rust
+use riode::a11y::Role;
+use riode::foundation::ResolvedRect;
+use riode::tree::NodeId;
+
 // the shape of one accessible box
 pub struct AccessibleNode {
     pub id: NodeId,

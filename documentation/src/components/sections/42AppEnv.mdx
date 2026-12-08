@@ -58,6 +58,7 @@ from the environment once, at boot, through `create_backend`; the render path re
 so two renderers in one process can carry different arms and a probe says what it wants:
 
 ```rust
+// norun: a shape of the trait's signature, not a program
 use riode_engine_wgpu::{create_backend_with, Extent, RenderOptions, PipelineCache};
 
 // what a host bootstrap does (RIODE_SCALE=2, RIODE_REFERENCE=1, …)

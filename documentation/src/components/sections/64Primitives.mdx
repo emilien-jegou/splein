@@ -55,6 +55,7 @@ modules, uniform blocks, draw counts and the capture levels a backdrop read samp
 `riode-render-contract`'s job, and it names no stage:
 
 ```rust
+// norun: runs in an embedder, which owns `riode-render-contract`
 use riode::foundation::{Geo, LayerPaint};
 use riode_render_contract::{compose_group, group_count, write_group_uniforms, ComposedGroup, Fusion, GroupPhase};
 
@@ -152,9 +153,11 @@ A component that lets its caller paint the box takes a bundle argument —
 paint over as one value:
 
 ```rust
+use riode::GroupMarkerProps;   // the paint-marker bundle: what a box can be handed whole
+
 #[component]
 pub fn Card(paint: GroupMarkerProps) -> impl IntoElement {
-    view! { <g {..paint} rounded=12 p=16>{/* … */}</g> }
+    view! { <g {..paint} rounded=12 p=16 /> }
 }
 ```
 
@@ -244,6 +247,7 @@ The shader is half of it. The other half is the *name* the call site writes, whi
 marker plus the chain it appends to:
 
 ```rust
+// norun: continues the `Vignette` pass above
 #[derive(Clone, ViewProps)]
 #[prop(name = vignette, order = 400, ctor = new, args = f32)]
 pub struct VignetteProp(Vignette);

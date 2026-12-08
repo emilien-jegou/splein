@@ -109,6 +109,7 @@ word that sounds reserved is a prop — `when` and `attach` included, since neit
 (`<g when=…>` does not exist at all; `attach=` is a real attribute, and it takes a `Behavior`):
 
 ```rust
+// norun: a fragment: the tag and the one attribute it states
 #[component]
 fn Chip(when: String, attach: bool) -> impl IntoElement {
     view! { <g>{when}</g> }
@@ -268,6 +269,7 @@ closure trait cannot be implemented for it and the blanket conversion collides w
 Forwarding is calling:
 
 ```rust
+// norun: continues the `Listener` record above
 #[component]
 pub fn Chip(#[expand] on: Listener, label: &'static str) -> impl IntoElement {
     let click = on.click.clone();
@@ -304,6 +306,7 @@ argument can have one, read at the same moment by the same kind of table. Declar
 `riode_grammar!`, in a crate of its own:
 
 ```rust
+// norun: runs in the extension crate, which owns `riode-grammar`
 use riode_grammar_macros::riode_grammar;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -330,6 +333,7 @@ lists both.
 The argument then names the grammar, and the call site writes a string:
 
 ```rust
+// norun: continues the `accent` declaration above
 #[component]
 pub fn Card(
     #[grammar(acme_card::accent)] tint: Option<Accent>,
@@ -399,6 +403,7 @@ name to the signal the body already keeps; the read is lazy, so a caller's `if @
 signal when the prop resolves.
 
 ```rust
+// norun: a shape of the call, not a program
 #[axes]
 struct PanelAxes { open: bool }
 
@@ -416,6 +421,7 @@ A declaration can state the value an axis reads *before* anything publishes one,
 component whose state only exists on one path answer a caller honestly:
 
 ```rust
+// norun: a shape of the call, not a program
 #[axes]
 pub struct PanelAxes {
     #[axe(default = false)]
@@ -500,6 +506,7 @@ owns subsequent edits and reports them through `on_input`, whose argument is
 `&str`. Copy it when storing into an owned `Signal<String>`:
 
 ```rust
+// norun: a fragment: the two signatures side by side
 use riode_widgets::Input;
 
 let name = use_signal(String::new());

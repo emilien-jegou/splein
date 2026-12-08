@@ -207,6 +207,7 @@ reuse that everywhere? A named prop is a marker type in scope, sorted into the
 same chain as the built-ins:
 
 ```rust
+// norun: a shape of the marker: the `new` it names is written elsewhere
 // In your own crate — no fork, no macro change.
 #[derive(Clone, ViewProps)]
 #[prop(name = paper, order = 105, ctor = new, args = (u32, f32))]

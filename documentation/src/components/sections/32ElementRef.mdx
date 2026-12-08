@@ -88,6 +88,7 @@ A sibling can then derive from two instances with no signal at the caller — th
 address, and a read of it registers the consumer:
 
 ```rust
+// norun: continues the `Field` component above
 #[component]
 pub fn Form() -> impl IntoElement {
     let user = use_ref();
@@ -169,6 +170,7 @@ events of **any type you declare**. There is no string name and no registry to
 register in — the type is the channel.
 
 ```rust
+// norun: continues the `TaskCard` component above
 #[derive(Clone)]
 struct TaskDone {
     id: u32,

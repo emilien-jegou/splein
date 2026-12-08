@@ -40,6 +40,7 @@ Create the handle with `use_portal()`, the same way you create a ref. No
 context threading: hooks read the ambient runtime.
 
 ```rust
+// norun: continues the page's own `INK`
 #[component]
 fn SaveButton(label: Signal<String>) -> impl IntoElement {
     let tip = use_portal();
@@ -77,6 +78,7 @@ When content is produced by code that has no render site — a task, a
 gesture, a network callback — mount it through the handle:
 
 ```rust
+// norun: continues the page's own `anchor`
 #[component]
 pub fn Page() -> impl IntoElement {
     anchor.mount(view! { "hello" });   // append
@@ -95,6 +97,7 @@ The ref travels through context — declared once, provided once, consumed
 anywhere under the provider without prop threading:
 
 ```rust
+// norun: continues the page's own `children`
 static TOASTS: Context<PortalRef> = initContext!();
 
 #[component]

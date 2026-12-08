@@ -154,6 +154,7 @@ boundary is unwinding and outside the component's `Cx` scope, so it must not
 panic and must enter a reactive scope itself if it needs one:
 
 ```rust
+// norun: a shape of the struct, not a program
 use riode::prelude::*;
 use riode::runtime::panic::{install_surface, PanicSurface};
 use riode::paint::props::fill;   // `fill=` is an imported paint prop
@@ -231,6 +232,7 @@ so a suite that only asserts on what it expected to see passes. Call
 degrade, and degrading instead of panicking is noticed:
 
 ```rust
+// norun: continues the test helper above
 #[test]
 fn a_bad_row_mounts_a_blank_node_instead_of_dying() {
     let engine = mount_card_with_a_bad_row();
@@ -294,6 +296,7 @@ learns where the value goes. Implement the trait and install it once, before the
 first frame:
 
 ```rust
+// norun: a shape of the trait method, not a program
 use riode::runtime::incident::{self, default_registry, Incident, Sink};
 use std::sync::Arc;
 
@@ -325,6 +328,7 @@ into a per-frame block.
 Failures that are not panics take the same road:
 
 ```rust
+// norun: a shape of the trait method, not a program
 use riode::runtime::incident::{self, IncidentKind};
 
 // A GPU validation error, an unreadable file, a parse the caller cannot retry.
@@ -346,6 +350,7 @@ Boundaries are public because an app has entry points the framework cannot see â
 a socket reader, a timer, a plugin callback.
 
 ```rust
+// norun: a fragment: the match on a kind
 use riode::runtime::panic::{boundary, boundary_or};
 
 // Err carries the filed incident, already logged and counted.
@@ -397,6 +402,7 @@ riode: panic hook is not the engine's; incidents carry no location or stack.
 To keep both, add work instead of taking the hook:
 
 ```rust
+// norun: a shape of the trait method, not a program
 use riode::runtime::panic;
 
 // A list, not a wrapper, so the call order relative to Engine::new does not

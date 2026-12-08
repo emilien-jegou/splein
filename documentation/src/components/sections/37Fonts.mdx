@@ -26,6 +26,7 @@ once at startup, before the first frame. Every face you load is available for th
 whole process — there is no per-view loading.
 
 ```rust
+// norun: names `assets/inter.ttf`, which only the app crate has
 use riode::text::{load_font, load_font_file};
 
 #[component]
@@ -47,6 +48,7 @@ and suits faces the user installed. Both feed the same registry.
 run that does not ask for a family gets the embedded default.
 
 ```rust
+// norun: a fragment: two faces compared
 #[component]
 pub fn Page() -> impl IntoElement {
     view! {
@@ -82,6 +84,7 @@ A variable face carries its axes; ask for them per run with `variations=`. Weigh
 the common case — and it is a real interpolation, not a synthesized bold.
 
 ```rust
+// norun: a fragment: three weights
 #[component]
 pub fn Page() -> impl IntoElement {
     view! {

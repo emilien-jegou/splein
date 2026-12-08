@@ -34,6 +34,17 @@ SNIPPETS = os.path.join(ROOT, "documentation/snippets")
 # The opening example is the template literal the page passes as `code={code}`.
 HERO = re.compile(r"export const code = `(.*?)`\n", re.S)
 
+# Every other fence on the page. The info string is the whole escape hatch: a fence
+# marked `rust,norun` is hashed but not compiled, because its fragment is not a program
+# (a bare `<g …/>`, a `let` with no function around it). `\w*` would have swallowed the
+# marker, so the comma is part of the pattern on purpose.
+FENCE = re.compile(r"```([\w,]*)", re.S)
+
+# A fence that cannot stand alone says so, in its first line: `// norun: <why>`.
+# It is still hashed, so it cannot drift from what the site teaches — it is only the
+# compile that is waived, with the reason sitting next to the code it is about.
+NORUN = re.compile(r"^\s*//\s*norun:", re.M)
+
 # A block whose first line is an item is already a module body; anything else is
 # a statement sequence and needs a function around it to compile.
 ITEM = re.compile(
@@ -91,6 +102,23 @@ def example(page):
     body = body.replace("\\`", "`").replace("${", "{")
     # The header imports the prelude; a page that also does is one import twice.
     return re.sub(r"^\s*use riode::prelude::\*;\s*$", "", body, flags=re.M)
+
+
+def body_fences(page):
+    """Every `rust` fence after the hero: (info, text) pairs, in page order.
+
+    The hero is not one of these — it is a template literal, not a triple-backtick
+    fence — so the two halves of the gate never see one block twice.
+    """
+    with open(page, encoding="utf-8") as f:
+        text = f.read()
+    out = []
+    for match in re.finditer(r"```([\w,]*)\n(.*?)```", text, re.S):
+        info, body = match.group(1), match.group(2)
+        if info.split(",")[0] != "rust":
+            continue
+        out.append((info, body))
+    return out
 
 
 def module_name(page):
@@ -167,6 +195,14 @@ HEADER = """// Responsibility: every documentation page's opening example compil
 """
 
 
+def body_hash(fences):
+    """The page's body fences, folded into one number — the Rust test does the same sum."""
+    total = 0
+    for _, text in fences:
+        total = (total + fnv1a(text)) & MASK
+    return total
+
+
 def rust_string(text):
     return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
@@ -190,9 +226,31 @@ def main():
         first = next((l for l in lines if l.strip() and not l.strip().startswith("//")), "")
         wrapped = not ITEM.match(first)
 
+        # The body fences: the ones that are a program, compiled; the ones marked
+        # `rust,norun` hashed only. The hash is over the fence texts alone, so editing
+        # prose costs nothing and editing a fence requires a re-run.
+        fences = body_fences(page)
+        compiled_fences = []
+        for index, (info, text) in enumerate(fences):
+            if NORUN.match(text):
+                # The fence says why in its own first line: it is a continuation of the
+                # page's earlier code, or a shape rather than a program. Recorded on the
+                # page instead of in a table here, so the reason cannot go stale silently.
+                continue
+            fence_lines = disambiguate(text, prefix_of(page) + f"F{index}_").rstrip().splitlines()
+            fence_first = next(
+                (l for l in fence_lines if l.strip() and not l.strip().startswith("//")), ""
+            )
+            if not ITEM.match(fence_first):
+                # A fragment, not a program: a bare `<g …/>`, a `let`, an expression.
+                # Only an *item* can be a module body on its own; the rest is what the
+                # hero and the item-shaped fences already cover in context.
+                continue
+            compiled_fences.append((index, fence_lines))
+
         rows.append(
             f'    (include_str!("../src/components/sections/{name}"), '
-            f'"{name}", {fnv1a(raw)}),'
+            f'"{name}", {fnv1a(raw)}, {body_hash(fences)}),'
         )
         if skip:
             continue
@@ -219,12 +277,27 @@ def main():
             body_lines.extend(lines)
         snippets[slug] = "\n".join(head + body_lines) + "\n"
 
+        for index, lines in compiled_fences:
+            key = f"{slug}.f{index}"
+            fence_head = [
+                f"// {name}, fence {index} — compiled by `scripts/doc-snippets.py`.",
+                "use riode::prelude::*;",
+                "use riode_primitives::props::*;",
+                "",
+            ]
+            snippets[key] = "\n".join(fence_head + lines) + "\n"
+            modules.append(
+                f"mod snippet_{slug}_f{index} {{\n"
+                f'    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/{key}.rs"));\n'
+                f"}}"
+            )
+
     text = "".join(
         [
             HEADER,
             "\n".join(modules),
             "\n\n/// Every page that carries an example: its source, its name, the hash of its template.\n",
-            "const PAGES: &[(&str, &str, u64)] = &include!(concat!(\n"
+            "const PAGES: &[(&str, &str, u64, u64)] = &include!(concat!(\n"
             '    env!("CARGO_MANIFEST_DIR"),\n'
             '    "/../../../documentation/snippets/pages.rs"\n'
             "));\n",
@@ -280,6 +353,30 @@ fn fnv1a(text: &str) -> u64 {
     hash
 }
 
+/// Every `rust` fence after the opening example, hashed by folding them one by one.
+///
+/// The hash covers these texts and not the prose: a page's body is compiled from them, and
+/// a compiled copy older than the fence it mirrors verifies a spelling the site no longer
+/// teaches — the same hole the template hash closes, one level down.
+///
+/// Folded rather than concatenated so no separator has to exist: a change in any fence
+/// moves the sum, and an edit that leaves every fence alone changes nothing.
+fn body_fences(page: &str) -> u64 {
+    let mut hash: u64 = 0;
+    let mut rest = page;
+    while let Some(open) = rest.find("```") {
+        let after = &rest[open + 3..];
+        let Some(newline) = after.find('\\n') else { break };
+        let info = &after[..newline];
+        let Some(close) = after[newline..].find("```") else { break };
+        if info.split(',').next() == Some("rust") {
+            hash = hash.wrapping_add(fnv1a(&after[newline + 1..newline + close]));
+        }
+        rest = &after[newline + close + 3..];
+    }
+    hash
+}
+
 /// A page's opening example: the `export const code` template the site renders.
 ///
 /// The one extraction rule, in one place, shared by every page — a page that stops
@@ -294,9 +391,9 @@ fn example(page: &str) -> Option<&str> {
 #[test]
 fn every_example_is_the_page_it_was_generated_from() {
     let mut stale = Vec::new();
-    for (source, name, from) in PAGES {
+    for (source, name, from, fences) in PAGES {
         let page = example(source).unwrap_or_else(|| panic!("{name} carries no example"));
-        if fnv1a(page) != *from {
+        if fnv1a(page) != *from || body_fences(source) != *fences {
             stale.push(*name);
         }
     }

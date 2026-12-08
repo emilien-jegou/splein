@@ -124,6 +124,7 @@ A URL is peer input and a picture is compressed data, so the sizes are decided b
 by whatever the response claims:
 
 ```rust
+// norun: a fragment: the two `src` spellings
 use riode::image::{fetch_image_with, Fetch, ImageLimits};
 use riode_toolkit_common::Cancel;
 use riode_toolkit_net::transport::TcpTransport;

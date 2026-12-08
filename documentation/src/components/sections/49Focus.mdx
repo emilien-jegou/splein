@@ -88,6 +88,7 @@ innermost first.
 it on unmount, and wraps its children in a plain group so it imposes no layout.
 
 ```rust
+// norun: a shape of the call, not a program
 const DIALOG: ScopeId = 1;
 
 <FocusScope input={input.clone()} scope=DIALOG trap restore autofocus

@@ -86,6 +86,7 @@ there is one rule: the expression you write is the handler, and a method path is
 called.
 
 ```rust
+// norun: a fragment: the imports, then the tag they build
 fn close(_: &ClickInfo) {}                       // a function item
 
 <g on:click={close} />                            // the function item itself
@@ -151,6 +152,7 @@ statements; the attribute is the form to write when the value fits inline.
 The component above is a whole app. Binding it to a window is the last line:
 
 ```rust
+// norun: continues the `Page` body above
 fn main() {
     App::config().title("riode").size(900, 600).run(Page);
 }

@@ -78,13 +78,19 @@ came to fail while `fill="white"` worked. A bare integer still forces alpha to 1
 use riode::paint::props::{fill, stroke};   // the markers a primitive-owned attribute names
 use riode::paint::Shape;
 
-<g fill="#336699" stroke="1 #ffffff1a" shape="rounded 4 8 16 8" />
+fn painted() -> impl IntoElement {
+    view! {
+        <g w=200 h=80>
+            <g fill="#336699" stroke="1 #ffffff1a" shape="rounded 4 8 16 8" />
 
-<g fill={Paint::solid(0x336699)}
-   stroke={(1.0, Color::hex_alpha(0xffffff, 0.10))}
-   shape={Shape::corners(4.0, 8.0, 16.0, 8.0)} />
+            <g fill={Paint::solid(0x336699)}
+               stroke={(1.0, Color::hex_alpha(0xffffff, 0.10))}
+               shape={Shape::corners(4.0, 8.0, 16.0, 8.0)} />
 
-<g fill={Paint::gradient(Gradient::linear(90.0, [(0.0, 0xFF0000), (1.0, 0x0000FF)]))} />
+            <g fill={Paint::gradient(Gradient::linear(90.0, [(0.0, 0xFF0000), (1.0, 0x0000FF)]))} />
+        </g>
+    }
+}
 ```
 
 The string grammars parse at compile time; the Rust forms are the same values
@@ -152,6 +158,7 @@ A string that only exists once the process is running — out of a theme file, a
 settings row, a user-typed field — goes through one of these:
 
 ```rust
+// norun: a fragment: the imports a call site needs
 use riode::paint::{parse_mask, try_parse_mask, ColorMatrix, OutsetStroke, Paint, Shape, Shadow, Stroke};
 use std::str::FromStr;
 

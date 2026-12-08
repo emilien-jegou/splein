@@ -83,6 +83,11 @@ pub use riode_elements::{DragAxis, DragSpec, DragValue};
 // part of it — re-exported here so a demo reaches it through the one name it already uses.
 pub use riode_input;
 pub use riode_elements_macros::bake_src;
+/// `#[derive(Props)]` — a component's own attribute record, one field per attribute.
+///
+/// `#[grammar(...)]` on a field names the string form it parses; a single ident is one of
+/// the framework grammars, any path with a `::` is a macro the record's author wrote.
+pub use riode_elements_macros::Props;
 pub mod dev;
 
 pub use crate::bundle_props::GroupPaintProps;
