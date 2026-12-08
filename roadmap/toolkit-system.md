@@ -28,6 +28,14 @@ Everything shipped stays shipped: `dbus`, `io`, `xdg`, `desktop`, `power`, `netw
     `crates/platforms/*/tests/protocol_sync.rs` is the style template.
   - Needs: two decisions — the night-light / gamma protocol (a `wlr-gamma-control`-class protocol or
     nothing), and the engine owner's surface work for `compositor`.
+  - **Reverified 2026-12-16:** the fixture the gate asks for is on `PATH` in the devshell —
+    `/nix/store/…-hyprland-0.56.2/bin/Hyprland`, from `devenv.nix`'s `pkgs.hyprland` (kept for the C++
+    plugin's headers). It starts headless (`WLR_BACKENDS=headless`) and speaks the protocols in the list,
+    so the three-tests-per-hook gate is runnable today; the missing pieces are the two decisions above,
+    not the environment. Nothing is started in this tree yet — `crates/toolkit/` has no `wayland`
+    directory — so what this reverification buys is the shape of the first commit: a crate whose tests
+    own one headless compositor process, and a connection/registry/output module that the rest of the
+    milestone hangs off.
 - [!] 🧱 **`riode-toolkit-compositor`'s own backend.** The windowset/projection trait plus an
   ext-workspace backend is shippable now against a headless compositor that implements ext-workspace
   (wlroots-family fixtures) or a mock; the project's own compositor backend waits for the engine
@@ -50,8 +58,11 @@ Everything shipped stays shipped: `dbus`, `io`, `xdg`, `desktop`, `power`, `netw
     features `backend-cli` / `pipewire`.
   - Gate: a real level on a playing sink, and in the same test binary the CLI backend's degraded
     `Availability` when `pw-dump` is absent.
-  - Needs: `libpipewire-0.3` development headers in the devenv shell — absent today, which is why
-    the feature is empty. Then one producer: a `pw_stream`/registry tap on the playing sink's
+  - Needs: `libpipewire-0.3` development headers in the devenv shell — **reverified absent
+    2026-12-16** (`pkg-config --exists libpipewire-0.3` fails in `direnv exec .`; `devenv.nix` names no
+    pipewire package at all), which is why the feature is empty. This is the only thing standing between
+    the item and a first commit: the tap, the frame fill and the degraded `Availability` are all
+    already tested against fakes. Then one producer: a `pw_stream`/registry tap on the playing sink's
     monitor that feeds `Peaks::handle` per frame. Per-channel volume averaging from the registry also
     has known quirks, so the native backend's channel math needs its own fixtures.
 
