@@ -7,7 +7,9 @@ rediscovered page by page.
 Two passes wrote this file. The first (2026-12-15) compiled every documentation page's example and
 read every fence against the tree. The second (2026-12-16) went through the DSL itself — `view!`'s
 grammar, the attribute vocabulary, `#[component]`, the hooks — looking for what a user writing an
-app would expect and not find, and for what they would write and be told the wrong thing about.
+app would expect and not find, and for what they would write and be told the wrong thing about. A
+third pass the same day went back through the findings with the owner and settled several of them;
+those entries say **Decided:** and the verdict, so the next reader does not re-argue them.
 
 ## The tags
 
@@ -23,34 +25,38 @@ app would expect and not find, and for what they would write and be told the wro
 
 | # | tag | what | the cost in one line |
 | --- | --- | --- | --- |
-| 1 | 🐞 | A component prop is a snapshot, and a *number* prop accepts a signal silently | `<Card w={live}>` compiles and stops tracking; `<Card label={live}>` refuses to compile. One idea, two answers, neither one said. |
-| 2 | 🐞 | `on:click={self.close}` is rewritten into `move \|_\| self.close()` | A value that reads as a value is a call. A field holding a closure is called instead of forwarded. |
-| 3 | 🐞 | Every `#[component]` function takes a hidden `props_when` argument | `App::run(\|\| Page(PropsWhen::new()))` — the entry point of every app mints an implementation detail. |
-| 4 | 🐞 | Paint and geometry grammar macros hardcode `::riode_primitives` | The facade's `__primitives` contract re-export is dead, and every app must depend on `riode-primitives` directly to write `fill="#fff"`. |
-| 5 | 🕳️ | A styled paragraph is static | `<text>` refuses interpolation the moment a `<span>` appears. The only rich-text element is the only one that cannot be live. |
-| 6 | 🐞 | The `<span>` diagnostic names four of the six attributes it accepts | `on:click` and `selection` are legal and unmentionable. |
-| 7 | 🐞 | The `<for>` diagnostic points at a `<Group>` tag | No such tag exists; the element is `<g>`, `<col>` or `<row>`. |
-| 8 | 🕳️ | A `{expr}` child of `<text>` requires exactly `String` | Nine pages wrote a signal, a number or an `Option` and got "expected `String`". |
-| 9 | 🐞 | A paint prop has no reactive source at all, and `Paint` has no name in the prelude | `IntoPropValue<Paint>` covers four concrete types; every wrapper is refused, and the prelude exports the pieces of a paint but not the paint. |
+| 1 | 🐞 | A paint prop has no reactive source, and `Paint`/`Fill` are unnameable while `Solid` — a selection pass — is in the prelude | The one prop a theme needs live accepts four concrete types and no wrapper, and the name the prelude gives you is the wrong "solid". |
+| 2 | 🐞 | A component prop is a value evaluated at the call site | A one-shot body plus eager props means a prop that changes can produce no change at all — Solid's one-shot bodies without Solid's lazy getters. |
+| 3 | 🐞 | `on:click={self.close}` is rewritten into `move \|_\| self.close()` | A value that reads as a value is a call. A field holding a closure is called instead of forwarded. |
+| 4 | 🐞 | Every `#[component]` function takes a hidden `props_when` argument | `App::run(\|\| Page(PropsWhen::new()))` — the entry point of every app mints an implementation detail. |
+| 5 | 🐞 | Paint and geometry grammar macros hardcode `::riode_primitives` | The facade's `__primitives` contract re-export is dead, and every app must depend on `riode-primitives` directly to write `fill="#fff"`. |
+| 6 | 🕳️ | A styled paragraph is static | `<text>` refuses interpolation the moment a `<span>` appears. The only rich-text element is the only one that cannot be live. |
+| 7 | 🕳️ | A `{expr}` child of `<text>` requires exactly `String` | Nine pages wrote a signal, a number or an `Option` and got "expected `String`". |
+| 8 | 🐞 | The `<span>` diagnostic names four of the six attributes it accepts | `on:click` and `selection` are legal and unmentionable. |
+| 9 | 🐞 | The `<for>` diagnostic points at a `<Group>` tag | No such tag exists; the element is `<g>`, `<col>` or `<row>`. |
 | 10 | 🕳️ | `use_clipboard` and `use_window_size` are public but not in the prelude | Every other hook is; these two need `riode::reactive::…`. |
 | 11 | 🕳️ | The toolkit hooks are split by a redundant runtime parameter | Eleven take `Rc<RefCell<ReactiveRuntime>>`, nine take nothing, `use_runtime()` exists. Copy-paste works for half of them. |
 | 12 | 🕳️ | The `on:` namespace has no `input`, `change`, `submit` or `scroll` | The one editable control spells its handler `on_input`, takes a closure, and cannot cancel. |
-| 13 | 🌀 | `<for>` keys are `format!`-ed strings | `key={.id}` allocates a `String` per row per rebuild and needs `Display`; `key={item.id}` means "call `item.id`". |
-| 14 | 🌀 | `<for>` destructures only `x` or `(i, x)` | A list of records binds the record; no `Item { id, .. }` pattern. |
-| 15 | 🌀 | The `text:` namespace repeats its own name for one row | `<g text:fs=13>` is `text_fs`; the shadow is `<g text:text_shadow=…>`, and `text:shadow` is refused. The member list prints both shapes side by side. |
-| 16 | 🕳️ | `#[component]`'s dispatch macro lives at crate root | Two `Card`s in two modules collide crate-wide. This is the one real design constraint in the file. |
-| 17 | 🌀 | Two spellings for every event, forever | `on:click` and `on_click` both reach the setter; a retired name elsewhere is a hard error. |
-| 18 | 🌀 | A literal `src=` is baked at compile time, an expression `src=` is not | Same attribute, two lifecycles, and `src`/`source`/`graphic` all bake. |
-| 19 | 💭 | A component's name is also a struct, with a `_riode_build: ()` field | The name is taken in the type namespace; the dummy field exists to force a braced struct. |
-| 20 | 🌀 | A component's identity is `file!() :: name` | Moving a component to another file renames it and resets its hook slots. |
-| 21 | 🌀 | A third-party lowercase tag's string attribute needs `const fn __parse_<method>` | The extension story has an unstated codegen contract; a plain `&str` prop cannot be written. |
-| 22 | 🌀 | `computed` rides the prelude twice, as macro and as function | `computed(…)` and `signal.map(…)` return different types and both are called `computed`. |
-| 23 | 🌀 | `#[axe]` (singular) declares axis vocabulary; `axes=` binds a handle | Two names for one concept, one of them a typo-shaped singular. |
-| 24 | 🌀 | `when`, `axes`, `key`, `attach`, `surface_opt` are reserved words | An app cannot name a prop any of them, and nothing says so. |
-| 25 | 🌀 | `fw` is a raw `u16` while every other scalar is a newtype | `<text fs=13>` takes `Px`; `<text fw=600>` takes an integer. |
-| 26 | 🌀 | A bare attribute lowers to `true` whatever the setter wants | `<text wrap>` becomes `.wrap(true)` and the error is about `bool`. |
-| 27 | 🌀 | `<g col>` is a direction flag; `<col>` is a tag | Two spellings of the same thing, one of them an attribute. |
-| 28 | 🌀 | `_at` means a directory, a root, a source and an index | Four hooks, four meanings, one suffix. |
+| 13 | 🌀 | `prop=[…]` is a Rust array: homogeneous, so a chain slot has no literal | `surface=[Fill::solid(…), Blur::new(8)]` cannot typecheck in any spelling — and two pages teach it. |
+| 14 | 🌀 | Three naming regimes for one vocabulary: builtin props take both spellings, named props only snake, `on:` members kebab by lint | Nothing enforces the kebab doctrine the schema itself states. |
+| 15 | 🌀 | `<for>` keys are `format!`-ed strings | `key={.id}` allocates a `String` per row per rebuild and needs `Display`; `key={item.id}` means "call `item.id`". |
+| 16 | 🌀 | `<for>` destructures only `x` or `(i, x)` | A list of records binds the record; no `Item { id, .. }` pattern. |
+| 17 | 🌀 | The `text:` namespace repeats its own name for one row | `<g text:text_shadow=…>` doubles the word while `text:shadow` is refused. |
+| 18 | 🕳️ | `#[component]`'s dispatch macro lives at crate root | Two `Card`s in two modules collide crate-wide, and path-qualified tags are refused, so there is no way out. |
+| 19 | 🌀 | An element and a component are one concept with two constructors | Both end at `Element`; what actually differs is liveness and hook scope, decided by which macro built the builder. |
+| 20 | 🌀 | Three doors for a conditional child, and the tag ones are legacy | Rust `if`/`match` already work between children and lower to the same node the tags build. |
+| 21 | 🌀 | `#[axe]`, the injected `axes` parameter, and `axes=` at a call site | One word in three positions, spelled two ways. |
+| 22 | 🌀 | `<g col>` is a direction flag; `<col>` is a tag | Two spellings of the same thing, one of them an attribute — one use in the whole tree. |
+| 23 | 🌀 | Two spellings for every event, forever | `on:click` and `on_click` both reach the setter; a retired name elsewhere is a hard error. |
+| 24 | 🌀 | `src`, `source` and `graphic` all reach one slot | Three names, no canonical one, and a literal `src` has a different lifecycle from an expression. |
+| 25 | 🌀 | A component's name is also a struct, with a `_riode_build: ()` field | The name is taken in the type namespace; the dummy field exists to force a braced struct. |
+| 26 | 🌀 | A component's identity is `file!() :: name` | Moving a component to another file renames it and resets its hook slots. |
+| 27 | 🌀 | A third-party lowercase tag's string attribute needs `const fn __parse_<method>` | The extension story has an unstated codegen contract; a plain `&str` prop cannot be written. |
+| 28 | 🌀 | `computed` rides the prelude twice, as macro and as function | `computed(…)` and `signal.map(…)` return different types and both are called `computed`. |
+| 29 | 🌀 | `when`, `axes`, `key`, `attach`, `surface_opt` are reserved words | An app cannot name a prop any of them, and nothing says so. `surface_opt` is a reconciler internal exposed as an attribute row. |
+| 30 | 🌀 | `fw` is a raw `u16` while every other scalar is a newtype | `<text fs=13>` takes `Px`; `<text fw=600>` takes an integer. |
+| 31 | 🌀 | A bare attribute lowers to `true` whatever the setter wants | `<text wrap>` becomes `.wrap(true)` and the error is about `bool`. |
+| 32 | 🌀 | `_at` means a directory, a root, a source and an index | Four hooks, four meanings, one suffix. |
 
 Everything below is the long form. The rest of the file keeps the 2026-12-15 pass and the items it
 found, now tagged the same way.
@@ -69,21 +75,42 @@ takes `IntoPropValue<Paint>`, implemented for exactly four types — `Paint`, `C
 <g fill=0x1C1C22 />                                  // u32 → Paint        ✓
 <g fill={Color::rgb(28, 28, 34)} />                  // Color → Paint      ✓
 <g fill={computed(move || Color::rgb(28,28,34))} />   // Prop<Color>        ✗ no IntoPropValue<Paint>
-<g fill={theme.fill} />                              // Signal<Paint>      ✗ stays a snapshot, see below
+<g fill={theme.fill} />                              // Signal<Paint>      ✗
 ```
 
-The prelude makes it sharper: `foundation::authoring` carries `Solid`, `Chain`, `Geo`, `Mask` and
-`Color` — every *piece* of a paint — and not `Paint`, which is the type the slot asks for. So the one
-prop that can never be live is also the one whose type has no name at the call site.
-
-🌀 **`Paint` is not a `Solid`, and `Solid` is nameable.** `IntoPropValue<Paint>` is implemented for
-`Color` (a colour is a paint) but not for `Solid` or `Chain`, so the two paint builders the prelude
-does export cannot be handed to the paint slot:
+🌀 **`Paint`, `Fill` and `Solid` are three different things, and only the least useful is in the
+prelude.** The enum a paint *is* is `Paint { Solid(Color), Gradient(Gradient), List(Vec<Paint>) }`; the
+stage the `fill` prop configures is `Fill` (`#[prop(name = fill, ctor = paint, args = Paint)]`); and
+`Solid` — `foundation::solid::Solid`, exported by the prelude — is "A flat colour, as a `Pass`": the
+engine's own fallback material for the *selection band*. So the prelude offers a name that reads as
+"a solid colour" and is a selection pass, while neither the paint value nor the fill stage has a
+public path at all:
 
 ```rust
-<g fill={Solid::new(0x1C1C22)} />    // Solid is in the prelude; the slot wants Paint
-<g fill="solid #1C1C22" />           // the grammar spelling of the same thing, which works
+<g fill={Solid::new(0x1C1C22)} />   // Solid is in the prelude; the slot wants Paint — refused
+<g fill={Fill::solid(0x1C1C22)} />  // what two pages teach; `Fill` is not nameable from riode::
+<g fill="#1C1C22" />                // the spelling that works, and the only one a user needs
 ```
+
+🌀 **Nothing in the paint vocabulary requires the word "solid".** The grammar is a colour, a
+`linear-gradient(…)`/`radial-gradient(…)` function, or a comma-separated list in paint order — there
+is no `solid` keyword, because a bare colour already means one and that is what CSS teaches:
+
+```rust
+<g fill="#101014" />                                       // one flat colour
+<g fill="linear-gradient(90deg, #101014, #1C1C22)" />      // a gradient
+<g fill="#101014, linear-gradient(90deg, #101014, #fff)" /> // a list, painted in order
+```
+
+The `fill`/`paint`/`Solid`/`Fill` pile is engine vocabulary leaking into an attribute that needs one
+word: the value, and a name for it in the prelude.
+
+🌀 **A paint list is a `Vec<Paint>`, so the grammar has a list form and Rust does not.** `Paint::List`
+exists and the comma spelling fills it, but the same list written as a value needs
+`Chain::empty().with_pass(a).with_pass(b)` or `Chain::from_boxes(vec![Box::new(a) as Box<dyn Pass>,
+…])`, because an array literal is homogeneous. `Chain::collect([a, b])` does not help — it takes one
+`P: Pass` for every element. See **Decided** under the grammar section for the `prop=[…]` door this
+closes.
 
 🌀 **`computed(…)` and `signal.map(…)` are not interchangeable, and nothing says so.** `computed`
 yields `Prop<T>`, `map` yields `Computed<T>`, and a prop's bound decides which it accepts:
@@ -93,24 +120,26 @@ yields `Prop<T>`, `map` yields `Computed<T>`, and a prop's bound decides which i
 <g w={computed(move || 320.0)} />                     // Prop<f32> — refused by IntoProp<Sizing>
 ```
 
-The prelude exports both spellings of the name — `pub use crate::computed;` (the macro) and
-`computed` again through `reactive` — so a reader has one word for two types.
+`IntoProp<Sizing>` is implemented for `Sizing`, `Size`, `f32`, `Signal<f32>` and `Computed<f32>` —
+which is why `map` works and `computed` does not. The prelude also exports both spellings of the
+name — `pub use crate::computed;` (the macro) and `computed` again through `reactive` — so a reader
+has one word for two types.
 
 🌀 **Every prop is live except the colour ones, and "live" has its own short list of accepted
-sources.** `dsl/prop.rs` implements `IntoProp<Sizing>` for exactly `Sizing`, `Size`, `f32`,
-`Signal<f32>` and `Computed<f32>`. `IntoPropValue<Paint>` is implemented for `Paint`, `Color`,
-`Gradient` and `u32` — no wrapper at all. So:
+sources.** A size can be live; a colour cannot; and even a size only through the two types that
+happen to have an impl:
 
 ```rust
-<g w={width} />                    // width: Signal<f32>            ✓ a size can be live
+<g w={width} />                    // width: Signal<f32>            ✓
 <g w={prop_from_computed()} />     // Prop<f32>                     ✗ not an IntoProp<Sizing>
 <g w={THEME.get().map(|t| t.panel_w)} />   // Ctx<f32>              ✗ not an IntoProp<Sizing>
 <g fill={bg} />                    // bg: Ctx<Color>                ✗ nothing wraps a paint
 ```
 
-The article on context has the example that proves it — a `Ctx<Color>` has nowhere to go, while a
-`Ctx<String>` and a `Ctx<f32>` are fine everywhere those exact types are accepted. Every reactive
-source has to hit an impl that was written for its concrete type, and the paint slot never got one.
+`IntoProp<T>` is implemented for `Prop<T>`, `Signal<T>`, `Computed<T>` and `Ctx<T>` as a family — so
+`Ctx<String>` and `Ctx<f32>` are fine everywhere a `String` or an `f32` is accepted — but `Sizing`
+and `Paint` are newtypes that received a short, hand-written list instead, and the paint slot never
+got one. The article on context has the example that proves it: a `Ctx<Color>` has nowhere to go.
 
 🌀 **Accessibility is dynamic nowhere.** `role` takes `Role`, `label` takes `impl Into<String>`,
 `tab_index` takes `i32`. A box whose role or name changes with state — the one case a screen reader
@@ -121,12 +150,27 @@ must be told about — has no spelling:
 ```
 
 🌀 **`surface=[a, b]` looked like a list and is an array.** A page taught `surface={[Fill::solid(…),
-Blur::new(8)]}`; Rust arrays are homogeneous, so it cannot typecheck. The real composition is that
-props *append* to a slot — `fill=… blur=8` — which is a nicer story than the one the page told.
+Blur::new(8)]}`; Rust arrays are homogeneous, so it cannot typecheck, and `surface` takes
+`IntoProp<Chain>`, a live slot whose value is a chain of *different* stages. What the page meant is
+the `.with_pass(…)` builder or the `fill=`/`blur=` append order; what it wrote is unteachable.
+
+🌀 **`surface`, `underlay`, `composite` and `after_children` are decisions that did not reach the
+table.** `roadmap/dsl.md` records them as "aliases and builder paths, untaught on `<g>`" — but the
+schema lists every one as `BUILTIN | LITERAL`, so `<g surface=…>` compiles, and `surface_opt` — a
+reconciler-internal `Option<Chain>` setter — is a table row too. `material`/`overlay`/`effect` are
+the ones that were actually retired, and they fail loudly. **Decided:** the aliases go. A decision
+recorded in a roadmap file and not in the schema is a decision the macro overrules.
 
 🌀 **`mask` needs two types for one prop.** `mask={MaskBox::new(24).feather(8)}` (what the page taught)
 is wrong; it is `mask={Mask::new(MaskBox::new(24.0).feather(8.0))}`. A wrapper whose only job is to
 be the prop's type is a wrapper a reader will get wrong.
+
+🌀 **`src` reaches one slot under three names, and a literal is not embedded.** `src`, `source` and
+`graphic` all land on the same setter. A *string literal* goes through `bake_src!`, which at compile
+time resolves the path, decodes the header for its size and registers an `ImageTask` with maio,
+emitting `load_asset(<id>, w, h, "target/assets")`; the bytes load from `target/assets/<id>` at run
+time, and a missing file is a warning plus a placeholder rather than a build error. **Decided:** keep
+`src`, drop the two aliases. Nothing in the tree uses them.
 
 🌀 **A bare attribute lowers to `true`, whatever the setter wants.** `<text wrap>` becomes
 `.wrap(true)`; the setter takes `Into<TextWrap>`, and the error is about `bool` not converting. A
@@ -136,19 +180,6 @@ flag on a non-bool prop should say "this prop takes a value" instead.
 `fs(impl Into<Px>)`; `<text fw=600>` reaches `fw(u16)`. A weight is the one scalar with no unit and
 no grammar, in a vocabulary where every other scalar has both.
 
-🌀 **`src` reaches one slot under three names, and a literal is baked.** `src`, `source` and
-`graphic` all land on the same setter, and a *string literal* is lowered through `bake_src!` while an
-expression is left for the runtime:
-
-```rust
-<img src="./avatar.png" />          // embedded at compile time
-<img src={path_signal} />           // loaded at run time
-<img source="./avatar.png" />       // also embedded — nothing says `source` is the same slot
-```
-
-Nothing at the call site says which of the two lifecycles you asked for, and nothing says which name
-is canonical.
-
 🌀 **`when`, `axes`, `key`, `attach`, `surface_opt` are reserved on a box.** They are read before the
 prop path (`scan_attributes` handles `when` and `axes` first, `key` is a builtin row), so an app
 cannot define a component prop with any of those names — and the error it gets is about the
@@ -156,28 +187,56 @@ attribute, not about the reservation.
 
 ## The prop grammar
 
-🌀 **The `text:` namespace repeats its own name for exactly one row.** A member is flattened onto
-its namespace and must land on a table row, so the member for `text_fs` is `fs` — and the member for
-`text_text_shadow` is `text_shadow`:
+🌀 **Three naming regimes, and only one of them is enforced.** The vocabulary a user writes has three
+classes of name, each with its own rule:
+
+- a **builtin prop** (`max_lines`, `tab_index`, `hit_test`, `scroll_offset_x`) is lowered through
+  `plain_method`, which maps `-` to `_`, so `max_lines=` and `max-lines=` are the same attribute and
+  nothing chooses between them;
+- a **named or marker prop** (`text_shadow`, every component argument) must match `is_prop_name` —
+  `[a-z][a-z0-9_]*` — so a hyphen is *refused*, and the marker name is built with
+  `format_ident!("{}", key)`, which would panic on one;
+- an **`on:` member** is kebab by doctrine and the only place the doctrine is checked:
+  `riode-lint/src/elements.rs::underscore_event_sites` warns on `on:pointer_down`, with the practice
+  "the event name is kebab-case".
+
+The schema itself states the rule in prose — "an event name is not a Rust name; the vocabulary it
+belongs to (ARIA, CSS, DOM events) is hyphenated" — and applies it to nineteen names out of a
+hundred. The docs teach the snake spelling everywhere (`max_lines=`, `tab_index=`, `selection_fill=`,
+`text_shadow=`, `bind_ref=`, `font_family=`, `scroll_offset_x=`, `layout_motion=`, `hit_test=`,
+`isolate_children=`, …), so the taught spelling and the enforced spelling disagree. **Decided: kebab
+is the spelling.** That means `is_prop_name` accepts and normalizes a hyphen before the marker is
+built, a lint rule generalizes `underscore_event_sites` to every prop name in a view, and the ~20
+names and their fences are renamed.
+
+🌀 **`text_shadow` is two words that should be one word and a hyphen.** The table row is
+`text_text_shadow` — the namespace prefix plus a name that already carries it — so the attribute is
+`<text text_shadow=…>` and the container's is `<g text:text_shadow=…>`, the only member of its own
+namespace that doubles the word:
 
 ```rust
-<g text:fs=13 />                    // member `fs`          → row `text_fs`     ✓
-<g text:text_shadow="0 4 8 #000" /> // member `text_shadow` → row `text_text_shadow` ✓
-<g text:shadow="0 4 8 #000" />      // refused: there is no row `text_shadow`
-<text text_shadow="0 4 8 #000" />   // the leaf's spelling of the same row
+<text text_shadow="0 4 8 #000" />       // the leaf
+<g text:text_shadow="0 4 8 #000" />     // the container — member `text_shadow` → row `text_text_shadow`
+<g text:shadow="0 4 8 #000" />          // refused: there is no row `text_shadow`
 ```
 
-The refusal lists the members, and that list contains `fs`, `color`, `wrap` … and `text_shadow`, so
-the one word a reader has to double is also the one that looks like a typo in an error message listing
-its own alternatives.
+**Decided:** `<text glyph-shadow="0 4 8 #000">`, and the container member becomes
+`text:glyph-shadow`. The doubled word disappears with the rename, and the shadow reads as what it is
+— a glyph subsystem, not a layer chain, which `roadmap/dsl.md` already says in prose.
+
+🌀 **`max_lines` should be `max-lines`,** and every other snake prop with it. Same decision as the
+three regimes above; noted separately because this is the page-facing half.
 
 🌀 **Two spellings for every event, and no sunset.** `on:click` is the convention; `on_click` is
 legal forever because `is_flat_member` recognises it. The tree is otherwise ruthless about retired
 spellings — `material`/`overlay`/`effect` hard-error with "the painted slot is `fill=`" — so the
-handler namespace is the one place an old spelling never dies.
+handler namespace is the one place an old spelling never dies. **Decided:** remove the flat form. It
+is 14 in-tree sites (one of them `scroll/gesture.rs`), and this project is in alpha: a retired name
+is deleted, not deprecated.
 
 🌀 **`on:key` is the key-down event and `on:key-up` is the up event.** The pair looks like it should
-be `on:key-down`/`on:key-up`. It is not, and the member list is the only place to learn it.
+be `on:key-down`/`on:key-up`. It is not, and the member list is the only place to learn it. **Decided:**
+rename `on:key` to `on:key-down`; a pair that differs by one suffix should differ by the suffix.
 
 🌀 **`<g col>` and `<col>` are the same axis stated two ways.** `col` and `row` are `AXIS` rows with
 no value (`.col()`), so a `<g>` can state its axis as an attribute:
@@ -187,52 +246,87 @@ no value (`.col()`), so a `<g>` can state its axis as an attribute:
 <col gap=8> … </col>     // the same box, spelled as a tag
 ```
 
-`<col col>` is refused with a good message, which is the tell that the two overlap on purpose. It is
-one concept with two doors, and the docs teach one.
+`<col col>` is refused with a good message, which is the tell that the two overlap on purpose, and
+`reject_flow` carries a conditional-axis carve-out that exists only for these two rows. There is
+**one** attribute use in the whole tree, and it is `02Group.mdx:54` teaching the door. **Decided:**
+remove the rows and the carve-out; the tags are the axis.
 
 🌀 **`<text>` has two vocabularies and `<g>` has the other half.** `color`, `wrap`, `max_lines` on
 the leaf; `text:color`, `text:wrap`, `text:max_lines` on the container. Correct by construction —
 the leaf styles itself, the container styles its anonymous runs — and every page that shows both
-mixes them.
+mixes them. **The passthrough is deliberate:** a `<g>` owns the text it contains, so `<g>"123"</g>`
+is a run with the container's typography and `<g><text>"123"</text></g>` is a box around a leaf.
+That is a feature, it is less verbose, and the docs must say so instead of demonstrating the wrapper
+form — which is what `text-child-shorthand` currently warns against.
+
+🌀 **`<text>` runs two mechanisms and the reader cannot tell.** A name starting with `text_` is a
+"named prop" and goes through the marker path (`prop::<text::props::text_shadow>`); every other name
+goes through the plain setter on the element. Both work; only one is documented as a mechanism.
 
 ## Components and tags
 
-🐞 **A component's own function takes a hidden `props_when`.** `#[component]` appends
-`props_when: PropsWhen` to the generated wrapper's signature (and with `#[axe]` arguments, `axes`
-after it). So a component with no arguments still has one, and every hand-written call site — the
-app's entry point above all — has to mint the threading bag:
+🐞 **A component prop is a value, and that is the one thing a prop must not be.** The generated
+setters take `impl Into<T>` for one shape and `impl IntoPropValue<T>` for numbers, and *evaluate
+immediately* into the props struct — and the body is a `FnOnce` that `enter_scope` runs exactly once
+(no tracking, no re-run). So a prop is a snapshot, and a component rebuilds only when whatever called
+it re-runs, i.e. a `<for>`/`<if>` segment or the root:
 
 ```rust
 #[component]
-pub fn Page() -> impl IntoElement { view! { <g /> } }
+fn Card(label: String, w: f32) -> impl IntoElement { … }
 
-// what the user must write, because the generated signature is `Page(props_when)`:
-App::config().run(|| Page(PropsWhen::new()));
+<Card label={name} />   // error: a `Prop<String>` is not a `String`
+<Card w={live} />       // compiles — and stores `live`'s value at build time
+<Card w={live} />       // if the argument is `Signal<f32>`: works, when the body writes <g w={w}/>
 ```
 
-`PropsWhen` is in the prelude for exactly this reason. An implementation detail is part of the public
-signature of every component in the framework.
+The model to copy is Solid's, and it is one line: **a component body runs once, and every dynamic
+expression inside it is its own computation.** Solid gets that by handing every component a props
+object of getters — `props.count` re-reads on each access, so the read is where the subscription
+lives; that is also why destructuring props breaks reactivity there and why `splitProps` exists.
+This tree already has the one-shot body and the fine-grained element prop; it is missing only the
+getter, and it already owns the type: `Prop<T>` is `Dynamic(Rc<dyn Fn() -> T>)`. Storing the prop
+instead of its value gives the same shape as Solid — and, unlike Solid, makes the mistake
+impossible rather than documented.
 
-🐞 **`on:click={self.field}` is a call.** The attribute lowering special-cases a *field access* on the
-right-hand side of an `on:` attribute and rewrites it into a closure that calls the member:
+**The invariant to hold:** changing a prop always has an effect. For a component that means the
+setter stores a `Prop<T>` (not `T`) and the body reads it; for a number that means refusing a
+`Signal` if the value is meant to be a constant. Today the *type* decides, silently.
 
-```rust
-<g on:click={self.close} />     // lowers to: move |_| (self).close()
-<g on:click={close} />          // a bare path stays a value
-```
+🌀 **`#[component]` puts its dispatch macro at crate root.** `#[macro_export] macro_rules! Page_attr`
+means two components named `Card` in two modules collide crate-wide, and `<module::Card>` is refused
+outright ("path-qualified component tags are not supported"), so there is no way around it. A
+documentation gate cannot compile sixty pages that each open with `Page` without renaming every
+page's items.
 
-A field holding a `Handler` is called instead of forwarded, and the two spellings differ by whether
-the expression happens to be a field access.
+🌀 **An element and a component are one concept with two constructors.** Both end at
+`Element(Rc<dyn ElementNode>)`, and both lower to "a builder, its setters, and children":
 
-🐞 **`#[component]` puts its dispatch macro at crate root.** `#[macro_export] macro_rules! Page_attr`
-means two components named `Card` in two modules collide crate-wide. A documentation gate cannot
-compile sixty pages that each open with `Page` without renaming every page's items; an app cannot
-own a `Card` per module either. This is the one thing that felt like a real design constraint rather
-than a papercut.
+| | lowercase tag | capital tag |
+| --- | --- | --- |
+| builder | `elements::<tag>::build()` | `CardProps::builder()` (macro-generated) |
+| props | `Prop<T>`, read per frame | values, evaluated at the call site |
+| hook scope | none | `component_scope_named` (scope, panic boundary, manifest) |
+| attribute dispatch | none | `Card_attr!`, at crate root |
 
-🌀 **A component tag is recognised by its capital letter.** `view!` reads a lowercase tag as an element
-and a capitalised one as a component, so the crate-root collision above is also why a generator has
-to keep its prefixes capitalised. `<P_38Button>` is an element; `<Pg38_Button>` is a component.
+So the casing rule is not choosing between two *concepts*; it is choosing between two *generators*,
+and what actually differs — liveness and hook scope — is invisible at the call site. Two more facts
+point the same way: the `Component` trait (`render(self) -> Element`) exists, but a hand-written
+`impl Component` cannot be used as a tag (the tag path needs the generated `*Props`), and `component()`
+the constructor is shadowed in the prelude by `#[component]` the macro.
+
+**Decided: one concept.** A tag is a builder with a props type; liveness is a property of the props
+type, not of the casing. That disposes of the capital-letter rule, the crate-root `_attr`, the
+path-qualified refusal, and the `<Group>`-shaped diagnostics in one move, and it makes the component
+props fix above the *default* rather than a special case.
+
+🌀 **`#[axe]`, the `axes` parameter and `axes=` are one word in three positions.** An argument marked
+`#[axe]` declares axis vocabulary and vanishes from the signature; the wrapper then threads an
+implicit `axes: Axes`; a call site binds one with `axes=handle` when a component shares its mask with
+its box. `#[component(axes(...))]` was the older annotation and is already gone (`parse_scope_arg`
+accepts only `name` and `scope`). **Decided:** one word. `axes` is the one that fits all three positions — `#[axes]` declares, `axes`
+is the injected handle, `axes=` binds — and the singular is the only survivor of the old spelling, so
+it is also the one to rename.
 
 🌀 **The component's name is also a type, and that type has a dummy field.** `#[component]` emits
 `pub struct Card { _riode_build: () }` beside `pub fn Card(props_when: PropsWhen)`. The struct exists
@@ -245,26 +339,6 @@ message about nothing they wrote.
 `concat!(file!(), "::", stringify!(Card))`. Moving a component between files changes what it is:
 hook slots keyed by identity start over, and the devtools show a new name. `#[component(name = "…")]`
 exists to pin it, and nothing makes that the default.
-
-🌀 **`#[axe]` and `axes=` are two spellings of one concept.** An argument marked `#[axe]` declares
-axis vocabulary and then vanishes from the signature; `axes=` binds the handle. The singular
-attribute, the plural argument, and the mask are three names for one thing.
-
-💭 **A component prop is a snapshot, and a number prop is a snapshot you did not ask for.** The
-generated setters take `impl Into<T>` for one shape and `impl IntoPropValue<T>` for numbers, and
-*evaluate immediately* into the props struct:
-
-```rust
-#[component]
-fn Card(label: String, w: f32) -> impl IntoElement { … }
-
-<Card label={name} />   // error: a `Prop<String>` is not a `String`
-<Card w={live} />       // compiles — and stores `live`'s value at build time
-```
-
-Two failures for one intention, and only one of them is visible. If props should be live, they should
-take `IntoPropValue` uniformly and store the `Prop`; if they should be values, the number case should
-refuse a signal too. Today the type decides, silently.
 
 🌀 **A component argument cannot be `impl Trait`.** It is a props-struct field, so `impl Fn()` produces
 five errors at once. The real prop for a callback is `Handler<T>`, with `.invoke(info)` returning
@@ -283,27 +357,44 @@ Two pages wrote the parameter form.
 good; the fact that sixteen hand-written pages got them wrong suggests the wrapper could be implied
 by the macro.
 
+🌀 **A third-party lowercase tag's string attribute needs a `const fn`.** For a non-builtin tag, a
+string literal is lowered to `const { Tag::Element::__parse_<method>(value) }`:
+
+```rust
+// a custom element with a `label` prop: `<Badge label="new" />` requires
+impl BadgeElement {
+    pub const fn __parse_label(v: &str) -> Self { … }   // name is a codegen convention
+}
+```
+
+The extension story is otherwise pleasant — any lowercase tag is `Tag::build()` plus setters — and
+this one rule is unstated, so a `&str`-taking setter works everywhere except at a literal. It goes
+away entirely if §19's single constructor keeps props typed rather than parsed.
+
 ## `view!` as a grammar
 
-🌀 **Three spellings for a conditional child.** Rust `if` between elements, an `<if>` tag, and an
-`<match>` tag all lower to `ChildSegment::Dynamic`:
+🌀 **Three doors for a conditional child, and two are legacy.** Rust `if` between elements, the `<if>`
+tag, and the `<match>`/`<case>` tags all lower to `ChildSegment::Dynamic`:
 
 ```rust
 <g>
-    if open { <text>"open"</text> }                        // Rust
-    <if cond={other}> <text>"other"</text> </if>            // tag
-    <match on={state}> <case when=…> … </case> </match>     // tag
+    if open { <text>"open"</text> }                          // Rust, and the only form to keep
+    <if cond={other}> <text>"other"</text> </if>             // legacy tag
+    <match on={state}> <case when=…> … </case> </match>      // legacy tags
 </g>
 ```
 
-One runtime representation, three doors. The Rust form is the pleasant one and the reason the others
-need a justification.
+**Decided: the Rust forms are the representation.** `if cond { … }` is already the framework's
+conditional inside an opening tag (`<g if @hovered { w=… }>`), so a second spelling with a `cond=`
+attribute teaches a word the rest of the DSL does not use — and `child_if.rs`/`child_match.rs` already
+read Rust's own grammar (`Expr::parse_without_eager_brace`, the depth-0 `=>`, the guard's `if`), so
+nothing is lost by deleting the tags: Rust `match` in child position already exists and already
+shares `MatchNode` with `<case>`.
 
 🌀 **`<for>` contributes rows, not a node, and the error names a tag that does not exist.**
 `ForNode::expand` says it outright — "it contributes rows, not a node, so style the parent `<Group>`
-instead". There is no `<Group>`: the tags are `<g>`, `<col>`, `<row>` (and `<group>` for the long
-lowercase spelling). The advice points at a component that does not exist, so the reader who follows
-it gets "cannot find `Group` in this scope".
+instead". There is no `<Group>`: the tags are `<g>`, `<col>`, `<row>`. The advice points at a
+component that does not exist, so the reader who follows it gets "cannot find `Group` in this scope".
 
 🌀 **`<for>` keys are formatted strings.** Every key expression lands in
 `format!("for:{scope_id}:{…}")`, so an item's identity must be `Display` and becomes a `String`
@@ -350,21 +441,7 @@ it is the one exception, and a reader who learns `axis="vertical"` there will lo
 explicitness elsewhere and not find it.
 
 🌀 **`from=` and `timeline=` are a pair, refused alone.** Also good, and also the only pair the macro
-checks. `enter=`/`exit=`, `split=`/`mask=`, `text:editable`/`text:single_line` are all pairs that do
-nothing or misbehave alone and are not checked.
-
-🌀 **A third-party lowercase tag's string attribute needs a `const fn`.** For a non-builtin tag, a
-string literal is lowered to `const { Tag::Element::__parse_<method>(value) }`:
-
-```rust
-// a custom element with a `label` prop: `<Badge label="new" />` requires
-impl BadgeElement {
-    pub const fn __parse_label(v: &str) -> Self { … }   // name is a codegen convention
-}
-```
-
-The extension story is otherwise pleasant — any lowercase tag is `Tag::build()` plus setters — and
-this one rule is unstated, so a `&str`-taking setter works everywhere except at a literal.
+checks. `enter=`/`exit=`, `split=`/`mask=` are other pairs the macro does not check.
 
 ## The text run
 
@@ -411,6 +488,27 @@ Two handler contracts, and the one on the form-like control is the weaker.
 🌀 **A `Propagation` from a text-run click and from a box click are different machinery.**
 `<span on:click>` fires when a click lands on the span's bytes (`span_click.rs`), routed through the
 runs rather than the hit test. Same spelling, different dispatch, no way to tell from the attribute.
+
+🌀 **`on:click={self.close}` is rewritten into a call.** The attribute lowering special-cases a *field
+access* on the right-hand side of an `on:` attribute and turns it into a closure that calls the
+member:
+
+```rust
+<g on:click={self.close} />     // lowers to: move |_| (self).close()
+<g on:click={close} />          // a bare path stays a value
+```
+
+The special case exists because a method is not a value, so `self.close` cannot be handed over as
+one — but it fires on *syntax shape*, which makes it unpredictable: a field holding a `Handler` is
+called instead of forwarded. **The predictable version, which costs nothing:** braces always mean
+"this expression is the handler", and a value written without braces means "call this method with
+the event":
+
+```rust
+<g on:click={move |_| self.close()} />   // always a handler
+<g on:click={close} />                   // a fn item, a value
+<g on:click=self.close />                // sugar, here and only here
+```
 
 ## Scroll
 
@@ -502,6 +600,11 @@ generated path uses it: `shorthand.rs` emits `::riode_primitives::props::shortha
 the contract. `macro_support::runtime_paths` already resolves a primitives path with the
 `__primitives` fallback; two call sites bypass it.
 
+🌀 **Two pages teach a spelling nothing can name.** `22SelectableText.mdx:48` writes
+`selection_fill={[Fill::solid(…)]}` and `64Primitives.mdx:78` writes `surface={[…]}` — `Fill` has no
+path from `riode::`, and the array is homogeneous anyway. Both are prose fences, so the snippet gate
+never compiled them; the gate covers thirteen pages by hash only and these two are in neither set.
+
 ## The documentation site itself
 
 🌀 **A nested backtick in one page fails all 88 pages.** `export const code = \`…\`` is a template
@@ -530,7 +633,9 @@ and it is why the gate is generated.
 
 🌀 **The documented idiom is the repo's own lint anti-pattern.** `text-child-shorthand` warns on
 `<col><text>"x"</text></col>`, which the site writes in dozens of fences (and my generated snippets
-added to the count). Either the rule or the idiom is the standard, and today both are.
+added to the count). The container's own string child is the intended spelling — see the passthrough
+note above — so the rule and the docs agree only once the rule's message says "unless the child
+carries its own typography".
 
 ## The repo's gates
 
@@ -545,20 +650,40 @@ it makes a one-line commit read like a build.
 🌀 **`rg -rn` is `--replace n`, not "recursive, numbered".** Not the project's fault, and recorded here
 because it produced two confident wrong conclusions before the output was visibly being rewritten:
 the `n` replaced every match, so a symbol that exists looked absent and a retired one looked alive.
+Its artifacts are still on disk in `crates/platforms/riode-platform-wayland/target/`.
 
 ---
 
+## The removal list, with a size
+
+Every "Decided: remove" above, counted in the tree (crates, examples, docs sources):
+
+| item | sites | note |
+| --- | --- | --- |
+| flat `on_*` spelling | 14 | one is `scroll/gesture.rs`, the rest views |
+| `source=` / `graphic=` | 0 | macro-only; two lines to delete |
+| `<g col>` / `<g row>` | 1 | `02Group.mdx:54` teaching the door |
+| `surface=` / `underlay=` / `composite=` / `after_children=` | 5 / 7 / 5 / 12 | mostly prose fences |
+| `surface_opt` row | 1 | no call sites |
+| `<if>` / `<match>` / `<case>` tags | — | Rust `if`/`match` already lower to the same node |
+| snake → kebab prop names | ~20 names | hundreds of fences; needs `is_prop_name` + a lint rule |
+| `text_shadow` → `glyph-shadow` | 13 | plus the `text_shadow!` macro and the marker struct |
+| `#[axe]` → `axes` | — | declaration, parameter and call site, one word |
+
 ## If only five of these were fixed
 
-1. **A component prop that is a `Prop`.** One bound for every prop, `IntoPropValue` on the setter,
-   `Prop<T>` in the struct, and a component body that reads `.get()`. It settles #1, makes the
-   number/string split disappear, and gives a component the same liveness an element has.
-2. **`Paint` (and `Gradient`, `Shadow`, `Stroke`) nameable from `riode::prelude`.** It unblocks every
-   dynamic colour, every theme, and the page about dynamic props.
-3. **A `#[component]` that needs no `PropsWhen` at the call site.** Either the threading bag is
-   minted inside the wrapper for the plain-function door, or the generated call site is the only one.
-   Right now the first line of every app is a struct it should never name.
-4. **A `{expr}` child of `<text>` that accepts anything `Display`**, and a `<span>` that carries one.
-   Nine pages, and the only rich-text path in the framework is the static one.
+1. **A component prop that is a `Prop`.** The setter stores `Prop<T>`, the body reads it, and the
+   component has the liveness an element already has. It settles #2, makes the number/string split
+   disappear, and it is the same model Solid uses — one-shot body, live read.
+2. **One constructor for a tag.** Liveness and hook scope belong to the props type, not to the
+   casing: this disposes of the capital-letter rule, the crate-root `_attr`, the refused
+   path-qualified tag and the `<Group>`-shaped diagnostics together.
+3. **`Paint` (and `Fill`) nameable from `riode::prelude`,** with an `IntoPropValue<Paint>` for the
+   wrappers the rest of the props accept. It unblocks every dynamic colour, every theme, and the page
+   about dynamic props.
+4. **The Rust `if`/`match` as the only conditional child,** with the `<if>`/`<case>` tags deleted. It
+   is the grammar the DSL already uses inside an opening tag, and the two lowerings already meet at
+   `ChildSegment::Dynamic` / `MatchNode`.
 5. **`#[component]`'s dispatch macro out of crate-root scope.** Two `Card`s in one crate is not a
-   hypothetical, and it is the one item here that no amount of documentation can paper over.
+   hypothetical, and it is the one item here that no amount of documentation can paper over — though
+   #2 would retire it as a side effect.
