@@ -8,6 +8,7 @@ pub mod dialog;
 pub mod reveal;
 pub mod rows;
 pub mod selection;
+pub mod tiles;
 pub mod windowed;
 pub mod view;
 

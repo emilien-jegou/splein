@@ -326,6 +326,24 @@ struct AuxBindings {
 type DynamicClosure<T> = Option<Rc<dyn Fn() -> T>>;
 type ResolvedProp<T> = (Option<T>, DynamicClosure<T>);
 
+/// A scroll offset as the binding the transform composes, from a prop that may be static.
+///
+/// `resolve_prop` splits a prop into its static half and its dynamic half, and layout reads the
+/// static one directly. A scroll offset has no such reader: it only exists as a binding, so dropping
+/// the static half because it is not a signal is how `scroll_offset_x={-pad}` used to be stated on a
+/// box and move nothing at all. A fixed origin is the same translation every frame, so it becomes a
+/// constant binding and the box moves; zero stays unbound, because identity is not worth a
+/// subscription.
+fn scroll_binding(
+    prop: Option<Prop<f32>>,
+    conditional: &Conditional<f32>,
+) -> Option<Rc<dyn Fn() -> f32>> {
+    match resolve_prop(prop, conditional, 0.0) {
+        (Some(value), None) => (value != 0.0).then(|| Rc::new(move || value) as Rc<dyn Fn() -> f32>),
+        (_, dynamic) => dynamic,
+    }
+}
+
 fn resolve_prop<T>(
     base: Option<Prop<T>>,
     assignments: &Conditional<T>,
@@ -1255,15 +1273,13 @@ impl GroupElement {
     }
 
     fn resolve_aux(&self) -> AuxBindings {
-        let (_, scroll_x) = resolve_prop(
+        let scroll_x = scroll_binding(
             self.scroll_offset_x.clone(),
             &self.conditional_scroll_offset_x,
-            0.0,
         );
-        let (_, scroll_y) = resolve_prop(
+        let scroll_y = scroll_binding(
             self.scroll_offset_y.clone(),
             &self.conditional_scroll_offset_y,
-            0.0,
         );
         let (_, pose_x) = resolve_prop(self.x.clone(), &self.conditional_x, 0.0);
         let (_, pose_y) = resolve_prop(self.y.clone(), &self.conditional_y, 0.0);

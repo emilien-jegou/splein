@@ -27,5 +27,10 @@ test = false
 name = "virtual_probe"
 path = "virtual_probe.rs"
 
+[[bin]]
+test = false
+name = "canvas_probe"
+path = "canvas_probe.rs"
+
 [lints]
 workspace = true

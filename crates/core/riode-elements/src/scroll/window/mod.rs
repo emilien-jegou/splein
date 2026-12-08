@@ -187,6 +187,17 @@ impl ScrollWindow {
         segment::segment(Rc::clone(&self.spec), window, build)
     }
 
+    /// The mounted cells as elements, for a builder that resolved the area itself.
+    ///
+    /// [`Self::segment`] is these same cells behind a [`ChildSegment`]. This is the form a component
+    /// body needs when the area arrives as a *marker*: a context prop can only be read where a
+    /// segment builder runs, so the window is built there and asks for its cells — no window value
+    /// ever exists in the body, which is what keeps the mistake unrepresentable.
+    pub fn mounted(&self, build: impl Fn(usize, usize) -> Element) -> Vec<Element> {
+        let window = self.derived().window;
+        segment::cells(Rc::clone(&self.spec), window, build)
+    }
+
     /// The derived state, built from the config as it stands on the first read and kept after.
     fn derived(&self) -> Derived {
         if let Some(derived) = self.derived.borrow().as_ref() {

@@ -23,31 +23,39 @@ pub(super) fn segment(
     build: impl Fn(usize, usize) -> Element + 'static,
 ) -> ChildSegment {
     ChildSegment::Dynamic(Rc::new(move || {
-        let range = window.get();
-        let slots = {
-            let spec = spec.borrow();
-            let mut slots = Vec::with_capacity(range.rows.len().saturating_mul(range.cols.len()));
-            for row in range.rows.clone() {
-                let y = spec.rows.start(row);
-                let h = spec.rows.size(row);
-                for col in range.cols.clone() {
-                    slots.push(Slot {
-                        row,
-                        col,
-                        x: spec.cols.as_ref().map(|cols| cols.start(col)),
-                        w: spec.cols.as_ref().map(|cols| cols.size(col)),
-                        y,
-                        h,
-                    });
-                }
-            }
-            slots
-        };
-        slots
-            .into_iter()
-            .map(|slot| place(slot, &build))
-            .collect()
+        cells(Rc::clone(&spec), window.clone(), &build)
     }))
+}
+
+/// The same cells, as a `Vec`, for a builder that has already resolved the area it indexes — a
+/// context prop can only be read where a segment builder runs, so a component whose viewport is a
+/// prop asks for the cells rather than for the segment.
+pub(super) fn cells(
+    spec: Rc<RefCell<Spec>>,
+    window: Computed<super::CoordRange>,
+    build: impl Fn(usize, usize) -> Element,
+) -> Vec<Element> {
+    let range = window.get();
+    let slots = {
+        let spec = spec.borrow();
+        let mut slots = Vec::with_capacity(range.rows.len().saturating_mul(range.cols.len()));
+        for row in range.rows.clone() {
+            let y = spec.rows.start(row);
+            let h = spec.rows.size(row);
+            for col in range.cols.clone() {
+                slots.push(Slot {
+                    row,
+                    col,
+                    x: spec.cols.as_ref().map(|cols| cols.start(col)),
+                    w: spec.cols.as_ref().map(|cols| cols.size(col)),
+                    y,
+                    h,
+                });
+            }
+        }
+        slots
+    };
+    slots.into_iter().map(|slot| place(slot, &build)).collect()
 }
 
 /// Where one cell sits: absolute in content pixels, so a cell never has to state its own geometry.

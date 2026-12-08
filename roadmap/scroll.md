@@ -56,47 +56,57 @@ and `Tiles` may not come back as a tag, an element, a `_attr` macro or a prelude
     follows `offset` in the same frame as the body; the frozen prefix does not move horizontally; a
     diagonal pan lands whole.
 
-- [ ] 🧭 **`Tiles`** — the canvas: a two-axis tile grid whose coordinates may be negative.
-  - Why: `Span` stays `usize`, so a canvas has no negative window; the builder must translate the
-    content and place the origin with the `scroll_offset_x`/`scroll_offset_y` paint translation —
-    `<scroll>` has no `offset=` prop. Nothing exercises that path today.
-  - Where: `examples/scroll_demo/windowed.rs`.
+- [?] 🧭 **`Tiles`** — the canvas: a two-axis tile grid whose coordinates may be negative.
+  - Why: `Span` stays `usize`, so a canvas has no negative window; the builder translates the
+    content and places the origin with the `scroll_offset_x`/`scroll_offset_y` paint translation —
+    `<scroll>` has no `offset=` prop. Nothing exercised that path until now.
+  - Where: `examples/scroll_demo/windowed.rs` (`TileCanvas`), the row in
+    `examples/scroll_demo/tiles.rs`, and `canvas_probe.rs` beside them.
   - Gate: a tile canvas opened at negative coordinates scrolls through 0 with no jump, no re-layout
-    and no resize of the content box at the origin.
-  - **Reverified 2026-12-15, and the paint translation is not enough.** The translation does half the
-    job and cannot do the other half, so a component built on the item as written would draw the
-    right pixels and window the wrong cells. What the canvas needs, and what exists:
-    - *Placing* the tiles: a group of the canvas's **total** extent (canvas + the dead space that
-      makes negative coordinates reachable) carrying `scroll_offset_x={-sky}` on the group whose
-      child segment the tiles are placed in. That works — the translation is paint-only, so the
-      layout box keeps the size the viewport derives `max` from (`scroll/frame.rs` is the only
-      user today, and the schema says any box may state the two props).
-    - *Windowing* them: does not. `ScrollWindow` computes its window from `area.visible` alone —
-      `axis_extent { offset: visible.y, viewport: visible.height }` — and `segment.rs` places cell
-      `n` at `track.start(n)`, i.e. `n * size` from the **content origin**. A canvas whose origin is
-      at content `(sky, sky)` therefore windows the wrong cells by `sky` in both axes, and no
-      combination of props fixes it.
-    - The neat repair is a shifted area (`ScrollArea { visible: area.visible.map(|r| r - sky), ..}`),
-      and it is blocked by a type: `ScrollArea.visible` is a concrete `Signal<ResolvedRect>` while
-      `Signal::map` yields `Computed<U>`, so a component cannot build one. The other repair is a
-      window origin — `ScrollWindow::origin(dx, dy)` subtracted in `axis_extent` — which is ~5 lines
-      and one consumer, i.e. exactly the seam this item exists to justify.
-  - **The small shape landed, 2026-12-15, and the witness found a second bug under it.**
-    `ScrollWindow::origin(dx, dy)` reads the offset in the window's own space (`units::local_at`, one
-    door, used by the extent and by both ranges), so a canvas at `sky` windows its own cells while the
-    builder keeps doing the paint translation. `index_range` stopped clamping the start and then adding
-    the full extent, which mounted a dead space's worth of extra tracks at every offset straddling the
-    origin. Writing the test exposed the second bug: `Computed::new` evaluates its closure
-    immediately, so *every* fluent builder — `.span(..)`, `.spans(..)`, `.overscan(..)`, `.grow(..)`,
-    `.lead(..)` — was settled before it ran and took effect only once the area next moved. The
-    derivation moved to `window/derived.rs` and is built on the first read (`ScrollWindow::derived`),
-    so a builder is effective by construction and no builder added later has to know the rule. Pinned
-    by `origin_tests.rs` ×4 (the canvas at its origin, the band straddling it, the extent a bounded
-    axis still states, a builder reaching the first derivation) and
-    `range_tests.rs::a_band_left_of_zero_covers_only_the_pixels_it_has`.
-  - What is left: the component. `examples/scroll_demo/windowed.rs`, a canvas opened at a negative
-    coordinate over `<scroll>`, its group stating `scroll_offset_x={-sky}` / `scroll_offset_y={-sky}`
-    and its window told `.origin(sky, sky)`; the pixels are then the owner's to check.
+    and no resize of the content box at the origin. **The pixels are the owner's**; what is pinned
+    headlessly is every number they would be checking by eye.
+  - **Landed 2026-12-15, and the work was three repairs under the component.**
+    - *The window origin* — `ScrollWindow::origin(dx, dy)` reads the area's offset in the window's own
+      space (`units::local_at`, one door, used by the extent and by both ranges), so a canvas at `sky`
+      windows its own cells while the builder keeps doing the paint translation. `index_range` also
+      stopped clamping the start and then adding the full extent, which mounted a dead space's worth
+      of extra tracks at every offset straddling the origin.
+    - *The derivation* — `Computed::new` evaluates its closure immediately, so every fluent builder
+      (`.span`, `.spans`, `.overscan`, `.grow`, `.lead`, `.origin`) was settled before it ran and took
+      effect only once the area next moved. `window/derived.rs` builds the five derivations on the
+      first read, so a builder is effective by construction.
+    - *The static offset* — `resolve_prop` splits a prop into its static half and its dynamic half,
+      and layout reads the static one directly. Nothing read the static half of a scroll offset, so
+      `scroll_offset_x={-pad}` was stated on a box and moved nothing; only the signal spelling `<scroll>`
+      uses worked. `group::scroll_binding` turns a static offset into a constant binding, so the prop
+      means the same thing in both spellings.
+  - **The example layer was broken, not just missing.** `VirtualList` and `VirtualTable` read
+    `scroll_area()` in their component *bodies*, which is the one place a context prop cannot resolve:
+    the panic boundary turned both into placeholders, so `VIRTUAL LIST` and `VIRTUAL TABLE` had been
+    rendering nothing in the demo (`virtual_probe` printed three build-time incidents; it now prints
+    none). The fix is the contract: a marker resolves where a segment builder runs, so
+    `windowed.rs` builds the window *inside* the segment (`windowed()`, and `ScrollWindow::mounted`
+    for the cells) and states the box's extent from the track table instead of from the viewport.
+    `tests/scroll_area_context_probe.rs` pins where the read is legal.
+  - What it cost, and what it left: an **open** axis cannot state its extent this way — the ratchet
+    comes from a read of the area, and the body has no node to read it from. That is the item below.
+  - Verified headlessly by `examples/scroll_demo`'s `canvas_probe` (no GPU): the box measures
+    `pad + rows × tile` (2368 × 2568 of `max`), cell `(0,0)` sits `pad` px inside the box at offset
+    zero, at the box's corner once the viewport is scrolled to `pad`, and back at `pad` after
+    returning — the three numbers agreeing at every step.
+
+- [ ] ⚡ **An open axis has no body-readable extent** — a feed cannot state the height it does not
+  have yet, because the ratchet is a read of the viewport.
+  - Why it is worth an item: this is what the old `VirtualScrollView` did with `RIODE_VIRTUAL_*` arms
+    and what `Grow`/`on_reach` still support *inside* the window — but an **example component** cannot
+    reach it: the box's height is a prop, props are built in a body, and the only value that knows an
+    open axis' extent is a `Computed` derived from an area a body cannot read.
+  - What closing it would mean: an extent that a body can state before the viewport exists — either a
+    `Provider`-scoped read (providers on the reactive scope, so a body inside one can resolve) or a
+    box that states "at least two viewports, and grow", i.e. the ratchet moved from the window to the
+    layout. Both are engine changes; neither is a demo change.
+  - Until then: `VirtualList`, `VirtualTable` and `TileCanvas` take a required `len`/`rows`, and an
+    open feed over a published `ScrollArea` is written against `ScrollWindow` directly.
 
 ## Deferred
 
@@ -135,7 +145,12 @@ tree.
 - The epoch bumps only when a write changed something, so a no-op `set` cannot re-place a window
   that did not move.
 - `Span` stays `usize`; negative-coordinate canvases translate in the builder and open with the
-  `scroll_offset_x`/`scroll_offset_y` translation.
+  `scroll_offset_x`/`scroll_offset_y` translation. A static offset is the same translation as a
+  signal one (`group::scroll_binding`), so the two spellings cannot disagree.
+- A context prop resolves **where a segment builder runs**, never in a component body. A body read is
+  not a compile error — it becomes a panic placeholder — so `scroll_area()` consumers build their
+  window inside the segment and ask for `ScrollWindow::mounted`, and the box states its extent from
+  the track table. `tests/scroll_area_context_probe.rs` is the witness.
 - The f32 ceiling is recorded, not fixed: `ScrollAxisChannel.offset`/`max` are `Signal<f32>` while
   `ScrollTrack` is `f64`, so the track table resolves exactly but `max` and the landed offset
   quantise at ~2 px around 3 × 10⁷ px. A million rows at 24 px is 2.4 × 10⁷ px — inside it. Cells
