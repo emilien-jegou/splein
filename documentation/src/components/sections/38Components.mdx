@@ -93,6 +93,31 @@ pub fn Row(id: u32, title: String) -> impl IntoElement {
 }
 ```
 
+## Two argument names are taken
+
+`key` and `surface` are the words the props builder already owns, so a component
+cannot take an argument of either name — the macro refuses it at the argument and says
+which one took the word.
+
+| Name | What claims it | Write instead |
+| :--- | :--- | :--- |
+| `key` | `key=` on the call site sets the element's identity | rename the argument, or set the key where the tag is written |
+| `surface` | the builder's paint stack, merged onto the element the body returns | rename it, or move that paint into the body |
+
+Every other word that sounds reserved is a prop. `when=` is the conditional bag on a
+*group* tag and `attach` is a builder method no attribute reaches, so a component may
+declare `when` or `attach` as an argument and a caller writes it like any other:
+
+```rust
+#[component]
+fn Chip(when: String, attach: bool) -> impl IntoElement {
+    view! { <g>{when}</g> }
+}
+
+// the call site is an ordinary one
+<Chip when="today" attach=true />
+```
+
 ## Props passthrough
 
 A component that wraps a box usually wants to forward props. Typed passthrough

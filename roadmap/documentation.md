@@ -333,43 +333,6 @@ fragment but an opening example may not.
   `width=`/`height=` on a `ScrollView`, or `ScrollViewProps::builder().width(…)`, is stale.
   - Gate: no `.mdx` fence spells `width`/`height` on a `ScrollView`, and `08Scroll.mdx`'s fence compiles.
 
-- [ ] 🧭 **Two argument names are reserved, and the components page cannot say which** (from `clunky.md`,
-  2026-12-17) — `#[component] fn Card(key: …)` and `surface: …` are refused at the argument now, because
-  the props builder owns both words: `key=` sets the element's identity on the call site, and `surface`
-  is the paint stack the builder merges onto the element the body returns. The error says so; the page
-  that teaches component arguments should not leave a reader to find out. Every other word that sounds
-  reserved is a prop: `when=` is the group tag's conditional bag and `attach` is a builder method, so a
-  component may declare both names (`reserved_names_probe` pins that).
-  - Why: an author who hits this reads a sentence about `SurfaceProps` unless the page said it first,
-    and the neighbouring trap — assuming `when` is reserved too — costs an unnecessary rename.
-  - Where: `documentation/src/components/sections/` (the components page's argument section).
-  - Gate: the page names the two reserved words with the reason each is taken, and shows `when`/`attach`
-    used as ordinary props.
-
-- [ ] 🧭 **`fw` takes a weight word, and the pages teach only the number** (from `clunky.md`, 2026-12-16) —
-  `fw` has a word set now: the nine CSS names (`thin`, `extralight`, `light`, `regular`, `medium`,
-  `semibold`, `bold`, `extrabold`, `black`), the two spellings of each (`semi-bold` normalizes), and a
-  `wght` number in `1..=1000` (`fw="650"`), all resolved at macro time to the `u16` the shaper takes.
-  The spelling is one row, so `<text fw="bold">`, `<g text:fw="bold">` and `<span fw="bold">` all read
-  it. Every page that writes `fw=600` should show the word beside the number, and the prop reference's
-  `fw` row should carry the word list.
-  - Why: a weight is the one run scalar with no unit (`fs` is a `px`), so a page that shows only the
-    number leaves a reader guessing whether the number is a range, a percentage or a multiplier.
-  - Where: `documentation/src/components/sections/` (the typography page, `40PropReference.mdx`).
-  - Gate: the typography page shows `fw="semibold"` and `fw=600` as the same thing, and
-    `font_weight_probe` is cited.
-
-- [ ] 🧭 **A context read is a child, and no page says so** (from `clunky.md`, 2026-12-16) — `{title}`
-  with a `Ctx<String>` in child position now becomes the container's run, resolved through the nearest
-  provider: the read is the marker a prop slot already takes (`map` to a string, `Prop::Context`
-  carries it), so it stays lazy and a `get_or_else` fallback is never an incident. The page that
-  teaches providers shows the value in a prop; it should show it in a run too, since "put it in
-  context and paint it" is the two-line version of what the section demonstrates.
-  - Why: the one handle the child slot refused was the one the provider section hands the reader.
-  - Where: `documentation/src/components/sections/` (the context/provider page, and the
-    interpolation table that lists what a child may be).
-  - Gate: the provider page's fence paints a `Ctx<String>` directly, and `context_child_probe` is cited.
-
 ## Found by the 2026-12-15 audit
 
 These are holes the pass could not close from the documentation side: each one needs a decision or a

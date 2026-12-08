@@ -6,7 +6,7 @@ export const code = `use riode::prelude::*;
 pub fn Page() -> impl IntoElement {
     view! {
         <col gap=12 text:fs=15 text:color="#9CA3AF">
-            <text fs=28 fw=700 color="#FFFFFF">"Display"</text>
+            <text fs=28 fw="bold" color="#FFFFFF">"Display"</text>
             "A raw run belongs to the <col> it is written in."
             <text fs=12 italic color="#6B7280">
                 "Italic, tracked, any OpenType variation you ask for."
@@ -27,12 +27,22 @@ flex item of its parent, not inline flow.
 
 | Prop | CSS | Notes |
 | :--- | :--- | :--- |
-| `fs`, `fw` | `font-size`, `font-weight` | px; weight 100–900 |
+| `fs`, `fw` | `font-size`, `font-weight` | `fs` is px; `fw` is a weight word or a `wght` number |
 | `color` | `color` | `#rrggbb` or `#rrggbbaa` |
 | `lh` | `line-height` | `"1.4"` multiple or `"24px"` absolute |
 | `align` | `text-align` | `start` `center` `end` `justify` |
 | `decoration` | `text-decoration` | `underline`, `line-through`, `overline`, joined with `\|` |
 | `italic`, `ls` | `font-style`, `letter-spacing` | a bare `0` for `ls` means normal |
+
+`fw` is the one run scalar with no unit, so it takes the words a stylesheet uses —
+`thin`, `extralight`, `light`, `regular`, `medium`, `semibold`, `bold`, `extrabold`,
+`black`, with either spelling of a compound (`semibold`, `semi-bold`) — and still takes a
+`wght` number in `1`–`1000` for a variable face:
+
+```rust
+<text fs=15 fw="semibold">"Same weight, two spellings"</text>
+<text fs=15 fw=650>"A variable face between the steps"</text>
+```
 
 **Nothing is inherited.** The defaults are 14px, weight 400, white, wrap, clip —
 what a run does not state, it does not get. A theme reaches a `<text>` through
@@ -52,8 +62,11 @@ the row's own typography. It is the same thing as wrapping it in a `<text>` — 
 less to write.
 
 A computed body is not a reason to reach for `<text>` either. A `{…}` child is decided by
-its *type*: text (a `String`, `&'static str`, `Prop<String>`, a signal, a number) becomes
-the container's run, and an element tree is spliced in unchanged.
+its *type*: text (a `String`, `&'static str`, `Prop<String>`, a signal, a computed read, a
+context read, a number) becomes the container's run, and an element tree is spliced in
+unchanged. The context read is the one worth pointing at: `{title}` with a `Ctx<String>`
+paints what the nearest provider holds, resolved where the node reconciles — no signal in
+between.
 
 ```rust
 <col gap=6 p=10 text:fs=12 text:color="#FFD9D6">{message}</col>

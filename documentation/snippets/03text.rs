@@ -7,7 +7,7 @@ use riode_primitives::props::*;
 pub fn Pg03_Page() -> impl IntoElement {
     view! {
         <col gap=12 text:fs=15 text:color="#9CA3AF">
-            <text fs=28 fw=700 color="#FFFFFF">"Display"</text>
+            <text fs=28 fw="bold" color="#FFFFFF">"Display"</text>
             "A raw run belongs to the <col> it is written in."
             <text fs=12 italic color="#6B7280">
                 "Italic, tracked, any OpenType variation you ask for."
