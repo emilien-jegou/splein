@@ -63,6 +63,28 @@ and `Tiles` may not come back as a tag, an element, a `_attr` macro or a prelude
   - Where: `examples/scroll_demo/windowed.rs`.
   - Gate: a tile canvas opened at negative coordinates scrolls through 0 with no jump, no re-layout
     and no resize of the content box at the origin.
+  - **Reverified 2026-12-15, and the paint translation is not enough.** The translation does half the
+    job and cannot do the other half, so a component built on the item as written would draw the
+    right pixels and window the wrong cells. What the canvas needs, and what exists:
+    - *Placing* the tiles: a group of the canvas's **total** extent (canvas + the dead space that
+      makes negative coordinates reachable) carrying `scroll_offset_x={-sky}` on the group whose
+      child segment the tiles are placed in. That works — the translation is paint-only, so the
+      layout box keeps the size the viewport derives `max` from (`scroll/frame.rs` is the only
+      user today, and the schema says any box may state the two props).
+    - *Windowing* them: does not. `ScrollWindow` computes its window from `area.visible` alone —
+      `axis_extent { offset: visible.y, viewport: visible.height }` — and `segment.rs` places cell
+      `n` at `track.start(n)`, i.e. `n * size` from the **content origin**. A canvas whose origin is
+      at content `(sky, sky)` therefore windows the wrong cells by `sky` in both axes, and no
+      combination of props fixes it.
+    - The neat repair is a shifted area (`ScrollArea { visible: area.visible.map(|r| r - sky), ..}`),
+      and it is blocked by a type: `ScrollArea.visible` is a concrete `Signal<ResolvedRect>` while
+      `Signal::map` yields `Computed<U>`, so a component cannot build one. The other repair is a
+      window origin — `ScrollWindow::origin(dx, dy)` subtracted in `axis_extent` — which is ~5 lines
+      and one consumer, i.e. exactly the seam this item exists to justify.
+  - What it takes, in order: decide between those two shapes (the window origin is the small one and
+    makes the canvas expressible without touching `ScrollArea`), land it with a headless test that
+    windows a canvas at `sky = 2 × tile` from offset 0 and from offset `sky`, and only then write the
+    component in `windowed.rs` and hand the pixels to the owner.
 
 ## Deferred
 
