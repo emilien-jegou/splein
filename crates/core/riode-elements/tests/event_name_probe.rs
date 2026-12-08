@@ -1,14 +1,22 @@
-// Responsibility: Both spellings of an event name reach the same handler — the kebab form the
-// convention teaches, and the underscore form the macro keeps accepting.
+// Responsibility: An event name is written kebab and only kebab — `on:pointer-down` reaches its
+// handler, and the three other spellings are refused by name, at compile time, with the fix in the
+// message.
 
-//! `attr_method` maps `-` and `:` to `_` before it resolves the setter, so
-//! `on:pointer-down`, `on:pointer_down` and `on_pointer_down` are one attribute.
-//! The convention names the kebab one: an event name is not a Rust name, and the
-//! vocabulary it belongs to (ARIA, CSS, DOM events) is hyphenated.
+//! `attr_method` maps `-` and `:` to `_` before it resolves the setter, so the *builder* spelling
+//! (`element.on_pointer_down(…)`) is Rust's own and needs no rule. The `view!` grammar is stricter,
+//! because an attribute name a reader can misspell is a name with two spellings: an event is a member
+//! of the `on` namespace, written kebab, and each other form is refused with the spelling to use —
 //!
-//! Two probes, because "the preferred spelling works" and "the old spelling still
-//! works" are different promises: the first is the DSL, the second is every
-//! `Props` bundle and conditional handler already written.
+//! ```text
+//! view!: `on:pointer_down` is not a member spelling: a namespace member is kebab — write `on:pointer-down`
+//! view!: `on-pointer-down` is not an attribute spelling: an event is a member of the `on` namespace — write `on:pointer-down`
+//! view!: `on_pointer_down` is not an attribute spelling: an attribute is kebab — write `on:pointer-down`
+//! ```
+//!
+//! Those three are compile errors, so they cannot be asserted from inside a passing test — this file
+//! pins the half that can run (the accepted form fires) and states the other half as the rule above.
+//! A later pass that keeps an old spelling alive would have to delete the refusals, and the three
+//! messages are here to be checked against.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -44,7 +52,7 @@ mod probe {
         engine
     }
 
-    /// The spelling the docs teach fires.
+    /// The spelling the grammar accepts fires its handler.
     #[test]
     fn a_kebab_event_name_fires_its_handler() {
         let presses = Rc::new(std::cell::Cell::new(0));
@@ -60,24 +68,5 @@ mod probe {
         });
 
         assert_eq!(presses.get(), 1, "the kebab spelling reached the setter");
-    }
-
-    /// The underscore spelling is the same attribute: deprecated, never removed,
-    /// because the macro is shared with the Rust-side builder spelling.
-    #[test]
-    fn the_underscore_event_name_still_fires() {
-        let presses = Rc::new(std::cell::Cell::new(0));
-        let handler = Rc::clone(&presses);
-        let _engine = mounted(move || {
-            let handler = Rc::clone(&handler);
-            view! {
-                <g w=180.0 h=80.0 on:pointer-down={move |_e: &riode_core::input::event::PointerEvent| handler.set(handler.get() + 1)}>
-                    <text fs=12>"press"</text>
-                </g>
-            }
-            .into_element()
-        });
-
-        assert_eq!(presses.get(), 1, "the underscore spelling is still the same attribute");
     }
 }
