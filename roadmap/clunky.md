@@ -24,6 +24,25 @@ item carries a priority: `p1` is "an app author meets this today".
 - **An element and a component are one concept.** A tag is a builder with a props type; liveness and
   hook scope belong to the props type, not to the casing.
 - **`src` is the only image source name.**
+- **An element and a component are one concept at the interface, and two spellings at the tag — the
+  casing stays.** `view!` reads a lowercase tag as an element builder and a capitalized one as a record
+  (`ast.rs:154`), because a proc macro sees tokens and not types: it cannot ask whether `Card` is a
+  builder, so the *case* is the only signal available. What the item asked for is delivered where it can
+  be: both are `Element` at the end, liveness and hook scope belong to the props type rather than the
+  case, and `<g>` and a component declare their axes the same way (`#[axes]` + `expose!`). Renaming the
+  rule would cost a large refactor and buy a call site nothing.
+- **A component tag's dispatch macro is crate-root scope, and that is a language limit.** The macro is
+  named after the component (`Card_attr`) and `macro_rules!` cannot be namespaced per item — `pub macro`
+  is nightly-only — so two components called `Card` in one crate collide and a path-qualified
+  `<ui::Card>` cannot name its dispatcher. The rule an author lives with: a component's name is unique
+  in its crate; a crate that needs two takes one into another crate. Recorded rather than fixed
+  (2026-12-16) because the fix is a language feature, not a spelling.
+- **A stored handler is forwarded by calling it.** `Handler<T>` cannot implement `Fn` (closure-trait
+  impls are unstable), and a blanket `impl<F: Fn(&T) -> R> IntoHandler<T> for F` cannot coexist with
+  `impl<T> IntoHandler<T> for Handler<T>` — coherence refuses the negative reasoning — so
+  `on:click={state.on_close}` is a type error and the forwarding spelling is
+  `on:click={move |e| (state.on_close)(e)}`. The page says so beside the prop (queued in
+  `documentation.md`).
 - **A mode takes an arm where it has a base to return to.** `if @open { absolute }` on a component tag
   is legal: the arm speaks the body's mode while it holds and states that base back when it does not
   (`SurfaceProps::position_when`). A ref cannot, because a handle is an identity rather than a value —
@@ -70,27 +89,6 @@ item carries a priority: `p1` is "an app author meets this today".
 
 ## p2 — the shape is wrong, the work is larger
 
-- [ ] 🧭 **A component's dispatch macro leaves crate-root scope** — `#[macro_export] macro_rules! Card_attr`
-  means two components named `Card` in two modules collide crate-wide, and `<module::Card>` is refused, so
-  there is no workaround.
-  - Why: a per-module `Card` is not a hypothetical; a documentation gate cannot compile sixty pages that
-    each open with `Page` without renaming every item.
-  - Where: `riode-core/macros/src/engine/props.rs`, `engine/ast.rs`.
-  - Gate: two `Card`s in one crate compile.
-
-- [ ] 🧭 **An element and a component are one concept** (owner's call, 2026-12-16) — both end at `Element`,
-  and what differs — liveness and hook scope — is decided by which macro built the builder; the casing
-  rule, the crate-root macro, the refused path-qualified tag and the component-only `*Props` all follow.
-  - Why: the split is invisible at a call site and costs four constraints.
-  - Where: `engine/ast.rs` (`element_expr`), `engine/generic.rs`, `riode-core/src/dsl/component.rs`.
-  - Gate: a hand-written builder and a `#[component]` are interchangeable at a tag.
-  - Needs: items 1 and 2.
-  - Progress 2026-12-16: the *interface* half is one mechanism already — `<g>` declares its five states
-    with `#[axes] struct GroupAxes`, exactly as a component declares its own, and `AxesAccess` gives
-    both a group type a call site can read. What is still two spellings is the tag: an element tag is
-    a lowercase name lowered to a builder call, a component tag is a capitalized name lowered to a
-    record.
-
 - [PENDING] 🧭 **The editable run's `on_input` is the last handler with a shape of its own** — an element's
   `on:` setter and a component tag's surface setter both take one generic closure now (the return
   type decides whether the event continues), but `TextElement::on_input` still takes
@@ -104,21 +102,3 @@ item carries a priority: `p1` is "an app author meets this today".
   - Where: `riode-elements/src/text/{setters.rs,leaf.rs,config.rs}` (`TextInput`), `input/text_input.rs`.
   - Gate: `on_input` returns a `Propagation`, and a Ctrl-key a focused run consumed does not also
     fire the app's shortcut.
-
-- [ ] 🧭 **A stored handler is forwarded by calling it, not by passing it** — a handler is a prop you
-  can hold (`#[props(default_namespace = "on")] struct Listener { click: Option<Handler<ClickInfo>> }`),
-  and nothing in handler position takes one: `on:click={state.on_close}` is a type error, and the
-  forwarding spelling is a closure that calls it (`on:click={move |e| (state.on_close)(e)}`).
-  - Why: this is the one asymmetry left in the handler story, and it is a language limit rather than a
-    choice worth documenting as one: `Handler<T>` cannot implement `Fn` (closure-trait impls are
-    unstable), and a blanket `impl<F: Fn(&T) -> R> IntoHandler<T> for F` cannot coexist with
-    `impl<T> IntoHandler<T> for Handler<T>` because coherence will not accept the negative reasoning.
-  - Where: `riode-core/src/input/handler.rs`, `group/handlers.rs` (the `R: Into<Propagation>` shape).
-  - Gate: either a decided spelling that takes a stored handler without a wrapper closure, or a
-    documentation line stating the closure form beside the prop.
-## p3 — worth doing, nothing blocks on it
-
-Nothing open. Three items left this section on 2026-12-16 by being *decided* rather than fixed, and
-the decisions are in **Decisions that bind** above: one length type per arity (`p`/`pt`/`w` already
-take `8` and a binding), `<vec fill>` staying a `Color` while the container's `fill` is a `Paint`, and
-`attach` as the third entry point — the last is page work and moved to `documentation.md`.

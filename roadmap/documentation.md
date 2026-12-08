@@ -418,6 +418,20 @@ fragment but an opening example may not.
   its ink asks `resolved_config()` instead (`base_config()` is the same run before the entries).
   - Gate: the `<text>` page says one lane, and cites `live_paint_probe`.
 
+- [ ] 🧭 **A handler prop is forwarded by calling it** (from `clunky.md`, decided 2026-12-16) — a
+  `Handler<T>` cannot be handed to `on:click=` directly; `Handler` cannot implement `Fn` (closure
+  traits are unstable) and the blanket conversion collides with the identity impl, so the spelling is
+  a closure that calls it:
+  ```rust
+  #[props(default_namespace = "on")]
+  struct Listener { click: Option<Handler<ClickInfo>> }
+
+  <g on:click={move |e| (state.on_close)(e)} />   // not `on:click={state.on_close}`
+  ```
+  The page that shows a handler inside a props record needs this line, or the first thing a reader
+  tries is the one that does not compile.
+  - Gate: the components page shows the closure form beside `Handler`-typed arguments.
+
 ## Found by the 2026-12-15 audit
 
 These are holes the pass could not close from the documentation side: each one needs a decision or a
