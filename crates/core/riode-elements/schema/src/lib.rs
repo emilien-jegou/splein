@@ -258,6 +258,18 @@ pub fn conditional(name: &str) -> Option<Conditional> {
         })
 }
 
+/// Every name a conditional write may reach, in table order.
+///
+/// The list a probe counts against: a row marked `GATED` and a line in
+/// `conditional_setters_probe.rs` are the two halves of the same fact, and this is how the *first*
+/// half notices when the second fell behind.
+pub fn gated_names() -> impl Iterator<Item = &'static str> {
+    GROUP_PROPERTIES
+        .iter()
+        .filter(|property| property.flags & GATED != 0)
+        .map(|property| property.name)
+}
+
 /// Whether a `text:` attribute carries a string grammar, so `text:color="#fff"` parses through
 /// the text element's own parser instead of handing the container a bare `&str`.
 ///

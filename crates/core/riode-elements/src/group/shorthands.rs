@@ -37,25 +37,25 @@ impl GroupElement {
     pub fn col(mut self) -> Self {
         let base = self.layout.direction;
         let current = self.flow.direction.take();
-        self.flow.direction = flow_field(&self.gate, current, base, Direction::Vertical);
+        self.flow.direction = flow_field(&self.condition(), current, base, Direction::Vertical);
         self
     }
     pub fn row(mut self) -> Self {
         let base = self.layout.direction;
         let current = self.flow.direction.take();
-        self.flow.direction = flow_field(&self.gate, current, base, Direction::Horizontal);
+        self.flow.direction = flow_field(&self.condition(), current, base, Direction::Horizontal);
         self
     }
     pub fn justify(mut self, d: impl IntoProp<Distribution>) -> Self {
         let base = self.layout.distribution;
         let current = self.flow.distribution.take();
-        self.flow.distribution = flow_field(&self.gate, current, base, d);
+        self.flow.distribution = flow_field(&self.condition(), current, base, d);
         self
     }
     pub fn items(mut self, a: impl IntoProp<Alignment>) -> Self {
         let base = self.layout.alignment;
         let current = self.flow.alignment.take();
-        self.flow.alignment = flow_field(&self.gate, current, base, a);
+        self.flow.alignment = flow_field(&self.condition(), current, base, a);
         self
     }
     /// CSS's `place-content` word: `items` + `justify` in one — one value
@@ -64,8 +64,8 @@ impl GroupElement {
         let place = p.into_prop();
         let (base_a, base_d) = (self.layout.alignment, self.layout.distribution);
         let (current_a, current_d) = (self.flow.alignment.take(), self.flow.distribution.take());
-        self.flow.alignment = flow_field(&self.gate, current_a, base_a, place.clone().map(|p| p.items));
-        self.flow.distribution = flow_field(&self.gate, current_d, base_d, place.map(|p| p.justify));
+        self.flow.alignment = flow_field(&self.condition(), current_a, base_a, place.clone().map(|p| p.items));
+        self.flow.distribution = flow_field(&self.condition(), current_d, base_d, place.map(|p| p.justify));
         self
     }
     /// One to two values: `gap=8` is both axes, `gap="8 16"` is the
@@ -73,7 +73,7 @@ impl GroupElement {
     pub fn gap(mut self, g: impl IntoProp<Gap>) -> Self {
         let base = self.layout.gap;
         let current = self.flow.gap.take();
-        self.flow.gap = flow_field(&self.gate, current, base, g);
+        self.flow.gap = flow_field(&self.condition(), current, base, g);
         self
     }
     // T5.5: the physical names point at the physical axes — `gap_x` is the
@@ -82,13 +82,13 @@ impl GroupElement {
     pub fn gap_x(mut self, px: impl riode_core::dsl::prop::Px) -> Self {
         let base = self.layout.gap_x;
         let current = self.flow.gap_x.take();
-        self.flow.gap_x = flow_field(&self.gate, current, base, Some(px.px()));
+        self.flow.gap_x = flow_field(&self.condition(), current, base, Some(px.px()));
         self
     }
     pub fn gap_y(mut self, px: impl riode_core::dsl::prop::Px) -> Self {
         let base = self.layout.gap_y;
         let current = self.flow.gap_y.take();
-        self.flow.gap_y = flow_field(&self.gate, current, base, Some(px.px()));
+        self.flow.gap_y = flow_field(&self.condition(), current, base, Some(px.px()));
         self
     }
     /// Padding on all four sides — `p=12`, or a live amount: `p={space}`.

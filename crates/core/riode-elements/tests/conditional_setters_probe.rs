@@ -43,8 +43,11 @@ fn every_conditional_setter() -> GroupElement {
         .gated(always, |g| g.transform(Transform::from_translation(1.0, 0.0)))
         .gated(always, |g| g.visible(true))
         .gated(always, |g| g.clip(true))
+        .gated(always, |g| g.clip_x(true))
+        .gated(always, |g| g.clip_y(true))
         .gated(always, |g| g.is_overlay(true))
         .gated(always, |g| g.absolute(true))
+        .gated(always, |g| g.position(riode_core::foundation::Position::Absolute))
         .gated(always, |g| g.anchor(Anchor::Center))
         .gated(always, |g| g.aspect_ratio(1.5))
         .gated(always, |g| g.isolate_children(true))
@@ -116,6 +119,33 @@ fn every_schema_conditional_group_property_has_a_when_setter() {
     let mut element = every_conditional_setter();
     element = element.gated(never, |g| g.visible(false));
     let _ = element.into_element();
+}
+
+#[test]
+#[should_panic(expected = "applied an arm without consulting the gate")]
+fn an_arm_that_ignores_its_condition_is_refused() {
+    // The other half of the same fact: a setter that writes its value without asking the gate would
+    // apply an arm whose condition is false, and nothing downstream could tell. `gated` compares the
+    // read count before and after the arm, so the mistake is a failed assertion at build time rather
+    // than an arm that stands for the life of the page.
+    let _ = group().gated(never, |g| g);
+}
+
+#[test]
+fn the_audit_list_is_as_long_as_the_schema() {
+    // Two facts have to agree: the table says which names may be written under `if`, and this file is
+    // the only place every one of their setters is called. `gated()` now asserts that each setter
+    // *composes* its arm, so the audit covers behaviour; this covers coverage — a row added without a
+    // line here would otherwise leave the new setter untested and silent.
+    let schema = riode_elements_schema::gated_names().count();
+    // `w` and `h` answer through `size()`, not through a table row: their setters compose their arm
+    // like every other name and are called in the same list.
+    assert_eq!(
+        schema + 2,
+        43,
+        "the schema's gated names plus the two sizes are the 43 lines of \
+         `every_conditional_setter` — if this fails, add the new name there"
+    );
 }
 
 #[test]

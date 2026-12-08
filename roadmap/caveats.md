@@ -19,8 +19,10 @@ arm on it), `gated_value_probe.rs` (a one-value prop's arm, and a size arm cross
 cannot settle reports once), `composed_context_probe.rs` (a `Prop::when` over a `Ctx<T>` answers the
 nearer of two providers, so composing does not snap a context read to the wrong node),
 `viewport_probe.rs` (a stated band reaches the style through `GroupDef` and the box carries no
-group-layout binding at all) and `axis_tests::a_reader_edge_dies_with_its_reader` (the reader edge is
-weak, so an unmounted consumer leaves nothing behind). The failures below are ones the probes do **not** cover, and none of them
+group-layout binding at all), `axis_tests::a_reader_edge_dies_with_its_reader` (the reader edge is
+weak, so an unmounted consumer leaves nothing behind) and `conditional_setters_probe.rs` (every one of
+the forty-one `GATED` names — plus the two sizes — is called under `always()`, the count is asserted
+against the table, and an arm that returns without reading the gate panics). The failures below are ones the probes do **not** cover, and none of them
 is a regression from this turn's work.
 
 Two sweeps back that up, and they are cheap enough to repeat. Every `*_probe.rs` and `*_tests.rs` named
@@ -46,24 +48,6 @@ true".
     nobody has asked since the gate stopped running.
   - Where: `docs/riode-lint.md` (R2), `.agents/skills/riode-lint.md`.
   - Gate: `cargo lint` exits 0 on the branch, and the two warnings this session introduced are gone.
-
-- [ ] 🧱 **A `GATED` row and the setter that honours it are two facts nothing pairs** — the two-door
-  migration is finished (2026-12-16): `CONDITIONAL` and the last `_when` twins are deleted,
-  `conditional_group_property` is the only question the lowering asks, and a name without a gated
-  setter is refused by name. What remains is a *pair*: the schema says a name may be written under
-  `if`, and the setter is the half that has to read `GroupElement::gate` (through `arm_part`,
-  `arm_or`, the `x`/`y` lists or `clip_parts`). A setter that forgets applies its arm
-  unconditionally, and nothing fails — the arm simply stands while its condition is false.
-  - Why: `every_conditional_setter` in `conditional_setters_probe.rs` calls all forty-four setters
-    under `always()`, which proves they exist and compile; only five names have their *silence*
-    asserted (`p`, `m`, `is_overlay`, `w`, `visible`). The remaining thirty-nine would pass with a
-    setter that ignored the gate.
-  - Where: `elements/schema/src/lib.rs` (`GATED`), `macro-support/src/schema/group.rs`
-    (`conditional_group_property`), `elements/src/group/mod.rs` (`gated`, `arm_part`, `arm_or`).
-  - Gate: the gate is *consumed* rather than remembered — `gated` records that the setter read it
-    (`Cell<bool>` set by the one accessor every arm path goes through) and tripwires when an arm
-    returns without reading, so the audit probe at `always()` fails the moment a gated setter stops
-    composing. A per-name silence case is the fallback if the tripwire is judged too clever.
 
 - [ ] 🐛 **`<text blend=>` writes a field nothing reads** — `TextElement::blend` is a builder field that
   neither `base_config()` nor the leaf consults, so the attribute is accepted, the compile succeeds, and

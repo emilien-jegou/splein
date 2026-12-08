@@ -6,6 +6,8 @@ mod clip_parts;
 mod flow_overrides;
 mod placement_overrides;
 
+use std::cell::Cell;
+
 use clip_parts::{ClipAxis, ClipParts};
 use placement_overrides::placement_field;
 pub mod handlers;
@@ -80,6 +82,14 @@ pub struct GroupElement {
     /// The arm in force, if any: `if @hovered { p=8 }` runs the ordinary setter with this set, so the
     /// conditional form of a prop is its plain form rather than a second setter that can drift.
     gate: Option<Rc<dyn Fn() -> bool>>,
+    /// How many times a setter has asked for [`GroupElement::condition`] on this builder.
+    ///
+    /// The note that makes the one door *enforced* rather than remembered: a schema row may say a name
+    /// is `GATED`, and the setter is the half that has to read the gate. A counter rather than a flag
+    /// because a builder is cloned and an arm may read the gate more than once; `gated` compares it
+    /// before and after its arm, so a setter that forgot is a failed assertion instead of an arm that
+    /// stands while its condition is false.
+    gate_reads: Rc<Cell<u32>>,
     /// Shrink, grow and the four bounds — stored here and handed to the node as `CoreProps::flex`.
     pub flex: Flex,
     /// Which axes this box cuts at its own edge, as a value the style can hold.
@@ -487,9 +497,28 @@ impl GroupElement {
         arm: impl FnOnce(Self) -> Self,
     ) -> Self {
         let previous = self.gate.replace(Rc::new(condition));
+        let reads_before = self.gate_reads.get();
         let mut out = arm(self);
+        let read = out.gate_reads.get() > reads_before;
         out.gate = previous;
+        debug_assert!(
+            read,
+            "a `GATED` setter applied an arm without consulting the gate: it has to compose through \
+             `arm_part`, `arm_or`, `placement_field`, `flow_field` or `ClipParts::push` (or the \
+             `x`/`y` lists), otherwise its condition is dropped in silence"
+        );
         out
+    }
+
+    /// The condition in force, and the note that a setter composed its arm.
+    ///
+    /// Every arm path asks this rather than the field, so `gated` can tell a setter that honours its
+    /// condition from one that wrote its value unconditionally.
+    pub(crate) fn condition(&self) -> Option<Rc<dyn Fn() -> bool>> {
+        self.gate.as_ref().map(|gate| {
+            self.gate_reads.set(self.gate_reads.get() + 1);
+            Rc::clone(gate)
+        })
     }
 
     /// One part of a merged slot: the part itself, or the arm's `identity` when its condition is false.
@@ -498,7 +527,7 @@ impl GroupElement {
     /// `Padding::ZERO` states nothing about any side, so `if @hovered { p=8 }` leaves the padding the
     /// box already had.
     fn arm_part<T: Clone + 'static>(&self, part: Prop<T>, identity: T) -> Prop<T> {
-        let Some(condition) = self.gate.clone() else {
+        let Some(condition) = self.condition() else {
             return part;
         };
         Prop::dynamic(move || {
@@ -523,7 +552,7 @@ impl GroupElement {
         value: impl IntoProp<T>,
     ) -> Prop<T> {
         let value = value.into_prop();
-        let Some(condition) = self.gate.clone() else {
+        let Some(condition) = self.condition() else {
             return value;
         };
         base.unwrap_or(Prop::Static(fallback))
@@ -657,7 +686,7 @@ impl GroupElement {
     /// Clips both axes when `on`, and neither when not — one name per flag, the same
     /// `on` its neighbours (`clip_x`, `clip_y`, `disabled`, `selected`) take.
     pub fn clip(mut self, on: bool) -> Self {
-        self.clip_parts.push(ClipAxis::Both, &self.gate, on);
+        self.clip_parts.push(ClipAxis::Both, &self.condition(), on);
         self
     }
     /// Cuts horizontally only: content may still paint above and below the box.
@@ -665,12 +694,12 @@ impl GroupElement {
     /// The pair is separate on purpose — a horizontally scrolling strip that wants its drop shadow
     /// to escape vertically is the case that a single `clip` cannot express.
     pub fn clip_x(mut self, on: bool) -> Self {
-        self.clip_parts.push(ClipAxis::X, &self.gate, on);
+        self.clip_parts.push(ClipAxis::X, &self.condition(), on);
         self
     }
     /// Cuts vertically only.
     pub fn clip_y(mut self, on: bool) -> Self {
-        self.clip_parts.push(ClipAxis::Y, &self.gate, on);
+        self.clip_parts.push(ClipAxis::Y, &self.condition(), on);
         self
     }
     /// Asks for a cursor while the pointer is over this group.
@@ -733,7 +762,7 @@ impl GroupElement {
     pub fn position(mut self, p: impl IntoProp<Position>) -> Self {
         let base = self.position;
         let current = self.placement.position.take();
-        self.placement.position = placement_field(&self.gate, current, base, p);
+        self.placement.position = placement_field(&self.condition(), current, base, p);
         self
     }
     /// Whether this box takes part in the flow — `display="none"` contributes
@@ -760,13 +789,13 @@ impl GroupElement {
         let stated = a.into_prop().map(Some);
         // The anchor rides the prop, not the static field: `PlacementOverrides::resolve` is what turns
         // an anchor into `absolute`, so an arm and a plain write agree about it.
-        self.placement.anchor = placement_field(&self.gate, current, base, stated);
+        self.placement.anchor = placement_field(&self.condition(), current, base, stated);
         self
     }
     pub fn aspect_ratio(mut self, ratio: impl IntoProp<Option<f32>>) -> Self {
         let base = self.aspect_ratio;
         let current = self.placement.aspect_ratio.take();
-        self.placement.aspect_ratio = placement_field(&self.gate, current, base, ratio);
+        self.placement.aspect_ratio = placement_field(&self.condition(), current, base, ratio);
         self
     }
     pub fn z<P: IntoProp<i32>>(mut self, z: P) -> Self {
@@ -802,7 +831,7 @@ impl GroupElement {
     /// both are folded where the layout is read rather than written here, so a plain `scrollable` and an
     /// arm cannot disagree about what being one means.
     pub fn scrollable(mut self, on: bool) -> Self {
-        let stated = match self.gate.clone() {
+        let stated = match self.condition() {
             None => Prop::Static(Some(on)),
             Some(condition) => Prop::dynamic(move || condition().then_some(on)),
         };
@@ -827,7 +856,7 @@ impl GroupElement {
     /// and out, so the arms have to stay distinguishable. Later active assignments win; when none are
     /// active, the ordinary pose (or zero) is retained.
     pub fn x<P: IntoProp<f32>>(mut self, v: P) -> Self {
-        match self.gate.clone() {
+        match self.condition() {
             None => self.x = Some(v.into_prop()),
             Some(condition) => self.conditional_x.push((condition, v.into_prop())),
         }
@@ -835,7 +864,7 @@ impl GroupElement {
     }
     /// The `y` twin of [`GroupElement::x`].
     pub fn y<P: IntoProp<f32>>(mut self, v: P) -> Self {
-        match self.gate.clone() {
+        match self.condition() {
             None => self.y = Some(v.into_prop()),
             Some(condition) => self.conditional_y.push((condition, v.into_prop())),
         }
@@ -919,7 +948,7 @@ impl GroupElement {
     pub fn flow_wrap(mut self, w: impl IntoProp<FlowWrap>) -> Self {
         let base = self.layout.flow_wrap;
         let current = self.flow.flow_wrap.take();
-        self.flow.flow_wrap = crate::group::flow_overrides::flow_field(&self.gate, current, base, w);
+        self.flow.flow_wrap = crate::group::flow_overrides::flow_field(&self.condition(), current, base, w);
         self
     }
     pub fn layout_presence<P: IntoProp<LayoutPresence>>(mut self, p: P) -> Self {
