@@ -37,7 +37,7 @@ are one fact, decided once, by the tag that has to know it.
 | :--- | :--- |
 | `axis` | **required** — `"vertical"`, `"horizontal"`, `"both"` or `"none"`; which channels may move, the clip, and the flow |
 | `overscroll` | preload band in px, kept encoded beyond each edge; `0` is viewport-only |
-| `scroll_offset_x` / `scroll_offset_y` | the live translation, bound to a signal on the **content child** — this is what actually moves |
+| `scroll-offset-x` / `scroll-offset-y` | the live translation, bound to a signal on the **content child** — this is what actually moves |
 
 The four words are the four corners of one grid, and each is a real state:
 
@@ -53,7 +53,7 @@ flows down, with the sideways pan as the exception. A `"none"` box keeps `<g>`'s
 default flow and is not scrollable, so nothing can drive an offset it does not own.
 
 Everything else is the container vocabulary it shares with `<col>`/`<row>`: `gap`,
-`justify`, `items`, `p`, `fill`, `bind_ref`, the handlers.
+`justify`, `items`, `p`, `fill`, `bind-ref`, the handlers.
 
 **`<g>`/`<col>`/`<row>` refuse the viewport words.** `axis`, `overscroll` and
 `scrollable` are a compile error outside `<scroll>`, which retires the two ways a box

@@ -20,7 +20,7 @@ pub fn Page() -> impl IntoElement {
 One typeface ships with the engine: an **Inter variable** font, embedded and
 loaded at bootstrap, so text renders before you register anything. Other faces
 are loaded as bytes at startup and selected by family name — on a `<text>`, or on
-a container as `text:font_family` for the runs it owns:
+a container as `text:font-family` for the runs it owns:
 
 ```rust
 let font = include_bytes!("assets/commit-mono.ttf");
@@ -39,10 +39,10 @@ pub fn Page() -> impl IntoElement {
 }
 ```
 
-## The attribute is `font_family`
+## The attribute is `font-family`
 
 There is no `family` short form — short names exist for `fs` and `lh`, but the
-face is always spelled `font_family`, and it resolves against the registered
+face is always spelled `font-family`, and it resolves against the registered
 family name. A face that ships a true italic is picked with `italic=true`
 (that selects the italic the font provides, it is not a synthetic slant).
 
@@ -55,8 +55,8 @@ family name. A face that ships a true italic is picked with `italic=true`
 | `variations` | the variable-font axis list, e.g. `"opsz 32, wght 320"` |
 | `features` | OpenType feature tags, e.g. `"ss01"` |
 
-The one that bites: **text has no inheritance** — `font_family` is per run,
-like `fs` and `color`. Set it once on a container as `text:font_family` and it
+The one that bites: **text has no inheritance** — `font-family` is per run,
+like `fs` and `color`. Set it once on a container as `text:font-family` and it
 styles the runs that container owns; a nested box still starts from the
 defaults. Wrap a `<text>` in a component if a face should be the default.
 ## In React terms

@@ -26,8 +26,8 @@ unselected, with no `user-select` gymnastics on the parent.
 | Prop | CSS | Notes |
 | :--- | :--- | :--- |
 | `selectable` | `user-select: text` | enables drag selection and copy |
-| `selection_fill` | `::selection` | the highlight, a paint chain |
-| `caret_fill` | `caret-color` | the caret while the run owns the selection |
+| `selection-fill` | `::selection` | the highlight, a paint chain |
+| `caret-fill` | `caret-color` | the caret while the run owns the selection |
 
 The selection model is the usual one: word boundaries on double-click and word
 steps, grapheme-aware so a combining sequence never comes apart.
@@ -53,11 +53,11 @@ use riode_primitives::primitives::fill::Fill;
 - **The bare flag** (`selectable`) is the form for the common case: selectable,
   default highlight.
 - **The paint value** (`Fill::solid(...)`) is the only form the highlight takes —
-  `selection_fill` is a stage list, so the colour, the rounding and any layering
+  `selection-fill` is a stage list, so the colour, the rounding and any layering
   spell out as a fill, the same way a box's background does.
 
 The one that bites: the highlight prop is **not** a colour literal —
-`selection_fill="#3355ff55"` will not compile; hand it a `Fill` stage.
+`selection-fill="#3355ff55"` will not compile; hand it a `Fill` stage.
 
 ## Editable is the superset
 

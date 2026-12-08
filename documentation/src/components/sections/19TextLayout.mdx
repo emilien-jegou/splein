@@ -27,7 +27,7 @@ aligns there. `align` moves lines inside the box; it does not move the box.
 | `lh` | `line-height` | `"1.4"` / `"140%"` multiple, `"24px"` absolute |
 | `ls` | `letter-spacing` | px — a bare `0` states no tracking |
 | `align` | `text-align` | `start` `center` `end` `justify` |
-| `max_lines` | `-webkit-line-clamp` | clamps the run; pair with `overflow` |
+| `max-lines` | `-webkit-line-clamp` | clamps the run; pair with `overflow` |
 | `overflow` | `text-overflow` | `clip` (default) or `ellipsis` |
 
 ## Two ways to write it
@@ -58,7 +58,7 @@ pressure the box squeezes the text down to that word and no further. A
 `nowrap` run has no floor — its whole line is its minimum, so it never shrinks,
 and the row around it overflows instead.
 
-`max_lines` + `overflow="ellipsis"` is the clamp. `max_chars` also exists: it
+`max-lines` + `overflow="ellipsis"` is the clamp. `max-chars` also exists: it
 caps the content itself rather than the line count.
 
 ## Splitting a run into pieces
@@ -88,7 +88,7 @@ checks the three ranges and their adjoining rects, then does the same for lines 
 | :--- | :--- |
 | `<text>` as a flex item | a block-level `<span>` |
 | `lh`, `align` | `line-height`, `text-align` |
-| `max_lines` + `overflow="ellipsis"` | `-webkit-line-clamp` |
+| `max-lines` + `overflow="ellipsis"` | `-webkit-line-clamp` |
 | `split="words"` | a SplitText library |
 | `rect()` on the ref | `getBoundingClientRect` after paint |
 

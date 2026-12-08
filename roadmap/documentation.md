@@ -80,21 +80,6 @@ fragment but an opening example may not.
     `riode-facade/src/paint.rs` (the module doc's example).
   - Gate: the pages' fences compile and no page names a raw layer chain in `view!`.
 
-- [ ] 🐛 **A dozen pages name attributes in the old snake spelling, in prose**
-  (from `clunky.md`, the kebab enforcement landed 2026-12-16) — the fences were renamed mechanically,
-  so the compiled examples are right; the *tables and sentences* are not. `40PropReference`'s prop
-  table (`aspect_ratio`, `hit_test`, `tab_index`), `19TextLayout` (`max_lines`, `max_chars`),
-  `22SelectableText` (`selection_fill`, `caret_fill`), `08Scroll` (`scroll_offset_x`/`_y`),
-  `26HitTest` (`hit_test`), and `35FontFamily`'s heading — "The attribute is `font_family`" — which is
-  now wrong in its own title. Every one of these is a spelling the macro refuses, so a reader who
-  copies it gets an error.
-  - Why: this is the failure mode the docs audit exists for, one pass later: the page's example
-    compiles because the generator rewrote it, and the prose beside it teaches the old name.
-  - Where: `documentation/src/components/sections/{08Scroll,19TextLayout,20TextWrap,22SelectableText,`
-    `26HitTest,35FontFamily,40PropReference}.mdx` (grep for `[a-z]+_[a-z]+` inside backticks).
-  - Gate: `grep -E '\`[a-z]+_[a-z]` over the prop-reference table and the text pages is empty except
-    where the underscore is a *setter* being discussed, and `astro build` is green.
-
 - [ ] 🧭 **`text:color=` inside `if` compiles, and no page says a run's props have two spellings**
   (from `clunky.md`, landed 2026-12-16) — the namespaced spelling of a leaf property now lowers to
   the marker (`text_color`) instead of a setter the text builder never had, and it is the only

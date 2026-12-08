@@ -36,13 +36,13 @@ pub fn Page() -> impl IntoElement {
 | `anchor` | `"center"`, `"top-left"`, … | `top-left` | Positioning |
 | `x`, `y` | px | `0` | Positioning |
 | `z` | integer | `0` | Stacking |
-| `clip`, `clip_x`, `clip_y` | bool | `false` | Stacking |
+| `clip`, `clip-x`, `clip-y` | bool | `false` | Stacking |
 | `visible` | bool | `true` | Visible |
-| `aspect_ratio` | number | — | Sizing |
-| `hit_test` | `"auto"`, `"opaque"`, `"passthrough"` (`"none"`) | `auto` | Pointer |
+| `aspect-ratio` | number | — | Sizing |
+| `hit-test` | `"auto"`, `"opaque"`, `"passthrough"` (`"none"`) | `auto` | Pointer |
 | `cursor` | `"pointer"`, `"text"`, `"grab"`, `"grabbing"`, `"move"`, `"crosshair"`, `"not_allowed"`, `"wait"`, `"progress"`, `"help"`, `"zoom_in"`, `"zoom_out"`, `"all_scroll"`, `"resize_ew"`, `"resize_ns"`, `"resize_nwse"`, `"resize_nesw"`, `"copy"`, `"default"` | `default` | Pointer |
 | `display` | `"flow"`, `"none"` | `flow` | Visible |
-| `role`, `label`, `tab_index`, `selected`, `disabled` | a11y attributes; `selected` and `disabled` are latched state | — | Accessibility |
+| `role`, `label`, `tab-index`, `selected`, `disabled` | a11y attributes; `selected` and `disabled` are latched state | — | Accessibility |
 
 Those five are what the screen reader sees. The engine publishes them over the AT-SPI bridge: a
 labelled box answers `GetItems` with its role and label, and an app whose session has no accessibility
@@ -62,13 +62,13 @@ genuinely chooses its own.
 | :--- | :--- | :--- | :--- |
 | `col` / `row` | flags — and the tags that replace them | `row` | Group |
 | `gap` | px, or a pair `"8 16"` — rows first, then columns, in every container | `0` | Spacing |
-| `gap_x`, `gap_y` | px, on the physical axis | `0` | Spacing |
+| `gap-x`, `gap-y` | px, on the physical axis | `0` | Spacing |
 | `justify` | `"start" "center" "end" "between" "around" "evenly"` (main axis) | `start` | Alignment |
 | `items` | `"start" "center" "end" "stretch"` (cross axis) | `start` | Alignment |
 | `place` | either vocabulary, both axes | — | Alignment |
 | `cols` | a count (`cols=3`) or `"repeat(auto-fit, 180)"` | — | Auto grid |
 | `content` | the `justify` vocabulary — the *line bands* within the box (`align-content`) | — | Auto grid |
-| `flow_wrap` | `"wrap"`, `"nowrap"` | `nowrap` | Flow |
+| `flow-wrap` | `"wrap"`, `"nowrap"` | `nowrap` | Flow |
 
 The four bounds and the flex weights are **builder methods, not props**: a
 hand-built element spells them `.grow(1.0)`, `.shrink(0.0)`, `.min_w(320.0)`,
@@ -88,7 +88,7 @@ there are refused everywhere else.
 | `axis` | `"vertical"`, `"horizontal"`, `"both"`, `"none"` — **required**, and it is the content's main axis too | — | Scroll |
 | `overscroll` | px of preload band kept encoded beyond each edge | the scroll default | Scroll |
 
-`scroll` is no longer a property: the axis is the tag's. `scroll_offset_x`/`scroll_offset_y`
+`scroll` is no longer a property: the axis is the tag's. `scroll-offset-x`/`scroll-offset-y`
 stay general — they are the paint translation (`-x`, `-y`) a viewport's content wrapper
 uses, and `transform` is the same thing in its general form.
 
@@ -99,7 +99,7 @@ uses, and `transform` is the same thing in its general form.
 | `fs` | px size | `14` |
 | `fw` | a weight word (`thin`, `extralight`, `light`, `regular`, `medium`, `semibold`, `bold`, `extrabold`, `black`) or a `wght` number `1`–`1000` | `400` |
 | `color` | hex string, integer, `Color::` | white |
-| `font_family` | loaded family name | the embedded face |
+| `font-family` | loaded family name | the embedded face |
 | `italic` | flag | off |
 | `ls` | px, or `"em"` | `0` |
 | `lh` | a multiplier (`1.5`), `%`, or px | `1.2` |
@@ -140,7 +140,7 @@ namespace exists because `color` and `fill` on a box already mean paint. See [Gr
 | `enter` | a phase — `"opacity 0 y 20"`, `"scale 0.94"` | Transitions |
 | `exit` | a phase, same vocabulary, plus `ease <secs> [curve]` and `stagger <secs>` | Transitions |
 | `from` + `timeline` | a scroll-driven pair: a phase pose (`from="opacity 0 y 24"`) and the band that drives it (`timeline="view entry 0% cover 40%"`). One without the other is a compile error | Scroll |
-| `layout_motion` | `"none"` opts one box out of the builtin FLIP | Transitions |
+| `layout-motion` | `"none"` opts one box out of the builtin FLIP | Transitions |
 
 A `_when` suffix exists on several props (`w_when`, `h_when`, `z_when`,
 `transform_when`, and the generic `prop_when`), and they all mean one thing: a
@@ -167,7 +167,7 @@ twin — the difference is one word in the closure, not a second attribute.
 | `on:key`, `on:key-up` | `impl Fn(&KeyEvent)` — the press, and the release |
 | `on:focus`, `on:blur` | `impl Fn(&FocusInfo)` |
 | `key` | a stable identity for the reconciler |
-| `bind_ref` | an `ElementRef` handle |
+| `bind-ref` | an `ElementRef` handle |
 
 A reorder list's move is not an event: it is `ReorderState::on_reorder(…)`, a call on
 the state the list owns — see [Drag & reorder](/docs/drag-reorder).
