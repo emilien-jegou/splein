@@ -131,8 +131,10 @@ item carries a priority: `p1` is "an app author meets this today".
   - Gate: `p=8`, `pt=4` and `w=8` take one type, and every one of them accepts a binding.
   - Needs: item 1.
 
-- [ ] 🧭 **The reserved names are documented and named** — `when`, `axes`, `key`, `attach` and `surface_opt`
-  are read before the prop path, so an app cannot use any of them as a prop name, and nothing says so.
+- [ ] 🧭 **The reserved names are documented and named** — `when`, `key`, `attach` and `surface_opt` are
+  read before the prop path, so an app cannot use any of them as a prop name, and nothing says so.
+  (`axes=` was on this list until 2026-12-16; a group is splatted with `@=axes` now, and `axes` is an
+  ordinary name again.)
   - Where: `engine/generic.rs` (`scan_attributes`), `roadmap` → `documentation/`.
   - Gate: the error for a colliding name says which reservation it hit.
 
