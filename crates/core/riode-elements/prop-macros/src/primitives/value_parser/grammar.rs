@@ -20,6 +20,7 @@ impl Parse for Grammar {
             "box_spacing" => parse_box_spacing(&content)?,
             "px" | "number" | "bool" => parse_simple(&grammar, &content)?,
             "integer" => parse_integer(&content)?,
+            "weight" => parse_weight(&content)?,
             "color" => parse_color(&content)?,
             "ratio" => parse_ratio(&content)?,
             "grid" => parse_grid(&content)?,
@@ -108,6 +109,18 @@ fn parse_integer(content: ParseStream<'_>) -> syn::Result<Grammar> {
         },
         value,
     })
+}
+
+/// `weight { "fw", }` — the type weight, written as a word (`bold`) or a `wght` number (`700`).
+///
+/// A weight is the one scalar with no unit, so it gets a word set instead: the nine CSS names are
+/// what a designer reads, and the number is what a variable font takes.
+fn parse_weight(content: ParseStream<'_>) -> syn::Result<Grammar> {
+    let prop = content.parse()?;
+    content.parse::<Token![,]>()?;
+    content.parse::<Token![;]>()?;
+    let value = content.parse()?;
+    Ok(Grammar::Weight { prop, value })
 }
 
 fn parse_color(content: ParseStream<'_>) -> syn::Result<Grammar> {

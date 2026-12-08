@@ -957,6 +957,21 @@ fn axis_writes(scan: &AttributeScan) -> TokenStream2 {
 /// `<span>` child carries only style attributes (`weight`, `s`, `color`,
 /// `italic`) and its own string children. Selection, the caret and
 /// `on_input` keep speaking byte offsets into the concatenated content —
+/// A span's numeric attribute, read through the same grammar the run's own setter uses.
+///
+/// A literal string is the grammar's (`fw="bold"` is a weight word, `fs="13"` a `px`); anything else
+/// is an expression whose type the cast settles, so a span and a `<text>` cannot disagree about what
+/// a weight is spelled.
+fn span_scalar(value: &TokenStream2, name: &str, cast: TokenStream2) -> TokenStream2 {
+    let elements = riode_macro_support::runtime_paths::elements_path();
+    let module = format_ident!("{}", name);
+    if syn::parse2::<syn::LitStr>(value.clone()).is_ok() {
+        quote! { #elements::text::syntax::#module::__prop!(#value) }
+    } else {
+        quote! { #value #cast }
+    }
+}
+
 /// spans are ranges of that same string, so none of that machinery moves.
 fn append_paragraph(out: TokenStream2, el: &Element) -> syn::Result<TokenStream2> {
     use crate::primitives::attr::attr_value;
@@ -1002,8 +1017,14 @@ fn append_paragraph(out: TokenStream2, el: &Element) -> syn::Result<TokenStream2
                     }
                     let value = attr_value(&key, attr);
                     style = match key.as_str() {
-                        "fw" => quote! { #style.weight(#value as u16) },
-                        "fs" => quote! { #style.size(#value as f32) },
+                        "fw" => {
+                            let weight = span_scalar(&value, "fw", quote! { as u16 });
+                            quote! { #style.weight(#weight) }
+                        }
+                        "fs" => {
+                            let size = span_scalar(&value, "fs", quote! { as f32 });
+                            quote! { #style.size(#size) }
+                        }
                         "color" => quote! { #style.color(::riode::foundation::Color::from(#value)) },
                         "italic" => quote! {
                             #style.style(#elements::text::fonts::FontStyle::Italic)

@@ -121,10 +121,7 @@ crate::__riode_define_prop_macro!(
     __riode_text_max_chars_prop,
     integer { "max_chars", "u32", 0, 1_000_000, }
 );
-crate::__riode_define_prop_macro!(
-    __riode_text_fw_prop,
-    integer { "fw", "u16", 0, 65535, }
-);
+crate::__riode_define_prop_macro!(__riode_text_fw_prop, weight { "fw", });
 crate::__riode_define_prop_macro!(
     __riode_text_max_lines_prop,
     integer { "max_lines", "u32", 0, 4294967295, }

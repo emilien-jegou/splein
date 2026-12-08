@@ -35,6 +35,11 @@ pub(super) enum Grammar {
         syntax: IntegerSyntax,
         value: LitStr,
     },
+    /// A type weight: the `wght` number, or the word for one (`bold`).
+    Weight {
+        prop: LitStr,
+        value: LitStr,
+    },
     Color {
         syntax: ColorSyntax,
         value: LitStr,

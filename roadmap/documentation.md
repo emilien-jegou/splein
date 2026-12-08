@@ -346,6 +346,19 @@ fragment but an opening example may not.
   - Gate: the page names the two reserved words with the reason each is taken, and shows `when`/`attach`
     used as ordinary props.
 
+- [ ] 🧭 **`fw` takes a weight word, and the pages teach only the number** (from `clunky.md`, 2026-12-16) —
+  `fw` has a word set now: the nine CSS names (`thin`, `extralight`, `light`, `regular`, `medium`,
+  `semibold`, `bold`, `extrabold`, `black`), the two spellings of each (`semi-bold` normalizes), and a
+  `wght` number in `1..=1000` (`fw="650"`), all resolved at macro time to the `u16` the shaper takes.
+  The spelling is one row, so `<text fw="bold">`, `<g text:fw="bold">` and `<span fw="bold">` all read
+  it. Every page that writes `fw=600` should show the word beside the number, and the prop reference's
+  `fw` row should carry the word list.
+  - Why: a weight is the one run scalar with no unit (`fs` is a `px`), so a page that shows only the
+    number leaves a reader guessing whether the number is a range, a percentage or a multiplier.
+  - Where: `documentation/src/components/sections/` (the typography page, `40PropReference.mdx`).
+  - Gate: the typography page shows `fw="semibold"` and `fw=600` as the same thing, and
+    `font_weight_probe` is cited.
+
 ## Found by the 2026-12-15 audit
 
 These are holes the pass could not close from the documentation side: each one needs a decision or a

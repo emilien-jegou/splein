@@ -84,6 +84,70 @@ pub(super) fn parse_bool(prop: &LitStr, input: &LitStr) -> syn::Result<TokenStre
     }
 }
 
+/// The nine CSS weight names, and the `wght` value each one stands for.
+///
+/// A word is resolved here, at macro time, so `fw="bold"` costs nothing at run time and the setter
+/// keeps taking the `u16` the shaper wants. The names are CSS's own — an author who writes
+/// `semibold` in a stylesheet writes it here too — and the two spellings of each (`semibold` and
+/// `demi-bold`, say) normalize to the same entry.
+const WEIGHTS: &[(&str, u16)] = &[
+    ("thin", 100),
+    ("hairline", 100),
+    ("extralight", 200),
+    ("ultralight", 200),
+    ("light", 300),
+    ("normal", 400),
+    ("regular", 400),
+    ("book", 400),
+    ("medium", 500),
+    ("semibold", 600),
+    ("demibold", 600),
+    ("bold", 700),
+    ("extrabold", 800),
+    ("ultrabold", 800),
+    ("black", 900),
+    ("heavy", 900),
+];
+
+/// A type weight: a CSS name, or the `wght` number a variable font takes.
+///
+/// The number is refused outside `1..=1000` — the OpenType range — rather than clamped, because a
+/// weight outside it is a typo (`fw="9000"`) and a silent 1000 would hide it.
+pub(super) fn parse_weight(prop: &LitStr, input: &LitStr) -> syn::Result<TokenStream2> {
+    let raw = input.value();
+    let normalized = normalize(&raw);
+    let weight = match WEIGHTS.iter().find(|(name, _)| *name == normalized) {
+        Some((_, weight)) => *weight,
+        None => {
+            let number = normalized.parse::<u16>().map_err(|_| {
+                syn::Error::new(
+                    input.span(),
+                    format!(
+                        "invalid value for `{}`: `{}`. Expected a weight name ({} … black) or a \
+                         number in 1..=1000.",
+                        prop.value(),
+                        raw,
+                        WEIGHTS[0].0
+                    ),
+                )
+            })?;
+            if !(1..=1000).contains(&number) {
+                return Err(syn::Error::new(
+                    input.span(),
+                    format!(
+                        "invalid value for `{}`: `{}`. A weight is in 1..=1000.",
+                        prop.value(),
+                        raw
+                    ),
+                ));
+            }
+            number
+        }
+    };
+    let literal = syn::LitInt::new(&format!("{weight}u16"), input.span());
+    Ok(quote! { #literal })
+}
+
 pub(super) fn parse_integer(syntax: IntegerSyntax, input: &LitStr) -> syn::Result<TokenStream2> {
     let value = input.value().trim().parse::<i64>().map_err(|_| {
         syn::Error::new(

@@ -146,11 +146,6 @@ item carries a priority: `p1` is "an app author meets this today".
   - Where: `riode-elements/src/vector.rs:108`.
   - Gate: one `fill` grammar on every tag that paints.
 
-- [ ] 🧭 **`fw` is a newtype like every other scalar** — `<text fs=13>` reaches `impl Into<Px>` and
-  `<text fw=600>` reaches `u16`; a weight is the one number with no unit and no grammar.
-  - Where: `riode-elements/src/text/setters.rs:23`.
-  - Gate: `fw="semibold"` and `fw=600` both read.
-
 - [ ] 🧭 **`attach` is named as the third door** — an element takes props, children, and a `Behavior`; only
   the first two are described anywhere.
   - Where: `riode-elements/src/group/mod.rs` (`attach`), `01ViewMacro.mdx`.

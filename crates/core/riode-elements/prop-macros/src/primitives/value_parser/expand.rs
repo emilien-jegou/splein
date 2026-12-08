@@ -39,6 +39,7 @@ pub(super) fn expand(input: TokenStream2) -> syn::Result<TokenStream2> {
         Grammar::Number { prop, value } => super::scalar::parse_number(&prop, &value),
         Grammar::Boolean { prop, value } => super::scalar::parse_bool(&prop, &value),
         Grammar::Integer { syntax, value } => super::scalar::parse_integer(syntax, &value),
+        Grammar::Weight { prop, value } => super::scalar::parse_weight(&prop, &value),
         Grammar::Color { syntax, value } => super::color::parse_color(syntax, &value),
         Grammar::NumericUnit { syntax, value } => {
             super::numeric::parse_numeric_unit(syntax, &value)
