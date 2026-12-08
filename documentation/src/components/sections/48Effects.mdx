@@ -90,6 +90,10 @@ pub fn Page() -> impl IntoElement {
 }
 ```
 
+Every named effect here is a `Pass` — a WGSL body and a lane count — so one you write yourself is
+called the same way, once it has a `ViewProps` marker — [Writing a pass](/docs/primitives) walks
+through one end to end.
+
 ## When it pays
 
 Both props are composite-stage work, which isolates the element as its own layer.

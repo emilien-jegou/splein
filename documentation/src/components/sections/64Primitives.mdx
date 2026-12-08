@@ -143,6 +143,89 @@ result is the same. This table is the order, from `riode-primitives/src/props.rs
 So a fill sits under a mask, and a stroke hugs the box edge *above* the children.
 Document the order wherever a prop table appears, or it becomes folklore.
 
+## Writing a pass
+
+A stage is a `Pass`: a WGSL body plus a lane count. Nothing registers it anywhere — the pass
+carries its own source, which is what makes a third-party stage a `&'static str` rather than
+an entry in a table you cannot edit.
+
+```rust
+use riode::foundation::{Geo, Needs, Pass};
+
+const VIGNETTE_WGSL: &str = r#"
+// pass-uniforms: VignetteUniforms
+struct VignetteUniforms {
+    params: vec4<f32>,
+}
+
+fn pass_apply(payload: ptr<function, FragmentPayload>, uniforms: VignetteUniforms) {
+    let amount = uniforms.params.x;
+    (*payload).color = (*payload).color + (*payload).backdrop * amount * (1.0 - (*payload).color.a);
+}
+"#;
+
+#[derive(Clone)]
+pub struct Vignette {
+    pub amount: f32,
+}
+
+impl Pass for Vignette {
+    fn body(&self) -> &'static str {
+        VIGNETTE_WGSL
+    }
+
+    fn param_lanes(&self) -> usize {
+        4
+    }
+
+    fn params(&self, _geo: &Geo, lanes: &mut [f32]) {
+        lanes[0] = self.amount;
+    }
+
+    fn needs(&self) -> Needs {
+        Needs::backdrop(true)
+    }
+}
+```
+
+- The body's first line is the contract. `// pass-uniforms: VignetteUniforms` names the struct the
+  composer hands the pass, one `vec4<f32>` argument per 16 bytes of lanes, in declaration order. The
+  pass declares three lanes it does not use; they arrive as zero, because that is what alignment costs.
+- **The composer writes the uniform block, not the pass.** `params` fills numbers into a slice
+  exactly `param_lanes()` long and pre-zeroed — a pass never sees a byte buffer, and writing by lane
+  index cannot overrun one.
+- `needs` is how a pass asks for the backdrop: `Needs::backdrop(true)` is what makes
+  `(*payload).backdrop` hold a capture sample. A pass that reads only the box's own colour leaves it
+  `Needs::NONE` and is cheaper.
+- `body()` returning `""` is a blend mode: a pass that contributes nothing to colour and everything to
+  how the chain lands.
+
+The shader is half of it. The other half is the *name* the call site writes, which is a `ViewProps`
+marker plus the chain it appends to:
+
+```rust
+#[derive(Clone, ViewProps)]
+#[prop(name = vignette, order = 400, ctor = new, args = f32)]
+pub struct VignetteProp(Vignette);
+
+impl VignetteProp {
+    pub fn new(amount: f32) -> Self {
+        Self(Vignette { amount })
+    }
+}
+
+riode::impl_chain_group_prop!(VignetteProp, surface);   // appends to the surface chain
+```
+
+```rust
+<g vignette=0.4 w=200 h=120>"frosted"</g>
+```
+
+A node has four chains — `underlay`, `surface`, `after_children`, `composite` — plus the `shape` slot,
+which a shape owns outright because a node has one clip. A stage prop **appends** to its chain rather
+than replacing it, so `vignette=` composes with `fill=` and `shadow=`, and `ORDER` decides where in
+the chain it lands.
+
 ## When a component is not enough
 
 Use a `#[component]` to compose existing elements. Implement a leaf
