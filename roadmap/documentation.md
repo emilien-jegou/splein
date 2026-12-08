@@ -77,6 +77,34 @@ embed-versus-runtime distinction and its two caps are unstated), **`attach`** (t
 point), and the **devtools inspector** (mentioned in passing in four pages, never taught). Each is a
 page, not a paragraph, which is why they are queued below rather than written here.
 
+## A custom paint is a body and a lane count, 2026-12-16
+
+`64Primitives.mdx` gained `## Writing a pass`, between the paint order and "when a component is not
+enough", and `48Effects.mdx` points at it in one sentence.
+
+The section is one `impl Pass` end to end — a `Vignette` whose body is a `&'static str` opening with
+`// pass-uniforms: VignetteUniforms`, `param_lanes() = 4` because the composer hands a pass one
+`vec4<f32>` per 16 bytes of lanes, `params` writing lane 0 and leaving three at zero, and
+`needs = Needs::backdrop(true)` because it reads `(*payload).backdrop`. The second fence is the half
+a reader cannot guess: the *name* is a `ViewProps` marker plus `impl_chain_group_prop!(…, surface)`,
+and the call site is then `<g vignette=0.4>`. Compiling both, plus that call site, is what the
+section was written against — no registry, the pass carries its source.
+
+## A painted arm on a component tag, 2026-12-16
+
+`38Components.mdx` said the reserved-word table and the arm rules, but two of its statements had
+drifted from the macro:
+
+- **Two reserved words, not four.** Only `key` and `surface` are taken, and the error names the one
+  that took the name; `when` and `attach` are ordinary arguments, and `<g when=…>` does not exist at
+  all (`attach=` is a real attribute and takes a `Behavior`). Pinned by a probe: a component declaring
+  `Chip(when, attach)` compiles, and one declaring `Surface(surface)` errors with
+  "`surface` is reserved — the builder's paint stack".
+- **A painted arm on a component tag lands on the root node.** `if @open { fill=0x27272A }` is a
+  `PaintArm` on the surface wrapper, so the body neither opts in nor can refuse it — a painted slot is
+  a *stage* in a layer, not a value on the props record. An inert arm states nothing, so the box's own
+  `fill` survives it: going off restores, it does not freeze.
+
 ## A ref is an address, and the panel reads it, 2026-12-16
 
 Two items that were one subject on two pages — the handle's state, and the panel that renders it:
@@ -434,31 +462,6 @@ fragment but an opening example may not.
     — box `pad + rows × tile`, cell `(0,0)` `pad` px inside the box at offset zero, at the box's
     corner when scrolled to `pad`, back after returning — and that the pixels themselves are the
     reader's own check.
-
-- [ ] 🧭 **A painted attribute under `if` on a component tag lands on its root, and `<g when=…>` is
-  gone** (from `axes.md`, landed 2026-12-16) — `if @open { fill=0x27272A }` written on a component tag
-  is a `PaintArm` on the surface wrapper: it paints the component's own root node, over whatever the
-  body stated, and the body no longer opts in (the reserved `when={props_when}` line and the implicit
-  `props_when` argument are deleted). Two sentences for the page that teaches conditional attributes:
-  - a painted slot is a *stage* in a layer, not a value on the props record, so its arm is delivered
-    to the root node rather than resolved by the body like a declared prop;
-  - an inert arm states nothing, so the box's own `fill` survives it — going off restores, it does not
-    freeze.
-  - Gate: the page's example writes one painted arm on a component tag and its fence compiles.
-
-- [ ] 🧭 **A custom paint is a body and a lane count, and no page says so** (from the
-  closed `architecture.md` paint ABI) — `Pass` is the whole contract for writing a primitive:
-  `body()` returns the WGSL in full, `param_lanes()` says how many `f32` lanes it fills and
-  `params(geo, lanes)` fills them. The compositor owns the packing: a pass never sees a byte buffer,
-  and there is no registry to add a stage to — the pass carries the source, which is what makes a
-  third-party stage a `&'static str` of its own rather than an entry in a table it cannot edit.
-  - Why: the trait's three former shader/byte hooks are the ones a reader copies from a primitive
-    that ships today (blur is the smallest: one stage name, one lane). Nothing on the site shows the
-    shape, so a custom pass is only learnable by reading `riode-primitives`.
-  - Where: the primitives page beside the paint/shape grammar, and wherever `filter`/`effects` teach
-    what a stage is.
-  - Gate: the page shows one `impl Pass` end to end — a stage name, a lane count, a `params` body —
-    and states that the composer writes the block, not the pass.
 
 - [ ] 🧭 **Every grammar has a run-time door, and only three pages say so** (from the
   closed `grammars.md`) — the migration gave `filter`, `shape`, `transform`, `stroke`, `outline`,
