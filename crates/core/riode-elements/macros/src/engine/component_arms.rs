@@ -32,6 +32,11 @@ pub(crate) fn component_when_entries(
         Some(parent) => quote! { (#parent) && (#own) },
         None => own,
     };
+    // Every axis this condition reads, by the prop spelling the arm would write it with.
+    let read: Vec<String> = std::iter::once(&cond.exposed_key)
+        .chain(cond.additional.iter().map(|(_, predicate)| &predicate.exposed_key))
+        .filter_map(|name| super::generic::exposed_name(&node_name_string(name)))
+        .collect();
     for attr in &cond.attributes {
         match attr {
             NodeAttribute::Attribute(attr) => {
@@ -40,6 +45,21 @@ pub(crate) fn component_when_entries(
                     return Err(syn::Error::new_spanned(
                         &attr.key,
                         "view!: exposed attributes cannot be declared inside a condition",
+                    ));
+                }
+                // The direct loop, refused where both names are visible: the arm writes the prop the
+                // condition reads. Whether the body publishes that prop as that axis is its business,
+                // but an arm that writes what it reads cannot settle if it does — and a prop and an
+                // axis sharing a name is not a spelling worth guessing at either way.
+                if read.iter().any(|axis| axis == &key.replace('-', "_")) {
+                    return Err(syn::Error::new_spanned(
+                        &attr.key,
+                        format!(
+                            "view!: `if @{key} {{ {key}=… }}` closes a loop: the condition reads \
+                             `@{key}` and the arm writes `{key}`, the prop this component may publish \
+                             as `@{key}` — the arm would be evaluated against the value it sets. \
+                             Write one of the two outside the arm"
+                        ),
                     ));
                 }
                 if !super::generic::is_prop_name(&key) {
@@ -161,4 +181,40 @@ pub(crate) fn component_axis_arms(
         });
     }
     (names, cond_exposed, assertions)
+}
+
+#[cfg(test)]
+mod direct_loop_tests {
+    use quote::quote;
+
+    /// The refusal as the author meets it: names, not a running program.
+    ///
+    /// The check is one comparison of two names the lowering already holds, so the test is the
+    /// message: an arm writing the prop its own condition reads is refused, and the same shape on a
+    /// different prop is not.
+    fn message(tokens: proc_macro2::TokenStream) -> String {
+        super::super::view_expand(tokens)
+            .err()
+            .map(|e| e.to_string())
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn an_arm_that_writes_the_prop_its_condition_reads_is_refused() {
+        let message = message(quote! {
+            <Comp if @disabled { disabled = false } />
+        });
+        assert!(message.contains("closes a loop"), "{message}");
+        assert!(message.contains("disabled"), "{message}");
+    }
+
+    #[test]
+    fn an_arm_on_a_different_prop_is_not_that_loop() {
+        // `@open` gates a write to `fill`: two names, no loop. The lowering may still fail later on
+        // paths this test does not resolve — what matters is that *this* refusal did not fire.
+        let message = message(quote! {
+            <Comp if @open { fill = 0xFFFFFF } />
+        });
+        assert!(!message.contains("closes a loop"), "{message}");
+    }
 }

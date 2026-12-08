@@ -216,22 +216,13 @@ That is the "vacuously true" shape: nothing to audit, because a mismatch cannot 
     and `PropsWhen` is deleted — which needs the painted slot's value to be a `Prop` on the props
     record (the `Prop<T>` unification), not a bag entry packed at the call site.
 
-- [ ] 🐛 **A direct cycle is reported, not refused** — the *mediated* half landed 2026-12-16: a frame
-  that cannot settle is stopped at its budget and filed as one `unstable` incident with the stuck nodes
-  as its detail, so `<g w={…writes what it reads…} />` costs one row and one count instead of a silently
-  spinning frame (probe: `unstable_frame_probe.rs` — three frames, one row, `count >= 2`). What is still
-  open is the *direct* case the item asked to be refused at build: `<Comp if @disabled { disabled={false} } />`
-  compiles and oscillates, and a build error naming both sides is the only answer that helps an author
-  before they run it.
-  - Why: a report tells you a view spins after the fact; a refusal tells you which two lines made the
-    loop. The mediated case cannot be a compile error (the loop closes through layout or the pointer),
-    which is why the two halves are answered differently and this item keeps only the second.
-  - Where: `macros/src/engine/generic.rs` (`@name=` lowering — the write that closes the loop is the
-    override), `macros/src/engine/props.rs` (`__when_<prop>` — the read that closes it).
-  - Gate: `<Comp if @disabled { disabled={false} } />` is a build error naming the prop and the axis it
-    feeds; the mediated case keeps its `unstable` row.
-  - Where it is filed: `runtime/scheduler.rs` (`report_unsettled`, called by both bounded drains — 16
-    passes before layout, 8 after it), `runtime/incident/value.rs` (`IncidentKind::Unstable`).
+**Both halves of the cycle question are answered (2026-12-16).** The *mediated* half (a frame that
+cannot settle) is one `unstable` incident with the stuck nodes as its detail — it cannot be a compile
+error, because the loop closes through layout or the pointer. The *direct* half was refused at last and
+is a name comparison, not an analysis: `if @disabled { disabled=… }` on a component tag is an error
+naming both sides, because the arm would be evaluated against the value it sets. It is one comparison
+of two names the lowering already holds (`component_arms.rs`), so there is nothing to keep in sync —
+pinned by `direct_loop_tests`, which also pins that the same shape on a different prop is *not* refused.
 
 ## p3 — worth doing, nothing blocks on it
 
