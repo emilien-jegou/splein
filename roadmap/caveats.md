@@ -90,16 +90,6 @@ true".
   - Gate: a measurement — build time and per-frame cost of a `g` with one gated spacing prop against
     one with the same value unconditional. Only worth doing if the difference shows.
 
-- [ ] 🧭 **`p` and `px` take different types, on purpose, and the page must say so** — `p` takes
-  `IntoProp<Padding>` because its arity is the value, `px`/`py`/`pt`/… take `IntoProp<f32>` because a
-  side is a length. A consequence: `px={signal}` reads a signal, while a live *whole* padding has to
-  be a `Padding` producer (`p={move || Padding::all(space.get())}`) — `Signal<f32>` does not convert.
-  - Why: `p=4` and `px=4` look interchangeable and are not; without the sentence a reader will write
-    one and wonder why the other does not compile.
-  - Where: `elements/src/group/shorthands.rs`, `core/src/reactive/prop.rs` (the `IntoProp<Padding>`
-    impls), `documentation.md` (item queued).
-  - Gate: the queued documentation item lands with the asymmetry stated.
-
 - [ ] 🧭 **A component tag accepts seven geometry names and refuses four** — the wrapper's surface
   setters cover `w`, `h`, `m`/`mx`/`my`/`mt`/`mb`/`ml`/`mr`, `x`, `y`, `z` and `absolute`, each with
   its arm. It has no `p`, `gap`, `anchor`, `aspect_ratio` or `position`, so `<Comp p=4>` is a setter the
