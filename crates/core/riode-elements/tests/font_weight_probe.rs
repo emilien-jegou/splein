@@ -49,7 +49,7 @@ fn the_spelling_is_forgiving_and_the_number_still_passes() {
 fn the_word_sets_a_run_and_a_container_run() {
     // The leaf states its own weight…
     let leaf = text("x").fw(weight!("bold"));
-    assert_eq!(leaf.weight, 700);
+    assert_eq!(leaf.resolved_config().weight, 700);
     // …and a container states it for the anonymous runs it owns.
     let container = group().text_fw(weight!("semibold"));
     let _ = IntoElement::into_element(container);

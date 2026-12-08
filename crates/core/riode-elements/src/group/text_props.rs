@@ -20,6 +20,18 @@ impl GroupElement {
         self
     }
 
+    /// An arm on a run's typography: `if @hovered { text:fs=30 }`.
+    ///
+    /// The same entry `text:fs=30` writes, under the gate — so a container's run re-shapes when the
+    /// bit flips, and going off restates the base value rather than freezing the last arm.
+    pub fn text_prop_when<P: crate::text::TextViewProp>(
+        self,
+        condition: impl Fn() -> bool + 'static,
+        value: impl IntoProp<P::Args>,
+    ) -> Self {
+        self.with_text(|text| text.prop_when::<P>(condition, value))
+    }
+
     /// Appends one anonymous text run to this element's children.
     ///
     /// This is what a raw text child lowers to: the run becomes an ordinary text leaf laid out
@@ -108,30 +120,30 @@ macro_rules! text_props {
 }
 
 text_props! {
-    text_fs: impl Px => fs,
-    text_fw: u16 => fw,
-    text_italic: bool => italic,
-    text_font_family: impl Into<String> => font_family,
-    text_variations: impl Into<Variations> => variations,
-    text_features: impl Into<String> => features,
-    text_align: impl Into<TextAlign> => align,
-    text_wrap: impl Into<TextWrap> => wrap,
-    text_overflow: impl Into<TextOverflow> => overflow,
-    text_decoration: impl Into<TextDecoration> => decoration,
-    text_max_lines: impl Into<Option<u32>> => max_lines,
-    text_selectable: bool => selectable,
-    text_editable: bool => editable,
-    text_single_line: bool => single_line,
-    text_max_chars: u32 => max_chars,
-    text_selection_fill: impl Into<Chain> => selection_fill,
-    text_caret_fill: impl Into<Chain> => caret_fill,
-    text_caret_theme: CaretTheme => caret_theme,
-    text_split: impl Into<SplitGranularity> => split,
-    text_mask: impl Into<SplitGranularity> => mask,
-    text_inline: bool => inline,
+    text_fs: impl IntoProp<f32> => fs,
+    text_fw: impl IntoProp<u16> => fw,
+    text_italic: impl IntoProp<bool> => italic,
+    text_font_family: impl IntoProp<String> => font_family,
+    text_variations: impl IntoProp<Variations> => variations,
+    text_features: impl IntoProp<String> => features,
+    text_align: impl IntoProp<TextAlign> => align,
+    text_wrap: impl IntoProp<TextWrap> => wrap,
+    text_overflow: impl IntoProp<TextOverflow> => overflow,
+    text_decoration: impl IntoProp<TextDecoration> => decoration,
+    text_max_lines: impl IntoProp<Option<u32>> => max_lines,
+    text_selectable: impl IntoProp<bool> => selectable,
+    text_editable: impl IntoProp<bool> => editable,
+    text_single_line: impl IntoProp<bool> => single_line,
+    text_max_chars: impl IntoProp<u32> => max_chars,
+    text_selection_fill: impl IntoProp<Chain> => selection_fill,
+    text_caret_fill: impl IntoProp<Chain> => caret_fill,
+    text_caret_theme: impl IntoProp<CaretTheme> => caret_theme,
+    text_split: impl IntoProp<SplitGranularity> => split,
+    text_mask: impl IntoProp<SplitGranularity> => mask,
+    text_inline: impl IntoProp<bool> => inline,
     text_blend: impl Into<BlendMode> => blend,
     text_glyph_shadow: impl IntoProp<GlyphShadow> => glyph_shadow,
-    text_lh: impl Into<LineHeight> => lh,
-    text_ls: impl Into<LetterSpacing> => ls,
+    text_lh: impl IntoProp<LineHeight> => lh,
+    text_ls: impl IntoProp<LetterSpacing> => ls,
     text_color: impl IntoProp<Color> => color,
 }

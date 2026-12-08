@@ -12,9 +12,10 @@ mod setters;
 use std::sync::{Arc, OnceLock};
 
 use riode_core::dsl::leaf::LeafProps;
-use riode_core::foundation::{Color, Chain};
+
 use riode_core::reactive::prop::{IntoProp, Prop};
-use riode_core::tree::binding::DynamicBindings;
+use riode_core::tree::binding::{DynamicBindings, PrimitivePaint};
+use riode_core::tree::kind::LeafDirt;
 use std::rc::Rc;
 
 use crate::text::config::TextSpan;
@@ -145,46 +146,15 @@ struct TextPropEntry {
 pub struct TextElement {
     pub props: LeafProps,
     pub content: Prop<String>,
+    /// An explicit face index, when the caller resolved one instead of naming a family.
     pub font_id: Option<FontId>,
-    pub family: Option<String>,
-    pub style: FontStyle,
-    pub size: f32,
-    pub weight: u16,
-    pub variations: Vec<FontVariation>,
-    /// OpenType feature settings, in CSS `font-feature-settings` spelling.
-    pub features: Option<String>,
-    pub line_height: LineHeight,
-    pub letter_spacing: LetterSpacing,
-    pub align: TextAlign,
-    pub wrap: TextWrap,
-    pub decoration: TextDecoration,
-    pub overflow: TextOverflow,
-    pub max_lines: Option<u32>,
     /// Styled byte ranges within the content — `append_span` writes them.
     pub spans: Vec<TextSpan>,
-    pub selectable: bool,
-    pub selection_fill: Option<Chain>,
-    /// Material painted as the caret while this run owns the content selection.
-    pub caret_fill: Option<Chain>,
-    /// How the caret blinks, or `None` for 530 ms on / 530 ms off.
-    pub caret_theme: Option<CaretTheme>,
-    /// SplitText granularity (`split=`): the run divides into animatable
-    /// pieces. See [`split`].
-    pub split: Option<SplitGranularity>,
-    /// The granularity the pieces' glyphs clip to (`mask=` semantics).
-    /// `None` clips each piece to its own rect.
-    pub mask: Option<SplitGranularity>,
-    /// Whether this run continues the line its neighbours are on, which is how a copy joins it.
-    pub inline: bool,
-    /// Whether this run accepts editing keys and mutates its own content.
-    pub editable: bool,
-    /// Whether this run is a single line: no `Enter`, no soft wrap.
-    pub single_line: bool,
-    /// Largest number of `char`s this run accepts.
-    pub max_chars: Option<usize>,
     /// Notified with the new content after every edit.
     pub on_input: Option<TextInput>,
+    /// Composite blend mode applied when this run is painted into its parent layer.
     pub blend: riode_core::foundation::BlendMode,
+    /// Every other typography value: one entry per `text:` attribute, in write order.
     text_prop_entries: Vec<TextPropEntry>,
 }
 
@@ -193,31 +163,8 @@ pub fn text<P: IntoText>(content: P) -> TextElement {
         props: LeafProps::default(),
         content: content.into_text(),
         font_id: None,
-        family: None,
-        style: FontStyle::Normal,
-        size: 14.0,
-        weight: 400,
-        variations: Vec::new(),
-        features: None,
-        line_height: LineHeight::Multiple(1.2),
-        letter_spacing: LetterSpacing::Px(0.0),
-        align: TextAlign::Start,
-        wrap: TextWrap::Wrap,
-        decoration: TextDecoration::NONE,
-        overflow: TextOverflow::Clip,
-        max_lines: None,
-        selectable: false,
-        selection_fill: None,
-        caret_fill: None,
-        caret_theme: None,
-        split: None,
-        mask: None,
-        inline: false,
-        editable: false,
-        single_line: false,
-        max_chars: None,
-        on_input: None,
         spans: Vec::new(),
+        on_input: None,
         blend: riode_core::foundation::BlendMode::Normal,
         text_prop_entries: Vec::new(),
     }
@@ -356,8 +303,10 @@ impl TextElement {
 
     /// The config this run builds before any named property is applied.
     ///
-    /// `color` and `glyph-shadow` are not fields: they are deferred entries, so the builder's own
-    /// fields are partial and the ink lives here.
+    /// Only the three facts a leaf owns and an attribute cannot state: the content it was built
+    /// with, the spans `append_span` recorded, and the edit callback. Every typography value is an
+    /// entry, so this is `TextConfig::default()` plus those — which is why a value cannot be
+    /// half-declared (a builder field that a setter forgot to copy).
     pub fn base_config(&self) -> TextConfig {
         let resolved = match &self.content {
             Prop::Static(s) => s.clone(),
@@ -365,34 +314,10 @@ impl TextElement {
         };
         TextConfig {
             content: resolved,
-            color: Color::WHITE,
-            text_shadow: None,
-            font_id: self.font_id,
-            family: self.family.clone(),
-            style: self.style,
-            size: self.size,
-            weight: self.weight,
-            variations: self.variations.clone(),
-            features: self.features.clone(),
-            line_height: self.line_height,
-            letter_spacing: self.letter_spacing,
-            align: self.align,
-            wrap: self.wrap,
-            decoration: self.decoration,
-            overflow: self.overflow,
-            max_lines: self.max_lines,
             spans: self.spans.clone(),
-            selectable: self.selectable,
-            selection_fill: self.selection_fill.clone(),
-            caret_fill: self.caret_fill.clone(),
-            caret_theme: self.caret_theme,
-            split: self.split,
-            mask: self.mask,
-            inline: self.inline,
-            editable: self.editable,
-            single_line: self.single_line,
-            max_chars: self.max_chars,
             on_input: self.on_input.clone(),
+            font_id: self.font_id,
+            ..TextConfig::default()
         }
     }
 
@@ -421,20 +346,26 @@ impl TextElement {
             None
         } else {
             let entries = self.text_prop_entries.clone();
-            let base_color = config.color;
+            let base = self.base_config();
             Some(Rc::new(move |primitive: &mut dyn std::any::Any| {
                 let Some(config) = primitive.downcast_mut::<TextConfig>() else {
-                    return false;
+                    return LeafDirt::None;
                 };
                 let before = config.clone();
-                config.color = base_color;
+                // Every value an entry owns is restated from scratch each drain, so an arm that
+                // goes off withdraws without a rebuild. The content is the leaf's own — an edit or
+                // the content binding wrote it — so it is carried across rather than reset.
+                *config = TextConfig {
+                    content: std::mem::take(&mut config.content),
+                    ..base.clone()
+                };
                 for entry in &entries {
                     if entry.active.as_ref().is_none_or(|active| active()) {
                         (entry.apply)(config);
                     }
                 }
-                *config != before
-            }) as Rc<dyn Fn(&mut dyn std::any::Any) -> bool>)
+                config.dirt_since(&before)
+            }) as PrimitivePaint)
         };
         riode_core::dsl::leaf_def::LeafDef {
             props: self.props,

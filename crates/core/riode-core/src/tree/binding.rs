@@ -4,13 +4,14 @@ use crate::foundation::{
     ClipAxes,
     Anchor, LayerPaint, LayoutConfig, LayoutPresence, Margin, Padding, Position, Sizing, Transform,
 };
+use crate::tree::kind::LeafDirt;
 use crate::tree::style::NodeStyle;
 use std::any::Any;
 use std::rc::Rc;
 
-/// Erased primitive paint callback: downcasts the leaf config and reports
-/// whether the node's paint changed.
-pub type PrimitivePaint = Rc<dyn Fn(&mut dyn Any) -> bool>;
+/// Erased leaf-config callback: downcasts the leaf config, re-applies the leaf's own bindings and
+/// reports how far the change reaches.
+pub type PrimitivePaint = Rc<dyn Fn(&mut dyn Any) -> LeafDirt>;
 
 #[derive(Default, Clone)]
 pub struct DynamicBindings {
@@ -294,14 +295,15 @@ impl NodeBindings {
     }
 
     /// Updates leaf-owned state without teaching core the concrete leaf type.
-    pub fn update_primitive_paint(&self, primitive: &mut dyn Any) -> bool {
+    pub fn update_primitive_paint(&self, primitive: &mut dyn Any) -> LeafDirt {
         let b = match &self.inner {
             Some(b) => b,
-            None => return false,
+            None => return LeafDirt::None,
         };
         b.primitive_paint
             .as_ref()
-            .is_some_and(|update| update(primitive))
+            .map(|update| update(primitive))
+            .unwrap_or_default()
     }
 
     pub fn update_visible(&self, visible: &mut bool) -> bool {

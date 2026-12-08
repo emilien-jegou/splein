@@ -3,7 +3,7 @@
 use crate::foundation::{Direction, IntrinsicSize, ResolvedRect};
 use crate::scene::context::PaintContext;
 use crate::tree::binding::NodeBindings;
-use crate::tree::kind::{LeafChange, MeasureCtx, Primitive};
+use crate::tree::kind::{LeafChange, LeafDirt, MeasureCtx, Primitive};
 use crate::tree::{DirtyFlags, NodeState, NodeStyle};
 use std::any::Any;
 use std::cell::RefCell;
@@ -64,8 +64,12 @@ pub trait LeafShape: 'static {
     }
 
     /// Updates config from paint-only bindings.
-    fn update_paint_bindings(&self, _config: &mut Self::Config, _bindings: &NodeBindings) -> bool {
-        false
+    fn update_paint_bindings(
+        &self,
+        _config: &mut Self::Config,
+        _bindings: &NodeBindings,
+    ) -> LeafDirt {
+        LeafDirt::None
     }
 
     fn reconcile(&self, old: &Self::Config, new: &Self::Config) -> LeafChange {
@@ -145,7 +149,7 @@ impl<S: LeafShape> Primitive for LeafAdapter<S> {
             .update_bindings(&mut self.config.borrow_mut(), bindings)
     }
 
-    fn update_paint_bindings(&self, bindings: &NodeBindings) -> bool {
+    fn update_paint_bindings(&self, bindings: &NodeBindings) -> LeafDirt {
         self.shape
             .update_paint_bindings(&mut self.config.borrow_mut(), bindings)
     }

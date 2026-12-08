@@ -1,7 +1,6 @@
 // Responsibility: Inherent fluent typography and layout modifier methods on TextElement.
 
 use super::{CaretTheme, SplitGranularity, TextElement};
-use super::fonts::FontStyle;
 use riode_core::foundation::{BlendMode, Color, Chain};
 use riode_core::reactive::prop::IntoProp;
 use riode_core::scene::glyph_shadow::GlyphShadow;
@@ -14,22 +13,18 @@ impl TextElement {
     }
 
     /// The type size, in logical pixels: `fs=14`. A length, never a multiplier.
-    #[inline(always)]
-    pub fn fs(mut self, size: impl riode_core::dsl::prop::Px) -> Self {
-        self.size = size.px();
-        self
+    pub fn fs(self, size: impl IntoProp<f32>) -> Self {
+        self.prop::<super::props::text_fs>(size)
     }
 
     /// The type weight, in the OpenType `wght` range (`100`-`900` where the family ships axes).
-    pub fn fw(mut self, w: u16) -> Self {
-        self.weight = w;
-        self
+    pub fn fw(self, w: impl IntoProp<u16>) -> Self {
+        self.prop::<super::props::text_fw>(w)
     }
 
     /// Tracking between characters: `ls=1.6`, or `ls="0.05em"` for a gap that scales with `s`.
-    pub fn ls(mut self, spacing: impl Into<crate::text::LetterSpacing>) -> Self {
-        self.letter_spacing = spacing.into();
-        self
+    pub fn ls(self, spacing: impl IntoProp<crate::text::LetterSpacing>) -> Self {
+        self.prop::<super::props::text_ls>(spacing)
     }
 
     /// Selects the italic face.
@@ -37,30 +32,22 @@ impl TextElement {
     /// A face, not a slant: this picks the italic the font provides, and a family that ships only
     /// an upright face renders upright. Synthesising an oblique is a different operation with a
     /// different name, and every browser that has both keeps them apart for this reason.
-    pub fn italic(mut self, on: bool) -> Self {
-        self.style = if on {
-            FontStyle::Italic
-        } else {
-            FontStyle::Normal
-        };
-        self
+    pub fn italic(self, on: impl IntoProp<bool>) -> Self {
+        self.prop::<super::props::text_italic>(on)
     }
 
     /// Variable-font axes: `variations="opsz 32, wght 320"`.
-    pub fn variations(mut self, axes: impl Into<crate::text::Variations>) -> Self {
-        self.variations = axes.into().0;
-        self
+    pub fn variations(self, axes: impl IntoProp<crate::text::Variations>) -> Self {
+        self.prop::<super::props::text_variations>(axes)
     }
 
     /// OpenType features: `features="ss01, tnum"`, in CSS `font-feature-settings` spelling.
-    pub fn features(mut self, features: impl Into<String>) -> Self {
-        self.features = Some(features.into());
-        self
+    pub fn features(self, features: impl IntoProp<String>) -> Self {
+        self.prop::<super::props::text_features>(features)
     }
 
-    pub fn font_family(mut self, family: impl Into<String>) -> Self {
-        self.family = Some(family.into());
-        self
+    pub fn font_family(self, family: impl IntoProp<String>) -> Self {
+        self.prop::<super::props::text_font_family>(family)
     }
 
     /// The run's ink, as the *same* entry `text:color=` writes: a value is painted once, a binding
@@ -70,104 +57,88 @@ impl TextElement {
         self.prop::<super::props::text_color>(c)
     }
 
-    pub fn lh(mut self, height: impl Into<crate::text::LineHeight>) -> Self {
-        self.line_height = height.into();
-        self
+    pub fn lh(self, height: impl IntoProp<crate::text::LineHeight>) -> Self {
+        self.prop::<super::props::text_lh>(height)
     }
 
-    pub fn align(mut self, a: impl Into<crate::text::TextAlign>) -> Self {
-        self.align = a.into();
-        self
+    pub fn align(self, a: impl IntoProp<crate::text::TextAlign>) -> Self {
+        self.prop::<super::props::text_align>(a)
     }
 
-    pub fn selectable(mut self, on: bool) -> Self {
-        self.selectable = on;
-        self
+    pub fn selectable(self, on: impl IntoProp<bool>) -> Self {
+        self.prop::<super::props::text_selectable>(on)
     }
 
-    pub fn wrap(mut self, wrap: impl Into<crate::text::TextWrap>) -> Self {
-        self.wrap = wrap.into();
-        self
+    pub fn wrap(self, wrap: impl IntoProp<crate::text::TextWrap>) -> Self {
+        self.prop::<super::props::text_wrap>(wrap)
     }
 
-    pub fn overflow(mut self, overflow: impl Into<crate::text::TextOverflow>) -> Self {
-        self.overflow = overflow.into();
-        self
+    pub fn overflow(self, overflow: impl IntoProp<crate::text::TextOverflow>) -> Self {
+        self.prop::<super::props::text_overflow>(overflow)
     }
 
-    pub fn decoration(mut self, decoration: impl Into<crate::text::TextDecoration>) -> Self {
-        self.decoration = decoration.into();
-        self
+    pub fn decoration(self, decoration: impl IntoProp<crate::text::TextDecoration>) -> Self {
+        self.prop::<super::props::text_decoration>(decoration)
     }
 
-    pub fn max_lines(mut self, lines: impl Into<Option<u32>>) -> Self {
-        self.max_lines = lines.into();
-        self
+    pub fn max_lines(self, lines: impl IntoProp<Option<u32>>) -> Self {
+        self.prop::<super::props::text_max_lines>(lines)
     }
 
     /// Fill material painted behind selected glyph ranges (needs `selectable`).
-    pub fn selection_fill(mut self, fill: impl Into<Chain>) -> Self {
-        self.selection_fill = Some(fill.into());
-        self
+    pub fn selection_fill(mut self, fill: impl IntoProp<Chain>) -> Self {
+        self.prop::<super::props::text_selection_fill>(fill)
     }
 
     /// Material painted as the caret while this run owns the content selection
     /// and its span is collapsed (needs `selectable`).
-    pub fn caret_fill(mut self, fill: impl Into<Chain>) -> Self {
-        self.caret_fill = Some(fill.into());
-        self
+    pub fn caret_fill(mut self, fill: impl IntoProp<Chain>) -> Self {
+        self.prop::<super::props::text_caret_fill>(fill)
     }
 
     /// How the caret blinks. Left alone it is the platform default: 530 ms on, 530 ms off.
-    pub fn caret_theme(mut self, theme: CaretTheme) -> Self {
-        self.caret_theme = Some(theme);
-        self
+    pub fn caret_theme(self, theme: impl IntoProp<CaretTheme>) -> Self {
+        self.prop::<super::props::text_caret_theme>(theme)
     }
 
     /// SplitText: the granularity the run divides into for animation —
     /// `split="chars"`, `split="words"`, or `split="lines"`. Each piece
     /// exposes its index, count, and layout box (`crate::text::split`), the
     /// stagger hook an entrance animation drives.
-    pub fn split(mut self, granularity: impl Into<SplitGranularity>) -> Self {
-        self.split = Some(granularity.into());
-        self
+    pub fn split(self, granularity: impl IntoProp<SplitGranularity>) -> Self {
+        self.prop::<super::props::text_split>(granularity)
     }
 
     /// The granularity the pieces' glyphs clip to (`mask=` semantics) —
     /// `mask="lines"` under `split="chars"` lets a character slide out
     /// from under its line band without exposing the neighbours' ink.
     /// `None` clips each piece to its own rect.
-    pub fn mask(mut self, granularity: impl Into<SplitGranularity>) -> Self {
-        self.mask = Some(granularity.into());
-        self
+    pub fn mask(self, granularity: impl IntoProp<SplitGranularity>) -> Self {
+        self.prop::<super::props::text_mask>(granularity)
     }
 
     /// Declares this run an inline continuation of the line its neighbours are on.
     ///
     /// Only a copy reads it: two inline runs in one paragraph copy as one line, while two block runs
     /// copy one per line. Layout is unaffected — Riode's leaf is always its own box.
-    pub fn inline(mut self, inline: bool) -> Self {
-        self.inline = inline;
-        self
+    pub fn inline(self, inline: impl IntoProp<bool>) -> Self {
+        self.prop::<super::props::text_inline>(inline)
     }
 
     /// Makes this run editable: it accepts typing, Backspace/Delete and Enter, and mutates its own
     /// content. Implies `selectable`.
-    pub fn editable(mut self, editable: bool) -> Self {
-        self.editable = editable;
-        self
+    pub fn editable(self, editable: impl IntoProp<bool>) -> Self {
+        self.prop::<super::props::text_editable>(editable)
     }
 
     /// Makes this run a single line: `Enter` inserts nothing and the text never soft-wraps.
-    pub fn single_line(mut self, single: bool) -> Self {
-        self.single_line = single;
-        self
+    pub fn single_line(self, single: impl IntoProp<bool>) -> Self {
+        self.prop::<super::props::text_single_line>(single)
     }
 
     /// Caps the run at `max` `char`s. Edits that would overshoot are truncated to fit.
-    pub fn max_chars(mut self, max: u32) -> Self {
-        self.max_chars = Some(max as usize);
-        self
+    pub fn max_chars(self, max: impl IntoProp<u32>) -> Self {
+        self.prop::<super::props::text_max_chars>(max)
     }
 
     /// Called with the run's content after every edit — `on:input`, a member of the same event

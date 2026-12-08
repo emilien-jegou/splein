@@ -25,7 +25,7 @@ pub use crate::foundation::authoring::*;
 // `hot_reload::` when a dev tool needs them.
 pub use crate::input::{
     CancelInfo, ClickInfo, ContextInfo, CursorIcon, DragInfo, FocusInfo, GesturePhase, HitTest,
-    HoverInfo, KeyCode,
+    HoverInfo, InputInfo, KeyCode,
     KeyEvent, LongPressInfo, Mods,
     PinchInfo, PointerButton, PointerEvent, PointerKind, PointerPhase, Propagation, SwipeDirection,
     SwipeInfo, WheelInfo,

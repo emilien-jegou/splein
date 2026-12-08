@@ -21,6 +21,16 @@ item carries a priority: `p1` is "an app author meets this today".
 - **One slot, one trait.** A prop slot takes one type and every source converts into it through a `From`
   the type already has; no per-slot impl list, no source×handle matrix.
 - **Kebab is the attribute spelling,** including for named props and `@` names.
+- **A value the shaper reads is a binding too, and the leaf says how far its change reaches.** Every
+  typography value is one deferred entry on `TextConfig` — there is no builder field beside an entry —
+  so `fs=14`, `fs={sig}` and `text:fs=14` are one lane, and an arm on one is
+  `if @hovered { text:fs=30 }` on the container (a `<text>` declares no axes, so the run itself
+  cannot carry a condition). Re-applying an entry answers `LeafDirt`: `Paint` when the glyphs stay
+  where they are, `Shape` when the box has to be computed again — decided by comparing
+  `TextShapeParams` before and after, i.e. the shaper's own input list rather than a second list of
+  attribute names that could fall out of step with it. The scheduler turns `Shape` into
+  `MEASURE | LAYOUT | PAINT`, so a colour never re-measures a paragraph and a size never paints into
+  the old box.
 - **An element and a component are one concept.** A tag is a builder with a props type; liveness and
   hook scope belong to the props type, not to the casing.
 - **`src` is the only image source name.**
@@ -74,32 +84,5 @@ item carries a priority: `p1` is "an app author meets this today".
   plain form (`<col row>`) is still refused.
 
 ## p1 — an app author meets it now
-
-- [ ] 🧭 **A run's shape-time attribute is a value, so a condition on it has nowhere to land** — the
-  *ink* lane is closed (2026-12-16): `color=` and `glyph-shadow=` on a run are now the same deferred
-  entry `text:color=` / `text:glyph-shadow=` write, so one bound (`IntoProp`) serves the literal, the
-  grammar word and the producer, and `color={sig}` re-paints through either spelling
-  (`leaf.rs::the_plain_colour_setter_is_the_deferred_entry`, `live_paint_probe.rs::live_run_ink`).
-  What is still a plain value is everything the *shaper* reads — `fs`, `fw`, `lh`, `ls`, `align`,
-  `wrap`, `max_lines`, `variations`, `features`, `family`, `split`, `mask` — because re-reading one
-  of those means re-shaping the run, and the leaf's binding lane reports PAINT only.
-  - Why it is not closed by a marker: a paint-frame entry that writes `config.size` would paint the
-    old glyph run at a new size. The missing piece is a *dirt answer*, not a second setter.
-  - What the ink half cost, recorded because it is the shape the rest will follow: `color` and
-    `text_shadow` are no longer `TextElement` fields (a field and an entry for one attribute is the
-    trap again), so the builder's ink is asked with `resolved_config()`, and `base_config()` is the
-    same run before the entries.
-  - Where: `elements/src/text/{setters.rs,mod.rs,leaf.rs}` (`paint_dynamic`, `update_paint_bindings`),
-    `tree/binding.rs` (`update_primitive_paint`), `runtime/scheduler.rs:371` (a boolean becomes
-    `PAINT` only), `text/config.rs` (`TextShapeParams`, which already lists exactly the shape inputs).
-  - Gate: `fs={sig}` re-shapes — the run's layout and its glyph run both move — and
-    `if @x { fs=… }` compiles on a tag that declares axes.
-  - Design, in two pieces and both structural rather than a per-attribute check: (1) the leaf answers a
-    three-valued `LeafDirt` (`None`/`Paint`/`Shape`) instead of a bool, and the scheduler turns `Shape`
-    into `MEASURE | LAYOUT | PAINT` — one line where the boolean is read today; (2) the leaf decides by
-    comparing `TextShapeParams` before and after the entries are applied, which is the shaper's own
-    input list rather than a second one written beside it.
-  - Needs: a run to declare axes at all before a condition can be written on a `<text>`
-    (`axes.md`'s `<text>` row: none today; an editable run's `focused` is the first name).
 
 ## p2 — the shape is wrong, the work is larger

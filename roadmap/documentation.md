@@ -53,6 +53,20 @@ fragment but an opening example may not.
 
 ## Queued from features
 
+- [ ] 🧭 **Every typography attribute is a binding, and a page still teaches them as constants** (from
+  `clunky.md`, landed 2026-12-16) — `fs`, `fw`, `lh`, `ls`, `align`, `wrap`, `overflow`, `decoration`,
+  `max-lines`, `variations`, `features`, `font-family`, `split`, `mask`, `max-chars`, `italic`,
+  `selectable`, `editable`, `single-line`, `inline` now take a producer exactly as `color` does, so
+  `<text fs={size}>` re-shapes the run and `<g text:fs={size}>` re-shapes the runs it owns. There is no
+  second, still-valued spelling to warn about — that is the point — but two sentences are missing from
+  the `<text>` page:
+  - a run's attributes are *values*, and a value that comes from a signal re-shapes (size, weight,
+    tracking) or re-paints (ink, shadow) without a rebuild;
+  - a condition on one is written on the container, `if @hovered { text:fs=30 }`, because a run holds no
+    axes of its own. The same page should say what an arm *is*: the arm's value while the bit is set,
+    the base value otherwise — going off restores, it does not freeze.
+  - Gate: the `<text>` page shows `fs={size}` and one `if @… { text:fs=… }` arm, and both fences compile.
+
 - [ ] 🧭 **`text:color=` inside `if` compiles, and no page says a run's props have two spellings**
   (from `clunky.md`, landed 2026-12-16) — the namespaced spelling of a leaf property now lowers to
   the marker (`text_color`) instead of a setter the text builder never had, and it is the only

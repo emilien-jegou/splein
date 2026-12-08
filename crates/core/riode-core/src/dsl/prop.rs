@@ -73,6 +73,13 @@ impl IntoProp<Option<f32>> for f32 {
     }
 }
 
+/// The same for a line budget: `max_lines=3` states one.
+impl IntoProp<Option<u32>> for u32 {
+    fn into_prop(self) -> Prop<Option<u32>> {
+        Prop::Static(Some(self))
+    }
+}
+
 /// A number where the field takes a constructed value: `gap=8.0` is `Gap::both(8.0)`, the same
 /// conversion `Gap::from` does for the integer spellings.
 impl IntoProp<crate::foundation::Gap> for f32 {

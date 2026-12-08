@@ -27,7 +27,7 @@ use riode_core::scene::context::PaintContext;
 use riode_core::scene::SceneCommand;
 use riode_core::tree::binding::NodeBindings;
 use riode_core::tree::flags::DirtyFlags;
-use riode_core::tree::kind::{EditOutcome, LeafChange, MeasureCtx, Primitive};
+use riode_core::tree::kind::{EditOutcome, LeafChange, LeafDirt, MeasureCtx, Primitive};
 use riode_core::tree::state::NodeState;
 use riode_core::tree::style::NodeStyle;
 use std::cell::RefCell;
@@ -508,11 +508,84 @@ impl TextLeaf {
 #[cfg(test)]
 mod named_prop_tests {
     use super::TextLeaf;
-    use crate::text::{props::text_color, text};
+    use crate::text::{
+        props::{text_color, text_fs},
+        text,
+    };
     use riode_core::foundation::Color;
     use riode_core::tree::binding::NodeBindings;
+    use riode_core::tree::kind::LeafDirt;
     use std::cell::Cell;
     use std::rc::Rc;
+
+    /// A run size is a shaping input, a colour is not: the first has to re-measure and re-lay-out
+    /// (or the new glyphs draw into the old box), the second re-paints the same glyphs in place.
+    ///
+    /// Asked of the leaf rather than declared per attribute, because only the leaf knows which of
+    /// its values it reads at shaping time — see `TextConfig::dirt_since`.
+    #[test]
+    fn a_size_binding_reshapes_where_a_colour_binding_only_repaints() {
+        let size = text("sized")
+            .prop::<text_fs>(|| 30.0f32)
+            .into_leaf();
+        let bindings = NodeBindings::from_store(size.bindings.clone());
+        assert_eq!(
+            size.primitive.update_paint_bindings(&bindings),
+            LeafDirt::Shape,
+            "a new size re-shapes the run"
+        );
+        assert_eq!(
+            size.primitive.update_paint_bindings(&bindings),
+            LeafDirt::None,
+            "an unchanged size settles"
+        );
+
+        let ink = text("inked")
+            .prop::<text_color>(|| Color::BLACK)
+            .into_leaf();
+        let bindings = NodeBindings::from_store(ink.bindings.clone());
+        assert_eq!(
+            ink.primitive.update_paint_bindings(&bindings),
+            LeafDirt::Paint,
+            "a new colour keeps the glyphs where they are"
+        );
+    }
+
+    /// An arm that goes on and off restates the value it guards, and both directions re-shape.
+    #[test]
+    fn a_size_arm_goes_on_and_off_without_a_rebuild() {
+        let active = Rc::new(Cell::new(false));
+        let gate = Rc::clone(&active);
+        let leaf = text("conditional size")
+            .prop_when::<text_fs>(move || gate.get(), 30.0f32)
+            .into_leaf();
+        let bindings = NodeBindings::from_store(leaf.bindings.clone());
+        let text_leaf = leaf
+            .primitive
+            .as_any()
+            .downcast_ref::<TextLeaf>()
+            .expect("text builder creates a TextLeaf");
+
+        assert_eq!(
+            leaf.primitive.update_paint_bindings(&bindings),
+            LeafDirt::None,
+            "an arm that is off states the base size back"
+        );
+        active.set(true);
+        assert_eq!(
+            leaf.primitive.update_paint_bindings(&bindings),
+            LeafDirt::Shape,
+            "an arm that goes on re-shapes"
+        );
+        assert_eq!(text_leaf.config.borrow().size, 30.0);
+        active.set(false);
+        assert_eq!(
+            leaf.primitive.update_paint_bindings(&bindings),
+            LeafDirt::Shape,
+            "and withdraws to the base size, again re-shaping"
+        );
+        assert_eq!(text_leaf.config.borrow().size, 14.0);
+    }
 
     #[test]
     fn reactive_text_color_updates_text_owned_config() {
@@ -523,7 +596,7 @@ mod named_prop_tests {
         assert!(leaf.paint_dynamic);
         let bindings = NodeBindings::from_store(leaf.bindings.clone());
 
-        assert!(leaf.primitive.update_paint_bindings(&bindings));
+        assert!(leaf.primitive.update_paint_bindings(&bindings).changed());
         let text_leaf = leaf
             .primitive
             .as_any()
@@ -863,7 +936,7 @@ impl Primitive for TextLeaf {
         bindings.update_content(&mut config.content)
     }
 
-    fn update_paint_bindings(&self, bindings: &NodeBindings) -> bool {
+    fn update_paint_bindings(&self, bindings: &NodeBindings) -> LeafDirt {
         let mut config = self.config.borrow_mut();
         bindings.update_primitive_paint(&mut *config)
     }

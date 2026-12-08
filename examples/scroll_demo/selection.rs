@@ -64,7 +64,7 @@ pub fn InlineParagraph(band: bool) -> impl IntoElement {
 pub fn EditableLine() -> impl IntoElement {
     let value = use_signal(String::from("Editable — click and type; the app mirrors every keystroke."));
     let sink = value;
-    let on_input = move |next: &str| sink.set(next.to_string());
+    let on_input = move |info: &InputInfo| sink.set(info.text.clone());
     view! {
         <text
             fs=14
@@ -73,7 +73,7 @@ pub fn EditableLine() -> impl IntoElement {
             w="fill"
             editable
             caret-fill={caret_ink()}
-            on-input=on_input
+            on:input=on_input
         >{value.get()}</text>
     }
 }
@@ -83,7 +83,7 @@ pub fn EditableLine() -> impl IntoElement {
 pub fn CappedField() -> impl IntoElement {
     let value = use_signal(String::from("single-line · max-chars=24"));
     let sink = value;
-    let on_input = move |next: &str| sink.set(next.to_string());
+    let on_input = move |info: &InputInfo| sink.set(info.text.clone());
     let used = value.get().chars().count();
     view! {
         <row h=44 place="center" gap=10>
@@ -97,7 +97,7 @@ pub fn CappedField() -> impl IntoElement {
                     single-line
                     max-chars=24
                     caret-fill={caret_ink()}
-                    on-input=on_input
+                    on:input=on_input
                 >{value.get()}</text>
             </row>
             <text fs=12 color=INK>{format!("{used}/24")}</text>

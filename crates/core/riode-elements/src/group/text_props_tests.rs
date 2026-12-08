@@ -19,12 +19,28 @@ fn template(element: crate::group::GroupElement) -> crate::text::TextElement {
     element.text.expect("the container built a run")
 }
 
+/// A run's size is a value the run shapes with, so an arm on it has to land on the template —
+/// there is no `<text>` axis to write `if @hovered { fs=30 }` on, and no reason a conditional size
+/// should be the one typography attribute with no spelling.
+#[test]
+fn a_conditional_run_size_lands_on_the_container_template() {
+    let container = template(view! {
+        <g if @hovered { text:fs={30} text:fw={700} }>"a b"</g>
+    });
+    let leaf = container.into_leaf();
+    assert!(
+        leaf.paint_dynamic,
+        "the arm is a live entry, not a build-time constant"
+    );
+}
+
 #[test]
 fn a_container_and_a_run_read_the_same_split_word() {
     let container = template(view! { <col text:split="words">"a b"</col> });
     let run = view! { <text split="words">"a b"</text> };
     assert_eq!(
-        container.split, run.split,
+        container.resolved_config().split,
+        run.resolved_config().split,
         "`text:split=\"words\"` and `split=\"words\"` are one declaration"
     );
 }
@@ -34,7 +50,10 @@ fn the_split_words_are_the_ones_the_enum_names() {
     // One word per variant, and the singular a stylesheet-trained author writes too.
     for word in ["chars", "char", "words", "word", "lines", "line"] {
         let run = template(view! { <col text:split=word>"x"</col> });
-        assert!(run.split.is_some(), "`{word}` is a granularity");
+        assert!(
+            run.resolved_config().split.is_some(),
+            "`{word}` is a granularity"
+        );
     }
 }
 
@@ -81,6 +100,8 @@ fn the_typography_scalars_agree_across_the_two_doors() {
         <col text:fs={14} text:fw={600} text:lh="1.4" text:ls="0.5">"x"</col>
     });
     let run = view! { <text fs={14} fw={600} lh="1.4" ls="0.5">"x"</text> };
+    let container = container.resolved_config();
+    let run = run.resolved_config();
     assert_eq!(container.size, run.size, "`text:fs` and `fs`");
     assert_eq!(container.weight, run.weight, "`text:fw` and `fw`");
     assert_eq!(container.line_height, run.line_height, "`text:lh` and `lh`");
@@ -94,5 +115,8 @@ fn the_container_setter_is_the_same_door_as_the_attribute() {
     // not say.
     let set = build().text_split("words").text.expect("the setter minted a template");
     let attributed = template(view! { <col text:split="words">"x"</col> });
-    assert_eq!(set.split, attributed.split);
+    assert_eq!(
+        set.resolved_config().split,
+        attributed.resolved_config().split
+    );
 }

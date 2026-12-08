@@ -258,6 +258,23 @@ fn lower_conditional_attributes(
                 let method = attr_method_at(attr)?;
                 let is_conditional_layout = is_group_tag(target)
                     && riode_macro_support::schema::conditional_group_property(&key).is_some();
+                // A container owns the typography of the runs it holds, so an arm on one is an arm
+                // on that template: `if @hovered { text:fs=30 }` re-shapes those runs when the bit
+                // flips, with no rebuild. It is the only spelling too — a `<text>` declares no axes,
+                // so the run cannot carry a condition of its own.
+                if is_group_tag(target) && is_text_named_prop(&method) {
+                    let prop = format_ident!("{}", method);
+                    let value = lower_prop_value(target, &key, attr)?;
+                    let condition = parent_condition.as_ref().ok_or_else(|| {
+                        syn::Error::new_spanned(attr, "view!: missing conditional predicate")
+                    })?;
+                    let elements = riode_macro_support::runtime_paths::elements_path();
+                    let condition_closure = condition_closure(condition);
+                    lowered.push(quote! {
+                        .text_prop_when::<#elements::text::props::#prop>(#condition_closure, #value)
+                    });
+                    continue;
+                }
                 if is_group_tag(target) && is_engine_owned(&key) && !is_conditional_layout {
                     return Err(syn::Error::new_spanned(
                         &attr.key,

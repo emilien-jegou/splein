@@ -33,6 +33,37 @@ pub struct LeafChange {
     pub clear_selection: bool,
 }
 
+/// What a leaf's reactive config change asks the frame to redo.
+///
+/// A leaf owns values of two weights. A colour, a shadow, an opacity are paint: re-applying one
+/// redraws the same box. A run size, a weight, a wrap mode are shape: the box itself is computed
+/// from them, so re-applying one has to re-measure and re-lay-out. A leaf reports which it did
+/// rather than the engine guessing from the attribute name, because only the leaf knows which of
+/// its inputs it reads at shaping time.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LeafDirt {
+    #[default]
+    None,
+    Paint,
+    Shape,
+}
+
+impl LeafDirt {
+    /// Whether the leaf moved at all.
+    pub fn changed(self) -> bool {
+        self != LeafDirt::None
+    }
+
+    /// The node flags the frame has to redo.
+    pub fn flags(self) -> DirtyFlags {
+        match self {
+            LeafDirt::None => DirtyFlags::NONE,
+            LeafDirt::Paint => DirtyFlags::PAINT,
+            LeafDirt::Shape => DirtyFlags::MEASURE | DirtyFlags::LAYOUT | DirtyFlags::PAINT,
+        }
+    }
+}
+
 /// What one editing key did to a leaf's content.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EditOutcome {
@@ -124,11 +155,12 @@ pub trait Primitive {
         false
     }
 
-    /// Paint phase: update leaf-owned paint values from reactive bindings.
-    /// Unlike `update_bindings`, this path must not invalidate measure/layout.
-    fn update_paint_bindings(&self, bindings: &NodeBindings) -> bool {
+    /// Paint phase: update leaf-owned values from reactive bindings. A leaf reports whether what
+    /// moved is paint or shape: drawing re-shaped glyphs into the old measured box is exactly what
+    /// this return value exists to prevent.
+    fn update_paint_bindings(&self, bindings: &NodeBindings) -> LeafDirt {
         let _ = bindings;
-        false
+        LeafDirt::None
     }
 
     /// Input phase: whether this leaf hosts interactive content selection.

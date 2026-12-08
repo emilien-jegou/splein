@@ -102,25 +102,7 @@ impl TextContext {
         let _span = riode_core::runtime::frame_profile::enabled()
             .then(|| tracing::info_span!("TextContext::shape_config").entered());
         self.shape(
-            TextShapeParams {
-                text: &config.content,
-                font: config.font_id,
-                family: config.family.as_deref(),
-                style: config.style,
-                size: config.size,
-                line_height: config.line_height.resolve(config.size),
-                letter_spacing: config.letter_spacing.resolve(config.size),
-                align: config.align,
-                wrap: config.effective_wrap(),
-                overflow: config.overflow,
-                max_lines: config.max_lines,
-                weight: config.weight,
-                variations: &config.variations,
-                color: config.color,
-                spans: &config.spans,
-                features: config.features.as_deref(),
-                constraints,
-            },
+            TextShapeParams::of(config, constraints),
             resize_window,
         )
     }

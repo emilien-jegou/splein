@@ -10,6 +10,7 @@ use crate::text::wrap::TextWrap;
 use riode_core::foundation::{Color, Constraints, Chain};
 use riode_core::input::ClickInfo;
 use riode_core::scene::glyph_shadow::GlyphShadow;
+use riode_core::tree::kind::LeafDirt;
 
 use std::rc::Rc;
 
@@ -52,6 +53,49 @@ pub struct TextShapeParams<'a> {
     pub features: Option<&'a str>,
     /// Layout constraints for line wrapping and bounding.
     pub constraints: Constraints,
+}
+
+impl<'a> TextShapeParams<'a> {
+    /// Every shaping input a config states, shaped into `constraints`.
+    ///
+    /// The one list the shaper and the reactivity path both read: `shape_config` builds its params
+    /// here, so a value that reaches the shaper reaches [`TextConfig::dirt_since`] the same way, and
+    /// a field the shaper honours but this forgot cannot exist without shaping breaking first.
+    pub fn of(config: &'a TextConfig, constraints: Constraints) -> Self {
+        Self {
+            text: &config.content,
+            font: config.font_id,
+            family: config.family.as_deref(),
+            style: config.style,
+            size: config.size,
+            line_height: config.line_height.resolve(config.size),
+            letter_spacing: config.letter_spacing.resolve(config.size),
+            align: config.align,
+            wrap: config.effective_wrap(),
+            overflow: config.overflow,
+            max_lines: config.max_lines,
+            weight: config.weight,
+            variations: &config.variations,
+            color: config.color,
+            spans: &config.spans,
+            features: config.features.as_deref(),
+            constraints,
+        }
+    }
+
+    /// The same params minus the two members that move no glyph: the run's tint, and the box the
+    /// lines break into (a break is already stated by `wrap`, `overflow` and `max_lines`, so the
+    /// concrete box is a shape *result*, not a shape *input*).
+    ///
+    /// Two runs equal here re-shape to the same glyphs in the same places, whatever the box around
+    /// them: that is the test a re-applied value has to pass to need no measure.
+    pub fn shape_identity(&self) -> Self {
+        Self {
+            color: Color::WHITE,
+            constraints: Constraints::UNCONSTRAINED,
+            ..*self
+        }
+    }
 }
 
 /// Line height policy: fixed pixels or a multiple of the font size.
@@ -345,6 +389,24 @@ impl std::fmt::Debug for TextInput {
 }
 
 impl TextConfig {
+    /// How far a change from `before` reaches: paint alone, or the shaping too.
+    ///
+    /// Derived rather than declared: the params the shaper reads are what decides whether a value
+    /// moves a glyph, so no attribute list here can fall out of step with the shaper. A colour that
+    /// re-measured a paragraph, or a size that only re-painted the old glyphs, is the bug this
+    /// cannot express.
+    pub fn dirt_since(&self, before: &TextConfig) -> LeafDirt {
+        if self == before {
+            LeafDirt::None
+        } else if TextShapeParams::of(before, Constraints::UNCONSTRAINED).shape_identity()
+            != TextShapeParams::of(self, Constraints::UNCONSTRAINED).shape_identity()
+        {
+            LeafDirt::Shape
+        } else {
+            LeafDirt::Paint
+        }
+    }
+
     /// The wrapping this run actually shapes with: a single-line run never soft-wraps.
     pub fn effective_wrap(&self) -> TextWrap {
         if self.single_line {

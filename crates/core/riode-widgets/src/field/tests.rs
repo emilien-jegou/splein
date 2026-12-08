@@ -42,15 +42,16 @@ fn pass_through_props_land_on_the_run() {
     let relayed = TextInput(Rc::new(|_: &riode_core::input::InputInfo| {}));
     let run = editable_run(&spec, &relayed);
     assert_eq!(run.content.evaluate(), "seed");
-    assert!(run.editable, "the field's run is the editable one");
-    assert!(run.single_line, "Input pins `single_line` on");
-    assert_eq!(run.size, 14.0);
-    assert_eq!(run.line_height, LineHeight::Multiple(1.4));
-    assert_eq!(run.weight, 600);
-    assert_eq!(run.resolved_config().color, Color::hex(0xE4E4E7));
-    assert!(run.caret_fill.is_some(), "the caller's caret landed");
-    assert!(run.selection_fill.is_some(), "the caller's band landed");
-    assert_eq!(run.max_chars, Some(64));
+    let config = run.resolved_config();
+    assert!(config.editable, "the field's run is the editable one");
+    assert!(config.single_line, "Input pins `single_line` on");
+    assert_eq!(config.size, 14.0);
+    assert_eq!(config.line_height, LineHeight::Multiple(1.4));
+    assert_eq!(config.weight, 600);
+    assert_eq!(config.color, Color::hex(0xE4E4E7));
+    assert!(config.caret_fill.is_some(), "the caller's caret landed");
+    assert!(config.selection_fill.is_some(), "the caller's band landed");
+    assert_eq!(config.max_chars, Some(64));
 }
 
 #[test]
@@ -75,15 +76,19 @@ fn unset_props_take_the_widget_defaults() {
     };
     let relayed = TextInput(Rc::new(|_: &riode_core::input::InputInfo| {}));
     let run = editable_run(&spec, &relayed);
-    assert!(!run.single_line, "TextArea leaves wrapping on");
-    assert_eq!(run.max_chars, None, "`max_chars` unset means unbounded");
+    let config = run.resolved_config();
+    assert!(!config.single_line, "TextArea leaves wrapping on");
+    assert_eq!(config.max_chars, None, "`max_chars` unset means unbounded");
     // The accent defaults: the caret a solid accent, the band at band strength.
-    let caret = run.caret_fill.expect("the widget defaults the caret");
+    let caret = config.caret_fill.clone().expect("the widget defaults the caret");
     assert_ne!(caret, Chain::empty(), "a defaulted caret is a real material");
-    let band = run.selection_fill.expect("the widget defaults the band");
+    let band = config
+        .selection_fill
+        .clone()
+        .expect("the widget defaults the band");
     assert_ne!(band, Chain::empty(), "a defaulted band is a real material");
     // Nothing invented: unset size keeps the run's own default.
-    assert_eq!(run.size, 14.0, "the run's own default size survives");
+    assert_eq!(config.size, 14.0, "the run's own default size survives");
 }
 
 #[test]
@@ -91,17 +96,18 @@ fn the_placeholder_run_is_muted_and_never_a_field() {
     let spec = full_spec(true);
     let run = placeholder_run(&spec);
     assert_eq!(run.content.evaluate(), "Type here");
-    assert!(!run.editable, "a placeholder is not a field");
-    assert!(!run.selectable, "a placeholder never takes selection");
+    let config = run.resolved_config();
+    assert!(!config.editable, "a placeholder is not a field");
+    assert!(!config.selectable, "a placeholder never takes selection");
     assert_eq!(
-        run.resolved_config().color,
+        config.color,
         Color::hex(0x71717A),
         "the placeholder ink is muted"
     );
-    assert_eq!(run.size, 14.0, "the placeholder matches the run's metrics");
-    assert_eq!(run.weight, 600, "the placeholder matches the run's weight");
+    assert_eq!(config.size, 14.0, "the placeholder matches the run's metrics");
+    assert_eq!(config.weight, 600, "the placeholder matches the run's weight");
     assert!(
-        run.caret_fill.is_none(),
+        config.caret_fill.is_none(),
         "a placeholder never paints a caret"
     );
 }

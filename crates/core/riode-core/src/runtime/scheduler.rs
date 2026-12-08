@@ -11,7 +11,7 @@ use crate::reactive::{Observer, ReactiveRuntime, SubscriberId};
 use crate::runtime::boundary::{collect_layout_boundaries, prune_nested_boundaries};
 use crate::tree::binding::GroupLayoutTarget;
 use crate::tree::TreeArena;
-use crate::tree::{DirtyFlags, NodeId, SubscriberRouter};
+use crate::tree::{DirtyFlags, LeafDirt, NodeId, SubscriberRouter};
 
 /// Execution summary of reactive updates and layout recalculations.
 /// Reactive segments produced by a rebuild plus the note mark to close.
@@ -368,18 +368,25 @@ impl FrameScheduler {
                 let tx_changed =
                     bindings.update_transform(n.state.core.declared_transform, &mut n.transform);
                 let paint_changed = bindings.update_paint(&mut n.style.paint);
-                let primitive_paint_changed = flags.contains(DirtyFlags::PAINT)
-                    && n.kind
+                // A leaf that re-applies a shape-time value widens its own dirt: the box is
+                // computed from that value, so the paint it just took has to be measured again.
+                let leaf_dirt = if flags.contains(DirtyFlags::PAINT) {
+                    n.kind
                         .primitive()
-                        .is_some_and(|primitive| primitive.update_paint_bindings(&bindings));
+                        .map(|primitive| primitive.update_paint_bindings(&bindings))
+                        .unwrap_or_default()
+                } else {
+                    LeafDirt::None
+                };
                 // Stacking rides the paint path: it reorders paint without touching layout.
                 let z_changed = bindings.update_z(&mut n.style.z_index);
                 // Visibility does too: it draws nothing of the node, and moves no box.
                 let visible_changed = bindings.update_visible(&mut n.style.visible);
-                if tx_changed || paint_changed || primitive_paint_changed || z_changed
-                    || visible_changed
-                {
+                if tx_changed || paint_changed || z_changed || visible_changed {
                     effective.insert(flags & (DirtyFlags::PAINT | DirtyFlags::SCROLL));
+                }
+                if leaf_dirt.changed() {
+                    effective.insert(leaf_dirt.flags());
                 }
             }
         }

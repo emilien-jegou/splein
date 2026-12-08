@@ -62,6 +62,24 @@ true".
   - Verified: the flag semantics were read in all three files and the probe's coverage was counted, not
     extended.
 
+- [ ] 🐛 **`<text blend=>` writes a field nothing reads** — `TextElement::blend` is a builder field that
+  neither `base_config()` nor the leaf consults, so the attribute is accepted, the compile succeeds, and
+  the run paints normally. `TextConfig` has no `blend` at all: a blend is the *final pass* of a material
+  chain (`Chain::landing_blend`, `Pass::blend`), and a leaf's material is `LeafProps.paint`. The
+  `text:` row is in the same state — `text_blend` lowers to the setter, so `text:blend=…` is accepted
+  and inert, and it is the one `text:` member with no marker (a conditional one refuses with a missing
+  marker rather than landing, which is the honest half of the bug).
+  - Why it is filed rather than fixed: the fix is a DSL decision, not a line — either the run's blend
+    becomes a stage on `LeafProps.paint` (and the marker has something to write, so `if @x { text:blend=… }`
+    compiles), or `blend=` leaves `<text>` entirely and the row leaves the schema. Recording it beats
+    guessing at the end of a long turn; the owner prefers the elegant shape of a removal to a rushed
+    addition.
+  - Where: `elements/src/text/setters.rs` (`blend`), `elements/src/text/mod.rs` (`TextElement.blend`),
+    `elements/schema/src/lib.rs` (`text_blend` row), `foundation/chain.rs` (where a landing blend lives).
+  - Gate: either `<text blend="multiply">` composites its run into the parent layer (a scene probe reads
+    a non-normal landing blend) or the attribute and the schema row are gone and `view!` refuses it by
+    name.
+
 ## p2 — the shape is knowingly unfinished
 
 - [ ] 🧱 **Two conditional-layout mechanisms still exist** — `Conditional<T>` lists (`x`/`y` only) and
