@@ -22,13 +22,13 @@ pub trait GroupShorthands: Sized {
     fn pb(self, v: impl IntoProp<f32>) -> Self;
     fn pl(self, v: impl IntoProp<f32>) -> Self;
     fn pr(self, v: impl IntoProp<f32>) -> Self;
-    fn m(self, v: impl Into<Margin>) -> Self;
-    fn mx(self, v: impl riode_core::dsl::prop::Px) -> Self;
-    fn my(self, v: impl riode_core::dsl::prop::Px) -> Self;
-    fn mt(self, v: impl riode_core::dsl::prop::Px) -> Self;
-    fn mb(self, v: impl riode_core::dsl::prop::Px) -> Self;
-    fn ml(self, v: impl riode_core::dsl::prop::Px) -> Self;
-    fn mr(self, v: impl riode_core::dsl::prop::Px) -> Self;
+    fn m(self, v: impl IntoProp<Margin>) -> Self;
+    fn mx(self, v: impl IntoProp<f32>) -> Self;
+    fn my(self, v: impl IntoProp<f32>) -> Self;
+    fn mt(self, v: impl IntoProp<f32>) -> Self;
+    fn mb(self, v: impl IntoProp<f32>) -> Self;
+    fn ml(self, v: impl IntoProp<f32>) -> Self;
+    fn mr(self, v: impl IntoProp<f32>) -> Self;
 }
 
 impl GroupElement {
@@ -103,84 +103,6 @@ impl GroupElement {
         self.push_conditional_layout(condition, move |layout| layout.layout.gap_y = Some(gap));
         self
     }
-    pub fn m_when(
-        mut self,
-        condition: impl Fn() -> bool + 'static,
-        margin: impl riode_core::dsl::prop::Px,
-    ) -> Self {
-        let margin = Margin::all(margin.px());
-        self.push_conditional_layout(condition, move |layout| {
-            layout.margin = layout.margin.merged(margin)
-        });
-        self
-    }
-    pub fn mx_when(
-        mut self,
-        condition: impl Fn() -> bool + 'static,
-        margin: impl riode_core::dsl::prop::Px,
-    ) -> Self {
-        let margin = Margin::x(margin.px());
-        self.push_conditional_layout(condition, move |layout| {
-            layout.margin = layout.margin.merged(margin)
-        });
-        self
-    }
-    pub fn my_when(
-        mut self,
-        condition: impl Fn() -> bool + 'static,
-        margin: impl riode_core::dsl::prop::Px,
-    ) -> Self {
-        let margin = Margin::y(margin.px());
-        self.push_conditional_layout(condition, move |layout| {
-            layout.margin = layout.margin.merged(margin)
-        });
-        self
-    }
-    pub fn mt_when(
-        mut self,
-        condition: impl Fn() -> bool + 'static,
-        margin: impl riode_core::dsl::prop::Px,
-    ) -> Self {
-        let margin = Margin::top(margin.px());
-        self.push_conditional_layout(condition, move |layout| {
-            layout.margin = layout.margin.merged(margin)
-        });
-        self
-    }
-    pub fn mb_when(
-        mut self,
-        condition: impl Fn() -> bool + 'static,
-        margin: impl riode_core::dsl::prop::Px,
-    ) -> Self {
-        let margin = Margin::bottom(margin.px());
-        self.push_conditional_layout(condition, move |layout| {
-            layout.margin = layout.margin.merged(margin)
-        });
-        self
-    }
-    pub fn ml_when(
-        mut self,
-        condition: impl Fn() -> bool + 'static,
-        margin: impl riode_core::dsl::prop::Px,
-    ) -> Self {
-        let margin = Margin::left(margin.px());
-        self.push_conditional_layout(condition, move |layout| {
-            layout.margin = layout.margin.merged(margin)
-        });
-        self
-    }
-    pub fn mr_when(
-        mut self,
-        condition: impl Fn() -> bool + 'static,
-        margin: impl riode_core::dsl::prop::Px,
-    ) -> Self {
-        let margin = Margin::right(margin.px());
-        self.push_conditional_layout(condition, move |layout| {
-            layout.margin = layout.margin.merged(margin)
-        });
-        self
-    }
-
     pub fn col(mut self) -> Self {
         self.layout.direction = Direction::Vertical;
         self
@@ -284,32 +206,32 @@ impl GroupElement {
         self
     }
     /// Margin on all four sides, or a whole box — the outer twin of [`p`](Self::p).
-    pub fn m(mut self, v: impl Into<Margin>) -> Self {
-        self.margin = self.margin.merged(v.into());
+    pub fn m(mut self, v: impl IntoProp<Margin>) -> Self {
+        self = self.merge_margin(v.into_prop());
         self
     }
-    pub fn mx(mut self, v: impl riode_core::dsl::prop::Px) -> Self {
-        self.margin = self.margin.merged(Margin::x(v.px()));
+    pub fn mx(mut self, v: impl IntoProp<f32>) -> Self {
+        self = self.merge_margin(v.into_prop().map(Margin::x));
         self
     }
-    pub fn my(mut self, v: impl riode_core::dsl::prop::Px) -> Self {
-        self.margin = self.margin.merged(Margin::y(v.px()));
+    pub fn my(mut self, v: impl IntoProp<f32>) -> Self {
+        self = self.merge_margin(v.into_prop().map(Margin::y));
         self
     }
-    pub fn mt(mut self, v: impl riode_core::dsl::prop::Px) -> Self {
-        self.margin = self.margin.merged(Margin::top(v.px()));
+    pub fn mt(mut self, v: impl IntoProp<f32>) -> Self {
+        self = self.merge_margin(v.into_prop().map(Margin::top));
         self
     }
-    pub fn mb(mut self, v: impl riode_core::dsl::prop::Px) -> Self {
-        self.margin = self.margin.merged(Margin::bottom(v.px()));
+    pub fn mb(mut self, v: impl IntoProp<f32>) -> Self {
+        self = self.merge_margin(v.into_prop().map(Margin::bottom));
         self
     }
-    pub fn ml(mut self, v: impl riode_core::dsl::prop::Px) -> Self {
-        self.margin = self.margin.merged(Margin::left(v.px()));
+    pub fn ml(mut self, v: impl IntoProp<f32>) -> Self {
+        self = self.merge_margin(v.into_prop().map(Margin::left));
         self
     }
-    pub fn mr(mut self, v: impl riode_core::dsl::prop::Px) -> Self {
-        self.margin = self.margin.merged(Margin::right(v.px()));
+    pub fn mr(mut self, v: impl IntoProp<f32>) -> Self {
+        self = self.merge_margin(v.into_prop().map(Margin::right));
         self
     }
 }
@@ -360,26 +282,26 @@ impl GroupShorthands for GroupElement {
     fn pr(self, v: impl IntoProp<f32>) -> Self {
         GroupElement::pr(self, v)
     }
-    fn m(self, v: impl Into<Margin>) -> Self {
-        self.m(v)
+    fn m(self, v: impl IntoProp<Margin>) -> Self {
+        GroupElement::m(self, v)
     }
-    fn mx(self, v: impl riode_core::dsl::prop::Px) -> Self {
-        self.mx(v)
+    fn mx(self, v: impl IntoProp<f32>) -> Self {
+        GroupElement::mx(self, v)
     }
-    fn my(self, v: impl riode_core::dsl::prop::Px) -> Self {
-        self.my(v)
+    fn my(self, v: impl IntoProp<f32>) -> Self {
+        GroupElement::my(self, v)
     }
-    fn mt(self, v: impl riode_core::dsl::prop::Px) -> Self {
-        self.mt(v)
+    fn mt(self, v: impl IntoProp<f32>) -> Self {
+        GroupElement::mt(self, v)
     }
-    fn mb(self, v: impl riode_core::dsl::prop::Px) -> Self {
-        self.mb(v)
+    fn mb(self, v: impl IntoProp<f32>) -> Self {
+        GroupElement::mb(self, v)
     }
-    fn ml(self, v: impl riode_core::dsl::prop::Px) -> Self {
-        self.ml(v)
+    fn ml(self, v: impl IntoProp<f32>) -> Self {
+        GroupElement::ml(self, v)
     }
-    fn mr(self, v: impl riode_core::dsl::prop::Px) -> Self {
-        self.mr(v)
+    fn mr(self, v: impl IntoProp<f32>) -> Self {
+        GroupElement::mr(self, v)
     }
 }
 

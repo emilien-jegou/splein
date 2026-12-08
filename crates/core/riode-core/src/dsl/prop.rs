@@ -2,7 +2,7 @@
 
 use crate::foundation::{
     Alignment, BlendMode, Chain, Color, Direction, Display, Distribution, Gap, Geo, GeoFn, LayoutPresence,
-    Margin, Pass, ShapeContainer, Size, Sizing, Transform,
+    Margin, Padding, Pass, ShapeContainer, Size, Sizing, Transform,
 };
 use crate::reactive::computed::Computed;
 pub use crate::reactive::prop::{IntoProp, Prop};
@@ -145,6 +145,7 @@ impl_num_prop!(Size);
 impl_num_prop!(Sizing);
 impl_num_prop!(Gap);
 impl_num_prop!(Margin);
+impl_num_prop!(Padding);
 
 pub trait Px {
     fn px(self) -> f32;

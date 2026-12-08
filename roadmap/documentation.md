@@ -189,7 +189,9 @@ fragment but an opening example may not.
   - Gate: the page says parts merge with precedence rather than overriding, shows a live part, and
     shows the arm reading the base when it is off.
   - Also: `p` takes a whole `Padding` (so `p="10 20"` and `p={Padding::symmetric(…) }` both read) and a
-    side takes a number — the page should not imply `p={4}` and `px={4}` are interchangeable.
+    side takes a number — the page should not imply `p={4}` and `px={4}` are interchangeable. Margin is
+    the same story one word over (`m`/`mx`/…), so the reference should present the two families
+    together rather than as fourteen independent setters.
 
 - [ ] 🧭 **A view that never settles reports one row, and no page says the engine has a budget**
   (behaviour change, 2026-12-16) — an axis that drives a prop whose evaluation writes it back (through

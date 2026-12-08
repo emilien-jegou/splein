@@ -8,7 +8,7 @@
 //!
 //! There are two doors, and the schema says which: a name carrying `GATED` composes the arm in its
 //! own setter (`gated(condition, |g| g.p(10.0))` — the arm *is* the plain assignment), and a name
-//! without it still holds a `*_when` twin. The padding family moved to the first on 2026-12-16; the
+//! without it still holds a `*_when` twin. Padding and margin moved to the first on 2026-12-16; the
 //! rest follow one field at a time, so this list is the migration's ledger.
 //!
 //! The second half is the other direction. A conditional setter that applied its argument
@@ -73,13 +73,13 @@ fn every_conditional_setter() -> GroupElement {
         .gated(always, |g| g.pb(10.0))
         .gated(always, |g| g.pl(10.0))
         .gated(always, |g| g.pr(10.0))
-        .m_when(always, 10.0)
-        .mx_when(always, 10.0)
-        .my_when(always, 10.0)
-        .mt_when(always, 10.0)
-        .mb_when(always, 10.0)
-        .ml_when(always, 10.0)
-        .mr_when(always, 10.0)
+        .gated(always, |g| g.m(10.0))
+        .gated(always, |g| g.mx(10.0))
+        .gated(always, |g| g.my(10.0))
+        .gated(always, |g| g.mt(10.0))
+        .gated(always, |g| g.mb(10.0))
+        .gated(always, |g| g.ml(10.0))
+        .gated(always, |g| g.mr(10.0))
 }
 
 /// How many clips the compiled scene pushes for a group configured by `configure`.

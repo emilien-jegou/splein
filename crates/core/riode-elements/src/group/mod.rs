@@ -79,7 +79,9 @@ pub struct GroupElement {
     pub after_children: Option<Prop<Chain>>,
     pub composite: Option<Prop<Chain>>,
     pub layout: LayoutConfig,
-    pub margin: Margin,
+    /// The box's margin, as the parts the author wrote, in `Margin`'s own precedence — the twin of
+    /// [`GroupElement::padding`], one field the `m`/`mx`/`my`/`mt`/`mb`/`ml`/`mr` parts merge into.
+    pub margin: Prop<Margin>,
     /// The box's padding, as the parts the author wrote, in `Padding`'s own precedence.
     ///
     /// One field rather than seven: `p=8 px=4` is one decision (how much air inside the box) with a
@@ -497,6 +499,13 @@ impl GroupElement {
                 identity.clone()
             }
         })
+    }
+
+    /// Merges one part of the box's margin: `m=8 mx=4` is one field written in parts.
+    pub(crate) fn merge_margin(mut self, part: Prop<Margin>) -> Self {
+        let part = self.arm_part(part, Margin::ZERO);
+        self.margin = Prop::combine(self.margin, part, Margin::merged);
+        self
     }
 
     /// Merges one part of the box's padding: `p=8 px=4` is one field written in parts.
@@ -1202,7 +1211,7 @@ impl GroupElement {
             providers: self.provider.into_iter().collect(),
             core: CoreProps {
                 z: visuals.z,
-                margin: self.margin,
+                margin: self.margin.evaluate(),
                 flex: self.flex,
             },
             width: visuals.width,
@@ -1365,11 +1374,12 @@ impl GroupElement {
         let pose = pose.is_bound().then_some(pose);
         // A live padding needs the group-layout drain even with no arm writing layout at all: the
         // field is the arm now, so the binding is the price of a padding that moves.
-        let live_padding = self.padding.is_dynamic();
-        let group_layout = (!self.conditional_layout.is_empty() || live_padding).then(|| {
+        let live_spacing = self.padding.is_dynamic() || self.margin.is_dynamic();
+        let group_layout = (!self.conditional_layout.is_empty() || live_spacing).then(|| {
             let padding = self.padding.clone();
+            let margin = self.margin.clone();
             let base = DynamicGroupLayout {
-                margin: self.margin,
+                margin: margin.evaluate(),
                 padding: padding.evaluate(),
                 layout: self.layout,
                 clip: self.clip,
@@ -1383,9 +1393,11 @@ impl GroupElement {
             };
             let conditional_layout = self.conditional_layout.clone();
             let read_padding = self.padding.clone();
+            let read_margin = self.margin.clone();
             Rc::new(move || {
                 let mut current = DynamicGroupLayout {
                     padding: read_padding.evaluate(),
+                    margin: read_margin.evaluate(),
                     ..base.clone()
                 };
                 for (condition, apply) in &conditional_layout {

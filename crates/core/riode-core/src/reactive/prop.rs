@@ -227,15 +227,15 @@ impl IntoProp<crate::foundation::Padding> for f32 {
     }
 }
 
-impl IntoProp<crate::foundation::Padding> for i32 {
-    fn into_prop(self) -> Prop<crate::foundation::Padding> {
-        Prop::Static(crate::foundation::Padding::from(self))
+impl IntoProp<crate::foundation::Margin> for crate::foundation::Margin {
+    fn into_prop(self) -> Prop<crate::foundation::Margin> {
+        Prop::Static(self)
     }
 }
 
-impl IntoProp<crate::foundation::Padding> for u32 {
-    fn into_prop(self) -> Prop<crate::foundation::Padding> {
-        Prop::Static(crate::foundation::Padding::from(self))
+impl IntoProp<crate::foundation::Margin> for f32 {
+    fn into_prop(self) -> Prop<crate::foundation::Margin> {
+        Prop::Static(crate::foundation::Margin::from(self))
     }
 }
 
