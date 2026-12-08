@@ -784,8 +784,14 @@ impl GroupElement {
     }
     /// The `absolute` word as a value: it *is* the position, so an arm over it is an arm over
     /// [`position`](Self::position) and the two cannot drift.
-    pub fn absolute(mut self, on: bool) -> Self {
-        self.position(if on { Position::Absolute } else { Position::Flow })
+    ///
+    /// A binding, not a flag: `absolute={sig}` and `if @open { absolute }` are one write, exactly as
+    /// they are on a component tag where the mode composes an arm.
+    pub fn absolute(self, on: impl IntoProp<bool>) -> Self {
+        self.position(
+            on.into_prop()
+                .map(|on| if on { Position::Absolute } else { Position::Flow }),
+        )
     }
     pub fn anchor(mut self, a: impl IntoProp<Anchor>) -> Self {
         let base = self.anchor;

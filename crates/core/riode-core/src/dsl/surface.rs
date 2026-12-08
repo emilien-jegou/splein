@@ -122,29 +122,21 @@ impl SurfaceProps {
     /// the box's own body stated ([`SurfaceProps::position_when`]), and an inert arm states that base
     /// back rather than a fabricated `Flow` that would overwrite it.
     pub fn set_absolute(&mut self, value: impl crate::reactive::prop::IntoProp<bool>) {
-        use crate::reactive::prop::Prop;
-        let mode = |live: Prop<bool>| move || {
-            if live.evaluate() {
+        // The same fold the group's `absolute` uses, because it is the same word: `true` is
+        // `Absolute`, `false` is `Flow`, and a binding keeps moving.
+        let mode = value.into_prop().map(|on| {
+            if on {
                 Position::Absolute
             } else {
                 Position::Flow
             }
-        };
-        let value = value.into_prop();
+        });
         match self.gate.clone() {
-            // A plain `absolute` written from a constant stays static: it must not force a binding.
-            None => {
-                self.position = Some(match value {
-                    Prop::Static(on) => {
-                        Prop::Static(if on { Position::Absolute } else { Position::Flow })
-                    }
-                    live => Prop::dynamic(mode(live)),
-                })
-            }
+            None => self.position = Some(mode),
             Some(condition) => {
                 self.position_when = Some(SurfaceGate {
                     active: condition,
-                    value: Prop::dynamic(mode(value)),
+                    value: mode,
                 })
             }
         }

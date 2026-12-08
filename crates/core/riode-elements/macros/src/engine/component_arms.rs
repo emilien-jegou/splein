@@ -149,7 +149,6 @@ pub(crate) fn component_axis_arms(
         }
     }
     let tag_ident = format_ident!("{}", tag);
-    let elements = riode_macro_support::runtime_paths::elements_path();
     let mut cond_exposed = HashMap::new();
     let mut assertions = Vec::new();
     for name in &names {
