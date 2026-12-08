@@ -44,8 +44,6 @@ struct GroupPropEntry {
     apply: Rc<dyn Fn(&mut LayerPaint)>,
 }
 
-type ConditionalLayoutAction = (Rc<dyn Fn() -> bool>, Rc<dyn Fn(&mut DynamicGroupLayout)>);
-
 fn apply_prop_entries(entries: &[GroupPropEntry], paint: &mut LayerPaint) {
     let active_entries = entries
         .iter()
@@ -157,12 +155,16 @@ pub struct GroupElement {
     /// moved glides), `Some(false)` makes the box jump.
     layout_motion: Option<bool>,
     pub scroll: Option<crate::scroll::ScrollAxis>,
-    pub scrollable: bool,
+    /// The author's statement that this box does (or does not) scroll, when they made one.
+    ///
+    /// `None` is "nothing stated", which is not the same as `false`: a box with a scroll axis is
+    /// scrollable because it *is* a viewport, and an arm that is inert has to let that implication stand
+    /// rather than state its opposite. The implication itself lives in `settled_scroll`.
+    pub scrollable: Option<Prop<Option<bool>>>,
     pub overscroll: Prop<f32>,
     pub isolate_children: Prop<bool>,
     pub scroll_offset_x: Option<Prop<f32>>,
     pub scroll_offset_y: Option<Prop<f32>>,
-    conditional_layout: Vec<ConditionalLayoutAction>,
     pub element_ref: Option<ElementRef>,
     pub portal_ref: Option<riode_core::dsl::PortalRef>,
     /// The axes handle an axis-conditioned view supplied; `None` lets the
@@ -568,14 +570,6 @@ impl GroupElement {
         self
     }
 
-    pub(super) fn push_conditional_layout(
-        &mut self,
-        condition: impl Fn() -> bool + 'static,
-        apply: impl Fn(&mut DynamicGroupLayout) + 'static,
-    ) {
-        self.conditional_layout
-            .push((Rc::new(condition), Rc::new(apply)));
-    }
 
     pub fn key<K: Into<Key>>(mut self, k: K) -> Self {
         self.key = Some(k.into());
@@ -835,47 +829,17 @@ impl GroupElement {
         self.scroll = Some(axis);
         self
     }
-    pub fn scroll_when(
-        mut self,
-        condition: impl Fn() -> bool + 'static,
-        axis: crate::scroll::ScrollAxis,
-    ) -> Self {
-        self.push_conditional_layout(condition, move |layout| {
-            let settled = axis.settle(layout.overscroll);
-            layout.clip = settled.clip;
-            layout.scrollable = settled.scrollable;
-            layout.overscroll = settled.overscroll;
-            layout.layout.direction = settled.direction;
-        });
-        self
-    }
-    /// Marks this box as a scroll viewport.
+    /// Marks this box as a scroll viewport, or an arm that does.
     ///
-    /// Implies `clip`: `scrollable` alone is a damage and preload hint, and a hint with nothing to
-    /// hint at is a box that "looks like it scrolls" and does not. No attribute writes this: the
-    /// `<scroll axis=…>` tag does, and its axis also states the content's direction.
+    /// The box *implies* two things when it is one — it clips, and it gets a rubber band to spend — and
+    /// both are folded where the layout is read rather than written here, so a plain `scrollable` and an
+    /// arm cannot disagree about what being one means.
     pub fn scrollable(mut self, on: bool) -> Self {
-        self.scrollable = on;
-        if on {
-            self.clip = ClipAxes::BOTH;
-            if self.overscroll.peek() == 0.0 {
-                self.overscroll = Prop::Static(crate::scroll::DEFAULT_OVERSCROLL);
-            }
-        }
-        self
-    }
-    pub fn scrollable_when(
-        mut self,
-        condition: impl Fn() -> bool + 'static,
-        scrollable: bool,
-    ) -> Self {
-        self.push_conditional_layout(condition, move |layout| {
-            layout.scrollable = scrollable;
-            // The hint is only meaningful on a viewport that clips, so the two travel together.
-            if scrollable {
-                layout.clip = ClipAxes::BOTH;
-            }
-        });
+        let stated = match self.gate.clone() {
+            None => Prop::Static(Some(on)),
+            Some(condition) => Prop::dynamic(move || condition().then_some(on)),
+        };
+        self.scrollable = Some(stated);
         self
     }
     pub fn overscroll(mut self, px: impl IntoProp<f32>) -> Self {
@@ -889,12 +853,25 @@ impl GroupElement {
         self.isolate_children = self.arm_or(Some(base), false, on);
         self
     }
+    /// The horizontal pose, or an arm that states it while a condition holds.
+    ///
+    /// An arm lands in the *gate list* rather than replacing the pose, and that is the one place in the
+    /// tree where the list is the storage: a `transition=` animates each gate separately on its way in
+    /// and out, so the arms have to stay distinguishable. Later active assignments win; when none are
+    /// active, the ordinary pose (or zero) is retained.
     pub fn x<P: IntoProp<f32>>(mut self, v: P) -> Self {
-        self.x = Some(v.into_prop());
+        match self.gate.clone() {
+            None => self.x = Some(v.into_prop()),
+            Some(condition) => self.conditional_x.push((condition, v.into_prop())),
+        }
         self
     }
+    /// The `y` twin of [`GroupElement::x`].
     pub fn y<P: IntoProp<f32>>(mut self, v: P) -> Self {
-        self.y = Some(v.into_prop());
+        match self.gate.clone() {
+            None => self.y = Some(v.into_prop()),
+            Some(condition) => self.conditional_y.push((condition, v.into_prop())),
+        }
         self
     }
     /// Sets how gated changes animate.
@@ -970,18 +947,6 @@ impl GroupElement {
     /// is the declared one and the pose after it is the box's own.
     pub fn timeline(mut self, s: impl Into<String>) -> Self {
         self.timeline = Some(s.into());
-        self
-    }
-    /// Adds a conditional x-position assignment. Later active assignments win;
-    /// when none are active, the ordinary x-position (or zero) is retained.
-    pub fn x_when(mut self, condition: impl Fn() -> bool + 'static, x: impl IntoProp<f32>) -> Self {
-        self.conditional_x.push((Rc::new(condition), x.into_prop()));
-        self
-    }
-    /// Adds a conditional y-position assignment. Later active assignments win;
-    /// when none are active, the ordinary y-position (or zero) is retained.
-    pub fn y_when(mut self, condition: impl Fn() -> bool + 'static, y: impl IntoProp<f32>) -> Self {
-        self.conditional_y.push((Rc::new(condition), y.into_prop()));
         self
     }
     pub fn flow_wrap(mut self, w: impl IntoProp<FlowWrap>) -> Self {
@@ -1106,6 +1071,12 @@ impl GroupElement {
         let placement = self
             .placement
             .resolve(self.position, self.anchor, self.aspect_ratio);
+        let scroll = settled_scroll(
+            self.scrollable.as_ref().and_then(|p| p.evaluate()),
+            self.scroll,
+            self.clip_parts.fold(self.clip),
+            self.overscroll.evaluate(),
+        );
         let bindings = DynamicBindings {
             width: visuals.dyn_w,
             height: visuals.dyn_h,
@@ -1147,7 +1118,7 @@ impl GroupElement {
             // first frame and every drain afterwards agree about it.
             layout: self.flow.fold(self.layout),
             padding: self.padding.evaluate(),
-            clip: self.clip_parts.fold(self.clip),
+            clip: scroll.1,
             cursor: self.cursor,
             accessibility: self.accessibility,
             position: placement.position,
@@ -1156,7 +1127,7 @@ impl GroupElement {
             disabled: self.disabled,
             selected: self.selected,
             has_layer: self.has_layer,
-            scrollable: self.scrollable,
+            scrollable: scroll.0,
             exit: self.exit.take().and_then(|s| {
                 riode_core::dsl::presence::ExitDeclaration::parse(
                     &s,
@@ -1291,10 +1262,17 @@ impl GroupElement {
             || self.isolate_children.is_dynamic()
             || self.flow.is_live()
             || self.placement.is_live()
+            || self.scrollable.as_ref().is_some_and(Prop::is_dynamic)
             || self.clip_parts.is_live();
-        let group_layout = (!self.conditional_layout.is_empty() || live_layout).then(|| {
+        let group_layout = live_layout.then(|| {
             let (position_base, anchor_base, ratio_base) =
                 (self.position, self.anchor, self.aspect_ratio);
+            let scroll = settled_scroll(
+                self.scrollable.as_ref().and_then(|p| p.evaluate()),
+                self.scroll,
+                self.clip_parts.fold(self.clip),
+                self.overscroll.evaluate(),
+            );
             let placement = self
                 .placement
                 .resolve(position_base, anchor_base, ratio_base);
@@ -1302,46 +1280,51 @@ impl GroupElement {
                 margin: self.margin.evaluate(),
                 padding: self.padding.evaluate(),
                 layout: self.flow.fold(self.layout),
-                clip: self.clip_parts.fold(self.clip),
+                clip: scroll.1,
                 position: placement.position,
                 anchor: placement.anchor,
                 aspect_ratio: placement.aspect_ratio,
-                scrollable: self.scrollable,
-                overscroll: self.overscroll.evaluate(),
+                scrollable: scroll.0,
+                overscroll: scroll.2,
                 isolate_children: self.isolate_children.evaluate(),
                 is_overlay: self.is_overlay.evaluate(),
             };
-            let conditional_layout = self.conditional_layout.clone();
             let flow = self.flow.clone();
             let flow_base = self.layout;
-            let clip_parts = self.clip_parts.clone();
+            let scrollable = self.scrollable.clone();
+            let scroll_axis = self.scroll;
+            let overscroll_base = self.overscroll.clone();
             let clip_base = self.clip;
+            let clip_parts = self.clip_parts.clone();
             let placement_ov = self.placement.clone();
             let padding = self.padding.clone();
             let margin = self.margin.clone();
-            let overscroll = self.overscroll.clone();
             let isolate_children = self.isolate_children.clone();
             let is_overlay = self.is_overlay.clone();
             Rc::new(move || {
                 let placement = placement_ov.resolve(position_base, anchor_base, ratio_base);
+                // Re-derived here, not captured: these are the reads that make a live hover-dependent
+                // clip or rubber band re-resolve on the frame it changes.
+                let scroll = settled_scroll(
+                    scrollable.as_ref().and_then(|p| p.evaluate()),
+                    scroll_axis,
+                    clip_parts.fold(clip_base),
+                    overscroll_base.evaluate(),
+                );
                 let mut current = DynamicGroupLayout {
                     padding: padding.evaluate(),
                     margin: margin.evaluate(),
                     layout: flow.fold(flow_base),
-                    clip: clip_parts.fold(clip_base),
+                    clip: scroll.1,
+                    scrollable: scroll.0,
                     position: placement.position,
                     anchor: placement.anchor,
                     aspect_ratio: placement.aspect_ratio,
-                    overscroll: overscroll.evaluate(),
+                    overscroll: scroll.2,
                     isolate_children: isolate_children.evaluate(),
                     is_overlay: is_overlay.evaluate(),
                     ..base.clone()
                 };
-                for (condition, apply) in &conditional_layout {
-                    if condition() {
-                        apply(&mut current);
-                    }
-                }
                 current
             }) as Rc<dyn Fn() -> DynamicGroupLayout>
         });
@@ -1352,6 +1335,33 @@ impl GroupElement {
             group_layout,
         }
     }
+}
+
+/// What a box's scroll hint implies about the rest of its layout, stated once.
+///
+/// A hint with nothing to hint at is a box that "looks like it scrolls" and does not, so being a viewport
+/// means clipping both axes and having a rubber band to spend. The implication lives here rather than in
+/// the `scrollable` setter, so a plain write and an arm cannot disagree about what being one means.
+fn settled_scroll(
+    stated: Option<bool>,
+    axis: Option<crate::scroll::ScrollAxis>,
+    clip: ClipAxes,
+    overscroll: f32,
+) -> (bool, ClipAxes, f32) {
+    // A scroll axis makes the box a viewport, and a viewport cuts its content — `axis="none"` is
+    // overflow-hidden, which is exactly a box that clips without owning an offset.
+    let mut clip = if axis.is_some() { ClipAxes::BOTH } else { clip };
+    let scrollable = stated.unwrap_or_else(|| axis.is_some_and(crate::scroll::ScrollAxis::moves));
+    if !scrollable {
+        return (false, clip, overscroll);
+    }
+    clip = ClipAxes::BOTH;
+    let overscroll = if overscroll == 0.0 {
+        crate::scroll::DEFAULT_OVERSCROLL
+    } else {
+        overscroll
+    };
+    (true, clip, overscroll)
 }
 
 impl IntoElement for GroupElement {

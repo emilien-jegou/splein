@@ -153,13 +153,12 @@ item carries a priority: `p1` is "an app author meets this today".
     `p` takes `IntoProp<Padding>` because its arity *is* the value (the grammar builds a `Padding`),
     while a side takes `IntoProp<f32>` because a side is a length — so a live whole-padding is a
     `Padding` producer rather than a number; and an arm composes by *identity* (`Padding::ZERO`), never
-    by a fabricated zero side. `gap` is the next candidate and is shaped differently: `gap_x`/`gap_y`
-    are `Option<f32>` axes of one `Gap`, so a part merges *beside* its sibling rather than inside one
-    value — that part/whole question is the one to answer before it moves.
-  - Needs: item 1, and the same refactor `axes.md`'s `*_when` deletion is blocked on — every layout
-    slot becoming a `Prop`. Padding and margin are *merging* shorthands (`p=8 px=4` is one
-    `Padding`), so a binding per part composes through a merge rule rather than one `Prop<Padding>`
-    per name; that merge is the piece to design before any of the five types moves.
+    by a fabricated zero side. **`gap`/`gap_x`/`gap_y` landed 2026-12-16 in the same shape**, one field
+    per name on `FlowOverrides` rather than one `Gap` written in parts (`gap_x` is its own `Option<f32>`
+    slot, so the part/whole question dissolved: there was no part to merge into).
+  - Needs: item 1. The remaining half is the *types* — `Sizing` for `w`/`h` and `impl Px` for every side —
+    so `p=8`, `pt=4` and `w=8` take one type; the liveness half is done (every one of them accepts a
+    binding, through the merge rule for the shorthands and `arm_or` for the sizes).
 
 ## p3 — worth doing, nothing blocks on it
 

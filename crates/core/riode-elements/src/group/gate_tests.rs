@@ -22,12 +22,12 @@ fn a_gated_change_follows_the_transition_instead_of_snapping() {
         let hovered = Signal::new(Rc::clone(&runtime), true);
         let def = crate::group::build()
             .transition("0.2s ease-out")
-            .x_when(
+            .gated(
                 {
                     let hovered = hovered;
                     move || hovered.get()
                 },
-                100.0,
+                |g| g.x(100.0),
             )
             .into_def();
         let element = riode_core::dsl::IntoElement::into_element(

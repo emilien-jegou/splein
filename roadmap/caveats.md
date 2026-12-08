@@ -81,21 +81,19 @@ true".
 
 ## p2 — the shape is knowingly unfinished
 
-- [ ] 🧱 **Three conditional-layout mechanisms still exist** — `Conditional<T>` lists (w/h/z/transform/
-  x/y/visible), `conditional_layout` actions (~19 names: col/row/justify/items/place/gap*/clip/
-  position/anchor/absolute/scroll*/flow_wrap), and `GroupPropEntry.active` for painted slots. Each has
-  its own resolve path into the same snapshot. 38 names have left the middle one. A fourth exists on the
-  component tag, where the surface states `w`/`h` through a `SurfaceGate` (the base is the body's, and
-  only the reconcile can capture it) and every other value through `SurfaceProps::gated` — one table
-  with a `Gate` column, so it is one door with two locks rather than two doors.
-  - Why: while three exist, "how does an arm reach this prop" has three answers, and the painted
-    slots' answer (`prop_when`) is the only one that never composes.
-  - Where: `elements/src/group/mod.rs` (`type Conditional`, `conditional_layout`, `prop_with_condition`),
-    `elements/src/group/shorthands.rs`.
-  - Gate: `rg "conditional_layout|conditional_"` finds only the migrated shape; `conditional_setters_probe`
-    is deleted with the setters it pins. The blockers for the middle one are recorded in `axes.md` —
-    part/whole (`clip`, `gap`), side effects (`scrollable` implies `clip`), and the transition-gates
-    reading of the `x`/`y` arm list as data.
+- [ ] 🧱 **Two conditional-layout mechanisms still exist** — `Conditional<T>` lists (`x`/`y` only) and
+  `GroupPropEntry.active` for painted slots. The third — the `conditional_layout` action list that carried
+  ~19 names — is deleted (2026-12-16), with 41 `_when` twins gone and every layout name composing its arm
+  in the setter instead.
+  - Why the two that remain are not laziness: `x`/`y` keep the list on purpose, because `transition=`
+    reads each gate separately to animate it opening and closing — a composed prop cannot hand that
+    structure back. Painted slots compose through `prop_when`, which is the only mechanism that never
+    merges a part.
+  - Where: `elements/src/group/mod.rs` (`type Conditional`, `conditional_x`/`conditional_y`),
+    `elements/src/group/mod.rs` (`prop_with_condition`), `core/src/dsl/props_when.rs`.
+  - Gate: `rg "conditional_layout|push_conditional_layout"` finds nothing (**met 2026-12-16**); the pose
+    pair either learns to read a composed prop's gates or the animated-gated-motion property is decided
+    away, and the painted slots join `gated`.
 
 - [ ] 🧭 **A composed prop erases `Prop::Context`** — `Prop::when` and the new `Prop::combine` collapse
   a context read into `Dynamic`, so a `Ctx<T>`-valued padding or arm resolves when the drain evaluates

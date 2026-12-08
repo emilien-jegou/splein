@@ -147,7 +147,7 @@ pub const GROUP_PROPERTIES: &[GroupProperty] = &[
     property!("axis", BUILTIN | LITERAL | VIEWPORT),
     property!("scroll_offset_x", BUILTIN | LITERAL | CONDITIONAL | GATED),
     property!("scroll_offset_y", BUILTIN | LITERAL | CONDITIONAL | GATED),
-    property!("scrollable", BUILTIN | LITERAL | CONDITIONAL | VIEWPORT),
+    property!("scrollable", BUILTIN | LITERAL | CONDITIONAL | VIEWPORT | GATED),
     property!("shape", BUILTIN | LITERAL),
     property!("shadow", LITERAL),
     property!("stroke", LITERAL),
@@ -161,8 +161,8 @@ pub const GROUP_PROPERTIES: &[GroupProperty] = &[
     property!("timeline", BUILTIN | LITERAL),
     property!("transform", BUILTIN | CONDITIONAL | LITERAL | GATED),
     property!("visible", BUILTIN | LITERAL | CONDITIONAL | GATED),
-    property!("x", BUILTIN | LITERAL | CONDITIONAL),
-    property!("y", BUILTIN | LITERAL | CONDITIONAL),
+    property!("x", BUILTIN | LITERAL | CONDITIONAL | GATED),
+    property!("y", BUILTIN | LITERAL | CONDITIONAL | GATED),
     property!("z", BUILTIN | LITERAL | CONDITIONAL | GATED),
     // The `text:` namespace: the typography a container's own runs are built from. One entry
     // per attribute after the colon, so `<g text:fs=14>` lowers to `.text_fs(14)`.

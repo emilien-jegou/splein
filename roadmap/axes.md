@@ -195,59 +195,25 @@ That is the "vacuously true" shape: nothing to audit, because a mismatch cannot 
 
 ## p2 — the shape is wrong, the work is larger
 
-- [ ] 🧭 **A prop's condition is a composition, and the `*_when` family still exists** — `Prop::when`
-  and `Prop::peek` landed, `@name` reads in value position, so what is left is the *deletion*: 44
-  `*_when` setters, the `PropsWhen` bag and the `CONDITIONAL` schema flag (47 references) are a second
-  door for a concept that is now one `Prop`.
-  - Why: while the family exists, every new prop gets two doors and one of them is picked by a schema
-    bit, and `if @x { p=v }` keeps two lowerings depending on whether the target is a painted slot.
-  - Where: `elements/group/{mod,shorthands}.rs`, `dsl/props_when.rs`, `elements/schema/src/lib.rs`,
-    `macro-support/src/schema/group.rs`.
-  - Gate: `rg "fn [a-z0-9_]+_when\b"` finds only `use_interval_when`; `conditional_setters_probe.rs` is
-    deleted with the setters it pins; `<g w={100} if @hovered { w=320 } />` still compiles and its arm
-    resolves through `Prop::when`.
-  - **38 names, 38 twins gone.** `GroupElement::gated(condition, |g| g.p(8))` runs the *ordinary* setter
-    with the condition in force, so no twin is left to drift: the schema marks the name `GATED` and the
-    lowering calls it plainly inside `gated`. Three helpers cover it — `arm_part` (a part merges, its
-    identity when off), `arm_or` (a value composes, the base when off), and `flow_field` (a flow field,
-    the base when off, the caller's own write as that base).
-  - **The merged families: padding and margin (14 names).** One `Prop<Padding>` the parts merge into,
-    an inactive arm contributing the merge's *identity* rather than a zero: `if @pressed { p=16 }` over
-    `p=4` reads 4 while the arm is off (probe: `padding_part_probe.rs`). Margin is the same field.
-  - **The replacing family: `is_overlay`, `overscroll`, `isolate_children`, `w`, `h`, `z`, `transform`,
-    `visible`, both scroll offsets.** One-value props, so an arm is the base's `when` and an inactive
-    arm leaves the base standing (probe: `gated_value_probe.rs`: 100 → 320 → 100). The three layout
-    ones were static before, so `overscroll={producer}` is new.
-  - **The placement family landed 2026-12-16 (4 twins): `position`, `absolute`, `anchor`, `aspect_ratio`.**
-    `PlacementOverrides` holds one `Prop` per field and `resolve` folds them, with one rule stated once: an
-    anchor forces `absolute`, so a plain write and an arm cannot disagree (probe:
-    `placement_arm_probe.rs`). `absolute(on)` is `position(...)` under a name, not a second field.
-  - **The clip trio landed 2026-12-16: `clip`, `clip_x`, `clip_y`.** Two axes and three spellings, so
-    precedence is *order*: `ClipParts` keeps one `Prop<Option<bool>>` per statement (`None` = states
-    nothing about its axis, which is what an inert arm is) and folds them over `clip` where it is read —
-    no rank in the `Copy + Eq + Hash` type the hit test compares (probe: `clip_arm_probe.rs`).
-  - **4 twins and two `prop_when` remain.** `scrollable` implies `clip`, so a gated one gates a side
-    effect; `scroll` names a viewport rather than a value; `x`/`y` are blocked by the transition finding
-    below.
-  - **The flow family landed 2026-12-16 (9 twins): `col`, `row`, `justify`, `items`, `place`, `gap`,
-    `gap_x`, `gap_y`, `flow_wrap`.** `FlowOverrides` holds one `Prop` per field over the static `layout`
-    and the snapshot folds them, so a live field is live because the drain re-resolves that snapshot —
-    the same reason `margin` is (probe: `flow_arm_probe.rs` moves a child 28 → 60 → 28).
-  - **The component tag's half closed 2026-12-16 without any refactor**: `DynamicBindings` gained a
-    `margin` rule, so `if @open { m=8 }` merges over the body's margin per frame.
-  - **The transition finding, still true.** The gated `x`/`y` path consumes the arm list *as data* —
-    `transition.gates(fallback).gate_all(gates)` in `into_def` — because interpolation needs each gate
-    separately to animate an arm activating or deactivating, which a composed `Prop` cannot hand back.
-    So a naive deletion costs animated gated motion: the transition layer learns to read a composed
-    prop's gates, or the property is decided away, before the setters go.
-
-  ```rust
-  // today — two doors for one concept: a setter, and a conditional twin per prop
-  <g w={100} if @hovered { w=320 } />      // through `w_when`, one of 44
-  <g w={@progress * 300.0} />              // already `Prop::dynamic`, no twin needed
-  // after — one door: the arm composes the prop, and no `_when` setter exists
-  <g w={Prop::from(100.0).when(|| hovered, 320.0)} />
-  ```
+- [ ] 🧭 **The `*_when` family is gone; what is left is one bag and one schema flag** — 41 names, 41
+  twins deleted (2026-12-16). `GroupElement::gated(condition, |g| g.p(8))` runs the *ordinary* setter with
+  the condition in force, the schema marks the name `GATED`, and the setter composes the arm itself; the
+  `conditional_layout` action list that backed the rest is deleted outright, so a conditional declaration
+  has exactly one lowering left.
+  - Why it took a shape per family rather than one: a *part* merges (`arm_part`, identity when off), a
+    *value* composes (`arm_or`, the base when off), a *flow field* composes over the caller's own write
+    (`flow_field`), a *clip* is three statements whose precedence is write order (`ClipParts`), and a
+    *pose* is the one slot whose arms are kept as a list because `transition=` animates each gate
+    separately (`x`/`y` push into `Conditional<T>` from the plain setter). Each is one rule stated once.
+  - Where: `elements/src/group/{mod,shorthands,flow_overrides,placement_overrides,clip_parts}.rs`,
+    `dsl/surface.rs` (the component tag's half), `elements/schema/src/lib.rs`.
+  - Gate: `rg "fn [a-z0-9_]+_when\b"` finds only the two `prop_when` (user props) — **met 2026-12-16**;
+    `conditional_setters_probe.rs` still pins the 41 setters under `always()`.
+  - **What still stands between here and one door:** the `PropsWhen` bag on component tags (a call-site arm
+    on a component still rides `__when_bag` for painted slots), and the `CONDITIONAL` flag beside `GATED`
+    — a name can be written unconditionally, conditionally, or both, and the flag is what picks the
+    lowering. Deleting the flag needs every remaining `CONDITIONAL`-only name to be `GATED` first, which
+    is now true of every layout name and not of the painted slots.
 
 - [ ] 🧭 **An axis can be republished on an inner element** — `@=axes` publishes a whole declared group
   and is landed; `@hovered={hovered}` does not exist, because `Axis::set` takes the declared type and

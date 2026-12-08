@@ -202,6 +202,11 @@ fragment but an opening example may not.
     take a value *or* a producer (`overscroll={producer}`), which the reference lists as plain values.
     The rule a page can state in one line: a part merges, a value composes, and an arm that is off
     leaves whatever the box already said.
+  - Scroll half (2026-12-16): `scrollable` takes an arm, and what being a viewport *implies* — it clips,
+    it scrolls, it gets a rubber band — is one rule rather than three writes, so the page says it once:
+    `axis=` makes the box a viewport and implies the rest; an arm may withdraw the hint but not the clip.
+    `scroll` (the axis itself) is a *node kind*, not a value: an arm there is refused, and the page says
+    why — a viewport is registered at build, so a conditional one would be a lie.
   - Clip half (2026-12-16): `clip`, `clip-x` and `clip-y` compose an arm, and the reference must say the
     precedence is *write order* — `clip=true clip-x=false` cuts the vertical axis only, and an inert arm
     states nothing about its axis rather than `false`. A page that lists the three as independent

@@ -67,11 +67,14 @@ pub fn finalize_scroll(mut def: GroupElement) -> GroupElement {
         return def;
     };
 
-    let settled = axis.settle(def.overscroll.evaluate());
-    def.clip = settled.clip;
-    def.scrollable = settled.scrollable;
-    def.overscroll = riode_core::reactive::prop::Prop::Static(settled.overscroll);
-    def.layout.direction = settled.direction;
+    // A viewport is a *node kind*, so its identity is decided at build: whether this box is one at all,
+    // and which way its content flows. What being one implies (it clips, it gets a rubber band) is the
+    // layout fold's rule, stated once there — `axis="none"` is the case that needs the clip without the
+    // hint, which is why the settlement still states both here.
+    // Only the one fact the fold cannot derive: which way the content flows. Whether the box clips,
+    // whether it scrolls and how much band it spends are what *being* a viewport implies, and the layout
+    // fold states that once, so an author's arm and the axis cannot disagree about it.
+    def.layout.direction = axis.settle(def.overscroll.evaluate()).direction;
 
     def
 }
