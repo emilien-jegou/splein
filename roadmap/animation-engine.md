@@ -52,14 +52,6 @@ turns off every mechanism that makes frames cheap (chunk replay, retained layers
 and `cache.rs::chunk_key`'s translation-only tag (`0x5A`) cannot rescue cards that *grow*, because
 their content hash changes with size.
 
-- [ ] 📊 **Measure chunk replay during an engaged drag.** Record the replay hit rate and replay-ms vs
-  re-render-ms for a translating-only subtree while a drag is engaged. This is the one GPU-half
-  mechanism already in the tree, and the numbers decide whether extending it is worth anything.
-  - Why: the scroll-blit mechanism applied to animation is the only cheap path a drag frame has, and
-    nobody has measured whether it fires during one.
-  - Where: `crates/engines/riode-engine-wgpu/src/cache.rs` (`chunk_key`, `chunk_translation`),
-    `renderer/encode_census.rs`.
-  - Gate: a recorded hit rate and the two timings for one drag.
 - [ ] 🔬 **Cost the drag-time culling pass before queueing it.** Content clipped away by the drawer's
   edge or off-viewport does not need re-encoding, so a culling pass keyed on the animated clip could
   cut the encode slice proportionally to what is visible.
@@ -67,6 +59,14 @@ their content hash changes with size.
     cheaper.
   - Where: `crates/engines/riode-engine-wgpu/src/renderer/scene_build/`, `command/`.
   - Gate: a written estimate against the measured encode slice, after the scene graph is queryable.
+  - Measured (`tests/drag_replay.rs`): a 200-band subtree dragged under a repaint clip costs
+    **1 311 µs of encode+submit per frame** with replay on, against 2 747 µs with every reuse off.
+    Per draw that is ~6.5 µs, so the estimate this item was waiting for is arithmetic: a culling pass
+    that drops half the bands at the drawer's edge is worth ~650 µs a frame on this fixture, and one
+    that drops a tenth is worth nothing worth building. The same arithmetic on the five-band case
+    (338 µs / 5 draws = 67 µs per draw, but only 47 µs per frame saved in total) is the caution:
+    these are debug-build numbers on a software rasterizer, so read the per-draw slope against the
+    frame it is measured in, never the milliseconds.
 
 ## The planner
 
