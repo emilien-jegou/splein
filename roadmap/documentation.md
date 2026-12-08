@@ -150,7 +150,7 @@ fragment but an opening example may not.
 
 - [ ] 🧭 **A paint is nameable now, and the pages teach the unnameable path** (from `clunky.md`, the
   `riode::paint` namespace and `Paint::solid`/`Paint::gradient` landed 2026-12-16) — `fill={Paint::solid(0x…)}`,
-  `fill={harvest}`, `stroke={Stroke::new(…)}`, `underlay={Shadow::…}`, `mask={MaskBox::new(…)}` and
+  `stroke={Stroke::new(…)}`, `underlay={Shadow::…}`, `mask={MaskBox::new(…)}` and
   `filter={ColorMatrix::…}` now compile from app surface: `riode::paint` exports the painted-slot
   vocabulary, the prelude exports the six values an attribute takes (`Paint`, `Fill`, `Gradient`,
   `Stroke`, `Shadow`, `ColorMatrix`) plus the three mask terms, `Paint` gained `solid`/`gradient`, and
@@ -162,6 +162,16 @@ fragment but an opening example may not.
   write a bare `fill=` in a snippet need that line.
   - Gate: no `.mdx` fence names `riode_primitives`, `paint_vocabulary.rs` stays green, and the page that
     teaches `fill` shows both spellings lowering to the same `Paint`.
+
+- [ ] 🧭 **`@name` is an override, and no page says so** (found 2026-12-16 while closing `axes.md`'s
+  "`@name` is dropped on a component tag" as *wrong*) — the claim was that a component tag throws the
+  attribute away. It does not: `@name={expr}` is collected and the conditions on that same tag read it
+  (`engine/ast.rs`, `component_when_entries` → `cond_exposed`), so it is the storybook/snapshot override that
+  works today. What it does *not* do is reach the component or read the child's state, which is the
+  interface the axes work is for. The pages that show `@name` should say which of the two it is, and
+  the axes pages should not exist until the interface lands.
+  - Gate: the page that shows `@hovered={true}` calls it an override, and no page teaches it as a
+    child→parent read.
 
 ## Found by the 2026-12-15 audit
 
