@@ -359,6 +359,17 @@ fragment but an opening example may not.
   - Gate: the typography page shows `fw="semibold"` and `fw=600` as the same thing, and
     `font_weight_probe` is cited.
 
+- [ ] 🧭 **A context read is a child, and no page says so** (from `clunky.md`, 2026-12-16) — `{title}`
+  with a `Ctx<String>` in child position now becomes the container's run, resolved through the nearest
+  provider: the read is the marker a prop slot already takes (`map` to a string, `Prop::Context`
+  carries it), so it stays lazy and a `get_or_else` fallback is never an incident. The page that
+  teaches providers shows the value in a prop; it should show it in a run too, since "put it in
+  context and paint it" is the two-line version of what the section demonstrates.
+  - Why: the one handle the child slot refused was the one the provider section hands the reader.
+  - Where: `documentation/src/components/sections/` (the context/provider page, and the
+    interpolation table that lists what a child may be).
+  - Gate: the provider page's fence paints a `Ctx<String>` directly, and `context_child_probe` is cited.
+
 ## Found by the 2026-12-15 audit
 
 These are holes the pass could not close from the documentation side: each one needs a decision or a

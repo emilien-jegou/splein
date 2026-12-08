@@ -73,14 +73,6 @@ item carries a priority: `p1` is "an app author meets this today".
 
 ## p2 — the shape is wrong, the work is larger
 
-- [ ] 🧭 **One `Child`, one `IntoSplice`** — the child slot has five doors (`IntoSplice` for elements, a
-  hand-enumerated text list, `Vec<Element>`, `child_segments`, `children_of`) because the element blanket
-  cannot be proven disjoint from a blanket over `IntoProp<String>`.
-  - Why: `{label}` works for `String`, `Prop<String>`, `Signal<T: Display>` and not for `Ctx<T>`, and the
-    list is maintained by hand.
-  - Where: `riode-core/src/dsl/splice.rs`.
-  - Gate: `{ctx}` is a child, and the enumeration is one `From` impl per source.
-
 - [ ] 🧭 **A component's dispatch macro leaves crate-root scope** — `#[macro_export] macro_rules! Card_attr`
   means two components named `Card` in two modules collide crate-wide, and `<module::Card>` is refused, so
   there is no workaround.

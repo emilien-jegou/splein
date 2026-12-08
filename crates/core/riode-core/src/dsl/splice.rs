@@ -27,7 +27,8 @@ pub type Run<'a> = &'a mut dyn FnMut(Prop<String>) -> Element;
     message = "`{Self}` cannot be a child",
     label = "neither an element nor text",
     note = "a child is an element (`IntoElement`), a `Vec` of them, or text: `String`, `&'static str`, \
-            `Prop<String>`, a number or a `bool`, and any `Signal`/`Computed` of a displayable value"
+            `Prop<String>`, a number or a `bool`, and any `Signal`/`Computed`/`Ctx` of a displayable \
+            value"
 )]
 ///
 /// A value that is neither fails to compile, and the failure is this bound:
@@ -115,6 +116,19 @@ impl_display_splice!(f32, i32, u32, usize, isize, bool);
 impl<T: std::fmt::Display + Clone + 'static> IntoSplice for Signal<T> {
     fn splice_into(self, out: &mut Vec<Element>, run: Run<'_>) {
         out.push(run(self.map(|value| value.to_string()).into_prop()));
+    }
+}
+
+/// A context read is a child when what it resolves to is displayable.
+///
+/// `{label}` with a `Ctx<String>` was the one handle the child slot refused: `Signal` and
+/// `Computed` both spliced and the provider's read did not, so the value an app had just put in
+/// context had to be copied into a signal before a run could show it. The read stays lazy — it
+/// resolves through the ambient node, exactly as it does in a prop slot — and `map` is what turns
+/// its `T` into the string the run carries.
+impl<T: std::fmt::Display + Clone + 'static> IntoSplice for Ctx<T> {
+    fn splice_into(self, out: &mut Vec<Element>, run: Run<'_>) {
+        out.push(run(Prop::Context(self.map(|value| value.to_string()))));
     }
 }
 
