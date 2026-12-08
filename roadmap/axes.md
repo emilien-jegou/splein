@@ -307,17 +307,21 @@ impl<T: Clone + 'static> Axis<T> {
 3. ✓ **landed** Condition lowering: `#binding` is the tag's accessor, so `<g if @hovered>` reads
    `Axis<bool>` and `<Comp if @progress >= 0.8>` reads `Axis<f32>` — `typed_condition_probe.rs` pins
    both the threshold arm and that the handle and the arm read one value.
-4. ✓ **landed** `Axis<bool>::is_set` — a flag reads `false` when nothing wrote it, and the method
+4. ✓ **landed** negation: `if !@hovered` and `if @a && !@b` now parse (`rstml` gains a `negated`
+   field on the condition and each joined predicate) and lower to `!(…)` around the read —
+   `typed_condition_probe::a_predicate_can_be_negated` pins that a box drops its fill the moment the
+   pointer arrives.
+5. ✓ **landed** `Axis<bool>::is_set` — a flag reads `false` when nothing wrote it, and the method
    exists only for `Axis<bool>`, so a bare `if @progress` is a "no method" error instead of a
    plausible `false`.
-5. Value position: the `Prop::dynamic` wrapper, plus the `IntoProp<Args> for Prop<T>` pairs a typed
+6. Value position: the `Prop::dynamic` wrapper, plus the `IntoProp<Args> for Prop<T>` pairs a typed
    prop needs. **It needs a token pre-pass**: `@name` is only valid in *name* position
    (`rstml::NodeName::Exposed`), so `w={@progress * 300.0}` does not parse as an `Expr` today. The
    pass rewrites `@ident` inside each tag's attribute brace groups before rstml sees the stream,
    substituting the same accessor the conditions use, and marks the value live.
-6. `Axis::set` + `IntoAxis` for override and forward, replacing the `IntoProp::<bool>` coercion in
+7. `Axis::set` + `IntoAxis` for override and forward, replacing the `IntoProp::<bool>` coercion in
    `axis_writes`.
-7. A probe per remaining position: a typed value, a struct axis, a forward.
+8. A probe per remaining position: a typed value, a struct axis, a forward.
 
 ## p1 — an app author meets it now
 

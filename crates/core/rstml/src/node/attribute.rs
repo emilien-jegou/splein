@@ -16,9 +16,10 @@ use crate::{
     parser::recoverable::{ParseRecoverable, RecoverableContext},
 };
 
-/// One condition's parsed parts: the key, its comparison, its expression and
+/// One condition's parsed parts: the leading negation, the key, its comparison, its expression and
 /// the predicate chain.
 type ParsedCondition = (
+    Option<Token![!]>,
     NodeName,
     Option<ConditionalComparison>,
     Option<Expr>,
@@ -239,6 +240,8 @@ pub enum NodeAttribute {
 #[derive(Clone, Debug)]
 pub struct ConditionalAttribute {
     pub keyword_if: Ident,
+    /// `if !@hovered` — the predicate is negated.
+    pub negated: Option<Token![!]>,
     pub exposed_key: NodeName,
     pub comparison: Option<ConditionalComparison>,
     pub expected: Option<Expr>,
@@ -264,6 +267,8 @@ pub enum ConditionalComparison {
 
 #[derive(Clone, Debug)]
 pub struct ConditionalPredicate {
+    /// `if @a && !@b` — this one predicate is negated.
+    pub negated: Option<Token![!]>,
     pub exposed_key: NodeName,
     pub comparison: Option<ConditionalComparison>,
     pub expected: Option<Expr>,
@@ -272,7 +277,7 @@ pub struct ConditionalPredicate {
 impl ConditionalAttribute {
     fn parse_recoverable(parser: &mut RecoverableContext, input: ParseStream) -> syn::Result<Self> {
         let keyword_if = input.call(Ident::parse_any)?;
-        let (exposed_key, comparison, expected, additional) = if input.peek(Paren) {
+        let (negated, exposed_key, comparison, expected, additional) = if input.peek(Paren) {
             let content;
             syn::parenthesized!(content in input);
             let parsed = Self::parse_condition(&content)?;
@@ -294,6 +299,7 @@ impl ConditionalAttribute {
         });
         Ok(Self {
             keyword_if,
+            negated,
             exposed_key,
             comparison,
             expected,
@@ -305,6 +311,7 @@ impl ConditionalAttribute {
     fn parse_condition(
         input: ParseStream,
     ) -> syn::Result<ParsedCondition> {
+        let negated = Self::parse_negation(input)?;
         let exposed_key = NodeName::parse(input)?;
         if !matches!(exposed_key, NodeName::Exposed(_, _)) {
             return Err(syn::Error::new(
@@ -323,6 +330,7 @@ impl ConditionalAttribute {
                 None
             };
             let Some(join) = join else { break };
+            let negated = Self::parse_negation(input)?;
             let exposed_key = NodeName::parse(input)?;
             if !matches!(exposed_key, NodeName::Exposed(_, _)) {
                 return Err(syn::Error::new(
@@ -334,13 +342,24 @@ impl ConditionalAttribute {
             additional.push((
                 join,
                 ConditionalPredicate {
+                    negated,
                     exposed_key,
                     comparison,
                     expected,
                 },
             ));
         }
-        Ok((exposed_key, comparison, expected, additional))
+        Ok((negated, exposed_key, comparison, expected, additional))
+    }
+
+    /// `!` before a predicate. `!` and `!=` are told apart by lookahead: `!=` belongs to the
+    /// comparison of the *previous* predicate and is consumed there.
+    fn parse_negation(input: ParseStream) -> syn::Result<Option<Token![!]>> {
+        if input.peek(Token![!]) && !input.peek(Token![!=]) {
+            Ok(Some(input.parse()?))
+        } else {
+            Ok(None)
+        }
     }
 
     fn parse_expected(
@@ -383,6 +402,9 @@ impl ConditionalAttribute {
 impl quote::ToTokens for ConditionalAttribute {
     fn to_tokens(&self, tokens: &mut TokenStream) {
         self.keyword_if.to_tokens(tokens);
+        if let Some(negated) = &self.negated {
+            negated.to_tokens(tokens);
+        }
         self.exposed_key.to_tokens(tokens);
         if let Some(comparison) = &self.comparison {
             comparison.to_tokens(tokens);
@@ -394,6 +416,9 @@ impl quote::ToTokens for ConditionalAttribute {
             match join {
                 ConditionalJoin::And(token) => token.to_tokens(tokens),
                 ConditionalJoin::Or(token) => token.to_tokens(tokens),
+            }
+            if let Some(negated) = &predicate.negated {
+                negated.to_tokens(tokens);
             }
             predicate.exposed_key.to_tokens(tokens);
             if let Some(comparison) = &predicate.comparison {

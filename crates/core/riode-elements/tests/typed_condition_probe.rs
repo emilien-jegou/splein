@@ -99,6 +99,40 @@ mod probe {
         );
     }
 
+
+    /// `if !@hovered` — a predicate can be negated, on its own or inside a join, and the read is
+    /// still the declaration's own accessor.
+    #[test]
+    fn a_predicate_can_be_negated() {
+        let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+        runtime.borrow_mut().begin_build_window();
+        let cx = Cx::new(Rc::clone(&runtime));
+        let root: Element = cx.enter_keyed("rest", || {
+            view! {
+                <g w=200.0 h=200.0 if !@hovered { fill=0x00FF00 } />
+            }
+            .into_element()
+        });
+        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 200, 200);
+        runtime.borrow_mut().end_build_window(true);
+        engine.advance(1.0 / 60.0);
+        engine.frame();
+        assert_eq!(
+            materials(&engine),
+            1,
+            "`!@hovered` holds before the pointer arrives"
+        );
+
+        engine.queue_pointer_move(100.0, 100.0);
+        engine.advance(1.0 / 60.0);
+        engine.frame();
+        assert_eq!(
+            materials(&engine),
+            0,
+            "the same box drops its fill once `@hovered` is set"
+        );
+    }
+
     /// The handle's own typed reader agrees with what the arm saw, so the two are one value read
     /// two ways rather than two paths that could disagree.
     #[test]

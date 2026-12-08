@@ -38,6 +38,7 @@ pub(crate) fn condition_expression(
     exposed: &HashMap<String, TokenStream2>,
 ) -> syn::Result<TokenStream2> {
     fn predicate(
+        negated: Option<&syn::Token![!]>,
         key: &NodeName,
         comparison: Option<&ConditionalComparison>,
         expected: Option<&syn::Expr>,
@@ -56,20 +57,19 @@ pub(crate) fn condition_expression(
                 format!("view!: condition uses `@{name}` without an exposed binding"),
             )
         })?;
-        Ok(
-            if let (Some(comparison), Some(expected)) = (comparison, expected) {
-                quote! {
-                    (#binding).get() #comparison (#expected)
-                }
-            } else {
-                quote! {
-                    (#binding).is_set()
-                }
-            },
-        )
+        let test = if let (Some(comparison), Some(expected)) = (comparison, expected) {
+            quote! { (#binding).get() #comparison (#expected) }
+        } else {
+            quote! { (#binding).is_set() }
+        };
+        Ok(match negated {
+            Some(not) => quote! { #not(#test) },
+            None => test,
+        })
     }
 
     let mut conjunction = predicate(
+        conditional.negated.as_ref(),
         &conditional.exposed_key,
         conditional.comparison.as_ref(),
         conditional.expected.as_ref(),
@@ -78,6 +78,7 @@ pub(crate) fn condition_expression(
     let mut disjunctions = Vec::new();
     for (join, next) in &conditional.additional {
         let next_expression = predicate(
+            next.negated.as_ref(),
             &next.exposed_key,
             next.comparison.as_ref(),
             next.expected.as_ref(),
