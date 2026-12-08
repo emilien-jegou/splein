@@ -34,7 +34,7 @@ pub(crate) fn children_vec(children: &[ViewNode], flow: &FlowTables) -> syn::Res
     }
     // A container that owns no typography of its own lends `text::run`: the child
     // value decides whether that run is ever built.
-    let elements = crate::runtime_paths::elements_path();
+    let elements = riode_macro_support::runtime_paths::elements_path();
     Ok(quote! {
         {
             let mut __riode_kids: ::std::vec::Vec<::riode::__contract::Element> = ::std::vec::Vec::new();
@@ -83,7 +83,7 @@ pub(crate) fn child_expr(node: &ViewNode, flow: &FlowTables) -> syn::Result<Toke
             // tracked computed lands in the same `IntoProp<String>` slot a
             // literal would. Hole-free literals stay `&str`.
             let content = super::interpolate::text_child(&t.value_string());
-            let elements = crate::runtime_paths::elements_path();
+            let elements = riode_macro_support::runtime_paths::elements_path();
             Ok(
                 quote! { ::std::vec![::riode::__contract::IntoElement::into_element(#elements::text::build().child(#content))] },
             )
@@ -98,14 +98,14 @@ pub(crate) fn child_expr(node: &ViewNode, flow: &FlowTables) -> syn::Result<Toke
                 }
                 other => quote! { #other },
             };
-            let elements = crate::runtime_paths::elements_path();
+            let elements = riode_macro_support::runtime_paths::elements_path();
             Ok(quote! {
                 ::riode::__contract::view_child(#inner, &mut #elements::text::run)
             })
         }
         Node::Fragment(f) => {
             let kids = children_vec(&f.children, flow)?;
-            let elements = crate::runtime_paths::elements_path();
+            let elements = riode_macro_support::runtime_paths::elements_path();
             Ok(quote! {
                 ::riode::__contract::view_child(#kids, &mut #elements::text::run)
             })

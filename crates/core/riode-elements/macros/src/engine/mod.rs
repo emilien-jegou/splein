@@ -70,7 +70,7 @@ pub(crate) fn view_expand(tokens: TokenStream2) -> syn::Result<TokenStream2> {
                     // interpolation, same as any text child.
                     let s = t.value_string();
                     let content = interpolate::text_child(&s);
-                    let elements = crate::runtime_paths::elements_path();
+                    let elements = riode_macro_support::runtime_paths::elements_path();
                     quote! { ::riode::__contract::IntoElement::into_element(#elements::text::build().child(#content)) }
                 }
                 Node::Block(b) => {

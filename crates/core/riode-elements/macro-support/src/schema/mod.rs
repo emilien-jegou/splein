@@ -4,10 +4,10 @@
 // questions and a new grammar needs no edit here.
 
 mod group;
-pub(super) mod namespace;
+pub mod namespace;
 
-pub(crate) use namespace::{is_flat_member, is_namespaced, resolve};
-pub(crate) use group::{
+pub use namespace::{is_flat_member, is_namespaced, resolve};
+pub use group::{
     axis_property, conditional_group_property, flow_property, group_builtin, group_grammar,
     text_grammar, viewport_property, Grammar,
 };
@@ -18,7 +18,7 @@ pub(crate) use group::{
 /// reaches the grammar (`fill=0x101014` lowers to `Color::from(0x101014)` and works). An integer
 /// above `0xFFFFFF` cannot mean what it looks like — `Color::from` reads 24 bits and forces
 /// `a = 1.0` — so the macro refuses it and names the string form instead.
-pub(super) fn color_property(name: &str) -> bool {
+pub fn color_property(name: &str) -> bool {
     let name = name.strip_prefix("text:").unwrap_or(name);
     matches!(
         name,
@@ -28,11 +28,11 @@ pub(super) fn color_property(name: &str) -> bool {
 
 /// Whether a tag is one of the container tags: `<g>`, its long spelling, and the two flow
 /// presets. Mirrors the engine's predicate; the property table owns its own vocabulary.
-pub(super) fn is_group_tag(target: &str) -> bool {
+pub fn is_group_tag(target: &str) -> bool {
     matches!(target, "g" | "group" | "col" | "row" | "scroll")
 }
 
-pub(super) fn removed_longhand(target: &str, name: &str) -> Option<&'static str> {
+pub fn removed_longhand(target: &str, name: &str) -> Option<&'static str> {
     let group = is_group_tag(target);
     let sized = group || matches!(target, "text" | "img" | "image" | "svg");
     match name {

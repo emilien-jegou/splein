@@ -21,7 +21,7 @@ use riode_grammar::namespace::{flatten, Namespace};
 /// `GroupElement` — that macro is the declaration of behaviour, this list is the declaration of
 /// spelling, and the compiler holds the two together because a member's setter is derived from its
 /// name.
-pub(crate) const ON_MEMBERS: &[&str] = &[
+pub const ON_MEMBERS: &[&str] = &[
     "blur",
     "click",
     "context-menu",
@@ -44,7 +44,7 @@ pub(crate) const ON_MEMBERS: &[&str] = &[
 ];
 
 /// Where a namespace's member list comes from.
-pub(crate) enum Members {
+pub enum Members {
     /// Stated beside the namespace, because nothing else states it.
     Declared(&'static [&'static str]),
     /// The property table's own rows with this namespace's prefix.
@@ -56,7 +56,7 @@ pub(crate) enum Members {
 }
 
 /// One namespace the element vocabulary declares.
-pub(crate) struct NamespaceDecl {
+pub struct NamespaceDecl {
     /// The word written before the colon.
     pub name: &'static str,
     /// Where its members come from.
@@ -64,7 +64,7 @@ pub(crate) struct NamespaceDecl {
 }
 
 /// Every namespace the element vocabulary declares.
-pub(crate) const NAMESPACES: &[NamespaceDecl] = &[
+pub const NAMESPACES: &[NamespaceDecl] = &[
     NamespaceDecl {
         name: "on",
         members: Members::Declared(ON_MEMBERS),
@@ -111,7 +111,7 @@ impl NamespaceDecl {
 }
 
 /// Whether a key carries a namespace: `on:click` is namespaced, `gap` is not.
-pub(crate) fn is_namespaced(key: &str) -> bool {
+pub fn is_namespaced(key: &str) -> bool {
     riode_grammar::namespace::split(key).is_some()
 }
 
@@ -121,7 +121,7 @@ pub(crate) fn is_namespaced(key: &str) -> bool {
 /// written before the namespace says, and both reach the same setter. So the flat spelling stays
 /// legal, and this is what keeps it recognised as the engine's own vocabulary rather than a named
 /// prop nobody declared.
-pub(crate) fn is_flat_member(key: &str) -> bool {
+pub fn is_flat_member(key: &str) -> bool {
     NAMESPACES.iter().any(|declared| {
         key.strip_prefix(&format!("{}_", declared.name))
             .is_some_and(|member| declared.owns(member))
@@ -129,7 +129,7 @@ pub(crate) fn is_flat_member(key: &str) -> bool {
 }
 
 /// The namespaces that exist, as the message fragment an error names them by.
-pub(crate) fn known_list() -> String {
+pub fn known_list() -> String {
     NAMESPACES
         .iter()
         .map(|namespace| format!("`{}`", namespace.name))
@@ -142,7 +142,7 @@ pub(crate) fn known_list() -> String {
 /// The `Err` is a finished sentence about why the key reaches nothing — an unknown namespace, or a
 /// member the namespace does not own — because a namespace nobody can enumerate from the call site
 /// is a namespace whose typos are unexplained.
-pub(crate) fn resolve(namespace: &str, member: &str) -> Result<String, String> {
+pub fn resolve(namespace: &str, member: &str) -> Result<String, String> {
     let Some(declared) = NAMESPACES
         .iter()
         .find(|candidate| candidate.name == namespace)

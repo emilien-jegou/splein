@@ -70,11 +70,11 @@ pub use riode_elements::{g, group, svg};
 // The call-site grammar macros. Every one of them parses its literal with the
 // same `riode-grammar` parser the matching `view!` attribute uses at startup, so
 // a typo is a build error here rather than a panic in the app.
-pub use riode_elements_macros::{drag, text_shadow, transition};
+pub use riode_prop_macros::{drag, text_shadow, transition};
 /// `filter!("saturate 0.5, grayscale")` — a `ColorMatrix`, parsed while compiling.
 ///
 /// Documented in full at [`grammar::filter`].
-pub use riode_elements_macros::filter;
+pub use riode_prop_macros::filter;
 // The drag spec and the node it binds to: `drag!("…")` builds the value,
 // `.bind()` claims this node's slots for it. The spec is also `FromStr`, for
 // data that only exists at run time.
@@ -187,7 +187,7 @@ pub mod grammar {
     /// - Errors: a span error naming the function and the argument it wanted.
     /// - Run-time twin: `ColorMatrix::from_str`.
     /// - Rust equivalent: `ColorMatrix::saturate(0.5).compose(&ColorMatrix::grayscale())`.
-    pub use ::riode_elements_macros::filter;
+    pub use ::riode_prop_macros::filter;
     /// The `stroke` grammar.
     ///
     /// - Vocabulary: `<width> [<colour>]` — the width takes a `px` suffix, the colour is any colour

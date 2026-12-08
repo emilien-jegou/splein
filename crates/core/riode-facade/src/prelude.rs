@@ -37,4 +37,5 @@ pub use crate::{drag, transition};
 // They share their names with `riode::grammar` modules and with props of the
 // same name; a macro lives in its own namespace, so all of them coexist.
 pub use crate::{fill, filter, mask, outline, shadow, shape, sizing, stroke, text_shadow, transform};
-pub use riode_elements_macros::{include_image, include_svg, view, LeafElement, ViewProps};
+pub use riode_elements_macros::{include_image, include_svg, view, LeafElement};
+pub use riode_prop_macros::ViewProps;

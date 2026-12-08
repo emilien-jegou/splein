@@ -55,15 +55,6 @@ diagnostics; `view!` lowering emits the property's macro path and knows nothing 
   - Gate: `riode-engine-wgpu/Cargo.toml` has no `riode-primitives` dependency; engine tests
     still compose a group.
 
-- [ ] 🧱 **Split `riode-elements-macros` into `riode-prop-macros` and `riode-view-macros`** —
-  `riode-primitives` needs only `ViewProps` + `parse_prop!`, but the same crate holds `view!`,
-  `LeafElement`, `include_svg!` and therefore `resvg`, `tiny-skia`, `image`,
-  `maio-macro-support`.
-  - Why: writing a paint stage currently compiles an SVG rasterizer.
-  - Where: `crates/core/riode-elements/macros/`, `riode-primitives/Cargo.toml`.
-  - Gate: `riode-primitives`'s dependency tree contains no SVG/image crate; primitives' tests
-    still expand `parse_prop!`.
-
 ## Decisions that bind
 
 - `fill` is the name for the painted slot; `material` is rejected as a third name for it.

@@ -6,7 +6,7 @@ pub mod verbatim;
 
 use riode::foundation::{Approximation, Geo, Needs, Outsets, Pass, Reach};
 use riode::impl_chain_group_prop;
-use riode_elements_macros::ViewProps;
+use riode_prop_macros::ViewProps;
 
 /// Which optical model resolves the seven handles.
 ///

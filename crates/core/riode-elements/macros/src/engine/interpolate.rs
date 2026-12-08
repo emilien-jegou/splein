@@ -1,6 +1,6 @@
 // Responsibility: The `view!` text-interpolation lowering — holed literals become tracked computed strings.
 
-use super::super::holes;
+use riode_macro_support::holes;
 use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
 

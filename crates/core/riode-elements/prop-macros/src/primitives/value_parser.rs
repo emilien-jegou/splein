@@ -6,7 +6,7 @@ mod imports {
     pub(super) use syn::LitStr;
 
     /// The crate's one brace scanner, which the holes split and `view!`'s text interpolation share.
-    pub(super) use super::super::super::holes;
+    pub(super) use riode_macro_support::holes;
 }
 
 mod color;

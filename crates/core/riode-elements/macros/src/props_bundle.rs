@@ -99,7 +99,7 @@ fn expand_impl(input: DeriveInput) -> syn::Result<TokenStream2> {
     // rewriter maps them (`::riode_elements` → `crate` here, the facade's
     // hidden re-export downstream). The dispatch macro's BODY is deliberately
     // left untouched — it resolves at its use sites.
-    let plain = crate::runtime_paths::rewrite(quote! { #helpers });
+    let plain = riode_macro_support::runtime_paths::rewrite(quote! { #helpers });
     Ok(quote! {
         #dispatch
         #plain

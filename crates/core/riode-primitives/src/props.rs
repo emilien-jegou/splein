@@ -14,7 +14,7 @@ use crate::primitives::Squircle;
 use riode::dsl::ApplyGroupProp;
 use riode::foundation::{BlendMode, Color, LayerPaint};
 use riode::impl_chain_group_prop;
-use riode_elements_macros::ViewProps;
+use riode_prop_macros::ViewProps;
 
 pub use crate::primitives::fill::fill;
 pub use crate::primitives::glass::glass;

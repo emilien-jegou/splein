@@ -1,8 +1,8 @@
 // Responsibility: Routes property values through their owning literal parser.
 
-use super::super::schema::Grammar;
+use riode_macro_support::schema::Grammar;
 use crate::primitives::attr::{attr_method_at, attr_value, plain_method};
-use crate::runtime_paths::elements_path;
+use riode_macro_support::runtime_paths::elements_path;
 use proc_macro2::TokenStream as TokenStream2;
 use quote::{format_ident, quote};
 use rstml::node::KeyedAttribute;
@@ -50,7 +50,7 @@ fn grammar_call(
 /// spelling that can say alpha, so the integer form is refused where it is written rather than
 /// quietly flattened. Values up to `0xFFFFFF` are unambiguous and keep working.
 fn refuse_alpha_digit_color(key: &str, attr: &KeyedAttribute) -> syn::Result<()> {
-    if !super::super::schema::color_property(key) {
+    if !riode_macro_support::schema::color_property(key) {
         return Ok(());
     }
     let Some(syn::Expr::Lit(syn::ExprLit {
@@ -103,13 +103,13 @@ pub(super) fn lower(target: &str, key: &str, attr: &KeyedAttribute) -> syn::Resu
     refuse_alpha_digit_color(key, attr)?;
     let method = attr_method_at(attr)?;
     crate::primitives::attr::refuse_unbraced_struct_literal(key, attr)?;
-    if super::super::schema::is_group_tag(target) {
+    if riode_macro_support::schema::is_group_tag(target) {
         let literal = string_literal(attr);
         // `text:` carries the text element's grammar: `text:color="#fff"` parses through
         // `text::syntax::color`, the same parser `<text color="#fff">` uses. One grammar,
         // two tags — a container cannot drift from its own text element.
         if let Some(name) = key.strip_prefix("text:") {
-            let has_grammar = literal && super::super::schema::text_grammar(name).is_some();
+            let has_grammar = literal && riode_macro_support::schema::text_grammar(name).is_some();
             if has_grammar {
                 let elements = elements_path();
                 return Ok(grammar_call(
@@ -125,8 +125,8 @@ pub(super) fn lower(target: &str, key: &str, attr: &KeyedAttribute) -> syn::Resu
         // third shape. `material`, `overlay` and `effect` used to be listed here as stage arrays and
         // closures, and no schema row can ever name them — `fill` is the slot now (T5.1) — so the
         // branch that matched them was unreachable code that read like a supported spelling.
-        let grammar = super::super::schema::group_grammar(key)
-            .or_else(|| super::super::schema::group_grammar(&method));
+        let grammar = riode_macro_support::schema::group_grammar(key)
+            .or_else(|| riode_macro_support::schema::group_grammar(&method));
         if let Some(grammar) = grammar.filter(|_| literal) {
             let elements = elements_path();
             return Ok(grammar_call(
@@ -141,7 +141,7 @@ pub(super) fn lower(target: &str, key: &str, attr: &KeyedAttribute) -> syn::Resu
     let text_grammar = string_literal(attr) || key == "selection_fill" || key == "caret_fill";
     if target == "text" && text_grammar {
         let elements = elements_path();
-        let grammar = super::super::schema::group_grammar(key).unwrap_or(Grammar::Group);
+        let grammar = riode_macro_support::schema::group_grammar(key).unwrap_or(Grammar::Group);
         return Ok(grammar_call(
             grammar,
             quote! { #elements::text::syntax },
@@ -157,7 +157,7 @@ pub(super) fn lower(target: &str, key: &str, attr: &KeyedAttribute) -> syn::Resu
         })) = crate::primitives::attr::attr_expr(attr)
         {
             let path = format_ident!("{target}");
-            let grammar = super::super::schema::group_grammar(key).unwrap_or(Grammar::Group);
+            let grammar = riode_macro_support::schema::group_grammar(key).unwrap_or(Grammar::Group);
             return Ok(property_call(grammar, quote! { #path }, &method, quote! { #value }));
         }
     }

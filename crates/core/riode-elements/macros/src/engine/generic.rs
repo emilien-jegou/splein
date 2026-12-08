@@ -23,7 +23,7 @@ fn extract_literal_str(attr: &rstml::node::KeyedAttribute) -> Option<String> {
 }
 
 pub(crate) fn is_group_builtin(key: &str) -> bool {
-    super::super::schema::group_builtin(key)
+    riode_macro_support::schema::group_builtin(key)
 }
 
 /// Whether an attribute name is the engine's own vocabulary rather than a named prop: a flat
@@ -40,8 +40,8 @@ pub(crate) fn is_engine_owned(key: &str) -> bool {
     };
     is_group_builtin(key)
         || is_group_builtin(&method)
-        || crate::schema::is_namespaced(key)
-        || crate::schema::is_flat_member(key)
+        || riode_macro_support::schema::is_namespaced(key)
+        || riode_macro_support::schema::is_flat_member(key)
 }
 
 /// Whether a tag is one of the container tags: `<g>`, its long spelling, and the two flow
@@ -50,7 +50,7 @@ pub(crate) fn is_engine_owned(key: &str) -> bool {
 pub(crate) fn is_group_tag(tag: &str) -> bool {
     // One list, in `schema`: a tag that gained the container surface here and not there
     // would lower its children as elements but type-check its props as a container.
-    crate::schema::is_group_tag(tag)
+    riode_macro_support::schema::is_group_tag(tag)
 }
 
 fn is_text_named_prop(key: &str) -> bool {
@@ -65,7 +65,7 @@ fn is_builtin_element(tag: &str) -> bool {
 }
 
 fn reject_longhand(target: &str, name: &str, span: impl quote::ToTokens) -> syn::Result<()> {
-    if let Some(short) = super::super::schema::removed_longhand(target, name) {
+    if let Some(short) = riode_macro_support::schema::removed_longhand(target, name) {
         return Err(syn::Error::new_spanned(
             span,
             format!("`{name}` is no longer a property; use `{short}`"),
@@ -86,7 +86,7 @@ fn reject_flow(
     conditional: bool,
     span: impl quote::ToTokens,
 ) -> syn::Result<()> {
-    let message = if super::super::schema::axis_property(name) {
+    let message = if riode_macro_support::schema::axis_property(name) {
         if is_group_tag(target) && !matches!(target, "g" | "group") {
             format!("view!: `<{target}>` already states its main axis; drop `{name}`")
         } else if conditional {
@@ -96,7 +96,7 @@ fn reject_flow(
         } else {
             format!("view!: `{name}` is not an attribute: state the axis with `<col>` or `<row>`")
         }
-    } else if super::super::schema::flow_property(name) && matches!(target, "g" | "group") {
+    } else if riode_macro_support::schema::flow_property(name) && matches!(target, "g" | "group") {
         format!(
             "view!: `{name}` states how a container's children flow, so it belongs to \
              `<col>`/`<row>`, not `<{target}>`"
@@ -118,7 +118,7 @@ fn reject_viewport(
     name: &str,
     span: impl quote::ToTokens,
 ) -> syn::Result<()> {
-    if target == "scroll" || !super::super::schema::viewport_property(name) {
+    if target == "scroll" || !riode_macro_support::schema::viewport_property(name) {
         return Ok(());
     }
     Err(syn::Error::new_spanned(
@@ -187,7 +187,7 @@ fn lower_conditional_attributes(
                     ));
                 }
                 let is_conditional_layout = is_group_tag(target)
-                    && super::super::schema::conditional_group_property(&key).is_some();
+                    && riode_macro_support::schema::conditional_group_property(&key).is_some();
                 if (is_group_tag(target)
                     && is_engine_owned(&key)
                     && !is_conditional_layout)
@@ -213,7 +213,7 @@ fn lower_conditional_attributes(
                     syn::Error::new_spanned(attr, "view!: missing conditional predicate")
                 })?;
                 if is_group_tag(target) {
-                    if let Some(property) = super::super::schema::conditional_group_property(&key)
+                    if let Some(property) = riode_macro_support::schema::conditional_group_property(&key)
                     {
                         let method = format_ident!("{}_when", property.setter);
                         if property.takes_value {
@@ -526,7 +526,7 @@ fn apply_attributes(
             // bare `prop::<text_shadow>` made the author import the marker struct to write the
             // attribute at all. `view!` names the type; the author names the value.
             let prop = format_ident!("{}", key);
-            let elements = crate::runtime_paths::elements_path();
+            let elements = riode_macro_support::runtime_paths::elements_path();
             let value = lower_prop_value(tag, &key, attr)?;
             out = quote! { #out.prop::<#elements::text::props::#prop>(#value) };
             continue;
@@ -705,7 +705,7 @@ pub(crate) fn expand(cx: EngineContext) -> syn::Result<TokenStream2> {
     // inside the elements crate itself, where the tag is not in scope.
     // Third-party tags keep the bare tag: the call-site import resolves them.
     let tag_ident: TokenStream2 = if is_builtin_element(&tag) {
-        let elements = crate::runtime_paths::elements_path();
+        let elements = riode_macro_support::runtime_paths::elements_path();
         match tag.as_str() {
             // The tag is not the module: `img` is the `<image>` tag, and `<scroll>` is the
             // viewport preset of the group element, which lives with the other presets.
@@ -715,7 +715,7 @@ pub(crate) fn expand(cx: EngineContext) -> syn::Result<TokenStream2> {
             // children through a handle and owns no props of the element
             // domain, so it addresses the runtime crate directly.
             "portal" => {
-                let runtime = crate::runtime_paths::facade_path();
+                let runtime = riode_macro_support::runtime_paths::facade_path();
                 quote! { #runtime::dsl::portal }
             }
             other => {
@@ -787,7 +787,7 @@ mod builtin_tests {
     fn builtin_and_custom_properties_remain_distinct() {
         assert!(is_group_builtin(Size::W.name()));
         assert!(!is_group_builtin("on_click"), "the namespace owns the event names now");
-        assert!(crate::schema::is_flat_member("on_click"));
+        assert!(riode_macro_support::schema::is_flat_member("on_click"));
         assert!(!is_group_builtin("fill"));
         assert!(!is_group_builtin("custom_property"));
     }
@@ -804,7 +804,7 @@ fn axis_seeded_exposed(
     let mut checks = Vec::new();
     for name in &scan.axis_conditions {
         let name_lit = syn::LitStr::new(name, proc_macro2::Span::call_site());
-        let elements = crate::runtime_paths::elements_path();
+        let elements = riode_macro_support::runtime_paths::elements_path();
         checks.push(quote! {
             const _: () = assert!(
                 ::riode::dsl::axis::declares(#elements::group::AXES, #name_lit),
@@ -834,7 +834,7 @@ fn axis_seeded_exposed(
 fn append_paragraph(out: TokenStream2, el: &Element) -> syn::Result<TokenStream2> {
     use crate::primitives::attr::attr_value;
 
-    let elements = crate::runtime_paths::elements_path();
+    let elements = riode_macro_support::runtime_paths::elements_path();
     // `on:click` is the interactive half of T5.3: the handler rides the span
     // (never the shaping cache key) and fires when a click lands on its bytes.
     const SPAN_ATTRS: &[&str] = &["fw", "fs", "color", "italic", "on:click", "selection"];

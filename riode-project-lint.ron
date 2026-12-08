@@ -41,6 +41,7 @@
         // Procedure macros: a panic here is a compile error in the *caller's*
         // build, and a compiler diagnostic by design.
         "crates/core/riode-elements/macros/",
+        "crates/core/riode-elements/prop-macros/",
 
         // API-contract panics with no representable fallback: a wrong answer
         // would be worse than a loud stop, and the epoch check makes the

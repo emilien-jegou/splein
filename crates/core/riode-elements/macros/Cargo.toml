@@ -3,7 +3,7 @@ name = "riode-elements-macros"
 version = "0.2.0"
 edition = "2021"
 publish = true
-description = "Element-owned RSX and build-time asset macros for the Aurora UI"
+description = "Element-owned RSX and build-time asset macros for the Aurora UI — the view half, beside riode-prop-macros"
 license = "OSL-3.0"
 
 [lib]
@@ -21,13 +21,18 @@ image = { version = "0.25", default-features = true }
 
 # Grammar text layer: the proc macros own the span, this owns the grammar.
 riode-grammar = { path = "../../riode-grammar", version = "0.2.0" }
+# Holes, runtime paths and the attribute table's answers, shared with the property half.
+riode-macro-support = { path = "../macro-support", version = "0.2.0" }
 
 # Asset engine: registration lives in the support crate so the same resolution,
 # sizing policy and journal append serve every consumer's proc macro.
 maio-macro-support = { path = "../../../maio/maio-macro-support", version = "0.1.0" }
 riode-elements-tasks = { path = "../tasks", version = "0.2.0" }
-# The element property table: one copy, read here and by anything else that must ask it a question.
-riode-elements-schema = { path = "../schema", version = "0.2.0" }
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+# Only the lowering tests ask the property table a question about its own vocabulary; the attribute
+# lookups themselves come from `riode-macro-support`.
+riode-elements-schema = { path = "../schema", version = "0.2.0" }

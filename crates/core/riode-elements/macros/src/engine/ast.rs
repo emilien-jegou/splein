@@ -184,14 +184,14 @@ pub(crate) fn element_expr(el: &Element, flow: &FlowTables) -> syn::Result<Token
     // parse string literals through the declared grammars, and gather
     // `#[expand]` bundles. The syntax and runtime bases are resolved HERE,
     // for this crate context; the dispatch body names neither.
-    let core = crate::runtime_paths::facade_ident();
+    let core = riode_macro_support::runtime_paths::facade_ident();
     let attr_macro = format_ident!("{}_attr", tag);
     // T5.9: call-site arms pack into a `PropsWhen` bag. The component's
     // body applies it to its box (`<g when=props_when>`), where the
     // conditions re-evaluate at runtime against the shared mask.
     // T6.3: string literals in arms parse through the key's grammar — the
     // element syntax base resolved HERE, for this crate context.
-    let elements = crate::runtime_paths::elements_path();
+    let elements = riode_macro_support::runtime_paths::elements_path();
     let syntax_base = quote! { #elements::group::syntax };
     let mut when_statements: Vec<TokenStream2> = Vec::new();
     for a in el.attributes() {

@@ -3,16 +3,16 @@
 /// One interpolation hole in a template string: the identifier (or positional
 /// digits) naming its source, and the format spec between `:` and `}`.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Hole {
+pub struct Hole {
     /// The hole's name: an identifier, or digits for a positional hole.
-    pub(crate) name: String,
+    pub name: String,
     /// The format spec between `:` and `}`, without the leading colon.
-    pub(crate) spec: String,
+    pub spec: String,
 }
 
 impl Hole {
     /// Whether this hole is positional — empty or all digits.
-    pub(crate) fn is_positional(&self) -> bool {
+    pub fn is_positional(&self) -> bool {
         self.name.is_empty() || self.name.chars().all(|c| c.is_ascii_digit())
     }
 }
@@ -21,7 +21,7 @@ impl Hole {
 ///
 /// Returns `None` when the string has none — the caller keeps the literal
 /// as-is. `{{` and `}}` are escaped literal braces, exactly as in `format!`.
-pub(crate) fn holes(template: &str) -> Option<Vec<Hole>> {
+pub fn holes(template: &str) -> Option<Vec<Hole>> {
     let mut holes = Vec::new();
     let mut chars = template.chars().peekable();
     let mut found = false;
@@ -44,7 +44,7 @@ pub(crate) fn holes(template: &str) -> Option<Vec<Hole>> {
 /// The pieces are the literal fragments between holes, with `{{`/`}}`
 /// escapes preserved for `format!` to re-read; `join_pieces` reassembles
 /// them. Returns no pieces beyond the whole string when there are no holes.
-pub(crate) fn pieces(template: &str) -> (Vec<String>, Vec<Hole>) {
+pub fn pieces(template: &str) -> (Vec<String>, Vec<Hole>) {
     let mut pieces: Vec<String> = Vec::new();
     let mut holes_out = Vec::new();
     let mut current = String::new();
@@ -72,7 +72,7 @@ pub(crate) fn pieces(template: &str) -> (Vec<String>, Vec<Hole>) {
 
 /// Whether the template contains a hole.
 #[cfg(test)]
-pub(crate) fn has_holes(template: &str) -> bool {
+pub fn has_holes(template: &str) -> bool {
     holes(template).is_some()
 }
 
@@ -101,7 +101,7 @@ fn read_hole(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) -> Hole {
 /// Reassembles the template: literal pieces joined by one placeholder per
 /// hole, the placeholder carrying the hole's spec — the string a generated
 /// `format!` consumes.
-pub(crate) fn join_pieces(pieces: &[String], holes: &[Hole]) -> String {
+pub fn join_pieces(pieces: &[String], holes: &[Hole]) -> String {
     let mut out = String::new();
     for (index, piece) in pieces.iter().enumerate() {
         out.push_str(piece);

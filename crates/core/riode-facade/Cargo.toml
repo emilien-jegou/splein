@@ -21,6 +21,8 @@ hot-reload = ["riode-core/hot-reload"]
 riode-core = { path = "../riode-core", version = "0.2.0", default-features = false }
 riode-elements = { path = "../riode-elements", version = "0.2.0" }
 riode-elements-macros = { path = "../riode-elements/macros", version = "0.2.0" }
+# The value grammars (`transition!`, `filter!`, `text_shadow!`, `drag!`) and the marker derive.
+riode-prop-macros = { path = "../riode-elements/prop-macros", version = "0.2.0" }
 riode-input = { path = "../../ui/riode-input", version = "0.2.0" }
 riode-primitives = { path = "../riode-primitives", version = "0.2.0" }
 riode-image-assets = { path = "../riode-image-assets", version = "0.2.0" }

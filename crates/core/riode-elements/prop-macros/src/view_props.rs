@@ -165,7 +165,7 @@ fn is_prop_ident(name: &str) -> bool {
 }
 
 fn is_reserved_prop_name(name: &str) -> bool {
-    crate::engine::generic::is_group_builtin(name)
+    riode_macro_support::schema::group_builtin(name)
 }
 
 #[cfg(test)]

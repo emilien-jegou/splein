@@ -6,7 +6,7 @@ pub use riode_elements_macros::view;
 pub mod __private {
     pub use crate::__riode_define_blend_prop as define_blend_prop;
     pub use crate::__riode_define_color_prop as define_color_prop;
-    pub use riode_elements_macros::parse_prop;
+    pub use riode_prop_macros::parse_prop;
 }
 
 pub mod config;

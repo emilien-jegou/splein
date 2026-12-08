@@ -1,0 +1,25 @@
+[package]
+name = "riode-macro-support"
+version = "0.2.0"
+edition = "2021"
+publish = false
+description = "Token-level utilities the element proc macros share: hole scanning, runtime-path resolution, and the attribute table's answers"
+license = "OSL-3.0"
+
+[dependencies]
+# Token streams and their construction: the same crates both proc-macro halves use, so what crosses
+# this boundary is a `TokenStream2` and nothing else.
+proc-macro2 = "1"
+quote = "1"
+# The caller's crate name, read from its manifest: `::riode` and `::riode_elements` are not the same
+# path in every crate a macro expands in.
+proc-macro-crate = "3.5.0"
+# A crate name becomes an ident: the rewrite parses the caller's crate name into a path segment.
+syn = { version = "2", features = ["full"] }
+# The namespace half of an attribute name (`on:pointer-down`) is grammar, not table.
+riode-grammar = { path = "../../riode-grammar", version = "0.2.0" }
+# The property table lives in its own crate so a call-site macro can ask the same questions.
+riode-elements-schema = { path = "../schema", version = "0.2.0" }
+
+[lints]
+workspace = true

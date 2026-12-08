@@ -14,7 +14,7 @@ use imports::write_lanes;
 use riode::dsl::ApplyGroupProp;
 use riode::foundation::{Color, Geo, LayerPaint, Chain, Pass};
 use riode::reactive::prop::{IntoProp, IntoPropValue, Prop};
-use riode_elements_macros::ViewProps;
+use riode_prop_macros::ViewProps;
 
 pub const FILL_WGSL: &str = r#"
 fn pass_apply(payload: ptr<function, FragmentPayload>, uniforms: vec4<f32>) {

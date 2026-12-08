@@ -67,7 +67,7 @@ fn resolve_package(package: &str) -> Option<TokenStream> {
     })
 }
 
-pub(crate) fn rewrite(tokens: TokenStream) -> TokenStream {
+pub fn rewrite(tokens: TokenStream) -> TokenStream {
     rewrite_stream(tokens, &RuntimePaths::resolve())
 }
 
@@ -77,7 +77,7 @@ pub(crate) fn rewrite(tokens: TokenStream) -> TokenStream {
 /// The resolved path to the runtime crate (the facade where one is in
 /// scope): what generated code may address `dsl`, `reactive` and the
 /// grammar namespace through.
-pub(crate) fn facade_path() -> TokenStream {
+pub fn facade_path() -> TokenStream {
     RuntimePaths::resolve().facade
 }
 
@@ -87,7 +87,7 @@ pub(crate) fn facade_path() -> TokenStream {
 /// generated arms capture the root as an `:ident` and write `$core::input::Handler`. `crate` is an
 /// identifier for this purpose, and a `::riode` root loses its leading separator, which is what a
 /// path needs and an ident cannot carry.
-pub(crate) fn facade_ident() -> TokenStream {
+pub fn facade_ident() -> TokenStream {
     let path = RuntimePaths::resolve().facade;
     let leading = matches!(path.clone().into_iter().next(), Some(TokenTree::Punct(_)));
     let mut tokens: Vec<TokenTree> = path.into_iter().collect();
@@ -97,7 +97,7 @@ pub(crate) fn facade_ident() -> TokenStream {
     tokens.into_iter().collect()
 }
 
-pub(crate) fn elements_path() -> TokenStream {
+pub fn elements_path() -> TokenStream {
     RuntimePaths::resolve().elements
 }
 
