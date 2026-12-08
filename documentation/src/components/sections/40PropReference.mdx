@@ -207,7 +207,7 @@ type you have to name. These are the ones that come up; all are in
 | :--- | :--- |
 | `Color` | `Color::hex(0x336699)` (alpha forced to 1), `Color::hex_alpha(0x18181B, 0.8)`, `Color::WHITE` |
 | `Gradient` / `Paint` / `Fill` | `Gradient::linear(angle, stops)` / `Gradient::radial(radius, center, stops)`; `Paint` is the enum a `fill` prop takes; `Fill::solid(…)` / `Fill::paint(…)` when you want to store one |
-| `Stroke` / `Shadow` / `Shape` / `Mask` | `Stroke::new(width, color)`, `Shadow::drop((0, 8), 24, …)`, `Shape::rounded(r)` / `Shape::squircle(r)` / `Shape::corners(tl, tr, br, bl)` |
+| `Stroke` / `Shadow` / `Shape` / `Mask` | `Stroke::new(width, color)`, `Shadow::drop((0, 8), 24, …)`, `Shape::rounded(r)` / `Shape::squircle(r)` / `Shape::corners(tl, tr, br, bl)` — as *arguments*: `stroke={(2.0, Color::WHITE)}` is how the attribute spells `Stroke::new`, because the marker takes the constructor's arguments rather than a value |
 | `Blur` / `ColorMatrix` | the composite stages: `Blur::new(sigma)`, `ColorMatrix::saturate(0.5)` |
 | `Transform` | `from_translation(x, y)`, `from_scale(sx, sy)`, `from_rotation_degrees(deg)`, composed with `.multiply(&other)` |
 | `ImageFit` | `Cover` (default), `CenterCrop`, `Contain`, `Fill`, `None` |
