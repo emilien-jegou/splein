@@ -41,23 +41,42 @@ A `px` suffix on a value is accepted and ignored, per value: `m="16px 8px"` is
 error that quotes the form the prop accepts — the grammar is read while
 compiling, so `m="8 x 24"` never reaches the app.
 
-## The side form
+## One field, written in parts
 
-Every side also has a prop, and the axes have shorthands:
+`p` is not one setter and `px`, `py`, `pt`… four others: they are the same field, and each name states
+the part it covers. `p=8 px=4` is one `Padding` with a 4-px horizontal rank inside an 8-px box, and the
+resolved box is what layout reads.
 
 | All | Axes | Sides |
 | :-- | :--- | :---- |
 | `m=16` / `p=16` | `mx` `my` / `px` `py` | `mt` `mr` `mb` `ml` / `pt` `pr` `pb` `pl` |
 
-There is no order dependence between side props: `pt=12 pr=8` and
-`pr=8 pt=12` are the same box.
+Two rules, and they are the reason it is a merge rather than a chain of assignments:
 
-## Which declaration wins
+- **The more specific declaration wins, whatever the write order.** Sides (`mt`) beat axes (`my`), which
+  beat the box (`m`). CSS's last-write-wins does not apply, because the box is resolved once, by rank.
+  `pt=12 pr=8` and `pr=8 pt=12` are the same box.
+- **A part may be live.** A part is a `Prop<Padding>`/`Prop<Margin>` underneath, so `px={gutter}` follows
+  a signal and the box re-pads without a rebuild; `p={move || Padding::all(space.get())}` is the whole-box
+  form of the same thing. A string has no holes — a live side is a value.
 
-More-specific beats less-specific, whatever the write order: side props
-(`mt`) override axis shorthands (`my`), which override the box
-(`m`). The last-write-wins rule of CSS does not apply — the box is resolved
-once, by specificity.
+`p` takes a whole `Padding` (`p="10 20"`, `p={Padding::symmetric(10.0, 20.0)}`) while a *part* takes a
+number, which is why the two are not interchangeable: `p={4}` and `px={4}` are different claims, one
+about all four sides and one about two.
+
+## An arm on a part states nothing when it is off
+
+`if @pressed { p=16 }` is the plain setter under a gate, so it composes with what the box already said —
+and an arm that is **off** contributes the merge's identity rather than a value:
+
+```rust
+<g p=4 if @pressed { p=16 } />     // 4 at rest, 16 while pressed, 4 again after
+```
+
+That is the whole difference from CSS: there is no `p: 0` to fall back to and nothing is written, so a
+resting box keeps the padding it declared. `padding_part_probe` pins both halves: a `p` whose amount is
+a signal re-pads without a rebuild, and the armed box measures 4, then 16, then 4 — including the margin
+twin, where the assertion reads the box's own rect in its parent.
 
 ## In React terms
 

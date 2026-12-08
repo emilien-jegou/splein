@@ -49,8 +49,10 @@ view! {
 | Prop | Takes | Default | Page |
 | :--- | :--- | :--- | :--- |
 | `w` / `h` | number, `"fill"`, `"fit"`, `"fold"`, `clamp(min, size, max)`, `"50%"` | `fit` | Sizing |
-| `p`, `px`, `py`, `pt/pr/pb/pl` | px | `0` | Spacing |
-| `m`, `mx`, `my`, `mt/mr/mb/ml` | px | `0` | Spacing |
+| `p` | a number, or a whole `Padding` (`"10 20"`, `Padding::symmetric(…)`) | `0` | Spacing |
+| `px`, `py`, `pt/pr/pb/pl` | a number — a *part* of the same `Padding`, live if you pass a producer | — | Spacing |
+| `m` | a number, or a whole `Margin` (`"8 16 24 32"`) | `0` | Spacing |
+| `mx`, `my`, `mt/mr/mb/ml` | a number — a *part* of the same `Margin` | — | Spacing |
 | `absolute`, `position` | flag / `flow` `absolute` `fixed` | flow | Positioning |
 | `anchor` | `"center"`, `"top-left"`, … | `top-left` | Positioning |
 | `x`, `y` | px | `0` | Positioning |
@@ -74,6 +76,45 @@ bus degrades to serving nothing rather than failing. That wire protocol is verif
 (`a11y/src/socket.rs`: the serving path and the no-bus degrade); what has not been checked on this
 machine is a real desktop reader announcing a box — that needs a session with Orca or a browser-
 attached reader, so treat the published tree as the contract and the announcement as unverified.
+
+### Arms: a value composes, an arm restores
+
+Every prop in the two tables above is one rule: **a value composes, and an arm that is off states
+nothing.** So `w=100 if @wide { w=320 }` is "320 while wide, else 100", `p=4 if @pressed { p=16 }` is 4
+at rest, and `clip=true if @narrow { clip-x=false }` withdraws one axis while the arm holds.
+
+The one surprise is write order, and it is worth stating plainly: a composed arm reads the base written
+**before** it.
+
+```rust
+<g w=100 if @wide { w=320 } />     // 320 while wide, 100 otherwise
+<g if @wide { w=320 } w=100 />     // always 100 — the plain write after the arm replaces the whole prop
+```
+
+So the base goes first. Which props take an arm is not a list to memorise — it is every value on these
+tables: `w`/`h`/`z`, `visible`, `transform`, the scroll offsets, the spacing parts, `clip`/`clip-x`/
+`clip-y` (write order decides which axis wins), the flow fields, placement (`position`, `absolute`,
+`anchor`, `aspect-ratio`), `is-overlay`, `isolate-children`, and `scrollable` — and on a viewport,
+`overscroll`.
+
+A live flow field is **typed**, not a string that happens to be there: `justify` takes a
+`Distribution`, `gap` a `Gap`, so `justify={move || space.get()}` follows a signal while
+`justify="between"` is the word's own grammar.
+
+Three implications are folded once rather than written by hand, which is why an arm can be shorter than
+the reader expects:
+
+- **`anchor` implies `absolute`.** `if @pinned { anchor="center" }` places the box and takes it out of
+  the flow; there is no second `absolute` to add.
+- **`axis=` makes a box a viewport, and a viewport implies its own three facts** — it clips, it scrolls,
+  and it has a rubber band to spend. An arm on `scrollable` can withdraw the hint, not the clip.
+- **`scroll` itself is a node kind, not a value.** An arm there is refused: a viewport is registered
+  when the node is built, so a conditional one would be a lie about the tree.
+
+The pinned halves, by name: `gated_value_probe` (one-value props compose rather than replace),
+`padding_part_probe` (a live part and an arm reading its base), `clip_arm_probe`/`clip_axes_probe`,
+`flow_arm_probe`, `placement_arm_probe` (the anchor fold), `scrollable_arm_probe` (the three
+implications) and `component_box_gate_probe` (`w`/`h` on a component tag).
 
 ## Flow props (`<col>` and `<row>` only)
 
