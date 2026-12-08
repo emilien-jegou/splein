@@ -77,6 +77,20 @@ embed-versus-runtime distinction and its two caps are unstated), **`attach`** (t
 point), and the **devtools inspector** (mentioned in passing in four pages, never taught). Each is a
 page, not a paragraph, which is why they are queued below rather than written here.
 
+## The stages are not what a backend links, 2026-12-16
+
+`64Primitives` gained `## The stages are not what a backend links`, between the grammar table and the
+pipeline diff. It is the one code fence an embedder needs — `group_count`, `compose_group`,
+`write_group_uniforms` over `ComposedGroup`, `Fusion`, `GroupPhase` — compiled against
+`riode-render-contract` before it was written, and three consequences the page previously left
+implicit: the crate a page adds for a stage is not the crate a backend links (`riode-engine-wgpu`'s
+ordinary dependencies carry no `riode-primitives`; only its tests do), a pass owns its source so the
+contract can name nothing, and replacing the stage library is a dependency change rather than a fork.
+
+The queue put the third-party-stage half of this on `28AppExtension`, which is the wrong page: that
+one teaches the `AppExtension` trait, a per-frame runtime hook. A stage is a paint value, and the
+stage page now carries both halves — the contract above, `## Writing a pass` below.
+
 ## A prop outside the framework owns its grammar, 2026-12-16
 
 `38Components` gained `## A prop can own its grammar`, and it is written against a build rather than
@@ -496,21 +510,6 @@ fragment but an opening example may not.
     — box `pad + rows × tile`, cell `(0,0)` `pad` px inside the box at offset zero, at the box's
     corner when scrolled to `pad`, back after returning — and that the pixels themselves are the
     reader's own check.
-
-- [ ] 🧭 **A renderer compiles a contract, and the stage library is swappable** (from the closed
-  `dsl.md` `riode-render-contract` item) — `riode-render-contract` sits between `riode-core` and any
-  rasterizer: it owns `compose_group`/`ComposedGroup`/`GroupPhase`, `write_group_uniforms`,
-  `group_count`, the capture chain's constants and the blend library. A pass carries its own WGSL
-  (`Pass::body()`), so the contract names no stage and `riode-engine-wgpu`'s normal dependency graph
-  carries no `riode-primitives` at all. Two things a reader gets wrong without a page: the crate they
-  are told to add for a primitive is *not* what a backend links against, and "replace the stage
-  library" is a dependency change rather than a fork — which is the point of the seam.
-  - Why: `64Primitives.mdx` describes `riode-primitives` as the thing that composes a chain, which
-    stops being true now that the composer left.
-  - Where: `64Primitives.mdx` (the "what this crate is" opening, and the pass table it introduces)
-    plus `28AppExtension.mdx`, which is where a third-party stage belongs.
-  - Gate: the page shows the crate edge, states that a pass owns its source, and gives the three
-    names an embedder needs (`compose_group`, `write_group_uniforms`, `Pass::body`).
 
 - [ ] 🧭 **A paint is nameable now, and the pages teach the unnameable path** (from `clunky.md`, the
   `riode::paint` namespace and `Paint::solid`/`Paint::gradient` landed 2026-12-16) — `fill={Paint::solid(0x…)}`,
