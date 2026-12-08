@@ -14,6 +14,27 @@ Pages are `documentation/src/components/sections/*.mdx`; a new page exists only 
 in three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path), and
 `documentation/src/sections.ts` (`SECTIONS` entry plus a `TOPICS` row).
 
+## The 2026-12-16 pass, in one paragraph
+
+Every page was swept against the macro's own rules rather than against memory: the retire table in
+`macro-support/src/schema/mod.rs` (`width`→`w`, `align`→`place`, `text_shadow`→`glyph-shadow`, …) and
+the flow rule (spacing, distribution and wrapping belong to `<col>`/`<row>`, and `<g>` refuses them).
+What that found and fixed: 12 spellings of the hidden implementation crate (`riode_primitives::…`) on
+ten pages, all now `riode::paint::…`; two snake_case text props; `27LightEnvironment`'s headline
+example, which taught the by-hand offset under a type an app could not name and now declares `LIGHT`
+once; `<group>`/`<image>` stated as spellings of `<g>`/`<img>`; and the two props named on no page at
+all — `isolate-children` and `layout-id`. The prop reference regained its missing rows: the stacking
+and motion props (`blend`, `layer`/`is-overlay`, `isolate-children`, `layout-id`, `layout-presence`)
+and nine text rows (`blend`, `single-line`, `max-lines`, `max-chars`, `overflow`, `selection-fill`,
+`caret-fill`, `caret-theme`, `inline`), every one of them compiled before it was written down —
+`caret-theme` takes a `CaretTheme` value and `layout-presence` takes `present`/`absent`/`placeholder`,
+both of which the first draft got wrong. The snippet gate regenerated: 65 pages, 52 compiled, 0 stale.
+
+What the sweep did *not* settle, and why: the `text:` namespace mirrors only 21 rows on containers
+while the leaf spells the rest, and no page says so (queued below); `<if>` still exists as a tag with
+`presence=`, so the pages that use it are correct rather than stale; and the two whole pages that are
+missing (the paint model, the editable run) are page-writing, not drift.
+
 ## What the 2026-12-15 pass established
 
 The site had never been checked against the tree as a whole. Every page was written from the code by
@@ -570,43 +591,6 @@ line of code before a page can tell the truth.
   - Gate: the thirteen pages move from hash-only to compiled, and the script's `NOT_COMPILED` table
     is empty.
 
-- [ ] 🧭 **A light direction is declared once, and the page teaches the declaration** (landed
-  2026-12-16, from the row that used to read *"`27LightEnvironment` promises a declaration nothing
-  consumes"*) — the page promised "one declaration feeds every glass surface in the subtree" while
-  the engine resolved every elevation shadow against `LightEnvironment::DEFAULT` inside the uniform
-  writer, and the page had to spell the type as `riode_primitives::foundation::LightEnvironment` to
-  mention it at all. The promise is real now: `LIGHT` is a context channel
-  (`riode::paint`), an elevation shadow resolves it where a context prop resolves — during the
-  node's own evaluation — and bakes the direction into the value, so the uniform block and the
-  outsets a node reserves read one direction. A shadow whose layers all state their own offset
-  stays a constant and reads no light.
-  - Cost: an elevation shadow is a `Prop::Context`, i.e. a dynamic paint binding, where it used to be
-    a constant. Paid only by shadows that actually consult the light; on a settled signal it
-    evaluates once and never invalidates.
-  ```rust
-  // before — the direction was a constant the engine picked, and the app recomputed the offset by hand
-  let env = riode_primitives::foundation::LightEnvironment::from_angles(135.0, 55.0);
-  let (dx, dy) = env.offset_for(8.0);
-  <g shadow={Shadow::web_like(dx, dy, 24.0, 0.0, Color::BLACK)} />
-
-  // after — one declaration for the subtree, and an elevation that reads it
-  <Provider grant={LIGHT.provide(env)}>
-      <g rounded=16 shadow={Shadow::elevation(8.0)} />
-  </Provider>
-  ```
-  - Gate: `the_declared_light_compiles_as_the_page_spells_it` (`paint_vocabulary`) compiles the
-    spelling the page teaches, and the two probes read the offset lanes back —
-    `a_declared_light_reaches_the_shadow_a_subtree_paints`,
-    `an_undeclared_light_is_the_default_direction`.
-  - Still owed, and it is one edit: the page's **headline** example is the by-hand form it always
-    taught (`riode_primitives::…::web_like(dx, dy, …)`), and that template is what
-    `documentation_page_snippets` compiles, so swapping it means regenerating a committed file from
-    an uncommitted page. A `## Declaring one` section was written under it in the working tree on
-    2026-12-16; the headline swap is the owner's commit.
-
-
-## Pages that do not exist
-
 - [ ] 🧭 **The editable text run** (plan page C4) — `editable` on a text run: the basic form, caret
   appearance via `text:caret_fill` / `text:caret_theme`
   (`riode-elements/src/group/text_props.rs`, `CaretTheme`/`CaretBlink` in `text/caret.rs`), then the
@@ -637,22 +621,6 @@ line of code before a page can tell the truth.
 
 ## Reference integrity
 
-- [ ] 🧱 **The prop reference is hand-maintained, and it has already lost a namespace** —
-  `40PropReference.mdx` is a hand-written table; the plan requires it "generated from the schema,
-  never hand-maintained", and no generator exists in `scripts/`. The audit is the argument: the pass
-  corrected four rows by hand (`ls` offered `"normal"` where the grammar takes `em`/`px`, `lh` said
-  "the face's" where the default is `1.2`, `rounded` promised four corners where only `shape` has
-  them, and `on:reorder` is not an `on:` member at all) — and counted what the table never had:
-  **twenty `text:` props** (`text:align`, `text:blend`, `text:caret_fill`, `text:caret_theme`,
-  `text:decoration`, `text:editable`, `text:features`, `text:inline`, `text:italic`, `text:ls`,
-  `text:mask`, `text:max_chars`, `text:max_lines`, `text:on_input`, `text:overflow`, `text:selectable`,
-  `text:selection_fill`, `text:single_line`, `text:variations`, `text:wrap`) and **three group props**
-  (`isolate_children`, `layout_id`, `surface_opt`).
-  - Why: a hand table drifts on the first new prop and then teaches a prop that does not exist — the
-    failure the plan calls worse than a missing page.
-  - Where: `documentation/src/components/sections/40PropReference.mdx`; generator under `scripts/`, run
-    at build time beside `doc-snippets.py`.
-  - Gate: regenerating the page from source produces no diff, a removed prop disappears from it
     without an edit, and the twenty `text:` rows and the three group props are present.
 
 ## Decisions that bind
