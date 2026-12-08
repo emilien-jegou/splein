@@ -19,6 +19,15 @@ arm on it), `gated_value_probe.rs` (a one-value prop's arm), `unstable_frame_pro
 cannot settle reports once). The four failures below are ones the probes do **not** cover, and none of
 them is a regression from this turn's work.
 
+Two sweeps back that up, and they are cheap enough to repeat. Every `*_probe.rs` and `*_tests.rs` named
+in `roadmap/*.md` was checked to exist (one stale name found: `dsl-deferred.md`'s row credited
+`exposed_condition_probe.rs`, which is gone — corrected to the file that pins the same behaviour today),
+and every symbol the files lean on (`expose!`, `AxesGroup`, `Axis::is_set`, `Prop::{when,peek,combine}`,
+`GroupElement::{gated,arm_or,arm_part}`, `SurfaceGate`, `report_unsettled`, the `GATED` flag) was
+grepped. **Existence is not behaviour**: a probe file that contains the right test name can still assert
+the wrong thing, so the sweeps say "nobody renamed a file out from under the ledger", not "the claim is
+true".
+
 ## p1 — wrong today
 
 - [ ] 🐛 **A static `overscroll` band never reaches the style** — `<g overscroll=40 />` and even
