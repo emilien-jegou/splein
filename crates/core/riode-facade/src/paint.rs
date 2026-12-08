@@ -51,6 +51,16 @@ pub use riode_primitives::primitives::shapes::{RoundedRect, Shape, Squircle};
 /// context a provider hands it to, and every elevation shadow below reads it instead of the
 /// default. `Shadow::elevation(8.0)` under two providers is two different shadows.
 pub use riode_primitives::foundation::{LightEnvironment, LIGHT};
+/// The `blur` stage: a backdrop blur, reachable as `blur=8` or `blur={Blur::new(8.0)}`.
+pub use riode_primitives::primitives::blur::Blur;
+/// The `mask` tree itself — the value beside its three terms, for a mask assembled in code.
+pub use riode_core::foundation::mask::Mask;
+/// The `transform` stage, so a live transform is a value an app can name.
+///
+/// Without this path `transform=` accepted only its grammar string: the prop takes a `Transform`,
+/// the type lived in a crate the macro names, and an app had no way to spell one — which made a
+/// transform the one paint prop that could not follow a signal.
+pub use riode_core::foundation::transform::Transform;
 /// The `glass` material and the backend it is rendered with.
 pub use riode_primitives::primitives::glass::{Glass, GlassBackend};
 

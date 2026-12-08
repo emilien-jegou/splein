@@ -73,6 +73,27 @@ The whole vocabulary in one box, in paint order:
 <g transform={transform!("rotate 45")} />
 ```
 
+## A live transform
+
+A `Transform` is a value, so a transform can follow a signal — the one paint prop whose *type* used to
+be unreachable, which is why older examples of a moving box reached for `x` instead:
+
+```rust
+#[component]
+pub fn Pulse() -> impl IntoElement {
+    let scale = use_signal(1.0f32);
+
+    view! {
+        <g w=80 h=40 rounded=10 fill="#2563EB"
+           transform={move || Transform::from_scale(scale.get(), scale.get())} />
+    }
+}
+```
+
+Read where the box is painted, so a write repaints and nothing re-measures. `Transform` is
+`riode::paint::Transform` (and in the prelude), so the value form no longer depends on a grammar
+string.
+
 ## In React terms
 
 | riode | web |

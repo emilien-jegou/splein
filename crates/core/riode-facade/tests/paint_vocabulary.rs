@@ -8,8 +8,8 @@
 
 use riode::paint::props::{fill, rounded, shadow, stroke};
 use riode::paint::{
-    ColorMatrix, Fill, Gradient, LightEnvironment, MaskBox, OutsetStroke, Paint, PathStroke, Shadow,
-    Stroke, LIGHT,
+    Blur, ColorMatrix, Fill, Gradient, LightEnvironment, Mask, MaskBox, OutsetStroke, Paint, PathStroke,
+    Shadow, Stroke, Transform, LIGHT,
 };
 use riode::prelude::*;
 
@@ -43,6 +43,14 @@ fn every_paint_source_is_nameable_from_the_facade() {
     // A vector's stroke, at the same path: a stroke is one value, so it is a paint value.
     let _ = PathStroke::new(2.0, Color::BLACK);
     let _: PathStroke = "2 #ff0000".into();
+
+    // The three stage values that were the last of their kind: `blur`, `mask` and `transform` each
+    // took a value an app could not name, so the only spelling was the grammar string — which made a
+    // transform the one paint prop that could not follow a signal.
+    let _ = Blur::new(8.0);
+    let _: Option<Mask> = None;
+    let _ = Transform::from_scale(1.1, 1.1);
+    assert_eq!(Transform::IDENTITY, Transform::from_translation(0.0, 0.0));
 }
 
 #[test]

@@ -77,6 +77,26 @@ embed-versus-runtime distinction and its two caps are unstated), **`attach`** (t
 point), and the **devtools inspector** (mentioned in passing in four pages, never taught). Each is a
 page, not a paragraph, which is why they are queued below rather than written here.
 
+## The three unnameable stages, 2026-12-16
+
+`Blur`, `Mask` and `Transform` were the last stage values with no app-facing path, and the pass kept
+tripping over them: a dynamic `transform` could not be written at all, so two examples in the
+code-forward pass drove `x` instead and the note said so. It was a four-line export, not a project:
+
+- `crates/core/riode-facade/src/paint.rs` now re-exports `Blur` (from the primitives), `Mask` and
+  `Transform` (from core's foundation) beside the rest of the vocabulary.
+- `tests/paint_vocabulary.rs` names all three from `riode::paint` alone, so the gate the item asked for
+  exists: `Blur::new(8.0)`, a `Mask` value and `Transform::from_scale`, plus the assertion that
+  `IDENTITY` is a translation by zero.
+- `11Transform.mdx` gained `## A live transform` — `transform={move || Transform::from_scale(s.get(),
+  s.get())}`, compiled in a probe. That is the spelling the pass could not write a day earlier.
+
+What the export does **not** buy, because of how the attributes are built: `blur=` takes a number
+(`impl IntoProp<f32>`), so the `Blur` type is reachable but not what the attribute consumes; and there
+is no `composite=` attribute at all, so a `Blur` value has no call site in a view. The export is
+correct and worth having — the type is named by the slot it feeds — but a page should not teach
+`composite={Blur::new(8.0)}`, which was the item's own example and is not a spelling that exists.
+
 ## The remaining "a page should say so" items, 2026-12-16
 
 Five more, each a paragraph on a page that already existed:
@@ -320,17 +340,6 @@ example must be *self-contained* (declare the helper, or use the real door), and
 fragment but an opening example may not.
 
 ## Queued from features
-
-- [ ] 🧱 **Three paint stage values have no app-facing path** — `Blur`, `Mask` and `Transform` are
-  stages a `composite`/`filter`/`transform` slot takes, and `riode::paint` exports neither: an app
-  can write `blur=8` (the attribute) and `ColorMatrix::saturate(…)` (exported), but not the three
-  stage types. Same shape as `PathStroke`, which was the last row of this kind and landed 2026-12-16.
-  - Why: a page that shows `composite={Blur::new(8.0)}` is showing code no reader can compile, and
-    the only alternative it has today is `riode::__primitives::…`, which is the macros' hidden crate.
-  - Where: `crates/core/riode-facade/src/paint.rs`, `riode-primitives/src/primitives/{blur,mask}/`,
-    `riode-core/src/foundation/transform.rs`.
-  - Gate: `paint_vocabulary.rs` names all three from `riode::paint`, and `48Effects`/`40PropReference`
-    can show the builder form again beside the attribute.
 
 - [ ] 🧭 **Accessibility has props and no page** — `role`, `label`, `tab-index`, `selected` and
   `disabled` are in the reference table and taught nowhere as a concept: no page says what a role
