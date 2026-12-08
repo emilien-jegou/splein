@@ -93,6 +93,24 @@ framework's own grammar module — while `fill=` and `stroke=` do, because they 
 `Shape` is deliberately not in the prelude (the six paint *values* are), which is why the import is part
 of the example instead of an implicit.
 
+## What an arm on a component tag writes, 2026-12-16
+
+`38Components` gained `### What an arm on a component tag can write`, replacing a paragraph that had
+gone stale: it listed `fill` among the names refused at the call site, which stopped being true when a
+painted slot started riding the bag to the root. The section now states the destinations by name —
+declared prop, painted slot, `w`/`h` as a gate, the seven margin parts as one live `Prop<Margin>`,
+`x`/`y`/`z` and `absolute` as a re-resolved pose — and the one rule that matters, that an inert arm
+states *nothing*, so the body's own `w` comes back rather than being overridden.
+
+Compiled rather than read: a `Panel` with an `#[axes]` group, `expose!`d `open`, and one arm per
+destination (`tint`, `fill`, `w`, `m`, `mx`/`mt`, `x`/`y`/`z`). The `bind_ref` refusal is quoted
+verbatim, which is the one message the page needs to show. `absolute` also moved: it is a `Gate::Arm`
+now, so it is taught as an accepted arm rather than a refusal.
+
+The wart that stays a caveat: a name the geometry table does not list at all (`p`, `gap`, `align`) fails
+in the marker lookup — ``cannot find type `p` in module `::riode_primitives::props `` — which names a
+crate the author never wrote.
+
 ## The canvas is a section on the scroll page, 2026-12-16
 
 `08Scroll.mdx` gained `## A canvas is the same two pieces, on two axes`, between "the window is app
@@ -549,27 +567,6 @@ example must be *self-contained* (declare the helper, or use the real door), and
 fragment but an opening example may not.
 
 ## Queued from features
-
-- [ ] 🧭 **A call-site arm writes a prop, a painted slot, or the box's own size** (behaviour change,
-  2026-12-16) — `if @axis { … }` on a component tag now has three outcomes, and pages must say which: a
-  prop the component declares is set (`__when_<prop>`), a painted slot rides the bag to the box
-  (`fill`, `stroke`, `shadow`, … and no longer needs the marker import), and `w`/`h` become a *gate*
-  the box applies to its own layout — the arm speaks while it holds and says nothing when it does not,
-  so the body's own `w` comes back. Every other geometry name (`m`, `absolute`, `x`, …) is still
-  refused by name.
-  - Why: the old behaviour was one outcome for all three — a bag nothing reads for the first, and
-    `cannot find type w` for the third. Now the third is a real spelling with a rule of its own ("an
-    inert arm states nothing"), which is the sentence a page has to teach, because the alternative a
-    reader assumes — "the else branch wins" — is exactly what would silently override the body.
-  - Where: `38Components.mdx` (where a component's props are introduced) and the axes pages.
-  - Gate: the page shows all three, says the size arm is a per-frame gate rather than a value, and the
-    still-refused names show the message they actually print.
-  - Fourth (2026-12-16): the component tag's own table is one rule now — `w`/`h` (a gate the box applies
-    to its layout), `m`/`mx`/`my`/`mt`/`mb`/`ml`/`mr` (parts of one live `Prop<Margin>`, so
-    `if @open { m=16 }` merges over the body's `m` and `if @open { mt=20 }` beside it wins on top), and
-    `x`/`y`/`z` (the pose the box already re-resolves). `absolute` and `bind_ref` still refuse with "is
-    not a value the component's box can hold while a condition holds", which is the sentence the page
-    quotes for the two names that remain.
 
 - [ ] 🧭 **A spacing prop is one field written in parts, and the pages teach a setter per name**
   (landed 2026-12-16) — `p=8 px=4` is one `Prop<Padding>` the parts merge into, so a part may be a

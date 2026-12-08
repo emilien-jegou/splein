@@ -145,6 +145,20 @@ true".
   - What would retire it: `fill`/`stroke` becoming `IntoPropValue` at the leaf's setter, the same way
     paint props are — then the sentence and the code agree without a rebuild.
 
+- [ ] 🧱 **A refused arm name on a component tag fails in the marker lookup** — found 2026-12-16
+  documenting the arm's outcomes. `if @axis { … }` on a component tag accepts a declared prop, a marker
+  (a painted slot), `w`/`h`, the seven margin names, `x`/`y`/`z`, `absolute`, `bind_ref` and the `on:`
+  events; every *other* name — `p`, `gap`, `align` — falls through to the marker lookup and reports
+  ``cannot find type `p` in module `::riode_primitives::props` ``, which names a crate the author never
+  wrote and says nothing about arms. The named refusal already exists and is already good
+  (`` `bind_ref` is an identity rather than a value ``), it just is not reached for names the geometry
+  table does not list at all.
+  - Why: the message is the whole of what a user gets, and it points at the wrong layer. `p` is a real
+    attribute of a `<g>`; only *the arm* is refused.
+  - Where: `crates/core/riode-core/macros/src/engine/props.rs` (`attr_dispatch`'s terminal arm, reached
+    only for `Gate::None` names in `geometry_setter_defs`).
+  - Gate: `if @axis { p=8 }` names the arm and the reason, in the words `bind_ref` already uses.
+
 - [ ] 🧱 **`riode_grammar!` works, but only in one crate shape** — found 2026-12-16 writing
   `38Components`' grammar section, by building it. The kit itself is sound (its own `kit_probe`
   asserts both doors), and the wiring a page can teach compiles: a grammar in crate A, a
