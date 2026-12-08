@@ -17,7 +17,6 @@ use riode_core::runtime::Engine;
 use riode_core::scene::{chunk_base, PlacedClip, PlacedGlyphs, PlacedImage, PlacedMaterial, SceneSink};
 use riode_macros::{axes, component};
 use riode_elements_macros::view;
-use riode_primitives::props::fill;
 
 mod probe {
     use super::*;
@@ -161,6 +160,71 @@ mod probe {
                 <Button label={"go".to_string()} if @hovered { fill=0x27272A } />
             </g>
         }
+    }
+
+    /// A component that publishes an axis and takes one of its own props: the call-site arm has to
+    /// reach *that* prop, not a bag the box applies.
+    #[axes]
+    pub struct ChipAxes {
+        hovered: bool,
+    }
+
+    #[component]
+    fn Chip(#[axe(group)] axes: ChipAxes, tone: Option<u32>) -> impl IntoElement {
+        // The prop is the only thing that makes the chip paint, so the scene count says whether the
+        // call-site arm reached it.
+        view! {
+            <g @=axes w=40 h=40>
+                if tone.is_some() {
+                    <g w="fill" h="fill" fill={tone.unwrap()} />
+                }
+            </g>
+        }
+    }
+
+    #[test]
+    fn a_call_site_arm_reaches_the_components_own_prop() {
+        let runtime = Rc::new(RefCell::new(riode_core::reactive::ReactiveRuntime::new()));
+        runtime.borrow_mut().begin_build_window();
+        let cx = Cx::new(Rc::clone(&runtime));
+
+        // The override writes the instance's `hovered`, the arm reads that same bit, and `tone` is
+        // a prop of `Chip` — so the value reaches the body instead of a bag with no reader.
+        let element = cx.enter_keyed("chip", || {
+            view! {
+                <Chip @hovered={true} if @hovered { tone=0xFF0000 } />
+            }
+            .into_element()
+        });
+        let mut engine = Engine::with_runtime(Rc::clone(&runtime), element, 200, 200);
+        runtime.borrow_mut().end_build_window(true);
+        engine.advance(1.0 / 60.0);
+        engine.frame();
+        assert_eq!(
+            compiled_materials(&engine),
+            1,
+            "the arm set the component's own `tone`"
+        );
+
+        // The same tag with the bit clear: the prop is never written.
+        let runtime = Rc::new(RefCell::new(riode_core::reactive::ReactiveRuntime::new()));
+        runtime.borrow_mut().begin_build_window();
+        let cx = Cx::new(Rc::clone(&runtime));
+        let element = cx.enter_keyed("chip", || {
+            view! {
+                <Chip @hovered={false} if @hovered { tone=0xFF0000 } />
+            }
+            .into_element()
+        });
+        let mut engine = Engine::with_runtime(Rc::clone(&runtime), element, 200, 200);
+        runtime.borrow_mut().end_build_window(true);
+        engine.advance(1.0 / 60.0);
+        engine.frame();
+        assert_eq!(
+            compiled_materials(&engine),
+            0,
+            "an arm whose condition is false writes nothing"
+        );
     }
 
     #[test]

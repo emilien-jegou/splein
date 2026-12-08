@@ -6,7 +6,6 @@ use riode::dsl::CoreElement;
 use riode::prelude::*;
 use riode::paint::props::{fill, rounded, shadow, stroke};
 use riode::paint::Shadow;
-use riode::paint::Stroke;
 
 pub fn render_canvas(icons: &AppIcons) -> Element {
     view! {

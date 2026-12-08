@@ -4,7 +4,6 @@
 
 use riode::prelude::*;
 use riode::paint::props::{fill, rounded, stroke};
-use riode::paint::Stroke;
 
 /// Tinted application background.
 pub(super) const PAGE: u32 = 0xF4F5F7;

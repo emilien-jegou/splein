@@ -1,7 +1,6 @@
 // Responsibility: The SELECTION card — selectable runs, the editable and single-line fields, and the inline paragraph.
 
 use riode::prelude::*;
-use riode::paint::props::fill;
 use riode::riode_input::InputController;
 use std::rc::Rc;
 

@@ -155,7 +155,22 @@ pub(crate) fn is_prop_name(key: &str) -> bool {
         && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
 }
 
-fn prop_name_check(prop: &syn::Ident) -> TokenStream2 {
+/// The marker type one group prop is resolved through.
+///
+/// The table knows which names are *ours* — the painted slots (`fill`, `stroke`, `shadow`, …) that
+/// live in `riode-primitives` — so those are addressed absolutely and the call site imports
+/// nothing; the path goes through the runtime-path rewrite like every other generated crate path.
+/// A name the table does not carry is the app's own prop (`lab-android=()`), whose marker the app
+/// declares in its own scope, so that one stays the bare identifier the author's `use` resolves.
+fn group_marker(prop: &syn::Ident, name: &str) -> TokenStream2 {
+    if riode_macro_support::schema::group_grammar(name).is_some() {
+        quote! { ::riode_primitives::props::#prop }
+    } else {
+        quote! { #prop }
+    }
+}
+
+fn prop_name_check(prop: &syn::Ident, marker: &TokenStream2) -> TokenStream2 {
     quote! {
         const _: () = {
             const fn same_name(a: &str, b: &str) -> bool {
@@ -175,7 +190,7 @@ fn prop_name_check(prop: &syn::Ident) -> TokenStream2 {
             }
             assert!(
                 same_name(
-                    <#prop as ::riode::dsl::GroupViewProp>::NAME,
+                    <#marker as ::riode::dsl::GroupViewProp>::NAME,
                     stringify!(#prop)
                 ),
                 "view!: prop marker NAME must match its tag name"
@@ -247,8 +262,9 @@ fn lower_conditional_attributes(
                     ));
                 }
                 let prop = format_ident!("{}", method);
+                let marker = group_marker(&prop, &method);
                 if is_group_tag(target) && !is_conditional_layout {
-                    prop_checks.push(prop_name_check(&prop));
+                    prop_checks.push(prop_name_check(&prop, &marker));
                 }
                 let value = lower_prop_value(target, &key, attr)?;
                 let condition = parent_condition.as_ref().ok_or_else(|| {
@@ -279,7 +295,7 @@ fn lower_conditional_attributes(
                     }
                 }
                 let condition_closure = condition_closure(&condition);
-                lowered.push(quote! { .prop_when::<#prop>(#condition_closure, #value) });
+                lowered.push(quote! { .prop_when::<#marker>(#condition_closure, #value) });
             }
             NodeAttribute::Conditional(conditional) => {
                 let own_condition = condition_expression(conditional, exposed)?;
@@ -583,8 +599,9 @@ fn apply_attributes(
                 ));
             }
             let prop = format_ident!("{}", method_name);
+            let marker = group_marker(&prop, &method_name);
             let value = lower_prop_value(tag, &key, attr)?;
-            out = quote! { #out.prop::<#prop>(#value) };
+            out = quote! { #out.prop::<#marker>(#value) };
             continue;
         }
         if tag == "text" && is_text_named_prop(&method_name) {
@@ -840,7 +857,11 @@ pub(crate) fn expand(cx: EngineContext) -> syn::Result<TokenStream2> {
              `\"none\"`. A viewport that cannot say which way it scrolls is the shape this tag removes.",
         ));
     }
-    let mut prop_checks: Vec<TokenStream2> = scan.prop_types.iter().map(prop_name_check).collect();
+    let mut prop_checks: Vec<TokenStream2> = scan
+        .prop_types
+        .iter()
+        .map(|prop| prop_name_check(prop, &group_marker(prop, &prop.to_string())))
+        .collect();
     prop_checks.extend(exclusivity_checks(&scan.prop_types));
     let (out, conditional_checks) = apply_attributes(&tag, &tag_ident, cx.el, &scan)?;
     let out = append_children(out, &tag, cx.el, cx.flow)?;

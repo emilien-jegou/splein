@@ -3,7 +3,6 @@
 use super::chrome::*;
 use super::rows::{SCROLL_VIEW_ROW_COUNT, SCROLL_VIEW_ROW_HEIGHT};
 use riode::prelude::*;
-use riode::paint::props::fill;
 use riode::riode_input::{FocusableProps, InputController};
 use std::rc::Rc;
 

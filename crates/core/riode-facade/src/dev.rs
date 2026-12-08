@@ -5,7 +5,6 @@ use crate::prelude::view;
 use riode_core::dsl::{Element, IntoElement as _};
 use riode_core::runtime::incident::Incident;
 use riode_core::runtime::panic::{install_surface, PanicSurface};
-use riode_primitives::props::fill;
 use std::sync::Arc;
 
 // The rest of the developer surface, forwarded: core's `dev` module owns the console, the

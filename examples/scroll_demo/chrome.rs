@@ -1,7 +1,6 @@
 // Responsibility: Scroll-demo design-system chrome, color palette, labels, and outer shell framing.
 
 use riode::riode_input::SelectionTheme;
-use riode::paint::props::fill;
 use riode::{dsl::GroupElement, prelude::*};
 use riode::paint::Fill;
 

@@ -498,6 +498,7 @@ pub(crate) fn expand_props(
         &fields,
         expand_field.as_ref(),
         expand_ty.as_ref(),
+        &direct,
         &served,
         &input.vis,
         runtime,
@@ -567,6 +568,19 @@ pub(crate) fn expand_props(
                 self
             }
 
+            /// One call-site arm the record does not serve: a painted slot
+            /// (`fill`, `stroke`, …). The marker is resolved absolutely, so the
+            /// arm needs no import at the call site, and the entry rides the bag
+            /// to the box, which is what owns paint.
+            pub fn __when_bag<P: #runtime::dsl::GroupViewProp>(
+                mut self,
+                condition: impl Fn() -> bool + 'static,
+                args: impl #runtime::reactive::prop::IntoProp<P::Args>,
+            ) -> Self {
+                self.props_when.push(#runtime::dsl::PropsWhen::of::<P>(condition, args));
+                self
+            }
+
             pub fn key(mut self, k: impl Into<#runtime::foundation::Key>) -> Self {
                 self.key = Some(k.into()); self
             }
@@ -625,6 +639,7 @@ fn attr_dispatch(
     fields: &[Field],
     expand_field: Option<&syn::Ident>,
     expand_ty: Option<&Type>,
+    held: &[syn::Ident],
     served: &[namespace::Served],
     _use_vis: &syn::Visibility,
     runtime: &TokenStream2,
@@ -659,6 +674,33 @@ fn attr_dispatch(
         arms.push(quote! {
             (#f = $v:expr, syntax = $syntax:path, core = $core:ident) => { |__b| __b.#f($v) };
         });
+        // The conditional form of the same arm: the record's own `__when_<f>`
+        // pairs the value with the condition, so a call-site arm reaches the
+        // prop the component declared instead of a bag its box never reads.
+        if field.is_children || held.contains(f) {
+            continue;
+        }
+        let when = format_ident!("__when_{}", f);
+        if let (true, Some(grammar)) = (field.optional, &field.grammar) {
+            if grammar.segments.len() == 1 {
+                arms.push(quote! {
+                    (#f = $v:literal, when = $c:expr, marker = $marker:ty, syntax = $syntax:path, core = $core:ident) => {
+                        |__b| __b.#when($c, $syntax::#grammar::__prop!($v))
+                    };
+                });
+            } else {
+                arms.push(quote! {
+                    (#f = $v:literal, when = $c:expr, marker = $marker:ty, syntax = $syntax:path, core = $core:ident) => {
+                        |__b| __b.#when($c, #grammar!($v))
+                    };
+                });
+            }
+        }
+        arms.push(quote! {
+            (#f = $v:expr, when = $c:expr, marker = $marker:ty, syntax = $syntax:path, core = $core:ident) => {
+                |__b| __b.#when($c, $v)
+            };
+        });
     }
     // The surface table: the arms call the very setters the builder has, so
     // no conversion is written twice.
@@ -669,6 +711,20 @@ fn attr_dispatch(
         let ident = format_ident!("{}", setter);
         arms.push(quote! {
             (#ident = $v:expr, syntax = $syntax:path, core = $core:ident) => { |__b| __b.#ident($v) };
+        });
+        let refusal = syn::LitStr::new(
+            &format!(
+                "view!: `if @axis {{ {setter}=… }}` on a `{name_str}` tag: `{setter}` is the box's, \
+                 and the box is the component's own. Write the condition where the box is \
+                 (`<col if @axis {{ {setter}=… }}>` inside the body), or take a prop the component \
+                 can see"
+            ),
+            proc_macro2::Span::call_site(),
+        );
+        arms.push(quote! {
+            (#ident = $v:expr, when = $c:expr, marker = $marker:ty, syntax = $syntax:path, core = $core:ident) => {
+                ::core::compile_error!(#refusal)
+            };
         });
     }
     arms.push(quote! {
@@ -698,6 +754,13 @@ fn attr_dispatch(
     // Unknown attributes are a compile error, not a runtime panic: a paint
     // marker (or any other name) on a component that carries no bundle for
     // it is an authoring mistake the call site can see (T5.6's rejection).
+    // The marker arrives from the `view!` that wrote the arm: its output goes through the
+    // runtime-path rewrite, so the painted slot resolves in the caller's crate without an import.
+    arms.push(quote! {
+        ($key:ident = $v:expr, when = $c:expr, marker = $marker:ty, syntax = $syntax:path, core = $core:ident) => {
+            |__b| __b.__when_bag::<$marker>($c, $v)
+        };
+    });
     arms.push(quote! {
         ($key:tt = $v:tt, syntax = $syntax:path, core = $core:ident) => {
             ::core::compile_error!(::core::concat!(

@@ -246,6 +246,16 @@ fragment but an opening example may not.
   - Gate: no page passes `computed(…)` where a prop is wanted, and the page's React table says
     `Prop::dynamic`.
 
+- [ ] 🧭 **A call-site arm writes a prop, a painted slot, or nothing** (behaviour change, 2026-12-16) —
+  `if @axis { … }` on a component tag now has three outcomes, and pages must say which: a prop the
+  component declares is set (`__when_<prop>`), a painted slot rides the bag to the box (`fill`,
+  `stroke`, `shadow`, … and no longer needs the marker import), and the box's own geometry
+  (`w`, `p`, `gap`, `items`) is refused by name because the box belongs to the component's body.
+  - Why: the old behaviour was one outcome for all three — a bag nothing reads for the first, and
+    `cannot find type w` for the third.
+  - Where: `38Components.mdx` (where a component's props are introduced) and the axes pages.
+  - Gate: the page shows all three, and the refused one shows the message it actually prints.
+
 - [ ] 🧭 **A component publishes its axes as one declared type** (landed 2026-12-16) — the interface is
   `#[axes] struct ButtonAxes { hovered: bool, pressed: bool }`, the argument is
   `#[axe(group)] axes: ButtonAxes`, and the body publishes the whole set with `<row @=axes>`. Gone with

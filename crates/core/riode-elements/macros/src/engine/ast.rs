@@ -107,7 +107,7 @@ pub(crate) fn condition_expression(
 /// arm per namespace it serves, and the member is a token the record's own dispatcher matches. The
 /// member is normalized here (`on:pointer-down` becomes `on : pointer_down`) because the record's arms
 /// are its Rust field names, and this is the one place a call site's spelling becomes one.
-fn attribute_key(key: &str, attr: &rstml::node::KeyedAttribute) -> syn::Result<TokenStream2> {
+pub(crate) fn attribute_key(key: &str, attr: &rstml::node::KeyedAttribute) -> syn::Result<TokenStream2> {
     let span = attr.key.span();
     let Some((namespace, member)) = riode_grammar::namespace::split(key) else {
         // The plain branch takes the attribute spelling too: `tab-index=` names `tab_index`, and
@@ -217,18 +217,26 @@ pub(crate) fn element_expr(el: &Element, flow: &FlowTables) -> syn::Result<Token
     // element syntax base resolved HERE, for this crate context.
     let elements = riode_macro_support::runtime_paths::elements_path();
     let syntax_base = quote! { #elements::group::syntax };
-    let mut when_statements: Vec<TokenStream2> = Vec::new();
     for a in el.attributes() {
         match a {
             NodeAttribute::Conditional(conditional) => {
+                // In place, in source order: a conditional arm is one more attribute on the
+                // record, so a later arm overriding an earlier one is the same rule as
+                // `key=value` twice.
+                let mut fragments: Vec<TokenStream2> = Vec::new();
                 component_when_entries(
                     conditional,
                     &cond_exposed,
                     None,
                     has_axis_work,
                     &syntax_base,
-                    &mut when_statements,
+                    &core,
+                    &attr_macro,
+                    &mut fragments,
                 )?;
+                for fragment in fragments {
+                    chain = quote! { #chain.__attr(#fragment) };
+                }
             }
             NodeAttribute::Attribute(attr) => {
                 let key = node_name_string(&attr.key);
@@ -253,14 +261,6 @@ pub(crate) fn element_expr(el: &Element, flow: &FlowTables) -> syn::Result<Token
                 chain = quote! { #chain.__attr(#attr_macro!(__spread = #props, syntax = #syntax_base, core = #core)) };
             }
         }
-    }
-    if !when_statements.is_empty() {
-        let bag = quote! {{
-            let mut __props_when = ::riode::dsl::PropsWhen::new();
-            #(#when_statements)*
-            __props_when
-        }};
-        chain = quote! { #chain.props_when(#bag) };
     }
     if !el.children.is_empty() {
         let kids = children_vec(&el.children, flow)?;

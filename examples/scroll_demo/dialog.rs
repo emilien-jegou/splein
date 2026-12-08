@@ -2,7 +2,6 @@
 
 use super::chrome::*;
 use riode::prelude::*;
-use riode::paint::props::fill;
 use riode::riode_input::{FocusScopeProps, FocusableProps, InputController, TabIndex};
 use std::rc::Rc;
 

@@ -2,7 +2,6 @@
 // negative, over the `TileCanvas` component.
 
 use riode::prelude::*;
-use riode::paint::props::fill;
 
 use super::chrome::*;
 use super::windowed::*;

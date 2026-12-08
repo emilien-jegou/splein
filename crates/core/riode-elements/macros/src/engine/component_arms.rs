@@ -8,6 +8,14 @@ use std::collections::HashMap;
 use super::super::primitives::attr::attr_value;
 use super::ast::{condition_expression, node_name_string, Element};
 
+/// Lowers one call-site `if @axis { … }` arm on a component tag into a
+/// builder-transformer the record's own `*_attr!` dispatch answers.
+///
+/// The dispatch is the one place that knows the component's props, so the arm is
+/// written as an attribute with a `when =` half and let the record pick: a prop
+/// the component declares takes `__when_<name>`, a painted slot rides the bag to
+/// the box that owns paint, and a name that is neither is refused by the record
+/// with the message that says where the condition belongs.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn component_when_entries(
     cond: &ConditionalAttribute,
@@ -15,7 +23,9 @@ pub(crate) fn component_when_entries(
     parent: Option<TokenStream2>,
     has_axes: bool,
     syntax_base: &TokenStream2,
-    statements: &mut Vec<TokenStream2>,
+    core: &TokenStream2,
+    attr_macro: &syn::Ident,
+    fragments: &mut Vec<TokenStream2>,
 ) -> syn::Result<()> {
     let own = condition_expression(cond, exposed)?;
     let condition = match &parent {
@@ -38,34 +48,27 @@ pub(crate) fn component_when_entries(
                         "view!: a conditional attribute on a component tag applies a named prop; this name is not one",
                     ));
                 }
-                let prop = format_ident!("{}", key);
-                // T6.3: a string literal parses through the key's grammar —
-                // the grammar module's name IS the marker's name; a typed
-                // value rides `IntoProp` as before.
-                let is_literal = matches!(
-                    crate::primitives::attr::attr_expr(attr),
-                    Some(syn::Expr::Lit(syn::ExprLit { lit: syn::Lit::Str(_), .. }))
-                );
-                let value = if is_literal {
-                    let raw = attr_value(&key, attr);
-                    quote! { #syntax_base::#prop::__prop!(#raw) }
-                } else {
-                    attr_value(&key, attr)
-                };
-                // One cloned handle per entry: each condition closure moves
-                // its own clone of the component's axes mask.
+                crate::primitives::attr::refuse_unbraced_struct_literal(&key, attr)?;
+                let key_tokens = super::ast::attribute_key(&key, attr)?;
+                let value = attr_value(&key, attr);
+                // One closure per arm: each owns its clone of the instance's mask, so several arms
+                // on one tag read one handle without moving it.
                 let seed = if has_axes {
                     quote! { let __caxes = ::core::clone::Clone::clone(&__caxes); }
                 } else {
                     quote! {}
                 };
-                statements.push(quote! {{
+                let prop = format_ident!("{}", key);
+                fragments.push(quote! {{
                     #seed
-                    let __value = #value;
-                    __props_when.push(::riode::dsl::PropsWhen::of::<#prop>(
-                        move || #condition,
-                        __value,
-                    ));
+                    let __gate = move || #condition;
+                    #attr_macro!(
+                        #key_tokens = #value,
+                        when = __gate,
+                        marker = ::riode_primitives::props::#prop,
+                        syntax = #syntax_base,
+                        core = #core
+                    )
                 }});
             }
             NodeAttribute::Conditional(nested) => {
@@ -75,7 +78,9 @@ pub(crate) fn component_when_entries(
                     Some(condition.clone()),
                     has_axes,
                     syntax_base,
-                    statements,
+                    core,
+                    attr_macro,
+                    fragments,
                 )?;
             }
             NodeAttribute::Block(_) => {

@@ -3,7 +3,6 @@
 use riode::prelude::*;
 use riode::paint::props::{fill, rounded, shadow, stroke};
 use riode::paint::Shadow;
-use riode::paint::Stroke;
 
 pub fn render_floating_hud() -> Element {
     view! {

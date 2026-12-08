@@ -2,7 +2,6 @@
 
 use riode::prelude::*;
 use riode::paint::props::{fill, rounded, stroke};
-use riode::paint::Stroke;
 
 use crate::motion_ui::EyebrowProps;
 // The glob carries `Eyebrow_attr` — the component's attribute dispatch (T6.2).

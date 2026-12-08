@@ -1,7 +1,6 @@
 // Responsibility: demo3 view tree (chrome) shared by the entrypoint.
 
 use riode::prelude::*;
-use riode::paint::props::fill;
 
 use super::icons::AppIcons;
 

@@ -27,33 +27,28 @@ item carries a priority: `p1` is "an app author meets this today".
 
 ## p1 — an app author meets it now
 
-- [ ] 🐛 **A conditional write reaches a component prop** — `if @x { p=v }` on a component tag packs into a
-  `PropsWhen` bag applied to the box, so a required prop panics and an optional one stays `None`.
-  - Why: the spelling promises `Some("hi")` and delivers a panic or silence.
-  - Where: `engine/component_arms.rs`, `riode-core/macros/src/engine/props.rs` (`takes`), `dsl/props_when.rs`.
-  - Gate: `<Comp if @x { optional_prop="hi" } />` yields `Some("hi")` when true and `None` when false;
-    a required prop written only conditionally is a compile error.
-  - Needs: `axes.md`'s `Prop<T>` item (the same lowering change) and its interface item.
-
-- [ ] 🐛 **A component-tag arm can only write a marker prop** — `if @x { w=320 }` on a component tag
-  lowers to `PropsWhen::of::<w>` (`component_arms.rs:56`), and `w` is a size row, not a marker type, so
-  the error is `cannot find type `w` in this scope` — pointing at the arm, not at the rule. Marker props
-  are the only thing a component-tag arm can write today: `if @hovered { fill=… }` works because `fill`
-  is a marker, and every engine-owned attribute (sizes, spacing, flow) is unexpressible.
-  - Why: "configure the component's own box from the component's state" is the motivating example of the
-    whole axes design, and the one spelling that says it does not compile — with an error that names a
-    type the author never wrote.
-  - Where: `engine/component_arms.rs` (`component_when_entries`), `dsl/props_when.rs` (`of::<P>`),
-    `engine/generic.rs` (the element-side arm, which does handle layout rows).
-  - Gate: `<Comp if @open { w=320 } />` relayouts the component's box, and a name that is neither a row
-    nor a marker is refused naming both.
+- [ ] 🐛 **A component-tag arm cannot reach the box's own layout** — `if @open { w=320 }` on a
+  component tag is refused now (`if @axis { w=… }` on a `Card` tag: `w` is the box's, and the box is
+  the component's own), which is an honest message instead of `cannot find type w`, but the spelling
+  still does not do what it looks like: the box belongs to the component's body, and a call site
+  cannot reach it. A declared prop and a painted slot both work (`__when_<prop>`, the bag).
+  - Why: "configure the component's own box from the component's state" is the motivating example of
+    the whole axes design, and this is the one act it cannot express. Refusing it by name is the floor,
+    not the feature.
+  - Where: `engine/props.rs` (`attr_dispatch`, the refusal arm beside each geometry setter),
+    `dsl/props_when.rs` (a bag entry the box can gate), `elements/group/mod.rs` (`when`).
+  - Gate: `<Comp if @open { w=320 } />` relayouts the component's box, and the pass is per-frame (the
+    box's own conditional layout), not build-time.
+  - Needs: `axes.md`'s interface item — a gated entry has to carry a layout apply, and `PropsWhen`
+    only carries paint today. Do not add a second conditional system for it.
 
   ```rust
-  // today — the arm lowers to a marker type, so the layout row is "not found in this scope"
-  <Comp if @open { w=320 } />          // ✗ cannot find type `w` in this scope
-  <Comp if @open { fill="red" } />     // ✓ `fill` is a marker struct
+  // today — refused by name, which is the floor
+  <Comp if @open { w=320 } />          // ✗ `w` is the box's, and the box is the component's own
+  <Comp if @open { fill="red" } />     // ✓ a painted slot rides the bag
+  <Comp if @open { tone=0x3355FF } />  // ✓ a prop the component declares
   // after
-  <Comp if @open { w=320 } />          // ✓ the same rows an element tag accepts
+  <Comp if @open { w=320 } />          // ✓ one gated entry the box applies to its own layout
   ```
 
 - [ ] 🧭 **A text leaf's own attribute has no conditional form** — `color`, `fs`, `wrap`,

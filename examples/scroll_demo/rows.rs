@@ -1,7 +1,6 @@
 // Responsibility: Scroll-demo row compositions — clock-driven drift, ScrollView, the virtual list/table, and the selection card.
 
 use riode::prelude::*;
-use riode::paint::props::fill;
 use riode::riode_input::FocusableProps;
 use std::rc::Rc;
 
