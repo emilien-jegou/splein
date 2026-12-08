@@ -15,13 +15,9 @@ pub struct Pg38_F8_Listener {
 
 #[component]
 pub fn Pg38_F8_Chip(#[expand] on: Pg38_F8_Listener, label: &'static str) -> impl IntoElement {
-    let click = on.click.clone();
     view! {
-        <g w=120 h=40 on:click={move |info: &ClickInfo| {
-            if let Some(handler) = &click {
-                handler.invoke(info);      // bubbles when the caller wrote nothing
-            }
-        }}>
+        // `None` forwards a closure that bubbles — what an unfilled slot does anyway
+        <g w=120 h=40 on:click={on.click.callback()}>
             {label}
         </g>
     }

@@ -9,7 +9,7 @@ pub fn Button(label: &'static str, on_press: riode::input::Handler<ClickInfo>) -
             fill="#2563eb"
             text:fs=13
             text:color="#FFFFFF"
-            on:click={move |info: &ClickInfo| on_press.invoke(info)}
+            on:click={on_press.callback()}
         >
             {label}
         </g>
@@ -46,7 +46,7 @@ pub fn Button(label: &'static str, on_press: riode::input::Handler<ClickInfo>) -
             fill="#2563eb"
             text:fs=13
             text:color="#FFFFFF"
-            on:click={move |info: &ClickInfo| on_press.invoke(info)}
+            on:click={on_press.callback()}
         >
             {label}
         </g>
@@ -235,13 +235,9 @@ pub struct Listener {
 
 #[component]
 pub fn Chip(#[expand] on: Listener, label: &'static str) -> impl IntoElement {
-    let click = on.click.clone();
     view! {
-        <g w=120 h=40 on:click={move |info: &ClickInfo| {
-            if let Some(handler) = &click {
-                handler.invoke(info);      // bubbles when the caller wrote nothing
-            }
-        }}>
+        // `None` forwards a closure that bubbles — what an unfilled slot does anyway
+        <g w=120 h=40 on:click={on.click.callback()}>
             {label}
         </g>
     }

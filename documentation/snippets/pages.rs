@@ -38,7 +38,7 @@
     (include_str!("../src/components/sections/35FontFamily.mdx"), "35FontFamily.mdx", 440314326573152523, 9575891451312843787),
     (include_str!("../src/components/sections/36ControlFlow.mdx"), "36ControlFlow.mdx", 10683860135823516816, 3619206420552247276),
     (include_str!("../src/components/sections/37Fonts.mdx"), "37Fonts.mdx", 13262199512833505700, 3161028804095915272),
-    (include_str!("../src/components/sections/38Components.mdx"), "38Components.mdx", 13084823376457779032, 6779340569171344378),
+    (include_str!("../src/components/sections/38Components.mdx"), "38Components.mdx", 15103483332692260664, 14303281331731888481),
     (include_str!("../src/components/sections/39Gotchas.mdx"), "39Gotchas.mdx", 12623272257280874585, 7634831966589024442),
     (include_str!("../src/components/sections/40PropReference.mdx"), "40PropReference.mdx", 11613568895337231677, 10851411705566930859),
     (include_str!("../src/components/sections/41Testing.mdx"), "41Testing.mdx", 16569287798303521922, 7873664226505582158),
