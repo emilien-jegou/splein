@@ -88,38 +88,6 @@ fragment but an opening example may not.
   a property (deferred, and the only one `if` accepts).
   - Gate: the `<text>` page shows both spellings and says which is live; its fences compile.
 
-- [ ] 🐛 **`02Group.mdx` quotes an error message the macro no longer emits** (from `clunky.md`, the
-  legacy batch landed 2026-12-16) — the page's table of counter-examples says
-  `<g col>…</g>  // error: `<g>` has no axis; use <col>`, and `reject_flow` emits
-  ``view!: `col` is not an attribute: state the axis with `<col>` or `<row>` ``. A page that quotes a
-  diagnostic is quoting an API; quote it or don't, but it cannot be the old one. The rest of the batch
-  needs nothing: no page taught `on_click=`, `text_fs=`, `source=` or `graphic=`, so there is no
-  removal to announce — a "removed spellings" list would keep the wording alive for no reader.
-  - Gate: the page's two counter-example comments match `reject_flow`'s strings character for
-    character, and `02Group.mdx`'s fences still compile.
-
-- [?] 🧭 **Child control flow reads as Rust now, and the page still teaches tags** (from
-  `dsl-control-flow.md`, `if`, `match` and `for` landed 2026-12-15) — **written 2026-12-15:**
-  `36ControlFlow.mdx` leads with the bare chain (a body is a child list, several siblings or none),
-  the `match` with guards and `|` alternatives, and `for` as the keyed list with all three key
-  spellings and the typed-closure wart; the tag form follows with `presence=` named as its one reason
-  to exist. **Re-read 2026-12-15 by the audit:** one bad fence, `<if {*open}>` — the header is one
-  Rust expression and `Signal` has no `Deref` — now `<if {open.get()}>`. `astro build` green; awaits
-  the owner's read. The page's wart ("a closure key needs its parameter type written") is still
-  neither confirmed nor refuted: the bound reads inferable, every compiling probe annotates.
-  - Gate: `36ControlFlow.mdx`'s fences compile, `child_control_flow_probe` stays green.
-
-- [?] 🧭 **A component's own arguments are readable now, and no page says where** (from the closed
-  `dsl.md` `MANIFEST` item) — **written 2026-12-15:** `63Hooks.mdx` gains *What a component
-  publishes*: the `Mixer` signature beside `MixerProps::MANIFEST`, the five entry shapes, the node
-  half (`ComponentOwner::manifest`), the inspector's third readout line as its one reader, and the
-  warning that parsing a `stringify!` rendering to drive behaviour is reading a debug format.
-  `ComponentArg::is_required()` is named as the question a panel asks. `astro build` green.
-  - Gate: the page shows `MANIFEST` beside the signature it renders, names `ComponentOwner::manifest`
-    as the node half, and states that `riode-devtools`'s hover report is its one reader — pinned by
-    `component_manifest_probe`, `a_component_node_carries_its_manifest` and
-    `a_sampled_box_carries_its_component_manifest`.
-
 - [ ] 🧭 **A remote picture has no page, so its two caps are invisible** (from the closed
   `hardening.md`) — `libs/net.mdx` now names `Scheme`/`Authority`/`RequestTarget` and `HttpDate`, but
   nothing in the site teaches `riode-image-assets`: `fetch_image(url)` and

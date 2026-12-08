@@ -14,7 +14,6 @@ use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;
 use riode_core::scene::{chunk_base, PlacedClip, PlacedGlyphs, PlacedImage, PlacedMaterial, SceneSink};
 use riode_elements_macros::view;
-use riode_primitives::props::fill;
 
 /// Counts the material stamps the compiled scene draws.
 struct MaterialProbe {
@@ -217,5 +216,37 @@ fn selected_latches_through_the_prop_and_resolves_the_arm() {
         compiled_materials(&engine),
         0,
         "an unselected box paints no conditional fill"
+    );
+}
+
+/// A condition may state the axis itself — the one flow word a `<g>` still answers under `if`.
+///
+/// The direction a box flows is the tag's, so `<g col>` is refused; but when *the condition
+/// names the axis*, the axis is the arm's rather than a second declaration, and
+/// `<g if @hovered { col }>` is accepted. It is the spelling `02Group.mdx` teaches, so it is
+/// pinned here rather than only in prose.
+#[test]
+fn a_condition_may_state_the_axis() {
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    runtime.borrow_mut().begin_build_window();
+    let cx = Cx::new(Rc::clone(&runtime));
+    let _root = cx.enter_keyed("root", || {
+        riode_core::dsl::IntoElement::into_element(view! {
+            <g w=200.0 h=200.0
+                if @hovered { col }
+            />
+        })
+    });
+    let mut engine = Engine::with_runtime(Rc::clone(&runtime), _root, 200, 200);
+    runtime.borrow_mut().end_build_window(true);
+    engine.advance(1.0 / 60.0);
+    engine.frame();
+    // Building is the assertion: the arm is accepted, and the box it runs on declares the axis
+    // its condition reads.
+    let (_handle, bits) = declared_handle(&engine);
+    assert_ne!(
+        bits.hovered,
+        AxisBits::UNDECLARED,
+        "the axis the arm states is the tag's own"
     );
 }

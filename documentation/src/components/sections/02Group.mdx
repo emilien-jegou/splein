@@ -43,15 +43,25 @@ one.
 
 ```rust
 <row gap=8 items="center">…</row>      // ok
-<g gap=8>…</g>                         // error: `gap` states a flow; use <col>/<row>
-<g col>…</g>                             // error: `<g>` has no axis; use <col>
+<g gap=8>…</g>                         // error: `gap` states how a container's children flow,
+                                       //        so it belongs to `<col>`/`<row>`, not `<g>`
+<g col>…</g>                           // error: `col` is not an attribute: state the axis with
+                                       //        `<col>` or `<row>`
 ```
 
-The one exception is an axis chosen at runtime — a box whose flow follows a signal still
-states it, because the condition names the axis:
+The one exception is an axis chosen by a *condition*: a box whose flow follows an axis the tag
+declares can state it under `if`, because the condition names the axis.
 
 ```rust
-<g @dense=dense if @dense == "dense" { col }>…</g>   // accepted: the condition names the axis
+<g if @hovered { col }>…</g>           // ok: `<g>` declares `hovered`
+```
+
+A direction that follows an app's own state is not an axis (`@` reads what a tag declares, and
+a `<g>` declares the engine's five), so it is chosen where the body is written:
+
+```rust
+// the body picks the tag; a hand-written builder can also use `col_when`/`row_when`
+if vertical.get() { view! { <col>…</col> } } else { view! { <row>…</row> } }
 ```
 
 ## The props that shape a box
