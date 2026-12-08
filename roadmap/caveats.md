@@ -29,7 +29,11 @@ default's capture error carries a generated `#[doc]` naming the axis and the rem
 this file left by being *fixed* rather than reframed: `<text blend>` wrote a field nothing read — the
 mode now lives in `TextConfig` and is translated onto the leaf's paint bundle, so the run paints into a
 layer that lands with it (`text_blend_probe.rs`: `normal` asks for no layer, `multiply` lands one, and a
-producer follows the signal). The failures below are ones the probes do **not** cover, and none of them
+producer follows the signal, and a container's `text:blend` reaches the runs it builds). That bug was
+the one member of a class — a prop accepted and never read — so the class got swept: every field of
+`TextElement`, `LeafProps`, `GroupElement` and `GroupDef` was grepped for a read outside its own setter,
+and the three that looked suspicious (`font_id`, `fit`, `timeline`) each resolve on a path the count does
+not show (`base_config`, `ImageConfig`, `scroll_timeline`). The failures below are ones the probes do **not** cover, and none of them
 is a regression from this turn's work.
 
 Two sweeps back that up, and they are cheap enough to repeat. Every `*_probe.rs` and `*_tests.rs` named

@@ -93,6 +93,25 @@ fn a_stated_blend_lands_its_layer_with_that_mode() {
 }
 
 #[test]
+fn a_containers_runs_inherit_the_blend_it_states() {
+    // The other door to the same value: `text:blend=` styles the runs the box owns, exactly as
+    // `text:fs=` does, and the template it styles is what every run is built from.
+    let engine = mounted(|| {
+        view! {
+            <g w=240.0 h=120.0 text:blend="multiply">
+                "inherits"
+            </g>
+        }
+        .into_element()
+    });
+    assert_eq!(
+        landing_blends(&engine),
+        vec![BlendMode::Multiply],
+        "the run the container built carries the container's blend, not the run's default"
+    );
+}
+
+#[test]
 fn a_producer_carries_the_mode_and_the_frame_follows_it() {
     // The live half: the mode is a producer, so the leaf keeps a paint binding and a drain
     // re-composites. Without the translation into `bindings.paint` the run would paint the mode it
