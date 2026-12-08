@@ -95,6 +95,11 @@ item carries a priority: `p1` is "an app author meets this today".
   - Where: `engine/ast.rs` (`element_expr`), `engine/generic.rs`, `riode-core/src/dsl/component.rs`.
   - Gate: a hand-written builder and a `#[component]` are interchangeable at a tag.
   - Needs: items 1 and 2.
+  - Progress 2026-12-16: the *interface* half is one mechanism already — `<g>` declares its five states
+    with `#[axes] struct GroupAxes`, exactly as a component declares its own, and `AxesAccess` gives
+    both a group type a call site can read. What is still two spellings is the tag: an element tag is
+    a lowercase name lowered to a builder call, a component tag is a capitalized name lowered to a
+    record.
 
 - [PENDING] 🧭 **The editable run's `on_input` is the last handler with a shape of its own** — an element's
   `on:` setter and a component tag's surface setter both take one generic closure now (the return
@@ -128,22 +133,6 @@ item carries a priority: `p1` is "an app author meets this today".
   - Where: `foundation/{sizing,spacing}.rs`, `dsl/prop.rs` (`Px`).
   - Gate: `p=8`, `pt=4` and `w=8` take one type, and every one of them accepts a binding.
   - Needs: item 1.
-
-- [ ] 🧭 **App state has no axis, so a direction chosen from state has no spelling** — `if @name`
-  reads an axis, and an axis is a name its tag declares: a group declares `hovered`, `pressed`,
-  `focused`, `disabled`, `selected`, and a component declares what `#[axe]` names. The
-  caller-published `@whatever=` binding is gone (2026-12-16), so a box that should follow a
-  `use_signal(false)` has no condition to write — the value is a prop — and a *direction* has no
-  prop form at all: `col_when`/`row_when` are builder-only.
-  - Why: `if @open { col }` was the taught way to pick an axis from state. After the deletion the
-    answer is "the body picks the tag", which is a different program, and the page that taught the
-    old form no longer compiles.
-  - Where: `engine/generic.rs` (`reject_flow`'s conditional arm), `elements/src/group/shorthands.rs`
-    (`col_when`/`row_when`), `axes.md` (the vocabulary item, which is where a name stops being the
-    element's).
-  - Gate: either a decided spelling for "the direction comes from state", or the pages and probes
-    teach the body-picks-the-tag form and `col_when` stays the only door.
-  - Needs: the `axes.md` vocabulary decision — do not invent a spelling before it.
 
 ## p3 — worth doing, nothing blocks on it
 
