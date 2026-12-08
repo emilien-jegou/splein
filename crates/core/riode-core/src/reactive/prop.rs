@@ -385,18 +385,20 @@ macro_rules! impl_integer_f32_prop {
 
 impl_integer_f32_prop!(i32, u32);
 
-/// Numbers and bools convert for the content element's string prop.
-/// via `view_child`, `label=true` on a `Prop<String>` component arg.
+/// Numbers and bools convert for the content element's string prop — the child slot, where
+/// `{count}` and `label=true` are spliced and the caller wrote no type.
+///
+/// Deliberately **not** `IntoPropValue<String>`: that trait is what a slot takes when the slot's type
+/// is already known (`expose`, a conditional's compared value), and a scalar that answers two
+/// questions at once makes the question unanswerable. `bool` was `IntoPropValue<bool>` and
+/// `IntoPropValue<String>`, so `<g @hovered={true} if @hovered { … } />` failed with "type
+/// annotations needed" — the one spelling an author reaches for first. A scalar that genuinely
+/// belongs in a string slot says so: `label={format!("{n}")}`.
 macro_rules! impl_display_prop {
     ($($t:ty),*) => {
         $(
             impl IntoProp<String> for $t {
                 fn into_prop(self) -> Prop<String> {
-                    Prop::Static(self.to_string())
-                }
-            }
-            impl IntoPropValue<String> for $t {
-                fn into_prop_value(self) -> Prop<String> {
                     Prop::Static(self.to_string())
                 }
             }

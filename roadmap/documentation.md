@@ -181,6 +181,14 @@ fragment but an opening example may not.
   common assumption (a hover is always cheap) is what made the old behaviour look correct.
   - Gate: the page's paragraph names both costs, and `axes_condition_probe` is cited as what pins them.
 
+- [ ] 🧭 **A scalar is a child, not a string prop** (behaviour change, 2026-12-16) — `{count}` and
+  `{label}` in child position still splice anything `Display`, but a scalar no longer converts into a
+  *typed* string slot: `IntoPropValue<String>` is gone for `f32`/`i32`/`u32`/`usize`/`isize`/`bool`, so
+  a `Prop<String>` argument or an `@` binding takes `label={format!("{n}")}`. The reason is worth one
+  line on the page that teaches interpolation: a type that answers two questions (`bool` and `String`)
+  makes `@hovered={true}` unanswerable, and that was a real compile error until it was removed.
+  - Gate: the interpolation page keeps `{count}` working and shows `format!` for a string slot.
+
 ## Found by the 2026-12-15 audit
 
 These are holes the pass could not close from the documentation side: each one needs a decision or a
