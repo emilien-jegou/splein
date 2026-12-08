@@ -4234,6 +4234,7 @@ dependencies = [
  "riode-core",
  "riode-elements",
  "riode-elements-macros",
+ "riode-macros",
  "riode-primitives",
  "winit",
 ]
