@@ -12,6 +12,7 @@ mod axis_tests {
     const OPEN: AxisSpec = AxisSpec {
         name: "open",
         kind: AxisKind::Momentary,
+        default: None,
     };
 
     struct Bare;
@@ -105,6 +106,7 @@ mod axis_tests {
         const PROGRESS: AxisSpec = AxisSpec {
             name: "progress",
             kind: AxisKind::Momentary,
+            default: None,
         };
         let axes = Axes::declaring(&[PROGRESS]);
         axes.publish("progress", || 0.42_f32);
@@ -123,6 +125,7 @@ mod axis_tests {
         const COUNT: AxisSpec = AxisSpec {
             name: "count",
             kind: AxisKind::Selection,
+            default: None,
         };
         let axes = Axes::declaring(&[COUNT]);
         assert!(!axes.axis::<usize>("count").is_bound());
@@ -141,6 +144,7 @@ mod axis_tests {
         const PROGRESS: AxisSpec = AxisSpec {
             name: "progress",
             kind: AxisKind::Momentary,
+            default: None,
         };
         let axes = Axes::declaring(&[PROGRESS]);
         // `false`/`0.0` here would be a plausible lie: the declaration promised a value.

@@ -1,7 +1,7 @@
 // Responsibility: The `#[axes]` attribute — one declaration generating a component's axis interface type and its specs.
 
 use proc_macro2::TokenStream as TokenStream2;
-use quote::quote;
+use quote::{format_ident, quote};
 use syn::{Data, DeriveInput, Fields};
 
 /// The spec a group field names.
@@ -12,18 +12,84 @@ use syn::{Data, DeriveInput, Fields};
 /// it. The vocabulary being open is the point: `open`, `empty`, `dragging` are the names an app's
 /// components have, and a closed list would stop the feature at the engine's five.
 fn spec_for(name: &str, runtime: &TokenStream2) -> TokenStream2 {
-    match name {
+    native_spec(name, runtime).unwrap_or_else(|| {
+        quote! {
+            #runtime::dsl::AxisSpec {
+                name: #name,
+                kind: #runtime::dsl::AxisKind::Momentary,
+                default: None,
+            }
+        }
+    })
+}
+
+/// The engine-owned spec for `name`, when the name is one the engine writes.
+fn native_spec(name: &str, runtime: &TokenStream2) -> Option<TokenStream2> {
+    Some(match name {
         "hovered" => quote! { #runtime::dsl::axis::HOVERED },
         "pressed" => quote! { #runtime::dsl::axis::PRESSED },
         "focused" => quote! { #runtime::dsl::axis::FOCUSED },
         "disabled" => quote! { #runtime::dsl::axis::DISABLED },
         "selected" => quote! { #runtime::dsl::axis::SELECTED },
-        other => quote! {
-            #runtime::dsl::AxisSpec {
-                name: #other,
-                kind: #runtime::dsl::AxisKind::Momentary,
+        _ => return None,
+    })
+}
+
+/// The `#[axe(default = …)]` an axis field states, if it states one.
+///
+/// A default is a statement about the axis, not an event on it: it is what the axis reads before
+/// anything publishes one, so a declaration can answer honestly in every path instead of leaving
+/// `get()` to fail and pushing a `get_or` into every read site.
+fn declared_default(field: &syn::Field) -> syn::Result<Option<syn::Expr>> {
+    let Some(attr) = field.attrs.iter().find(|attr| attr.path().is_ident("axe")) else {
+        return Ok(None);
+    };
+    let mut default: Option<syn::Expr> = None;
+    attr.parse_nested_meta(|meta| {
+        if !meta.path.is_ident("default") {
+            return Err(meta.error(
+                "`#[axe(default = …)]` is the only field argument: the value an axis reads before \
+                 anything publishes it",
+            ));
+        }
+        if default.is_some() {
+            return Err(meta.error("an axis states one default"));
+        }
+        default = Some(meta.value()?.parse()?);
+        Ok(())
+    })?;
+    Ok(default)
+}
+
+/// The spec of a field that declares its own value.
+///
+/// The default is built through a typed binding, so a default that does not fit the field's type
+/// is a compile error at the declaration rather than a downcast that silently returns `None` at
+/// every read.
+fn defaulted_spec(
+    name: &str,
+    ty: &syn::Type,
+    expr: &syn::Expr,
+    runtime: &TokenStream2,
+) -> TokenStream2 {
+    let make = format_ident!("__riode_axis_default_{}", name.replace('-', "_"));
+    let kind = match native_spec(name, runtime) {
+        Some(spec) => quote! { #spec.kind },
+        None => quote! { #runtime::dsl::AxisKind::Momentary },
+    };
+    let name_lit = syn::LitStr::new(name, proc_macro2::Span::call_site());
+    quote! {
+        {
+            fn #make() -> #runtime::dsl::axis::AxisValue {
+                let value: #ty = #expr;
+                ::std::rc::Rc::new(value)
             }
-        },
+            #runtime::dsl::AxisSpec {
+                name: #name_lit,
+                kind: #kind,
+                default: Some(#make),
+            }
+        }
     }
 }
 
@@ -61,7 +127,10 @@ pub(crate) fn expand_axes_group(input: DeriveInput, runtime: &TokenStream2) -> s
         }
         seen.push(key.clone());
         let name = ident.to_string().replace('_', "-");
-        specs.push(spec_for(&name, runtime));
+        specs.push(match declared_default(field)? {
+            Some(expr) => defaulted_spec(&name, ty, &expr, runtime),
+            None => spec_for(&name, runtime),
+        });
         // One typed reader per declared name, so a body asks for the axis it declared rather than
         // spelling the name twice: `axes.progress().get()`, typed by the field's own type.
         let name_lit = syn::LitStr::new(&name, ident.span());

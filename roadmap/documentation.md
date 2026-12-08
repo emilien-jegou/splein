@@ -177,6 +177,20 @@ fragment but an opening example may not.
   - Gate: the page shows all three, says the size arm is a per-frame gate rather than a value, and the
     still-refused names show the message they actually print.
 
+- [ ] 🧭 **An axis can state its own initial value, and no page says a declaration can** (landed
+  2026-12-16) — `#[axe(default = …)]` on an `#[axes]` field is the value the axis reads before anything
+  publishes one, so a component whose state only exists in one path can still answer `get()` honestly.
+  Precedence is source, then a write, then the default, and an axis with neither a default nor a source
+  still refuses by name, its type and the `expose!` line to add.
+  - Why: the pages that teach `#[axes]` teach the declaration as vocabulary only, and a reader who needs
+    a fallback will otherwise reach for `get_or` at the read site — which is the place the design moved
+    it out of.
+  - Where: the axes pages (`63Hooks.mdx` and the component section that introduces a group).
+  - Gate: the page shows the declaration with a default beside one without, and says what each reads
+    before the body publishes.
+  - Also: the `#[axe(default = …)]` spelling is on the *group field*, not the component argument — the
+    argument is `#[axe(group)] axes: PanelAxes`, so the default belongs where the axis is named.
+
 - [ ] 🧭 **A component publishes its axes as one declared type** (landed 2026-12-16) — the interface is
   `#[axes] struct ButtonAxes { hovered: bool, pressed: bool }`, the argument is
   `#[axe(group)] axes: ButtonAxes`, and the body publishes the whole set with `<row @=axes>`. Gone with

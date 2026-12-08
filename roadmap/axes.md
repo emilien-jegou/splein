@@ -222,16 +222,6 @@ That is the "vacuously true" shape: nothing to audit, because a mismatch cannot 
   <g w={Prop::from(100.0).when(|| hovered, 320.0)} />
   ```
 
-- [ ] 🧭 **A declared axis can state its initial value** — `Axis::get` already refuses an unbound axis
-  by name, its type and the `expose!` line to add, so the lie is gone; what is missing is the way to
-  declare the value instead: `#[axe(default = false)] open: bool`, which `#[axes]` does not parse.
-  - Why: a component that declares `open` and cannot publish it in every path has no honest answer
-    today, and `get_or` at every read site puts the fallback in the wrong place — the declaration.
-  - Where: `macros/src/axes_group.rs` (parse the argument), `dsl/axis.rs` (`AxisSlot` carries it,
-    `Axis::get` uses it before failing).
-  - Gate: `#[axe(default = false)] open: bool` makes a bare `axes.open().get()` return `false` with
-    nothing published, and an axis with no default and no source still fails with the message it has.
-
 - [ ] 🧭 **An axis can be republished on an inner element** — `@=axes` publishes a whole declared group
   and is landed; `@hovered={hovered}` does not exist, because `Axis::set` takes the declared type and
   the blanket that would also accept an `Axis<T>` collides with the identity impl (the wall `From`

@@ -26,42 +26,59 @@ pub enum AxisKind {
 /// The name is what `if @name` matches. It is declared in the element's own
 /// [`HasAxes`] and read by a `const` assertion at the call site, so the DSL
 /// holds no list of names to keep in sync.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug)]
 pub struct AxisSpec {
     /// The name a condition tests, without the `@`.
     pub name: &'static str,
     /// What the runtime does with it once written.
     pub kind: AxisKind,
+    /// What the axis reads before anything publishes it, when the declaration states one
+    /// (`#[axe(default = false)]`). A `fn` rather than a value because the spec is `const`: the
+    /// declaration's own default is a constructor, so the value is built per instance.
+    pub default: Option<fn() -> AxisValue>,
 }
+
+impl PartialEq for AxisSpec {
+    fn eq(&self, other: &Self) -> bool {
+        self.name == other.name && self.kind == other.kind
+    }
+}
+
+impl Eq for AxisSpec {}
 
 /// `@hovered` — the pointer is over the box, or over something inside it.
 pub const HOVERED: AxisSpec = AxisSpec {
     name: "hovered",
     kind: AxisKind::Momentary,
+    default: None,
 };
 
 /// `@pressed` — a button went down on the box and has not come up.
 pub const PRESSED: AxisSpec = AxisSpec {
     name: "pressed",
     kind: AxisKind::Momentary,
+    default: None,
 };
 
 /// `@focused` — the focus owner is this box.
 pub const FOCUSED: AxisSpec = AxisSpec {
     name: "focused",
     kind: AxisKind::Momentary,
+    default: None,
 };
 
 /// `@disabled` — latched by its owner; suppresses the other bits.
 pub const DISABLED: AxisSpec = AxisSpec {
     name: "disabled",
     kind: AxisKind::Toggle,
+    default: None,
 };
 
 /// `@selected` — chosen among its siblings.
 pub const SELECTED: AxisSpec = AxisSpec {
     name: "selected",
     kind: AxisKind::Selection,
+    default: None,
 };
 
 /// One value, type-erased: what a write stores and what a published source returns.
@@ -69,7 +86,9 @@ pub const SELECTED: AxisSpec = AxisSpec {
 /// `Any` rather than an enum of blessed types, because an axis is whatever the component says it
 /// is — `bool`, `f32`, `usize`, an app enum, `Option<ItemId>`. An enum would put a closed list back
 /// in a design that just deleted one.
-type Erased = Rc<dyn Any>;
+pub type AxisValue = Rc<dyn Any>;
+
+type Erased = AxisValue;
 
 /// One named axis of one instance: its current value, and the source that publishes it.
 ///
@@ -89,6 +108,9 @@ struct AxisSlot {
     /// the read stays lazy, so a signal behind it is read when the condition asks, not when the
     /// body ran.
     source: Option<Rc<dyn Fn() -> Erased>>,
+    /// What the declaration states the value is before anything publishes or writes one. Last in
+    /// precedence, because it is a statement about the axis, not an event on it.
+    default: Option<Erased>,
 }
 
 impl AxisSlot {
@@ -96,7 +118,7 @@ impl AxisSlot {
     fn resolved(&self) -> Option<Erased> {
         match &self.source {
             Some(read) => Some(read()),
-            None => self.value.clone(),
+            None => self.value.clone().or_else(|| self.default.clone()),
         }
     }
 }
@@ -149,6 +171,7 @@ impl Axes {
                 kind: spec.kind,
                 value: None,
                 source: None,
+                default: spec.default.map(|make| make()),
             })
             .collect();
         Self {
