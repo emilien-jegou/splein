@@ -189,6 +189,15 @@ fragment but an opening example may not.
   makes `@hovered={true}` unanswerable, and that was a real compile error until it was removed.
   - Gate: the interpolation page keeps `{count}` working and shows `format!` for a string slot.
 
+- [ ] 🧭 **`<text>` takes what the container takes** (2026-12-16) — the leaf's content slot is `IntoText`
+  now: a `String`, a `&str`, a scalar, a `char`, an `Option` (`None` is an empty run), a `Signal<T:
+  Display>`, a `Computed`, a `Prop<String>` or a closure. The pages that wrote `<text>{count}</text>`
+  and got "expected `String`" compile, and the ones that reached for `.to_string()` should drop it. The
+  page that teaches the anonymous passthrough is the one to fix: it argues that `<g>"123"</g>` is
+  shorter than `<g><text>"123"</text></g>`, and it should now also say that a `<text>` holding a value
+  is not a detour either.
+  - Gate: no `.mdx` fence writes `.to_string()` into a text child, and `text_child_probe` is cited.
+
 ## Found by the 2026-12-15 audit
 
 These are holes the pass could not close from the documentation side: each one needs a decision or a

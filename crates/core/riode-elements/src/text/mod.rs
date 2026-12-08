@@ -41,6 +41,7 @@ pub(crate) mod min_content;
 pub mod normalize;
 pub mod overflow;
 pub(crate) mod paint;
+pub mod into_text;
 pub mod props;
 pub mod props_settle;
 pub mod caret;
@@ -67,6 +68,7 @@ pub use fonts::{FontData, FontId, FontStyle, FontVariation};
 pub use glyph::{GlyphKey, ShapedGlyph, ShapedLine};
 pub use layout::TextLayout;
 pub use overflow::TextOverflow;
+pub use into_text::IntoText;
 pub use props::{text_color, TextViewProp};
 pub use selection::{
     caret_at_point, caret_line_col, caret_line_col_at, caret_rect, caret_rect_at, expand_selection,
@@ -191,10 +193,10 @@ pub struct TextElement {
     exposed_attributes: Vec<ExposedAttribute>,
 }
 
-pub fn text<P: IntoProp<String>>(content: P) -> TextElement {
+pub fn text<P: IntoText>(content: P) -> TextElement {
     TextElement {
         props: LeafProps::default(),
-        content: content.into_prop(),
+        content: content.into_text(),
         font_id: None,
         family: None,
         style: FontStyle::Normal,
@@ -305,13 +307,13 @@ impl TextElement {
         self
     }
 
-    pub fn child<P: IntoProp<String>>(mut self, content: P) -> Self {
-        self.content = content.into_prop();
+    pub fn child<P: IntoText>(mut self, content: P) -> Self {
+        self.content = content.into_text();
         self
     }
 
-    pub fn text<P: IntoProp<String>>(mut self, content: P) -> Self {
-        self.content = content.into_prop();
+    pub fn text<P: IntoText>(mut self, content: P) -> Self {
+        self.content = content.into_text();
         self
     }
 

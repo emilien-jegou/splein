@@ -64,14 +64,6 @@ item carries a priority: `p1` is "an app author meets this today".
   <Card label={format!("{}", count)} />         // count: Signal<i32>
   ```
 
-- [ ] 🐛 **A `{expr}` child of `<text>` accepts anything `Display`** — the leaf's child slot requires
-  exactly `String`, while the container's `IntoSplice` already takes numbers, `bool`, `Option`,
-  `Prop<String>` and `Signal<T: Display>`.
-  - Why: nine documentation pages wrote a signal or an `Option` and got "expected `String`"; the error
-    pushes readers toward the `<text>` wrapper the passthrough exists to remove.
-  - Where: `riode-elements/src/text/leaf.rs`, `text/props.rs`.
-  - Gate: `<text>{option}</text>` and `<text>{count}</text>` compile and update.
-
 - [ ] 🐛 **A primitive-owned marker resolves absolutely, not through the call site's scope** — the
   expander emits `prop::<fill>(…)` with the author's own name (`engine/generic.rs:521`), so the marker
   *type* has to be imported in every module that writes the attribute; the text path already resolves
