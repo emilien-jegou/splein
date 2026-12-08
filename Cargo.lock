@@ -4240,6 +4240,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "riode-doc-snippets-toolkits"
+version = "0.1.0"
+dependencies = [
+ "riode",
+ "riode-core",
+ "riode-devtools",
+ "riode-engine-wgpu",
+ "riode-primitives",
+ "riode-toolkit-auth",
+ "riode-toolkit-common",
+ "riode-toolkit-dbus",
+ "riode-toolkit-desktop",
+ "riode-toolkit-display",
+ "riode-toolkit-intl",
+ "riode-toolkit-polkit",
+ "riode-toolkit-power",
+ "riode-toolkit-query",
+ "riode-toolkit-router",
+ "riode-toolkit-store",
+ "riode-toolkit-tray",
+]
+
+[[package]]
 name = "riode-elements"
 version = "0.2.0"
 dependencies = [

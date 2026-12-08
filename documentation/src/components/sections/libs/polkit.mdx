@@ -1,21 +1,23 @@
 import SectionShell from "../../layout/SectionShell"
 
-export const code = `use riode_toolkit_common::use_runtime;
-use riode_toolkit_polkit::use_polkit;
+export const code = `use riode_toolkit_polkit::use_polkit;
 
 #[component]
 pub fn Page() -> impl IntoElement {
-    let runtime = use_runtime();
     let polkit = use_polkit();
     let flow = polkit.flow();
 
     view! {
-        <row gap=8>
-            <text fs=14>{flow.prompt().get().unwrap_or_default()}</text>
-            <text fs=12>"{flow.response_required().get()}"</text>
-        </row>
+        <col gap=8>
+            // the prompt is a String, not an Option: nothing outstanding reads as ""
+            <text fs=14>{flow.prompt().get()}</text>
+            <text fs=12>
+                {if flow.response_required().get() { "needs an answer" } else { "no answer yet" }}
+            </text>
+        </col>
     }
-}`
+}
+`
 
 <SectionShell
   description="Polkit agent hooks for riode: serve the authority, answer PAM, stay quiet when the bus is gone."

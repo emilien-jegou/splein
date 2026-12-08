@@ -1,0 +1,32 @@
+[package]
+name = "riode-doc-snippets-toolkits"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "The documentation pages the facade cannot compile, checked against the toolkits"
+license = "OSL-3.0"
+
+[dependencies]
+riode = { path = "../../crates/core/riode-facade" }
+riode-core = { path = "../../crates/core/riode-core" }
+riode-primitives = { path = "../../crates/core/riode-primitives" }
+riode-devtools = { path = "../../crates/core/riode-devtools" }
+riode-engine-wgpu = { path = "../../crates/engines/riode-engine-wgpu" }
+riode-toolkit-auth = { path = "../../crates/toolkit/riode-toolkit-auth" }
+riode-toolkit-common = { path = "../../crates/toolkit/riode-toolkit-common" }
+riode-toolkit-dbus = { path = "../../crates/toolkit/riode-toolkit-dbus" }
+riode-toolkit-desktop = { path = "../../crates/toolkit/riode-toolkit-desktop" }
+riode-toolkit-display = { path = "../../crates/toolkit/riode-toolkit-display" }
+riode-toolkit-intl = { path = "../../crates/toolkit/riode-toolkit-intl" }
+riode-toolkit-polkit = { path = "../../crates/toolkit/riode-toolkit-polkit" }
+riode-toolkit-power = { path = "../../crates/toolkit/riode-toolkit-power" }
+riode-toolkit-query = { path = "../../crates/toolkit/riode-toolkit-query" }
+riode-toolkit-router = { path = "../../crates/toolkit/riode-toolkit-router" }
+riode-toolkit-store = { path = "../../crates/toolkit/riode-toolkit-store" }
+riode-toolkit-tray = { path = "../../crates/toolkit/riode-toolkit-tray" }
+
+# A workspace member but not a default one: it shares the tree, the lockfile and the target dir, and
+# `cargo test -p riode` — the test everybody runs — never builds it. Only a `--manifest-path` (or
+# `--workspace`) reaches it.
+[lints]
+workspace = true

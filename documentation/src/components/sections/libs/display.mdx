@@ -1,19 +1,21 @@
 import SectionShell from "../../layout/SectionShell"
 
-export const code = `use riode_toolkit_display::{use_display, set_brightness};
+export const code = `use riode_toolkit_display::{set_brightness, use_display, Backlight};
 
 #[component]
 pub fn Page() -> impl IntoElement {
     let display = use_display();
-    let backlights = display.backlights();
+    let backlights = display.backlights();     // Signal<Vec<Backlight>>
 
     view! {
-        <for b in backlights.get() key={|b| b.name.clone()}>
-            <text fs=13>{b.name.clone()}</text>
-        </for>
-        <text fs=13 on:click={move |_| set_brightness("intel_backlight", 0.5)}>
-            "Dim"
-        </text>
+        <col gap=4>
+            <for b in backlights.get() key={|b: &Backlight| b.name.clone()}>
+                <text fs=13>{format!("{}: {:.0}%", b.name, b.level() * 100.0)}</text>
+            </for>
+            <text fs=13 on:click={move |_| set_brightness("intel_backlight", 0.5)}>
+                "Dim"
+            </text>
+        </col>
     }
 }`
 

@@ -1,22 +1,53 @@
 import SectionShell from "../layout/SectionShell"
 
-export const code = `use riode_toolkit_router::use_router;
+export const code = `use riode_toolkit_router::{link_of, path_of, use_router, LinkError, Route};
 
 #[derive(Clone, PartialEq)]
-enum Route {
+enum Screen {
     Home,
     Settings { tab: usize },
 }
 
+// A route is a value with a canonical link, in both directions.
+impl Route for Screen {
+    fn to_uri(&self) -> String {
+        match self {
+            Self::Home => link_of(&["home"]),
+            Self::Settings { tab } => link_of(&["settings", &tab.to_string()]),
+        }
+    }
+
+    fn from_uri(uri: &str) -> Result<Self, LinkError> {
+        let (path, _query) = path_of(uri)?;
+        Ok(match path.strip_prefix("settings/") {
+            Some(tab) => Self::Settings { tab: tab.parse().unwrap_or(0) },
+            None => Self::Home,
+        })
+    }
+}
+
+#[component]
+fn HomeView() -> impl IntoElement {
+    view! { <text fs=14>"home"</text> }
+}
+
+#[component]
+fn SettingsView(tab: usize) -> impl IntoElement {
+    view! { <text fs=14>{format!("settings, tab {tab}")}</text> }
+}
+
 #[component]
 pub fn App() -> impl IntoElement {
-    let router = use_router(Route::Home).call();
+    let router = use_router(Screen::Home).call();
 
     view! {
-        <match router.location_value()>
-            <case Route::Home>          <HomeView /> </case>
-            <case Route::Settings{tab}> <SettingsView tab={*tab} /> </case>
-        </match>
+        <g>
+            // the route is an enum, so the arms are the compiler's patterns
+            match router.location_value() {
+                Screen::Home => { <HomeView /> }
+                Screen::Settings { tab } => { <SettingsView tab={tab} /> }
+            }
+        </g>
     }
 }`
 

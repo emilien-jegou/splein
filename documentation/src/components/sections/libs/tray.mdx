@@ -1,7 +1,6 @@
 import SectionShell from "../../layout/SectionShell"
 
-export const code = `use riode_toolkit_common::use_runtime;
-use riode_toolkit_tray::use_tray;
+export const code = `use riode_toolkit_tray::{use_tray, TrayItem};
 
 #[component]
 pub fn Page() -> impl IntoElement {
@@ -9,12 +8,14 @@ pub fn Page() -> impl IntoElement {
 
     view! {
         <col gap=4>
-            <for item in tray.items()>
+            // items() is a Signal<Vec<TrayItem>>: the address is the identity, the title is a Computed
+            <for item in tray.items().get() key={|item: &TrayItem| item.address().to_string()}>
                 <text fs=13>{item.title().get()}</text>
             </for>
         </col>
     }
-}`
+}
+`
 
 <SectionShell
   description="The StatusNotifierItem host side. use_tray registers this process with the session bus watcher and turns tray items into reactive state."

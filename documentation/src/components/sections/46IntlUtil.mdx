@@ -1,16 +1,19 @@
 import SectionShell from "../layout/SectionShell"
 
-export const code = `use riode_toolkit_intl::use_i18n;
+export const code = `use riode_toolkit_intl::{use_i18n, Locale};
 
 #[component]
-pub fn Greeting() -> impl IntoElement {
-    let intl = use_i18n().default_locale(Locale::en()).detect().call();
+pub fn Greeting(last_seen: Signal<i64>) -> impl IntoElement {
+    // the locale the user picked, then detection, then English
+    let intl = use_i18n().default_locale(Locale::en()).call();
 
     view! {
-        // a translated message with arguments
-        <text>{intl.t("greeting.hello").arg("name", "Ada").get()}</text>
-        // a relative time, pluralized per locale
-        <text fs=13 color="#9CA3AF">{intl.relative_at(last_seen)}</text>
+        <col gap=2>
+            // a translated message with arguments
+            <text>{intl.t("greeting.hello").arg("name", "Ada").get()}</text>
+            // a relative time, pluralized per locale, kept current by the toolkit
+            <text fs=13 color="#9CA3AF">{intl.relative(last_seen).get()}</text>
+        </col>
     }
 }`
 
@@ -22,7 +25,7 @@ pub fn Greeting() -> impl IntoElement {
 ## Translations
 
 ```rust
-let intl = use_i18n().default_locale(Locale::en()).detect().call();
+let intl = use_i18n().detect().call();        // no stored choice: ask the environment
 intl.t("greeting.hello").arg("name", "Ada").get();
 // "greeting.hello" resolves per the active locale; missing keys
 // fall back to the default locale, then to the key itself.
@@ -33,7 +36,8 @@ Loading a locale's messages — on the builder, before `.call()`:
 ```rust
 let intl = use_i18n()
     .catalog_path(Locale::en(), "locales/en.ftl")     // FTL message files
-    .catalog(Locale::en(), include_str!("en.ftl"))    // or FTL source inline
+    .catalog(Locale::fr(), include_str!("fr.ftl"))    // or FTL source inline
+    .fallback(Locale::en())                          // where a miss lands
     .call();
 ```
 

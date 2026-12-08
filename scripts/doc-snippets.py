@@ -30,6 +30,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SECTIONS = os.path.join(ROOT, "documentation/src/components/sections")
 OUT = os.path.join(ROOT, "crates/core/riode-facade/tests/documentation_page_snippets.rs")
 SNIPPETS = os.path.join(ROOT, "documentation/snippets")
+TOOLKIT_CRATE = os.path.join(ROOT, "documentation/snippets-toolkits")
+TOOLKIT_OUT = os.path.join(TOOLKIT_CRATE, "tests/toolkit_pages.rs")
 
 # The opening example is the template literal the page passes as `code={code}`.
 HERO = re.compile(r"export const code = `(.*?)`\n", re.S)
@@ -55,27 +57,34 @@ FNV_OFFSET = 0xCBF29CE484222325
 FNV_PRIME = 0x100000001B3
 MASK = 0xFFFFFFFFFFFFFFFF
 
-# Pages whose example names a crate the façade does not depend on, so it cannot be
-# compiled here: the toolkit pages, the setup page (which instantiates the wgpu backend and
-# the app's own `my_app_ui`), and the two that reach a real device. They are still held to
-# the hash below — editing one fails this gate until the generator is re-run — but the
-# compiled half needs a crate that owns those dependencies, and making `riode` dev-depend
-# on eight toolkits and a rasterizer would cost every `cargo test -p riode` their build.
+# Pages whose example names a crate the façade does not depend on, so it cannot be compiled
+# there: the toolkit pages, the setup page (which instantiates the wgpu backend and the app's own
+# `my_app_ui`), and the one that reaches a real device. Their examples are compiled by
+# `documentation/snippets-toolkits` instead — a crate that owns those dependencies and that no
+# root `cargo test` builds, because making `riode` dev-depend on eight toolkits and a rasterizer
+# would cost every `cargo test -p riode` their build. The value is the crate that answers the
+# question, so a page cannot leave the gate without a table here saying where it went.
+TOOLKIT_PAGES = {
+    "43Toolkits.mdx": "riode-toolkit-query, riode-toolkit-store",
+    "44QueryStore.mdx": "riode-toolkit-query",
+    "45Router.mdx": "riode-toolkit-router",
+    "46IntlUtil.mdx": "riode-toolkit-intl",
+    "47SystemToolkits.mdx": "riode-toolkit-dbus",
+    "65Gestures.mdx": "riode-input",
+    "68Devtools.mdx": "riode-devtools",
+    "libs-index.mdx": "riode-toolkit-power",
+    "libs/auth.mdx": "riode-toolkit-auth",
+    "libs/desktop.mdx": "riode-toolkit-desktop, riode-toolkit-intl",
+    "libs/display.mdx": "riode-toolkit-display",
+    "libs/polkit.mdx": "riode-toolkit-polkit",
+    "libs/tray.mdx": "riode-toolkit-tray",
+}
+
+# Pages the toolkit crate cannot answer either, with the reason. A page here is compiled by
+# nothing: it needs code that lives in an application, and inventing one would document a shape
+# nobody has. Kept deliberately short — every entry is a page the gate does not see.
 NOT_COMPILED = {
-    "00Setup.mdx": "instantiates the wgpu backend and the app's own `my_app_ui`",
-    "43Toolkits.mdx": "runs on `riode-toolkit-query` and `riode-toolkit-store`",
-    "44QueryStore.mdx": "runs on `riode-toolkit-query`",
-    "45Router.mdx": "runs on `riode-toolkit-router`",
-    "46IntlUtil.mdx": "runs on `riode-toolkit-intl`",
-    "47SystemToolkits.mdx": "runs on `riode-toolkit-dbus`",
-    "65Gestures.mdx": "runs on `riode-toolkit-power`",
-    "libs-index.mdx": "runs on `riode-toolkit-power`",
-    "libs/auth.mdx": "runs on `riode-toolkit-auth`",
-    "libs/desktop.mdx": "runs on `riode-toolkit-desktop`",
-    "libs/display.mdx": "runs on `riode-toolkit-display`",
-    "libs/polkit.mdx": "runs on `riode-toolkit-polkit`",
-    "libs/tray.mdx": "runs on `riode-toolkit-tray`",
-    "68Devtools.mdx": "runs on `riode-devtools`, which the facade does not depend on",
+    "00Setup.mdx": "instantiates the app's own `my_app_ui` and the wgpu backend's window",
 }
 
 
@@ -213,6 +222,8 @@ def main():
     )
     modules = []
     rows = []
+    toolkit_snippets = {}
+    toolkit_modules = []
     snippets = {}
 
     for page in pages:
@@ -231,7 +242,8 @@ def main():
                 )
             continue
         name = os.path.relpath(page, SECTIONS)
-        skip = NOT_COMPILED.get(name)
+        needs = TOOLKIT_PAGES.get(name)
+        waived = NOT_COMPILED.get(name)
         lines = disambiguate(body, prefix_of(page)).rstrip().splitlines()
         first = next((l for l in lines if l.strip() and not l.strip().startswith("//")), "")
         wrapped = not ITEM.match(first)
@@ -270,18 +282,10 @@ def main():
             f'    (include_str!("../src/components/sections/{name}"), '
             f'"{name}", {fnv1a(raw)}, {body_hash(fences)}),'
         )
-        slug = re.sub(r"[^a-z0-9]+", "_", name[:-4].lower())        # The page-level waiver is about the *hero*: it names a crate this façade does not depend
-        # on. A fence on the same page may not, so the two halves are decided separately.
-        if skip:
-            continue
-
         slug = re.sub(r"[^a-z0-9]+", "_", name[:-4].lower())
-        module = "snippet_" + slug
-        modules.append(
-            f"mod {module} {{\n"
-            f'    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/{slug}.rs"));\n'
-            f"}}"
-        )
+
+        # The hero's source, whichever crate compiles it: the two destinations differ in their
+        # manifest, not in the code the page wrote.
         head = [
             f"// {name} — generated by `scripts/doc-snippets.py` from the page's `export const code`.",
             "use riode::prelude::*;",
@@ -295,7 +299,24 @@ def main():
             body_lines.append("}")
         else:
             body_lines.extend(lines)
-        snippets[slug] = "\n".join(head + body_lines) + "\n"
+        hero = "\n".join(head + body_lines) + "\n"
+
+        if needs:
+            # The page names a crate the façade does not depend on: the toolkit crate compiles
+            # it instead, from the same generated text.
+            toolkit_snippets[slug] = hero
+            toolkit_modules.append((name, slug, needs))
+            continue
+        if waived:
+            continue
+
+        snippets[slug] = hero
+        module = "snippet_" + slug
+        modules.append(
+            f"mod {module} {{\n"
+            f'    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/{slug}.rs"));\n'
+            f"}}\n"
+        )
 
         for index, lines in compiled_fences:
             key = f"{slug}.f{index}"
@@ -346,6 +367,36 @@ def main():
             if "--check" not in sys.argv:
                 os.remove(path)
 
+    # The pages the façade cannot compile: written into the crate that owns their dependencies,
+    # with one module each so a failure names the page. The test body holds no assertion — being
+    # compiled is the assertion — but it exists so `cargo test` reports the check it performed.
+    os.makedirs(os.path.dirname(TOOLKIT_OUT), exist_ok=True)
+    toolkit_files = {}
+    toolkit_mods = []
+    for name, slug, needs in toolkit_modules:
+        toolkit_mods.append(
+            f"// {name} — needs {needs}.\n"
+            f"mod p_{slug} {{\n"
+            f'    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/{slug}.rs"));\n'
+            f"}}\n"
+        )
+    for slug, body in toolkit_snippets.items():
+        toolkit_files[slug + ".rs"] = body
+    toolkit_text = "".join([TOOLKIT_HEADER, "\n".join(toolkit_mods), TOOLKIT_TEST])
+    toolkit_files["tests/toolkit_pages.rs"] = toolkit_text
+    for key, body in toolkit_files.items():
+        path = TOOLKIT_OUT if key.startswith("tests/") else os.path.join(TOOLKIT_CRATE, key)
+        if not os.path.exists(path) or open(path, encoding="utf-8").read() != body:
+            stale.append(path)
+        if "--check" not in sys.argv:
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(body)
+    for path in glob.glob(os.path.join(TOOLKIT_CRATE, "*.rs")):
+        if os.path.basename(path) not in toolkit_files:
+            stale.append(path)
+            if "--check" not in sys.argv:
+                os.remove(path)
+
     if "--check" in sys.argv:
         with open(OUT, encoding="utf-8") as f:
             if f.read() != text or stale:
@@ -354,13 +405,51 @@ def main():
                     file=sys.stderr,
                 )
                 return 1
-        print(f"{OUT} is current ({len(rows)} pages, {len(modules)} compiled)")
+        print(
+            f"{OUT} is current ({len(rows)} pages, {len(modules)} compiled here, "
+            f"{len(toolkit_modules)} by the toolkit crate)"
+        )
         return 0
 
     with open(OUT, "w", encoding="utf-8") as f:
         f.write(text)
-    print(f"wrote {OUT} ({len(rows)} pages, {len(modules)} compiled, {len(stale)} stale snippets)")
+    print(
+        f"wrote {OUT} ({len(rows)} pages, {len(modules)} compiled here, "
+        f"{len(toolkit_modules)} by the toolkit crate, {len(stale)} stale snippets)"
+    )
     return 0
+
+TOOLKIT_HEADER = """// Responsibility: the documentation pages whose example needs a toolkit, compiled.
+//
+// GENERATED by `scripts/doc-snippets.py`. Do not edit: edit the page, re-run the script, and the
+// diff is the page's own drift.
+//
+// The façade test one directory up compiles every page whose example stands on `riode` alone, and
+// hashes the rest. The pages here are the rest: they name a toolkit crate, or the devtools
+// inspector, which the façade refuses to depend on — charging every `cargo test -p riode` eight
+// toolkits and a rasterizer would slow the one test everybody runs.
+//
+// Being compiled is the assertion, so there is nothing to say after it passes: a page whose example
+// stopped matching its crate fails here, with the page's name in the path.
+
+#![allow(
+    dead_code,
+    unused_variables,
+    unused_mut,
+    unused_imports,
+    unreachable_pub,
+    non_snake_case,
+    non_camel_case_types,
+    clippy::all
+)]
+
+"""
+
+TOOLKIT_TEST = """
+/// One call, so `cargo test` names the gate. The work is the compilation above it.
+#[test]
+fn every_toolkit_page_compiles() {}
+"""
 
 TEST = """
 /// FNV-1a over the text the compiler saw, recomputed from the page.

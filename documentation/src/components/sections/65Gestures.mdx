@@ -3,15 +3,20 @@ import SectionShell from "../layout/SectionShell"
 export const code = `#[component]
 pub fn Page() -> impl IntoElement {
     let zoom = use_signal(1.0f32);
-    view! {
-        // a pinch, a two-finger pan and a twist are one event
-        <g on:pinch={move |p: &PinchInfo| zoom.set(p.scale)} />
+    let dismissing = use_signal(false);
 
-        // a swipe fires once, and says which way
-        <g on:swipe={move |s: &SwipeInfo| match s.direction {
-            SwipeDirection::Left => dismiss.call(),
-            _ => {}
-        }} />
+    view! {
+        <g>
+            // a pinch, a two-finger pan and a twist are one event
+            <g on:pinch={move |p: &PinchInfo| zoom.set(p.scale)} />
+
+            // a swipe fires once, and says which way
+            <g on:swipe={move |s: &SwipeInfo| {
+                if matches!(s.direction, SwipeDirection::Left) {
+                    dismissing.set(true);
+                }
+            }} />
+        </g>
     }
 }
 `

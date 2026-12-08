@@ -30,6 +30,9 @@ members = [
   "plugins/riode-shader-glue",
   "bench/*",
   "examples/*",
+  # The documentation gate's second half: the pages whose example needs a toolkit. A member so it
+  # shares the lockfile and target dir; not a default one, so no ordinary build pays for it.
+  "documentation/snippets-toolkits",
 ]
 # Shared source modules mounted by path into individual examples; not a crate.
 #

@@ -3,8 +3,7 @@ export const meta = { title: "riode-toolkit-desktop", blurb: "Desktop toolkit ho
 import SectionShell from "../../layout/SectionShell"
 
 export const code = `// The desktop toolkit: XDG entries and icons, read live.
-use riode_toolkit_desktop::{use_desktop_entries, use_icon_theme};
-use std::{rc::Rc};
+use riode_toolkit_desktop::{use_desktop_entries, use_icon_theme, AppEntry};
 
 #[component]
 pub fn Page() -> impl IntoElement {
@@ -12,9 +11,13 @@ pub fn Page() -> impl IntoElement {
     let icons = use_icon_theme("breeze-dark");
 
     view! {
-        <for entry in apps.all() key={|e| e.id.clone()}>
-            <img src={icons.path(&entry.id)} />
-        </for>
+        <col gap=2>
+            <for entry in apps.all().get() key={|e: &AppEntry| e.id.clone()}>
+                <text fs=13>{entry.name.clone()}</text>
+                // the theme answers the file for an icon *name*, None when it lacks it
+                <text fs=11>{if icons.has(&entry.icon) { "themed" } else { "unthemed" }}</text>
+            </for>
+        </col>
     }
 }`
 

@@ -9,9 +9,15 @@ pub fn Battery() -> impl IntoElement {
     let power = use_power();
 
     view! {
-        <text fs=13>{power.percentage()}</text>
+        <text fs=13>
+            {match power.display_device().get() {
+                Some(device) => format!("{:.0}%", device.percentage().get() * 100.0),
+                None => "no battery".to_string(),
+            }}
+        </text>
     }
-}`
+}
+`
 
 <SectionShell
   description="The toolkit family — one crate per concern, every hook degradeable, nothing blocking the render."

@@ -4,11 +4,16 @@ export const code = `// my_app/main.rs — the inspector is one extension in the
 use riode::prelude::*;
 use riode_devtools::Inspector;
 
+#[component]
+fn Page() -> impl IntoElement {
+    view! { <text fs=14>"your app"</text> }
+}
+
 fn main() {
     App::config()
         .size(900, 700)
         .backend_factory(riode_engine_wgpu::create_backend)
-        .extension(Inspector::new())   // outlines, hover report, axes panel
+        .extension(Inspector::new())   // outlines, the hover report and the axes panel
         .run(|| Page());
 }
 `
