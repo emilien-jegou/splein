@@ -2,7 +2,7 @@
 // the sentence an unknown name is refused with.
 
 use riode_elements_schema::GROUP_PROPERTIES;
-use super::{is_flat_member, is_namespaced, resolve, ON_MEMBERS};
+use super::{is_namespaced, resolve, ON_MEMBERS};
 
 /// A namespaced attribute's setter comes from its namespace, and the namespace owns the member.
 #[test]
@@ -50,18 +50,17 @@ fn the_property_table_carries_no_event_row() {
     assert!(rows.is_empty(), "the namespace owns these: {rows:?}");
 }
 
-/// The namespaced spelling is the engine's own vocabulary, so it never becomes a named prop.
+/// A namespace is reached through its colon, and only through its colon.
 ///
-/// The flat form is not: `on_pointer_down` is a retired spelling, and a retired spelling is deleted
-/// rather than recognised forever. `text_` keeps its flat form only until its own pass.
+/// The flat spelling (`on_pointer_down`) was the pre-namespace form. It is not recognised here at
+/// all any more — a retired spelling is deleted, not deprecated — so this asserts the shape the
+/// lowering pass relies on: `is_namespaced` is the whole test for "this key has a namespace".
 #[test]
-fn the_namespaced_spelling_is_engine_owned_and_the_flat_one_is_gone() {
+fn the_namespaced_spelling_is_the_only_one_that_has_a_namespace() {
     assert!(is_namespaced("on:pointer-down"));
     assert!(!is_namespaced("pointer-down"));
     assert!(
-        !is_flat_member("on_pointer_down"),
+        !is_namespaced("on_pointer_down"),
         "`on_click=` is retired, not deprecated"
     );
-    assert!(is_flat_member("text_fs"), "`text_` keeps it until its pass");
-    assert!(!is_flat_member("on_clik"));
 }

@@ -53,6 +53,16 @@ fragment but an opening example may not.
 
 ## Queued from features
 
+- [ ] 🐛 **`02Group.mdx` quotes an error message the macro no longer emits** (from `clunky.md`, the
+  legacy batch landed 2026-12-16) — the page's table of counter-examples says
+  `<g col>…</g>  // error: `<g>` has no axis; use <col>`, and `reject_flow` emits
+  ``view!: `col` is not an attribute: state the axis with `<col>` or `<row>` ``. A page that quotes a
+  diagnostic is quoting an API; quote it or don't, but it cannot be the old one. The rest of the batch
+  needs nothing: no page taught `on_click=`, `text_fs=`, `source=` or `graphic=`, so there is no
+  removal to announce — a "removed spellings" list would keep the wording alive for no reader.
+  - Gate: the page's two counter-example comments match `reject_flow`'s strings character for
+    character, and `02Group.mdx`'s fences still compile.
+
 - [?] 🧭 **Child control flow reads as Rust now, and the page still teaches tags** (from
   `dsl-control-flow.md`, `if`, `match` and `for` landed 2026-12-15) — **written 2026-12-15:**
   `36ControlFlow.mdx` leads with the bare chain (a body is a child list, several siblings or none),

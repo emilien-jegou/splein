@@ -27,8 +27,10 @@ pub(crate) fn is_group_builtin(key: &str) -> bool {
 }
 
 /// Whether an attribute name is the engine's own vocabulary rather than a named prop: a flat
-/// builtin, or a member of a namespace (`on:pointer-down`, and the flat `on_pointer_down` every
-/// handler written before the namespace says).
+/// builtin, or a member of a namespace (`on:pointer-down`).
+///
+/// The flat namespace spellings (`on_click=`, `text_fs=`) are not here because they are retired: a
+/// retired spelling is deleted, not deprecated, so there is nothing left for this to recognise.
 ///
 /// The namespace decides a namespaced name — the property table carries no `on_*` row — so this is
 /// the one place the two vocabularies are joined, and an unknown member has already been refused by
@@ -41,7 +43,6 @@ pub(crate) fn is_engine_owned(key: &str) -> bool {
     is_group_builtin(key)
         || is_group_builtin(&method)
         || riode_macro_support::schema::is_namespaced(key)
-        || riode_macro_support::schema::is_flat_member(key)
 }
 
 /// Whether a tag is one of the container tags: `<g>`, its long spelling, and the two flow
@@ -360,7 +361,7 @@ fn scan_attributes(tag: &str, el: &Element) -> syn::Result<AttributeScan> {
                 scan.prop_types.push(format_ident!("{}", key));
             }
         }
-        if matches!(key.as_str(), "src" | "source" | "graphic") {
+        if key == "src" {
             if let Some(s) = extract_literal_str(attr) {
                 scan.src_lit = Some(s);
             }
@@ -595,7 +596,7 @@ fn attribute_value(
         return Ok(quote! { const { #tag_ident::Element::#parser(#value) } });
     }
     if let Some(s) = src_lit {
-        if matches!(key, "src" | "source" | "graphic") {
+        if key == "src" {
             return Ok(quote! { ::riode::bake_src!(#s) });
         }
     }
@@ -789,19 +790,24 @@ pub(crate) fn expand(cx: EngineContext) -> syn::Result<TokenStream2> {
 
 #[cfg(test)]
 mod builtin_tests {
-    use super::is_group_builtin;
+    use super::{is_engine_owned, is_group_builtin};
     use riode_elements_schema::Size;
 
     #[test]
     fn builtin_and_custom_properties_remain_distinct() {
         assert!(is_group_builtin(Size::W.name()));
         assert!(!is_group_builtin("on_click"), "the namespace owns the event names now");
-        assert!(
-            !riode_macro_support::schema::is_flat_member("on_click"),
-            "`on_click=` is retired; `on:click=` is the spelling"
-        );
         assert!(!is_group_builtin("fill"));
         assert!(!is_group_builtin("custom_property"));
+    }
+
+    /// A namespace's flat spelling is not engine vocabulary: `on_pointer_down` is a named prop the
+    /// author never declared, and the compiler says so instead of routing it to a setter.
+    #[test]
+    fn a_retired_flat_namespace_spelling_is_not_the_engines() {
+        assert!(is_engine_owned("on:pointer-down"));
+        assert!(!is_engine_owned("on_pointer_down"));
+        assert!(is_engine_owned("text:fs"));
     }
 }
 

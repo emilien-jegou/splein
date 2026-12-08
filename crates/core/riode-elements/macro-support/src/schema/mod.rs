@@ -6,7 +6,7 @@
 mod group;
 pub mod namespace;
 
-pub use namespace::{is_flat_member, is_namespaced, resolve};
+pub use namespace::{is_namespaced, resolve};
 pub use group::{
     axis_property, conditional_group_property, flow_property, group_builtin, group_grammar,
     text_grammar, viewport_property, Grammar,

@@ -43,34 +43,31 @@ item carries a priority: `p1` is "an app author meets this today".
     a required prop written only conditionally is a compile error.
   - Needs: `axes.md`'s `Prop<T>` item (the same lowering change) and its interface item.
 
-- [ ] 🧭 **The legacy batch is deleted** (owner's call, 2026-12-16) — every survivor of an old spelling
-  goes in one series, with the removal list's counts as the gate.
-  - Why: `on_click` is legal forever while `material` hard-errors; `<g col>` is a second door to `<col>`;
-    `source`/`graphic` are aliases nothing uses; `surface`/`underlay`/`composite`/`after_children` are
-    "aliases and builder paths, untaught" that the schema still accepts as attributes, and `surface_opt`
-    is a reconciler internal exposed as one.
-  - Where: `macro-support/src/schema/namespace.rs` (`is_flat_member`), `schema/lib.rs` (rows),
-    `engine/generic.rs` (`src`/`source`/`graphic`), 14 `on_*=` sites.
-  - Gate: `grep` for each retired spelling is empty and `cargo lint` is green.
-  - Progress 2026-12-16 — **the `on_` half is done**, and it was the one with a real inventory:
-    13 call sites migrated to `on:` (`on_click` 14 including one in `scroll/gesture.rs`, plus
-    `on_pointer_down`/`move`/`enter`/`leave`), and `NamespaceDecl` gained `legacy_flat` so the flat
-    form is off for `on` and still on for `text` until its own row pass. What the batch still owes,
-    with the counts that make each a decision rather than a sweep:
-    `text_fs=`/`text_wrap=`/`text_max_lines=` (0 each — deletable now), `<g col>`/`<g row>`
-    (a second door to `<col>`; used in the parity probe), `source=`/`graphic=` (0 — deletable now),
-    and `surface=`/`underlay=`/`composite=`/`after_children=`/`surface_opt=`, which examples use
-    (`after_children={Stroke::new(…)}` is in six example files) so removing the attribute means
-    naming the setter each one should write instead.
+- [PENDING] 🧭 **The paint slots are five attributes with no taught spelling** — `surface`,
+  `underlay`, `after_children`, `composite` are `Chain` slots the schema exposes as attributes, and
+  `surface_opt` is a reconciler internal (`Option<Chain>`) that is an attribute only because it has a
+  row. `surface=` is a second door to `fill=`: both write the surface chain, and `fill=` already
+  takes a stage list (`<g fill="#101014, linear-gradient(…)" />`).
+  - Why: an author who finds these rows in the schema has no way to tell which is *the* door, and
+    `documentation/` teaches none of the five. `surface_opt` is not paint surface at all.
+  - Where: `schema/src/lib.rs:84,99,153,154,163`; `group/mod.rs:520-535` (four builders),
+    `:1007` (`surface_opt`); `primitives/fill/mod.rs:97` (where `fill=` writes `paint.surface`).
+  - Gate: `grep` for `<g … surface=` in `examples/` and `documentation/` is empty, and each surviving
+    slot has exactly one taught spelling.
+  - Options: **(a)** delete the four public rows and `surface_opt`, keep `underlay`/`after_children`/
+    `composite` as builders only (the six examples that write `after_children={Stroke::new(…)}` call
+    the builder instead) — `fill=` becomes the only paint spelling in a view; **(b)** keep them as
+    attributes and teach each one as a *layer position* (`underlay` below, `surface` at, `after-children`
+    above, `composite` blended), naming the row `paint` rather than `surface` so it stops reading as a
+    second `fill`. (a) is the smaller surface and matches one door per slot; (b) keeps a chained paint
+    expressible inside the view, which is the only thing (a) costs.
 
   ```rust
-  // before — two doors each
-  <g on_click={…} col fill="x" surface={chain} />
-  <img source="./a.png" />
-  // after
-  <g on:click={…} />
-  <col fill="x" />
-  <img src="./a.png" />
+  // today — two doors to the surface chain, one of them untaught
+  <g fill={Solid::new(0x1C1C22)} />            // the taught spelling
+  <g surface={Chain::from(Solid::new(0x1C1C22))} />   // the same slot, from the schema
+  // after (a) — the attributes are gone, the builders stay
+  <g fill={Solid::new(0x1C1C22)} />
   ```
 
 - [ ] 🧭 **Attribute names are kebab, everywhere, enforced** — builtin props accept both spellings
