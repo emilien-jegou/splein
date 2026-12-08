@@ -112,34 +112,6 @@ the *macro* put in scope — the case this replaces. Nothing checks that the bod
 
 ## p1 — an app author meets it now
 
-- [ ] 🐛 **An undeclared axis is refused, on every tag** — `@foo=` reaches `GroupElement::expose`
-  (`group/mod.rs:448`) for any name at all, and no one reads the list: `<g @my-thing={true}>` compiles,
-  does nothing, and reads exactly like the `@pressed=` one line above it that works. The *condition* half
-  is already refused (`declares(…, "@foo")` → `view!: this element does not declare `@foo``); the
-  assignment half has no check at all, and `<text>`/`ref`-style elements carry the same `expose`.
-  - Measured 2026-12-16: `<g @my-thing={true} if @my-thing { w=20.0 } />` **compiles and never fires** —
-    the assignment puts `my_thing` in `exposed_values`, and `collect_axis_conditions` skips a name that is
-    already exposed, so the `declares` assertion is never planted. The condition *without* the assignment
-    is refused (`evaluation panicked: view!: this element does not declare `@my_thing``). Two paths, two
-    answers, and the one that compiles is the one the owner wrote.
-  - Why: this is the failure the whole feature exists to end — "the axis did nothing" — and the tree can
-    produce it in one line without a component in sight.
-  - Where: `engine/generic.rs` (`exposed_name` branch of the builder loop, `axis_seeded_exposed`),
-    `elements/group/mod.rs:448` (`expose`), `elements/text/mod.rs` (`expose`), `dsl/axis.rs` (`declares`).
-  - Gate: `<g @my-thing={true} />` fails to build naming the element's vocabulary, while
-    `<g @hovered={true} />` is the override of a name `<g>` does declare; the check is the same one the
-    condition already has (`declares`), so an assignment and a read of the same name cannot disagree.
-  - Found 2026-12-16 in the owner's review: "no more `<g @myundefinedaxe={true} if @myundefinedaxe { … }>`".
-
-  ```rust
-  // today — the assignment claims the name, and claiming it is what silences the check
-  <g @my-thing={true} if @my-thing { w=20.0 } />   // compiles, never fires
-  <g if @my-thing { w=20.0 } />                    // ✗ `view!: this element does not declare `@my-thing``
-  // after — one answer: the assignment is refused, naming what <g> actually has
-  <g @hovered={true} />                            // ✓ declared by <g>
-  <g @my-thing={true} />                           // ✗ `view!: this element does not declare `@my-thing``
-  ```
-
 - [ ] 🧭 **An axes group is a declared type** — the mirror of a props group. `#[axes] struct ButtonAxes {
   hovered: bool, pressed: bool }` states the interface; `#[axe(group)] axes: ButtonAxes` declares the
   argument that carries it; `@=axes` publishes it on an element. What it replaces is everything an author
@@ -276,33 +248,6 @@ the *macro* put in scope — the case this replaces. Nothing checks that the bod
   #[component] fn Button(#[axe(group)] axes: ButtonAxes, label: Prop<String>) -> impl IntoElement {
       view! { <row @=axes @hovered={hovered} if @hovered { … } /> }
   }
-  ```
-
-- [ ] 🧭 **An override writes the instance's axis, and only a declared one** — `@name={value}` is the
-  override spelling, and it is legal exactly when the tag declares `name`: `<Comp @open={true} />` with
-  `#[axe] open: bool` sets that instance's `open`, and `<Comp @bogus={true} />` is refused by name. What
-  changes is not the spelling but the write. Today it seeds the caller's own condition map
-  (`scan.exposed_values`), so `if @open` on that tag reads the literal while the component, its body's
-  arms and the devtools readout all still see the real state. The override becomes a writer of the same
-  axis state the router writes (`Axes::set`), so every reader sees one value.
-  - Why: an override the caller's arms see and the component does not is a lie in the one place a
-    diagnostic looks — and it is also why `@bogus={true}` compiles today: the assignment claims the name,
-    which is what suppresses the `declares` assertion the condition would otherwise hit.
-  - Where: `engine/generic.rs` (`exposed_name` branch of the builder loop, `scan.exposed_values`,
-    `axis_seeded_exposed`), `engine/component_arms.rs` (`cond_exposed`), `dsl/axis.rs:121`
-    (`Axes::set`, `get`).
-  - Gate: `<Comp @open={true} />` makes the component body's own `if @open` true and the devtools readout
-    report `open = true (overridden)`; `<Comp @bogus={true} />` is a compile error naming the
-    declaration; `Axes::set` is the single writer for all four acts.
-
-  ```rust
-  // today — the literal is seeded into the caller's conditions and reaches nothing else
-  <Comp @open={true} if @open { fill="red" } />   // the arm fires, the component is untouched
-  <Comp @bogus={true} if @bogus { fill="red" } /> // compiles: nothing declares `bogus`
-  // after — same spelling, one write, and the declaration is the gate
-  <Comp @open={true} if @open { fill="red" } />   // ✓ Comp declares `#[axe] open: bool`
-  <Comp @bogus={true} if @bogus { fill="red" } /> // ✗ `Comp` does not declare `bogus`
-  <g @open={true} />                              // ✗ `<g>` declares hovered/pressed/focused/…
   ```
 
 - [ ] 🐛 **A cycle terminates, or is refused** — `<Comp if @disabled { disabled={false} } />` is a value that

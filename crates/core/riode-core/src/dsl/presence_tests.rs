@@ -161,7 +161,6 @@ fn leaver_element() -> Element {
         portal_ref: None,
         bindings: Default::default(),
         child_segments: Vec::new(),
-        exposed_attributes: Vec::new(),
         axes: None,
     })
 }
@@ -219,7 +218,6 @@ fn leaver_engine() -> (Engine, Signal<bool>) {
         portal_ref: None,
         child_segments: segments,
         bindings,
-        exposed_attributes: Vec::new(),
         axes: None,
     });
     engine.mount(root);

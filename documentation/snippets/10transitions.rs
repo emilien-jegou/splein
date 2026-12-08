@@ -9,8 +9,7 @@ pub fn Pg10_Page() -> impl IntoElement {
     view! {
         // a gated paint prop rides the box's transition: the value changes
         // and the follower glides, instead of the box jumping there.
-        <g @open=open
-           if @open { x=240 }
+        <g x={Prop::Static(0.0f32).when(move || open.get(), 240.0f32)}
            transition={Transition::spring(Spring::snappy())}>
             "glides"
         </g>

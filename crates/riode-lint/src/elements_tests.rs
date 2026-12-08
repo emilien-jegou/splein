@@ -193,7 +193,7 @@ fn a_kebab_attribute_name_is_not_a_site() {
         r##"<g max-lines=3 />"##,
         r##"<col text:font-family="Inter">"x"</col>"##,
         r##"<img bind-ref={handle} />"##,
-        r##"<g @my-flag={on} if @my-flag { fill="red" } />"##,
+        r##"<g @hovered={on} if @hovered { fill="red" } />"##,
     ] {
         assert!(snake_attribute_sites(tree).is_empty(), "not a site: {tree}");
     }

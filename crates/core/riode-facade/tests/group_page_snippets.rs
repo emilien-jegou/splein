@@ -32,18 +32,15 @@ mod snippets {
         }
     }
 
-    /// The one exception: an axis chosen at runtime stays legal on a `<g>`.
+    /// "The axis belongs to the tag, not to an attribute" — including when the direction comes
+    /// from state: a condition names an axis its tag declares, and a `<g>` declares interaction
+    /// states, not flow, so the body picks the tag instead.
     #[component]
-    pub fn RuntimeAxis(vertical: String) -> impl IntoElement {
-        view! {
-            <g
-                @vertical={vertical.clone()}
-                if @vertical == "vertical" { col }
-                w="fill"
-                h="fill"
-            >
-                "inside"
-            </g>
+    pub fn RuntimeAxis(vertical: bool) -> impl IntoElement {
+        if vertical {
+            view! { <col w="fill" h="fill">"inside"</col> }.into_element()
+        } else {
+            view! { <row w="fill" h="fill">"inside"</row> }.into_element()
         }
     }
 

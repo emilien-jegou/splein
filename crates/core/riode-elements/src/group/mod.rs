@@ -16,7 +16,7 @@ use riode_core::dsl::core_props::CoreProps;
 use riode_core::dsl::element::{Element, IntoElement};
 use riode_core::dsl::element_ref::ElementRef;
 use riode_core::dsl::group_def::GroupDef;
-use riode_core::dsl::{ExposedAttribute, GroupViewProp, PropsWhen};
+use riode_core::dsl::{GroupViewProp, PropsWhen};
 use riode_core::foundation::*;
 use riode_core::input::{HandlerSet, HitTest};
 use riode_core::reactive::prop::{IntoProp, Prop};
@@ -155,7 +155,6 @@ pub struct GroupElement {
     /// none. `text:` attributes fill it; a raw text child spends it on one run.
     pub text: Option<crate::text::TextElement>,
     prop_entries: Vec<GroupPropEntry>,
-    exposed_attributes: Vec<ExposedAttribute>,
 }
 
 pub mod col;
@@ -442,17 +441,6 @@ impl GroupElement {
     ) {
         self.conditional_layout
             .push((Rc::new(condition), Rc::new(apply)));
-    }
-
-    /// Exposes a user-defined value to inline conditions and inspection.
-    pub fn expose<T: Clone + 'static>(
-        mut self,
-        name: impl Into<String>,
-        value: impl IntoProp<T>,
-    ) -> Self {
-        self.exposed_attributes
-            .push(ExposedAttribute::new(name, value.into_prop()));
-        self
     }
 
     pub fn key<K: Into<Key>>(mut self, k: K) -> Self {
@@ -1196,7 +1184,6 @@ impl GroupElement {
             portal_ref: self.portal_ref,
             bindings,
             child_segments: self.child_segments,
-            exposed_attributes: self.exposed_attributes,
         }
     }
 

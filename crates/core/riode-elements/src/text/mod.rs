@@ -12,7 +12,6 @@ mod setters;
 use std::sync::{Arc, OnceLock};
 
 use riode_core::dsl::leaf::LeafProps;
-use riode_core::dsl::ExposedAttribute;
 use riode_core::foundation::{Color, Chain};
 use riode_core::reactive::prop::{IntoProp, Prop};
 use riode_core::scene::glyph_shadow::GlyphShadow;
@@ -190,7 +189,6 @@ pub struct TextElement {
     pub on_input: Option<TextInput>,
     pub blend: riode_core::foundation::BlendMode,
     text_prop_entries: Vec<TextPropEntry>,
-    exposed_attributes: Vec<ExposedAttribute>,
 }
 
 pub fn text<P: IntoText>(content: P) -> TextElement {
@@ -227,7 +225,6 @@ pub fn text<P: IntoText>(content: P) -> TextElement {
         spans: Vec::new(),
         blend: riode_core::foundation::BlendMode::Normal,
         text_prop_entries: Vec::new(),
-        exposed_attributes: Vec::new(),
     }
 }
 
@@ -294,17 +291,6 @@ impl TextElement {
             active,
             apply,
         });
-    }
-
-    /// Exposes a typed value to this text element's conditional props.
-    pub fn expose<T: Clone + 'static>(
-        mut self,
-        name: impl Into<String>,
-        value: impl IntoProp<T>,
-    ) -> Self {
-        self.exposed_attributes
-            .push(ExposedAttribute::new(name, value.into_prop()));
-        self
     }
 
     pub fn child<P: IntoText>(mut self, content: P) -> Self {
@@ -445,7 +431,6 @@ impl TextElement {
             },
             dynamic,
             paint_dynamic,
-            exposed_attributes: self.exposed_attributes,
         }
     }
 }

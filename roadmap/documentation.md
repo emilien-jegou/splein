@@ -223,17 +223,32 @@ fragment but an opening example may not.
   - Gate: no `.mdx` fence names `riode_primitives`, `paint_vocabulary.rs` stays green, and the page that
     teaches `fill` shows both spellings lowering to the same `Paint`.
 
-- [ ] 🧭 **`@name={value}` is an override, and no page says what it writes** (found 2026-12-16) —
-  `<Comp @open={true} />` sets that instance's `open` for as long as the element lives, and it is legal
-  only because `Comp` declares `open`; `@bogus={true}` is refused. Today the same spelling only seeds the
-  caller's own arms, so a page that shows it teaches a behaviour that is about to get *more* powerful —
-  and the page has to say which readers see the value (the component's body included).
+- [ ] 🧭 **`@name={value}` is an override now, and no page says what it writes** (landed 2026-12-16) —
+  the write goes into the *instance's* axis handle (`Axes::write`), so the component's body, the router,
+  a caller arm and a tool all read one bit; it is legal only because the tag declares the name
+  (`<Comp @open={true} />` needs `#[axe] open: bool`, `@bogus={true}` is refused by name), and a `<text>`
+  declares no axes at all. The caller-published binding this used to be is gone, so any page that shows
+  `@name=` as "a local value the same tag's condition reads" now teaches a program that does not compile.
   - Why: this is the one attribute that writes someone else's state, so it is the one where "what does
-    the component see" is the actual question a reader has.
+    the component see" is the actual question a reader has — and the answer changed.
   - Where: `documentation/src/components/sections/{38Components,63Hooks}.mdx` (grep `@`), and the axes
     pages when they are written.
   - Gate: the page shows the override beside the declaration that permits it, and says the write reaches
     the component, not just the caller's conditions.
+
+- [ ] 🧭 **A prop carries its own condition, and the replacement spelling is untaught** (2026-12-16) —
+  with the caller-published attributes deleted, "this value while that signal holds" is
+  `Prop::Static(base).when(move || sig.get(), other)` (or a `Signal` handed straight to the prop). Two
+  pages were migrated to it (`10Transitions.mdx`, `demo1`), and `62FrameworkComparison.mdx`'s paint
+  table still lists the five deleted slots (`shape`, `underlay`, `surface`, `after_children`,
+  `composite`) while its snippet now writes `shadow={Shadow::drop(…)}`; `18Shadows.mdx` calls the
+  underlay slot by name in prose, which stays true, but nothing should imply an `underlay=` attribute.
+  - Why: this is the documented answer to "how do I make a prop follow a signal", and it is the one
+    spelling an author coming from CSS `:hover` rules will look for.
+  - Where: `documentation/src/components/sections/{09Signals,10Transitions,38Components}.mdx` and the
+    paint-model item above.
+  - Gate: `grep -r 'underlay=' documentation` is empty, the comparison page's slot table matches
+    `LayerPaint`, and the `Prop::when` spelling appears on the signals page.
 
 - [ ] 🧭 **A condition costs what it reads** (behaviour change, 2026-12-16) — `if @hovered { fill=… }` and
   `if @hovered { w=320 }` now differ where it matters: the axis write no longer picks a domain, it names

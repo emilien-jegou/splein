@@ -46,7 +46,6 @@ fn entering_row(index: usize, declaration: &ExitDeclaration) -> Element {
         portal_ref: None,
         bindings: Default::default(),
         child_segments: Vec::new(),
-        exposed_attributes: Vec::new(),
         axes: None,
     })
 }
@@ -110,7 +109,6 @@ fn the_element_site_stagger_is_one_offset_per_child_index() {
         portal_ref: None,
         child_segments: segments,
         bindings,
-        exposed_attributes: Vec::new(),
         axes: None,
     });
     engine.mount(root);

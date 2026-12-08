@@ -66,7 +66,6 @@ mod flip_layout_tests {
                     portal_ref: None,
                     bindings: Default::default(),
                     child_segments: Vec::new(),
-                    exposed_attributes: Vec::new(),
                     axes: None,
                 });
                 vec![spacer, Element::new(GroupDef {
@@ -107,7 +106,6 @@ mod flip_layout_tests {
                     portal_ref: None,
                     bindings: Default::default(),
                     child_segments: Vec::new(),
-                    exposed_attributes: Vec::new(),
                     axes: None,
                 })]
             })
@@ -158,7 +156,6 @@ mod flip_layout_tests {
             portal_ref: None,
             child_segments: segments,
             bindings,
-            exposed_attributes: Vec::new(),
             axes: None,
         });
         engine.mount(root);

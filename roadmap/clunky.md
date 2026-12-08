@@ -89,8 +89,11 @@ item carries a priority: `p1` is "an app author meets this today".
   - Needs: a decision on the end state — leaf properties become markers carrying a `Prop` value
     (`TextViewProp` gaining the value type, the setters becoming sugar over `prop::<…>`), which is
     what `axes.md`'s `Prop<T>` unification does for the group and component lanes. **The namespaced
-    half landed 2026-12-16** (`text:color` inside `if` compiles and re-applies, pinned by
-    `a_conditional_run_prop_is_the_named_spelling`); the setters are what remains.
+    half landed 2026-12-16** (`text:color` inside `if` compiles and re-applies); **its `view!` proof
+    went with the caller-published attributes** (`a_conditional_run_prop_is_the_named_spelling`
+    deleted 2026-12-16): a run declares no axes, so nothing can drive an arm on a `<text>` at all —
+    the runtime half stays pinned through `prop_when::<text_color>` on the builder. The setters and
+    the missing axes are what remain.
 
 ## p2 — the shape is wrong, the work is larger
 
@@ -156,6 +159,22 @@ item carries a priority: `p1` is "an app author meets this today".
   are read before the prop path, so an app cannot use any of them as a prop name, and nothing says so.
   - Where: `engine/generic.rs` (`scan_attributes`), `roadmap` → `documentation/`.
   - Gate: the error for a colliding name says which reservation it hit.
+
+- [ ] 🧭 **App state has no axis, so a direction chosen from state has no spelling** — `if @name`
+  reads an axis, and an axis is a name its tag declares: a group declares `hovered`, `pressed`,
+  `focused`, `disabled`, `selected`, and a component declares what `#[axe]` names. The
+  caller-published `@whatever=` binding is gone (2026-12-16), so a box that should follow a
+  `use_signal(false)` has no condition to write — the value is a prop — and a *direction* has no
+  prop form at all: `col_when`/`row_when` are builder-only.
+  - Why: `if @open { col }` was the taught way to pick an axis from state. After the deletion the
+    answer is "the body picks the tag", which is a different program, and the page that taught the
+    old form no longer compiles.
+  - Where: `engine/generic.rs` (`reject_flow`'s conditional arm), `elements/src/group/shorthands.rs`
+    (`col_when`/`row_when`), `axes.md` (the vocabulary item, which is where a name stops being the
+    element's).
+  - Gate: either a decided spelling for "the direction comes from state", or the pages and probes
+    teach the body-picks-the-tag form and `col_when` stays the only door.
+  - Needs: the `axes.md` vocabulary decision — do not invent a spelling before it.
 
 ## p3 — worth doing, nothing blocks on it
 

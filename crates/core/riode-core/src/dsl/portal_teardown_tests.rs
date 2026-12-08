@@ -45,7 +45,6 @@ pub(super) fn group(key: &'static str, w: f32, h: f32) -> GroupDef {
         portal_ref: None,
         bindings: Default::default(),
         child_segments: Vec::new(),
-        exposed_attributes: Vec::new(),
         axes: None,
     }
 }

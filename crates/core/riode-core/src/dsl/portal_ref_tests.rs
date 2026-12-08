@@ -48,7 +48,6 @@ mod portal_ref_tests {
             portal_ref: None,
             bindings: Default::default(),
             child_segments: Vec::new(),
-            exposed_attributes: Vec::new(),
             axes: None,
         }
     }

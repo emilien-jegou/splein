@@ -1,7 +1,7 @@
 use riode::dsl::{GroupElement, IntoElement};
 use riode::prelude::*;
 use riode::paint::props::{blend, fill, opacity, rounded, squircle};
-use riode::paint::Fill;
+use riode::paint::{Fill, Paint};
 
 pub const HOT_TITLE: &str = "Aurora — Demo 1";
 pub const HOT_WIDTH: u32 = 500;
@@ -14,6 +14,9 @@ pub fn Page() -> impl IntoElement {
 }
 
 fn hello_text(active: Signal<bool>) -> impl IntoElement {
+    // A run has no axes, so its colour is one live prop: `when` composes the two values into the
+    // single binding the run re-reads.
+    let color = Prop::Static(Color::WHITE).when(move || active.get(), Color::BLACK);
     view! {
                     <col
                         w=127.0
@@ -24,20 +27,16 @@ fn hello_text(active: Signal<bool>) -> impl IntoElement {
                         justify="center"
                     >
                         <text
-                            @active={active.clone()}
                             selectable=true
                             fs=16.0
                             lh=20.0
-                            text-color=Color::WHITE
-                            if @active {
-                                text-color=Color::BLACK
-                            }
+                            text:color={color}
                         >"Hello you"</text>
                     </col>
     }
 }
 
-fn compile_only_probes(active: Signal<bool>) {
+fn compile_only_probes() {
     let center = text::TextAlign::Center;
     // Compile-only RSX probes for prop parsing and typed-expression fallback;
     // none of these builders is mounted.
@@ -88,13 +87,9 @@ fn compile_only_probes(active: Signal<bool>) {
             />
         };
         let _ = view! {
-            <g
-                @active={active.clone()}
-                if @active {
-                    col
-                    fill="#112233"
-                }
-            />
+            // A conditional axis is still the tag's own declaration: `@hovered` is one of the five
+            // `<g>` declares, and the arm below reads the very bit the override wrote.
+            <g @hovered={true} if @hovered { col fill="#112233" } />
         };
     }
 }
@@ -102,8 +97,9 @@ fn compile_only_probes(active: Signal<bool>) {
 pub fn build_ui() -> GroupElement {
     let active = use_signal(false);
     let click_active = active;
+    let toggled = move || active.get();
 
-    compile_only_probes(active);
+    compile_only_probes();
 
     view! {
         <col
@@ -158,18 +154,11 @@ pub fn build_ui() -> GroupElement {
                     w=460.0
                     h=58.0
                     on:click={move |_| click_active.set(!click_active.get())}
-                    @active={active.clone()}
                     rounded=12.0
-                    fill=0x182A38
-                    opacity=1.0
-                    if @active {
-                        fill=0x0055FF
-                        opacity=0.5
-                        squircle=22.0
-                        if @active {
-                            fill=0x666666
-                        }
-                    }
+                    // A prop carries its own reactivity: the signal is read where the value is
+                    // resolved, so a click repaints without a rebuild.
+                    fill={Prop::Static(Paint::solid(0x182A38)).when(toggled, 0x666666)}
+                    opacity={Prop::Static(1.0f32).when(toggled, 0.5)}
                 >
                     <text
                         fs=14.0
@@ -184,72 +173,65 @@ pub fn build_ui() -> GroupElement {
 }
 
 #[component]
-fn ForwardingProbe(tone: Color, alternate: Option<Color>, paint: riode::GroupMarkerProps) -> impl IntoElement {
+fn ForwardingProbe(
+    #[axe] hovered: bool,
+    tone: Color,
+    alternate: Option<Color>,
+    paint: riode::GroupMarkerProps,
+) -> impl IntoElement {
     let _ = alternate;
     view! { <g fill={tone} {..paint} /> }
 }
 
 #[allow(dead_code)]
 fn component_conditional_forwarding_compile_probe() {
-    let active = use_signal(false);
     let _ = view! {
         <ForwardingProbe
             tone=Color::WHITE
             alternate=Color::BLACK
-            @active={active.clone()}
-            if @active {
+            @hovered={true}
+            if @hovered {
                 fill=Color::WHITE
             }
         />
     };
 }
 
-#[allow(dead_code)]
-fn conditional_visibility_compile_probe() {
-    let active = use_signal(false);
-    let enabled = use_signal(true);
-    let level = use_signal(3_i32);
-    let _ = view! {
-        // The axis is the tag's now, so this probe is a `<col>`: every conditional below can
-        // still replace a layout, paint or flow property, but not the direction itself.
+/// The conditional vocabulary in one tag: every arm below replaces a layout, paint or flow
+/// property under a declared axis.
+///
+/// `@name` is only ever a name the tag declares, so a probe that needs two conditions declares two
+/// axes. A value that is not a state — a count, a measurement — is not an axis: it composes into
+/// the prop it drives (`Prop::when`), which is what `build_ui` does above.
+#[component]
+fn ConditionalVocabulary(#[axe] hovered: bool, #[axe] pressed: bool) -> impl IntoElement {
+    view! {
         <col
-            @active={active.clone()}
-            @enabled=enabled
-            @level=level
+            axes={axes.clone()}
             visible=true
             w=120.0
             h=40.0
             z=0
             opacity=1.0
-            if @active {
+            if @hovered {
                 visible=false
                 w=200.0
                 h=60.0
                 z=1
                 opacity=0.5
             }
-            if @active && @enabled {
+            if @hovered && @pressed {
                 w=240.0
             }
-            if @active == true || @enabled == false {
+            if @hovered == true || @pressed == false {
                 h=80.0
             }
-            if @level != 0 { w=250.0 }
-            if @level < 4 { h=70.0 }
-            if @level <= 3 { z=2 }
-            if @level > 2 { z=3 }
-            if @level >= 3 { opacity=0.75 }
-            if @level == 3 { x=12.0 }
-            if @level != 0 { y=8.0 }
-            if @level > 2 { transform={Transform::from_translation(1.0, 2.0)} }
-            if @level == 3 { scroll-offset-x=2.0 }
-            if @level != 0 { scroll-offset-y=4.0 }
-            if @level == 999 {
+            if @pressed {
                 fill="#112233"
                 py="4px"
                 px="8px"
             }
-            if @level == 3 {
+            if @hovered {
                 m=5.0
                 p=6.0
                 items="center"
@@ -260,8 +242,13 @@ fn conditional_visibility_compile_probe() {
                 aspect-ratio=1.5
                 isolate-children=true
                 is-overlay=true
+                transform={Transform::from_translation(1.0, 2.0)}
+                scroll-offset-x=2.0
+                scroll-offset-y=4.0
+                x=12.0
+                y=8.0
             }
-            if @level > 1 {
+            if @pressed {
                 mx=8
                 py=4
                 justify="end"
@@ -271,16 +258,5 @@ fn conditional_visibility_compile_probe() {
                 gap-y=2
             }
         />
-    };
-
-    // The other axis is a different tag, so its own flow vocabulary gets its own probe — with
-    // its own exposures, because an `if @name` condition reads the tag it is written on.
-    let _ = view! {
-        <row
-            @active={active.clone()}
-            @level=level
-            if @active { gap=4.0 }
-            if @level > 1 { items="center" justify="end" }
-        />
-    };
+    }
 }

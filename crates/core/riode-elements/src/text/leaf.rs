@@ -545,44 +545,6 @@ mod named_prop_tests {
         leaf.primitive.update_paint_bindings(&bindings);
         assert_eq!(text_leaf.config.borrow().color, Color::WHITE);
     }
-
-    /// A conditional write on a run reaches the same marker through the namespace as through the
-    /// flat name, and both are conditional.
-    ///
-    /// `text:color=` and `text_color=` are one prop (`text_color`) reached two ways, so a write under
-    /// `if` has to resolve the *method*, not the word. `color=` stays a leaf setter — it takes a value
-    /// once at build — and the diagnostic says which spelling it wanted.
-    #[test]
-    fn a_conditional_run_prop_is_the_named_spelling() {
-        use riode_elements_macros::view;
-
-        let active = Rc::new(Cell::new(false));
-        let hot = Rc::clone(&active);
-        let leaf = view! {
-            <text
-                @hot={hot.get()}
-                text:color="#FFFFFF"
-                if @hot { text:color="#000000" }
-            >"conditional run colour"</text>
-        }
-        .into_leaf();
-        let bindings = NodeBindings::from_store(leaf.bindings.clone());
-        let text_leaf = leaf
-            .primitive
-            .as_any()
-            .downcast_ref::<TextLeaf>()
-            .expect("text builder creates a TextLeaf");
-
-        leaf.primitive.update_paint_bindings(&bindings);
-        assert_eq!(text_leaf.config.borrow().color, Color::WHITE);
-        active.set(true);
-        leaf.primitive.update_paint_bindings(&bindings);
-        assert_eq!(
-            text_leaf.config.borrow().color,
-            Color::BLACK,
-            "the `if @hot` arm re-applied on the flipped condition"
-        );
-    }
 }
 
 fn select_all_on_command(event: &KeyEvent, len: usize) -> Option<ContentSpan> {

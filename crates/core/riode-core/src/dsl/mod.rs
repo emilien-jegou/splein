@@ -129,7 +129,7 @@ pub mod view_prop;
 pub use props_when::{PropsWhen, WhenEntry};
 #[cfg(feature = "devtools")]
 pub use view_prop::AppliedProp;
-pub use view_prop::{ApplyGroupProp, ExposedAttribute, GroupViewProp};
+pub use view_prop::{ApplyGroupProp, GroupViewProp};
 mod axis_tests;
 #[cfg(test)]
 mod component_boundary_tests;

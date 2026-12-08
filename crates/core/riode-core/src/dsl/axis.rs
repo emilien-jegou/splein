@@ -136,11 +136,23 @@ impl Axes {
         self.mask.get()
     }
 
-    /// Sets the axis at `bit`. Called by the router and the focus controller.
+    /// Sets the axis at `bit`. Called by the router, the focus controller and a call-site override.
     pub fn set(&self, bit: u8) {
         let mut mask = self.mask.get();
         mask.insert(bit);
         self.mask.set(mask);
+    }
+
+    /// Writes the axis at `bit` from one boolean.
+    ///
+    /// An override (`@hovered={true}`) and the router both go through this handle, so what a
+    /// condition reads and what a tool inspects are one mask, never a copy of the call site's.
+    pub fn write(&self, bit: u8, on: bool) {
+        if on {
+            self.set(bit);
+        } else {
+            self.clear(bit);
+        }
     }
 
     /// Clears the axis at `bit`.

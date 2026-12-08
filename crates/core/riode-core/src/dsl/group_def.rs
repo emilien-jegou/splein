@@ -8,7 +8,6 @@ use crate::dsl::reconcile_children::reconcile_children;
 use crate::dsl::reconcile_ctx::ReconcileCtx;
 #[cfg(test)]
 use crate::dsl::PropsWhen;
-use crate::dsl::ExposedAttribute;
 use crate::foundation::*;
 use crate::input::handlers::NodeHandlers;
 use crate::input::{HandlerSet, HitTest};
@@ -85,7 +84,6 @@ pub struct GroupDef {
     pub portal_ref: Option<crate::dsl::portal_ref::PortalRef>,
     pub bindings: DynamicBindings,
     pub child_segments: Vec<ChildSegment>,
-    pub exposed_attributes: Vec<ExposedAttribute>,
     /// The props this box applied, in the `(ORDER, NAME)` order it applied them — provenance the
     /// inspector reads and no frame ever touches (`devtools` only).
     #[cfg(feature = "devtools")]
@@ -473,7 +471,6 @@ mod tests {
                     ..Default::default()
                 },
                 child_segments: Vec::new(),
-                exposed_attributes: Vec::new(),
                 axes: None,
             }
         };
@@ -566,7 +563,6 @@ mod tests {
                     ..Default::default()
                 },
                 child_segments: Vec::new(),
-                exposed_attributes: Vec::new(),
                 axes: None,
             })
         }
@@ -644,7 +640,6 @@ mod tests {
                     ..Default::default()
                 },
                 child_segments: Vec::new(),
-                exposed_attributes: Vec::new(),
                 axes: None,
             })
         }

@@ -5,29 +5,6 @@
 //! Rust type references and lets Rust resolve the imported marker.
 
 use crate::foundation::LayerPaint;
-use crate::reactive::prop::Prop;
-use std::{any::Any, rc::Rc};
-
-/// A user-defined value exposed by an element for conditions and tooling.
-#[derive(Clone)]
-pub struct ExposedAttribute {
-    pub name: String,
-    value: Rc<dyn Fn() -> Box<dyn Any>>,
-}
-
-impl ExposedAttribute {
-    pub fn new<T: Clone + 'static>(name: impl Into<String>, value: Prop<T>) -> Self {
-        Self {
-            name: name.into(),
-            value: Rc::new(move || Box::new(value.evaluate())),
-        }
-    }
-
-    /// Reads this binding when its concrete type is known.
-    pub fn read<T: Clone + 'static>(&self) -> Option<T> {
-        (self.value)().downcast::<T>().ok().map(|value| *value)
-    }
-}
 
 /// Applies a typed prop value to a group's resolved paint.
 ///

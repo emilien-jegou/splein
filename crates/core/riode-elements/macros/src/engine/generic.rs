@@ -181,8 +181,21 @@ fn lower_conditional_attributes(
     parent_condition: Option<TokenStream2>,
     exposed: &HashMap<String, TokenStream2>,
     prop_checks: &mut Vec<TokenStream2>,
+    axes_bound: bool,
 ) -> syn::Result<Vec<TokenStream2>> {
     let mut lowered = Vec::new();
+    // One tag, many arms: every closure below owns the handle it reads, so it captures a clone
+    // made when the arm is written. The outer `__axes` is only borrowed, and the element keeps it.
+    let condition_closure = |condition: &TokenStream2| {
+        if axes_bound {
+            quote! {{
+                let __axes = ::core::clone::Clone::clone(&__axes);
+                move || #condition
+            }}
+        } else {
+            quote! { move || #condition }
+        }
+    };
     for attribute in attributes {
         match attribute {
             NodeAttribute::Attribute(attr) => {
@@ -236,9 +249,10 @@ fn lower_conditional_attributes(
                     // The marker lives in `text::props`, resolved absolutely for the same reason the
                     // static path resolves it that way: the author writes the name, not the import.
                     let elements = riode_macro_support::runtime_paths::elements_path();
-                    lowered.push(
-                        quote! { .prop_when::<#elements::text::props::#prop>(move || #condition, #value) },
-                    );
+                    let condition_closure = condition_closure(&condition);
+                    lowered.push(quote! {
+                        .prop_when::<#elements::text::props::#prop>(#condition_closure, #value)
+                    });
                     continue;
                 }
                 if is_group_tag(target) {
@@ -246,14 +260,17 @@ fn lower_conditional_attributes(
                     {
                         let method = format_ident!("{}_when", property.setter);
                         if property.takes_value {
-                            lowered.push(quote! { .#method(move || #condition, #value) });
+                            let condition_closure = condition_closure(&condition);
+                            lowered.push(quote! { .#method(#condition_closure, #value) });
                         } else {
-                            lowered.push(quote! { .#method(move || #condition) });
+                            let condition_closure = condition_closure(&condition);
+                            lowered.push(quote! { .#method(#condition_closure) });
                         }
                         continue;
                     }
                 }
-                lowered.push(quote! { .prop_when::<#prop>(move || #condition, #value) });
+                let condition_closure = condition_closure(&condition);
+                lowered.push(quote! { .prop_when::<#prop>(#condition_closure, #value) });
             }
             NodeAttribute::Conditional(conditional) => {
                 let own_condition = condition_expression(conditional, exposed)?;
@@ -267,6 +284,7 @@ fn lower_conditional_attributes(
                     Some(condition),
                     exposed,
                     prop_checks,
+                    axes_bound,
                 )?);
             }
             NodeAttribute::Block(_) => {
@@ -283,7 +301,9 @@ fn lower_conditional_attributes(
 struct AttributeScan {
     src_lit: Option<String>,
     prop_types: Vec<syn::Ident>,
-    exposed_values: HashMap<String, TokenStream2>,
+    /// `@name={value}` on this tag: an override written into the tag's own axes handle, so the
+    /// component body, the router and a condition all read one mask.
+    axis_overrides: HashMap<String, TokenStream2>,
     /// Axis names an `if @name` condition tests that no `@name=` exposure
     /// backs: they read the tag's own axes handle (T5.8 step 3).
     axis_conditions: Vec<String>,
@@ -300,7 +320,7 @@ fn scan_attributes(tag: &str, el: &Element) -> syn::Result<AttributeScan> {
     let mut scan = AttributeScan {
         src_lit: None,
         prop_types: Vec::new(),
-        exposed_values: HashMap::new(),
+        axis_overrides: HashMap::new(),
         axis_conditions: Vec::new(),
         axes_binding: None,
         when_binding: None,
@@ -335,10 +355,12 @@ fn scan_attributes(tag: &str, el: &Element) -> syn::Result<AttributeScan> {
             continue;
         }
         if let Some(name) = exposed_name(&key) {
-            if !(is_group_tag(tag) || tag == "text") {
+            if !is_group_tag(tag) {
                 return Err(syn::Error::new_spanned(
                     &attr.key,
-                    "view!: exposed attributes are unsupported on this element",
+                    format!(
+                        "view!: `<{tag}>` declares no axes, so `@{name}=` has nothing to override"
+                    ),
                 ));
             }
             if !is_prop_name(&name) {
@@ -348,7 +370,7 @@ fn scan_attributes(tag: &str, el: &Element) -> syn::Result<AttributeScan> {
                 ));
             }
             if scan
-                .exposed_values
+                .axis_overrides
                 .insert(name.clone(), attr_value(&name, attr))
                 .is_some()
             {
@@ -392,33 +414,24 @@ fn scan_attributes(tag: &str, el: &Element) -> syn::Result<AttributeScan> {
             }
         }
     }
-    collect_axis_conditions(tag, el, &scan.exposed_values, &mut scan.axis_conditions);
+    collect_axis_conditions(tag, el, &mut scan.axis_conditions);
     Ok(scan)
 }
 
 /// The `if @name` conditions on this tag that no exposure backs: on a group
 /// they read the tag's own axes handle, backed by the element's `AXES`.
-fn collect_axis_conditions(
-    tag: &str,
-    el: &Element,
-    exposed: &HashMap<String, TokenStream2>,
-    out: &mut Vec<String>,
-) {
+fn collect_axis_conditions(tag: &str, el: &Element, out: &mut Vec<String>) {
     if !is_group_tag(tag) {
         return;
     }
-    fn walk(
-        cond: &rstml::node::ConditionalAttribute,
-        exposed: &HashMap<String, TokenStream2>,
-        out: &mut Vec<String>,
-    ) {
+    fn walk(cond: &rstml::node::ConditionalAttribute, out: &mut Vec<String>) {
         let mut push = |key: &rstml::node::NodeName| {
             let name = node_name_string(key);
             let name = match exposed_name(&name) {
                 Some(n) => n,
                 None => return,
             };
-            if exposed.contains_key(&name) || out.contains(&name) || !is_prop_name(&name) {
+            if out.contains(&name) || !is_prop_name(&name) {
                 return;
             }
             out.push(name);
@@ -429,13 +442,13 @@ fn collect_axis_conditions(
         }
         for attr in &cond.attributes {
             if let NodeAttribute::Conditional(nested) = attr {
-                walk(nested, exposed, out);
+                walk(nested, out);
             }
         }
     }
     for a in el.attributes() {
         if let NodeAttribute::Conditional(cond) = a {
-            walk(cond, exposed, out);
+            walk(cond, out);
         }
     }
 }
@@ -489,8 +502,8 @@ fn apply_attributes(
     // Axis conditions bind one handle per tag: the element carries it (so
     // the router writes the same mask the conditions read), and every
     // `if @axis` closure captures a clone.
-    let has_axis_conditions = !scan.axis_conditions.is_empty();
-    let axes_bound = has_axis_conditions || scan.axes_binding.is_some();
+    let axes_bound =
+        !scan.axis_conditions.is_empty() || !scan.axis_overrides.is_empty() || scan.axes_binding.is_some();
     let mut out = if axes_bound {
         quote! { #tag_ident::build().axes(__axes.clone()) }
     } else {
@@ -512,7 +525,7 @@ fn apply_attributes(
                     "view!: conditional declarations are unsupported on this element",
                 ));
             }
-            let (exposed, axis_checks) = axis_seeded_exposed(scan);
+            let (exposed, axis_checks) = axis_reading(scan);
             conditional_prop_checks.extend(axis_checks);
             let lowered = lower_conditional_attributes(
                 &[NodeAttribute::Conditional(conditional.clone())],
@@ -520,6 +533,7 @@ fn apply_attributes(
                 None,
                 &exposed,
                 &mut conditional_prop_checks,
+                axes_bound,
             )?;
             for operation in lowered {
                 out = quote! { #out #operation };
@@ -536,10 +550,9 @@ fn apply_attributes(
         if key == "when" && scan.when_binding.is_some() {
             continue;
         }
-        if let Some(name) = exposed_name(&key) {
-            let name_lit = syn::LitStr::new(&name, attr.key.span());
-            let value = attr_value(&name, attr);
-            out = quote! { #out.expose(#name_lit, #value) };
+        if exposed_name(&key).is_some() {
+            // An override is a write into the tag's own handle, emitted with the mint below —
+            // the order attributes are written in says nothing about the state they seed.
             continue;
         }
         let method_name = attr_method_at(attr)?;
@@ -588,8 +601,10 @@ fn apply_attributes(
             .axes_binding
             .clone()
             .unwrap_or_else(|| quote! { ::riode::dsl::axis::Axes::new() });
+        let writes = axis_writes(scan);
         out = quote! {{
             let __axes = #minted;
+            #writes
             #out
         }};
     }
@@ -840,18 +855,23 @@ mod builtin_tests {
     }
 }
 
-/// The exposure map an element's conditional lowering sees, extended with the
-/// tag's axis conditions: each condition-less `@name` reads the tag's own
-/// axes handle, backed by a `declares` assertion that fails the build naming
-/// the axis.
-fn axis_seeded_exposed(
-    scan: &AttributeScan,
-) -> (HashMap<String, TokenStream2>, Vec<TokenStream2>) {
-    let mut exposed = scan.exposed_values.clone();
+/// The exposure map an element's conditional lowering sees: every `@name` on this tag reads the
+/// tag's own axes handle.
+///
+/// An `if @name` condition and a `@name={value}` override are one name on one handle, so the read
+/// below serves both, and the `declares` assertion below is the whole vocabulary check — a name the
+/// tag does not declare fails the build, whichever of the two wrote it.
+fn axis_reading(scan: &AttributeScan) -> (HashMap<String, TokenStream2>, Vec<TokenStream2>) {
+    let elements = riode_macro_support::runtime_paths::elements_path();
+    let mut exposed = HashMap::new();
     let mut checks = Vec::new();
-    for name in &scan.axis_conditions {
+    let mut declared: Vec<&String> = Vec::new();
+    for name in scan.axis_conditions.iter().chain(scan.axis_overrides.keys()) {
+        if declared.contains(&name) {
+            continue;
+        }
+        declared.push(name);
         let name_lit = syn::LitStr::new(name, proc_macro2::Span::call_site());
-        let elements = riode_macro_support::runtime_paths::elements_path();
         checks.push(quote! {
             const _: () = assert!(
                 ::riode::dsl::axis::declares(#elements::group::AXES, #name_lit),
@@ -869,6 +889,22 @@ fn axis_seeded_exposed(
         );
     }
     (exposed, checks)
+}
+
+/// One write per `@name={value}` override, into the handle the element carries.
+fn axis_writes(scan: &AttributeScan) -> TokenStream2 {
+    let elements = riode_macro_support::runtime_paths::elements_path();
+    let mut writes = TokenStream2::new();
+    for (name, value) in &scan.axis_overrides {
+        let name_lit = syn::LitStr::new(name, proc_macro2::Span::call_site());
+        writes = quote! { #writes
+            __axes.write(
+                ::riode::dsl::axis::bit(#elements::group::AXES, #name_lit),
+                ::riode::reactive::prop::IntoProp::<bool>::into_prop(#value).evaluate(),
+            );
+        };
+    }
+    writes
 }
 
 /// Lowers one `<text>` paragraph's children into `append`/`append_span` calls.

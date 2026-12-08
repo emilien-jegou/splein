@@ -55,7 +55,6 @@ mod reorder_tests {
             portal_ref: None,
             child_segments: vec![ChildSegment::Static(rows)],
             bindings: Default::default(),
-            exposed_attributes: Vec::new(),
             axes: None,
         })
     }
@@ -99,7 +98,6 @@ mod reorder_tests {
             portal_ref: None,
             child_segments: Vec::new(),
             bindings: Default::default(),
-            exposed_attributes: Vec::new(),
             axes: None,
         })
     }

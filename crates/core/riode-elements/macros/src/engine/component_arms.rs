@@ -89,26 +89,21 @@ pub(crate) fn component_when_entries(
     Ok(())
 }
 
-/// The component tag's axis arms: the names no exposure backs, the seeded
-/// reads against the component's `AXES`, and the const assertions that fail
-/// the build naming an undeclared arm.
+/// The component tag's axis arms: the names its conditions test, the reads
+/// against the instance's handle, and the const assertions that fail the build
+/// naming an undeclared arm.
 pub(crate) fn component_axis_arms(
     el: &Element,
-    exposed: &HashMap<String, TokenStream2>,
     tag: &str,
 ) -> (Vec<String>, HashMap<String, TokenStream2>, Vec<TokenStream2>) {
     let mut names: Vec<String> = Vec::new();
-    fn walk(
-        cond: &ConditionalAttribute,
-        exposed: &HashMap<String, TokenStream2>,
-        names: &mut Vec<String>,
-    ) {
+    fn walk(cond: &ConditionalAttribute, names: &mut Vec<String>) {
         let mut push = |key: &NodeName| {
             let name = node_name_string(key);
             let Some(name) = super::generic::exposed_name(&name) else {
                 return;
             };
-            if exposed.contains_key(&name) || names.contains(&name) {
+            if names.contains(&name) {
                 return;
             }
             names.push(name);
@@ -119,13 +114,13 @@ pub(crate) fn component_axis_arms(
         }
         for attr in &cond.attributes {
             if let NodeAttribute::Conditional(nested) = attr {
-                walk(nested, exposed, names);
+                walk(nested, names);
             }
         }
     }
     for a in el.attributes() {
         if let NodeAttribute::Conditional(cond) = a {
-            walk(cond, exposed, &mut names);
+            walk(cond, &mut names);
         }
     }
     let tag_ident = format_ident!("{}", tag);
@@ -134,7 +129,7 @@ pub(crate) fn component_axis_arms(
     // order the read must use. The `declares` assertion below still checks the component's own
     // declaration, which is a different question.
     let elements = riode_macro_support::runtime_paths::elements_path();
-    let mut cond_exposed = exposed.clone();
+    let mut cond_exposed = HashMap::new();
     let mut assertions = Vec::new();
     for name in &names {
         let name_lit = syn::LitStr::new(name, proc_macro2::Span::call_site());

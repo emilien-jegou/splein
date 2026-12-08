@@ -147,7 +147,10 @@ pub(crate) fn element_expr(el: &Element, flow: &FlowTables) -> syn::Result<Token
 
     let props = format_ident!("{}Props", tag);
     let mut chain = quote! { #props::builder() };
-    let mut exposed = HashMap::new();
+    // `@name={value}` on a component tag overrides an axis the component declares. The write goes
+    // into the instance's own handle — the one the body and the router share — so the body's
+    // `if @name`, a call-site arm and a tool all read the same bit.
+    let mut overrides: Vec<(String, TokenStream2)> = Vec::new();
     for attr in el.attributes() {
         if let NodeAttribute::Attribute(attr) = attr {
             let key = node_name_string(&attr.key);
@@ -158,33 +161,32 @@ pub(crate) fn element_expr(el: &Element, flow: &FlowTables) -> syn::Result<Token
                         "view!: exposed attribute names must be a Rust identifier after `@`, kebab or snake",
                     ));
                 }
-                if exposed
-                    .insert(
-                        name.clone(),
-                        crate::primitives::attr::attr_value(&name, attr),
-                    )
-                    .is_some()
-                {
+                if overrides.iter().any(|(seen, _)| seen == &name) {
                     return Err(syn::Error::new_spanned(
                         &attr.key,
                         format!("view!: exposed attribute `@{name}` is assigned more than once"),
                     ));
                 }
+                let value = crate::primitives::attr::attr_value(&name, attr);
+                overrides.push((name, value));
             }
         }
     }
-    // T5.8 step 4: `if @name` arms on a component tag with no backing
-    // exposure read the component's axes. One handle is minted at the wrap
-    // below, handed to the builder, and every arm's condition captures a
-    // clone — one mask from the call site through the body to the router.
-    let (axis_conditions, cond_exposed, axis_assertions) =
-        component_axis_arms(el, &exposed, &tag);
-    let has_axis_conditions = !axis_conditions.is_empty();
-    if has_axis_conditions {
+    // T5.8 step 4: `if @name` arms on a component tag read the component's
+    // axes. One handle is minted at the wrap below, handed to the builder, and
+    // every arm's condition captures a clone — one mask from the call site
+    // through the body to the router.
+    let (axis_conditions, cond_exposed, axis_assertions) = component_axis_arms(el, &tag);
+    let has_axis_work = !axis_conditions.is_empty() || !overrides.is_empty();
+    if has_axis_work {
         chain = quote! { #chain.with_axes(__caxes.clone()) };
     }
     for assertion in &axis_assertions {
         chain = quote! { #assertion #chain };
+    }
+    for (name, value) in &overrides {
+        let write = component_axis_write(&tag, name, value);
+        chain = quote! { #write #chain };
     }
 
     // T6.2: every component-tag attribute lowers through the component's
@@ -209,7 +211,7 @@ pub(crate) fn element_expr(el: &Element, flow: &FlowTables) -> syn::Result<Token
                     conditional,
                     &cond_exposed,
                     None,
-                    has_axis_conditions,
+                    has_axis_work,
                     &syntax_base,
                     &mut when_statements,
                 )?;
@@ -250,7 +252,7 @@ pub(crate) fn element_expr(el: &Element, flow: &FlowTables) -> syn::Result<Token
         let kids = children_vec(&el.children, flow)?;
         chain = quote! { #chain.children(#kids) };
     }
-    if has_axis_conditions {
+    if has_axis_work {
         chain = quote! {{
             let __caxes = ::riode::dsl::axis::Axes::new();
             #chain
@@ -259,3 +261,30 @@ pub(crate) fn element_expr(el: &Element, flow: &FlowTables) -> syn::Result<Token
     Ok(quote! { #chain.build() })
 }
 
+/// One override write for a component tag: the instance's handle, the group's bit order, and the
+/// component's own declaration as the vocabulary — the same pair a read uses, so a write and a
+/// condition can never disagree about whether `@name` exists.
+fn component_axis_write(tag: &str, name: &str, value: &TokenStream2) -> TokenStream2 {
+    let tag_ident = format_ident!("{}", tag);
+    let name_lit = syn::LitStr::new(name, proc_macro2::Span::call_site());
+    let elements = riode_macro_support::runtime_paths::elements_path();
+    quote! {
+        const _: () = assert!(
+            ::riode::dsl::axis::declares(
+                <#tag_ident as ::riode::dsl::HasAxes>::AXES,
+                #name_lit,
+            ),
+            ::std::concat!(
+                "view!: this component does not declare `@",
+                #name_lit,
+                "` — declare it as an argument, `#[axe] ",
+                #name_lit,
+                ": bool`"
+            )
+        );
+        __caxes.write(
+            ::riode::dsl::axis::bit(#elements::group::AXES, #name_lit),
+            ::riode::reactive::prop::IntoProp::<bool>::into_prop(#value).evaluate(),
+        );
+    }
+}

@@ -6,7 +6,6 @@ use crate::dsl::reconcile_ctx::ReconcileCtx;
 use crate::dsl::element::IntoElement;
 use crate::dsl::element::{Element, ElementNode};
 use crate::dsl::leaf::{LeafBuilder, LeafProps};
-use crate::dsl::ExposedAttribute;
 use crate::foundation::{Size, Sizing, Transform, ZIndex};
 use crate::reactive::Observer;
 use crate::tree::binding::{DynamicBindings, NodeBindings};
@@ -21,7 +20,6 @@ pub struct LeafDef {
     pub props: LeafProps,
     pub primitive: Rc<dyn Primitive>,
     pub bindings: DynamicBindings,
-    pub exposed_attributes: Vec<ExposedAttribute>,
     /// Whether a leaf-owned binding must be evaluated in the paint domain.
     pub paint_dynamic: bool,
     pub dynamic: bool,
@@ -33,7 +31,6 @@ impl LeafDef {
             props: LeafProps::default(),
             primitive: Rc::new(primitive),
             bindings: DynamicBindings::default(),
-            exposed_attributes: Vec::new(),
             paint_dynamic: false,
             dynamic: false,
         }
@@ -44,7 +41,6 @@ impl LeafDef {
             props: LeafProps::default(),
             primitive,
             bindings: DynamicBindings::default(),
-            exposed_attributes: Vec::new(),
             paint_dynamic: false,
             dynamic: false,
         }
