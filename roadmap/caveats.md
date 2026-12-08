@@ -108,17 +108,18 @@ true".
   - Where: `core/src/dsl/surface.rs`, `macros/src/engine/props.rs` (`geometry_gate_setters`).
   - Gate: `clunky.md`'s item is answered; this record goes with it.
 
-- [ ] 🧱 **The unsettled report is visibility, not a fix** — a frame that cannot settle is stopped at
-  its budget and filed once, but the requeue keeps the loop alive: the frame pays 16 drain passes
-  before layout (8 after) forever, and the incident's count grows each frame without limit. There is no
-  damping and no throttle, and the same message is filed by both drains, so two different loops collapse
-  into one row.
-  - Why: "one row instead of silence" was the goal and it is met; a view that spins still spins, and a
-    reader of the row cannot tell which of the two drains caught it.
+- [!] 🧱 **The unsettled report tells you which drain, and nothing more** — a frame that cannot settle
+  is stopped at its budget and filed once, but the requeue keeps the loop alive: the frame pays 16 drain
+  passes before layout (8 after) forever, and the incident's count grows each frame without limit.
+  **The diagnosis half landed 2026-12-16**: the row now names the drain that stopped ("before layout" /
+  "after layout"), so two different loops no longer collapse into one line. What is left is damping,
+  which is a decision rather than work: either the engine denies a known-unstable signature its passes
+  for the frame after the first report, or it keeps paying them and the report stays a diagnosis.
+  - Why deferred: "one row instead of silence" was the goal and it is met; a view that spins still
+    spins, and which of the two remedies is right depends on whether the owner wants the engine to spend
+    a bounded budget forever or to stop re-trying a loop it has already named.
   - Where: `core/src/runtime/scheduler.rs` (`report_unsettled`, both call sites).
-  - Gate: a decision about what the engine does *after* the first report — deny the loop its passes for
-    a frame, name the drain in the message, or both. None of it is needed to diagnose, all of it is
-    needed to survive a bad app.
+  - Gate: the owner picks damped or undamped; the diagnosis half needs nothing more.
 
 - [ ] 👁️ **No page was written for any spelling this branch added** — the five DSL changes are queued
   in `documentation.md` (component-tag size arms, `#[axe(default)]`, spacing parts and their arms, the

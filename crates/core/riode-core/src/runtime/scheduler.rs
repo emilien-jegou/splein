@@ -235,7 +235,7 @@ impl FrameScheduler {
                 // never hears about reads as "the window is at 100% CPU", and that is not a
                 // diagnosis. Filed once per distinct set of subscribers, so a view that spins every
                 // frame costs one row and one count, not one line per frame.
-                report_unsettled(&self.router, &dirty_subs, MAX_DRAIN_PASSES);
+                report_unsettled(&self.router, &dirty_subs, MAX_DRAIN_PASSES, "before layout");
                 self.runtime
                     .borrow_mut()
                     .requeue_dirty_subscribers(dirty_subs);
@@ -470,7 +470,7 @@ impl FrameScheduler {
                 // The paint side of the same wall: a binding that writes what it painted from keeps
                 // its own subscriber dirty. Bounded and requeued, and reported for the same reason
                 // the layout drain reports — a view that never settles must be a row, not a fan.
-                report_unsettled(&self.router, &dirty_subs, MAX_DRAIN_PASSES);
+                report_unsettled(&self.router, &dirty_subs, MAX_DRAIN_PASSES, "after layout");
                 deferred.extend(dirty_subs);
                 break;
             }
@@ -642,10 +642,18 @@ impl FrameScheduler {
 /// detail: the registry collapses repeats on `(kind, site, message)`, so a view that oscillates every
 /// frame costs one row with a count, while two *different* loops stay two rows because their node
 /// lists (and so their messages) differ.
+/// Files the one row a frame that cannot settle is allowed.
+///
+/// `drain` names *which* of the two drains stopped — the layout one runs before layout and the paint
+/// one after it — because the two have different causes and the same shape: a loop that stops before
+/// layout is a value reading what it writes, one that stops after it is a paint that does the same.
+/// The row used to be identical for both, so two different loops collapsed into one line and a reader
+/// could not tell which end of the frame was spinning.
 fn report_unsettled(
     router: &SubscriberRouter,
     stuck: &rustc_hash::FxHashSet<SubscriberId>,
     budget: usize,
+    drain: &str,
 ) {
     let mut nodes: Vec<String> = stuck
         .iter()
@@ -654,10 +662,10 @@ fn report_unsettled(
         .collect();
     nodes.sort();
     let message = format!(
-        "the frame did not settle: reactive bindings were still dirty after {budget} drain passes \
-         — a value that depends on state it writes, or a feedback loop through layout or the pointer. \
-         The frame stopped at its budget and the next frame picks it up; nothing here settles by \
-         itself"
+        "the frame did not settle {drain}: reactive bindings were still dirty after {budget} drain \
+         passes — a value that depends on state it writes, or a feedback loop through layout or the \
+         pointer. The frame stopped at its budget and the next frame picks it up; nothing here \
+         settles by itself"
     );
     crate::runtime::incident::record(
         crate::runtime::incident::Incident::new(
