@@ -3,7 +3,6 @@
 use riode::dsl::ChildSegment;
 use riode::prelude::*;
 use std::rc::Rc;
-use riode_primitives::props::fill;
 
 pub(crate) const SCROLL_VIEW_ROW_COUNT: usize = 24;
 pub(crate) const SCROLL_VIEW_ROW_HEIGHT: f32 = 48.0;

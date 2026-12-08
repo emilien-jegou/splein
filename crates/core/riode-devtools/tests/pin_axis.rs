@@ -13,7 +13,6 @@ use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_core::runtime::{DevAxis, Engine};
 use riode_core::scene::{chunk_base, PlacedClip, PlacedGlyphs, PlacedImage, PlacedMaterial, SceneSink};
 use riode_elements_macros::view;
-use riode_primitives::props::fill;
 
 /// Counts the material stamps the compiled scene draws — one per resolved conditional fill.
 struct MaterialProbe {
