@@ -333,6 +333,19 @@ fragment but an opening example may not.
   `width=`/`height=` on a `ScrollView`, or `ScrollViewProps::builder().width(…)`, is stale.
   - Gate: no `.mdx` fence spells `width`/`height` on a `ScrollView`, and `08Scroll.mdx`'s fence compiles.
 
+- [ ] 🧭 **Two argument names are reserved, and the components page cannot say which** (from `clunky.md`,
+  2026-12-17) — `#[component] fn Card(key: …)` and `surface: …` are refused at the argument now, because
+  the props builder owns both words: `key=` sets the element's identity on the call site, and `surface`
+  is the paint stack the builder merges onto the element the body returns. The error says so; the page
+  that teaches component arguments should not leave a reader to find out. Every other word that sounds
+  reserved is a prop: `when=` is the group tag's conditional bag and `attach` is a builder method, so a
+  component may declare both names (`reserved_names_probe` pins that).
+  - Why: an author who hits this reads a sentence about `SurfaceProps` unless the page said it first,
+    and the neighbouring trap — assuming `when` is reserved too — costs an unnecessary rename.
+  - Where: `documentation/src/components/sections/` (the components page's argument section).
+  - Gate: the page names the two reserved words with the reason each is taken, and shows `when`/`attach`
+    used as ordinary props.
+
 ## Found by the 2026-12-15 audit
 
 These are holes the pass could not close from the documentation side: each one needs a decision or a

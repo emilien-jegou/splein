@@ -55,6 +55,29 @@ fn parse_expand_ns(attr: &syn::Attribute) -> syn::Result<Option<String>> {
     Ok(namespace)
 }
 
+/// The argument names a `#[component]` cannot take, and what claims each one.
+///
+/// This is the component lane's half of the reserved-name table: the props builder already owns
+/// these words, so an argument of the same name does not shadow anything — it generates a record
+/// with two fields of one name, or two methods, and the author reads a cascade about `SurfaceProps`
+/// instead of one sentence about their argument. Refusing here names the reservation.
+///
+/// The group lane's reservations (`when=`, `@name=`, `@=axes`, `src=`) are read before the prop path
+/// by `scan_attributes`; a `<g>` prop table is framework-owned, so that lane has nothing to refuse.
+fn reserved_argument(name: &str) -> Option<(&'static str, &'static str)> {
+    match name {
+        "key" => Some((
+            "`key=` sets the element's identity",
+            "rename it, or set the identity at the call site",
+        )),
+        "surface" => Some((
+            "`surface` is the builder's paint stack, merged onto the element after the body runs",
+            "rename it, or move that paint into the body",
+        )),
+        _ => None,
+    }
+}
+
 fn parse_fields(input: &ItemFn) -> syn::Result<Vec<Field>> {
     let mut fields = Vec::new();
     for arg in &input.sig.inputs {
@@ -78,10 +101,13 @@ fn parse_fields(input: &ItemFn) -> syn::Result<Vec<Field>> {
             ));
         };
         let arg_name = pat.ident.clone();
-        if arg_name == "key" {
+        if let Some((what, how)) = reserved_argument(&arg_name.to_string()) {
             return Err(syn::Error::new_spanned(
                 &arg_name,
-                "#[component]: `key` is reserved",
+                format!(
+                    "#[component]: `{arg_name}` is reserved — {what}, so a component argument cannot \
+                     carry that name ({how})"
+                ),
             ));
         }
 
