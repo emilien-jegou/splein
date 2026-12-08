@@ -182,8 +182,15 @@ second backend. Domain-isolation findings keep their IDs in `audit.md`; defensiv
     `drive_frame` folds the flag into `wants_redraw`. `may_defer` is `present_view.is_some()`: an offscreen render
     has no previous frame to leave up, so it compiles inline and its counters stay exact — which is what keeps every
     engine test meaningful.
-  - What clears the `[?]`: a run of the demos, watching that a first material shows one vsync later and nothing else
-    changes. `tests/material_cost.rs` cannot see this path (offscreen), and a presenting render needs a window.
+  - **The steady-state half is pinned headlessly now (2026-12-16).** `tests/material_steady_state.rs` turns the
+    encode census on and counts `RendererCounters::compositions` — the moment a paint shape compiles, which is where
+    the hitch was — across five frames: the first build of a 3-pass signature compiles, the next two compile nothing,
+    a 6-pass signature compiles once of its own, and going back to the first signature still compiles nothing. So the
+    "counters stay flat after warmup" half of the gate is a run, not an eye. It lives beside `material_cost.rs` and
+    not in it because the census is a global flag and the tests next door are timings.
+  - What still clears the `[?]`: a run of the demos, watching that a first material shows one vsync later and nothing
+    else changes — the *presenting* half, which is the deferral itself and which no offscreen render reaches
+    (`may_defer` is `present_view.is_some()`).
   - Two things the implementation learned that the plan did not have: the compile thread must be **joined**, not
     detached — a detached one holds a device handle and the process tore the device down under it (SIGSEGV after 109
     green tests), so `Prewarm::drop` closes the channel and waits; and the effect chain needs its `replace` flag in
