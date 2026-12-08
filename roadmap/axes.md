@@ -147,9 +147,8 @@ the *macro* put in scope — the case this replaces. Nothing checks that the bod
   - Gate: a component declaring a group exposes exactly its names; `@=axes` on a tag publishes them; a
     body that binds half the group fails to build naming the other half; `grep 'axes_handle\|with_axes'`
     is empty.
-  - Needs: the owner's call on the struct attribute's spelling — `#[axes]` (the analogue of `#[props]`,
-    and the word the rest of the file uses) versus `#[prop_group]`-style symmetry if props are ever
-    renamed. The argument attribute is `#[axe(group)]`, as sketched.
+  - **Decided 2026-12-16: the struct attribute is `#[axes]`**, the argument's is `#[axe(group)]`. No
+    open question left on the spelling; what the item owes is the mechanism.
 
   ```rust
   // before — nothing declared, two names in scope, a handle passed by hand
