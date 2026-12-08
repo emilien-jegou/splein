@@ -42,6 +42,20 @@ The other tool is the **prop switch** (`if @hovered { fill=… }`,
 unmount — the node stays and a value flips. Reach for that when the subtree is the
 same shape in both states; reach for the chain when it is not.
 
+**A switch costs what the prop it writes costs.** The axis write names the node's interaction state;
+each binding then decides its own domain, so the same line is cheap or expensive depending on the prop
+on the other side of it:
+
+```rust
+<g fill="#2563EB"               // paint: the arm repaints the box
+   if @hovered { fill="#3B82F6" }
+   w=120                        // measure: the arm re-measures it
+   if @hovered { w=132 } />
+```
+
+The common assumption — "a hover is always cheap" — is the one that makes a per-row `if @hovered`
+around a `w=` look free. `axes_condition_probe` pins both halves.
+
 ## The chain
 
 A condition, a brace body, then any number of `else if` and a final `else`:

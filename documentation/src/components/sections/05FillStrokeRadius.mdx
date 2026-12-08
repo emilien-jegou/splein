@@ -86,6 +86,23 @@ built by hand. Corners: `rounded 4 8 16 8` is `tl tr br bl`, and
 `Shape::corners` takes the same order. A squircle's exponent is the
 string's optional second number.
 
+A paint can also be **live** — the reason `riode::paint` is nameable from an app at all:
+
+```rust
+#[component]
+pub fn Swatch() -> impl IntoElement {
+    let tint = use_signal(Color::hex(0x2563EB));
+
+    view! {
+        <g w=80 h=40 rounded=8 fill={move || Paint::from(tint.get())} />
+    }
+}
+```
+
+The closure is the producer: it is read where the box is painted, so a write to `tint` repaints the
+surface and nothing else. A literal keeps the compile-time grammar path and pays for no binding — that
+is the trade, and why both spellings exist.
+
 ## The grammar as a value, not an attribute
 
 The attribute spelling is one of two entry points to the same grammar. When the

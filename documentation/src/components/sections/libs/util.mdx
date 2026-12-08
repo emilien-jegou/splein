@@ -17,6 +17,59 @@ degrade rule never fires here: there is no absent daemon to make a head
 inert, and no hook that can block the render. Degrade is silent — nothing
 logs, because there is no degrade path at all.
 
+## The rest of the family
+
+`use_debounced` is the one the storage and query paths need, but the crate ships eleven more hooks and
+the surface is otherwise invisible:
+
+| Hook | Signature | What it gives |
+| :--- | :--- | :--- |
+| `use_toggle` | `(initial: bool) -> Signal<bool>` | a bool with a name |
+| `use_counter` | `(initial: i32) -> Counter` | `get`/`set`/`add`/`increment`/`decrement`/`reset`, plus `signal()` |
+| `use_set` | `::<T>() -> Set<T>` | `insert`/`remove`/`contains`/`len` over a `HashSet` signal |
+| `use_list` | `::<T>() -> List<T>` | `push`/`insert`/`remove`/`move_item`/`retain` — the reorder-shaped list |
+| `use_map` | `::<K, V>() -> Map<K, V>` | the same for a keyed map, with `entry` |
+| `use_previous` | `(&Signal<T>) -> Option<T>` | the value the signal held **during the previous build** |
+| `use_mounted` | `() -> Signal<bool>` | `false` on the first build, `true` from the next one on |
+| `use_throttled` | `(&Signal<T>, Duration) -> Signal<T>` | the leading value of each window |
+| `use_countdown` | `(deadline: Instant) -> Countdown` | `elapsed()`/`running()` plus `start`/`stop`/`reset` |
+| `use_stopwatch` | `() -> Stopwatch` | the same shape, counting up from zero |
+| `use_interval_when` | `(cond, period: Duration, action)` | a callback every period **while** the condition holds |
+| `use_idle` | `(&Signal<Instant>, Duration) -> Signal<bool>` | activity older than the threshold |
+
+```rust
+use std::time::Duration;
+use riode_toolkit_util::{use_counter, use_interval_when, use_list, use_mounted, use_previous};
+
+#[component]
+pub fn Retries() -> impl IntoElement {
+    let attempts = use_counter(0);
+    let rows = use_list::<String>();
+    let mounted = use_mounted();
+    let signal = attempts.signal();
+    // a build-time fact, not a signal: what the value was before this body ran (`None` first time)
+    let previous = use_previous(&signal);
+
+    // every 500 ms, but only while there is something to retry — not a timer that runs anyway
+    use_interval_when(move || !rows.is_empty(), Duration::from_millis(500), move || attempts.add(1));
+
+    view! {
+        <col gap=4>
+            <text fs=13>{signal}</text>
+            <text fs=11 color="#71717A">
+                {previous.map(|p| format!("was {p}")).unwrap_or_else(|| "first build".to_string())}
+            </text>
+            <text fs=11>{mounted}</text>
+        </col>
+    }
+}
+```
+
+Two of those have a shape that surprises: **`use_previous` answers a question about building**, so it is
+a plain `Option<T>` rather than a signal — it is only meaningful where the body re-runs. And
+**`use_interval_when` is a condition plus a period**, not an interval with a guard inside it, which is
+what makes pausing one a matter of the condition rather than of clearing a handle.
+
 ## Example
 
 ```rust

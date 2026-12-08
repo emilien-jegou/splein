@@ -39,6 +39,27 @@ value it reads changes, exactly that prop is re-applied — no component
 re-render, no sibling touched. `Signal::combine` merges several handles into one
 read when a prop depends on more than one signal.
 
+A paint is a value like any other, so a fill can be live — it has to compute a `Paint`:
+
+```rust
+#[component]
+pub fn Tint() -> impl IntoElement {
+    let accent = use_signal(Color::hex(0x2563EB));
+    let wash = accent.map(|c| Paint::from(c.with_alpha(0.2)));   // Computed<Paint>
+
+    view! {
+        <col gap=8>
+            <g w=80 h=40 fill={move || Paint::from(accent.get())} />
+            <g w=80 h=40 fill={wash} />
+        </col>
+    }
+}
+```
+
+`fill` takes a `Paint` — a solid `Color`, a `Fill`, a `Gradient` — so the producer's job is to hand one
+over: `Paint::from(color)` for a solid, `Paint::from(fill)` for anything the grammar would have parsed,
+and a `Computed<Paint>` goes in bare the way any other signal of the prop's own type does.
+
 ## What stays live and what freezes
 
 | Written as | Live? |

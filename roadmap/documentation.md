@@ -77,6 +77,29 @@ embed-versus-runtime distinction and its two caps are unstated), **`attach`** (t
 point), and the **devtools inspector** (mentioned in passing in four pages, never taught). Each is a
 page, not a paragraph, which is why they are queued below rather than written here.
 
+## The remaining "a page should say so" items, 2026-12-16
+
+Five more, each a paragraph on a page that already existed:
+
+- **`36ControlFlow.mdx` — a switch costs what the prop it writes costs.** `if @hovered { fill=… }`
+  repaints; `if @hovered { w=… }` re-measures; the axis names the state and the binding decides its own
+  domain. One node with both arms shows it.
+- **`09Signals.mdx` — a scalar is a child, not a string.** No scalar converts into a typed `String`
+  slot, so a `Prop<String>` argument wants `format!` at the call site. The writing corrected the
+  queue's own example: `label={format!("{n}")}` only compiles when `n` is already a plain value; with a
+  signal it is `label={count.map(|c| format!("{c}"))}` (or the hole form, `label="{count}"`).
+- **`22SelectableText.mdx` + `38Components.mdx` — a run's edit is `on:input`.** The payload is the whole
+  content after the edit, the event is written on the run (there is no `text:on-input`), a refusal is
+  `max-chars`/`single-line`/`on:key` rather than a veto, and `38Components` notes the one member a box
+  does not own.
+- **`33DynamicProp.mdx` + `05FillStrokeRadius.mdx` + `40PropReference.mdx` — a live paint.** A
+  `Computed<Paint>` goes in bare and a producer must hand over a `Paint` (`Paint::from(color)`); the
+  reference row says as much instead of "colour string/`Color`/gradient".
+- **`libs/util.mdx` — the rest of the family.** Twelve hooks with signatures in one table, plus a fence
+  using five of them, and the two shapes that surprise a reader: `use_previous` is a build-time fact
+  (`Option<T>`, not a signal) and `use_interval_when` is a condition plus a period. The `_at` trio went
+  to `libs/desktop.mdx` (two doors) and `libs/display.mdx` (one).
+
 ## The flow arm and the behavior door, 2026-12-16
 
 Two more queued items, on two pages, plus one item that turned out to need nothing:
@@ -325,9 +348,6 @@ fragment but an opening example may not.
 - [ ] 🧭 **The devtools inspector is mentioned, never taught** — four pages say "the inspector
   shows…" without a page that opens it, says what a tree row reports, or how axes appear there.
   - Gate: a page whose commands run as written.
-- [ ] 🧭 **`attach` is the third entry point, and no page names it** — already queued below for the
-  behaviour trait; kept here so the audit's finding and the page work stay one item.
-
 - [ ] 🧭 **The tile canvas landed and has no page** (queued from `scroll.md`, 2026-12-16) — a
   two-axis grid whose coordinates may be negative exists in `examples/scroll_demo/windowed.rs`
   (`TileCanvas`) and no page teaches it, which is how a reader concludes a canvas needs a component
@@ -340,29 +360,6 @@ fragment but an opening example may not.
     — box `pad + rows × tile`, cell `(0,0)` `pad` px inside the box at offset zero, at the box's
     corner when scrolled to `pad`, back after returning — and that the pixels themselves are the
     reader's own check.
-
-- [ ] 🧭 **A vector's stroke is writable in a view, and its page lost the row** (fixed 2026-12-16;
-  **`23VectorGraphic.mdx` restored in the working tree** — the row says one value, `stroke="2 #ff0000"` /
-  `stroke={(2.0, color)}`, with the dash pattern named as the builder-only part because it is not one
-  value. Both view spellings compiled in a probe) —
-  `VectorElement::stroke` took `(width, colour)` and an attribute lowers to one value, so a stroke
-  existed in builder code and nowhere a view could reach it; the page's row was deleted rather than
-  taught. A stroke is one value now — `stroke="2 #ff0000"` in a view, `(2.0, color)` or
-  `PathStroke::new(…)` in code, all one `From` — and `vector_stroke_probe.rs` compiles the view form
-  and reads the stroke back out of the scene.
-  - Gate: `23VectorGraphic.mdx` restores the `stroke=` row and the attribute is in the compile gate.
-
-- [ ] 🧭 **A run can blend, and no page says a run has a layer at all** (from `caveats.md`, fixed
-  2026-12-16; **written into `03Text.mdx` in the working tree 2026-12-16** — `## A run can have a layer`,
-  with `blend="multiply"`, `blend={mode}` on a `Signal<BlendMode>` and `text:blend={mode}` on a `<g>`,
-  all three compiled in a probe) — `<text blend="multiply">` and the container's `text:blend=` were accepted and inert;
-  both now make the run paint into a layer of its own that lands with that mode, which is the same rule
-  `<g blend>` states one node up. Three sentences the `<text>` page is missing:
-  - a run's typography is glyph attributes, but `blend` is not: it decides how the run's *layer*
-    composites, so it needs one — `normal` is the identity and asks for none;
-  - it takes a producer like every other member, so `blend={mode}` follows the signal without a rebuild;
-  - it is the run's own layer, not its parent's: blending a run never blends the box around it.
-  - Gate: the `<text>` page shows `blend="multiply"` and `blend={mode}`, and both fences compile.
 
 - [ ] 🧭 **A `ref` handle carries an instance's state, and the ref page never says it** (from
   `axes.md`, landed 2026-12-16) — the page teaches `bind_ref` as geometry and events. It now also
@@ -395,36 +392,6 @@ fragment but an opening example may not.
   - an inert arm states nothing, so the box's own `fill` survives it — going off restores, it does not
     freeze.
   - Gate: the page's example writes one painted arm on a component tag and its fence compiles.
-
-- [ ] 🧭 **Every typography attribute is a binding, and a page still teaches them as constants** (from
-  `clunky.md`, landed 2026-12-16; **written into `03Text.mdx` in the working tree 2026-12-16** — `##
-  Every value is a binding`: `text:fs={size}` on a container, `fs={size}` on a run, a derived
-  `fs={move || size.get() * 0.6}`, and one arm `if @hovered { text:fs=30 }` with the restores-not-freezes
-  rule. Two facts the writing turned up: a `Signal<T>` satisfies the bound **only when `T` is the prop's
-  own type** (`fs={size}` needs `Signal<f32>`, a `Signal<i32>` is a type error), and an arm is an
-  *attribute* of the node, never a child — `if @hovered { text:fs=30 }` inside the child list is a parse
-  error, which the page now says outright) — `fs`, `fw`, `lh`, `ls`, `align`, `wrap`, `overflow`, `decoration`,
-  `max-lines`, `variations`, `features`, `font-family`, `split`, `mask`, `max-chars`, `italic`,
-  `selectable`, `editable`, `single-line`, `inline` now take a producer exactly as `color` does, so
-  `<text fs={size}>` re-shapes the run and `<g text:fs={size}>` re-shapes the runs it owns. There is no
-  second, still-valued spelling to warn about — that is the point — but two sentences are missing from
-  the `<text>` page:
-  - a run's attributes are *values*, and a value that comes from a signal re-shapes (size, weight,
-    tracking) or re-paints (ink, shadow) without a rebuild;
-  - a condition on one is written on the container, `if @hovered { text:fs=30 }`, because a run holds no
-    axes of its own. The same page should say what an arm *is*: the arm's value while the bit is set,
-    the base value otherwise — going off restores, it does not freeze.
-  - Gate: the `<text>` page shows `fs={size}` and one `if @… { text:fs=… }` arm, and both fences compile.
-
-- [ ] 🧭 **`text:color=` inside `if` compiles, and no page says a run's props have two spellings**
-  (from `clunky.md`, landed 2026-12-16; **superseded by the "one lane" item below, which is the framing
-  `03Text.mdx` now uses** — the page's `## One lane, two spellings` says both spellings write the same
-  deferred entry, so the "one is live, one is not" contrast this item proposed would have been wrong) — the namespaced spelling of a leaf property now lowers to
-  the marker (`text_color`) instead of a setter the text builder never had, and it is the only
-  spelling a run can write conditionally, while `color=` stays a value-taker. The page that teaches
-  `<text>` needs the sentence: the plain attribute is a setter (applied at build), the `text:` one is
-  a property (deferred, and the only one `if` accepts).
-  - Gate: the `<text>` page shows both spellings and says which is live; its fences compile.
 
 - [ ] 🧭 **A remote picture has no page, so its two caps are invisible** (from the closed
   `hardening.md`) — `libs/net.mdx` now names `Scheme`/`Authority`/`RequestTarget` and `HttpDate`, but
@@ -590,204 +557,10 @@ fragment but an opening example may not.
   - Where: the axes pages (a "what a loop looks like" note) and the incident/overlay page.
   - Gate: the page shows the cycle, says the frame is bounded, and shows how the report reads.
 
-- [ ] 🧭 **An axis can state its own initial value, and no page says a declaration can** (landed
-  2026-12-16; **written into `38Components.mdx` in the working tree** — `### State a fallback`, with the
-  `#[axe(default = false)]` field beside one without, the precedence *source, then a write, then the
-  default*, and the two mechanical notes the queue did not have: the default is a **field** attribute and
-  the `#[axes]` struct must be `pub` when the component is, because the generated props type names it) — `#[axe(default = …)]` on an `#[axes]` field is the value the axis reads before anything
-  publishes one, so a component whose state only exists in one path can still answer `get()` honestly.
-  Precedence is source, then a write, then the default, and an axis with neither a default nor a source
-  still refuses by name, its type and the `expose!` line to add.
-  - Why: the pages that teach `#[axes]` teach the declaration as vocabulary only, and a reader who needs
-    a fallback will otherwise reach for `get_or` at the read site — which is the place the design moved
-    it out of.
-  - Where: the axes pages (`63Hooks.mdx` and the component section that introduces a group).
-  - Gate: the page shows the declaration with a default beside one without, and says what each reads
-    before the body publishes.
-  - Also: the `#[axe(default = …)]` spelling is on the *group field*, not the component argument — the
-    argument is `#[axe(group)] axes: PanelAxes`, so the default belongs where the axis is named.
-
-- [ ] 🧭 **A prop carries its own condition, and the replacement spelling is untaught** (2026-12-16;
-  **`09Signals.mdx` now teaches it** in `## A value that is only sometimes this one`, with the three
-  spellings in the order to reach for them — a signal of the prop's own type, a closure for a derived
-  value, `Prop::Static(…).when(cond, …)` for two constants — and `64Primitives.mdx`'s stale
-  `surface={[…]}` sentence is rewritten as the `{..paint}` bundle rule) —
-  with the caller-published attributes deleted, "this value while that signal holds" is
-  `Prop::Static(base).when(move || sig.get(), other)` (or a `Signal` handed straight to the prop). Two
-  pages were migrated to it (`10Transitions.mdx`, `demo1`), and `62FrameworkComparison.mdx`'s paint
-  table still lists the five deleted slots (`shape`, `underlay`, `surface`, `after_children`,
-  `composite`) while its snippet now writes `shadow={Shadow::drop(…)}`; `18Shadows.mdx` calls the
-  underlay slot by name in prose, which stays true, but nothing should imply an `underlay=` attribute.
-  - Why: this is the documented answer to "how do I make a prop follow a signal", and it is the one
-    spelling an author coming from CSS `:hover` rules will look for.
-  - Where: `documentation/src/components/sections/{09Signals,10Transitions,38Components}.mdx` and the
-    paint-model item above.
-  - Gate: `grep -r 'underlay=' documentation` is empty, the comparison page's slot table matches
-    `LayerPaint`, and the `Prop::when` spelling appears on the signals page.
-
-- [ ] 🧭 **A condition costs what it reads** (behaviour change, 2026-12-16) — `if @hovered { fill=… }` and
-  `if @hovered { w=320 }` now differ where it matters: the axis write no longer picks a domain, it names
-  the node's interaction state and each binding's own domain decides, so a condition on a paint prop
-  repaints and one on a measure prop relayouts. The page that teaches `if @` should say that in one
-  paragraph — the same line costs a relayout or a repaint depending on the prop it writes — because the
-  common assumption (a hover is always cheap) is what made the old behaviour look correct.
-  - Gate: the page's paragraph names both costs, and `axes_condition_probe` is cited as what pins them.
-
-- [ ] 🧭 **A scalar is a child, not a string prop** (behaviour change, 2026-12-16) — `{count}` and
-  `{label}` in child position still splice anything `Display`, but a scalar no longer converts into a
-  *typed* string slot at all: no scalar converts into a `String` slot for `f32`/`i32`/`u32`/`usize`/`isize`/`bool` — the child slot formats them and `<text>` takes them through `IntoText` — so
-  a `Prop<String>` argument or an `@` binding takes `label={format!("{n}")}`. The reason is worth one
-  line on the page that teaches interpolation: a type that answers two questions (`bool` and `String`)
-  makes `@hovered={true}` unanswerable, and that was a real compile error until it was removed.
-  - Gate: the interpolation page keeps `{count}` working and shows `format!` for a string slot.
-
-- [ ] 🧭 **`<text>` takes what the container takes** (2026-12-16; **written into `03Text.mdx` in the
-  working tree** — the passthrough section names the `IntoText` set and shows `{n}` / `{unit}` /
-  `{n.map(|v| format!(...))}` with no `to_string()`) — the leaf's content slot is `IntoText`
-  now: a `String`, a `&str`, a scalar, a `char`, an `Option` (`None` is an empty run), a `Signal<T:
-  Display>`, a `Computed`, a `Prop<String>` or a closure. The pages that wrote `<text>{count}</text>`
-  and got "expected `String`" compile, and the ones that reached for `.to_string()` should drop it. The
-  page that teaches the anonymous passthrough is the one to fix: it argues that `<g>"123"</g>` is
-  shorter than `<g><text>"123"</text></g>`, and it should now also say that a `<text>` holding a value
-  is not a detour either.
-  - Gate: no `.mdx` fence writes `.to_string()` into a text child, and `text_child_probe` is cited.
-
-- [ ] 🧭 **A component prop can be live, and the page that teaches components does not say so** (2026-12-16;
-  **written into `38Components.mdx`** as a `## A live argument is Prop<T>, and everything else is a
-  snapshot` section, with the two signatures side by side, the call-site invisibility called out, and the
-  `Option<Prop<T>>` refusal with both ways out)
-  — an argument typed `Prop<T>` is a *binding*: the record stores it and the body reads it where it
-  consumes it, so `<Card label={"name"} />` with a signal behind it keeps moving without the caller
-  re-running. Any other argument type is a snapshot by construction, which is worth saying plainly
-  beside it (`label: String` is read once, when the body runs). The page should also state the one rule
-  the macro enforces: `Prop<T>` cannot be `Option<Prop<T>>` — write `Prop<Option<T>>`, or give the
-  argument `#[prop(default = …)]`.
-  - Gate: the components page shows both signatures side by side and cites `component_prop_live_probe`.
-
-- [ ] 🧭 **A viewport states its extent in `w`/`h`** (2026-12-16; **checked 2026-12-16, no edit needed** —
-  `grep` finds one `ScrollView` fence in the whole site (`08Scroll.mdx:79`) and it already reads
-  `w="fill" h="fill"`; no page spells `width=`/`height=` on one, and no page shows
-  `ScrollViewProps::builder().width(…)`) — `ScrollView`'s own arguments are `w`
-  and `h` now, like every element, so a page that shows a box beside a scrolling box uses the same two
-  letters. `08Scroll.mdx` already reads `w="fill" h="fill"`; any other fence that writes
-  `width=`/`height=` on a `ScrollView`, or `ScrollViewProps::builder().width(…)`, is stale.
-  - Gate: no `.mdx` fence spells `width`/`height` on a `ScrollView`, and `08Scroll.mdx`'s fence compiles.
-
-- [ ] 🧭 **A container can switch its own axis, and the page that teaches flow does not say so**
-  (from `clunky.md`, landed 2026-12-16; **`02Group.mdx` written in the working tree** — the conditional-
-  axis paragraph now carries a `<col gap=8 if @hovered { row gap=40 }>` component, quotes both refusals
-  verbatim (`<col row>` → "already states its main axis; drop `row`"; `<g gap=8>` → "`gap` states how a
-  container's children flow…"), and states write order as precedence. The same paragraph was also
-  teaching a spelling that does not exist — "a hand-written builder can also use `col_when`/`row_when`"
-  — and those two names appear nowhere in the tree; the sentence is gone) — an axis written under a condition is legal on any container
-  now, and the tag's own axis is the base:
-  ```rust
-  <col gap=8 if @wide { row gap=40 }>"…"</col>   // the arm replaces the axis, the gap follows
-  ```
-  The page has to say that a plain `<col row>` is still refused (one axis, stated once), that
-  `gap` belongs to the tag that states the axis (`<g gap=…>` is still an error), and that write order
-  is the precedence — a plain `gap=` written *after* the arm replaces it.
-  - Gate: the flow page shows the arm and its withdrawal, and cites `flow_arm_probe`.
-
-- [ ] 🧭 **`if @open { absolute }` on a component tag** (from `clunky.md`, landed 2026-12-16;
-  **written into `38Components.mdx`** beside the flat-attribute list, with `bind_ref` as the one name
-  that refuses an arm and the reason: a handle is an identity, not a value) — a
-  placement *mode* takes an arm, and an inert arm gives the box's own mode back:
-  ```rust
-  <Panel if @open { absolute } />                 // the body's own mode while `open` is off
-  ```
-  The components page's surface table should carry it beside `w`/`m`/`x`, with the reason `bind_ref`
-  is the one name that refuses: a handle is an identity, written unconditionally.
-  - Gate: the page lists `absolute` among the names a component tag takes conditionally, and cites
-    `component_box_gate_probe`.
-
-- [ ] 🧭 **`attach` is the third entry point, and no page names it** (from `clunky.md`, 2026-12-16;
-  **`01ViewMacro.mdx` written in the working tree** as `## Three doors, not two`: props, children, a
-  behavior, with `attach=drag` on a box and the builder form `g::build().attach(drag)`. Two facts the
-  writing turned up: `DragValue` is **not `Clone`**, so a component reads `drag.value` into a local
-  before the behavior moves into the tag; and the doors divide by lifetime — a prop configures the node,
-  a child is contained by it, a behavior keeps running after it is built) — an
-  element takes props, children and a `Behavior`, and only the first two are described anywhere. The
-  view-macro page should show one of each, with `attach` as the one that keeps working after the
-  element is built (`riode-elements/src/group/mod.rs`).
-  - Gate: `01ViewMacro.mdx` names the three doors and its fences compile.
-
-- [ ] 🧭 **A run's `color=` and `text:color=` are one lane** (from `clunky.md`, landed 2026-12-16) —
-  both write the same deferred entry, so a literal, a grammar word and a binding all satisfy one bound
-  and re-paint either way:
-  ```rust
-  <text color="red">"a"</text>            // a grammar word
-  <text color={move || tint.get()}>"b"</text>   // a producer: the same slot, re-read
-  <col text:color={move || tint.get()}>…</col>  // the container's spelling of the same entry
-  ```
-  The `<text>` page should stop contrasting the two spellings as "one is live, one is not" — they are
-  the same entry, and the container's `text:` names are the ones that reach its own runs. A
-  consequence worth the sentence: `TextElement` has no `color` field, so code that asked a builder for
-  its ink asks `resolved_config()` instead (`base_config()` is the same run before the entries).
-  - Gate: the `<text>` page says one lane, and cites `live_paint_probe`.
-
-- [ ] 🧭 **A handler prop is forwarded by calling it** (from `clunky.md`, decided 2026-12-16;
-  **written into `38Components.mdx`** — the namespace section now says `on:click={state.on_click}` does
-  not compile and shows the forwarding `Chip` with `handler.invoke(info)`, plus that `invoke` answers
-  `Propagation` so "nobody listened" is `Bubble`) — a
-  `Handler<T>` cannot be handed to `on:click=` directly; `Handler` cannot implement `Fn` (closure
-  traits are unstable) and the blanket conversion collides with the identity impl, so the spelling is
-  a closure that calls it:
-  ```rust
-  #[props(default_namespace = "on")]
-  struct Listener { click: Option<Handler<ClickInfo>> }
-
-  <g on:click={move |e| (state.on_close)(e)} />   // not `on:click={state.on_close}`
-  ```
-  The page that shows a handler inside a props record needs this line, or the first thing a reader
-  tries is the one that does not compile.
-  - Gate: the components page shows the closure form beside `Handler`-typed arguments.
-
-- [ ] 🧭 **A run's edit callback is `on:input`, with a payload** (from `clunky.md`, landed 2026-12-16)
-  — the editable-run page teaches `on_input` as a `Rc<dyn Fn(&str)>` handed to a widget prop, which is
-  now two hops away from the truth:
-  ```rust
-  <text editable=true on:input={move |edit: &InputInfo| seen.set(edit.text.clone())}>"ab"</text>
-  ```
-  It should say four things: the attribute is a member of `on` like every event, written on the run
-  that owns the edit (there is no `text:on-input` — `text:` carries values, not handlers, and a
-  container that wants the event is a component with a prop, `riode-widgets`' `Input`); the payload is
-  the whole content after the edit (owned, so a `'static` handler can hold it); it is a notification —
-  a refusal is `max-chars`/`single-line` or an `on:key` handler, which runs before the run writes; and
-  the flat `on-input` is refused.
-  - Gate: `22SelectableText.mdx` and `38Components.mdx` show `on:input` with the payload, and the
-    snippets compile.
-
 ## Found by the 2026-12-15 audit
 
 These are holes the pass could not close from the documentation side: each one needs a decision or a
 line of code before a page can tell the truth.
-
-- [ ] 🧭 **A live paint has a name now, and no page shows a live `fill`** — the value types were
-  unreachable: `Paint` lived in `riode-primitives`, the macros' hidden crate, so `fill=` accepted a
-  `Computed<Paint>` an app could not spell. `riode::paint` is that promise and it already carried
-  `Paint`, `Fill`, `Gradient`, `Stroke`, `Shadow` and the masks; **`PathStroke` and `PathData` were the
-  last two missing** and landed 2026-12-16, with `paint_vocabulary.rs` compiling a `Computed<Paint>`
-  fill and `"2 #ff0000"` as a stroke from `riode` alone.
-  - What is left is the page: `33DynamicProp.mdx` reduces its live example to `opacity` and explains
-    the live `fill` rather than showing it, and `40PropReference.mdx` says a live fill is
-    `computed(…)` without saying what it must compute.
-  - Gate: `33DynamicProp.mdx` shows a `Computed<Paint>` fill using the path the page names, and the
-    example is in the compile gate.
-
-- [ ] 🧭 **Fourteen hooks are documented nowhere** — `use_countdown`, `use_counter`,
-  `use_desktop_entries_at`, `use_display_at`, `use_icon_theme_at`, `use_idle`, `use_interval_when`,
-  `use_list`, `use_mounted`, `use_previous`, `use_set`, `use_stopwatch`, `use_throttled`,
-  `use_toggle` appear on no page in the site (checked against every `pub fn use_*` in `crates/`).
-  `libs/util.mdx` is where the first ten belong; the `_at` trio belongs beside the page that teaches
-  the plain hook.
-  - Why: the toolkit's own value is that a view reads state, and a hook a reader cannot discover is
-    a hook nobody uses. `use_mounted` and `use_previous` in particular are the answer to questions
-    every UI has.
-  - Where: `libs/util.mdx` (one row each in the surface table plus a sentence), and `libs/desktop.mdx`
-    / `libs/display.mdx` for the `_at` doors.
-  - Gate: each hook name appears on a page with its signature, and `rg` over the site finds all of
-    them.
 
 - [ ] 🧱 **Thirteen pages are hash-only, and three of them had real defects** — the compile gate covers
   fifty-two of the sixty-five pages with an example. The rest name a crate `riode` does not depend on

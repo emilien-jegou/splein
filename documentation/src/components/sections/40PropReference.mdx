@@ -166,7 +166,7 @@ exactly the kind of asymmetry a reference exists to state rather than leave to a
 
 | Prop | Takes | Page |
 | :--- | :--- | :--- |
-| `fill` | colour string/`Color`/gradient | Fills & shapes |
+| `fill` | colour string/`Color`/gradient, or any producer of a `Paint` (`fill={move \|\| Paint::from(c.get())}`) | Fills & shapes |
 | `rounded` | px — one number; four corners are `shape="rounded a b c d"` | Fills & shapes |
 | `shape` | `"rounded a b c d"`, `"squircle r e"`, `"rect"` | Fills & shapes |
 | `outline` | px width (+ colour) | Fills & shapes |

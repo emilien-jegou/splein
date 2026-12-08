@@ -234,6 +234,10 @@ Four things to know:
   the call site did not name it, so a component need not wire every event it accepts.
 - **`#[expand(ns = "onv2")]` serves one record under another name** — a legacy
   spelling is a call site, not a second record kept in step.
+- **`input` is the one member a box does not own.** Every other member reaches a `GroupElement` setter;
+  an edit belongs to a text run, so `<text on:input={…}>` reaches `TextElement::on_input`. It is still
+  written `on:input`, and there is no container form: a container that wants a run's edit as its own
+  event declares a prop for it.
 
 A `Handler<T>` is **not** an event value: `on:click={state.on_click}` does not compile, because a
 closure trait cannot be implemented for it and the blanket conversion collides with the identity one.

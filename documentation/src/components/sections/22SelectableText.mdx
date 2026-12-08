@@ -64,6 +64,32 @@ The one that bites: the highlight prop is **not** a colour literal —
 `editable` implies `selectable` — a caret needs a span to own — and adds
 typing, IME and paste. If the run should take input, skip `selectable` and
 write `editable`; the input element itself is the `riode-input` crate.
+
+The edit is reported through `on:input`, which is a member of the `on` namespace like every other event
+and carries the whole content after the edit, owned, so a `'static` handler can hold it:
+
+```rust
+use riode::input::InputInfo;
+
+#[component]
+pub fn Note() -> impl IntoElement {
+    let seen = use_signal(String::new());
+
+    view! {
+        <col gap=6>
+            <text editable=true
+                  on:input={move |edit: &InputInfo| seen.set(edit.text.clone())}>"ab"</text>
+            <text fs=12 color="#9CA3AF">{"typed: "}{seen}</text>
+        </col>
+    }
+}
+```
+
+Four things about it. It is written on the run that owns the edit — there is no `text:on-input`, because
+`text:` carries values and a handler is not one; a container that wants the event is a component with a
+prop (`riode-widgets`' `Input`). The payload is a notification, not a veto: a refusal is `max-chars` or
+`single-line`, or an `on:key` handler, which runs before the run writes. And the flat `on-input`
+spelling is refused — the namespace owns the member.
 ## In React terms
 
 | riode | web |

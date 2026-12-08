@@ -31,6 +31,11 @@ icons. Two hooks ship in the crate:
 | `use_desktop_entries` | `use_desktop_entries() -> DesktopEntries` | a live head of `Vec<AppEntry>`, synced every 2s (`POLL_INTERVAL`) |
 | `use_icon_theme` | `use_icon_theme(name: &str) -> IconTheme` | `path(icon) -> Option<PathBuf>` and `has(icon) -> bool` |
 
+Two `_at` doors take the paths instead of the environment, which is what a test or a sandboxed
+launcher needs: `use_desktop_entries_at(dirs: Vec<PathBuf>, locale: &str) -> DesktopEntries` scans the
+directories it is handed, and `use_icon_theme_at(icons_root: PathBuf, name: &str) -> IconTheme` resolves
+against one root rather than the XDG set.
+
 A head reads like any other: `apps.all().get()` is the sorted list,
 `apps.by_id("firefox")` one entry, whose `argv(&[])` expands the `Exec` line.
 `no_display` entries are filtered out, and the first data dir wins on

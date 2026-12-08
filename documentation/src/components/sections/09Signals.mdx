@@ -39,6 +39,20 @@ let items = use_signal(Vec::<String>::new());   // Signal<Vec<String>>
 let wrong = use_signal(|| Vec::<String>::new()); // Signal<{closure}>
 ```
 
+**A scalar is a child, not a string.** `{count}` in child position formats anything `Display`, but no
+scalar converts into a *typed* `String` slot — not `f32`, `i32`, `u32`, `usize`, `isize` or `bool` — so
+an argument declared `Prop<String>` needs the formatting done at the call site:
+
+```rust
+<Card label={count} />                            // error: no `String` slot takes a number
+<Card label={format!("{n}")} />                   // ok: a plain value, formatted once
+<Card label={count.map(|c| format!("{c}"))} />    // ok: live, re-read where it is painted
+```
+
+The reason is worth one line: a type that answers two questions — `bool` as text and `bool` as a
+condition — makes `@hovered={true}` unanswerable, and that ambiguity was a real compile error until the
+conversion was removed.
+
 
 ## Reading is a hole in the string
 

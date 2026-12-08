@@ -29,6 +29,9 @@ backend thread and delivers a `Sync` snapshot of `Backlight`s and `Led`s —
 each with `name`, `brightness`, `max_brightness` and a `level()` fraction —
 through `backlights()` and `leds()` signals.
 
+`use_display_at(backlight_dir, led_dir, led_suffix) -> Display` is the same head over paths you hand
+it — the door a test uses to watch a fixture directory instead of `/sys/class`.
+
 **Writing is fire-and-forget.** `set_brightness(device, level)` and
 `set_led_brightness(device, level)` take a 0..1 fraction, scale it with
 `scale_brightness(level, max) -> u32`, and try logind's
