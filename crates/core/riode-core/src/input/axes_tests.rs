@@ -53,10 +53,19 @@ fn entering_and_leaving_a_node_flip_its_hovered_bit() {
 
     router.dispatch(&mut arena, root, &event(PointerPhase::Move, Point::new(10.0, 10.0)));
     assert!(handle.has(0), "the pointer is over the child: hovered set");
+    // The write names a fact — this node's interaction state changed — not a domain. Which
+    // domains re-evaluate is the reader's business, and the scheduler resolves the mark against the
+    // subscribers the node registered; a write that pre-picked `PAINT` is what froze
+    // `if @hovered { w=320 }`.
     assert_eq!(
-        arena.get(child).state.core.dirty.contains(DirtyFlags::PAINT),
+        arena
+            .get(child)
+            .state
+            .core
+            .dirty
+            .contains(DirtyFlags::INTERACTION),
         true,
-        "a flip invalidates the node's paint"
+        "a flip marks the node's interaction state, not a domain"
     );
 
     arena.get_mut(child).state.core.dirty = DirtyFlags::default();
