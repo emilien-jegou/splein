@@ -55,7 +55,7 @@ item carries a priority: `p1` is "an app author meets this today".
 
   A brace is the getter: `label={expr}` lowers to `Prop::Dynamic`, an unbraced literal to
   `Prop::Static`, so the read happens where the value is consumed and a prop line stops being a caller
-  rebuild (`axe.md` §3b).
+  rebuild (`axe.md` §6.1).
 
   ```rust
   // before — the read is in the caller, so the caller subscribes and the subtree is re-derived
@@ -112,7 +112,7 @@ item carries a priority: `p1` is "an app author meets this today".
   - Where: `engine/component_arms.rs`, `riode-core/macros/src/engine/props.rs` (`takes`), `dsl/props_when.rs`.
   - Gate: `<Comp if @x { optional_prop="hi" } />` yields `Some("hi")` when true and `None` when false;
     a required prop written only conditionally is a compile error.
-  - Needs: `axe.md` §6.4 (the same lowering change).
+  - Needs: `axe.md` §6.6 and §13.1 (the same lowering change).
 
 - [ ] 🧭 **The legacy batch is deleted** (owner's call, 2026-12-16) — every survivor of an old spelling
   goes in one series, with the removal list's counts as the gate.
@@ -167,7 +167,7 @@ item carries a priority: `p1` is "an app author meets this today".
     child→parent channel, which is the question every newcomer asks.
   - Where: `riode-core/src/dsl/view_prop.rs`, `group_def.rs`, `engine/generic.rs` (`.expose` emission).
   - Gate: `grep exposed_attributes` empty (delete) or a test where a parent reads a child's value (wire).
-  - Needs: owner's call; `axe.md` §6.5 argues delete-now.
+  - Needs: owner's call; `axe.md` §9 and §13.2 replace the dead publish with typed exposure.
 
 ## p2 — the shape is wrong, the work is larger
 
