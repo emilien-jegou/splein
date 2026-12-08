@@ -64,17 +64,6 @@ item carries a priority: `p1` is "an app author meets this today".
   <Comp if @open { w=320 } />          // ✓ the same rows an element tag accepts
   ```
 
-- [ ] 🐛 **An `@name == "literal"` arm does not compile at HEAD** — `<g @vertical={vertical.clone()} if @vertical == "vertical" { col }>` fails with `E0283: type annotations needed … the type must implement PartialEq<&str>` in
-  `crates/core/riode-facade/tests/group_page_snippets.rs`, which is a documentation page's own
-  example. It is not the kebab work's: it fails the same way with the macro crate reverted, so it has
-  been broken since the `IntoProp` sweep and nothing compiled that target.
-  - Why: the predicate wraps the binding in `IntoProp::into_prop(...).evaluate()` and lets the
-    comparison infer the prop's type; a bare `@x` (whose type comes from `bool`) is fine, and a
-    comparison against a literal has nothing to pin `T` to.
-  - Where: `riode-elements/macros/src/engine/ast.rs` (`predicate`, the comparison arm),
-    `riode-core/src/reactive/prop.rs` (`IntoProp` impl surface).
-  - Gate: `-p riode --all-targets` compiles and `group_page_snippets` passes.
-
 - [ ] 🧭 **A text leaf's own attribute has no conditional form** — `color`, `fs`, `wrap`,
   `max_lines` and the rest are *setters* on the run builder: they take a value once, at build. Only
   the named properties (`text:color`, `text:text_shadow`) are deferred entries that re-apply, so a
