@@ -49,7 +49,7 @@ impl InputController {
 
     /// The root key handler: the keymap first, and only then the engine's own chains.
     ///
-    /// Attach it once with `.on_key_handled(...)` on the root element. A press the table claims is
+    /// Attach it once with `.on_key(...)` on the root element. A press the table claims is
     /// `Stop`ped; everything else bubbles, so a focused text run still gets its arrows and a
     /// viewport still gets its PageUp.
     pub fn key_handler(self: &Rc<Self>) -> impl Fn(&KeyEvent) -> Propagation + 'static {

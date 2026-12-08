@@ -947,13 +947,15 @@ fn geometry_setter_defs(runtime: &TokenStream2) -> Vec<SetterDef> {
 }
 
 fn event_setter_defs(runtime: &TokenStream2) -> Vec<SetterDef> {
+    // One handler shape for every event: the closure's return type decides whether the event
+    // continues, exactly as the group's setters do. There is no declining twin for one event
+    // (`on_key_handled`) because a second door to one field is a spelling an author has to guess at.
     let handler = |event: &str| {
         let event = format_ident!("{event}");
-        quote! { impl Fn(&#runtime::__contract::#event) + 'static }
-    };
-    let handled = |event: &str| {
-        let event = format_ident!("{event}");
-        quote! { impl Fn(&#runtime::__contract::#event) -> #runtime::__contract::Propagation + 'static }
+        // `__R` is the setter's own return-type parameter (see `surface_setters`), so a closure
+        // that returns `()` bubbles and one that returns `Propagation::Stop` stops the walk —
+        // the same one shape the group's `on:` setters take.
+        quote! { impl Fn(&#runtime::__contract::#event) -> __R + 'static }
     };
     vec![
         (
@@ -1011,11 +1013,6 @@ fn event_setter_defs(runtime: &TokenStream2) -> Vec<SetterDef> {
             handler("KeyEvent"),
             Box::new(|v| quote! { self.surface.on_key(#v); self }),
         ),
-        (
-            "on_key_handled",
-            handled("KeyEvent"),
-            Box::new(|v| quote! { self.surface.on_key_handled(#v); self }),
-        ),
     ]
 }
 
@@ -1030,7 +1027,16 @@ fn surface_setters(skip: &[String], runtime: &TokenStream2) -> Vec<TokenStream2>
         .map(|(name, ty, apply)| {
             let ident = format_ident!("{}", name);
             let applied = apply(quote! { #ident });
-            quote! { pub fn #ident(mut self, #ident: #ty) -> Self { #applied } }
+            // An event's value type is a closure over `__R`, the caller's return type, so the
+            // method declares it; every other setter has no parameter of its own.
+            let generics = if name.starts_with("on_") {
+                quote! {
+                    <__R: ::core::convert::Into<#runtime::__contract::Propagation> + 'static>
+                }
+            } else {
+                quote! {}
+            };
+            quote! { pub fn #ident #generics(mut self, #ident: #ty) -> Self { #applied } }
         })
         .collect()
 }

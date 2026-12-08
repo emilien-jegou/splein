@@ -140,6 +140,10 @@ mod observer_tests;
 mod leaf_ref_tests;
 
 #[cfg(test)]
+#[path = "surface_tests.rs"]
+mod surface_tests;
+
+#[cfg(test)]
 #[path = "portal_ref_tests.rs"]
 mod portal_ref_tests;
 #[cfg(test)]

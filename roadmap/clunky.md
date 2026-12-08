@@ -97,12 +97,31 @@ item carries a priority: `p1` is "an app author meets this today".
   - Gate: a hand-written builder and a `#[component]` are interchangeable at a tag.
   - Needs: items 1 and 2.
 
-- [ ] 🧭 **One handler type** — an `on:` setter takes `impl Fn(&Event) -> impl Into<Propagation>`,
-  `Handler<T>` exists in `input` and no setter takes it, and the text element's `on_input` takes
-  `impl Fn(&str)` and cannot cancel.
-  - Why: the editable control has the weaker contract of the three.
-  - Where: `riode-elements/src/group/handlers.rs`, `text/setters.rs`, `riode-core/src/input`.
-  - Gate: `on_input` can stop a byte, and a handler can be a value.
+- [PENDING] 🧭 **The editable run's `on_input` is the last handler with a shape of its own** — an element's
+  `on:` setter and a component tag's surface setter both take one generic closure now (the return
+  type decides whether the event continues), but `TextElement::on_input` still takes
+  `impl Fn(&str)`, so the one control that *edits* is the one that cannot say it took the key.
+  - Why: it is the last place a handler has a weaker contract than its neighbours. The flag is on the
+    item because "cannot cancel" has two readings and only one of them is cheap: the callback runs from
+    `leaf.rs`'s `notify`, *after* the text has been written, so a `Propagation` return can govern
+    whether the key is also offered to the app — it cannot un-write the edit. Either that is the
+    meaning (a run stops the app's shortcut once it has taken the byte, which is what an editor
+    wants), or the handler has to run before the write, which is a different call site.
+  - Where: `riode-elements/src/text/{setters.rs,leaf.rs,config.rs}` (`TextInput`), `input/text_input.rs`.
+  - Gate: `on_input` returns a `Propagation`, and a Ctrl-key a focused run consumed does not also
+    fire the app's shortcut.
+
+- [ ] 🧭 **A stored handler is forwarded by calling it, not by passing it** — a handler is a prop you
+  can hold (`#[props(default_namespace = "on")] struct Listener { click: Option<Handler<ClickInfo>> }`),
+  and nothing in handler position takes one: `on:click={state.on_close}` is a type error, and the
+  forwarding spelling is a closure that calls it (`on:click={move |e| (state.on_close)(e)}`).
+  - Why: this is the one asymmetry left in the handler story, and it is a language limit rather than a
+    choice worth documenting as one: `Handler<T>` cannot implement `Fn` (closure-trait impls are
+    unstable), and a blanket `impl<F: Fn(&T) -> R> IntoHandler<T> for F` cannot coexist with
+    `impl<T> IntoHandler<T> for Handler<T>` because coherence will not accept the negative reasoning.
+  - Where: `riode-core/src/input/handler.rs`, `group/handlers.rs` (the `R: Into<Propagation>` shape).
+  - Gate: either a decided spelling that takes a stored handler without a wrapper closure, or a
+    documentation line stating the closure form beside the prop.
 
 - [ ] 🧭 **Five types for one length collapse into one** — `Sizing` for `w`/`h`, `Padding`/`Margin`/`Gap` for
   the shorthands, and `impl Px` for every side, min/max and `gap_x`/`gap_y`, which is the only one with

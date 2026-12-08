@@ -150,7 +150,7 @@ fn a_key_that_is_consumed_ends_the_walk() {
 #[test]
 fn a_typed_listener_claims_a_key_before_the_handler_chain() {
     // The typed walk runs first, which is what makes a subscription an interceptor rather than an
-    // eavesdropper: an ancestor can take a key before any `on_key_handled` on the focus path sees it.
+    // eavesdropper: an ancestor can take a key before any `on:key` on the focus path sees it.
     let (mut arena, root, inner) = nested_boxes();
     let inner_hits = Rc::new(RefCell::new(0));
     install_key(&mut arena, inner, Propagation::Stop, Rc::clone(&inner_hits));

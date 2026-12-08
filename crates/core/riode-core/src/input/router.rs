@@ -999,7 +999,7 @@ impl PointerRouter {
         self.refresh_primary(arena);
         let route_to_handlers_first = reaches_handlers_first(&key.code);
         // Typed listeners get first refusal: a subscription on an ancestor is an interceptor for keys
-        // the way an `on_key_handled` attribute is for the element itself. A key is `'static` and
+        // the way an `on:key` attribute is for the element itself. A key is `'static` and
         // `Clone`, so it needs no special case to travel this channel — `subscribe::<KeyEvent>()` is
         // the same call as `subscribe::<TaskEvent>()`.
         let origin = self.focused.filter(|n| arena.is_valid(*n)).unwrap_or(root);

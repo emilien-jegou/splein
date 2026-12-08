@@ -50,41 +50,37 @@ impl SurfaceProps {
         }
     }
 
-    pub fn on_click(&mut self, f: impl Fn(&ClickInfo) + 'static) {
+    pub fn on_click<R: Into<Propagation> + 'static>(&mut self, f: impl Fn(&ClickInfo) -> R + 'static) {
         self.handlers.click = Handler::new(f);
     }
-    pub fn on_pointer_down(&mut self, f: impl Fn(&PointerEvent) + 'static) {
+    pub fn on_pointer_down<R: Into<Propagation> + 'static>(&mut self, f: impl Fn(&PointerEvent) -> R + 'static) {
         self.handlers.pointer_down = Handler::new(f);
     }
-    pub fn on_pointer_up(&mut self, f: impl Fn(&PointerEvent) + 'static) {
+    pub fn on_pointer_up<R: Into<Propagation> + 'static>(&mut self, f: impl Fn(&PointerEvent) -> R + 'static) {
         self.handlers.pointer_up = Handler::new(f);
     }
-    pub fn on_pointer_move(&mut self, f: impl Fn(&PointerEvent) + 'static) {
+    pub fn on_pointer_move<R: Into<Propagation> + 'static>(&mut self, f: impl Fn(&PointerEvent) -> R + 'static) {
         self.handlers.pointer_move = Handler::new(f);
     }
-    pub fn on_pointer_enter(&mut self, f: impl Fn(&HoverInfo) + 'static) {
+    pub fn on_pointer_enter<R: Into<Propagation> + 'static>(&mut self, f: impl Fn(&HoverInfo) -> R + 'static) {
         self.handlers.pointer_enter = Handler::new(f);
     }
-    pub fn on_pointer_leave(&mut self, f: impl Fn(&HoverInfo) + 'static) {
+    pub fn on_pointer_leave<R: Into<Propagation> + 'static>(&mut self, f: impl Fn(&HoverInfo) -> R + 'static) {
         self.handlers.pointer_leave = Handler::new(f);
     }
-    pub fn on_drag_start(&mut self, f: impl Fn(&DragInfo) + 'static) {
+    pub fn on_drag_start<R: Into<Propagation> + 'static>(&mut self, f: impl Fn(&DragInfo) -> R + 'static) {
         self.handlers.drag_start = Handler::new(f);
     }
-    pub fn on_drag_step(&mut self, f: impl Fn(&DragInfo) + 'static) {
+    pub fn on_drag_step<R: Into<Propagation> + 'static>(&mut self, f: impl Fn(&DragInfo) -> R + 'static) {
         self.handlers.drag_step = Handler::new(f);
     }
-    pub fn on_drag_end(&mut self, f: impl Fn(&DragInfo) + 'static) {
+    pub fn on_drag_end<R: Into<Propagation> + 'static>(&mut self, f: impl Fn(&DragInfo) -> R + 'static) {
         self.handlers.drag_end = Handler::new(f);
     }
-    pub fn on_wheel(&mut self, f: impl Fn(&WheelInfo) + 'static) {
+    pub fn on_wheel<R: Into<Propagation> + 'static>(&mut self, f: impl Fn(&WheelInfo) -> R + 'static) {
         self.handlers.wheel = Handler::new(f);
     }
-    pub fn on_key(&mut self, f: impl Fn(&KeyEvent) + 'static) {
-        self.handlers.key = Handler::new(f);
-    }
-    /// The declining form: the handler reports whether it consumed the key.
-    pub fn on_key_handled(&mut self, f: impl Fn(&KeyEvent) -> Propagation + 'static) {
+    pub fn on_key<R: Into<Propagation> + 'static>(&mut self, f: impl Fn(&KeyEvent) -> R + 'static) {
         self.handlers.key = Handler::new(f);
     }
 

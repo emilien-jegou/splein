@@ -7,7 +7,7 @@
 // ```ignore
 // let input = riode_input::use_input();
 // riode::g()
-//     .on_key_handled(input.key_handler())
+//     .on_key(input.key_handler())
 //     .children(riode::view! { <Focusable input={input.clone()} name="save">{"Save"}</Focusable> })
 // ```
 //
