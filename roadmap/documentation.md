@@ -77,6 +77,37 @@ embed-versus-runtime distinction and its two caps are unstated), **`attach`** (t
 point), and the **devtools inspector** (mentioned in passing in four pages, never taught). Each is a
 page, not a paragraph, which is why they are queued below rather than written here.
 
+## The text page, 2026-12-16
+
+`03Text.mdx` was carrying five queued items at once — the typography bindings, the two colour spellings,
+the run's blend, the scalar child, and the `IntoText` content slot — so they were written in one pass
+rather than five. Three sections came out of it, every fence compiled in a throwaway probe:
+
+- **`## Every value is a binding`** — `text:fs={size}` on a container and `fs={size}` on a run, a derived
+  `fs={move || size.get() * 0.6}`, and one arm. Writing it turned up two facts the queue did not have:
+  a `Signal<T>` satisfies a prop's bound **only when `T` is that prop's type** (`fs` is `f32`, so a
+  `Signal<i32>` is a type error, which is the good outcome), and an arm is an **attribute of the node**,
+  never a child — putting `if @hovered { text:fs=30 }` in the child list is a parse error, and the page
+  now says so instead of letting it be discovered.
+- **`## One lane, two spellings`** — this one contradicted the file. The older item proposed "the plain
+  attribute is a setter, the `text:` one is the property `if` accepts"; the newer item says both write
+  one deferred entry. The code settles it: `TextElement::color(impl IntoProp<Color>)` sets
+  `text_color`, the very marker the `text:` spelling lowers to. So the section says one lane, and the
+  consequence the newer item asked for: `TextElement` has no `color` field, ask `resolved_config()`.
+- **`## A run can have a layer`** — `blend="multiply"`, `blend={mode}`, `text:blend={mode}`, and the three
+  properties: `normal` asks for no layer, the producer re-reads, and the layer is the run's own.
+
+Two smaller things came out of the same reading:
+
+- **`use_signal` takes a value, not a closure.** `use_signal(|| Vec::new())` is a `Signal<closure>`, and it
+  fails far from the call site as a type error on whatever the signal was handed to. Nothing on the site
+  made the mistake, but nothing warned against it either; `09Signals.mdx` warns now.
+- **Four heroes wrote `.get().to_string()` for no reason** — `{volume}`, `{n}`, `{power.percentage()}` and
+  `{scratch.borrow().len()}` are all displayable children as they stand, so the `to_string()` went
+  (`store`, `query`, `common`, `libs-index`). The one place it stays is a **borrowed** `&str` out of a
+  struct: a child must be `'static`, so `{entry.name().to_string()}` is the spelling, and `03Text.mdx`
+  says which of the two a reader has.
+
 ## The toolkit pages, 2026-12-16
 
 The same pass over `documentation/src/components/sections/libs/`. These pages were not prose-only —
@@ -269,7 +300,9 @@ fragment but an opening example may not.
   - Gate: `23VectorGraphic.mdx` restores the `stroke=` row and the attribute is in the compile gate.
 
 - [ ] 🧭 **A run can blend, and no page says a run has a layer at all** (from `caveats.md`, fixed
-  2026-12-16) — `<text blend="multiply">` and the container's `text:blend=` were accepted and inert;
+  2026-12-16; **written into `03Text.mdx` in the working tree 2026-12-16** — `## A run can have a layer`,
+  with `blend="multiply"`, `blend={mode}` on a `Signal<BlendMode>` and `text:blend={mode}` on a `<g>`,
+  all three compiled in a probe) — `<text blend="multiply">` and the container's `text:blend=` were accepted and inert;
   both now make the run paint into a layer of its own that lands with that mode, which is the same rule
   `<g blend>` states one node up. Three sentences the `<text>` page is missing:
   - a run's typography is glyph attributes, but `blend` is not: it decides how the run's *layer*
@@ -311,7 +344,13 @@ fragment but an opening example may not.
   - Gate: the page's example writes one painted arm on a component tag and its fence compiles.
 
 - [ ] 🧭 **Every typography attribute is a binding, and a page still teaches them as constants** (from
-  `clunky.md`, landed 2026-12-16) — `fs`, `fw`, `lh`, `ls`, `align`, `wrap`, `overflow`, `decoration`,
+  `clunky.md`, landed 2026-12-16; **written into `03Text.mdx` in the working tree 2026-12-16** — `##
+  Every value is a binding`: `text:fs={size}` on a container, `fs={size}` on a run, a derived
+  `fs={move || size.get() * 0.6}`, and one arm `if @hovered { text:fs=30 }` with the restores-not-freezes
+  rule. Two facts the writing turned up: a `Signal<T>` satisfies the bound **only when `T` is the prop's
+  own type** (`fs={size}` needs `Signal<f32>`, a `Signal<i32>` is a type error), and an arm is an
+  *attribute* of the node, never a child — `if @hovered { text:fs=30 }` inside the child list is a parse
+  error, which the page now says outright) — `fs`, `fw`, `lh`, `ls`, `align`, `wrap`, `overflow`, `decoration`,
   `max-lines`, `variations`, `features`, `font-family`, `split`, `mask`, `max-chars`, `italic`,
   `selectable`, `editable`, `single-line`, `inline` now take a producer exactly as `color` does, so
   `<text fs={size}>` re-shapes the run and `<g text:fs={size}>` re-shapes the runs it owns. There is no
@@ -325,7 +364,9 @@ fragment but an opening example may not.
   - Gate: the `<text>` page shows `fs={size}` and one `if @… { text:fs=… }` arm, and both fences compile.
 
 - [ ] 🧭 **`text:color=` inside `if` compiles, and no page says a run's props have two spellings**
-  (from `clunky.md`, landed 2026-12-16) — the namespaced spelling of a leaf property now lowers to
+  (from `clunky.md`, landed 2026-12-16; **superseded by the "one lane" item below, which is the framing
+  `03Text.mdx` now uses** — the page's `## One lane, two spellings` says both spellings write the same
+  deferred entry, so the "one is live, one is not" contrast this item proposed would have been wrong) — the namespaced spelling of a leaf property now lowers to
   the marker (`text_color`) instead of a setter the text builder never had, and it is the only
   spelling a run can write conditionally, while `color=` stays a value-taker. The page that teaches
   `<text>` needs the sentence: the plain attribute is a setter (applied at build), the `text:` one is
@@ -540,7 +581,9 @@ fragment but an opening example may not.
   makes `@hovered={true}` unanswerable, and that was a real compile error until it was removed.
   - Gate: the interpolation page keeps `{count}` working and shows `format!` for a string slot.
 
-- [ ] 🧭 **`<text>` takes what the container takes** (2026-12-16) — the leaf's content slot is `IntoText`
+- [ ] 🧭 **`<text>` takes what the container takes** (2026-12-16; **written into `03Text.mdx` in the
+  working tree** — the passthrough section names the `IntoText` set and shows `{n}` / `{unit}` /
+  `{n.map(|v| format!(...))}` with no `to_string()`) — the leaf's content slot is `IntoText`
   now: a `String`, a `&str`, a scalar, a `char`, an `Option` (`None` is an empty run), a `Signal<T:
   Display>`, a `Computed`, a `Prop<String>` or a closure. The pages that wrote `<text>{count}</text>`
   and got "expected `String`" compile, and the ones that reached for `.to_string()` should drop it. The
