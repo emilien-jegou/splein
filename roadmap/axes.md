@@ -49,40 +49,6 @@ What it replaces: the `Axes` mask minted at the call site and threaded positiona
 
 ## p1 — an app author meets it now
 
-- [ ] 🐛 **A write reaches the domains its readers registered** — `write_axis_bit` marks `PAINT` only
-  (`input/router.rs:1323`) and `apply_external_paint_bindings` skips any subscriber without `PAINT|SCROLL`
-  (`runtime/scheduler.rs:477`), so `if @hovered { w=320 }` compiles and the box never moves.
-  - Why: the flagship bug of the whole feature, and the reason the mask cannot be patched forward: the
-    writer picks the domain for the reader. Fixing it is not "also mark `MEASURE`" — it is notifying the
-    node's registered subscribers and letting each binding's own flags decide, which is the shape every
-    later item needs anyway.
-  - Where: `input/router.rs` (`write_axis_bit`), `tree/router.rs` (`bind`, the sub→flags table),
-    `runtime/scheduler.rs` (`apply_node_binding`, `apply_external_paint_bindings`).
-  - Gate: a probe where `if @hovered { w=320 }` changes the resolved rect, and `if @hovered { fill=… }`
-    still costs no relayout (the existing paint probe stays green).
-
-  ```rust
-  // before — compiles, and the frame is identical at every hover
-  <g w=320 if @hovered { w=400 } />
-  // after — same spelling; the box moves, and a paint-only condition still does not relayout
-  <g w=320 if @hovered { w=400 } />
-  ```
-
-- [ ] 🐛 **`@name` on a component tag is refused instead of dropped** — `ast.rs:219` skips every `@`
-  attribute, so `<Comp @open={o} if @open { … } />` compiles and silently means nothing.
-  - Why: the spelling reads as the child→parent channel, which is the whole feature; a silent no-op is the
-    worst possible answer while the door does not exist.
-  - Where: `riode-elements/macros/src/engine/ast.rs` (component attribute loop).
-  - Gate: the tag is a compile error naming that a component's axes are not bindable yet, and the error
-    goes away with the interface item in p2.
-
-  ```rust
-  // before — accepted, no effect, no diagnostic
-  <Dropdown @open={true} if @open { outline="2 blue" } />
-  // after — refused, naming the door that will replace it
-  <Dropdown @open={true} />   // view!: a component's axes are read, not bound
-  ```
-
 - [ ] 🐛 **An `@` name takes kebab, and both tag paths validate it** — the RSX parser refuses the
   token before any name check runs (`@my-flag` is an "invalid tag name or attribute key"), so kebab
   `@` names do not reach the tree at all; separately, the component path validated nothing, so

@@ -110,6 +110,26 @@ impl FrameScheduler {
         // plan and paint-only changes never rasterize.
         for (node, flags) in std::mem::take(&mut self.arena.dirty_outbox) {
             self.dirty_nodes_this_frame.push(node);
+            if flags.contains(DirtyFlags::INTERACTION) {
+                // An axis write names a fact, not a domain: the node's interaction state changed.
+                // Which domains re-evaluate is the reader's business — every binding registered a
+                // subscriber carrying the flags it would invalidate — so re-run this node's
+                // subscribers and let each binding's own flags decide. A writer that picks a flag
+                // instead is how `if @hovered { w=320 }` compiled and never moved the box.
+                let subs = self.router.subscribers_of(node);
+                {
+                    let mut runtime = self.runtime.borrow_mut();
+                    for sub in subs {
+                        runtime.notify_subscriber(sub);
+                    }
+                }
+                let rest = flags & !DirtyFlags::INTERACTION;
+                if !rest.is_empty() {
+                    self.external_marks.push((node, rest));
+                    external_flags |= rest;
+                }
+                continue;
+            }
             self.external_marks.push((node, flags));
             external_flags |= flags;
         }

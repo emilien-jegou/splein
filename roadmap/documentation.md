@@ -173,6 +173,14 @@ fragment but an opening example may not.
   - Gate: the page that shows `@hovered={true}` calls it an override, and no page teaches it as a
     child→parent read.
 
+- [ ] 🧭 **A condition costs what it reads** (behaviour change, 2026-12-16) — `if @hovered { fill=… }` and
+  `if @hovered { w=320 }` now differ where it matters: the axis write no longer picks a domain, it names
+  the node's interaction state and each binding's own domain decides, so a condition on a paint prop
+  repaints and one on a measure prop relayouts. The page that teaches `if @` should say that in one
+  paragraph — the same line costs a relayout or a repaint depending on the prop it writes — because the
+  common assumption (a hover is always cheap) is what made the old behaviour look correct.
+  - Gate: the page's paragraph names both costs, and `axes_condition_probe` is cited as what pins them.
+
 ## Found by the 2026-12-15 audit
 
 These are holes the pass could not close from the documentation side: each one needs a decision or a

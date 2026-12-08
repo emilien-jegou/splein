@@ -86,6 +86,24 @@ impl SubscriberRouter {
         self.subscriber_to_node.get(&sub).copied()
     }
 
+    /// Every domain the node's bindings registered, as one flag set.
+    ///
+    /// Each subscriber carries the flags it would invalidate when it was bound
+    /// (`measure_sub` → `MEASURE|LAYOUT`, `paint_sub` → `PAINT`, `scroll_sub` → `SCROLL`), so this
+    /// is what the node actually reads. A write that dirties by *this* is a write whose domain was
+    /// chosen by the reader; a write that picks a flag is the writer guessing.
+    pub fn flags_of(&self, node: NodeId) -> DirtyFlags {
+        let mut flags = DirtyFlags::NONE;
+        if let Some(subs) = self.node_to_subscribers.get(&node) {
+            for sub in subs {
+                if let Some((_, sub_flags)) = self.subscriber_to_node.get(sub) {
+                    flags |= *sub_flags;
+                }
+            }
+        }
+        flags
+    }
+
     /// All subscribers currently bound to a node (diagnostics + tests).
     pub fn subscribers_of(&self, node: NodeId) -> SmallVec<[SubscriberId; 2]> {
         self.node_to_subscribers

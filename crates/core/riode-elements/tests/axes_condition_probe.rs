@@ -60,6 +60,65 @@ fn declared_handle(engine: &Engine) -> (riode_core::dsl::axis::Axes, AxisBits) {
     })
 }
 
+/// The width of the leaf that declares axes — the box the condition is written on, not the
+/// container that happens to declare the same five.
+fn declared_width(engine: &Engine) -> f32 {
+    engine.with_arena(|arena, root| {
+        let mut stack = vec![root];
+        while let Some(id) = stack.pop() {
+            let children = arena.children(id);
+            if arena.axes_of(id).is_some() && children.is_empty() {
+                return arena.get(id).resolved_rect.width;
+            }
+            stack.extend(children);
+        }
+        panic!("no leaf in the scene declares axes");
+    })
+}
+
+#[test]
+fn a_measure_class_condition_relayouts_on_hover() {
+    // `if @hovered { w=320 }` used to compile and freeze: the write marked `PAINT`, and a
+    // paint-class subscriber never re-resolves a width. The write now names the *fact* (the node's
+    // interaction state changed) and each binding's own flags pick the domain, so a hover that
+    // reaches a measure binding re-measures the box.
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    runtime.borrow_mut().begin_build_window();
+    let cx = Cx::new(Rc::clone(&runtime));
+    let root = cx.enter_keyed("root", || riode_core::dsl::IntoElement::into_element({
+        view! {
+            <col w=400.0 h=400.0>
+                <g w=200.0 h=50.0
+                    if @hovered { w=320.0 }
+                />
+            </col>
+        }
+    }));
+    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 400, 400);
+    runtime.borrow_mut().end_build_window(true);
+    engine.advance(1.0 / 60.0);
+    engine.frame();
+    assert_eq!(declared_width(&engine), 200.0, "the base width holds while unhovered");
+
+    engine.queue_pointer_move(100.0, 20.0);
+    engine.advance(1.0 / 60.0);
+    engine.frame();
+    engine.advance(1.0 / 60.0);
+    engine.frame();
+    assert_eq!(
+        declared_width(&engine),
+        320.0,
+        "the hovered width reached layout, not just the paint class"
+    );
+
+    engine.queue_pointer_move(700.0, 700.0);
+    engine.advance(1.0 / 60.0);
+    engine.frame();
+    engine.advance(1.0 / 60.0);
+    engine.frame();
+    assert_eq!(declared_width(&engine), 200.0, "unhovering restores the base width");
+}
+
 #[test]
 fn hovering_the_box_resolves_its_axis_conditioned_fill() {
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));

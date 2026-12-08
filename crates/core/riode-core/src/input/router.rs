@@ -1317,8 +1317,15 @@ pub(crate) enum AxisTarget {
     Focused,
 }
 
-/// Writes one axis bit on a node's declared axes and marks the node's paint
-/// dirty when the bit flips — the invalidation the polled conditions rely on.
+/// Writes one axis bit on a node's declared axes and marks the node's interaction
+/// state dirty when the bit flips.
+///
+/// `INTERACTION` is a *fact* — "this node's interaction state changed" — and not a domain. The
+/// domains are resolved by the reader: every binding on the node registered a subscriber carrying
+/// the flags it would invalidate (`measure_sub`, `paint_sub`, `scroll_sub` in `group_def`), and the
+/// scheduler re-runs those subscribers when it sees the mark. Marking `PAINT` here instead is how
+/// `if @hovered { w=320 }` came to compile and never move the box.
+///
 /// A node without axes, or with the axis undeclared in its `AXES`, skips.
 pub(crate) fn write_axis_bit(arena: &mut TreeArena, id: NodeId, target: AxisTarget, on: bool) -> bool {
     let Some(axes) = arena.get(id).state.input.axes.as_ref() else {
@@ -1340,6 +1347,6 @@ pub(crate) fn write_axis_bit(arena: &mut TreeArena, id: NodeId, target: AxisTarg
     } else {
         axes.handle.clear(bit);
     }
-    arena.mark_dirty(id, crate::tree::flags::DirtyFlags::PAINT);
+    arena.mark_dirty(id, crate::tree::flags::DirtyFlags::INTERACTION);
     true
 }
