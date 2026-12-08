@@ -293,6 +293,7 @@ pub(crate) fn element_expr(el: &Element, flow: &FlowTables) -> syn::Result<Token
 /// condition can never disagree about whether `@name` exists.
 fn component_axis_write(tag: &str, name: &str, value: &TokenStream2) -> TokenStream2 {
     let tag_ident = format_ident!("{}", tag);
+    let method = format_ident!("{}", name.replace('-', "_"));
     let name_lit = syn::LitStr::new(name, proc_macro2::Span::call_site());
     let elements = riode_macro_support::runtime_paths::elements_path();
     quote! {
@@ -309,9 +310,8 @@ fn component_axis_write(tag: &str, name: &str, value: &TokenStream2) -> TokenStr
                 ": bool`"
             )
         );
-        __caxes.write(
-            #name_lit,
-            ::riode::reactive::prop::IntoProp::<bool>::into_prop(#value).evaluate(),
-        );
+        <<#tag_ident as ::riode::dsl::AxesAccess>::Group as ::riode::dsl::axis::AxesGroup>::with(
+            __caxes.clone(),
+        ).#method().set(#value);
     }
 }

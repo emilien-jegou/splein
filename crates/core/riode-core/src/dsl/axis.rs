@@ -311,6 +311,25 @@ impl Axis<bool> {
 }
 
 impl<T: Clone + 'static> Axis<T> {
+    /// Points this instance's axis at whatever `source` says.
+    ///
+    /// A value is written once (`@open={true}`); a signal or a computed is *published*, so the axis
+    /// stays live (`@open={is_open}`). One door, and it is checked against the declaration: the
+    /// accessor's `T` is the field's type, so `@hovered={2}` on a `bool` axis is a type error at the
+    /// call site rather than a write nothing reads.
+    pub fn set(&self, source: impl crate::reactive::prop::IntoProp<T>) {
+        use crate::reactive::prop::Prop;
+        match source.into_prop() {
+            Prop::Static(value) => self.handle.write(self.name, value),
+            Prop::Dynamic(read) => self.handle.publish(self.name, move || read()),
+            // A context read resolves against the node that evaluates it, which is where a
+            // published source is read too.
+            Prop::Context(context) => self.handle.publish(self.name, move || {
+                crate::reactive::prop::Prop::Context(context.clone()).evaluate()
+            }),
+        }
+    }
+
     /// The value this axis holds now.
     ///
     /// Panics, naming the axis and its type, when the declaration publishes nothing of that type —

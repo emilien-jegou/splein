@@ -322,15 +322,28 @@ impl<T: Clone + 'static> Axis<T> {
    know the tag must mint its handle at all (a tag with no condition and no override still binds one
    when a value reads an axis). `@name` inside an `if` arm's body is rewritten too, and a tag that
    declares no axes gets a `compile_error!` at the name instead of a parse error in the middle of an
-   expression. Two conversions the live value needed (`Propf32 → Sizing/Size`, the same pairs the
+   expression. Two conversions the live value needed (`Prop<f32>` → `Sizing`/`Size`, the same pairs the
    signal lane has); a `Prop<f32>` reaching a `Sizing` slot is now one impl, and `scroll/thumb.rs`
    spells its two sizes as typed props because `f32` reaching both a `Sizing` and a `Prop<f32>` slot
    stopped being inferrable as one tuple. Two probes, one per lane: a body reading its own axis
    (`w={@progress * 300.0 + 40.0}`, 40 → 340 after the press) and a call site reading the child's
    (`<Frame w={@progress * 300.0 + 40.0} />`).
-7. `Axis::set` + `IntoAxis` for override and forward, replacing the `IntoProp::<bool>` coercion in
-   `axis_writes`.
-8. A probe per remaining position: a typed value, a struct axis, a forward.
+7. ✓ **half-landed** the override. `@name={value}` no longer coerces to `IntoProp::<bool>`: it goes
+   through the declaration's accessor, `axis.set(source)`, which takes the *declared* type — so
+   `@progress={0.5}` writes an `f32`, `@hovered={2}` is a type error, and a signal handed to it is
+   published rather than snapshotted (`set` writes a value, publishes a `Prop`). Pinned by
+   `an_override_takes_the_declared_type` (0.5 widens the box, 0.1 does not). **Forwarding is not
+   landed, on purpose**: `@hovered={hovered}` needs the same single door to accept an `Axis<T>` as
+   well as a `T`, and the blanket `impl IntoAxis<T> for T` that would allow it collides with
+   `impl IntoAxis<T> for Axis<T>` (the same coherence wall `From` hits). Two ways out, neither taken:
+   a distinct spelling for a re-publish, or a wrapper type at the macro level. It should not be
+   guessed at — `roadmap/clunky.md` shows what a second spelling costs.
+   Also landed with it: **a splat answers its own reads**. `<g @=axes if @progress …>` used to read
+   through `<g>`'s own five names and refuse `progress`; a splatted group is now read as a value
+   (`axes.progress()`), its clone is taken per arm closure (a `move` closure that called
+   `axes.progress()` moved the whole group, which demo1 caught), and the compile-time `declares`
+   assertion is skipped for a splat because the method call is the stronger check.
+8. A struct axis probe (`@item.kind == Wide`), and a forward once its spelling is decided.
 
 ## p1 — an app author meets it now
 

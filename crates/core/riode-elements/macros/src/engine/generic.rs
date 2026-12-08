@@ -214,14 +214,21 @@ fn lower_conditional_attributes(
     exposed: &HashMap<String, TokenStream2>,
     prop_checks: &mut Vec<TokenStream2>,
     axes_bound: bool,
+    axes_splat: Option<&syn::Ident>,
 ) -> syn::Result<Vec<TokenStream2>> {
     let mut lowered = Vec::new();
-    // One tag, many arms: every closure below owns the handle it reads, so it captures a clone
-    // made when the arm is written. The outer `__axes` is only borrowed, and the element keeps it.
+    // One tag, many arms: every closure below owns what it reads, so it captures a clone made when
+    // the arm is written. The outer `__axes` is only borrowed, and the element keeps it; the same is
+    // true of a splatted group, which a read goes through by value.
     let condition_closure = |condition: &TokenStream2| {
+        let group = match axes_splat {
+            Some(group) => quote! { let #group = ::core::clone::Clone::clone(&#group); },
+            None => quote! {},
+        };
         if axes_bound {
             quote! {{
                 let __axes = ::core::clone::Clone::clone(&__axes);
+                #group
                 move || #condition
             }}
         } else {
@@ -318,6 +325,7 @@ fn lower_conditional_attributes(
                     exposed,
                     prop_checks,
                     axes_bound,
+                    axes_splat,
                 )?);
             }
             NodeAttribute::Block(_) => {
@@ -605,6 +613,7 @@ fn apply_attributes(
                 &exposed,
                 &mut conditional_prop_checks,
                 axes_bound,
+                scan.axes_splat.as_ref(),
             )?;
             for operation in lowered {
                 out = quote! { #out #operation };
@@ -957,38 +966,52 @@ fn axis_reading(scan: &AttributeScan) -> (HashMap<String, TokenStream2>, Vec<Tok
         }
         declared.push(name);
         let name_lit = syn::LitStr::new(name, proc_macro2::Span::call_site());
-        checks.push(quote! {
-            const _: () = assert!(
-                ::riode::dsl::axis::declares(#elements::group::AXES, #name_lit),
-                concat!("view!: this element does not declare `@", #name_lit, "`")
-            );
-        });
+        // With a splat the group *is* the assertion: `axes.progress()` does not exist unless the
+        // declaration named it, which is a better error than a const scan could give.
+        if scan.axes_splat.is_none() {
+            checks.push(quote! {
+                const _: () = assert!(
+                    ::riode::dsl::axis::declares(#elements::group::AXES, #name_lit),
+                    concat!("view!: this element does not declare `@", #name_lit, "`")
+                );
+            });
+        }
         // The read is the *declaration's* accessor, so the type comes from the DSL's own group
         // rather than from a string lookup: `<g if @hovered>` is `Axis<bool>`, and a typed name
-        // compares against its declared type with no cast at the call site.
+        // compares against its declared type with no cast at the call site. A splatted group is
+        // that declaration's value in scope (`@=axes`), so it answers directly.
         let method = format_ident!("{}", name.replace('-', "_"));
-        exposed.insert(
-            name.clone(),
-            quote! {
+        let target = match &scan.axes_splat {
+            Some(group) => quote! { #group.#method() },
+            None => quote! {
                 <#elements::group::AxisGroup as ::riode::dsl::axis::AxesGroup>::with(__axes.clone())
                     .#method()
             },
-        );
+        };
+        exposed.insert(name.clone(), target);
     }
     (exposed, checks)
 }
 
-/// One write per `@name={value}` override, into the handle the element carries.
+/// One write per `@name={value}` override, through the declaration's own accessor.
+///
+/// `set` takes the declared type, so `@hovered={2}` on a `bool` axis is a type error at the call
+/// site rather than a write nothing can read; and a signal handed to it is *published*, so the
+/// override can be live. The splat, when there is one, is the interface in scope.
 fn axis_writes(scan: &AttributeScan) -> TokenStream2 {
     let elements = riode_macro_support::runtime_paths::elements_path();
     let mut writes = TokenStream2::new();
     for (name, value) in &scan.axis_overrides {
-        let name_lit = syn::LitStr::new(name, proc_macro2::Span::call_site());
+        let method = format_ident!("{}", name.replace('-', "_"));
+        let target = match &scan.axes_splat {
+            Some(group) => quote! { #group.#method() },
+            None => quote! {
+                <#elements::group::AxisGroup as ::riode::dsl::axis::AxesGroup>::with(__axes.clone())
+                    .#method()
+            },
+        };
         writes = quote! { #writes
-            __axes.write(
-                #name_lit,
-                ::riode::reactive::prop::IntoProp::<bool>::into_prop(#value).evaluate(),
-            );
+            #target.set(#value);
         };
     }
     writes

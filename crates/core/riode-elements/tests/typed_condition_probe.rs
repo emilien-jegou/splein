@@ -220,6 +220,50 @@ mod probe {
         assert_eq!(width(&engine), 340.0, "the caller's prop followed the axis");
     }
 
+
+    /// An override is checked against the declaration: `@progress={0.5}` writes a *number* where a
+    /// bit was the only thing an override could write. The body's own arm is what proves the write
+    /// reached the instance's axis, and typed — the box widens across `0.4` and not below it.
+    #[component]
+    fn Dial(#[axe(group)] axes: TrackAxes) -> impl IntoElement {
+        view! {
+            <g
+                key={"dial"}
+                @=axes
+                when={props_when}
+                w=100.0
+                h=20.0
+                fill=0x333333
+                if @progress >= 0.4 { w=200.0 }
+            />
+        }
+    }
+
+    fn dial_width(override_value: f32) -> f32 {
+        let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+        runtime.borrow_mut().begin_build_window();
+        let cx = Cx::new(Rc::clone(&runtime));
+        let root: Element = cx.enter_keyed("host", || {
+            view! {
+                <g w=600.0 h=200.0>
+                    <Dial @progress={override_value} />
+                </g>
+            }
+            .into_element()
+        });
+        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 600, 200);
+        runtime.borrow_mut().end_build_window(true);
+        engine.advance(1.0 / 60.0);
+        engine.frame();
+        engine.rect("dial").expect("laid out").width
+    }
+
+    #[test]
+    fn an_override_takes_the_declared_type() {
+        assert_eq!(dial_width(0.5), 200.0, "0.5 is past 0.4");
+        assert_eq!(dial_width(0.1), 100.0, "0.1 is not");
+    }
+
     /// `if !@hovered` — a predicate can be negated, on its own or inside a join, and the read is
     /// still the declaration's own accessor.
     #[test]
