@@ -100,13 +100,22 @@ true".
     impls), `documentation.md` (item queued).
   - Gate: the queued documentation item lands with the asymmetry stated.
 
-- [ ] 🧱 **`SurfaceGate` is one field per dimension** — `SurfaceProps` carries `width_when` and
-  `height_when` as two `Option<SurfaceGate<Sizing>>`; a third gated dimension would be a third field,
-  and the rest of the geometry table is still refused outright.
-  - Why: this is the shape question `clunky.md`'s first item leaves open (per-slot gate versus one
-    gated bag). Recording it here stops the next slot being added without that answer.
-  - Where: `core/src/dsl/surface.rs`, `macros/src/engine/props.rs` (`geometry_gate_setters`).
-  - Gate: `clunky.md`'s item is answered; this record goes with it.
+- [ ] 🧭 **A component tag accepts seven geometry names and refuses four** — the wrapper's surface
+  setters cover `w`, `h`, `m`/`mx`/`my`/`mt`/`mb`/`ml`/`mr`, `x`, `y`, `z` and `absolute`, each with
+  its arm. It has no `p`, `gap`, `anchor`, `aspect_ratio` or `position`, so `<Comp p=4>` is a setter the
+  component does not have while `<Comp m=4>` is one it does — a margin the call site owns and an inner
+  spacing it does not.
+  - Why it is filed rather than closed: `p`/`gap` are *inside* the box the body states, so letting the
+    call site write them is a semantics decision (does a caller own a component's inner spacing?), not a
+    missing line. Until it is answered, the asymmetry should be visible rather than discovered.
+  - The `SurfaceGate`-as-one-field-per-dimension part of this item is **answered and closed**: a box has
+    exactly two sizes, so two `Option<SurfaceGate<Sizing>>` *is* the whole set rather than a shape that
+    would grow a third field; everything else composes its arm through `SurfaceProps::gated` and needs
+    no stored gate.
+  - Where: `core/src/dsl/surface.rs` (`SurfaceProps`), `macros/src/engine/props.rs`
+    (`surface_setters`, `geometry_setter_defs`).
+  - Gate: the owner answers whether a call site may state a component's inner spacing; whichever way,
+    the setter list and the answer say the same thing.
 
 - [!] 🧱 **The unsettled report tells you which drain, and nothing more** — a frame that cannot settle
   is stopped at its budget and filed once, but the requeue keeps the loop alive: the frame pays 16 drain
