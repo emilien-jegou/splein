@@ -72,53 +72,70 @@ pub fn Card(title: String, children: Vec<Element>) -> impl IntoElement {
 }
 ```
 
-### Control Flow (`<if>`, `<for>`, `<match>`)
-Control nodes splice directly into parent layouts with zero carrier wrapper nodes.
+### Control Flow (`if`, `match`, `for`)
 
-#### Conditional Branching (`<if>` / `<else>`)
+Control flow splices directly into parent layouts with zero carrier wrapper nodes. The bare forms are
+Rust's grammar, and each one lowers to the *same* node its tag form builds — one runtime
+representation, no second system.
+
+#### Branching (`if` / `else if` / `else`)
+
 ```rust
 view! {
-    <Group direction="vertical">
-        <if {*is_active.get()}>
-            <g>"Active"</g>
-        <else>
-            <g>"Inactive"</g>
-        </if>
-    </Group>
+    <col>
+        if is_active.get() {
+            <text>"Active"</text>
+        } else if pending.get() {
+            <text>"Waiting"</text>
+        } else {
+            <text>"Inactive"</text>
+        }
+    </col>
 }
 ```
 
-#### Keyed Collections (`<for>`)
-```rust
-view! {
-    <Group direction="vertical">
-        <for each={items.get()} key={|item| item.id}>
-            {|index, item| view! {
-                <Group width="fill" height={40.0}>
-                    <g>{item.title}</g>
-                </Group>
-            }}
-        </for>
-    </Group>
-}
-```
-*Rule*: Always provide a stable, position-independent `key` so reconciliation diffing preserves component hook state across list reorders.
+The condition is Rust's: `if let Some(x) = row.get() { … }` and `if { let n = count(); n > 0 } { … }`
+both work, and an unbraced struct literal does not — its braces would be the body's. The tag form
+`<if COND> … <else> … </else> </if>` still works, and it is the only spelling that takes
+`presence=` (`presence="wait" | "pop"`) on the header.
 
-#### Pattern Matching (`<match>`)
+#### Pattern matching (`match`)
+
 ```rust
 view! {
-    <Group direction="vertical">
-        <match {*auth_state.get()}>
-            <case pat={AuthState::LoggedOut}>
-                <g>"Please sign in"</g>
-            </case>
-            <case pat={AuthState::LoggedIn(id)}>
-                <g>{format!("User #{id}")}</g>
-            </case>
-        </match>
-    </Group>
+    <col>
+        match auth_state.get() {
+            AuthState::LoggedOut => { <text>"Please sign in"</text> }
+            AuthState::LoggedIn(id) => { <text>{format!("User #{id}")}</text> }
+        }
+    </col>
 }
 ```
+
+Arms are Rust's, so bindings, `|` alternatives, guards (`PAT if cond => { … }`) and exhaustiveness are
+checked by the compiler. The tag form `<match SCRUT> <case PAT> … </case> </match>` still works.
+
+#### Keyed collections (`for`)
+
+```rust
+view! {
+    <col>
+        for item in items.get() key={|item: &Item| item.id} {
+            <text>{item.title.clone()}</text>
+        }
+    </col>
+}
+```
+
+This is a keyed, reactive list, **not** a Rust iterator loop: `key=` is each item's identity, and
+reconciliation matches rows by it, so a reorder moves rows instead of rebuilding them and component
+hook state survives. Key forms: `key={|item: &T| expr}`, `key={.id}` (a field chain on the item),
+`key={fn_path}`, and `key=_` for index identity on a list whose order never changes. The closure form
+needs its parameter type written, because it sits inside the closure the expansion generates.
+
+The tag form `<for item in items key={…}> … </for>` still works.
+
+*Rule*: always provide a stable, position-independent `key` so reconciliation diffing preserves component hook state across list reorders.
 
 ---
 

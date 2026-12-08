@@ -621,7 +621,7 @@ never changes pixels.
 | Written as | Live? |
 | :--- | :--- |
 | `w={sig}`, `fill={computed}` — any prop | yes, re-applied when its source changes |
-| `<if {cond}>`, `<for each>`, `<match {expr}>` | yes, re-evaluated |
+| `if cond { … }`, `match expr { … }`, `for x in items { … }` (or their `<if>`/`<match>`/`<for>` tags) | yes, re-evaluated |
 | `on:click={…}` handlers | yes, called on the event |
 | `if @flag == 2 { col }` conditional props | yes, re-resolved |
 | `{expr}` spliced as a **child of a `<g>`** | **no, captured at build** |
@@ -630,8 +630,8 @@ never changes pixels.
 That row is the one that bites: `{count.get()}` between two boxes is evaluated
 once, because a spliced child is an `Element` value, not a binding. The same
 expression inside `<text>` is a **prop** (its content), so it does stay live. To
-keep a spliced region live, use a prop, or `<if>`, or a `<for>`, or a component
-that takes the signal and re-binds it.
+keep a spliced region live, use a prop, or a bare `if cond { … }`, or a keyed
+`for x in items { … }`, or a component that takes the signal and re-binds it.
 
 ```
 <g>{count.get()}</g>                                  <!-- frozen at build -->
