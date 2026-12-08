@@ -16,7 +16,8 @@ see where the overstatement came from.
 added are each pinned by a named probe: `component_box_gate_probe.rs` (a component-tag size arm),
 `axis_default_probe.rs` (`#[axe(default = …)]`), `padding_part_probe.rs` (a live spacing part and an
 arm on it), `gated_value_probe.rs` (a one-value prop's arm, and a size arm crossing the whole pipeline), `unstable_frame_probe.rs` (a frame that
-cannot settle reports once). The failures below are ones the probes do **not** cover, and none of them
+cannot settle reports once), `composed_context_probe.rs` (a `Prop::when` over a `Ctx<T>` answers the
+nearer of two providers, so composing does not snap a context read to the wrong node). The failures below are ones the probes do **not** cover, and none of them
 is a regression from this turn's work.
 
 Two sweeps back that up, and they are cheap enough to repeat. Every `*_probe.rs` and `*_tests.rs` named
@@ -116,16 +117,6 @@ true".
   - Gate: give the band a static path like margin and padding have (`into_def` carries it), so the drain
     stops being load-bearing for a value that never moves — or derive the open condition from the fields
     rather than writing it by hand.
-
-- [ ] 🧭 **A composed prop erases `Prop::Context`** — `Prop::when` and the new `Prop::combine` collapse
-  a context read into `Dynamic`, so a `Ctx<T>`-valued padding or arm resolves when the drain evaluates
-  it instead of through node evaluation. Nothing refuses it, and the result is a value read against
-  the wrong ancestors.
-  - Why: `Context` is the one variant that must resolve against a node; composing it into a closure
-    throws that property away, and the failure is a wrong value rather than an error.
-  - Where: `core/src/reactive/prop.rs` (`when`, `combine`).
-  - Gate: decide whether a composed slot may hold a context read at all — if not, `combine`/`when`
-    panic (or refuse) on `Prop::Context` with a message naming the slot.
 
 - [ ] ⚡ **An arm makes the whole field dynamic, including the parts around it** — `arm_part` and
   `arm_or` return `Prop::dynamic` whenever a gate is in force, so `p=4 if @pressed { p=16 }` evaluates
