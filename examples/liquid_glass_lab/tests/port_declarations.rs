@@ -22,8 +22,7 @@
 
 use liquid_glass_lab::labs::{LabAndroid, LabKit, LabMac26, LabMac27};
 use riode::foundation::{Chain, Geo, LayerPaint, Pass, Space};
-use riode_primitives::{group_count, GroupPhase};
-use riode_primitives::Fusion;
+use riode_render_contract::{group_count, Fusion, GroupPhase};
 
 /// A card-sized geometry, so a port that fits its reach to the shape reports what it means.
 fn geo() -> Geo {

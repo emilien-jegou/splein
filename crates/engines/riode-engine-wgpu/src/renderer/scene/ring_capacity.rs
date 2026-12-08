@@ -20,15 +20,15 @@ impl WgpuRenderer {
         for op in &self.batch.ops {
             let (paint, phase) = match op {
                 crate::command::Op::SurfaceDirect { paint, .. } => {
-                    (paint, riode_primitives::GroupPhase::Surface)
+                    (paint, riode_render_contract::GroupPhase::Surface)
                 }
                 crate::command::Op::Chain { paint, .. } => {
-                    (paint, riode_primitives::GroupPhase::Overlay)
+                    (paint, riode_render_contract::GroupPhase::Overlay)
                 }
                 _ => continue,
             };
             slots += 1;
-            for group in 0..riode_primitives::group_count(paint, phase, fusion) {
+            for group in 0..riode_render_contract::group_count(paint, phase, fusion) {
                 let (_, composed) = self.materials.compose(paint, phase, group, fusion);
                 bytes += (composed.total_uniform_size.max(16) as u64).div_ceil(256) * 256;
             }

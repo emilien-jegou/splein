@@ -51,8 +51,8 @@ impl MaskBox {
 }
 
 impl Pass for MaskBox {
-    fn stage(&self) -> riode::foundation::pass::StageId {
-        riode::foundation::pass::StageId::of("mask-box")
+    fn body(&self) -> &'static str {
+        MASK_BOX_WGSL
     }
 
     fn param_lanes(&self) -> usize {
@@ -106,8 +106,8 @@ impl Default for MaskEllipse {
 }
 
 impl Pass for MaskEllipse {
-    fn stage(&self) -> riode::foundation::pass::StageId {
-        riode::foundation::pass::StageId::of("mask-ellipse")
+    fn body(&self) -> &'static str {
+        MASK_ELLIPSE_WGSL
     }
 
     fn param_lanes(&self) -> usize {
@@ -167,8 +167,8 @@ impl MaskBand {
 }
 
 impl Pass for MaskBand {
-    fn stage(&self) -> riode::foundation::pass::StageId {
-        riode::foundation::pass::StageId::of("mask-band")
+    fn body(&self) -> &'static str {
+        MASK_BAND_WGSL
     }
 
     fn param_lanes(&self) -> usize {

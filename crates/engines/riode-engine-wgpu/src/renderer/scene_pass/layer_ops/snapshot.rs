@@ -28,7 +28,7 @@ impl<'a> ScenePassExecutor<'a> {
         // Tripwire for the invariant the kernel's tap spacing exists to satisfy. It cannot be
         // checked anywhere else without rendering: the chain still builds, the level mapping
         // still resolves, and the panel draws the level's grid.
-        riode_primitives::assert_band_limited();
+        riode_render_contract::assert_band_limited();
         if mips > 0 {
             self.downsample_backdrop(enc_ptr, slot, mips);
         }
@@ -41,7 +41,7 @@ impl<'a> ScenePassExecutor<'a> {
     /// nothing asked to sample them.
     ///
     /// The source level is chosen by binding that level's view, so a single pipeline serves
-    /// the whole chain. `riode_primitives::downsample_source` carries the kernel:
+    /// the whole chain. `riode_render_contract::downsample_source` carries the kernel:
     /// `[1, 4, 6, 4, 1] / 16` at three source-texel spacing, applied as a 5x5 product, which
     /// realises `CAPTURE_SIGMA` level-0 texels per doubling. It is a Gaussian, and the spacing
     /// is what makes each level band-limited to its own grid -- a level a stage can read with one

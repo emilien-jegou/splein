@@ -258,9 +258,16 @@ pub(super) fn warn_invalid(kind: &str, declaration: &str, error: &riode_grammar:
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ExitFade(pub f32);
 
+/// The presence exit fade: the run's own colour, scaled by the layer's opacity.
+pub const EXIT_FADE_WGSL: &str = r#"
+fn pass_apply(payload: ptr<function, FragmentPayload>, uniforms: vec4<f32>) {
+    (*payload).color = (*payload).color * uniforms.x;
+}
+"#;
+
 impl Pass for ExitFade {
-    fn stage(&self) -> crate::foundation::pass::StageId {
-        crate::foundation::pass::StageId::of("exit-fade")
+    fn body(&self) -> &'static str {
+        EXIT_FADE_WGSL
     }
 
     fn param_lanes(&self) -> usize {

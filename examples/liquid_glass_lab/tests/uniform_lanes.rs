@@ -26,10 +26,10 @@ fn every_lab_fills_its_declared_block() {
 #[test]
 fn every_shader_declares_a_marker_the_composer_can_parse() {
     for (name, src) in [
-        ("android", liquid_glass_lab::labs::LabAndroid::new().own_body().unwrap()),
-        ("kit", liquid_glass_lab::labs::LabKit::new().own_body().unwrap()),
-        ("mac26", liquid_glass_lab::labs::LabMac26::new().own_body().unwrap()),
-        ("mac27", liquid_glass_lab::labs::LabMac27::new().own_body().unwrap()),
+        ("android", liquid_glass_lab::labs::LabAndroid::new().body()),
+        ("kit", liquid_glass_lab::labs::LabKit::new().body()),
+        ("mac26", liquid_glass_lab::labs::LabMac26::new().body()),
+        ("mac27", liquid_glass_lab::labs::LabMac27::new().body()),
     ] {
         let marker = src
             .lines()

@@ -156,7 +156,6 @@ module-import	crates/core/riode-elements/macros/src/engine/prop_value.rs
 module-import	crates/core/riode-elements/src/scroll/axis.rs
 module-import	crates/core/riode-elements/src/scroll/gesture.rs
 module-import	crates/core/riode-elements/src/text/syntax.rs
-module-import	crates/core/riode-primitives/src/foundation/composition.rs
 module-import	crates/core/riode-primitives/src/primitives/shadow/types.rs
 module-import	crates/engines/riode-engine-wgpu/src/renderer/material_runner.rs
 responsibility	bench/startup/main.rs
@@ -170,7 +169,6 @@ responsibility	crates/core/riode-core/src/tree/id.rs
 responsibility	crates/core/riode-elements/src/scroll/mod.rs
 responsibility	crates/core/riode-elements/src/text/layout.rs
 responsibility	crates/core/riode-elements/tests/scroll_scene_probe.rs
-responsibility	crates/core/riode-primitives/src/foundation/mod.rs
 responsibility	crates/core/riode-primitives/src/primitives/blur/mod.rs
 responsibility	crates/core/riode-primitives/src/primitives/shadow/types.rs
 responsibility	crates/core/riode-primitives/src/primitives/shapes/mod.rs

@@ -5,7 +5,7 @@
 use super::blend::BlendMode;
 use super::geo::Geo;
 use super::invalidation::Invalidation;
-use super::pass::{Approximation, Needs, Pass, Reach, Space, StageId};
+use super::pass::{Approximation, Needs, Pass, Reach, Space};
 use std::fmt;
 use std::sync::Arc;
 
@@ -186,8 +186,8 @@ where
     F: Fn(&Geo) -> P + 'static,
     P: Pass,
 {
-    fn stage(&self) -> StageId {
-        (self.0)(&Geo::default()).stage()
+    fn body(&self) -> &'static str {
+        (self.0)(&Geo::default()).body()
     }
     fn param_lanes(&self) -> usize {
         (self.0)(&Geo::default()).param_lanes()

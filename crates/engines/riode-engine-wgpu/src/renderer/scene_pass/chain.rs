@@ -23,7 +23,7 @@ pub(super) struct PhaseDraw<'a> {
     /// The node's own box, when it differs from the coverage quad.
     pub content: Option<&'a ResolvedRect>,
     pub paint: &'a LayerPaint,
-    pub phase: riode_primitives::GroupPhase,
+    pub phase: riode_render_contract::GroupPhase,
     pub scissor: Option<ResolvedRect>,
     /// The geometry the group resolves its uniforms against, when it is not the content box.
     pub stage_geo: Option<Geo>,
@@ -68,7 +68,7 @@ impl<'a> ScenePassExecutor<'a> {
                     region,
                     content: Some(content),
                     paint: &underlay_paint,
-                    phase: riode_primitives::GroupPhase::Surface,
+                    phase: riode_render_contract::GroupPhase::Surface,
                     scissor,
                     stage_geo: Some(stage_geo),
                 },
@@ -82,7 +82,7 @@ impl<'a> ScenePassExecutor<'a> {
                 region,
                 content: Some(content),
                 paint,
-                phase: riode_primitives::GroupPhase::Surface,
+                phase: riode_render_contract::GroupPhase::Surface,
                 scissor,
                 stage_geo: None,
             },

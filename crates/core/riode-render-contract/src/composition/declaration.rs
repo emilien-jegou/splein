@@ -1,6 +1,5 @@
 // Responsibility: What a composed group declares: its space, and the approximations it admits to.
 
-use super::imports::*;
 use super::ComposedGroup;
 use riode::foundation::{Approximation, Pass, Space};
 
@@ -106,7 +105,7 @@ mod tests {
         for (name, pass) in &passes {
             let declared = pass.approximations().contains(&Approximation::EncodedBody);
             assert_eq!(
-                encodes_its_own_body(body_of(pass.as_ref())),
+                encodes_its_own_body(pass.as_ref().body()),
                 declared,
                 "{name}: a body that encodes to gamma must declare `Approximation::EncodedBody`, \
                  and a body that does not must not claim it"

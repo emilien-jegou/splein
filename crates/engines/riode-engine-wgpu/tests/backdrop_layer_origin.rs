@@ -28,8 +28,8 @@ fn pixel(pixels: &[u8], x: usize, y: usize) -> [u8; 4] {
 struct BackdropTint;
 
 impl riode::foundation::Pass for BackdropTint {
-    fn own_body(&self) -> Option<&'static str> {
-        Some("fn pass_apply(payload: ptr<function, FragmentPayload>) {\n    (*payload).color = vec4<f32>(1.0, 0.0, 1.0, 1.0);\n}\n")
+    fn body(&self) -> &'static str {
+        "fn pass_apply(payload: ptr<function, FragmentPayload>) {\n    (*payload).color = vec4<f32>(1.0, 0.0, 1.0, 1.0);\n}\n"
     }
     fn param_lanes(&self) -> usize {
         0

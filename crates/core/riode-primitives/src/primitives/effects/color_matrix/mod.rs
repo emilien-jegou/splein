@@ -185,8 +185,8 @@ fn pass_apply(payload: ptr<function, FragmentPayload>, u: ColorMatrixUniforms) {
 "#;
 
 impl Pass for ColorMatrix {
-    fn stage(&self) -> riode::foundation::pass::StageId {
-        riode::foundation::pass::StageId::of("color-matrix")
+    fn body(&self) -> &'static str {
+        COLOR_MATRIX_WGSL
     }
 
 

@@ -45,8 +45,8 @@ fn pass_apply(payload: ptr<function, FragmentPayload>, u: BlurProbeUniforms) {
 "#;
 
 impl Pass for BlurProbe {
-    fn own_body(&self) -> Option<&'static str> {
-        Some(BLUR_WGSL)
+    fn body(&self) -> &'static str {
+        BLUR_WGSL
     }
 
     fn param_lanes(&self) -> usize {

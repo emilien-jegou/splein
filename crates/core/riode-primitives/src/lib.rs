@@ -14,6 +14,4 @@ pub mod foundation;
 pub mod primitives;
 pub mod props;
 
-pub use crate::foundation::composition::*;
-pub use crate::foundation::stage::{body_of, stage_source};
 pub use crate::primitives::*;

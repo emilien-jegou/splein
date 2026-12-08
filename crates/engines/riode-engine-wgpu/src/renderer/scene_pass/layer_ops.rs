@@ -9,7 +9,7 @@ pub(super) use end::CompositeEnd;
 pub(super) use retained::LayerKeyInputs;
 pub(super) use retained::RetainedBegin;
 use super::{CaptureJoin, ScenePassExecutor};
-use riode_primitives::GroupPhase;
+use riode_render_contract::GroupPhase;
 
 #[path = "layer_ops/backdrop.rs"]
 mod backdrop;

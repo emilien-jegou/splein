@@ -1,13 +1,13 @@
 // Responsibility: Caches compiled WGSL shaders, pipelines, and permanent dynamic uniform bind groups.
 
 use riode::foundation::{BlendMode, Chain, LayerPaint};
-use riode_primitives::{Fusion, GroupPhase};
+use riode_render_contract::{Fusion, GroupPhase};
 use rustc_hash::FxHashMap;
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 use std::sync::Arc;
 
-type GroupComposition = Arc<riode_primitives::ComposedGroup>;
+type GroupComposition = Arc<riode_render_contract::ComposedGroup>;
 
 /// Bytes of `ElementGeo` in the composed WGSL.
 ///
@@ -15,7 +15,7 @@ type GroupComposition = Arc<riode_primitives::ComposedGroup>;
 /// reports the binding as *not available in the pipeline layout* rather than as a size
 /// mismatch — at pipeline build, on the first frame that composes a group. The lane count
 /// comes from the crate that owns the struct, which tests it against the WGSL it emits.
-pub(crate) const ELEMENT_GEO_BYTES: u64 = riode_primitives::ELEMENT_GEO_LANES as u64 * 4;
+pub(crate) const ELEMENT_GEO_BYTES: u64 = riode_render_contract::ELEMENT_GEO_LANES as u64 * 4;
 const MAX_COMPOSITIONS: usize = 768;
 
 #[path = "material_pipeline/lru.rs"]
@@ -38,7 +38,7 @@ fn hash_pass(pass: &dyn riode::foundation::Pass, hasher: &mut rustc_hash::FxHash
     pass.param_lanes().hash(hasher);
     (pass.blend_mode() as u8).hash(hasher);
     pass.needs().bits().hash(hasher);
-    riode_primitives::body_of(pass).hash(hasher);
+    pass.body().hash(hasher);
 }
 
 fn hash_passes<'a, I>(passes: I, hasher: &mut rustc_hash::FxHasher)
@@ -271,11 +271,11 @@ mod tests {
     struct TestStage(&'static str, usize);
 
     impl Pass for TestStage {
-        fn own_body(&self) -> Option<&'static str> {
-            Some(self.0)
+        fn body(&self) -> &'static str {
+            self.0
         }
         fn param_lanes(&self) -> usize {
-        self.1
+            self.1
         }
         fn params(&self, _geo: &Geo, _buffer: &mut [f32]) {}
     }

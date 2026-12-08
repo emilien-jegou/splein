@@ -2,7 +2,6 @@
 
 use riode::foundation::{Geo, Pass};
 
-use super::imports::*;
 
 /// The bytes a pass occupies in its group's uniform block, before alignment.
 ///
@@ -44,7 +43,7 @@ pub(super) fn push_indexed_declarations(
     for (offset, pass) in passes.iter().enumerate() {
         let idx = base + offset;
         total += aligned(pass_bytes(*pass));
-        let mut src = body_of(*pass).to_owned();
+        let mut src = (*pass).body().to_owned();
         if src.trim().is_empty() {
             continue;
         }
@@ -97,7 +96,7 @@ pub(super) fn push_indexed_calls(
     for (index, pass) in passes.iter().enumerate() {
         let idx = base + index;
         let size = pass_bytes(*pass);
-        let src = body_of(*pass);
+        let src = (*pass).body();
         // A pass with no body is a marker: `BlendMode` lands the chain, it does not paint.
         // `push_declarations` skipped its WGSL, so calling it would name a function that was
         // never emitted.

@@ -3,7 +3,7 @@
 use super::super::imports::*;
 use super::super::test_support;
 use super::super::{compose_group, GroupPhase};
-use riode::foundation::{Chain, LayerPaint, Pass};
+use riode::foundation::{Chain, LayerPaint};
 use super::super::Fusion;
 
 /// A gradient that renders as a solid is worse than no gradient at all, because the call site looks

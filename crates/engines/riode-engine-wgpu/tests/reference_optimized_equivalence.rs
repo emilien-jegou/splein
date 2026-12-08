@@ -18,8 +18,9 @@ use riode::foundation::{Chain, Geo, LayerPaint, Needs, Pass, Point, ResolvedRect
 use riode::scene::command::{LayerId, SceneCommand};
 use riode::scene::scene::Scene;
 use riode_engine_wgpu::RenderOptions;
-use riode_primitives::{Fill, GroupPhase};
-use riode_primitives::Fusion;
+use riode_primitives::{Fill};
+use riode_render_contract::{GroupPhase};
+use riode_render_contract::Fusion;
 
 /// Halves the accumulated colour; the pair below is order-dependent on purpose.
 struct Halve;
@@ -31,8 +32,8 @@ fn pass_apply(payload: ptr<function, FragmentPayload>) {
 "#;
 
 impl Pass for Halve {
-    fn own_body(&self) -> Option<&'static str> {
-        Some(HALVE_WGSL)
+    fn body(&self) -> &'static str {
+        HALVE_WGSL
     }
     fn param_lanes(&self) -> usize {
         0
@@ -52,8 +53,8 @@ fn pass_apply(payload: ptr<function, FragmentPayload>) {
 "#;
 
 impl Pass for AddRed {
-    fn own_body(&self) -> Option<&'static str> {
-        Some(ADD_RED_WGSL)
+    fn body(&self) -> &'static str {
+        ADD_RED_WGSL
     }
     fn param_lanes(&self) -> usize {
         0
@@ -116,10 +117,10 @@ fn render(reference: bool) -> Vec<u8> {
 fn the_reference_arm_and_the_optimized_one_draw_the_same_frame() {
     let optimized = render(false);
     let optimized_groups =
-        riode_primitives::group_count(&paint_of_card(), GroupPhase::Composite, Fusion::Fused);
+        riode_render_contract::group_count(&paint_of_card(), GroupPhase::Composite, Fusion::Fused);
 
     let reference = render(true);
-    let reference_groups = riode_primitives::group_count(
+    let reference_groups = riode_render_contract::group_count(
         &paint_of_card(),
         GroupPhase::Composite,
         Fusion::OnePerPass,

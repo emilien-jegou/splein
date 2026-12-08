@@ -2,7 +2,7 @@
 
 use super::super::chain_pass::{start_pass, ChainPass, PassTarget};
 use super::*;
-use riode_primitives::GroupPhase;
+use riode_render_contract::GroupPhase;
 
 /// Everything a popped layer's composite chain draws with.
 pub(super) struct CompositeChain<'a> {
@@ -42,7 +42,7 @@ pub(super) fn run<'p>(
     first: wgpu::RenderPass<'p>,
     draw: CompositeChain<'_>,
 ) -> Option<(wgpu::RenderPass<'p>, UniformSlot)> {
-    let groups = riode_primitives::group_count(draw.paint, GroupPhase::Composite, runner.fusion);
+    let groups = riode_render_contract::group_count(draw.paint, GroupPhase::Composite, runner.fusion);
     let depth = layers.stack.len();
     let mut slot: Option<wgpu::RenderPass<'p>> = Some(first);
     let mut ortho = draw.parent_ortho;

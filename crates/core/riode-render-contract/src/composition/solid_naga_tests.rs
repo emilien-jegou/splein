@@ -3,7 +3,7 @@
 use super::super::imports::*;
 use super::super::test_support;
 use super::super::{compose_group, GroupPhase};
-use riode::foundation::{default_selection_fill, Chain, LayerPaint, Pass, Solid};
+use riode::foundation::{default_selection_fill, Chain, LayerPaint, Solid};
 use super::super::Fusion;
 
 /// The engine's default selection band is the one material that must never fail to build: it exists

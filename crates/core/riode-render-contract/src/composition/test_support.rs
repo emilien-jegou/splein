@@ -69,6 +69,9 @@ impl Probe {
 }
 
 impl Pass for Probe {
+    fn body(&self) -> &'static str {
+        PROBE_WGSL
+    }
 
     fn param_lanes(&self) -> usize {
         4

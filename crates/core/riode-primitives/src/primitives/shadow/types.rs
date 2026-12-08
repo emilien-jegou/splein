@@ -367,8 +367,8 @@ fn pass_apply(payload: ptr<function, FragmentPayload>, uniforms: ShadowUniforms)
 const SHADOW_PARAM_LANES: usize = 60;
 
 impl Pass for Shadow {
-    fn stage(&self) -> riode::foundation::pass::StageId {
-        riode::foundation::pass::StageId::of("shadow")
+    fn body(&self) -> &'static str {
+        SHADOW_STAGE_WGSL
     }
 
     fn param_lanes(&self) -> usize {

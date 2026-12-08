@@ -35,12 +35,12 @@ const CORNER: (f32, f32, f32, f32) = (8.0, 8.0, 24.0, 24.0);
 pub struct Split;
 
 impl Pass for Split {
-    fn own_body(&self) -> Option<&'static str> {
-        Some(r#"
+    fn body(&self) -> &'static str {
+        r#"
 fn pass_apply(payload: ptr<function, FragmentPayload>, uniforms: vec4<f32>) {
     (*payload).color = (*payload).color * uniforms.x;
 }
-"#)
+"#
     }
 
     fn param_lanes(&self) -> usize {

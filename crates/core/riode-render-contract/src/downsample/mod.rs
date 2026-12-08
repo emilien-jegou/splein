@@ -43,11 +43,8 @@ mod tests {
             "odd spacing puts every tap on a texel boundary, which is what the sampler's \
              bilinear reconstruction averages for the diagonal arms"
         );
-        assert!(
-            CAPTURE_TAP_SPACING >= 3.0,
-            "at one texel of spacing a doubling is not band-limited to its own grid: the level \
-             draws its texel lattice instead of a blur"
-        );
+        // The band limit itself is a `const _: () = assert!` beside the constant, so it fails the
+        // build rather than a test run.
     }
 
     /// And the module it produces is valid WGSL, at the spacing it is built with.

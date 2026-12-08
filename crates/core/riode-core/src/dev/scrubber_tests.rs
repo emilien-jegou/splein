@@ -153,17 +153,19 @@ fn hit_slop_extends_the_grab_past_the_channel() {
     assert_eq!(metrics.hit_slop(), 4.0);
 }
 
-/// The console draws flat solids, and a solid is a stage name now: the shader belongs to
-/// `riode-primitives` (`stage_source`), so what core can assert is which stage it names.
+/// The console draws flat solids, and a pass carries its own body: what core can assert is that
+/// the console's own pass compiles the engine's solid stage rather than falling through to an
+/// empty body.
 #[test]
 fn the_console_draws_with_the_engine_solid_stage() {
     let solid = super::super::super::foundation::solid::Solid {
         color: super::super::super::foundation::color::Color::hex(0xFFFFFF),
     };
     assert_eq!(
-        super::super::super::foundation::pass::Pass::stage(&solid).name(),
-        "solid"
+        super::super::super::foundation::pass::Pass::body(&solid),
+        super::super::super::foundation::solid::SOLID_WGSL
     );
+    assert!(super::super::super::foundation::pass::Pass::body(&solid).contains("sdf_coverage"));
 }
 
 #[test]

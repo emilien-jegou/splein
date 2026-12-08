@@ -9,7 +9,7 @@ use super::{
     MaterialPipelineCache, MaterialPipelineEntry, MaterialPipelineSpec,
 };
 use riode::foundation::LayerPaint;
-use riode_primitives::{Fusion, GroupPhase};
+use riode_render_contract::{Fusion, GroupPhase};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -27,7 +27,7 @@ impl MaterialPipelineCache {
             return (signature, cached);
         }
         let started = crate::renderer::encode_census::enabled().then(std::time::Instant::now);
-        let composed = Arc::new(riode_primitives::compose_group(paint, phase, group, fusion));
+        let composed = Arc::new(riode_render_contract::compose_group(paint, phase, group, fusion));
         if let Some(started) = started {
             crate::renderer::encode_census::composition(started.elapsed());
         }
@@ -38,7 +38,7 @@ impl MaterialPipelineCache {
                 "compose",
                 format_args!(
                     "signature={signature:x} phase={phase:?} group={group} groups={} cached={} {}",
-                    riode_primitives::group_count(paint, phase, fusion),
+                    riode_render_contract::group_count(paint, phase, fusion),
                     self.compositions.len(),
                     composed.declaration(),
                 ),

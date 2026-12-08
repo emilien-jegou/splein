@@ -201,7 +201,7 @@ impl ScenePassExecutor<'_> {
     pub(crate) fn phase_backdrop(
         &self,
         paint: &LayerPaint,
-        phase: riode_primitives::GroupPhase,
+        phase: riode_render_contract::GroupPhase,
         content: &ResolvedRect,
     ) -> Option<BackdropRead> {
         let ratio = super::super::capture_of(self.layers).map_or(1.0, |capture| capture.rect.ratio);
@@ -268,9 +268,9 @@ impl ScenePassExecutor<'_> {
         }
         let ratio = self.capture_parent().resolution();
         let deepest = [
-            riode_primitives::GroupPhase::Surface,
-            riode_primitives::GroupPhase::Overlay,
-            riode_primitives::GroupPhase::Composite,
+            riode_render_contract::GroupPhase::Surface,
+            riode_render_contract::GroupPhase::Overlay,
+            riode_render_contract::GroupPhase::Composite,
         ]
         .into_iter()
         .filter_map(|phase| Self::phase_lod(paint, phase, content, self.scale, ratio))

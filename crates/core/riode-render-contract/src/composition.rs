@@ -1,20 +1,19 @@
 // Responsibility: Compiles a group of passes into one WGSL module, for every paint phase.
 
 mod imports {
-    pub(super) use super::super::stage::body_of;
-    pub(super) use crate::primitives::blend::BLEND_LIBRARY_WGSL;
+    pub(super) use crate::blend::BLEND_LIBRARY_WGSL;
     #[cfg(test)]
-    pub(super) use crate::primitives::{
+    pub(super) use riode_primitives::{
         Fill, Glass, GlassBackend, Gradient, MaskBand, MaskBox, MaskEllipse, OutsetStroke, Shape,
         Shadow, Squircle, Stroke,
     };
     #[cfg(test)]
-    pub(super) use crate::props::{BlurProp, OutlineProp};
+    pub(super) use riode_primitives::props::{BlurProp, OutlineProp};
 }
 
 use self::imports::*;
 use riode::foundation::{
-    Approximation, BlendMode, Chain, Geo, LayerPaint, Pass, ShapeContainer, Space,
+    Approximation, BlendMode, Chain, Geo, LayerPaint, Mask, Pass, Space,
 };
 
 /// `f32` lanes in the composed `ElementGeo`, and therefore the size every layout binding for
@@ -120,6 +119,7 @@ pub struct ComposedGroup {
 /// Panics if `group` is out of range: the runner iterates `0..group_count`, so an out-of-range
 /// index is a scheduler bug rather than user input.
 #[must_use]
+#[allow(clippy::too_many_arguments)] // the group's identity, spelled once: one call site
 pub fn compose_group(
     paint: &LayerPaint,
     phase: GroupPhase,
@@ -158,14 +158,14 @@ pub fn compose_group(
     let approximations = declaration::approximations(passes);
     let mask = masks::phase(paint, phase).filter(|_| last);
     let mask_passes = mask
-        .map(riode::foundation::Mask::passes)
+        .map(Mask::passes)
         .unwrap_or_default();
     let reads_backdrop = passes
         .iter()
         .any(|pass| pass.needs().backdrop.is_some() || !pass.blend_mode().is_normal())
-        || mask.is_some_and(riode::foundation::Mask::needs_capture);
+        || mask.is_some_and(Mask::needs_capture);
     let needs_capture = passes.iter().any(|pass| pass.needs().backdrop.is_some())
-        || mask.is_some_and(riode::foundation::Mask::needs_capture);
+        || mask.is_some_and(Mask::needs_capture);
 
     let mut wgsl = String::with_capacity(4096);
     if passes.iter().any(|pass| !pass.blend_mode().is_normal()) || !landing.is_normal() {
@@ -178,13 +178,13 @@ pub fn compose_group(
         gamma,
         input,
         needs_capture,
-        &passes,
+        passes,
         &mask_passes,
     );
     if gamma {
         wgsl.push_str(prelude::GAMMA_IN);
     }
-    lowering::push_calls(&mut wgsl, &passes);
+    lowering::push_calls(&mut wgsl, passes);
     if gamma {
         wgsl.push_str(prelude::GAMMA_OUT);
     }
@@ -226,6 +226,7 @@ pub fn compose_group(
 ///
 /// Lanes and not bytes: a pass reports numbers and this hands it the room for them. The slice must
 /// be `total_uniform_size / 4` long, which is the same number the shader's uniform block declares.
+#[allow(clippy::too_many_arguments)] // paint, phase, group, geo, the lanes, fusion: all of it
 pub fn write_group_uniforms(
     paint: &LayerPaint,
     phase: GroupPhase,

@@ -150,29 +150,6 @@ impl Approximation {
     }
 }
 
-/// Which shader body a pass is, by name.
-///
-/// The name a paint gives its stage, and nothing more: the WGSL itself lives with the paint crate
-/// that owns the shader (`riode-primitives::stage_source`), so this crate states *that* a pass has
-/// a body without carrying a dialect it cannot compile. A pass with no body — a blend mode, a
-/// test's stand-in — reports [`StageId::NONE`] and needs no other change, which is why this is a
-/// defaulted method.
-#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
-pub struct StageId(&'static str);
-
-impl StageId {
-    /// A pass that contributes no shader at all.
-    pub const NONE: Self = Self("");
-    /// The named stage.
-    pub const fn of(name: &'static str) -> Self {
-        Self(name)
-    }
-    /// The name, for the backend that maps it to a source.
-    pub const fn name(self) -> &'static str {
-        self.0
-    }
-}
-
 /// One step of a paint chain: names a shader body, streams its uniform lanes, and declares what
 /// it reads and how far it reaches.
 pub trait Pass: 'static {
@@ -183,24 +160,19 @@ pub trait Pass: 'static {
         None
     }
 
-    /// Which shader body this pass is, by name.
+    /// The WGSL body this pass compiles, in full.
     ///
-    /// The source is the paint crate's (`riode_primitives::stage_source`): core names the stage,
-    /// the crate that owns the shader carries it, and the backend that compiles it asks for it by
-    /// name. See `roadmap/architecture.md` — the paint ABI leaves core.
-    fn stage(&self) -> StageId {
-        StageId::NONE
+    /// One door, and the pass answers it: the source sits in the module that declares the paint
+    /// and its parameter lanes, so a pass cannot name a shader that is not there. The composer
+    /// asks this and nothing else — there is no registry to fall back to, and therefore no name
+    /// that resolves to an empty body by accident.
+    ///
+    /// `""` is a pass that contributes no colour at all, which in this tree is exactly the set of
+    /// blend modes.
+    fn body(&self) -> &'static str {
+        ""
     }
 
-    /// A pass that carries its own body rather than naming a registered stage.
-    ///
-    /// This is the extension door, and it is deliberately a `&'static str` and not a dialect: a
-    /// third-party primitive ships its own shader, the backend that compiles it asks here first,
-    /// and core never learns what the text is. Every pass in this tree names a stage instead —
-    /// `riode_primitives::stage_source` — so the shipped set has one table and no copies.
-    fn own_body(&self) -> Option<&'static str> {
-        None
-    }
     /// The `f32` lanes this pass contributes to its group's uniform block.
     ///
     /// Lanes, not bytes: a parameter is a number, and how many bytes it becomes is the packer's
@@ -265,8 +237,8 @@ pub struct BlendedPass<P> {
 }
 
 impl<P: Pass> Pass for BlendedPass<P> {
-    fn stage(&self) -> StageId {
-        self.pass.stage()
+    fn body(&self) -> &'static str {
+        self.pass.body()
     }
     fn param_lanes(&self) -> usize {
         self.pass.param_lanes()

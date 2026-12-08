@@ -24,7 +24,7 @@ mod imports {
         Capture, CaptureRect, MaterialRunner, SurfaceDraw,
     };
     pub(super) use riode::foundation::{Geo, LayerPaint, Outsets, Point, Resample, ResolvedRect};
-    pub(super) use riode_primitives::Fusion;
+    pub(super) use riode_render_contract::Fusion;
 }
 
 use self::imports::*;
@@ -505,7 +505,7 @@ impl<'a> ScenePassExecutor<'a> {
                     region: content,
                     content: None,
                     paint,
-                    phase: riode_primitives::GroupPhase::Overlay,
+                    phase: riode_render_contract::GroupPhase::Overlay,
                     scissor: Some(*content),
                     stage_geo: None,
                 },
@@ -692,7 +692,7 @@ impl<'a> ScenePassExecutor<'a> {
                 region,
                 content: None,
                 paint,
-                phase: riode_primitives::GroupPhase::Overlay,
+                phase: riode_render_contract::GroupPhase::Overlay,
                 scissor: *scissor,
                 stage_geo: None,
             },

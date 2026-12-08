@@ -41,20 +41,6 @@ diagnostics; `view!` lowering emits the property's macro path and knows nothing 
   it speculatively; the staging (S1 engine bits, S2 fixtures, S3 pinned writes, S4 manifest)
   is useful without it.
 
-## Layering this plan depends on
-
-- [ ] 🧱 **`riode-render-contract`: move `foundation/composition` + `capture` out of the stage
-  library** — `riode-engine-wgpu` imports `riode-primitives` in 20 files under `src/` for
-  `compose_group`, `ComposedGroup`, `GroupPhase`, `capture_group`, `CAPTURE_SIGMA`, `blur_lod`,
-  `ELEMENT_GEO_LANES` — the contract, never a stage; `BlendMode`'s
-  `BLEND_LIBRARY_WGSL` is core vocabulary too.
-  - Why: the engine cannot be built without the fill/glass/shadow library, so "glass is
-    replaceable by injection" is not true.
-  - Where: new crate between `riode-core` and `riode-engine-wgpu` / `riode-primitives`;
-    `primitives/src/lib.rs` stops flattening both namespaces.
-  - Gate: `riode-engine-wgpu/Cargo.toml` has no `riode-primitives` dependency; engine tests
-    still compose a group.
-
 ## Decisions that bind
 
 - `fill` is the name for the painted slot; `material` is rejected as a third name for it.

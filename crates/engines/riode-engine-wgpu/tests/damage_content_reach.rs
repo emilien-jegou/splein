@@ -37,8 +37,8 @@ fn pass_apply(payload: ptr<function, FragmentPayload>) {
 "#;
 
 impl Pass for LookAside {
-    fn own_body(&self) -> Option<&'static str> {
-        Some(CONTENT_WGSL)
+    fn body(&self) -> &'static str {
+        CONTENT_WGSL
     }
 
     fn param_lanes(&self) -> usize {

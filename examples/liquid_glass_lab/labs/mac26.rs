@@ -96,8 +96,8 @@ impl ApplyGroupProp for LabMac26 {
 }
 
 impl Pass for LabMac26 {
-    fn own_body(&self) -> Option<&'static str> {
-        Some(WGSL)
+    fn body(&self) -> &'static str {
+        WGSL
     }
 
     fn param_lanes(&self) -> usize {

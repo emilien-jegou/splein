@@ -1,0 +1,21 @@
+[package]
+name = "riode-render-contract"
+version = "0.2.0"
+edition = "2021"
+publish = true
+description = "The paint contract a Riode rasterizer compiles: pass groups, their WGSL, the capture chain"
+license = "OSL-3.0"
+readme = "README.md"
+
+[dependencies]
+riode = { package = "riode-core", path = "../riode-core", version = "0.2.0" }
+
+[dev-dependencies]
+# A composed group is WGSL, and a module that parses is the only evidence that its bindings,
+# prologue and calls belong to the same shader.
+naga = { version = "30", default-features = false, features = ["wgsl-in"] }
+# The suites compose real paints through the real composer. The library itself names no stage.
+riode-primitives = { path = "../riode-primitives", version = "0.2.0" }
+
+[lints]
+workspace = true

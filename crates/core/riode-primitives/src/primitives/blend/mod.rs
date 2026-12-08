@@ -3,20 +3,12 @@
 use riode::foundation::Chain;
 use riode::foundation::{BlendMode, Geo, Pass};
 use riode::reactive::prop::{IntoProp, Prop};
-
-pub const BLEND_SEPARABLE_WGSL: &str = include_str!("blend_separable.wgsl");
-pub const BLEND_NONSEPARABLE_WGSL: &str = include_str!("blend_nonseparable.wgsl");
-pub const BLEND_DISPATCH_WGSL: &str = include_str!("blend.wgsl");
-pub const COMPOSITE_BLEND_WGSL: &str = include_str!("composite_blend.wgsl");
-
-/// The complete WGSL color blending function library:
-pub const BLEND_LIBRARY_WGSL: &str = concat!(
-    include_str!("blend_separable.wgsl"),
-    "\n",
-    include_str!("blend_nonseparable.wgsl"),
-    "\n",
-    include_str!("blend.wgsl"),
-);
+// The blend library is the contract's: a composed group wraps its body in it, whatever stages the
+// group carries, so its text belongs with the composer and not with this prop.
+pub use riode_render_contract::blend::{
+    BLEND_DISPATCH_WGSL, BLEND_LIBRARY_WGSL, BLEND_NONSEPARABLE_WGSL, BLEND_SEPARABLE_WGSL,
+    COMPOSITE_BLEND_WGSL,
+};
 
 /// First-class Blend primitive. Can be used in `composite=[...]`, a surface phase, or on leaf props.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]

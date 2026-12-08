@@ -24,8 +24,8 @@ impl Blur {
 }
 
 impl Pass for Blur {
-    fn stage(&self) -> riode::foundation::pass::StageId {
-        riode::foundation::pass::StageId::of("blur")
+    fn body(&self) -> &'static str {
+        BLUR_WGSL
     }
 
     fn param_lanes(&self) -> usize {

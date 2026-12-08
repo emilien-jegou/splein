@@ -8,6 +8,7 @@ use super::*;
 /// One place decides which prelude blocks a phase gets, because two of them are conditional,
 /// and a binding declared without its reader -- or a reader declared without its binding -- is a
 /// pipeline-layout error at the first draw rather than anything the type system sees.
+#[allow(clippy::too_many_arguments)] // what a phase's header is made of, in one place
 pub(super) fn push_module_header(
     wgsl: &mut String,
     phase: GroupPhase,

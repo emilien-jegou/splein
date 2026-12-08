@@ -12,10 +12,10 @@ impl ScenePassExecutor<'_> {
     /// ceiling of this ([`Self::backdrop_mips`]), and the plan records it as the level a read
     /// names — which is what makes a level nobody samples visible instead of implied.
     pub(crate) fn capture_level(sigma_texels: f32) -> f32 {
-        if sigma_texels <= riode_primitives::CAPTURE_SIGMA {
+        if sigma_texels <= riode_render_contract::CAPTURE_SIGMA {
             return 0.0;
         }
-        1.0 + (sigma_texels / riode_primitives::CAPTURE_SIGMA).log2()
+        1.0 + (sigma_texels / riode_render_contract::CAPTURE_SIGMA).log2()
     }
 
     /// The level one phase's passes sample the capture at, when they sample it at all.
@@ -29,7 +29,7 @@ impl ScenePassExecutor<'_> {
     /// keeping a level rather than calling a live one dead.
     pub(crate) fn phase_lod(
         paint: &LayerPaint,
-        phase: riode_primitives::GroupPhase,
+        phase: riode_render_contract::GroupPhase,
         content: &ResolvedRect,
         scale: f32,
         ratio: f32,
@@ -39,9 +39,9 @@ impl ScenePassExecutor<'_> {
         let geo = paint.resolve_shape_geo(geo);
         let mask = paint.mask.as_ref().map_or(0.0, |mask| mask.backdrop_sigma(&geo));
         let sigma = match phase {
-            riode_primitives::GroupPhase::Surface => [&paint.underlay, &paint.surface],
-            riode_primitives::GroupPhase::Overlay => [&paint.after_children, &None],
-            riode_primitives::GroupPhase::Composite => [&paint.composite, &None],
+            riode_render_contract::GroupPhase::Surface => [&paint.underlay, &paint.surface],
+            riode_render_contract::GroupPhase::Overlay => [&paint.after_children, &None],
+            riode_render_contract::GroupPhase::Composite => [&paint.composite, &None],
         }
         .into_iter()
         .flatten()

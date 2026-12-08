@@ -7,7 +7,7 @@ mod imports {
         CaptureGroupSpec, EffectGroupSpec, EffectPipelineSpec, MaterialPipelineCache,
         MaterialPipelineSpec,
     };
-    pub(super) use riode_primitives::{Fusion, GroupPhase};
+    pub(super) use riode_render_contract::{Fusion, GroupPhase};
     pub(super) use crate::renderer::buffers::{StagingBuffers, UniformSlot};
     pub(super) use crate::renderer::layers::LayerTarget;
     pub(super) use crate::texel::{self, Rounding};

@@ -48,7 +48,7 @@ fn uniform_layout(device: &wgpu::Device, uniform_size: u64) -> wgpu::BindGroupLa
 }
 
 /// The capture's layout: the same texture and filtering sampler the composite phase binds,
-/// in the group after the uniforms (see `riode_primitives::capture_group`).
+/// in the group after the uniforms (see `riode_render_contract::capture_group`).
 fn capture_layout(device: &wgpu::Device, label: &str) -> wgpu::BindGroupLayout {
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some(label),

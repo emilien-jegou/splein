@@ -51,8 +51,8 @@ impl Squircle {
 }
 
 impl Pass for Squircle {
-    fn stage(&self) -> riode::foundation::pass::StageId {
-        riode::foundation::pass::StageId::of("squircle")
+    fn body(&self) -> &'static str {
+        SQUIRCLE_WGSL
     }
 
     fn param_lanes(&self) -> usize {

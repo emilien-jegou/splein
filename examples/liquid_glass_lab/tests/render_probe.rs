@@ -169,8 +169,8 @@ fn render(name: &'static str, page: u32, stages: Vec<Box<dyn Pass>>) -> Vec<u8> 
 struct PassThrough;
 
 impl Pass for PassThrough {
-    fn own_body(&self) -> Option<&'static str> {
-        Some("fn pass_apply(payload: ptr<function, FragmentPayload>) {}\n")
+    fn body(&self) -> &'static str {
+        "fn pass_apply(payload: ptr<function, FragmentPayload>) {}\n"
     }
     fn param_lanes(&self) -> usize {
         0

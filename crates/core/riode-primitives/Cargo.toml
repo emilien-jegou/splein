@@ -3,7 +3,7 @@ name = "riode-primitives"
 version = "0.2.0"
 edition = "2021"
 publish = true
-description = "Reusable visual primitives and shader composition for Riode"
+description = "Reusable visual primitives and paint stages for Riode"
 license = "OSL-3.0"
 readme = "README.md"
 
@@ -16,11 +16,11 @@ riode-grammar = { path = "../riode-grammar", version = "0.2.0" }
 # The property half of the macro surface only: this crate writes paint stages, so it must not
 # compile a view parser, an SVG rasterizer or an image decoder to do it.
 riode-prop-macros = { path = "../riode-elements/prop-macros", version = "0.2.0" }
+# The blend library and the capture kernel are the contract's text, not this crate's: a composed
+# group wraps itself in them whatever stages it carries.
+riode-render-contract = { path = "../riode-render-contract", version = "0.2.0" }
 
 [dev-dependencies]
-# The composer's output is WGSL, and a module that parses is the only evidence that a
-# group's bindings, prologue and calls belong to the same shader.
-naga = { version = "30", default-features = false, features = ["wgsl-in"] }
 # Integration probes exercise the downstream elements syntax; the library itself does not depend on it.
 riode-elements = { path = "../riode-elements", version = "0.2.0" }
 # The probes build views to check that a marker paints; the library compiles no view parser at all,

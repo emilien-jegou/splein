@@ -37,8 +37,8 @@ fn pass_apply(payload: ptr<function, FragmentPayload>, u: TintUniforms) {
 "#;
 
 impl Pass for Tint {
-    fn own_body(&self) -> Option<&'static str> {
-        Some(TINT_WGSL)
+    fn body(&self) -> &'static str {
+        TINT_WGSL
     }
 
     fn param_lanes(&self) -> usize {
@@ -155,7 +155,7 @@ fn a_split_chain_draws_the_same_frame_as_a_fused_one() {
 #[test]
 fn the_switch_really_splits_the_chain() {
     use riode::foundation::LayerPaint;
-    use riode_primitives::{group_count, Fusion, GroupPhase};
+    use riode_render_contract::{group_count, Fusion, GroupPhase};
 
     let paint = LayerPaint {
         composite: Some(Chain::from_boxes(vec![

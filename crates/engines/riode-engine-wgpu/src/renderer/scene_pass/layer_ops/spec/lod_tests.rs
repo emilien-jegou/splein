@@ -11,15 +11,15 @@ use super::*;
 #[test]
 fn the_level_a_read_names_is_the_one_the_chain_is_sized_with() {
     use riode::foundation::Chain;
-    use riode_primitives::GroupPhase;
+    use riode_render_contract::GroupPhase;
     // Level 0 is the sharp copy: a radius below one doubling of the kernel reads it.
     assert_eq!(ScenePassExecutor::capture_level(0.0), 0.0);
     assert_eq!(
-        ScenePassExecutor::capture_level(riode_primitives::CAPTURE_SIGMA),
+        ScenePassExecutor::capture_level(riode_render_contract::CAPTURE_SIGMA),
         0.0
     );
     assert_eq!(
-        ScenePassExecutor::capture_level(riode_primitives::CAPTURE_SIGMA * 2.0),
+        ScenePassExecutor::capture_level(riode_render_contract::CAPTURE_SIGMA * 2.0),
         2.0,
         "one doubling of sigma above the kernel's own is one level past level 0"
     );
@@ -79,7 +79,7 @@ fn the_level_a_read_names_is_the_one_the_chain_is_sized_with() {
 #[test]
 fn the_chain_reaches_the_level_an_underlay_read_names() {
     use riode::foundation::Chain;
-    use riode_primitives::GroupPhase;
+    use riode_render_contract::GroupPhase;
     let content = ResolvedRect::new(0.0, 0.0, 320.0, 200.0);
     // The only backdrop reader is the underlay. Before the sizing fold took it in, the chain was
     // sized at zero levels and the shader clamped the read to the sharp copy.

@@ -6,6 +6,10 @@
 //! supplied no material, and "the selection is invisible" is the one failure this project cannot
 //! check by looking. So the fallback material lives here, next to `Chain`, where a leaf can reach it.
 //!
+//! The body of the shader is here with the pass, not in the stage library: a pass is the one
+//! thing that knows which shader it is, so it carries the text and the composer asks it
+//! (`Pass::body`). Core never compiles this — carrying a source is not carrying a rasterizer.
+//!
 //! The band is the only thing defaulted. A caret's colour is the *text ink*, which the engine does not
 //! know; a caret painted in the wrong colour is worse than no caret, because an invisible one looks
 //! like a broken field while a missing one looks like a read-only run.
@@ -39,13 +43,25 @@ impl Solid {
     }
 }
 
+/// The flat-colour stage: SDF coverage against the distance the geometry carries.
+pub const SOLID_WGSL: &str = r#"
+fn pass_apply(payload: ptr<function, FragmentPayload>, uniforms: vec4<f32>) {
+    let coverage = sdf_coverage((*payload).dist);
+    let src = uniforms;
+
+    let out_a = src.a * coverage + (*payload).color.a * (1.0 - src.a * coverage);
+    let out_rgb = src.rgb * src.a * coverage + (*payload).color.rgb * (1.0 - src.a * coverage);
+    (*payload).color = vec4<f32>(out_rgb, out_a);
+}
+"#;
+
 impl Pass for Solid {
     fn solid_color(&self) -> Option<Color> {
         Some(self.color)
     }
 
-    fn stage(&self) -> super::pass::StageId {
-        super::pass::StageId::of("solid")
+    fn body(&self) -> &'static str {
+        SOLID_WGSL
     }
 
     fn param_lanes(&self) -> usize {

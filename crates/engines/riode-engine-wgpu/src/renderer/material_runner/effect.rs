@@ -40,7 +40,7 @@ impl<'a> MaterialRunner<'a> {
             wgsl: &composed.wgsl,
             uniform_size: composed.total_uniform_size,
             target_format: crate::formats::INTERMEDIATE,
-            needs_accumulated: composed.input == riode_primitives::GroupInput::Accumulated,
+            needs_accumulated: composed.input == riode_render_contract::GroupInput::Accumulated,
             replace: !last,
         }) else {
             return;
@@ -105,7 +105,7 @@ impl<'a> MaterialRunner<'a> {
         &self,
         region: &ResolvedRect,
         paint: &LayerPaint,
-        composed: &riode_primitives::ComposedGroup,
+        composed: &riode_render_contract::ComposedGroup,
         quads: (u32, u32),
         src_origin: Point,
         capture: CaptureRect,
@@ -113,7 +113,7 @@ impl<'a> MaterialRunner<'a> {
     ) -> Option<(u32, u32)> {
         let (start, count) = quads;
         let geo_offset = self.buffers.alloc_geo_offset()?;
-        let geo_data = riode_primitives::ElementGeoFrame {
+        let geo_data = riode_render_contract::ElementGeoFrame {
             region: [region.x, region.y, region.width, region.height],
             surface: [self.sw as f32, self.sh as f32],
             scale: self.scale,
@@ -149,7 +149,7 @@ impl<'a> MaterialRunner<'a> {
                 ),
             );
         }
-        riode_primitives::write_group_uniforms(
+        riode_render_contract::write_group_uniforms(
             paint,
             GroupPhase::Composite,
             group,

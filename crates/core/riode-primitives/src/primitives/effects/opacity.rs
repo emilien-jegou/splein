@@ -25,8 +25,8 @@ fn pass_apply(payload: ptr<function, FragmentPayload>, uniforms: vec4<f32>) {
 "#;
 
 impl Pass for Opacity {
-    fn stage(&self) -> riode::foundation::pass::StageId {
-        riode::foundation::pass::StageId::of("opacity")
+    fn body(&self) -> &'static str {
+        OPACITY_WGSL
     }
 
     fn param_lanes(&self) -> usize {

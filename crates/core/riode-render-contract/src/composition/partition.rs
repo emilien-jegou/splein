@@ -23,7 +23,7 @@ pub(super) fn group_bounds(
     if all.is_empty() {
         // A phase with no passes is still one (empty) group: the runner iterates
         // `0..group_count` and a zero count would mean a draw that never happens.
-        return vec![0..0];
+        return std::iter::once(0..0).collect();
     }
     let mut bounds = Vec::new();
     let mut start = 0usize;

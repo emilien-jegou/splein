@@ -18,7 +18,8 @@ use common::{full_damage, paint, pixel, renderer, HEIGHT, WIDTH};
 use riode::foundation::{Chain, Geo, LayerPaint, Needs, Pass, Point, ResolvedRect};
 use riode::scene::command::{LayerId, SceneCommand};
 use riode::scene::scene::Scene;
-use riode_primitives::{group_count, Fill, Fusion, GroupPhase};
+use riode_primitives::{Fill};
+use riode_render_contract::{group_count, Fusion, GroupPhase};
 
 /// Halves the accumulated colour: `0.5 * in`.
 struct Halve;
@@ -30,8 +31,8 @@ fn pass_apply(payload: ptr<function, FragmentPayload>) {
 "#;
 
 impl Pass for Halve {
-    fn own_body(&self) -> Option<&'static str> {
-        Some(HALVE_WGSL)
+    fn body(&self) -> &'static str {
+        HALVE_WGSL
     }
     fn param_lanes(&self) -> usize {
         0
@@ -53,8 +54,8 @@ fn pass_apply(payload: ptr<function, FragmentPayload>) {
 "#;
 
 impl Pass for AddRed {
-    fn own_body(&self) -> Option<&'static str> {
-        Some(ADD_RED_WGSL)
+    fn body(&self) -> &'static str {
+        ADD_RED_WGSL
     }
     fn param_lanes(&self) -> usize {
         0

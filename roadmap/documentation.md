@@ -149,6 +149,24 @@ three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path
   - Where: `28AppExtension.mdx` — the page that already teaches what an app may add.
   - Gate: the page shows the declaration, both doors, and the compile error an undeclared word gets;
     the example compiles.
+- [ ] 🧭 **A renderer compiles a contract, and the stage library is swappable**
+  (from the closed `dsl.md` `riode-render-contract` item) — `riode-render-contract` sits between
+  `riode-core` and any rasterizer: it owns `compose_group`/`ComposedGroup`/`GroupPhase`,
+  `write_group_uniforms`, `group_count`, the capture chain's constants and the blend library. A pass
+  carries its own WGSL (`Pass::body()`), so the contract names no stage and `riode-engine-wgpu`'s
+  normal dependency graph carries no `riode-primitives` at all. Two things a reader gets wrong
+  without a page: the crate they are told to add for a primitive is *not* what a backend links
+  against, and "replace the stage library" is a dependency change rather than a fork — which is the
+  point of the seam.
+  - Why: `64Primitives.mdx` describes `riode-primitives` as the thing that composes a chain, which
+    stops being true now that the composer left; an embedder writing a backend would link the wrong
+    crate and conclude the seam does not exist.
+  - Where: `64Primitives.mdx` (the "what this crate is" opening, and the pass table it introduces)
+    plus `28AppExtension.mdx`, which is where a third-party stage belongs.
+  - Gate: the page shows the crate edge as a diagram or a `cargo tree` line, states that a pass is
+    the thing that owns its source, and gives the three names an embedder needs
+    (`compose_group`, `write_group_uniforms`, `Pass::body`) with the stage library named as the
+    application's choice.
 
 ## Pages that do not exist
 

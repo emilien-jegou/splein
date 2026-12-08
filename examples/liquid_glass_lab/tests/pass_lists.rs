@@ -8,8 +8,7 @@
 //! assertions below are what §3 claims the scheduler does with it.
 
 use riode::foundation::{BlendMode, Chain, Geo, LayerPaint, Needs, Outsets, Pass, Reach, Space};
-use riode_primitives::{compose_group, group_count, GroupPhase};
-use riode_primitives::Fusion;
+use riode_render_contract::{compose_group, group_count, Fusion, GroupPhase};
 
 /// One pass of §3, with the whole contract a reference imposes on it.
 #[derive(Clone, Copy)]
@@ -54,8 +53,8 @@ impl SpecPass {
 }
 
 impl Pass for SpecPass {
-    fn own_body(&self) -> Option<&'static str> {
-        Some("fn pass_apply(payload: ptr<function, FragmentPayload>) {}\n")
+    fn body(&self) -> &'static str {
+        "fn pass_apply(payload: ptr<function, FragmentPayload>) {}\n"
     }
 
     fn param_lanes(&self) -> usize {
