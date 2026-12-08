@@ -43,6 +43,27 @@ item carries a priority: `p1` is "an app author meets this today".
     a required prop written only conditionally is a compile error.
   - Needs: `axes.md`'s `Prop<T>` item (the same lowering change) and its interface item.
 
+- [ ] 🐛 **A component-tag arm can only write a marker prop** — `if @x { w=320 }` on a component tag
+  lowers to `PropsWhen::of::<w>` (`component_arms.rs:56`), and `w` is a size row, not a marker type, so
+  the error is `cannot find type `w` in this scope` — pointing at the arm, not at the rule. Marker props
+  are the only thing a component-tag arm can write today: `if @hovered { fill=… }` works because `fill`
+  is a marker, and every engine-owned attribute (sizes, spacing, flow) is unexpressible.
+  - Why: "configure the component's own box from the component's state" is the motivating example of the
+    whole axes design, and the one spelling that says it does not compile — with an error that names a
+    type the author never wrote.
+  - Where: `engine/component_arms.rs` (`component_when_entries`), `dsl/props_when.rs` (`of::<P>`),
+    `engine/generic.rs` (the element-side arm, which does handle layout rows).
+  - Gate: `<Comp if @open { w=320 } />` relayouts the component's box, and a name that is neither a row
+    nor a marker is refused naming both.
+
+  ```rust
+  // today — the arm lowers to a marker type, so the layout row is "not found in this scope"
+  <Comp if @open { w=320 } />          // ✗ cannot find type `w` in this scope
+  <Comp if @open { fill="red" } />     // ✓ `fill` is a marker struct
+  // after
+  <Comp if @open { w=320 } />          // ✓ the same rows an element tag accepts
+  ```
+
 - [ ] 🐛 **An `@name == "literal"` arm does not compile at HEAD** — `<g @vertical={vertical.clone()} if @vertical == "vertical" { col }>` fails with `E0283: type annotations needed … the type must implement PartialEq<&str>` in
   `crates/core/riode-facade/tests/group_page_snippets.rs`, which is a documentation page's own
   example. It is not the kebab work's: it fails the same way with the macro crate reverted, so it has

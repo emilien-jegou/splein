@@ -186,7 +186,7 @@ opens that dependency. It sits at 249 of its 250 plan lines, so the next item it
 
 | File | Feature | Created | Open | `[?]` | `[!]` | Status |
 | :--- | :--- | :--- | --: | --: | --: | :--- |
-| `clunky.md` | the DSL and external API as a reader meets it | 2026-12-16 | 15 | 0 | 0 | **open — priority 0**, ahead of the ladder (owner's call 2026-12-16): every item is something an app author hits while writing a view, and most are one spelling wide. **No `[PENDING]` left 2026-12-16: the handler sugar was decided.** Keep it, name it, document it —
+| `clunky.md` | the DSL and external API as a reader meets it | 2026-12-16 | 16 | 0 | 0 | **open — priority 0**, ahead of the ladder (owner's call 2026-12-16): every item is something an app author hits while writing a view, and most are one spelling wide. **No `[PENDING]` left 2026-12-16: the handler sugar was decided.** Keep it, name it, document it —
 the *expression* is the handler and a method path is called because Rust has no value for one, which
 is why `{close}` and `{count.increment}` differ without the rule being about braces at all. What the
 old item claimed (a field holding a closure being called instead) does not happen: it fails to
