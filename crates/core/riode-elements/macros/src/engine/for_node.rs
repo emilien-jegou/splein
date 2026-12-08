@@ -124,7 +124,7 @@ fn parse_header(
             return Err(syn::Error::new(
                 proc_macro2::Span::call_site(),
                 format!(
-                    "view!: `<for>` has no `{name}=` — it contributes rows, not a node, so style the parent `<Group>` instead"
+                    "view!: `<for>` has no `{name}=` — it contributes rows, not a node, so style the parent `<g>`, `<col>` or `<row>` instead"
                 ),
             ));
         }
@@ -157,7 +157,7 @@ fn parse_header(
         if split_at + 3 < rest.len() {
             return Err(syn::Error::new(
                 proc_macro2::Span::call_site(),
-                "view!: `<for>` takes only `key={…}` after the items — style the parent `<Group>` instead",
+                "view!: `<for>` takes only `key={…}` after the items — style the parent `<g>`, `<col>` or `<row>` instead",
             ));
         }
     }

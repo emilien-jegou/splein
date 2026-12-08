@@ -870,7 +870,7 @@ fn append_paragraph(out: TokenStream2, el: &Element) -> syn::Result<TokenStream2
                     if !SPAN_ATTRS.contains(&key.as_str()) {
                         return Err(syn::Error::new_spanned(
                             &attr.key,
-                            "view!: a <span> takes `fw`, `fs`, `color`, or `italic`",
+                            "view!: a <span> takes `fw`, `fs`, `color`, `italic`, `on:click`, or `selection`",
                         ));
                     }
                     let value = attr_value(&key, attr);
