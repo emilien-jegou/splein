@@ -93,6 +93,18 @@ framework's own grammar module — while `fill=` and `stroke=` do, because they 
 `Shape` is deliberately not in the prelude (the six paint *values* are), which is why the import is part
 of the example instead of an implicit.
 
+## A view that never settles, 2026-12-16
+
+Two pages, because the bug and its report live in different places. `38Components` gained `### What a
+loop looks like` in its axes section: an axis reads state the child owns, a prop writes configuration
+down, and wiring one into the other (`<Comp if @disabled { disabled=false } />`) flips on every pass.
+`52PanicBoundaries` gained `## The frame that never settles` — the `Unstable` kind, the message quoted
+as the terminal prints it, the 16-pass budget, the `detail` line per node, and the fact that repeats are
+the count.
+
+`52PanicBoundaries`' `kind` row also listed five kinds and the enum has six: `Unstable` was missing from
+the table.
+
 ## A spacing prop is one field, and an arm restores, 2026-12-16
 
 Two pages, one rule. `04MarginPadding` replaced "the side form" and "which declaration wins" with `## One
@@ -583,15 +595,6 @@ example must be *self-contained* (declare the helper, or use the real door), and
 fragment but an opening example may not.
 
 ## Queued from features
-
-- [ ] 🧭 **A view that never settles reports one row, and no page says the engine has a budget**
-  (behaviour change, 2026-12-16) — an axis that drives a prop whose evaluation writes it back (through
-  layout, the pointer, or the prop itself) used to spin the frame in silence. Both drains now stop at
-  their budget and file one `unstable` incident naming the stuck nodes, with repeats as a count.
-  - Why: "the window is at 100% CPU and the UI shivers" is the shape of this bug, and the page that
-    teaches `<Comp if @disabled { … } />` is exactly where a reader can write it.
-  - Where: the axes pages (a "what a loop looks like" note) and the incident/overlay page.
-  - Gate: the page shows the cycle, says the frame is bounded, and shows how the report reads.
 
 ## Found by the 2026-12-15 audit
 
