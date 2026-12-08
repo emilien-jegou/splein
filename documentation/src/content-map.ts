@@ -15,6 +15,7 @@ export const CONTENT: Record<string, string> = {
   "dynamic-prop": "../../components/sections/33DynamicProp.mdx",
   "effects": "../../components/sections/48Effects.mdx",
   "element-ref": "../../components/sections/32ElementRef.mdx",
+  "editable-text": "../../components/sections/70EditableText.mdx",
   "fill-stroke-radius": "../../components/sections/05FillStrokeRadius.mdx",
   "focus": "../../components/sections/49Focus.mdx",
   "font-family": "../../components/sections/35FontFamily.mdx",

@@ -63,6 +63,7 @@
     (include_str!("../src/components/sections/67Accessibility.mdx"), "67Accessibility.mdx", 10887964058816920704, 8991443312757363565),
     (include_str!("../src/components/sections/68Devtools.mdx"), "68Devtools.mdx", 5034118336361690806, 17084952398552885749),
     (include_str!("../src/components/sections/69PaintModel.mdx"), "69PaintModel.mdx", 15250847158458053455, 0),
+    (include_str!("../src/components/sections/70EditableText.mdx"), "70EditableText.mdx", 10896058113098758795, 6028750800891957167),
     (include_str!("../src/components/sections/libs-index.mdx"), "libs-index.mdx", 15120808741443826021, 0),
     (include_str!("../src/components/sections/libs/auth.mdx"), "libs/auth.mdx", 9980552596488256377, 2845385778265440786),
     (include_str!("../src/components/sections/libs/desktop.mdx"), "libs/desktop.mdx", 8661270989985718547, 18250680868589444449),

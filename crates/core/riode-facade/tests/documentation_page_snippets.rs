@@ -345,6 +345,12 @@ mod snippet_67accessibility_f1 {
 mod snippet_69paintmodel {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/69paintmodel.rs"));
 }
+mod snippet_70editabletext {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/70editabletext.rs"));
+}
+mod snippet_70editabletext_f0 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/70editabletext.f0.rs"));
+}
 
 /// Every page that carries an example: its source, its name, the hash of its template.
 const PAGES: &[(&str, &str, u64, u64)] = &include!(concat!(
