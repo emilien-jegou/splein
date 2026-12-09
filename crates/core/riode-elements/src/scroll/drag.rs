@@ -50,18 +50,9 @@ impl ScrollBindings {
                 -info.velocity.y
             };
             let mut motion = channel.motion.borrow_mut();
-            motion.held = false;
-            motion.v = velocity.clamp(-motion.gesture_cap(), motion.gesture_cap());
-            if motion.v == 0.0 {
-                // A click, not a flick: land where the drag left the offset, no momentum (§15.6).
-                let x = motion.x;
-                motion.place(x);
-            } else if self.bounce && (motion.x < 0.0 || motion.x > motion.max) {
-                motion.spring_back();
-            } else {
-                let v = motion.v;
-                motion.fling(v);
-            }
+            // One release, one policy: `ScrollMotion::release` owns what a let-go means in both
+            // cases — a band to return, a click, or a throw.
+            motion.release(velocity, self.bounce);
         }
         // One release, one settle per moving axis: a two-axis viewport snaps both channels, since a
         // sideways carousel and a vertical page can each have snap points.

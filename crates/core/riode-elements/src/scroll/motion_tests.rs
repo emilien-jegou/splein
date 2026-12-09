@@ -245,3 +245,136 @@ fn a_crawl_ramps_up_and_brakes_on_release() {
     assert!(m.x > before);
     assert!(m.v < 60.0, "the brake left {} px/s", m.v);
 }
+
+/// A bouncing axis has to be *pullable* past its end. On macOS the content offset really does leave
+/// the bounds while the gesture is live and `shown` is what compresses it — that compression is the
+/// band the user sees — so a wheel or a trackpad that keeps asking for content past the top must
+/// leave the offset there, not stop dead at the bound.
+#[test]
+fn a_bouncing_axis_can_be_pulled_past_its_end() {
+    let mut m = at(V, 300.0);
+    m.bounce = true;
+    // Eight notches at the top, each asking for 48 px of content that is not there.
+    for _ in 0..8 {
+        m.pull(-48.0, LAMBDA_WHEEL, f32::INFINITY);
+        m.step(1.0 / 60.0, 300.0, V);
+    }
+    assert!(
+        m.x < -1.0,
+        "the offset stopped at {} — a wheel cannot reach the band at all",
+        m.x
+    );
+    assert!(
+        m.shown() < -1.0,
+        "the band shows {} px at the top, which is a band nobody can see",
+        m.shown()
+    );
+    // Apple's resistance: 48 × 8 = 384 px of pull may not show more than a viewport of band, and the
+    // band saturates rather than growing linearly.
+    assert!(
+        m.shown() > -V,
+        "the band showed {} px, past the compression it is supposed to apply",
+        m.shown()
+    );
+}
+
+/// A live wheel gesture that ends has to spring back, exactly like a released drag. Without it the
+/// band is where the content stays: the wheel path is the one release that never got this.
+#[test]
+fn a_wheel_gesture_that_ends_springs_back() {
+    let mut m = at(V, 300.0);
+    m.bounce = true;
+    for _ in 0..8 {
+        m.pull(-48.0, LAMBDA_WHEEL, f32::INFINITY);
+        m.step(1.0 / 60.0, 300.0, V);
+    }
+    assert!(m.x < -1.0, "the fixture never left the bounds: x = {}", m.x);
+    m.spring_back();
+    assert_eq!(m.regime, Regime::Rubber);
+    let mut frames = 0;
+    while m.step(1.0 / 60.0, 300.0, V) {
+        frames += 1;
+        assert!(frames < 120, "the wheel's spring never settled (x = {})", m.x);
+    }
+    assert!(m.x.abs() < 1e-3, "settled at {} instead of the top", m.x);
+}
+
+/// A held axis owns its offset, so it is not "still moving": a finger holding the content past an end
+/// must not keep the frame loop awake, and must not report itself as active while nothing moves. This
+/// is what a lost pointer-up turns into — a viewport that asks for every frame forever and never moves.
+#[test]
+fn a_held_axis_that_is_out_of_bounds_does_not_ask_for_frames() {
+    let mut m = at(V, 300.0);
+    m.bounce = true;
+    m.place(0.0);
+    m.held = true;
+    // The finger has pulled the content 40 px into the band.
+    m.x = -40.0;
+    assert!(
+        !m.step(1.0 / 60.0, 300.0, V),
+        "a held axis asked for a frame while its offset was already the finger's"
+    );
+    assert!(
+        !m.is_active(),
+        "a held axis reports itself as active with nothing in flight and nothing to close"
+    );
+}
+
+/// A drag released past the end springs home whatever speed it carries. Pulling the content past the
+/// top and stopping before letting go is the ordinary way to use a trackpad, and it carries no
+/// velocity — which used to mean "a click, land where the drag left the offset", i.e. leave the band
+/// there forever, with no regime running and nothing left to return it.
+#[test]
+fn a_release_out_of_bounds_springs_even_without_speed() {
+    let mut m = at(V, 300.0);
+    m.bounce = true;
+    m.held = true;
+    m.x = -40.0;
+    m.release(0.0, true);
+    assert_eq!(
+        m.regime,
+        Regime::Rubber,
+        "a released band carrying no speed was left where it was"
+    );
+    let mut frames = 0;
+    while m.step(1.0 / 60.0, 300.0, V) {
+        frames += 1;
+        assert!(frames < 120, "the release never settled (x = {})", m.x);
+    }
+    assert!(m.x.abs() < 1e-3, "settled at {} instead of the top", m.x);
+}
+
+/// The speed a released band carries is the spring's initial velocity, not a fling's: a fast pull
+/// past the top decelerates into the bound rather than flying off toward the other end.
+#[test]
+fn a_release_out_of_bounds_takes_its_speed_into_the_spring() {
+    let mut m = at(V, 300.0);
+    m.bounce = true;
+    m.held = true;
+    m.x = -40.0;
+    m.release(400.0, true);
+    assert_eq!(m.regime, Regime::Rubber);
+    assert_eq!(m.v, 400.0, "the release kept its speed");
+    while m.step(1.0 / 60.0, 300.0, V) {}
+    assert!(m.x.abs() < 1e-3, "settled at {}", m.x);
+}
+
+/// Inside the bounds the old meaning stands, and it is the one worth keeping: a release with no speed
+/// is a click that lands where the drag stopped, and one with speed is a throw.
+#[test]
+fn a_release_inside_the_bounds_keeps_the_click_and_the_throw_apart() {
+    let mut click = at(V, 300.0);
+    click.bounce = true;
+    click.held = true;
+    click.x = 120.0;
+    click.release(0.0, true);
+    assert_eq!(click.regime, Regime::Idle);
+    assert_eq!(click.x, 120.0);
+
+    let mut throw = at(V, 300.0);
+    throw.bounce = true;
+    throw.held = true;
+    throw.x = 120.0;
+    throw.release(1000.0, true);
+    assert_eq!(throw.regime, Regime::Drive);
+}

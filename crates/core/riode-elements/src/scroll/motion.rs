@@ -128,6 +128,15 @@ pub struct ScrollMotion {
     pub reduced_motion: bool,
     /// A pointer gesture owns the offset, so nothing may move it. §15.7.
     pub held: bool,
+    /// This axis rubber-bands, refreshed with `max` and `viewport` every frame.
+    pub bounce: bool,
+    /// A wheel or a trackpad is pulling this axis past its end.
+    ///
+    /// A wheel is the one input that overscrolls. On macOS the content offset really does leave the
+    /// bounds while the gesture is live — `shown` compresses the excess, and that compression *is*
+    /// the band — so the aim has to be allowed out there, and `spring_back` on the gesture's end is
+    /// what brings it home. Keys, a reveal and an app-driven offset stay inside.
+    pulling: bool,
 }
 
 impl Default for ScrollMotion {
@@ -152,6 +161,8 @@ impl ScrollMotion {
             // that can change while a glide is in flight.
             reduced_motion: riode_core::foundation::reduced_motion(),
             held: false,
+            bounce: false,
+            pulling: false,
         }
     }
 
@@ -180,6 +191,24 @@ impl ScrollMotion {
         GESTURE_CAP * self.viewport.max(1.0)
     }
 
+    /// Adds one wheel or trackpad increment to the aim, past the end when this axis bounces.
+    ///
+    /// Separate from [`Self::nudge`] because the two differ in exactly one fact — whether the aim may
+    /// leave the bounds — and that fact is what makes a trackpad pull a band instead of a stop.
+    /// `span` bounds the buffer ahead the same way, so a fast flick cannot aim a viewport and a half
+    /// ahead and pay it back out over half a second.
+    pub fn pull(&mut self, dx: f32, lambda: f32, span: f32) {
+        if self.regime != Regime::Smooth {
+            self.target = self.x;
+        }
+        let aim = (self.target + dx).clamp(self.x - span, self.x + span);
+        self.target = aim;
+        self.lambda = lambda;
+        self.v_target = 0.0;
+        self.pulling = true;
+        self.regime = self.glide(Regime::Smooth);
+    }
+
     /// Aims at a position: wheel, keys or a reveal.
     ///
     /// The target is *not* clamped here: a reveal can be asked for before the first layout pass knows
@@ -189,6 +218,7 @@ impl ScrollMotion {
         self.target = target;
         self.lambda = lambda;
         self.v_target = 0.0;
+        self.pulling = false;
         self.regime = self.glide(Regime::Smooth);
     }
 
@@ -236,8 +266,32 @@ impl ScrollMotion {
         }
     }
 
+    /// Ends a gesture: what a release *means*, in one place.
+    ///
+    /// Out of bounds, it is a band to return, and the speed it carries is the spring's initial
+    /// velocity rather than a fling's — a fling that starts outside the bounds has nowhere to go.
+    /// That branch is not conditioned on the speed: pulling the content past the top and stopping
+    /// before letting go is the ordinary way to use a trackpad, and treating it as a click left the
+    /// band where the finger released it, with no regime running and nothing left to bring it home.
+    ///
+    /// Inside the bounds the old distinction stands: no speed is a click that lands where the drag
+    /// stopped, and speed is a throw.
+    pub fn release(&mut self, velocity: f32, bounce: bool) {
+        self.held = false;
+        self.v = velocity.clamp(-self.gesture_cap(), self.gesture_cap());
+        let out = self.x < 0.0 || self.x > self.max.max(0.0);
+        if bounce && out {
+            self.spring_back();
+        } else if self.v == 0.0 {
+            self.place(self.x);
+        } else {
+            self.fling(self.v);
+        }
+    }
+
     /// Springs back from an out-of-bounds offset: a gesture released past an end.
     pub fn spring_back(&mut self) {
+        self.pulling = false;
         if self.x < 0.0 || self.x > self.max.max(0.0) {
             self.rubber_bound = if self.x > 0.0 { self.max.max(0.0) } else { 0.0 };
             self.regime = self.glide(Regime::Rubber);
@@ -248,9 +302,26 @@ impl ScrollMotion {
     pub fn place(&mut self, x: f32) {
         self.x = x;
         self.target = x;
+        self.pulling = false;
         self.v = 0.0;
         self.v_target = 0.0;
         self.regime = Regime::Idle;
+    }
+
+    /// The range a position rule may aim within: the bounds, widened by one viewport of band while a
+    /// wheel is pulling and this axis bounces.
+    ///
+    /// One viewport is where [`Self::shown`] saturates, so it is the most band a pull can produce:
+    /// aiming further would only be paid back on release. An axis that does not bounce aims inside
+    /// the bounds, which is also what an unreached reveal gets — `bounce` is only ever set by a
+    /// resolve that has measured the viewport.
+    fn aim_range(&self) -> (f32, f32) {
+        let ceiling = self.max.max(0.0);
+        if self.pulling && self.bounce {
+            (-self.viewport, ceiling + self.viewport)
+        } else {
+            (0.0, ceiling)
+        }
     }
 
     /// Whether motion should jump: the per-motion override, or the platform preference.
@@ -290,7 +361,8 @@ impl ScrollMotion {
         };
         self.max = max.max(0.0);
         self.viewport = viewport.max(1.0);
-        self.target = self.target.clamp(0.0, self.max);
+        let (floor, ceiling) = self.aim_range();
+        self.target = self.target.clamp(floor, ceiling);
         if dt == 0.0 {
             return self.is_active();
         }
@@ -304,8 +376,10 @@ impl ScrollMotion {
             return false;
         }
         if self.held {
-            // The finger owns the offset; only the bounds bookkeeping above is ours.
-            self.target = self.x.clamp(0.0, self.max);
+            // The finger owns the offset, and owns it *whole*: the target follows `x` rather than the
+            // bounds, or a held band reports itself as a gap still to close — a viewport asking for
+            // every frame while nothing may move, which is what a lost pointer-up turns into.
+            self.target = self.x;
             self.v = 0.0;
             return false;
         }

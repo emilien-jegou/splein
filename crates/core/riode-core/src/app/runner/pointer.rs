@@ -83,7 +83,7 @@ impl PointerBridge {
                 false
             }
             WindowEvent::MouseWheel { delta, phase, .. } => {
-                self.on_wheel(*delta, *phase, scale, engine)
+                self.on_wheel(*delta, *phase, engine)
             }
             WindowEvent::KeyboardInput { event, .. } => self.on_keyboard(event, engine),
             WindowEvent::Ime(ime) => self.on_ime(ime, engine),
@@ -174,16 +174,12 @@ impl PointerBridge {
         &mut self,
         delta: MouseScrollDelta,
         phase: winit::event::TouchPhase,
-        scale: f64,
         engine: &mut Engine,
     ) -> bool {
         let Some(p) = self.position else {
             return false;
         };
-        let (dx, dy) = match delta {
-            MouseScrollDelta::LineDelta(x, y) => (x * 48.0, y * 48.0),
-            MouseScrollDelta::PixelDelta(pos) => (narrow::factor(pos.x / scale), narrow::factor(pos.y / scale)),
-        };
+        let (dx, dy) = wheel_delta(delta);
         let phase = scroll_phase(phase);
         // A zero-delta event is normally noise, but an ended gesture carries no delta and is the only
         // word the viewport gets that the fingers have lifted. Dropping it here is what made a
@@ -318,6 +314,26 @@ fn to_logical(position: winit::dpi::PhysicalPosition<f64>, scale: f64) -> Point 
     Point::new(narrow::factor(position.x / scale), narrow::factor(position.y / scale))
 }
 
+/// One wheel event's delta, in the engine's logical px.
+///
+/// The two winit deltas arrive in different units and only one of them needs converting:
+///
+/// - `PixelDelta` is already *logical*. winit documents it as a count to be multiplied by the
+///   window's scale factor to reach physical pixels, and the engine lays out in logical ones, so it
+///   passes through untouched. Dividing it by the factor — which is what this did — made a trackpad
+///   on a 2× display scroll at half speed and every other reading of the same gesture look wrong.
+/// - `LineDelta` is lines. A macOS wheel notch is three lines, and three lines of a 16 px line is
+///   48 px, which is the number the platform itself scrolls.
+fn wheel_delta(delta: MouseScrollDelta) -> (f32, f32) {
+    match delta {
+        MouseScrollDelta::LineDelta(x, y) => (x * LINES_TO_PX, y * LINES_TO_PX),
+        MouseScrollDelta::PixelDelta(pos) => (narrow::factor(pos.x), narrow::factor(pos.y)),
+    }
+}
+
+/// Logical px a line delta is worth: three of a 16 px line, which is one macOS wheel notch.
+const LINES_TO_PX: f32 = 48.0;
+
 /// The platform's touch phase, in engine words.
 ///
 /// Kept here rather than on [`GesturePhase`] so the input vocabulary stays backend-neutral: this file is
@@ -330,3 +346,7 @@ fn scroll_phase(phase: winit::event::TouchPhase) -> GesturePhase {
         winit::event::TouchPhase::Cancelled => GesturePhase::Cancelled,
     }
 }
+
+#[cfg(test)]
+#[path = "wheel_delta_tests.rs"]
+mod wheel_delta_tests;

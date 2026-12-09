@@ -151,6 +151,10 @@ impl ScrollClamp {
         let mut motion = self.motion.borrow_mut();
         motion.max = max;
         motion.viewport = view_extent.max(1.0);
+        // The motion decides what a wheel may aim at, and only this frame knows the axis bounces.
+        // Refreshed beside `max` and `viewport` for the same reason: the feel follows the live
+        // viewport, not the one that existed at mount.
+        motion.bounce = self.bounce;
         // An offset written from outside while nothing is moving is an intent, not a fight: adopt it,
         // so an app may still drive this signal directly.
         if motion.regime == Regime::Idle && prior_offset.is_finite() {

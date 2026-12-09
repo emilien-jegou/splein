@@ -56,6 +56,29 @@ and `Tiles` may not come back as a tag, an element, a `_attr` macro or a prelude
     follows `offset` in the same frame as the body; the frozen prefix does not move horizontally; a
     diagonal pan lands whole.
 
+## macOS parity
+
+- [ ] 🌀 **A wheel carries no acceleration.** The deltas are taken linearly: a notch is worth the same
+  whether it arrives from a slow nudge or a fast flick. macOS accelerates — a quick gesture scrolls
+  several times further per notch than a slow one — which is most of why the same content feels
+  slower here on a long page. The whole input is one number today (`wheel_delta`,
+  `app/runner/pointer.rs`), so there is nowhere for a speed-dependent curve to live.
+  - Why it matters: it is the target platform's *feel*, above every constant in `motion.rs`, and no
+    constant can stand in for it: an unaccelerated wheel is too slow when flicked and too fast when
+    nudged, which is exactly the report.
+  - Where: `app/runner/pointer.rs` (`wheel_delta`), which would need the inter-event interval and to
+    own a small state, or `ScrollMotion::pull`, which would need the gesture's own rate.
+  - Gate: two gestures of the same total delta, one delivered in 4 events over 200 ms and one in 16
+    over 800 ms, must not land the same distance.
+
+- [?] 🧭 **`LINES_TO_PX = 48` is a judgement, not a measurement.** One notch is three lines of a 16 px
+  line, which is what a macOS app with a 16 px font scrolls. The number matches the platform's own
+  arithmetic only for that line height; a platform layer that reports the app's real line height
+  would be right at any size, and nothing here verifies which value was actually used on screen.
+  - Where: `app/runner/pointer.rs` (`LINES_TO_PX`); `wheel_delta_tests` pins the number, not why.
+  - Gate: the authoritative line height for the platform, or a recorded gesture whose landed distance
+    is compared against the same gesture in a native view.
+
 ## Deferred
 
 - [!] ⚡ **Slot enforcement** — nothing forces a cell to size itself; a wrapper costs one node per

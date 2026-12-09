@@ -53,7 +53,7 @@ fn isolates_children(node: &LayoutNode) -> bool {
 fn skips_subtree(
     node: &LayoutNode,
     id: NodeId,
-    visual_screen: ResolvedRect,
+    paint_screen: ResolvedRect,
     viewport: ResolvedRect,
     is_stacking_root: bool,
 ) -> bool {
@@ -65,7 +65,7 @@ fn skips_subtree(
         && !dirty.contains(
             DirtyFlags::MEASURE | DirtyFlags::LAYOUT | DirtyFlags::PAINT | DirtyFlags::SCROLL,
         );
-    if visual_screen.overlaps(&viewport)
+    if paint_screen.overlaps(&viewport)
         || node.style.has_layer
         || is_stacking_root
         || !subtree_settled
@@ -80,7 +80,7 @@ fn skips_subtree(
                 "node={} key={} visual={:?} viewport={:?} reason=offscreen-settled",
                 id.packed(),
                 key,
-                visual_screen,
+                paint_screen,
                 viewport,
             ),
         );
@@ -127,14 +127,16 @@ pub(crate) fn compile_node_hierarchy(
             .multiply(&Transform::from_translation(painted.x, painted.y))
             .multiply(&node.effective_transform())
     };
-    let visual_screen = node.compute_paint_bounds(&own_tx, None);
+    // Paint bounds, not the box: a node whose box is just off the viewport still paints its shadow
+    // on screen, so culling on the box would cut every shadow at the viewport's edge.
+    let paint_screen = node.compute_paint_bounds(&own_tx, None);
     // A culled node keeps its flags (the early return skips the clear at the
     // end of this function), so culling a dirty node lets its parent replay
     // content that never included it — and nothing re-emits it on reveal.
     // Only settled subtrees cull: a dirty offscreen node encodes (once,
     // cheap) and clears together with its parent, so reveal always replays
     // complete content.
-    if skips_subtree(node, id, visual_screen, viewport, is_stacking_root) {
+    if skips_subtree(node, id, paint_screen, viewport, is_stacking_root) {
         chunk.content_complete = false;
         return;
     }
