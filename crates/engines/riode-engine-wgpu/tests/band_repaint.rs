@@ -89,12 +89,23 @@ fn full() -> DamageRegion {
 fn compare(got: &[u8], want: &[u8], what: &str) {
     let mut differing = 0usize;
     let mut first = None;
+    let (mut x0, mut y0, mut x1, mut y1) = (usize::MAX, usize::MAX, 0usize, 0usize);
     for i in 0..(WIDTH as usize * HEIGHT as usize) {
         let at = i * 4;
         if got[at..at + 4] != want[at..at + 4] {
             differing += 1;
-            first.get_or_insert((i % WIDTH as usize, i / WIDTH as usize));
+            let (x, y) = (i % WIDTH as usize, i / WIDTH as usize);
+            first.get_or_insert((x, y));
+            x0 = x0.min(x);
+            y0 = y0.min(y);
+            x1 = x1.max(x);
+            y1 = y1.max(y);
         }
+    }
+    if differing > 0 {
+        // The box of the disagreement is what says which way the frame is wrong: a band that did not
+        // move reads as two card-sized boxes at the old and the new y.
+        println!("{what}: {differing} px differ, box ({x0},{y0})..({x1},{y1})");
     }
     assert_eq!(
         differing, 0,
@@ -139,11 +150,18 @@ fn a_release_from_a_top_band_matches_a_full_redraw() {
 /// frame never erased, and the content target can be rebuilt from a placement that already moved.
 fn card_list(band: f32) -> Scene {
     let mut scene = Scene::new();
+    // One page, in its own chunk: the base colour is painted once, not once per card. A card chunk
+    // that carried the page's base quad would paint the page over every earlier card.
+    let mut page = scene.new_chunk(viewport(), Point::ZERO);
+    page.push(solid(viewport(), 0xFFFFFF));
+    scene.push_chunk(page);
     for row in 0..3 {
         let y = row as f32 * 60.0 + band;
         let rect = ResolvedRect::new(20.0, y, 200.0, 56.0);
-        let mut chunk = scene.new_chunk(viewport(), Point::ZERO);
-        chunk.push(solid(viewport(), 0xFFFFFF));
+        // The compiled chunk bounds are the box the damage walk measured, clipped by the viewport —
+        // not the viewport. A card half pulled out of the box therefore has short bounds, and the
+        // selection sees only that part.
+        let mut chunk = scene.new_chunk(rect.intersect(&viewport()), Point::ZERO);
         chunk.push(SceneCommand::BeginLayer {
             id: riode::scene::command::LayerId(row as u64 + 1),
             rect,

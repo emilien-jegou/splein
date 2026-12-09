@@ -109,8 +109,19 @@ impl TileChunkIndex {
     }
 
     /// Adds one chunk to the buckets its span covers.
+    ///
+    /// A chunk the grid cannot *place* goes in `outside`, exactly like one whose span does not fit
+    /// the grid: both mean "no bucket describes me", and the conservative answer to that is to be a
+    /// candidate for every query. It used to return early, which put the chunk in no bucket and in
+    /// no list — so no query ever answered with it and the renderer never drew it. `Tile::span`
+    /// answers `None` for a box that is not a positive finite rectangle, and a chunk bound can be
+    /// exactly that: `Clip::to_unbounded_rect` writes an infinity for an axis a clip does not cut,
+    /// and a clip that collapses leaves a zero-extent box. Content in the display list, alive in the
+    /// tree, and on screen only on a frame that repainted everything is too high a price for a
+    /// lookup that costs one more precise probe.
     fn bucket(&mut self, chunk: u32, span: Option<TileSpan>) {
         let Some(span) = span else {
+            self.outside.push(chunk);
             return;
         };
         if span.tiles() > MAX_TILES_PER_CHUNK {
@@ -131,6 +142,7 @@ impl TileChunkIndex {
     /// Takes one chunk back out of the buckets its previous span covered.
     fn unbucket(&mut self, chunk: u32, span: Option<TileSpan>) {
         let Some(span) = span else {
+            self.outside.retain(|candidate| *candidate != chunk);
             return;
         };
         if span.tiles() > MAX_TILES_PER_CHUNK {

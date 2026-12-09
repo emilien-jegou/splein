@@ -156,6 +156,32 @@ fn a_top_band_keeps_the_rows_that_are_still_in_view() {
             ));
         }
 
+        // A chunk can be in the scene and still never be drawn: the renderer's tile index refuses
+        // to bucket a box that is not a positive finite rectangle (`Tile::span` answers `None`), and
+        // a chunk no bucket holds is only selected on a frame that overflows the mask. So a chunk
+        // carrying a visible glyph must hand the grid a box it can tile.
+        for chunk in engine.scene().iter() {
+            let bounds = chunk.bounds;
+            let holds_glyphs = chunk
+                .commands
+                .iter()
+                .any(|c| matches!(c, riode_core::scene::SceneCommand::DrawGlyphs { .. }));
+            if !holds_glyphs {
+                continue;
+            }
+            let tillable = bounds.is_finite()
+                && bounds.width > 0.0
+                && bounds.height > 0.0
+                && riode_core::scene::tiles::Tile::span(bounds).is_some();
+            if !tillable {
+                failures.push(format!(
+                    "band {band:.2} (pull {pull}): a chunk with glyphs has bounds {bounds:?}, which \
+                     the tile index cannot bucket — the renderer will never select it, so the row \
+                     is in the scene and never on screen"
+                ));
+            }
+        }
+
         // And the frame must be able to restore what it draws: either it repaints the whole
         // viewport, or it moves the pixels and repaints the band the move exposed. What moved is
         // this frame's change in band, not the band itself — the band is a position, the move is

@@ -245,3 +245,57 @@ fn a_changed_position_list_is_rebuilt() {
     );
     assert_eq!(index.chunk_count(), 1);
 }
+
+/// A chunk the index cannot tile is a candidate for every query.
+///
+/// `Tile::span` answers `None` for a box that is not a positive finite rectangle, and `bucket`
+/// returned early on it — so the chunk landed in no bucket, in no list, and no query ever answered
+/// with it. A renderer reads an absent candidate as "nothing to draw", so such a chunk was drawn
+/// only on a frame that repainted everything: content present in the display list, alive in the
+/// tree, and never on screen until something forced a clear.
+///
+/// A box is untillable two ways, and both reach the index: `Clip::to_unbounded_rect` writes an
+/// infinity for an axis a clip does not cut, and a clip that collapsed leaves a zero-extent rect.
+/// The rule the index already states for a span that does not fit the grid applies to both — a
+/// chunk that cannot be placed is a candidate for every query, and the caller's precise probe
+/// decides.
+#[test]
+fn an_untillable_chunk_stays_a_candidate() {
+    let chunks = [
+        (
+            0u32,
+            ResolvedRect::new(0.0, 0.0, f32::INFINITY, 40.0),
+        ),
+        (1, ResolvedRect::new(10.0, 10.0, 0.0, 0.0)),
+        (2, rect(0.0, 0.0, 16.0, 16.0)),
+    ];
+    let index = TileChunkIndex::build(chunks.iter().copied(), viewport());
+    let mask = TileMask::from_rects([rect(0.0, 0.0, 1.0, 1.0)]);
+    let mut candidates = index.query(&mask);
+    candidates.sort_unstable();
+    candidates.dedup();
+    assert!(
+        candidates.contains(&0),
+        "a chunk whose box carries an infinity is never a candidate, so the renderer never draws \
+         it: {candidates:?}"
+    );
+    assert!(candidates.contains(&2), "the tiled chunk went missing: {candidates:?}");
+}
+
+/// And a chunk that becomes untillable after the index was built — the patched path.
+#[test]
+fn a_chunk_that_stops_being_tillable_stays_a_candidate() {
+    let first = [(0u32, rect(0.0, 0.0, 16.0, 16.0))];
+    let mut index = TileChunkIndex::build(first.iter().copied(), viewport());
+    let mask = TileMask::from_rects([rect(0.0, 0.0, 1.0, 1.0)]);
+    assert!(index.query(&mask).contains(&0));
+
+    // The same chunk, now clipped to nothing: the span it was bucketed under is gone.
+    let second = [(0u32, ResolvedRect::new(0.0, 0.0, 0.0, 0.0))];
+    index.update(&second, viewport());
+    let mask = TileMask::from_rects([rect(0.0, 0.0, 1.0, 1.0)]);
+    assert!(
+        index.query(&mask).contains(&0),
+        "a chunk that stopped being tillable vanished from every query"
+    );
+}
