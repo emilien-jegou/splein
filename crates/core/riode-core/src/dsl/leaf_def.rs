@@ -83,13 +83,21 @@ impl ElementNode for LeafDef {
         clean_orphaned_children(runtime, arena, router, id);
         let _eval_node = crate::reactive::context::enter_node(id, arena);
 
+        // A paint prop whose value is read installs the rule the *node style* already takes: the
+        // bundle is `style.paint` on a leaf exactly as on a box, so a live `rounded`/`mask`/`shadow`
+        // is one binding and no per-leaf plumbing. A leaf whose paint props were all values keeps
+        // carrying none.
+        let paint_rule = self.props.paint_rule();
+        let paint_dynamic = self.paint_dynamic || paint_rule.is_some();
         let m_sub = self
             .dynamic
             .then(|| router.measure_sub(id, &mut runtime.borrow_mut()));
-        let p_sub = self
-            .paint_dynamic
-            .then(|| router.paint_sub(id, &mut runtime.borrow_mut()));
-        let bindings = NodeBindings::from_store(self.bindings.clone());
+        let p_sub = paint_dynamic.then(|| router.paint_sub(id, &mut runtime.borrow_mut()));
+        let mut store = self.bindings.clone();
+        if let Some(rule) = paint_rule.clone() {
+            store.paint = Some(rule);
+        }
+        let bindings = NodeBindings::from_store(store);
         arena.get_mut(id).state.core.bindings = bindings.clone();
 
         let fresh = Rc::clone(&self.primitive);
@@ -142,6 +150,20 @@ impl ElementNode for LeafDef {
             arena.get_mut(id).state.leaf_state = None;
         }
         apply_leaf_style(arena, id, &self.props, change.dirty);
+        // The live half of the bundle, read under the paint subscriber so the first value is on the
+        // node *and* the reads are registered: a rule evaluated outside an observer would paint the
+        // right pixels once and never hear about the next write.
+        if let (Some(sub), Some(rule)) = (p_sub, paint_rule) {
+            runtime
+                .borrow_mut()
+                .push_observer(Observer::Subscriber(sub));
+            let paint = rule();
+            runtime.borrow_mut().pop_observer();
+            let node = arena.get_mut(id);
+            if node.style.paint != paint {
+                node.style.paint = paint;
+            }
+        }
         arena.get_mut(id).kind = NodeKind::Leaf(fresh);
         // A keyed leaf that comes back is the same row, not a new one, so a selection that was
         // destroyed with it belongs here again. The memory is scoped to the live selection (it is

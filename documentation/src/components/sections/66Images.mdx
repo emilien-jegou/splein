@@ -133,9 +133,19 @@ on the picture itself:
 ```
 
 `rounded`, `mask`, `shadow`, `stroke`, `outline`, `shape`, `glass` — every named paint prop the box
-takes — reaches the leaf's layer, and asking for one asks for the layer it runs on. The leaf's own
-words keep their own meaning: `fit`, `tint` and `src` are the picture's, not paint vocabulary, and on a
-`<vec>` a `stroke=` is the *path's* stroke rather than a ring around the box.
+takes — reaches the leaf's layer, and asking for one asks for the layer it runs on. They are live the
+way the box's are: a value lands on the layer, a signal or a producer is re-read on the paint drain, so
+`<img rounded={theme.radius}>` follows a theme without rebuilding the leaf.
+
+```rust
+#[component]
+pub fn Avatar(radius: Signal<f32>) -> impl IntoElement {
+    view! { <img src="./avatar.png" w=48 h=48 rounded={radius} /> }
+}
+```
+
+The leaf's own words keep their own meaning: `fit`, `tint` and `src` are the picture's, not paint
+vocabulary, and on a `<vec>` a `stroke=` is the *path's* stroke rather than a ring around the box.
 
 ## A remote picture is bounded
 

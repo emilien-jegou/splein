@@ -59,7 +59,7 @@
     (include_str!("../src/components/sections/63Hooks.mdx"), "63Hooks.mdx", 16508782264216145782, 14861908796662361206),
     (include_str!("../src/components/sections/64Primitives.mdx"), "64Primitives.mdx", 12333739046719858336, 10132338801450391967),
     (include_str!("../src/components/sections/65Gestures.mdx"), "65Gestures.mdx", 16582288483909498161, 13966880486860051567),
-    (include_str!("../src/components/sections/66Images.mdx"), "66Images.mdx", 10376895087426087177, 14275438745967420771),
+    (include_str!("../src/components/sections/66Images.mdx"), "66Images.mdx", 10376895087426087177, 320009680715762344),
     (include_str!("../src/components/sections/67Accessibility.mdx"), "67Accessibility.mdx", 11151225036625996860, 16037595883295914641),
     (include_str!("../src/components/sections/68Devtools.mdx"), "68Devtools.mdx", 603823857947026710, 5425105371366284511),
     (include_str!("../src/components/sections/69PaintModel.mdx"), "69PaintModel.mdx", 15250847158458053455, 0),

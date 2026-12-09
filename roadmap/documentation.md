@@ -844,9 +844,12 @@ author imports nothing. **The leaf's own words win**: `schema::leaf_owned(tag, n
 leaf's own setters (`fit`/`tint`/`src` on an image; `d`/`path`/`fill`/`stroke`/`dash` on a `<vec>`),
 because `stroke` on a vector is the *path's* stroke and not a ring around the box.
 
-A leaf prop is a value, not a producer: a leaf's paint carries no binding table, so a closure is read
-once. That is recorded here rather than pretended away — a live paint prop on a leaf is a
-leaf-binding feature.
+A leaf prop was a value, not a producer, when this page was written: a leaf's paint carried no binding
+table, so a closure was read once. **2026-12-08: it is a producer now** — `LeafBuilder::prop` keeps the
+`Prop`, and `LeafProps::paint_rule` puts the bundle on the node as a `paint` binding, the rule every box
+already had, so a live `rounded`/`mask`/`shadow` on `<img>`/`<svg>`/`<vec>` is one rule and no per-leaf
+plumbing. Pinned by `leaf_paint_probe.rs`
+(`a_live_paint_prop_is_read_on_the_drain_not_at_the_build`).
 
 Pages: `66Images` gained "A picture is a leaf, and a leaf paints" (compiled), and `39Gotchas`' row
 about ignored corners now says why. Pinned by

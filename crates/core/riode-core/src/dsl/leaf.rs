@@ -6,6 +6,17 @@ use crate::foundation::{
     Anchor, AspectRatio, Key, LayerPaint, Mask, Padding, Position, Size, Sizing,
 };
 
+/// One leaf paint prop whose value is not known until it is read: a producer, a signal or a
+/// provider read on `<img rounded={r}>`.
+///
+/// It is kept rather than evaluated because a leaf's bundle lands on its *node style*, and the
+/// scheduler already re-evaluates a `paint` binding there — so a live bundle prop costs one rule, the
+/// same rule a `<g rounded={r}>` costs, and no per-leaf plumbing.
+#[derive(Clone)]
+pub struct LivePaintWrite {
+    apply: std::rc::Rc<dyn Fn(&mut LayerPaint)>,
+}
+
 /// The outer layout properties every leaf element shares.
 #[derive(Clone)]
 pub struct LeafProps {
@@ -45,6 +56,8 @@ pub struct LeafProps {
     /// events routed to it. Without this field a leaf ref bound happily and
     /// then received nothing, because nothing installed its listener table.
     pub element_ref: Option<super::element_ref::ElementRef>,
+    /// The paint props whose value is not known until it is read — see [`LivePaintWrite`].
+    pub live_paint: Vec<LivePaintWrite>,
 }
 
 impl Default for LeafProps {
@@ -70,11 +83,32 @@ impl Default for LeafProps {
             paint: LayerPaint::default(),
             handlers: Default::default(),
             element_ref: None,
+            live_paint: Vec::new(),
         }
     }
 }
 
 impl LeafProps {
+    /// The rule a live paint prop installs, when there is one: the bundle restated from the value
+    /// the caller wrote, plus every write whose value is read.
+    ///
+    /// `None` for a leaf whose paint props were all values, so a static leaf carries no rule and
+    /// re-paints exactly as it did before the feature existed.
+    pub fn paint_rule(&self) -> Option<std::rc::Rc<dyn Fn() -> LayerPaint>> {
+        if self.live_paint.is_empty() {
+            return None;
+        }
+        let base = self.paint.clone();
+        let writes = self.live_paint.clone();
+        Some(std::rc::Rc::new(move || {
+            let mut paint = base.clone();
+            for write in &writes {
+                (write.apply)(&mut paint);
+            }
+            paint
+        }))
+    }
+
     /// Binds a `ref={...}` handle to this leaf.
     ///
     /// A portal anchor is ignored: a leaf mounts no children, so there is nothing for one to land
@@ -216,17 +250,25 @@ pub trait LeafBuilder: CoreElement + Sized {
     /// the layer: without it the stage would run on a surface a leaf never draws, which is a prop
     /// that changes nothing.
     ///
-    /// The prop is a value: a leaf's paint carries no binding table, so a producer closure is read
-    /// once here rather than kept. A live paint prop on a leaf is a leaf-binding feature, not a
-    /// second spelling of this one.
+    /// The prop is live in the same sense `<g rounded={r}>` is: a value lands on the bundle now, and
+    /// a producer, a signal or a provider read is kept and restated on the paint drain. The bundle is
+    /// the leaf's *node style*, so the rule is the one every box already has — no per-leaf plumbing.
     fn prop<P: crate::dsl::GroupViewProp>(mut self, args: impl IntoProp<P::Args>) -> Self
     where
         P::Args: Clone,
     {
-        let value = P::build(args.into_prop().evaluate());
+        let prop = args.into_prop();
         let leaf = self.leaf();
         leaf.has_layer = true;
-        P::apply(value, &mut leaf.paint);
+        if prop.is_dynamic() {
+            leaf.live_paint.push(LivePaintWrite {
+                apply: std::rc::Rc::new(move |paint: &mut LayerPaint| {
+                    P::apply(P::build(prop.evaluate()), paint)
+                }),
+            });
+        } else {
+            P::apply(P::build(prop.evaluate()), &mut leaf.paint);
+        }
         self
     }
 

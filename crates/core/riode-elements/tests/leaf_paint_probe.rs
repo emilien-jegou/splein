@@ -15,8 +15,13 @@
 //! applies it to `LeafProps::paint` — the same marker and the same `apply_group`, so a leaf and a box
 //! cannot disagree about what `rounded` means.
 
-use riode_core::dsl::{IntoElement, LeafBuilder};
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use riode_core::dsl::{Element, IntoElement, LeafBuilder};
 use riode_core::foundation::Mask;
+use riode_core::reactive::{use_signal, Cx, ReactiveRuntime};
+use riode_core::runtime::Engine;
 use riode_core::scene::ImageSource;
 use riode_elements::vector as vec;
 use riode_primitives::primitives::MaskBox;
@@ -84,4 +89,90 @@ fn clip_is_not_a_paint_prop() {
 
     assert!(leaf.props.clip);
     assert!(!leaf.props.has_layer, "a clip needs no layer of its own");
+}
+
+/// A producer is kept, not read once: the same rule `<g rounded={r}>` installs.
+#[test]
+fn a_live_paint_prop_installs_a_rule() {
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    let cx = Cx::new(Rc::clone(&runtime));
+    let radius = cx.enter(|| use_signal(12.0f32));
+
+    let leaf = picture().prop::<rounded>(radius).into_leaf();
+    assert!(
+        leaf.props.paint_rule().is_some(),
+        "a live prop keeps the write instead of reading it once"
+    );
+    assert!(leaf.props.has_layer, "and it still asks for the layer");
+
+    let static_leaf = picture().prop::<rounded>(12.0).into_leaf();
+    assert!(
+        static_leaf.props.paint_rule().is_none(),
+        "a value states itself once and carries no rule"
+    );
+}
+
+/// The read belongs to the drain, not to the build: a producer is evaluated per paint pass, so a
+/// write reaches the layer. The counter is the assertion because the bundle's shape compares by
+/// pass count (a `LayerPaint` does not carry the radius in its equality), and what has to be true
+/// either way is *when* the value is read.
+#[test]
+fn a_live_paint_prop_is_read_on_the_drain_not_at_the_build() {
+    thread_local! {
+        static READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
+    READS.with(|reads| reads.set(0));
+
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    runtime.borrow_mut().begin_build_window();
+    let cx = Cx::new(Rc::clone(&runtime));
+    let radius = cx.enter(|| use_signal(4.0f32));
+    let element = cx.enter_keyed("picture", || {
+        let read = move || {
+            READS.with(|reads| reads.set(reads.get() + 1));
+            radius.get()
+        };
+        Element::new(picture().prop::<rounded>(read).into_leaf())
+    });
+    assert_eq!(
+        READS.with(|reads| reads.get()),
+        0,
+        "the build kept the write instead of reading it"
+    );
+
+    let mut engine = Engine::with_runtime(Rc::clone(&runtime), element, 40, 40);
+    runtime.borrow_mut().end_build_window(true);
+    engine.advance(1.0 / 60.0);
+    engine.frame();
+    let after_mount = READS.with(|reads| reads.get());
+    assert!(
+        after_mount > 0,
+        "the first paint drain read the value"
+    );
+    let layers = layer_paints(&engine);
+    assert_eq!(layers.len(), 1, "the layer the shape runs on");
+    assert!(layers[0].shape.is_some(), "with the shape the prop states");
+
+    radius.set(20.0);
+    engine.advance(1.0 / 60.0);
+    engine.frame();
+    assert!(
+        READS.with(|reads| reads.get()) > after_mount,
+        "a write dirtied the node and the drain read the value again"
+    );
+}
+
+/// Every isolated layer or surface the compiled scene stamps, in draw order.
+fn layer_paints(engine: &Engine) -> Vec<riode_core::foundation::LayerPaint> {
+    let mut paints = Vec::new();
+    for chunk in engine.scene().iter() {
+        for command in chunk.commands.iter() {
+            if let riode_core::scene::SceneCommand::BeginLayer { paint, .. }
+            | riode_core::scene::SceneCommand::DrawSurface { paint, .. } = command
+            {
+                paints.push(paint.clone());
+            }
+        }
+    }
+    paints
 }
