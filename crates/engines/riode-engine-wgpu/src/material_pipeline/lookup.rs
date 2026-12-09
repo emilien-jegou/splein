@@ -57,7 +57,7 @@ impl MaterialPipelineCache {
         &mut self,
         spec: MaterialPipelineSpec<'_>,
     ) -> Option<Rc<MaterialPipelineEntry>> {
-        let slot = spec.signature ^ u64::from(spec.replace);
+        let slot = (spec.signature, spec.replace);
         if let Some(entry) = self.pipelines.get(&slot) {
             return Some(entry.clone());
         }

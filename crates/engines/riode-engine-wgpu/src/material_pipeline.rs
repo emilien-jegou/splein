@@ -180,7 +180,12 @@ pub(crate) struct EffectPipelineEntry {
 }
 
 pub(crate) struct MaterialPipelineCache {
-    pipelines: FxHashMap<u64, Rc<MaterialPipelineEntry>>,
+    /// Keyed on the composition signature *and* the `replace` arm.
+    ///
+    /// The signature used to be folded with the flag (`signature ^ u64::from(replace)`), so two
+    /// compositions one bit apart in the hash shared a slot and the second arm of one of them was
+    /// handed the other's blend.
+    pipelines: FxHashMap<(u64, bool), Rc<MaterialPipelineEntry>>,
     effects: FxHashMap<u64, Rc<EffectPipelineEntry>>,
     /// Compiled modules, bounded and evicted least-recently-used: the group a frame is about to
     /// draw again must not be the one that goes.
