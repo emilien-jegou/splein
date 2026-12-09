@@ -34,6 +34,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use riode::foundation::{Color, Point, ResolvedRect};
+use riode::scene::{chunk_base, lower_chunk, PlacedGlyphs, SceneSink};
 use riode::input::{GesturePhase, WheelInfo};
 use riode::prelude::*;
 use riode::reactive::ReactiveRuntime;
@@ -48,6 +49,9 @@ const DT: f32 = 1.0 / 60.0;
 /// Two places the wheel is aimed, because a lens is not a passive rectangle: a card under the
 /// pointer carries hover state, and its backdrop is whatever the page painted under it this frame.
 const AIMS: [Point; 2] = [Point::new(590.0, 300.0), Point::new(180.0, 130.0)];
+/// Where a drag takes hold: near the top of the page, so the pull has the whole window to travel
+/// through and the pointer stays inside it.
+const GRAB: Point = Point::new(590.0, 60.0);
 /// How many idle frames after the release the band takes to spring home.
 const SETTLE_FRAMES: usize = 12;
 
@@ -166,8 +170,22 @@ fn boot(arm: &Arm) -> Engine {
     engine
 }
 
-fn wheel(aim: Point, delta_y: f32, phase: GesturePhase) -> WheelInfo {
-    WheelInfo {
+/// What one step feeds the engine.
+///
+/// A wheel and a drag are not the same gesture: a wheel asks for a distance, a drag *holds* the
+/// content where the pointer put it. The band a drag can reach is therefore deeper than a wheel's,
+/// and it is where the owner's report comes from.
+enum Input {
+    Wheel(WheelInfo),
+    Grab(Point),
+    Drag(Point),
+    Release(Point),
+}
+
+type Steps = Vec<(&'static str, Option<Input>)>;
+
+fn wheel(aim: Point, delta_y: f32, phase: GesturePhase) -> Input {
+    Input::Wheel(WheelInfo {
         position: aim,
         delta_x: 0.0,
         delta_y,
@@ -176,16 +194,16 @@ fn wheel(aim: Point, delta_y: f32, phase: GesturePhase) -> WheelInfo {
         alt: false,
         ctrl: false,
         meta: false,
-    }
+    })
 }
 
-/// One scroll gesture: every notch, in order, then the release.
+/// One wheel gesture: every notch, in order, then the release.
 ///
 /// Positive `delta_y` is scroll-up intent, so a positive notch at the top of the page is what
 /// reaches the band; a negative one walks down the page. The release is a zero-delta `Ended`, which
 /// carries no delta but is the only word that says the fingers lifted.
-fn gestures(aim: Point) -> Vec<(&'static str, Option<WheelInfo>)> {
-    let mut out: Vec<(&'static str, Option<WheelInfo>)> = Vec::new();
+fn wheel_steps(aim: Point) -> Steps {
+    let mut out: Steps = Vec::new();
     for _ in 0..6 {
         out.push(("down", Some(wheel(aim, -120.0, GesturePhase::Moved))));
     }
@@ -211,8 +229,63 @@ fn gestures(aim: Point) -> Vec<(&'static str, Option<WheelInfo>)> {
     out
 }
 
-/// Runs the gesture and returns one line per frame that differed from a full redraw.
-fn sweep(arm: &Arm, aim: Point) -> Vec<String> {
+/// How far one drag step walks the pointer, in window px.
+const DRAG_STEP: f32 = 70.0;
+/// Drag steps before the pointer lifts. Together they are a pull of most of the window.
+const DRAG_STEPS: usize = 10;
+
+/// A drag that pulls the page past its top edge and lets go.
+///
+/// This is the gesture the owner reports: pull the content down from the top, hold it there, release.
+/// It reaches a deeper band than a wheel can, because a drag *is* the position rather than a request
+/// for one.
+fn drag_steps(from: Point) -> Steps {
+    let mut out: Steps = Vec::new();
+    out.push(("grab", Some(Input::Grab(from))));
+    let mut at = from;
+    for _ in 0..DRAG_STEPS {
+        at = Point::new(at.x, at.y + DRAG_STEP);
+        out.push(("pull", Some(Input::Drag(at))));
+    }
+    out.push(("let go", Some(Input::Release(at))));
+    for _ in 0..SETTLE_FRAMES {
+        out.push(("settle", None));
+    }
+    out
+}
+
+/// Every glyph's device y in the frame's scene: the content's own position, read off the text.
+struct GlyphYs(Vec<f32>);
+
+impl SceneSink for GlyphYs {
+    fn push_clip(&mut self, _c: &riode::scene::PlacedClip) {}
+    fn pop_clip(&mut self) {}
+    fn glyphs(&mut self, g: &PlacedGlyphs) {
+        self.0.push(
+            g.transform
+                .transform_point(Point::new(g.origin.x, g.origin.y))
+                .y,
+        );
+    }
+}
+
+/// The topmost text on screen: where the page's first line actually is.
+fn top_glyph(engine: &Engine) -> Option<f32> {
+    let mut sink = GlyphYs(Vec::new());
+    for chunk in engine.scene().iter() {
+        lower_chunk(&chunk.commands, &chunk_base(chunk), &mut sink);
+    }
+    sink.0.into_iter().fold(None, |acc: Option<f32>, y| {
+        Some(acc.map_or(y, |a| a.min(y)))
+    })
+}
+
+/// Runs the steps and returns one line per frame that broke a claim.
+///
+/// Two claims per frame: the damaged frame equals a full redraw of the same scene, and no layer's
+/// own box went unpainted. The second is the one a pixel comparison can miss when both arms are
+/// missing the same card.
+fn sweep(arm: &Arm, steps: Steps) -> Vec<String> {
     let mut engine = boot(arm);
     engine.frame();
 
@@ -220,17 +293,18 @@ fn sweep(arm: &Arm, aim: Point) -> Vec<String> {
     let (mut shadow, mut shadow_rb) = arm.fresh();
     let baseline = arm.paint(&mut shadow, &mut shadow_rb, engine.scene(), &arm.full_damage());
     arm.paint(&mut kept, &mut kept_rb, engine.scene(), &arm.full_damage());
-    assert!(
-        arm.ink(&baseline) > 1000,
-        "the page inks nothing to begin with"
-    );
+    let rest_ink = arm.ink(&baseline);
+    assert!(rest_ink > 1000, "the page inks nothing to begin with");
 
-    let steps = gestures(aim);
     let total = steps.len();
     let mut failures = Vec::new();
     for (index, (what, input)) in steps.into_iter().enumerate() {
-        if let Some(wheel) = input {
-            engine.queue_wheel_event(wheel);
+        match input {
+            Some(Input::Wheel(wheel)) => engine.queue_wheel_event(wheel),
+            Some(Input::Grab(p)) => engine.queue_pointer_down(p.x, p.y),
+            Some(Input::Drag(p)) => engine.queue_pointer_move(p.x, p.y),
+            Some(Input::Release(p)) => engine.queue_pointer_up(p.x, p.y),
+            None => {}
         }
         engine.advance(DT);
         engine.frame();
@@ -268,41 +342,116 @@ fn sweep(arm: &Arm, aim: Point) -> Vec<String> {
             ));
         }
 
+        // How much of the page is actually on screen, not merely equal to the other arm: both arms
+        // render the *same* scene, so a scene that lost its cards makes them agree on nothing. The
+        // floor is a quarter of the resting ink, which is well under what a scroll shows: measured
+        // through a wheel the ink bottoms at 83k of a resting 167k (a page scrolled onto its empty
+        // middle), and through a band at 114k. A page that lost its cards keeps the text only, which
+        // is a twentieth of this page — so the floor separates the two by more than an octave.
         let inked = arm.ink(&got);
-        if inked < 1000 {
+        if inked * 4 < rest_ink {
             failures.push(format!(
-                "step {index}/{total} ({what}): the frame inks {inked} px, so the page is not on \
-                 screen"
+                "step {index}/{total} ({what}): the frame inks {inked} px against {rest_ink} at \
+                 rest, so the page is not on screen"
             ));
         }
     }
     failures
 }
 
-fn report(arm: &Arm, aim: Point, failures: &[String]) {
+fn report(arm: &Arm, what: &str, frames: usize, failures: &[String]) {
     assert!(
         failures.is_empty(),
-        "at density {} with the wheel at {aim:?}, the scrolled page does not equal a full redraw \
-         on {} of {} frames:\n{}",
+        "at density {}, {what}: the page does not equal a full redraw on {} of {frames} frames:\n{}",
         arm.density,
         failures.len(),
-        gestures(aim).len(),
         failures.join("\n")
     );
 }
 
 #[test]
-fn a_scrolled_page_equals_a_full_redraw_at_density_one() {
-    let arm = Arm::at(1.0);
-    for aim in AIMS {
-        report(&arm, aim, &sweep(&arm, aim));
+fn a_wheel_scroll_equals_a_full_redraw() {
+    for density in [1.0, 2.0] {
+        let arm = Arm::at(density);
+        for aim in AIMS {
+            let steps = wheel_steps(aim);
+            let frames = steps.len();
+            let failures = sweep(&arm, steps);
+            report(&arm, &format!("a wheel at {aim:?}"), frames, &failures);
+        }
     }
 }
 
 #[test]
-fn a_scrolled_page_equals_a_full_redraw_at_density_two() {
-    let arm = Arm::at(2.0);
-    for aim in AIMS {
-        report(&arm, aim, &sweep(&arm, aim));
+fn a_dragged_band_equals_a_full_redraw() {
+    for density in [1.0, 2.0] {
+        let arm = Arm::at(density);
+        let steps = drag_steps(GRAB);
+        let frames = steps.len();
+        let failures = sweep(&arm, steps);
+        report(&arm, "a drag past the top", frames, &failures);
+    }
+}
+
+/// The band is a *displacement of the content*, not a new position for it: let go and the page must
+/// come back, and it must come back *by itself* — an event-driven loop only runs the frames the
+/// engine asks for, so a spring that is still running while `has_active_motion` says no is a page
+/// frozen mid-pull, waiting for the next mouse move to be finished.
+#[test]
+fn a_band_let_go_outside_the_window_still_returns() {
+    let arm = Arm::at(1.0);
+    let mut engine = boot(&arm);
+    engine.frame();
+    let rest = top_glyph(&engine).expect("the page draws text at rest");
+
+    // The pointer walks out of the window and lets go there, which is what pulling a page down by
+    // hand does: the hand travels further than the pane. A release the viewport never hears would
+    // leave the axis held, and a held axis has no release to spring from.
+    let mut at = GRAB;
+    engine.queue_pointer_down(at.x, at.y);
+    let mut deepest = rest;
+    for _ in 0..40 {
+        at = Point::new(at.x, at.y + DRAG_STEP);
+        engine.queue_pointer_move(at.x, at.y);
+        engine.advance(DT);
+        engine.frame();
+        if let Some(top) = top_glyph(&engine) {
+            deepest = deepest.max(top);
+        }
+    }
+    engine.queue_pointer_up(at.x, at.y);
+    engine.advance(DT);
+    engine.frame();
+
+    let pulled = top_glyph(&engine).expect("the page draws text while pulled");
+    assert!(
+        pulled > rest + 40.0,
+        "the drag never pulled the page anywhere: the topmost text is at {pulled:.1} against a \
+         rest of {rest:.1}, so this probe is not driving a band"
+    );
+
+    // Now nothing but the engine's own motion: no input, and no frame the engine did not ask for.
+    let mut frames = 0;
+    loop {
+        let Some(top) = top_glyph(&engine) else {
+            panic!("the page stopped drawing text while the band was coming home")
+        };
+        if (top - rest).abs() <= 2.0 {
+            break;
+        }
+        assert!(
+            engine.has_active_motion(),
+            "the band is still displaced {:.1} px ({top:.1} against a rest of {rest:.1}) and the \
+             engine asks for no further frame after {frames} of them: the page freezes mid-pull",
+            top - rest
+        );
+        assert!(
+            frames < 120,
+            "the band is still displaced {:.1} px after {frames} frames of its own motion",
+            top - rest
+        );
+        engine.advance(DT);
+        engine.frame();
+        frames += 1;
     }
 }
