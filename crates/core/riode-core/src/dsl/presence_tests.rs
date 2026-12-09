@@ -261,3 +261,30 @@ fn a_removed_child_with_an_exit_stays_mounted_then_purges() {
         "purged once the exit reported done"
     );
 }
+
+#[test]
+fn a_reentry_revives_the_leaver_instead_of_purging_it() {
+    // The flip: removed, kept as a leaver, then taken back before the run lands. Reuse is the
+    // only way a removal is undone, so it is the only place the revival can be missed — and when
+    // it is, the run survives the re-entry and the presence step purges a live child.
+    let (mut engine, on) = leaver_engine();
+    on.set(false);
+    engine.advance(1.0 / 60.0);
+    engine.frame();
+    assert!(
+        engine.rect(Key::from("leaver")).is_some(),
+        "kept mounted while the exit runs"
+    );
+    on.set(true);
+    engine.advance(1.0 / 60.0);
+    engine.frame();
+    // Well past the 0.2s exit: the run was cancelled, so nothing may purge the child.
+    for _ in 0..30 {
+        engine.advance(1.0 / 60.0);
+        engine.frame();
+    }
+    assert!(
+        engine.rect(Key::from("leaver")).is_some(),
+        "a re-entered child outlives the run its re-entry cancelled"
+    );
+}

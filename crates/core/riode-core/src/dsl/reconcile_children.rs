@@ -105,6 +105,11 @@ pub(crate) fn reconcile_children(
                 let elem = elements[new_idx].take().expect("Child already consumed");
                 let key = new_keys[new_idx].take();
                 let exit_mode = elem.presence_mode();
+                // Taking a child back is a revival, not a fresh reconcile: its exit run is still
+                // in flight from the frame that removed it, and the presence step would keep
+                // advancing that run over a node the parent now holds — purging a live child. One
+                // door, because reuse is the only way a removal is ever undone.
+                arena.end_leave(*old);
                 let child_id = reconcile_guarded(runtime, arena, router, Some(*old), elem);
                 arena.get_mut(child_id).state.core.exit_mode = exit_mode.unwrap_or_default();
                 arena.bind_key(key, child_id);

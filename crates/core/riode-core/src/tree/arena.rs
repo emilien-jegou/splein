@@ -632,6 +632,37 @@ impl TreeArena {
         self.edit_runs(id, |node| node.state.core.entering = None);
     }
 
+    /// Ends a node's exit run because it was taken back: the node is live again, wearing what it
+    /// wore before it departed.
+    ///
+    /// The counterpart of [`Self::end_enter`], and the half of [`Self::begin_leave`] that was
+    /// missing. A run captures the paint it departs from ([`ExitRun::base`]), so reviving is
+    /// restoring that base and dropping the run: no call site has to know what the node looked
+    /// like, and `Leaving` cannot outlive the removal it was started for. Without it a reused node
+    /// kept its run, so the presence step went on advancing it over a node that was live again and
+    /// purged a child its parent had taken back — on the `a → false → true` flip.
+    ///
+    /// The signal is cleared only when a run was actually dropped, so a reuse of a node that never
+    /// departed does not wake the subtree that watches it.
+    pub(crate) fn end_leave(&mut self, id: NodeId) {
+        let leaving = self.get(id).state.core.leave_signal;
+        let mut revived = false;
+        self.edit_runs(id, |node| {
+            if let Some(run) = node.state.core.leaving.take() {
+                node.style.paint.composite = run.base.composite;
+                node.transform = run.base.transform;
+                revived = true;
+            }
+        });
+        if !revived {
+            return;
+        }
+        if let Some(signal) = leaving {
+            signal.set(false);
+        }
+        self.mark_dirty(id, DirtyFlags::PAINT | DirtyFlags::INTERACTION);
+    }
+
     /// Advances a node's exit run by `dt`, returning the run and whether it has landed.
     ///
     /// `None` when the node is not leaving — a teardown got there first. One borrow, one answer: the
