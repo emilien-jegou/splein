@@ -122,6 +122,38 @@ in the corners those four did not reach.
   - Where: a new probe beside `riode-primitives`' own, asserting a dark band outside the box and a
     face that is not uniformly tinted.
 
+- [ ] 🐛 **The frame after a cleared one keeps content a full redraw does not.** Reproduced, not
+  explained. `examples/liquid_glass_lab/tests/real_page.rs::the_first_damaged_frame_after_a_clear_matches_a_full_redraw`
+  is `#[ignore]`d and fails: on the transition frame from a clear to a damage plan, the canvas holds
+  ink at a point a full redraw of the same scene paints white. Two consecutive full redraws on the
+  same renderer are bit-identical, so the draw is idempotent and the difference is the damage plan.
+  - Why: it is the same shape as the user-visible report — content the frame should not have, or
+    content it should — and it is one frame, so it reads as a flicker.
+  - Where: `renderer/scene/frame_setup.rs` (`clear_next` and `stale_root_layers` across a clear),
+    `renderer/layers/retained.rs` (a keep recorded by the clear frame).
+  - Gate: un-ignore the test.
+
+- [ ] 🐛 **At density 2 a damaged frame keeps content a full redraw does not.**
+  `the_real_page_is_stable_at_density_two` is `#[ignore]`d and fails on the same 1435 px, steadily,
+  at every step rather than only on the transition frame. The page's draws reach the renderer's
+  scissor path in *logical* coordinates while the target is device px (a `kind=glyphs` op reports
+  `scissor=(209,89,182,182)` against a `2360x1560` target), so which of the two spaces a rect is in
+  is not yet pinned by anything at a ratio other than 1.
+  - Where: `renderer/scene_build/rasterize.rs::device_clip`, `renderer/scene_build/cache.rs`
+    (`chunk_key` subtracts a device translation from a logical clip), `command/batch.rs::set_scale`.
+  - Gate: un-ignore the test; it must pass at both ratios.
+
+- [ ] 🐛 **A cached *non-draw* op is translated twice, the way the draw scissors were.**
+  `ChunkCache::localized` shifts every op by the chunk's translation, but `CachedChunk::rebased` only
+  re-translates draws: `BeginLayer`/`EndLayer`/`SurfaceDirect`/`Chain` keep the rect they were baked
+  with. So their `region`/`content` replay at `absolute + t` for a chunk that has moved — a layer
+  whose composite lands a chunk-translation away from its box. The draw half is fixed
+  (`14a5a13a`'s follower); this half is the same defect, and it needs the ops to say which space
+  they are in rather than for the caller to know.
+  - Where: `cache/ops.rs::localized`, `cache/ops.rs::rebased`, `cache/translate.rs`.
+  - Gate: a moving chunk that owns a layer; its composite must land on its own box, at both the bake
+    position and one translation later.
+
 ### The orchestration audit (2026-12-17): what decides *whether* an op draws
 
 The first audit followed the rects. This one followed the decisions: the erase set, the reuse set, the
