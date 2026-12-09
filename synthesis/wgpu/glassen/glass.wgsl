@@ -146,7 +146,11 @@ fn glassen_spectrum(source: vec2<f32>, spread: vec2<f32>, tint: vec3<f32>) -> ve
 
 fn pass_color(src_col: vec4<f32>, sample_pos: vec2<f32>, u: GlassenUniforms) -> vec4<f32> {
     let dpr = max(geo.dpr, 1.0);
-    let centre = vec2<f32>(geo.x, geo.y) + vec2<f32>(geo.width, geo.height) * 0.5;
+    // The element's box, not the quad the draw covers: this stage paints a ring shadow outward,
+    // so `geo.x/y/width/height` is the box grown by that band. Inscribing the orb in the grown
+    // rect draws a circle larger than the card it belongs to.
+    let box = element_box();
+    let centre = box.xy + box.zw * 0.5;
     let outer_fade = 100.0; // core px, verbatim
 
     // Core canvas units: the one conversion, on the way in.

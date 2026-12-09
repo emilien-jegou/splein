@@ -49,6 +49,23 @@ struct ElementGeo {
     boundary: f32,
 };
 
+/// The element's own box in device px: `[x, y, w, h]`, absolute.
+///
+/// Not `geo.x/y/width/height`. Those lanes are the quad the draw covers, which is the box *grown*
+/// by every outward-painting pass the paint declares — a shadow, a stroke, a lens that paints a
+/// halo — because the vertex stage has to rasterise that band. A pass that measures the element
+/// (its centre, its radius, its rim) reads the box from here, and one that measures the covered
+/// area reads the lanes. The two are the same rect until a paint paints outward, which is what
+/// makes picking the wrong one silent.
+fn element_box() -> vec4<f32> {
+    return vec4<f32>(
+        geo.x + geo.content_x,
+        geo.y + geo.content_y,
+        max(geo.content_width, 1.0),
+        max(geo.content_height, 1.0),
+    );
+}
+
 /// The capture's size in device px, guarded so an unbound capture still divides safely.
 fn capture_size() -> vec2<f32> {
     return max(vec2<f32>(geo.capture_width, geo.capture_height), vec2<f32>(1.0));
@@ -301,8 +318,11 @@ pub(crate) const SURFACE_BACKDROP: &str = r#"
 pub(crate) const COMPOSITE_PROLOGUE: &str = r#"
 @fragment
 fn fs_main(in: Vout) -> @location(0) vec4<f32> {
-    let src_origin = vec2<f32>(geo.origin_x + geo.content_x, geo.origin_y + geo.content_y);
-    let src_size = max(vec2<f32>(geo.content_width, geo.content_height), vec2<f32>(1.0));
+    // The layer's content texture: the whole target the chain draws, which is `origin` grown by
+    // `surface`. Not `content`, which is the element's box inside the same target and would read
+    // the top-left fraction of it, scaled by the paint's own outward reach.
+    let src_origin = vec2<f32>(geo.origin_x, geo.origin_y);
+    let src_size = max(vec2<f32>(geo.surface_w, geo.surface_h), vec2<f32>(1.0));
     let uv_sample = (in.device - src_origin) / src_size;
     if (uv_sample.x < 0.0 || uv_sample.y < 0.0 || uv_sample.x > 1.0 || uv_sample.y > 1.0) {
         return vec4<f32>(0.0);

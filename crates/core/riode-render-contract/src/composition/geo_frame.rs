@@ -13,25 +13,28 @@ use riode::foundation::ResolvedRect;
 /// what this engine draws with, so there is nothing for a consumer to re-derive.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ElementGeoFrame {
-    /// The element's own box in device px: what a module resolves its silhouette against.
+    /// The coverage quad in device px: what the draw rasterises, and the frame `payload.local`
+    /// spans.
     ///
-    /// Not the quad the draw covers. A paint whose passes declare an outward reach is drawn over
-    /// the box *grown* by that reach, and resolving a shape against the grown rect inflates every
-    /// silhouette by exactly the band the pass paints into — the shape stops fitting the element
-    /// it describes. [`Self::for_paint`] takes the two rects apart.
+    /// Not the element's box. A paint whose passes declare an outward reach is drawn over the box
+    /// *grown* by that reach — a shadow, a stroke, a lens that paints a halo — so this is the rect
+    /// that has to reach the vertex stage. A pass that wants the element's silhouette reads
+    /// [`Self::content`] instead: resolving against this quad inflates the shape by exactly the
+    /// band the pass paints into.
     pub node: [f32; 4],
     /// The target's device extent, which is what the vertex stage divides by to reach clip
     /// space. A target holding fewer texels than device pixels still normalises against this.
     pub surface: [f32; 2],
     /// Texels per logical pixel.
     pub scale: f32,
-    /// The source texture a composite samples, relative to `origin`: `[x, y, w, h]`.
+    /// The element's own box, relative to `node`: `[x, y, w, h]`.
     ///
-    /// A layer's content is materialised at the layer's *region* — its box grown by the paint's
-    /// outward reach — so this is that region, not the box. Stating the box here reads the wrong
-    /// part of the texture and scales what it reads by the outset, which stays invisible until
-    /// some pass paints outward.
-    pub source: [f32; 4],
+    /// This is the rect a pass resolves its silhouette against, and it is stated in the frame
+    /// `payload.local` spans (which starts at the quad's corner, not the box's). The two rects are
+    /// equal until a pass declares an outward reach, which is why one lane was enough for as long
+    /// as nothing painted outside its box — and why the shadow and stroke passes, which compare a
+    /// `content`-derived centre against `payload.local`, went flat the day the lanes were merged.
+    pub content: [f32; 4],
     /// Device-space origin of the render target. Region-sized targets render into their own
     /// texel space, so absolute positions subtract it.
     pub origin: [f32; 2],
@@ -52,11 +55,12 @@ impl ElementGeoFrame {
     /// The frame for one draw of a paint, from the two rects a paint has.
     ///
     /// `quad` is what the draw covers; `node` is the element's own box. They are the same rect
-    /// until a pass declares an outward reach, and from then on each lane wants the other one:
-    /// the shape lanes want the box, the source lane wants the quad. Both ways of getting it
-    /// wrong are silent — a shape resolved against the quad is inflated by its own band, a source
-    /// stated as the box reads a fraction of a region-sized target — so the pair is named here,
-    /// once, and no call site picks.
+    /// until a pass declares an outward reach, and from then on each lane wants a different one:
+    /// the rasterised quad is the frame the vertex stage and `payload.local` are in, and the box
+    /// is what a silhouette resolves against. Stating the box in the quad lanes costs a pass its
+    /// outward band (the quad shrinks to the box); stating the quad as the box inflates every
+    /// silhouette by the band. Neither is visible until something paints outside its box, so both
+    /// are named here, once, and no call site picks.
     #[must_use]
     pub fn for_paint(
         quad: ResolvedRect,
@@ -69,12 +73,16 @@ impl ElementGeoFrame {
         boundary: f32,
     ) -> Self {
         Self {
-            node: [node.x, node.y, node.width, node.height],
+            node: [quad.x, quad.y, quad.width, quad.height],
             surface,
             scale,
-            // The source spans the quad from the target's own origin: a layer target is
-            // allocated at its region, so its content starts at (0, 0) of it.
-            source: [0.0, 0.0, quad.width, quad.height],
+            // The box, stated in the frame the quad defines.
+            content: [
+                node.x - quad.x,
+                node.y - quad.y,
+                node.width,
+                node.height,
+            ],
             origin,
             capture,
             capture_ratio,
@@ -94,7 +102,7 @@ impl ElementGeoFrame {
             node: [0.0; 4],
             surface: [0.0; 2],
             scale: 1.0,
-            source: [0.0; 4],
+            content: [0.0; 4],
             origin: [0.0; 2],
             capture: Self::NO_CAPTURE,
             capture_ratio: 1.0,
@@ -116,10 +124,10 @@ impl ElementGeoFrame {
             // `time`: the struct declares it, no shipped module reads it, and the engine has
             // never stamped it. It stays a zero lane rather than a field nothing sets.
             0.0,
-            self.source[0],
-            self.source[1],
-            self.source[2],
-            self.source[3],
+            self.content[0],
+            self.content[1],
+            self.content[2],
+            self.content[3],
             self.origin[0],
             self.origin[1],
             self.capture[0],
@@ -150,7 +158,7 @@ mod tests {
             node: [10.0, 20.0, 30.0, 40.0],
             surface: [320.0, 200.0],
             scale: 2.0,
-            source: [1.0, 2.0, 3.0, 4.0],
+            content: [1.0, 2.0, 3.0, 4.0],
             origin: [5.0, 6.0],
             capture: [70.0, 80.0, 90.0, 100.0],
             capture_ratio: 0.5,
@@ -162,7 +170,7 @@ mod tests {
         assert_eq!(&lanes[4..6], &frame.surface, "surface_w, surface_h");
         assert_eq!(lanes[6], frame.scale, "dpr");
         assert_eq!(lanes[7], 0.0, "time is unused");
-        assert_eq!(&lanes[8..12], &frame.source, "source rect, origin-relative");
+        assert_eq!(&lanes[8..12], &frame.content, "the box, quad-relative");
         assert_eq!(&lanes[12..14], &frame.origin, "origin_x, origin_y");
         assert_eq!(&lanes[14..18], &frame.capture, "capture rect");
         assert_eq!(lanes[18], frame.capture_ratio, "capture_ratio");
@@ -170,12 +178,12 @@ mod tests {
     }
 
     /// A pass that paints outward is drawn over its box grown by that reach, and the two lanes
-    /// must not swap: the shape resolves against the box, the source texture is the grown rect.
+    /// must not swap: the quad is what rasterises, the box is what a silhouette resolves against.
     ///
     /// The failure this pins is invisible until some pass declares an outward reach — every
     /// shipped paint before that had the two rects equal, so both spellings drew the same frame.
     #[test]
-    fn an_outward_reach_moves_the_source_and_leaves_the_shape_alone() {
+    fn an_outward_reach_grows_the_quad_and_leaves_the_box_inside_it() {
         let quad = ResolvedRect::new(100.0, 50.0, 496.0, 416.0);
         let node = ResolvedRect::new(208.0, 158.0, 280.0, 200.0);
         let frame = ElementGeoFrame::for_paint(
@@ -189,8 +197,12 @@ mod tests {
             0.0,
         );
         let lanes = frame.lanes();
-        assert_eq!(&lanes[0..4], &[208.0, 158.0, 280.0, 200.0], "the box");
-        assert_eq!(&lanes[8..12], &[0.0, 0.0, 496.0, 416.0], "the grown quad");
+        assert_eq!(&lanes[0..4], &[100.0, 50.0, 496.0, 416.0], "the grown quad");
+        assert_eq!(
+            &lanes[8..12],
+            &[108.0, 108.0, 280.0, 200.0],
+            "the box, offset inside the quad by the outset"
+        );
     }
 
     /// A default frame is a frame a shader can divide by: the capture is the one-pixel dummy, not
