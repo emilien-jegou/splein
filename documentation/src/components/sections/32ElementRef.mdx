@@ -29,7 +29,7 @@ pub fn Page() -> impl IntoElement {
     use_effect_post_layout(move |_dt| measured.set(sampled.rect()));
 
     view! {
-        <g bind-ref={r.clone()}>/* ... */</g>
+        <g bind-ref=r.clone()>/* ... */</g>
     }
 }
 ```
@@ -80,7 +80,7 @@ pub fn Field(#[axe(group)] axes: FieldAxes) -> impl IntoElement {
     expose!(valid = valid);
     expose!(hovered = row.axis::<bool>("hovered"));
 
-    view! { <g @=axes ref={row.clone()} w=120 h=40 /> }
+    view! { <g @=axes ref=row.clone() w=120 h=40 /> }
 }
 ```
 
@@ -101,8 +101,8 @@ pub fn Form() -> impl IntoElement {
 
     view! {
         <col gap=8>
-            <Field ref={user.clone()} />
-            <Field ref={pass.clone()} />
+            <Field ref=user.clone() />
+            <Field ref=pass.clone() />
             <g w=120 h=40 fill={move || {
                 if okay() { Paint::from(Color::hex(0x22C55E)) }
                 else { Paint::from(Color::hex(0x7F1D1D)) }
@@ -143,8 +143,8 @@ to the same setter:
 
 ```rust
 view! {
-    <g bind-ref={r.clone()}>/* the box the handle reads */</g>
-    <g ref={r.clone()}>/* identical, spelled at the attribute */</g>
+    <g bind-ref=r.clone()>/* the box the handle reads */</g>
+    <g ref=r.clone()>/* identical, spelled at the attribute */</g>
 }
 ```
 
@@ -155,7 +155,7 @@ the events routed to it, exactly as one on a `<g>` does:
 ```rust
 view! {
     <text ref=label fs=14>"click me"</text>
-    <img ref=avatar src={avatar_source.clone()} />
+    <img ref=avatar src=avatar_source.clone() />
 }
 ```
 

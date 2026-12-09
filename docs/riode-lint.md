@@ -245,7 +245,7 @@ vocabulary is verified while compiling.
 | `hook-arity` | a `use_*` hook taking more than three positional arguments | the chain form, or one spec value |
 | `manual-layout-motion` | a `use_layout(…)` call site | nothing: the engine glides a moved box by itself (`layout_motion="none"` is the opt-out) |
 | `display-as-identity` | a type parameter bounded by `Display` or `ToString` (`K: ToString`, `+ Display`) | `Hash + Eq` for identity, `Display` for messages — two values can print alike and still be different keys |
-| `redundant-braces` | an attribute written `={…}` whose braces hold one literal or one path | the bare value — `gap=8`, not `gap={8}` |
+| `redundant-braces` | an attribute written `={…}` whose braces hold one expression with no top-level whitespace — a literal, a path, a call, a method chain, an index, a field | the bare value — `gap=8`, `fill=Solid::new(0x1C1C22)`, `on:click=state.on_close`, not the braced twins |
 | `prop-separator` | an attribute name written with underscores, whichever namespace owns it | `on:pointer-down`, `max-lines` — an attribute name is not a Rust name |
 | `long-body` | a function body reaching 80 code lines, counted from the signature to its closing brace | one body, one job — split at the seam the name already implies |
 | `hook-subject` | a hook whose first argument is the thing it is about (`use_transition(t, x)`, `use_flip(r, …)`) | the method on that value — `t.bind(x)`, `r.flip(…)`, `card.viewport_progress()` |
@@ -263,12 +263,18 @@ element and a layout box that said nothing the string did not.
 
 `redundant-braces` and `prop-separator` are the two rules that hold a *spelling*. `redundant-braces`
 is the one the compiler cannot see at all: `={8}` and `=8` reach the setter as the same tokens
-(`strip_braces` unwraps a block of one expression). `prop-separator` is the one the compiler *does*
+(`strip_braces` unwraps a block of one expression). What it reports is "any value that would parse
+bare": no top-level whitespace, no top-level `;`, no top-level `{`, and no leading `&` or `*`. Each of
+those is a fact about the bare spelling rather than a preference — a top-level space is where the
+bare value would end (a struct literal, an `if`, a `match`, a range, a closure), `;` is a block of
+statements, a top-level `{` is the `{{ … }}` field shorthand (`glass={{ frost: 20.0 }}`) or a struct
+literal written without the space, and `&`/`*` are the two prefixes whose bare form nothing has shown
+to parse. `prop-separator` is the one the compiler *does*
 refuse — `attr_method_at` declines a name that carries an underscore, because the attribute spelling
 is kebab and the underscore belongs to the setter — and the rule exists so the site is named in the
 file the author is looking at rather than only in a macro error. It is the whole vocabulary, not the
-`on:` namespace: `max_lines=` is as wrong as `on:pointer_down=`. The rule is narrow on purpose — a block of several statements, a
-struct literal and an `if` expression keep their braces. A struct literal keeps them because the
+`on:` namespace: `max_lines=` is as wrong as `on:pointer_down=`. The brace rule keeps what needs
+braces — a block of statements, a struct literal, an `if`, a closure — and reports the rest. A struct literal keeps them because the
 compiler insists: an eager brace is allowed in a value, so `fill=tone {..paint}` reads as the struct
 literal `tone { ..paint }` and loses the attribute after it, and `x=Foo { a: 1 }` is refused at
 expansion (`refuse_unbraced_struct_literal`) with the message naming `x={Foo { a: 1 }}`.

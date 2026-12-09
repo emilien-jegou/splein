@@ -45,7 +45,7 @@ pub fn Dialog(on_close: Rc<dyn Fn()>) -> impl IntoElement {
 
 ```rust
 let on_activate = Rc::new(move || save()) as Rc<dyn Fn()>;
-<Focusable input={input.clone()} name="save" on_activate=on_activate>
+<Focusable input=input.clone() name="save" on_activate=on_activate>
     "Save"
 </Focusable>
 ```
@@ -62,12 +62,12 @@ what the user sees:
 // norun: a shape of the markup, not a program
 // Disabled: skipped by the walk, and it keeps its slot, so re-enabling does not
 // move it. The predicate is read per walk, so it can answer from live state.
-<Focusable input={input.clone()} name="apply"
-          enabled={Some(Rc::new(move || form.dirty()))}>…</Focusable>
+<Focusable input=input.clone() name="apply"
+          enabled=Some(Rc::new(move || form.dirty()))>…</Focusable>
 
 // Out-of-mount-order containers: an explicit position inside the tabindex=0 tier,
 // for an absolutely positioned toolbar or a reordered list.
-<Focusable input={input.clone()} name="close" order={Some(-1)}>…</Focusable>
+<Focusable input=input.clone() name="close" order=Some(-1)>…</Focusable>
 ```
 
 ## Where the keys are handled
@@ -92,10 +92,10 @@ it on unmount, and wraps its children in a plain group so it imposes no layout.
 // norun: a shape of the call, not a program
 const DIALOG: ScopeId = 1;
 
-<FocusScope input={input.clone()} scope=DIALOG trap restore autofocus
+<FocusScope input=input.clone() scope=DIALOG trap restore autofocus
             on_dismiss=close>
-    <Focusable input={input.clone()} name="ok" scope=DIALOG>…</Focusable>
-    <Focusable input={input.clone()} name="cancel" scope=DIALOG>…</Focusable>
+    <Focusable input=input.clone() name="ok" scope=DIALOG>…</Focusable>
+    <Focusable input=input.clone() name="cancel" scope=DIALOG>…</Focusable>
 </FocusScope>
 ```
 

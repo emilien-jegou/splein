@@ -12,7 +12,7 @@ pub fn Pg66_F2_Remote() -> impl IntoElement {
         <col gap=8>
             match picture.get() {
                 AsyncValue::Ready(Ok(source)) => {
-                    <img src={source} w=320 h=200 fit="cover" />
+                    <img src=source w=320 h=200 fit="cover" />
                 },
                 AsyncValue::Ready(Err(_)) => {
                     <text fs=12 color="#F87171">"could not load the picture"</text>

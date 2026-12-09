@@ -46,7 +46,7 @@ pub fn Button(label: &'static str, on_press: riode::input::Handler<ClickInfo>) -
             fill="#2563eb"
             text:fs=13
             text:color="#FFFFFF"
-            on:click={on_press}
+            on:click=on_press
         >
             {label}
         </g>
@@ -138,7 +138,7 @@ pub fn Panel(props: riode::GroupPositionProps) -> impl IntoElement {
     }
 }
 
-// <Panel props={riode::GroupPositionProps::new().w(320.0).h(200.0)} />
+// <Panel props=riode::GroupPositionProps::new().w(320.0).h(200.0) />
 ```
 
 Position decides who wins, and there are two positions. Inside the component,
@@ -246,7 +246,7 @@ pub struct Listener {
 pub fn Chip(#[expand] on: Listener, label: &'static str) -> impl IntoElement {
     view! {
         // a Callback *is* a closure; empty forwards one that bubbles
-        <g w=120 h=40 on:click={on.click}>
+        <g w=120 h=40 on:click=on.click>
             {label}
         </g>
     }
@@ -281,7 +281,7 @@ so a member — or an argument, or a signal you keep — goes into an `on:` slot
 pub fn Chip(#[expand] on: Listener, label: &'static str) -> impl IntoElement {
     view! {
         // `on.click` is a Callback<ClickInfo>: forwarding it IS writing the handler
-        <g on:click={on.click}>
+        <g on:click=on.click>
             {label}
         </g>
     }
@@ -289,7 +289,7 @@ pub fn Chip(#[expand] on: Listener, label: &'static str) -> impl IntoElement {
 
 // at the call site, all three spellings are the same door
 <Chip on:click={move |_: &ClickInfo| saved.increment()} label="Save" />
-<Chip on:click={state.on_close} label="Forward" />   // a Handler<ClickInfo>
+<Chip on:click=state.on_close label="Forward" />     // a Handler<ClickInfo>
 <Chip label="Empty" />                               // forwards a closure that bubbles
 ```
 
@@ -474,7 +474,7 @@ A caller may also **state** an axis where it knows better — a test, a forced s
 
 ```rust
 // norun: continues the `Chip` component above
-<Chip @hovered={true} if @hovered { tone=0xFF0000 } />
+<Chip @hovered=true if @hovered { tone=0xFF0000 } />
 ```
 
 ### What a loop looks like
@@ -527,7 +527,7 @@ let on_input: std::rc::Rc<dyn Fn(&str)> =
     std::rc::Rc::new(move |value: &str| name.set(value.to_owned()));
 view! {
     <Input
-        value={name.get()}
+        value=name.get()
         on_input=on_input
     />
 }

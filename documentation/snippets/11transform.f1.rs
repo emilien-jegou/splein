@@ -9,7 +9,7 @@ fn example() -> impl IntoElement {
             <g transform="translate 12 4 rotate 45 scale 1.1" w=80 h=80 fill="#2A2A31" />
         
             // the same grammar as a value, parsed while compiling
-            <g transform={transform!("rotate 45")} />
+            <g transform=transform!("rotate 45") />
         </g>
     }
 }

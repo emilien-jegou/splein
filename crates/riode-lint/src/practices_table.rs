@@ -118,7 +118,7 @@ pub(crate) const PRACTICES: &[Practice] = &[
     Practice {
         id: "redundant-braces",
         matcher: Matcher::RedundantBraces,
-        preferred: "the bare value (`gap=8`, not `gap=8`)",
+        preferred: "the bare value (`gap=8`, `fill=Solid::new(..)`, not `gap={8}`)",
         why: "the two spellings are the same tokens, so the braces only make a value look like a block",
     },
     Practice {

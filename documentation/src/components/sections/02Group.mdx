@@ -228,7 +228,7 @@ percentage) or a Rust expression — the expression is the dynamic path:
 
 ```rust
 // norun: continues the `h` signal above
-<g w="fill" h={h.get()} />          // string literal vs live value
+<g w="fill" h=h.get() />            // string literal vs live value
 ```
 
 Paint on the same box has the same twin: `fill="#101014"` is

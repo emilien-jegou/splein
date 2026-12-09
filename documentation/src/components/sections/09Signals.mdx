@@ -45,9 +45,9 @@ an argument declared `Prop<String>` needs the formatting done at the call site:
 
 ```rust
 // norun: continues the `Card` component above
-<Card label={count} />                            // error: no `String` slot takes a number
-<Card label={format!("{n}")} />                   // ok: a plain value, formatted once
-<Card label={count.map(|c| format!("{c}"))} />    // ok: live, re-read where it is painted
+<Card label=count />                              // error: no `String` slot takes a number
+<Card label=format!("{n}") />                     // ok: a plain value, formatted once
+<Card label=count.map(|c| format!("{c}")) />      // ok: live, re-read where it is painted
 ```
 
 The reason is worth one line: a type that answers two questions — `bool` as text and `bool` as a
@@ -202,7 +202,7 @@ pub fn Sheet() -> impl IntoElement {
 
     view! {
         <g w=320 h=200
-           x={Prop::Static(0.0f32).when(move || open.get(), 240.0f32)} />
+           x=Prop::Static(0.0f32).when(move || open.get(), 240.0f32) />
     }
 }
 ```

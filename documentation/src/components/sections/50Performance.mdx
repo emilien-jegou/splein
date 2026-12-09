@@ -38,11 +38,11 @@ only one widget needs should not be read by a whole subtree.
 ```rust
 // norun: continues the `grow` signal above
 // layout every frame: the size re-solves, and everything that couples to it
-<g w={grow.map(|p| 200.0 + p * 60.0)} />
+<g w=grow.map(|p| 200.0 + p * 60.0) />
 
 // paint only: the box keeps its slot, the frame re-encodes
-<g w=200 x={slide.map(|p| p * 60.0)} />
-<g w=200 opacity={fade} />
+<g w=200 x=slide.map(|p| p * 60.0) />
+<g w=200 opacity=fade />
 ```
 
 ## The costs, in order of how much they bite

@@ -106,10 +106,10 @@ fn ToastProvider() -> impl IntoElement {
     let channel = use_signal(anchor.clone());
 
     view! {
-        <Provider grant={TOASTS.provide(channel)}>
+        <Provider grant=TOASTS.provide(channel)>
             <col w="fill" h="fill">
                 {children}
-                <ToastHost toasts={TOASTS.get()} />
+                <ToastHost toasts=TOASTS.get() />
             </col>
         </Provider>
     }

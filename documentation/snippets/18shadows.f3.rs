@@ -6,7 +6,7 @@ fn example() -> impl IntoElement {
     view! {
         <g>
             <col text:glyph-shadow="0 2 4 #00000066" text:fs=14>"legible over anything"</col>
-            <col text:glyph-shadow={glyph_shadow!("0 2 4 #00000066")}>"the same value"</col>
+            <col text:glyph-shadow=glyph_shadow!("0 2 4 #00000066")>"the same value"</col>
         </g>
     }
 }

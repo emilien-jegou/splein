@@ -11,4 +11,4 @@ pub fn Pg38_F5_Panel(props: riode::GroupPositionProps) -> impl IntoElement {
     }
 }
 
-// <Pg38_F5_Panel props={riode::GroupPositionProps::new().w(320.0).h(200.0)} />
+// <Pg38_F5_Panel props=riode::GroupPositionProps::new().w(320.0).h(200.0) />

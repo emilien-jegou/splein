@@ -94,9 +94,9 @@ The box string lowers to the same struct the long form writes:
 
 ```rust
 <g m="8 16 24 32" />                            // top right bottom left
-<g m={Margin::sides(8.0, 16.0, 24.0, 32.0)} />   // the same box, in Rust
+<g m=Margin::sides(8.0, 16.0, 24.0, 32.0) />     // the same box, in Rust
 <g m="8 16" />                                 // vertical, horizontal
-<g m={Margin::symmetric(8.0, 16.0)} />           // the same pair
+<g m=Margin::symmetric(8.0, 16.0) />             // the same pair
 ```
 
 Strings are for statics a designer pastes; the Rust value is for boxes whose

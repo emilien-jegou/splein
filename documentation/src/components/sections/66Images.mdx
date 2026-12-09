@@ -37,7 +37,7 @@ pub fn Page() -> impl IntoElement {
 
 // a value: any ImageSource, wherever it came from
 let avatar = load_asset("0123456789abcdef0123456789abcdef", 96, 96, std::path::Path::new("assets"));
-<img src={avatar} w=96 h=96 fit="cover" />
+<img src=avatar w=96 h=96 fit="cover" />
 ```
 
 A **literal** `src="…"` is read at expansion: the file's size is measured (fitted within a literal `w`
@@ -82,7 +82,7 @@ pub fn Remote() -> impl IntoElement {
         <col gap=8>
             match picture.get() {
                 AsyncValue::Ready(Ok(source)) => {
-                    <img src={source} w=320 h=200 fit="cover" />
+                    <img src=source w=320 h=200 fit="cover" />
                 },
                 AsyncValue::Ready(Err(_)) => {
                     <text fs=12 color="#F87171">"could not load the picture"</text>
@@ -117,7 +117,7 @@ transparent icon takes the theme's ink; a photograph takes the arithmetic, which
 and not always what you wanted.
 
 ```rust
-<img src="icon.svg" w=16 h=16 fit="contain" tint={Color::hex(0x9CA3AF)} />
+<img src="icon.svg" w=16 h=16 fit="contain" tint=Color::hex(0x9CA3AF) />
 ```
 
 ## A picture is a leaf, and a leaf paints
@@ -128,7 +128,7 @@ on the picture itself:
 
 ```rust
 <img src="./avatar.png" w=48 h=48 rounded=12 />                     // cropped corners
-<img src="./avatar.png" w=48 h=48 mask={Mask::new(MaskBox::new(24.0))} />  // a circle
+<img src="./avatar.png" w=48 h=48 mask=Mask::new(MaskBox::new(24.0)) />    // a circle
 <img src="./avatar.png" shadow="0 4 8 #00000055" clip=true />
 ```
 

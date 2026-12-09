@@ -6,7 +6,7 @@ fn example() -> impl IntoElement {
     view! {
         <g>
             <g transform="translate 4 8 rotate 6" />                  // ops compose left to right
-            <g transform={Transform::from_translation(4.0, 8.0)} />   // the same, as a value
+            <g transform=Transform::from_translation(4.0, 8.0) />     // the same, as a value
         </g>
     }
 }

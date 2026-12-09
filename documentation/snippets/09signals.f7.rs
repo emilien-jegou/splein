@@ -8,6 +8,6 @@ pub fn Pg09_F7_Sheet() -> impl IntoElement {
 
     view! {
         <g w=320 h=200
-           x={Prop::Static(0.0f32).when(move || open.get(), 240.0f32)} />
+           x=Prop::Static(0.0f32).when(move || open.get(), 240.0f32) />
     }
 }

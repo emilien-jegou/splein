@@ -54,13 +54,21 @@ that carries meaning. Write the value; add braces only when the value *is* a blo
 | `h=if wide { 40 } else { 24 }` | an `if` expression |
 | `point={Point { x: 1.0, y: 2.0 }}` | a struct literal — **braces required** |
 | `ratio={ let half = 0.375; half }` | a block — **braces required** |
+| `glass={{ frost: 20.0 }}` | the field shorthand — **braces required** |
+| `<for row in rows key={.id}>` | the key projection — **braces required** |
 
-The last two keep their braces for different reasons. A **block** *is* the braces:
-several statements are not a value, they produce one. And a **struct literal is
-refused bare** — `point=Point { x: 1.0 }` parses, because the value grammar allows an
-eager brace, and that is exactly the problem: the next brace a reader sees is meant
-to be an attribute, so the struct literal would swallow it. The macro refuses the
-shape and asks for the braces.
+The last four keep their braces for different reasons. A **block** *is* the braces:
+several statements are not a value, they produce one. A **struct literal is refused
+bare** — `point=Point { x: 1.0 }` parses, because the value grammar allows an eager
+brace, and that is exactly the problem: the next brace a reader sees is meant to be an
+attribute, so the struct literal would swallow it. The macro refuses the shape and asks
+for the braces. The **field shorthand** is two braces on purpose — the inner pair is the
+payload, lowered to the primitive's own shorthand macro — and the **key projection**
+`{.id}` is a spelling, not an expression: `key=.id` is `unsupported child node`.
+
+Everything else in that table is bare, and `cargo lint`'s `redundant-braces` practice
+reports the braces that carry none, so the convention is a rule rather than a taste to
+argue about in review.
 
 `crates/core/riode-elements/tests/attr_value_probe.rs` is the inventory this table
 promises: one prop per shape written bare, the same tree written braced beside it,
@@ -89,10 +97,10 @@ component's `on_click` argument, a text run's `on:input`.
 // norun: a fragment: the imports, then the tags they build
 fn close(_: &ClickInfo) {}                        // a function item *is* a closure
 
-<g on:click={close} />                            // handed over as written
+<g on:click=close />                              // handed over as written
 <g on:click={move |_| count.increment()} />       // the event is ignored — closure, one argument
 <g on:click={move |e: &ClickInfo| log(e)} />       // the event is read
-<g on:click={state.on_close} />                   // a stored Handler: it *is* a closure
+<g on:click=state.on_close />                     // a stored Handler: it *is* a closure
 ```
 
 Three things follow from that rule, and none of them needs a second spelling:
@@ -111,8 +119,8 @@ Three things follow from that rule, and none of them needs a second spelling:
 
   ```rust
   // norun: the three shapes of a forward, all of them one value
-  <g on:click={state.on_close} />          // a Handler<ClickInfo>
-  <g on:click={on.click} />                // a Callback<ClickInfo>: empty answers Bubble
+  <g on:click=state.on_close />            // a Handler<ClickInfo>
+  <g on:click=on.click />                  // a Callback<ClickInfo>: empty answers Bubble
   <g on:click={move |e: &ClickInfo| state.on_close.invoke(e)} />   // and the long way, if you want it
   ```
 

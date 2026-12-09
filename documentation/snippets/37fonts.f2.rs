@@ -7,7 +7,7 @@ fn example() -> impl IntoElement {
         <g>
             <text variations="wght 600">"spelled as a literal"</text>
         
-            <text variations={text::Variations::parse("wght 600")}>"the same axes, as a value"</text>
+            <text variations=text::Variations::parse("wght 600")>"the same axes, as a value"</text>
         </g>
     }
 }

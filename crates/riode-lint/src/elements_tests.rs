@@ -128,29 +128,45 @@ fn a_braced_literal_or_path_is_a_site() {
     }
 }
 
-/// A struct literal keeps its braces — the compiler refuses it bare, because an
-/// eager brace is what makes a following block attribute disappear into it.
+/// The shapes a view actually writes: a call, a method chain, an index and a field
+/// access are one expression with no top-level whitespace, so the bare spelling is
+/// the same tokens and the braces are decoration.
 #[test]
-fn a_braced_struct_literal_is_not_a_site() {
-    assert!(
-        redundant_brace_sites(r##"<g x={Point { a: 1.0 }} />"##).is_empty(),
-        "a struct literal is the one value the compiler refuses bare"
-    );
+fn a_braced_call_chain_index_or_field_is_a_site() {
+    for tree in [
+        r##"<g fill={Solid::new(0x1C1C22)} />"##,
+        r##"<g w={count.get()} />"##,
+        r##"<g w={[320.0, 180.0][wide as usize]} />"##,
+        r##"<g on:click={state.on_close} />"##,
+        r##"<g shadow={shadows} rounded={radius * 2.0} />"##,
+        r##"<g w={Sizing::fill()} />"##,
+        r##"<g h={Size::Fixed(12.0).px()} />"##,
+        r##"<g fill={paint.clone()} />"##,
+        r##"<img src={sources[index]} />"##,
+    ] {
+        assert_eq!(redundant_brace_sites(tree).len(), 1, "should be a site: {tree}");
+    }
 }
 
-/// The shapes whose braces carry meaning keep them: a block, a struct literal,
-/// an `if`, a call, a field access, and everything that is not a prop.
+/// The field shorthand is two braces, and the inner pair is the payload: `glass={{
+/// frost: 20.0 }}` is not a value that could be written bare, and neither is a
+/// struct literal, a block, an `if` or a closure — each of those needs the
+/// whitespace at its top level, which is exactly what the bare spelling ends at.
 #[test]
-fn a_block_a_struct_literal_and_a_call_are_not_sites() {
+fn a_shorthand_a_block_an_if_and_a_closure_keep_their_braces() {
     for tree in [
+        r##"<g glass={{ frost: 20.0 }} />"##,
         r##"<g ratio={ let half = 0.375; half } />"##,
         r##"<g x={Point { a: 1.0 }} />"##,
         r##"<g w={ if wide { 320.0 } else { 180.0 }} />"##,
-        r##"<g fill={red()} />"##,
-        r##"<g fill={count.get()} />"##,
+        r##"<g w={match size { 0 => 1.0, _ => 2.0 }} />"##,
+        r##"<g on:click={move |_: &ClickInfo| press()} />"##,
+        r##"<g w={ 1.0 .. 2.0 } />"##,
+        r##"<g w={&handle} />"##,
+        r##"<g w={*tone} />"##,
+        r##"<for row in rows.get() key={.id}>"x"</for>"##,
         r##"<col>{"123"}</col>"##,
         r##"<g>{ if a { 1 } else { 2 } }</g>"##,
-        r##"<g on:click={move |_: &ClickInfo| press()} />"##,
     ] {
         assert!(redundant_brace_sites(tree).is_empty(), "should not be a site: {tree}");
     }

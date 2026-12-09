@@ -29,7 +29,7 @@ each has exactly one prop:
 
 ```rust
 // norun: a shape of the markup, not a program
-<g visible={open.get()}>…</g>                     // keeps the slot, skips paint
+<g visible=open.get()>…</g>                       // keeps the slot, skips paint
 <g layout-presence="absent">…</g>                 // leaves the flow, keeps state
 ```
 
@@ -52,10 +52,10 @@ should close up, that is `layout-presence` or `<if>`, not `visible`.
 ```rust
 // norun: continues the `shown` signal above
 // a signal drives it: the box keeps its slot, and paints or does not
-<g visible={shown} w=120 h=48 fill="#2A2A31" />
+<g visible=shown w=120 h=48 fill="#2A2A31" />
 
 // out of the flow entirely: the siblings close up
-<g display={open.map(|on| if on { Display::Flow } else { Display::None })} />
+<g display=open.map(|on| if on { Display::Flow } else { Display::None }) />
 ```
 
 The difference is worth keeping straight: `visible` is a *paint* gate, `display`

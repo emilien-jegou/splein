@@ -92,7 +92,7 @@ outer ring.
 
 ```rust
 <g shadow="0 8 24 0 #00000066" />
-<g shadow={Shadow::drop((0, 8), 24, Color::hex_alpha(0x000000, 0.40))} />
+<g shadow=Shadow::drop((0, 8), 24, Color::hex_alpha(0x000000, 0.40)) />
 ```
 
 Stacks and tokens have both forms too: `shadow="0 2 4 #0002, 0 8 16"` is
@@ -127,7 +127,7 @@ letterforms — so it is its own prop, `glyph-shadow`, and its own value,
 
 ```rust
 <col text:glyph-shadow="0 2 4 #00000066" text:fs=14>"legible over anything"</col>
-<col text:glyph-shadow={glyph_shadow!("0 2 4 #00000066")}>"the same value"</col>
+<col text:glyph-shadow=glyph_shadow!("0 2 4 #00000066")>"the same value"</col>
 ```
 
 On the `<text>` element itself the prop is `glyph-shadow`, and it takes the same
@@ -136,7 +136,7 @@ write it:
 
 ```rust
 <text glyph-shadow="0 2 4 #00000066">"legible"</text>
-<text glyph-shadow={glyph_shadow!("0 2 4 #00000066")}>"the same value"</text>
+<text glyph-shadow=glyph_shadow!("0 2 4 #00000066")>"the same value"</text>
 ```
 
 One colour for the whole shadow and layers of falloff, bottom first, so a soft

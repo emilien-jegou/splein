@@ -174,7 +174,7 @@ let x = Transition::spring(Spring::new(250.0, 24.0, 1.0))
     .bind(open.map(|o| if o { 240.0 } else { 0.0 }));
 
 view! {
-    <g transform={Transform::from_translation(x.get(), 0.0)}>"panel"</g>
+    <g transform=Transform::from_translation(x.get(), 0.0)>"panel"</g>
 }
 ```
 
@@ -214,7 +214,7 @@ same chain as the built-ins:
 pub struct PaperProp(Fill);
 
 // In a view:
-<g paper={(0xEFE7D6, 0.9)}>...</g>
+<g paper=(0xEFE7D6, 0.9)>...</g>
 ```
 
 `paper` is your value, ordered `105` — right after the built-in `fill` at `100`

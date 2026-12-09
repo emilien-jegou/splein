@@ -60,7 +60,7 @@ view! {
         // as many 180px columns as the width allows, the rest wrapping
         <row cols="repeat(auto-fit, 180)" gap=12>
             <for item in items key={|item: &Item| item.id}>
-                <Tile item={item} />
+                <Tile item=item />
             </for>
         </row>
     </col>

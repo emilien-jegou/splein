@@ -40,7 +40,7 @@ let spec = DragSpec::default().axis(DragAxis::Y).bounds(0.0, limit.get()).moment
 
 // 2. one spec feeding two boxes: parse once, clone per box (each bind owns a signal)
 let spec = drag!("x snap=0,110,220");
-<g drag={spec.clone()} w=80 h=36 />
+<g drag=spec.clone() w=80 h=36 />
 <g drag=spec w=80 h=36 />
 ```
 

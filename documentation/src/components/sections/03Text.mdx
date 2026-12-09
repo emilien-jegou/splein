@@ -61,10 +61,10 @@ pub fn Heading() -> impl IntoElement {
 
     view! {
         // a condition on a run is an attribute of its container: a run holds no axes
-        <col gap=8 text:fs={size} text:color={ink}
+        <col gap=8 text:fs=size text:color=ink
              if @hovered { text:fs=30 }>
             // the signal goes in bare when it already has the prop's type
-            <text fs={size} color={ink}>"Display"</text>
+            <text fs=size color=ink>"Display"</text>
             // a derived value is a closure, read where the run is measured
             <text fs={move || size.get() * 0.6}>"deck"</text>
         </col>
@@ -125,9 +125,9 @@ pub fn Marked() -> impl IntoElement {
     view! {
         <col gap=6>
             <text fs=15 blend="multiply">"ink that multiplies with what is under it"</text>
-            <text fs=15 blend={mode}>"the same, following a signal"</text>
+            <text fs=15 blend=mode>"the same, following a signal"</text>
             // the container form: every anonymous run it owns composites that way
-            <g text:blend={mode}>"a run with no <text> around it"</g>
+            <g text:blend=mode>"a run with no <text> around it"</g>
         </col>
     }
 }
@@ -214,11 +214,11 @@ computed at runtime.
 ```rust
 <text fs=15 color="#9CA3AF">"a static run"</text>
 
-<text fs=15 color={Color::hex(0x9CA3AF)}>      // the same colour, spelled as a value
+<text fs=15 color=Color::hex(0x9CA3AF)>        // the same colour, spelled as a value
     "a static run"
 </text>
 
-<text fs=15 color={Color::hex_alpha(0x9CA3AF, 0.6)}>   // with an explicit alpha
+<text fs=15 color=Color::hex_alpha(0x9CA3AF, 0.6)>     // with an explicit alpha
     "a static run"
 </text>
 ```

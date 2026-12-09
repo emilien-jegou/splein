@@ -37,13 +37,13 @@ static THEME: Context<Theme> = initContext!();
 fn Page() -> impl IntoElement {
     let theme = use_signal(Theme::dark());
     view! {
-        <Provider grant={THEME.provide(theme)}>
+        <Provider grant=THEME.provide(theme)>
             <col gap=8>
                 // the read is a marker bound into a prop — resolved at the node's own evaluation
-                <g fill={THEME.get().map(|t| t.surface)} rounded=12 p=16>"panel"</g>
+                <g fill=THEME.get().map(|t| t.surface) rounded=12 p=16>"panel"</g>
                 // a nearer provider wins for everything inside it
-                <Provider grant={THEME.provide(use_signal(Theme::light()))}>
-                    <g fill={THEME.get().map(|t| t.surface)} rounded=12 p=16>"inverted"</g>
+                <Provider grant=THEME.provide(use_signal(Theme::light()))>
+                    <g fill=THEME.get().map(|t| t.surface) rounded=12 p=16>"inverted"</g>
                 </Provider>
             </col>
         </Provider>

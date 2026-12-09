@@ -18,5 +18,5 @@ pub fn Pg32_F1_Field(#[axe(group)] axes: Pg32_F1_FieldAxes) -> impl IntoElement 
     expose!(valid = valid);
     expose!(hovered = row.axis::<bool>("hovered"));
 
-    view! { <g @=axes ref={row.clone()} w=120 h=40 /> }
+    view! { <g @=axes ref=row.clone() w=120 h=40 /> }
 }

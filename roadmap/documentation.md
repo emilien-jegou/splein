@@ -643,22 +643,6 @@ fragment but an opening example may not.
 
 ## Queued from features
 
-- [ ] 🧭 **Every fence spells the shortest attribute value** — queued 2026-12-08 from `dsl.md`'s
-  *Attribute value delimiters*. Once `redundant-braces` covers a call, a method chain, an index and a
-  field, 78 of the site's 117 braced attribute values are the longer spelling of the same tokens, and
-  the pages that show them are teaching it: `01ViewMacro`, `02Group`, `05FillStrokeRadius`,
-  `33DynamicProp`, `38Components`, `40PropReference` and the rest of the `={…}` fences.
-  - Why: the framework's own reference is the strongest statement of what the framework prefers, and
-    today it prefers braces. A rule the pages contradict is a rule authors mute.
-  - The page must also *say* it, once, where the attribute grammar is taught: a value is bare unless
-    it needs a space, a block or the `{{ … }}` shorthand.
-  - Where: the compiled fences (`scripts/doc-snippets.py` regenerates them) and the prose in
-    `01ViewMacro.mdx`. `glass={{ frost: 20.0 }}`, a struct literal, an `if`/`match` arm and a closure
-    keep their braces, and the sweep must leave them alone.
-  - Gate: no `={…}` fence left whose body has no top-level whitespace, the doc gate green
-    (`python3 scripts/doc-snippets.py`, then `cargo test -p riode --test documentation_page_snippets`),
-    and `cargo run -p riode-lint -- --report` clean of `redundant-braces` in the snippet tree.
-
 ## The truth check: four audits, and the prose they broke, 2026-12-16
 
 The gate proves a page's code *compiles*; it cannot prove the page *means* what the

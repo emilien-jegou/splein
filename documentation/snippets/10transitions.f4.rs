@@ -6,7 +6,7 @@ fn example() -> impl IntoElement {
     view! {
         <g>
             <g transition="spring:snappy" />                       // checked while compiling
-            <g transition={transition!("ease-out 250ms")} />        // the same value, built first
+            <g transition=transition!("ease-out 250ms") />          // the same value, built first
         </g>
     }
 }

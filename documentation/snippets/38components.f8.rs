@@ -17,7 +17,7 @@ pub struct Pg38_F8_Listener {
 pub fn Pg38_F8_Chip(#[expand] on: Pg38_F8_Listener, label: &'static str) -> impl IntoElement {
     view! {
         // a Callback *is* a closure; empty forwards one that bubbles
-        <g w=120 h=40 on:click={on.click}>
+        <g w=120 h=40 on:click=on.click>
             {label}
         </g>
     }

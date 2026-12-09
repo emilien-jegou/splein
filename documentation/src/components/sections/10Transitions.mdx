@@ -23,9 +23,9 @@ pub fn Page() -> impl IntoElement {
 A box declares its transition once, and the motion it owns rides it:
 
 ```rust
-<g transition={Transition::spring(Spring::snappy())} />
-<g transition={Transition::ease(0.25)} />                  // 250 ms, linear
-<g transition={Transition::ease(0.25).out_cubic()} />      // the same, bent
+<g transition=Transition::spring(Spring::snappy()) />
+<g transition=Transition::ease(0.25) />                    // 250 ms, linear
+<g transition=Transition::ease(0.25).out_cubic() />        // the same, bent
 ```
 
 The value is either a spring (`Transition::spring(...)`, or the presets
@@ -114,7 +114,7 @@ parsed by that same parser at the same moment — one grammar, one answer:
 
 ```rust
 <g transition="spring:snappy" />                       // checked while compiling
-<g transition={transition!("ease-out 250ms")} />        // the same value, built first
+<g transition=transition!("ease-out 250ms") />          // the same value, built first
 ```
 
 A typo is a build error at whichever spelling you wrote, naming the byte it

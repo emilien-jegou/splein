@@ -36,9 +36,9 @@ Every value on this leaf takes a string literal *or* the Rust value it parses to
 
 ```rust
 <vec d="M 0 0 L 40 40 Z" fill="#2563eb" />                    // both as grammar strings
-<vec d="M 0 0 L 40 40 Z" fill={Color::hex(0x2563EB)} />        // the fill as a value
+<vec d="M 0 0 L 40 40 Z" fill=Color::hex(0x2563EB) />          // the fill as a value
 <vec d="M 0 0 L 40 40 Z" stroke="2 #ff0000" />                 // a stroke: width, then colour
-<vec d="M 0 0 L 40 40 Z" stroke={(2.0, Color::hex(0x336699))} />
+<vec d="M 0 0 L 40 40 Z" stroke=(2.0, Color::hex(0x336699)) />
 ```
 
 - **The string literal** is for a static look pasted from a design: `stroke="2 #ff0000"`.
@@ -69,10 +69,10 @@ pub fn Page() -> impl IntoElement {
     view! {
         <row gap=12 items="center">
             // no w or h: the element is exactly the path
-            <vec d={d} fill={Color::hex(0x2563EB)} />
+            <vec d=d fill=Color::hex(0x2563EB) />
             // a box scales it, so one path covers every size an app needs
-            <vec d={d} fill={Color::hex(0x2563EB)} w=48 h=48 />
-            <vec d={d} fill={Color::hex(0xE4E4E7)} w=96 h=96 />
+            <vec d=d fill=Color::hex(0x2563EB) w=48 h=48 />
+            <vec d=d fill=Color::hex(0xE4E4E7) w=96 h=96 />
         </row>
     }
 }

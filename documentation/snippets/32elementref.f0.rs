@@ -12,6 +12,6 @@ pub fn Pg32_F0_Page() -> impl IntoElement {
     use_effect_post_layout(move |_dt| measured.set(sampled.rect()));
 
     view! {
-        <g bind-ref={r.clone()}>/* ... */</g>
+        <g bind-ref=r.clone()>/* ... */</g>
     }
 }

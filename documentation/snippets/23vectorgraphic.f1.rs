@@ -9,10 +9,10 @@ pub fn Pg23_F1_Page() -> impl IntoElement {
     view! {
         <row gap=12 items="center">
             // no w or h: the element is exactly the path
-            <vec d={d} fill={Color::hex(0x2563EB)} />
+            <vec d=d fill=Color::hex(0x2563EB) />
             // a box scales it, so one path covers every size an app needs
-            <vec d={d} fill={Color::hex(0x2563EB)} w=48 h=48 />
-            <vec d={d} fill={Color::hex(0xE4E4E7)} w=96 h=96 />
+            <vec d=d fill=Color::hex(0x2563EB) w=48 h=48 />
+            <vec d=d fill=Color::hex(0xE4E4E7) w=96 h=96 />
         </row>
     }
 }

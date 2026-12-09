@@ -164,14 +164,15 @@ fn opening_tag_end(bytes: &[u8], from: usize) -> Option<usize> {
 }
 
 /// Byte offsets of `={…}` attributes whose braces say nothing: the value inside
-/// is one literal or one path, so the bare spelling is the same value.
+/// is one expression with no top-level whitespace, so the bare spelling is the
+/// same value.
 ///
 /// The two spellings reach the setter as the same tokens (`strip_braces` unwraps
 /// a block of one expression), which is exactly why nothing fails when the rule
-/// is broken — the braces only make a value look like a block. The rule is
-/// narrow on purpose: a block of several statements, a struct literal and an
-/// `if` expression all keep their braces, and only attributes inside an opening
-/// tag are read (a braced *text child* and a braced child block are not props).
+/// is broken — the braces only make a value look like a block. What keeps its
+/// braces is decided by [`braces_say_nothing`], and only attributes inside an
+/// opening tag are read (a braced *text child* and a braced child block are not
+/// props).
 pub(crate) fn redundant_brace_sites(text: &str) -> Vec<usize> {
     let bytes = text.as_bytes();
     let mut out = Vec::new();
@@ -208,7 +209,7 @@ fn attribute_braces(text: &str, from: usize, to: usize) -> Vec<usize> {
         let Some(body) = braced_body(after) else {
             continue;
         };
-        if !is_lone_value(body.trim()) {
+        if !braces_say_nothing(body) {
             continue;
         }
         // A path followed by another `{` is ambiguous: the value parser allows an
@@ -264,36 +265,52 @@ fn is_path(value: &str) -> bool {
         })
 }
 
-/// Whether `value` is one literal or one path — the shapes whose braces can go.
-fn is_lone_value(value: &str) -> bool {
-    if value.is_empty() {
+/// Whether an attribute's braces say nothing: the body is one expression whose
+/// top level carries no whitespace, no `;` and no `{`.
+///
+/// Each exclusion is a fact about how the value would read without the braces, not
+/// a matter of taste:
+///
+/// - **a top-level space** is what a struct literal, an `if`, a `match`, a range and
+///   a closure need — the bare spelling would end at the space;
+/// - **a top-level `;`** is a block of statements, which is not one value;
+/// - **a top-level `{`** is the `{{ … }}` field shorthand (`glass={{ frost: 20.0 }}`)
+///   and a struct literal written without the space, and the eager-brace guard in
+///   [`attribute_braces`] already protects the path case;
+/// - **`&`, `*` and `.`** are the three prefixes whose bare form either has never been
+///   shown to parse or is not an expression at all: `.id` is the `<for key>` projection
+///   shorthand, which the braces are part of (`key={.id}` compiles, `key=.id` is
+///   "unsupported child node").
+///
+/// Whitespace inside a nested `( … )`, `[ … ]` or `{ … }` is not top level: `w=[1, 2]`
+/// is one bracketed value and drops its braces like any other.
+fn braces_say_nothing(body: &str) -> bool {
+    let body = body.trim();
+    if body.is_empty() {
         return false;
     }
-    if matches!(value, "true" | "false") {
-        return true;
+    if body.starts_with('&') || body.starts_with('*') || body.starts_with('.') {
+        return false;
     }
-    if value.starts_with('"') || value.starts_with("r\"") || value.starts_with("r#") {
-        // A string literal, and nothing after it.
-        return value.ends_with('"') && value.len() > 1;
+    let mut depth = 0i32;
+    let mut in_string = false;
+    let mut previous = ' ';
+    for ch in body.chars() {
+        match ch {
+            '"' if previous != '\\' => in_string = !in_string,
+            _ if in_string => {}
+            '(' | '[' => depth += 1,
+            ')' | ']' => depth -= 1,
+            '{' if depth == 0 => return false,
+            '{' => depth += 1,
+            '}' => depth -= 1,
+            ';' if depth == 0 => return false,
+            c if c.is_whitespace() && depth == 0 => return false,
+            _ => {}
+        }
+        previous = ch;
     }
-    if value.starts_with('\'') {
-        // A char literal, not a lifetime: `'a'` closes.
-        return value.len() >= 3 && value.ends_with('\'');
-    }
-    if value.chars().next().is_some_and(|first| first.is_ascii_digit() || first == '-' || first == '+')
-    {
-        return value
-            .chars()
-            .all(|ch| ch.is_ascii_digit() || matches!(ch, '.' | '-' | '+' | '_' | 'e' | 'x'));
-    }
-    // A path: `Oops::End`, `Color::RED`. A call, an index, a field access or a
-    // struct literal carries a character a path cannot.
-    value.split("::").all(|segment| {
-        !segment.is_empty()
-            && segment
-                .chars()
-                .all(|ch| ch.is_alphanumeric() || ch == '_')
-    })
+    true
 }
 
 /// Byte offsets of attribute names written with underscores: `max_lines=`, `on:pointer_down=`.
