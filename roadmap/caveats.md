@@ -51,6 +51,20 @@ true".
 
 ## p1 — wrong today
 
+- [ ] 🧱 **Two unstable language features are now in the public type surface** — `Handler<T>` and
+  `Callback<T>` implement `Fn(&T) -> Propagation` behind `#![feature(fn_traits, unboxed_closures)]` in
+  `riode-core`, because that is the only shape that makes `on:click={state.on_close}` a value without
+  breaking bare-closure inference (the `Into` route was measured and cannot). The consequence is that
+  the workspace builds on nightly by policy, not by accident: a stable toolchain now fails on the
+  `riode-core` root, and `Handler` cannot be moved out of core without moving the impls with it.
+  - Why: the alternative — `impl Into<Handler<E>>` parameters — cost `|_| …` closures their inference
+    and needed a bridge call at every forward, which is the shape the DSL was being cleaned up to
+    remove.
+  - Where: `crates/core/riode-core/src/lib.rs` (the gate and its reason), `input/handler.rs`,
+    `roadmap/documentation.md` ("The handler slot").
+  - Gate: either the project states nightly as its toolchain (README / `docs/`) and this item leaves,
+    or `rust-toolchain.toml` pins stable and the impls go.
+
 - [ ] 🧱 **`cargo lint` has not run on this branch** — every commit this session used `--no-verify` on
   the owner's instruction ("we will fix lint after all tasks are complete"), so module boundaries, the
   250-code-line budget, responsibility headers and Clippy regressions on ~2000 changed lines are

@@ -7,11 +7,12 @@ use super::handlers::Propagation;
 
 /// One event handler, or the absence of one.
 ///
-/// This is the type a namespace record names its members with
-/// (`#[props(default_namespace = "on")] struct Listener { click: Option<Handler<ClickInfo>> }`) and
-/// the type a node stores them in, deliberately: a record that a component takes whole is the same
-/// shape as the set the router fires, so there is no translation between "what the view declared" and
-/// "what the node holds".
+/// This is the type a namespace record names its members with when the caller must declare them
+/// (`#[props(default_namespace = "on")] struct Listener { click: Handler<ClickInfo> }`), and the type
+/// a node stores them in, deliberately: a record that a component takes whole is the same shape as the
+/// set the router fires, so there is no translation between "what the view declared" and "what the node
+/// holds". A member the caller may leave out is [`Callback`] — the same handler with the absence
+/// folded in.
 ///
 /// A closure becomes a `Handler` through [`new`](Self::new), and its **return type** decides whether
 /// the event continues: nothing bubbles (every ordinary handler), [`Propagation::Stop`] stops the
