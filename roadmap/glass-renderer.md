@@ -68,13 +68,6 @@ in the corners those four did not reach.
   - Where: `renderer/scene.rs`, `renderer/scene/frame_setup.rs`, `layer_ops/retained.rs`.
   - Gate: a resize frame followed by a frame whose damage misses a fixed card; the card must rebuild.
 
-- [ ] 🐛 **`LayerPool::clear()` keeps retained composites.** `renderer/layers.rs:165` clears the pool,
-  backdrops, scratch, stack, stale roots, the content cache and the bookings — not `self.retained`.
-  It is the one hook the resize, blit-format and monitor-scale paths call (`init.rs:180,249`,
-  `backend.rs:165`), so the entry that survives holds pixels assembled against the previous surface.
-  - Where: `renderer/layers.rs::clear`.
-  - Gate: `clear()` then a frame; every retained key must miss.
-
 - [ ] 🐛 **The `Boundary` policy is evaluated at the pooled allocation, not at the rect the paint
   declared.** `prelude.rs:61` turns a device position into a uv of `geo.capture_*`, and those lanes are
   the *allocation* (`mod.rs:66-73`), which is `backdrop_rect` rounded outward to a 64-texel class
@@ -128,6 +121,121 @@ in the corners those four did not reach.
   has no test.
   - Where: a new probe beside `riode-primitives`' own, asserting a dark band outside the box and a
     face that is not uniformly tinted.
+
+### The orchestration audit (2026-12-17): what decides *whether* an op draws
+
+The first audit followed the rects. This one followed the decisions: the erase set, the reuse set, the
+ring budgets, the pass stack, and the glyph path. Six holes were found and closed in the same pass
+(`14a5a13a`, `d445e2b2`, `0c5921b1`: the erase set was a strict subset of the reuse set; a composite
+that was skipped was still retained; a layer whose pass never opened was still composited; a failed
+`EndLayer` left the frame with no pass at all; a deferred frame left every cache it touched stamped;
+the ring reservation never counted a layer's own bundle or its composite chain). What follows is what
+that pass did not reach.
+
+- [ ] 🐛 **The text-shadow blur samples the glyph atlas before the frame's only upload, and caches the
+  empty result under a key that never changes.** `text_shadow/gpu/render.rs:121` submits its own encoder
+  mid-emission; the frame's cells are still `PendingUpload` (`glyph/atlas/page.rs:242-248`) until
+  `renderer/scene.rs:203`'s one `atlas.flush`, which runs *after* `rasterize_chunks`. So the coverage
+  pass reads the page as it was before this frame, and on a fresh cell that is zero. The blurred texture
+  is then stored under `run_identity(run, origin)` (`text_shadow/geometry.rs:49-53`) — and the only
+  producer of `DrawGlyphs` passes `Point::ZERO` (`riode-elements/src/text/paint.rs:136`), so the key is
+  constant for the life of the shaped run and the empty shadow replays forever. The cache's own doc
+  comment ("a moving run changes its pen origin, so its key changes every frame") is false in this tree,
+  which is what hid it; `text_shadow/gpu/tests.rs:91-94` flushes by hand before calling `render`, which
+  is the same fact stated as a precondition.
+  - Why: a text-shadow that never appears is indistinguishable from a shadow property that does nothing.
+  - Where: `text_shadow/gpu/render.rs`, `renderer/scene.rs::flush_uploads` ordering, `text_shadow/cache.rs`.
+  - Gate: a probe that emits a shadowed run onto a fresh atlas page and asserts a non-zero silhouette
+    band, with no manual flush anywhere in the test.
+
+- [ ] 🐛 **A glyph whose atlas cell cannot be placed is silently dropped from the run.** `command/text.rs:211`
+  is `let Some((e, bl, bt)) = rastered else { continue; };`, so an `insert_from_coverage` that returns
+  `None` removes one glyph from the op stream for that frame while its neighbours stay. `None` comes from
+  `atlas.rs:198` when the newest page's shelf probe fails *after* a repack that freed nothing (every cell
+  younger than `STALE_FRAMES`), i.e. a full 2048² re-upload per glyph and then a drop. The loss is
+  glyph-shaped, not run-shaped, so it reads as flickering letters.
+  - Why: the atlas's pressure behaviour and the frame's output are decided separately, and the only
+    signal is a counter.
+  - Where: `command/text.rs`, `glyph/atlas.rs`, `glyph/atlas/page/shelf.rs`.
+  - Gate: a probe that fills all four pages with live cells and asserts every glyph of the run is emitted
+    (a widened `phase` budget or a fifth page is a valid answer; a silent `continue` is not).
+
+- [ ] 🐛 **A repack triggered by a later chunk invalidates the UVs already appended for an earlier one.**
+  `scene_build/cache_chunk.rs:20-24` concedes it in a comment: a mid-emission `insert` can repack the
+  newest page, which re-`entry_for`s every survivor onto a fresh shelf, and nothing rewrites the vertices
+  baked before it. The chunk is not retained under the post-repack generation, so the *next* frame is
+  right; this frame samples other glyphs' coverage.
+  - Why: the batch is append-only and a page's coordinates are treated as stable within a frame.
+  - Where: `renderer/scene_build/cache_chunk.rs`, `glyph/atlas/page/repack.rs`, `renderer/scene_build/rasterize.rs`.
+  - Gate: two chunks on one page in one frame, the second's insert forced to repack; the first chunk's
+    pixels must not change.
+
+- [ ] 🐛 **A glyph-bearing chunk replayed at a translation keeps the sub-pixel phase it was baked at.**
+  `cache.rs:70-79` drops the translation from the chunk key and `cache.rs:218-222` shifts the stored
+  vertices by the live delta, while `command/text.rs:177-186` baked `qx/qy` and a residual `fx/fy` from
+  the position at emit time. Coverage is only correct at the phase it was rasterised at, so a moved chunk
+  is resampled at a fractional offset: soft while it moves, crisp again on the first frame something
+  invalidates it. Bounded by the quantization (≤0.5 device px vertically, ≤0.125 horizontally), so it
+  reads as shimmer rather than as a defect.
+  - Where: `renderer/scene_build/cache.rs`, `command/text.rs`.
+  - Gate: a label moved by a whole number of device pixels and by a half one must render the same.
+
+- [ ] 🐛 **A uniform-ring miss draws the group with the previous draw's uniform block.** `surface.rs:125`'s
+  `alloc_uniform_offset` returning `None` only means the `uniforms` field is `None`; the draw at `:200`
+  still issues, with group 1 either left at whatever the last draw bound or never bound in this pass.
+  `uniforms.rs:80-86` states the contract as "skip the draw", and the geo ring's miss does skip.
+  - Why: the two rings have the same failure and two different recoveries.
+  - Where: `material_runner/surface.rs`, `material_runner/effect.rs`.
+  - Gate: a frame whose uniform blocks cross the ring; either every group is drawn with its own block or
+    none is drawn, and the trace says which.
+
+- [ ] 🐛 **`start_pass` silently retargets a split phase onto the frame target when a layer view is
+  missing.** `chain_pass.rs:39-48` falls back to `&gpu.persistent_view` for `PassTarget::Real` when
+  `layers.layer_view(..)` answers `None` — which the LRU can produce for a layer that is *open*, since
+  `MAX_CACHED_LAYERS` evicts by `last_frame` without asking the stack (`layers/cache.rs:308-318`). The
+  phase then draws the layer's ortho into the frame, and the layer's own composite lands a target that
+  was never written.
+  - Where: `scene_pass/chain_pass.rs`, `layers/cache.rs`.
+  - Gate: a scene with more cached layers than the LRU holds, asserting the open stack is never evicted.
+
+- [ ] 🐛 **`copy_backdrop` can skip the copy while the ledger books the capture as taken.**
+  `layer_ops/backdrop.rs:132-133` returns early when `capture_window` clamps the extent to zero, and
+  `:152-153` records `capture.captured(..)` regardless. A card dragged off the surface edge then samples
+  a recycled snapshot slot or the boundary texels until it is far enough on screen for the copy to happen.
+  - Where: `layer_ops/backdrop.rs`, `layer_ops/backdrop/window.rs`, `layer_ops/capture_share.rs`.
+  - Gate: a card whose region rounds outside its parent for one frame; the next frame's pixels must not
+    depend on it.
+
+- [ ] 🐛 **The culling viewport is `config / scale`, and the damage masks are clipped to it.**
+  `scene_build/rasterize.rs:30-35` divides the *surface* size by `density * render_scale`; the intended
+  logical viewport is `target / scale` (`scene.rs:93-98` computes exactly that, with the comment "the
+  frame target, in logical px"). At `render_scale = 2` the culling viewport is half the real one in each
+  axis, so a chunk in the right half is skipped with `selected=false reason=viewport`, and `chunk_hits`
+  clips both damage masks to the same short rect. Every probe runs at `RenderOptions::default()`, where
+  `config == target` and the two expressions coincide, which is why it has never shown.
+  - Where: `renderer/scene_build/rasterize.rs`, `renderer/scene/tiles.rs`.
+  - Gate: a probe at `render_scale = 2` asserting a chunk in the far quadrant is selected.
+
+- [ ] 🐛 **The base fill is unconditional while the replay is clipped, and the scale the two use is
+  clamped in one place only.** `emit_damage_base` (`command/draw.rs:97-130`) fills each `repaint` rect
+  whole, while a non-distance chunk is repainted only inside `chunk.bounds ∩ repaint_rect`
+  (`scene_build/damage.rs:151-158`); a gap between two chunks' bounds is erased and never redrawn.
+  Separately, `batch.set_scale` clamps to `[0.5, 4.0]` (`command/batch.rs:132-134`) while
+  `emit_damage_base` and `device_clip` use the unclamped `self.scale`, so a `density 4 × render_scale 2`
+  configuration fills and scissors in different units.
+  - Where: `renderer/scene/frame_setup.rs`, `command/draw.rs`, `command/batch.rs`.
+  - Gate: `FrameCoverage` extended to compare the fill set against the union of the replay clips, over
+    the `scene_fuzz` corpus; plus one probe at a clamped scale.
+
+- [ ] 🐛 **The ring budgets still cannot be exceeded safely, only noticed.** `alloc_ortho`,
+  `alloc_src_rect`, `alloc_uniform_offset` and `alloc_geo_offset` all answer
+  `None`/`RingFull` and the callers skip the draw — now without breaking the frame (`reopen_parent`,
+  `OpenLayer::opened`), but still with a lost card. The ortho ring is 1023 slots and one glass card
+  spends two to four, so this needs a large scene; the fix is to grow the ring between frames instead of
+  skipping inside one.
+  - Where: `renderer/buffers/uniforms.rs`, `renderer/buffers/grow.rs`, `renderer/scene/ring_capacity.rs`.
+  - Gate: a probe that renders a frame long past every ring's capacity and compares it with the same
+    scene rendered clear.
 
 - [?] 🧭 **Latent traps in the same path, each real in code and unreachable by today's corpus.** A shape
   pass that declares `Needs::backdrop` grows the capture rect but not its chain depth
