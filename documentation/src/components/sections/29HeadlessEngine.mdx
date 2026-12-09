@@ -21,6 +21,7 @@ own reactive runtime) builds the full tree — real reconcile, real solver, real
 scene — with no window and no event loop:
 
 ```rust
+// norun: a fragment: it continues the code above
 let mut engine = Engine::headless(400, 100);
 engine.mount(my_view());
 engine.frame();                       // reconcile, layout, paint -> FrameReport
@@ -43,6 +44,7 @@ deterministically in a test.
 The same queues the window host feeds accept test traffic:
 
 ```rust
+// norun: a fragment: it continues the code above
 engine.queue_pointer_move(120.0, 40.0);
 engine.queue_pointer_down(120.0, 40.0);
 engine.queue_key_event(key_event);

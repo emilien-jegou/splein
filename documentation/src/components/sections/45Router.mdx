@@ -74,6 +74,7 @@ let router = use_router(Route::Home).call();
 Navigation mutates history (back/forward included):
 
 ```rust
+// norun: a fragment: `router` is the `use_router` handle above
 router.push(Route::Settings { tab: 2 });
 router.back();
 router.can_go_back();
@@ -84,6 +85,7 @@ router.can_go_back();
 A guard runs before a route lands — cancel or redirect:
 
 ```rust
+// norun: a fragment: `Route` and `signed_in` are the page's own
 // Guards are declared on the builder, before `.call()` — the first `use_router`
 // for a route type decides them, and a second call site joins that router.
 let router = use_router(Route::Home)

@@ -45,6 +45,7 @@ LightEnvironment::DEFAULT
 `LIGHT` is the channel, and a provider is where a declaration lives:
 
 ```rust
+// norun: a fragment: it continues the code above
 // a provider grants a *signal*: declare it once, and a change re-resolves what is below
 let env = use_signal(LightEnvironment::from_angles(135.0, 45.0));
 // one declaration feeds every elevation shadow under this box

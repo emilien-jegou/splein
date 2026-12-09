@@ -55,6 +55,7 @@ fn Page() -> impl IntoElement {
 outside any provider:
 
 ```rust
+// norun: a fragment: it continues the code above
 let surface = THEME.get_or(Theme::dark()).map(|t| t.surface);
 ```
 

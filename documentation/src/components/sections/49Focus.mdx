@@ -44,6 +44,7 @@ pub fn Dialog(on_close: Rc<dyn Fn()>) -> impl IntoElement {
 `Focusable` wraps a control and registers it in the walk order:
 
 ```rust
+// norun: a fragment: it reads the handler and the controller above
 let on_activate = Rc::new(move || save()) as Rc<dyn Fn()>;
 <Focusable input=input.clone() name="save" on_activate=on_activate>
     "Save"
@@ -132,6 +133,7 @@ keymap, both ambient per runtime:
   a `when` condition, `allow_repeat`, `capture`, and an optional scope.
 
 ```rust
+// norun: a fragment: it continues the code above
 // Bind Primary+S to a save action, gated on a condition.
 input
     .bind("Primary+S", "save", || save())

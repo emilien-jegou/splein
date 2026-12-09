@@ -47,6 +47,17 @@ FENCE = re.compile(r"```([\w,]*)", re.S)
 # compile that is waived, with the reason sitting next to the code it is about.
 NORUN = re.compile(r"^\s*//\s*norun:", re.M)
 
+# A tag opening in a line: `<g`, `</col`, `<Button`. Not a `<` in a comparison — followed by a
+# space or an operand rather than a name — and not a generic argument, which is written straight
+# after a type (`Rc<dyn Fn()>`, `Vec::<String>`).
+TAG = re.compile(r"(?<![A-Za-z0-9_>:])</?[A-Za-z][\w:-]*[\s/>]")
+
+# A whole view block, as a fence's first line: `view! {`, `view!(`, `view! [` or `view! (`.
+VIEW_AT = re.compile(r"^\s*view!\s*[({[]")
+
+# A hidden line of the rustdoc kind — `# use …` renders as nothing and compiles as what it says.
+HIDDEN = re.compile(r"^# (\S)")
+
 # A block whose first line is an item is already a module body; anything else is
 # a statement sequence and needs a function around it to compile.
 ITEM = re.compile(
@@ -128,6 +139,102 @@ def body_fences(page):
             continue
         out.append((info, body))
     return out
+
+
+def unhide(text):
+    """A fence with its rustdoc-hidden lines un-hidden: `# use …` renders as nothing.
+
+    The convention exists so a page can show a snippet without showing the plumbing that makes it
+    compile. The plumbing is exactly what the compiler needs, so the hidden half is part of the
+    program: a bare `#` alone is dropped (rustdoc's blank), and `# x` becomes `x`.
+    """
+    out = []
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped == "#":
+            out.append("")
+        elif line.startswith("# ") and not line.startswith("#!"):
+            out.append(line[2:])
+        else:
+            out.append(line)
+    return "\n".join(out)
+
+
+def code_of(line):
+    """The statement part of a line: everything before its trailing `// …` comment.
+
+    A ladder's lines carry the explanation on the same line — `let x = 1;   // why` — and a fence
+    is read for its code, so the sentence has to stop counting when the shape is decided.
+    """
+    return re.sub(r"//.*$", "", line).strip()
+
+
+def wrap_fence(lines):
+    """A fence as a program: what its lines are decides which function holds them, and what.
+
+    Nothing here is waived — a fence that cannot be made to compile says so in its own first line,
+    `// norun: <reason>`, and the script leaves it alone. Everything else is compiled, in one of
+    five shapes:
+
+    - an item (`fn`, `struct`, `impl`, …) is already a program;
+    - a fence that opens with `view!` is one expression, so a function returns it;
+    - a fence with a `view!` block lower down — `let t = …; view! { … }` — is a body and a return;
+    - a fence with tags in it is a view. When the lines above the first tag are complete statements
+      they become the function's body and the tags the returned `view!`; when they are not, the
+      tags are nested in Rust control flow (`match`, `if`, `for`) and the whole fence is the view
+      body, because splitting inside an open block would cut it in half. A view whose root is a
+      control node gets the `<g>` the framework asks for.
+    - anything else is statements or one expression, which needs a `()` function — `let _ = { … };`
+      rather than a bare block, because half of these fences are a single value with no semicolon
+      (`Transition::ease(0.25).linear()`) and a trailing expression in a `()` function is a type
+      error the snippet never made.
+    """
+    first = next((l for l in lines if l.strip() and not l.strip().startswith("//")), "")
+    if ITEM.match(first):
+        return lines
+    view_at = next((i for i, l in enumerate(lines) if VIEW_AT.match(l)), None)
+    if view_at is not None:
+        return (
+            ["fn example() -> impl IntoElement {"]
+            + [f"    {l}" if l.strip() else "" for l in lines[:view_at]]
+            + [f"    {l}" if l.strip() else "" for l in lines[view_at:]]
+            + ["}"]
+        )
+    tag_at = next((i for i, line in enumerate(lines) if TAG.search(code_of(line))), None)
+    if tag_at is not None:
+        head = lines[:tag_at]
+        # The body is complete when its *last* statement ends: a `let` may run over several
+        # lines (a builder chain), and only its final `;` says the tag below is a sibling.
+        last = next((code_of(l) for l in reversed(head) if code_of(l)), "")
+        statements = not last or last.endswith(";")
+        if statements:
+            body = [f"    {l}" if l.strip() else "" for l in head]
+            tags = lines[tag_at:]
+            roots = [l for l in tags if l.startswith("<") and not l.startswith("</")]
+            inner = [f"        {l}" if l.strip() else "" for l in tags]
+            if len(roots) > 1:
+                inner = (
+                    ["        <g>"]
+                    + [f"    {l}" if l.strip() else "" for l in inner]
+                    + ["        </g>"]
+                )
+            return (
+                ["fn example() -> impl IntoElement {"]
+                + body
+                + ["    view! {"]
+                + inner
+                + ["    }", "}"]
+            )
+        return (
+            ["fn example() -> impl IntoElement {", "    view! {", "        <g>"]
+            + [f"            {l}" if l.strip() else "" for l in lines]
+            + ["        </g>", "    }", "}"]
+        )
+    return (
+        ["fn example() {", "    let _ = {"]
+        + [f"    {l}" if l.strip() else "" for l in lines]
+        + ["    };", "}"]
+    )
 
 
 def module_name(page):
@@ -259,24 +366,10 @@ def main():
                 # page's earlier code, or a shape rather than a program. Recorded on the
                 # page instead of in a table here, so the reason cannot go stale silently.
                 continue
-            fence_lines = disambiguate(text, prefix_of(page) + f"F{index}_").rstrip().splitlines()
-            fence_first = next(
-                (l for l in fence_lines if l.strip() and not l.strip().startswith("//")), ""
-            )
-            if not ITEM.match(fence_first) and fence_first.startswith("<"):
-                # A sibling list of tags, which is what most of a page's ladder is: wrapped
-                # in a root and a `view!`, it is a program like any other.
-                indented = ["    " + line if line.strip() else "" for line in fence_lines]
-                fence_lines = (
-                    ["fn example() -> impl IntoElement {", "    view! {", "        <g>"]
-                    + ["        " + line for line in indented]
-                    + ["        </g>", "    }", "}"]
-                )
-            elif not ITEM.match(fence_first):
-                # A `let`, an expression, a mix of the two: not a program on its own, and
-                # not wrappable without deciding which half of the snippet is what.
-                continue
-            compiled_fences.append((index, fence_lines))
+            fence_lines = disambiguate(
+                unhide(text), prefix_of(page) + f"F{index}_"
+            ).rstrip().splitlines()
+            compiled_fences.append((index, wrap_fence(fence_lines)))
 
         rows.append(
             f'    (include_str!("../src/components/sections/{name}"), '

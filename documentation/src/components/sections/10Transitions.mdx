@@ -59,15 +59,15 @@ named only when naming it is the point. Each curve is a chain method, and each
 one keeps the duration:
 
 ```rust
-Transition::ease(0.25).linear()          // constant rate — the default
-Transition::ease(0.25).in_cubic()        // slow start, arriving at speed
-Transition::ease(0.25).out_cubic()       // fast start, decelerating into place
-Transition::ease(0.25).in_out_cubic()    // slow at both ends
-Transition::ease(0.25).out_quint()       // a sharper deceleration — a snap
-Transition::ease(0.25).in_out_quint()    // the symmetric quintic
-Transition::ease(0.25).out_expo()        // almost all of it at once, then a glide
-Transition::ease(0.25).curve(Ease::OutCubic)                     // a curve you hold
-Transition::ease(0.25).curve(Ease::curve(0.4, 0.0, 0.2, 1.0))    // a custom bezier
+Transition::ease(0.25).linear();         // constant rate — the default
+Transition::ease(0.25).in_cubic();        // slow start, arriving at speed
+Transition::ease(0.25).out_cubic();       // fast start, decelerating into place
+Transition::ease(0.25).in_out_cubic();    // slow at both ends
+Transition::ease(0.25).out_quint();       // a sharper deceleration — a snap
+Transition::ease(0.25).in_out_quint();    // the symmetric quintic
+Transition::ease(0.25).out_expo();        // almost all of it at once, then a glide
+Transition::ease(0.25).curve(Ease::OutCubic);                    // a curve you hold
+Transition::ease(0.25).curve(Ease::curve(0.4, 0.0, 0.2, 1.0));   // a custom bezier
 ```
 
 Two things the chain will not do. A spring has no curve to bend — it is physics,
@@ -184,7 +184,7 @@ it — and the engine does it for you:
 
 ```rust
 // Once, in setup: every box in the app glides when layout moves it.
-anim::config::set_layout_motion(true);
+riode::anim::config::set_layout_motion(true);
 ```
 
 ```rust
@@ -212,7 +212,7 @@ What it deliberately does **not** do:
   the boxes did not change slots, and they do not animate.
 - **A box that must jump says so.** `layout-motion="none"` is the opt-out: a
   resize grip under the pointer, a scrubber mid-drag, a row being dragged.
-- The spring is the engine-wide one (`anim::config::set_layout_spring`,
+- The spring is the engine-wide one (`riode::anim::config::set_layout_spring`,
   snappy by default), not the container's `transition=`.
 
 `use_layout` remains as the escape hatch for a bespoke case: an explicit trigger

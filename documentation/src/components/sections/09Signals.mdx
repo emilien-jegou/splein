@@ -390,6 +390,7 @@ unwinding. Batching groups notifications; it does not make the writes
 transactional or roll them back if the closure fails.
 
 ```rust
+// norun: a fragment: it continues the code above
 riode::reactive::batch::batch(&runtime, || {
     first.set(next_first);
     second.set(next_second);

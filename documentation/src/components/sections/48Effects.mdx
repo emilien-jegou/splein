@@ -59,8 +59,9 @@ exists at run time — from a theme file, a config, the network — goes through
 `ColorMatrix::from_str`, which reads the same grammar and composes the same way:
 
 ```rust
-let chain = theme.surface_filter();            // e.g. "grayscale, saturate 0.5"
-let muted = ColorMatrix::from_str(chain)?;     // the same matrix `filter!` builds
+// norun: a fragment: it continues the code above
+let chain = theme.surface_filter();               // e.g. "grayscale, saturate 0.5"
+let muted = chain.parse::<ColorMatrix>()?;        // the same matrix `filter!` builds
 ```
 
 ```rust

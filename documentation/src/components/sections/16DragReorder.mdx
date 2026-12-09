@@ -34,14 +34,20 @@ someone grabs the box. `drag=` binds the spec to the node, which is what
 Two cases the attribute cannot reach, and what to write instead:
 
 ```rust
+// norun: a fragment: it continues the code above
 // 1. a spec assembled from live data — a bound the user typed, a snap set from a theme
 let spec = DragSpec::default().axis(DragAxis::Y).bounds(0.0, limit.get()).momentum();
-<g drag=spec w=80 h=36 />
 
 // 2. one spec feeding two boxes: parse once, clone per box (each bind owns a signal)
-let spec = drag!("x snap=0,110,220");
-<g drag=spec.clone() w=80 h=36 />
-<g drag=spec w=80 h=36 />
+let shared = drag!("x snap=0,110,220");
+
+view! {
+    <g>
+        <g drag=spec w=80 h=36 />
+        <g drag=shared.clone() w=80 h=36 />
+        <g drag=shared w=80 h=36 />
+    </g>
+}
 ```
 
 `drag!("…")` and `DragSpec::from_str("…")` read the same grammar too, so a spec
@@ -65,7 +71,8 @@ behaviour explicitly, which is the one case where the hook is still the answer:
 
 ```rust
 let drag = drag!("x snap=0,110,220").bind();
-<g attach=drag w=80 h=36>{format!("{:.1}", drag.value.get())}</g>
+let shown = drag.value;                 // a Signal is a value: take it before the DragValue moves
+<g attach=drag w=80 h=36>{format!("{:.1}", shown.get())}</g>
 ```
 
 | word | means |
@@ -103,6 +110,7 @@ has to keep being re-asked, or the list scrolls out from under the row and the r
 stays in the slot it grabbed.
 
 ```rust
+// norun: a fragment: it continues the code above
 let list = use_ref();
 let state = ReorderState::new(list.clone(), items);
 let autoscroll = riode::riode_input::ReorderAutoscroll::new(vec![viewport_handle]);   // built once, not per frame
@@ -145,6 +153,7 @@ one case where that is wrong: the intermediate sizes the pointer passed through
 are not positions the box ever held on screen.
 
 ```rust
+// norun: a fragment: it continues the code above
 // one landing, and nothing it moved glides
 layout::transaction(|| {
     width.set(320.0);

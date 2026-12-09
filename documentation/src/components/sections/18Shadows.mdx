@@ -143,7 +143,7 @@ One colour for the whole shadow and layers of falloff, bottom first, so a soft
 halo plus a tight core is one literal:
 
 ```rust
-let halo = glyph_shadow!("0 0 12 #00000055, 0 1 2 #00000099");
+let halo = glyph_shadow!("0 0 12 #00000055, 0 1 2");   // one colour, two layers
 ```
 
 A glyph shadow has the same six-layer budget as a box one, and composites the

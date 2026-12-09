@@ -21,12 +21,12 @@ pub fn Page() -> impl IntoElement {
 ## Three presets, one constructor
 
 ```rust
-Spring::snappy()                     // 400 / 34 / 1 — the default feel, a slight overshoot
-Spring::bouncy()                     // 250 / 14 / 1 — a pronounced one
-Spring::smooth()                     // 180 / 30 / 1 — overdamped: never crosses its target
-Spring::new(400.0, 34.0, 1.0)        // stiffness, damping, mass
-Spring::snappy().with_velocity(v)    // seed the launch velocity
-Spring::snappy().damping_ratio()     // 0.85 — how you read a spring you were handed
+Spring::snappy();                     // 400 / 34 / 1 — the default feel, a slight overshoot
+Spring::bouncy();                     // 250 / 14 / 1 — a pronounced one
+Spring::smooth();                     // 180 / 30 / 1 — overdamped: never crosses its target
+Spring::new(400.0, 34.0, 1.0);        // stiffness, damping, mass
+Spring::snappy().with_velocity(2.0);  // seed the launch velocity, in px/s
+Spring::snappy().damping_ratio();     // 0.85 — how you read a spring you were handed
 ```
 
 `damping_ratio()` is the one number worth memorising: below `1` the spring
@@ -38,6 +38,7 @@ They are consumed through a transition, and the verb is a method on it — `bind
 claims a hook slot, `track` does not:
 
 ```rust
+// norun: a fragment: it continues the code above
 let t = Transition::snappy().bind(target);   // t: Signal<f32>, feeding any prop
 ```
 

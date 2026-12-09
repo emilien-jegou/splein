@@ -39,6 +39,7 @@ pub fn Profile(id: u32) -> impl IntoElement {
 ## The shape
 
 ```rust
+// norun: a fragment: the key, the HTTP calls and `HookError` are the page's own
 let profile = use_query(id)
     .fetch(|_key, _cancel| {
         let response = http_get(format!("/users/{id}"))?;
@@ -63,6 +64,7 @@ backend thread and its result lands in the view's state.
 ## Retries and invalidation
 
 ```rust
+// norun: a fragment: `id`, `work` and `Retry` are the page's own
 let profile = use_query(id)
     .fetch(work)
     .retry(Retry::times(3))             // 3 extra attempts, exponential backoff
@@ -73,6 +75,7 @@ let profile = use_query(id)
 A mutation invalidates by key — the queries that read the mutated resource refetch:
 
 ```rust
+// norun: a fragment: `User`, `http_put` and `Cancel` are the page's own
 let client = use_query_client();
 let save = use_mutation().run(move |user: &User, _cancel: &Cancel| {
     http_put("/user", user)?;
@@ -88,6 +91,7 @@ entry or provide automatic rollback. Keep the prior value if the caller needs
 to restore it after a failed mutation.
 
 ```rust
+// norun: a fragment: `key` and `optimistic_value` are the page's own
 let client = use_query_client();
 let had_cached_entry = client.set_data(&key, optimistic_value);
 ```
@@ -98,6 +102,7 @@ let had_cached_entry = client.set_data(&key, optimistic_value);
 through a coalescer, so a churned key hits the disk once, not per frame.
 
 ```rust
+// norun: a fragment: `Theme` is the app's own enum
 let theme = use_stored("theme", Theme::Dark);
 theme.set(Theme::Light);               // persisted, debounced
 ```

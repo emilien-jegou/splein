@@ -57,6 +57,7 @@ pub fn Button(label: &'static str, on_press: riode::input::Handler<ClickInfo>) -
 Arguments are props; the body is the tree; the call site writes the tag:
 
 ```rust
+// norun: a fragment: it continues the code above
 let press = riode::input::Handler::new(|_: &ClickInfo| save());
 // <Button label="Save" on_press=press />
 ```

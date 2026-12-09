@@ -61,6 +61,7 @@ around a `w=` look free. `axes_condition_probe` pins both halves.
 A condition, a brace body, then any number of `else if` and a final `else`:
 
 ```rust
+// norun: a fragment: it continues the code above
 view! {
     <col gap=8>
         if open.get() {
@@ -79,6 +80,7 @@ delimit the body, so an unbraced struct literal is not a condition — its brace
 would be the body's:
 
 ```rust
+// norun: a fragment: it continues the code above
 if let Some(row) = selected.get() {
     <text fs=13>{row.title.clone()}</text>
 }
@@ -93,6 +95,7 @@ Arms are Rust's patterns, so bindings, guards, `|` alternatives and exhaustivene
 all come from the compiler rather than from this grammar:
 
 ```rust
+// norun: a fragment: it continues the code above
 match status.get() {
     Status::Loading => { <g w=40.0 h=40.0 rounded=20.0 fill="#3B82F6" /> }
     Status::Ready if retries.get() > 0 => {
@@ -113,6 +116,7 @@ Each arm's body is a child list; an empty arm is `{ }` and builds nothing.
 its subscriptions.
 
 ```rust
+// norun: a fragment: it continues the code above
 for (index, row) in rows.get() key={|row: &Row| row.id} {
     <text fs=13>{format!("{index}: {}", row.title)}</text>
 }

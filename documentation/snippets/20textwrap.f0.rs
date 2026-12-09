@@ -6,7 +6,7 @@ fn example() -> impl IntoElement {
     view! {
         <g>
             <text wrap="balance">"a short display heading"</text>
-        
+
             <text wrap=text::TextWrap::Wrap>"break at word boundaries"</text>
         </g>
     }

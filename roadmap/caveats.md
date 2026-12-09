@@ -106,23 +106,27 @@ true".
     re-publishing from `on_change`, with `disabled`/`selected` added to the declared record beside the
     other three.
 
-- [ ] 🧱 **The gate compiles *programs*, and half the site's fences are not one** — measured
-  2026-12-16, across both crates. The site carries **281 `rust` fences**: 102 are heroes, **63 more
-  compile** as modules (54 in the façade crate, 9 in the toolkit crate), **88 say why they do not** in a
-  `// norun: <reason>` first line, and **130 are skipped by shape, silently** — the first non-comment
-  line is a `let`, an expression, or a mix of statement and tag that cannot be wrapped without deciding
-  which half is what.
-  - What the compiled half caught, and what it says: five page defects from the JSX wrapping (a colour on
-    the second shadow layer, `@wide` which is not an engine axis, a `Shape` imported from the wrong path,
-    two unclosed `<text>` tags), plus `KeyCode::Space` — which does not exist, the variant is
-    `KeyCode::Char(' ')` — a `<for>` over a `Signal` with no `.get()` and no `key`, and an `if` arm tested
-    with a bool where only an `@axis` is legal. The silent 130 are where the next one lives.
-  - Why the rest is skipped: a `let` sequence continues the code above it, and inventing the values it
-    names is writing a program the page did not. Where that is what a fence means — a ladder rung whose
-    subject is the handler, not the signal it writes — the fence says so in its first line.
-  - Where: `scripts/doc-snippets.py` (`ITEM`, `NORUN`, `body_fences`) and the fences.
-  - Gate: the silently-skipped count falls toward zero — every remaining fence either compiles or carries
-    a `norun:` reason of its own.
+- [ ] 🧱 **The gate still cannot *see* a fence it never tried, and the shape list is a heuristic** —
+  2026-12-16, closed and reopened in the same pass. Closed: nothing is skipped by shape any more. The
+  script used to attempt a fence only when its first line was an item or a tag and `continue`d on
+  everything else — 80 fences on this tree were never compiled and never said why. It now wraps what it
+  can (`view!` blocks, statements above tags, statements in a `()`, tags nested in Rust control flow,
+  rustdoc-hidden `# ` lines un-hidden) and compiles the rest; a fence that still cannot stand alone must
+  say so in its first line. The site is at **168 fences compiled by the façade, 23 by the toolkit crate,
+  136 carrying `// norun: <reason>`**, and the pass found ten page defects the silent half was hiding:
+  `<g layout-motion="none">` lowered to a grammar module that did not exist, two ladders written as
+  un-terminated expressions, a `DragValue` read after it moved, a two-colour glyph shadow, a `let`
+  between two tags, a `ColorMatrix::from_str` with no `FromStr` in scope, two views with two roots, an
+  unclosed `<g>` and an unclosed `<case>`.
+  - Reopened for what remains: the wrap is a *heuristic* over text — `TAG`, `code_of`, "the last
+    statement ends in `;`" — and a fence whose shape it misreads fails loudly with a message about the
+    generated module rather than about the page. And `NORUN` is honoured on trust: a fence annotated
+    once is never compiled again, so the reason can go stale while the code below it drifts.
+  - Why it matters: the honest half of the gate is only as good as the shapes it recognises, and 136 of
+    the site's fences are now outside it by declaration.
+  - Where: `scripts/doc-snippets.py` (`wrap_fence`, `TAG`, `code_of`, `unhide`) and the fences.
+  - Gate: a fence that stops compiling says which page and which fence — not which generated file — or a
+    `norun:` fence is re-read when the code under it changes.
 
 - [ ] 🧱 **Nineteen `libs/` pages have no hero at all, so nothing about them is compiled** — they carry
   only fences. They are hashed (`pages.rs`, hero hash `0`) so an edit is caught, and that is the whole

@@ -36,6 +36,7 @@ A timeline sequences writes behind one seekable cursor. Each step is one
 write it feeds.
 
 ```rust
+// norun: a fragment: it continues the code above
 let handle = timeline()
     .at()
     .position(0.0)                              // seconds, or a position word
@@ -54,6 +55,7 @@ When the step is "take this value to there", the subject is the value and two of
 those five are not choices at all:
 
 ```rust
+// norun: a fragment: it continues the code above
 timeline()
     .to(&lift, 12.0, Transition::snappy())   // from = wherever `lift` is at play time
     .to(&tilt, 0.0, Transition::ease(0.2))
@@ -82,6 +84,7 @@ that long before the next one starts, so a pulsing indicator is one count and on
 gap rather than a hand-rolled effect.
 
 ```rust
+// norun: a fragment: it continues the code above
 timeline()
     .at()
     .position(0.0)
@@ -103,6 +106,7 @@ One `at(...)` per item is a wall of code, so a run is declared once and fanned o
 offset:
 
 ```rust
+// norun: a fragment: it continues the code above
 let handle = timeline()
     .stagger()
     .stagger(Stagger::new(5, 0.04))     // five items, 40 ms apart
@@ -128,6 +132,7 @@ both are the reason the type is not just a pair of numbers:
   `Last` (bottom right) or `Center`.
 
   ```rust
+// norun: a fragment: it continues the code above
   // a 6 × 8 wall, rippling out from the middle: every cell on the same ring
   // starts together, and each ring is 40 ms after the one inside it
   let ripple = Stagger::grid(6, 8, 0.04, StaggerFrom::Center);
@@ -142,6 +147,7 @@ both are the reason the type is not just a pair of numbers:
   why there is no second method.
 
   ```rust
+// norun: a fragment: it continues the code above
   let handle = timeline()
       .stagger()
       .stagger(Stagger::new(3, 0.08))
@@ -160,6 +166,7 @@ The `TimelineHandle` answers `pause`, `resume`, `reverse` and `seek(fraction)`
 the transport:
 
 ```rust
+// norun: a fragment: it continues the code above
 let progress = use_signal(0.0);
 let binding = scrub_with(handle.clone(), progress, Scrub::Direct);
 // Scrub::Smooth(secs) settles the playhead toward the source instead
@@ -176,6 +183,7 @@ beat instead of between two. Name the beats once, then spend a spring landing on
 one:
 
 ```rust
+// norun: a fragment: it continues the code above
 let handle = timeline()
     .at().position(0.0).segment(Segment::new(0.0, 1.0).ease(0.4))
         .write(|v| card.set(v))

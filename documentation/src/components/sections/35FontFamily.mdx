@@ -23,6 +23,7 @@ face declares the family name `font-family` selects it by — the string you pas
 the same way CSS `@font-face { font-family: … }` works:
 
 ```rust
+// norun: a fragment: `include_bytes!` reads a file the app keeps, not the site
 let font = include_bytes!("assets/commit-mono.ttf");
 App::config().font("Commit Mono", font).run(App);
 
@@ -38,6 +39,7 @@ Loading bytes without a name skips the declaration, and the `name` table is then
 the only spelling:
 
 ```rust
+// norun: a fragment: it continues the code above
 riode::text::load_font(bytes);          // load_font_file(path) reads from disk
 riode::text::load_font_named("Mono", bytes);   // same, plus a name you choose
 ```

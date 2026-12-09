@@ -25,6 +25,7 @@ pub fn Greeting(last_seen: Signal<i64>) -> impl IntoElement {
 ## Translations
 
 ```rust
+// norun: a fragment: the catalogue is the app's own
 let intl = use_i18n().detect().call();        // no stored choice: ask the environment
 intl.t("greeting.hello").arg("name", "Ada").get();
 // "greeting.hello" resolves per the active locale; missing keys
@@ -34,6 +35,7 @@ intl.t("greeting.hello").arg("name", "Ada").get();
 Loading a locale's messages — on the builder, before `.call()`:
 
 ```rust
+// norun: a fragment: `fr.ftl` is the app's own catalogue file
 let intl = use_i18n()
     .catalog_path(Locale::en(), "locales/en.ftl")     // FTL message files
     .catalog(Locale::fr(), include_str!("fr.ftl"))    // or FTL source inline
@@ -58,6 +60,7 @@ the toolkit's job, not a format string of yours:
 ## Time zones
 
 ```rust
+// norun: a fragment: it continues the i18n handle above
 let tz = use_time_zone();               // the system zone, as a value
 ```
 

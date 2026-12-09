@@ -641,6 +641,28 @@ Two lessons are decisions now, and they are the "Decisions that bind" bullets at
 example must be *self-contained* (declare the helper, or use the real door), and a fragment may be a
 fragment but an opening example may not.
 
+## The fence pass, 2026-12-16: every fence is compiled or says why
+
+The gate could see fewer than half of the site's `rust` fences. It attempted one only when its first
+non-comment line was an item or a tag, and skipped the rest *silently* — 80 fences on this tree were
+never compiled and never said why. It now compiles what a fence is: an item as-is, a `view!` block as a
+returned expression, statements above the tags as a body, a `let` chain and its tags as one view, tags
+nested in Rust control flow as a view body, and rustdoc-hidden `# ` import lines un-hidden first. A fence
+that still cannot stand alone carries `// norun: <reason>` in its own first line, which is where the
+reader sees it too.
+
+Ten page defects came out of the half that had never been compiled:
+
+| Page | What the compiler said |
+| :--- | :--- |
+| `10Transitions` | `<g layout-motion="none">` lowered to `group::syntax::layout_motion::__prop!`, a module that did not exist — the attribute never compiled, and the word was refused only by a debug panic at build time. The grammar is a real one now. |
+| `10Transitions`, `14Springs` | two ladders written as un-terminated expressions — `Transition::ease(0.25).linear()` one line after another is not a sequence |
+| `16DragReorder` | `drag.value` read after `drag` moved into the tag; a `let` sitting between two sibling tags |
+| `18Shadows` | a `glyph_shadow!` layer carrying a second colour, which the grammar refuses: one colour, layers of falloff |
+| `32ElementRef` | two sibling tags in one `view!`, twice — a view has one root |
+| `48Effects` | `ColorMatrix::from_str` with no `FromStr` in scope; `chain.parse::<ColorMatrix>()` says what the trait does |
+| `60WhyRioe`, `63Hooks` | an unclosed `<case>` and an unclosed `<g>` |
+
 ## Queued from features
 
 - [ ] **`66Images` — the cut, and `shape` as a value.** `<img squircle=12 />` now cuts the picture's

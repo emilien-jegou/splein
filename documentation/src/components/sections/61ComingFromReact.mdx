@@ -79,6 +79,7 @@ changed signal.
 its reads change; the teardown closure runs when the subscriber drops.
 
 ```rust
+// norun: a fragment: it continues the code above
 use_effect(move || {
     let task = spawn_task(move || load_profile(id), move |p| state.set(p));
     move || task.cancel()             // runs before the next body, and on unmount

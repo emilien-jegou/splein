@@ -142,9 +142,12 @@ either the `bind_ref` prop or the attribute-position `ref={…}`, which lowers
 to the same setter:
 
 ```rust
+// norun: a fragment: it continues the code above
 view! {
-    <g bind-ref=r.clone()>/* the box the handle reads */</g>
-    <g ref=r.clone()>/* identical, spelled at the attribute */</g>
+    <g>
+        <g bind-ref=r.clone()>/* the box the handle reads */</g>
+        <g ref=r.clone()>/* identical, spelled at the attribute */</g>
+    </g>
 }
 ```
 
@@ -153,9 +156,12 @@ a `<text>`, `<img>`, `<svg>` or `<vec>` reads that leaf's rect, and subscribes t
 the events routed to it, exactly as one on a `<g>` does:
 
 ```rust
+// norun: a fragment: it continues the code above
 view! {
-    <text ref=label fs=14>"click me"</text>
-    <img ref=avatar src=avatar_source.clone() />
+    <g>
+        <text ref=label fs=14>"click me"</text>
+        <img ref=avatar src=avatar_source.clone() />
+    </g>
 }
 ```
 

@@ -62,6 +62,11 @@ mod p_65gestures {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/65gestures.rs"));
 }
 
+// 65Gestures.mdx, fence 0.
+mod p_65gestures_f0 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/65gestures.f0.rs"));
+}
+
 // 68Devtools.mdx — needs riode-devtools.
 mod p_68devtools {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/68devtools.rs"));

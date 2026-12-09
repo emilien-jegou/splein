@@ -114,6 +114,7 @@ Where the DSL shows it, control flow is axes and custom tags on the element
 itself — no re-mount, no state loss:
 
 ```rust
+// norun: a shape: the tags read state the paragraph around them names
 view! {
     <g
         @hovered=hover
@@ -137,6 +138,7 @@ view! {
             </case>
             <case _>
                 "nothing selected"
+            </case>
         </match>
     </g>
 }
@@ -168,6 +170,7 @@ web, so converting from a Motion component is mechanical. Side by side:
 ```
 
 ```rust
+// norun: a fragment: it continues the code above
 // riode
 // `bounce` and `duration` are one physics: softer stiffness, less damping
 let x = Transition::spring(Spring::new(250.0, 24.0, 1.0))

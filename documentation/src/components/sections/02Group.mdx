@@ -84,6 +84,7 @@ A direction that follows an app's own state is not an axis (`@` reads what a tag
 declares the engine's five), so it is chosen where the body is written:
 
 ```rust
+// norun: a shape: `…` stands for the children, and which axis holds them is the point
 if vertical.get() { view! { <col>…</col> } } else { view! { <row>…</row> } }
 ```
 

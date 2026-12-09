@@ -68,3 +68,26 @@ crate::__riode_define_literal_prop!(
     __riode_group_opacity_prop,
     number { "opacity", }
 );
+
+// `layout-motion="none"` — the box opts out of the glide the app turned on globally.
+//
+// The table has called this literal for as long as it has been a row, and there was no grammar
+// behind it: `<g layout-motion="none">` lowered to a `group::syntax::layout_motion::__prop!` that
+// did not exist, so the attribute did not compile while the *setter* (`impl Into<String>`, parsed
+// at build time) would have taken the very same string. Words refused here rather than in
+// `parse_layout_motion`, which panics in debug on a typo — a panic is not a diagnostic when the
+// word is right there in the source.
+crate::enum_prop!(
+    layout_motion,
+    __riode_group_layout_motion_prop,
+    "layout_motion",
+    "Use `animate` or `none`.",
+    {
+        "animate" => "animate",
+        "glide" => "glide",
+        "flip" => "flip",
+        "none" => "none",
+        "jump" => "jump",
+        "instant" => "instant",
+    }
+);
