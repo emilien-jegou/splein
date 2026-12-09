@@ -85,21 +85,19 @@ is a *translation*, not a third mode: one line in `synthesis/README.md`, not a p
   - Where: `synthesis/wgpu/glassen/glass.wgsl` — the coverage→alpha tail, and the seven-tap
     `glassen_spectrum` that averages across the strip; `labs/glassen.rs`'s inscribed-circle mapping.
   - Gate: the same scene, asserting the strip's three pixels against the page they came from.
-  - **Re-observed in the running demo, 2026-12-17, and worse than the probe showed:** the glassen card
-    is **cropped** rather than filling its box, the text inside it **shrinks**, and the frame panics with
-    `stale SignalId: slot 8 is at generation 1, handle names 0`
-    (`riode-core/src/reactive/runtime.rs:908`) during the first hot-reload. The developer removed the
-    glassen cards from `examples/liquid_glass_lab/view.rs` to get the demo running again, so the lab
-    no longer renders the port. The port and its `Pass` impl stay — `port_declarations`,
-    `uniform_lanes` and `render_probe` still cover it — but nothing draws it.
-    - Cropping and the shrinking text point at the element's box being wrong for this stage rather than
-      at the optics, and `reach()` is the one thing in `labs/glassen.rs` that can change a box: it is
-      the only stage in the lab with a *painting* outset (108 px), and a painting outset is what grows
-      the layer region. Suspect one: the outset, not the shader.
-    - The `stale SignalId` panic is not glassen's: it happens in the reactive runtime during a
-      hot-reload, and the third card only changes how many signals exist. It is filed here because it
-      is the reason the demo could not be looked at, and because a stale handle must be impossible
-      whatever the card count — `riode-core`'s own item, not this file's.
+  - **Re-observed in the running demo, 2026-12-17:** the glassen card was **cropped** rather than
+    filling its box, and the text inside it **shrank**. Both were the engine, not the port —
+    `ElementGeoFrame` filled two lanes (the shape's box and the composite's source rect) with whichever
+    rect the call site held, which is identical until some paint declares an outward reach. glassen is
+    the first stage in the lab to declare one (the ring shadow's 108 px painting outset), so it was the
+    first to draw through a source rect stated as the box: it read the top-left fraction of a
+    region-sized target, scaled by its own outset. Fixed in `4a6c62f6` — one constructor,
+    `ElementGeoFrame::for_paint(quad, node)`, derives every lane from the rect that means it, and the
+    layer path threads both. **The port is untouched and the fix is unverified visually**: the card is
+    back in `examples/liquid_glass_lab/view.rs`, so the strip probe below and the demo are the gates.
+  - The `stale SignalId` panic from the same demo is fixed separately in `228b170c` (a recalled hook
+    handle was swept by the very build that recalled it) and was never glassen's: it takes a hot-reload
+    and a signal read after the commit, at any card count.
 
 - [ ] 🧭 **G3 — the lab has no mode selector.** One lab per *source* means the modes inside a source are
     unaudited, which is exactly how `scroll_edge` went missing. Every source gets its modes in one lab,
