@@ -251,9 +251,9 @@ vocabulary is verified while compiling.
 | `hook-subject` | a hook whose first argument is the thing it is about (`use_transition(t, x)`, `use_flip(r, …)`) | the method on that value — `t.bind(x)`, `r.flip(…)`, `card.viewport_progress()` |
 
 `text-child-shorthand` is the one element-level rule, and its precision is the
-point: `sole` **direct** child, not `first` child. A `<text>` behind an `<if>`,
-`<for>` or `<match>` belongs to that element, not to the container, so
-`<g><if {show}><text>"123"</text></if></g>` is not a site. A `<text>` with siblings is one run among
+point: `sole` **direct** child, not `first` child. A `<text>` inside an `if` branch, a
+`for` row or a `match` arm belongs to that control node, not to the container, so
+`<g>if show { <text>"123"</text> }</g>` is not a site. A `<text>` with siblings is one run among
 several, and one parent run cannot carry three sets of typography — flagging
 `<col><text fs={13}>…</text><text fs={12}>…</text></col>` would ask for a rewrite
 the shorthand cannot express. A `<g><text fs={16}>"…"</text></g>` becomes
