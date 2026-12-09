@@ -113,13 +113,20 @@ in-flow ghost is the state whose spelling is undecided below rather than a third
 
 ## p2
 
-- [ ] 🧭 **A ghost is damaged, drawn and never re-keyed** — a leaving subtree keeps painting, so
-  its region belongs in the frame's damage until the purge, and the retained layer cache must not
-  reuse its key for the content arriving behind it.
-  - Why: a retint or a scrolled ghost that stops being damaged leaves a stale frame; a reused key
-    paints the old subtree where the new one should be.
-  - Where: `runtime/presence_step.rs` (the damage union), `renderer/layers/retained.rs` (the key).
-  - Gate: a damage probe over two frames with a ghost and a swap behind it.
+- [?] 👁️ **[?] The retained layer's key against a ghost** — the damage half of this item was
+  reverified on 2026-12-16 and is **already satisfied**, so it is gone: a leaver is marked
+  `PAINT | INTERACTION` every frame it advances (`presence_step::apply_run`), the purge files its
+  `last_painted_bounds` into `removed_damage` (`tree/arena.rs`), and the damage pass drains that into
+  the plan on the same frame (`runtime/frame.rs` → `pipeline/damage.rs`, `removed_rects`). What is
+  left is the half I could not check by reading: the renderer's retained layer cache must not hand a
+  ghost's key to the content arriving behind it. Since keys are bound for the node's whole life and a
+  re-entry now *revives* the node it names rather than rebuilding it, this may already be true.
+  - Why: a reused key paints the old subtree where the new one should be, which is a wrong frame and
+    not a stale one.
+  - Where: the retained layer cache in the engine (not `riode-core`), so this needs the renderer's
+    own suite rather than the headless one.
+  - Gate: a two-frame probe over a ghost and a swap behind it, asserting the arriving content's key
+    resolves to its own entry while the ghost is alive.
 
 - [ ] 🧭 **The exit contract is visible in the devtools inspector** — a pending removal, its
   completion kind and the time it has left, per subtree; block mode says which branch is waiting.
