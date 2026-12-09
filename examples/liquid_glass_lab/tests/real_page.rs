@@ -67,7 +67,13 @@ fn build(arm: &Arm) -> (WgpuRenderer, ReadbackBuffer) {
         options,
     ))
     .expect("headless gpu");
-    (WgpuRenderer::new(gpu), ReadbackBuffer::new())
+    let mut renderer = WgpuRenderer::new(gpu);
+    // `RenderOptions::scale` only reaches the renderer through the *windowed* backend
+    // (`backend.rs::effective_scale`), so a headless renderer keeps whatever density it was built
+    // with — 1.0. A density arm therefore has to state it directly, or the probe renders logical
+    // content into a device-sized target and measures the top-left quarter.
+    renderer.set_scale(arm.density);
+    (renderer, ReadbackBuffer::new())
 }
 
 fn paint(
