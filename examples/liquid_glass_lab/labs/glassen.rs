@@ -1,5 +1,5 @@
-// Responsibility: The glassen orb shader as an inline composite stage, with its uniform slots
-// editable from the view.
+// Responsibility: The glassen orb shader as an inline composite stage, with the four lens controls
+// `createGlass` takes editable from the view.
 
 use riode::dsl::ApplyGroupProp;
 use riode::foundation::{Approximation, Chain, Geo, LayerPaint, Needs, Outsets, Pass, Reach};
@@ -11,27 +11,18 @@ const WGSL: &str = include_str!("../../../synthesis/wgpu/glassen/glass.wgsl");
 
 /// `P[0].rgb`: glassen's own tint.
 const TINT: [f32; 3] = [1.0, 1.0, 1.0];
-/// `P[0].w`: how far the lens pulls the scene in, in core canvas px.
-///
-/// **Calibrated for the reference's orb, not for this element.** glassen's orb is a constant 300
-/// core px radius on a fixed 1086 canvas, and every length in the shader — this, the fringe, the
-/// four profile heights, the 54/6/108 px highlight heights, the 100 px outer fade, the 200 px ring
-/// offset and the 54 px ring sigma — is measured in that space. This element is 280×200, so the
-/// inscribed circle's radius is 100: the same numbers are three times larger *relative to the shape*,
-/// which is why the live page reads as far stronger refraction and a much softer rim than the
-/// reference at the same slider values. A faithful *appearance* would divide every length
-/// above by 300; nothing does, on purpose, because that changes what the page draws.
-const BEND: f32 = 100.0;
-/// `P[1].x`: the spectrum's spread, in core canvas px — the seven taps fan out by this much.
-const FRINGE: f32 = 12.0;
+/// `P[1].y`, the outer shadow's alpha, at `shadow = 1`.
 const SHADOW_ALPHA: f32 = 0.12;
+/// `P[1].z`, the outer shadow's gaussian scale, in core canvas px.
 const SHADOW_SCALE: f32 = 180.0;
 const SHADOW_OFFSET: f32 = 12.5;
+/// `P[2].x`, the ring shadow's strength, at `shadow = 1`.
 const RING: f32 = 0.12;
 const FACE_TINT: f32 = 0.05;
 const LUMINANCE_REMOVAL: f32 = 0.08;
+/// `P[2].w`, the specular pair's shine, at `highlights = 1`.
 const SHINE: f32 = 0.4;
-/// `P[3].x`, the diffuse highlight's `amount`.
+/// `P[3].x`, the diffuse highlight's `amount`, at `highlights = 1`.
 const DIFFUSE_AMOUNT: f32 = 0.008;
 /// The ring shadow's tail sigma, `gaussianTail(ring / 54)`: two of them is how far the halo
 /// reaches past the silhouette.
@@ -43,81 +34,96 @@ const LIGHT: f32 = -core::f32::consts::FRAC_PI_4;
 /// `P[3].z`. The reference selects "a scene already drawn by the host" rather than a flat tint;
 /// the lab's capture *is* the host scene, so `underlying` is the base tap.
 const HOST_SCENE: f32 = 1.0;
-/// The seven appearance controls the shader reads, in the order `GlassenUniforms` declares them.
-///
-/// **Five lanes, not eleven slots.** The reference uploads seven geometry `vec4`s and four
-/// appearance `vec4`s; six of the geometry slots describe the smooth union's other three circles and
-/// the orb's elastic pose, and this port has neither (the element is a box, so the field is one
-/// inscribed circle and the pose is identity). Editing those six would edit nothing, so the port
-/// keeps the one geometry lane it reads and all four appearance lanes.
-///
-/// Lane 0's first value is the circle radius in core px; `0` means "inscribe in the element", which
-/// is what every stage in this lab does.
-const DEFAULT_LANES: [[f32; 4]; 5] = [
-    [0.0, MERGE, LIGHT, 0.0],
-    [TINT[0], TINT[1], TINT[2], BEND],
-    [FRINGE, SHADOW_ALPHA, SHADOW_SCALE, SHADOW_OFFSET],
-    [RING, FACE_TINT, LUMINANCE_REMOVAL, SHINE],
-    [DIFFUSE_AMOUNT, 0.0, HOST_SCENE, 0.0],
-];
 
-/// A lane as the shader declares it.
-fn lane((x, y, z, w): (f32, f32, f32, f32)) -> [f32; 4] {
-    [x, y, z, w]
-}
+/// The four controls `createGlass` takes, and the ranges it clamps them to.
+///
+/// The reference's API reference states them as an option table: `refraction` default `190` clamped
+/// to `0..=350`, `dispersion` default `4` clamped to `0..=12`, `shadow` default `1` clamped to
+/// `0..=2`, `highlights` default `1` clamped to `0..=3`. They are multipliers and lengths, not slots:
+/// `dispersion` *is* `P[1].x`, `refraction` *is* `P[0].w`, and the two multipliers scale the shadow
+/// pair (`P[1].y`, `P[2].x`) and the specular pair (`P[2].w`, `P[3].x`).
+///
+/// The clamps are applied here rather than left to the call site: the reference refuses to draw
+/// outside them, so a card that stated `refraction=1000` would be showing something the reference
+/// cannot, and the lab exists to show what it does.
+const REFRACTION: core::ops::RangeInclusive<f32> = 0.0..=350.0;
+const DISPERSION: core::ops::RangeInclusive<f32> = 0.0..=12.0;
+const SHADOW: core::ops::RangeInclusive<f32> = 0.0..=2.0;
+const HIGHLIGHTS: core::ops::RangeInclusive<f32> = 0.0..=3.0;
 
-/// glassen's five uniform lanes, edited from the view: one tuple per `vec4`, in the order the
-/// shader's struct declares them.
+/// What the demo cards were built at: the settings asked for on the reference's own page, not its
+/// defaults. `100 / 12` is refraction and dispersion; the reference's defaults are `190 / 4`.
+const DEMO_REFRACTION: f32 = 100.0;
+const DEMO_DISPERSION: f32 = 12.0;
+
+/// glassen's four lens controls, edited from the view: `glassen=(refraction, dispersion, shadow,
+/// highlights)`, in the order the reference's option table lists them, in its units and its ranges.
 ///
 /// ```
-/// glassen=((0.0, 2000.0, -0.785398, 0.0),
-///          (1.0, 1.0, 1.0, 100.0),
-///          (12.0, 0.12, 180.0, 12.5),
-///          (0.12, 0.05, 0.08, 0.4),
-///          (0.008, 0.0, 1.0, 0.0))
+/// glassen=(100.0, 12.0, 1.0, 1.0)
 /// ```
 ///
-/// Five tuples rather than one flat list of twenty is also the only shape the DSL can carry: a prop
-/// argument crosses the view as an `IntoProp` tuple, and those impls stop at five elements.
+/// The five uniform lanes the shader reads are derived from these, so the only numbers a call site
+/// has to know are the four the reference documents. Two things the lanes carry are not controls and
+/// stay constants: the tint, and the light's angle.
 ///
-/// The useful ones are `p0.w` (the bend, i.e. refraction) and `p1.x` (the dispersion spread), both in
-/// core canvas px — see `BEND` for what "core canvas px" is calibrated against.
+/// The example is the demo's own setting — refraction `100`, dispersion `12` — which is what the
+/// cards draw when they name no slots at all.
 #[derive(Clone, Copy, Debug, ViewProps)]
-#[prop(
-    name = glassen,
-    order = 700,
-    ctor = new,
-    args = (
-        (f32, f32, f32, f32),
-        (f32, f32, f32, f32),
-        (f32, f32, f32, f32),
-        (f32, f32, f32, f32),
-        (f32, f32, f32, f32)
-    )
-)]
+#[prop(name = glassen, order = 700, ctor = new, args = (f32, f32, f32, f32))]
 pub struct GlassenSlots {
-    lanes: [[f32; 4]; 5],
+    refraction: f32,
+    dispersion: f32,
+    shadow: f32,
+    highlights: f32,
 }
 
 impl GlassenSlots {
-    /// One `vec4` per lane, in the order `GlassenUniforms` declares them.
-    pub fn new(
-        field: (f32, f32, f32, f32),
-        p0: (f32, f32, f32, f32),
-        p1: (f32, f32, f32, f32),
-        p2: (f32, f32, f32, f32),
-        p3: (f32, f32, f32, f32),
-    ) -> Self {
+    /// `refraction`, `dispersion`, `shadow`, `highlights`, each clamped to the reference's range.
+    pub fn new(refraction: f32, dispersion: f32, shadow: f32, highlights: f32) -> Self {
         Self {
-            lanes: [lane(field), lane(p0), lane(p1), lane(p2), lane(p3)],
+            refraction: clamp(refraction, REFRACTION),
+            dispersion: clamp(dispersion, DISPERSION),
+            shadow: clamp(shadow, SHADOW),
+            highlights: clamp(highlights, HIGHLIGHTS),
         }
     }
 
-    /// The reference's own numbers, which is what `lab-glassen=()` draws.
-    fn reference() -> Self {
-        Self {
-            lanes: DEFAULT_LANES,
-        }
+    /// What the demo cards draw: the reference's own page, set to `100 / 12`.
+    fn demo() -> Self {
+        Self::new(DEMO_REFRACTION, DEMO_DISPERSION, 1.0, 1.0)
+    }
+
+    /// The five lanes, in the order `GlassenUniforms` declares them.
+    ///
+    /// **Five lanes, not eleven slots.** The reference uploads seven geometry `vec4`s and four
+    /// appearance `vec4`s; six of the geometry slots describe the smooth union's other three circles
+    /// and the orb's elastic pose, and this port has neither (the element is a box, so the field is
+    /// one inscribed circle and the pose is identity). Those six are not inputs anything reads here.
+    ///
+    /// Lane 0's first value is the inscribed circle's radius in core px, which the geometry fills in;
+    /// the shader's lengths are calibrated to the reference orb's own radius of `300`, so a card this
+    /// size draws those lengths at about three times their size relative to the shape.
+    fn lanes(&self, geo: &Geo) -> [[f32; 4]; 5] {
+        let half_size = half_extents(geo);
+        let radius = half_size[0].min(half_size[1]);
+        [
+            [radius, MERGE, LIGHT, 0.0],
+            [TINT[0], TINT[1], TINT[2], self.refraction],
+            [
+                self.dispersion,
+                SHADOW_ALPHA * self.shadow,
+                SHADOW_SCALE,
+                SHADOW_OFFSET,
+            ],
+            [
+                RING * self.shadow,
+                FACE_TINT,
+                LUMINANCE_REMOVAL,
+                SHINE * self.highlights,
+            ],
+            [DIFFUSE_AMOUNT * self.highlights, 0.0, HOST_SCENE, 0.0],
+        ]
     }
 
     fn paint(&self, paint: &mut LayerPaint) {
@@ -130,7 +136,7 @@ impl GlassenSlots {
 
 impl Default for GlassenSlots {
     fn default() -> Self {
-        Self::reference()
+        Self::demo()
     }
 }
 
@@ -159,15 +165,7 @@ impl Pass for GlassenSlots {
     }
 
     fn params(&self, geo: &Geo, target: &mut [f32]) {
-        let half_size = half_extents(geo);
-        let mut lanes = self.lanes;
-        // The inscribed circle: the reference orb's shape, at this element's size. A positive radius
-        // in the slot is taken as the author's own, so a `glassen=(...)` that states one is not
-        // silently overruled.
-        if lanes[0][0] <= 0.0 {
-            lanes[0][0] = half_size[0].min(half_size[1]);
-        }
-        write_lanes(target, &lanes);
+        write_lanes(target, &self.lanes(geo));
     }
 
     /// The orb reads the parent capture and nothing else: no pyramid, no sharp-plus-blurred pair.
@@ -181,27 +179,40 @@ impl Pass for GlassenSlots {
         0.0
     }
 
-    fn reach(&self, _geo: &Geo) -> Reach {
+    fn reach(&self, geo: &Geo) -> Reach {
         // Every length in the lanes is a core canvas unit, which is logical px by construction, so
-        // the sampling reach is the refraction's own peak plus the fringe's: `bend * profile(…)`
-        // never exceeds lane 1's `w`, and the dispersion spread never exceeds lane 2's `x`. The 8 is
-        // the capture margin every stage in this lab asks for.
+        // the sampling reach is the refraction's own peak plus the dispersion's spread:
+        // `refraction * profile(…)` never exceeds `P[0].w`, and the spectrum's fan never exceeds
+        // `P[1].x`. The 8 is the capture margin every stage in this lab asks for. Both are read from
+        // the lanes, so a clamp or a multiplier that changes them moves the capture with them.
         //
-        // And it *paints* outward too, which no lens port in this lab does: the ring shadow is
+        // And it *paints* outward too, which no other lens port in this lab does: the ring shadow is
         // `gaussianTail((ring - …) / 54)` of a field evaluated 200 px above the edge, so its two
         // tails reach about two 54 px sigmas past the silhouette, and the light bounce in
         // `highlight(…)` darkens the rim it lands on. Declaring only the sampling inset is what
         // makes a painter clip its own halo.
-        Reach::sampling(Outsets::all(self.lanes[1][3].abs() + self.lanes[2][0].abs() + 8.0))
+        let lanes = self.lanes(geo);
+        let sampling = lanes[1][3].abs() + lanes[2][0].abs() + 8.0;
+        Reach::sampling(Outsets::all(sampling))
             .union(Reach::painting(Outsets::all(2.0 * RING_SIGMA)))
     }
 }
 
-/// The card with no slots named, i.e. the reference's own numbers.
+/// Clamps into the reference's own range, saturating rather than asserting: a card that states a
+/// value the reference would refuse gets the value the reference would draw.
+fn clamp(value: f32, range: core::ops::RangeInclusive<f32>) -> f32 {
+    if value.is_finite() {
+        value.clamp(*range.start(), *range.end())
+    } else {
+        *range.start()
+    }
+}
+
+/// The card with no controls named: the demo's setting, through the same body as `glassen=(…)`.
 ///
 /// Ordered one *before* `glassen`, which is only observable if someone writes both on one node: the
-/// prop that names its slots then wins, and no two props share an `ORDER` (a tie is visible as such
-/// in the inspector, and this pair is never meant to tie).
+/// prop that names its controls then wins, and no two props share an `ORDER` (a tie is visible as
+/// such in the inspector, and this pair is never meant to tie).
 #[derive(Clone, Copy, Debug, ViewProps)]
 #[prop(name = lab_glassen, order = 690, ctor = new, args = ())]
 pub struct LabGlassen;
@@ -220,38 +231,36 @@ impl Default for LabGlassen {
 
 impl ApplyGroupProp for LabGlassen {
     fn apply_group(self, paint: &mut LayerPaint) {
-        GlassenSlots::reference().paint(paint);
+        GlassenSlots::demo().paint(paint);
     }
 }
 
-/// The reference's numbers, through the same body as `glassen=(...)` — so `lab-glassen=()` keeps
-/// drawing exactly what it drew before the slots became editable.
 impl Pass for LabGlassen {
     fn body(&self) -> &'static str {
         WGSL
     }
 
     fn approximations(&self) -> &'static [Approximation] {
-        GlassenSlots::reference().approximations()
+        GlassenSlots::demo().approximations()
     }
 
     fn param_lanes(&self) -> usize {
-        GlassenSlots::reference().param_lanes()
+        GlassenSlots::demo().param_lanes()
     }
 
     fn params(&self, geo: &Geo, target: &mut [f32]) {
-        GlassenSlots::reference().params(geo, target);
+        GlassenSlots::demo().params(geo, target);
     }
 
     fn needs(&self) -> Needs {
-        GlassenSlots::reference().needs()
+        GlassenSlots::demo().needs()
     }
 
     fn backdrop_sigma(&self, geo: &Geo) -> f32 {
-        GlassenSlots::reference().backdrop_sigma(geo)
+        GlassenSlots::demo().backdrop_sigma(geo)
     }
 
     fn reach(&self, geo: &Geo) -> Reach {
-        GlassenSlots::reference().reach(geo)
+        GlassenSlots::demo().reach(geo)
     }
 }

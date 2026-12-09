@@ -1,7 +1,7 @@
 // Responsibility: Proves each lab's writer fills exactly its declared uniform block, at
 // runtime rather than by counting lanes by eye.
 
-use riode::foundation::{Pass, Geo};
+use riode::foundation::{Geo, Pass};
 
 /// A card the size the demo draws, with one radius.
 fn geo() -> Geo {
@@ -25,52 +25,67 @@ fn every_lab_fills_its_declared_block() {
     check(&liquid_glass_lab::labs::LabScrollEdge::new(), "scroll_edge");
 }
 
-/// The `glassen=(...)` door writes the shader's `vec4`s in the order the struct declares them.
+/// The `glassen=(refraction, dispersion, shadow, highlights)` door reaches the slots the shader
+/// reads each control from, in the reference's own units.
 ///
-/// The door's whole risk is a transposition: twenty floats crossing the DSL as five tuples, laid
-/// down against a struct whose fields are only documented by comment. So the reference's own
-/// numbers, typed through `GlassenSlots::new`, have to produce byte-for-byte the block
-/// `LabGlassen` produces — and a *changed* dispersion has to move the slot the shader reads it
-/// from, `p1.x` at index 8, rather than a neighbour.
+/// The door's whole risk is a transposition: four numbers crossing the DSL as a tuple, landing in a
+/// `vec4` whose fields are only documented by comment. Everything else about it is arithmetic the
+/// reference's option table pins — which is what the second half checks, since a multiplier applied
+/// to the wrong slot pair is a control that works in the wrong place.
 #[test]
-fn the_slot_door_lays_down_the_lanes_the_shader_declares() {
-    use riode::foundation::Pass;
-
+fn the_control_door_reaches_the_slots_the_shader_reads() {
+    use liquid_glass_lab::labs::{GlassenSlots, LabGlassen};
+    
     let geo = geo();
-    let specification = liquid_glass_lab::labs::LabGlassen::new();
-    let typed = liquid_glass_lab::labs::GlassenSlots::new(
-        (0.0, 2000.0, -core::f32::consts::FRAC_PI_4, 0.0),
-        (1.0, 1.0, 1.0, 100.0),
-        (12.0, 0.12, 180.0, 12.5),
-        (0.12, 0.05, 0.08, 0.4),
-        (0.008, 0.0, 1.0, 0.0),
-    );
+    let named = LabGlassen::new();
+    let typed = GlassenSlots::new(100.0, 12.0, 1.0, 1.0);
 
-    let mut declared = vec![0.0f32; specification.param_lanes()];
+    let mut declared = vec![0.0f32; named.param_lanes()];
     let mut edited = vec![0.0f32; typed.param_lanes()];
-    specification.params(&geo, &mut declared);
+    named.params(&geo, &mut declared);
     typed.params(&geo, &mut edited);
     assert_eq!(
         declared, edited,
-        "the typed lanes and the reference's lanes are the same five `vec4`s"
+        "the demo's setting, typed through the door, is the block the default card draws"
     );
 
-    let dispersion = liquid_glass_lab::labs::GlassenSlots::new(
-        (0.0, 2000.0, -core::f32::consts::FRAC_PI_4, 0.0),
-        (1.0, 1.0, 1.0, 100.0),
-        (40.0, 0.12, 180.0, 12.5),
-        (0.12, 0.05, 0.08, 0.4),
-        (0.008, 0.0, 1.0, 0.0),
-    );
-    let mut moved = vec![0.0f32; dispersion.param_lanes()];
-    dispersion.params(&geo, &mut moved);
-    assert_eq!(moved[8], 40.0, "`40` landed in `p1.x`, the spread");
-    let changed = moved
+    // `refraction` is `p0.w` and `dispersion` is `p1.x`: the two lengths the shader displaces by.
+    let moved = slots_of(GlassenSlots::new(140.0, 6.0, 1.0, 1.0), &geo);
+    assert_eq!(moved[7], 140.0, "refraction lands in `P[0].w`");
+    assert_eq!(moved[8], 6.0, "dispersion lands in `P[1].x`");
+    let changed: Vec<usize> = moved
         .iter()
         .zip(edited.iter())
-        .filter(|(a, b)| a != b)
-        .count();
-    assert_eq!(changed, 1, "editing the spread moved one slot and no other");
+        .enumerate()
+        .filter(|(_, (a, b))| a != b)
+        .map(|(index, _)| index)
+        .collect();
+    assert_eq!(
+        changed,
+        vec![7, 8],
+        "two controls moved two slots and no others"
+    );
+
+    // `shadow` multiplies the shadow pair (`P[1].y`, `P[2].x`), `highlights` the specular pair
+    // (`P[2].w`, `P[3].x`), and both clamp at the reference's maximum.
+    let doubled = slots_of(GlassenSlots::new(100.0, 12.0, 2.0, 3.0), &geo);
+    assert_eq!(doubled[9], 0.24, "shadow 2 doubles the outer shadow's alpha");
+    assert_eq!(doubled[12], 0.24, "shadow 2 doubles the ring's strength");
+    assert_eq!(doubled[15], 1.2, "highlights 3 triples the shine");
+    assert_eq!(doubled[16], 0.024, "highlights 3 triples the diffuse amount");
+
+    let over = slots_of(GlassenSlots::new(1e9, -4.0, 9.0, 9.0), &geo);
+    assert_eq!(over[7], 350.0, "refraction saturates at `350`");
+    assert_eq!(over[8], 0.0, "dispersion saturates at `0`");
+    assert_eq!(over[9], 0.24, "shadow saturates at `2`");
+    assert_eq!(over[15], 1.2, "highlights saturate at `3`");
+}
+
+/// The uniform block one card produces.
+fn slots_of(stage: impl Pass, geo: &Geo) -> Vec<f32> {
+    let mut lanes = vec![0.0f32; stage.param_lanes()];
+    stage.params(geo, &mut lanes);
+    lanes
 }
 
 #[test]

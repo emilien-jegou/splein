@@ -58,10 +58,10 @@ is a *translation*, not a third mode: one line in `synthesis/README.md`, not a p
 - [ ] 🧭 **G1 — glassen's *modes*, now that its port is in the lab.** The port
   (`synthesis/wgpu/glassen/glass.wgsl`) and its lab (`labs/glassen.rs`) landed 2026-12-17, transcribed
   statement for statement from `www/goo/orb.glsl.js`; what the lab shows is one card of each size with
-  the light appearance, every control at its default except refraction (`100`) and dispersion (`12`),
-  which the lab raises to read the optics. The other half of the source is its *controls*:
-  `appearance(dark, refraction, dispersion, shadow, highlights)` is four bounded numbers and one flag,
-  so glassen is the one source here whose modes are all slot values.
+  the light appearance, set to the refraction (`100`) and dispersion (`12`) the reference's own page
+  was asked for — not its defaults, which are `190` and `4`. The other half of the source is its
+  *controls*: `appearance(dark, refraction, dispersion, shadow, highlights)` is four bounded numbers
+  and one flag, so glassen is the one source here whose modes are all slot values.
   - Why: the table below claims "light/dark × refraction / dispersion / shadow / highlights" and the lab
     can only show one point of that space. The dark set is not a tint change — it moves the shadow alpha
     from `0.12` to `0.0`, the ring from `0.12` to `0.24`, the shadow scale from `180` to `240`, the
@@ -69,6 +69,19 @@ is a *translation*, not a third mode: one line in `synthesis/README.md`, not a p
   - Where: `labs/glassen.rs`'s constants become lanes, and `labs/mod.rs` gives the lab its mode enum
     (this is G3's mechanism; glassen is the source it pays off on first).
   - Gate: the lab switches light↔dark and two control extremes without a recompile.
+  - **The four controls landed 2026-12-09** as `glassen=(refraction, dispersion, shadow,
+    highlights)`, taken from the reference's own option table now that its site is reachable:
+    `refraction` default `190` clamped `0..=350`, `dispersion` `4` clamped `0..=12`, `shadow` `1`
+    clamped `0..=2`, `highlights` `1` clamped `0..=3`. The door carries the *controls*, not the lanes:
+    `refraction` is `P[0].w` and `dispersion` is `P[1].x` outright, `shadow` multiplies the shadow
+    pair (`P[1].y`, `P[2].x`) and `highlights` the specular pair (`P[2].w`, `P[3].x`). The clamps are
+    applied in the port, because the reference refuses to draw outside them and a card showing
+    `refraction = 1000` would be showing something the reference cannot. The cards keep drawing the
+    *setting* the demo was built at (`100 / 12`), which is not the reference's default (`190 / 4`) —
+    the earlier note here said the lab raised `100` above a default of `100`, and that was wrong.
+    What is still owed is the appearance flag: `dark` is not a tint but five other material constants,
+    and `IntoProp` carries no `bool` inside a tuple, so it needs either a second prop or the mode
+    enum G3 wants. `tests/uniform_lanes.rs` pins the mapping, the multipliers and the clamps.
   - Not ported, and stated in the shader header: `orbContentCoverage` (the contained-source plume) and
     the CRT/ASCII decorators. Neither has a host in this lab, and both are `PREPARE`-side, not optics.
   - Missing piece: `synthesis/glassen/README.md`, the phase-by-phase analysis the other four have.
