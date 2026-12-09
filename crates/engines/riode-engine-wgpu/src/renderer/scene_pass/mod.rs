@@ -708,7 +708,13 @@ impl<'a> ScenePassExecutor<'a> {
         let target = self.current_target();
         let Some(p) = state.pass.as_mut() else {
             // No pass is open for this op: there is nothing to draw into, so
-            // skip it instead of taking the frame down.
+            // skip it instead of taking the frame down. Traced, because an op that
+            // reaches here was selected, planned and then not drawn: without the line
+            // the trace shows the op and the frame disagrees, and the gap is invisible.
+            riode::runtime::frame_trace::event(
+                "raster.skip",
+                format_args!("kind=base-quads reason=no-pass"),
+            );
             return;
         };
         let full = (0, 0, target.width, target.height);
@@ -779,7 +785,13 @@ impl<'a> ScenePassExecutor<'a> {
         };
         let Some(p) = state.pass.as_mut() else {
             // No pass is open for this op: there is nothing to draw into, so
-            // skip it instead of taking the frame down.
+            // skip it instead of taking the frame down. Traced, because an op that
+            // reaches here was selected, planned and then not drawn: without the line
+            // the trace shows the op and the frame disagrees, and the gap is invisible.
+            riode::runtime::frame_trace::event(
+                "raster.skip",
+                format_args!("kind=glyphs reason=no-pass"),
+            );
             return;
         };
         if apply_scissor_cached(
@@ -825,7 +837,13 @@ impl<'a> ScenePassExecutor<'a> {
         let previous = &mut state.scissor;
         let Some(p) = state.pass.as_mut() else {
             // No pass is open for this op: there is nothing to draw into, so
-            // skip it instead of taking the frame down.
+            // skip it instead of taking the frame down. Traced, because an op that
+            // reaches here was selected, planned and then not drawn: without the line
+            // the trace shows the op and the frame disagrees, and the gap is invisible.
+            riode::runtime::frame_trace::event(
+                "raster.skip",
+                format_args!("kind=paths reason=no-pass"),
+            );
             return;
         };
         if apply_scissor_cached(
@@ -865,7 +883,13 @@ impl<'a> ScenePassExecutor<'a> {
         let previous = &mut state.scissor;
         let Some(p) = state.pass.as_mut() else {
             // No pass is open for this op: there is nothing to draw into, so
-            // skip it instead of taking the frame down.
+            // skip it instead of taking the frame down. Traced, because an op that
+            // reaches here was selected, planned and then not drawn: without the line
+            // the trace shows the op and the frame disagrees, and the gap is invisible.
+            riode::runtime::frame_trace::event(
+                "raster.skip",
+                format_args!("kind=images reason=no-pass"),
+            );
             return;
         };
         if apply_scissor_cached(
@@ -1093,6 +1117,10 @@ impl<'a> ScenePassExecutor<'a> {
         for (index, op) in self.batch.ops.iter().enumerate() {
             self.trace(state, index, op);
             if skip > 0 {
+                riode::runtime::frame_trace::event(
+                    "raster.skip",
+                    format_args!("index={index} reason=inside-a-skipped-layer"),
+                );
                 match op {
                     Op::BeginLayer { .. } => skip += 1,
                     Op::EndLayer {
@@ -1224,6 +1252,12 @@ impl<'a> ScenePassExecutor<'a> {
     ) {
         if self.culled(index, op) {
             encode_census::culled();
+            // The op was planned and selected, and its own bounds say it lands outside the clip it
+            // would draw under. Traced because the census counts it and the trace did not.
+            riode::runtime::frame_trace::event(
+                "raster.skip",
+                format_args!("index={index} reason=cull"),
+            );
             return;
         }
         if let Op::BeginLayer {
