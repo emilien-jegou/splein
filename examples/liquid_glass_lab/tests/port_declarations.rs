@@ -20,7 +20,7 @@
 //!   themselves, so declaring `Gamma` would make the composer wrap an already-linear body and
 //!   adapt it twice.
 
-use liquid_glass_lab::labs::{LabAndroid, LabKit, LabMac26, LabMac27};
+use liquid_glass_lab::labs::{LabAndroid, LabGlassen, LabKit, LabMac26, LabMac27};
 use riode::foundation::{Approximation, Chain, Geo, LayerPaint, Pass, Space};
 use riode_render_contract::{group_count, Fusion, GroupPhase};
 
@@ -74,6 +74,9 @@ fn every_port_declares_the_contract_its_reference_needs() {
     // `blurs` is the reference's own claim: three of the four frost their panel, and Android's
     // lab demonstrates the `blurRadiusDp == 0` path where its vibrancy stage fuses into the lens.
     check("android", &LabAndroid::new(), false);
+    // The orb samples its scene at exactly the position it asks for: its refraction *is* the
+    // blur, so a sigma of zero is the reference, not a constant left behind.
+    check("glassen", &LabGlassen::new(), false);
     check("kit", &LabKit::new(), true);
     check("rn26", &LabMac26::new(), true);
     check("rn27", &LabMac27::new(), true);
@@ -105,6 +108,7 @@ fn reads_a_fixed_level(body: &str) -> bool {
 fn every_port_declares_the_approximations_its_body_takes() {
     for (name, pass) in [
         ("android", Box::new(LabAndroid::new()) as Box<dyn Pass>),
+        ("glassen", Box::new(LabGlassen::new())),
         ("kit", Box::new(LabKit::new())),
         ("rn26", Box::new(LabMac26::new())),
         ("rn27", Box::new(LabMac27::new())),

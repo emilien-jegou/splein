@@ -18,6 +18,7 @@ fn check(stage: &dyn Pass, name: &str) {
 #[test]
 fn every_lab_fills_its_declared_block() {
     check(&liquid_glass_lab::labs::LabAndroid::new(), "android");
+    check(&liquid_glass_lab::labs::LabGlassen::new(), "glassen");
     check(&liquid_glass_lab::labs::LabKit::new(), "kit");
     check(&liquid_glass_lab::labs::LabMac26::new(), "mac26");
     check(&liquid_glass_lab::labs::LabMac27::new(), "mac27");
@@ -27,6 +28,7 @@ fn every_lab_fills_its_declared_block() {
 fn every_shader_declares_a_marker_the_composer_can_parse() {
     for (name, src) in [
         ("android", liquid_glass_lab::labs::LabAndroid::new().body()),
+        ("glassen", liquid_glass_lab::labs::LabGlassen::new().body()),
         ("kit", liquid_glass_lab::labs::LabKit::new().body()),
         ("mac26", liquid_glass_lab::labs::LabMac26::new().body()),
         ("mac27", liquid_glass_lab::labs::LabMac27::new().body()),

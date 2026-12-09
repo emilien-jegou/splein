@@ -1,12 +1,14 @@
-// Responsibility: The four converted upstream glass stages, one inline composite stage
+// Responsibility: The five converted upstream glass stages, one inline composite stage
 // each, plus their shared uniform-lane writer.
 
 pub mod android;
+pub mod glassen;
 pub mod kit;
 pub mod mac26;
 pub mod mac27;
 
 pub use android::LabAndroid;
+pub use glassen::LabGlassen;
 pub use kit::LabKit;
 pub use mac26::LabMac26;
 pub use mac27::LabMac27;

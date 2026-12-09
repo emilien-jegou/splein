@@ -1,4 +1,4 @@
-// Responsibility: The demo page: a white scrolling canvas with a cursor orb behind four
+// Responsibility: The demo page: a white scrolling canvas with a cursor orb behind five
 // differently sized glass cards, each rendered by one upstream implementation's shader.
 
 use riode::prelude::*;
@@ -7,11 +7,12 @@ use riode::paint::Fill;
 
 use crate::content::*;
 use crate::labs::android::lab_android;
+use crate::labs::glassen::lab_glassen;
 use crate::labs::kit::lab_kit;
 use crate::labs::mac26::lab_mac26;
 use crate::labs::mac27::lab_mac27;
 
-pub const HOT_TITLE: &str = "Liquid glass lab - four upstream recipes, converted to WGSL";
+pub const HOT_TITLE: &str = "Liquid glass lab - five upstream recipes, converted to WGSL";
 pub const HOT_WIDTH: u32 = 1180;
 pub const HOT_HEIGHT: u32 = 780;
 pub const HOT_BG: u32 = 0xFFFFFF;
@@ -58,7 +59,7 @@ pub fn Page() -> impl IntoElement {
                     <col absolute x=0.0 y=0.0 w="fill" p=28.0 gap=GAP>
                         <col w="fill" gap=6.0>
                             <text fs=22.0 fw=700 color=INK>
-                                "Four upstream liquid glasses, one page"
+                                "Five upstream liquid glasses, one page"
                             </text>
                             <text fs=11.0 fw=700 color=MUTED>
                                 "SCROLL: THE ORB STAYS UNDER THE CURSOR, THE CARDS MOVE OVER IT"
@@ -71,6 +72,9 @@ pub fn Page() -> impl IntoElement {
                             </col>
                             <col w=260.0 h=200.0 rounded=22.0 lab-kit=()>
                                 <CardText title="LIQUIDGLASSKIT" note="Metal Snell lens, LCH Fresnel and glare" />
+                            </col>
+                            <col w=280.0 h=200.0 rounded=26.0 lab-glassen=()>
+                                <CardText title="GLASSEN" note="elastic orb, 7-tap spectrum, ring shadow" />
                             </col>
                         </row>
 
@@ -96,6 +100,9 @@ pub fn Page() -> impl IntoElement {
                             <col w=200.0 h=150.0 rounded=24.0 lab-mac27=()>
                                 <CardText title="REACT NATIVE 27" note="small" />
                             </col>
+                            <col w=200.0 h=150.0 rounded=24.0 lab-glassen=()>
+                                <CardText title="GLASSEN" note="small" />
+                            </col>
                         </row>
 
                         <row w="fill" gap=GAP>
@@ -107,6 +114,9 @@ pub fn Page() -> impl IntoElement {
                             </col>
                             <col w=220.0 h=180.0 rounded=16.0 lab-kit=()>
                                 <CardText title="LIQUIDGLASSKIT" note="shallow radius" />
+                            </col>
+                            <col w=320.0 h=180.0 rounded=70.0 lab-glassen=()>
+                                <CardText title="GLASSEN" note="large orb" />
                             </col>
                         </row>
                     </col>

@@ -255,8 +255,12 @@ fn every_stage_paints_a_plausible_panel() {
         );
         // And it must not be a flat fill: the page has a black strip inside the card.
         let over_strip = px(&pixels, 243, 160);
+        // Saturating: a panel whose face is 255 would otherwise overflow the comparison, which
+        // is how this guard read as a panic instead of a failure.
+        let near = face[0].saturating_sub(4);
+        let far = face[0].saturating_add(4);
         assert!(
-            over_strip[0] < face[0] - 4 || over_strip[0] > face[0] + 4,
+            over_strip[0] < near || over_strip[0] > far,
             "{name}: the backdrop strip is invisible through the panel"
         );
     }
