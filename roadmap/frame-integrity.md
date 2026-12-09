@@ -72,7 +72,29 @@ Test to write: a scroll view whose content holds one `fixed` box, stepped two fr
 device rect is unchanged and inside `shift.clip`, so it must be inside `damage`. Same assertion for
 a node whose `y` is offset-compensated (the lab's shape).
 
-## [ ] 🐛 **The capture ledger never sees the erase**
+**Landed 2026-12-18 — a retained layer is placed by the frame, and judged in device px**
+(`baad43e5`). Three defects, one family: a cache answering about the *frame* with something that is
+not the frame's answer.
+
+- **The mosaic, explained.** A retained layer's content texture holds the layer's own pixels in its
+  own coordinates; `slot.origin` is the only thing that says where they land on screen. Neither
+  cache-hit path wrote it — `ensure_cached` returns early on a size match, and `begin_cached_layer`
+  skips `ensure_cached` entirely — while `acquire_slot` already refreshed it on a sized match. So a
+  layer composited where it was when *its* content last changed. Different cards changed content at
+  different moments, which is why the frame read as rectangular patches at different offsets, why it
+  survived on an idle page (nothing invalidates it), and why a hover put a card back (a new revision,
+  a fresh slot at the current origin).
+- **The ruler.** `writes` came from the engine's damage (logical px) and was compared against op
+  rects (device px). Coincident at scale 1, so every integer-ratio probe agreed; at 2 — or the 1.28
+  a window reports — the rect is `scale` times too small to touch what it should have touched.
+- **The wipe.** The capture ledger was seeded with the damage, but the base fill wipes `repaint`
+  (damage + stale root-layer regions + `expand_unclipped_rebuilds`), so a snapshot taken before the
+  fill could be joined and sampled the base colour. `repaint` is now its own `erased` set, fed only
+  to the ledger; the retained composite deliberately still reads the damage, because a widened
+  repaint redraws the same content (the three `retained_composite` probes fail if it is handed the
+  erase — the tests are what settled the distinction).
+
+## [x] 🐛 **The capture ledger never sees the erase**
 
 `CaptureShare::note_draw_write` has arms for `SurfaceDirect|Chain`, `Glyphs|Images|Path` and
 `_ => {}` — and the frame's **base quads are not among them**. The base quads are the erase. So the
@@ -83,7 +105,7 @@ card sample the previous frame's backdrop while the frame around it is current.
 Test to write: `capture_share` unit test — `note_write` a rect, take a capture, `note_write` nothing,
 then draw a base quad over the rect and ask whether the old capture may be joined. It must not.
 
-## [ ] 🐛 **A retained composite is judged against the damage, not against the erase**
+## [x] 🐛 **A retained composite is judged against the damage, not against the erase**
 
 `retained_composite_hit` refuses a reuse when this frame writes its region, and `writes` is
 `damage.rects() ∪ shift clips` — the *incoming* damage, not `setup.repaint`, which is what the frame
@@ -91,14 +113,13 @@ actually erases (it also carries last frame's stale root-layer regions and
 `expand_unclipped_rebuilds`' widening). A reuse can therefore restore a copy into a region the frame
 erased *and* repainted for another reason.
 
-`restore_retained_composite` makes it worse: it answers `true` on entry existence, and `copies.rs`
-returns `None` for a copy with no area — so `landed: true` is reported for a composite that never
-landed, which is the one fact the keep path is gated on.
+`restore_retained_composite`'s `landed: true` on a zero-area copy stays as written, but is not
+reachable through a hit: a hit requires `entry.region == key.region`, so the copy always has area.
+The item that was real is the **unit**, closed above: the damage compared against device-space op
+rects. What was written here as "the damage, not the erase" was the wrong diagnosis — handing this
+cache the erase is too strict, and the probes say so.
 
-Test to write: two frames on a card; frame 2's damage misses the card but its `stale` set contains
-the card's region. The pixels must equal a full redraw.
-
-## [?] 🔬 **The lab's mosaic**
+## [x] 🔬 **The lab's mosaic**
 
 Moving the pointer or scrolling the liquid-glass lab leaves the frame as a **mosaic of rectangular patches at different offsets** — the shape a blit/damage disagreement makes, not a cull. The three
 candidate mechanisms are the three items above. What is missing is a reproduction that does not
@@ -127,7 +148,8 @@ reveals - are not in the headless pipeline. What is left unverified is the windo
 around the moment names which: `scroll.resolve` for the offset against `max`, `damage` for the rects,
 `raster.scroll_shift` for the move, and `raster.chunk` for whether the cards were selected at all.
 
-2026-12-18: one of the three is no longer a candidate. The **ghost** shape — a card or a thumb in two
+2026-12-18: answered. The mosaic was a retained layer composited at a stale origin — one patch per
+card, each at the offset it had when its own content last changed (`baad43e5`). The ghost shape — a card or a thumb in two
 places at once, faint — is the overlay blit (`fc7e7d34`), and it is closed for every overlay outside
 the shifted subtree; the lab's scrolling frames now match a full redraw at densities 1 and 2
 (`tests/scroll_real_page.rs`). What the `[?]` still covers is the **mosaic**: patches at *different*
