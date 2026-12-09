@@ -780,6 +780,35 @@ Pages: `01ViewMacro` (the section is now "In handler position, the expression is
 closure with one argument, plus the stored-handler sentence). ~60 examples across eight pages moved
 to `move |_| …`; `scripts/doc-snippets.py` regenerated and both gates green.
 
+## Two slots that offered a grammar they refused, 2026-12-08
+
+`selection-fill` and `caret-fill` are stage lists (`Chain`), and the schema claimed a string grammar
+for both while the lowerer handed the literal to a setter that wants a `Chain`: `<text
+selection-fill="#3355FF55">` was `expected an Fn() closure, found str`. The page told the truth and
+the table did not.
+
+The grammar now parses the string: `stage_list` gained a `solid = <path>` field, so a colour literal
+is one stage built at macro time from the colour grammar `fill=` already reads —
+`Chain::collect([Solid::new(Color::…])])` — and everything else still falls through to the list, the
+producer closure, or a value. Three spellings, one field:
+
+```rust
+<text selection-fill="#2563EB55" />                     // a colour, alpha included
+<text selection-fill={[Fill::solid(Color::hex(0x2563EB))]} />   // the list it is
+<text selection-fill={|geo: &Geo| Fill::solid(…)} />     // a stage the geometry shapes
+```
+
+A word the colour grammar does not know is now a **build** error naming the prop, the value and the
+three spellings — instead of an unpainted selection at run time. Two things were needed beyond the
+new arm: the parser peels a `None`-delimited `Expr::Group` before matching (a grammar macro's
+`$($value:tt)*` arrives grouped), and the `stage_list` grammar carries the property's name so the
+message can say which slot refused.
+
+Pages: `22SelectableText` (the "will not compile" paragraph is gone; the colour is taught first), and
+the two rows in `40PropReference`. Pinned by
+`crates/core/riode-elements/tests/text_selection_fill_probe.rs` — the string, the list, the producer,
+and the container's `text:selection-fill` reaching the same row.
+
 ## Decisions that bind
 
 - **An example is checked by building it.** `scripts/doc-snippets.py` generates

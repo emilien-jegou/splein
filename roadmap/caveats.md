@@ -78,19 +78,6 @@ true".
   - Where: `docs/riode-lint.md` (R2), `.agents/skills/riode-lint.md`.
   - Gate: `cargo lint` exits 0 on the branch, and the two warnings this session introduced are gone.
 
-- [ ] 🧱 **`selection-fill` and `caret-fill` are marked `LITERAL` and refuse a literal** — the schema
-  table says both carry a string grammar (`text_literal` names `selection_fill` and `caret_fill`), and
-  the lowerer does not: `<text selection-fill="#3355ff55" />` and `<g text:selection-fill="#3355ff55">`
-  both fail with "expected an `Fn()` closure, found `str`", because the setters take
-  `impl IntoProp<Chain>` and a `&str` is not a `Chain`.
-  - Why: two halves of one promise disagree, and the page that tells the truth (`22SelectableText`
-    says the literal "will not compile") contradicts the table a future page would be written from.
-  - Where: `riode-elements/schema/src/lib.rs` (`text_literal`), `riode-elements/src/text/setters.rs`
-    (`selection_fill`, `caret_fill`), and the value parser's "parse these two slots even when not a
-    literal" branch.
-  - Gate: either a `&str` converts to a `Chain` at those two setters, or the two rows lose `LITERAL`
-    and the schema stops offering a grammar the compiler refuses.
-
 - [ ] 🧱 **`filter-chain` is a row only a producer reaches** — `<g filter-chain={vec![…]} />` fails
   (`Vec<ColorMatrix>: IntoProp<Vec<ColorMatrix>>` is not satisfied); the prop wants a
   `FnOnce() -> Vec<ColorMatrix>`. `filter="grayscale, saturate 0.5"` is the spelling that works, and it

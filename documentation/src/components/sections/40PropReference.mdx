@@ -182,8 +182,8 @@ uses, and `transform` is the same thing in its general form.
 | `max-lines` | a line budget; what falls outside is decided by `overflow` | — |
 | `max-chars` | a character budget, spent before the line budget | — |
 | `overflow` | `"clip"` (draw all, the parent clips) or `"ellipsis"` | `clip` |
-| `selection-fill` | a `Fill` chain — hand it a stage, not a hex string | the theme's |
-| `caret-fill` | a `Fill` chain for the caret | the theme's |
+| `selection-fill` | a colour string (`"#RRGGBBAA"`), a `Fill` chain (`={[Fill::solid(…)]}`), or a producer closure | the theme's |
+| `caret-fill` | the same three spellings, for the caret | the theme's |
 | `caret-theme` | a `CaretTheme` value — `{ on, off, width }` in seconds and px, no string form | `0.53`/`0.53`, 1 px |
 | `inline` | flag: the run joins the line around it instead of opening a block | off |
 

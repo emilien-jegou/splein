@@ -22,7 +22,7 @@
     (include_str!("../src/components/sections/19TextLayout.mdx"), "19TextLayout.mdx", 6244236010409354926, 5073338005028124704),
     (include_str!("../src/components/sections/20TextWrap.mdx"), "20TextWrap.mdx", 17423041305946004922, 2196939233545796636),
     (include_str!("../src/components/sections/21AutoGrid.mdx"), "21AutoGrid.mdx", 9762131569822725597, 4974310019484889275),
-    (include_str!("../src/components/sections/22SelectableText.mdx"), "22SelectableText.mdx", 14275367780379721460, 8555192804771859724),
+    (include_str!("../src/components/sections/22SelectableText.mdx"), "22SelectableText.mdx", 14275367780379721460, 13875359658197720288),
     (include_str!("../src/components/sections/23VectorGraphic.mdx"), "23VectorGraphic.mdx", 2035162630133475001, 16023084354826963118),
     (include_str!("../src/components/sections/24Overlay.mdx"), "24Overlay.mdx", 3170992753442920602, 2191769734790172569),
     (include_str!("../src/components/sections/25Context.mdx"), "25Context.mdx", 15128774030646332844, 1520482000624126660),

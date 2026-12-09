@@ -45,20 +45,24 @@ use riode::paint::Fill;
 <text selectable>"the bare flag"</text>
 <text selectable=true>"the same, as a value"</text>
 
-// the highlight is a paint value — stage-list spelling:
-<text selection-fill={[Fill::solid(Color::hex(0x2563EB))]} caret-fill={[Fill::solid(Color::hex(0x2563EB))]}>
+// a colour: the alphabet my eye reads, alpha included
+<text selection-fill="#2563EB55" caret-fill="#2563EB">
     "styled selection and caret"
 </text>
+
+// the same field, spelled as the stage list it is
+<text selection-fill={[Fill::solid(Color::hex(0x2563EB))]}>"stage list"</text>
 ```
 
 - **The bare flag** (`selectable`) is the form for the common case: selectable,
   default highlight.
-- **The paint value** (`Fill::solid(...)`) is the only form the highlight takes —
-  `selection-fill` is a stage list, so the colour, the rounding and any layering
-  spell out as a fill, the same way a box's background does.
-
-The one that bites: the highlight prop is **not** a colour literal —
-`selection-fill="#3355ff55"` will not compile; hand it a `Fill` stage.
+- **A colour string** is one stage and is parsed while compiling — `#RRGGBBAA`
+  keeps its alpha (the eight digits are four lanes, the same read `fill=` does),
+  and a word it does not know is a build error, not an unpainted selection.
+- **A stage list** (`[Fill::solid(…)]`) is the long form: a highlight that layers,
+  rounds or carries a gradient spells out as the chain it is, exactly as a box's
+  background does. A producer closure (`{|geo| …}`) is the third spelling, for a
+  stage the run's own geometry shapes.
 
 ## Editable is the superset
 

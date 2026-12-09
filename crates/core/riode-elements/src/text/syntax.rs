@@ -136,6 +136,7 @@ macro_rules! __riode_text_selection_fill_prop {
                 ::riode::foundation::Chain,
                 ::riode::foundation::Pass,
                 ::riode::foundation::GeoFn,
+                solid = ::riode::foundation::Solid,
                 ; $($value)*
             }
         }
@@ -152,6 +153,7 @@ macro_rules! __riode_text_caret_fill_prop {
                 ::riode::foundation::Chain,
                 ::riode::foundation::Pass,
                 ::riode::foundation::GeoFn,
+                solid = ::riode::foundation::Solid,
                 ; $($value)*
             }
         }

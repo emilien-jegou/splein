@@ -192,7 +192,7 @@ enum_prop!(
     layout_presence,
     __riode_group_layout_presence_prop,
     "layout_presence",
-    "Use `present`, `absent`, or `placeholder`.",
+    "Use `present`, `absent`, or `hidden` (the same as `absent`).",
     {
         "present" => ::riode::foundation::LayoutPresence::Present,
         "absent" => ::riode::foundation::LayoutPresence::Absent,

@@ -217,7 +217,7 @@ fn parse_numeric_unit(content: ParseStream<'_>) -> syn::Result<Grammar> {
 }
 
 fn parse_stage_list(content: ParseStream<'_>) -> syn::Result<Grammar> {
-    let _prop: LitStr = content.parse()?;
+    let prop: LitStr = content.parse()?;
     content.parse::<Token![,]>()?;
     let collection = content.parse()?;
     content.parse::<Token![,]>()?;
@@ -225,13 +225,27 @@ fn parse_stage_list(content: ParseStream<'_>) -> syn::Result<Grammar> {
     content.parse::<Token![,]>()?;
     let geo_fn = content.parse()?;
     content.parse::<Token![,]>()?;
+    // `solid = <path>`: the stage a colour string names, so one slot can be written as a list, a
+    // producer, or a colour.
+    let keyword = Ident::parse_any(&content)?;
+    if keyword != "solid" {
+        return Err(syn::Error::new(
+            keyword.span(),
+            "a stage list's fourth field is `solid = <path>`, the stage a colour string names",
+        ));
+    }
+    content.parse::<Token![=]>()?;
+    let solid = content.parse()?;
+    content.parse::<Token![,]>()?;
     content.parse::<Token![;]>()?;
     let value = content.parse()?;
     Ok(Grammar::StageList {
         syntax: StageListSyntax {
+            prop,
             collection,
             stage,
             geo_fn,
+            solid,
         },
         value,
     })

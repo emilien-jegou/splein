@@ -221,7 +221,12 @@ pub(super) struct FlagsSyntax {
 }
 
 pub(super) struct StageListSyntax {
+    /// The property's own name, for the messages a bad value produces.
+    pub(super) prop: LitStr,
     pub(super) collection: Path,
     pub(super) stage: Path,
     pub(super) geo_fn: Path,
+    /// The one stage a colour string names: `selection-fill="#3355FF55"` is a list of one solid,
+    /// built at macro time from the same colour grammar `fill=` reads.
+    pub(super) solid: Path,
 }
