@@ -7,7 +7,7 @@ pub fn Pg10_Page() -> impl IntoElement {
     view! {
         // a *gated* x rides the box's transition: the gate opens, the follower
         // glides there, and the box does not jump. A plain x= writes and snaps.
-        <g transition={Transition::spring(Spring::snappy())}
+        <g transition=Transition::spring(Spring::snappy())
            if @hovered { x=240 }>
             "glides"
         </g>

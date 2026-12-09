@@ -14,7 +14,7 @@ pub fn Pg67_Page() -> impl IntoElement {
                 "x"
             </g>
             // the same declaration as a value, for a role chosen at runtime
-            <g role={Role::Link} label="Open the docs" tab-index=-1 w=32 h=32>
+            <g role=Role::Link label="Open the docs" tab-index=-1 w=32 h=32>
                 "docs"
             </g>
         </col>

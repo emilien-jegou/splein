@@ -8,9 +8,9 @@ pub fn Pg11_Page() -> impl IntoElement {
     view! {
         <g>
             // transforms compose; they do not reflow — paint-only, no re-measure
-            <g transform={Transform::from_translation(8.0, 0.0)} />
-            <g transform={Transform::from_scale(1.5, 1.5)} />
-            <g transform={Transform::from_rotation_degrees(5.7)} />
+            <g transform=Transform::from_translation(8.0, 0.0) />
+            <g transform=Transform::from_scale(1.5, 1.5) />
+            <g transform=Transform::from_rotation_degrees(5.7) />
             <g transform="translate 4 0 rotate 5.7" />
         </g>
     }

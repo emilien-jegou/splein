@@ -13,15 +13,15 @@ static Pg25_THEME: Context<Pg25_Theme> = initContext!();
 pub fn Pg25_App() -> impl IntoElement {
     let theme = use_signal(Pg25_Theme { surface: Paint::Solid(Color::hex(0x1C1C22)) });
     view! {
-        <Provider grant={Pg25_THEME.provide(theme)}>
+        <Provider grant=Pg25_THEME.provide(theme)>
             // A marker, not a value: it travels as a prop and resolves below,
             // against the provider above it.
-            <Pg25_Card paint={Pg25_THEME.get().map(|theme: Pg25_Theme| theme.surface)} />
+            <Pg25_Card paint=Pg25_THEME.get().map(|theme: Pg25_Theme| theme.surface) />
         </Provider>
     }
 }
 
 #[component]
 pub fn Pg25_Card(paint: Prop<Paint>) -> impl IntoElement {
-    view! { <g w=200 h=80 rounded=12 fill={paint}>"themed"</g> }
+    view! { <g w=200 h=80 rounded=12 fill=paint>"themed"</g> }
 }

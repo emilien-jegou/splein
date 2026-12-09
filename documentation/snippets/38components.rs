@@ -11,7 +11,7 @@ pub fn Pg38_Button(label: &'static str, on_press: riode::input::Handler<ClickInf
             fill="#2563eb"
             text:fs=13
             text:color="#FFFFFF"
-            on:click={on_press}
+            on:click=on_press
         >
             {label}
         </g>

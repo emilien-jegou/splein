@@ -12,7 +12,7 @@ pub fn Pg51_Page() -> impl IntoElement {
 
     view! {
         <col>
-            <g ref={anchor.clone()} />
+            <g ref=anchor.clone() />
 
             // Declarative: declare here, land there.
             <portal on=anchor>

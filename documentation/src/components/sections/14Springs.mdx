@@ -5,9 +5,9 @@ pub fn Page() -> impl IntoElement {
     view! {
         <g>
             // Presets: snappy (default), bouncy, smooth. Or explicit stiffness/damping.
-            <g transition={Transition::spring(Spring::snappy())} />
-            <g transition={Transition::spring(Spring::bouncy())} />
-            <g transition={Transition::spring(Spring::new(400.0, 34.0, 1.0))} />
+            <g transition=Transition::spring(Spring::snappy()) />
+            <g transition=Transition::spring(Spring::bouncy()) />
+            <g transition=Transition::spring(Spring::new(400.0, 34.0, 1.0)) />
         </g>
     }
 }

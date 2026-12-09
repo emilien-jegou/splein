@@ -16,7 +16,7 @@ pub fn Pg40_Page() -> impl IntoElement {
             // 2. a signal: live for the prop's whole life
             <g w=width_signal />
             // 3. a computed: re-evaluates when its reads change
-            <g w={open.map(|open| if open { 320.0 } else { 0.0 })} />
+            <g w=open.map(|open| if open { 320.0 } else { 0.0 }) />
         </col>
     }
 }

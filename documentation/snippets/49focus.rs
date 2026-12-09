@@ -25,10 +25,10 @@ pub fn Pg49_Dialog(on_close: Rc<dyn Fn()>) -> impl IntoElement {
 
     view! {
         // The root owns Tab, Shift+Tab, Enter and Space for the whole tree.
-        <g w="fill" h="fill" on:key={input.key_handler()}>
-            <FocusScope input={input.clone()} scope=Pg49_DIALOG
-                        trap=true restore=true on_dismiss={Rc::clone(&on_close)}>
-                <Focusable input={input.clone()} name="ok" scope=Pg49_DIALOG on_activate=on_ok>
+        <g w="fill" h="fill" on:key=input.key_handler()>
+            <FocusScope input=input.clone() scope=Pg49_DIALOG
+                        trap=true restore=true on_dismiss=Rc::clone(&on_close)>
+                <Focusable input=input.clone() name="ok" scope=Pg49_DIALOG on_activate=on_ok>
                     <text fs=13>"OK"</text>   // a component owns no typography: the run states it
                 </Focusable>
             </FocusScope>

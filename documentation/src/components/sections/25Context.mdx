@@ -11,17 +11,17 @@ static THEME: Context<Theme> = initContext!();
 pub fn App() -> impl IntoElement {
     let theme = use_signal(Theme { surface: Paint::Solid(Color::hex(0x1C1C22)) });
     view! {
-        <Provider grant={THEME.provide(theme)}>
+        <Provider grant=THEME.provide(theme)>
             // A marker, not a value: it travels as a prop and resolves below,
             // against the provider above it.
-            <Card paint={THEME.get().map(|theme: Theme| theme.surface)} />
+            <Card paint=THEME.get().map(|theme: Theme| theme.surface) />
         </Provider>
     }
 }
 
 #[component]
 pub fn Card(paint: Prop<Paint>) -> impl IntoElement {
-    view! { <g w=200 h=80 rounded=12 fill={paint}>"themed"</g> }
+    view! { <g w=200 h=80 rounded=12 fill=paint>"themed"</g> }
 }`
 
 <SectionShell

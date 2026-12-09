@@ -9,11 +9,11 @@ pub fn Pg27_Page() -> impl IntoElement {
     // A second mood, for the panel that sits under a different light.
     let lamp = use_signal(LightEnvironment::from_angles(45.0, 20.0));
     view! {
-        <Provider grant={LIGHT.provide(sun)}>
+        <Provider grant=LIGHT.provide(sun)>
             <col gap=16>
-                <g rounded=16 w=220 h=120 fill="#FFFFFF" shadow={Shadow::elevation(8.0)} />
-                <Provider grant={LIGHT.provide(lamp)}>
-                    <g rounded=16 w=220 h=120 fill="#E8E8F0" shadow={Shadow::elevation(16.0)} />
+                <g rounded=16 w=220 h=120 fill="#FFFFFF" shadow=Shadow::elevation(8.0) />
+                <Provider grant=LIGHT.provide(lamp)>
+                    <g rounded=16 w=220 h=120 fill="#E8E8F0" shadow=Shadow::elevation(16.0) />
                 </Provider>
             </col>
         </Provider>

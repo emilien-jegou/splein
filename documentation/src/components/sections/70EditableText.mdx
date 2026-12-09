@@ -12,7 +12,7 @@ pub fn Page() -> impl IntoElement {
             <text editable=true
                   single-line=true
                   max-chars=64
-                  caret-fill={[Fill::solid(Color::hex(0x7C3AED))]}
+                  caret-fill=[Fill::solid(Color::hex(0x7C3AED))]
                   caret-theme={CaretTheme { on: 0.53, off: 0.53, width: 2.0 }}
                   on:input={move |info: &InputInfo| write.set(info.text.clone())}>"type here"</text>
 

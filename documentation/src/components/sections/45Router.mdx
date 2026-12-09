@@ -45,7 +45,7 @@ pub fn App() -> impl IntoElement {
             // the route is an enum, so the arms are the compiler's patterns
             match router.location_value() {
                 Screen::Home => { <HomeView /> }
-                Screen::Settings { tab } => { <SettingsView tab={tab} /> }
+                Screen::Settings { tab } => { <SettingsView tab=tab /> }
             }
         </g>
     }
