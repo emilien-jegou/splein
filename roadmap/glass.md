@@ -23,7 +23,7 @@ them by hand:
 | :--- | :--- | :--- |
 | AndroidLiquidGlass | the lens optic, parameterised (`Refraction` / `RefractionWithDispersion`) | `android.rs` ✓ |
 | LiquidGlassKit | `regular`, and the view's light/dark `appearance` | `kit.rs` ✓ (one appearance) |
-| liquid-glass-react-native | macOS **26**, macOS **27**, and **`scroll_edge`** (`ios/ScrollEdge.metal`, `src/scroll_edge.glsl`) | `mac26.rs`, `mac27.rs` ✓ — **scroll edge absent** |
+| liquid-glass-react-native | macOS **26**, macOS **27**, and **`scroll_edge`** (`ios/ScrollEdge.metal`, `src/scroll_edge.glsl`) | `mac26.rs`, `mac27.rs`, `scroll_edge.rs` ✓ |
 | glassen (new, npm) | one shader, light/dark × refraction / dispersion / shadow / highlights | `glassen.rs` ✓ (light, every control at its default) |
 
 The RN repo also carries `backends/{d3d11,vulkan}` — the same two optics in HLSL and Vulkan GLSL. That
@@ -58,11 +58,6 @@ is a *translation*, not a third mode: one line in `synthesis/README.md`, not a p
   - Gate: a `render_probe` scene where the page outside the element is a two-colour step; the step must
     survive untouched outside the ring shadow's two sigmas.
 
-- [ ] 🧭 **G2 — `scroll_edge` is a mode nothing here covers.** `liquid-glass-react-native` ships a third
-  shader beside 26 and 27 (`ios/ScrollEdge.metal`, `src/scroll_edge.glsl`) — the effect at a scrolling
-  container's edge. It is not a variant of either port, so it is a fourth source to port and lab.
-  - Where: `synthesis/wgpu/react-native-scroll-edge/glass.wgsl`, `labs/scroll_edge.rs`.
-  - Gate: a lab frame with a scrolling list under it, at both ends.
 - [ ] 🧭 **G3 — the lab has no mode selector.** One lab per *source* means the modes inside a source are
     unaudited, which is exactly how `scroll_edge` went missing. Every source gets its modes in one lab,
     switchable at runtime, so a divergence is a click rather than a re-read of the audit.
