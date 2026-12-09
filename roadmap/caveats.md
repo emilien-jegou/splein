@@ -176,19 +176,26 @@ true".
   - Gate: each gains an opening example — one complete program per page, compiled — or the page stops
     being a reference and becomes a table of signatures that names no code.
 
-- [ ] 🧱 **A refused arm name on a component tag fails in the marker lookup** — found 2026-12-16
-  documenting the arm's outcomes. `if @axis { … }` on a component tag accepts a declared prop, a marker
-  (a painted slot), `w`/`h`, the seven margin names, `x`/`y`/`z`, `absolute`, `bind_ref` and the `on:`
-  events; every *other* name — `p`, `gap`, `align` — falls through to the marker lookup and reports
-  ``cannot find type `p` in module `::riode_primitives::props` ``, which names a crate the author never
-  wrote and says nothing about arms. The named refusal already exists and is already good
-  (`` `bind_ref` is an identity rather than a value ``), it just is not reached for names the geometry
-  table does not list at all.
-  - Why: the message is the whole of what a user gets, and it points at the wrong layer. `p` is a real
-    attribute of a `<g>`; only *the arm* is refused.
-  - Where: `crates/core/riode-core/macros/src/engine/props.rs` (`attr_dispatch`'s terminal arm, reached
-    only for `Gate::None` names in `geometry_setter_defs`).
-  - Gate: `if @axis { p=8 }` names the arm and the reason, in the words `bind_ref` already uses.
+- [ ] 🧱 **A refused arm name on a component tag reports an unresolved type, not the reason** —
+  `if @axis { … }` on a component tag accepts a declared prop, a painted slot, `w`/`h`, the seven
+  margin names, `x`/`y`/`z`, `absolute`, `bind_ref` and the `on:` events. A name that is *none* of
+  those (`p`, `gap`, `align`) resolves to the generic painted arm, whose body names the marker — so
+  the message is ``cannot find type `p` in this scope``. **2026-12-08: the marker lookup no longer
+  names a crate the author never wrote**, and the paint words the table does not carry (`blur`,
+  `glass`, `tint`) now resolve the way they do on a `<g>`, through the author's `use`, instead of
+  through a `::riode_primitives::props::blur` that does not exist. Pinned by
+  `elements/tests/component_paint_word_arm_probe.rs`.
+  - Why the *reason* is still not reachable: the lowerer is the only side with the property table, and
+    it cannot refuse `p`, because a component may declare a prop of that name — `<Panel p=4>` is legal
+    when it does. The dispatcher is the only side that knows the declarations, and the shape it
+    matches is the marker; a name no arm claims falls to the last arm, whose body has to name a type.
+    The named refusal (`bind_ref`'s) is emitted per *name from the surface list*, which is why it can
+    be precise. Making this one precise needs the two sides to share the vocabulary of names a
+    component tag can carry — the same table the lowerer reads, read by the record's dispatcher.
+  - Where: `crates/core/riode-core/macros/src/engine/props.rs` (the generic painted arm), and
+    `crates/core/riode-elements/macros/src/engine/component_arms.rs` (`group_marker`).
+  - Gate: `if @axis { p=8 }` on a component tag that does not declare `p` names the arm and the
+    reason, in the words `bind_ref` already uses.
 
 - [ ] 🧱 **`riode_grammar!` works, but only in one crate shape** — found 2026-12-16 writing
   `38Components`' grammar section, by building it. The kit itself is sound (its own `kit_probe`

@@ -182,7 +182,7 @@ pub(crate) fn is_prop_name(key: &str) -> bool {
 /// nothing; the path goes through the runtime-path rewrite like every other generated crate path.
 /// A name the table does not carry is the app's own prop (`lab-android=()`), whose marker the app
 /// declares in its own scope, so that one stays the bare identifier the author's `use` resolves.
-fn group_marker(prop: &syn::Ident, name: &str) -> TokenStream2 {
+pub(crate) fn group_marker(prop: &syn::Ident, name: &str) -> TokenStream2 {
     if riode_macro_support::schema::group_grammar(name).is_some() {
         quote! { ::riode_primitives::props::#prop }
     } else {

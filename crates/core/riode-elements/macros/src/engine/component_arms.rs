@@ -79,13 +79,19 @@ pub(crate) fn component_when_entries(
                     quote! {}
                 };
                 let prop = format_ident!("{}", key);
+                // The marker is resolved the way a `<g>` resolves it: absolutely for a name the
+                // table carries a grammar for, and as the bare identifier the prelude exports for
+                // the rest. Naming `::riode_primitives::props::<name>` for every name made a
+                // refusal (`p`, `gap`, a `blur`) name a crate the author never wrote, and made the
+                // documented paint words that have no table row (`blur`) unspellable here.
+                let marker = super::generic::group_marker(&prop, &key);
                 fragments.push(quote! {{
                     #seed
                     let __gate = move || #condition;
                     #attr_macro!(
                         #key_tokens = #value,
                         when = __gate,
-                        marker = ::riode_primitives::props::#prop,
+                        marker = #marker,
                         syntax = #syntax_base,
                         core = #core
                     )

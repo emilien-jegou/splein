@@ -878,6 +878,30 @@ Pages: `35FontFamily` ("Register, then name") and `42AppEnv`'s config listing. P
 (resolution reaches the collection through the declared name) and
 `run_tests::bytes_loaded_without_a_name_declare_no_family`.
 
+## A paint word's marker is the author's `use`, on a component tag too, 2026-12-08
+
+`if @open { blur=8 }` on a component tag named `::riode_primitives::props::blur` — a path that does
+not exist, in a crate the author never wrote — because the lowering hardcoded the absolute marker for
+every arm. The table carries rows for `fill`, `stroke`, `shadow`, `rounded`; it carries none for
+`blur`, `glass`, `tint`, which is why `<g blur=8>` spells them with a marker the file imports. The arm
+now resolves its marker by that same rule, so the tag stops deciding:
+
+```rust
+use riode::paint::props::blur;          // `<g blur=8>` needs this import, and now `<Panel …>` does too
+
+view! {
+    <g w=200 h=100>
+        <Panel if @open { blur=8 } />   // a word the table does not carry
+        <Panel if @open { fill=0x27272A } />  // a word the table carries: no import
+    </g>
+}
+```
+
+Pinned by `crates/core/riode-elements/tests/component_paint_word_arm_probe.rs`: the blur arm reaches
+the root node's composite stage, and the control's `fill` arm lands on the surface without one. The
+page `38Components` said "no marker import is needed" for `blur`; it now says which words the table
+names and which ones the author's `use` names.
+
 ## Decisions that bind
 
 - **An example is checked by building it.** `scripts/doc-snippets.py` generates
