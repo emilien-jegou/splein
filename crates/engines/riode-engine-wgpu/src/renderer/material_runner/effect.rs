@@ -14,6 +14,10 @@ impl<'a> MaterialRunner<'a> {
         region: &ResolvedRect,
         /// The node's own box: what a module resolves its silhouette against.
         node: &ResolvedRect,
+        /// The target this chain's intermediate groups write. The accumulated texture a group
+        /// past the first reads is that target, so its device extent — not the frame's — is what
+        /// turns a device position into a uv of it.
+        target: LayerTarget,
         src_view: &wgpu::TextureView,
         dst_view: &wgpu::TextureView,
         paint: &LayerPaint,
@@ -54,6 +58,7 @@ impl<'a> MaterialRunner<'a> {
             self.upload_effect_data(
                 region,
                 node,
+                target,
                 paint,
                 &composed,
                 (start, count),
@@ -110,6 +115,7 @@ impl<'a> MaterialRunner<'a> {
         &self,
         region: &ResolvedRect,
         node: &ResolvedRect,
+        target: LayerTarget,
         paint: &LayerPaint,
         composed: &riode_render_contract::ComposedGroup,
         quads: (u32, u32),
@@ -122,7 +128,10 @@ impl<'a> MaterialRunner<'a> {
         let geo_data = riode_render_contract::ElementGeoFrame::for_paint(
             *region,
             *node,
-            [self.sw as f32, self.sh as f32],
+            // The chain's own target, never the frame: a group past the first samples the one
+            // before it as a texture of this extent, and the frame's extent is a different rect
+            // whenever the layer is smaller than the surface — which is every material.
+            [target.device_width, target.device_height],
             self.scale,
             [src_origin.x, src_origin.y],
             [

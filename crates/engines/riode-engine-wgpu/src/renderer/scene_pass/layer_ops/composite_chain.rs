@@ -94,6 +94,7 @@ pub(super) fn run<'p>(
             .pass(slot.as_mut()?)
             .region(draw.region)
             .node(draw.node)
+            .target(draw.child)
             .src_view(draw.src_view)
             .dst_view(draw.capture_view)
             .paint(draw.paint)

@@ -11,6 +11,13 @@
 //! exercises the real difference between "one draw carrying two passes" and "two draws, each
 //! reading the half the previous one wrote" -- the ping-pong path nothing else in the suite
 //! exercises on purpose.
+//!
+//! The card carries a **patch** as well as its face, and that is not decoration. The ping-pong
+//! read maps a device position into the predecessor's texture; a face of one flat colour is
+//! invariant under every such mapping, so a chain of flat tints compares clean however wrong the
+//! mapping is. It was: the accumulated read divided by the frame's extent instead of the chain
+//! target's, and 3310 px of a patched card came out wrong against a flat one that matched to the
+//! last code. A gate on this path needs something in the frame that has a position.
 
 use riode::foundation::{Chain, Color, Geo, LayerPaint, Pass, Point, ResolvedRect};
 use riode::render::DamageRegion;
@@ -69,7 +76,10 @@ fn solid(rect: ResolvedRect, color: u32) -> SceneCommand {
 }
 
 /// A card whose composite chain is two tints over a mid-grey face.
-fn scene() -> Scene {
+///
+/// `patch` puts a second, smaller rectangle inside the card so the frame has a boundary the two
+/// schedules have to agree on. See the module note: without it this test cannot fail.
+fn scene(patch: bool) -> Scene {
     let mut scene = Scene::new();
     let mut chunk = scene.new_chunk(ResolvedRect::new(0.0, 0.0, W as f32, H as f32), Point::ZERO);
     chunk.push(solid(ResolvedRect::new(0.0, 0.0, W as f32, H as f32), 0xE08040));
@@ -87,20 +97,23 @@ fn scene() -> Scene {
         },
     });
     chunk.push(solid(card, 0x808080));
+    if patch {
+        chunk.push(solid(ResolvedRect::new(40.0, 34.0, 40.0, 40.0), 0x20E020));
+    }
     chunk.push(SceneCommand::EndLayer { id: LayerId(1) });
     scene.push_chunk(chunk);
     scene
 }
 
 /// Renders the card and returns its pixels with the schedule that produced them.
-fn render(reference: bool) -> (Vec<u8>, PlanCensus) {
+fn render(reference: bool, patch: bool) -> (Vec<u8>, PlanCensus) {
     let gpu = pollster::block_on(WgpuContext::init_headless(W, H)).expect("headless gpu");
     let mut renderer = WgpuRenderer::new(gpu);
     renderer.set_reference_mode(reference);
     renderer.set_plan_recording(true);
     let mut readback = ReadbackBuffer::new();
     renderer
-        .render_scene_offscreen(&scene(), Color::hex(0x000000), &full_damage())
+        .render_scene_offscreen(&scene(patch), Color::hex(0x000000), &full_damage())
         .expect("render");
     let pixels = readback.readback_rgba8(&renderer.gpu()).expect("readback");
     let census = renderer.last_census().expect("census");
@@ -109,8 +122,8 @@ fn render(reference: bool) -> (Vec<u8>, PlanCensus) {
 
 #[test]
 fn a_split_chain_draws_the_same_frame_as_a_fused_one() {
-    let (fused, fused_census) = render(false);
-    let (split, split_census) = render(true);
+    let (fused, fused_census) = render(false, true);
+    let (split, split_census) = render(true, true);
 
     // The comparison is only worth anything if the two frames were scheduled differently, so the
     // schedules are part of the assertion rather than an assumption about them.
