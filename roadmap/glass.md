@@ -95,9 +95,11 @@ is a *translation*, not a third mode: one line in `synthesis/README.md`, not a p
     `ElementGeoFrame::for_paint(quad, node)`, derives every lane from the rect that means it, and the
     layer path threads both. **The port is untouched and the fix is unverified visually**: the card is
     back in `examples/liquid_glass_lab/view.rs`, so the strip probe below and the demo are the gates.
-  - The `stale SignalId` panic from the same demo is fixed separately in `228b170c` (a recalled hook
-    handle was swept by the very build that recalled it) and was never glassen's: it takes a hot-reload
-    and a signal read after the commit, at any card count.
+  - The `stale SignalId` panic from the same demo was never glassen's: it takes a hot-reload and a
+    signal read after the commit, at any card count, and it is fixed separately in `cbe96908` — a
+    generation-based sweep disposed the state a live instance had just recalled, once for a raw
+    signal and once more for a hook that files a *cell* of them (`Animated`, a transition, a flip, a
+    scroll). The sweep now follows hook state, which is the liveness record.
 
 - [ ] 🧭 **G3 — the lab has no mode selector.** One lab per *source* means the modes inside a source are
     unaudited, which is exactly how `scroll_edge` went missing. Every source gets its modes in one lab,
