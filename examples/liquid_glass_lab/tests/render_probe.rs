@@ -133,13 +133,67 @@ fn measure(pixels: &[u8]) -> Report {
     }
 }
 
+/// A white page with one black vertical marker between `marker` and `marker.1`, full height.
+///
+/// A marker rather than an edge: the lens pulls its tap *inward*, so an inverse map of a step is
+/// another step and measures nothing. A black interval appears where the fragment's tap lands on
+/// it, which is a fragment-side interval far from the marker itself.
+fn scene_with_marker(marker: (f32, f32), stages: Vec<Box<dyn Pass>>) -> Scene {
+    let mut scene = Scene::new();
+    let mut chunk = scene.new_chunk(
+        ResolvedRect::new(0.0, 0.0, W as f32, H as f32),
+        Point::ZERO,
+    );
+    chunk.push(SceneCommand::DrawSurface {
+        rect: ResolvedRect::new(0.0, 0.0, W as f32, H as f32),
+        extent: ResolvedRect::new(0.0, 0.0, W as f32, H as f32),
+        paint: LayerPaint {
+            surface: Some(Fill::solid(0xFFFFFF).into()),
+            ..LayerPaint::default()
+        },
+    });
+    chunk.push(SceneCommand::DrawSurface {
+        rect: ResolvedRect::new(marker.0, 0.0, marker.1 - marker.0, H as f32),
+        extent: ResolvedRect::new(marker.0, 0.0, marker.1 - marker.0, H as f32),
+        paint: LayerPaint {
+            surface: Some(Fill::solid(0x000000).into()),
+            ..LayerPaint::default()
+        },
+    });
+    chunk.push(SceneCommand::BeginLayer {
+        id: LayerId(1),
+        rect: ResolvedRect::new(CARD.0, CARD.1, CARD.2, CARD.3),
+        extent: ResolvedRect::new(CARD.0, CARD.1, CARD.2, CARD.3),
+        paint: LayerPaint {
+            composite: Some(Chain::from_boxes(stages)),
+            ..LayerPaint::default()
+        },
+    });
+    // Transparent content: the quad exists so the composite pass has geometry.
+    chunk.push(SceneCommand::DrawSurface {
+        rect: ResolvedRect::new(CARD.0, CARD.1, CARD.2, CARD.3),
+        extent: ResolvedRect::new(CARD.0, CARD.1, CARD.2, CARD.3),
+        paint: LayerPaint {
+            surface: Some(Fill::solid(Color::hex_alpha(0xFFFFFF, 0.0)).into()),
+            ..LayerPaint::default()
+        },
+    });
+    chunk.push(SceneCommand::EndLayer { id: LayerId(1) });
+    scene.push_chunk(chunk);
+    scene
+}
+
 fn render(name: &'static str, page: u32, stages: Vec<Box<dyn Pass>>) -> Vec<u8> {
+    render_any(name, page, scene_with(page, stages))
+}
+
+fn render_any(name: &'static str, page: u32, scene: Scene) -> Vec<u8> {
     pollster::block_on(async {
         let gpu = WgpuContext::init_headless(W, H).await.expect("headless gpu");
         let mut renderer = WgpuRenderer::new(gpu);
         let mut readback = ReadbackBuffer::new();
         renderer
-            .render_scene_offscreen(&scene_with(page, stages), Color::hex(0xFFFFFF), &full_damage())
+            .render_scene_offscreen(&scene, Color::hex(0xFFFFFF), &full_damage())
             .expect("render");
         let pixels = readback
             .readback_rgba8(&renderer.gpu())
@@ -264,6 +318,40 @@ fn every_stage_paints_a_plausible_panel() {
             "{name}: the backdrop strip is invisible through the panel"
         );
     }
+}
+
+/// A1's gate: the lens's gradient is unit, so the marker appears a rim-pixel inside.
+///
+/// `Refraction.agsl:54` normalises `gradSd + depthEffect·normalize(centered)`. Both terms are unit
+/// vectors, so the un-normalised sum carries `|raw| = 2·cos(θ/2)` — exact on the diagonal and 2 at
+/// mid-side, which is where this card's band is widest. Two audits missed it because the prose
+/// beside the line argues the tap "moves inward", and the reach probe cannot see it either: an
+/// inward tap reads the same capture either way. What changes is how far inward, and only the
+/// marker's *appearance position* can see that.
+///
+/// The card's left rim is at 120, `half_min = 80`, so the lab's `amount = 0.4 · half_min = 32`
+/// and its band `0.2 · half_min = 16`. A black marker at 140..150 is seen by the fragment whose
+/// tap lands on it. With the gradient unit that is x = 120, the first pixel inside the rim — the
+/// tap reaches `120.5 + 0.75 · 32 = 144.5`. With the gradient doubled it is x = 123..125 instead,
+/// and 120..122 are white. So the two-sided assertion *is* the gradient's length: dark at the rim,
+/// page-white four pixels in. Measured, not derived: those are the two rows the probe printed.
+#[test]
+fn the_lens_displaces_by_its_amount_and_not_twice_it() {
+    let stages: Vec<Box<dyn Pass>> = vec![Box::new(liquid_glass_lab::labs::LabAndroid::new())];
+    let pixels = render_any("android-marker", 0xFFFFFF, scene_with_marker((140.0, 150.0), stages));
+    assert!(
+        px(&pixels, 145, 160)[0] < 60,
+        "the marker is not on the page at all"
+    );
+    assert!(
+        px(&pixels, 120, 160)[0] < 60,
+        "the rim does not see the marker: the tap is not reaching `amount` inward"
+    );
+    assert!(
+        px(&pixels, 124, 160)[0] > 200,
+        "the marker's appearance reaches four pixels into the band: the tap is landing \
+         `2·amount` inward, so the gradient is not unit"
+    );
 }
 
 /// The variable blur's radius comes from a ramp, so the two halves of this guard are one

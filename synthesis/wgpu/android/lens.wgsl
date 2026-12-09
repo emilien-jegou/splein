@@ -207,9 +207,15 @@ fn pass_color(
     let grad_radius = min(radius * 1.5, min(half_size.x, half_size.y));
     let depth = u.opt.x * normalize(centered + vec2<f32>(1.0e-6, 1.0e-6));
     let raw_grad = ad_grad_sd_rounded_rect(centered, half_size, grad_radius) + depth;
-    // `normalize` here would be a NaN at the exact centre of a wide card, where both terms
-    // vanish; the field is unused there, so a unit fallback is enough.
-    let grad = select(vec2<f32>(0.0, 1.0), raw_grad, length(raw_grad) > 1.0e-6);
+    // `normalize(gradSd + depthEffect * normalize(centered))`, `Refraction.agsl:54`. Both terms
+    // are unit vectors, so the un-normalised sum carries `|raw| = 2·cos(θ/2)`: exact only where
+    // the two oppose (the diagonal) and 2 at mid-side, which is where the demo's cards put their
+    // widest band. The un-normalised form tapped twice the distance upstream does.
+    //
+    // The sum is zero at the exact centre of a square-ish card with the depth term on, where the
+    // two oppose exactly; `normalize` would be NaN there and the field is unused there, so a unit
+    // fallback is enough.
+    let grad = select(vec2<f32>(0.0, 1.0), normalize(raw_grad), length(raw_grad) > 1.0e-6);
     let refracted = abs_pos + d * grad;
     let warp_x = dpdx(refracted) / dims;
     let warp_y = dpdy(refracted) / dims;
@@ -228,13 +234,19 @@ fn pass_color(
         face = ad_backdrop(abs_pos, warp_x, warp_y, vibrancy, sigma);
     }
 
-    // Highlight: the original strokes the outline with a `2 x width` stroke clipped
-    // to the shape and blends it with `Plus`, so only the inner `width` survives.
-    // Same intensity, same falloff, applied additively here.
-    if (u.light.z > 0.0 && warped) {
+    // Highlight: `DefaultHighlight.agsl` re-derives the field rather than reusing the lens's —
+    // no depth term, and already unit — then strokes the outline at `2 x width` clipped to the
+    // shape, so what survives inside is a band of `width` at *constant* intensity with a hard
+    // edge where the stroke's inner boundary is. Three things follow that the lens's field cannot
+    // give: the intensity is `light.z` at its peak (the lens's field reaches `2·light.z` on the
+    // bright half), the arc sits where `angle` puts it (the depth term rotates it toward the
+    // centre), and the band is lens-independent (`warped` is about refraction, not about a
+    // stroke). The one-pixel `clamp` is the stroke's own anti-aliased edge.
+    if (u.light.z > 0.0) {
         let light_dir = vec2<f32>(cos(u.light.x), sin(u.light.x));
-        let intensity = pow(abs(dot(grad, light_dir)), u.light.y);
-        let band = clamp(1.0 + sd_raw / max(rim_width, 0.5), 0.0, 1.0);
+        let rim_grad = ad_grad_sd_rounded_rect(centered, half_size, grad_radius);
+        let intensity = pow(abs(dot(rim_grad, light_dir)), u.light.y);
+        let band = clamp(rim_width + sd_raw, 0.0, 1.0);
         face = vec4<f32>(face.rgb + vec3<f32>(intensity * band * u.light.z), face.a);
     }
 
