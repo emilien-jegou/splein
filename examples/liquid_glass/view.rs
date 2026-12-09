@@ -44,9 +44,13 @@ pub fn Page() -> impl IntoElement {
             // a difference in the optical model and in nothing else. The rows that are not about frost run at
             // `frost: 0`: the verbatim backend has no diffusive stage at all, so a
             // frosted body is not a like-for-like read of anything else.
-            <col absolute x=ox y=oy w=CURSOR_BOX h=CURSOR_BOX place="center">
-                <text fs=28.0 fw=700 color={0xFF8C00}>{"glass"}</text>
-            </col>
+            // The `<g>` places and the `<col>` centres: only a `<g>` takes `absolute x/y`, and
+            // only a flow tag centres its child.
+            <g absolute x=ox y=oy w=CURSOR_BOX h=CURSOR_BOX>
+                <col w="fill" h="fill" place="center">
+                    <text fs=28.0 fw=700 color={0xFF8C00}>{"glass"}</text>
+                </col>
+            </g>
 
             <col absolute x=0.0 y=0.0 w="fill" p=16.0 gap=10.0>
                 <row w="fill" h=28.0 place="center">

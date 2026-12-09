@@ -21,8 +21,8 @@ pub const HOT_BG: u32 = 0xFFFFFF;
 
 const INK: u32 = 0x1B1F2A;
 const MUTED: u32 = 0x6B7280;
-/// The box the cursor label is centred in. A box rather than the label's own extent: the
-/// pointer places one rect, so the text stays centred on the cursor whatever it says.
+/// The box the cursor label is centred in. A box rather than the label's own extent: the pointer
+/// places one rect, so the text stays centred on the cursor whatever it says.
 const CURSOR_BOX: f32 = 180.0;
 const CONTENT_HEIGHT: f32 = 1520.0;
 const GAP: f32 = 20.0;
@@ -58,9 +58,14 @@ pub fn Page() -> impl IntoElement {
                     // Painted first, so it sits behind every card and in front of the page:
                     // exactly what a card's backdrop snapshot holds, and a word gives a lens
                     // more edges to bend than a disc.
-                    <col absolute x=ox y=oy w=CURSOR_BOX h=CURSOR_BOX place="center">
-                        <text fs=28.0 fw=700 color=INK>{"glass"}</text>
-                    </col>
+                    // Two boxes, two jobs: the `<g>` carries the placement — the one tag that
+                    // takes `absolute x/y` and the one the disc used — and the `<col>` centres
+                    // its child. A `<g>` refuses `place`, and a flow tag does not place itself.
+                    <g absolute x=ox y=oy w=CURSOR_BOX h=CURSOR_BOX>
+                        <col w="fill" h="fill" place="center">
+                            <text fs=28.0 fw=700 color=INK>{"glass"}</text>
+                        </col>
+                    </g>
 
                     <col absolute x=0.0 y=0.0 w="fill" p=28.0 gap=GAP>
                         <col w="fill" gap=6.0>
