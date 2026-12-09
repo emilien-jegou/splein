@@ -25,6 +25,126 @@ not remove passes, copies or layers optimizes a phase already under 3 %.
   - Gate: the rewrite-off and -on arms draw the same pixels (`frame_verify`) and the census' pass count
     drops by what the rewrite predicted.
 
+## The pipeline audit (2026-12-09): what the frame still gets wrong
+
+One read of the whole path — compile → ops → executor → composed WGSL → capture — asking one question
+per lane: *which rect, in which space, is this?* Four holes were found and fixed in the same pass
+(`2c67f1d4`, `fa0655cb`, `26127d91`: the ping-pong read divided by the frame's extent instead of the
+chain target's; the geometry lanes carried one rect under two names, so glassen read a fraction of its
+target and then the fix for that flattened every shadow; the landing blend addressed the capture with
+the render target's origin; a split chain dropped its ancestor clip). What is left is below, most of it
+in the corners those four did not reach.
+
+- [ ] 🐛 **The surface and overlay phases hand passes an *unresolved* `Geo`.** `material_runner/surface.rs:130-139`
+  builds `Geo::new(content.w/dpr, content.h/dpr, [0.0; 4], 0.0)` and never calls
+  `paint.resolve_shape_geo(..)`; `effect.rs:172` does. `chain.rs:73` passes the resolved geo to the
+  *underlay* only, and both `chain.rs:87` and `mod.rs:699` pass `stage_geo: None`. So a corner-reading
+  pass authored in `surface`/`after_children` gets radius 0 on all four corners and exponent 0: the
+  `baseline` backend clamps `radius * dpr` to 0 (`figma_glass.wgsl:94`) and `glass_distance` — that
+  port's *silhouette coverage* — follows a square edge the clip then truncates, so the rim vanishes in
+  the four corner arcs; the `verbatim` backend's `geo.corners.fold(INFINITY, min)` is 0 outright.
+  - Where: `material_runner/surface.rs::stage_uniforms`, `scene_pass/chain.rs`, `scene_pass/mod.rs:699`.
+  - Gate: a probe with `surface=[glass]` on a `rounded=24` box, asserting the rim band in a corner arc.
+  - Why it is invisible today: every shipped glass probe puts the chain in `composite`, where the geo is
+    resolved. It is a trap for the first author who does not.
+
+- [ ] 🐛 **A retained composite's write test compares logical damage with device rects.**
+  `scene/encode.rs:47` collects `damage.rects()` (logical px) as `writes`; `layers/retained.rs:175`
+  intersects it with `key.region`/`key.capture`, which are device px (`sink.rs:80-85` builds them
+  through the scale transform). At `dpr != 1` the test reports "not written" for writes that did land
+  inside the sampled rect, and the pre-change composite is copied back over a backdrop that changed
+  underneath it.
+  - Why: the two operands are different units, and the retention probes render at
+    `RenderOptions::default()` (`render_scale: 1.0`), where they coincide.
+  - Where: `renderer/scene/encode.rs`, `renderer/layers/retained.rs`.
+  - Gate: `tests/retained_composite.rs` at scale 2, with the damage expressed in logical px.
+
+- [ ] 🐛 **The executor is never told what the frame actually writes.** `scene.rs:137` hands
+  `encode_scene` the caller's `damage`, not the `repaint` set `frame_setup.rs:104` derived (damage +
+  widened distance-reading chunks) and not `clear`/`stale`. A frame that clears (`resize`,
+  `full_clear`, `damage.is_empty()`) rewrites the whole surface while the retain test still sees the
+  caller's damage list — often empty — so a retained composite can be pasted back over the freshly
+  rebuilt frame.
+  - Where: `renderer/scene.rs`, `renderer/scene/frame_setup.rs`, `layer_ops/retained.rs`.
+  - Gate: a resize frame followed by a frame whose damage misses a fixed card; the card must rebuild.
+
+- [ ] 🐛 **`LayerPool::clear()` keeps retained composites.** `renderer/layers.rs:165` clears the pool,
+  backdrops, scratch, stack, stale roots, the content cache and the bookings — not `self.retained`.
+  It is the one hook the resize, blit-format and monitor-scale paths call (`init.rs:180,249`,
+  `backend.rs:165`), so the entry that survives holds pixels assembled against the previous surface.
+  - Where: `renderer/layers.rs::clear`.
+  - Gate: `clear()` then a frame; every retained key must miss.
+
+- [ ] 🐛 **The `Boundary` policy is evaluated at the pooled allocation, not at the rect the paint
+  declared.** `prelude.rs:61` turns a device position into a uv of `geo.capture_*`, and those lanes are
+  the *allocation* (`mod.rs:66-73`), which is `backdrop_rect` rounded outward to a 64-texel class
+  (`spec.rs:229-233`) and copied whole (`backdrop.rs:126-131`). So the band between the declared rect
+  and the class edge holds real page pixels, and a read that leaves the declared reach on the way out
+  of a `Transparent` paint sees opaque backdrop or a clamped edge depending on where the layer sits
+  inside its class cell. It is also why `reach_calibration` went blind: the rounding hands a pass up to
+  `CAPTURE_CLASS` texels of reach for free, so under-declaring by less than that is undetectable — see
+  `glass.md`'s reach-harness item, which this explains.
+  - Where: `renderer/scene_pass/mod.rs:66-73`, `layer_ops/end/sources.rs:40-47`,
+    `layer_ops/spec.rs::capture_target`, `composition/prelude.rs`.
+  - Gate: the same card, same material, at two positions one class cell apart; the rim must match.
+
+- [ ] 🐛 **`Transparent` means two things, because the EWA path renormalises over the taps the policy
+  zeroed.** `composition/sampling.rs:147-157` accumulates `total` over *every* weight and divides by it,
+  where the four-tap path (`:107-112`) simply averages, zeros included. Two panels with the same
+  declared sigma and boundary differ in rim alpha purely because one footprint is anisotropic.
+  - Where: `composition/sampling.rs`.
+  - Gate: one scene, the same blur, two footprints; the rim reads the same alpha.
+
+- [ ] 🐛 **A split composite chain cannot paint outward, and a fused one can.** The composite quad is the
+  whole viewport (`layer_geometry.rs:10-14`), but every intermediate group draws into the layer's
+  region-sized scratch (`composite_chain.rs:62-76`), so a pass in group 0 that paints outside the region
+  is clipped there and the last group then spreads the clipped result — while the same passes fused into
+  one draw land on the parent directly. The two arms therefore differ for any paint that paints outside
+  its box, which is the case `fused_equals_split` now covers for *interior* content only.
+  - Where: `layer_ops/composite_chain.rs`, `layer_geometry.rs`.
+  - Gate: `fused_equals_split` with an outward-painting pass in the chain.
+
+- [ ] 🐛 **A capture join can serve stale pixels up to a class quantum outside the group's rect.** The
+  ledger books `rect` — the declared snapshot rect — and tests the frame's writes against it, while the
+  readable area is the allocation, which is that rect rounded outward to `CAPTURE_CLASS`. A pass whose
+  kernel reaches past its declared reach (see the boundary item) reads the band a join never guaranteed.
+  - Where: `layer_ops/capture_share.rs`, `layer_ops/backdrop.rs::open_capture`, `capture_plan.rs`.
+  - Gate: two cards sharing a slot, damage inside the allocation but outside the first card's rect.
+
+- [ ] 🐛 **The capture plan's chain depth is a different derivation from the executor's.**
+  `capture_plan.rs:72-76` calls `backdrop_mips(sw, sh, backdrop_sigma(..))` — device px consumed as
+  capture texels, capped on the *screen* — while `spec.rs::capture_mips` crosses the parent's ratio
+  through `phase_lod` and caps on the *allocation*. A parent at 0.5× makes the plan believe two cards
+  share a depth-5 chain when the executor builds depth 5 only for one: the union copy is widened for
+  nothing and the ledger declines the join it was bought for. Pixel-safe, cost-wasteful, and it makes
+  `spec/level.rs`'s "one derivation, three consumers" false.
+  - Where: `layer_ops/capture_plan.rs`, `layer_ops/spec.rs`, `layer_ops/spec/level.rs`.
+
+- [ ] 🐛 **Nothing pins the shadow and stroke silhouettes to the geometry lanes.** The regression
+  `fa0655cb` reverts landed silently: `primitives/shadow/types.rs:358-366` and
+  `primitives/stroke/outset.rs:15-24` compare a `content_*`-derived centre and size against
+  `payload.local` — a *quad-relative* frame — so any change to what the lanes mean flattens every
+  shadow into a tint or moves every ring, and the only way to see it is to render one. `examples/shadow_lab`
+  has no test.
+  - Where: a new probe beside `riode-primitives`' own, asserting a dark band outside the box and a
+    face that is not uniformly tinted.
+
+- [?] 🧭 **Latent traps in the same path, each real in code and unreachable by today's corpus.** A shape
+  pass that declares `Needs::backdrop` grows the capture rect but not its chain depth
+  (`spec.rs::backdrop_sigma` never asks `paint.shape`, while `sampling_insets` does). `LayerPaint::invalidation()`
+  (`layer_paint.rs:219`) leaves the mask out, where `reads_backdrop()` and `sampling_insets()` include it.
+  `partition.rs:67`'s `content_splits` closes a group for a `Needs::content` pass in the surface phase,
+  whose module never declares `content_tex`. `assembly.rs:50-61` declares the accumulated binding at
+  group 2 for every composite group, while group 0's layout has two groups. And the capture's device
+  extent is `Ceil`-ed before it becomes the uv divisor (`mod.rs:68`), a sub-pixel skew at a declared
+  parent resolution.
+
+- [?] 🧭 **`payload.local`, `dist` and `normal` mean different things per phase.** In `surface`,
+  `local` is element-relative and `dist` is the box SDF (`prelude.rs:194-202`); in `composite`,
+  `local` is *target*-relative and `dist` is 0 (`:313-318`). No shipped pass reads any of them, so
+  nothing is wrong today — but a body moved from one phase to the other silently changes what its
+  distances mean, which is the class of bug this audit is about.
+
 ## What the new source changes about the shape of the work
 
 - [?] 🧭 **One parameterised stage, or four ports?** Reverified 2026-12-16 with `liquid/glassen` in hand:
