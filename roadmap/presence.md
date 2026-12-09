@@ -104,7 +104,15 @@ in-flow ghost is the state whose spelling is undecided below rather than a third
   - Gate: `presence_exit_probe.rs` — async: the incoming child exists in the arena on the removal
     frame while the outgoing one is still painted; block: it does not exist until the completion
     lands. `Duration::ZERO` mounts it on the same frame as the removal.
-  - Needs: the item above (a run that is inherited and awaited), and the naming decision below.
+  - How the hook reaches the removal (mapped 2026-12-16): the pairing exists but is keyed-only —
+    `ReactiveRuntime::element_hook_instance(&Key)` and `link_element_hook_instance`
+    (`reactive/runtime.rs:708`), read by `purge_node`'s `arena.remove_with` walk
+    (`dsl/cleanup.rs:86`). A keyed component's slots are therefore reachable from its removed node;
+    an unkeyed one (`<Panel />` inside an `if`, the case the hook exists for) is not. Either the
+    link becomes the node instead of the key, or the removal carries the scope. The other ordering
+    fact: the hook files its slot at build, so the run `start_departure` starts has to *ask the
+    scope* for a completion rather than the hook pushing one into a node it cannot see yet.
+  - Needs: the inheritance above (landed) and the naming decision below.
 
 ## p2
 
