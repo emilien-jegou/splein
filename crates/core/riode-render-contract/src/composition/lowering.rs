@@ -178,7 +178,15 @@ pub(super) fn push_composite_epilogue(wgsl: &mut String, mode_id: i32) {
     match mode_id {
         -1 => wgsl.push_str("    return payload.color * in.color;\n"),
         id => wgsl.push_str(&format!(
-            r#"    let bd = textureLoad(backdrop_tex, vec2<i32>(floor(in.device - vec2<f32>(geo.origin_x, geo.origin_y))), 0);
+            r#"    // The capture's texels, not the render target's: a capture is a region of the parent, so its
+    // texel 0 sits at `capture_x/y` in device space and holds `capture_ratio` texels per device
+    // pixel. Addressing it with the render target's origin read a neighbour's pixels -- every
+    // layer's origin is its own, and a class-rounded capture's is not even the layer's.
+    let bd = textureLoad(
+        backdrop_tex,
+        vec2<i32>(floor((in.device - vec2<f32>(geo.capture_x, geo.capture_y)) * geo.capture_ratio)),
+        0,
+    );
     if (payload.color.a <= 0.0) {{ return vec4<f32>(0.0); }}
     if (bd.a <= 0.0) {{ return payload.color * in.color; }}
     let cb = bd.rgb / bd.a;

@@ -113,6 +113,7 @@ impl<'a> ScenePassExecutor<'a> {
                 CompositeChain {
                     region,
                     node: content,
+                    scissor,
                     paint,
                     src_view: &src.layer.view,
                     capture_view: src.capture,

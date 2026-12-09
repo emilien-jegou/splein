@@ -1,6 +1,7 @@
 // Responsibility: Runs a layer's composite chain: its fusion groups, across the passes it needs.
 
 use super::super::chain_pass::{start_pass, ChainPass, PassTarget};
+use super::super::pass_state::apply_scissor;
 use super::*;
 use riode_render_contract::GroupPhase;
 
@@ -12,6 +13,10 @@ pub(super) struct CompositeChain<'a> {
     /// The node's own box. The shape resolves against this one: the region is that box plus the
     /// band the paint reaches into, and a silhouette resolved against it is inflated by the band.
     pub node: &'a ResolvedRect,
+    /// The ancestor clip this layer was emitted under. It belongs to where the chain *lands*: an
+    /// intermediate group fills a target of its own and a later group may read across the clip's
+    /// edge, so only the group that writes the parent is scissored to it.
+    pub scissor: &'a Option<ResolvedRect>,
     pub paint: &'a LayerPaint,
     /// The layer's own content: what the first group starts from.
     pub src_view: &'a wgpu::TextureView,
@@ -82,6 +87,21 @@ pub(super) fn run<'p>(
             )?;
             ortho = next_ortho;
             slot = Some(pass);
+            if last {
+                // The caller's pass carried this clip; the one that replaces it has to be told
+                // again, or a split chain paints outside the box its layer was emitted under.
+                let open = slot.as_mut().is_some_and(|pass| {
+                    apply_scissor(
+                        pass,
+                        draw.scissor,
+                        layers.stack.last().map(|layer| layer.slot),
+                        draw.parent,
+                    )
+                });
+                if !open {
+                    return Some((slot?, ortho));
+                }
+            }
         }
         // The group before this one wrote the other half of the pair.
         let accumulated = (group > 0)
