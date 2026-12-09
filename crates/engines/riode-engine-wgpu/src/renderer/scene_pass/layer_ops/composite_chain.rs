@@ -6,7 +6,12 @@ use riode_render_contract::GroupPhase;
 
 /// Everything a popped layer's composite chain draws with.
 pub(super) struct CompositeChain<'a> {
+    /// The layer's region: its box grown by the paint's outward reach, and the rect its content
+    /// target was materialised at. The composite quad covers it, and its content texture *is* it.
     pub region: &'a ResolvedRect,
+    /// The node's own box. The shape resolves against this one: the region is that box plus the
+    /// band the paint reaches into, and a silhouette resolved against it is inflated by the band.
+    pub node: &'a ResolvedRect,
     pub paint: &'a LayerPaint,
     /// The layer's own content: what the first group starts from.
     pub src_view: &'a wgpu::TextureView,
@@ -88,6 +93,7 @@ pub(super) fn run<'p>(
             .materials(&mut *materials)
             .pass(slot.as_mut()?)
             .region(draw.region)
+            .node(draw.node)
             .src_view(draw.src_view)
             .dst_view(draw.capture_view)
             .paint(draw.paint)

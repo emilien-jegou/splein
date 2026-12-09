@@ -9,7 +9,11 @@ impl<'a> MaterialRunner<'a> {
         &self,
         materials: &mut MaterialPipelineCache,
         pass: &mut wgpu::RenderPass<'_>,
+        /// The layer's region: its box grown by the paint's outward reach, and the rect its
+        /// content target was materialised at.
         region: &ResolvedRect,
+        /// The node's own box: what a module resolves its silhouette against.
+        node: &ResolvedRect,
         src_view: &wgpu::TextureView,
         dst_view: &wgpu::TextureView,
         paint: &LayerPaint,
@@ -49,6 +53,7 @@ impl<'a> MaterialRunner<'a> {
         let Some((geo_offset, u_offset)) =
             self.upload_effect_data(
                 region,
+                node,
                 paint,
                 &composed,
                 (start, count),
@@ -104,6 +109,7 @@ impl<'a> MaterialRunner<'a> {
     fn upload_effect_data(
         &self,
         region: &ResolvedRect,
+        node: &ResolvedRect,
         paint: &LayerPaint,
         composed: &riode_render_contract::ComposedGroup,
         quads: (u32, u32),
@@ -113,23 +119,23 @@ impl<'a> MaterialRunner<'a> {
     ) -> Option<(u32, u32)> {
         let (start, count) = quads;
         let geo_offset = self.buffers.alloc_geo_offset()?;
-        let geo_data = riode_render_contract::ElementGeoFrame {
-            region: [region.x, region.y, region.width, region.height],
-            surface: [self.sw as f32, self.sh as f32],
-            scale: self.scale,
-            content: [0.0, 0.0, region.width, region.height],
-            origin: [src_origin.x, src_origin.y],
-            capture: [
+        let geo_data = riode_render_contract::ElementGeoFrame::for_paint(
+            *region,
+            *node,
+            [self.sw as f32, self.sh as f32],
+            self.scale,
+            [src_origin.x, src_origin.y],
+            [
                 capture.origin.x,
                 capture.origin.y,
                 capture.extent.0 as f32,
                 capture.extent.1 as f32,
             ],
-            capture_ratio: capture.ratio,
+            capture.ratio,
             // An effect pass declares no boundary, so it reads the capture the way every paint did
             // before the policy was declarable. Widening it is a parameter, not a second path.
-            boundary: riode::foundation::Boundary::default().id(),
-        }
+            riode::foundation::Boundary::default().id(),
+        )
         .lanes();
         self.buffers
             .stage_geo(geo_offset, bytemuck::cast_slice(&geo_data));
@@ -137,8 +143,9 @@ impl<'a> MaterialRunner<'a> {
         let u_offset = self.buffers.alloc_uniform_offset(u_size)?;
         let mut uniform_lanes = vec![0.0f32; u_size / 4];
         let dpr = self.scale.max(f32::EPSILON);
-        let geo =
-            riode::foundation::Geo::new(region.width / dpr, region.height / dpr, [0.0; 4], 0.0);
+        // The box, never the region: resolving a shape against the quad the paint covers would
+        // inflate it by exactly the band its own outward reach declares.
+        let geo = riode::foundation::Geo::new(node.width / dpr, node.height / dpr, [0.0; 4], 0.0);
         if riode::runtime::frame_trace::enabled() {
             riode::runtime::frame_trace::event(
                 "raster.effect-geometry",

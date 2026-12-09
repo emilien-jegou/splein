@@ -12,6 +12,9 @@ pub(crate) struct CompositeEnd<'a> {
     pub enc: *mut wgpu::CommandEncoder,
     pub runner: &'a MaterialRunner<'a>,
     pub scissor: &'a Option<ResolvedRect>,
+    /// The layer's region: the node's box grown by the paint's outward reach.
+    pub region: &'a ResolvedRect,
+    /// The node's own box: the shape geometry resolves against it.
     pub content: &'a ResolvedRect,
     pub paint: &'a LayerPaint,
     pub start: u32,
@@ -35,6 +38,7 @@ impl<'a> ScenePassExecutor<'a> {
             enc,
             runner,
             scissor,
+            region,
             content,
             paint,
             start,
@@ -107,7 +111,8 @@ impl<'a> ScenePassExecutor<'a> {
                 runner,
                 p.take()?,
                 CompositeChain {
-                    region: content,
+                    region,
+                    node: content,
                     paint,
                     src_view: &src.layer.view,
                     capture_view: src.capture,

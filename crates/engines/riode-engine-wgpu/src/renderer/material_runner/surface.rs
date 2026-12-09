@@ -75,8 +75,8 @@ impl<'a> MaterialRunner<'a> {
         );
     }
 
-    /// Stages one group's `ElementGeo`: the coverage quad, the box its geometry resolves
-    /// against, and the capture's device rect.
+    /// Stages one group's `ElementGeo`: the box its geometry resolves against, the quad the draw
+    /// covers, and the capture's device rect.
     fn stage_geo(&self, draw: &SurfaceDraw<'_>) -> Option<u32> {
         let SurfaceDraw {
             region,
@@ -85,16 +85,14 @@ impl<'a> MaterialRunner<'a> {
             ..
         } = *draw;
         let geo_offset = self.buffers.alloc_geo_offset()?;
-        let content = content_region.map_or([0.0, 0.0, region.width, region.height], |r| {
-            [r.x - region.x, r.y - region.y, r.width, r.height]
-        });
-        let geo_data = riode_render_contract::ElementGeoFrame {
-            region: [region.x, region.y, region.width, region.height],
-            surface: [self.sw as f32, self.sh as f32],
-            scale: self.scale,
-            content,
-            origin: [self.origin.x, self.origin.y],
-            capture: capture.map_or(riode_render_contract::ElementGeoFrame::NO_CAPTURE, |c| {
+        let node = content_region.copied().unwrap_or(*region);
+        let geo_data = riode_render_contract::ElementGeoFrame::for_paint(
+            *region,
+            node,
+            [self.sw as f32, self.sh as f32],
+            self.scale,
+            [self.origin.x, self.origin.y],
+            capture.map_or(riode_render_contract::ElementGeoFrame::NO_CAPTURE, |c| {
                 [
                     c.rect.origin.x,
                     c.rect.origin.y,
@@ -104,11 +102,11 @@ impl<'a> MaterialRunner<'a> {
             }),
             // One texel per device pixel when nothing is bound: a capture that does not exist
             // cannot shift any level.
-            capture_ratio: capture.map_or(1.0, |c| c.rect.ratio),
+            capture.map_or(1.0, |c| c.rect.ratio),
             // What a read outside the capture means (II.10.1). The paint declares it; every
             // capture read in a composed module goes through it.
-            boundary: draw.paint.boundary.id(),
-        }
+            draw.paint.boundary.id(),
+        )
         .lanes();
         self.buffers
             .stage_geo(geo_offset, bytemuck::cast_slice(&geo_data));

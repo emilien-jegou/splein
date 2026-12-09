@@ -29,7 +29,7 @@ use riode_shared::contract::{
     compose_group, group_count, write_group_uniforms, ElementGeoFrame, Fusion, GroupPhase,
     ELEMENT_GEO_LANES,
 };
-use riode_shared::foundation::LayerPaint;
+use riode_shared::foundation::{LayerPaint, ResolvedRect};
 use riode_shared::prelude::Geo;
 
 use crate::item_hints::BackdropNeed;
@@ -84,16 +84,19 @@ pub fn stages_for(paint: &LayerPaint, device: (f32, f32), scale: f32) -> Vec<Com
         true => BackdropNeed::Sharp,
     };
     let region = [0.0, 0.0, width, height];
-    let geo_lanes = ElementGeoFrame {
-        region,
-        surface: [width, height],
+    // One effect, one box: on a compositor the node *is* the surface, so the quad a draw covers
+    // and the box its shape resolves against are the same rect.
+    let whole = ResolvedRect::new(0.0, 0.0, width, height);
+    let geo_lanes = ElementGeoFrame::for_paint(
+        whole,
+        whole,
+        [width, height],
         scale,
-        content: region,
-        origin: [0.0, 0.0],
-        capture: region,
-        capture_ratio: 1.0,
-        boundary: paint.boundary.id(),
-    }
+        [0.0, 0.0],
+        region,
+        1.0,
+        paint.boundary.id(),
+    )
     .lanes();
 
     (0..group_count(paint, GroupPhase::Composite, Fusion::Fused))
