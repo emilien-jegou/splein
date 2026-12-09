@@ -235,8 +235,7 @@ fn report(arm: &Arm, failures: &[String]) {
 }
 
 /// The steady state: once the page is running, every damaged frame equals a full redraw of the
-/// same scene. `from: 1` skips the clear→damage transition, which has a defect of its own and its
-/// own test below.
+/// same scene. `from: 1` skips the clear→damage transition, which has a test of its own below.
 #[test]
 fn the_real_page_is_stable_at_density_one() {
     let arm = Arm::at(1.0);
@@ -244,8 +243,9 @@ fn the_real_page_is_stable_at_density_one() {
     report(&arm, &failures);
 }
 
+/// The same claim at the ratio a laptop reports. It used to be `#[ignore]`d as a reproduction, and
+/// the defect it named has since been closed; what keeps it honest now is that it runs.
 #[test]
-#[ignore = "reproduces: at density 2 a damaged frame keeps content a full redraw does not"]
 fn the_real_page_is_stable_at_density_two() {
     let arm = Arm::at(2.0);
     let failures = sweep(&arm, 1, 16);
@@ -254,13 +254,11 @@ fn the_real_page_is_stable_at_density_two() {
 
 /// The first damaged frame after a cleared one.
 ///
-/// Known to fail, and `#[ignore]`d rather than loosened: on that one frame the canvas keeps
-/// content a full redraw of the same scene does not produce, which means the damage plan for a
-/// frame that follows a clear does not cover everything the frame changes. Consecutive full
-/// redraws on the same renderer are bit-identical (`zz_idempotent` proved that before it was
-/// removed), so the difference is the damage plan and not the draw.
+/// It used to keep content a full redraw of the same scene does not produce, which meant the damage
+/// plan for a frame following a clear did not cover everything that frame changes. It is no longer
+/// `#[ignore]`d, and it is the frame most likely to regress into that: a clear frame is the one
+/// frame whose damage is *nothing*, so the next frame is the only one with no history to lean on.
 #[test]
-#[ignore = "reproduces: the frame after a cleared one keeps content a full redraw does not"]
 fn the_first_damaged_frame_after_a_clear_matches_a_full_redraw() {
     let arm = Arm::at(1.0);
     let failures = sweep(&arm, 0, 1);
