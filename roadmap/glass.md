@@ -136,17 +136,24 @@ is a *translation*, not a third mode: one line in `synthesis/README.md`, not a p
     radius within the `capture_probe` tolerance; `tests/reach_calibration` re-recorded per port
     (mac27's current reach sums 48 and 32, which the shader will now actually use).
 
-- [ ] 📊 **glassen and scroll_edge declare reaches nothing has measured.** `tests/reach_calibration`
-  enumerates four ports (`LabAndroid`, `LabKit`, `LabMac26`, `LabMac27`); the two stages added on
-  2026-12-17 are not in it. glassen declares `(190 + 4 + 8) · dpr` of sampling inset and 108 px of
-  *painting* outset, scroll_edge `3 · (70 · 0.5)`; none of those has met the oracle.
-  - Why: that harness is the only thing that can tell a reach too small (it reads the slot's history)
-    from one merely generous, and a port outside it is a number someone typed. glassen is also the
-    first stage here that paints outside its box, so its *painting* outset needs an arm the harness
-    does not have.
-  - Where: `examples/liquid_glass_lab/tests/reach_calibration/{main,ports}.rs`.
-  - Gate: both ports in the table at both card sizes, their declared numbers confirmed or
-    re-recorded.
+- [ ] 📊 **The reach harness is blind, and two ports are outside it anyway.** Two facts, measured
+  2026-12-17, that together mean *no* declared reach in this lab is currently verified:
+  1. `reach_calibration` fails its own sensitivity control. `every_shipped_port_declares_the_reach_it_needs`
+     panics with "the harness has gone blind on 160x120: a pass that reads 20 px outward measured 0 px",
+     so its `Tap` arm can no longer tell a reach too small from one that is merely generous. It fails
+     the same way on the pre-2026-12-17 shaders, so this is not a port change: either the capture region
+     stopped being limited by the declared inset (which would make each port's recording meaningless
+     rather than wrong) or the fixture's 6 px stripe page no longer reaches the tap. The recorded table
+     in `main.rs`'s own doc comment is therefore unverified, and the numbers in this file's "Decisions
+     that bind" inherit that.
+  2. The harness enumerates four ports (`LabAndroid`, `LabKit`, `LabMac26`, `LabMac27`); the two stages
+     added on 2026-12-17 are not in it. glassen declares `(190 + 4 + 8) · dpr` of sampling inset and
+     108 px of *painting* outset, scroll_edge `3 · (70 · 0.5)` — numbers someone typed.
+  - Why: this is the only instrument that can separate "reads the slot's history" from "declares slack",
+    and it is currently returning its own blindness. Fixing the control comes before adding arms.
+  - Where: `examples/liquid_glass_lab/tests/reach_calibration/{main,ports,harness}.rs`.
+  - Gate: the `Tap` control measures 20 px again, then all six ports are in the table at both card
+    sizes with their declared numbers confirmed or re-recorded, and glassen gets a *painting* arm.
 
 ## Declarations — the documents that are audited instead of the code
 

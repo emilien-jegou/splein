@@ -44,6 +44,12 @@ not remove passes, copies or layers optimizes a phase already under 3 %.
   - Gate: the parameterised stage reproduces each port's lab frame within a stated tolerance before any
     port is deleted, and the census' pass count for a glass card does not grow.
   - Unverified on purpose: this is a design call, and the four ports are the specification it must match.
+  - **Reverified 2026-12-17:** the hypothesis has an existence proof on disk. `liquid/glassen` is one
+    shader behind five optics, with Rust owning geometry, motion and appearance and the host supplying
+    a scene tap, a base tap and a clock; its `PORTING.md` *is* the slot contract this item proposes
+    (7 geometry and 4 appearance `vec4`s, `tap`/`baseTap`). The lab now renders it beside the four
+    ports (`labs/glassen.rs`), so the equivalence probe this item asks for has both arms available.
+    What is still unanswered is the retirement question, not the feasibility one.
 ## The rewrites the graph unblocks
 
 - [ ] ⚡ **`dead` — a capture nothing samples should not pay for its copy.** The chain depth is now the deepest
@@ -221,9 +227,10 @@ not remove passes, copies or layers optimizes a phase already under 3 %.
 ## Instruments
 
 - [ ] 📊 **`capture_probe` fails at the widest sigma.** `the_pyramid_blurs_by_a_gaussian_width` holds a 5 %
-  tolerance and delivers 3.95 / 8.33 / 16.56 / 33.44 for 4 / 8 / 16 / 32, so sigma 32 is 4.5 % high and
-  the level mapping is honest at three of the four radii it asserts. It is the probe standing between the
-  effect model and "a pass states a radius and gets it".
+  tolerance and delivers 8.33 / 16.46 / 33.83 for 8 / 16 / 32 — re-measured 2026-12-17, when sigma 32
+  read 86.7 px against an expected 82.0, i.e. **5.7 % high against a 5 % tolerance**. The level mapping
+  is honest at 8 and 16 and over-blurs by ~1.8 px at 32, which is what the item is for: it is the probe
+  standing between the effect model and "a pass states a radius and gets it".
   - Where / Gate: `examples/liquid_glass_lab/tests/capture_probe.rs` and the derived `CAPTURE_SIGMA` in
     `primitives/foundation/composition/capture.rs`; all four sigmas inside tolerance, with the derivation
     and the probe agreeing at 32 rather than the tolerance loosened.
