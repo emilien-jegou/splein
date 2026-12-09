@@ -94,45 +94,15 @@ in-flow ghost is the state whose spelling is undecided below rather than a third
 
 ## p1
 
-- [ ] 🧭 **`use_exit_block`: the swap waits for the departure** — the *async* half landed 2026-12-16
-  (`d3c57212`): a component declares a lifetime with `use_exit(impl Into<ExitCompletion>)`, the removal
-  keeps it mounted until the clock lands, and the body paints itself from `progress()`. What is left is
-  the block form's own claim, which is not about the clock at all: the branch that *replaces* the
-  component must not mount until the departure is over.
-  - Why: today both forms behave the same, so `use_exit_block` is a spelling with no meaning — the one
-    thing the owner's API asks for and the engine does not do.
-  - Where: `dsl/reconcile_children.rs` (the Remove arm must hold the incoming `Element` instead of
-    building it), `dsl/presence.rs` (the mode has to reach the Remove arm — `PresenceMode` is the
-    existing transport and `Block` is a third value, not a new concept), `runtime/presence_step.rs`
-    (the purge is what releases the held child, so the two deferrals fire in one place).
-  - Gate: `presence_exit_probe` gains the block case — on the removal frame the incoming child does
-    **not** exist in the arena while the outgoing one is painted, and it exists on the frame the clock
-    lands. `Duration::ZERO` mounts it on the removal frame, which is what proves the deferral is the
-    clock and not a frame of slack.
-  - Design fixed by the async half, do not re-derive: a hook files its `Departure` against the building
-    scope (`ReactiveRuntime::register_departure`), the boundary stows that scope on `ComponentOwner`
-    (`dsl/component.rs`), and the Remove arm reads it through `self_departure`. The clock is a *detached*
-    signal (`Signal::detached`) because the rebuild that removes the component is the one that sweeps
-    build-tagged signals; `Signal::try_set` exists so a clock whose component came back is a no-op
-    instead of a panic.
-  - Two things that came out of landing it, and are the owner's call: a spring's `ExitCompletion.secs`
-    is the engine's 0.2 s default (a spring has no duration of its own — the same fact `exit=` records),
-    and an unstable scope (a component built inside a `for`/`if` body) now owns a clock that outlives
-    the sweep that frees its other hooks.
-
-## p2
-
-- [ ] 🧭 **The in-flow ghost: one spelling for "hold my slot while I leave"** — `PresenceMode::Wait`
-  keeps the leaver in the parent's order, which doubles the flow with the incoming branch; the
-  owner's API makes both hooks give the slot up, so today's default has no home. Candidate: the
-  leaver's own `layout-presence="absent" if @leaving` arm, which is per-node, reactive and reuses a
-  prop that already means "I take no slot".
-  - Why: without a home for it, "the new list row slides in while the old one collapses" is
-    unsayable, and the double-flow frame is the bug the block form exists to avoid.
-  - Where: `dsl/presence.rs`, `dsl/axis.rs` (`LEAVING` beside `HOVERED`), `input/router.rs`
-    (`write_axis_bit`).
-  - Gate: a probe where the incoming row's box lands where the outgoing one stood, in one frame.
-  - Needs: the owner's call on the spelling (see `[PENDING]` below).
+- [ ] 🧭 **[PENDING] The in-flow ghost has no spelling on a bare chain** — once the control-flow tags
+  went (2026-12-16), `<if presence="pop">` went with them: the leaver-in-flow contract has no per-node
+  spelling, and the candidate is still the leaver's own `layout-presence="absent" if @leaving` arm.
+  - Why: it is the one thing a tag carried and a chain cannot, and `Pop` is otherwise reachable only
+    from Rust through `presence_wrap`.
+  - Needs: the owner's call on the spelling. The options are (a) the leaver's own
+    `layout-presence="absent" if @leaving` arm — per-node, reactive, reuses a prop that already means
+    "I take no slot"; (b) a second axis on the branch; (c) a mode word back on the chain, which would
+    reintroduce the tag by the back door.
     ```rust
     // before — a mode word on the branch, applied to every child it built
     <if {open.get()} presence="wait"> <Row /> </if>
@@ -140,6 +110,8 @@ in-flow ghost is the state whose spelling is undecided below rather than a third
     // after — the leaver states its own participation
     if open.get() { <Row if @leaving { layout-presence="absent" } /> }
     ```
+
+## p2
 
 - [ ] 🧭 **A ghost is damaged, drawn and never re-keyed** — a leaving subtree keeps painting, so
   its region belongs in the frame's damage until the purge, and the retained layer cache must not
@@ -155,16 +127,6 @@ in-flow ghost is the state whose spelling is undecided below rather than a third
     frame's reasons are already read.
   - Where: `riode-devtools`, the presence step's tally.
   - Gate: a `devtools` test reading the pending list for a scripted exit.
-
-- [ ] 🧭 **[PENDING] The in-flow ghost's spelling** — options: (a) the leaver's
-  `layout-presence="absent" if @leaving` arm and a sixth engine axis, per-node and reactive;
-  (b) a word in the block/async handle (`use_exit(…).holding()`); (c) keep `presence=` as a prop on
-  the leaver. (a) is the one that composes and duplicates nothing; (b) moves the decision into the
-  hook that no longer knows about layout; (c) re-states `layout-presence`.
-  - Costs: (a) adds `LEAVING` to the engine vocabulary and makes an axis readable only on the node
-    that owns it — which must be written down; (b) needs no engine change and reads as a modifier,
-    at the cost of a second axis of configuration in one call; (c) is the smallest edit and keeps a
-    word whose only job is to contradict `layout-presence`.
 
 - [ ] 🧭 **[PENDING] Whether an arbitrary completion is ever accepted** — the hook
   takes `impl Into<ExitCompletion>`; `Transition` and `Duration` are engine clocks. A third kind —
