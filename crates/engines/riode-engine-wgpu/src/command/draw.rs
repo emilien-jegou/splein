@@ -11,6 +11,7 @@ impl Batch {
         gpu: Arc<ImageGpu>,
         t: Transform,
         tint: Color,
+        cut: Option<&ImageCut>,
     ) {
         if rect.width <= 0.0 || rect.height <= 0.0 || gpu.w == 0 || gpu.h == 0 {
             return;
@@ -31,9 +32,30 @@ impl Batch {
             [1.0, 1.0],
             [0.0, 1.0],
         ];
+        // The cut is stated against the node's box, in its own untransformed pixels: the quad is
+        // whatever the fit made it, and a `cover` image paints past the corners it is cut by.
+        let (cut_corners, cut_box) = match cut {
+            Some(cut) => (
+                cut.corners,
+                [
+                    cut.box_rect.width * 0.5,
+                    cut.box_rect.height * 0.5,
+                    cut.exponent,
+                    1.0,
+                ],
+            ),
+            None => ([0.0; 4], [0.0; 4]),
+        };
         let start = counts::fitted(self.image_verts.len());
         for ((px, py), uv) in corners.into_iter().zip(uvs) {
             let p = t.transform_point(Point::new(px, py));
+            let local = match cut {
+                Some(cut) => [
+                    px - (cut.box_rect.x + cut.box_rect.width * 0.5),
+                    py - (cut.box_rect.y + cut.box_rect.height * 0.5),
+                ],
+                None => [0.0, 0.0],
+            };
             self.image_verts.push(ImageVertex {
                 pos: [p.x, p.y],
                 uv,
@@ -41,6 +63,9 @@ impl Batch {
                 // sample and alpha scales both channels, so one colour carries the tint and the
                 // opacity together (`image.wgsl`). White is the identity.
                 color: [tint.r, tint.g, tint.b, tint.a],
+                local,
+                cut: cut_corners,
+                extent: cut_box,
             });
         }
         // One bind per distinct image, not one per draw.

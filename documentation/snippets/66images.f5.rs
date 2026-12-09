@@ -2,7 +2,14 @@
 use riode::prelude::*;
 use riode_primitives::props::*;
 
-#[component]
-pub fn Pg66_F5_Avatar(radius: Signal<f32>) -> impl IntoElement {
-    view! { <img src="./avatar.png" w=48 h=48 rounded={radius} /> }
+fn example() -> impl IntoElement {
+    view! {
+        <g>
+            <g w=48 h=48 rounded=12>                    // the box paints round, the picture overflows it
+                <img src="./avatar.png" />
+            </g>
+        
+            <img src="./avatar.png" w=48 h=48 rounded=12 />   // the picture is the thing that is round
+        </g>
+    }
 }

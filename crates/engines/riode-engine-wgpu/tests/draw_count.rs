@@ -67,6 +67,7 @@ fn images(count: usize) -> Scene {
             rect,
             image: image.clone(),
             tint: Color::WHITE,
+            cut: None,
         });
     }
     scene.push_chunk(chunk);
@@ -110,6 +111,7 @@ fn distinct_images(count: usize) -> Scene {
             rect: ResolvedRect::new(4.0 + (index as f32) * 12.0, 8.0, 10.0, 10.0),
             image,
             tint: Color::WHITE,
+            cut: None,
         });
     }
     scene.push_chunk(chunk);

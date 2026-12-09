@@ -141,6 +141,10 @@ impl Batch {
                 pos: [px + ox, py + oy],
                 uv,
                 color: [1.0, 1.0, 1.0, op],
+                // A shadow is a blurred run, not replaced content: nothing cuts it.
+                local: [0.0, 0.0],
+                cut: [0.0; 4],
+                extent: [0.0; 4],
             });
         }
         let bind = counts::fitted(self.image_binds.len());

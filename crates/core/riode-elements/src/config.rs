@@ -45,7 +45,7 @@ impl ImageConfig {
         }
     }
 
-    pub fn paint(&self, ctx: &mut PaintContext, bounds: ResolvedRect) {
+    pub fn paint(&self, style: &NodeStyle, ctx: &mut PaintContext, bounds: ResolvedRect) {
         let (iw, ih) = (self.image.width as f32, self.image.height as f32);
         if iw <= 0.0 || ih <= 0.0 || bounds.width <= 0.0 || bounds.height <= 0.0 {
             return;
@@ -75,12 +75,16 @@ impl ImageConfig {
             ImageFit::None => (ResolvedRect::new(bounds.x, bounds.y, iw, ih), true),
         };
 
+        // An image is replaced content: it has no paint of its own to shape, so the quad is cut
+        // by the node's shape instead. `bounds`, not `draw_rect`, is what the radii are stated
+        // against — a `cover` fit paints past its box, and the corners belong to the box.
+        let cut = style.paint.image_cut(bounds);
         if needs_clip {
             ctx.with_clip(bounds, |c| {
-                c.draw_image(draw_rect, self.image.clone(), self.tint);
+                c.draw_image(draw_rect, self.image.clone(), self.tint, cut);
             });
         } else {
-            ctx.draw_image(draw_rect, self.image.clone(), self.tint);
+            ctx.draw_image(draw_rect, self.image.clone(), self.tint, cut);
         }
     }
 }
@@ -105,6 +109,6 @@ impl LeafShape for ImageShape {
     }
 
     fn paint(&self, config: &Self::Config, input: LeafPaint<'_, '_, '_, '_>) {
-        config.paint(input.ctx, input.bounds);
+        config.paint(input.style, input.ctx, input.bounds);
     }
 }

@@ -20,9 +20,7 @@
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-use crate::foundation::{
-    ClipAxes, Color, LayerPaint, Point, ResolvedRect, Transform,
-};
+use crate::foundation::{ClipAxes, Color, ImageCut, LayerPaint, Point, ResolvedRect, Transform};
 use crate::scene::chunk::SceneChunk;
 use crate::scene::command::SceneCommand;
 use crate::scene::glyph::GlyphRun;
@@ -73,6 +71,8 @@ pub struct PlacedImage<'a> {
     pub transform: Transform,
     /// The colour the image is modulated by; white paints it as it is.
     pub tint: Color,
+    /// The shape the image's own pixels are cut to, when its paint states one.
+    pub cut: Option<ImageCut>,
 }
 
 /// A vector path, fully placed: local segments, the node's box, fill and
@@ -276,11 +276,17 @@ pub fn lower_chunk(commands: &[SceneCommand], base: &Transform, sink: &mut impl 
                     transform: stack.transform(),
                 });
             }
-            SceneCommand::DrawImage { rect, image, tint } => sink.image(&PlacedImage {
+            SceneCommand::DrawImage {
+                rect,
+                image,
+                tint,
+                cut,
+            } => sink.image(&PlacedImage {
                 rect: *rect,
                 image,
                 transform: stack.transform(),
                 tint: *tint,
+                cut: *cut,
             }),
             SceneCommand::DrawSurface { rect, extent, paint } => {
                 sink.material(&PlacedMaterial {

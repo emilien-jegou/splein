@@ -506,6 +506,9 @@ mod snippet_66images_f4 {
 mod snippet_66images_f5 {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/66images.f5.rs"));
 }
+mod snippet_66images_f6 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/66images.f6.rs"));
+}
 mod snippet_67accessibility {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/67accessibility.rs"));
 }

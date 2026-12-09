@@ -196,3 +196,19 @@ true".
   here is an assertion over the tree, the compiled scene or the layout rects.
   - Gate: the owner's eye, on an app, for the spacing and gated-layout changes in particular — a
     precedence bug between `p` and `px` would look like a design choice.
+
+- [ ] **An image's cut is corner geometry, not an arbitrary mask** — `<img rounded=…>` and
+  `<img squircle=…>` clip the picture's own quad with a superellipse SDF evaluated in the leaf's
+  `image.wgsl`, from the *resolved* shape (`ImageCut`: box, four radii, exponent). A shape pass that
+  publishes no geometry through `Pass::resolve_geo` therefore cuts nothing: corners stay zero and the
+  picture is square, silently. The five constructors the DSL exposes (`Shape::rect`, `rounded`,
+  `corners`, `squircle`, `superellipse`) are all in that family, so no spelling an app can write hits
+  it today — a custom `ShapeContainer` assembled in Rust from a raw `Pass` does.
+  - Why: the general mechanism is a clip stack that understands a rounded region — `clip.rs` says so
+    itself ("true rounded masking lands with the SDF pipeline") and still approximates every rounded
+    clip by its bounding box. Building that for every pipeline is a different piece of work; cutting the
+    one quad that *is* replaced content costs a sign distance in a shader that already samples a texture.
+  - Where: `crates/core/riode-core/src/foundation/layer_paint.rs` (`LayerPaint::image_cut`),
+    `crates/engines/riode-engine-wgpu/src/shaders/image.wgsl` (`cut_distance`).
+  - Gate: a rounded clip in the scissor stack, or `image_cut` returning the resolved geometry of a pass
+    that states none (which would need the pass to say what its shape is).

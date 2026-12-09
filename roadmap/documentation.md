@@ -643,6 +643,16 @@ fragment but an opening example may not.
 
 ## Queued from features
 
+- [ ] **`66Images` — the cut, and `shape` as a value.** `<img squircle=12 />` now cuts the picture's
+  own pixels: a leaf's shape stops being paint and becomes the crop of the replaced quad, and the
+  page teaches `rounded`/`squircle`/`shape="rounded tl tr br bl"` as the three spellings of it, next
+  to the `<g rounded>` version that paints a round box and lets the picture overflow. The page is
+  written (2026-12-16, `66Images` § *A picture is a leaf*) — what is left is the second half: `shape=`
+  became a paint prop rather than an engine-owned setter, so the *containers* still teach it as one
+  of the four geometry attributes without saying that the value can also be a `Shape` built in Rust
+  (`shape={Shape::squircle(12.0)}`). `05FillStrokeRadius` should say that, and `40PropReference`'s
+  `shape` row should name the marker beside `rounded`/`squircle`.
+
 ## The truth check: four audits, and the prose they broke, 2026-12-16
 
 The gate proves a page's code *compiles*; it cannot prove the page *means* what the

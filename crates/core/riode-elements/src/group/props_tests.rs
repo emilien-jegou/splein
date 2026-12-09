@@ -15,7 +15,7 @@ use riode_core::reactive::{Cx, ReactiveRuntime, Signal};
 use super::imports::g as g_mod;
 // Non-builtin group prop markers are resolved in the caller's scope by `view!`
 // (see the paint shorthand in group/syntax): the grammar lives in primitives.
-use riode_primitives::props::{fill, mask, outline, shadow, stroke};
+use riode_primitives::props::{fill, mask, outline, shadow, shape, stroke};
 use riode_elements_macros::view;
 
 #[test]

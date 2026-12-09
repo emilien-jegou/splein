@@ -1,6 +1,6 @@
 // Single responsibility: Scoped builder context for emitting display list commands directly into chunks.
 
-use crate::foundation::{ClipAxes, Color, Point, ResolvedRect, Transform};
+use crate::foundation::{ClipAxes, Color, ImageCut, Point, ResolvedRect, Transform};
 use crate::scene::chunk::SceneChunk;
 use crate::scene::command::SceneCommand;
 use crate::scene::glyph::GlyphRun;
@@ -74,12 +74,24 @@ impl<'a> PaintContext<'a> {
         self.abs_origin_y
     }
 
-    /// Appends a raster image drawing command, modulated by `tint`.
+    /// Appends a raster image drawing command, modulated by `tint` and cut to `cut`.
     ///
     /// `Color::WHITE` paints the image's own pixels; anything else modulates them, which is what
-    /// makes one monochrome icon serve every state a control has.
-    pub fn draw_image(&mut self, rect: ResolvedRect, image: ImageSource, tint: Color) {
-        self.chunk.push(SceneCommand::DrawImage { rect, image, tint });
+    /// makes one monochrome icon serve every state a control has. `cut` is the node's shape,
+    /// resolved against its box: replaced content has no paint to shape, so the quad is cut.
+    pub fn draw_image(
+        &mut self,
+        rect: ResolvedRect,
+        image: ImageSource,
+        tint: Color,
+        cut: Option<ImageCut>,
+    ) {
+        self.chunk.push(SceneCommand::DrawImage {
+            rect,
+            image,
+            tint,
+            cut,
+        });
     }
 
     /// Appends a shaped glyph-run command. `shadow` is the run's resolved

@@ -129,6 +129,38 @@ impl LayerPaint {
         geo
     }
 
+    /// The silhouette this bundle gives replaced content occupying `bounds`, if it is one worth
+    /// stating.
+    ///
+    /// An image has no paint of its own to shape — the CSS story is that a radius clips the
+    /// replaced box — and the engine draws one as a single textured quad, which knows nothing
+    /// about corners. This hands the quad the resolved shape instead: the box it is cut against,
+    /// the per-corner radii and the superellipse exponent. One statement covers a circle, a
+    /// squircle and four different corners, because all three are the same SDF once resolved —
+    /// which is why the cut reads [`Self::resolve_shape_geo`] rather than asking what shape
+    /// class is in the slot.
+    ///
+    /// `None` when the bundle states no shape, or states a plain rectangle: a cut that cuts
+    /// nothing is a quad's worth of attributes spent on arithmetic that always returns 1.
+    pub fn image_cut(&self, bounds: crate::foundation::ResolvedRect) -> Option<ImageCut> {
+        self.shape.as_ref()?;
+        let geo = self.resolve_shape_geo(Geo::new(
+            bounds.width,
+            bounds.height,
+            [0.0; 4],
+            0.0,
+        ));
+        let flat = geo.corners.iter().all(|r| *r <= 0.0);
+        if flat && geo.exponent <= 2.0 {
+            return None;
+        }
+        Some(ImageCut {
+            box_rect: bounds,
+            corners: geo.corners,
+            exponent: geo.exponent.max(2.0),
+        })
+    }
+
     /// Whether any chain carries paint at all.
     #[inline(always)]
     pub fn is_empty(&self) -> bool {
@@ -210,4 +242,21 @@ impl fmt::Debug for LayerPaint {
             .field("mask", &self.mask)
             .finish()
     }
+}
+
+/// The silhouette replaced content is cut to, resolved out of a [`LayerPaint`].
+///
+/// Stated in the box's own logical pixels, so it survives every transform the renderer applies:
+/// a rotation turns the quad, not the coordinates the SDF is written in. The renderer scales
+/// nothing — it interpolates the local position along the quad and evaluates the shape there,
+/// which is why a scaled or rotated image is cut exactly as an upright one is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ImageCut {
+    /// The node's own box: the rect the radii are stated against, and the region the pixels
+    /// outside of which are not the image's.
+    pub box_rect: crate::foundation::ResolvedRect,
+    /// Resolved corner radii `(tl, tr, br, bl)`, logical px.
+    pub corners: [f32; 4],
+    /// Superellipse exponent: `2.0` is circular corners, `4.0` a squircle.
+    pub exponent: f32,
 }

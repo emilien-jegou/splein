@@ -1,6 +1,6 @@
 // Single responsibility: Backend-agnostic display list drawing commands.
 
-use crate::foundation::{ClipAxes, Color, LayerPaint, Point, ResolvedRect, Transform};
+use crate::foundation::{ClipAxes, Color, ImageCut, LayerPaint, Point, ResolvedRect, Transform};
 use crate::scene::glyph::GlyphRun;
 use crate::scene::image::ImageSource;
 use std::hash::{Hash, Hasher};
@@ -58,6 +58,9 @@ pub enum SceneCommand {
         rect: ResolvedRect,
         image: ImageSource,
         tint: Color,
+        /// The shape the image's own pixels are cut to, when its paint states one. An image is
+        /// replaced content, so it cannot be painted round: the quad is cut instead.
+        cut: Option<ImageCut>,
     },
     /// A surface chain stamped as one direct draw (no isolation needed —
     /// see [`LayerPaint::requires_isolation`]). Isolation chains keep
@@ -182,10 +185,24 @@ pub fn hash_commands(commands: &[SceneCommand]) -> u64 {
                 rect_bits(rect).hash(&mut h);
                 hash_chain(paint.after_children.as_ref().map(|c| &c.passes), &mut h);
             }
-            SceneCommand::DrawImage { rect, image, tint } => {
+            SceneCommand::DrawImage {
+                rect,
+                image,
+                tint,
+                cut,
+            } => {
                 11u8.hash(&mut h);
                 rect_bits(rect).hash(&mut h);
                 image_bits(image).hash(&mut h);
+                // Two cuts of one image are two different pixels, the same way two tints are.
+                cut.map(|cut| {
+                    (
+                        rect_bits(&cut.box_rect),
+                        cut.corners.map(f32::to_bits),
+                        cut.exponent.to_bits(),
+                    )
+                })
+                .hash(&mut h);
                 // Two tints of one image are two different pixels, so the hash has to tell them
                 // apart or a re-tint would reuse the frame the untinted one encoded.
                 color_bits(tint).hash(&mut h);

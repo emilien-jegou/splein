@@ -146,7 +146,7 @@ pub const GROUP_PROPERTIES: &[GroupProperty] = &[
     property!("scroll_offset_x", BUILTIN | LITERAL | GATED),
     property!("scroll_offset_y", BUILTIN | LITERAL | GATED),
     property!("scrollable", BUILTIN | LITERAL | VIEWPORT | GATED),
-    property!("shape", BUILTIN | LITERAL),
+    property!("shape", LITERAL),
     property!("shadow", LITERAL),
     property!("stroke", LITERAL),
     property!("squircle", LITERAL),

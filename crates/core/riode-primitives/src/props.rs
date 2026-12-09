@@ -13,7 +13,7 @@ use crate::primitives::Shadow;
 use crate::primitives::Squircle;
 use crate::foundation::{LightEnvironment, LIGHT};
 use riode::dsl::ApplyGroupProp;
-use riode::foundation::{BlendMode, Color, LayerPaint};
+use riode::foundation::{BlendMode, Color, LayerPaint, ShapeContainer};
 use riode::impl_chain_group_prop;
 use riode_prop_macros::ViewProps;
 
@@ -104,6 +104,28 @@ impl GlassTint {
 impl ApplyGroupProp for GlassTint {
     fn apply_group(self, paint: &mut LayerPaint) {
         self.0.apply_group(paint);
+    }
+}
+
+/// The shape slot itself, as a value: `shape={Shape::squircle(12.0)}` or `shape="rounded 8"`.
+///
+/// The one-value spellings — `rounded`, `squircle`, `superellipse` — each state a shape they can
+/// build from numbers. This is the door for a shape the caller already has, whether it came from
+/// Rust or from the string grammar, and it is the same slot the other three write: the paint's
+/// `shape`, which every later stage resolves its geometry from.
+#[derive(Clone, ViewProps)]
+#[prop(name = shape, order = 0, ctor = new, args = ShapeContainer, exclusive = "shape")]
+pub struct ShapeProp(ShapeContainer);
+
+impl ShapeProp {
+    pub fn new(slot: ShapeContainer) -> Self {
+        Self(slot)
+    }
+}
+
+impl ApplyGroupProp for ShapeProp {
+    fn apply_group(self, paint: &mut LayerPaint) {
+        paint.shape = Some(self.0);
     }
 }
 
