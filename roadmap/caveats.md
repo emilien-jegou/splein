@@ -66,6 +66,22 @@ true".
 
 ## p2 — the shape is knowingly unfinished
 
+- [ ] 🧭 **A leaf's *paint bundle* prop is read once, so `<img rounded={r}>` is a value** — `rounded`,
+  `mask`, `shadow`, `blur` and the rest land on `<img>`/`<svg>`/`<vec>` through
+  `LeafBuilder::prop`, which evaluates its argument and writes the bundle. `<g rounded={r}>` is a
+  running binding. `<vec fill={tone}>` is live too now (the leaf keeps its unwritten values and
+  restates them on the paint drain), so the asymmetry is narrower than it was and easier to trip over
+  than before: one leaf's colour follows a signal while the corners around it do not.
+  - Why: the mechanism exists now — `LeafDef::bindings.primitive_paint` plus a
+    `LeafShape::update_paint_bindings` that restates a config — and a bundle prop is a config field
+    like any other. What it needs is `LeafBuilder::prop` to keep the `Prop` instead of calling
+    `evaluate()`, and a per-leaf drain for the bundle. The cost is that every leaf pays a `Prop`
+    match on the paint path, which is why it is filed rather than guessed at.
+  - Where: `core/src/dsl/leaf.rs` (`LeafBuilder::prop`), `elements/src/vector.rs` (the drain this
+    would generalise), `elements/src/image/mod.rs`.
+  - Gate: `<img rounded={radius}>` re-shapes on the paint drain the way `<vec fill={tone}>` re-colours,
+    and a static leaf still installs no binding.
+
 - [ ] 🧱 **Two conditional-layout mechanisms still exist** — `Conditional<T>` lists (`x`/`y` only) and
   `GroupPropEntry.active` for painted slots. The third — the `conditional_layout` action list that carried
   ~19 names — is deleted (2026-12-16), with 41 `_when` twins gone and every layout name composing its arm
