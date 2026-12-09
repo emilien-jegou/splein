@@ -1,5 +1,5 @@
 // Responsibility: Liquid-glass demo: the two glass backends side by side on identical
-// handles, over a canvas with a cursor orb behind the glass.
+// handles, over a canvas with a cursor label behind the glass.
 
 use riode::prelude::*;
 use riode::paint::props::*;
@@ -10,21 +10,23 @@ pub const HOT_WIDTH: u32 = 1024;
 pub const HOT_HEIGHT: u32 = 760;
 pub const HOT_BG: u32 = 0x11131C;
 
-const ORB_DIAMETER: f32 = 120.0;
+/// The box the cursor label is centred in. A box rather than the label's own extent: the
+/// pointer places one rect, so the text stays centred on the cursor whatever it says.
+const CURSOR_BOX: f32 = 120.0;
 const TILE_HEIGHT: f32 = 84.0;
 const INK: u32 = 0x1A1D29;
 
 #[component(name = "liquid_glass::Page")]
 pub fn Page() -> impl IntoElement {
-    // The orb's centre, in window coordinates — the same space a pointer event
-    // reports. Nothing is offset here, so the orb sits under the cursor exactly;
+    // The label's centre, in window coordinates — the same space a pointer event
+    // reports. Nothing is offset here, so the label sits under the cursor exactly;
     // an interior group would have to add its own origin back, which is what the
     // earlier canvas-anchored version got wrong.
     let orb = use_signal(Point::new(250.0, 300.0));
     let orb_move = orb;
 
-    let ox = orb.map(|p| p.x - ORB_DIAMETER / 2.0);
-    let oy = orb.map(|p| p.y - ORB_DIAMETER / 2.0);
+    let ox = orb.map(|p| p.x - CURSOR_BOX / 2.0);
+    let oy = orb.map(|p| p.y - CURSOR_BOX / 2.0);
 
     view! {
         <g
@@ -35,14 +37,16 @@ pub fn Page() -> impl IntoElement {
                 orb_move.set(e.position);
             }}
         >
-            // The orb paints first, so it sits behind every tile and in front of the
+            // The label paints first, so it sits behind every tile and in front of the
             // dark background, which is exactly what a tile's backdrop snapshot
-            // contains. Every row carries one handle set, identical across both
-            // backends, so a difference within a row is a difference in the optical
-            // model and in nothing else. The rows that are not about frost run at
+            // contains: a high-contrast edge for the lens to bend. Every row carries one
+            // handle set, identical across both backends, so a difference within a row is
+            // a difference in the optical model and in nothing else. The rows that are not about frost run at
             // `frost: 0`: the verbatim backend has no diffusive stage at all, so a
             // frosted body is not a like-for-like read of anything else.
-            <g absolute x=ox y=oy w=ORB_DIAMETER h=ORB_DIAMETER rounded={ORB_DIAMETER / 2.0} fill=0xFF8C00 />
+            <col absolute x=ox y=oy w=CURSOR_BOX h=CURSOR_BOX place="center">
+                <text fs=28.0 fw=700 color={0xFF8C00}>{"glass"}</text>
+            </col>
 
             <col absolute x=0.0 y=0.0 w="fill" p=16.0 gap=10.0>
                 <row w="fill" h=28.0 place="center">
