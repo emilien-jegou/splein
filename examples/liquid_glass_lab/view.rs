@@ -8,7 +8,7 @@ use riode::paint::Fill;
 
 use crate::content::*;
 use crate::labs::android::lab_android;
-use crate::labs::glassen::lab_glassen;
+use crate::labs::glassen::{glassen, lab_glassen};
 use crate::labs::kit::lab_kit;
 use crate::labs::mac26::lab_mac26;
 use crate::labs::mac27::lab_mac27;
@@ -84,7 +84,17 @@ pub fn Page() -> impl IntoElement {
                             <col w=260.0 h=200.0 rounded=22.0 lab-kit=()>
                                 <CardText title="LIQUIDGLASSKIT" note="Metal Snell lens, LCH Fresnel and glare" />
                             </col>
-                            <col w=280.0 h=200.0 rounded=26.0 lab-glassen=()>
+                            <col
+                                w=280.0
+                                h=200.0
+                                rounded=26.0
+                                glassen=(
+                                    (0.0, 2000.0, -0.785398, 0.0),
+                                    (1.0, 1.0, 1.0, 100.0),
+                                    (12.0, 0.12, 180.0, 12.5),
+                                    (0.12, 0.05, 0.08, 0.4),
+                                    (0.008, 0.0, 1.0, 0.0)
+                                )>
                                 <CardText title="GLASSEN" note="elastic orb, 7-tap spectrum, ring shadow" />
                             </col>
                         </row>
