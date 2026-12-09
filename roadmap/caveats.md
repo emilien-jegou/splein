@@ -51,20 +51,6 @@ true".
 
 ## p1 — wrong today
 
-- [ ] 🧱 **Two unstable language features are now in the public type surface** — `Handler<T>` and
-  `Callback<T>` implement `Fn(&T) -> Propagation` behind `#![feature(fn_traits, unboxed_closures)]` in
-  `riode-core`, because that is the only shape that makes `on:click={state.on_close}` a value without
-  breaking bare-closure inference (the `Into` route was measured and cannot). The consequence is that
-  the workspace builds on nightly by policy, not by accident: a stable toolchain now fails on the
-  `riode-core` root, and `Handler` cannot be moved out of core without moving the impls with it.
-  - Why: the alternative — `impl Into<Handler<E>>` parameters — cost `|_| …` closures their inference
-    and needed a bridge call at every forward, which is the shape the DSL was being cleaned up to
-    remove.
-  - Where: `crates/core/riode-core/src/lib.rs` (the gate and its reason), `input/handler.rs`,
-    `roadmap/documentation.md` ("The handler slot").
-  - Gate: either the project states nightly as its toolchain (README / `docs/`) and this item leaves,
-    or `rust-toolchain.toml` pins stable and the impls go.
-
 - [ ] 🧱 **`cargo lint` has not run on this branch** — every commit this session used `--no-verify` on
   the owner's instruction ("we will fix lint after all tasks are complete"), so module boundaries, the
   250-code-line budget, responsibility headers and Clippy regressions on ~2000 changed lines are
@@ -103,23 +89,6 @@ true".
   - Where: `elements/src/group/mod.rs` (`arm_part`, `arm_or`, `resolve_aux`).
   - Gate: a measurement — build time and per-frame cost of a `g` with one gated spacing prop against
     one with the same value unconditional. Only worth doing if the difference shows.
-
-- [ ] 🧭 **A component tag accepts seven geometry names and refuses four** — the wrapper's surface
-  setters cover `w`, `h`, `m`/`mx`/`my`/`mt`/`mb`/`ml`/`mr`, `x`, `y`, `z` and `absolute`, each with
-  its arm. It has no `p`, `gap`, `anchor`, `aspect_ratio` or `position`, so `<Comp p=4>` is a setter the
-  component does not have while `<Comp m=4>` is one it does — a margin the call site owns and an inner
-  spacing it does not.
-  - Why it is filed rather than closed: `p`/`gap` are *inside* the box the body states, so letting the
-    call site write them is a semantics decision (does a caller own a component's inner spacing?), not a
-    missing line. Until it is answered, the asymmetry should be visible rather than discovered.
-  - The `SurfaceGate`-as-one-field-per-dimension part of this item is **answered and closed**: a box has
-    exactly two sizes, so two `Option<SurfaceGate<Sizing>>` *is* the whole set rather than a shape that
-    would grow a third field; everything else composes its arm through `SurfaceProps::gated` and needs
-    no stored gate.
-  - Where: `core/src/dsl/surface.rs` (`SurfaceProps`), `macros/src/engine/props.rs`
-    (`surface_setters`, `geometry_setter_defs`).
-  - Gate: the owner answers whether a call site may state a component's inner spacing; whichever way,
-    the setter list and the answer say the same thing.
 
 - [ ] 🧭 **An accessibility declaration is recorded and published by nobody** — found 2026-12-16 writing
   `67Accessibility.mdx`. `role`, `label` and `tab-index` land in `riode_core::a11y::Accessibility` on the
@@ -224,19 +193,6 @@ true".
     derive's `bundle_apply.rs` (the marker name), `props_bundle.rs` and the `#[component]` macro (the
     root-module collision).
   - Gate: a grammar declared in the same crate as its consumer resolves, or the page says why not.
-
-- [!] 🧱 **The unsettled report tells you which drain, and nothing more** — a frame that cannot settle
-  is stopped at its budget and filed once, but the requeue keeps the loop alive: the frame pays 16 drain
-  passes before layout (8 after) forever, and the incident's count grows each frame without limit.
-  **The diagnosis half landed 2026-12-16**: the row now names the drain that stopped ("before layout" /
-  "after layout"), so two different loops no longer collapse into one line. What is left is damping,
-  which is a decision rather than work: either the engine denies a known-unstable signature its passes
-  for the frame after the first report, or it keeps paying them and the report stays a diagnosis.
-  - Why deferred: "one row instead of silence" was the goal and it is met; a view that spins still
-    spins, and which of the two remedies is right depends on whether the owner wants the engine to spend
-    a bounded budget forever or to stop re-trying a loop it has already named.
-  - Where: `core/src/runtime/scheduler.rs` (`report_unsettled`, both call sites).
-  - Gate: the owner picks damped or undamped; the diagnosis half needs nothing more.
 
 - [ ] 👁️ **No page was written for any spelling this branch added** — the five DSL changes are queued
   in `documentation.md` (component-tag size arms, `#[axe(default)]`, spacing parts and their arms, the

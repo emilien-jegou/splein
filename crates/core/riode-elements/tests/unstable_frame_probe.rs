@@ -58,7 +58,7 @@ mod probe {
 
         // The first frame stops at the budget and says so.
         engine.advance(1.0 / 60.0);
-        engine.frame();
+        let report = engine.frame();
         let filed = unsettled(run);
         assert_eq!(filed.len(), 1, "one row for the loop, not one per pass");
         assert!(
@@ -71,12 +71,32 @@ mod probe {
             "the detail names the stuck bindings"
         );
 
-        // The next frame hits the same wall; the registry counts it instead of growing a row.
+        // The next frame does *not* hit the wall: the signature is damped, so the loop pays one pass
+        // instead of the budget. This is the difference between a diagnosis and a bill — the row is
+        // already filed, and a value that will never settle must not cost sixteen passes a frame.
+        let budget = report.stats.drain_passes;
         engine.advance(1.0 / 60.0);
-        engine.frame();
-        let filed = unsettled(run);
-        assert_eq!(filed.len(), 1, "still one row");
-        assert!(filed[0].count >= 2, "and it counted the repeat");
+        let damped = engine.frame();
+        assert!(
+            damped.stats.drain_passes < budget,
+            "the damped frame paid {} passes, as many as the frame before it ({budget})",
+            damped.stats.drain_passes
+        );
+        assert_eq!(
+            unsettled(run).len(),
+            1,
+            "damping is not a second row either"
+        );
+
+        // And it stays damped: five frames later the cost is still one pass per frame, not the budget.
+        for _ in 0..5 {
+            engine.advance(1.0 / 60.0);
+            let steady = engine.frame();
+            assert!(
+                steady.stats.drain_passes < budget,
+                "a damped frame went back to paying the whole budget"
+            );
+        }
 
         // The engine is still alive and still presenting: a cycle degrades the view, it does not
         // take the process down.

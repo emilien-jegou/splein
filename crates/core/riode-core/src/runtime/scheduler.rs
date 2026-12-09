@@ -67,7 +67,26 @@ pub struct FrameScheduler {
     /// Single frame clock feeding the reactive tickers that drive userland animation.
     pub clock: Clock,
     prev_constraints: Option<Constraints>,
+    /// Subscribers a frame proved unable to settle, and how many frames of damping they have left.
+    ///
+    /// A binding that re-dirties what it just read pays the whole drain budget every frame: sixteen
+    /// passes before layout and eight after, forever, for a value that will never settle. Damping does
+    /// not silence it — the report already named it — it stops *paying* for it: a damped subscriber
+    /// is applied in the frame's **first** pass and never in a repeat pass, so it still follows
+    /// whatever writes it from outside (a click, a pointer move, a live signal) at frame rate, and the
+    /// fan it creates costs one pass instead of sixteen.
+    ///
+    /// The damping expires: a tree that changed under a reported signature (a rebuilt binding, a
+    /// condition that stopped re-dirtying) gets its passes back, and a view that is still unstable
+    /// re-reports and is damped again.
+    damped: rustc_hash::FxHashMap<SubscriberId, u32>,
 }
+
+/// How long a reported signature is denied its repeat passes, in frames (~5 s at 60 Hz).
+///
+/// Long enough that the fan is not re-paid every frame, short enough that a tree which changed under
+/// the signature recovers on its own without a restart.
+const DAMP_FRAMES: u32 = 300;
 
 impl FrameScheduler {
     pub fn new(
@@ -86,7 +105,42 @@ impl FrameScheduler {
             external_marks: Vec::new(),
             clock: Clock::new(),
             prev_constraints: None,
+            damped: rustc_hash::FxHashMap::default(),
         }
+    }
+
+    /// Denies a reported signature its repeat passes for [`DAMP_FRAMES`] frames.
+    fn damp(&mut self, stuck: &rustc_hash::FxHashSet<SubscriberId>) {
+        for sub in stuck {
+            self.damped.insert(*sub, DAMP_FRAMES);
+        }
+    }
+
+    /// Ages the damping one frame: an expired subscriber is offered its whole budget again.
+    fn age_damping(&mut self) {
+        self.damped.retain(|_, frames| {
+            *frames = frames.saturating_sub(1);
+            *frames > 0
+        });
+    }
+
+    /// The batch a repeat pass may apply: a damped subscriber is skipped, because it already had the
+    /// frame's first pass.
+    ///
+    /// `None` means the batch was *only* the damped band: nothing in it can make progress, so the
+    /// drain stops instead of walking into its budget.
+    fn repeat_pass_batch(
+        &self,
+        dirty_subs: rustc_hash::FxHashSet<SubscriberId>,
+    ) -> Option<rustc_hash::FxHashSet<SubscriberId>> {
+        if self.damped.is_empty() {
+            return Some(dirty_subs);
+        }
+        let live: rustc_hash::FxHashSet<SubscriberId> = dirty_subs
+            .into_iter()
+            .filter(|sub| !self.damped.contains_key(sub))
+            .collect();
+        (!live.is_empty()).then_some(live)
     }
 
     #[tracing::instrument(skip_all)]
@@ -102,6 +156,7 @@ impl FrameScheduler {
         // would throw away cross-frame reuse on static frames, which is the
         // common case the cache exists for.
         self.dirty_nodes_this_frame.clear();
+        self.age_damping();
         let mut external_flags = DirtyFlags::NONE;
         // Every mark since the last commit — reactive bindings and direct
         // input/engine writes alike — joins the frame's dirty set. Direct
@@ -225,6 +280,17 @@ impl FrameScheduler {
                 break;
             }
             passes += 1;
+            // A repeat pass never applies the damped band: those subscribers had the frame's first
+            // pass, and re-applying them is the fan this exists to stop. A batch that is only the
+            // band ends the drain here rather than at the budget.
+            let dirty_subs = if passes == 1 {
+                dirty_subs
+            } else {
+                match self.repeat_pass_batch(dirty_subs) {
+                    Some(live) => live,
+                    None => break,
+                }
+            };
             if passes > MAX_DRAIN_PASSES {
                 // The batch did not settle: something re-dirtied a binding it had just read, which
                 // is either a value that depends on state it writes (`<Comp if @disabled {
@@ -236,6 +302,7 @@ impl FrameScheduler {
                 // diagnosis. Filed once per distinct set of subscribers, so a view that spins every
                 // frame costs one row and one count, not one line per frame.
                 report_unsettled(&self.router, &dirty_subs, MAX_DRAIN_PASSES, "before layout");
+                self.damp(&dirty_subs);
                 self.runtime
                     .borrow_mut()
                     .requeue_dirty_subscribers(dirty_subs);
@@ -466,11 +533,20 @@ impl FrameScheduler {
                 break;
             }
             passes += 1;
+            let dirty_subs = if passes == 1 {
+                dirty_subs
+            } else {
+                match self.repeat_pass_batch(dirty_subs) {
+                    Some(live) => live,
+                    None => break,
+                }
+            };
             if passes > MAX_DRAIN_PASSES {
                 // The paint side of the same wall: a binding that writes what it painted from keeps
                 // its own subscriber dirty. Bounded and requeued, and reported for the same reason
                 // the layout drain reports — a view that never settles must be a row, not a fan.
                 report_unsettled(&self.router, &dirty_subs, MAX_DRAIN_PASSES, "after layout");
+                self.damp(&dirty_subs);
                 deferred.extend(dirty_subs);
                 break;
             }

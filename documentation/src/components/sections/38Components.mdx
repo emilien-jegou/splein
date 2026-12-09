@@ -185,9 +185,16 @@ view!: `if @axis { bind_ref=… }` on a `Panel` tag: a ref binds a *handle* to t
 an identity rather than a value — it is written unconditionally
 ```
 
-Any other name the component's box owns (`p`, `gap`, `align`, …) is refused at the call site too: an
-arm states a value the box can hold *while a condition holds*, and padding is not one of them. Write
-the condition where the box is written instead.
+A name the *box* owns is refused, and the refusal says which: `p`, `px`/`py`/`pt`/`pr`/`pb`/`pl`,
+`gap`, `gap_x`/`gap_y`, `anchor`, `aspect_ratio`, `position`. The split is deliberate — the caller owns
+the surface the tag can see (`w`, `h`, the margins, `x`/`y`/`z`, `absolute`), and the component owns
+everything inside its own box, which a call site could not lay out anyway:
+
+```
+view!: `if @axis { p=… }` on a `Panel` tag: `p` is inner spacing, and inner geometry is the box the
+body writes — a call site states the surface it owns (`w`, `h`, `m`*, `x`, `y`, `z`, `absolute`), a
+declared prop, a painted slot, or an `on:` event. Write the condition where the box is written
+```
 
 ## A live argument is `Prop<T>`, and everything else is a snapshot
 

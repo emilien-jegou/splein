@@ -726,7 +726,7 @@ fn attr_dispatch(
 ) -> TokenStream2 {
     let macro_name = format_ident!("{}_attr", name);
     let name_str = name.to_string();
-    let mut arms: Vec<TokenStream2> = Vec::new();
+    let mut arms: Vec<TokenStream2> = arms_the_body_owns(name_str.as_str());
     for field in fields {
         if field.is_children {
             continue;
@@ -882,6 +882,60 @@ fn attr_dispatch(
         #[allow(unused_imports)]
         pub(crate) use #macro_name;
     }
+}
+
+/// The arms a component tag refuses because the *box* owns the name, not the caller.
+///
+/// A component tag's surface is the setter table beside this function: size, margin, pose, the
+/// absolute mode. Everything else a `<g>` states about its own inside — inner spacing, its flow, how
+/// its children sit against it — belongs to the box the body writes, and a call site that could state
+/// it would be stating a layout the component cannot see. The owner's call (2026-12-08) is that the
+/// asymmetry stays: `<Panel m=4>` is a margin the caller owns, `<Panel p=4>` is not a spacing it does.
+///
+/// The list is the *complement* of the surface table, which is why it lives here: this macro owns the
+/// table, and the lowering cannot answer the question (it has the property table, where `p` and `w`
+/// are both names a box owns).
+///
+/// These arms come first, so one of them wins over a declared prop of the same name. A component that
+/// declares `p` therefore keeps its unconditional setter (`<Panel p=4>`) and loses only the arm —
+/// which is the shape the refusal describes.
+fn arms_the_body_owns(tag: &str) -> Vec<TokenStream2> {
+    const BODY_OWNED: &[(&str, &str)] = &[
+        ("p", "inner spacing"),
+        ("px", "inner spacing"),
+        ("py", "inner spacing"),
+        ("pt", "inner spacing"),
+        ("pr", "inner spacing"),
+        ("pb", "inner spacing"),
+        ("pl", "inner spacing"),
+        ("gap", "the flow between the box's children"),
+        ("gap_x", "the flow between the box's children"),
+        ("gap_y", "the flow between the box's children"),
+        ("anchor", "where the box's children sit against it"),
+        ("aspect_ratio", "the box's own shape"),
+        (
+            "position",
+            "the box's placement mode, which the tag states as `absolute`",
+        ),
+    ];
+    BODY_OWNED
+        .iter()
+        .map(|(name, what)| {
+            let ident = format_ident!("{name}");
+            let message = format!(
+                "view!: `if @axis {{ {name}=… }}` on a `{tag}` tag: `{name}` is {what}, and inner \
+                 geometry is the box the body writes — a call site states the surface it owns \
+                 (`w`, `h`, `m`*, `x`, `y`, `z`, `absolute`), a declared prop, a painted slot, or an \
+                 `on:` event. Write the condition where the box is written"
+            );
+            let refusal = syn::LitStr::new(&message, proc_macro2::Span::call_site());
+            quote! {
+                (#ident = $v:expr, when = $c:expr, marker = $marker:ty, syntax = $syntax:path, core = $core:ident) => {
+                    ::core::compile_error!(#refusal)
+                };
+            }
+        })
+        .collect()
 }
 
 /// The namespaces this component answers, one per `#[expand]` argument.

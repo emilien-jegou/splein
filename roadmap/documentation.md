@@ -902,6 +902,28 @@ the root node's composite stage, and the control's `fill` arm lands on the surfa
 page `38Components` said "no marker import is needed" for `blur`; it now says which words the table
 names and which ones the author's `use` names.
 
+## Two decisions, and what they cost the pages, 2026-12-08
+
+**The caller owns the surface; the box owns its inside.** A component tag states `w`, `h`, the margin
+parts, `x`/`y`/`z` and `absolute` — and nothing about the inside of the box its body writes. So
+`<Panel m=4>` merges over the body's margin and `<Panel p=4>` is refused, with the reason at the arm:
+
+```
+view!: `if @axis { p=… }` on a `Panel` tag: `p` is inner spacing, and inner geometry is the box the
+body writes — a call site states the surface it owns (`w`, `h`, `m`*, `x`, `y`, `z`, `absolute`), a
+declared prop, a painted slot, or an `on:` event. Write the condition where the box is written
+```
+
+`p`, `px`/`py`/`pt`/`pr`/`pb`/`pl`, `gap`, `gap_x`/`gap_y`, `anchor`, `aspect_ratio` and `position` are
+refused by name, each saying what the box keeps. A component that declares a prop of one of those names
+keeps its unconditional setter and loses the arm, which is what the message describes. Page:
+`38Components`' "the name decides what the arm does".
+
+**Nightly is the policy.** `Handler<T>`/`Callback<T>` implement `Fn(&T) -> Propagation` behind
+`#![feature(fn_traits, unboxed_closures)]` — the only shape that makes `on:click={state.on_close}`
+a value without breaking closure inference. `devenv.nix` pins `channel = "nightly"`, so this is stated
+rather than implied, and the caveat that asked for the decision is closed.
+
 ## Decisions that bind
 
 - **An example is checked by building it.** `scripts/doc-snippets.py` generates
