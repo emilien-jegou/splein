@@ -133,6 +133,43 @@ fn measure(pixels: &[u8]) -> Report {
     }
 }
 
+/// A solid page and the card, nothing else: one colour for a grade to work on.
+fn scene_solid(page: u32, stages: Vec<Box<dyn Pass>>) -> Scene {
+    let mut scene = Scene::new();
+    let mut chunk = scene.new_chunk(
+        ResolvedRect::new(0.0, 0.0, W as f32, H as f32),
+        Point::ZERO,
+    );
+    chunk.push(SceneCommand::DrawSurface {
+        rect: ResolvedRect::new(0.0, 0.0, W as f32, H as f32),
+        extent: ResolvedRect::new(0.0, 0.0, W as f32, H as f32),
+        paint: LayerPaint {
+            surface: Some(Fill::solid(page).into()),
+            ..LayerPaint::default()
+        },
+    });
+    chunk.push(SceneCommand::BeginLayer {
+        id: LayerId(1),
+        rect: ResolvedRect::new(CARD.0, CARD.1, CARD.2, CARD.3),
+        extent: ResolvedRect::new(CARD.0, CARD.1, CARD.2, CARD.3),
+        paint: LayerPaint {
+            composite: Some(Chain::from_boxes(stages)),
+            ..LayerPaint::default()
+        },
+    });
+    chunk.push(SceneCommand::DrawSurface {
+        rect: ResolvedRect::new(CARD.0, CARD.1, CARD.2, CARD.3),
+        extent: ResolvedRect::new(CARD.0, CARD.1, CARD.2, CARD.3),
+        paint: LayerPaint {
+            surface: Some(Fill::solid(Color::hex_alpha(0xFFFFFF, 0.0)).into()),
+            ..LayerPaint::default()
+        },
+    });
+    chunk.push(SceneCommand::EndLayer { id: LayerId(1) });
+    scene.push_chunk(chunk);
+    scene
+}
+
 /// A white page with one black vertical marker between `marker` and `marker.1`, full height.
 ///
 /// A marker rather than an edge: the lens pulls its tap *inward*, so an inverse map of a step is
@@ -351,6 +388,87 @@ fn the_lens_displaces_by_its_amount_and_not_twice_it() {
         px(&pixels, 124, 160)[0] > 200,
         "the marker's appearance reaches four pixels into the band: the tap is landing \
          `2·amount` inward, so the gradient is not unit"
+    );
+}
+
+/// A3's gate: Android's saturation matrix runs on **encoded** values, as Skia's does.
+///
+/// Upstream is `colorControlsColorFilter(saturation = 1.5)` in a Skia effect chain, so `content`
+/// hands the AGSL an sRGB image and the matrix sees what Skia sees. This port graded linear light
+/// — the one deviation that made Android disagree with its three siblings *in the same frame* —
+/// and no test could see it while nothing crossed the boundary.
+///
+/// The identity is exact enough to assert on: for a card over one flat colour the whole path is
+/// `byte → linear → encode → matrix → decode → byte`, so the readback equals the matrix applied to
+/// the input byte, to a code. Over `0x993366` that is `(191, 38, 115)`; graded in linear light the
+/// same page gives `(175, 0, 108)`, so the probe computes *both* and requires the measurement to
+/// sit on one and clear of the other. If the two ever converge it fails as blind rather than as
+/// wrong.
+#[test]
+fn android_grades_in_encoded_space() {
+    const PAGE: u32 = 0x993366;
+    let stages: Vec<Box<dyn Pass>> = vec![Box::new(liquid_glass_lab::labs::LabAndroid::new())];
+    let pixels = render_any("android-grade", PAGE, scene_solid(PAGE, stages));
+    let got = px(&pixels, 200, 160);
+
+    // `vibrancy(1.5)`: `colorControlsColorFilter(saturation = 1.5)`, contrast 1, brightness 0.
+    let saturated = |v: [f32; 3]| -> [f32; 3] {
+        let inv = 1.0 - 1.5;
+        let (lr, lg, lb) = (0.213 * inv, 0.715 * inv, 0.072 * inv);
+        let [r, g, b] = v;
+        [
+            (lr + 1.5) * r + lg * g + lb * b,
+            lr * r + (lg + 1.5) * g + lb * b,
+            lr * r + lg * g + (lb + 1.5) * b,
+        ]
+    };
+    let decode = |c: f32| -> f32 {
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    let encode = |c: f32| -> f32 {
+        if c <= 0.0031308 {
+            c * 12.92
+        } else {
+            1.055 * c.powf(1.0 / 2.4) - 0.055
+        }
+    };
+    let bytes = |v: [f32; 3]| -> [i32; 3] {
+        let out = saturated(v);
+        [
+            (out[0].clamp(0.0, 1.0) * 255.0).round() as i32,
+            (out[1].clamp(0.0, 1.0) * 255.0).round() as i32,
+            (out[2].clamp(0.0, 1.0) * 255.0).round() as i32,
+        ]
+    };
+    let src = [
+        ((PAGE >> 16) & 0xFF) as f32 / 255.0,
+        ((PAGE >> 8) & 0xFF) as f32 / 255.0,
+        (PAGE & 0xFF) as f32 / 255.0,
+    ];
+    let encoded = bytes(src);
+    let linear = bytes([decode(src[0]), decode(src[1]), decode(src[2])]).map(|c| {
+        // The linear arm's output is a *linear* colour, which the framebuffer encodes again.
+        (encode(c as f32 / 255.0) * 255.0).round() as i32
+    });
+    let distance = |want: [i32; 3]| -> i32 {
+        (0..3)
+            .map(|i| (got[i] as i32 - want[i]).abs())
+            .max()
+            .unwrap_or(0)
+    };
+    assert!(
+        distance(encoded) <= 2,
+        "the card shows {:?}; graded on encoded values it is {encoded:?}",
+        &got[..3]
+    );
+    assert!(
+        distance(linear) > 10,
+        "the probe cannot tell the two spaces apart over this page ({:?} against {linear:?})",
+        &got[..3]
     );
 }
 

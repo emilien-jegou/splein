@@ -73,6 +73,33 @@ fn ad_dims() -> vec2<f32> {
     return capture_size();
 }
 
+// Upstream is a Skia `RenderEffect` chain, and Skia grades **encoded** values: the AGSL
+// `content.eval` reads an sRGB image and `colorControlsColorFilter` runs on what it returns.
+// riode's target and snapshots are linear, so the boundary has to be crossed twice, here and
+// nowhere else -- the same shape the RN ports use (`rn_tap` re-encodes on read, the result is
+// linearised before it composites). Without the pair the saturation matrix ran on linear light,
+// which is why this card was the one of the four that disagreed with its siblings *in the same
+// frame*: a 1.5x saturation is a different operator either side of the curve.
+fn ad_encode(c: f32) -> f32 {
+    let lo = c * 12.92;
+    let hi = 1.055 * pow(max(c, 0.0), 0.4166666666666667) - 0.055;
+    return select(hi, lo, c <= 0.0031308);
+}
+
+fn ad_decode(c: f32) -> f32 {
+    let lo = c / 12.92;
+    let hi = pow((max(c, 0.0) + 0.055) / 1.055, 2.4);
+    return select(hi, lo, c <= 0.04045);
+}
+
+fn ad_encode3(c: vec3<f32>) -> vec3<f32> {
+    return vec3<f32>(ad_encode(c.r), ad_encode(c.g), ad_encode(c.b));
+}
+
+fn ad_decode3(c: vec3<f32>) -> vec3<f32> {
+    return vec3<f32>(ad_decode(c.r), ad_decode(c.g), ad_decode(c.b));
+}
+
 // Android's `vibrancy()` colour matrix: `colorControlsColorFilter(saturation = 1.5)`
 // with contrast 1 and brightness 0. Unpremultiplied, then re-premultiplied.
 fn ad_vibrancy(color: vec4<f32>, saturation: f32) -> vec4<f32> {
@@ -114,15 +141,19 @@ fn ad_backdrop(
     vibrancy: f32,
     sigma: f32,
 ) -> vec4<f32> {
-    return ad_vibrancy(
-        textureSampleLevel(
-            backdrop_tex,
-            pass_sampler,
-            ad_uv(position),
-            max(blur_lod(sigma), max(blur_lod_jacobian(grad_x, grad_y), 0.0)),
-        ),
-        vibrancy,
+    let raw = textureSampleLevel(
+        backdrop_tex,
+        pass_sampler,
+        ad_uv(position),
+        max(blur_lod(sigma), max(blur_lod_jacobian(grad_x, grad_y), 0.0)),
     );
+    // Encode, grade, and hand back linear: the grade is the only thing that needs the encoded
+    // value, so the conversion brackets the matrix rather than the whole pass.
+    let alpha = max(raw.a, 1.0e-5);
+    let encoded = vec4<f32>(ad_encode3(raw.rgb / alpha) * alpha, raw.a);
+    let graded = ad_vibrancy(encoded, vibrancy);
+    let graded_alpha = max(graded.a, 1.0e-5);
+    return vec4<f32>(ad_decode3(graded.rgb / graded_alpha) * graded_alpha, graded.a);
 }
 
 // `RefractionWithDispersion`'s seven taps, verbatim in weight and order.
