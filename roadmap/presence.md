@@ -94,18 +94,6 @@ in-flow ghost is the state whose spelling is undecided below rather than a third
 
 ## p1
 
-- [ ] 🧭 **A removal starts the leave on the whole subtree, and purges on the subtree's settle** —
-  `start_exit_run` today reads one node's `style.exit`; the run starts on that node only, and
-  `run_presence_step` purges it on its own settle, taking any mid-flight descendant with it
-  (`purge_node` → `arena.remove_with`, no check). Two halves of one rule: a leave is inherited, and
-  a purge waits for the subtree.
-  - Why: without it a departure declared inside a component is either never run or truncated — the
-    exact case nested composition exists for.
-  - Where: `dsl/reconcile_children.rs` (`start_exit_run`), `runtime/presence_step.rs`,
-    `dsl/cleanup.rs` (`purge_node`).
-  - Gate: a probe where the outer run lands at 120 ms and an inner one at 200 ms — the inner one is
-    still painted at 150 ms and gone at 250 ms, and the purge happens once.
-
 - [ ] 🧭 **`use_exit` / `use_exit_block` with `ExitCompletion` over `Transition` and `Duration`** —
   the owner's API. One hook per removal, returning a handle with `progress()` and `done()`; the
   block form defers the incoming branch's mount, the async form defers only the purge.
