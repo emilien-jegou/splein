@@ -101,27 +101,38 @@ impl WgpuRenderer {
             .set_viewport(self.gpu.target.0, self.gpu.target.1);
         self.batch.reset();
 
+        // One repaint set, closed before anything reads it. The stale root layers belong in it
+        // *before* the widening step: a chunk that a layer was freshly painted into is replayed
+        // unclipped over its whole bounds, and `expand_unclipped_rebuilds` is what makes the
+        // fill cover that same box. Folding the stale rects in afterwards left the erase set a
+        // strict subset of the reuse set, so the band between a layer's region and its chunk's
+        // bounds was composited over pixels that were never erased -- the layer blended into
+        // its own previous frame, frame after frame, which is what "the card lost its glass"
+        // looks like.
         let mut repaint = DamageRegion::new();
         for rect in damage.rects() {
             repaint.push(*rect);
+        }
+        for region in &stale {
+            repaint.push(ResolvedRect::new(
+                region.x / self.scale,
+                region.y / self.scale,
+                region.width / self.scale,
+                region.height / self.scale,
+            ));
         }
         scene_build::expand_unclipped_rebuilds(scene, &mut repaint);
 
         if !clear {
             self.batch.emit_damage_base(&repaint, self.scale, base_color);
+            // The stale regions again, in device px: the logical round-trip above can round an
+            // edge, and a rim of one pixel that the chunk loop then repaints over is cheaper
+            // than a rim it does not.
             for region in &stale {
                 self.batch.emit_base_rect_dev(region, base_color);
             }
         }
 
-        for rect in &stale {
-            repaint.push(ResolvedRect::new(
-                rect.x / self.scale,
-                rect.y / self.scale,
-                rect.width / self.scale,
-                rect.height / self.scale,
-            ));
-        }
         FrameSetup {
             clear,
             stale,

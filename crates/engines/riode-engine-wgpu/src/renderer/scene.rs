@@ -142,7 +142,19 @@ impl WgpuRenderer {
             damage,
         ) {
             Encoded::Submitted(ns) => ns,
-            Encoded::Deferred => return Ok(None),
+            Encoded::Deferred => {
+                // Nothing was submitted, so nothing this frame "drew" may be reused. The
+                // executor has already run by the time the deferral is known: it stamped the
+                // layer-content cache, recorded retained composites and wrote the stale root
+                // layers, all for passes that left with the encoder. Serving those next frame
+                // restores pixels no frame ever wrote -- a card with its border and its text and
+                // none of its glass, for as long as the entry lives. Forgetting them costs one
+                // full repaint on a frame the screen never showed, which `defer_present` already
+                // re-banks as damage across the whole viewport.
+                self.layers.clear();
+                self.chunks.clear();
+                return Ok(None);
+            }
         };
         self.last_encode = encode_census::enabled().then(encode_census::take);
         // After the submit, never before: a pipeline compiled in this frame is only in the cache

@@ -313,6 +313,10 @@ impl<'a> ScenePassExecutor<'a> {
         state.closing = Some(encode_census::layer_open_sink);
         encode_census::record(started, encode_census::layer_open_sink);
         state.reset_caches();
+        // The clear ran, so the target is this layer's from here on.
+        if let Some(open) = self.layers.stack.last_mut() {
+            open.opened = true;
+        }
         if paint.shape.is_some() || paint.surface.is_some() || paint.underlay.is_some() {
             self.draw_bundle(
                 state,
@@ -449,6 +453,8 @@ impl<'a> ScenePassExecutor<'a> {
             cached: Some(cache.key),
             retained_composite: None,
             keep: None,
+            // A retained content hit composites the cached texture: this layer lands.
+            opened: true,
         });
         true
     }
@@ -493,6 +499,22 @@ impl<'a> ScenePassExecutor<'a> {
         count: u32,
         runner: &MaterialRunner<'_>,
     ) {
+        // A layer whose body never opened holds a pooled texture it did not write, because the
+        // clear that makes a target this layer's lives inside the pass that failed to open.
+        // Compositing it puts another card's pixels on the parent, so nothing is composited --
+        // the layer costs its frame and no more. This is the one decision that needs to be
+        // made before anything is drawn, so it is made first.
+        if self.layers.stack.last().is_some_and(|layer| !layer.opened) {
+            state.close();
+            self.layers.stack.pop();
+            if self.record {
+                self.plan.record_layer_end(self.layers.stack.len());
+            }
+            tracing::debug!("riode-wgpu: layer target never drawn into; composite skipped");
+            self.reopen_parent(state, enc_ptr);
+            state.reset_caches();
+            return;
+        }
         if paint
             .after_children
             .as_ref()
@@ -514,7 +536,7 @@ impl<'a> ScenePassExecutor<'a> {
         }
         let keep = self.layers.stack.last().and_then(|layer| layer.keep.clone());
         state.close();
-        if let Some((pass, parent_ortho)) = self.execute_end_layer(CompositeEnd {
+        let ended = self.execute_end_layer(CompositeEnd {
             enc: enc_ptr,
             runner,
             scissor,
@@ -523,12 +545,25 @@ impl<'a> ScenePassExecutor<'a> {
             paint,
             start,
             count,
-        }) {
-            state.pass = Some(pass);
-            state.closing = Some(encode_census::composite_sink);
-            state.ortho_offset = parent_ortho;
+        });
+        // Whether the composite reached its target, as opposed to being skipped or failing.
+        // Retaining is decided on this and nothing else: a keep recorded for pixels the layer
+        // never wrote is restored over the card for the next eight frames, which is a glass
+        // card that keeps its border and its text and loses its frost.
+        let landed = ended.as_ref().is_some_and(|ended| ended.landed);
+        match ended {
+            Some(ended) => {
+                state.pass = Some(ended.pass);
+                state.closing = Some(encode_census::composite_sink);
+                state.ortho_offset = ended.ortho;
+            }
+            // The layer could not close. Recover the pass the parent was drawing in rather than
+            // leaving the frame with none: every later op skips when no pass is open, so one
+            // layer that could not composite used to blank everything drawn after it — which is
+            // a label that appears only when nothing precedes it in the op stream.
+            None => self.reopen_parent(state, enc_ptr),
         }
-        if let Some(keep) = keep {
+        if let Some(keep) = keep.filter(|_| landed) {
             // The composite is only on the target once its pass closes, so the copy that keeps it
             // happens here, after the pass this method just stored ends.
             state.close();
@@ -546,35 +581,55 @@ impl<'a> ScenePassExecutor<'a> {
             });
             // Reopen on the parent so the next op has a pass to draw into. Charged to the
             // composite's sink: it stands in for the draws this frame did not have to make.
-            let Ok(ortho) = self
-                .buffers
-                .alloc_ortho(self.sw as f32, self.sh as f32, Point::new(0.0, 0.0))
-            else {
-                tracing::debug!("riode-wgpu: no ortho slot to reopen the scene pass; ops will skip");
-                state.reset_caches();
-                return;
-            };
-            match begin_scene_pass(
-                enc_ptr,
-                &self.gpu.persistent_view,
-                wgpu::LoadOp::Load,
-                ortho,
-                self.gpu.timing.marks(GpuPhase::Scene),
-            )
-            .pass
-            {
-                Some(pass) => {
-                    state.pass = Some(pass);
-                    state.closing = Some(encode_census::composite_sink);
-                    state.ortho_offset = ortho;
-                }
-                None => {
-                    // The reopen failed: leave no pass open, so every later op
-                    // skips its draw instead of panicking on the missing pass.
-                    tracing::debug!("riode-wgpu: scene pass did not reopen; ops will skip");
-                }
-            }
+            self.reopen_parent(state, enc_ptr);
         }
+        state.reset_caches();
+    }
+
+    /// Reopens the pass of the target the executor is drawing into, after a copy or a failed
+    /// composite closed it.
+    ///
+    /// The target is the current parent — a layer's content target when one is open, the frame
+    /// target otherwise — never the frame target by default. Reopening on the frame target while
+    /// a layer was open put every later sibling at surface origin, outside that layer's clip: the
+    /// card's own composite then covered them, so what survived depended on paint order, and
+    /// "depends on paint order" is what a flicker is.
+    fn reopen_parent(&mut self, state: &mut DrawState<'a>, enc_ptr: *mut wgpu::CommandEncoder) {
+        state.close();
+        let parent = self.current_target();
+        let view = self.layers.parent_view(&self.gpu.persistent_view);
+        let Ok(ortho) = self
+            .buffers
+            .alloc_ortho(parent.device_width, parent.device_height, parent.origin)
+        else {
+            tracing::debug!("riode-wgpu: no ortho slot to reopen the scene pass; ops will skip");
+            state.pass = None;
+            state.reset_caches();
+            return;
+        };
+        // SAFETY: the caller has closed every pass it opened, and the encoder is exclusive to
+        // this executor for the frame.
+        let begin = unsafe {
+            (&mut *enc_ptr).begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("riode-wgpu-scene-reopen"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Load,
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                occlusion_query_set: None,
+                timestamp_writes: self.gpu.timing.marks(GpuPhase::Scene),
+                multiview_mask: None,
+            })
+        };
+        state.pass = Some(erase_pass(begin));
+        state.closing = Some(encode_census::composite_sink);
+        state.ortho_offset = ortho;
         state.reset_caches();
     }
 

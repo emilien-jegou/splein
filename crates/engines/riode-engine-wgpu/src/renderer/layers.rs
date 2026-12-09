@@ -79,6 +79,14 @@ pub(crate) struct OpenLayer {
     /// Set when this layer's finished composite should be kept, with what the cache needs to key
     /// it. `EndLayer` reads it before the layer is popped.
     pub(crate) keep: Option<RetainedKey>,
+    /// Whether anything drew into this layer's target.
+    ///
+    /// A layer is pushed before its pass opens, and the pass can fail to open (a pooled target
+    /// whose key left the cache, an ortho ring with no slot). Its clear lives *inside* that pass,
+    /// so a layer that never opened holds whatever texture the pool handed back -- another
+    /// card's pixels. Compositing it puts those on the parent, which is a card that shows the
+    /// wrong content or vanishes. `EndLayer` composites only a layer this flag says drew.
+    pub(crate) opened: bool,
 }
 
 pub(crate) struct LayerPool {
@@ -169,6 +177,11 @@ impl LayerPool {
         self.stack.clear();
         self.stale_root_layers.clear();
         self.cached.clear();
+        // Retained composites are pixels of a target that no longer exists. They outlived
+        // `clear()` while nothing could serve them (the region is device px, and a clear follows
+        // a resize or a scale change), so the entries were dead weight that the hit test could
+        // still answer for. Dropped here, with the rest of the frame's state.
+        self.retained.clear();
         self.booked.clear();
         self.backdrop_booked.clear();
         self.scratch_booked.clear();

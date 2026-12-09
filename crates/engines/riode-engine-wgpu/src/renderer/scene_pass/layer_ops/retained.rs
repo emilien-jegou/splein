@@ -81,6 +81,8 @@ impl<'a> ScenePassExecutor<'a> {
             cached: None,
             retained_composite: Some(key.key),
             keep: None,
+            // The stored pixels are what lands, so the layer is not empty.
+            opened: true,
         });
         true
     }

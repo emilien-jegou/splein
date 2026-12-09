@@ -176,6 +176,9 @@ impl<'a> ScenePassExecutor<'a> {
             cached,
             retained_composite: None,
             keep,
+            // Set once the body's pass is actually open: the clear lives in it, so a target
+            // nothing drew into is not this layer's to composite.
+            opened: false,
         });
         (target, hit)
     }

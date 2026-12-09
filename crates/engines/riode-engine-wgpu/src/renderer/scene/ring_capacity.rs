@@ -13,24 +13,56 @@ impl WgpuRenderer {
     /// no error. The rings can only be replaced between the plan and the encode, because
     /// every cached material/effect bind group pins the buffer objects; replacing them
     /// therefore drops those cache entries, which is what `ensure_material_cap` reports.
+    ///
+    /// Every op that allocates counts, and the count is derived from the same op it budgets
+    /// for: a reserve that misses an op is worse than no reserve, because it makes the ring
+    /// look sized while the frame silently drops the draws the reservation forgot. The layer
+    /// pair is the one that was forgotten: a `BeginLayer` draws its underlay and surface
+    /// phases into the new target, and its `EndLayer` draws the whole composite chain, and
+    /// none of that is a `SurfaceDirect` or a `Chain`. A page of glass cards therefore ran
+    /// its material rings at their initial capacity whatever the reservation said.
     pub(super) fn reserve_material_rings(&mut self) {
         let mut slots = 0u64;
         let mut bytes = 0u64;
         let fusion = self.fusion();
-        for op in &self.batch.ops {
-            let (paint, phase) = match op {
-                crate::command::Op::SurfaceDirect { paint, .. } => {
-                    (paint, riode_render_contract::GroupPhase::Surface)
-                }
-                crate::command::Op::Chain { paint, .. } => {
-                    (paint, riode_render_contract::GroupPhase::Overlay)
-                }
-                _ => continue,
-            };
-            slots += 1;
+        let mut budget = |paint: &riode::foundation::LayerPaint, phase, slots: &mut u64, bytes: &mut u64| {
+            *slots += 1;
             for group in 0..riode_render_contract::group_count(paint, phase, fusion) {
                 let (_, composed) = self.materials.compose(paint, phase, group, fusion);
-                bytes += (composed.total_uniform_size.max(16) as u64).div_ceil(256) * 256;
+                *bytes += (composed.total_uniform_size.max(16) as u64).div_ceil(256) * 256;
+            }
+        };
+        for op in &self.batch.ops {
+            match op {
+                crate::command::Op::SurfaceDirect { paint, .. } => {
+                    budget(paint, riode_render_contract::GroupPhase::Surface, &mut slots, &mut bytes);
+                }
+                crate::command::Op::Chain { paint, .. } => {
+                    budget(paint, riode_render_contract::GroupPhase::Overlay, &mut slots, &mut bytes);
+                }
+                // A layer's own bundle: the underlay phase as a surface pass over the
+                // underlay's own paint, then the surface phase over the node's.
+                crate::command::Op::BeginLayer { paint, .. } => {
+                    if let Some(underlay) = paint.underlay.as_ref() {
+                        let underlay_paint = riode::foundation::LayerPaint {
+                            shape: paint.shape.clone(),
+                            surface: Some(underlay.clone()),
+                            ..Default::default()
+                        };
+                        budget(
+                            &underlay_paint,
+                            riode_render_contract::GroupPhase::Surface,
+                            &mut slots,
+                            &mut bytes,
+                        );
+                    }
+                    budget(paint, riode_render_contract::GroupPhase::Surface, &mut slots, &mut bytes);
+                }
+                // The composite chain, drawn onto the parent when the layer closes.
+                crate::command::Op::EndLayer { paint, .. } => {
+                    budget(paint, riode_render_contract::GroupPhase::Composite, &mut slots, &mut bytes);
+                }
+                _ => {}
             }
         }
         if self

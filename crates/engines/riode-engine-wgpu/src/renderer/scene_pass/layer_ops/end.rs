@@ -21,6 +21,20 @@ pub(crate) struct CompositeEnd<'a> {
     pub count: u32,
 }
 
+/// A finished layer: the pass the caller resumes in, and whether the composite actually
+/// reached its target.
+///
+/// The second field exists because the keep path used to be unconditional. A composite can be
+/// skipped without failing -- an empty scissor, a source-rect slot the ring could not hand out --
+/// and retaining the target afterwards stamped a cache entry for pixels the layer never wrote,
+/// which the next eight frames then restored over the card. `landed` is the one place that
+/// difference is recorded, so the retention cannot be decided without it.
+pub(crate) struct Ended<'a> {
+    pub(crate) pass: wgpu::RenderPass<'a>,
+    pub(crate) ortho: UniformSlot,
+    pub(crate) landed: bool,
+}
+
 /// The plain composite's inputs: where it lands, what it reads, and which quad it draws.
 struct PlainComposite<'a> {
     parent_ortho: UniformSlot,
@@ -33,7 +47,7 @@ impl<'a> ScenePassExecutor<'a> {
     pub(crate) fn execute_end_layer(
         &mut self,
         end: CompositeEnd<'_>,
-    ) -> Option<(wgpu::RenderPass<'a>, UniformSlot)> {
+    ) -> Option<Ended<'a>> {
         let CompositeEnd {
             enc,
             runner,
@@ -98,7 +112,13 @@ impl<'a> ScenePassExecutor<'a> {
             parent,
         );
         if !open_scissor {
-            return Some((erase_pass(p.take()?), parent_ortho));
+            // The composite had nothing on screen to cover: the pass closes empty, and the
+            // layer counts as *not* landed so nothing retains the pixels it did not write.
+            return Some(Ended {
+                pass: erase_pass(p.take()?),
+                ortho: parent_ortho,
+                landed: false,
+            });
         }
         let src = sources(self.layers, &open, child)?;
         if paint.composite.as_ref().is_some_and(|effect| !effect.is_empty()) {
@@ -125,9 +145,13 @@ impl<'a> ScenePassExecutor<'a> {
                     parent_ortho,
                 },
             )?;
-            return Some((erase_pass(pass), chain_ortho));
+            return Some(Ended {
+                pass: erase_pass(pass),
+                ortho: chain_ortho,
+                landed: true,
+            });
         }
-        self.draw_plain_composite(
+        let landed = self.draw_plain_composite(
             p.as_mut()?,
             PlainComposite {
                 parent_ortho,
@@ -137,7 +161,11 @@ impl<'a> ScenePassExecutor<'a> {
             },
         );
         let pass = p.take()?;
-        Some((erase_pass(pass), parent_ortho))
+        Some(Ended {
+            pass: erase_pass(pass),
+            ortho: parent_ortho,
+            landed,
+        })
     }
 
     /// Composites a layer onto its parent with the plain pipeline: one quad, texel-exact or
@@ -146,7 +174,11 @@ impl<'a> ScenePassExecutor<'a> {
     /// A layer materialised at a declared resolution (II.7.4) covers its region in fewer texels
     /// than device pixels, and the composite reconstructs it over that extent. At 1:1 the extent
     /// is zero, which selects the exact read the composite has always used.
-    fn draw_plain_composite<'p>(&'p self, pass: &mut wgpu::RenderPass<'p>, quad: PlainComposite<'p>) {
+    fn draw_plain_composite<'p>(
+        &'p self,
+        pass: &mut wgpu::RenderPass<'p>,
+        quad: PlainComposite<'p>,
+    ) -> bool {
         let PlainComposite {
             parent_ortho,
             child,
@@ -164,11 +196,12 @@ impl<'a> ScenePassExecutor<'a> {
         // No source-rect slot means no composite this frame: a quad with no source matrix reads
         // the wrong texels, which is a wrong picture rather than a missing one.
         let Ok(src_offset) = self.buffers.alloc_src_rect(child.origin, extent) else {
-            return;
+            return false;
         };
         pass.set_bind_group(1, &layer.composite_bg, &[src_offset.offset()]);
         encode_census::draw();
         pass.draw(start..start + count, 0..1);
+        true
     }
 
     /// Shows a layer's retained composite instead of compositing it again.
@@ -180,7 +213,7 @@ impl<'a> ScenePassExecutor<'a> {
         &mut self,
         enc: *mut wgpu::CommandEncoder,
         key: LayerKey,
-    ) -> Option<(wgpu::RenderPass<'a>, UniformSlot)> {
+    ) -> Option<Ended<'a>> {
         encode_census::copy();
         let started = encode_census::timer();
         // SAFETY: `enc` is exclusively borrowed for this call; no pass is open here, because the
@@ -215,7 +248,13 @@ impl<'a> ScenePassExecutor<'a> {
                 multiview_mask: None,
             })
         };
-        Some((erase_pass(begin), ortho))
+        Some(Ended {
+            pass: erase_pass(begin),
+            ortho,
+            // A restored composite *is* what lands: the stored pixels go back where the
+            // composite would have put them, so the frame wrote this layer's rect.
+            landed: true,
+        })
     }
 
     /// Records that a layer's pixels have landed on the frame target.
