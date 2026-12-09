@@ -356,6 +356,35 @@ impl<T: Clone + 'static> IntoProp<Option<T>> for Option<T> {
     }
 }
 
+/// A stroke where the slot is optional, so `<vec stroke=…>` takes the stroke itself rather than
+/// making every caller write the `Some` a slot with an absence would need. The live form is
+/// `stroke={signal}` over a `Signal<Option<PathStroke>>`, which the identity impl above covers.
+impl IntoProp<Option<crate::foundation::path::PathStroke>>
+    for crate::foundation::path::PathStroke
+{
+    fn into_prop(self) -> Prop<Option<crate::foundation::path::PathStroke>> {
+        Prop::Static(Some(self))
+    }
+}
+
+/// The `(width, colour)` pair as a stroke, the spelling the fluent setter took before it accepted a
+/// `Prop`: one code shape, one value.
+impl IntoProp<Option<crate::foundation::path::PathStroke>> for (f32, Color) {
+    fn into_prop(self) -> Prop<Option<crate::foundation::path::PathStroke>> {
+        Prop::Static(Some(crate::foundation::path::PathStroke::new(
+            self.0, self.1,
+        )))
+    }
+}
+
+/// The `"2 #ff0000"` literal a view writes, through the parser `PathStroke::from` already owns: the
+/// attribute grammar and the Rust spelling lower to one value.
+impl IntoProp<Option<crate::foundation::path::PathStroke>> for &'static str {
+    fn into_prop(self) -> Prop<Option<crate::foundation::path::PathStroke>> {
+        Prop::Static(Some(crate::foundation::path::PathStroke::from(self)))
+    }
+}
+
 
 impl<A, B, IA, IB> IntoProp<(A, B)> for (IA, IB)
 where

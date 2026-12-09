@@ -284,6 +284,9 @@ mod snippet_23vectorgraphic_f0 {
 mod snippet_23vectorgraphic_f1 {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/23vectorgraphic.f1.rs"));
 }
+mod snippet_23vectorgraphic_f2 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/23vectorgraphic.f2.rs"));
+}
 mod snippet_24overlay {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/24overlay.rs"));
 }

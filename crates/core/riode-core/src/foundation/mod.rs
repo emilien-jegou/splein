@@ -112,6 +112,9 @@ pub mod authoring {
     pub use super::key::Key;
     pub use super::mask::{Mask, MaskOp, MaskStage, mask_of};
     pub use super::outsets::Outsets;
+    // A `<vec>`'s stroke is authored vocabulary: `stroke={signal}` names the type it carries, and a
+    // prelude that stopped at the paint values would make the live spelling need a second import.
+    pub use super::path::{PathData, PathStroke};
     pub use super::positioning::{Anchor, Anchors, Position};
     pub use super::shape::ShapeContainer;
     pub use super::sizing::{AspectRatio, Size, Sizing};

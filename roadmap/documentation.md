@@ -924,6 +924,28 @@ keeps its unconditional setter and loses the arm, which is what the message desc
 a value without breaking closure inference. `devenv.nix` pins `channel = "nightly"`, so this is stated
 rather than implied, and the caveat that asked for the decision is closed.
 
+## A path's colour is a binding, 2026-12-08
+
+`<vec fill={tone} />` was a trait error — `Color: From<Signal<…>>` is not satisfied — while
+`<g fill={tone} />` was a binding, so an icon that followed a theme had to be rebuilt through a
+`<for>`/`if` arm or a component taking the colour as a prop. `fill` and `stroke` now take
+`IntoProp`, and the leaf keeps the writes whose value is not yet known, exactly as a text run does:
+
+```rust
+<vec d="M 0 20 C 10 0 30 0 40 20 Z" fill={accent} />         // a Signal<Color>
+<vec d="M 0 0 L 40 40 Z" stroke={edge} />                    // a Signal<Option<PathStroke>>
+<vec d="M 0 0 L 40 40 Z" stroke="2 #111111" />               // the grammar still works
+```
+
+`into_leaf` installs one paint binding only when a write is live, and that binding restates the config
+from its base each drain and reports `LeafDirt::Paint` — so the scene re-stamps the path with no
+rebuild, and a static `vec` installs nothing. `d` stays a build-time value: a path that changes shape
+is a geometry change, not a paint refresh (morphing is `vector_anim`).
+
+Pages: `23VectorGraphic` ("a value or a producer"), which used to say the opposite. Pinned by
+`crates/core/riode-elements/tests/vector_paint_probe.rs`: a colour and a stroke each follow their
+signal through the compiled scene, a `None` stroke removes it, and a static leaf carries no binding.
+
 ## Decisions that bind
 
 - **An example is checked by building it.** `scripts/doc-snippets.py` generates

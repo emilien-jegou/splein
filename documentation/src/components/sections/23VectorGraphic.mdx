@@ -48,9 +48,27 @@ Every value on this leaf takes a string literal *or* the Rust value it parses to
   colour)).dash(&[4.0, 2.0])` — the builder's `stroke` takes the pair as one value, the same tuple
   the attribute takes.
 
-`fill` and `stroke` are taken at build: a `<vec>` recolours by being rebuilt with a different value (an
-`if` arm or a component that takes the colour as a prop), not by following a signal the way `fill=` on a
-`<g>` does.
+`fill` and `stroke` take a value **or a producer**: a signal, a `Prop`, or a provider read re-colours
+the path on the paint drain, without a rebuild — the same rule `fill=` on a `<g>` follows.
+
+```rust
+#[component]
+pub fn Icon() -> impl IntoElement {
+    let accent = use_signal(Color::hex(0x2563EB));
+    let edge = use_signal(Some(PathStroke::new(2.0, Color::WHITE)));
+
+    view! {
+        <col gap=8>
+            <vec d="M 0 20 C 10 0 30 0 40 20 Z" fill={accent} />   // a Signal<Color>
+            <vec d="M 0 0 L 40 40 Z" stroke={edge} />              // a Signal<Option<PathStroke>>
+            <vec d="M 0 0 L 40 40 Z" stroke="2 #111111" />         // or the grammar
+        </col>
+    }
+}
+```
+
+What is still taken at build is `d`: a path that changes *shape* is a geometry change, not a paint
+refresh, and morphing is `vector_anim`'s job.
 
 A malformed `d` is refused **by name** in debug and degrades to an empty path in release — a typo must
 not kill a build, but it must be seen. The path's own bounds are the leaf's intrinsic size, so with
@@ -78,16 +96,15 @@ pub fn Page() -> impl IntoElement {
 }
 ```
 
-Two limits to know while writing it: `d` and `fill` are taken as values at build time, so a
-`<vec>`'s colour is **not** a live prop the way `fill=` on a `<g>` is — recolouring means
-rebuilding the leaf with a different colour (a `<for>`/`if` arm, or a component that takes
-the colour as a prop). And the stroke is builder-only, as the table above says.
+One limit to know while writing it: `d` is taken at build time. The colour and the stroke are not —
+they follow a signal like every other painted surface, and a `stroke={…}` is the same value the builder
+takes.
 
 ## vec versus svg
 
 `<svg>` bakes its markup to pixels at build time and cannot be recoloured per
-path; `<vec>` stays a path, so `fill` and `stroke` are live props you can
-recolour or animate. For an icon that ships once, `<svg>` is cheaper; for
+path; `<vec>` stays a path, so `fill` and `stroke` follow a signal, and its stroke
+dashes and morphs. For an icon that ships once, `<svg>` is cheaper; for
 anything the theme or a signal touches, `<vec>`.
 
 ## In React terms

@@ -11,14 +11,19 @@
 // element's `w`/`h` is the box, and the path's own bounds are its intrinsic
 // size, so a path drawn 0..100 paints 100 px unless the box says otherwise.
 
+use std::rc::Rc;
 use std::sync::Arc;
 
 use riode_core::dsl::leaf::LeafProps;
 use riode_core::foundation::path::{PathData, PathStroke};
 use riode_core::foundation::{Color, Constraints, IntrinsicSize, Px, ResolvedRect};
+use riode_core::reactive::prop::{IntoProp, Prop};
 use riode_core::scene::command::SceneCommand;
 use riode_core::scene::context::PaintContext;
-use riode_core::tree::{LeafAdapter, LeafPaint, LeafShape, MeasureCtx, NodeState, NodeStyle};
+use riode_core::tree::binding::{DynamicBindings, PrimitivePaint};
+use riode_core::tree::{
+    LeafAdapter, LeafDirt, LeafPaint, LeafShape, MeasureCtx, NodeBindings, NodeState, NodeStyle,
+};
 use riode_elements_macros::LeafElement;
 
 /// Declarative vector leaf data: one parsed path, fill, optional stroke.
@@ -68,6 +73,26 @@ impl LeafShape for VectorShape {
     fn paint(&self, config: &Self::Config, input: LeafPaint<'_, '_, '_, '_>) {
         config.paint(input.ctx, input.bounds);
     }
+
+    /// The paint drain: a live colour or stroke is restated into the config, and the dirt it reports
+    /// is what makes the frame re-stamp the path.
+    ///
+    /// The binding is the leaf's own (`VectorElement::into_leaf` installs one only when a write is
+    /// live), so a static `vec` pays nothing here — `update_primitive_paint` returns `None` for a
+    /// store with no binding.
+    fn update_paint_bindings(&self, config: &mut Self::Config, bindings: &NodeBindings) -> LeafDirt {
+        bindings.update_primitive_paint(config)
+    }
+}
+
+/// One live write onto the vector's config: a colour or a stroke that came from a signal, a
+/// producer or a provider read rather than from a value.
+///
+/// A static value lands in the field it belongs to and costs nothing; a live one is kept here and
+/// [`VectorElement::into_leaf`] installs the single binding that restates the config each drain.
+#[derive(Clone)]
+struct VectorWrite {
+    apply: Rc<dyn Fn(&mut VectorConfig)>,
 }
 
 /// The `<vec>` element: a runtime vector path.
@@ -81,6 +106,9 @@ pub struct VectorElement {
     pub fill: Color,
     #[prop(default = None)]
     pub stroke: Option<PathStroke>,
+    /// The writes whose value is not known until it is read — see [`VectorWrite`].
+    #[prop(default = Vec::new())]
+    writes: Vec<VectorWrite>,
 }
 
 impl VectorElement {
@@ -104,9 +132,20 @@ impl VectorElement {
         self
     }
 
-    /// The fill colour.
-    pub fn fill(mut self, fill: impl Into<Color>) -> Self {
-        self.fill = fill.into();
+    /// The fill colour, or whatever produces it: `<vec fill={tone} />` follows the signal the way
+    /// `<g fill={tone} />` does.
+    ///
+    /// A value lands in the field and costs nothing; a producer, a signal or a provider read is kept
+    /// and re-read on the paint drain, so the path re-colours without a rebuild.
+    pub fn fill(mut self, fill: impl IntoProp<Color>) -> Self {
+        match fill.into_prop() {
+            Prop::Static(fill) => self.fill = fill,
+            live => {
+                let write: Rc<dyn Fn(&mut VectorConfig)> =
+                    Rc::new(move |config| config.fill = live.evaluate());
+                self.writes.push(VectorWrite { apply: write });
+            }
+        }
         self
     }
 
@@ -115,8 +154,18 @@ impl VectorElement {
     /// `stroke(PathStroke::new(2.0, Color::BLACK))` in code, `stroke="2 #ff0000"` in a view — the
     /// attribute language hands a setter one value, so the pair that used to be two arguments was a
     /// stroke no view could write. `(width, colour)` still works in code, and so does `PathStroke`.
-    pub fn stroke(mut self, stroke: impl Into<PathStroke>) -> Self {
-        self.stroke = Some(stroke.into());
+    ///
+    /// It takes a `Prop` for the same reason [`fill`](Self::fill) does: a stroke that follows a
+    /// signal is a value the path paints with, and re-reading it is the leaf's paint drain.
+    pub fn stroke(mut self, stroke: impl IntoProp<Option<PathStroke>>) -> Self {
+        match stroke.into_prop() {
+            Prop::Static(stroke) => self.stroke = stroke,
+            live => {
+                let write: Rc<dyn Fn(&mut VectorConfig)> =
+                    Rc::new(move |config| config.stroke = live.evaluate());
+                self.writes.push(VectorWrite { apply: write });
+            }
+        }
         self
     }
 
@@ -157,12 +206,42 @@ impl VectorElement {
         let config = self.config();
         let mut def = riode_core::dsl::leaf_def::LeafDef::new(LeafAdapter::new(
             VectorShape,
-            config,
+            config.clone(),
         ));
         def.props = self.props;
+        // A live colour or stroke is one paint binding over the whole config: every write is
+        // restated from the base each drain, so the value tracks its producer and a drain that
+        // changed nothing reports no dirt. A path is not one of these — morphing a `d` is a
+        // geometry change (`vector_anim`), not a paint refresh.
+        if !self.writes.is_empty() {
+            let writes = self.writes.clone();
+            let base = config;
+            let binding: PrimitivePaint = Rc::new(move |primitive: &mut dyn std::any::Any| {
+                let Some(config) = primitive.downcast_mut::<VectorConfig>() else {
+                    return LeafDirt::None;
+                };
+                let before = config.clone();
+                *config = base.clone();
+                for write in &writes {
+                    (write.apply)(config);
+                }
+                if config.fill != before.fill || config.stroke != before.stroke {
+                    LeafDirt::Paint
+                } else {
+                    LeafDirt::None
+                }
+            });
+            def.bindings = DynamicBindings {
+                primitive_paint: Some(binding),
+                ..def.bindings.clone()
+            };
+            def.paint_dynamic = true;
+        }
         def
     }
 
+    /// The config a caller's values state, before any live write is applied — the base a drain
+    /// restates from.
     fn config(&self) -> VectorConfig {
         VectorConfig {
             path: self

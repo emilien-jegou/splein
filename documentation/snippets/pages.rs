@@ -23,7 +23,7 @@
     (include_str!("../src/components/sections/20TextWrap.mdx"), "20TextWrap.mdx", 17423041305946004922, 2196939233545796636),
     (include_str!("../src/components/sections/21AutoGrid.mdx"), "21AutoGrid.mdx", 9762131569822725597, 717749431683646345),
     (include_str!("../src/components/sections/22SelectableText.mdx"), "22SelectableText.mdx", 14275367780379721460, 2016856260254578988),
-    (include_str!("../src/components/sections/23VectorGraphic.mdx"), "23VectorGraphic.mdx", 8066897422370439175, 7971248623280105028),
+    (include_str!("../src/components/sections/23VectorGraphic.mdx"), "23VectorGraphic.mdx", 8066897422370439175, 2079981252495666887),
     (include_str!("../src/components/sections/24Overlay.mdx"), "24Overlay.mdx", 3170992753442920602, 2191769734790172569),
     (include_str!("../src/components/sections/25Context.mdx"), "25Context.mdx", 347036659412323262, 16600185791172696658),
     (include_str!("../src/components/sections/26HitTest.mdx"), "26HitTest.mdx", 2061674953267834206, 9604819248047880590),
