@@ -208,6 +208,12 @@ mod snippet_10transitions_f8 {
 mod snippet_10transitions_f9 {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/10transitions.f9.rs"));
 }
+mod snippet_10transitions_f10 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/10transitions.f10.rs"));
+}
+mod snippet_10transitions_f11 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/10transitions.f11.rs"));
+}
 mod snippet_11transform {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/11transform.rs"));
 }
@@ -536,6 +542,9 @@ mod snippet_63hooks {
 
 mod snippet_63hooks_f0 {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/63hooks.f0.rs"));
+}
+mod snippet_63hooks_f2 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/63hooks.f2.rs"));
 }
 mod snippet_64primitives {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/64primitives.rs"));

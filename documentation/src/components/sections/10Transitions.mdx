@@ -247,6 +247,50 @@ starts every `exit=` declared inside it, so a component that animates itself out
 declares it on its own element, and the purge waits until nothing in the subtree is
 still leaving.
 
+## A component declares its own departure
+
+`exit=` is written by whoever holds the element, so it belongs to the call site. A card that
+animates *itself* out says so in its own body, and what it declares is a lifetime:
+
+```rust
+#[component]
+pub fn Panel() -> impl IntoElement {
+    let exit = use_exit(Transition::ease(0.24));
+    let fade = move || 1.0 - exit.progress().get();
+
+    view! {
+        <g p=16.0 rounded=12.0 opacity={fade}>
+            "closing"
+        </g>
+    }
+}
+```
+
+The two spellings are not alternatives to the same thing. `exit="opacity 0 y -20"` names the **axes**
+the engine applies to the box; `use_exit(…)` names **how long** the departure lasts and hands the body
+a clock to paint with. That is why one is a string of pairs and the other takes a `Transition` or a
+`Duration` — and why a body that wants to slide *and* fade writes both halves itself.
+
+```rust
+#[component]
+pub fn Sliding(distance: f32) -> impl IntoElement {
+    let exit = use_exit(std::time::Duration::from_millis(240));
+    let pose = move || {
+        let p = exit.progress().get();
+        (Transform::from_translation(0.0, distance * p), 1.0 - p)
+    };
+
+    view! {
+        <g transform={move || pose().0} opacity={move || pose().1}>"bye"</g>
+    }
+}
+```
+
+The declaration travels with the removal: a `Panel` removed from an `if` branch starts its clock, is
+kept mounted while the clock runs, and is purged when it lands — with no `exit=` anywhere at the call
+site. `use_exit_block` is the same clock asking for a different *arrival*: instead of the replacing
+branch mounting beside the leaver, it mounts in its place, on the frame the clock lands.
+
 ## In React terms
 
 | riode | web |
@@ -255,6 +299,7 @@ still leaving.
 | `Transition::spring(...)` | framer-motion's `transition` prop |
 | interruption | retargeting is automatic — no exit/re-enter dance |
 | `enter=` / `exit=` under presence | `<AnimatePresence>`'s enter/exit variants |
+| `use_exit(Transition)` in a body | an exit variant owned by the component itself |
 | a box with no `transition=` | `transition: none` |
 
 The one that bites: **there is no exit animation by default.** An unmounted element

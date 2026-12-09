@@ -92,11 +92,56 @@ body, state filed in the hook scope, recalled by call order:
 | `use_async(move \|\| fetch())` | a `Signal<AsyncValue<T>>` fed from a worker thread: `Loading`, `Ready`, `Failed` |
 | `spawn_task(work, apply)` / `pump_tasks(&runtime)` | the two halves `use_async` is built from, for a task whose result you apply yourself |
 | `computed!(move \|\| …)` / `use_format!("{a} {b:.2}")` | a named `Computed`, and a tracked format string whose holes are signals |
+| `use_exit(Transition::ease(0.24))` | declare how long *this* component's departure lasts, and get the clock to paint it with — see below |
+| `use_exit_block(Duration::from_millis(240))` | the same clock, asking instead that the branch replacing this component wait for it |
+| `use_leaving()` | a `Ctx<bool>` that flips the moment this subtree is removed — read it where the paint is |
 
 Effects re-run on every rebuild of a *stable* scope — that is how a body that
 started reading a different signal re-subscribes. In an anonymous scope there is
 nothing to recall, so state is not filed at all: put hooks in a `#[component]`
 or a keyed scope.
+
+### The one hook that runs backwards
+
+Every other hook answers a question about *this* frame. `use_exit` answers one about the frame
+this component stops existing in, which is why it takes a lifetime rather than a target:
+
+```rust
+#[component]
+pub fn Panel() -> impl IntoElement {
+    // a quarter second, declared here instead of at the call site
+    let exit = use_exit(Transition::ease(0.24));
+
+    view! {
+        <g p=16.0 rounded=12.0 opacity={move || 1.0 - exit.progress().get()}>
+            "closing"
+        </g>
+    }
+}
+```
+
+`<Panel />` inside an `if` animates itself out with no `exit=` at the call site: removing it starts
+the clock, the box stays mounted while it runs, and it is purged when the clock lands. Three things
+are worth knowing and none of them is a rule to memorise:
+
+- **A `Transition` there is a lifetime, not a trajectory.** `exit="opacity 0 y -20"` names axes the
+  engine applies; `use_exit(…)` names how long the departure lasts and hands you the clock, so the
+  body decides what leaving looks like. A spring has no duration of its own, so it runs the engine's
+  0.2 s default; pass a `Duration` when you mean an exact time.
+- **`use_exit_block` is about the arrival, not the clock.** `use_exit` lets the branch that replaces
+  this component mount immediately, and the pixels linger. `use_exit_block` holds that branch back
+  and mounts it instead — the swap waits. That is the whole difference; the clock is the same.
+- **`exit.done()` is for whatever has to wait.** `done()` flips on the frame the departure lands,
+  which is what a caller needs for a hand-off, a follow-up animation, or a test.
+
+`use_leaving()` is the read side, for a subtree that should react to being removed without owning
+the declaration — it is a `Ctx<bool>`, so it goes straight into a paint prop:
+
+```rust
+// norun: continues the component above
+let leaving = use_leaving();
+view! { <g opacity={leaving.map(|gone| if gone { 0.0 } else { 1.0 })} /> }
+```
 
 `use_async(work)` runs `work` on a worker thread and returns its result through
 `AsyncValue`. Rebuilding the owning component cancels the previous task and

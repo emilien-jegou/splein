@@ -665,14 +665,6 @@ Ten page defects came out of the half that had never been compiled:
 
 ## Queued from features
 
-- [ ] **`63Hooks` and `10Transitions` — a component declares its own departure.** `use_exit(Transition)`
-  landed 2026-12-16 (`presence.md`): `let exit = use_exit(Transition::ease(0.24));` and
-  `opacity={move || 1.0 - exit.progress().get()}`, with `exit.done()` for whatever waits. The pages
-  teach the call-site side only (`exit=`/`enter=` on the element the parent holds), and `63Hooks` has
-  no `use_exit` row at all — it should say that the declaration travels with the component, that a
-  `Transition` there names a *lifetime* rather than a trajectory, and that the removal waits for it.
-  `use_exit_block` is named but must be marked as not yet honoured until `presence.md` closes it.
-
 - [ ] **`66Images` — the cut, and `shape` as a value.** `<img squircle=12 />` now cuts the picture's
   own pixels: a leaf's shape stops being paint and becomes the crop of the replaced quad, and the
   page teaches `rounded`/`squircle`/`shape="rounded tl tr br bl"` as the three spellings of it, next
