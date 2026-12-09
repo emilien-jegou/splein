@@ -138,11 +138,29 @@ impl ChunkCache {
 
     /// Convert frame-global ranges captured on a cache miss to ranges local
     /// to this cached chunk. `rebased` applies the inverse when replaying.
+    ///
+    /// Local is *minus* the chunk's translation, which is the convention the vertices already
+    /// use: [`CachedChunk::new`] subtracts it and `append` adds it back. The ops carry a scissor
+    /// in the same space, so they have to be shifted the same way — this used to shift by `+t`,
+    /// which stored every scissor at `absolute + t` and, after `rebased` added `t` again, handed
+    /// `clip_op` a rect at `absolute + 2t`. Intersecting that with the frame's damage clip gives
+    /// an empty rect for any chunk that has moved, and an empty scissor is a cull: the pointer's
+    /// label — a chunk whose whole placement *is* a translation — was dropped on every damaged
+    /// frame, surviving only where `absolute + 2t` happened to still overlap the damage.
     pub(crate) fn localized(op: &Op, bases: ChunkBases, translation: Option<Point>) -> Op {
         let rect_base = bases.rect;
+        // A *draw* stores its scissor in chunk-local space: `rebased` re-applies `+t` on replay,
+        // the same way `CachedChunk::new` subtracts `t` from the vertices and `append` adds it
+        // back. So local is *minus* `t` here, and this used to shift by `+t` — which stored every
+        // scissor at `absolute + t` and, after the replay added `t` again, handed `clip_op` a rect
+        // at `absolute + 2t`. Intersecting that with the frame's damage clip gives an empty rect
+        // for any chunk that has moved, and an empty scissor is a cull: the pointer's label — a
+        // chunk whose whole placement *is* a translation — was dropped on nearly every damaged
+        // frame, surviving only where `absolute + 2t` still happened to overlap the damage.
+        let draw_translation = translation.map(|t| Point::new(-t.x, -t.y));
         if is_draw(op) {
             let out = shift_draw(op.clone(), bases, false);
-            return translate_op(out, translation);
+            return translate_op(out, draw_translation);
         }
         let out = match op.clone() {
             Op::BeginLayer {

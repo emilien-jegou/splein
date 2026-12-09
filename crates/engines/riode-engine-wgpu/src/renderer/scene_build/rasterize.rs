@@ -4,7 +4,7 @@ use std::time::Instant;
 
 use super::super::imports::*;
 use super::super::WgpuRenderer;
-use super::damage::{repaint_clips, trace_chunk, ChunkTrace};
+use super::damage::{reads_at_a_distance, repaint_clips, trace_chunk, ChunkTrace};
 use super::replay_cached_chunk;
 
 /// Frame-level rasterization intent.
@@ -73,6 +73,17 @@ impl WgpuRenderer {
                 continue;
             }
             let clips = repaint_clips(chunk, repaint, clear);
+            riode::runtime::frame_trace::event(
+                "raster.clip",
+                format_args!(
+                    "index={index} bounds={:?} inherited={:?} repaint={:?} clips={:?} distance={}",
+                    chunk.bounds,
+                    chunk.inherited_clips.iter().map(|c| c.rect).collect::<Vec<_>>(),
+                    repaint.rects(),
+                    clips,
+                    reads_at_a_distance(chunk),
+                ),
+            );
             coverage.record_chunk(chunk, &clips);
             self.rasterize_one(chunk, &clips);
         }

@@ -20,6 +20,7 @@ tracing = "0.1"
 
 [dev-dependencies]
 pollster = "0.3"
+swash = "0.2"
 
 [lints]
 workspace = true
