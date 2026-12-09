@@ -172,19 +172,21 @@ fn two_cards() -> Scene {
     scene
 }
 
-/// The repaint unit is the layer, not the chunk: a layer the clip cannot reach is never opened.
+/// The repaint unit is the chunk, and a chunk holding a layer repaints whole.
 ///
-/// The chunk is the *selection* unit — damage anywhere in it replays its command stream — so a
-/// card outside the clip being replayed pays its clear, its capture and its composite for a
-/// composite that cannot land a sample. Its paint box and that clip are both known at emission
-/// (`Op::BeginLayer::scissor`), so the pair is skipped outright.
+/// It used to be the layer: the chunk was the *selection* unit, replayed once per damage clip, and
+/// a layer whose paint box missed that clip was skipped outright so it did not pay its clear, its
+/// capture and its composite for a composite that could not land a sample.
 ///
-/// The count is per `(clip, layer)`: a frame replays the chunk once per clip, so two clips that
-/// each hold one card skip the other card in both. What the probe pins is the pair that matters —
-/// the cull happens, and the frame it produces is the full frame pixel for pixel — because a skip
-/// that changed a pixel would be the whole bug this item is gated on.
+/// A layer's body does not write the frame. It writes a content target that is cleared whole and
+/// handed to the composite, and the composite reads that target at a *distance* from the fragment
+/// it writes. So a layer skipped because the clip missed its box is not a saving — the clip is
+/// slicing the intermediate the composite reads (see `layer_body_complete.rs`), and a layer
+/// skipped inside a chunk whose whole box was erased is a hole. Selection is whole-chunk for a
+/// layer-bearing chunk, which makes the per-layer skip unreachable: the probe pins that the frame
+/// it produces is still the full frame, pixel for pixel.
 #[test]
-fn a_card_outside_the_damaged_clip_is_not_drawn() {
+fn a_repainted_chunk_executes_every_layer_in_it() {
     riode_engine_wgpu::set_encode_census_enabled(true);
     let scene = two_cards();
     let (mut renderer, mut readback) = renderer();
@@ -199,9 +201,10 @@ fn a_card_outside_the_damaged_clip_is_not_drawn() {
     one.push(ResolvedRect::new(10.0, 10.0, 60.0, 40.0));
     let partial = paint(&mut renderer, &mut readback, &scene, &one);
     let culled = renderer.last_encode_census().expect("census").culled_layers;
-    assert!(
-        culled > 0,
-        "the clip reaches one card and both were executed: no layer was skipped"
+    assert_eq!(
+        culled, 0,
+        "a layer in a repainted chunk was skipped: the chunk's erase covers its box, so a skip \
+         leaves a hole rather than saving work"
     );
     let differing = reference
         .chunks_exact(4)
@@ -210,7 +213,7 @@ fn a_card_outside_the_damaged_clip_is_not_drawn() {
         .count();
     assert_eq!(
         differing, 0,
-        "skipping {culled} layer(s) outside the clip changed {differing} px"
+        "a partial frame of a two-card chunk changed {differing} px against a full redraw"
     );
 }
 

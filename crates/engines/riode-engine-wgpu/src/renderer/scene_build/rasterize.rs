@@ -4,7 +4,7 @@ use std::time::Instant;
 
 use super::super::imports::*;
 use super::super::WgpuRenderer;
-use super::damage::{reads_at_a_distance, repaint_clips, trace_chunk, ChunkTrace};
+use super::damage::{holds_a_layer, repaint_clips, trace_chunk, ChunkTrace};
 use super::replay_cached_chunk;
 
 /// Frame-level rasterization intent.
@@ -81,7 +81,7 @@ impl WgpuRenderer {
                     chunk.inherited_clips.iter().map(|c| c.rect).collect::<Vec<_>>(),
                     repaint.rects(),
                     clips,
-                    reads_at_a_distance(chunk),
+                    holds_a_layer(chunk),
                 ),
             );
             coverage.record_chunk(chunk, &clips);
@@ -168,17 +168,25 @@ impl WgpuRenderer {
             .map(|clip| clip.map(|rect| self.device_clip(rect)))
             .collect();
 
-        // A full rebuild needs no damage scissor; keep the direct emission so
-        // clear/backdrop frames do not pay for a speculative emit + replay.
-        if device_clips.len() == 1 && device_clips[0].is_none() {
-            self.emit_clip_free_chunk(chunk, key, translation);
-            return;
-        }
+        // A full rebuild needs no damage scissor; the clip-free arm emits directly rather than
+        // paying for a speculative emit + replay.
+        let clip_free = device_clips.len() == 1 && device_clips[0].is_none();
 
+        // The cache holds the clip-free stream, so one entry serves every clip — including the
+        // no-clip case. Asking here rather than only on the clipped path is what keeps a
+        // damage-only frame a *replay*: the clip-free arm used to re-emit the chunk from scratch
+        // on every frame that selected it, re-walking its commands and re-rasterizing its glyphs.
+        // A layer-bearing chunk takes that arm unconditionally (see `holds_a_layer`), so without
+        // this the most expensive chunks in a scene were also the ones re-lowered most often.
         if self.chunks.get(key, self.atlas.generation(), self.reference).is_some() {
             for clip in device_clips {
                 self.replay_cached(key, translation, clip);
             }
+            return;
+        }
+
+        if clip_free {
+            self.emit_clip_free_chunk(chunk, key, translation);
             return;
         }
 

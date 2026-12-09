@@ -68,9 +68,26 @@ pub(crate) fn dependencies(chunk: &riode::scene::SceneChunk) -> Vec<Dependency> 
     found
 }
 
-/// Whether this chunk holds a layer whose output depends on texels it does not own.
-pub(crate) fn reads_at_a_distance(chunk: &riode::scene::SceneChunk) -> bool {
-    !dependencies(chunk).is_empty()
+/// Whether this chunk holds a layer at all, and so can only be repainted as a whole.
+///
+/// A layer's body does not write the frame: it writes a **content target**, which the engine clears
+/// to transparent over the whole extent and hands to the composite. The composite is the reader,
+/// and it reads `content_tex` — at the fragment it writes, but also at a distance from it whenever
+/// the paint displaces its sample (a lens, a rim band, a frost kernel, a displaced shadow). Clipping
+/// the body to the damage sliver therefore hands the composite a *partial* intermediate, and the
+/// band of it that reads across the clip's edge reads transparent where a full redraw had content.
+///
+/// Which puts the correctness of a partial frame on a number a paint has to remember to state
+/// (`sampling_insets`). That is the wrong side of the seam: the declaration exists so damage can
+/// *find* the layers a change elsewhere can reach, which is what `read_region` still uses it for.
+/// Whether an intermediate may be written in part is not a thing a pass gets to decide, so the
+/// answer here is structural — a chunk that opens a layer is repainted whole — and a paint that
+/// declares nothing is no longer a paint that gets cropped.
+pub(crate) fn holds_a_layer(chunk: &riode::scene::SceneChunk) -> bool {
+    chunk
+        .commands
+        .iter()
+        .any(|command| matches!(command, SceneCommand::BeginLayer { .. }))
 }
 
 /// Every texel whose change can alter `chunk`'s output: its bounds, widened by each layer's
@@ -130,7 +147,7 @@ fn paint_box(extent: &ResolvedRect) -> ResolvedRect {
 /// removes nothing has reached the fixpoint, so this cannot spin on rounding.
 pub(crate) fn expand_unclipped_rebuilds(scene: &Scene, damage: &mut DamageRegion) {
     let mut pending: Vec<usize> = (0..scene.len())
-        .filter(|&index| reads_at_a_distance(&scene[index]))
+        .filter(|&index| holds_a_layer(&scene[index]))
         .collect();
     while !pending.is_empty() {
         let before = pending.len();
@@ -168,7 +185,7 @@ pub(super) fn repaint_clips(
     repaint: &DamageRegion,
     clear: bool,
 ) -> Vec<Option<ResolvedRect>> {
-    if clear || reads_at_a_distance(chunk) {
+    if clear || holds_a_layer(chunk) {
         return vec![None];
     }
     repaint
