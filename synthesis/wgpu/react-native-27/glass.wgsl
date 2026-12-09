@@ -180,7 +180,9 @@ fn pass_color(
     // `blurRadius * min(half) / scaleRef`, the reference's own sigma in points, in device px.
     let sigma = u.refract2.w * min(u.box.x, u.box.y) / max(u.box.w, 1e-3) * dp;
     let scale = select(1.0, min(half_size.x, half_size.y) / max(u.box.w * dp, R27_EPS), u.box.w > 0.0);
-    let backdrop_uv = clamp(abs_pos / dims, vec2<f32>(0.0), vec2<f32>(1.0));
+    // The capture is not at the origin: `capture_uv` subtracts it. Dividing by the size
+    // alone read a band of the snapshot from wherever the element happened to sit.
+    let backdrop_uv = clamp(capture_uv(abs_pos), vec2<f32>(0.0), vec2<f32>(1.0));
 
     // `vUV`: element-local, origin at the centre, and the original's Y runs up.
     let p = vec2<f32>(

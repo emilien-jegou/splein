@@ -305,7 +305,9 @@ fn pass_color(
         -(abs_pos.y - (geo.y + half_size.y)),
     );
     // `vBackdropUV`: the same point, absolute, normalised by the backdrop's extent.
-    let backdrop_uv = clamp(abs_pos / dims, vec2<f32>(0.0), vec2<f32>(1.0));
+    // The capture is not at the origin: `capture_uv` subtracts it. Dividing by the size
+    // alone read a band of the snapshot from wherever the element happened to sit.
+    let backdrop_uv = clamp(capture_uv(abs_pos), vec2<f32>(0.0), vec2<f32>(1.0));
 
     let sdf = rn_supercircle(p, anim_half, max(u.box.z, 2.0));
     let dist = sdf.dist;
