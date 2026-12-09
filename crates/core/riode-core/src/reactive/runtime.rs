@@ -682,6 +682,20 @@ impl ReactiveRuntime {
         })
     }
 
+    /// Re-registers a live signal under the build that just recalled it.
+    ///
+    /// A hook that recalls its state hands back a handle stamped in the generation that *first*
+    /// created it, and a committed reload sweeps every older-tagged registration: without this,
+    /// the state a retained instance just recalled is disposed at the end of that very build, and
+    /// the next read panics on a stale handle. Ownership follows the handle — whoever recalled it
+    /// owns it now — which is the same rule [`Self::current_build_gen`] documents for tickers.
+    pub(crate) fn reown_signal(&mut self, id: SignalId) {
+        let Some(tag) = self.current_build_tag() else {
+            return;
+        };
+        self.signal_owners.insert(id, tag);
+    }
+
     /// Tags an effect registration with the current reload build, if any.
     pub(crate) fn tag_effect(&mut self, id: SubscriberId) {
         if let Some(tag) = self.current_build_tag() {

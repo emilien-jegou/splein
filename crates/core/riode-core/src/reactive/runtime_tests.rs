@@ -201,3 +201,41 @@ fn a_swept_build_takes_its_signal_slots_with_it() {
         "the second build replaces the first rather than adding to it"
     );
 }
+
+/// A committed reload must not take the state a retained instance just recalled.
+///
+/// The reload shape, in order: a build window opens, every live instance rebuilds and recalls its
+/// hook state, and the commit then sweeps older-tagged registrations. A handle filed by the first
+/// build and recalled by the second is *older-tagged and still in use* — the one combination the
+/// sweep cannot treat as garbage. Before the recall re-owned it, the sweep disposed it at the end
+/// of that same build and the next read panicked on a stale id.
+#[test]
+fn a_commit_keeps_the_state_a_retained_instance_recalled() {
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    let _ambient = ambient_guard(&runtime);
+    let cx = Cx::new(Rc::clone(&runtime));
+
+    let mount = || {
+        runtime.borrow_mut().begin_build_window();
+        let handle = cx.enter_keyed("retained", || use_signal(0u32));
+        runtime.borrow_mut().end_build_window(true);
+        handle
+    };
+
+    let first = mount();
+    assert_eq!(runtime.borrow().live_signals(), 1, "one slot, filed by the mount");
+
+    // The reload: same instance, same hook slot, so `use_signal` recalls rather than allocates.
+    let recalled = mount();
+    assert_eq!(
+        recalled.id(),
+        first.id(),
+        "a rebuild of the same instance keeps the handle it filed"
+    );
+    recalled.set(7);
+    assert_eq!(
+        recalled.get(),
+        7,
+        "the recalled slot is live after the commit that swept its generation"
+    );
+}
