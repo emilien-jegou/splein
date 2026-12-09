@@ -77,6 +77,17 @@ impl WgpuRenderer {
             .map(device)
             .chain(damage.scroll_shifts().iter().map(|shift| device(&shift.clip)))
             .collect();
+        // What *moved*: the shift clips on their own, because admission asks a different question
+        // from invalidation. `writes` merges them with the damage, and refusing to retain a
+        // composite whose region a *damage* rect touched would stop it being retained after any
+        // legitimate change — the cache never working at all. A shift is different: the clip is in
+        // `writes` every frame it happens, so the composite cannot be shown again until it moves
+        // out, and storing it pays the copy for a hit that cannot come.
+        let moved: Vec<ResolvedRect> = damage
+            .scroll_shifts()
+            .iter()
+            .map(|shift| device(&shift.clip))
+            .collect();
         // What was *wiped*: the base fill paints `repaint` in the base colour before any chunk
         // does, so every texel of it is written this frame whether or not its content changed. The
         // capture ledger has to know that, or a card joins a snapshot taken before the wipe and
@@ -115,6 +126,8 @@ impl WgpuRenderer {
             capture_plan: Default::default(),
             writes: &writes,
             erased: &erased,
+            moved: &moved,
+            rebuilt: Vec::new(),
             culled_layers: 0,
         }
         .execute(&mut enc, load_op);

@@ -2,30 +2,26 @@
 // test that decides when they may be shown again.
 
 use super::copies::{copy_back, copy_extent, copy_region, required_extent};
+use super::host::host_of;
 use super::*;
 use riode::foundation::{Invalidation, LayerPaint};
 
-/// Cap on retained composites. Every one is a layer-sized texture, so the ceiling is about bytes
-/// rather than entries; a desktop overlay with a dozen cards is well inside it.
+/// Cap on retained composites, in entries.
+///
+/// A count is not what the ceiling is about — see [`MAX_RETAINED_BYTES`] — but it is a hard stop
+/// that survives a page of tiny layers, where sixteen bytes-budgeted entries would be free and the
+/// map's own bookkeeping would not be.
 const MAX_RETAINED_COMPOSITES: usize = 16;
 
-/// The frame target, described as a composite host: what a root layer's composite lands on.
-#[derive(Clone, Copy)]
-pub(crate) struct SurfaceHost<'a> {
-    pub(crate) texture: &'a wgpu::Texture,
-    pub(crate) extent: (u32, u32),
-}
-
-/// Where a composite lands, and therefore where its pixels are both read from and written back.
+/// Cap on retained composites, in bytes — the number the count above has always been documented as.
 ///
-/// A root layer lands on the frame target; a nested one lands on its parent's *content* target,
-/// which is a pooled or retained texture at the parent's origin. Both directions of the retained
-/// copy go through this, so nesting is a property of the host rather than a second code path.
-pub(crate) struct CompositeHost<'a> {
-    pub(crate) texture: &'a wgpu::Texture,
-    pub(crate) origin: Point,
-    pub(crate) extent: (u32, u32),
-}
+/// Derived, not chosen: sixteen composites of a card-sized layer's region at density 1, which is
+/// where the entry count stops and this starts. The same sixteen at density 2 are four times the
+/// bytes and at density 3 nine times, so past 1x this ceiling is the one that binds — and a page
+/// that retains half a gigabyte of glass is a dropped layer or a lost device rather than a slow
+/// frame. Measured with `retained_bytes`, the same function the memory report prints, because a
+/// budget counted one way and reported another is two budgets.
+const MAX_RETAINED_BYTES: u64 = 64 * 1024 * 1024;
 
 /// The pixels a composite wrote over its host, kept so a layer whose inputs did not change can be
 /// shown again without capturing, blurring or drawing.
@@ -102,75 +98,6 @@ pub(crate) fn retained_extent(region: &ResolvedRect) -> (u32, u32) {
     )
 }
 
-/// Resolves a composite's host from the layer stack: the parent's content target, or the frame
-/// target at the root.
-///
-/// Field-wise rather than `&LayerPool` because the caller holds the retained map mutably at the
-/// same time, and both are fields of the same pool.
-pub(crate) fn resolve_host<'a>(
-    stack: &LayerStackRefs<'a>,
-    surface: SurfaceHost<'a>,
-) -> CompositeHost<'a> {
-    let slot = stack
-        .open
-        .last()
-        .and_then(|parent| stack.slot_of(parent));
-    match slot {
-        Some(slot) => CompositeHost {
-            texture: &slot.texture,
-            origin: slot.origin,
-            extent: (slot.width, slot.height),
-        },
-        None => CompositeHost {
-            texture: surface.texture,
-            origin: Point::new(0.0, 0.0),
-            extent: surface.extent,
-        },
-    }
-}
-
-/// The host a composite lands on, from the frame target and the open stack.
-///
-/// Three sites need it — admission, the store and the restore — and they must resolve it
-/// identically, or a copy is planned against one target and issued against another. The fields are
-/// passed rather than read through a pool method because the callers hold `retained` mutably at the
-/// same time and the borrows have to stay split.
-fn host_of<'a>(
-    pool: &'a [LayerSlot],
-    cached: &'a rustc_hash::FxHashMap<LayerKey, CachedLayer>,
-    open: &'a [OpenLayer],
-    gpu: &'a WgpuContext,
-) -> CompositeHost<'a> {
-    resolve_host(
-        &LayerStackRefs { pool, cached, open },
-        SurfaceHost {
-            texture: &gpu.persistent,
-            extent: (gpu.target.0, gpu.target.1),
-        },
-    )
-}
-
-/// The pool's fields a host lookup needs, borrowed separately from the retained map.
-pub(crate) struct LayerStackRefs<'a> {
-    pub(crate) pool: &'a [LayerSlot],
-    pub(crate) cached: &'a rustc_hash::FxHashMap<LayerKey, CachedLayer>,
-    pub(crate) open: &'a [OpenLayer],
-}
-
-impl<'a> LayerStackRefs<'a> {
-    /// The content slot for an open layer, whether transient or retained — the same rule
-    /// `LayerPool::content_slot` applies, restated here because the borrow is split.
-    ///
-    /// The returned reference borrows the pool, not this view: the view is a temporary at the
-    /// call site and the host outlives it.
-    fn slot_of(&self, open: &OpenLayer) -> Option<&'a LayerSlot> {
-        match open.cached {
-            Some(key) => self.cached.get(&key).map(|entry| &entry.slot),
-            None => self.pool.get(open.slot),
-        }
-    }
-}
-
 impl LayerPool {
     /// Whether a retained composite can be reused for this frame.
     ///
@@ -185,6 +112,7 @@ impl LayerPool {
         key: &RetainedKey,
         gpu: &WgpuContext,
         writes: &[ResolvedRect],
+        rebuilt: &[ResolvedRect],
         reference: bool,
     ) -> bool {
         if reference {
@@ -195,6 +123,12 @@ impl LayerPool {
         let Some(entry) = self.retained.get_mut(&key.key) else {
             return false;
         };
+        // Two sets, because the frame touches pixels in two ways the damage cannot express: it
+        // predicts what it will repaint, and then it re-composites layers that a prediction made
+        // before the first op could not know about. A reader over either is stale.
+        let touched = |rect: &ResolvedRect| {
+            intersects_any(writes, rect) || intersects_any(rebuilt, rect)
+        };
         let samples_capture = key.invalidation.contains(Invalidation::CAPTURE);
         let unchanged = entry.revision == key.revision
             && entry.invalidation == key.invalidation
@@ -203,9 +137,9 @@ impl LayerPool {
             && (entry.slot.width, entry.slot.height) == key.extent
             && entry.region == key.region
             && if samples_capture {
-                entry.capture == key.capture && !intersects_any(writes, &key.capture)
+                entry.capture == key.capture && !touched(&key.capture)
             } else {
-                !intersects_any(writes, &key.region)
+                !touched(&key.region)
             };
         // The copy has to *land*, not merely exist: an entry whose slot is smaller than the region
         // the frame needs would restore a band of it and leave the rest as it was, then report
@@ -279,7 +213,7 @@ impl LayerPool {
                     last_frame: frame,
                 },
             );
-            while self.retained.len() > MAX_RETAINED_COMPOSITES {
+            while !self.inside_budget() {
                 let victim = self
                     .retained
                     .iter()
@@ -341,6 +275,16 @@ impl LayerPool {
         let frame = self.frame;
         self.retained
             .retain(|_, entry| frame.saturating_sub(entry.last_frame) <= 8);
+    }
+
+    /// Whether the retained composites fit both ceilings: a count, and the bytes they hold.
+    ///
+    /// The count is a hard stop; the bytes are the budget. Least-recently-used goes first, which is
+    /// the frame an entry was last *shown* — a composite that keeps being restored is the one worth
+    /// its bytes.
+    fn inside_budget(&self) -> bool {
+        let (entries, bytes) = self.retained_bytes();
+        entries <= MAX_RETAINED_COMPOSITES && bytes <= MAX_RETAINED_BYTES
     }
 
     /// Booked bytes of the retained composites, for the memory report.

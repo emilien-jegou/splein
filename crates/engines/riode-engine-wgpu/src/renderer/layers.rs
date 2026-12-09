@@ -8,6 +8,8 @@ mod cache;
 mod copies;
 #[path = "layers/ensure.rs"]
 mod ensure;
+#[path = "layers/host.rs"]
+mod host;
 #[path = "layers/retained.rs"]
 mod retained;
 #[path = "layers/slot.rs"]

@@ -168,9 +168,7 @@ The test matrix, in the order it should be built:
 3. both against `reference_mode`, which repaints everything and cannot disagree with itself,
    and against `scroll_real_page`'s wheel sweep, which is the page the mosaic was seen on.
 
-## [?] 🐛 **The retained composite's grid is its region**
-
-Landed 2026-12-19. `LayerSlot.origin` was the field that mapped device space into a slot's texels,
+**Landed 2026-12-19 — the retained composite's grid is its region** (`ae1981ae`). `LayerSlot.origin` was the field that mapped device space into a slot's texels,
 three of the four slot-providing paths refreshed it on a size match and `retain_composite` did not —
 its `resized` test compared `(width, height)` and nothing else. So the copy that restored a composite
 read its source at `Δ = floor(region − slot.origin)` texels and wrote only `slot.width − Δx` of the
@@ -188,27 +186,47 @@ the old code saturated a negative offset to zero, which *moved* what it copied i
 `restore_composite` answers `Option<bool>` and `landed` is the copy's own answer; a miss traces
 `raster.retained_miss` instead of being stamped as pixels.
 
-Observed on the owner's page: the content that was disappearing stopped disappearing. **Not yet
-pinned.** The four probes this owes are `retained_composite`, `retained_nested`, `region_layer_origin`
-and a displacement probe — two frames, the card's region moved further than its own width, the second
-frame's damage missing the card, compared against `reference: true`. None had been run when this landed.
+Observed on the owner's page: the content that was disappearing stopped disappearing. Pinned by
+`renderer::layers::copies::tests` (four: the grid is the region's, a moved region is copied whole, a
+host clips rather than moves, an interval meeting nothing is no copy) plus the three probes that were
+already here — `retained_composite`, `retained_nested`, `region_layer_origin` — all green.
+
+*A pixel probe for this was written and thrown away.* Two frames, the card displaced, the second
+frame's damage missing it, compared against a rebuild: it passed on the **pre-fix** code, so it would
+have certified the fix without ever testing it. The reason is worth keeping, because it is the shape
+of the defect: a truncated restore leaves the region's far band as whatever was already there, and the
+frame that stored it had just painted that band correctly — so on any target that keeps its pixels the
+truncation is invisible. It surfaces only when the band is erased, and the two ways to erase it (a
+clear, or damage) either do not repaint the scene the comparison needs or refuse the hit. The
+planner-level pins above do not depend on any of that.
 
 Not the same defect as `baad43e5` above, and the entry there says otherwise: every card on the lab page
 is a backdrop reader, so it is retained as a *composite* (`sink.rs`'s `cacheable` takes the effect arm)
 and never touches the content cache `place_cached` fixed. That commit was real and moved no card on
 that page.
 
-## [ ] 🐛 **The validity set a composite is judged against is closed before the frame paints**
+**Landed 2026-12-19 — the validity set grows as the frame paints** (F10).
 
-`writes` is an immutable slice (`scene_pass/mod.rs`), fixed before the first op. A composite is judged
-against `damage ∩ capture`, and `damage` cannot contain what the frame has already re-composited. So
-when card A re-runs its effect because something changed inside A's capture, A's output changes inside
-A's own box — and card B, whose capture reaches over that box, still hits and restores B's pixels as
-they were. The dependency model is right about *what* to intersect and blind to paint order; the chain
-`D₀ → A → D_A → B` stops after one hop.
+`writes` was an immutable slice (`scene_pass/mod.rs`), fixed before the first op. The dependency model
+was right about *what* to intersect — `capture` for a sampling composite, `region` for the rest — and
+blind to paint order: when card A re-ran its effect because something changed inside A's capture, A's
+output changed inside A's own box, and card B, whose capture reaches over that box, still hit and
+restored B's pixels as they were. The chain `D₀ → A → D_A → B` stopped after one hop.
 
-The fix makes the set grow: when a composite lands, its region joins the set for every hit test after
-it. Appended after the hit test, never before, or a layer could never hit its own entry.
+The executor now carries `rebuilt: Vec<ResolvedRect>`, appended in `execute_end_layer`'s caller for
+every layer that **built** and landed — never for a restored one, whose pixels are the ones the frame
+would have shown anyway, and never before the layer's own hit test, or a layer could not hit its own
+entry. The hit test reads both sets.
+
+Probe: `tests/retained_neighbour.rs`. Two cards that overlap, one damage inside A's capture only, and
+a second fixture with the same cards far enough apart that neither reaches the other: the overlapping
+frame must run strictly more material draws, because B had to rebuild in one and may be reused in the
+other. It read `1` against `1` on the pre-4.6 tree and reads more now.
+
+*The first version of that probe counted copies and was thrown away.* A reused composite is one copy
+and no draws; a rebuilt one is draws **and** a copy of its own, the store — so "zero restores" is not
+"zero copies", and the assertion measured four where it expected none. The relative draw-count is the
+shape that survives that.
 
 - Why: `frame-integrity-proposal.md` F10. Idle is when it bites — while scrolling the shift clip covers
   the viewport, so everything misses and the chain is trivially consistent.
@@ -219,21 +237,50 @@ it. Appended after the hit test, never before, or a layer could never hit its ow
 - Needs: decides the same ledger as the `stale_root_layers` deferral below — that one is the cross-frame
   half of this sentence and they err in opposite directions.
 
-## [ ] 🐛 **A backdrop reader can be kept in the content cache, and composited with no capture**
+**Landed 2026-12-19 — the content path refuses a backdrop reader by name.**
 
-`begin_cached_layer` never asks `paint.reads_backdrop()`. It relies on there being no entry in `cached`,
-an invariant maintained three functions away in `execute_begin_layer`, while `sink.rs` sets
-`cacheable` for the composite path that readers take. A content hit for a reader composites with
-`backdrop: None`, i.e. a 1×1 transparent capture: the card keeps its text and loses its glass.
+`begin_cached_layer` never asked `paint.reads_backdrop()`. It relied on there being no entry in
+`cached`, an invariant maintained three functions away in `execute_begin_layer`, while `sink.rs` marks
+a reader `cacheable` for the composite path. A content hit for a reader composites with
+`backdrop: None` — a 1×1 transparent capture, which is a card that keeps its text and loses its glass.
 
-One condition, by name, mirroring the executor's.
+`LayerCacheHit` now carries the paint and the function refuses a reader on it. The condition is the
+gate: no fixture can reach it any more, because a reader can no longer be offered a content entry at
+all, so what pins it is that the refusal exists where the hit is decided.
 
-- Why: `frame-integrity-proposal.md` F4 — correct by construction rather than correct by absence.
-- Where: `scene_pass/mod.rs`.
-- Gate: a paint that becomes a backdrop reader while a content entry exists for its key must not
-  composite that texture.
+**Landed 2026-12-19 — the retained-composite budget is in bytes.** `MAX_RETAINED_BYTES` is 64 MiB,
+derived rather than chosen: sixteen composites of a card-sized region at density 1, which is where
+the entry count stops and this starts. `inside_budget` measures with `retained_bytes` — the same
+function the memory report prints — and the entry cap stays as a hard stop.
 
-## [ ] ⚡ **The retained-composite budget is in entries, and its comment says it is in bytes**
+Budgeting by bytes put `layers/retained.rs` over the file-length gate, which is the gate working:
+"where does a composite land" — `SurfaceHost`, `CompositeHost`, `LayerStackRefs`, `resolve_host`,
+`host_of` — moved to `layers/host.rs`, and `retained.rs` went from 258 code lines to 198.
+
+The trade is deliberate and worth knowing: past 1× the bytes bind, so the lab's page at density 2
+(~218 MB) and 3 (~492 MB) now evicts and re-composites rather than holding half a gigabyte. Correct
+either way, and slower at 2× and 3× — a dropped layer or a lost device is not. Raise the constant if
+the frame time at those densities matters more than the ceiling.
+
+**Landed 2026-12-19 — a composite about to move is not retained.**
+
+The half that cost *every* scroll frame: F2 says a composite whose region is in a frame's moved set
+misses by construction, because the shift clip is the whole viewport in `writes`. So during a scroll
+every card was stored, at full cost, for a hit that could not happen.
+
+The executor now carries `moved` — the shift clips as their own set, in device px — and the retention
+filter refuses a composite whose region intersects one. It has to be its own set rather than `writes`:
+refusing on the *damage* would stop a layer being retained after any legitimate change, which is the
+cache never working at all, and the two questions are different in kind — a damage rect invalidates a
+composite for one frame, a shift clip for as long as the shift lasts.
+
+Probe: `tests/retained_admission.rs`. Three frames that all repaint the frame, so the card is rebuilt
+in each: no shift stores it, a shift over the card drops exactly one copy, a shift over a far corner
+changes nothing. Removing the condition makes it read two copies where it expects one.
+
+Probes are relative on purpose here too: a *build* issues more than one copy — the store, and the
+effect chain's own — so the assertion is `built - 1`, not `0`. Absolute counts in this subsystem
+measure the fixture, not the rule.
 
 `MAX_RETAINED_COMPOSITES = 16` sits under a comment claiming the ceiling is about bytes. A retained
 composite is a region-sized texture at `Rgba16Float`: the lab's fifteen cards are ~3.6 MB each at

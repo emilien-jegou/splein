@@ -148,6 +148,10 @@ struct LayerCacheHit<'a> {
     fresh: bool,
     root_layer_regions: &'a mut Vec<ResolvedRect>,
     region_sized: bool,
+    /// The paint, because whether it may be kept as *content* is a property of the passes: a
+    /// backdrop reader cannot be, and asking here is what makes that a condition rather than an
+    /// invariant three functions away.
+    paint: &'a LayerPaint,
 }
 
 /// Inputs for either retained path at begin: content first, then composite.
@@ -388,6 +392,7 @@ impl<'a> ScenePassExecutor<'a> {
             fresh,
             root_layer_regions,
             region_sized,
+            paint,
         }) {
             return true;
         }
@@ -410,10 +415,21 @@ impl<'a> ScenePassExecutor<'a> {
             fresh,
             root_layer_regions,
             region_sized,
+            paint,
         } = hit;
         let Some(cache) = cache else {
             return false;
         };
+        // A layer the passes sample the parent for cannot be kept as *content*: its capture and its
+        // effect both run at `EndLayer`, so the pixels a reader could be given back are the finished
+        // composite, never the layer's own texels. `sink.rs` marks such a layer `cacheable` for that
+        // reason. Refusing here rather than by the absence of an entry in `cached` is the difference
+        // between correct by construction and correct by nobody having written one yet — a content
+        // hit for a reader composites with no capture at all, which is a card that keeps its text
+        // and loses its glass.
+        if paint.reads_backdrop() {
+            return false;
+        }
         // A layer that declares a resolution is never cached (see `begin_layer_op`), so this path
         // only ever sees device resolution.
         let target = Self::layer_target(region, region_sized, self.sw, self.sh, 1.0);
@@ -543,6 +559,13 @@ impl<'a> ScenePassExecutor<'a> {
             );
         }
         let keep = self.layers.stack.last().and_then(|layer| layer.keep.clone());
+        // A layer showing a retained composite writes pixels, but not new ones: it puts back what
+        // the frame would have shown anyway, so nothing under it became stale.
+        let restoring = self
+            .layers
+            .stack
+            .last()
+            .is_some_and(|layer| layer.retained_composite.is_some());
         state.close();
         let ended = self.execute_end_layer(CompositeEnd {
             enc: enc_ptr,
@@ -559,6 +582,13 @@ impl<'a> ScenePassExecutor<'a> {
         // never wrote is restored over the card for the next eight frames, which is a glass
         // card that keeps its border and its text and loses its frost.
         let landed = ended.as_ref().is_some_and(|ended| ended.landed);
+        if landed && !restoring {
+            // The frame wrote this region with this frame's paint, and `writes` — the damage, a
+            // prediction made before the first op ran — does not say so. A later reader whose
+            // capture reaches over this box sampled pixels that are no longer there, so the
+            // validity set grows here as the frame paints.
+            self.rebuilt.push(*region);
+        }
         match ended {
             Some(ended) => {
                 state.pass = Some(ended.pass);
@@ -571,7 +601,14 @@ impl<'a> ScenePassExecutor<'a> {
             // a label that appears only when nothing precedes it in the op stream.
             None => self.reopen_parent(state, enc_ptr),
         }
-        if let Some(keep) = keep.filter(|_| landed) {
+        // A composite whose region is inside a shift clip is retained for a hit that cannot happen:
+        // the clip is in `writes` on every frame it covers, so the next frame's hit test refuses it
+        // before it can be shown. Storing it pays the copy now and the bytes until it is evicted,
+        // which is what a page of glass does on every scroll frame it is not compensated for.
+        let still = keep
+            .as_ref()
+            .is_none_or(|keep| !self.moved.iter().any(|clip| clip.intersects(&keep.region)));
+        if let Some(keep) = keep.filter(|_| landed && still) {
             // The composite is only on the target once its pass closes, so the copy that keeps it
             // happens here, after the pass this method just stored ends.
             state.close();
@@ -1053,6 +1090,22 @@ pub(crate) struct ScenePassExecutor<'a> {
     /// chunk paints — so a snapshot taken before that holds the erase, not the scene, wherever a
     /// chunk does not paint over it.
     pub(super) erased: &'a [ResolvedRect],
+    /// The regions this frame has already **rebuilt** a layer into, in device px, appended as it
+    /// paints.
+    ///
+    /// `writes` is the damage, and the damage is a prediction made before the first op ran, so it
+    /// cannot contain what the frame itself re-composited. A card rebuilt because something changed
+    /// inside its capture writes its own box — and a later reader whose capture reaches over that
+    /// box sampled pixels that are no longer there, while the damage still says nothing touched it.
+    /// The set grows here for that reader, and only for a *rebuild*: a restored composite puts back
+    /// the pixels the frame would have shown anyway, so nothing under it became stale.
+    pub(super) rebuilt: Vec<ResolvedRect>,
+    /// The clips a scroll shift moved this frame, in device px — the set admission reads.
+    ///
+    /// Separate from `writes`, which merges these with the damage: a damage rect invalidates a
+    /// composite for one frame, while a shift clip keeps invalidating it for as long as the shift
+    /// lasts.
+    pub(super) moved: &'a [ResolvedRect],
     /// Layers skipped whole this frame, each still awaiting the matching `EndLayer` to consume.
     ///
     /// A culled layer is never opened, so its end must not composite, pop the stack or retire a

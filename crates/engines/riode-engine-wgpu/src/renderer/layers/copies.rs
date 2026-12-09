@@ -1,6 +1,6 @@
 // Responsibility: Copies between a composite's host target and a retained slot, clamped to both.
 
-use super::retained::CompositeHost;
+use super::host::CompositeHost;
 use super::*;
 
 /// One end of a copy: where its (0,0) texel is in device space, and how many texels it holds.
@@ -28,10 +28,10 @@ impl CopyBounds {
     /// origin. That is the difference between refreshing a placement and having none to refresh: a
     /// stale grid is not corrected here, it is unrepresentable, because there is no second copy of
     /// the value for this calculation to disagree with.
-    fn of_slot(region: ResolvedRect, slot: &LayerSlot) -> Self {
+    fn of_slot(region: ResolvedRect, texels: (u32, u32)) -> Self {
         Self {
             origin: grid_origin(region),
-            texels: (slot.width, slot.height),
+            texels,
         }
     }
 
@@ -116,7 +116,11 @@ pub(crate) fn copy_extent(
     host: &CompositeHost<'_>,
     slot: &LayerSlot,
 ) -> Option<(u32, u32)> {
-    plan(region, CopyBounds::of_host(host), CopyBounds::of_slot(region, slot))
+    plan(
+        region,
+        CopyBounds::of_host(host),
+        CopyBounds::of_slot(region, (slot.width, slot.height)),
+    )
         .map(|plan| plan.extent)
 }
 
@@ -141,7 +145,7 @@ pub(crate) fn copy_region(
     to: &LayerSlot,
     region: ResolvedRect,
 ) -> Option<(u32, u32)> {
-    let (host_bounds, slot_bounds) = (CopyBounds::of_host(host), CopyBounds::of_slot(region, to));
+    let (host_bounds, slot_bounds) = (CopyBounds::of_host(host), CopyBounds::of_slot(region, (to.width, to.height)));
     let plan = plan(region, host_bounds, slot_bounds)?;
     copy_texture(
         encoder,
@@ -168,7 +172,7 @@ pub(crate) fn copy_back(
     host: &CompositeHost<'_>,
     region: ResolvedRect,
 ) -> Option<(u32, u32)> {
-    let (slot_bounds, host_bounds) = (CopyBounds::of_slot(region, from), CopyBounds::of_host(host));
+    let (slot_bounds, host_bounds) = (CopyBounds::of_slot(region, (from.width, from.height)), CopyBounds::of_host(host));
     let plan = plan(region, slot_bounds, host_bounds)?;
     copy_texture(
         encoder,
@@ -184,6 +188,10 @@ pub(crate) fn copy_back(
     );
     Some(plan.extent)
 }
+
+#[cfg(test)]
+#[path = "copies/tests.rs"]
+mod tests;
 
 /// One end of a copy: which texture, and the texel it starts at.
 #[derive(Clone, Copy)]
