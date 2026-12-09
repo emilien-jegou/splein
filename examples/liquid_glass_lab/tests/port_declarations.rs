@@ -20,7 +20,7 @@
 //!   themselves, so declaring `Gamma` would make the composer wrap an already-linear body and
 //!   adapt it twice.
 
-use liquid_glass_lab::labs::{LabAndroid, LabGlassen, LabKit, LabMac26, LabMac27};
+use liquid_glass_lab::labs::{LabAndroid, LabGlassen, LabKit, LabMac26, LabMac27, LabScrollEdge};
 use riode::foundation::{Approximation, Chain, Geo, LayerPaint, Pass, Space};
 use riode_render_contract::{group_count, Fusion, GroupPhase};
 
@@ -80,6 +80,9 @@ fn every_port_declares_the_contract_its_reference_needs() {
     check("kit", &LabKit::new(), true);
     check("rn26", &LabMac26::new(), true);
     check("rn27", &LabMac27::new(), true);
+    // The variable blur *is* a pyramid read: its whole body is one `backdrop_blurred` call whose
+    // sigma comes from the ramp, so it must declare a radius or the band is sharp.
+    check("scroll_edge", &LabScrollEdge::new(), true);
 }
 
 /// Whether a body carries the sRGB transfer pair — decode **and** encode: `2.4` is the decode
@@ -112,6 +115,7 @@ fn every_port_declares_the_approximations_its_body_takes() {
         ("kit", Box::new(LabKit::new())),
         ("rn26", Box::new(LabMac26::new())),
         ("rn27", Box::new(LabMac27::new())),
+        ("scroll_edge", Box::new(LabScrollEdge::new())),
     ] {
         let declared = pass.approximations();
         assert_eq!(

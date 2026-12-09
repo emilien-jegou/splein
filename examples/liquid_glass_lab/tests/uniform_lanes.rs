@@ -22,6 +22,7 @@ fn every_lab_fills_its_declared_block() {
     check(&liquid_glass_lab::labs::LabKit::new(), "kit");
     check(&liquid_glass_lab::labs::LabMac26::new(), "mac26");
     check(&liquid_glass_lab::labs::LabMac27::new(), "mac27");
+    check(&liquid_glass_lab::labs::LabScrollEdge::new(), "scroll_edge");
 }
 
 #[test]
@@ -32,6 +33,7 @@ fn every_shader_declares_a_marker_the_composer_can_parse() {
         ("kit", liquid_glass_lab::labs::LabKit::new().body()),
         ("mac26", liquid_glass_lab::labs::LabMac26::new().body()),
         ("mac27", liquid_glass_lab::labs::LabMac27::new().body()),
+        ("scroll_edge", liquid_glass_lab::labs::LabScrollEdge::new().body()),
     ] {
         let marker = src
             .lines()

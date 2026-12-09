@@ -1,5 +1,6 @@
-// Responsibility: The demo page: a white scrolling canvas with a cursor orb behind five
-// differently sized glass cards, each rendered by one upstream implementation's shader.
+// Responsibility: The demo page: a white scrolling canvas with a cursor orb behind six
+// differently sized glass cards, each rendered by one upstream implementation's shader, and a
+// bar with Apple's variable blur on it.
 
 use riode::prelude::*;
 use riode::paint::props::*;
@@ -11,8 +12,9 @@ use crate::labs::glassen::lab_glassen;
 use crate::labs::kit::lab_kit;
 use crate::labs::mac26::lab_mac26;
 use crate::labs::mac27::lab_mac27;
+use crate::labs::scroll_edge::lab_scroll_edge;
 
-pub const HOT_TITLE: &str = "Liquid glass lab - five upstream recipes, converted to WGSL";
+pub const HOT_TITLE: &str = "Liquid glass lab - six upstream recipes, converted to WGSL";
 pub const HOT_WIDTH: u32 = 1180;
 pub const HOT_HEIGHT: u32 = 780;
 pub const HOT_BG: u32 = 0xFFFFFF;
@@ -59,7 +61,7 @@ pub fn Page() -> impl IntoElement {
                     <col absolute x=0.0 y=0.0 w="fill" p=28.0 gap=GAP>
                         <col w="fill" gap=6.0>
                             <text fs=22.0 fw=700 color=INK>
-                                "Five upstream liquid glasses, one page"
+                                "Six upstream liquid stages, one page"
                             </text>
                             <text fs=11.0 fw=700 color=MUTED>
                                 "SCROLL: THE ORB STAYS UNDER THE CURSOR, THE CARDS MOVE OVER IT"
@@ -104,6 +106,10 @@ pub fn Page() -> impl IntoElement {
                                 <CardText title="GLASSEN" note="small" />
                             </col>
                         </row>
+
+                        <col w="fill" h=110.0 rounded=0.0 lab-scroll-edge=()>
+                            <CardText title="SCROLL EDGE" note="Apple's variable blur, ramped over 140 px" />
+                        </col>
 
                         <row w="fill" gap=GAP>
                             <col w=300.0 h=180.0 rounded=40.0 lab-mac27=()>

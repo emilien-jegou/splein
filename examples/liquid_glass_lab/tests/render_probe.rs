@@ -266,6 +266,30 @@ fn every_stage_paints_a_plausible_panel() {
     }
 }
 
+/// The variable blur's radius comes from a ramp, so the two halves of this guard are one
+/// assertion: the band is *blurred* and the far side of the same card is *not*.
+///
+/// The card runs 80..240 with the ramp on its bottom edge over a 140 px band, so y 95 is outside
+/// the band and y 235 is five pixels from the edge. The 12 px strip sits on x 120..132 in both
+/// rows: at the top it must stay black, at the bottom a sigma of ~35 has to wash it out.
+#[test]
+fn the_variable_blur_blurs_its_band_and_leaves_the_far_side_sharp() {
+    let stages: Vec<Box<dyn Pass>> = vec![Box::new(
+        liquid_glass_lab::labs::LabScrollEdge::new(),
+    )];
+    let pixels = render("scroll_edge", 0xFFFFFF, stages);
+    let sharp = px(&pixels, 126, 95)[0] as i32;
+    let blurred = px(&pixels, 126, 235)[0] as i32;
+    assert!(
+        sharp <= 24,
+        "the strip is not under the card away from the band: {sharp}"
+    );
+    assert!(
+        blurred > sharp + 80,
+        "the band left the strip at {blurred} against {sharp}: the ramp is not driving the sigma"
+    );
+}
+
 /// The baseline's frost has to reach the panel *body*.
 ///
 /// `frost` is a Gaussian on the captured backdrop, and the whole panel is meant to carry it.

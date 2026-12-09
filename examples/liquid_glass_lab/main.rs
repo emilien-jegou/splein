@@ -1,4 +1,4 @@
-// Responsibility: Lab demo entry point: five converted upstream glass shaders on one page.
+// Responsibility: Lab demo entry point: six converted upstream glass shaders on one page.
 
 use riode::prelude::*;
 
