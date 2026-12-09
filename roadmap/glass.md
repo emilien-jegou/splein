@@ -1,12 +1,38 @@
-# glass.md — the four glass ports against their upstream shaders: what still differs, and what the demo cannot show
+# glass.md — the glass ports against their upstream shaders: what still differs, and what the demo cannot show
 
 > `[ ]` open · `[!]` deferred, with the reason · `[?]` unverified · there is no `[~]` — see `.agents/roadmap-process.md`
 
 Ports: `synthesis/wgpu/{android/lens, liquid-glass-kit/glass, react-native-26/glass,
-react-native-27/glass}.wgsl`, each `include_str!`ed by its `examples/liquid_glass_lab/labs/*.rs` lab.
+react-native-27/glass, glassen/glass, react-native-scroll-edge/glass}.wgsl`, each `include_str!`ed by
+its `examples/liquid_glass_lab/labs/*.rs` lab.
 Upstreams: `synthesis/` and `liquid/`; the allowed-deviation list is `synthesis/wgpu/README.md`, and
 anything outside it is a finding. Ids (A/K/N/M/S/C/X) are the audit's own, so the worked arithmetic stays
 findable in `glass-shaders-findings.md` until that file is retired.
+
+## Reverified 2026-12-17: four items landed, one was mis-stated, one gap opened
+
+The port list is now six stages: glassen and `scroll_edge` joined it, and the Android file lost
+three findings to one commit. What this pass changed, so the next reader does not re-derive it:
+
+- **A1, A2, A6 landed** (`7829687a`). The refraction gradient is normalised as
+  `Refraction.agsl:54` has it, the rim re-derives its own field as `DefaultHighlight.agsl:40` has
+  it, and the rim is upstream's constant `width` stroke rather than a ramp with a device-px floor.
+  Pinned by `the_lens_displaces_by_its_amount_and_not_twice_it`, whose two halves are the two
+  answers a marker at 140..150 gives behind a card whose rim is at 120: x = 120 when the gradient is
+  unit, 123..125 when it is not. The probe was re-run against the old shader and fails there.
+- **A3 landed** (`765fd340`). `ad_backdrop` encodes around `ad_vibrancy` and decodes back, so the
+  saturation matrix runs where Skia fitted it, and the body declares `EncodedBody`. The gate is an
+  identity: a card over one flat colour returns the matrix applied to the input byte, and over
+  `0x993366` the linear-light answer `(174, 0, 107)` is *also* computed, so the probe fails as blind
+  if the two ever meet.
+- **G1b was wrong as written** and is rewritten: the pass inverts a strip *inside* its own box, not
+  white outside it. The old text sent the next reader to the silhouette; the re-measurement is in
+  the item.
+- **K1 was wrong as written** too, and the corrected finding is sharper: Kit scales its displacement
+  by `capture_size()`, i.e. by its own reach, where upstream uses the view.
+- **New gap**: `reach_calibration` still enumerates four ports, so the two stages added yesterday
+  declare reaches nothing has measured — and glassen is the first stage here that paints outside
+  its box, which the harness has no arm for.
 
 ## Reverified 2026-12-16: the sources, the modes, and what the port list missed
 
@@ -46,17 +72,19 @@ is a *translation*, not a third mode: one line in `synthesis/README.md`, not a p
     the CRT/ASCII decorators. Neither has a host in this lab, and both are `PREPARE`-side, not optics.
   - Missing piece: `synthesis/glassen/README.md`, the phase-by-phase analysis the other four have.
 
-- [ ] 🧭 **G1b — glassen's outside region is not transparent.** The port renders a card whose *centre*
-  is right (opaque, 253 over a white page, every probe axis in range) but the `render_probe` scene shows
-  the pass writing white 43 px outside the element box, where the page is black. glassen's own outside
-  path should be transparent there: `base` is the black strip, `outside` mixes it toward `P[3].y = 0`,
-  `underlying` is the same black, so `coverage` is 0 and `alpha` is 0 — yet the pixel is white. Either
-  the coverage path or the `Reach::painting` region is not doing what the reference does.
-  - Why: an opaque halo around every card is not a glass; it is a stain, and the ring shadow is
-    *supposed* to be the only thing that leaves the silhouette.
-  - Where: `synthesis/wgpu/glassen/glass.wgsl`'s tail (coverage → alpha), `labs/glassen.rs`'s `reach`.
-  - Gate: a `render_probe` scene where the page outside the element is a two-colour step; the step must
-    survive untouched outside the ring shadow's two sigmas.
+- [ ] 🐛 **G1b — glassen's strip renders inverted, and the record of it was wrong.** Reverified
+  2026-12-17 against `render_probe`'s plausible-panel scene: a 12 px black strip on the page (at
+  x 240..246) comes back through the glassen card as **black at 238, white at 243, black at 250** on
+  row 160 — the inverse of the page around it. As first written this item said the pass painted
+  white "outside the element box"; the box spans 120..360, so that strip is *inside* it and the
+  finding is the opposite: the face inverts where it should be sharp.
+  - Why: an inverted strip is not a material. The orb's own bend does not explain it either — its
+    profile only vanishes 100 core px in, the inscribed circle's radius is `min(half) = 80`, so the
+    centre carries a ~5 px displacement and *that* is glassen behaving as glassen. Five pixels does
+    not turn a 6 px strip inside out.
+  - Where: `synthesis/wgpu/glassen/glass.wgsl` — the coverage→alpha tail, and the seven-tap
+    `glassen_spectrum` that averages across the strip; `labs/glassen.rs`'s inscribed-circle mapping.
+  - Gate: the same scene, asserting the strip's three pixels against the page they came from.
 
 - [ ] 🧭 **G3 — the lab has no mode selector.** One lab per *source* means the modes inside a source are
     unaudited, which is exactly how `scroll_edge` went missing. Every source gets its modes in one lab,
@@ -67,26 +95,21 @@ is a *translation*, not a third mode: one line in `synthesis/README.md`, not a p
 
 ## Refraction and lens geometry
 
-- [ ] 🐛 **A1 — restore `normalize` on Android's refraction gradient.** `lens.wgsl:209-213` builds
-  `raw_grad = ad_grad_sd_rounded_rect(...) + depth` and then `select`s a fallback, which does not
-  normalise. Both terms are unit vectors, so the displacement is scaled by `|raw_grad| = 2·cos(θ/2) ∈ (0,2]`.
-  - Why: on the demo's own cards the tap lands 60 px inward where upstream lands 30, and it doubles
-    `dpdx(refracted)`, so `blur_lod_minor` picks a level upstream does not and the rim gains blur.
-  - Where: `synthesis/wgpu/android/lens.wgsl`; upstream is `Refraction.agsl:54`,
-    `RefractionWithDispersion.agsl:55`.
-  - Gate: a probe that puts a known step behind the card and measures the tap offset at mid-side
-    equals `amount` (not `2·amount`); `reach_calibration`'s android arm re-recorded.
-
-- [ ] 🐛 **K1 — Kit's refraction offset dropped `* contentsScale`.** `glass.wgsl:~298` keeps the aspect
-  collapse (which is exact) and loses the leading `* contentsScale`, so the peak displacement is 79
-  *device* px instead of 79 *logical* px: the lens is half as strong at dpr 2, a third at dpr 3.
-  - Why: the file is internally inconsistent — pinning to `dp` at the rects, the corner radius and the
-    thickness, and to 1 only here. Fixing the shader without scaling `REACH` (`labs/kit.rs:34`,
-    `REACH = 79.0`) by `dp` would let the outermost band read texels the copy never wrote.
-  - Where: `synthesis/wgpu/liquid-glass-kit/glass.wgsl`; `examples/liquid_glass_lab/labs/kit.rs`
-    (`REACH`, and the derivation above `reach()`).
-  - Gate: the displace-vs-reach assertion holds at dpr 1, 2 and 3; the shader and the reach move in
-    one change.
+- [ ] 🐛 **K1 — Kit scales its refraction by the capture *region*, where upstream uses the view.**
+  `glass.wgsl:299` sets `dims = capture_size()` and `:300` builds
+  `offset = -normal * edge_shift * 0.05 * aspect * dims`. Upstream's `resolution` is the view's
+  extent; `capture_size()` is the capture *region*'s — the element grown by the reach and snapped
+  (`layer_ops/spec.rs`). The comment two lines above says "the capture is the whole surface" and the
+  code asks the capture, which is the confusion N4 was, in the one file that got N4 right.
+  - Why: a displacement is a length in the view's px. Made a function of the region, it is a function
+    of the pass's own reach: Kit declares 87 px, so a 100 px card is rendered through a 274 px
+    "view" and displaces at 57 % of upstream's rate, while a card as large as the surface is within
+    4 % — which is why the demo, whose cards are large, does not show it.
+  - Where: `synthesis/wgpu/liquid-glass-kit/glass.wgsl:299`; `geo.surface_w/surface_h` is the fact,
+    and `:266` already reads it for the aspect term of the same expression.
+  - Gate: a marker behind a card much smaller than the surface in a fixed 480×320 frame; its
+    appearance must not move when the card's size changes. `REACH` stays as it is —
+    `1414·edgeShift·0.05` is the peak either way.
 
 - [ ] 🐛 **K2 — Kit's Fresnel and glare bands use the device height.** Upstream uses `logicalResolution.y`;
   the port uses `resolution.y` at three sites (`glass.wgsl:280/308/327` against upstream
@@ -96,30 +119,6 @@ is a *translation*, not a third mode: one line in `synthesis/README.md`, not a p
     in the port; the glare band 4.59 vs 2.29. `fresnelIntensity` is 0 in the lab, but the lane is live.
   - Where: same file; `kit_primary_shape` is the only consumer of the height argument.
   - Gate: a probe reading the band's extent in logical px is dpr-invariant at 1, 2 and 3.
-
-- [ ] 🐛 **A2 — Android's rim reuses the refraction's field.** `lens.wgsl:234-239` reads the `grad` from
-  the lens, which carries the depth term and is un-normalised. Upstream
-  (`DefaultHighlight.agsl:39-44`) re-derives the SDF, without the depth term, and is already unit.
-  - Why: the additive term reaches `2 · 0.5 = 1.0` instead of `0.5`, so the rim saturates to white over
-    the bright half of a card, and the light response is rotated toward the element centre (~20° on a
-    320x200 card) — the bright arc sits at a different angle for the same `angle` uniform.
-  - Where: `synthesis/wgpu/android/lens.wgsl`; give the highlight its own
-    `ad_grad_sd_rounded_rect(...)`.
-  - Gate: the rim's peak intensity is `light.z` and its arc angle is set by `angle` alone; a probe
-    comparing the two field sources at one pixel column.
-
-- [ ] 🐛 **A3 — Android has no sRGB boundary.** Upstream grades in gamma-encoded space; Kit
-  (`kit_encode`), RN 26 (`rn_to_srgb`) and RN 27 (`r27_to_srgb`) implement the round trip and Android
-  has no encode or decode anywhere, so Skia's `colorControlsColorFilter(saturation = 1.5)` matrix runs
-  on linear-light values.
-  - Why: it is the one deviation that makes the Android card disagree with the other three *in the same
-    frame*, and no test can see it while nothing declares a space.
-  - Where: `synthesis/wgpu/android/lens.wgsl`; `labs/android.rs` declares neither `space()` nor
-    `approximations()` — the declaration is what would have caught it (X2).
-  - Gate: `space_probe`'s gamma-group arm run on the Android composite; the grade's output at a known
-    grey lands within a code of the upstream matrix applied to the encoded value.
-
-## Tap radii — one change, five terms
 
 - [ ] 🐛 **N1/M1/S3 — give every tap its own radius through `backdrop_blurred(uv, sigma_px)`.** All the
   taps in the two RN ports read one `sigma` (`rn_tap(..., sigma)`, `r27_tap(..., sigma)`), which folds
@@ -136,6 +135,18 @@ is a *translation*, not a third mode: one line in `synthesis/README.md`, not a p
   - Gate: a per-term probe on a 6 px stripe page — each tap's delivered sigma equals its declared
     radius within the `capture_probe` tolerance; `tests/reach_calibration` re-recorded per port
     (mac27's current reach sums 48 and 32, which the shader will now actually use).
+
+- [ ] 📊 **glassen and scroll_edge declare reaches nothing has measured.** `tests/reach_calibration`
+  enumerates four ports (`LabAndroid`, `LabKit`, `LabMac26`, `LabMac27`); the two stages added on
+  2026-12-17 are not in it. glassen declares `(190 + 4 + 8) · dpr` of sampling inset and 108 px of
+  *painting* outset, scroll_edge `3 · (70 · 0.5)`; none of those has met the oracle.
+  - Why: that harness is the only thing that can tell a reach too small (it reads the slot's history)
+    from one merely generous, and a port outside it is a number someone typed. glassen is also the
+    first stage here that paints outside its box, so its *painting* outset needs an arm the harness
+    does not have.
+  - Where: `examples/liquid_glass_lab/tests/reach_calibration/{main,ports}.rs`.
+  - Gate: both ports in the table at both card sizes, their declared numbers confirmed or
+    re-recorded.
 
 ## Declarations — the documents that are audited instead of the code
 
@@ -238,11 +249,6 @@ is a *translation*, not a third mode: one line in `synthesis/README.md`, not a p
   grade multiplies channel differences by ~0.6, so the port shows roughly **1.6× upstream's fringe
   amplitude** plus a channel-dependent bias. Gate: implement upstream's order, or record the deviation
   with the 1.6× stated.
-- [ ] 🐛 **A6 — Android's rim is a ramp where upstream strokes.** Upstream strokes `2 × width` clipped to the
-  shape, so the surviving inner band is a hard-edged solid of constant intensity; the port uses a linear
-  ramp with a `max(rim_width, 0.5)` device-px floor that has no upstream counterpart, halving the band's
-  energy, and gates the whole term on `warped` where upstream's stroke is lens-independent. Inert at the
-  recipe, but a card with a small `refractionHeight` loses its rim entirely.
 - [ ] 🐛 **N6 — RN 26's shape merge is absent.** `uExtraCount`, `uShape2..4`, `uMergeK` and `smoothUnion`
   (`liquid_glass.glsl:367-376`, `:761-770`) have no lane and no body. Inert at `uExtraCount = 0`, but the
   README lists `smoothUnion` under Verbatim and the "not ported" list omits it. Latent cap: one shape per
