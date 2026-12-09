@@ -18,9 +18,9 @@ pub fn Page() -> impl IntoElement {
     view! {
         <g>
             // key is a stable identity: a reorder keeps each row's state
-            <for row in rows key={|row: &Item| row.id}>
+            for row in rows.get() key={|row: &Item| row.id} {
                 {row.title}
-            </for>
+            }
         </g>
     }
 }
@@ -35,16 +35,16 @@ pub fn Page() -> impl IntoElement {
 
 ```rust
 // norun: continues the `<row>` it is written in
-<for row in rows key={|row| row.id}>
+for row in rows.get() key={|row| row.id} {
     <Row row=row />
-</for>
+}
 ```
 
 `row` is the loop variable the header binds; `key` is a closure over `&item`
 producing a **stable identity** per item — one argument, the item, not the index.
 The body renders one row per item; the index is in scope only when the header
-pattern asks for it, `for (index, row) in rows`. The tag adds no box of its
-own — rows splice into the parent's flex line, so a `<for>` in a row yields row
+pattern asks for it, `for (index, row) in rows`. The loop adds no box of its
+own — rows splice into the parent's flex line, so a loop in a row yields row
 items.
 
 ## What the key buys
@@ -71,7 +71,7 @@ pub fn Page() -> impl IntoElement {
 ```
 
 In a component body that is just Rust building a list at mount time — it splices
-children that never update. `<for>` is the reactive version.
+children that never update. `for` is the reactive version.
 
 The one that bites: **the key must be stable across reorders**, not derived
 from the item's index — a key of `|row| row.id` keeps a row's text field alive
@@ -81,7 +81,7 @@ state to the slot.
 
 | riode | web |
 | :--- | :--- |
-| `<for x in xs>` | `items.map(...)` |
+| `for x in xs { … }` | `items.map(...)` |
 | `key={\|row\| row.id}` | the `key` prop — same rule, same reason |
 | the diff | React's reconciler keyed diff |
 | state per row | component state per keyed item |

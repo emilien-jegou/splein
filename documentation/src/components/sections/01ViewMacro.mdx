@@ -55,7 +55,7 @@ that carries meaning. Write the value; add braces only when the value *is* a blo
 | `point={Point { x: 1.0, y: 2.0 }}` | a struct literal — **braces required** |
 | `ratio={ let half = 0.375; half }` | a block — **braces required** |
 | `glass={{ frost: 20.0 }}` | the field shorthand — **braces required** |
-| `<for row in rows key={.id}>` | the key projection — **braces required** |
+| `for row in rows.get() key={.id} { … }` | the key projection — **braces required** |
 
 The last four keep their braces for different reasons. A **block** *is* the braces:
 several statements are not a value, they produce one. A **struct literal is refused

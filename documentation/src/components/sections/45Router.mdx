@@ -103,7 +103,7 @@ let router = use_router(Route::Home)
 | `use_router(Route::Home)` | `useRouter` / the router context |
 | `router.push(...)` | `navigate()` |
 | the guard | a loader/interceptor |
-| `<match {router.location_value()}>` | the route switch at the app root |
+| `match router.location_value() { … }` | the route switch at the app root |
 
 The one that bites: **routes are values, not URLs** — there is no string path to
 parse, so a typo is a compile error, and deep-linking (if wanted) is a serialization

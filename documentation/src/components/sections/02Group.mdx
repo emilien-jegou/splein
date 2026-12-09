@@ -174,18 +174,21 @@ type, and there are three answers:
 ```
 
 `None` splicing nothing is the point: an empty state and a missing state are the
-same element, so a `<col>` does not need a `<if>` around each optional row. And a
+same element, so a `<col>` does not need an `if` around each optional row. And a
 signal through the seam rebinds the run's text rather than rebuilding the leaf,
 so the typography the container supplies survives every change.
 
-**"Directly inside" excludes control flow.** An `<if>` or `<for>` body is written inside the
-control node, and it is built there — a closure re-evaluated in the authoring scope — so the
-runs it makes start from the text element's defaults. A `<for>` in a 40 px column still paints
-at 14 px, for the same reason a `<g>` inside it would. Style the run where you wrote it:
+**"Directly inside" excludes control flow.** An `if` branch or a `for` body is written
+inside the control node, and it is built there — a closure re-evaluated in the authoring
+scope — so the runs it makes start from the text element's defaults. A loop in a 40 px
+column still paints at 14 px, for the same reason a `<g>` inside it would. Style the run
+where you wrote it:
 
 ```rust
 <col text:fs=40>
-    <for i in 0..40><text fs=13>{format!("row {i}")}</text></for>
+    for i in 0..40 {
+        <text fs=13>{format!("row {i}")}</text>
+    }
 </col>
 ```
 

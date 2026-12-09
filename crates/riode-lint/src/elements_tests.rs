@@ -82,16 +82,16 @@ fn a_self_closing_text_is_not_a_site() {
 }
 
 /// Control flow between the container and the run means the `<text>` is not the
-/// container's child at all: it belongs to the `<if>`/`<for>`/`<match>`, and the
-/// container cannot take a string it does not directly hold.
+/// container's child at all: it belongs to the `if` branch, the `for` row or the
+/// `match` arm, and the container cannot take a string it does not directly hold.
 #[test]
 fn a_text_behind_control_flow_is_not_a_site() {
     for tree in [
-        r##"<g><if {show}><text>"123"</text></if></g>"##,
-        r##"<col><if {show}><text>"123"</text></if></col>"##,
-        r##"<row><if {a}>{b}</if><text>"x"</text></row>"##,
-        r##"<col><for row in rows key={|r| r.id}><text>"123"</text></for></col>"##,
-        r##"<col><match {k}>{_ => <text>"x"</text>}</match></col>"##,
+        r##"<g>if show { <text>"123"</text> }</g>"##,
+        r##"<col>if show { <text>"123"</text> }</col>"##,
+        r##"<row>if a { b } <text>"x"</text></row>"##,
+        r##"<col>for row in rows key={|r| r.id} { <text>"123"</text> }</col>"##,
+        r##"<col>match k { _ => { <text>"x"</text> } }</col>"##,
         r##"<col>{label}<text>"x"</text></col>"##,
     ] {
         assert!(text_child_sites(tree).is_empty(), "should not be a site: {tree}");
@@ -103,7 +103,7 @@ fn a_text_behind_control_flow_is_not_a_site() {
 #[test]
 fn a_container_directly_inside_control_flow_is_still_a_site() {
     assert_eq!(
-        text_child_sites(r##"<if {show}><g><text>"123"</text></g></if>"##).len(),
+        text_child_sites(r##"if show { <g><text>"123"</text></g> }"##).len(),
         1
     );
     assert_eq!(text_child_sites(r##"<g><g><text>"x"</text></g></g>"##).len(), 1);
@@ -164,7 +164,7 @@ fn a_shorthand_a_block_an_if_and_a_closure_keep_their_braces() {
         r##"<g w={ 1.0 .. 2.0 } />"##,
         r##"<g w={&handle} />"##,
         r##"<g w={*tone} />"##,
-        r##"<for row in rows.get() key={.id}>"x"</for>"##,
+        r##"for row in rows.get() key={.id} { "x" }"##,
         r##"<col>{"123"}</col>"##,
         r##"<g>{ if a { 1 } else { 2 } }</g>"##,
     ] {

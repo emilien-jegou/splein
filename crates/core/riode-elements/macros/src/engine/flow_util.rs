@@ -1,44 +1,13 @@
 // Single responsibility: shared token scanners for the `view!` control-flow
-// pre-pass (`<for>`, `<if>`, `<match>`).
+// pre-pass (`if`, `for`, `match` between children).
 //
-// Each control node is extracted at the raw `proc_macro2` level before rstml
+// Each control chain is extracted at the raw `proc_macro2` level before rstml
 // parses, replaced by a `{__riode_<kind>_N}` placeholder splice, and expanded
-// back after codegen via [`splice`]. The scanners below are grammar-free:
-// tag matching, header-end search, nested close-tag search, depth-0 ident
-// search, and brace-strip. Node-specific header parsing lives in each node's
-// own module.
+// back after codegen via [`splice_with`]. The scanners below are grammar-free:
+// opening-tag-end search, depth-0 ident search, brace-strip and splicing.
+// Node-specific parsing lives in each node's own module.
 
 use proc_macro2::TokenStream as TokenStream2;
-
-/// `<` `tag` not followed by `/`.
-pub(crate) fn is_open(toks: &[proc_macro2::TokenTree], i: usize, tag: &str) -> bool {
-    use proc_macro2::TokenTree::*;
-    matches!(
-        toks.get(i),
-        Some(Punct(p)) if p.as_char() == '<'
-    ) && matches!(
-        toks.get(i + 1),
-        Some(Ident(id)) if id == tag
-    ) && !matches!(
-        toks.get(i + 2),
-        Some(Punct(p)) if p.as_char() == '/'
-    )
-}
-
-/// `<` `/` `tag`.
-pub(crate) fn is_close(toks: &[proc_macro2::TokenTree], i: usize, tag: &str) -> bool {
-    use proc_macro2::TokenTree::*;
-    matches!(
-        toks.get(i),
-        Some(Punct(p)) if p.as_char() == '<'
-    ) && matches!(
-        toks.get(i + 1),
-        Some(Punct(p)) if p.as_char() == '/'
-    ) && matches!(
-        toks.get(i + 2),
-        Some(Ident(id)) if id == tag
-    )
-}
 
 /// Index of the `>` closing the `<tag …>` header starting at `start`.
 /// `Group` tokens are opaque (their insides can't contain a bare header `<`/`>`).
@@ -74,82 +43,6 @@ fn next_is(toks: &[proc_macro2::TokenTree], j: usize, chars: &[char]) -> bool {
         toks.get(j + 1),
         Some(proc_macro2::TokenTree::Punct(p)) if chars.contains(&p.as_char())
     )
-}
-
-/// Refines a header end by backtracking: among every bare-`>` candidate before
-/// `bound_lt` (the enclosing close tag's `<`, which needs no header to find),
-/// picks the *last* one whose `start..=cand` slice validates via `is_valid`
-/// (full header parse). Falls back to `provisional` (the [`find_header_end`]
-/// result) when nothing validates, preserving legacy errors downstream.
-///
-/// This resolves lone-`>` comparisons (`<case Ok(x) if x > 0>`, `<if a > b>`)
-/// that angle-counting cannot: the longest fully-parsing prefix wins, and a
-/// `>` inside body RSX never yields a valid header parse (`<` breaks exprs).
-pub(crate) fn refine_header_end<F>(
-    toks: &[proc_macro2::TokenTree],
-    start: usize,
-    bound_lt: usize,
-    provisional: Option<usize>,
-    is_valid: F,
-) -> Option<usize>
-where
-    F: Fn(&[proc_macro2::TokenTree]) -> bool,
-{
-    use proc_macro2::TokenTree::*;
-    let mut cands: Vec<usize> = Vec::new();
-    let mut j = start + 2;
-    while j < bound_lt.min(toks.len()) {
-        if matches!(&toks[j], Punct(p) if p.as_char() == '>') {
-            // Skip `/>` (self-close) and `=>` — never header ends.
-            let prev_op = matches!(&toks[j.saturating_sub(1)], Punct(p) if p.as_char() == '/' || p.as_char() == '=');
-            if !prev_op {
-                cands.push(j);
-            }
-        }
-        j += 1;
-    }
-    for cand in cands.into_iter().rev() {
-        if is_valid(&toks[start..=cand]) {
-            return Some(cand);
-        }
-    }
-    provisional
-}
-
-/// `(body_end, close_end)` for the `</tag>` matching the header ending before
-/// `from`. Tallies same-tag nesting; `close_end` is the `>` ending the close tag.
-pub(crate) fn find_close(
-    toks: &[proc_macro2::TokenTree],
-    from: usize,
-    tag: &str,
-) -> Option<(usize, usize)> {
-    use proc_macro2::TokenTree::*;
-    let mut depth = 1i32;
-    let mut j = from;
-    while j < toks.len() {
-        if is_open(toks, j, tag) {
-            depth += 1;
-            j += 1;
-            continue;
-        }
-        if is_close(toks, j, tag) {
-            depth -= 1;
-            if depth == 0 {
-                let mut k = j;
-                while k < toks.len() {
-                    if matches!(&toks[k], Punct(p) if p.as_char() == '>') {
-                        return Some((j, k));
-                    }
-                    k += 1;
-                }
-                return None;
-            }
-            j += 1;
-            continue;
-        }
-        j += 1;
-    }
-    None
 }
 
 /// First depth-0 `want` ident. `Group` contents are opaque; `<`/`(`/`[`/`{`

@@ -70,10 +70,10 @@ fn braces_balanced(text: &str) -> bool {
 /// (`IntoSplice::splice_into(…, &text::run)`): the `<text>` wrapper adds an
 /// element and a layout box that say nothing the string did not.
 ///
-/// Sole **direct** child. A `<text>` behind `<if>`, `<for>` or `<match>` is that
-/// element's child, not the container's — the container cannot take a string it
-/// does not directly hold — and a container that *is* the direct parent is a site
-/// whatever wraps it.
+/// Sole **direct** child. A `<text>` inside an `if` branch, a `for` row or a `match`
+/// arm is that control node's child, not the container's — the container cannot take
+/// a string it does not directly hold — and a container that *is* the direct parent is
+/// a site whatever wraps it.
 ///
 /// Sole child, not first child, and that is the rule's whole precision. A
 /// `<text>` with siblings is one run among several, and one parent run cannot
@@ -278,7 +278,7 @@ fn is_path(value: &str) -> bool {
 ///   and a struct literal written without the space, and the eager-brace guard in
 ///   [`attribute_braces`] already protects the path case;
 /// - **`&`, `*` and `.`** are the three prefixes whose bare form either has never been
-///   shown to parse or is not an expression at all: `.id` is the `<for key>` projection
+///   shown to parse or is not an expression at all: `.id` is the `key=` projection
 ///   shorthand, which the braces are part of (`key={.id}` compiles, `key=.id` is
 ///   "unsupported child node").
 ///

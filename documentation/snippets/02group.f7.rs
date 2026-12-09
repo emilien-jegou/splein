@@ -5,7 +5,9 @@ use riode_primitives::props::*;
 fn example() -> impl IntoElement {
     view! {
         <col text:fs=40>
-            <for i in 0..40><text fs=13>{format!("row {i}")}</text></for>
+            for i in 0..40 {
+                <text fs=13>{format!("row {i}")}</text>
+            }
         </col>
     }
 }

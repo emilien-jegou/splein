@@ -18,7 +18,7 @@
 //!   clock at spawn time.
 //!
 //! Why five signals rather than one `Signal<QueryState<T>>`: with one value, a
-//! component watching `fetching` would wake on every data write, and a `<for>`
+//! component watching `fetching` would wake on every data write, and a loop
 //! over `data` would rebuild because a spinner started. Fine-grained reads are
 //! what this framework is for.
 //!

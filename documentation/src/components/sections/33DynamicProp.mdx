@@ -73,8 +73,8 @@ and a `Computed<Paint>` goes in bare the way any other signal of the prop's own 
 The impostor is `.get()`. `{count.get()}` produces a `String`, and a `String`
 child is a constant run — the run renders what it was handed at build. Drop the
 `.get()` and the same child is a binding: `{count}`, `{label}` and
-`"{count} of {limit}"` all re-fill. Keep the value on a prop, or branch with
-`<if>`/`<for>`.
+`"{count} of {limit}"` all re-fill. Keep the value on a prop, or branch with an
+`if` chain or a `for` loop.
 
 ## In React terms
 

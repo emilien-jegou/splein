@@ -144,9 +144,9 @@ names the index:
 
 ```rust
 // norun: continues the `rows` signal above
-<for row in rows key={|r| r.id}>
+for row in rows.get() key={|r| r.id} {
     <g enter="opacity 0 y 12 stagger 0.04" />
-</for>
+}
 ```
 
 That is five rows arriving 40 ms apart, because the engine turns one declaration
@@ -154,7 +154,7 @@ into one offset per child: `index * 0.04`, which is exactly what
 `riode::anim::Stagger::new(count, 0.04).offset(index)` does by hand
 (`dsl/presence_stagger_tests.rs::the_element_site_stagger_is_one_offset_per_child_index`
 pins it). The index is the child's position in the container, not its position in
-the run — a `<for>` body is one child per item, so the two agree.
+the run — a loop body is one child per item, so the two agree.
 
 `scale` is the factor the box is *drawn* at, about its **own centre** — so it grows
 and shrinks in place instead of sliding toward a corner, and the box's layout slot
@@ -239,9 +239,13 @@ normal case — a hover ending before the hover-in finished still lands smoothly
 
 The follower is a **mounted** node's: it lives for as long as the box does, and it
 is recalled across a rebuild so a row that keeps its slot keeps its motion.
-Unmounting is not a transition — an element removed by `<if>` or `<for>` is gone —
-so a leave animation needs the subtree to stay mounted while it fades, which is
-exactly what `exit=` under a presence container is for.
+Unmounting is not a transition — an element removed by an `if` branch or a `for`
+row is gone — so a leave animation needs the subtree to stay mounted while it
+fades, which is exactly what `exit=` under a presence container is for. And a
+declaration does not have to sit on the box the parent removes: removing a box
+starts every `exit=` declared inside it, so a component that animates itself out
+declares it on its own element, and the purge waits until nothing in the subtree is
+still leaving.
 
 ## In React terms
 

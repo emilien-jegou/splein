@@ -15,7 +15,6 @@ pub(crate) mod for_node;
 pub(crate) mod generic;
 pub(crate) mod shorthand;
 mod spread;
-pub(crate) mod if_branches;
 pub(crate) mod if_node;
 pub(crate) mod match_node;
 pub(crate) mod nested;

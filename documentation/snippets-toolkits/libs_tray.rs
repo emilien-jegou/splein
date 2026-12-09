@@ -11,9 +11,9 @@ pub fn Pgtray_Page() -> impl IntoElement {
     view! {
         <col gap=4>
             // items() is a Signal<Vec<TrayItem>>: the address is the identity, the title is a Computed
-            <for item in tray.items().get() key={|item: &TrayItem| item.address().to_string()}>
+            for item in tray.items().get() key={|item: &TrayItem| item.address().to_string()} {
                 <text fs=13>{item.title().get()}</text>
-            </for>
+            }
         </col>
     }
 }

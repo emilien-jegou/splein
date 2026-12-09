@@ -194,7 +194,7 @@ impl<T: Clone + 'static> List<T> {
         self.items.get()
     }
 
-    /// The list as a signal — the `<for each>` input.
+    /// The list as a signal — the input a keyed `for` loop reads.
     pub fn signal(&self) -> Signal<Vec<T>> {
         self.items
     }

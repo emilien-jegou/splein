@@ -58,11 +58,11 @@ fn SaveButton(label: Signal<String>) -> impl IntoElement {
             on:pointer-leave={move |_: &HoverInfo| hovered.set(false)}
         >
             {label}
-            <if hovered.get()>
+            if hovered.get() {
                 <portal on=tip>
                     <text fs=12 lh=16 color=MUTED y=26.0>"Click to save"</text>
                 </portal>
-            </if>
+            }
         </col>
     }
 }
@@ -144,7 +144,7 @@ fn push_toast(toasts: &PortalRef, message: String) {
 | Events | Hits are resolved by walking the real tree from the root, so a portaled box is hit first, then its ancestors *are the anchor's*. A click rises through the anchor's ancestors and never through the group that wrote the markup; the handler closures themselves are the authoring scope's, so a click there writes the authoring signals. Paint order decides overlaps: an anchor declared after the content wins the hit, which is why overlays sit last. |
 | Inherited style | Flows from the anchor's ancestors, not the authoring site's. A portal inside an `opacity=0.5` container does not dim its content. |
 | Reactivity | Unchanged: props, signals, effects run in the scope where the content is written. |
-| Lifetime | The portal owns its content: the anchor dying removes it, and a `<portal>` unmounted by `<if>`/`<for>` takes its content with it — the drain detaches it on the next frame, through the anchor's ordinary child diff, so an `exit=` declared on the portaled box runs and is purged when it lands. The `<portal>` marker itself declares nothing, so `presence=` on the `<if>` around it has nothing of its own to animate: put the exit on the content. |
+| Lifetime | The portal owns its content: the anchor dying removes it, and a `<portal>` unmounted by an `if` branch or a `for` row takes its content with it — the drain detaches it on the next frame, through the anchor's ordinary child diff, so an `exit=` declared on the portaled box runs and is purged when it lands. The `<portal>` marker itself declares nothing, so a departure declared on the branch around it has nothing of its own to animate: put the exit on the content. |
 
 ## Rules of thumb
 

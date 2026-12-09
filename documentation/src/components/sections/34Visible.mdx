@@ -25,7 +25,7 @@ each has exactly one prop:
 | :--- | :--- | :--- | :--- |
 | `visible=false` | yes | no | yes |
 | `layout-presence="absent"` | no | no | yes |
-| `<if false>` | no | no | **no — torn down** |
+| an `if` that is false | no | no | **no — torn down** |
 
 ```rust
 // norun: a shape of the markup, not a program
@@ -35,8 +35,8 @@ each has exactly one prop:
 
 The pair composes: `absent` keeps state without taking a slot, `visible=false`
 keeps the slot without drawing into it — so a collapsed panel keeps its scroll
-offset, its signals and its refs in either case, while `<if>` destroys them (the
-branch's `use_signal`s are gone when it comes back).
+offset, its signals and its refs in either case, while an `if` branch destroys them
+(its `use_signal`s are gone when it comes back).
 
 ## The cost
 
@@ -48,7 +48,7 @@ layout slots are untouched. There was a `layout-presence="placeholder"` promisin
 once; it is gone.
 
 The one that bites: **`visible=false` still occupies layout.** If siblings
-should close up, that is `layout-presence` or `<if>`, not `visible`.
+should close up, that is `layout-presence` or an `if`, not `visible`.
 ```rust
 // norun: continues the `shown` signal above
 // a signal drives it: the box keeps its slot, and paints or does not
@@ -72,5 +72,5 @@ is a *layout* gate. A subtree that must keep its state and its slot is
 | `display: none` vs `visibility` | the same distinction, same two spellings |
 
 The one that bites: **`visible=false` still occupies layout.** If the box should
-vanish from the flow, that is `layout-presence` (or an `<if>`), not `visible`.
+vanish from the flow, that is `layout-presence` (or an `if`), not `visible`.
 </SectionShell>

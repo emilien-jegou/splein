@@ -11,7 +11,7 @@ pub fn Pgdesktop_F0_AppList() -> impl IntoElement {
 
     view! {
         <col gap=2 w=280>
-            <for entry in apps.all().get() key={|e: &AppEntry| e.id.clone()}>
+            for entry in apps.all().get() key={|e: &AppEntry| e.id.clone()} {
                 <row gap=8 items="center" px=8 py=6 rounded=6
                      if @hovered { fill="#2A2A31" }>
                     <text fs=13>{entry.name.clone()}</text>
@@ -22,7 +22,7 @@ pub fn Pgdesktop_F0_AppList() -> impl IntoElement {
                         {if theme.has(&entry.icon) { "themed" } else { "unthemed" }}
                     </text>
                 </row>
-            </for>
+            }
         </col>
     }
 }

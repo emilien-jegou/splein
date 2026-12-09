@@ -14,9 +14,9 @@ pub fn Page() -> impl IntoElement {
 
     view! {
         <col gap=4>
-            <for notification in server.tracked().get()>
+            for notification in server.tracked().get() {
                 <text fs=13>{notification.summary().to_string()}</text>
-            </for>
+            }
         </col>
     }
 }

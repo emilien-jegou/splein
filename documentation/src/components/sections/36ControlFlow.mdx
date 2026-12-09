@@ -122,7 +122,7 @@ for (index, row) in rows.get() key={|row: &Row| row.id} {
 }
 ```
 
-`key` is the same attribute the `<for>` tag takes: `key={.id}` for a field,
+`key` takes the three shapes a projection can have: `key={.id}` for a field,
 `key={|item| item.id}` for an expression, `key=_` for position. One wart, and it is
 rustc's rather than the macro's: a closure key needs its parameter type written
 (`key={|row: &Row| row.id}`), because the closure is checked before the item type is
@@ -135,24 +135,18 @@ A `.map()` over a Vec in the component body is **not** reactive: it builds its
 children once at mount. Splicing that Vec later adds nothing. If the list can change,
 `for` is the spelling.
 
-## The tag form
+## There is no tag
 
-`<if>`, `<match>` and `<for>` still parse, and they lower to the same node the bare
-forms build, so the two spellings share one representation:
+`<if>`, `<match>`, `<for>` and `<case>` are not tags and never come back: they are
+refused by name, with the Rust form that replaced each.
 
 ```rust
-// norun: continues the `open` signal above
-<if {open.get()}>
-    <g p=12 rounded=8>"now you see me"</g>
-    <else>
-        <text fs=13>"hidden"</text>
-    </else>
-</if>
+// norun: the refusal this page is about — the compiler says
+// `view!: `<if>` is not a tag — control flow is written as `if cond { … }` …`
+<if {open.get()}> "x" </if>
 ```
 
-Reach for the tag only when you need something a chain has no place for. The one
-case today is `presence=` on `<if>` — how a branch's departure is animated — which is
-tag-only: a bare chain has no spelling for it.
+One spelling, no second door, no sunset to carry.
 
 Inside an *opening tag*, the same word means the prop switch, and the `@` is what
 tells the two apart: `if @selected { fill="red" }` sets a prop, `if selected.get() { … }`

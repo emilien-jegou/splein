@@ -31,28 +31,28 @@ re-render to wait for and none to avoid.
 | :--- | :--- |
 | `<div>` | `<g>` (a box) — `<col>`/`<row>` when it flows its children |
 | `<span>` / text | a raw string child of a container, or `<text>` when the run is an element |
-| `{cond && <X/>}` | `<if cond>…</if>` |
-| `.map(x => <Row/>)` | `<for x in xs key={...}>` |
+| `{cond && <X/>}` | `if cond { … }` between children |
+| `.map(x => <Row/>)` | `for x in xs key={…} { … }` — a keyed list |
 | `<img>` / svg icon | `<img>` / `<svg>` |
 
 ```rust
-// norun: a fragment: the `<if>` tag inside its `<col>`
+// norun: a fragment: the branch inside its `<col>`
 #[component]
 pub fn Page() -> impl IntoElement {
     view! {
         <col gap=8>
-            <if open.get()>
+            if open.get() {
                 <text fs=13>"open"</text>
-            </if>
-            <for item in items key={|i| i.id}>
+            }
+            for item in items.get() key={|i| i.id} {
                 <Row item=item />
-            </for>
+            }
         </col>
     }
 }
 ```
 
-The `<if>` header is one Rust expression; `<for>` keys by a stable identity so
+An `if` condition is one Rust expression; a `for` loop keys by a stable identity so
 reorders keep row state.
 
 ## State

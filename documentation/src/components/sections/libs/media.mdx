@@ -13,9 +13,9 @@ pub fn Page() -> impl IntoElement {
 
     view! {
         <col gap=8>
-            <for player in media.players()>
+            for player in media.players() {
                 <text fs=13>{player.name().to_string()}</text>
-            </for>
+            }
         </col>
     }
 }
@@ -35,7 +35,7 @@ pub fn NowPlaying() -> impl IntoElement {
 
     view! {
         <col gap=6>
-            <for player in media.players()>
+            for player in media.players() {
                 <col gap=2 px=10 py=8 rounded=10 fill="#1C1C22">
                     // metadata() is one Computed over the whole TrackMeta
                     <text fs=13>{player.metadata().map(|m| m.title.unwrap_or_default())}</text>
@@ -53,7 +53,7 @@ pub fn NowPlaying() -> impl IntoElement {
                            on:click={let player = player.clone(); move |_| player.next()}>"next"</g>
                     </row>
                 </col>
-            </for>
+            }
         </col>
     }
 }

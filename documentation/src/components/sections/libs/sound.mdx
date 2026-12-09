@@ -14,9 +14,9 @@ pub fn Page() -> impl IntoElement {
 
     view! {
         <col gap=8>
-            <for node in sound.nodes()>
+            for node in sound.nodes() {
                 <text fs=13>{node.name}</text>
-            </for>
+            }
         </col>
     }
 }

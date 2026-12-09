@@ -7,9 +7,9 @@ pub fn Pg08_Page() -> impl IntoElement {
     view! {
         <scroll axis="vertical" w=280 h=400>
             <col gap=8 p=12>
-                <for i in 0..40>
+                for i in 0..40 {
                     <text fs=13>{format!("row {i}")}</text>
-                </for>
+                }
             </col>
         </scroll>
     }

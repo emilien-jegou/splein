@@ -15,9 +15,9 @@ pub fn Page() -> impl IntoElement {
 
     view! {
         <col gap=4>
-            <for device in bt.devices()>
+            for device in bt.devices() {
                 <text fs=13>{device.name().get()}</text>
-            </for>
+            }
         </col>
     }
 }

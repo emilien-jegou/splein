@@ -124,22 +124,22 @@ view! {
             fill="#dddddd"
         }
     >
-        <if open.get()>
+        if open.get() {
             "hello"
-        </if>
+        }
 
-        <for (index, row) in rows key={.id}>
+        for (index, row) in rows.get() key={.id} {
             {row.name}
-        </for>
+        }
 
-        <match state.get()>
-            <case Some(id)>
+        match state.get() {
+            Some(id) => {
                 {id}
-            </case>
-            <case _>
+            }
+            _ => {
                 "nothing selected"
-            </case>
-        </match>
+            }
+        }
     </g>
 }
 ```

@@ -15,8 +15,8 @@ signals, so the second costs nothing.
 clock at spawn time.
 
 Why five signals rather than one `Signal<QueryState<T>>`: with one value, a
-component watching `fetching` would wake on every data write, and a `<for>`
-over `data` would rebuild because a spinner started. Fine-grained reads are
+component watching `fetching` would wake on every data write, and a loop over
+`data` would rebuild because a spinner started. Fine-grained reads are
 what this framework is for.
 
 Deferred, named so it is not quietly assumed: `gc_after` (unobserved entries
