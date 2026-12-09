@@ -31,6 +31,13 @@ pub enum PresenceMode {
     /// Reflow immediately: the leaver leaves the child order at once and
     /// animates out of flow.
     Pop,
+    /// Exit fully, then swap: the replacement does not mount until the leaver lands.
+    ///
+    /// What `use_exit_block` asks for. The two other modes decide where the *leaver* sits while it
+    /// goes; this one decides when the *arrival* happens, which is why it is not a third flow and
+    /// does not reuse their machinery — the incoming child list is parked on the parent until the
+    /// departure is over.
+    Block,
 }
 
 /// An element that carries a [`PresenceMode`] from a `<if presence=…>` control
@@ -186,6 +193,11 @@ pub struct Departure {
     /// The lifetime this component asked for, refreshed on every build so a changed argument takes
     /// effect on the next removal.
     pub completion: ExitCompletion,
+    /// Whether the replacement waits for the departure instead of mounting beside it.
+    ///
+    /// `use_exit_block` asks for this; it is the whole difference between the two hooks, and it is a
+    /// fact about the *arrival*, not about the clock.
+    pub blocks: bool,
     /// `0.0` at the start of the departure, `1.0` when it lands.
     pub progress: Signal<f32>,
     /// `true` from the frame the departure lands.
@@ -222,7 +234,7 @@ impl Exit {
 /// the component mounts immediately and the leaver keeps painting until [`Exit::done`] — and
 /// [`use_exit_block`] is the same clock with the swap waiting for it.
 pub fn use_exit(completion: impl Into<ExitCompletion>) -> Exit {
-    departure(completion.into())
+    departure(completion.into(), false)
 }
 
 /// [`use_exit`] for a caller that would rather the incoming branch waited.
@@ -230,10 +242,10 @@ pub fn use_exit(completion: impl Into<ExitCompletion>) -> Exit {
 /// Same clock, different flow: the replacement is mounted when the departure lands rather than when
 /// the removal is decided.
 pub fn use_exit_block(completion: impl Into<ExitCompletion>) -> Exit {
-    departure(completion.into())
+    departure(completion.into(), true)
 }
 
-fn departure(completion: ExitCompletion) -> Exit {
+fn departure(completion: ExitCompletion, blocks: bool) -> Exit {
     let scope = match crate::reactive::hooks::current_scope() {
         Some(scope) => scope,
         None => crate::reactive::hooks::no_scope(),
@@ -242,6 +254,7 @@ fn departure(completion: ExitCompletion) -> Exit {
     let filed = match crate::reactive::hooks::recall_value::<Departure>(&scope, slot) {
         Some(mut filed) => {
             filed.completion = completion;
+            filed.blocks = blocks;
             filed
         }
         None => {
@@ -250,6 +263,7 @@ fn departure(completion: ExitCompletion) -> Exit {
             let runtime = scope.runtime();
             Departure {
                 completion,
+                blocks,
                 progress: Signal::detached(Rc::clone(&runtime), 0.0_f32),
                 done: Signal::detached(runtime, false),
             }

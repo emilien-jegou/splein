@@ -73,6 +73,13 @@ pub struct CoreState {
     /// starts. `None` — the common case — for nodes mounted without a
     /// presence wrapper.
     pub(crate) leave_signal: Option<crate::reactive::Signal<bool>>,
+    /// The child list a blocking departure is holding back.
+    ///
+    /// `use_exit_block` says the replacement must not mount until the leaver is gone, so the new list
+    /// is parked here instead of being reconciled: the parent keeps the children it has, and the
+    /// purge of the last blocking leaver is what takes this out and reconciles it. `None` for every
+    /// parent that is not waiting, which is all of them almost always.
+    pub(crate) held_children: Option<Vec<crate::dsl::Element>>,
 }
 
 /// Opaque per-node state owned by a leaf implementation (cached layouts,

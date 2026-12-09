@@ -58,7 +58,14 @@ pub fn run_presence_step(scheduler: &mut FrameScheduler, dt: f32) {
             continue;
         }
         tracing::debug!("riode: presence exit complete, purging {:?}", id);
+        let parent = scheduler.arena.parent(id);
         purge_node(&scheduler.runtime, &mut scheduler.arena, &mut scheduler.router, id);
+        // A blocking departure was holding its parent's next child list; the purge is the moment
+        // the swap may happen, and it happens in the same frame so the replacement is not a frame
+        // late.
+        if let Some(parent) = parent {
+            release_held_children(scheduler, parent);
+        }
     }
 
     // Enterers: same per-frame application, but the node is fully live —
@@ -74,6 +81,29 @@ pub fn run_presence_step(scheduler: &mut FrameScheduler, dt: f32) {
             scheduler.arena.end_enter(id);
         }
     }
+}
+
+/// Reconciles the child list a blocking departure was holding back, once nothing under the parent
+/// is still departing.
+fn release_held_children(scheduler: &mut FrameScheduler, parent: crate::tree::NodeId) {
+    if !scheduler.arena.is_valid(parent) {
+        return;
+    }
+    if scheduler.arena.descendants_departing(parent) {
+        return;
+    }
+    let held = scheduler.arena.get_mut(parent).state.core.held_children.take();
+    let Some(children) = held else {
+        return;
+    };
+    tracing::debug!("riode: the swap a blocking departure held is released");
+    crate::dsl::reconcile_children::reconcile_children(
+        &scheduler.runtime,
+        &mut scheduler.arena,
+        &mut scheduler.router,
+        parent,
+        children,
+    );
 }
 
 /// Applies a run's current paint state to its node.

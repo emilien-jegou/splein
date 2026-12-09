@@ -140,6 +140,11 @@ fn start_departure(runtime: &Rc<RefCell<ReactiveRuntime>>, arena: &mut TreeArena
     true
 }
 
+/// Whether this node's departure makes the replacement wait for it.
+fn blocks_the_swap(runtime: &Rc<RefCell<ReactiveRuntime>>, arena: &TreeArena, id: NodeId) -> bool {
+    self_departure(runtime, arena, id).is_some_and(|departure| departure.blocks)
+}
+
 /// The departure the component owning this node declared, if it owns one.
 fn self_departure(
     runtime: &Rc<RefCell<ReactiveRuntime>>,
@@ -175,6 +180,25 @@ pub(crate) fn reconcile_children(
     let mut new_keys: Vec<Option<_>> = new_children.iter().map(|c| c.key()).collect();
     let initial_keys = new_keys.clone();
     let ops = diff_children(&old_specs, &new_keys);
+
+    // A blocking departure holds the swap: a child that leaves with `use_exit_block` keeps the
+    // parent's current children and parks the list it was about to build, until the departure lands.
+    // The rule is the *list*, not the one child, because a replacement is a list — mounting half of
+    // one beside a leaver is the double-flow frame the block form exists to avoid.
+    let blocked: Vec<NodeId> = ops
+        .iter()
+        .filter_map(|op| match op {
+            ChildOp::Remove(stale) if blocks_the_swap(runtime, arena, *stale) => Some(*stale),
+            _ => None,
+        })
+        .collect();
+    if !blocked.is_empty() {
+        for stale in &blocked {
+            start_departure(runtime, arena, *stale);
+        }
+        arena.get_mut(parent).state.core.held_children = Some(new_children);
+        return;
+    }
 
     let mut elements: Vec<Option<Element>> = new_children.into_iter().map(Some).collect();
     let mut resolved: Vec<Option<NodeId>> = (0..elements.len()).map(|_| None).collect();

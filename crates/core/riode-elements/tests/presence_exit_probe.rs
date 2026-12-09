@@ -40,6 +40,21 @@ mod panel {
     }
 }
 
+mod blocked {
+    use super::*;
+
+    /// The same quarter second, asking for the deferred swap instead.
+    #[component]
+    pub fn Gate() -> impl IntoElement {
+        let exit = riode_core::dsl::presence::use_exit_block(Transition::ease(0.25));
+        let painted = move || 1.0 - exit.progress().get();
+        view! {
+            <g key="blocked" w=100.0 h=40.0 opacity={painted} />
+        }
+    }
+}
+
+use blocked::{Gate, GateProps};
 use panel::{Panel, PanelProps};
 
 /// The page: a box the full size of the window, whose children are the signal's answer.
@@ -142,5 +157,56 @@ fn a_removed_component_waits_for_its_own_departure() {
     assert!(
         engine.rect(Key::from("panel")).is_none(),
         "purged when the component's own clock landed"
+    );
+}
+
+
+#[test]
+fn a_blocking_departure_holds_the_swap_until_it_lands() {
+    // The other half of the hook: the replacement does not mount beside the leaver, it mounts
+    // instead of it. `use_exit_block` is the only spelling that says so.
+    let mut engine = Engine::headless(240, 200);
+    let open = engine.signal(true);
+    let watched = open;
+    let children = vec![ChildSegment::Dynamic(Rc::new(move || {
+        if watched.get() {
+            vec![IntoElement::into_element(view! { <Gate /> })]
+        } else {
+            vec![IntoElement::into_element(view! { <g key="next" w=60.0 h=20.0 /> })]
+        }
+    }))];
+    let mut def = box_def(None, children.clone());
+    def.bindings = riode_core::tree::binding::DynamicBindings {
+        children: Some(children),
+        ..Default::default()
+    };
+    engine.mount(Element::new(def));
+    engine.frame();
+    assert!(engine.rect(Key::from("blocked")).is_some(), "mounted");
+
+    open.set(false);
+    engine.advance(1.0 / 60.0);
+    engine.frame();
+    assert!(
+        engine.rect(Key::from("blocked")).is_some(),
+        "the leaver is still here"
+    );
+    assert!(
+        engine.rect(Key::from("next")).is_none(),
+        "and the replacement is not: the swap waits for the departure"
+    );
+
+    // Past the declared 0.25 s: the leaver is gone and the replacement took its place.
+    for _ in 0..24 {
+        engine.advance(1.0 / 60.0);
+        engine.frame();
+    }
+    assert!(
+        engine.rect(Key::from("blocked")).is_none(),
+        "the leaver left"
+    );
+    assert!(
+        engine.rect(Key::from("next")).is_some(),
+        "the held swap was released the frame the clock landed"
     );
 }
