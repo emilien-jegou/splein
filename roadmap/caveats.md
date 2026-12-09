@@ -216,3 +216,16 @@ true".
     `crates/engines/riode-engine-wgpu/src/shaders/image.wgsl` (`cut_distance`).
   - Gate: a rounded clip in the scissor stack, or `image_cut` returning the resolved geometry of a pass
     that states none (which would need the pass to say what its shape is).
+
+- [ ] **A `<vec>`'s declared ink assumes the path is drawn at its own size** — `VectorShape::ink_reach`
+  reports `PathStroke::ink_reach`, which is `width / 2 × MITRE_LIMIT` (the SVG mitre default, shared
+  with the tessellator). The number is in logical px against the path's own units, and the leaf
+  stretches the path onto whatever box it was given, so a box twice the path's intrinsic size draws a
+  ribbon twice as wide as the bound — the outer band survives a full redraw and is cut out of a
+  partial one. The common case is exact: a `<vec>` with no `w`/`h` sizes itself to the path.
+  - Why: `Primitive::ink_reach(&self, style, state)` is asked before layout and is handed no box, so
+    the scale is not in scope. Fixing it means either passing the resolved box to the question or
+    letting the leaf state a scale-aware reach.
+  - Where: `crates/core/riode-elements/src/vector.rs`, `crates/core/riode-core/src/tree/kind.rs`
+    (`Primitive::ink_reach`), `crates/core/riode-core/src/foundation/path/mod.rs`.
+  - Gate: a `<vec w={2 × path}>` with a stroke, damaged partially, compared to a full redraw.

@@ -113,14 +113,26 @@ in the corners those four did not reach.
   `spec/level.rs`'s "one derivation, three consumers" false.
   - Where: `layer_ops/capture_plan.rs`, `layer_ops/spec.rs`, `layer_ops/spec/level.rs`.
 
-- [ ] 🐛 **Nothing pins the shadow and stroke silhouettes to the geometry lanes.** The regression
-  `fa0655cb` reverts landed silently: `primitives/shadow/types.rs:358-366` and
-  `primitives/stroke/outset.rs:15-24` compare a `content_*`-derived centre and size against
-  `payload.local` — a *quad-relative* frame — so any change to what the lanes mean flattens every
-  shadow into a tint or moves every ring, and the only way to see it is to render one. `examples/shadow_lab`
-  has no test.
-  - Where: a new probe beside `riode-primitives`' own, asserting a dark band outside the box and a
-    face that is not uniformly tinted.
+- [ ] 🐛 **A backdrop blur declares no sampling inset, so its own kernel reads outside its capture.**
+  `primitives/blur/mod.rs` overrides `needs` (`backdrop(true)`) and `backdrop_sigma`, and not `reach`,
+  so `Pass::reach`'s default ZERO applies (`foundation/pass.rs`) and `sampling_insets` folds nothing.
+  The capture is then the paint box, while the body samples `±3σ` of it, and every out-of-capture read
+  clamps to the edge — a frosted panel whose outer `3σ` is a stretched smear of its own rim instead of
+  the page behind it. `Glass` declares the same reach and gets it; this is the one backdrop pass that
+  does not.
+  - Where: `primitives/blur/mod.rs` (`reach`, mirroring `Glass::frost_reach`), against
+    `foundation/layer_paint.rs`'s fold.
+  - Gate: a blur whose declared inset is `3σ`, and a probe reading a band pixel outside the box.
+
+- [?] 🧭 **`chunk_key` shifts clips with the logical translation while the ops it guards carry device
+  rects.** `cache.rs::chunk_key` folds `inherited_clips` and `repaint_clip` by `-translation` in
+  *logical* px, and `cache/ops.rs` shifts the cached layer regions and scissors — device-space — by the
+  same number. A chunk whose `abs_origin` is non-zero is therefore only consistent while the scale is
+  1. A probe at scale 2 with a moved chunk and no inherited clips replays correctly
+  (`chunk_translation_scale`), which is why this is a question and not a bug: the folding is a *key*
+  input, so the worst case is a missed cache hit rather than a wrong pixel.
+  - Where: `cache.rs::chunk_key`, `cache/ops.rs::localized`/`rebased`.
+  - Gate: extend `chunk_translation_scale` with an inherited clip and assert the hit counter.
 
 - [ ] 🐛 **The frame after a cleared one keeps content a full redraw does not.** Reproduced, not
   explained. `examples/liquid_glass_lab/tests/real_page.rs::the_first_damaged_frame_after_a_clear_matches_a_full_redraw`
