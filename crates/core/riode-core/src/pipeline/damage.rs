@@ -167,26 +167,6 @@ fn scroll_viewport_node(
     None
 }
 
-/// Union of last-painted bounds over a subtree: where its pixels sat last
-/// frame. Read-only mid-walk (commit runs post-frame), so it is stable no
-/// matter the visit order. Nodes never painted contribute nothing — mount
-/// damage already covers them.
-fn subtree_old_bounds(arena: &TreeArena, id: NodeId) -> ResolvedRect {
-    if !arena.is_valid(id) {
-        return ResolvedRect::ZERO;
-    }
-    let mut out = arena
-        .get(id)
-        .state
-        .paint
-        .last_painted_bounds
-        .unwrap_or(ResolvedRect::ZERO);
-    for child in arena.each_child(id) {
-        out = out.union(&subtree_old_bounds(arena, child));
-    }
-    out
-}
-
 /// Whether `node` is `ancestor` or descends from it.
 fn is_within(arena: &TreeArena, mut node: NodeId, ancestor: NodeId) -> bool {
     loop {
@@ -202,13 +182,19 @@ fn is_within(arena: &TreeArena, mut node: NodeId, ancestor: NodeId) -> bool {
 
 /// Repairs overlay pixels a scroll blit corrupts.
 ///
-/// The blit moves every pixel in the viewport box, but overlays (thumb,
-/// sticky — anything in the viewport outside the shifted content subtree)
-/// do not move with content: their old pixels get copied to a wrong
-/// destination, which no other damage covers. Pushing each overlay's old
-/// bounds shifted by the delta repaints exactly those destinations from the
-/// new scene. Overlays' own old/new positions stay covered by their own
-/// damage (or are untouched sources, when static).
+/// The blit moves every pixel in the viewport box, but overlays (thumb, sticky — anything in the
+/// viewport outside the shifted content subtree) do not move with content: the blit carries their
+/// pixels by the *content's* delta while the overlay itself moves by its own rate. The difference
+/// lands where neither the overlay's own damage nor the shift's strips reach — a ghost, which the
+/// next blit carries further, so ghosts accumulate down the track until a full repaint clears them.
+///
+/// What is repainted is the overlay's whole *lane*: its extent across the shift axis and the
+/// viewport's extent along it. A vertical blit never changes x, so a pixel of the overlay can only
+/// ever land in its own column; repainting the column is exact, and — the point — it needs no
+/// knowledge of where the overlay's pixels *were*. That number is what goes wrong: a bounds memo
+/// read here is already this frame's box for a node that repainted itself, so `old + delta` lands a
+/// whole delta past the band the blit actually wrote. A lane costs one overlay-shaped column of the
+/// frame (a 10 px scrollbar is 1 % of it) and cannot be off by a frame.
 fn repair_scroll_overlays(
     arena: &TreeArena,
     shifted: NodeId,
@@ -234,15 +220,53 @@ fn repair_scroll_overlays(
         if child == top || is_within(arena, shifted, child) {
             continue;
         }
-        let old = subtree_old_bounds(arena, child);
-        if !old.is_empty() {
-            // Destination: where the blit copied this overlay's pixels to.
-            damage.push(old.shifted_by(delta));
-            // Source: the blit may have overwritten the overlay at its own
-            // position with pixels from `P - delta`; repaint it there too.
-            damage.push(old);
+        let lane = overlay_lane(arena, viewport, child, delta);
+        if !lane.is_empty() {
+            damage.push(lane);
         }
     }
+}
+
+/// The band of the viewport the blit can carry one overlay's pixels through.
+///
+/// The overlay's own box across the shift axis, the viewport's along it. One device pixel of slack on
+/// the cross axis: the overlay's drawn edge is antialiased past its box, and a lane one texel too
+/// narrow leaves exactly the sliver this repairs.
+fn overlay_lane(
+    arena: &TreeArena,
+    viewport: NodeId,
+    overlay: NodeId,
+    delta: Point,
+) -> ResolvedRect {
+    let viewport_box = absolute_box(arena, viewport);
+    let own = absolute_box(arena, overlay).union(&arena.get(overlay).state.paint.subtree_bounds);
+    if delta.x != 0.0 && delta.y != 0.0 {
+        // A diagonal blit carries a pixel along both axes: nothing but the whole box is safe.
+        return viewport_box;
+    }
+    let lane = if delta.y != 0.0 {
+        ResolvedRect::new(
+            own.x - 1.0,
+            viewport_box.y,
+            own.width + 2.0,
+            viewport_box.height,
+        )
+    } else {
+        ResolvedRect::new(
+            viewport_box.x,
+            own.y - 1.0,
+            viewport_box.width,
+            own.height + 2.0,
+        )
+    };
+    lane.intersect(&viewport_box)
+}
+
+/// A node's box in absolute window coordinates, from its own placement.
+fn absolute_box(arena: &TreeArena, id: NodeId) -> ResolvedRect {
+    let origin = arena.node_absolute_point(id);
+    let rect = arena.get(id).resolved_rect;
+    ResolvedRect::new(origin.x, origin.y, rect.width, rect.height)
 }
 
 /// Recomputes `subtree_bounds` for every ancestor of the dirty roots.
