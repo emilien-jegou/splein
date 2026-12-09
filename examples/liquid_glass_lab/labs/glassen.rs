@@ -8,11 +8,14 @@ use super::{half_extents, write_lanes};
 
 const WGSL: &str = include_str!("../../../synthesis/wgpu/glassen/glass.wgsl");
 
-/// `appearance()`'s light set, slot for slot (`crates/glass-core/src/orb/appearance.rs`), with
-/// every control at its default: `bend = 190`, `dispersion = 4`, `shadow = 1`, `highlights = 1`.
+/// `appearance()`'s light set, slot for slot (`crates/glass-core/src/orb/appearance.rs`).
+/// Every control sits at its default (`shadow = 1`, `highlights = 1`) except the two the lab
+/// raises to read the optics: `refraction (bend) = 100`, `dispersion (fringe) = 12`.
 const TINT: [f32; 3] = [1.0, 1.0, 1.0];
-const BEND: f32 = 190.0;
-const FRINGE: f32 = 4.0;
+/// `P[0].w`: how far the lens pulls the scene in, in core canvas px.
+const BEND: f32 = 100.0;
+/// `P[1].x`: the spectrum's spread, in core canvas px — the seven taps fan out by this much.
+const FRINGE: f32 = 12.0;
 const SHADOW_ALPHA: f32 = 0.12;
 const SHADOW_SCALE: f32 = 180.0;
 const SHADOW_OFFSET: f32 = 12.5;

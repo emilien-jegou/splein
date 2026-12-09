@@ -58,7 +58,8 @@ is a *translation*, not a third mode: one line in `synthesis/README.md`, not a p
 - [ ] 🧭 **G1 — glassen's *modes*, now that its port is in the lab.** The port
   (`synthesis/wgpu/glassen/glass.wgsl`) and its lab (`labs/glassen.rs`) landed 2026-12-17, transcribed
   statement for statement from `www/goo/orb.glsl.js`; what the lab shows is one card of each size with
-  the light appearance and every control at its default. The other half of the source is its *controls*:
+  the light appearance, every control at its default except refraction (`100`) and dispersion (`12`),
+  which the lab raises to read the optics. The other half of the source is its *controls*:
   `appearance(dark, refraction, dispersion, shadow, highlights)` is four bounded numbers and one flag,
   so glassen is the one source here whose modes are all slot values.
   - Why: the table below claims "light/dark × refraction / dispersion / shadow / highlights" and the lab
