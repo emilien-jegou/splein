@@ -192,6 +192,27 @@ impl TreeArena {
             .collect()
     }
 
+    /// Whether anything *inside* this node still has presence work in flight.
+    ///
+    /// The node itself is excluded: the question is asked on behalf of a node whose own run has
+    /// landed, and the answer decides whether the purge may go ahead. A departure is inherited, so
+    /// a subtree can still be animating out after the box the parent removed has arrived — purging
+    /// on the outer run's settle would truncate every inner one.
+    pub(crate) fn descendants_departing(&self, id: NodeId) -> bool {
+        let mut stack: SmallVec<[NodeId; 8]> = self.each_child(id).collect();
+        while let Some(current) = stack.pop() {
+            if !self.is_valid(current) {
+                continue;
+            }
+            let phase = SlotPhase::of_live(self.get(current));
+            if matches!(phase, SlotPhase::Leaving | SlotPhase::Entering) {
+                return true;
+            }
+            stack.extend(self.each_child(current));
+        }
+        false
+    }
+
     /// Runs `edit` against a node's runs, keeping the phase tallies honest.
     ///
     /// Every write to a run field goes through here. Comparing the phase *before and after* the

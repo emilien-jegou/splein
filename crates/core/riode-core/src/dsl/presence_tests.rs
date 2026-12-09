@@ -119,11 +119,17 @@ thread_local! {
     static EXIT_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
 }
 
-fn leaver_element() -> Element {
-    Element::new(crate::dsl::GroupDef {
+/// A 100x100 group with every field at its default except the three a presence probe names. One
+/// literal, parameterised: a nested case is then one call, not a second copy of thirty fields.
+fn group_def(
+    key: Option<&str>,
+    exit: Option<ExitDeclaration>,
+    child_segments: Vec<ChildSegment>,
+) -> crate::dsl::GroupDef {
+    crate::dsl::GroupDef {
         #[cfg(feature = "devtools")]
         props: Vec::new(),
-        key: Some(Key::from("leaver")),
+        key: key.map(Key::from),
         providers: Vec::new(),
         core: Default::default(),
         width: Some(crate::foundation::Sizing::of(crate::foundation::Size::Fixed(100.0))),
@@ -142,10 +148,7 @@ fn leaver_element() -> Element {
         scroll_timeline: None,
         layout_id: None,
         layout_motion: None,
-        exit: EXIT_TEST.with(|e| e.get()).then(|| {
-            ExitDeclaration::parse("opacity 0 y -20", Transition::ease(0.2).out_cubic())
-                .unwrap()
-        }),
+        exit,
         isolate_children: false,
         reserve: false,
         disabled: false,
@@ -161,9 +164,21 @@ fn leaver_element() -> Element {
         element_ref: None,
         portal_ref: None,
         bindings: Default::default(),
-        child_segments: Vec::new(),
+        child_segments,
         axes: None,
-    })
+    }
+}
+
+fn exit_of(spec: &str, secs: f32) -> Option<ExitDeclaration> {
+    ExitDeclaration::parse(spec, Transition::ease(secs).out_cubic())
+}
+
+fn leaver_element() -> Element {
+    Element::new(group_def(
+        Some("leaver"),
+        EXIT_TEST.with(|e| e.get()).then(|| exit_of("opacity 0 y -20", 0.2).unwrap()),
+        Vec::new(),
+    ))
 }
 
 fn leaver_engine() -> (Engine, Signal<bool>) {
@@ -287,4 +302,59 @@ fn a_reentry_revives_the_leaver_instead_of_purging_it() {
         engine.rect(Key::from("leaver")).is_some(),
         "a re-entered child outlives the run its re-entry cancelled"
     );
+}
+
+#[test]
+fn a_departure_is_inherited_and_the_purge_waits_for_the_subtree() {
+    // The outer box declares no motion at all; the departure is the inner element's, declared in
+    // the body — the case a component that animates itself out is made of. The outer run lands at
+    // 120 ms and the inner one at 200 ms, so for 80 ms the subtree is the only thing still
+    // departing, and the purge has to wait for it.
+    let mut engine = Engine::headless(400, 300);
+    let on = engine.signal(true);
+    let watched = on;
+    let segments = vec![ChildSegment::Dynamic(Rc::new(move || {
+        if watched.get() {
+            vec![Element::new(group_def(Some("outer"), exit_of("opacity 0", 0.12), vec![
+                ChildSegment::Static(vec![Element::new(group_def(
+                    Some("inner"),
+                    exit_of("opacity 0", 0.2),
+                    Vec::new(),
+                ))]),
+            ]))]
+        } else {
+            vec![]
+        }
+    }))];
+    let root = Element::new(crate::dsl::GroupDef {
+        bindings: crate::tree::binding::DynamicBindings {
+            children: Some(segments.clone()),
+            ..Default::default()
+        },
+        child_segments: segments,
+        ..group_def(None, None, Vec::new())
+    });
+    engine.mount(root);
+    engine.frame();
+    assert!(engine.rect(Key::from("inner")).is_some(), "mounted");
+
+    on.set(false);
+    engine.advance(1.0 / 60.0);
+    engine.frame();
+    // 150 ms: the outer run has landed, the inner one has not. Both boxes are still there.
+    for _ in 0..9 {
+        engine.advance(1.0 / 60.0);
+        engine.frame();
+    }
+    assert!(
+        engine.rect(Key::from("inner")).is_some(),
+        "the inner run outlives the outer one instead of being truncated by its purge"
+    );
+    // 250 ms: the inner one has landed too, so the whole subtree is gone — purged once.
+    for _ in 0..12 {
+        engine.advance(1.0 / 60.0);
+        engine.frame();
+    }
+    assert!(engine.rect(Key::from("inner")).is_none(), "inner purged");
+    assert!(engine.rect(Key::from("outer")).is_none(), "outer purged");
 }

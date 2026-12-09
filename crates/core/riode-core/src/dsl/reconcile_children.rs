@@ -72,6 +72,51 @@ fn start_exit_run(arena: &mut TreeArena, stale: NodeId, declaration: &crate::dsl
     tracing::debug!("riode: presence keeping node {:?} for exit", &stale);
 }
 
+/// Starts a departure on a removed subtree: the node, and every descendant that declares its own
+/// exit, start together.
+///
+/// A departure is inherited. `start_exit_run` used to read one node's `style.exit`, so a component
+/// that animates out `from inside its body` — an element in its own `view!`, which is where a
+/// declaration belongs — could not be removed at all: the box the parent held declared nothing, so
+/// the whole subtree was purged on the spot. The removal is the unit, so the walk is the unit too.
+///
+/// Returns whether anything departs. When only a descendant declares, the removed box still takes
+/// a run — a zero one — because the purge has to have something to wait on and the flow contract
+/// belongs to the node that had a slot.
+fn start_departure(arena: &mut TreeArena, stale: NodeId) -> bool {
+    let mut stack = vec![stale];
+    let mut starts: Vec<(NodeId, Option<crate::dsl::presence::ExitDeclaration>)> = Vec::new();
+    while let Some(id) = stack.pop() {
+        if !arena.is_valid(id) {
+            continue;
+        }
+        let children: Vec<NodeId> = arena.each_child(id).collect();
+        stack.extend(children);
+        // A node already leaving keeps the run it has; restarting it would jump the trajectory.
+        if arena.get(id).state.core.leaving.is_some() {
+            continue;
+        }
+        starts.push((id, arena.get(id).style.exit.clone()));
+    }
+    if !starts.iter().any(|(_, declared)| declared.is_some()) {
+        return false;
+    }
+    for (id, declaration) in starts {
+        let declaration = match declaration {
+            Some(declaration) => declaration,
+            // Inherited only: the box itself declares no motion, it just holds the departure.
+            None if id == stale => crate::dsl::presence::ExitDeclaration {
+                transition: crate::anim::transition::Transition::ease(0.0),
+                targets: Default::default(),
+                stagger: None,
+            },
+            None => continue,
+        };
+        start_exit_run(arena, id, &declaration);
+    }
+    true
+}
+
 pub(crate) fn reconcile_children(
     runtime: &Rc<RefCell<ReactiveRuntime>>,
     arena: &mut TreeArena,
@@ -129,18 +174,13 @@ pub(crate) fn reconcile_children(
                 resolved[new_idx] = Some(child_id);
             }
             ChildOp::Remove(stale) => {
-                // Presence: a node that declares an exit is kept mounted,
-                // out of interaction, until the run lands. The mode decides
-                // the flow contract: `Wait` keeps the leaver in the parent's
-                // child order until it lands; `Pop` takes it out of the order
-                // now — siblings reflow while the leaver animates as a ghost
-                // the presence step still advances and purges on settle.
-                if let Some(declaration) = arena.get(*stale).style.exit.clone() {
-                    let already_leaving = arena.get(*stale).state.core.leaving.is_some();
+                // Presence: a node that departs is kept mounted, out of interaction, until the
+                // run lands. The mode decides the flow contract: `Wait` keeps the leaver in the
+                // parent's child order until it lands; `Pop` takes it out of the order now —
+                // siblings reflow while the leaver animates as a ghost the presence step still
+                // advances and purges on settle.
+                if start_departure(arena, *stale) {
                     let mode = arena.get(*stale).state.core.exit_mode;
-                    if !already_leaving {
-                        start_exit_run(arena, *stale, &declaration);
-                    }
                     if mode == crate::dsl::presence::PresenceMode::Pop {
                         // Out of the child order now: the parent relayouts
                         // this frame; the leaver animates outside flow and

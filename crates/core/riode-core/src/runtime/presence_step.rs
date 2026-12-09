@@ -41,6 +41,13 @@ pub fn run_presence_step(scheduler: &mut FrameScheduler, dt: f32) {
         if !scheduler.arena.is_valid(id) {
             continue;
         }
+        // A departure is inherited, so the purge waits for the whole subtree: an inner run that is
+        // longer than the outer one is still painting, and purging here would cut it. The node
+        // keeps its landed run — it is already drawn at its exit target — and the check is retried
+        // next frame, for free, because it is still `Leaving`.
+        if scheduler.arena.descendants_departing(id) {
+            continue;
+        }
         tracing::debug!("riode: presence exit complete, purging {:?}", id);
         purge_node(&scheduler.runtime, &mut scheduler.arena, &mut scheduler.router, id);
     }
