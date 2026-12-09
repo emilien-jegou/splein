@@ -19,14 +19,21 @@ impl Batch {
     ) -> bool {
         let current_frame = self.frame;
         let moving = match self.text_motion.get(&run_id) {
+            // Already decided on this frame. The same run can be emitted more than once per
+            // frame (a mid-stream repack rolls the batch back and re-emits it), and asking the
+            // question twice must not change the answer: the stored verdict is returned, and the
+            // `last_y` it was derived from is left alone.
+            Some(motion) if motion.frame == current_frame => motion.moving,
             Some(motion) if motion.frame + 1 == current_frame => {
                 (screen_y - motion.last_y).abs() > 0.001
             }
             _ => false,
         };
-        if sharp {
-            self.text_motion
-                .insert(run_id, TextMotion::tracking(run, screen_y, current_frame));
+        if sharp && self.text_motion.get(&run_id).is_none_or(|m| m.frame != current_frame) {
+            self.text_motion.insert(
+                run_id,
+                TextMotion::tracking(run, screen_y, current_frame, moving),
+            );
         }
         sharp && moving
     }

@@ -60,15 +60,30 @@ pub(super) struct TextMotion {
     _run: Arc<riode::scene::GlyphRun>,
     pub(crate) last_y: f32,
     pub(crate) frame: u64,
+    /// The verdict this entry reached on `frame`, kept so every emission of the run in that
+    /// frame reads the same answer.
+    ///
+    /// A chunk is emitted more than once per frame (a repack mid-stream rolls the batch back and
+    /// re-emits it). Re-deriving the verdict from `last_y` on the second emission compares this
+    /// frame's position against this frame's position, so the run reads as stationary and its Y
+    /// quantization — and with it the atlas slot family — changes between two emissions of the
+    /// same text in one frame.
+    pub(crate) moving: bool,
 }
 
 impl TextMotion {
     /// Tracks `run` at `last_y` on `frame`, holding the run for the entry's lifetime.
-    pub(crate) fn tracking(run: &Arc<riode::scene::GlyphRun>, last_y: f32, frame: u64) -> Self {
+    pub(crate) fn tracking(
+        run: &Arc<riode::scene::GlyphRun>,
+        last_y: f32,
+        frame: u64,
+        moving: bool,
+    ) -> Self {
         Self {
             _run: Arc::clone(run),
             last_y,
             frame,
+            moving,
         }
     }
 }
