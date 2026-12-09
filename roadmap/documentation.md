@@ -665,14 +665,6 @@ Ten page defects came out of the half that had never been compiled:
 
 ## Queued from features
 
-- [ ] **`10Transitions` — a departure is inherited, and it waits for its subtree.** `presence.md`'s
-  first half landed (2026-12-16): removing a box now starts *every* `exit=` declaration inside it, so a
-  component that animates itself out from an element in its own body departs with the box its parent
-  removed — and the purge waits until nothing in the subtree is still leaving, so a longer inner run is
-  no longer truncated. `10Transitions` teaches `exit=`/`enter=` from the holder's side only; it should
-  say the declaration travels down (the removal is the unit) and that the outer box's own run, when it
-  has none, is what holds the subtree.
-
 - [ ] **`66Images` — the cut, and `shape` as a value.** `<img squircle=12 />` now cuts the picture's
   own pixels: a leaf's shape stops being paint and becomes the crop of the replaced quad, and the
   page teaches `rounded`/`squircle`/`shape="rounded tl tr br bl"` as the three spellings of it, next

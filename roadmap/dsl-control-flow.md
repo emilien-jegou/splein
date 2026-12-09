@@ -57,20 +57,6 @@ erroring. `child_control_flow_probe::the_match_tag_form_builds_the_same_arms` an
 
 ## Migration and docs
 
-- [!] 🧭 **Removing the legacy tags** — deferred on one dependency, now settled in design: `presence=`
-  was the only thing `<if>` had that a bare chain could not express, and it is replaced by
-  `use_exit`/`use_exit_block` in `presence.md`. When that lands, this becomes pure deletion: drop the
-  tag extractors, refuse `<if>`/`<match>`/`<for>`/`<case>`/`<else>` with a message naming the bare
-  form, sweep the 13 pages that still write them — 49 tag-shaped occurrences, prose mentions included,
-  counted on 2026-12-16: `01ViewMacro`, `02Group`, `08Scroll`, `10Transitions`, `21AutoGrid`,
-  `31KeyedFor`, `33DynamicProp`, `34Visible`, `36ControlFlow`, `45Router`, `51Portal`, `60WhyRioe`,
-  `61ComingFromReact` (`31KeyedFor` and `21AutoGrid` teach the tag in their hero, which is the
-  inconsistency `36ControlFlow` records) — and delete its "## The tag form" section.
-  - Why deferred: the tags cannot go before the thing they uniquely carry exists; deleting them first
-    would delete `presence` with them.
-  - Where: `engine/{if_node,match_node,for_node}.rs` (the tag extractors), `if_branches.rs`,
-    `flow_util.rs`, `documentation/src/components/sections/{36ControlFlow,31KeyedFor,21AutoGrid}.mdx`.
-  - Needs: `roadmap/presence.md` — the exit contract.
 - [ ] 👁️ **Hand off a human visual/runtime check** — the parser work is done and every claim above is
   pinned headless; what no test can say is that a branch's pixels land where the tag's did. Run
   `devenv shell -c "spleen nu scripts/toolbox.nu example demo1"` with an `if`/`match`/`for` in the hot
