@@ -74,6 +74,13 @@ impl LeafShape for VectorShape {
         config.paint(input.ctx, input.bounds);
     }
 
+    /// The stroke says how far its ribbon paints outside the path; a fill paints inside the box and
+    /// adds nothing. The bound assumes the path is drawn at its own size, which is what a `<vec>`
+    /// sizes itself to when no box is given — a stretched-up box scales the ribbon with it.
+    fn ink_reach(&self, config: &Self::Config, _style: &NodeStyle, _state: &NodeState) -> f32 {
+        config.stroke.as_ref().map_or(0.0, PathStroke::ink_reach)
+    }
+
     /// The paint drain: a live colour or stroke is restated into the config, and the dirt it reports
     /// is what makes the frame re-stamp the path.
     ///
@@ -259,6 +266,10 @@ impl VectorElement {
         self
     }
 }
+
+#[cfg(test)]
+#[path = "vector_ink_tests.rs"]
+mod vector_ink_tests;
 
 #[cfg(test)]
 mod vector_tests {

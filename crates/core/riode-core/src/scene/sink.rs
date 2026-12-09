@@ -296,12 +296,14 @@ pub fn lower_chunk(commands: &[SceneCommand], base: &Transform, sink: &mut impl 
                     transform: stack.transform(),
                 });
             }
-            SceneCommand::DrawAfterChildren { rect, paint } => {
-                // The overlay only paints: its box is already the coverage
-                // box the compiler computed, so it is both boxes here.
+            SceneCommand::DrawAfterChildren {
+                rect,
+                extent,
+                paint,
+            } => {
                 sink.after_children(&PlacedMaterial {
                     rect: *rect,
-                    extent: *rect,
+                    extent: *extent,
                     paint,
                     transform: stack.transform(),
                 });

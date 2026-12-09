@@ -83,7 +83,10 @@ pub enum SceneCommand {
     },
     /// `after_children` overlay stamped directly after inline children.
     DrawAfterChildren {
+        /// The node's own box: what the overlay's geometry resolves against.
         rect: ResolvedRect,
+        /// That box grown by the paint's outsets: the quad the draw has to cover.
+        extent: ResolvedRect,
         paint: LayerPaint,
     },
     DrawGlyphs {
@@ -180,9 +183,14 @@ pub fn hash_commands(commands: &[SceneCommand]) -> u64 {
                 hash_chain(paint.after_children.as_ref().map(|c| &c.passes), &mut h);
                 hash_chain(paint.composite.as_ref().map(|c| &c.passes), &mut h);
             }
-            SceneCommand::DrawAfterChildren { rect, paint } => {
+            SceneCommand::DrawAfterChildren {
+                rect,
+                extent,
+                paint,
+            } => {
                 15u8.hash(&mut h);
                 rect_bits(rect).hash(&mut h);
+                rect_bits(extent).hash(&mut h);
                 hash_chain(paint.after_children.as_ref().map(|c| &c.passes), &mut h);
             }
             SceneCommand::DrawImage {

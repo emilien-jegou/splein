@@ -181,12 +181,20 @@ impl Pass for Glass {
         self.frost_reach()
     }
 
+    /// Every displacement the body writes, summed: the lens's peak travel, the frost kernel's
+    /// footprint, and the splay's sideways carry. All three move a sample, so all three widen the
+    /// capture; leaving one out clamps the tap that asks for it, and the pass reads its own edge
+    /// outward instead of the backdrop — which is what a wide splay looks like when it is missing.
     fn reach(&self, geo: &Geo) -> Reach {
         Reach::sampling(Outsets::all(
-            self.peak_displacement(geo) + self.frost_reach() + 1.0,
+            self.peak_displacement(geo) + self.frost_reach() + self.splay_reach(geo) + 1.0,
         ))
     }
 }
+
+#[cfg(test)]
+#[path = "reach_tests.rs"]
+mod reach_tests;
 
 #[derive(Clone, Copy, Debug, PartialEq, ViewProps)]
 #[prop(name = glass, order = 600, ctor = new, args = Glass)]

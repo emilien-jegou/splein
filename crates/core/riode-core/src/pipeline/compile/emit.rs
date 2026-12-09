@@ -82,7 +82,8 @@ pub(crate) fn exit_node_frame(
 ) {
     if let Some(overlay) = &layer.overlay {
         chunk.push(SceneCommand::DrawAfterChildren {
-            rect: layer.extent,
+            rect: layer.rect,
+            extent: layer.extent,
             paint: overlay.clone(),
         });
     }

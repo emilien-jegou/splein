@@ -98,10 +98,12 @@ pub(super) fn translate_op(op: Op, translation: Option<Point>) -> Op {
         },
         Op::Chain {
             region,
+            content,
             paint,
             scissor,
         } => Op::Chain {
             region: shift_rect(region, t.x, t.y),
+            content: shift_rect(content, t.x, t.y),
             paint,
             scissor: shift_opt(&scissor, t.x, t.y),
         },

@@ -14,14 +14,14 @@ struct OutsetStrokeUniforms {
 fn pass_apply(payload: ptr<function, FragmentPayload>, uniforms: OutsetStrokeUniforms) {
     // The node box inside the coverage region: `geo.width/height` is the region, grown by the
     // paint's outsets, and resolving a silhouette against it would inflate the ring by that band.
-    let origin = vec2<f32>(geo.content_x, geo.content_y);
+    // `local` is already the box's own space, so the box starts at zero in it.
     let size = vec2<f32>(geo.content_width, geo.content_height);
     let gap = uniforms.geometry.y * geo.dpr;
 
     // The stroked box is the node box grown by the gap on every side, so the annulus lands
     // between `gap - width/2` and `gap + width/2` outside the shape.
     let half = size * 0.5 + vec2<f32>(gap, gap);
-    let p = (*payload).local - (origin + size * 0.5);
+    let p = (*payload).local - size * 0.5;
 
     // Radii grow with the box so a rounded ring stays concentric instead of pinching at the corners.
     var r = min(uniforms.geometry.z * geo.dpr + gap, min(half.x, half.y));

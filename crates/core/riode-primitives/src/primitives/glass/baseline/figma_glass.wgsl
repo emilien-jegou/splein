@@ -82,7 +82,7 @@ fn glass_field(p: vec2<f32>, half_size: vec2<f32>, radius: f32, n: f32) -> f32 {
 
 /// This corner's radius, in device px.
 fn glass_corner_radius(local: vec2<f32>, geo: ElementGeo, uniforms: GlassUniforms) -> f32 {
-    let half_size = vec2<f32>(geo.width, geo.height) * 0.5;
+    let half_size = vec2<f32>(geo.content_width, geo.content_height) * 0.5;
     var radius = uniforms.radii.x;
     if (local.x > 0.0 && local.y < 0.0) {
         radius = uniforms.radii.y;
@@ -108,7 +108,7 @@ fn glass_field_at(
     uniforms: GlassUniforms,
     radius_scale: f32,
 ) -> f32 {
-    let half_size = vec2<f32>(geo.width, geo.height) * 0.5;
+    let half_size = vec2<f32>(geo.content_width, geo.content_height) * 0.5;
     let radius = clamp(
         glass_corner_radius(local, geo, uniforms) * radius_scale,
         0.0,
@@ -204,8 +204,9 @@ fn pass_color(
     geo: ElementGeo,
     uniforms: GlassUniforms,
 ) -> vec4<f32> {
-    let half_size = vec2<f32>(geo.width, geo.height) * 0.5;
-    let local = sample_pos - (vec2<f32>(geo.x, geo.y) + half_size);
+    let half_size = vec2<f32>(geo.content_width, geo.content_height) * 0.5;
+    // The box's own space: `local` is centred on the element, not on the grown quad.
+    let local = sample_pos - (element_box().xy + half_size);
     let d = glass_distance(local, geo, uniforms);
     // One device pixel of coverage, as the reference covers its outermost pixel fully.
     let coverage = sdf_coverage(d);

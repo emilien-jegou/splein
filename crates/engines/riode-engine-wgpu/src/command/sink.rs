@@ -267,6 +267,7 @@ impl SceneSink for WgpuSink<'_> {
         };
         self.batch.ops.push(Op::Chain {
             region,
+            content: transform_region(t, &m.rect),
             paint: m.paint.clone(),
             scissor,
         });

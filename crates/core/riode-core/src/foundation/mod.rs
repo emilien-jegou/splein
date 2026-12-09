@@ -15,6 +15,9 @@ pub mod color;
 #[cfg(test)]
 #[path = "color_display_tests.rs"]
 mod color_display_tests;
+#[cfg(test)]
+#[path = "layer_paint_tests.rs"]
+mod layer_paint_tests;
 pub mod constraints;
 pub mod content;
 pub mod display;

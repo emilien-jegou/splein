@@ -36,10 +36,15 @@ pub(crate) fn dependencies(chunk: &riode::scene::SceneChunk) -> Vec<Dependency> 
     for command in chunk.commands.iter() {
         match command {
             SceneCommand::BeginLayer {
-                extent, paint, ..
+                rect,
+                extent,
+                paint,
+                ..
             } => {
                 let backdrop = paint.reads_backdrop();
-                let geo = Geo::new(extent.width, extent.height, [0.0; 4], 0.0);
+                // The box, not the coverage quad: a pass resolves its geometry against the
+                // element, and every reach is a distance from that edge.
+                let geo = Geo::new(rect.width, rect.height, [0.0; 4], 0.0);
                 let insets = paint.sampling_insets(&geo);
                 if backdrop || insets != Outsets::ZERO {
                     let region = paint_box(extent);
@@ -66,6 +71,21 @@ pub(crate) fn dependencies(chunk: &riode::scene::SceneChunk) -> Vec<Dependency> 
 /// Whether this chunk holds a layer whose output depends on texels it does not own.
 pub(crate) fn reads_at_a_distance(chunk: &riode::scene::SceneChunk) -> bool {
     !dependencies(chunk).is_empty()
+}
+
+/// Every texel whose change can alter `chunk`'s output: its bounds, widened by each layer's
+/// declared sampling reach.
+///
+/// This is the rect damage has to be tested against, and it is not `chunk.bounds`: a lens reads
+/// its kernel's width outside its own box, so a change in that band changes what the lens paints
+/// while touching nothing the chunk owns. Testing `bounds` alone is why the band under a card
+/// could go stale while the card was never selected for repaint.
+pub(crate) fn read_region(chunk: &riode::scene::SceneChunk) -> ResolvedRect {
+    dependencies(chunk)
+        .iter()
+        .fold(chunk.bounds, |region, dependency| {
+            region.union(&dependency.footprint)
+        })
 }
 
 /// The paint box of a layer, floor/ceil-ed out to whole logical px so a fractional box cannot leave
@@ -116,11 +136,14 @@ pub(crate) fn expand_unclipped_rebuilds(scene: &Scene, damage: &mut DamageRegion
         let before = pending.len();
         pending.retain(|&index| {
             let bounds = scene[index].bounds;
+            // What the chunk *reads*, not what it owns: a reach extends the trigger, and the
+            // repaint it triggers is still the chunk's own bounds.
+            let reach = read_region(&scene[index]);
             let known = damage.rects();
-            if known.iter().any(|rect| rect.contains_rect(&bounds)) {
+            if known.iter().any(|rect| rect.contains_rect(&reach)) {
                 return false;
             }
-            if known.iter().any(|rect| rect.overlaps(&bounds)) {
+            if known.iter().any(|rect| rect.overlaps(&reach)) {
                 damage.push(bounds);
                 return false;
             }

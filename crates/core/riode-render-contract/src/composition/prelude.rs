@@ -6,8 +6,8 @@ struct FragmentPayload {
     color: vec4<f32>,     // Accumulated premultiplied color
     dist: f32,            // Signed distance to element edge (SDF)
     pos: vec2<f32>,       // Device-space position, the same absolute pixels in every phase
-    local: vec2<f32>,     // The same fragment in its element's (or target's) own texel space
-    uv: vec2<f32>,        // Normalized box coordinate [0.0..1.0]
+    local: vec2<f32>,     // The same fragment in the element box's own space: [0, box] inside it
+    uv: vec2<f32>,        // The same, normalized: [0.0..1.0] over the box, outside it in the band
     normal: vec3<f32>,    // Surface normal vector (derived from SDF gradient / lens)
     backdrop: vec4<f32>,  // One sample of the parent capture at this pixel
 };
@@ -206,14 +206,24 @@ pub(crate) const SURFACE_PROLOGUE: &str = r#"
 fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     var payload: FragmentPayload;
     payload.color = vec4<f32>(0.0);
+    // The element's own box, in the frame `in.uv` spans: `xy` is the box's corner inside the quad.
+    // `geo.width/height` is the quad — the box *grown* by every outward-painting pass the paint
+    // declares — so a pass that measured the quad would paint that whole band itself and no
+    // shadow, stroke or halo underneath it would ever be visible.
+    let box_local = vec4<f32>(
+        geo.content_x,
+        geo.content_y,
+        max(geo.content_width, 1.0),
+        max(geo.content_height, 1.0),
+    );
     // Element-local, then device-absolute: an SDF is written against the element, a capture
     // against the surface, and neither has to know which phase it is running in.
-    payload.local = in.uv * vec2<f32>(geo.width, geo.height);
-    payload.pos = vec2<f32>(geo.x, geo.y) + payload.local;
-    payload.uv = in.uv;
+    payload.local = in.uv * vec2<f32>(geo.width, geo.height) - box_local.xy;
+    payload.pos = element_box().xy + payload.local;
+    payload.uv = payload.local / box_local.zw;
     payload.normal = vec3<f32>(0.0, 0.0, 1.0);
 
-    let half_dim = vec2<f32>(geo.width, geo.height) * 0.5;
+    let half_dim = box_local.zw * 0.5;
     let p = payload.local - half_dim;
     let d = abs(p) - half_dim;
     payload.dist = length(max(d, vec2<f32>(0.0))) + min(max(d.x, d.y), 0.0);

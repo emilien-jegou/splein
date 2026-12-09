@@ -14,7 +14,7 @@ use riode::foundation::{Approximation, Geo, Pass};
 /// density like every other authored length.
 pub const MASK_BOX_WGSL: &str = r#"
 fn pass_apply(payload: ptr<function, FragmentPayload>, uniforms: vec4<f32>) {
-    let half_dim = vec2<f32>(geo.width, geo.height) * 0.5;
+    let half_dim = vec2<f32>(geo.content_width, geo.content_height) * 0.5;
     // `uv` is the box's own normalized coordinate in every phase, which is what makes one mask
     // stage usable from a surface pass and from a layer composite without a second body.
     let p = ((*payload).uv - vec2<f32>(0.5)) * half_dim * 2.0;
@@ -72,7 +72,7 @@ impl Pass for MaskBox {
 /// nothing a mask edge can show.
 pub const MASK_ELLIPSE_WGSL: &str = r#"
 fn pass_apply(payload: ptr<function, FragmentPayload>, uniforms: vec4<f32>) {
-    let half_dim = max(vec2<f32>(geo.width, geo.height) * 0.5, vec2<f32>(1.0));
+    let half_dim = max(vec2<f32>(geo.content_width, geo.content_height) * 0.5, vec2<f32>(1.0));
     let p = ((*payload).uv - vec2<f32>(0.5)) * half_dim * 2.0;
     let dist = (length(p / half_dim) - 1.0) * min(half_dim.x, half_dim.y);
     let feather = uniforms.x * geo.dpr;
@@ -129,7 +129,7 @@ impl Pass for MaskEllipse {
 /// to say `angle` and `width` than to build a rotated rect and carry its transform into the mask.
 pub const MASK_BAND_WGSL: &str = r#"
 fn pass_apply(payload: ptr<function, FragmentPayload>, uniforms: vec4<f32>) {
-    let half_dim = max(vec2<f32>(geo.width, geo.height) * 0.5, vec2<f32>(1.0));
+    let half_dim = max(vec2<f32>(geo.content_width, geo.content_height) * 0.5, vec2<f32>(1.0));
     let p = ((*payload).uv - vec2<f32>(0.5)) * half_dim * 2.0;
     let dir = vec2<f32>(cos(uniforms.x), sin(uniforms.x));
     // Distance across the band, in device px: the projection onto the band's normal, less half

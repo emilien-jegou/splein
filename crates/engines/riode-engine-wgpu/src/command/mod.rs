@@ -74,7 +74,10 @@ pub(crate) enum Op {
     },
     /// `after_children` overlay stamped in the current pass.
     Chain {
+        /// The box the stamp must cover (the paint outsets).
         region: ResolvedRect,
+        /// The node's own box: the overlay's geometry resolved against it.
+        content: ResolvedRect,
         paint: LayerPaint,
         scissor: Option<ResolvedRect>,
     },

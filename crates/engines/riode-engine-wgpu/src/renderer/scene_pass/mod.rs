@@ -163,6 +163,7 @@ struct RetainedHit<'a> {
 
 struct OverlayOp<'a> {
     region: &'a ResolvedRect,
+    content: &'a ResolvedRect,
     paint: &'a LayerPaint,
     scissor: &'a Option<ResolvedRect>,
 }
@@ -744,6 +745,7 @@ impl<'a> ScenePassExecutor<'a> {
     ) {
         let OverlayOp {
             region,
+            content,
             paint,
             scissor,
         } = op;
@@ -753,7 +755,7 @@ impl<'a> ScenePassExecutor<'a> {
             runner,
             PhaseDraw {
                 region,
-                content: None,
+                content: Some(content),
                 paint,
                 phase: riode_render_contract::GroupPhase::Overlay,
                 scissor: *scissor,
@@ -1302,6 +1304,7 @@ impl<'a> ScenePassExecutor<'a> {
             Op::BaseQuads { start, count } => self.base_quads(state, *start, *count),
             Op::Chain {
                 region,
+                content,
                 paint,
                 scissor,
             } => self.after_children(
@@ -1309,6 +1312,7 @@ impl<'a> ScenePassExecutor<'a> {
                 enc_ptr,
                 OverlayOp {
                     region,
+                    content,
                     paint,
                     scissor,
                 },

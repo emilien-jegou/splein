@@ -141,9 +141,10 @@ impl<'a> MaterialRunner<'a> {
                 capture.extent.1 as f32,
             ],
             capture.ratio,
-            // An effect pass declares no boundary, so it reads the capture the way every paint did
-            // before the policy was declarable. Widening it is a parameter, not a second path.
-            riode::foundation::Boundary::default().id(),
+            // What a read outside the capture means (II.10.1). A composite pass reads the capture
+            // like any other, so the paint's declaration governs here too: the phase is a different
+            // executor, not a different policy.
+            paint.boundary.id(),
         )
         .lanes();
         self.buffers

@@ -32,15 +32,16 @@ impl LayoutNode {
         active_clip.map_or(bounds, |clip| clip.restrict(&bounds))
     }
 
-    /// How far past its box this node's own paint reaches: the paint bundle's stages, or the leaf's
-    /// own ink when that is wider (a shadowed glyph run, a stroke).
+    /// How far past its box the leaf's own ink reaches (a shadowed glyph run, a stroke).
+    ///
+    /// One number, because a leaf paints ink and does not say which side it lands on. A paint
+    /// bundle is the opposite: its stages declare a per-edge [`Outsets`], and flattening that to
+    /// its largest edge over-paints every other side by the difference.
     #[inline]
-    fn ink_reach(&self) -> f32 {
-        let ink = self
-            .kind
+    fn leaf_ink(&self) -> f32 {
+        self.kind
             .primitive()
-            .map_or(0.0, |primitive| primitive.ink_reach(&self.style, &self.state));
-        self.style.paint.outsets(&self.geo()).largest().max(ink)
+            .map_or(0.0, |primitive| primitive.ink_reach(&self.style, &self.state))
     }
 
     /// Painted bounds: the node box grown by every outward-painting stage
@@ -53,11 +54,14 @@ impl LayoutNode {
     ) -> ResolvedRect {
         let geo = self.geo();
         let boxed = ResolvedRect::new(0.0, 0.0, geo.width(), geo.height());
+        // Per edge: a shadow offset 8 px down and blurred 32 reaches 40 down and 24 up, and the
+        // two are different rects. Taking the largest edge for all four repainted ~16 px of
+        // untouched screen on every side of every shadowed card, every frame.
         let reached = self
             .style
             .paint
             .outsets(&geo)
-            .max(Outsets::all(self.ink_reach()))
+            .max(Outsets::all(self.leaf_ink()))
             .grow(&boxed);
         let corners = [
             Point::new(reached.x, reached.y),

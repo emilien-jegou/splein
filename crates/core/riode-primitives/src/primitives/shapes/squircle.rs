@@ -5,7 +5,7 @@ use riode_prop_macros::ViewProps;
 
 pub const SQUIRCLE_WGSL: &str = r#"
 fn pass_apply(payload: ptr<function, FragmentPayload>, uniforms: vec4<f32>) {
-    let half_dim = vec2<f32>(geo.width, geo.height) * 0.5;
+    let half_dim = vec2<f32>(geo.content_width, geo.content_height) * 0.5;
     let p = (*payload).local - half_dim;
 
     // Radius in physical device pixels

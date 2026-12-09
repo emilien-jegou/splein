@@ -74,7 +74,23 @@ impl PathStroke {
         }
         self.dash_len = u8::try_from(pattern.len().min(4)).unwrap_or(4);
     }
+
+    /// How far this stroke's ribbon paints outside its own path, in logical px.
+    ///
+    /// The ribbon is centred on the path, so half of it is always outside. A mitre reaches
+    /// `MITRE_LIMIT × half` from the vertex before the join bevels, and that is the further of the
+    /// two. It is the bound the node's bounds need: a `<vec>` that declares nothing here has its
+    /// outer band outside the chunk's cull rect, the damage rect and the clip a partial repaint is
+    /// scissored to, so a moving path leaves a smear of its old outline.
+    pub fn ink_reach(&self) -> f32 {
+        self.width * 0.5 * MITRE_LIMIT
+    }
 }
+
+/// The joint limit the tessellator applies, as a multiple of the half-width: a mitre that would
+/// reach further is cut back to a bevel (the SVG default, and what
+/// [`triangulate`](super::path::triangulate) implements).
+pub const MITRE_LIMIT: f32 = 4.0;
 
 /// A stroke authored as one value: `(width, colour)` in code, `"2 #ff0000"` as an attribute.
 ///

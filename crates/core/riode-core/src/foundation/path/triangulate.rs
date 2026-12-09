@@ -72,7 +72,7 @@ fn join_contour(pts: &[(f32, f32)], half: f32, out: &mut Vec<[f32; 2]>) {
         out.push([b.0, b.1]);
         out.push(c1);
         out.push(c2);
-        if reach2 <= (half * 4.0) * (half * 4.0) {
+        if reach2 <= (half * super::MITRE_LIMIT) * (half * super::MITRE_LIMIT) {
             out.push(c1);
             out.push(m);
             out.push(c2);

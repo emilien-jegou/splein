@@ -2742,6 +2742,7 @@ dependencies = [
  "riode-engine-wgpu",
  "riode-render-contract",
  "riode-shared",
+ "swash",
  "tracing",
 ]
 

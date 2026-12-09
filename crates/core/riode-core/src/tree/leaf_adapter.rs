@@ -58,6 +58,16 @@ pub trait LeafShape: 'static {
 
     fn refit_to_width(&self, _config: &Self::Config, _input: LeafRefit<'_>) {}
 
+    /// How far past its box this leaf paints ink, in logical px.
+    ///
+    /// A leaf that draws outside its box has to say so: the number becomes the node's bounds, and
+    /// the bounds are the chunk's cull rect, the damage rect and the clip a partial repaint is
+    /// scissored to. A stroke ribbon is drawn centred on its path, so half of it is always outside,
+    /// and a declaration that stops at the box loses that half on every partial frame.
+    fn ink_reach(&self, _config: &Self::Config, _style: &NodeStyle, _state: &NodeState) -> f32 {
+        0.0
+    }
+
     /// Updates config from measure/layout-domain bindings.
     fn update_bindings(&self, _config: &mut Self::Config, _bindings: &NodeBindings) -> bool {
         false
@@ -142,6 +152,11 @@ impl<S: LeafShape> Primitive for LeafAdapter<S> {
                 bounds,
             },
         );
+    }
+
+    fn ink_reach(&self, style: &NodeStyle, state: &NodeState) -> f32 {
+        self.shape
+            .ink_reach(&self.config.borrow(), style, state)
     }
 
     fn update_bindings(&self, bindings: &NodeBindings) -> bool {

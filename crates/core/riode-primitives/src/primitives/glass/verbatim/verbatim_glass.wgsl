@@ -58,8 +58,9 @@ fn pass_color(
     geo: ElementGeo,
     u: VerbatimGlassUniforms,
 ) -> vec4<f32> {
-    let half_size = vec2<f32>(geo.width, geo.height) * 0.5;
-    let local = sample_pos - vec2<f32>(geo.x, geo.y);
+    let half_size = vec2<f32>(geo.content_width, geo.content_height) * 0.5;
+    // The box's own space: the box starts at its own corner, not at the grown quad's.
+    let local = sample_pos - element_box().xy;
     let k = geo.dpr;
     let radius = u.edge.z * k;
     let band = u.optics.x * k;

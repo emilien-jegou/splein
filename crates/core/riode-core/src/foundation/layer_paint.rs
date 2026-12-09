@@ -62,11 +62,40 @@ impl LayerPaint {
     /// paint box grown by 26 px, or it draws shadow into a clip that is too small and loses
     /// the other three edges. Sampling reach (`Reach::inset`) is *not* paint: it bounds the
     /// backdrop capture, and growing the silhouette by it would enlarge the effect.
+    ///
+    /// The shape slot counts, and it counts against the geo *it resolves* — the same answer
+    /// [`Self::sampling_insets`] gives. A shape pass can paint outward (`shape={ShapeContainer::
+    /// new(Stroke::new(8.0, …))}` is the typed door), and a slot that reaches in one fold and not
+    /// the other is a band clipped off by the layer region, the draw quad and the damage rect at
+    /// once. The mask is coverage that only multiplies alpha, so it adds no geometry.
     pub fn outsets(&self, geo: &Geo) -> Outsets {
-        self.chains()
-            .fold(Outsets::ZERO, |outsets, chain| {
-                outsets.max(chain.reach(geo).outset)
-            })
+        let geo = self.resolve_shape_geo(*geo);
+        self.reaches(&geo).0
+    }
+
+    /// The two reaches of this bundle, per edge, folded over the same phases: `(outset, inset)`.
+    ///
+    /// One fold because the two questions are asked of the same set of passes, and because the
+    /// answer to "which slots count" has to be one answer. A phase that reaches in one direction
+    /// and is missing from the other is a declaration the renderer then ignores.
+    fn reaches(&self, geo: &Geo) -> (Outsets, Outsets) {
+        let chains = self.chains().fold(
+            (Outsets::ZERO, Outsets::ZERO),
+            |(outsets, insets), chain| {
+                let reach = chain.reach(geo);
+                (outsets.max(reach.outset), insets.max(reach.inset))
+            },
+        );
+        let shape = self.shape.as_ref().map_or((Outsets::ZERO, Outsets::ZERO), |shape| {
+            shape
+                .passes()
+                .iter()
+                .fold((Outsets::ZERO, Outsets::ZERO), |(outsets, insets), pass| {
+                    let reach = pass.reach(geo);
+                    (outsets.max(reach.outset), insets.max(reach.inset))
+                })
+        });
+        (chains.0.max(shape.0), chains.1.max(shape.1))
     }
 
     /// How far past its own box the bundle's passes *sample*, per edge.
@@ -80,20 +109,12 @@ impl LayerPaint {
     /// reader that lives in the shape phase contributes the same dependency.
     pub fn sampling_insets(&self, geo: &Geo) -> Outsets {
         let geo = self.resolve_shape_geo(*geo);
-        let chains = self
-            .chains()
-            .fold(Outsets::ZERO, |insets, chain| insets.max(chain.reach(&geo).inset));
-        let shape = self.shape.as_ref().map_or(Outsets::ZERO, |shape| {
-            shape
-                .passes()
-                .iter()
-                .fold(Outsets::ZERO, |insets, pass| insets.max(pass.reach(&geo).inset))
-        });
+        let (_, insets) = self.reaches(&geo);
         let mask = self
             .mask
             .as_ref()
             .map_or(Outsets::ZERO, |mask| mask.sampling_insets(&geo));
-        chains.max(shape).max(mask)
+        insets.max(mask)
     }
 
     /// The resolution this node's own layer is materialised at, `1.0` when unspecified.

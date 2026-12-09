@@ -356,9 +356,9 @@ fn pass_apply(payload: ptr<function, FragmentPayload>, uniforms: ShadowUniforms)
         return;
     }
     let dpr = geo.dpr;
-    let content_origin = vec2<f32>(geo.content_x, geo.content_y);
     let content_size = vec2<f32>(geo.content_width, geo.content_height);
-    let center = content_origin + content_size * 0.5;
+    // `local` is the element box's own space, so the box's centre is half of it.
+    let center = content_size * 0.5;
     let spread = uniforms.params.x * dpr;
     let half_size = max(content_size * 0.5 + vec2<f32>(spread), vec2<f32>(0.0));
     let radii = max(uniforms.radii * dpr + vec4<f32>(spread), vec4<f32>(0.0));

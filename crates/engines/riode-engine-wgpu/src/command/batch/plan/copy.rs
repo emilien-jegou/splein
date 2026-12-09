@@ -144,10 +144,12 @@ Op::BeginLayer {
         },
         Op::Chain {
             region,
+            content,
             paint,
             scissor,
         } => Op::Chain {
             region: *region,
+            content: *content,
             paint: paint.clone(),
             scissor: *scissor,
         },

@@ -26,7 +26,7 @@ fn pass_apply(payload: ptr<function, FragmentPayload>, u: GradientUniforms) {
     // The gradient line, in CSS's own angle convention: 0deg is up, 90deg is right, and the box
     // is not square, so the line's length is the box projected on the direction.
     let dir = vec2<f32>(u.params.y, u.params.z);
-    let box = max(vec2<f32>(geo.width, geo.height), vec2<f32>(1.0));
+    let box = max(vec2<f32>(geo.content_width, geo.content_height), vec2<f32>(1.0));
     let span = max(abs(dir.x) * box.x + abs(dir.y) * box.y, 1e-4);
     let offset = dot(((*payload).uv - vec2<f32>(0.5)) * box, dir) / span;
     let t = clamp(0.5 + offset, 0.0, 1.0);
@@ -81,7 +81,7 @@ fn pass_apply(payload: ptr<function, FragmentPayload>, u: GradientUniforms) {
 
     // The circle, in box space: the center is a fraction of the box, the radius
     // is pixels, and `t` is the pixel's distance from the center over it.
-    let box = max(vec2<f32>(geo.width, geo.height), vec2<f32>(1.0));
+    let box = max(vec2<f32>(geo.content_width, geo.content_height), vec2<f32>(1.0));
     let center = vec2<f32>(u.params.y, u.params.z) * box;
     let radius = max(u.params.w, 1e-4);
     let t = clamp(distance((*payload).uv * box, center) / radius, 0.0, 1.0);

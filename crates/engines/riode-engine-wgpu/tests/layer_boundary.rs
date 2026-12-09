@@ -46,7 +46,15 @@ fn solid(rect: ResolvedRect, color: u32) -> SceneCommand {
     }
 }
 
-fn scene(boundary: Boundary) -> Scene {
+/// Which phase the reading pass lands in. The two are drawn by different executors, and the
+/// declaration has to reach the shader from both.
+#[derive(Clone, Copy, PartialEq)]
+enum Phase {
+    Surface,
+    Composite,
+}
+
+fn scene(boundary: Boundary, phase: Phase) -> Scene {
     let (x, y, w, h) = BOX;
     let boxed = ResolvedRect::new(x, y, w, h);
     let mut scene = Scene::new();
@@ -68,10 +76,17 @@ fn scene(boundary: Boundary) -> Scene {
         id: LayerId(1),
         rect: boxed,
         extent: boxed,
-        paint: LayerPaint {
-            boundary,
-            surface: Some(Chain::from_boxes(vec![Box::new(LookRightBoundary)])),
-            ..LayerPaint::default()
+        paint: match phase {
+            Phase::Surface => LayerPaint {
+                boundary,
+                surface: Some(Chain::from_boxes(vec![Box::new(LookRightBoundary)])),
+                ..LayerPaint::default()
+            },
+            Phase::Composite => LayerPaint {
+                boundary,
+                composite: Some(Chain::from_boxes(vec![Box::new(LookRightBoundary)])),
+                ..LayerPaint::default()
+            },
         },
     });
     chunk.push(SceneCommand::EndLayer { id: LayerId(1) });
@@ -79,9 +94,14 @@ fn scene(boundary: Boundary) -> Scene {
     scene
 }
 
-fn render(boundary: Boundary) -> Vec<u8> {
+fn render(boundary: Boundary, phase: Phase) -> Vec<u8> {
     let (mut renderer, mut readback) = renderer();
-    paint(&mut renderer, &mut readback, &scene(boundary), &full_damage())
+    paint(
+        &mut renderer,
+        &mut readback,
+        &scene(boundary, phase),
+        &full_damage(),
+    )
 }
 
 /// The last column of the layer, where its whole read is past the parent.
@@ -91,8 +111,8 @@ const NEAR: usize = WIDTH as usize - 90;
 
 #[test]
 fn a_read_past_the_capture_obeys_the_declared_boundary() {
-    let clamped = render(Boundary::Clamp);
-    let transparent = render(Boundary::Transparent);
+    let clamped = render(Boundary::Clamp, Phase::Surface);
+    let transparent = render(Boundary::Transparent, Phase::Surface);
 
     // The probe itself: inside the capture, both policies read the same blue. Without this the
     // test could pass on a scene that never rendered the layer at all.
@@ -137,7 +157,7 @@ fn a_read_past_the_capture_obeys_the_declared_boundary() {
 /// later change makes the copy cover the whole surface, this is what will fail and say so.
 #[test]
 fn a_uv_folded_inside_the_texture_can_still_be_outside_the_copy() {
-    let clamped = pixel(&render(Boundary::Clamp), INSIDE, ROW);
+    let clamped = pixel(&render(Boundary::Clamp, Phase::Surface), INSIDE, ROW);
     assert!(
         clamped[1] > 200 && clamped[2] < 60,
         "the clamped read should hold the capture's green edge outward; got {clamped:?}"
@@ -145,9 +165,28 @@ fn a_uv_folded_inside_the_texture_can_still_be_outside_the_copy() {
     // The wrapped position, read through the shader's own arithmetic, is a region the copy never
     // filled - so it is black, and no reader can tell it from a real black backdrop. That is why
     // repeat and mirror are not in `Boundary`.
-    let wrapped = pixel(&render(Boundary::Transparent), INSIDE, ROW);
+    let wrapped = pixel(&render(Boundary::Transparent, Phase::Surface), INSIDE, ROW);
     assert!(
         wrapped[0] < 40 && wrapped[1] < 40 && wrapped[2] < 40,
         "a read with nothing behind it is black; got {wrapped:?}"
+    );
+}
+
+/// The composite phase is a different executor from the surface stamp, and it stages the capture
+/// read through the same prelude — so the policy has to reach it too. A pass in `composite` is the
+/// ordinary case: an effect's passes live there, and every lab port puts them there.
+#[test]
+fn a_composite_read_past_the_capture_obeys_the_declared_boundary() {
+    let clamped = pixel(&render(Boundary::Clamp, Phase::Composite), INSIDE, ROW);
+    let transparent = pixel(&render(Boundary::Transparent, Phase::Composite), INSIDE, ROW);
+
+    assert!(
+        clamped[1] > 200 && clamped[0] < 60 && clamped[2] < 60,
+        "the composite read inside the capture should land on the backdrop (green); got {clamped:?}"
+    );
+    assert!(
+        transparent[0] < 40 && transparent[1] < 40 && transparent[2] < 40,
+        "a transparent read outside the capture should contribute nothing (black); got \
+         {transparent:?} — the declared boundary is not reaching the composite executor"
     );
 }

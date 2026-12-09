@@ -122,10 +122,12 @@ impl ChunkCache {
             },
             Op::Chain {
                 region,
+                content,
                 paint,
                 scissor,
             } => Op::Chain {
                 region,
+                content,
                 paint,
                 scissor,
             },
@@ -216,10 +218,12 @@ impl ChunkCache {
             },
             Op::Chain {
                 region,
+                content,
                 paint,
                 scissor,
             } => Op::Chain {
                 region,
+                content,
                 paint,
                 scissor,
             },
