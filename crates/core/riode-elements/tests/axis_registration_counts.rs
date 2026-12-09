@@ -39,9 +39,9 @@ fn rows_with_paint_bindings() -> (Engine, SubscriberCounts) {
         let tint = use_signal(Paint::from(Color::hex(0x333333)));
         view! {
             <col gap=2>
-                <for _row in (0..40)>
+                for _row in (0..40) {
                     <g w=10.0 h=10.0 fill={move || tint.get()} />
-                </for>
+                }
             </col>
         }
         .into_element()
@@ -105,14 +105,14 @@ fn a_live_box_registers_in_the_measure_domain() {
     let (_, counts) = mount(|| {
         view! {
             <col gap=2>
-                <for _row in (0..20)>
+                for _row in (0..20) {
                     <g w={move || Sizing::of(Size::Fixed(100.0))} h=10.0 fill=0x333333 />
-                </for>
+                }
             </col>
         }
         .into_element()
     });
-    assert_eq!(counts.measure, 21, "twenty live widths, plus the `<for>`");
+    assert_eq!(counts.measure, 21, "twenty live widths, plus the loop");
 }
 
 #[test]
@@ -136,9 +136,9 @@ fn a_static_view_registers_no_subscribers_at_all() {
     let (_, counts) = mount(|| {
         view! {
             <col gap=2>
-                <for _row in (0..40)>
+                for _row in (0..40) {
                     <g w=10.0 h=10.0 fill=0x333333 />
-                </for>
+                }
             </col>
         }
         .into_element()
@@ -146,8 +146,8 @@ fn a_static_view_registers_no_subscribers_at_all() {
     assert_eq!(
         counts.total(),
         1,
-        "the lane is opt-in: forty static boxes cost one subscriber (the `<for>`), and nothing \
-         registers for the boxes themselves"
+        "the lane is opt-in: forty static boxes cost one subscriber (the loop), and nothing registers \
+         for the boxes themselves"
     );
 }
 

@@ -155,9 +155,9 @@ mod snippets {
         view! {
             <scroll axis="vertical" w={280} h={400}>
                 <col gap={8} p={12}>
-                    <for i in 0..40>
+                    for i in 0..40 {
                         <text fs={13}>{format!("row {i}")}</text>
-                    </for>
+                    }
                 </col>
             </scroll>
         }
@@ -200,9 +200,9 @@ mod snippets {
     pub fn AutoGrid() -> impl IntoElement {
         view! {
             <row cols="repeat(auto-fit, 180)" gap={12} w="fill">
-                <for i in 0..12>
+                for i in 0..12 {
                     <g h={80} rounded={8} fill={if i % 2 == 0 { 0x1C1C22 } else { 0x24242C }} />
-                </for>
+                }
             </row>
         }
     }

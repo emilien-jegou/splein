@@ -1,10 +1,7 @@
 // Responsibility: Rust-style `if` between children — the chain compiles, its branches are child
 // content, and flipping the condition swaps one branch's children for the other's.
 
-//! The tag form (`<if cond> … </if>`, `<match scrut> <case …>` ) is the spelling this replaces, so the
-//! claim is twofold: the
-//! bare chain lowers to the *same* `IfNode` (one representation, not two) and a branch body is an
-//! ordinary child list — several siblings, text beside elements, or nothing at all. The runtime half
+//! The chain lowers to one `IfNode` and a branch body is an ordinary child list — several siblings, text beside elements, or nothing at all. The runtime half
 //! is the part a compile check cannot reach: a branch that builds two children and a branch that
 //! builds one have to leave the container with two and then one.
 //!
@@ -164,41 +161,6 @@ fn a_match_builds_the_matching_arm_s_children() {
     );
 }
 
-/// The tag form, which had no test at all: `<match>`'s arms are the same node as the bare chain's,
-/// so they have to produce elements, not a segment list. (They produced the latter, which is a type
-/// error the moment anything expands the tag.)
-fn match_tag_child_count(status: Status) -> usize {
-    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
-    runtime.borrow_mut().begin_build_window();
-    let root: Element = {
-        let cx = Cx::new(Rc::clone(&runtime));
-        cx.enter_keyed("root", || {
-            view! {
-                <col w=240.0 h=120.0>
-                    <match status>
-                        <case Status::Loading> <text>"…"</text> </case>
-                        <case Status::Ready> <text>"a"</text> <text>"b"</text> </case>
-                        <case _> </case>
-                    </match>
-                </col>
-            }
-            .into_element()
-        })
-    };
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 240, 120);
-    runtime.borrow_mut().end_build_window(true);
-    engine.advance(1.0 / 60.0);
-    engine.frame();
-    engine.with_arena(|arena, root| arena.children(root).len())
-}
-
-#[test]
-fn the_match_tag_form_builds_the_same_arms() {
-    assert_eq!(match_tag_child_count(Status::Loading), 1);
-    assert_eq!(match_tag_child_count(Status::Ready), 2);
-    assert_eq!(match_tag_child_count(Status::Failed), 0);
-}
-
 /// The keys of the container's children, in order.
 fn child_keys(engine: &Engine) -> Vec<String> {
     engine.with_arena(|arena, root| {
@@ -212,9 +174,9 @@ fn child_keys(engine: &Engine) -> Vec<String> {
 
 /// A keyed loop: one child per item, in item order, with the item's identity in the generated key.
 ///
-/// The *reorder* claim — a moved row keeps its component state — belongs to the keyed list itself and
-/// is the same machinery the `<for>` tag drives, so it is not re-asserted through the spelling here;
-/// what this pins is that the bare loop produces the same keyed segment the tag does.
+/// The *reorder* claim — a moved row keeps its component state — belongs to the keyed list itself, so
+/// it is not re-asserted through the spelling here; what this pins is that the loop produces a keyed
+/// segment with the item's identity in it.
 fn keyed_rows(rows: Vec<u32>) -> Vec<String> {
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     runtime.borrow_mut().begin_build_window();

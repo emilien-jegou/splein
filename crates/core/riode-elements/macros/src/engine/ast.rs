@@ -147,8 +147,28 @@ fn ident_at(word: &str, span: proc_macro2::Span) -> syn::Result<TokenStream2> {
         })
 }
 
+/// The control-flow tags this DSL no longer has, with the Rust form that replaced each.
+///
+/// They were extractors that ran before the parser, so `<if>` never reached here and had no reason to
+/// be named. It reaches here now, and `if` is a keyword: without this table the author would be told
+/// that a component type `if` does not exist, which is a true sentence about the wrong problem.
+fn retired_flow_tag(tag: &str) -> Option<&'static str> {
+    Some(match tag {
+        "if" | "else" => "`if cond { … }` / `else { … }` between children",
+        "for" => "`for item in items key={…} { … }`",
+        "match" | "case" => "`match scrutinee { PAT => { … } }`",
+        _ => return None,
+    })
+}
+
 pub(crate) fn element_expr(el: &Element, flow: &FlowTables) -> syn::Result<TokenStream2> {
     let tag = node_name_string(el.name());
+    if let Some(bare) = retired_flow_tag(&tag) {
+        return Err(syn::Error::new_spanned(
+            el.name(),
+            format!("view!: `<{tag}>` is not a tag — control flow is written as {bare}"),
+        ));
+    }
     if tag.contains("::") {
         return Err(syn::Error::new(
             proc_macro2::Span::call_site(),

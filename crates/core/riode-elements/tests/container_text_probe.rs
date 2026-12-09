@@ -296,8 +296,8 @@ fn a_hole_format_spec_reaches_the_run() {
     assert_eq!(rounded.shapes(), vec![4], "`12.3`: the spec was not dropped");
 }
 
-/// A run written in a `<for>` body starts from the text element's defaults, not from the
-/// typography of the container around the `<for>`.
+/// A run written in a loop body starts from the text element's defaults, not from the typography
+/// of the container around the loop.
 ///
 /// This is "nothing is inherited" applied to control flow, not an exception to it: the body is
 /// written inside the control node and built there, so there is no `text:` typography in scope
@@ -307,7 +307,7 @@ fn a_hole_format_spec_reaches_the_run() {
 fn a_run_in_a_control_flow_body_starts_from_the_text_element_defaults() {
     let probe = painted(IntoElement::into_element(view! {
         <col text:fs=40.0>
-            <for i in 0..2>"ab"</for>
+            for i in 0..2 { "ab" }
         </col>
     }));
     assert_eq!(probe.runs.len(), 2, "two rows, two runs");

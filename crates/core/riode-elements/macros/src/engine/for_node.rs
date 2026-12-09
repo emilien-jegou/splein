@@ -1,11 +1,14 @@
-// Responsibility: The `<for>` control-flow node — token-level pre-pass over `view!` input.
+// Responsibility: The keyed `for` node — its parsed shape and its expansion.
+//
+// One representation, built by `child_for` from Rust's own `for … in … key={…}` between children.
+// The `<for>` tag this file used to scan for is gone; an author who writes it is refused by name.
 
 use crate::engine::children::expand_children_vec;
 use crate::engine::flow_util;
 use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
 
-/// One extracted `<for>` node: parsed header + raw body tokens for recursive expansion.
+/// One keyed loop: item pattern, iterator expression, identity, raw body tokens.
 pub(crate) struct ForNode {
     pub scope_id: usize,
     pub index: Option<syn::Ident>,
@@ -19,149 +22,11 @@ pub(crate) struct ForNode {
 pub(crate) enum ForKey {
     /// Omitted key= (warns if not a range)
     Default,
-    /// Explicit positional index: `key=_` or `key=_` (never warns)
+    /// Explicit positional index: `key=_` (never warns)
     Index,
     DotChain(TokenStream2),
     Closure(syn::Expr),
     Path(syn::Path),
-}
-
-/// Extracts top-level `<for>…</for>` ranges, replacing each with a `{placeholder}` block.
-pub(crate) fn extract(tokens: TokenStream2, out_nodes: &mut Vec<ForNode>) -> TokenStream2 {
-    let toks: Vec<proc_macro2::TokenTree> = tokens.into_iter().collect();
-    let mut out: Vec<proc_macro2::TokenTree> = Vec::with_capacity(toks.len());
-    let mut i = 0;
-    while i < toks.len() {
-        if flow_util::is_open(&toks, i, "for") {
-            let start = i;
-            let prov = flow_util::find_header_end(&toks, start);
-            let from = prov.map(|h| h + 1).unwrap_or(start + 2);
-            let Some((body_end, close_end)) = flow_util::find_close(&toks, from, "for") else {
-                out.extend(toks[start..].iter().cloned());
-                break;
-            };
-            let header_end = flow_util::refine_header_end(&toks, start, body_end, prov, |slice| {
-                parse_header(slice).is_ok()
-            });
-            let Some(header_end) = header_end else {
-                out.extend(toks[start..].iter().cloned());
-                break;
-            };
-            let header: Vec<_> = toks[start..=header_end].to_vec();
-            let body: TokenStream2 = toks[header_end + 1..body_end].iter().cloned().collect();
-            match parse_header(&header) {
-                Ok((index, item, items, key)) => {
-                    let n = out_nodes.len();
-                    out_nodes.push(ForNode {
-                        scope_id: n,
-                        index,
-                        item,
-                        items,
-                        key,
-                        body,
-                    });
-                    out.push(flow_util::placeholder("for", n));
-                }
-                Err(e) => {
-                    let err = e.to_compile_error();
-                    out.extend(err);
-                }
-            }
-            i = close_end + 1;
-        } else {
-            out.push(toks[i].clone());
-            i += 1;
-        }
-    }
-    out.into_iter().collect()
-}
-
-/// Parses header tokens `<for PAT in ITEMS [key=KEY]>`.
-fn parse_header(
-    header: &[proc_macro2::TokenTree],
-) -> syn::Result<(Option<syn::Ident>, syn::Ident, syn::Expr, ForKey)> {
-    use proc_macro2::TokenTree::*;
-    let inner: TokenStream2 = header[2..header.len() - 1].iter().cloned().collect();
-    let inner_toks: Vec<proc_macro2::TokenTree> = inner.into_iter().collect();
-    let in_pos = flow_util::find_ident_depth0(&inner_toks, "in").ok_or_else(|| {
-        syn::Error::new(
-            proc_macro2::Span::call_site(),
-            "view!: `<for>` needs `in` — `<for item in items key={.id}>`",
-        )
-    })?;
-    let pat_ts: TokenStream2 = inner_toks[..in_pos].iter().cloned().collect();
-    let (index, item) = parse_pattern(pat_ts)?;
-    let rest: Vec<_> = inner_toks[in_pos + 1..].to_vec();
-    let mut split_at = rest.len();
-    let mut j = 0;
-    while j + 1 < rest.len() {
-        if matches!(&rest[j], Ident(_)) && is_single_eq(&rest, j + 1) {
-            split_at = j;
-            break;
-        }
-        j += 1;
-    }
-    let items_ts: TokenStream2 = rest[..split_at].iter().cloned().collect();
-    if items_ts.is_empty() {
-        return Err(syn::Error::new(
-            proc_macro2::Span::call_site(),
-            "view!: `<for>` needs an items expression — `<for x in items>`",
-        ));
-    }
-    let items: syn::Expr = syn::parse2(items_ts)?;
-    let mut key = ForKey::Default;
-    if split_at < rest.len() {
-        let name = match &rest[split_at] {
-            Ident(id) => id.to_string(),
-            _ => {
-                return Err(syn::Error::new(
-                    proc_macro2::Span::call_site(),
-                    "view!: `<for>` takes only `key={…}` after the items — `<for x in xs key={.id}>`",
-                ));
-            }
-        };
-        if name != "key" || !is_single_eq(&rest, split_at + 1) {
-            return Err(syn::Error::new(
-                proc_macro2::Span::call_site(),
-                format!(
-                    "view!: `<for>` has no `{name}=` — it contributes rows, not a node, so style the parent `<g>`, `<col>` or `<row>` instead"
-                ),
-            ));
-        }
-        let val = rest.get(split_at + 2).ok_or_else(|| {
-            syn::Error::new(
-                proc_macro2::Span::call_site(),
-                "view!: `<for>` takes `key={…}` — `key={.id}`, `key={|s| …}`, or `key=_`",
-            )
-        })?;
-        match val {
-            Ident(id) if id == "_" => {
-                key = ForKey::Index;
-            }
-            Literal(_) => {
-                return Err(syn::Error::new(
-                    proc_macro2::Span::call_site(),
-                    "view!: `key=` on `<for>` names item identity (a function of each item) — to key the list itself, put `key=` on the parent `<Group>`",
-                ));
-            }
-            Group(g) if g.delimiter() == proc_macro2::Delimiter::Brace => {
-                key = parse_key(g.stream())?;
-            }
-            _ => {
-                return Err(syn::Error::new(
-                    proc_macro2::Span::call_site(),
-                    "view!: `<for>` takes `key={…}` — `key={.id}`, `key={|s| …}`, or `key=_`",
-                ));
-            }
-        }
-        if split_at + 3 < rest.len() {
-            return Err(syn::Error::new(
-                proc_macro2::Span::call_site(),
-                "view!: `<for>` takes only `key={…}` after the items — style the parent `<g>`, `<col>` or `<row>` instead",
-            ));
-        }
-    }
-    Ok((index, item, items, key))
 }
 
 pub(super) fn is_single_eq(toks: &[proc_macro2::TokenTree], j: usize) -> bool {
@@ -178,7 +43,7 @@ pub(super) fn parse_pattern(pat_ts: TokenStream2) -> syn::Result<(Option<syn::Id
         if pair.elems.len() != 2 {
             return Err(syn::Error::new_spanned(
                 &pat_ts,
-                "view!: `<for>` pattern is `x` or `(i, x)`",
+                "view!: a keyed loop's pattern is `x` or `(i, x)`",
             ));
         }
         let mut it = pair.elems.iter();
@@ -197,7 +62,7 @@ fn pat_ident(pat: &syn::Pat) -> syn::Result<syn::Ident> {
         syn::Pat::Ident(pi) => Ok(pi.ident.clone()),
         other => Err(syn::Error::new_spanned(
             other,
-            "view!: `<for>` pattern binds plain idents only",
+            "view!: a keyed loop's pattern binds plain idents only",
         )),
     }
 }

@@ -14,7 +14,7 @@
 //! grammar's answer rather than a scanner's.
 
 use super::flow_util;
-use super::if_node::{IfNode, IfPresence};
+use super::if_node::IfNode;
 use proc_macro2::{Delimiter, TokenStream as TokenStream2, TokenTree};
 
 /// Extracts child-position `if` chains, replacing each with the placeholder `<if>` uses.
@@ -101,9 +101,6 @@ fn chain(toks: &[TokenTree], start: usize) -> syn::Result<Option<(IfNode, usize)
     Ok(Some((
         IfNode {
             cond,
-            // The tag form's `presence` attribute has no spelling here: a bare chain is the default
-            // contract, and an author who needs `pop` writes the `<if presence="pop">` tag.
-            presence: IfPresence::Wait,
             then_body,
             elifs,
             else_body,

@@ -40,16 +40,16 @@ mod snippets {
                 on:pointer-leave={move |_: &HoverInfo| hovered.set(false)}
             >
                 {label}
-                <if hovered.get()>
+                if hovered.get() {
                     <portal on={tip_anchor.clone()}>
                         <text fs=12 lh=16 color={MUTED} y=26.0>"Click to save"</text>
                     </portal>
-                </if>
+                }
             </col>
         }
     }
 
-    // A control-flow child inside the portal: the `<for>` keeps its segments
+    // A control-flow child inside the portal: the loop keeps its segments
     // and is flattened in the authoring scope.
     #[component]
     pub fn Select(value: Signal<String>, _options: Signal<Vec<String>>) -> impl IntoElement {
@@ -63,11 +63,11 @@ mod snippets {
                     <text fs=13 color={INK}>"{value}"</text>
                     <text fs=13 color={MUTED}>"v"</text>
                 </row>
-                <if open.get()>
+                if open.get() {
                     <portal on={menu.clone()}>
                         <text fs=13 lh=28.0 color={MUTED}>"open"</text>
                     </portal>
-                </if>
+                }
             </col>
         }
     }
@@ -130,7 +130,7 @@ mod snippets {
                 <text fs=14 color={DANGER} on:click={move |_| confirming.set(true)}>
                     "Delete account, for real"
                 </text>
-                <if confirming.get() presence="pop">
+                if confirming.get() {
                     <portal on={modal.clone()}>
                         <g w="fill" h="fill" hit-test="opaque" on:click={move |_| confirming.set(false)}>
                             <col w=320 h=140 place="center" gap=12 fill="#FFFFFF" hit-test="opaque">
@@ -141,7 +141,7 @@ mod snippets {
                             </col>
                         </g>
                     </portal>
-                </if>
+                }
             </col>
         }
     }

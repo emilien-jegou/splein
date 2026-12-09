@@ -106,9 +106,9 @@ mod snippets {
         view! {
             <col gap=8>
                 <g on:click={move |_| open.toggle()}>"toggle"</g>
-                <if open.get()>
+                if open.get() {
                     "visible now"
-                </if>
+                }
             </col>
         }
     }
