@@ -17,6 +17,14 @@ a composite that reads its own content at a distance read transparent across the
 rule is now structural — a chunk that opens a layer is repainted whole — so a paint that declares no
 reach can no longer be cropped. Probe: `tests/layer_body_complete.rs`.
 
+**Landed 2026-12-17 — a chunk the grid cannot place stays a candidate** (`9ee3ce72`). `Tile::span`
+answers `None` for a box that is not a positive finite rectangle, and the index bucketed such a
+chunk nowhere: no query returned it, so the renderer never drew it except on a frame that repainted
+everything. Both ways a box becomes untillable reach the index — `Clip::to_unbounded_rect` writes an
+infinity for an axis a clip does not cut, and a collapsed clip leaves a zero-extent box. The index
+now gives that chunk the list it already had for a span that does not fit the grid. Probes:
+`an_untillable_chunk_stays_a_candidate`, `a_chunk_that_stops_being_tillable_stays_a_candidate`.
+
 ## [ ] 🐛 **The blit moves pixels that do not move on screen**
 
 `apply_scroll_shifts` translates every pixel inside `shift.clip` by `shift.delta`, unconditionally.
