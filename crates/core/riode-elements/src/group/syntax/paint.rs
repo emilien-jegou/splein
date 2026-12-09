@@ -50,7 +50,8 @@ pub mod shadow {
 
 // `filter` is the CSS filter-function grammar — saturate/grayscale/
 // brightness/contrast/invert/hue-rotate, comma-chained — lowered at macro
-// expansion to a `FilterProp` (or `FilterChainProp`) into the composite.
+// expansion to a `FilterProp` into the composite — one composed matrix, however many members
+// the list names.
 #[doc(hidden)]
 #[macro_export]
 macro_rules! __riode_group_filter_prop {

@@ -148,12 +148,17 @@ impl BlurProp {
 
 impl_chain_group_prop!(BlurProp, composite);
 
-/// A colour-matrix filter, reachable as `filter={ColorMatrix::saturate(0.5)}`.
+/// A colour-matrix filter, reachable as `filter={ColorMatrix::saturate(0.5)}` or as the CSS list
+/// `filter="grayscale, saturate 0.5"`.
 ///
-/// The composite-stage colour maths (saturate, brightness, contrast, invert,
-/// hue-rotate, grayscale) — the second member of the element-filter chain,
-/// next to `blur=`'s backdrop stage. Appends to `composite`, where the CSS
-/// element-filter semantics live: recolour the node's own content.
+/// The composite-stage colour maths (saturate, brightness, contrast, invert, hue-rotate, grayscale) —
+/// the second member of the element-filter chain, next to `blur=`'s backdrop stage. Appends to
+/// `composite`, where the CSS element-filter semantics live: recolour the node's own content.
+///
+/// **One door.** A comma list is written as the grammar, not as a `Vec` of matrices: the parser
+/// composes the members into one matrix (`b.compose(&a)`, the product that applies its argument
+/// first), so `filter="a, b"` and `filter={a.compose(&b)}` are the same value and there is no second
+/// prop to keep in step.
 #[derive(Clone, ViewProps)]
 #[prop(name = filter, order = 860, ctor = new, args = ColorMatrix)]
 pub struct FilterProp(ColorMatrix);
@@ -167,27 +172,6 @@ impl FilterProp {
 impl riode::reactive::prop::IntoProp<ColorMatrix> for ColorMatrix {
     fn into_prop(self) -> riode::reactive::prop::Prop<ColorMatrix> {
         riode::reactive::prop::Prop::Static(self)
-    }
-}
-
-/// A comma-list filter value: `filter="grayscale, saturate 0.5"`. One
-/// composite pass per member, in the written order — CSS `filter: a b`
-/// applies left to right, and so does this.
-#[derive(Clone, ViewProps)]
-#[prop(name = filter_chain, order = 861, ctor = new, args = Vec<ColorMatrix>)]
-pub struct FilterChainProp(pub Vec<ColorMatrix>);
-
-impl FilterChainProp {
-    pub fn new(value: Vec<ColorMatrix>) -> Self {
-        Self(value)
-    }
-}
-
-impl ApplyGroupProp for FilterChainProp {
-    fn apply_group(self, paint: &mut LayerPaint) {
-        for matrix in self.0 {
-            FilterProp::new(matrix).apply_group(paint);
-        }
     }
 }
 

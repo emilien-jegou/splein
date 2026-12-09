@@ -221,15 +221,11 @@ exactly the kind of asymmetry a reference exists to state rather than leave to a
 | `mask` | a `Mask` value — the mask itself, not one stage: `mask={Mask::new(MaskBox::new(24.0)).subtract(…)}` | Paint model |
 | `opacity` | 0.0–1.0 | Opacity |
 | `blur` | px — the backdrop blur behind the surface | Effects |
-| `filter` | the CSS filter-function grammar; a comma list is one pass per member, left to right | Effects |
+| `filter` | the CSS filter-function grammar — a comma list composes left to right into one matrix — or a `ColorMatrix` value | Effects |
 | `blend` | a blend mode, as a word (`blend="multiply"`) or a `BlendMode` | Paint model |
 | `glass` | a `Glass` value, or `glass={{ frost: 20.0, backend: Verbatim }}` | Paint model |
 | `glass-tint` | a `(colour, alpha)` pair — the tint a glass surface lays over what it blurs | Paint model |
 | `transform` | `Transform::…` list | Transform |
-
-`filter-chain` exists as the lowering target of `filter`'s comma list and as a row of its own, but
-only a producer reaches it: `filter-chain={vec![…]}` is a trait error, because the prop wants a
-`FnOnce() -> Vec<ColorMatrix>` and not the `Vec` itself. Write the comma grammar instead.
 
 ## Animation & presence props (every element)
 

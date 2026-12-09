@@ -78,17 +78,6 @@ true".
   - Where: `docs/riode-lint.md` (R2), `.agents/skills/riode-lint.md`.
   - Gate: `cargo lint` exits 0 on the branch, and the two warnings this session introduced are gone.
 
-- [ ] 🧱 **`filter-chain` is a row only a producer reaches** — `<g filter-chain={vec![…]} />` fails
-  (`Vec<ColorMatrix>: IntoProp<Vec<ColorMatrix>>` is not satisfied); the prop wants a
-  `FnOnce() -> Vec<ColorMatrix>`. `filter="grayscale, saturate 0.5"` is the spelling that works, and it
-  lowers to this row.
-  - Why: a public prop whose obvious spelling is a trait error is a trap, and the reference page now
-    has to apologise for it instead of describing it.
-  - Where: `riode-primitives/src/props.rs` (`FilterChainProp`), `IntoProp` impls in
-    `riode-core/src/reactive/prop.rs`.
-  - Gate: a plain `Vec<ColorMatrix>` converts, so `filter-chain={vec![…]}` compiles, or the row is
-    `#[doc(hidden)]` because `filter=` is the only door.
-
 - [ ] 🧭 **A leaf carries a paint bundle its tag cannot reach** — `LeafProps` holds `paint: LayerPaint`
     plus `clip`, and its own doc comment says a leaf's `rounded`, `shape`, `clip` and `opacity` are
     "this one field plus the flag beside it". The `<img>` builder exposes `fit`, `tint`, `src`,

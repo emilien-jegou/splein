@@ -809,6 +809,19 @@ the two rows in `40PropReference`. Pinned by
 `crates/core/riode-elements/tests/text_selection_fill_probe.rs` — the string, the list, the producer,
 and the container's `text:selection-fill` reaching the same row.
 
+## A prop nobody could reach, 2026-12-08
+
+`filter-chain` was a public row with no openable spelling: its marker type was not in scope at a call
+site (the lowerer resolves a marker absolutely only for a name the schema gives a grammar to), and its
+value wanted a `FnOnce() -> Vec<ColorMatrix>` rather than the `Vec` — a `Vec` cannot convert, because
+`Vec<ColorMatrix>` is not a local type and the `IntoProp` impl would break the orphan rule.
+
+It was deleted rather than repaired. `filter=` is the whole vocabulary: the CSS list
+(`filter="grayscale, saturate 0.5"`) is parsed while compiling and **composes** its members into one
+matrix (`b.compose(&a)`), and a value (`filter={ColorMatrix::saturate(0.5)}`) is the other spelling.
+Two spellings of one door, and the row that had a third is gone from `40PropReference` and
+`64Primitives`.
+
 ## Decisions that bind
 
 - **An example is checked by building it.** `scripts/doc-snippets.py` generates
