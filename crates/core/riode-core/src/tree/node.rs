@@ -26,6 +26,13 @@ pub struct ComponentOwner {
     pub type_name: &'static str,
     pub instance: Option<Rc<str>>,
     pub manifest: &'static [crate::dsl::component_manifest::ComponentArg],
+    /// The hook scope the body was built in, when it was a named component.
+    ///
+    /// This is how a removal reaches a hook: a body has no node while it runs, so `use_exit` files
+    /// its departure against the scope, and the node the body produced carries the scope back. The
+    /// keyed `element_hook_instance` map answers the same question for a keyed *row*; this answers
+    /// it for a component, keyed or not — the `<Panel />` in an `if` the hook exists for.
+    pub(crate) scope: Option<crate::reactive::scope_identity::ScopeIdentity>,
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]

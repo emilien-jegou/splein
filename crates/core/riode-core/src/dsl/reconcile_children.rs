@@ -83,9 +83,13 @@ fn start_exit_run(arena: &mut TreeArena, stale: NodeId, declaration: &crate::dsl
 /// Returns whether anything departs. When only a descendant declares, the removed box still takes
 /// a run — a zero one — because the purge has to have something to wait on and the flow contract
 /// belongs to the node that had a slot.
-fn start_departure(arena: &mut TreeArena, stale: NodeId) -> bool {
+fn start_departure(runtime: &Rc<RefCell<ReactiveRuntime>>, arena: &mut TreeArena, stale: NodeId) -> bool {
     let mut stack = vec![stale];
-    let mut starts: Vec<(NodeId, Option<crate::dsl::presence::ExitDeclaration>)> = Vec::new();
+    let mut starts: Vec<(
+        NodeId,
+        Option<crate::dsl::presence::ExitDeclaration>,
+        Option<crate::dsl::presence::Departure>,
+    )> = Vec::new();
     while let Some(id) = stack.pop() {
         if !arena.is_valid(id) {
             continue;
@@ -96,12 +100,31 @@ fn start_departure(arena: &mut TreeArena, stale: NodeId) -> bool {
         if arena.get(id).state.core.leaving.is_some() {
             continue;
         }
-        starts.push((id, arena.get(id).style.exit.clone()));
+        starts.push((id, arena.get(id).style.exit.clone(), self_departure(runtime, arena, id)));
     }
-    if !starts.iter().any(|(_, declared)| declared.is_some()) {
+    if !starts
+        .iter()
+        .any(|(_, declared, departure)| declared.is_some() || departure.is_some())
+    {
         return false;
     }
-    for (id, declaration) in starts {
+    for (id, declaration, departure) in starts {
+        // A component that asked for a departure with `use_exit` times its own removal; the axes
+        // `exit=` declares are a different thing and the call site may state both.
+        if let Some(departure) = departure {
+            let base = departure_base(arena, id);
+            let run = crate::dsl::presence_exit::ExitRun::clock(
+                departure.completion.secs(),
+                base,
+                departure,
+            );
+            arena.begin_leave(id, run);
+            if let Some(leaving) = arena.get(id).state.core.leave_signal {
+                leaving.set(true);
+            }
+            arena.mark_dirty(id, DirtyFlags::INTERACTION);
+            continue;
+        }
         let declaration = match declaration {
             Some(declaration) => declaration,
             // Inherited only: the box itself declares no motion, it just holds the departure.
@@ -115,6 +138,25 @@ fn start_departure(arena: &mut TreeArena, stale: NodeId) -> bool {
         start_exit_run(arena, id, &declaration);
     }
     true
+}
+
+/// The departure the component owning this node declared, if it owns one.
+fn self_departure(
+    runtime: &Rc<RefCell<ReactiveRuntime>>,
+    arena: &TreeArena,
+    id: NodeId,
+) -> Option<crate::dsl::presence::Departure> {
+    let scope = arena.get(id).component_owner.as_ref()?.scope.clone()?;
+    runtime.borrow().component_departure(&scope)
+}
+
+/// The paint a departure clock is measured over — the same base an exit run captures.
+fn departure_base(arena: &TreeArena, id: NodeId) -> crate::dsl::presence_exit::Base {
+    let node = arena.get(id);
+    crate::dsl::presence_exit::Base {
+        composite: node.style.paint.composite.clone(),
+        transform: node.state.core.declared_transform,
+    }
 }
 
 pub(crate) fn reconcile_children(
@@ -179,7 +221,7 @@ pub(crate) fn reconcile_children(
                 // parent's child order until it lands; `Pop` takes it out of the order now —
                 // siblings reflow while the leaver animates as a ghost the presence step still
                 // advances and purges on settle.
-                if start_departure(arena, *stale) {
+                if start_departure(runtime, arena, *stale) {
                     let mode = arena.get(*stale).state.core.exit_mode;
                     if mode == crate::dsl::presence::PresenceMode::Pop {
                         // Out of the child order now: the parent relayouts

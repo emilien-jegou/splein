@@ -80,10 +80,16 @@ pub fn component_scope_named<T: IntoElement>(
     let cx = Cx::expect_current();
     let instance = Rc::new(RefCell::new(None));
     let instance_for_body = Rc::clone(&instance);
+    // The scope the body runs in, captured where the body is entered: the boundary reconciles the
+    // element the body returned, which is after the scope is gone, and a removal needs the scope
+    // (that is how it finds `use_exit`'s departure).
+    let built_in = Rc::new(RefCell::new(None));
+    let built_in_for_body = Rc::clone(&built_in);
     let scoped = || {
         if let Some(scope) = crate::reactive::hooks::current_scope() {
             let rendered = scope.instance.to_rc_str();
             *instance_for_body.borrow_mut() = Some(Rc::clone(&rendered));
+            *built_in_for_body.borrow_mut() = Some(scope.instance.clone());
             crate::runtime::instances::note_build(Box::from(&*rendered), path, source_file);
         }
         body()
@@ -107,6 +113,7 @@ pub fn component_scope_named<T: IntoElement>(
             path,
             manifest,
             instance: instance.borrow().clone(),
+            scope: built_in.borrow().clone(),
             inner: built.into_element(),
         }),
         Err(incident) => crate::runtime::panic::placeholder(&incident),
@@ -119,6 +126,7 @@ struct NamedComponentBoundary {
     /// [`ComponentOwner::manifest`](crate::tree::node::ComponentOwner).
     manifest: &'static [crate::dsl::component_manifest::ComponentArg],
     instance: Option<Rc<str>>,
+    scope: Option<crate::reactive::scope_identity::ScopeIdentity>,
     inner: Element,
 }
 
@@ -136,6 +144,7 @@ impl ElementNode for NamedComponentBoundary {
             type_name: self.path,
             instance: self.instance.clone(),
             manifest: self.manifest,
+            scope: self.scope.clone(),
         };
         let _component_reconcile_span =
             crate::runtime::frame_profile::component_work_span(Some(&owner), "reconcile");

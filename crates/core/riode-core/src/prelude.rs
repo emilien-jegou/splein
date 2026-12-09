@@ -10,6 +10,7 @@ pub use crate::dsl::{
     LeafBuilder, LeafProps, PortalRef, Provider, ProviderProps, use_layout, use_portal,
     use_ref, portal,
 };
+pub use crate::dsl::presence::{use_exit, use_exit_block, use_leaving, Exit, ExitCompletion};
 // The channel a `<Provider grant={…}>` carries is declared with
 // `initContext!()`: the call site names the macro, so the prelude does too.
 pub use crate::initContext;

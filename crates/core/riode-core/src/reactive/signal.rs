@@ -73,6 +73,39 @@ impl<T: Clone + 'static> Signal<T> {
         }
     }
 
+    /// A signal the caller owns outright: allocated without a build-generation tag.
+    ///
+    /// The tag exists so a rebuild can sweep the twins a re-run leaves behind. A signal that must
+    /// outlive the build that made it — a departure clock, which is created by the very rebuild
+    /// that removes the component — cannot carry one: the sweep would free it the moment its
+    /// reader needed it. Ownership passes to the caller, who disposes it (see
+    /// [`Self::try_set`] for the write a gone owner can still attempt).
+    pub fn detached(runtime: Rc<RefCell<ReactiveRuntime>>, initial: T) -> Self {
+        ambient::record_creation(&runtime);
+        let id = runtime.borrow_mut().create_detached_signal(Box::new(initial));
+        let epoch = runtime.borrow().epoch;
+        Self {
+            id,
+            epoch,
+            _marker: std::marker::PhantomData,
+        }
+    }
+
+    /// Writes `value` if the slot is still this handle's, and reports whether it landed.
+    ///
+    /// The write the presence step needs: a departure outlives its component's build, and a
+    /// component that came back (or was replaced) may already have released the clock. A stale
+    /// handle is not an incident — nobody is reading it — so this answers `false` instead of
+    /// panicking the way [`Self::set`] does.
+    pub fn try_set(&self, value: T) -> bool {
+        let runtime = self.runtime_ref();
+        if !runtime.borrow().is_live(self.id) {
+            return false;
+        }
+        self.write_inner(&runtime, value);
+        true
+    }
+
     /// Resolves the runtime this handle names, panicking on any mismatch.
     ///
     /// One `Rc` bump per call site (not per access): callers resolve once, then

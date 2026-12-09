@@ -668,10 +668,12 @@ impl TreeArena {
     pub(crate) fn end_leave(&mut self, id: NodeId) {
         let leaving = self.get(id).state.core.leave_signal;
         let mut revived = false;
+        let mut departure = None;
         self.edit_runs(id, |node| {
             if let Some(run) = node.state.core.leaving.take() {
                 node.style.paint.composite = run.base.composite;
                 node.transform = run.base.transform;
+                departure = run.departure;
                 revived = true;
             }
         });
@@ -680,6 +682,12 @@ impl TreeArena {
         }
         if let Some(signal) = leaving {
             signal.set(false);
+        }
+        // The clock is cancelled with the run: a component that comes back is not leaving, and it
+        // paints itself from these two.
+        if let Some(departure) = departure {
+            departure.progress.try_set(0.0);
+            departure.done.try_set(false);
         }
         self.mark_dirty(id, DirtyFlags::PAINT | DirtyFlags::INTERACTION);
     }

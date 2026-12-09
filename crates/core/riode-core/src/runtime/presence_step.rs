@@ -32,6 +32,15 @@ pub fn run_presence_step(scheduler: &mut FrameScheduler, dt: f32) {
         let Some((run, done)) = scheduler.arena.advance_leaving(id, dt) else {
             continue;
         };
+        // A hook-timed departure is a *clock* the component paints itself with: publish where it is
+        // as the run advances, so `opacity={exit.progress().map(…)}` reads the same frame the axes
+        // of any other leaver would be applied in.
+        if let Some(departure) = &run.departure {
+            departure.progress.try_set(run.progress());
+            if done {
+                departure.done.try_set(true);
+            }
+        }
         apply_run(scheduler, id, &run);
         if done {
             settled.push(id);

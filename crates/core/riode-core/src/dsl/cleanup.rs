@@ -82,6 +82,26 @@ pub(crate) fn purge_node(
             }
         }
     }
+    // A departed component's handle is registered against the scope that built it, and a scope can
+    // be reused by a later instance — so the registrations are collected *before* the walk takes the
+    // owners with it, and cleared after.
+    let mut scopes = Vec::new();
+    let mut stack = vec![node];
+    while let Some(id) = stack.pop() {
+        if !arena.is_valid(id) {
+            continue;
+        }
+        let children: Vec<NodeId> = arena.each_child(id).collect();
+        stack.extend(children);
+        if let Some(scope) = arena
+            .get(id)
+            .component_owner
+            .as_ref()
+            .and_then(|owner| owner.scope.clone())
+        {
+            scopes.push(scope);
+        }
+    }
     let mut instances = Vec::new();
     arena.remove_with(node, |removed_id, key| {
         let orphaned_subs = router.unbind_node(removed_id);
@@ -99,6 +119,12 @@ pub(crate) fn purge_node(
             }
         }
     });
+    if !scopes.is_empty() {
+        let mut rt = runtime.borrow_mut();
+        for scope in scopes {
+            rt.clear_departure(&scope);
+        }
+    }
     // Outside the arena/runtime borrows: dropping a cell runs its teardown, which may read
     // or write signals, and disposes its effect through this same runtime.
     for instance in instances {

@@ -242,6 +242,13 @@ pub struct ReactiveRuntime {
     /// instance's hook state must go". Written by `children_labels_keyed`, read and cleared by
     /// the purge path. One entry per live keyed row.
     element_hook_instance: FxHashMap<Key, ScopeIdentity>,
+    /// The departure each component declared with `use_exit`, by the scope that built it.
+    ///
+    /// The two sides of one join: a hook runs in a body and has no node, and a removal has a node
+    /// and no slot. Overwritten on every build (so a changed argument takes effect at the next
+    /// removal) and cleared when the component is purged, so it cannot outlive the instance that
+    /// filed it. One entry per live component.
+    component_departures: FxHashMap<ScopeIdentity, crate::dsl::presence::Departure>,
     /// Where every element holding a geometry handle ended up this frame.
     ///
     /// The one place the reactive layer touches geometry. It is a plain table rather than a
@@ -367,6 +374,7 @@ impl ReactiveRuntime {
             hook_states: FxHashMap::default(),
             keyed_hook_states: FxHashMap::default(),
             element_hook_instance: FxHashMap::default(),
+            component_departures: FxHashMap::default(),
             snapshot: GeometrySnapshot::new(),
             watched: FxHashSet::default(),
             post_layout: RefCell::new(PostLayout::new()),
@@ -699,12 +707,59 @@ impl ReactiveRuntime {
     /// (whose tickers just died — a frozen animation). Clearing gives every
     /// visit a genuinely fresh mount.
     pub(crate) fn clear_hook_state(&mut self) {
+        let clocks: Vec<crate::dsl::presence::Departure> =
+            self.component_departures.values().cloned().collect();
+        self.component_departures.clear();
+        for departure in clocks {
+            self.release_clock(&departure);
+        }
         self.hook_states.clear();
         self.keyed_hook_states.clear();
         self.element_hook_instance.clear();
     }
 
     /// The hook instance a reconciliation key's row filed its state under, if it was linked.
+    /// Files (or refreshes) the departure a component declared this build.
+    pub(crate) fn register_departure(
+        &mut self,
+        scope: ScopeIdentity,
+        departure: crate::dsl::presence::Departure,
+    ) {
+        // A re-created instance releases the clock it replaced: the pair is detached, so nothing
+        // else will. Same ids means the same instance rebuilding, which keeps its signals.
+        let replaced = self.component_departures.get(&scope).cloned();
+        if let Some(old) = replaced {
+            if old.progress.id() != departure.progress.id() {
+                self.release_clock(&old);
+            }
+        }
+        self.component_departures.insert(scope, departure);
+    }
+
+    /// Frees a departure's two clock slots.
+    fn release_clock(&mut self, departure: &crate::dsl::presence::Departure) {
+        for id in [departure.progress.id(), departure.done.id()] {
+            if self.is_live(id) {
+                self.dispose_signal(id);
+            }
+        }
+    }
+
+    /// The departure a component declared, when a removal asks for one.
+    pub(crate) fn component_departure(
+        &self,
+        scope: &ScopeIdentity,
+    ) -> Option<crate::dsl::presence::Departure> {
+        self.component_departures.get(scope).cloned()
+    }
+
+    /// Forgets a component's departure once its node is gone.
+    pub(crate) fn clear_departure(&mut self, scope: &ScopeIdentity) {
+        if let Some(departure) = self.component_departures.remove(scope) {
+            self.release_clock(&departure);
+        }
+    }
+
     pub(crate) fn element_hook_instance(&self, key: &Key) -> Option<ScopeIdentity> {
         self.element_hook_instance.get(key).cloned()
     }
@@ -797,6 +852,18 @@ impl ReactiveRuntime {
         let registered = std::mem::take(&mut self.tickers);
         self.tickers = ticked;
         self.tickers.prepend(registered);
+    }
+
+    /// Allocates a signal no build window owns; the caller disposes it.
+    pub(crate) fn create_detached_signal(&mut self, initial: Box<dyn Any>) -> SignalId {
+        self.allocate_signal(initial)
+    }
+
+    /// Whether a handle still names a live slot.
+    pub fn is_live(&self, id: SignalId) -> bool {
+        self.values
+            .get(id.index)
+            .is_some_and(|slot| slot.generation == id.generation && slot.value.is_some())
     }
 
     pub fn create_signal(&mut self, initial: Box<dyn Any>) -> SignalId {

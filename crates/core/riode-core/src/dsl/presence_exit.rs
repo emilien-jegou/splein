@@ -93,6 +93,15 @@ pub struct ExitRun {
     pub elapsed: f32,
     pub axes: Vec<ExitAxis>,
     pub base: Base,
+    /// How long the departure lasts when it is timed by a *hook* rather than by axes.
+    ///
+    /// `advance` lands on "every axis arrived", which an empty axis list satisfies at once — right
+    /// for an element that declares no trajectory and wrong for `use_exit(Transition::ease(0.24))`,
+    /// which declares a lifetime and paints itself. `Some` makes the clock part of the answer.
+    pub settle: Option<f32>,
+    /// The handle a `use_exit` call filed, when this run is that component's departure: the step
+    /// writes its progress and its `done` as the clock advances.
+    pub departure: Option<crate::dsl::presence::Departure>,
 }
 
 impl ExitRun {
@@ -144,7 +153,43 @@ impl ExitRun {
             elapsed: 0.0,
             axes,
             base,
+            settle: None,
+            departure: None,
         }
+    }
+
+    /// A run that carries no trajectory: the clock a `use_exit` component asked for.
+    ///
+    /// The node still needs one, because the purge waits on a run — this is the empty run that
+    /// means "kept mounted until the clock passes", with the handle written as it goes.
+    pub fn clock(secs: f32, base: Base, departure: crate::dsl::presence::Departure) -> Self {
+        Self {
+            elapsed: 0.0,
+            axes: Vec::new(),
+            base,
+            settle: Some(secs.max(0.0)),
+            departure: Some(departure),
+        }
+    }
+
+    /// Where the clock is, `0.0` at the start and `1.0` when the run lands.
+    ///
+    /// A run with no settle has no progress of its own: the axes are its shape, so a reader is
+    /// answered from the slowest one, which is what "how far through this exit am I" means.
+    pub fn progress(&self) -> f32 {
+        let over = match self.settle {
+            Some(settle) if settle > 0.0 => settle,
+            Some(_) => return 1.0,
+            None => self
+                .axes
+                .iter()
+                .map(|axis| axis.duration)
+                .fold(0.0_f32, f32::max),
+        };
+        if over <= 0.0 {
+            return 1.0;
+        }
+        (self.elapsed / over).clamp(0.0, 1.0)
     }
 
     /// Delays the run: `elapsed` starts negative, so every axis holds its
@@ -157,7 +202,11 @@ impl ExitRun {
     /// Advances the run and reports whether every segment has landed.
     pub fn advance(&mut self, dt: f32) -> bool {
         self.elapsed += dt;
-        self.axes.iter().all(|a| self.elapsed >= a.duration)
+        let landed = self.axes.iter().all(|a| self.elapsed >= a.duration);
+        match self.settle {
+            Some(settle) => landed && self.elapsed >= settle,
+            None => landed,
+        }
     }
 
     /// The paint state the run prescribes right now: the faded composite to

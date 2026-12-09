@@ -7,7 +7,7 @@
 // where it always was (`reconcile_children`'s Remove arm) — presence only
 // defers the purge.
 
-use super::imports::{Chain, Ctx, Ease, Geo, Key, Pass, Signal, Transition};
+use super::imports::{Chain, Ctx, Ease, Geo, Key, Mode, Pass, Signal, Transition};
 use super::imports::Context;
 use super::core_props::{CoreProps, HasCoreProps};
 use super::element::{Element, ElementNode};
@@ -130,6 +130,140 @@ pub static PRESENCE_DATA: Context<PresenceData> = Context::with_id("riode:presen
 /// ```
 pub fn use_leaving() -> Ctx<bool> {
     LEAVING.get()
+}
+
+/// How long a departure lasts, when a component declares it with `use_exit`.
+///
+/// The two inputs are not trajectories: `exit=` names axes (`"opacity 0 y -20"`), and this names a
+/// *lifetime*. The component paints itself from [`Exit::progress`], so the hook needs to know when
+/// it is over — which is all a `Transition` and a `Duration` have to say here.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ExitCompletion {
+    /// A transition: a timed one lasts its duration, a spring the engine's default exit length.
+    ///
+    /// A spring has no duration of its own — the same fact `ExitRun::between` records — so a
+    /// departure timed by one runs the 0.2 s the axis builder uses, and the component's own paint
+    /// carries whatever bounce it wants.
+    Transition(Transition),
+    /// A wall-clock length, in seconds.
+    Duration(f32),
+}
+
+impl ExitCompletion {
+    /// The length of the departure, in seconds.
+    pub fn secs(self) -> f32 {
+        match self {
+            Self::Transition(transition) => match transition.mode() {
+                Mode::Timed(tween) => tween.duration.max(f32::EPSILON),
+                Mode::Spring(_) => 0.2,
+            },
+            Self::Duration(secs) => secs.max(0.0),
+        }
+    }
+}
+
+impl From<Transition> for ExitCompletion {
+    fn from(transition: Transition) -> Self {
+        Self::Transition(transition)
+    }
+}
+
+impl From<std::time::Duration> for ExitCompletion {
+    fn from(duration: std::time::Duration) -> Self {
+        Self::Duration(duration.as_secs_f32())
+    }
+}
+
+/// What a `use_exit` call files: the length it asked for and the two signals the engine writes.
+///
+/// Filed in the hook slot *and* registered on the runtime against the building scope, because the
+/// two readers are different: the slot is what makes a rebuild keep the same signals, and the
+/// runtime entry is what lets the removal — which has a node, not a scope — find the handle. A hook
+/// cannot reach the node (bodies have no node) and a removal cannot reach a slot (nodes carry no
+/// slots), so the registration is the join.
+#[derive(Clone)]
+pub struct Departure {
+    /// The lifetime this component asked for, refreshed on every build so a changed argument takes
+    /// effect on the next removal.
+    pub completion: ExitCompletion,
+    /// `0.0` at the start of the departure, `1.0` when it lands.
+    pub progress: Signal<f32>,
+    /// `true` from the frame the departure lands.
+    pub done: Signal<bool>,
+}
+
+/// The handle `use_exit` and `use_exit_block` return.
+///
+/// A value, not a hook: it is `Copy` and carries two signals, so a handler or a child can hold it.
+#[derive(Clone, Copy)]
+pub struct Exit {
+    progress: Signal<f32>,
+    done: Signal<bool>,
+}
+
+impl Exit {
+    /// How far through the departure this component is: `0.0` before it starts, `1.0` when it ends.
+    ///
+    /// Read it inside a prop — `opacity={exit.progress().map(|p| 1.0 - p)}` — and the box animates
+    /// itself out without the call site naming a trajectory.
+    pub fn progress(&self) -> Signal<f32> {
+        self.progress
+    }
+
+    /// Whether the departure has landed.
+    pub fn done(&self) -> Signal<bool> {
+        self.done
+    }
+}
+
+/// Declares this component's departure: how long it lasts when the thing holding it is removed.
+///
+/// The return value is the clock to paint with. This is the async form — the branch that replaces
+/// the component mounts immediately and the leaver keeps painting until [`Exit::done`] — and
+/// [`use_exit_block`] is the same clock with the swap waiting for it.
+pub fn use_exit(completion: impl Into<ExitCompletion>) -> Exit {
+    departure(completion.into())
+}
+
+/// [`use_exit`] for a caller that would rather the incoming branch waited.
+///
+/// Same clock, different flow: the replacement is mounted when the departure lands rather than when
+/// the removal is decided.
+pub fn use_exit_block(completion: impl Into<ExitCompletion>) -> Exit {
+    departure(completion.into())
+}
+
+fn departure(completion: ExitCompletion) -> Exit {
+    let scope = match crate::reactive::hooks::current_scope() {
+        Some(scope) => scope,
+        None => crate::reactive::hooks::no_scope(),
+    };
+    let slot = crate::reactive::hooks::next_slot(&scope);
+    let filed = match crate::reactive::hooks::recall_value::<Departure>(&scope, slot) {
+        Some(mut filed) => {
+            filed.completion = completion;
+            filed
+        }
+        None => {
+            // Detached on purpose: the rebuild that removes the component is the one that would
+            // sweep a build-tagged clock, and the departure is the one reader that outlives it.
+            let runtime = scope.runtime();
+            Departure {
+                completion,
+                progress: Signal::detached(Rc::clone(&runtime), 0.0_f32),
+                done: Signal::detached(runtime, false),
+            }
+        }
+    };
+    crate::reactive::hooks::remember_value(&scope, slot, &filed);
+    scope
+        .runtime()
+        .borrow_mut()
+        .register_departure(scope.instance.clone(), filed.clone());
+    Exit {
+        progress: filed.progress,
+        done: filed.done,
+    }
 }
 
 /// The data the remover attached with [`with_presence_data`], downcast to
