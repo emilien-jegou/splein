@@ -8,6 +8,58 @@ Upstreams: `synthesis/` and `liquid/`; the allowed-deviation list is `synthesis/
 anything outside it is a finding. Ids (A/K/N/M/S/C/X) are the audit's own, so the worked arithmetic stays
 findable in `glass-shaders-findings.md` until that file is retired.
 
+## Reverified 2026-12-16: the sources, the modes, and what the port list missed
+
+All four sources and all four ports are on disk, so nothing needs recloning: `liquid/{AndroidLiquidGlass,
+LiquidGlassKit,liquid-glass-react-native}` at the pins `synthesis/README.md` records,
+`synthesis/wgpu/{android/lens,liquid-glass-kit/glass,react-native-26/glass,react-native-27/glass}.wgsl`,
+and `examples/liquid_glass_lab/labs/{android,kit,mac26,mac27}.rs`.
+
+What the port list got wrong is **coverage, not correctness**. A source ships a *set* of modes and the
+lab shows one per source, so a mode that diverges from its sibling is invisible until someone compares
+them by hand:
+
+| source | modes it actually ships | in the lab |
+| :--- | :--- | :--- |
+| AndroidLiquidGlass | the lens optic, parameterised (`Refraction` / `RefractionWithDispersion`) | `android.rs` ✓ |
+| LiquidGlassKit | `regular`, and the view's light/dark `appearance` | `kit.rs` ✓ (one appearance) |
+| liquid-glass-react-native | macOS **26**, macOS **27**, and **`scroll_edge`** (`ios/ScrollEdge.metal`, `src/scroll_edge.glsl`) | `mac26.rs`, `mac27.rs` ✓ — **scroll edge absent** |
+| glassen (new, npm) | one shader, light/dark × refraction / dispersion / shadow / highlights | — |
+
+The RN repo also carries `backends/{d3d11,vulkan}` — the same two optics in HLSL and Vulkan GLSL. That
+is a *translation*, not a third mode: one line in `synthesis/README.md`, not a port.
+
+- [ ] 🧭 **G1 — port glassen, and give it a lab.** `liquid/glassen` (MIT, v0.2.0, copied verbatim
+  2026-12-16) ships one shader — `www/goo/orb.glsl.js` — with Rust owning geometry, motion and
+  appearance (`crates/glass-core`). The optics are the best-looking of the five and the *shape* is the
+  argument: one parameterised stage rather than one shader per platform.
+  - What it does that no port here does: (a) **spectral dispersion** — `spectrum()` takes weighted taps
+    per wavelength instead of a three-tap RGB split, so the fringe is continuous rather than banded;
+    (b) **bend as a depth profile** — `bend = -P0.w * profile(depth, 100)` over `d = -sdf`, so the
+    displacement is a curve of depth, not a normal scaled by a constant; (c) **coverage alpha** — the
+    final `vec4(color.rgb - underlying*(1-alpha), alpha)` derives alpha from per-channel coverage of the
+    backdrop, which is how the glass composites correctly over anything without a blend-mode contract;
+    (d) **a ring shadow from a second field evaluation** (`field(p + vec2(0, -200))`, two gaussian tails
+    at 54), and **two-sided rim bevels** plus a sharp/diffuse spec pair about one key light
+    (`highlight(d, aa, normal, ±key, 6.0 …)` / `(…, 108.0 …)`); (e) **derivative-quad preservation** —
+    the early-out keeps neighbours intact so implicit mip selection stays right at the edge.
+  - Where: `synthesis/wgpu/glassen/glass.wgsl` (port), `examples/liquid_glass_lab/labs/glassen.rs`,
+    `synthesis/glassen/README.md` (the phase-by-phase analysis the other four have), and the
+    appearance block as props (four `vec4` slots, `PORTING.md`'s host contract).
+  - Gate: the lab renders at matched time against the shipped WebGL output — light and dark, a 320 px
+    lens and a 64 px one, and a step edge behind the rim for the dispersion check.
+- [ ] 🧭 **G2 — `scroll_edge` is a mode nothing here covers.** `liquid-glass-react-native` ships a third
+  shader beside 26 and 27 (`ios/ScrollEdge.metal`, `src/scroll_edge.glsl`) — the effect at a scrolling
+  container's edge. It is not a variant of either port, so it is a fourth source to port and lab.
+  - Where: `synthesis/wgpu/react-native-scroll-edge/glass.wgsl`, `labs/scroll_edge.rs`.
+  - Gate: a lab frame with a scrolling list under it, at both ends.
+- [ ] 🧭 **G3 — the lab has no mode selector.** One lab per *source* means the modes inside a source are
+    unaudited, which is exactly how `scroll_edge` went missing. Every source gets its modes in one lab,
+    switchable at runtime, so a divergence is a click rather than a re-read of the audit.
+  - Where: `examples/liquid_glass_lab/labs/mod.rs` (one `Lab` per source, a mode enum per lab), the
+    appearance slots of each port where the modes are parameterised.
+  - Gate: each source's modes cycle in one lab and the geometry/optics tests run per mode.
+
 ## Refraction and lens geometry
 
 - [ ] 🐛 **A1 — restore `normalize` on Android's refraction gradient.** `lens.wgsl:209-213` builds
@@ -30,6 +82,11 @@ findable in `glass-shaders-findings.md` until that file is retired.
   - Where: both files; `capture_uv`/`capture_size` in `composition/prelude.rs` own this mapping.
   - Gate: `tests/capture_resolution.rs`-style frame at 0.5× with a two-colour page; the seam must
     land where the 1:1 arm puts it.
+  - Re-observed 2026-12-16 and still unfixed in **both** ports: `react-native-26/glass.wgsl:308` and
+    `react-native-27/glass.wgsl:183` each read `clamp(abs_pos / dims, …)` with `dims = capture_size()`.
+    The fix is `(abs_pos - capture_origin()) / dims`, which needs `capture_origin()` beside
+    `capture_size()` in `composition/prelude.rs` — metadata that does not exist yet, which is why this
+    is not a one-line shader edit.
 
 - [ ] 🐛 **K1 — Kit's refraction offset dropped `* contentsScale`.** `glass.wgsl:~298` keeps the aspect
   collapse (which is exact) and loses the leading `* contentsScale`, so the peak displacement is 79

@@ -25,6 +25,34 @@ not remove passes, copies or layers optimizes a phase already under 3 %.
   - Gate: the rewrite-off and -on arms draw the same pixels (`frame_verify`) and the census' pass count
     drops by what the rewrite predicted.
 
+## What the new source changes about the shape of the work
+
+- [?] 🧭 **One parameterised stage, or four ports?** Reverified 2026-12-16 with `liquid/glassen` in hand:
+  the four glass sources here are four *shaders* ported one-to-one, each with its own WGSL in
+  `synthesis/wgpu/`, and `riode-primitives`' own glass is a fifth. glassen shows the shape that scales —
+  Rust owns geometry, motion and appearance; the host supplies a scene tap, a base tap and a clock; one
+  shader takes 7 geometry `float4`s and 4 appearance `float4`s (`PORTING.md` is the contract). The
+  question this item asks is whether the glass stage becomes that: one family, parameterised by a
+  documented slot block, with the platform differences expressed as slot values rather than as
+  separate stages.
+  - Why: the pass budget is the argument (a pass is ~10 µs and the frame is pass-bound), and so is
+    correctness — four stages means four copies of the capture addressing, which is exactly how N4 went
+    unfixed in two of them. One stage fixes it once.
+  - Where: `riode-primitives`' glass stage and its props (the slot block), the composite's `tap` /
+    `baseTap` / capture metadata; `synthesis/comparison.md` is the input, and every port in
+    `synthesis/wgpu/` is a fixture for the equivalence probe until the ports are retired.
+  - Gate: the parameterised stage reproduces each port's lab frame within a stated tolerance before any
+    port is deleted, and the census' pass count for a glass card does not grow.
+  - Unverified on purpose: this is a design call, and the four ports are the specification it must match.
+- [ ] 🧱 **A capture cannot be addressed correctly without its origin.** `capture_size()` exists
+  (`composition/prelude.rs`) and `capture_origin()` does not, which is why RN 26 and RN 27 both translate
+  every tap by `origin / size` on a region-sized capture (`glass.md` N4) and why any lens written against
+  the region-sized path inherits it.
+  - Why: it is one missing fact, and without it every region-addressed tap is wrong by a constant.
+  - Where: `composition/prelude.rs` (the metadata), the layer-ops capture that already knows the rect.
+  - Gate: a frame at 0.5× whose capture region does not start at the surface origin, with a two-colour
+    page behind the card; the seam lands where the 1:1 arm puts it, for every port.
+
 ## The rewrites the graph unblocks
 
 - [ ] ⚡ **`dead` — a capture nothing samples should not pay for its copy.** The chain depth is now the deepest
