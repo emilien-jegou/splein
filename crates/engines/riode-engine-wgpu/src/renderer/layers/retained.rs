@@ -1,7 +1,7 @@
 // Responsibility: Retained composite pixels for effect layers — root and nested — and the write
 // test that decides when they may be shown again.
 
-use super::copies::{copy_back, copy_region};
+use super::copies::{copy_back, copy_extent, copy_region, required_extent};
 use super::*;
 use riode::foundation::{Invalidation, LayerPaint};
 
@@ -48,6 +48,13 @@ pub(crate) struct RetainedComposite {
     capture: ResolvedRect,
     /// The layer's own rect: what a restore overwrites.
     region: ResolvedRect,
+    /// How much of `region` the store actually moved, in texels.
+    ///
+    /// Not redundant with `region`: a composite half off the window stores only the visible band,
+    /// and a frame that later wants more of the region must not read the band it never wrote. An
+    /// entry claims exactly the pixels it holds, which is what makes the hit test's proof of a
+    /// landing a proof rather than a hope.
+    stored: (u32, u32),
     last_frame: u64,
 }
 
@@ -122,6 +129,27 @@ pub(crate) fn resolve_host<'a>(
     }
 }
 
+/// The host a composite lands on, from the frame target and the open stack.
+///
+/// Three sites need it — admission, the store and the restore — and they must resolve it
+/// identically, or a copy is planned against one target and issued against another. The fields are
+/// passed rather than read through a pool method because the callers hold `retained` mutably at the
+/// same time and the borrows have to stay split.
+fn host_of<'a>(
+    pool: &'a [LayerSlot],
+    cached: &'a rustc_hash::FxHashMap<LayerKey, CachedLayer>,
+    open: &'a [OpenLayer],
+    gpu: &'a WgpuContext,
+) -> CompositeHost<'a> {
+    resolve_host(
+        &LayerStackRefs { pool, cached, open },
+        SurfaceHost {
+            texture: &gpu.persistent,
+            extent: (gpu.target.0, gpu.target.1),
+        },
+    )
+}
+
 /// The pool's fields a host lookup needs, borrowed separately from the retained map.
 pub(crate) struct LayerStackRefs<'a> {
     pub(crate) pool: &'a [LayerSlot],
@@ -155,18 +183,20 @@ impl LayerPool {
     pub(crate) fn retained_composite_hit(
         &mut self,
         key: &RetainedKey,
+        gpu: &WgpuContext,
         writes: &[ResolvedRect],
         reference: bool,
     ) -> bool {
         if reference {
             return false;
         }
+        let host = host_of(&self.pool, &self.cached, &self.stack, gpu);
         let frame = self.frame;
         let Some(entry) = self.retained.get_mut(&key.key) else {
             return false;
         };
         let samples_capture = key.invalidation.contains(Invalidation::CAPTURE);
-        let hit = entry.revision == key.revision
+        let unchanged = entry.revision == key.revision
             && entry.invalidation == key.invalidation
             && entry.paint.ptr_eq(&key.paint)
             && entry.scale_q16 == key.scale_q16
@@ -177,6 +207,15 @@ impl LayerPool {
             } else {
                 !intersects_any(writes, &key.region)
             };
+        // The copy has to *land*, not merely exist: an entry whose slot is smaller than the region
+        // the frame needs would restore a band of it and leave the rest as it was, then report
+        // success. Asked of the same planner the restore calls, so admission and execution cannot
+        // answer differently — and compared against what the store actually moved, because a
+        // composite half off the window holds less than its rect.
+        let lands = required_extent(key.region, &host).is_some_and(|needed| {
+            entry.stored == needed && copy_extent(key.region, &host, &entry.slot) == Some(needed)
+        });
+        let hit = unchanged && lands;
         if hit {
             entry.last_frame = frame;
         }
@@ -195,17 +234,7 @@ impl LayerPool {
             key,
             encoder,
         } = job;
-        let host = resolve_host(
-            &LayerStackRefs {
-                pool: &self.pool,
-                cached: &self.cached,
-                open: &self.stack,
-            },
-            SurfaceHost {
-                texture: &gpu.persistent,
-                extent: (gpu.target.0, gpu.target.1),
-            },
-        );
+        let host = host_of(&self.pool, &self.cached, &self.stack, gpu);
         let frame = self.frame;
         let resized = self
             .retained
@@ -219,7 +248,15 @@ impl LayerPool {
                     slot: 0,
                     sw: key.extent.0,
                     sh: key.extent.1,
-                    origin: Point::new(key.region.x, key.region.y),
+                    // The grid this slot is copied on is the region's (`copies::plan`), so the
+                    // origin recorded here is the *snapped* region origin: the same rounding the
+                    // copy takes, because a texture's device position and the texels a copy moves
+                    // out of it are one fact and must not be rounded two ways. Nothing in the
+                    // retained path reads this field back; it is what a dump or a trace reports.
+                    origin: {
+                        let snapped = key.region.snapped_to_texels();
+                        Point::new(snapped.x, snapped.y)
+                    },
                     // A retained composite keeps the device pixels it was captured at.
                     device_extent: (key.extent.0 as f32, key.extent.1 as f32),
                     src_origin_buf,
@@ -238,6 +275,7 @@ impl LayerPool {
                     scale_q16: key.scale_q16,
                     capture: key.capture,
                     region: key.region,
+                    stored: (0, 0),
                     last_frame: frame,
                 },
             );
@@ -265,7 +303,10 @@ impl LayerPool {
         entry.capture = key.capture;
         entry.region = key.region;
         entry.last_frame = frame;
-        copy_region(encoder, &host, &entry.slot, key.region);
+        // What the store reached, not what it wanted to reach: the entry holds the visible band of
+        // a composite half off the window, and nothing more.
+        let stored = copy_region(encoder, &host, &entry.slot, key.region);
+        entry.stored = stored.unwrap_or((0, 0));
     }
 
     /// Copies a retained composite back over its host: a replace, not a blend.
@@ -273,28 +314,26 @@ impl LayerPool {
     /// The slot holds the host's pixels *with* the effect composited into them, so putting them
     /// back is a copy. Blending them would composite the effect a second time over a backdrop it
     /// already contains.
+    ///
+    /// `None` means there is no entry to show — the layer was opened as a restore and its pixels
+    /// are gone. `Some(false)` means the entry exists and the copy moved nothing: the frame wants
+    /// a region this slot cannot hold, which the hit test is supposed to have refused. Both are
+    /// defects rather than cache decisions, so neither is reported as a landing.
     pub(crate) fn restore_composite(
         &self,
         key: LayerKey,
         gpu: &WgpuContext,
         encoder: &mut wgpu::CommandEncoder,
-    ) -> bool {
-        let Some(entry) = self.retained.get(&key) else {
-            return false;
-        };
-        let host = resolve_host(
-            &LayerStackRefs {
-                pool: &self.pool,
-                cached: &self.cached,
-                open: &self.stack,
-            },
-            SurfaceHost {
-                texture: &gpu.persistent,
-                extent: (gpu.target.0, gpu.target.1),
-            },
-        );
-        copy_back(encoder, &entry.slot, &host, entry.region);
-        true
+    ) -> Option<bool> {
+        let entry = self.retained.get(&key)?;
+        let host = host_of(&self.pool, &self.cached, &self.stack, gpu);
+        let landed = copy_back(encoder, &entry.slot, &host, entry.region);
+        if landed.is_none() {
+            // Admission proved this copy reaches the region, so one that moved nothing is the two
+            // of them disagreeing — a hole, named rather than reported as a landing.
+            riode::runtime::frame_trace::event("raster.retained_miss", format_args!("no extent"));
+        }
+        Some(landed.is_some())
     }
 
     /// Forgets retained composites of layers that have not been seen for a while.

@@ -219,9 +219,10 @@ impl<'a> ScenePassExecutor<'a> {
         // SAFETY: `enc` is exclusively borrowed for this call; no pass is open here, because the
         // caller closes its pass before an `EndLayer` is executed.
         let encoder = unsafe { &mut *enc };
-        if !self.layers.restore_composite(key, self.gpu, encoder) {
-            return None;
-        }
+        // No entry means the layer was opened as a restore and its pixels are gone, so the pass the
+        // caller expects cannot be opened on the parent: give up on the op rather than leave the
+        // frame in a state the caller does not expect.
+        let landed = self.layers.restore_composite(key, self.gpu, encoder)?;
         encode_census::record(started, encode_census::copy_sink);
         let parent = self.composite_parent();
         let ortho = self
@@ -251,9 +252,11 @@ impl<'a> ScenePassExecutor<'a> {
         Some(Ended {
             pass: erase_pass(begin),
             ortho,
-            // A restored composite *is* what lands: the stored pixels go back where the
-            // composite would have put them, so the frame wrote this layer's rect.
-            landed: true,
+            // The copy's own answer, not an assumption: a restore lands exactly when the copy
+            // covered the region the frame needs, which the hit test proved before the body was
+            // skipped. If they ever disagree the trace above says so and nothing is retained —
+            // a hole is a defect, and stamping it as pixels is how it becomes eight frames of one.
+            landed,
         })
     }
 
