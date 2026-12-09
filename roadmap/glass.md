@@ -157,23 +157,17 @@ is a *translation*, not a third mode: one line in `synthesis/README.md`, not a p
 
 ## Declarations — the documents that are audited instead of the code
 
-- [ ] 🐛 **X1 — rewrite `synthesis/wgpu/README.md`'s deviation list.** Six stale claims, each of which
-  sends the next auditor to the wrong place: `abs_pos = sample_pos + ortho.ox` (all four use
-  `abs_pos = sample_pos`, which is **correct** — `FragmentPayload.pos` is device-absolute in every
-  phase, so adding the origin would double-count: the rule is superseded, not violated);
-  `backdrop_mips()` as a `Pass` hook (the trait has only `backdrop_sigma`); `ad_backdrop` "samples with
-  `textureSampleGrad`" (it uses `textureSampleLevel` with `max(blur_lod, blur_lod_jacobian)`); Kit's
-  `fresnelIntensity` "0 raised to 0.35" (`kit.rs` writes 0.0, upstream's value); RN 26 "Verbatim"
-  including `blurRampRadius` and `smoothUnion` (neither exists: N3, N6); the "three staggered rates"
-  (two of three: N2). Also: the recipe claims for RN 26/27 omit the `preset('clear')` /
-  `macos27` swaps the Rust comments do state, and the `pass_apply` signature is the old four-argument
-  form, not `ptr<function, FragmentPayload>`.
-  - Why: the document an auditor is told to trust, and every item above is hidden or mis-stated by it.
-  - Where: `synthesis/wgpu/README.md`.
-  - Gate: each claim is checkable against a line in a port; keep the deliberate swaps, but record them
-    *as* swaps with their reasons.
-
-## Outside and behind the glass
+- [PENDING] 🧭 **The deviation list is not in the repository.** `synthesis/wgpu/README.md` is the
+  document X1 says an auditor is told to trust, and `.gitignore:92` (`synthesis/wgpu/**/*.md`) excludes
+  it: the rewrite landed in the working tree only, so no commit carries it, no reviewer sees it, and a
+  fresh clone does not have it. Its siblings are ignored for a reason (`synthesis/AndroidLiquidGlass/`
+  and friends are upstream clones with their own licences), but this file is *ours* and it is a spec.
+  - Why: a document that is not in the tree cannot be reviewed against the shaders it describes, which
+    is how its claims got six revisions stale in the first place.
+  - Where: `.gitignore:92` — the owner's call, since un-ignoring a directory rule can drag the clones in
+    with it; the narrow form is a negation for `synthesis/wgpu/*.md` and `synthesis/wgpu/*/*.wgsl`'s
+    sibling headers.
+  - Gate: `git ls-files synthesis/wgpu` lists the README, and a fresh clone's auditor can read it.
 
 - [ ] 🔬 **S1 — RN 26's shadow is cancelled by its own coverage term.** Upstream gates the mask to
   `dist > 0` (`liquid_glass.glsl:911`) and then multiplies by `coverage = aaStep(-dist)·edgeFade·dBody`
@@ -260,10 +254,18 @@ is a *translation*, not a third mode: one line in `synthesis/README.md`, not a p
   (`liquid_glass.glsl:367-376`, `:761-770`) have no lane and no body. Inert at `uExtraCount = 0`, but the
   README lists `smoothUnion` under Verbatim and the "not ported" list omits it. Latent cap: one shape per
   element.
-- [ ] 🐛 **Recipe or corrected, stated once.** The demo's values are swaps, not upstream's: Android
-  `DISPERSION = 0.0`, Kit's `TINT` substitution and `fresnelIntensity` 0, RN 26/27 `clear` matrices and
-  blur radii, 27's key fill and holding tone off. Each belongs in the README as a swap with its reason
-  (X1), so "the demo disagrees with the reference" is a documented choice.
+- [ ] 🐛 **The recipe's remaining swaps, stated once.** X1 rewrote the README's deviation list on
+  2026-12-17, so the *engineering* claims are now checkable and the two it used to get wrong
+  (`fresnelIntensity` 0.35, `smoothUnion`/`blurRamp*` claimed as verbatim) are corrected. What is
+  still missing is the *value* list: RN 26 and 27 run `preset('clear')` matrices and their own
+  `blurRadius`, 27 writes `key_fill.amount = 0.0` where `preset('macos27')` sets 0.7
+  (`params.ts:158`), and its `holding_tone_opacity` is 0, so the "SDR holding tone" the file
+  credits as ported never executes (M5). Android's `DISPERSION = 0.0` and Kit's `TINT`
+  substitution are already stated where they are set.
+  - Why: "the demo disagrees with the reference" is a choice only if it is written down as one.
+  - Where: `synthesis/wgpu/README.md` (one table), `labs/{mac26,mac27}.rs` (the comments that
+    already admit it).
+  - Gate: every lane the Rust writes has either upstream's value or a line saying why not.
 
 ## Decisions that bind
 
