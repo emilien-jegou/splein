@@ -47,7 +47,7 @@ pub fn Pg45_App() -> impl IntoElement {
             // the route is an enum, so the arms are the compiler's patterns
             match router.location_value() {
                 Pg45_Screen::Home => { <Pg45_HomeView /> }
-                Pg45_Screen::Settings { tab } => { <Pg45_SettingsView tab={tab} /> }
+                Pg45_Screen::Settings { tab } => { <Pg45_SettingsView tab=tab /> }
             }
         </g>
     }
