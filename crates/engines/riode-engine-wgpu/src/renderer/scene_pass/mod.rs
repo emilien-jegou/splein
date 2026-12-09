@@ -428,6 +428,13 @@ impl<'a> ScenePassExecutor<'a> {
         ) {
             return false;
         }
+        // The content is unchanged, not the position: a layer that scrolled is exactly the case
+        // this cache exists for, and its texels land wherever this frame's region is.
+        self.layers.place_cached(
+            cache.key,
+            target.origin,
+            (target.device_width, target.device_height),
+        );
         if fresh && self.layers.stack.is_empty() {
             root_layer_regions.push(*region);
         }
@@ -1029,12 +1036,23 @@ pub(crate) struct ScenePassExecutor<'a> {
     pub(super) capture: &'a mut CaptureShare,
     /// Which ops the frame's ops say may share one capture. Computed when execution starts.
     pub(super) capture_plan: CapturePlan,
-    /// The regions this frame was told to repaint.
+    /// The regions this frame **writes**, in device px: what it erases and paints, plus the clips
+    /// a scroll shift moved. Device, because that is the space of the ops it is compared against.
     ///
-    /// A retained composite is reusable only when none of them touches the capture it sampled:
-    /// the damage claim is the frame's own statement about which pixels changed, and reusing a
-    /// composite against it is the same trust every other cache in the renderer places in it.
-    pub(super) damage: &'a [ResolvedRect],
+    /// Not the incoming damage. The erase is a superset — it also carries last frame's stale
+    /// root-layer regions and the boxes `expand_unclipped_rebuilds` widens — and the two caches that
+    /// read this value are the two that must never be told "nothing touched your region" about
+    /// pixels the frame wiped: a retained composite (which would be restored over freshly painted
+    /// content) and the capture ledger (which would join a snapshot taken before the wipe).
+    pub(super) writes: &'a [ResolvedRect],
+    /// The regions this frame **erased**, in device px: `writes` plus the widenings the base fill
+    /// covers, or the whole target on a clear frame.
+    ///
+    /// Only the capture ledger reads this. A capture is a copy of the frame target taken at some
+    /// point in the frame, and the base fill wipes its whole set in the base colour before any
+    /// chunk paints — so a snapshot taken before that holds the erase, not the scene, wherever a
+    /// chunk does not paint over it.
+    pub(super) erased: &'a [ResolvedRect],
     /// Layers skipped whole this frame, each still awaiting the matching `EndLayer` to consume.
     ///
     /// A culled layer is never opened, so its end must not composite, pop the stack or retire a
@@ -1082,8 +1100,8 @@ impl<'a> ScenePassExecutor<'a> {
         // The damage covers the *fill*, which is what the frame is told to repaint. It cannot
         // stand for the draws: an op's scissor is its clip, not the damage, so a replayed chunk
         // paints its whole op. Each op outside a layer notes itself, in `note_draw_write`.
-        let damage_rects: Vec<ResolvedRect> = self.damage.to_vec();
-        for rect in damage_rects {
+        let erased: Vec<ResolvedRect> = self.erased.to_vec();
+        for rect in erased {
             self.capture.note_write(rect);
         }
         let region_sized = region_sized_layers(&self.batch.ops, self.sw, self.sh);

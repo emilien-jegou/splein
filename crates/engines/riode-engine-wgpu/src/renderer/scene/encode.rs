@@ -19,6 +19,7 @@ impl WgpuRenderer {
         present_view: Option<&wgpu::TextureView>,
         measure: bool,
         damage: &DamageRegion,
+        repaint: &DamageRegion,
     ) -> Encoded {
         let encode_submit_started = measure.then(std::time::Instant::now);
         let mut enc = self
@@ -40,16 +41,62 @@ impl WgpuRenderer {
         // to it: only a frame with somewhere to leave the previous pixels can.
         self.materials.collect_compiled();
         self.materials.set_may_defer(present_view.is_some());
-        // What the frame wrote, as the retains read it: the damage rects *and* the clips a scroll
-        // shift moved. A shift is a write with no rect — the retained-pixel blit moves every pixel
-        // inside its clip — so a cache that only read `rects()` saw an untouched backdrop under a
-        // moved one (II.5.3).
+        // What the frame *writes*, as every retention reads it: the erase, and the clips a scroll
+        // shift moved. A shift is a write with no rect — the blit moves every pixel inside its clip
+        // — so a cache that only read `rects()` saw an untouched backdrop under a moved one (II.5.3).
+        //
+        // The erase, not the damage. `repaint` is what the frame erases and paints: the incoming
+        // damage *plus* last frame's stale root-layer regions and the regions
+        // `expand_unclipped_rebuilds` widens so a rebuilt chunk covers its whole bounds. Handing a
+        // cache the smaller set let it answer "nothing touched your region" about pixels this very
+        // frame wiped — a retained composite restored over a box that had just been repainted with
+        // other content, and a capture joined across the wipe. Both of those are pixels from an
+        // older frame that no later frame heals: an idle page keeps them until something changes
+        // the layer's content (a hover), which is what a card "flashing in" under the pointer is.
+        // Both sets are in **device** pixels, because that is the space of everything they are
+        // compared against: a retained composite's region and capture come from the ops, and the
+        // capture ledger takes its rects from ops and scissors — all device. The engine's damage
+        // arrives in logical px, so passing it straight through compared two different rulers: at a
+        // scale of 1 the two coincide, and at 2 (or the 1.28 a window reports) the logical rect is
+        // `scale` times smaller than the region it should have been tested against, so a write that
+        // does land on a card is judged not to and the card keeps last frame's pixels.
+        let scale = self.scale;
+        let device = |rect: &ResolvedRect| {
+            ResolvedRect::new(
+                rect.x * scale,
+                rect.y * scale,
+                rect.width * scale,
+                rect.height * scale,
+            )
+        };
+        // What *changed*: the retained composite's question. A widened repaint redraws the same
+        // content, so it does not invalidate a composite — only a region whose content moved does.
         let writes: Vec<ResolvedRect> = damage
             .rects()
             .iter()
-            .chain(damage.scroll_shifts().iter().map(|shift| &shift.clip))
-            .copied()
+            .map(device)
+            .chain(damage.scroll_shifts().iter().map(|shift| device(&shift.clip)))
             .collect();
+        // What was *wiped*: the base fill paints `repaint` in the base colour before any chunk
+        // does, so every texel of it is written this frame whether or not its content changed. The
+        // capture ledger has to know that, or a card joins a snapshot taken before the wipe and
+        // samples the erase.
+        let erased: Vec<ResolvedRect> = if clear {
+            // A clear frame's erase is the whole target.
+            vec![ResolvedRect::new(
+                0.0,
+                0.0,
+                self.gpu.target.0 as f32,
+                self.gpu.target.1 as f32,
+            )]
+        } else {
+            repaint
+                .rects()
+                .iter()
+                .map(device)
+                .chain(damage.scroll_shifts().iter().map(|shift| device(&shift.clip)))
+                .collect()
+        };
         ScenePassExecutor {
             gpu: &self.gpu,
             pipes: &self.pipes,
@@ -66,7 +113,8 @@ impl WgpuRenderer {
             record: self.plan_recording,
             capture: &mut capture_share,
             capture_plan: Default::default(),
-            damage: &writes,
+            writes: &writes,
+            erased: &erased,
             culled_layers: 0,
         }
         .execute(&mut enc, load_op);

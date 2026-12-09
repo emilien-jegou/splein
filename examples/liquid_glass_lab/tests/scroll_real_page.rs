@@ -83,9 +83,25 @@ impl Arm {
     }
 
     fn fresh(&self) -> (WgpuRenderer, ReadbackBuffer) {
+        self.with(RenderOptions::default())
+    }
+
+    /// The arm that makes no claims: no retained layer, no replayed chunk, every pass materialised.
+    ///
+    /// This is the only ground truth a cache probe can have. A second *optimized* renderer shares
+    /// the caches it is meant to be checked against, so a stale entry is served to both arms and
+    /// they agree — which is how a whole family of frame bugs stayed invisible here.
+    fn reference(&self) -> (WgpuRenderer, ReadbackBuffer) {
+        self.with(RenderOptions {
+            reference: true,
+            ..RenderOptions::default()
+        })
+    }
+
+    fn with(&self, options: RenderOptions) -> (WgpuRenderer, ReadbackBuffer) {
         let gpu = pollster::block_on(WgpuContext::headless(
             Extent::new(self.width, self.height),
-            RenderOptions::default(),
+            options,
         ))
         .expect("headless gpu");
         let mut renderer = WgpuRenderer::new(gpu);
@@ -291,6 +307,7 @@ fn sweep(arm: &Arm, steps: Steps) -> Vec<String> {
 
     let (mut kept, mut kept_rb) = arm.fresh();
     let (mut shadow, mut shadow_rb) = arm.fresh();
+    let (mut truth, mut truth_rb) = arm.reference();
     let baseline = arm.paint(&mut shadow, &mut shadow_rb, engine.scene(), &arm.full_damage());
     arm.paint(&mut kept, &mut kept_rb, engine.scene(), &arm.full_damage());
     let rest_ink = arm.ink(&baseline);
@@ -317,6 +334,25 @@ fn sweep(arm: &Arm, steps: Steps) -> Vec<String> {
         let got = arm.paint(&mut kept, &mut kept_rb, scene, &damage);
         let want = arm.paint(&mut shadow, &mut shadow_rb, scene, &arm.full_damage());
 
+        if std::env::var("CHUNK_TRACE").is_ok() {
+            for chunk in scene.iter() {
+                let base = riode::scene::chunk_base(chunk);
+                let origin = base.transform_point(Point::ZERO);
+                eprintln!(
+                    "chunk owner={:?} fresh={} bounds=({:.0},{:.0} {:.0}x{:.0}) origin=({:.2},{:.2}) placement=({:.2},{:.2})",
+                    chunk.trace_owner.map(|o| o & 0xFFFF),
+                    chunk.fresh,
+                    chunk.bounds.x,
+                    chunk.bounds.y,
+                    chunk.bounds.width,
+                    chunk.bounds.height,
+                    origin.x,
+                    origin.y,
+                    chunk.placement.tx,
+                    chunk.placement.ty,
+                );
+            }
+        }
         let d = arm.diff(&got, &want);
         if d.count > 0 {
             let (x0, y0, x1, y1) = d.box_of;
@@ -369,9 +405,14 @@ fn report(arm: &Arm, what: &str, frames: usize, failures: &[String]) {
     );
 }
 
+/// The ratios a window actually reports. `2.0` is the tidy one and `1.28` is the common one —
+/// a fractional scale is where a layer's extent, a tile mask's edge and a device clip round
+/// differently from each other, and an integer arm cannot see any of it.
+const DENSITIES: [f32; 3] = [1.0, 2.0, 1.28];
+
 #[test]
 fn a_wheel_scroll_equals_a_full_redraw() {
-    for density in [1.0, 2.0] {
+    for density in DENSITIES {
         let arm = Arm::at(density);
         for aim in AIMS {
             let steps = wheel_steps(aim);
@@ -384,7 +425,7 @@ fn a_wheel_scroll_equals_a_full_redraw() {
 
 #[test]
 fn a_dragged_band_equals_a_full_redraw() {
-    for density in [1.0, 2.0] {
+    for density in DENSITIES {
         let arm = Arm::at(density);
         let steps = drag_steps(GRAB);
         let frames = steps.len();

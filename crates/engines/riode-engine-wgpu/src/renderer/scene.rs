@@ -140,6 +140,7 @@ impl WgpuRenderer {
             present_view,
             measure_renderer_timing,
             damage,
+            &setup.repaint,
         ) {
             Encoded::Submitted(ns) => ns,
             Encoded::Deferred => {

@@ -40,6 +40,11 @@ impl LayerPool {
         if let Some(entry) = self.cached.get_mut(&spec.key) {
             if entry.slot.width == spec.sw.max(1) && entry.slot.height == spec.sh.max(1) {
                 entry.last_frame = frame;
+                // The size matched, so the grid is reusable — but *where* that grid sits is the
+                // one thing a retained layer cannot keep from last time: a layer that moved has
+                // to travel with its texels (`place_cached`'s rule, and `acquire_slot`'s).
+                entry.slot.origin = spec.origin;
+                entry.slot.device_extent = spec.device_extent;
                 return entry.revision == spec.revision && entry.scale_q16 == spec.scale_q16;
             }
         }
@@ -118,6 +123,22 @@ impl LayerPool {
 
     pub(crate) fn cached_slot(&self, key: LayerKey) -> Option<&LayerSlot> {
         self.cached.get(&key).map(|entry| &entry.slot)
+    }
+
+    /// Says where a cached layer sits this frame.
+    ///
+    /// A retained layer owns a texture whose texels are the layer's *content*, drawn into it once in
+    /// the layer's own coordinates; the slot's origin is the only thing that says where that
+    /// content currently lands on screen. So a hit is not a hit unless the entry is moved to the
+    /// frame's target: a layer whose content did not change but which scrolled is exactly the case
+    /// this cache exists for, and leaving its origin behind composites the content at the position
+    /// it had when it was last rendered — a card body separated from its own text by however far
+    /// it has travelled, snapping back the moment anything invalidates the content.
+    pub(crate) fn place_cached(&mut self, key: LayerKey, origin: Point, device_extent: (f32, f32)) {
+        if let Some(entry) = self.cached.get_mut(&key) {
+            entry.slot.origin = origin;
+            entry.slot.device_extent = device_extent;
+        }
     }
 
     /// The content slot for an open layer, whether transient or retained.
