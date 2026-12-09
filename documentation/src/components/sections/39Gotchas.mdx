@@ -79,7 +79,7 @@ The three that account for most of the "why is it in a row" reports:
 | border didn't grow the box | `Stroke` paints **inside** the outline — the border eats into the box |
 | `blend` looked wrong on a list | a child blends with its parent's layer, not the window |
 | list janked with shadows/blur | composite effects force a layer per row — hoist the effect |
-| rounded image corners ignored | a leaf has no `rounded=` — hand it a shape stage |
+| rounded image corners ignored | the leaf paints on a layer — a `rounded=` needs `has_layer`, which any paint prop asks for |
 | an icon looks soft when enlarged | the asset was baked at its declared size — bake at the largest size |
 | an icon silently vanished | a missing asset is a warning plus a magenta block (transparent in release) |
 

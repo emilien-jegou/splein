@@ -66,6 +66,14 @@ pub(crate) fn is_component_tag(tag: &str) -> bool {
     !is_builtin_element(tag)
 }
 
+/// Whether a tag is one of the four leaves: a node that draws itself and mounts no children.
+///
+/// A leaf shares the paint vocabulary with a box (a layer carries the same bundle), and nothing
+/// else: it has no children to lay out and no surface to hang a material on.
+fn is_leaf_tag(tag: &str) -> bool {
+    matches!(tag, "img" | "image" | "svg" | "vec")
+}
+
 fn is_builtin_element(tag: &str) -> bool {
     matches!(
         tag,
@@ -685,6 +693,27 @@ fn apply_attributes(
             let elements = riode_macro_support::runtime_paths::elements_path();
             let value = lower_prop_value(tag, &key, attr)?;
             out = quote! { #out.prop::<#elements::text::props::#prop>(#value) };
+            continue;
+        }
+        // A leaf carries the same paint bundle a box does, so a paint prop is written on it the way
+        // it is written on a box — `rounded`, `blur`, `mask`, `shadow`, `transform` — and lowered the
+        // same way: through the prop's marker, resolved absolutely so the author never imports one.
+        // The table is the arbiter: a name with a grammar is a paint prop, and a name the engine owns
+        // (`fit`, `src`, `w`, `clip`, …) keeps the leaf builder's own setter.
+        if is_leaf_tag(tag)
+            && !is_builtin
+            && !riode_macro_support::schema::leaf_owned(tag, &method_name)
+            && riode_macro_support::schema::group_grammar(&method_name).is_some()
+        {
+            let prop = format_ident!("{}", method_name);
+            let marker = group_marker(&prop, &method_name);
+            // The *container's* grammar parses the value: the paint vocabulary is the box's, so
+            // `rounded=12` on an image and on a box are the same letter. A leaf tag would otherwise
+            // ask its own grammar module (`img::rounded!`), which does not exist.
+            let value = lower_prop_value("g", &key, attr)?;
+            // Through the trait, absolutely: `prop` is a `LeafBuilder` method, so the emission names
+            // the trait rather than relying on the author having imported it.
+            out = quote! { ::riode::dsl::LeafBuilder::prop::<#marker>(#out, #value) };
             continue;
         }
         let method = format_ident!("{}", method_name);

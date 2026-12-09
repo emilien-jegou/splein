@@ -214,6 +214,27 @@ pub fn names_with_prefix(namespace: &str) -> Vec<&'static str> {
 
 /// Whether the property is one the element implements itself, so an attribute is lowered rather
 /// than passed to a generic setter.
+/// Whether a leaf tag owns this name itself, in which case the shared paint vocabulary does not.
+///
+/// The four leaves borrow the container's paint props (`rounded`, `mask`, `shadow`, …) because a
+/// layer carries the same bundle a node does — but each leaf also has words of its own, and a word it
+/// owns wins. `stroke` is the one that proves it: on a `<vec>` it is the *path's* stroke, not a ring
+/// around the box, so `<vec stroke="2 #ff0000">` must reach `VectorElement::stroke` and not the paint
+/// prop that shares the name.
+///
+/// The list is the leaf builders' own setters (`image/mod.rs`, `vector.rs`, `svg.rs`), written once
+/// here because the lowering is the only place that has to choose between the two.
+pub fn leaf_owned(tag: &str, name: &str) -> bool {
+    let own: &[&str] = match tag {
+        "img" | "image" => &["src", "fit", "tint"],
+        // `<svg>` rides the image leaf: same props, one build path.
+        "svg" => &["src", "fit", "tint", "d"],
+        "vec" => &["d", "path", "fill", "stroke", "dash"],
+        _ => &[],
+    };
+    own.iter().any(|owned| *owned == underscorized(name))
+}
+
 pub fn builtin(name: &str) -> bool {
     property(name).is_some_and(|property| property.flags & BUILTIN != 0)
 }

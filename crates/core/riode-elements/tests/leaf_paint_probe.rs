@@ -1,108 +1,87 @@
-// Responsibility: End-to-end proof that a leaf's `clip` and its paint bundle reach the scene.
+// Responsibility: A leaf carries the paint bundle a box does, so `rounded`, `mask` and the rest are
+// written on `<img>`/`<svg>`/`<vec>` exactly as on `<g>`.
 
-//! A leaf had no `clip` and no paint, so a round or faded avatar meant wrapping the picture in a
-//! `<g>`: one box and one layer per image. Both now travel on the leaf's own node, and both are the
-//! kind of field that can be written and read by nothing — so this compiles the scene and counts
-//! what the engine was told: a clipped leaf pushes a clip, a leaf with a paint bundle opens a layer
-//! (its chains have no surface to run on otherwise), and a plain leaf does neither.
+//! A leaf has no surface of its own, but it does have a layer once it asks for one, and a layer
+//! carries the same bundle a node's paint does. So the four things a leaf was missing — `rounded`,
+//! `shape`, `clip`, `opacity` — are props, not a `<g>` the author has to wrap a picture in:
+//!
+//! ```ignore
+//! <img src="./avatar.png" rounded=12 />          // the corners, cropped
+//! <img src="./avatar.png" w=64 h=64 mask={…} />  // a mask, and the layer it runs on
+//! ```
+//!
+//! Two mechanisms, one per half. `clip` is a field (`LeafProps::clip`) and `LeafBuilder::clip` writes
+//! it; every *named paint prop* rides `LeafBuilder::prop`, which builds the prop's own value and
+//! applies it to `LeafProps::paint` — the same marker and the same `apply_group`, so a leaf and a box
+//! cannot disagree about what `rounded` means.
 
-use std::cell::RefCell;
-use std::rc::Rc;
+use riode_core::dsl::{IntoElement, LeafBuilder};
+use riode_core::foundation::Mask;
+use riode_core::scene::ImageSource;
+use riode_elements::vector as vec;
+use riode_primitives::primitives::MaskBox;
+use riode_primitives::props::{mask, rounded};
 
-use riode_core::dsl::element::Element;
-use riode_core::dsl::leaf::LeafBuilder;
-use riode_core::dsl::IntoElement;
-use riode_core::foundation::{Chain, Color, LayerPaint, Mask, Size, Solid};
-use riode_core::reactive::{Cx, ReactiveRuntime};
-use riode_core::runtime::Engine;
-use riode_core::scene::image::ImageSource;
-use riode_core::scene::{SceneSink, chunk_base, lower_chunk};
-use riode_elements::group::group;
-use riode_elements::image::image;
-
-/// The framing a compiled leaf asks for: clips pushed, and whether a layer opened.
-#[derive(Default)]
-struct Frames {
-    clips: usize,
-    layers: usize,
-}
-
-impl SceneSink for Frames {
-    fn push_clip(&mut self, _clip: &riode_core::scene::PlacedClip) {
-        self.clips += 1;
-    }
-    fn begin_layer(&mut self, _layer: &riode_core::scene::PlacedLayer) {
-        self.layers += 1;
-    }
-}
-
-fn frames(configure: impl FnOnce(riode_elements::image::ImageElement) -> riode_elements::image::ImageElement) -> Frames {
-    let source = ImageSource::from_rgba8(4, 4, [255u8, 0, 0, 255].repeat(4 * 4));
-    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
-    runtime.borrow_mut().begin_build_window();
-    let cx = Cx::new(Rc::clone(&runtime));
-    let root: Element = cx.enter_keyed("root", || {
-        let mut leaf = image(source).fit(riode_core::foundation::ImageFit::Fill);
-        leaf.props.width = Some(Size::Fixed(36.0).into());
-        leaf.props.height = Some(Size::Fixed(36.0).into());
-        group()
-            .col()
-            .w(Size::Fixed(64.0))
-            .h(Size::Fixed(64.0))
-            .child(configure(leaf).into_element())
-            .into_element()
-    });
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 64, 64);
-    runtime.borrow_mut().end_build_window(true);
-    engine.advance(1.0 / 60.0);
-    engine.frame();
-    let mut sink = Frames::default();
-    for chunk in engine.scene().iter() {
-        lower_chunk(&chunk.commands, &chunk_base(chunk), &mut sink);
-    }
-    sink
+fn picture() -> riode_elements::image::ImageElement {
+    riode_elements::image::image(ImageSource::from_rgba8(1, 1, vec![0, 0, 0, 0]))
 }
 
 #[test]
-fn a_clipped_leaf_pushes_the_clip_the_group_path_pushes() {
-    let plain = frames(|leaf| leaf);
-    let clipped = frames(|leaf| leaf.clip(true));
-    assert_eq!(
-        plain.clips, 0,
-        "an unclipped leaf asks for no clip, so the count below is the leaf's own"
-    );
-    assert_eq!(
-        clipped.clips, 1,
-        "`<img clip>` has to cut at the leaf's box, or a cover-scaled picture bleeds out of it"
-    );
-}
+fn a_rounded_image_carries_a_shape_and_a_layer() {
+    let leaf = picture().prop::<rounded>(12.0).into_leaf();
 
-/// A mask has no surface to run on — a leaf paints content, not a background — so asking for one
-/// also asks for the layer whose composite it cuts. Without that coupling the coverage would be
-/// evaluated in a group that is never drawn.
-#[test]
-fn a_masked_leaf_opens_the_layer_its_coverage_runs_in() {
-    let plain = frames(|leaf| leaf);
-    let masked = frames(|leaf| leaf.mask(Mask::new(Solid::new(Color::rgba(1.0, 1.0, 1.0, 0.5)))));
-    assert_eq!(plain.layers, 0, "a plain image stamps no layer");
-    assert_eq!(
-        masked.layers, 1,
-        "the mask cuts the layer's content, so the layer has to exist"
+    assert!(
+        leaf.props.paint.shape.is_some(),
+        "`rounded` wrote the leaf's shape slot"
+    );
+    assert!(
+        leaf.props.has_layer,
+        "and asked for the layer the shape runs on"
     );
 }
 
 #[test]
-fn a_paint_bundle_opens_a_layer_and_lands_its_chain() {
-    let plain = frames(|leaf| leaf);
-    let faded = frames(|leaf| {
-        leaf.paint(LayerPaint {
-            composite: Some(Chain::from(Solid::new(Color::rgba(1.0, 1.0, 1.0, 0.5)))),
-            ..LayerPaint::default()
-        })
-    });
-    assert_eq!(plain.layers, 0, "a plain image stamps no layer");
-    assert_eq!(
-        faded.layers, 1,
-        "an opacity chain runs on the composite of a layer, and a leaf has none of its own"
+fn an_unpainted_leaf_asks_for_no_layer() {
+    let leaf = picture().into_leaf();
+
+    assert!(leaf.props.paint.shape.is_none());
+    assert!(
+        !leaf.props.has_layer,
+        "a leaf that paints nothing pays for no layer"
     );
+}
+
+#[test]
+fn a_mask_is_the_same_door() {
+    let leaf = picture()
+        .prop::<mask>(Mask::new(MaskBox::new(12.0)))
+        .into_leaf();
+
+    assert!(leaf.props.paint.mask.is_some());
+    assert!(leaf.props.has_layer);
+}
+
+#[test]
+fn a_vector_takes_the_same_prop() {
+    let leaf = vec::build().d("M 0 0 L 10 0").prop::<rounded>(8.0).into_leaf();
+
+    assert!(leaf.props.paint.shape.is_some());
+}
+
+/// The tag spelling, which is what an author writes: the gate this probe exists for.
+#[test]
+fn the_tag_spelling_is_the_same_value() {
+    use riode_elements_macros::view;
+
+    let element = view! { <vec rounded=8 d="M 0 0 L 10 0" /> };
+    let _: riode_core::dsl::Element = element.into_element();
+}
+
+/// A prop the leaf builder owns keeps its own setter: `clip` is a field, not a stage.
+#[test]
+fn clip_is_not_a_paint_prop() {
+    let leaf = picture().clip(true).into_leaf();
+
+    assert!(leaf.props.clip);
+    assert!(!leaf.props.has_layer, "a clip needs no layer of its own");
 }

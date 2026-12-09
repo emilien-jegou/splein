@@ -78,16 +78,6 @@ true".
   - Where: `docs/riode-lint.md` (R2), `.agents/skills/riode-lint.md`.
   - Gate: `cargo lint` exits 0 on the branch, and the two warnings this session introduced are gone.
 
-- [ ] 🧭 **A leaf carries a paint bundle its tag cannot reach** — `LeafProps` holds `paint: LayerPaint`
-    plus `clip`, and its own doc comment says a leaf's `rounded`, `shape`, `clip` and `opacity` are
-    "this one field plus the flag beside it". The `<img>` builder exposes `fit`, `tint`, `src`,
-    `bind_ref` and nothing else: `<img rounded=12>` is "no method named `rounded`", while `<img clip>`
-    compiles.
-  - Why: rounding a picture is the first thing anyone asks of an image and the answer today is "use a
-    `<g>` and clip it", which the gotchas page states as a rule rather than as a gap.
-  - Where: `riode-elements/src/image/mod.rs`, `riode-core/src/dsl/leaf.rs`.
-  - Gate: `<img rounded=12>` compiles and crops its corners, the same way `<g rounded=12>` does.
-
 - [ ] 🧱 **`layout-presence`'s error text promises a word that does not parse** — the enum grammar
     reads `present`, `absent` and `hidden`, and its `enum_prop!` message lists `present`, `absent`,
     `placeholder`. `LayoutPresence` has two variants, so `placeholder` was retired from the type and

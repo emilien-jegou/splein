@@ -1,6 +1,7 @@
 // Responsibility: Shared layout and positioning property block for leaf elements.
 
 use crate::dsl::core_props::{CoreElement, CoreProps, HasCoreProps};
+use crate::reactive::prop::IntoProp;
 use crate::foundation::{
     Anchor, AspectRatio, Key, LayerPaint, Mask, Padding, Position, Size, Sizing,
 };
@@ -204,6 +205,28 @@ pub trait LeafBuilder: CoreElement + Sized {
         let leaf = self.leaf();
         leaf.has_layer |= !paint.is_empty();
         leaf.paint = paint;
+        self
+    }
+
+    /// A named paint property, written on a leaf exactly as on a box: `rounded=12`, `blur=8`,
+    /// `mask={…}`.
+    ///
+    /// A leaf has no surface of its own, so the prop lands on the bundle its *layer* carries — the
+    /// same place [`mask`](Self::mask) and [`paint`](Self::paint) write — and asking for one asks for
+    /// the layer: without it the stage would run on a surface a leaf never draws, which is a prop
+    /// that changes nothing.
+    ///
+    /// The prop is a value: a leaf's paint carries no binding table, so a producer closure is read
+    /// once here rather than kept. A live paint prop on a leaf is a leaf-binding feature, not a
+    /// second spelling of this one.
+    fn prop<P: crate::dsl::GroupViewProp>(mut self, args: impl IntoProp<P::Args>) -> Self
+    where
+        P::Args: Clone,
+    {
+        let value = P::build(args.into_prop().evaluate());
+        let leaf = self.leaf();
+        leaf.has_layer = true;
+        P::apply(value, &mut leaf.paint);
         self
     }
 

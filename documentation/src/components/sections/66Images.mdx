@@ -120,6 +120,23 @@ and not always what you wanted.
 <img src="icon.svg" w=16 h=16 fit="contain" tint={Color::hex(0x9CA3AF)} />
 ```
 
+## A picture is a leaf, and a leaf paints
+
+An `<img>` has no surface of its own, but it does have a layer once it asks for one — and a layer
+carries the same paint bundle a box does. So the props that used to need a wrapping `<g>` are written
+on the picture itself:
+
+```rust
+<img src="./avatar.png" w=48 h=48 rounded=12 />                     // cropped corners
+<img src="./avatar.png" w=48 h=48 mask={Mask::new(MaskBox::new(24.0))} />  // a circle
+<img src="./avatar.png" shadow="0 4 8 #00000055" clip=true />
+```
+
+`rounded`, `mask`, `shadow`, `stroke`, `outline`, `shape`, `glass` — every named paint prop the box
+takes — reaches the leaf's layer, and asking for one asks for the layer it runs on. The leaf's own
+words keep their own meaning: `fit`, `tint` and `src` are the picture's, not paint vocabulary, and on a
+`<vec>` a `stroke=` is the *path's* stroke rather than a ring around the box.
+
 ## A remote picture is bounded
 
 A URL is peer input and a picture is compressed data, so the sizes are decided by the caller rather than

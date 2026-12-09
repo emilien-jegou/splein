@@ -7,7 +7,8 @@
 // which is why the grammar answer is a *shape* — a family and its arity — rather than a token stream.
 pub use riode_elements_schema::{
     axis as axis_property, builtin as table_builtin, declares, flow as flow_property,
-    group_grammar, names_with_prefix, size, text_grammar, viewport as viewport_property, Grammar,
+    group_grammar, leaf_owned, names_with_prefix, size, text_grammar,
+    viewport as viewport_property, Grammar,
 };
 
 /// A property that may be written conditionally, with the setter that write lowers to.

@@ -822,6 +822,36 @@ matrix (`b.compose(&a)`), and a value (`filter={ColorMatrix::saturate(0.5)}`) is
 Two spellings of one door, and the row that had a third is gone from `40PropReference` and
 `64Primitives`.
 
+## A leaf paints, like a box, 2026-12-08
+
+`LeafProps` has carried a `paint: LayerPaint` and a `clip` flag since the text work, and the `<img>`
+builder exposed `fit`, `tint`, `src`, `bind_ref` and nothing else: `<img rounded=12>` was "no method
+named `rounded`", and the answer was "wrap it in a `<g>` and clip it". A picture with rounded corners
+is the first thing anyone asks of an image.
+
+A leaf now takes the container's named paint props through `LeafBuilder::prop` — the same marker, the
+same `apply_group` — and asking for one asks for the layer it runs on:
+
+```rust
+<img src="./avatar.png" w=48 h=48 rounded=12 />
+<img src="./avatar.png" w=48 h=48 mask={Mask::new(MaskBox::new(24.0))} />
+<img src="./avatar.png" shadow="0 4 8 #00000055" clip=true />
+```
+
+Two rules make it total. **The table decides**: a name with a grammar is a paint prop, and the
+lowerer emits `::riode::dsl::LeafBuilder::prop::<marker>(…)` — through the trait, absolutely, so an
+author imports nothing. **The leaf's own words win**: `schema::leaf_owned(tag, name)` names each
+leaf's own setters (`fit`/`tint`/`src` on an image; `d`/`path`/`fill`/`stroke`/`dash` on a `<vec>`),
+because `stroke` on a vector is the *path's* stroke and not a ring around the box.
+
+A leaf prop is a value, not a producer: a leaf's paint carries no binding table, so a closure is read
+once. That is recorded here rather than pretended away — a live paint prop on a leaf is a
+leaf-binding feature.
+
+Pages: `66Images` gained "A picture is a leaf, and a leaf paints" (compiled), and `39Gotchas`' row
+about ignored corners now says why. Pinned by
+`crates/core/riode-elements/tests/leaf_paint_probe.rs`.
+
 ## Decisions that bind
 
 - **An example is checked by building it.** `scripts/doc-snippets.py` generates
