@@ -143,7 +143,13 @@ is a *translation*, not a third mode: one line in `synthesis/README.md`, not a p
      so its `Tap` arm can no longer tell a reach too small from one that is merely generous. It fails
      the same way on the pre-2026-12-17 shaders, so this is not a port change: either the capture region
      stopped being limited by the declared inset (which would make each port's recording meaningless
-     rather than wrong) or the fixture's 6 px stripe page no longer reaches the tap. The recorded table
+     rather than wrong) or the fixture's 6 px stripe page no longer reaches the tap. **Narrowed the same
+     day, without a fix:** the fixture still puts a 160×120 card at (250,230) on a 900×700 surface, so a
+     20 px tap is nowhere near the card edge and the stripes are there to be crossed — what is left is
+     the *slot*. `frame()` paints the magenta history at `HISTORY_REACH = 800` and then the measured arm
+     at the declared inset, and if the two land in different pooled snapshots the measured arm reads a
+     stale stripes snapshot instead of magenta: identical to the oracle, for the wrong reason. The next
+     step is to assert which slot each draw landed in, not to touch the ports. The recorded table
      in `main.rs`'s own doc comment is therefore unverified, and the numbers in this file's "Decisions
      that bind" inherit that.
   2. The harness enumerates four ports (`LabAndroid`, `LabKit`, `LabMac26`, `LabMac27`); the two stages
