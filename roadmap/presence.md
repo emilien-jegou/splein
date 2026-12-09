@@ -94,38 +94,31 @@ in-flow ghost is the state whose spelling is undecided below rather than a third
 
 ## p1
 
-- [ ] 🧭 **`use_exit` / `use_exit_block` with `ExitCompletion` over `Transition` and `Duration`** —
-  the owner's API. One hook per removal, returning a handle with `progress()` and `done()`; the
-  block form defers the incoming branch's mount, the async form defers only the purge.
-  - Why: a component cannot declare its own departure today; `exit=` is written by whoever holds the
-    element, so a self-animating card is unsayable from inside its body.
-  - Where: `dsl/presence.rs` (the handle and `ExitCompletion`), `dsl/hooks.rs`, `dsl/element.rs`
-    (`presence_mode` becomes the completion), `runtime/presence_step.rs`.
-  - Gate: `presence_exit_probe.rs` — async: the incoming child exists in the arena on the removal
-    frame while the outgoing one is still painted; block: it does not exist until the completion
-    lands. `Duration::ZERO` mounts it on the same frame as the removal.
-  - What the hook *is* (settled 2026-12-16, and it changes the shape): a clock, not a target list.
-    `use_exit(Transition::ease(0.24))` names how long the departure lasts; the component paints
-    itself from `exit.progress()`, so the hook never carries exit axes — `exit=` keeps those. That is
-    why the two take different things: `Transition`/`Duration` are *completions*, `"opacity 0 y -20"`
-    is a *trajectory*. `use_leaving()` already publishes the flip (`Ctx<bool>`, `presence.rs:127`),
-    so half the machinery is there; what is missing is the length and who waits for it.
-  - How the hook reaches the removal (mapped twice, 2026-12-16): the first door is wrong. The
-    runtime's node-to-hooks map is keyed only — `element_hook_instance(&Key)` /
-    `link_element_hook_instance` (`reactive/runtime.rs:708`) — which covers a keyed component and not
-    `<Panel />` inside an `if`, the case the hook exists for. The second door is the right one: every
-    component node already carries `ComponentOwner` (`tree/node.rs:25`, set by
-    `NamedComponentBoundary::reconcile`, `dsl/component.rs:136`), whose `instance` is the component
-    identity. Give that record the building scope (`HookScope` from `hooks::current_scope()`) and the
-    Remove arm can ask the scope for a completion. The open question is *when* it is knowable: the
-    boundary reconciles the element its body returned, which is after the body ran, so the scope has
-    to be captured where the body is entered, not where its result is reconciled.
-  - What a completion does to the run: `ExitRun` today is a list of axes and `advance` is `all axes
-    landed` — an empty list is *immediately* done (`presence_exit.rs:158`). So a hook run has to
-    carry a settle of its own (a duration, or a spring's arrival), which is the one change the hook
-    asks of the engine. `use_exit_block` adds the other half: the incoming branch's mount waits, so
-    the purge and the swap are two different deferrals of the same clock.
-  - Needs: the inheritance above (landed) and the naming decision below.
+- [ ] 🧭 **`use_exit_block`: the swap waits for the departure** — the *async* half landed 2026-12-16
+  (`d3c57212`): a component declares a lifetime with `use_exit(impl Into<ExitCompletion>)`, the removal
+  keeps it mounted until the clock lands, and the body paints itself from `progress()`. What is left is
+  the block form's own claim, which is not about the clock at all: the branch that *replaces* the
+  component must not mount until the departure is over.
+  - Why: today both forms behave the same, so `use_exit_block` is a spelling with no meaning — the one
+    thing the owner's API asks for and the engine does not do.
+  - Where: `dsl/reconcile_children.rs` (the Remove arm must hold the incoming `Element` instead of
+    building it), `dsl/presence.rs` (the mode has to reach the Remove arm — `PresenceMode` is the
+    existing transport and `Block` is a third value, not a new concept), `runtime/presence_step.rs`
+    (the purge is what releases the held child, so the two deferrals fire in one place).
+  - Gate: `presence_exit_probe` gains the block case — on the removal frame the incoming child does
+    **not** exist in the arena while the outgoing one is painted, and it exists on the frame the clock
+    lands. `Duration::ZERO` mounts it on the removal frame, which is what proves the deferral is the
+    clock and not a frame of slack.
+  - Design fixed by the async half, do not re-derive: a hook files its `Departure` against the building
+    scope (`ReactiveRuntime::register_departure`), the boundary stows that scope on `ComponentOwner`
+    (`dsl/component.rs`), and the Remove arm reads it through `self_departure`. The clock is a *detached*
+    signal (`Signal::detached`) because the rebuild that removes the component is the one that sweeps
+    build-tagged signals; `Signal::try_set` exists so a clock whose component came back is a no-op
+    instead of a panic.
+  - Two things that came out of landing it, and are the owner's call: a spring's `ExitCompletion.secs`
+    is the engine's 0.2 s default (a spring has no duration of its own — the same fact `exit=` records),
+    and an unstable scope (a component built inside a `for`/`if` body) now owns a clock that outlives
+    the sweep that frees its other hooks.
 
 ## p2
 
