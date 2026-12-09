@@ -378,3 +378,72 @@ fn a_release_inside_the_bounds_keeps_the_click_and_the_throw_apart() {
     throw.release(1000.0, true);
     assert_eq!(throw.regime, Regime::Drive);
 }
+
+/// A mouse wheel has no phases. Each notch arrives as one event with no word on whether the roll has
+/// stopped, so `Ended` is never delivered and the band a wheel pulls has to be returned by *silence*:
+/// once nothing has pulled for [`WHEEL_QUIET`], the gesture is over and the axis springs home.
+#[test]
+fn a_wheel_band_returns_once_the_roll_goes_quiet() {
+    let mut m = at(V, 300.0);
+    m.bounce = true;
+    m.pull(-48.0, LAMBDA_WHEEL, f32::INFINITY);
+    m.step(1.0 / 60.0, 300.0, V);
+    assert!(m.x < 0.0, "the notch never reached the band: x = {}", m.x);
+
+    let mut frames = 0;
+    while m.step(1.0 / 60.0, 300.0, V) {
+        frames += 1;
+        assert!(frames < 200, "the wheel's band never came back (x = {})", m.x);
+    }
+    assert!(
+        m.x.abs() < 1e-3,
+        "a wheel that went quiet left the band at {} instead of returning it",
+        m.x
+    );
+}
+
+/// Silence is measured *between* notches, so rolling keeps the band alive: a notch every few frames
+/// must not be read as a finished gesture and snapped home mid-roll.
+#[test]
+fn a_roll_that_keeps_coming_keeps_the_band() {
+    let mut m = at(V, 300.0);
+    m.bounce = true;
+    // Four notches, 80 ms apart — inside the quiet window, so this is one gesture.
+    for _ in 0..4 {
+        m.pull(-48.0, LAMBDA_WHEEL, f32::INFINITY);
+        for _ in 0..5 {
+            m.step(1.0 / 60.0, 300.0, V);
+        }
+    }
+    assert!(
+        m.x < -1.0,
+        "the band was dropped mid-roll at x = {}",
+        m.x
+    );
+    assert_ne!(m.regime, Regime::Rubber);
+}
+
+/// A finger holding the content past an end owns it: the quiet rule must not spring a live drag.
+#[test]
+fn a_held_band_is_not_sprung_by_the_quiet_rule() {
+    let mut m = at(V, 300.0);
+    m.bounce = true;
+    m.held = true;
+    m.x = -40.0;
+    for _ in 0..60 {
+        m.step(1.0 / 60.0, 300.0, V);
+    }
+    assert_eq!(m.x, -40.0, "a held band was sprung out from under the finger");
+    assert_ne!(m.regime, Regime::Rubber);
+}
+
+/// A wheel that stayed inside the bounds has no band to return, and must not start one.
+#[test]
+fn a_wheel_inside_the_bounds_just_lands() {
+    let mut m = at(V, 300.0);
+    m.bounce = true;
+    m.pull(48.0, LAMBDA_WHEEL, f32::INFINITY);
+    while m.step(1.0 / 60.0, 300.0, V) {}
+    assert_eq!(m.regime, Regime::Idle);
+    assert!((m.x - 48.0).abs() < 0.5, "landed at {}", m.x);
+}

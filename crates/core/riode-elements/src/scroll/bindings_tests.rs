@@ -200,3 +200,60 @@ fn a_new_streak_rebases_the_aim() {
         "a started streak aims from the live offset, not from the old target"
     );
 }
+
+#[test]
+fn a_wheel_at_the_top_pulls_the_band_and_the_lift_returns_it() {
+    // The mouse's whole path: a wheel notch at offset 0 asking for content *above* the top (a
+    // positive `delta_y`, which is scroll-up intent), which on a
+    // bouncing viewport is a *pull*, not a stop — and then the band has to come back. A trackpad
+    // reports the lift; a mouse wheel never does, which is why the motion returns a quiet band on its
+    // own (`a_wheel_band_returns_once_the_roll_goes_quiet`). Both ends are asserted here because the
+    // bindings are what decide which of the two a given platform gets.
+    let (mut b, _, y) = bindings(ScrollAxes::Y);
+    b.bounce = true;
+    y.motion.borrow_mut().bounce = true;
+
+    assert_eq!(
+        b.wheel(&wheel(0.0, 5.0)),
+        Propagation::Stop,
+        "a bounce-enabled viewport at the top must take the notch and pull, not pass it on"
+    );
+    let mut motion = y.motion.borrow_mut();
+    assert!(
+        motion.target < 0.0,
+        "the notch aimed at {} — the aim has to leave the bounds for a band to exist",
+        motion.target
+    );
+    motion.x = -20.0;
+    drop(motion);
+    for _ in 0..6 {
+        y.motion.borrow_mut().step(1.0 / 60.0, 400.0, 100.0);
+    }
+    assert_eq!(
+        y.motion.borrow().regime,
+        Regime::Rubber,
+        "a band the wheel pulled was not returned after it went quiet"
+    );
+
+    // And the explicit lift a trackpad does send springs it in the same frame, without waiting.
+    y.motion.borrow_mut().x = -20.0;
+    {
+        let mut motion = y.motion.borrow_mut();
+        motion.regime = Regime::Smooth;
+    }
+    assert_eq!(
+        b.wheel(&wheel_with(0.0, 0.0, GesturePhase::Ended)),
+        Propagation::Stop,
+        "an ended gesture that returned a band belongs to this viewport, not to its parent"
+    );
+    assert_eq!(y.motion.borrow().regime, Regime::Rubber);
+}
+
+#[test]
+fn a_wheel_at_the_top_passes_through_when_the_viewport_does_not_bounce() {
+    // The other arm of the same decision: a viewport that does not bounce has no band to show, so a
+    // notch with nowhere to go belongs to whatever encloses it.
+    let (b, _, y) = bindings(ScrollAxes::Y);
+    assert_eq!(b.wheel(&wheel(0.0, 5.0)), Propagation::Bubble);
+    assert_eq!(y.motion.borrow().regime, Regime::Idle);
+}

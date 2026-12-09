@@ -39,6 +39,13 @@ pub const MAX_STEP_SECS: f32 = 0.1;
 pub const RUBBER_C: f32 = 0.55;
 /// Rubber-band spring, critically damped: settles in ~200 ms and never bounces.
 pub const OMEGA_RB: f32 = 20.0;
+/// How long a band may sit untouched before it counts as released, in seconds.
+///
+/// A mouse wheel has no phases: each notch is one event and nothing ever says the roll has stopped,
+/// so silence is the only end a wheel gesture has. `GesturePhase::Ended` covers a trackpad, which
+/// reports where its fingers are; a wheel never does. 100 ms is longer than the gap between the
+/// notches of a fast roll and short enough that the band starts home as the hand leaves the wheel.
+pub const WHEEL_QUIET: f32 = 0.1;
 
 /// Exponential approach of `x` toward `y`: 63 % of the gap closes every `1/λ` seconds.
 ///
@@ -130,6 +137,11 @@ pub struct ScrollMotion {
     pub held: bool,
     /// This axis rubber-bands, refreshed with `max` and `viewport` every frame.
     pub bounce: bool,
+    /// How long this axis has been sitting out of bounds with nothing pulling it, in seconds.
+    ///
+    /// The wheel's release: see [`WHEEL_QUIET`]. Reset by every pull and by anything that places or
+    /// springs the offset, so it can only ever measure one band's silence.
+    band_idle: f32,
     /// A wheel or a trackpad is pulling this axis past its end.
     ///
     /// A wheel is the one input that overscrolls. On macOS the content offset really does leave the
@@ -163,6 +175,7 @@ impl ScrollMotion {
             held: false,
             bounce: false,
             pulling: false,
+            band_idle: 0.0,
         }
     }
 
@@ -206,6 +219,7 @@ impl ScrollMotion {
         self.lambda = lambda;
         self.v_target = 0.0;
         self.pulling = true;
+        self.band_idle = 0.0;
         self.regime = self.glide(Regime::Smooth);
     }
 
@@ -292,6 +306,7 @@ impl ScrollMotion {
     /// Springs back from an out-of-bounds offset: a gesture released past an end.
     pub fn spring_back(&mut self) {
         self.pulling = false;
+        self.band_idle = 0.0;
         if self.x < 0.0 || self.x > self.max.max(0.0) {
             self.rubber_bound = if self.x > 0.0 { self.max.max(0.0) } else { 0.0 };
             self.regime = self.glide(Regime::Rubber);
@@ -303,9 +318,33 @@ impl ScrollMotion {
         self.x = x;
         self.target = x;
         self.pulling = false;
+        self.band_idle = 0.0;
         self.v = 0.0;
         self.v_target = 0.0;
         self.regime = Regime::Idle;
+    }
+
+    /// Whether the offset is outside the bounds, which is the whole of what a band is.
+    fn out_of_bounds(&self) -> bool {
+        self.x < 0.0 || self.x > self.max.max(0.0)
+    }
+
+    /// Returns a band that nothing is holding any more.
+    ///
+    /// A band has exactly two owners: a finger, which sets `held` and is released by its own event,
+    /// and a wheel, which reports nothing at all. So the wheel's release is derived here — an offset
+    /// that has been outside the bounds, untouched, for [`WHEEL_QUIET`] is a gesture that ended. A
+    /// held axis never reaches this (`step` returns for it first), and neither does a spring already
+    /// running, so nothing can be sprung that something else is still holding.
+    fn track_band(&mut self, dt: f32) {
+        if self.regime == Regime::Rubber || !self.bounce || !self.out_of_bounds() {
+            self.band_idle = 0.0;
+            return;
+        }
+        self.band_idle += dt;
+        if self.band_idle >= WHEEL_QUIET {
+            self.spring_back();
+        }
     }
 
     /// The range a position rule may aim within: the bounds, widened by one viewport of band while a
@@ -383,6 +422,7 @@ impl ScrollMotion {
             self.v = 0.0;
             return false;
         }
+        self.track_band(dt);
         match self.regime {
             Regime::Idle => {}
             Regime::Smooth => self.step_smooth(dt),
