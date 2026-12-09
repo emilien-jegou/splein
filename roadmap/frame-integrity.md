@@ -25,6 +25,24 @@ infinity for an axis a clip does not cut, and a collapsed clip leaves a zero-ext
 now gives that chunk the list it already had for a span that does not fit the grid. Probes:
 `an_untillable_chunk_stays_a_candidate`, `a_chunk_that_stops_being_tillable_stays_a_candidate`.
 
+**Landed 2026-12-18 — a blit repaints an overlay's whole lane** (`fc7e7d34`). The scrollbar thumb is a
+sibling of the scrolled content *inside* the blitted box, so the blit carried its pixels by the
+content's delta while the thumb moved by its own rate. The repair pushed `old` and `old + delta` from
+`last_painted_bounds` — but by the time the damage pass reads that memo for a node that repainted
+itself it already holds *this* frame's box, so the rect landed a whole delta past the band the blit
+actually wrote. The ghost slipped through, and the next blit carried it further: on the lab's page
+the thumb's ghost accumulated down the track on three of forty wheel frames, exactly the flash the
+owner reports. `repair_scroll_overlays` now repaints the overlay's **lane** — its extent across the
+shift axis, the viewport's along it — which is exact (a vertical blit cannot change x) and needs no
+knowledge of where the overlay's pixels were, i.e. no memo. Probe: `scroll_real_page.rs`, the lab's
+real page driven by real wheel events against a shadow renderer's full redraw, at densities 1 and 2,
+with the wheel over the content and over a card. It went red on the `fast up` frames at both
+densities before the fix.
+
+The same file also un-`#[ignore]`d `real_page.rs`'s density-2 and first-frame-after-a-clear arms:
+neither reproduces any more, and both pass against the pre-fix tree as well, so the annotations were
+stale rather than the defects being closed here.
+
 ## [ ] 🐛 **The blit moves pixels that do not move on screen**
 
 `apply_scroll_shifts` translates every pixel inside `shift.clip` by `shift.delta`, unconditionally.
@@ -41,6 +59,14 @@ the viewport that are not on the shifted node's path**. A non-moving node *insid
 subtree is on the path, so `ancestor_shifted` suppresses its old/new bounds branch, and the second
 branch only fires when the node is dirty. An invariant node with no dirt (fixed) is never damaged:
 the blit displaces it and nothing repaints it.
+
+What is *outside* the shifted subtree is now covered: an overlay's whole lane is repainted (see the
+landed entry above), so a thumb, a pinned row or any sibling overlay cannot be carried anywhere the
+frame does not repaint. The case that remains is the one *inside* the subtree — a `fixed` child of
+the scrolled content, or the lab's offset-compensated label — where the blit still moves a node that
+did not move, and the label's own box is the only reason the lab's frames survive it (the engine
+banks that box as damage because the compensated `y` is a change). Something with no dirt at all
+inside the shifted subtree has nothing to bank.
 
 Test to write: a scroll view whose content holds one `fixed` box, stepped two frames; the box's
 device rect is unchanged and inside `shift.clip`, so it must be inside `damage`. Same assertion for
@@ -80,9 +106,16 @@ depend on the lab's shaders, which is why the items above are written as their o
 than one: each is provable on a fixture the engine crate already has (`virtual_raster_probe`'s
 blit + `common`'s paint), and whichever of them turns the frame into a mosaic will say so.
 
+2026-12-18: one of the three is no longer a candidate. The **ghost** shape — a card or a thumb in two
+places at once, faint — is the overlay blit (`fc7e7d34`), and it is closed for every overlay outside
+the shifted subtree; the lab's scrolling frames now match a full redraw at densities 1 and 2
+(`tests/scroll_real_page.rs`). What the `[?]` still covers is the **mosaic**: patches at *different*
+offsets, which is a wider disagreement than one overlay's ink. That shape is not this item's, and the
+matrix below is still the way to find it.
+
 The test matrix, in the order it should be built:
 
-1. blit + strip repaint of a scene with one non-moving box inside the clip (item 1);
-2. two frames where the second repaints elsewhere and the first's region is stale (item 3);
-3. a backdrop reader over a base-quad erase (item 2);
-4. all three against `reference_mode`, which repaints everything and cannot disagree with itself.
+1. two frames where the second repaints elsewhere and the first's region is stale (item 3);
+2. a backdrop reader over a base-quad erase (item 2);
+3. both against `reference_mode`, which repaints everything and cannot disagree with itself,
+   and against `scroll_real_page`'s wheel sweep, which is the page the mosaic was seen on.
