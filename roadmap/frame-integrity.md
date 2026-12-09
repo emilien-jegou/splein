@@ -106,6 +106,27 @@ depend on the lab's shaders, which is why the items above are written as their o
 than one: each is provable on a fixture the engine crate already has (`virtual_raster_probe`'s
 blit + `common`'s paint), and whichever of them turns the frame into a mosaic will say so.
 
+**Measured 2026-12-18, on the drag the owner reports and cannot be explained by the three below.**
+
+- `ScrollMotion::shown` cannot displace content past 0.355 of the viewport: `over` is clamped to one
+  viewport by `aim_range`, so `(1 - 1/(over·0.55/V + 1))·V ≤ 0.355V`. A band deeper than that is not
+  a band any more, it is something else moving the content.
+- A band **never blits**. Its per-frame steps are sub-pixel, so `resolve_shift` fails its
+  `integral(delta)` test and repaints the viewport instead (`damage.push(viewport)`). Stubbing
+  `apply_scroll_shifts` out of a drag sweep changes no pixel, which is how this was found. Every
+  claim about "the blit during a band" was therefore about a path a band does not take.
+- The engine keeps asking for frames until the band is home (`has_active_motion` true throughout),
+  including when the release lands outside the window, and the spring settles in ~28 frames of 60 Hz.
+- A held band's frames equal a full redraw of the same scene at densities 1 and 2, and the page is
+  fully inked on every one of them.
+
+So the owner's two reports - a band that stays, and cards in place but unrendered that a hover
+reveals - are not in the headless pipeline. What is left unverified is the windowed present
+(`render_frame` on a real swapchain, at the app's own scale factor) and the overlay-extension pass
+(`begin_overlay`/`end_overlay`, which `present_one` runs and a probe does not). `RIODE_TRACE_FRAME=1`
+around the moment names which: `scroll.resolve` for the offset against `max`, `damage` for the rects,
+`raster.scroll_shift` for the move, and `raster.chunk` for whether the cards were selected at all.
+
 2026-12-18: one of the three is no longer a candidate. The **ghost** shape — a card or a thumb in two
 places at once, faint — is the overlay blit (`fc7e7d34`), and it is closed for every overlay outside
 the shifted subtree; the lab's scrolling frames now match a full redraw at densities 1 and 2
