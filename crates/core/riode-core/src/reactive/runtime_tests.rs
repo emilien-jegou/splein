@@ -239,3 +239,39 @@ fn a_commit_keeps_the_state_a_retained_instance_recalled() {
         "the recalled slot is live after the commit that swept its generation"
     );
 }
+
+/// The same rule for a hook whose state is a *cell* of signals rather than a signal.
+///
+/// `Animated` files a target, an output and a follower; the next build recalls the cell and
+/// allocates nothing. A sweep that judged by generation alone disposed those slots from under it,
+/// and the animation's next read panicked — the same reload crash as the raw-signal hooks, one
+/// hook type over. Hook state is the liveness record: a signal is garbage when its instance's
+/// hook state is gone, not when its generation is older.
+#[test]
+fn a_commit_keeps_the_signals_inside_a_recalled_cell() {
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    let _ambient = ambient_guard(&runtime);
+    let cx = Cx::new(Rc::clone(&runtime));
+
+    let mount = || {
+        runtime.borrow_mut().begin_build_window();
+        let animated = cx.enter_keyed("animated", || {
+            crate::anim::Transition::instant().animate(0.0)
+        });
+        runtime.borrow_mut().end_build_window(true);
+        animated
+    };
+
+    let first = mount();
+    first.set(1.0);
+    // The reload: the instance recalls its cell, so nothing is allocated for it.
+    let recalled = mount();
+    recalled.set(3.0);
+    recalled.jump_to(4.0);
+    assert_eq!(
+        recalled.get(),
+        4.0,
+        "the cell's signals are live after the commit that swept their generation"
+    );
+    assert_eq!(first.get(), 4.0, "and the recalled cell is the one that was filed");
+}

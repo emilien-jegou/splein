@@ -402,15 +402,6 @@ fn remember<T: Clone + 'static>(scope: &HookScope, slot: usize, signal: &Signal<
     remember_value(scope, slot, signal);
 }
 
-/// Hands a recalled handle to the build that recalled it.
-///
-/// The alternative is a handle whose owner is the build that *created* it: a committed reload
-/// sweeps every older-tagged registration, so a retained instance's state would be disposed at the
-/// end of the very build that just recalled it, and its next read would panic on a stale id.
-fn own<T: Clone + 'static>(scope: &HookScope, signal: &Signal<T>) {
-    let runtime = Rc::clone(&scope.inner.borrow().runtime);
-    runtime.borrow_mut().reown_signal(signal.id());
-}
 
 /// Returns whatever this instance filed at `slot`, if the type still matches.
 ///
@@ -605,7 +596,6 @@ pub fn use_signal<T: Clone + 'static>(initial: T) -> Signal<T> {
     // it did it would hand a component someone else's state.
     if scope.stable {
         if let Some(existing) = recall::<T>(&scope, slot) {
-            own(&scope, &existing);
             return existing;
         }
     }
@@ -637,7 +627,6 @@ pub fn use_signal_keyed<T: Clone + 'static>(key: &'static str, initial: T) -> Si
     // and when it did it would hand a component someone else's state.
     if scope.stable {
         if let Some(existing) = recall_keyed::<Signal<T>>(&scope, key) {
-            own(&scope, &existing);
             return existing;
         }
     }

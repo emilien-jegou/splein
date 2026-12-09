@@ -574,10 +574,13 @@ impl ReactiveRuntime {
         for id in stale_listeners {
             self.dispose_subscriber(id);
         }
+        // Effects and listeners die with their generation because the next build re-registers its
+        // own; a signal survives as long as the instance that filed it still holds hook state,
+        // because the next build recalls it instead of allocating a new one.
         let stale_signals: Vec<SignalId> = self
             .signal_owners
             .iter()
-            .filter(|(_, tag)| drop_tagged(tag))
+            .filter(|(_, tag)| drop_tagged(tag) && !self.filed_by_live_instance(tag))
             .map(|(id, _)| *id)
             .collect();
         for id in stale_signals {
@@ -649,11 +652,16 @@ impl ReactiveRuntime {
             }
             self.dispose_subscriber(id);
         }
+        // An unstable scope never recalls — nothing filed it, so nothing can hand it back — and its
+        // twins are always garbage. A *stable* one that rebuilt recalled its state, and sweeping
+        // that would hand a live component a stale id; hook state is what says so.
         let stale_signals: Vec<SignalId> = self
             .signal_owners
             .iter()
             .filter(|(_, tag)| {
-                tag.gen != gen && (rebuilt.contains(tag.instance.as_str()) || !tag.stable)
+                tag.gen != gen
+                    && (rebuilt.contains(tag.instance.as_str()) || !tag.stable)
+                    && (!tag.stable || !self.filed_by_live_instance(tag))
             })
             .map(|(id, _)| *id)
             .collect();
@@ -682,18 +690,17 @@ impl ReactiveRuntime {
         })
     }
 
-    /// Re-registers a live signal under the build that just recalled it.
+    /// Whether the instance that filed a signal still holds hook state.
     ///
-    /// A hook that recalls its state hands back a handle stamped in the generation that *first*
-    /// created it, and a committed reload sweeps every older-tagged registration: without this,
-    /// the state a retained instance just recalled is disposed at the end of that very build, and
-    /// the next read panics on a stale handle. Ownership follows the handle — whoever recalled it
-    /// owns it now — which is the same rule [`Self::current_build_gen`] documents for tickers.
-    pub(crate) fn reown_signal(&mut self, id: SignalId) {
-        let Some(tag) = self.current_build_tag() else {
-            return;
-        };
-        self.signal_owners.insert(id, tag);
+    /// A signal cannot be re-registered by the build that follows it the way an effect can: a hook
+    /// *recalls* it, so the slot has to stay live or the instance's next read panics on a stale id.
+    /// Hook state and the signal table are therefore one owner, and a registration is garbage when
+    /// its instance's hook state is gone — not when its generation is older. The cell hooks make
+    /// this the only workable rule: `Animated`, a transition, a flip and a scroll each file a cell
+    /// holding several signals, and only the cell is recallable, never the slots inside it.
+    fn filed_by_live_instance(&self, tag: &BuildTag) -> bool {
+        self.hook_states.contains_key(&tag.instance)
+            || self.keyed_hook_states.contains_key(&tag.instance)
     }
 
     /// Tags an effect registration with the current reload build, if any.
