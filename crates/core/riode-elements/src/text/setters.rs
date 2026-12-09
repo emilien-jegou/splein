@@ -146,9 +146,16 @@ impl TextElement {
     ///
     /// A notification rather than a filter: the edit has landed and the key was consumed before this
     /// runs, so there is nothing here to cancel. Refusing a keystroke is declarative (`max-chars`,
-    /// `single-line`) or an `on:key` handler, which runs before the run writes.
-    pub fn on_input(mut self, handler: impl Fn(&riode_core::input::InputInfo) + 'static) -> Self {
-        self.on_input = Some(crate::text::TextInput(std::rc::Rc::new(handler)));
+    /// `single-line`) or an `on:key` handler, which runs before the run writes. Which is also why the
+    /// handler's answer is ignored here: it accepts one (a stored `Handler` is a closure like any
+    /// other), and there is nothing left for `Stop` to stop.
+    pub fn on_input<R: Into<riode_core::input::Propagation> + 'static>(
+        mut self,
+        handler: impl Fn(&riode_core::input::InputInfo) -> R + 'static,
+    ) -> Self {
+        self.on_input = Some(crate::text::TextInput(std::rc::Rc::new(move |info| {
+            handler(info);
+        })));
         self
     }
 
@@ -179,7 +186,10 @@ impl TextElement {
     /// Merged with the spans' handlers (T5.3): a click on a handled span fires
     /// that span first, then bubbles to this; a click on plain bytes fires
     /// only this.
-    pub fn on_click(mut self, f: impl Fn(&riode_core::input::ClickInfo) + 'static) -> Self {
+    pub fn on_click<R: Into<riode_core::input::Propagation> + 'static>(
+        mut self,
+        f: impl Fn(&riode_core::input::ClickInfo) -> R + 'static,
+    ) -> Self {
         self.props.handlers.click = riode_core::input::Handler::new(f);
         self
     }

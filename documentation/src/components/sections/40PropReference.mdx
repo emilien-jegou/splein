@@ -258,9 +258,9 @@ what decides whether the event continues: return nothing and it bubbles, return
 `Propagation::Stop` and the walk ends there. There is no `_handled` twin — the
 difference is one word in the closure, not a second attribute.
 
-A `Handler<T>` is not a closure (it stores one), so a stored handler is forwarded
-through `Callback::callback`: `on:click={on.click.callback()}`, which is also the whole
-`Option<Handler<T>>` story — absent forwards a closure that bubbles.
+A stored handler **is** one: `Handler<T>` and `Callback<T>` implement `Fn(&T) -> Propagation`, so
+`on:click={state.on_close}` and `on:click={on.click}` are values, and an empty `Callback` forwards a
+closure that bubbles. The impl is nightly-only inside `riode-core`; using it is not.
 
 | Prop | Takes |
 | :--- | :--- |

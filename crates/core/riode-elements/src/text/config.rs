@@ -225,8 +225,13 @@ impl TextSpan {
     }
 
     /// Binds the span's click handler (`on:click` in the view grammar).
-    pub fn on_click(mut self, f: impl Fn(&ClickInfo) + 'static) -> Self {
-        self.on_click = Some(SpanClick(Rc::new(f)));
+    pub fn on_click<R: Into<riode_core::input::Propagation> + 'static>(
+        mut self,
+        f: impl Fn(&ClickInfo) -> R + 'static,
+    ) -> Self {
+        self.on_click = Some(SpanClick(Rc::new(move |info| {
+            f(info);
+        })));
         self
     }
 

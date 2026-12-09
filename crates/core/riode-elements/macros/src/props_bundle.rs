@@ -231,11 +231,12 @@ fn default_namespace(input: &DeriveInput) -> syn::Result<Option<String>> {
 /// its use site); everything else converts with `Into` — the same split
 /// the generated component setters make.
 fn typed_expr(inner: &syn::Type, set: bool) -> TokenStream2 {
-    if handler_argument(inner).is_some() {
+    if let Some((kind, _)) = handler_member(inner) {
         // A stored handler is written as the closure a view would write: the record's member is an
-        // event a component owns, and `Handler::new` is where the closure's return type becomes a
+        // event a component owns, and the constructor is where the closure's return type becomes a
         // propagation decision.
-        return quote! { $core::input::Handler::new($v) };
+        let ctor = handler_ctor(&kind);
+        return quote! { $core::input::#ctor($v) };
     }
     if set && prop_argument(inner).is_some() {
         return quote! { $core::reactive::prop::IntoProp::into_prop($v) };
@@ -247,25 +248,54 @@ fn typed_expr(inner: &syn::Type, set: bool) -> TokenStream2 {
     }
 }
 
-/// The event type of a `Handler<…>` inner, when the field stores a handler.
+/// Which of the two stored-handler types a member declares.
+///
+/// `Handler<T>` is one handler that may be empty; `Callback<T>` is the same nothing, stored where a
+/// closure is wanted — a record's member the caller may not have declared at all, which still has to
+/// be forwarded to an `on:` slot. The distinction reaches exactly two expressions: the constructor
+/// and the optionality, never the setter's shape.
+pub(crate) enum HandlerKind {
+    Handler,
+    Callback,
+}
+
+/// The kind of handler a member stores, and the event it reads.
 ///
 /// A namespace record names its members with the type the node stores them in
 /// (`Handler<ClickInfo>`), so the derive knows that an attribute value written there is the closure
 /// a view would write, and wraps it instead of demanding a value the caller had to build.
-pub(crate) fn handler_argument(inner: &syn::Type) -> Option<syn::Type> {
+pub(crate) fn handler_member(inner: &syn::Type) -> Option<(HandlerKind, syn::Type)> {
     let syn::Type::Path(p) = inner else {
         return None;
     };
     let seg = p.path.segments.last()?;
-    if seg.ident != "Handler" {
-        return None;
-    }
+    let kind = match seg.ident.to_string().as_str() {
+        "Handler" => HandlerKind::Handler,
+        "Callback" => HandlerKind::Callback,
+        _ => return None,
+    };
     if let syn::PathArguments::AngleBracketed(args) = &seg.arguments {
         if let Some(syn::GenericArgument::Type(arg)) = args.args.first() {
-            return Some(arg.clone());
+            return Some((kind, arg.clone()));
         }
     }
     None
+}
+
+/// The constructor that stores a member's closure: `Handler::new`, or `Callback::new`.
+///
+/// A path rather than an ident, because the two namespaces are two types — the record says which one
+/// it stores, and the closure it stores is the same closure either way.
+pub(crate) fn handler_ctor(kind: &HandlerKind) -> TokenStream2 {
+    match kind {
+        HandlerKind::Handler => quote! { Handler::new },
+        HandlerKind::Callback => quote! { Callback::new },
+    }
+}
+
+/// The event type of a handler member, when the field stores a handler.
+pub(crate) fn handler_argument(inner: &syn::Type) -> Option<syn::Type> {
+    handler_member(inner).map(|(_, event)| event)
 }
 
 /// The `Prop<…>` argument of a `Prop`-typed inner, when the field is one —

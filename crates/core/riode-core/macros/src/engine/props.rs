@@ -273,7 +273,31 @@ fn generate_setters(
             out.push(quote! { pub fn #n(mut self, v: #t) -> Self { self.#n = Some(v); self } });
             continue;
         }
-        let setter = if let Some(inner) = &f.live {
+        let setter = if let Some((event, callback)) = handler_event(t) {
+            // A handler argument takes the closure a view would write, exactly as an element's `on:`
+            // slot does. `Handler` and `Callback` are themselves closures (`Fn(&T) -> Propagation`),
+            // so a stored handler passes the same bound — this door is no longer the one place a
+            // caller cannot write a closure.
+            let ctor = if callback {
+                quote! { #runtime::input::Callback::new }
+            } else {
+                quote! { #runtime::input::Handler::new }
+            };
+            let value = if f.optional {
+                quote! { ::std::option::Option::Some(#ctor(v)) }
+            } else {
+                quote! { #ctor(v) }
+            };
+            quote! {
+                pub fn #n<__R: ::core::convert::Into<#runtime::__contract::Propagation> + 'static>(
+                    mut self,
+                    v: impl ::core::ops::Fn(&#runtime::__contract::#event) -> __R + 'static,
+                ) -> Self {
+                    self.#n = ::std::option::Option::Some(#value);
+                    self
+                }
+            }
+        } else if let Some(inner) = &f.live {
             quote! {
                 pub fn #n(mut self, v: impl #runtime::reactive::prop::IntoProp<#inner>) -> Self {
                     self.#n = Some(#runtime::reactive::prop::IntoProp::into_prop(v));
@@ -325,6 +349,29 @@ fn conditional_setter(f: &Field, runtime: &TokenStream2) -> TokenStream2 {
     let n = &f.name;
     let when = format_ident!("__when_{}", n);
     let t = &f.ty;
+    if let Some((event, callback)) = handler_event(t) {
+        // The handler arm's conditional twin: the same closure, gated.
+        let ctor = if callback {
+            quote! { #runtime::input::Callback::new }
+        } else {
+            quote! { #runtime::input::Handler::new }
+        };
+        let value = if f.optional {
+            quote! { ::std::option::Option::Some(#ctor(v)) }
+        } else {
+            quote! { #ctor(v) }
+        };
+        return quote! {
+            pub fn #when<__R: ::core::convert::Into<#runtime::__contract::Propagation> + 'static>(
+                mut self,
+                condition: impl ::core::ops::Fn() -> bool + 'static,
+                v: impl ::core::ops::Fn(&#runtime::__contract::#event) -> __R + 'static,
+            ) -> Self {
+                self.#when.push((::std::boxed::Box::new(condition), #value));
+                self
+            }
+        };
+    }
     if f.optional {
         let inner = strip_outer_option(t).unwrap();
         if is_number_type(&inner) {
@@ -1165,6 +1212,32 @@ fn geometry_gate_setters(skip: &[String], runtime: &TokenStream2) -> Vec<TokenSt
             }
         })
         .collect()
+}
+
+/// The event a `Handler<…>`/`Callback<…>` argument reads, and which of the two it is.
+///
+/// The same rule the `#[derive(Props)]` half reads (`props_bundle::handler_member`): a member whose
+/// type ends in one of these two names is an event a component owns, so a value written there is the
+/// closure a view would write. The two macros live in different crates and cannot share the helper,
+/// so the ten lines are written twice on purpose — the rule, not the code, is what has to agree.
+fn handler_event(ty: &Type) -> Option<(Type, bool)> {
+    fn named(ty: &Type) -> Option<(String, Type)> {
+        let Type::Path(p) = ty else { return None };
+        let seg = p.path.segments.last()?;
+        if let syn::PathArguments::AngleBracketed(args) = &seg.arguments {
+            if let Some(syn::GenericArgument::Type(event)) = args.args.first() {
+                return Some((seg.ident.to_string(), event.clone()));
+            }
+        }
+        None
+    }
+    let stripped = strip_outer_option(ty).unwrap_or_else(|| ty.clone());
+    let (name, event) = named(&stripped)?;
+    match name.as_str() {
+        "Handler" => Some((event, false)),
+        "Callback" => Some((event, true)),
+        _ => None,
+    }
 }
 
 fn strip_outer_option(ty: &Type) -> Option<Type> {

@@ -3,7 +3,7 @@
 
 use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
-use super::props_bundle::{handler_argument, prop_argument, BundleField};
+use super::props_bundle::{handler_member, prop_argument, BundleField, HandlerKind};
 
 #[allow(clippy::too_many_lines)]
 pub(crate) fn helpers(
@@ -55,16 +55,27 @@ pub(crate) fn helpers(
     // same conversion the setter would run; other fields store the typed
     // value.
     let setters = fields.iter().map(|f| {
-        let (f, set, inner) = (&f.name, f.set, &f.inner);
-        if let Some(event) = handler_argument(inner) {
+        let (f, set, inner, optional) = (&f.name, f.set, &f.inner, f.optional);
+        if let Some((kind, event)) = handler_member(inner) {
             // A handler member takes the closure itself, exactly as the element's own `on:` setter
-            // does — the stored type is an implementation detail of the record.
+            // does — the stored type is an implementation detail of the record. `Callback` is total
+            // (empty is a value there), `Handler` is stored behind the record's `Option`, which is
+            // how the record remembers whether the caller named the member at all.
+            let ctor = match kind {
+                HandlerKind::Handler => quote! { ::riode::input::Handler::new },
+                HandlerKind::Callback => quote! { ::riode::input::Callback::new },
+            };
+            let store = if optional {
+                quote! { ::std::option::Option::Some(#ctor(f)) }
+            } else {
+                quote! { #ctor(f) }
+            };
             return quote! {
                 pub fn #f<R: ::core::convert::Into<::riode::input::Propagation> + 'static>(
                     mut self,
                     f: impl ::core::ops::Fn(&#event) -> R + 'static,
                 ) -> Self {
-                    self.#f = ::std::option::Option::Some(::riode::input::Handler::new(f));
+                    self.#f = #store;
                     self
                 }
             };

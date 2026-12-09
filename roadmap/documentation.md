@@ -756,15 +756,29 @@ with the suggestion to call it. Two spellings follow from that rule rather than 
 An `IntoHandler` trait (accept the closure *or* the stored handler in one parameter) was written and
 thrown away: `impl IntoHandler<E>` defeats closure inference, because Rust deduces a closure's
 signature from a literal `Fn` bound and not through a blanket impl. `on:click={|_| ...}` stopped
-compiling without a parameter type. The slot keeps the `Fn` bound; the bridge is a call, not a second
-door. Pinned by `crates/core/riode-elements/tests/handler_forward_probe.rs` (a forwarded handler
-fires, an absent member bubbles, a `Stop` survives the forward).
+compiling without a parameter type. `impl Into<Handler<T>>` fails the same way, and the `From` impl
+it needs collides with core's reflexive `From<T> for T` (`E0119`).
+
+The route that works is closure traits: `Handler<T>` implements `Fn(&T) -> Propagation`, so the slot
+keeps the plain `Fn` bound a bare closure needs *and* takes a stored handler as the value it is —
+`on:click={state.on_close}`, `on:click={on.click}`, `(h)(e)`. That is `#![feature(fn_traits,
+unboxed_closures)]` inside `riode-core`; downstream crates need no gate, because *using* a type that
+implements `Fn` is stable. `Callback<T>` is the second half: `Option<Handler<T>>` with the absence
+folded in, so a record member the caller never declared is still a closure (empty answers `Bubble`),
+which an `Option` can never be — closure traits cannot be implemented for a foreign type.
+
+Three slots followed: the group's `on:` setters (unchanged signature), a component's handler argument
+(`generate_setters` now takes `impl Fn(&E) -> R`, so a call site finally writes a closure there — it
+could only ever take a `Handler` value before), and the text leaf's `on:input`/`on:click`
+(`R: Into<Propagation>`, answer ignored because the edit has landed). Pinned by
+`crates/core/riode-elements/tests/handler_forward_probe.rs` (a forwarded handler fires, an absent
+member bubbles, a `Stop` survives the forward) and by the unit tests in `input/handler.rs`.
 
 Pages: `01ViewMacro` (the section is now "In handler position, the expression is a closure"),
-`38Components` (forwarding is `callback()`, not a hand-written `invoke` branch), `40PropReference`
-(the `on:` table says one closure with one argument, plus the `callback()` sentence), `09Signals`
-(the paragraph that taught "a method path is called for you" is gone). ~60 examples across eight
-pages moved to `move |_| …`; `scripts/doc-snippets.py` regenerated and both gates green.
+`38Components` (the record names `Callback<T>` and forwarding is `on:click={on.click}`; the old
+"a `Handler` is not an event value" paragraph is gone), `40PropReference` (the `on:` table says one
+closure with one argument, plus the stored-handler sentence). ~60 examples across eight pages moved
+to `move |_| …`; `scripts/doc-snippets.py` regenerated and both gates green.
 
 ## Decisions that bind
 

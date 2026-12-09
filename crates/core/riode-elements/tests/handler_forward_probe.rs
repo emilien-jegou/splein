@@ -1,20 +1,19 @@
-// Responsibility: A stored handler reaches an `on:` slot as the closure `callback()` makes, on an
-// element and across a component boundary — and an absent member forwards a closure that bubbles.
+// Responsibility: A stored handler reaches an `on:` slot as the closure it is, on an element and
+// across a component boundary — and an absent member forwards a closure that bubbles.
 
-//! An `on:` slot takes a closure, so a `Handler` is forwarded by calling it. `Callback::callback` is
-//! that call: it covers one handler and an `Option` of one, it keeps the stored handler's own
-//! `Propagation`, and — because it borrows — the record can still be read afterwards.
+//! An `on:` slot takes a closure — and a stored handler **is** one: `Handler<T>` and `Callback<T>`
+//! implement `Fn(&T) -> Propagation`, so `on:pointer-down={on.pointer_down}` is a value, not a bridge
+//! call, and the slot keeps the plain `impl Fn` bound a bare closure needs.
 //!
 //! The second promise is the one a forwarding component depends on: a member the caller left empty
-//! must not become a swallowed event. Absent forwards `Handler::default()`, whose answer is
-//! `Bubble`, so the press keeps walking to whoever does listen.
+//! must not become a swallowed event. `Callback::default()` is empty, empty answers `Bubble`, so the
+//! press keeps walking to whoever does listen.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use riode_core::dsl::{Element, IntoElement};
 use riode_core::input::event::PointerEvent;
-use riode_core::input::Callback;
 use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;
 use riode_elements_macros::{view, Props};
@@ -27,13 +26,13 @@ mod probe {
     #[derive(Props)]
     #[props(default_namespace = "on")]
     pub struct Listener {
-        pub pointer_down: Option<riode_core::input::Handler<PointerEvent>>,
+        pub pointer_down: riode_core::input::Callback<PointerEvent>,
     }
 
     /// Forwards whatever the caller declared, and nothing when it declared nothing.
     #[component]
     pub fn Chip(#[expand] on: Listener) -> impl IntoElement {
-        view! { <g w=180.0 h=80.0 on:pointer-down={on.pointer_down.callback()} /> }
+        view! { <g w=180.0 h=80.0 on:pointer-down={on.pointer_down} /> }
     }
 
     /// Presses at one point and steps the engine so the router runs.
@@ -72,7 +71,7 @@ mod probe {
             .into_element()
         });
 
-        assert_eq!(presses.get(), 1, "`callback()` carried the caller's handler");
+        assert_eq!(presses.get(), 1, "the stored handler arrived as the slot's closure");
     }
 
     /// A member the caller left empty forwards a closure that bubbles: the press keeps walking.
@@ -105,12 +104,12 @@ mod probe {
             });
             view! {
                 <g on:pointer-down={move |_e: &PointerEvent| outer.set(outer.get() + 1)}>
-                    <Chip on:pointer-down={stopper.callback()} />
+                    <Chip on:pointer-down={stopper} />
                 </g>
             }
             .into_element()
         });
 
-        assert_eq!(outer_presses.get(), 0, "`Propagation::Stop` survived `callback()`");
+        assert_eq!(outer_presses.get(), 0, "`Propagation::Stop` survived the forward");
     }
 }

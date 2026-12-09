@@ -92,7 +92,7 @@ fn close(_: &ClickInfo) {}                        // a function item *is* a clos
 <g on:click={close} />                            // handed over as written
 <g on:click={move |_| count.increment()} />       // the event is ignored — closure, one argument
 <g on:click={move |e: &ClickInfo| log(e)} />       // the event is read
-<g on:click={state.on_close.callback()} />        // a stored Handler, as the closure it holds
+<g on:click={state.on_close} />                   // a stored Handler: it *is* a closure
 ```
 
 Three things follow from that rule, and none of them needs a second spelling:
@@ -101,23 +101,28 @@ Three things follow from that rule, and none of them needs a second spelling:
   that returns `Propagation::Stop` stops the walk. That is why an event is one member and not two —
   there is no `_handled` twin to reach for — and it holds on an element and on a component tag alike.
 - **A method path is not a value.** `on:click={count.increment}` names a method with no call, and Rust
-  has no value for that (`attempted to take value of method`). A handler that ignores the event is
-  `move |_| count.increment()`; one that reads it names the parameter.
-- **A stored handler is forwarded with `callback()`.** A `Handler<T>` holds a closure; it is not one,
-  so `on:click={state.on_close}` is "expected a closure, found `Handler`" and `(state.on_close)(e)` is
-  `E0618`, "expected function". `callback()` is the bridge, and it answers `Propagation`, so the
-  stored handler's own decision — stop or bubble — survives the forward. It covers an
-  `Option<Handler<T>>` too, where absent means "let the event through", which is what an empty slot
-  does anyway:
+  has no value for that (`E0615`, "attempted to take value of method", with the fix in the message). A
+  handler that ignores the event is `move |_| count.increment()`; one that reads it names the
+  parameter.
+- **A stored handler is a handler**, not a bridge: `riode::input::Handler<T>` and
+  `riode::input::Callback<T>` implement `Fn(&T) -> Propagation`, so a value you hold — an argument, a
+  record member — goes into the slot as the closure it is, and its own answer (stop or bubble)
+  survives:
 
   ```rust
-  // norun: the three shapes of a forward, none of them a second door
-  <g on:click={state.on_close.callback()} />                  // one handler
-  <g on:click={on_click.callback()} />                        // Option<Handler<ClickInfo>>
-  <g on:click={move |e: &ClickInfo| state.on_close.invoke(e)} />   // the same thing by hand
+  // norun: the three shapes of a forward, all of them one value
+  <g on:click={state.on_close} />          // a Handler<ClickInfo>
+  <g on:click={on.click} />                // a Callback<ClickInfo>: empty answers Bubble
+  <g on:click={move |e: &ClickInfo| state.on_close.invoke(e)} />   // and the long way, if you want it
   ```
 
-  `callback()` is a trait method — `use riode::input::Callback;` (it rides the prelude).
+  `Callback<T>` is the member type a record uses when the caller may not have declared the event at
+  all: it is `Handler` behind an `Option` (see [Components](/docs/components)), and an empty one
+  bubbles, which is what an unfilled slot does anyway.
+
+  That is a nightly-only impl behind `riode-core` (`fn_traits`, `unboxed_closures`) — closure traits
+  cannot be implemented on stable. Nothing downstream gates: using a type that implements `Fn` is
+  stable.
 
 ## Three doors, not two
 

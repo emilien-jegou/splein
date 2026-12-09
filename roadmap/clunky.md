@@ -62,14 +62,14 @@ item carries a priority: `p1` is "an app author meets this today".
   `<ui::Card>` cannot name its dispatcher. The rule an author lives with: a component's name is unique
   in its crate; a crate that needs two takes one into another crate. Recorded rather than fixed
   (2026-12-16) because the fix is a language feature, not a spelling.
-- **A stored handler is forwarded by calling it.** An `on:` slot takes a closure — that is the only
-  bound, and the macro no longer reads the *shape* of the expression to decide otherwise. Coherence is
-  not the obstacle it once looked like (`impl<F: Fn(&T) -> R> IntoHandler<T>` does coexist with the
-  concrete impls), but inference is: a parameter typed `impl IntoHandler<E>` stops Rust from deducing a
-  bare closure's signature, because the deduction looks for a literal `Fn` bound. So the slot keeps
-  `Fn`, and the bridge is `Callback::callback` — `on:click={state.on_close.callback()}`,
-  `on:click={on.click.callback()}` for an `Option<Handler>` — which keeps the stored `Propagation` and
-  turns an absent member into a closure that bubbles.
+- **A stored handler is the closure the slot takes.** An `on:` slot takes a closure — that is the only
+  bound, and the macro no longer reads the *shape* of the expression to decide otherwise. An
+  `impl Into<Handler<E>>` parameter cannot carry the second case (Rust deduces a closure's signature
+  from a literal `Fn` bound, never through a blanket impl, and the `From` it would need collides with
+  the reflexive one), so `Handler<T>` and `Callback<T>` implement `Fn(&T) -> Propagation` instead:
+  `on:click={state.on_close}`, `on:click={on.click}`. Nightly, inside `riode-core` only. `Callback<T>`
+  exists because closure traits cannot be implemented for `Option`; it is the absent member stored
+  where a closure is wanted.
 - **A mode takes an arm where it has a base to return to.** `if @open { absolute }` on a component tag
   is legal: the arm speaks the body's mode while it holds and states that base back when it does not
   (`SurfaceProps::position_when`). A ref cannot, because a handle is an identity rather than a value —

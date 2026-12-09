@@ -9,7 +9,7 @@ pub fn Button(label: &'static str, on_press: riode::input::Handler<ClickInfo>) -
             fill="#2563eb"
             text:fs=13
             text:color="#FFFFFF"
-            on:click={on_press.callback()}
+            on:click={on_press}
         >
             {label}
         </g>
@@ -46,7 +46,7 @@ pub fn Button(label: &'static str, on_press: riode::input::Handler<ClickInfo>) -
             fill="#2563eb"
             text:fs=13
             text:color="#FFFFFF"
-            on:click={on_press.callback()}
+            on:click={on_press}
         >
             {label}
         </g>
@@ -222,22 +222,22 @@ events it listens to; a component can declare its own the same way, so
 Declare the members as a record, then take the record whole:
 
 ```rust
-use riode::input::{ClickInfo, Handler, PointerEvent};
+use riode::input::{Callback, ClickInfo, PointerEvent};
 use riode::Props;   // the `#[props(...)]` record derive
 
 // one member per event the component accepts
 #[derive(Clone, Props)]
 #[props(default_namespace = "on")]
 pub struct Listener {
-    pub click:        Option<Handler<ClickInfo>>,
-    pub pointer_down: Option<Handler<PointerEvent>>,
+    pub click:        Callback<ClickInfo>,        // empty = never declared, and bubbles
+    pub pointer_down: Callback<PointerEvent>,
 }
 
 #[component]
 pub fn Chip(#[expand] on: Listener, label: &'static str) -> impl IntoElement {
     view! {
-        // `None` forwards a closure that bubbles — what an unfilled slot does anyway
-        <g w=120 h=40 on:click={on.click.callback()}>
+        // a Callback *is* a closure; empty forwards one that bubbles
+        <g w=120 h=40 on:click={on.click}>
             {label}
         </g>
     }
@@ -250,13 +250,11 @@ Four things to know:
   the record under `on` because the argument is called `on`; the namespace came from
   `#[props(default_namespace = "on")]` on the record, and the argument is how the
   component reaches it.
-- **`Handler::new` takes the closure a view would write**, and so does the record's
-  generated setter — `Listener { click: Some(Handler::new(|c: &ClickInfo| …)), .. }`.
-  `Handler::invoke` returns `Propagation`, so a handler the caller left out is
-  `Bubble` rather than an `Option` at every forwarding site — which is what
-  `Callback::callback` forwards, unchanged.
-- **A member nobody listened to costs nothing.** `Option<Handler<_>>` is `None` when
-  the call site did not name it, so a component need not wire every event it accepts.
+- **The setter takes the closure a view would write**, so the call site spells an event
+  exactly as it would on an element — `<Chip on:click={move |_: &ClickInfo| …} />`.
+- **A member nobody listened to costs nothing, and still forwards.** `Callback::default()` is an
+  empty handler: it answers `Bubble`, so a component need not wire every event it accepts, nor ask
+  whether the caller did.
 - **`#[expand(ns = "onv2")]` serves one record under another name** — a legacy
   spelling is a call site, not a second record kept in step.
 - **`input` is the one member a box does not own.** Every other member reaches a `GroupElement` setter;
@@ -265,27 +263,32 @@ Four things to know:
   there is no container form: a container that wants a run's edit as its own event declares a prop
   for it.
 
-A `Handler<T>` is **not** an event value: an `on:` slot takes a closure, and a stored handler is a
-closure plus a lookup, not a closure. `on:click={on.click}` is "expected a closure, found
-`Option<Handler<ClickInfo>>`". Forwarding is calling, and `Callback::callback` is that call spelled
-once — it answers `Propagation`, so it also covers the member the caller left empty:
+A stored handler is an event value: `Handler<T>` and `Callback<T>` implement `Fn(&T) -> Propagation`,
+so a member — or an argument, or a signal you keep — goes into an `on:` slot as the closure it is:
 
 ```rust
 // norun: continues the `Listener` record above
 #[component]
 pub fn Chip(#[expand] on: Listener, label: &'static str) -> impl IntoElement {
     view! {
-        // `None` forwards a closure that bubbles — the same thing an unfilled slot does
-        <g on:click={on.click.callback()}>
+        // `on.click` is a Callback<ClickInfo>: forwarding it IS writing the handler
+        <g on:click={on.click}>
             {label}
         </g>
     }
 }
+
+// at the call site, all three spellings are the same door
+<Chip on:click={move |_: &ClickInfo| saved.increment()} label="Save" />
+<Chip on:click={state.on_close} label="Forward" />   // a Handler<ClickInfo>
+<Chip label="Empty" />                               // forwards a closure that bubbles
 ```
 
-`callback()` borrows and clones, so the record can be read again afterwards, and the stored handler's
-own answer survives: a `Propagation::Stop` inside it still stops the walk. Writing the call by hand is
-the same thing and needs no import — `on:click={move |info: &ClickInfo| on.click.invoke(info)}`.
+Two stored types, one closure: `Handler<T>` is one handler that may be empty, and `Callback<T>` is the
+same emptiness stored where an `Option` would have been — which is why the *record* uses it and a
+forwarding body never branches on `Some`. The stored answer survives either way: a
+`Propagation::Stop` inside it still stops the walk. The long way is unchanged and needs no import —
+`on:click={move |info: &ClickInfo| on.click.invoke(info)}`.
 
 `crates/core/riode-elements/tests/namespace_probe.rs` pins all three: the member
 reaching the component's box, an unnamed member staying empty, and the renamed
