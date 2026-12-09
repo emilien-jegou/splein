@@ -24,7 +24,6 @@ const MUTED: u32 = 0x6B7280;
 /// The box the cursor label is centred in. A box rather than the label's own extent: the
 /// pointer places one rect, so the text stays centred on the cursor whatever it says.
 const CURSOR_BOX: f32 = 180.0;
-const CURSOR_INK: u32 = 0xFF8C00;
 const CONTENT_HEIGHT: f32 = 1520.0;
 const GAP: f32 = 20.0;
 
@@ -60,7 +59,7 @@ pub fn Page() -> impl IntoElement {
                     // exactly what a card's backdrop snapshot holds, and a word gives a lens
                     // more edges to bend than a disc.
                     <col absolute x=ox y=oy w=CURSOR_BOX h=CURSOR_BOX place="center">
-                        <text fs=28.0 fw=700 color={CURSOR_INK}>{"glass"}</text>
+                        <text fs=28.0 fw=700 color=INK>{"glass"}</text>
                     </col>
 
                     <col absolute x=0.0 y=0.0 w="fill" p=28.0 gap=GAP>
