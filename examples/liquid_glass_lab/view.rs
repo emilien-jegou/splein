@@ -38,12 +38,12 @@ pub fn Page() -> impl IntoElement {
     // The label is pinned to the window, not to the page: it paints inside the scroll content
     // so every card's backdrop snapshot contains it, and its y is compensated by the scroll
     // offset so it stays under the cursor while the page moves.
-    let orb = use_signal(Point::new(360.0, 300.0));
-    let orb_move = orb;
+    let cursor = use_signal(Point::new(360.0, 300.0));
+    let cursor_move = cursor;
     let sc = use_scroll(0.0);
 
-    let ox = orb.map(|p| p.x - CURSOR_BOX / 2.0);
-    let oy = orb.combine(sc.offset(), |p, offset| p.y + offset - CURSOR_BOX / 2.0);
+    let ox = cursor.map(|p| p.x - CURSOR_BOX / 2.0);
+    let oy = cursor.combine(sc.offset(), |p, offset| p.y + offset - CURSOR_BOX / 2.0);
 
     view! {
         <g
@@ -51,7 +51,7 @@ pub fn Page() -> impl IntoElement {
             h="fill"
             fill=HOT_BG
             on:pointer-move={move |e| {
-                orb_move.set(e.position);
+                cursor_move.set(e.position);
             }}
         >
             <ScrollView w="fill" h="fill" handle=sc thumb_fill={thumb_ink()}>

@@ -22,11 +22,11 @@ pub fn Page() -> impl IntoElement {
     // reports. Nothing is offset here, so the label sits under the cursor exactly;
     // an interior group would have to add its own origin back, which is what the
     // earlier canvas-anchored version got wrong.
-    let orb = use_signal(Point::new(250.0, 300.0));
-    let orb_move = orb;
+    let cursor = use_signal(Point::new(250.0, 300.0));
+    let cursor_move = cursor;
 
-    let ox = orb.map(|p| p.x - CURSOR_BOX / 2.0);
-    let oy = orb.map(|p| p.y - CURSOR_BOX / 2.0);
+    let ox = cursor.map(|p| p.x - CURSOR_BOX / 2.0);
+    let oy = cursor.map(|p| p.y - CURSOR_BOX / 2.0);
 
     view! {
         <g
@@ -34,7 +34,7 @@ pub fn Page() -> impl IntoElement {
             h="fill"
             fill=HOT_BG
             on:pointer-move={move |e| {
-                orb_move.set(e.position);
+                cursor_move.set(e.position);
             }}
         >
             // The label paints first, so it sits behind every tile and in front of the
