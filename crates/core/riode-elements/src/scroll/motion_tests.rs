@@ -447,3 +447,73 @@ fn a_wheel_inside_the_bounds_just_lands() {
     assert_eq!(m.regime, Regime::Idle);
     assert!((m.x - 48.0).abs() < 0.5, "landed at {}", m.x);
 }
+
+/// A band resists; it does not hide what it is holding.
+///
+/// `shown()` saturates at one *viewport*, and a continuous roll accumulates the aim past the bounds
+/// — each notch may buffer `AIM_SPAN` viewports ahead — so a long enough roll walks the band to a
+/// full viewport of displacement. At that displacement the content's leading edge sits on the
+/// viewport's trailing edge and the box is empty: the list has not been scrolled, it is gone. Which
+/// is what "the content disappears when I scroll high enough past the top" is.
+///
+/// A rubber band is a resistance, so the displacement it produces must stay under half the viewport:
+/// whatever the gesture, the content being held is at least half visible.
+#[test]
+fn a_band_never_hides_the_content_it_holds() {
+    let mut m = at(V, 10_000.0);
+    m.bounce = true;
+    for _ in 0..40 {
+        // One notch, buffered as far as `AIM_SPAN` allows.
+        m.pull(V * 1.5, LAMBDA_WHEEL, V * 1.5);
+        m.step(1.0 / 60.0, 10_000.0, V);
+    }
+    let band = -m.shown();
+    assert!(
+        band <= V / 2.0 + 0.5,
+        "a roll walked the band to {band:.1} px on a {V:.0} px viewport: at a full viewport the \
+         content's own leading edge sits on the box's trailing edge and the box is empty"
+    );
+}
+
+/// The same below the end: a band at the bottom must not lift the tail out of the box either.
+#[test]
+fn a_band_at_the_end_never_hides_the_content_it_holds() {
+    let mut m = at(V, 1000.0);
+    m.bounce = true;
+    m.x = 1000.0;
+    for _ in 0..40 {
+        m.pull(-V * 1.5, LAMBDA_WHEEL, V * 1.5);
+        m.step(1.0 / 60.0, 1000.0, V);
+    }
+    let band = m.shown() - 1000.0;
+    assert!(
+        band <= V / 2.0 + 0.5,
+        "a roll walked the bottom band to {band:.1} px on a {V:.0} px viewport, lifting the tail \
+         out of the box"
+    );
+}
+
+/// The ceiling itself, stated: how far a band can displace the content, as a fraction of the box.
+///
+/// The position is allowed one viewport past the bounds (`aim_range`), so the largest `over` a pull
+/// can produce is one viewport, and `shown` maps that to `(1 - 1/(1 + RUBBER_C))` of it — a third.
+/// Which is the number that makes a band a resistance rather than a disappearance: at a third of
+/// the box, two thirds of the content being held is still on screen. If a future constant walks this
+/// up towards one, `a_band_never_hides_the_content_it_holds` is what fails, and this is what says
+/// how far it got.
+#[test]
+fn a_band_displaces_the_content_by_about_a_third_of_the_box() {
+    let mut m = at(V, 10_000.0);
+    m.bounce = true;
+    for _ in 0..400 {
+        m.pull(V * 1.5, LAMBDA_WHEEL, V * 1.5);
+        m.step(1.0 / 60.0, 10_000.0, V);
+    }
+    let band = m.shown() - 10_000.0;
+    let fraction = band / V;
+    assert!(
+        (fraction - (1.0 - 1.0 / (1.0 + RUBBER_C))).abs() < 1.0e-3,
+        "the band ceiling is {fraction:.3} of the box, not the {:.3} the rubber curve implies",
+        1.0 - 1.0 / (1.0 + RUBBER_C)
+    );
+}

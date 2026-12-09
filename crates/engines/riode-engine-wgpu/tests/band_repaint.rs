@@ -1,0 +1,185 @@
+// Responsibility: A scroll blit plus the band it exposed must equal a full redraw.
+
+//! The banded frame is the only frame the engine builds by moving pixels instead of painting them:
+//! `apply_scroll_shifts` translates the whole clip, then the frame repaints the strip the move
+//! exposed. Every other partial frame erases and redraws.
+//!
+//! So this is the one place where "the content disappeared" can come from the *engine* with the
+//! display list perfectly correct: if the strip is narrower than the band, or the blit moves by a
+//! different amount than the strip assumed, the exposed rows keep whatever the move left there.
+//! On a pull past the top that reads as the top of the list being cut off; on a release it reads as
+//! the bottom of the list being cut off.
+//!
+//! The test is a differential: a banded frame against a fresh renderer painting the same scene with
+//! no history at all. No tolerance, because a copy of a rectangle is exact.
+
+mod common;
+
+use common::{paint, renderer as fresh, HEIGHT, WIDTH};
+use riode::foundation::{Point, ResolvedRect};
+use riode::render::DamageRegion;
+use riode::scene::command::SceneCommand;
+use riode::scene::scene::Scene;
+use riode_primitives::Fill;
+
+/// Rows of the list, in logical px.
+const ROW_H: f32 = 40.0;
+const ROWS: usize = 5;
+
+fn viewport() -> ResolvedRect {
+    ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32)
+}
+
+fn solid(rect: ResolvedRect, color: u32) -> SceneCommand {
+    SceneCommand::DrawSurface {
+        rect,
+        extent: rect,
+        paint: riode::foundation::LayerPaint {
+            surface: Some(Fill::solid(color).into()),
+            ..Default::default()
+        },
+    }
+}
+
+/// The list, translated by `band` (positive = pulled down past the top).
+fn list(band: f32) -> Scene {
+    let mut scene = Scene::new();
+    let mut chunk = scene.new_chunk(viewport(), Point::ZERO);
+    chunk.push(solid(viewport(), 0xFFFFFF));
+    for row in 0..ROWS {
+        let y = row as f32 * ROW_H + band;
+        chunk.push(solid(
+            ResolvedRect::new(20.0, y, 200.0, ROW_H - 4.0),
+            0x202020 + row as u32 * 0x101010,
+        ));
+    }
+    scene.push_chunk(chunk);
+    scene
+}
+
+/// A banded frame: blit the viewport by `band`, then repaint the strip the blit exposed.
+///
+/// The exposed edge follows the sign: a pull moves the list down and reveals at the top, a release
+/// moves it up and reveals at the bottom. Both are one row wider than the move, so the seam cannot
+/// be a rounding argument.
+fn banded(band: f32) -> Vec<u8> {
+    let (mut renderer, mut readback) = fresh();
+    paint(&mut renderer, &mut readback, &list(0.0), &full());
+
+    let mut damage = DamageRegion::new();
+    let height = HEIGHT as f32;
+    let strip = if band >= 0.0 {
+        ResolvedRect::new(0.0, 0.0, WIDTH as f32, band + 1.0)
+    } else {
+        ResolvedRect::new(0.0, height + band - 1.0, WIDTH as f32, -band + 1.0)
+    };
+    damage.push(strip);
+    damage.push_scroll_shift(viewport(), Point::new(0.0, band));
+    let shifts = damage.scroll_shifts().to_vec();
+    renderer.apply_scroll_shifts(&shifts);
+    paint(&mut renderer, &mut readback, &list(band), &damage)
+}
+
+fn full() -> DamageRegion {
+    let mut damage = DamageRegion::new();
+    damage.push(viewport());
+    damage
+}
+
+fn compare(got: &[u8], want: &[u8], what: &str) {
+    let mut differing = 0usize;
+    let mut first = None;
+    for i in 0..(WIDTH as usize * HEIGHT as usize) {
+        let at = i * 4;
+        if got[at..at + 4] != want[at..at + 4] {
+            differing += 1;
+            first.get_or_insert((i % WIDTH as usize, i / WIDTH as usize));
+        }
+    }
+    assert_eq!(
+        differing, 0,
+        "{what}: {differing} px differ from a full redraw; first at {first:?}"
+    );
+}
+
+fn reference(band: f32) -> (Vec<u8>, Vec<u8>) {
+    let (mut renderer, mut readback) = fresh();
+    let want = paint(&mut renderer, &mut readback, &list(band), &full());
+    let base = {
+        let (mut r, mut rb) = fresh();
+        paint(&mut r, &mut rb, &list(0.0), &full())
+    };
+    (want, base)
+}
+
+/// A pull past the top: the list moves down, the exposed band is at the top.
+#[test]
+fn a_pull_past_the_top_matches_a_full_redraw() {
+    for band in [4.0f32, 10.0, 40.0] {
+        let (want, _) = reference(band);
+        let got = banded(band);
+        compare(&got, &want, &format!("band {band} pull"));
+    }
+}
+
+/// A release: the list moves back up, the exposed band is at the bottom.
+#[test]
+fn a_release_from_a_top_band_matches_a_full_redraw() {
+    for band in [-4.0f32, -10.0, -40.0] {
+        let (want, _) = reference(band);
+        let got = banded(band);
+        compare(&got, &want, &format!("band {band} release"));
+    }
+}
+
+/// The same list, but every row is a layer of its own — which is what a card in a scrolled page is.
+///
+/// A layer writes a content target and then composites it, so the banded frame has two ways to go
+/// wrong that a plain surface does not: the composite can land over pixels the blit moved but the
+/// frame never erased, and the content target can be rebuilt from a placement that already moved.
+fn card_list(band: f32) -> Scene {
+    let mut scene = Scene::new();
+    for row in 0..3 {
+        let y = row as f32 * 60.0 + band;
+        let rect = ResolvedRect::new(20.0, y, 200.0, 56.0);
+        let mut chunk = scene.new_chunk(viewport(), Point::ZERO);
+        chunk.push(solid(viewport(), 0xFFFFFF));
+        chunk.push(SceneCommand::BeginLayer {
+            id: riode::scene::command::LayerId(row as u64 + 1),
+            rect,
+            extent: rect,
+            paint: riode::foundation::LayerPaint {
+                composite: Some(riode_primitives::effects::Opacity::new(0.5).into()),
+                ..Default::default()
+            },
+        });
+        chunk.push(solid(rect, 0x303040 + row as u32 * 0x080808));
+        chunk.push(SceneCommand::EndLayer {
+            id: riode::scene::command::LayerId(row as u64 + 1),
+        });
+        chunk.fresh = false;
+        scene.push_chunk(chunk);
+    }
+    scene
+}
+
+#[test]
+fn a_band_over_a_card_list_matches_a_full_redraw() {
+    for band in [0.0f32, 10.0, 40.0] {
+        let (mut want_renderer, mut want_readback) = fresh();
+        let want = paint(&mut want_renderer, &mut want_readback, &card_list(band), &full());
+
+        let (mut renderer, mut readback) = fresh();
+        paint(&mut renderer, &mut readback, &card_list(0.0), &full());
+        let mut damage = DamageRegion::new();
+        if band > 0.0 {
+            damage.push(ResolvedRect::new(0.0, 0.0, WIDTH as f32, band + 1.0));
+            damage.push_scroll_shift(viewport(), Point::new(0.0, band));
+        }
+        let shifts = damage.scroll_shifts().to_vec();
+        renderer.apply_scroll_shifts(&shifts);
+        let got = paint(&mut renderer, &mut readback, &card_list(band), &damage);
+
+        compare(&got, &want, &format!("card list band {band}"));
+    }
+}
