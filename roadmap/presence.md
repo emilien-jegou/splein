@@ -104,14 +104,27 @@ in-flow ghost is the state whose spelling is undecided below rather than a third
   - Gate: `presence_exit_probe.rs` — async: the incoming child exists in the arena on the removal
     frame while the outgoing one is still painted; block: it does not exist until the completion
     lands. `Duration::ZERO` mounts it on the same frame as the removal.
-  - How the hook reaches the removal (mapped 2026-12-16): the pairing exists but is keyed-only —
-    `ReactiveRuntime::element_hook_instance(&Key)` and `link_element_hook_instance`
-    (`reactive/runtime.rs:708`), read by `purge_node`'s `arena.remove_with` walk
-    (`dsl/cleanup.rs:86`). A keyed component's slots are therefore reachable from its removed node;
-    an unkeyed one (`<Panel />` inside an `if`, the case the hook exists for) is not. Either the
-    link becomes the node instead of the key, or the removal carries the scope. The other ordering
-    fact: the hook files its slot at build, so the run `start_departure` starts has to *ask the
-    scope* for a completion rather than the hook pushing one into a node it cannot see yet.
+  - What the hook *is* (settled 2026-12-16, and it changes the shape): a clock, not a target list.
+    `use_exit(Transition::ease(0.24))` names how long the departure lasts; the component paints
+    itself from `exit.progress()`, so the hook never carries exit axes — `exit=` keeps those. That is
+    why the two take different things: `Transition`/`Duration` are *completions*, `"opacity 0 y -20"`
+    is a *trajectory*. `use_leaving()` already publishes the flip (`Ctx<bool>`, `presence.rs:127`),
+    so half the machinery is there; what is missing is the length and who waits for it.
+  - How the hook reaches the removal (mapped twice, 2026-12-16): the first door is wrong. The
+    runtime's node-to-hooks map is keyed only — `element_hook_instance(&Key)` /
+    `link_element_hook_instance` (`reactive/runtime.rs:708`) — which covers a keyed component and not
+    `<Panel />` inside an `if`, the case the hook exists for. The second door is the right one: every
+    component node already carries `ComponentOwner` (`tree/node.rs:25`, set by
+    `NamedComponentBoundary::reconcile`, `dsl/component.rs:136`), whose `instance` is the component
+    identity. Give that record the building scope (`HookScope` from `hooks::current_scope()`) and the
+    Remove arm can ask the scope for a completion. The open question is *when* it is knowable: the
+    boundary reconciles the element its body returned, which is after the body ran, so the scope has
+    to be captured where the body is entered, not where its result is reconciled.
+  - What a completion does to the run: `ExitRun` today is a list of axes and `advance` is `all axes
+    landed` — an empty list is *immediately* done (`presence_exit.rs:158`). So a hook run has to
+    carry a settle of its own (a duration, or a spring's arrival), which is the one change the hook
+    asks of the engine. `use_exit_block` adds the other half: the incoming branch's mount waits, so
+    the purge and the swap are two different deferrals of the same clock.
   - Needs: the inheritance above (landed) and the naming decision below.
 
 ## p2
