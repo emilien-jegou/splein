@@ -144,8 +144,8 @@ impl App {
             if config.fonts().is_empty() {
                 text::load_font(text::DEFAULT_FONT);
             } else {
-                for font in config.fonts() {
-                    text::load_font(font);
+                for (name, bytes) in config.fonts() {
+                    text::load_font_named(name, bytes);
                 }
             }
         })

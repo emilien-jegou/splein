@@ -17,7 +17,7 @@ pub struct AppConfig {
     pub(crate) fullscreen: bool,
     pub(crate) resizable: bool,
     pub(crate) visible: bool,
-    pub(crate) fonts: Vec<Vec<u8>>,
+    pub(crate) fonts: Vec<(String, Vec<u8>)>,
     pub(crate) background: Color,
     #[cfg(feature = "desktop")]
     pub(crate) backend_factory: Option<BackendFactory>,
@@ -67,14 +67,23 @@ impl AppConfig {
         self
     }
 
-    pub fn font(mut self, _name: &str, bytes: &[u8]) -> Self {
-        self.fonts.push(bytes.to_vec());
+    /// Registers a font face under `name`: the family name `font-family` will
+    /// select it by.
+    ///
+    /// `name` is the caller's word for the face, like CSS
+    /// `@font-face { font-family: … }`, and it wins where the face's own `name`
+    /// table spells the same name; both spellings resolve otherwise. When no face
+    /// is registered, the embedded Inter is loaded instead — declaring one
+    /// replaces that default rather than adding to it.
+    pub fn font(mut self, name: &str, bytes: &[u8]) -> Self {
+        self.fonts.push((name.to_string(), bytes.to_vec()));
         self
     }
 
-    /// The collected font bytes, for hosts that must hand them to the
-    /// shaping stack themselves (the engine core is font-agnostic).
-    pub fn fonts(&self) -> &[Vec<u8>] {
+    /// The collected faces and the family names they answer to, for hosts that
+    /// must hand them to the shaping stack themselves (the engine core is
+    /// font-agnostic).
+    pub fn fonts(&self) -> &[(String, Vec<u8>)] {
         &self.fonts
     }
 

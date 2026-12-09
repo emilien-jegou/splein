@@ -105,8 +105,20 @@ pub fn shared_text() -> Arc<TextContext> {
 
 /// Loads font bytes into the retained shaping context (and thereby into
 /// every glyph run it produces, for the engines to raster from).
+///
+/// The face answers to the family name in its own `name` table. To also answer
+/// to a name of your choosing, [`load_font_named`] — which is what
+/// `App::config().font(name, bytes)` does.
 pub fn load_font(bytes: &[u8]) {
     shared_text().load_font(bytes)
+}
+
+/// Loads font bytes such that `font-family="<name>"` selects the face.
+///
+/// The `name` table name keeps working; this adds the caller's word for the
+/// same face, and a declared name wins where both spell it.
+pub fn load_font_named(name: &str, bytes: &[u8]) {
+    shared_text().load_font_named(name, bytes)
 }
 
 /// Loads a font file from disk into the retained shaping context.
@@ -427,6 +439,40 @@ mod interpolation_tests;
 mod run_tests {
     use super::*;
     use riode_core::foundation::Constraints;
+
+    /// A name declared when the bytes load is a family `font-family` can spell:
+    /// resolution reaches the collection through the declared name, and the
+    /// face it lands on is the one whose bytes were loaded.
+    #[test]
+    fn a_declared_family_name_resolves_to_the_face_it_named() {
+        let ctx = TextContext::new();
+        ctx.load_font_named("Display", include_bytes!("../../assets/inter-var.ttf"));
+        let canonical = ctx.engine.blob_families.lock()[0]
+            .first()
+            .cloned()
+            .expect("the loaded face declares a family");
+        assert_eq!(
+            ctx.engine.declared_families.lock().get("Display"),
+            Some(&canonical),
+            "the declared name is not recorded against the loaded face"
+        );
+        let mut fcx = ctx.engine.font_ctx.lock();
+        assert_eq!(
+            ctx.engine.resolve_family(&mut fcx, None, Some("Display")),
+            Some(canonical),
+            "a declared name does not resolve to its face"
+        );
+    }
+
+    /// Loading bytes without a name declares nothing: `font-family` must fall
+    /// back to the `name` table, so an invented name is not silently accepted as
+    /// if it were a family.
+    #[test]
+    fn bytes_loaded_without_a_name_declare_no_family() {
+        let ctx = TextContext::new();
+        ctx.load_font(include_bytes!("../../assets/inter-var.ttf"));
+        assert!(ctx.engine.declared_families.lock().is_empty());
+    }
 
     /// The full run-construction path: a loaded font must reach the scene
     /// IR with resolvable per-glyph font indices — this is what the engines'

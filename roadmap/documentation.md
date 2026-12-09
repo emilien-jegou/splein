@@ -852,6 +852,32 @@ Pages: `66Images` gained "A picture is a leaf, and a leaf paints" (compiled), an
 about ignored corners now says why. Pinned by
 `crates/core/riode-elements/tests/leaf_paint_probe.rs`.
 
+## A face answers to the name it was loaded with, 2026-12-08
+
+`App::config().font(name, bytes)` took a name and dropped it: only the bytes reached the shaping stack,
+so `font-family` had to spell whatever the face's own `name` table says — a fact the call site cannot
+see and the compiler never checks. The name is now declared where the bytes are registered, the way CSS
+`@font-face { font-family: … }` declares one:
+
+```rust
+App::config().font("Commit Mono", include_bytes!("assets/commit-mono.ttf")).run(App);
+
+<text fs=15 font-family="Commit Mono">"the declared name"</text>
+<text fs=15 font-family="CommitMono">"the name table, same face"</text>
+```
+
+Two rules. **A declared name wins** where the `name` table spells the same string, because the caller's
+word is the one their view writes. **Bytes loaded without a name declare nothing**: `load_font(bytes)`
+still means "whatever this face calls itself", so a name nobody declared never silently resolves to a
+face it does not belong to. `riode::text::load_font_named(name, bytes)` is the same declaration for a
+host that loads at run time rather than through the app builder, and `AppConfig::fonts()` now carries
+`(name, bytes)` pairs, so a host that hands bytes to the shaping stack itself hands the name along.
+
+Pages: `35FontFamily` ("Register, then name") and `42AppEnv`'s config listing. Pinned by
+`riode-elements/src/text/mod.rs`'s `run_tests::a_declared_family_name_resolves_to_the_face_it_named`
+(resolution reaches the collection through the declared name) and
+`run_tests::bytes_loaded_without_a_name_declare_no_family`.
+
 ## Decisions that bind
 
 - **An example is checked by building it.** `scripts/doc-snippets.py` generates

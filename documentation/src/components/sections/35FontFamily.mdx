@@ -18,23 +18,37 @@ pub fn Page() -> impl IntoElement {
 ## Register, then name
 
 One typeface ships with the engine: an **Inter variable** font, embedded and
-loaded at bootstrap, so text renders before you register anything. Other faces
-are loaded as bytes at startup and selected by family name — on a `<text>`, or on
-a container as `text:font-family` for the runs it owns:
+loaded at bootstrap, so text renders before you register anything. Registering a
+face declares the family name `font-family` selects it by — the string you pass,
+the same way CSS `@font-face { font-family: … }` works:
 
 ```rust
 let font = include_bytes!("assets/commit-mono.ttf");
 App::config().font("Commit Mono", font).run(App);
-// or through the text context, before any view builds:
-riode::text::load_font(bytes);        // load_font_file(path) reads from disk
+
+<text fs=15 font-family="Commit Mono">"Loaded face."</text>
+```
+
+Declaring any face replaces the embedded default. The face's own `name` table
+keeps resolving too, so `font-family="CommitMono"` and
+`font-family="Commit Mono"` reach the same face here; where the two names
+collide with another registered family, the declared one wins.
+
+Loading bytes without a name skips the declaration, and the `name` table is then
+the only spelling:
+
+```rust
+riode::text::load_font(bytes);          // load_font_file(path) reads from disk
+riode::text::load_font_named("Mono", bytes);   // same, plus a name you choose
 ```
 
 ```rust
-// norun: a fragment: two boxes to compare
+// norun: a fragment, run on the page above
 #[component]
 pub fn Page() -> impl IntoElement {
     view! {
-        <text fs=15 font-family="Commit Mono">"Loaded face."</text>
+        <text fs=15 font-family="Commit Mono">"the declared name"</text>
+        <text fs=15 font-family="CommitMono">"the name table, same face"</text>
         <text fs=15 fw=640>"Inter, at a variable weight."</text>
     }
 }

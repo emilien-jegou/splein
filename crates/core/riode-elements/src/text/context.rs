@@ -41,6 +41,17 @@ impl TextContext {
     /// the engines (the [`GlyphRun`](riode_core::scene::GlyphRun) carries the
     /// same `Arc` out to the renderers).
     pub fn load_font(&self, bytes: &[u8]) {
+        self.load_font_inner(bytes, None);
+    }
+
+    /// [`load_font`](Self::load_font), with a family name the call site declares:
+    /// `font-family="<name>"` then selects this face, in addition to the name the
+    /// face's own `name` table carries.
+    pub fn load_font_named(&self, name: &str, bytes: &[u8]) {
+        self.load_font_inner(bytes, Some(name));
+    }
+
+    fn load_font_inner(&self, bytes: &[u8], name: Option<&str>) {
         let blob = Arc::new(bytes.to_vec());
         let index = {
             let mut blobs = self.font_blobs.lock();
@@ -48,7 +59,7 @@ impl TextContext {
             blobs.push(Arc::clone(&blob));
             index
         };
-        self.engine.load_font_blob(blob, index);
+        self.engine.load_font_blob_as(blob, index, name);
     }
 
     /// Loads a font file from disk into the database.

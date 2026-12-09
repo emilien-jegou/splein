@@ -13,7 +13,7 @@ fn Pg42_main() {
         .size(1200, 800)
         .background(0x101014)
         .resizable(true)                              // default
-        .font("Inter", riode::text::DEFAULT_FONT)     // or your own include_bytes!(…)
+        .font("Inter", riode::text::DEFAULT_FONT)     // the name font-family spells; or your own bytes
         .fps_limit(FpsLimit::Auto)                    // or a cap
         .hot_reload(true)                             // default in debug builds
         .dev_console(riode::dev::DevConsole::Normal)  // the debug overlay

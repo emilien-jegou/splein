@@ -78,26 +78,6 @@ true".
   - Where: `docs/riode-lint.md` (R2), `.agents/skills/riode-lint.md`.
   - Gate: `cargo lint` exits 0 on the branch, and the two warnings this session introduced are gone.
 
-- [ ] 🧱 **`layout-presence`'s error text promises a word that does not parse** — the enum grammar
-    reads `present`, `absent` and `hidden`, and its `enum_prop!` message lists `present`, `absent`,
-    `placeholder`. `LayoutPresence` has two variants, so `placeholder` was retired from the type and
-    left in the message.
-  - Why: an error message is documentation that arrives at the worst moment, and this one tells the
-    reader to write something the same parser will refuse.
-  - Where: `riode-elements/src/group/syntax/flow.rs` (the `layout_presence` message).
-  - Gate: the message names exactly the words the arm above it accepts.
-
-- [ ] 🧭 **`App::config().font(name, bytes)` ignores its name** — the parameter is `_name` and only the
-    bytes are kept, so the family a `<text font-family="…">` must spell is the one inside the face's
-    own `name` table, not the string at the call site. `35FontFamily` taught it as "loaded as bytes at
-    startup and selected by family name", which reads as if the argument registered the name.
-  - Why: a wrong family name renders with the fallback face and no error, so the one place the mistake
-    is decidable is the API — and it discards the fact.
-  - Where: `riode-core/src/app/config.rs` (`font`), `riode-elements/src/text/shape.rs`
-    (`FontFamily::named`).
-  - Gate: either `font` registers the alias it is handed (and `font-family` may use it), or the page
-    says the face's own name is the only spelling and the parameter is documentation-only.
-
 ## p2 — the shape is knowingly unfinished
 
 - [ ] 🧱 **Two conditional-layout mechanisms still exist** — `Conditional<T>` lists (`x`/`y` only) and

@@ -89,6 +89,13 @@ pub struct ParleyEngine {
     /// watch it.
     pub(crate) key_map: Arc<Mutex<HashMap<GlyphKey, RasterKey>>>,
     pub(crate) blob_families: Arc<Mutex<Vec<Vec<String>>>>,
+    /// Declared family name → the family the loaded face belongs to. A face's
+    /// `name` table is the name its designer chose; a call site that loads bytes
+    /// under a name of its own (`App::config().font("Commit Mono", …)`) declares
+    /// the spelling `font-family` will use, and this is where that declaration
+    /// lands. Empty for faces loaded without one — then the `name` table is the
+    /// only spelling, which is what `load_font(bytes)` means.
+    pub(crate) declared_families: Arc<Mutex<FxHashMap<String, String>>>,
     /// Registration blob id → blob index: O(1) font resolution without memcmp.
     pub(crate) blob_ids: Arc<Mutex<FxHashMap<u64, usize>>>,
     /// Family resolution hoisted out of the per-string shaping path.
@@ -120,6 +127,7 @@ impl ParleyEngine {
             })),
             key_map: Arc::new(Mutex::new(HashMap::with_capacity(2048))),
             blob_families: Arc::new(Mutex::new(Vec::new())),
+            declared_families: Arc::new(Mutex::new(FxHashMap::default())),
             blob_ids: Arc::new(Mutex::new(FxHashMap::default())),
             resolved_styles: Arc::new(Mutex::new(FxHashMap::default())),
             font_blobs: Arc::new(Mutex::new(Vec::new())),
@@ -135,8 +143,19 @@ impl ParleyEngine {
     /// Loads a font from a shared byte buffer, retaining only that buffer in
     /// the Parley collection. The same `Arc` can be shared by `TextContext`
     /// so the font is not copied twice per load.
-    #[cfg(feature = "text-runtime")]
     pub fn load_font_blob(&self, bytes: Arc<Vec<u8>>, blob_index: usize) {
+        self.load_font_blob_as(bytes, blob_index, None);
+    }
+
+    /// [`load_font_blob`](Self::load_font_blob), with a family name declared by
+    /// the call site.
+    ///
+    /// The face lands in the collection under its own `name` table either way;
+    /// `name` adds a second spelling — the one the caller chose — that
+    /// `font-family` resolves through [`declared_families`](Self). A declared
+    /// name wins over a `name` table that spells it too: the caller's word is
+    /// the one they will write at the call site.
+    pub fn load_font_blob_as(&self, bytes: Arc<Vec<u8>>, blob_index: usize, name: Option<&str>) {
         let blob = Blob::new(bytes);
         let blob_id = blob.id();
         let families = {
@@ -150,6 +169,19 @@ impl ParleyEngine {
             }
             names
         };
+        // A name declared for a face we could not read a family out of would never resolve;
+        // dropping it keeps the map a pure index into the collection.
+        if let Some(declared) = name {
+            if let Some(canonical) = families.first() {
+                self.declared_families
+                    .lock()
+                    .insert(declared.to_string(), canonical.clone());
+                // Resolution is cached per style key; a name declared after some family already
+                // failed to resolve must be able to reach the cache. Bootstrap declares faces
+                // before any view builds, so this is a miss once, not a per-frame cost.
+                self.resolved_styles.lock().clear();
+            }
+        }
         let mut map = self.blob_families.lock();
         while map.len() <= blob_index {
             map.push(Vec::new());
@@ -158,8 +190,9 @@ impl ParleyEngine {
         self.blob_ids.lock().insert(blob_id, blob_index);
     }
 
-    /// Resolves the requested family name, preferring an explicit family, then
-    /// the `FontId` blob's first family, then the first registered family.
+    /// Resolves the requested family name, preferring an explicit family (a name
+    /// a call site declared, then a family the collection knows), then the
+    /// `FontId` blob's first family, then the first registered family.
     ///
     /// Resolution depends only on style inputs (not on the string), so it is
     /// cached per style: hundreds of labels in one style scan the collection
@@ -211,6 +244,13 @@ impl ParleyEngine {
         family: Option<&str>,
     ) -> Option<String> {
         if let Some(name) = family {
+            // A declared name first: it is the caller's word for the face, so it is the one a
+            // `font-family` in their view will spell.
+            if let Some(canonical) = self.declared_families.lock().get(name).cloned() {
+                if fcx.collection.family_id(&canonical).is_some() {
+                    return Some(canonical);
+                }
+            }
             if fcx.collection.family_id(name).is_some() {
                 return Some(name.to_string());
             }
@@ -351,6 +391,11 @@ impl ParleyEngine {
 
     /// Stub counterpart: retain the buffer slot without Parley collection state.
     pub fn load_font_blob(&self, bytes: Arc<Vec<u8>>, blob_index: usize) {
+        self.load_font_blob_as(bytes, blob_index, None);
+    }
+
+    /// Stub counterpart: there is no collection to declare a family in.
+    pub fn load_font_blob_as(&self, bytes: Arc<Vec<u8>>, blob_index: usize, _name: Option<&str>) {
         let mut map = self.blob_families.lock();
         while map.len() <= blob_index {
             map.push(Vec::new());
