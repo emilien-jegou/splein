@@ -24,30 +24,40 @@ them by hand:
 | AndroidLiquidGlass | the lens optic, parameterised (`Refraction` / `RefractionWithDispersion`) | `android.rs` ✓ |
 | LiquidGlassKit | `regular`, and the view's light/dark `appearance` | `kit.rs` ✓ (one appearance) |
 | liquid-glass-react-native | macOS **26**, macOS **27**, and **`scroll_edge`** (`ios/ScrollEdge.metal`, `src/scroll_edge.glsl`) | `mac26.rs`, `mac27.rs` ✓ — **scroll edge absent** |
-| glassen (new, npm) | one shader, light/dark × refraction / dispersion / shadow / highlights | — |
+| glassen (new, npm) | one shader, light/dark × refraction / dispersion / shadow / highlights | `glassen.rs` ✓ (light, every control at its default) |
 
 The RN repo also carries `backends/{d3d11,vulkan}` — the same two optics in HLSL and Vulkan GLSL. That
 is a *translation*, not a third mode: one line in `synthesis/README.md`, not a port.
 
-- [ ] 🧭 **G1 — port glassen, and give it a lab.** `liquid/glassen` (MIT, v0.2.0, copied verbatim
-  2026-12-16) ships one shader — `www/goo/orb.glsl.js` — with Rust owning geometry, motion and
-  appearance (`crates/glass-core`). The optics are the best-looking of the five and the *shape* is the
-  argument: one parameterised stage rather than one shader per platform.
-  - What it does that no port here does: (a) **spectral dispersion** — `spectrum()` takes weighted taps
-    per wavelength instead of a three-tap RGB split, so the fringe is continuous rather than banded;
-    (b) **bend as a depth profile** — `bend = -P0.w * profile(depth, 100)` over `d = -sdf`, so the
-    displacement is a curve of depth, not a normal scaled by a constant; (c) **coverage alpha** — the
-    final `vec4(color.rgb - underlying*(1-alpha), alpha)` derives alpha from per-channel coverage of the
-    backdrop, which is how the glass composites correctly over anything without a blend-mode contract;
-    (d) **a ring shadow from a second field evaluation** (`field(p + vec2(0, -200))`, two gaussian tails
-    at 54), and **two-sided rim bevels** plus a sharp/diffuse spec pair about one key light
-    (`highlight(d, aa, normal, ±key, 6.0 …)` / `(…, 108.0 …)`); (e) **derivative-quad preservation** —
-    the early-out keeps neighbours intact so implicit mip selection stays right at the edge.
-  - Where: `synthesis/wgpu/glassen/glass.wgsl` (port), `examples/liquid_glass_lab/labs/glassen.rs`,
-    `synthesis/glassen/README.md` (the phase-by-phase analysis the other four have), and the
-    appearance block as props (four `vec4` slots, `PORTING.md`'s host contract).
-  - Gate: the lab renders at matched time against the shipped WebGL output — light and dark, a 320 px
-    lens and a 64 px one, and a step edge behind the rim for the dispersion check.
+- [ ] 🧭 **G1 — glassen's *modes*, now that its port is in the lab.** The port
+  (`synthesis/wgpu/glassen/glass.wgsl`) and its lab (`labs/glassen.rs`) landed 2026-12-17, transcribed
+  statement for statement from `www/goo/orb.glsl.js`; what the lab shows is one card of each size with
+  the light appearance and every control at its default. The other half of the source is its *controls*:
+  `appearance(dark, refraction, dispersion, shadow, highlights)` is four bounded numbers and one flag,
+  so glassen is the one source here whose modes are all slot values.
+  - Why: the table below claims "light/dark × refraction / dispersion / shadow / highlights" and the lab
+    can only show one point of that space. The dark set is not a tint change — it moves the shadow alpha
+    from `0.12` to `0.0`, the ring from `0.12` to `0.24`, the shadow scale from `180` to `240`, the
+    diffuse amount from `0.008` to `0.018` and the shine from `0.4` to `1.0`, i.e. a different material.
+  - Where: `labs/glassen.rs`'s constants become lanes, and `labs/mod.rs` gives the lab its mode enum
+    (this is G3's mechanism; glassen is the source it pays off on first).
+  - Gate: the lab switches light↔dark and two control extremes without a recompile.
+  - Not ported, and stated in the shader header: `orbContentCoverage` (the contained-source plume) and
+    the CRT/ASCII decorators. Neither has a host in this lab, and both are `PREPARE`-side, not optics.
+  - Missing piece: `synthesis/glassen/README.md`, the phase-by-phase analysis the other four have.
+
+- [ ] 🧭 **G1b — glassen's outside region is not transparent.** The port renders a card whose *centre*
+  is right (opaque, 253 over a white page, every probe axis in range) but the `render_probe` scene shows
+  the pass writing white 43 px outside the element box, where the page is black. glassen's own outside
+  path should be transparent there: `base` is the black strip, `outside` mixes it toward `P[3].y = 0`,
+  `underlying` is the same black, so `coverage` is 0 and `alpha` is 0 — yet the pixel is white. Either
+  the coverage path or the `Reach::painting` region is not doing what the reference does.
+  - Why: an opaque halo around every card is not a glass; it is a stain, and the ring shadow is
+    *supposed* to be the only thing that leaves the silhouette.
+  - Where: `synthesis/wgpu/glassen/glass.wgsl`'s tail (coverage → alpha), `labs/glassen.rs`'s `reach`.
+  - Gate: a `render_probe` scene where the page outside the element is a two-colour step; the step must
+    survive untouched outside the ring shadow's two sigmas.
+
 - [ ] 🧭 **G2 — `scroll_edge` is a mode nothing here covers.** `liquid-glass-react-native` ships a third
   shader beside 26 and 27 (`ios/ScrollEdge.metal`, `src/scroll_edge.glsl`) — the effect at a scrolling
   container's edge. It is not a variant of either port, so it is a fourth source to port and lab.
@@ -71,22 +81,6 @@ is a *translation*, not a third mode: one line in `synthesis/README.md`, not a p
     `RefractionWithDispersion.agsl:55`.
   - Gate: a probe that puts a known step behind the card and measures the tap offset at mid-side
     equals `amount` (not `2·amount`); `reach_calibration`'s android arm re-recorded.
-
-- [ ] 🐛 **N4 — RN 26/27 address the capture with `abs_pos / dims`, not `capture_uv(abs_pos)`.**
-  `react-native-26/glass.wgsl:308` and `react-native-27/glass.wgsl:183`. `capture_size()` is the
-  capture *region's* extent, and that region does not start at the surface origin (it is the element
-  outset by the reach, snapped — `layer_ops/spec.rs`), so every tap is translated by
-  `capture_origin / capture_size` per axis.
-  - Why: the whole glass reads the wrong texels the moment the capture is region-sized, which it now is;
-    invisible exactly when the capture was surface-sized, which is why it survived.
-  - Where: both files; `capture_uv`/`capture_size` in `composition/prelude.rs` own this mapping.
-  - Gate: `tests/capture_resolution.rs`-style frame at 0.5× with a two-colour page; the seam must
-    land where the 1:1 arm puts it.
-  - Re-observed 2026-12-16 and still unfixed in **both** ports: `react-native-26/glass.wgsl:308` and
-    `react-native-27/glass.wgsl:183` each read `clamp(abs_pos / dims, …)` with `dims = capture_size()`.
-    The fix is `(abs_pos - capture_origin()) / dims`, which needs `capture_origin()` beside
-    `capture_size()` in `composition/prelude.rs` — metadata that does not exist yet, which is why this
-    is not a one-line shader edit.
 
 - [ ] 🐛 **K1 — Kit's refraction offset dropped `* contentsScale`.** `glass.wgsl:~298` keeps the aspect
   collapse (which is exact) and loses the leading `* contentsScale`, so the peak displacement is 79
