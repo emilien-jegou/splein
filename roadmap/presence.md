@@ -118,16 +118,6 @@ in-flow ghost is the state whose spelling is undecided below rather than a third
     lands. `Duration::ZERO` mounts it on the same frame as the removal.
   - Needs: the item above (a run that is inherited and awaited), and the naming decision below.
 
-- [ ] 🧭 **A re-entry revives the leaver instead of being purged under it** — a key that returns
-  while its run is still in `SlotPhase::Leaving` is reused by `ChildOp::Reuse`, and nothing clears
-  the phase; the presence step then purges a node that is a live child.
-  - Why: `a → false → true` inside one animation is ordinary (a toggle double-clicked), and the
-    failure is a subtree disappearing from a live tree.
-  - Where: `dsl/reconcile_children.rs` (`ChildOp::Reuse`), `tree/arena.rs` (`end_leave` beside
-    `end_enter`).
-  - Gate: a probe that flips the condition back mid-run and asserts the node is still a child, still
-    painted, and no longer in `Leaving`.
-
 ## p2
 
 - [ ] 🧭 **The in-flow ghost: one spelling for "hold my slot while I leave"** — `PresenceMode::Wait`
