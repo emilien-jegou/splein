@@ -1,4 +1,4 @@
-// Responsibility: The demo page: a white scrolling canvas with a cursor orb behind six
+// Responsibility: The demo page: a white scrolling canvas with a cursor label behind six
 // differently sized glass cards, each rendered by one upstream implementation's shader, and a
 // bar with Apple's variable blur on it.
 
@@ -21,8 +21,10 @@ pub const HOT_BG: u32 = 0xFFFFFF;
 
 const INK: u32 = 0x1B1F2A;
 const MUTED: u32 = 0x6B7280;
-const ORB_DIAMETER: f32 = 180.0;
-const ORB_FILL: u32 = 0xFF8C00;
+/// The box the cursor label is centred in. A box rather than the label's own extent: the
+/// pointer places one rect, so the text stays centred on the cursor whatever it says.
+const CURSOR_BOX: f32 = 180.0;
+const CURSOR_INK: u32 = 0xFF8C00;
 const CONTENT_HEIGHT: f32 = 1520.0;
 const GAP: f32 = 20.0;
 
@@ -33,15 +35,15 @@ fn thumb_ink() -> Chain {
 
 #[component(name = "liquid_glass_lab::Page")]
 pub fn Page() -> impl IntoElement {
-    // The orb is pinned to the window, not to the page: it paints inside the scroll content
+    // The label is pinned to the window, not to the page: it paints inside the scroll content
     // so every card's backdrop snapshot contains it, and its y is compensated by the scroll
     // offset so it stays under the cursor while the page moves.
     let orb = use_signal(Point::new(360.0, 300.0));
     let orb_move = orb;
     let sc = use_scroll(0.0);
 
-    let ox = orb.map(|p| p.x - ORB_DIAMETER / 2.0);
-    let oy = orb.combine(sc.offset(), |p, offset| p.y + offset - ORB_DIAMETER / 2.0);
+    let ox = orb.map(|p| p.x - CURSOR_BOX / 2.0);
+    let oy = orb.combine(sc.offset(), |p, offset| p.y + offset - CURSOR_BOX / 2.0);
 
     view! {
         <g
@@ -55,8 +57,11 @@ pub fn Page() -> impl IntoElement {
             <ScrollView w="fill" h="fill" handle=sc thumb_fill={thumb_ink()}>
                 <g w="fill" h=CONTENT_HEIGHT>
                     // Painted first, so it sits behind every card and in front of the page:
-                    // exactly what a card's backdrop snapshot holds.
-                    <g absolute x=ox y=oy w=ORB_DIAMETER h=ORB_DIAMETER rounded={ORB_DIAMETER / 2.0} fill=ORB_FILL />
+                    // exactly what a card's backdrop snapshot holds, and a word gives a lens
+                    // more edges to bend than a disc.
+                    <col absolute x=ox y=oy w=CURSOR_BOX h=CURSOR_BOX place="center">
+                        <text fs=28.0 fw=700 color={CURSOR_INK}>{"glass"}</text>
+                    </col>
 
                     <col absolute x=0.0 y=0.0 w="fill" p=28.0 gap=GAP>
                         <col w="fill" gap=6.0>
@@ -64,7 +69,7 @@ pub fn Page() -> impl IntoElement {
                                 "Six upstream liquid stages, one page"
                             </text>
                             <text fs=11.0 fw=700 color=MUTED>
-                                "SCROLL: THE ORB STAYS UNDER THE CURSOR, THE CARDS MOVE OVER IT"
+                                "SCROLL: THE LABEL STAYS UNDER THE CURSOR, THE CARDS MOVE OVER IT"
                             </text>
                         </col>
 
