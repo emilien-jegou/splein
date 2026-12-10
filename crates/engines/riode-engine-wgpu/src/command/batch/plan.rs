@@ -16,6 +16,9 @@ pub(super) use copy::copy_op;
 mod key;
 #[path = "plan/run.rs"]
 mod run;
+#[path = "plan/run_index.rs"]
+mod run_index;
+use run_index::RunIndex;
 use bounds::op_bounds;
 use key::{op_key, op_key_without_texture};
 use run::{flush_run, RunStats};
@@ -93,6 +96,9 @@ impl Batch {
         };
         let mut new_ops: Vec<Op> = Vec::with_capacity(before);
         let mut run: Vec<Item> = Vec::new();
+        // Where the run's draws sit, so proving a newcomer disjoint from them stays proportional to
+        // the draws near it rather than to the length of the run.
+        let mut index = RunIndex::new();
         let mut order = 0usize;
         let mut stats = RunStats::default();
 
@@ -100,13 +106,16 @@ impl Batch {
             let barrier = matches!(op, Op::BeginLayer { .. } | Op::EndLayer { .. });
             if barrier {
                 stats.absorb(flush_run(&mut run, self, &mut out, &mut new_ops));
+                index.clear();
                 new_ops.push(copy_op(&op, self, &mut out));
                 continue;
             }
             let bounds = op_bounds(&op, &self.verts());
-            if run.iter().any(|item| item.bounds.intersects(&bounds)) {
+            if index.overlaps(bounds) {
                 stats.absorb(flush_run(&mut run, self, &mut out, &mut new_ops));
+                index.clear();
             }
+            index.insert(bounds);
             let key = op_key(&op);
             let key_without_texture = op_key_without_texture(&op);
             run.push(Item {
