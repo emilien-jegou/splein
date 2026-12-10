@@ -214,14 +214,30 @@ singular value (`command/text/magnification.rs`), and `command/text_tests.rs` pi
 axis symmetry, shear, and the collapsed-axis case the area measure got wrong in the other direction. Each cites the audit's evidence
 and has not been re-verified against the tree since that audit — the code paths named are the claim.
 
-- [ ] 🐛 [adversarial/T04] **The caret model is reconstructed from visual glyph order** — selection maps visual
-      clusters back to logical offsets, so ligatures, bidi runs and combining marks land the caret
-      inside a cluster or on the wrong side of a mark.
-  - Why: a caret that sits in a place the text cannot be split at makes typing destroy the run.
-  - Where: `crates/core/riode-elements/src/text/selection.rs` (or the selection module beside the
-    leaf), `crates/core/riode-elements/src/text/leaf.rs`.
-  - Gate: a selection probe over a ligature and over an RTL run where every caret position is a
-    cluster boundary the shaper reported, never an interpolation of glyph x-positions.
+- [ ] 🐛 [adversarial/T04] **The caret model is reconstructed from visual glyph order** — narrowed
+      2026-12-17 to what is actually left. The model reads the shaper's clusters, so no caret position
+      is interpolated from glyph x positions: `caret_x_in_line` returns a glyph's own edge or the
+      line's end, and `caret_anchor_tests.rs` now pins that over four strings plus monotonicity. The
+      two hazards the finding names are also not producible with the face this project ships —
+      measured against Inter: `"fi"` and `"office"` shape to one glyph per grapheme (no `liga`), and
+      `"e" + U+0301` merges into its base's glyph — so the shaper's cluster boundaries and the
+      grapheme boundaries `snap_to_boundary` uses are the same set, which the same probe asserts.
+  - Why it stays open: an app supplies its own face, and a face that ligates makes those two sets
+    disagree — `"fi"` becomes one glyph with a grapheme boundary inside it, so a keyboard step lands
+    the caret *inside* a cluster. That is exactly the bug the finding describes, and it is
+    unobservable here only because no shipped font can produce it. The probe above is the tripwire:
+    it fails with the string named the moment a ligating face is shaped, instead of the caret
+    silently jumping past the ligature. The policy question it opens is undecided and needs a frame:
+    inside a cluster, the caret should sit at the cluster's *start* edge, at its end, or at whichever
+    edge is nearer the direction of travel.
+  - Where: `crates/core/riode-elements/src/text/selection.rs` (`caret_x_in_line`,
+    `snap_to_boundary`), `crates/core/riode-elements/src/text/caret_anchor_tests.rs` (the tripwire).
+  - Gate: a ligature-capable face is loaded by a probe (a test font, or a system face resolved at
+    test time), the tripwire fails naming the string, `move_grapheme` steps land on clusters rather
+    than graphemes, and the cluster-interior policy above is chosen from a rendered frame.
+  - Source: `adversarial.md` T04. The RTL half of that finding is not re-verifiable either: no RTL
+    script ships in this repo's face, so no probe here has ever shaped a right-to-left run, and
+    `band_from_edges`' reversed-edge case is the only bidi-shaped code in the tree.
 - [ ] 🧱 [adversarial/T06] **The coverage fallback is not total** — colour glyphs, oversized glyphs and glyphs the
       atlas cannot place are documented as falling back to a coverage mask that cannot represent them.
   - Why: a documented fallback that is not total is a silent blank at exactly the sizes and scripts a

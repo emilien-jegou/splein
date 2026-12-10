@@ -1021,3 +1021,6 @@ mod span_band_tests {
         assert_ne!(a, b, "the colour is part of the span's identity");
     }
 }
+#[cfg(test)]
+#[path = "caret_anchor_tests.rs"]
+mod caret_anchor_tests;
