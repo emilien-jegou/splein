@@ -5,10 +5,11 @@ use std::rc::Rc;
 
 use super::element::{Element, IntoElement};
 use super::imports::*;
+use super::portal_registry;
 use super::reconcile_children::reconcile_children;
 
 /// The shared state behind one or more [`PortalRef`] handles.
-struct PortalInner {
+pub(super) struct PortalInner {
     /// The anchor node, once reconciliation has bound it.
     node: Cell<Option<NodeId>>,
     /// The desired child list of the anchor. `mount` appends, `replace`
@@ -38,6 +39,24 @@ struct PortalInner {
 }
 
 impl PortalInner {
+    /// Whether a `<portal>` owns this anchor's content — the fact that keeps a filing alive when
+    /// the handle is otherwise registry-held only (see `portal_registry::sweep`).
+    pub(super) fn has_owner(&self) -> bool {
+        self.owner.get().is_some()
+    }
+
+    /// Clears this handle's binding to `arena`, leaving a binding to any other arena alone.
+    pub(super) fn forget_binding(&self, arena: u64) {
+        if self.arena.get() != Some(arena) {
+            return;
+        }
+        self.arena.set(None);
+        self.node.set(None);
+        self.owner.set(None);
+        self.content.borrow_mut().clear();
+        self.dirty.set(false);
+    }
+
     fn mark(&self) {
         self.dirty.set(true);
     }
@@ -79,9 +98,13 @@ pub struct PortalRef {
 }
 
 impl PortalRef {
-    /// Creates an unbound handle and registers it with the portal registry.
-    /// Prefer [`use_portal`], which also files the handle in the component's
-    /// hook scope so a rebuild reuses it.
+    /// Creates an unbound handle.
+    ///
+    /// It joins no registry here: a handle belongs to the session whose tree claims it, and this
+    /// constructor has no tree. The claim ([`bind`](Self::bind), `claim_declarative`) files it under
+    /// that arena, which is what makes one window's drain unable to see — or release — another's.
+    /// Prefer [`use_portal`], which also files the handle in the component's hook scope so a rebuild
+    /// reuses it.
     pub fn new() -> Self {
         let inner = Rc::new(PortalInner {
             node: Cell::new(None),
@@ -93,7 +116,6 @@ impl PortalRef {
             unbound_logged: Cell::new(false),
             refused: Cell::new(false),
         });
-        register(&inner);
         Self { inner }
     }
 
@@ -104,6 +126,9 @@ impl PortalRef {
     /// owns is refused: that is an anchor nested in its own portal, where each
     /// drain mounts the content into its own subtree and grows a level.
     pub(crate) fn bind(&self, arena: &TreeArena, node: NodeId) {
+        // The claim is what files this handle, and the arena is what it is filed under: from here on
+        // the handle is one session's, so only that session's drain looks at it.
+        portal_registry::claim(&self.inner, arena.arena_id());
         // An id from another arena is not "a previous anchor", it is a
         // different arena's node: drop it rather than compare it.
         if self.inner.arena.get() != Some(arena.arena_id()) {
@@ -190,6 +215,7 @@ impl PortalRef {
                 return false;
             }
         }
+        portal_registry::claim(&self.inner, arena.arena_id());
         self.inner.arena.set(Some(arena.arena_id()));
         self.inner.owner.set(Some(owner));
         self.inner.unbound_frames.set(0);
@@ -211,60 +237,10 @@ impl Default for PortalRef {
     }
 }
 
-thread_local! {
-    /// Every live portal handle. The engine is single-threaded by construction
-    /// (the whole reactive graph is `Rc`/`RefCell`), so one thread-local is the
-    /// whole registry.
-    ///
-    /// It holds the handles *strongly*, and that is load-bearing: an `Element`
-    /// tree is dropped once it has been reconciled into the arena, so a
-    /// `<portal on=handle>` is not a place a handle can live. If the registry
-    /// were weak, a handle its portal element alone referred to would die
-    /// between the reconcile that claimed it and the drain that mounts it, and
-    /// the portal would mount nothing — silently. The entry is released when
-    /// nobody can reach the handle and no anchor owns it (see `drain`).
-    static REGISTRY: RefCell<Vec<Rc<PortalInner>>> = const { RefCell::new(Vec::new()) };
-}
-
 /// How long content may sit with no anchor before the drain says so, counted in
 /// drain passes — at least one per frame, and up to four when the scheduler is
 /// alternating with the reactive drain.
 const UNBOUND_DRAIN_LIMIT: u32 = 120;
-
-/// Releases every handle bound to a tree that is going away.
-///
-/// The registry is a rendezvous, not an owner: it holds handles strongly because a `<portal on=…>`
-/// element is dropped once reconciled, so nothing else keeps them alive between the claim and the
-/// drain. What it is *not* allowed to be is a place where a finished session's handles accumulate —
-/// the drain cannot tell a live anchor from a dead one in an arena nobody will empty again, so the
-/// arena says so itself, on the way out.
-pub(crate) fn forget_arena(arena_id: u64) {
-    REGISTRY.with(|registry| {
-        registry.borrow_mut().retain(|inner| {
-            if inner.arena.get() != Some(arena_id) {
-                return true;
-            }
-            inner.arena.set(None);
-            inner.node.set(None);
-            inner.owner.set(None);
-            inner.content.borrow_mut().clear();
-            inner.dirty.set(false);
-            // Dropped from the registry: it owns no anchor and the session that could have bound one
-            // is gone, so the entry is unreachable state.
-            false
-        });
-    });
-}
-
-/// How many handles the registry holds. Tests and diagnostics only.
-#[cfg(test)]
-pub(crate) fn live_count() -> usize {
-    REGISTRY.with(|registry| registry.borrow().len())
-}
-
-fn register(inner: &Rc<PortalInner>) {
-    REGISTRY.with(|registry| registry.borrow_mut().push(Rc::clone(inner)));
-}
 
 /// Whether `node` sits below `ancestor` in the arena. False for `ancestor`
 /// itself: a node is not its own descendant.
@@ -310,23 +286,18 @@ pub(crate) fn drain(
     router: &mut SubscriberRouter,
 ) -> Vec<NodeId> {
     let mut reconciled: Vec<NodeId> = Vec::new();
-    // A handle nobody can reach and no anchor owns is finished: it is an unused
-    // handle, or a portal whose element and owner are both gone. Everything
-    // else stays — including a handle only this registry still holds, because
-    // that is exactly the handle a live `<portal>` claimed.
-    REGISTRY.with(|registry| {
-        registry
-            .borrow_mut()
-            .retain(|inner| Rc::strong_count(inner) > 1 || inner.owner.get().is_some());
-    });
-    let live: Vec<Rc<PortalInner>> = REGISTRY.with(|registry| registry.borrow().clone());
+    let arena_id = arena.arena_id();
+    // Only this session's filings are swept, and only this session's filings are
+    // then drained: another window's handles are not this drain's to release, nor
+    // to read.
+    portal_registry::sweep(arena_id);
+    let live = portal_registry::claimed_by(arena_id);
     for inner in live {
-        // A handle bound to a different arena: its ids mean nothing here, and an
-        // index plus generation can be re-issued, so reading them would write
-        // into an unrelated node. Forget the binding rather than interpret it.
-        // A handle bound to a different arena is not this drain's business — not to write, and not
-        // to *clear* either. Clearing it was a cross-session write: one window's frame released
-        // another window's anchor, and the handle's own teardown then found nothing to mount.
+        // This session filed it, but it has since been claimed by another window: its ids are that
+        // window's now, and a node id is unique only within one arena, so reading them here would
+        // write into an unrelated node. Not this drain's business — not to write, and not to *clear*
+        // either: one window's frame releasing another window's anchor was the cross-session write
+        // the arena scoping exists to prevent.
         if inner.arena.get().is_some() && !inner.in_arena(arena) {
             continue;
         }

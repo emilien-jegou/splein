@@ -1029,7 +1029,7 @@ impl Drop for TreeArena {
         // registry shared with every other window on the thread, because a `<portal on=…>` element is
         // gone by the time the drain needs the handle. Interpreting an id after its arena is gone is
         // the failure this prevents, so a dying tree releases its own and nobody else's.
-        crate::dsl::portal_ref::forget_arena(self.id);
+        crate::dsl::portal_registry::forget_arena(self.id);
     }
 }
 

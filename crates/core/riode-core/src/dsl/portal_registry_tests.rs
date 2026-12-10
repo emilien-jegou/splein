@@ -160,11 +160,15 @@ fn one_sessions_drain_leaves_the_others_portal_bound() {
 #[test]
 #[ntest::timeout(30_000)]
 fn a_dropped_session_takes_its_portal_handles_with_it() {
-    use super::portal_ref::live_count;
+    use super::portal_registry::live_count;
 
     let baseline = live_count();
     let handle = PortalRef::new();
-    assert_eq!(live_count(), baseline + 1, "a handle is filed on creation");
+    assert_eq!(
+        live_count(),
+        baseline,
+        "a minted handle joins no session: there is no tree to file it under yet"
+    );
 
     {
         let mut engine = engine_with(with_children(
@@ -178,6 +182,7 @@ fn a_dropped_session_takes_its_portal_handles_with_it() {
             ],
         ));
         assert!(engine.rect(Key::from("portaled")).is_some());
+        assert_eq!(live_count(), baseline + 1, "the claiming tree filed it");
     }
 
     assert_eq!(
@@ -185,4 +190,49 @@ fn a_dropped_session_takes_its_portal_handles_with_it() {
         baseline,
         "the registry does not outlive the tree that bound the handle"
     );
+}
+
+/// A handle is filed by the session that claims it, once per session — and neither session's
+/// registry can see, release or blank the other's filing.
+///
+/// That is the invariant the old mint-time filing could not express: one handle owned by nobody in
+/// particular, sitting in one list every drain walked, with cross-session safety left to a filter.
+#[test]
+#[ntest::timeout(30_000)]
+fn each_claiming_session_files_the_handle_once_and_releases_only_its_own() {
+    use super::portal_registry::live_count;
+
+    let scene = |handle: &PortalRef| {
+        with_children(
+            group("root", 400.0, 300.0),
+            vec![
+                Element::new(anchored("anchor", handle.clone())),
+                portal(
+                    handle.clone(),
+                    vec![Element::new(group("portaled", 40.0, 20.0))],
+                ),
+            ],
+        )
+    };
+    let baseline = live_count();
+    let handle = PortalRef::new();
+
+    let first = engine_with(scene(&handle));
+    assert_eq!(live_count(), baseline + 1, "one session, one filing");
+
+    let second = engine_with(scene(&handle));
+    assert_eq!(
+        live_count(),
+        baseline + 2,
+        "the second session filed the same handle under its own arena"
+    );
+
+    drop(second);
+    assert_eq!(
+        live_count(),
+        baseline + 1,
+        "a session's teardown took its own filing and left the survivor's"
+    );
+    drop(first);
+    assert_eq!(live_count(), baseline);
 }

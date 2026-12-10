@@ -107,6 +107,7 @@ pub mod motion_config;
 pub mod observer;
 pub mod portal;
 pub mod portal_ref;
+pub(crate) mod portal_registry;
 pub mod presence;
 pub mod presence_exit;
 pub mod ref_target;
