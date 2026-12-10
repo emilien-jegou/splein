@@ -493,6 +493,7 @@ pub(crate) fn expand_props(
     input: &ItemFn,
     runtime: &TokenStream2,
     group: Option<(&syn::Ident, &Type)>,
+    deferred: bool,
 ) -> syn::Result<Option<TokenStream2>> {
     let name = &input.sig.ident;
     let type_stem = type_stem_of(name);
@@ -548,7 +549,7 @@ pub(crate) fn expand_props(
     });
     let arg_names: Vec<TokenStream2> = arg_names.collect();
     let (axes_init, axes_builder_methods) = axes_support(runtime, group);
-    let component_call = component_call(name, &arg_names, group);
+    let component_call = component_call(name, &arg_names, group, deferred);
     // The group the body receives: the call site's minted handle when there is one, the group's own
     // otherwise (a component built directly in a test still has a handle to splat).
     let axes_value = match group {
@@ -1624,6 +1625,7 @@ fn component_call(
     name: &syn::Ident,
     arg_names: &[TokenStream2],
     group: Option<(&syn::Ident, &Type)>,
+    deferred: bool,
 ) -> TokenStream2 {
     // The implicit names join the list, so a zero-prop component still gets a
     // well-formed call.
@@ -1631,7 +1633,12 @@ fn component_call(
     if let Some((ident, _)) = group {
         call.push(quote! { #ident });
     }
-    quote! { #name(#(#call),*) }
+    // A component that declares `#[context]` is not called here: the builder hands back the
+    // deferred element instead, and the body runs where its channels can be read.
+    match deferred {
+        true => quote! { #name::build(#(#call),*) },
+        false => quote! { #name(#(#call),*) },
+    }
 }
 
 #[cfg(test)]

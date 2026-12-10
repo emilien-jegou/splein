@@ -3,9 +3,10 @@
 pub use axis::{Axis, AxisKind, AxisSpec, Axes, AxesAccess, HasAxes};
 pub use children::{flatten_segments, ChildSegment};
 pub use children_list::{index_keyed_list, keyed_list};
+pub use contextual::ContextualElement;
 pub use component::{
-    component_scope, component_scope_named, panic_message, scoped, Component, Provider,
-    ProviderProps,
+    component_scope, component_scope_named, component_scope_named_in, panic_message, scoped,
+    Component, Provider, ProviderProps,
 };
 pub use core_props::{CoreElement, CoreProps, HasCoreProps};
 pub use diff::ChildOp;
@@ -27,6 +28,7 @@ pub use scroll_timeline::ScrollTimeline;
 pub use splice::{view_child, IntoSplice, Run};
 pub use surface::{SurfaceGate, SurfaceProps};
 
+mod contextual;
 mod imports {
     pub(super) use crate::anim::{
         ease::Ease,
@@ -34,7 +36,9 @@ mod imports {
         transition::{Mode, Transition},
         variant::{VariantFactory, VariantMachine, bind_variants},
     };
-    pub(super) use crate::dsl::element::{Element, IntoElement};
+    pub(super) use crate::dsl::core_props::CoreProps;
+    pub(super) use crate::dsl::element::{Element, ElementNode, IntoElement};
+    pub(super) use crate::dsl::reconcile_ctx::ReconcileCtx;
     pub(super) use crate::reactive::Computed;
     pub(super) use crate::reactive::SubscriberId;
     pub(super) use crate::reactive::prop::{IntoProp, Prop};
@@ -69,12 +73,14 @@ mod imports {
     #[cfg(test)]
     pub(super) use crate::reactive::{Cx, ambient_guard, tick, use_signal};
     #[cfg(test)]
-    pub(super) use crate::runtime::incident::{default_registry, incidents, serial, IncidentKind};
+    pub(super) use crate::runtime::incident::{default_registry, incidents, serial};
     #[cfg(test)]
     pub(super) use crate::runtime::{Engine, FrameReport};
+    pub(super) use crate::runtime::incident::{note, IncidentKind};
     pub(super) use crate::tree::{
         DirtyFlags, LayoutNode, NodeId, SubscriberRouter, TreeArena,
     };
+    pub(super) use std::cell::RefCell;
 }
 
 pub mod axis;

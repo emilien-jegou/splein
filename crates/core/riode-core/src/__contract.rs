@@ -21,6 +21,7 @@
 //! | `view_child` | an `<if>`/`<for>` arm's child slot |
 //! | `presence_wrap`, `PresenceMode` | a `<transition>`'s exit bookkeeping |
 //! | `component_scope_named` | `#[component]`'s body wrapper, which hands it the props type's `MANIFEST` |
+//! | `ContextualElement` | a `#[context]` component's `build()`, whose body waits for the node |
 //! | `Margin`, `Sizing` | the surface-setter table (`m`/`mx`/…/`w`/`h`) |
 //! | `Propagation` | a handled event setter (`on:click` returning `Propagation`) |
 //! | `ClickInfo`, `DragInfo`, `HoverInfo`, `KeyEvent`, `PointerEvent`, `WheelInfo` | the typed event setters, which bound a closure's parameter |
@@ -43,8 +44,9 @@
 pub use crate::dsl::component_manifest::ComponentArg;
 pub use crate::dsl::presence::{presence_wrap, PresenceMode};
 pub use crate::dsl::{
-    component_scope_named, flatten_segments, view_child, ChildSegment, Element, IntoElement,
-    IntoSplice,
+    component_scope_named, component_scope_named_in, flatten_segments, view_child, ChildSegment,
+    ContextualElement, Element,
+    IntoElement, IntoSplice,
 };
 // The surface-setter vocabulary: a `w`, `h` or `m` setter names its own types.
 pub use crate::foundation::authoring::{Margin, Sizing};

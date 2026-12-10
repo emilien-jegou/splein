@@ -99,7 +99,20 @@ pub fn component_scope_named<T: IntoElement>(
     manifest: &'static [crate::dsl::component_manifest::ComponentArg],
     body: impl FnOnce() -> T,
 ) -> Element {
-    let cx = Cx::expect_current();
+    component_scope_named_in(Cx::expect_current(), path, source_file, manifest, body)
+}
+
+/// [`component_scope_named`] for a body that runs where no ambient `Cx` is left: a `#[context]`
+/// component is built at reconcile, so the context of the body that *built* it is carried in rather
+/// than looked up. Everything else — the panic boundary, the instance note, the scope capture — is
+/// the same work, which is why this is one function with two doors.
+pub fn component_scope_named_in<T: IntoElement>(
+    cx: Cx,
+    path: &'static str,
+    source_file: &'static str,
+    manifest: &'static [crate::dsl::component_manifest::ComponentArg],
+    body: impl FnOnce() -> T,
+) -> Element {
     let instance = Rc::new(RefCell::new(None));
     let instance_for_body = Rc::clone(&instance);
     // The scope the body runs in, captured where the body is entered: the boundary reconciles the
