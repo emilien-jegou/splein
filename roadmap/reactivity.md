@@ -19,7 +19,19 @@ the same tree (their nodes share index and generation), an event queued from one
 engine's frame reaching first — nothing crosses, the owner's frame delivers exactly once, and an engine
 dropped with an event still queued does not surface it in the survivor.
 
-What the row below counts is A02, A10 and A15.
+**A15 is fixed 2026-12-10.** The dependency set really did only grow: `track_read` added the reading
+observer to every signal it touched and nothing removed it, so an effect that took a different branch
+stayed subscribed to the branch it left and every later write to it re-ran an effect that no longer
+reads it. An effect's set is now what its *last* run read — `ObserverGuard::push` starts a run by
+dropping the effect's recorded sources (`ReactiveRuntime::forget_exhausted_effect`, walking the
+reverse index a dispose already walks), and the run's own reads rebuild it. Effects only: a node's
+subscriber set is assembled by several pushes per pass — one per rule it evaluates, paint and measure
+and so on — so resetting there would delete what a sibling rule had just subscribed.
+`reactive/effect_deps_tests.rs` pins both directions: a write to the abandoned branch stops re-running
+the effect, a write to the arm it took still does, and an effect that reads one signal and writes
+another keeps settling (the shape a set reset breaks first).
+
+What the row below counts is A02 and A10.
 
 - [ ] 🧱 [adversarial/A02] **One owning lifetime for component resources** — teardown is a collection of exceptions: hook
       cells, tickers, post-layout callbacks, task handles, portals and focus stops each have their own
@@ -46,13 +58,3 @@ What the row below counts is A02, A10 and A15.
   - Gate: a `compile_fail` case per boundary the audit names, plus one probe that a signal keeps
     working after its runtime handle is dropped only if its own `Rc` survives.
   - Source: `adversarial.md` A10.
-
-- [ ] ⚡ [adversarial/A15] **Dependencies stop accumulating** — a dynamic dependency set only grows: a read taken on one
-      branch stays subscribed after the branch stops reading it, so an unrelated write re-runs the
-      effect.
-  - Why: an effect that re-runs on a signal it no longer reads is the difference between a scheduler
-    with a work estimate and one with an unbounded one.
-  - Where: `crates/core/riode-core/src/reactive/{observer.rs,effect.rs,runtime.rs}`.
-  - Gate: an effect that flips a branch stops subscribing to the branch it left — asserted by counting
-    re-runs across a write to the abandoned dependency, with the existing cycle tests still green.
-  - Source: `adversarial.md` A15.

@@ -124,6 +124,9 @@ mod prop_read_tests;
 #[path = "runtime_tests.rs"]
 mod runtime_tests;
 #[cfg(test)]
+#[path = "effect_deps_tests.rs"]
+mod effect_deps_tests;
+#[cfg(test)]
 #[path = "computed_tests.rs"]
 mod computed_tests;
 

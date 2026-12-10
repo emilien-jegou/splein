@@ -74,8 +74,20 @@ impl ObserverGuard {
         runtime: &Rc<RefCell<ReactiveRuntime>>,
         observer: Observer,
     ) -> Self {
-        let stack = Rc::clone(&runtime.borrow().observer_stack);
-        let depth = stack.push(observer);
+        let (stack, depth) = {
+            let mut rt = runtime.borrow_mut();
+            // An effect's dependency set is what its *last* run read, so a run starts by dropping
+            // what the previous one held: an effect that takes a different branch must stop
+            // listening to the branch it left, or an unrelated write re-runs it for good (A15).
+            //
+            // Effects only. A node's subscriber set is assembled by several pushes per pass — one
+            // per rule it evaluates, paint and measure and so on — so resetting there would delete
+            // what a sibling rule subscribed a moment earlier.
+            rt.forget_exhausted_effect(observer);
+            let stack = Rc::clone(&rt.observer_stack);
+            let depth = rt.observer_stack.push(observer);
+            (stack, depth)
+        };
         Self { stack, depth }
     }
 }
@@ -1535,6 +1547,29 @@ impl ReactiveRuntime {
     /// Drops observer entries pushed after `depth`. See [`Self::observer_depth`].
     pub fn truncate_observer_stack(&self, depth: usize) {
         self.observer_stack.truncate(depth);
+    }
+
+    /// Drops every subscription an effect's previous run recorded, so this run's reads alone define
+    /// what it listens to.
+    ///
+    /// The index is `effect_sources` in reverse: it exists so a dispose can unlink an observer without
+    /// scanning every signal, and it is exactly the list to walk when the observer is about to read a
+    /// different set.
+    fn forget_exhausted_effect(&mut self, observer: Observer) {
+        let Observer::Effect(id) = observer else {
+            return;
+        };
+        let Some(previous) = self.effect_sources.remove(&id) else {
+            return;
+        };
+        for source in previous {
+            if let Some(subs) = self.subscribers.get_mut(&source) {
+                subs.retain(|held| *held != observer);
+                if subs.is_empty() {
+                    self.subscribers.remove(&source);
+                }
+            }
+        }
     }
 
     pub fn track_read(&mut self, id: SignalId) {
