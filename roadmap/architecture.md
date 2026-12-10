@@ -198,39 +198,26 @@ second backend. Domain-isolation findings keep their IDs in `audit.md`; defensiv
 
 ## Paint contract, identity, and owners
 
+**A17 is fixed 2026-12-10.** Both retention stores bound bytes rather than object counts.
+`ChunkCache`'s `MAX_CHUNKS = 512` became `MAX_CHUNK_BYTES = 16 MiB` with a one-entry floor
+(`cache/weight.rs`, `CachedChunk::retained_bytes`), and `LayerPool`'s content cache — the same defect
+one storey up, where a cached layer is a texture at the layer's own extent — gained
+`MAX_CACHED_LAYER_BYTES = 64 MiB` beside the entry count, which stays as the hard stop for a page of
+tiny layers. Its eviction rule lives in `over_budget`, a function over (key, weight, last frame)
+rather than over entries that own a `wgpu::Texture`, so the policy is exercised without a device:
+sixty-four cards fit both ceilings, forty viewports stop at the bytes with fewer than sixty-four kept
+and in least-recently-shown order. `CachedLayer::bytes` is the one weight the budget reads and
+`gpu_memory_report` books. The atlas needs nothing — its pages are a fixed 2048² `R8Unorm`, so four
+pages *is* a byte budget of 16 MB, and that reasoning leaves with the fixed page size.
+
+This section's floor is the content-id deferral below, which is the trigger the worker-pool item
+above is waiting on.
+
 - [!] 🧱 **Content ids for shareable payloads** — the address-keyed caches are sound, and there is still no `ContentId` type anywhere in `crates/`; what is missing is the thing a content id would buy, not the thing it fixes.
   - Closed 2026-12-12: the gate's first half is met at every site. `image.rs` keys on `Arc::as_ptr(&image.data)` and holds `_source`; `glyph/raster.rs` keys on the font's bytes and `retain_font`s them; the text motion tracker keys on the run and now holds it (`command/batch.rs::TextMotion`); `batch/plan/key.rs`'s `paint_key` never outlives its paint, and says so. Content hashing already covers chunk keys (`cache.rs:59-62`), material keys (`material_pipeline.rs:30,76`) and glyph keys (`glyph/glyph_cache.rs:139`).
   - Why deferred: every remaining pointer key is a within-session identity *whose payload the key holder retains*, so nothing can be served wrongly today. A `ContentId` is only worth its hashing cost once something wants to share a cache across processes, persist it, or lower chunks on a worker pool — the threading item above is the trigger.
   - Where: `crates/engines/riode-engine-wgpu/src/{image.rs,glyph/raster.rs,command/batch.rs}`, `crates/core/riode-core/src/pipeline/compile/`.
   - Gate, when un-deferred: no cache key contains a raw address; the type exists and every key uses it.
-
-- [ ] 🧱 [adversarial/A17] **Retention limits are memory budgets, not object counts** — *the chunk
-      cache is done 2026-12-10; the layer pool is the same defect one storey up and stays open.*
-  - Why: bytes are what the device runs out of. Ten thousand tiny chunks and one 4K layer are the same
-    number to a count and nothing like the same number to a GPU.
-  - What landed: `ChunkCache`'s `MAX_CHUNKS = 512` is now `MAX_CHUNK_BYTES = 16 MiB` with a
-    one-entry floor, evicting least-recently-used by bytes. Each entry knows its own weight
-    (`CachedChunk::retained_bytes`, stack bytes of the vertex arrays and ops it uniquely owns) and the
-    cache keeps a running total, so eviction reads one number. Measured on the fixture
-    (`cache/tests.rs`): a chunk of 4 800 glyph vertices is 153 600 B and a small card's is 192 B, so
-    the old cap was anywhere from 98 KB to **78 MB** depending on the scene. The probe inserts the
-    same 2 000 chunks in both arms — under the count cap both stopped at 512; now all 2 000 small
-    ones fit and the large ones stop at 109 — and it was proved by restoring the count cap and
-    watching it read 512 instead of 2 000.
-  - What is left, and why it is not the same edit: `renderer/layers/cache.rs` still caps
-    `MAX_CACHED_LAYERS = 64` **entries**, and a cached layer is a texture whose size is the layer's
-    extent at its declared resolution — 64 viewport-sized layers is hundreds of megabytes. The pool
-    already *reports* bytes (`layers/retained.rs::retained_bytes`, summed into `GpuMemoryReport`), so
-    the numbers exist; what it lacks is an eviction that consults them, which means the cache has to
-    ask the slab what a slot weighs before choosing a victim. That is a change to booking order, not
-    a constant, and it is the half this item still owes.
-  - The atlas needs nothing: its pages are a fixed 2048² R8Unorm (4 MB) so a cap of four pages *is* a
-    byte budget of 16 MB — the count is exact only because the objects are uniform. If a page size
-    ever becomes variable, that reasoning goes with it.
-  - Gate: each pool reports and bounds bytes; a probe fills one with large objects and one with small
-    ones and asserts the budget, not the count, is what stops it. Met for the chunk cache; the layer
-    pool needs the same probe once its eviction can see a size.
-  - Source: `adversarial.md` A17. Priority 1.
 
 ## Module tree and function structure
 
