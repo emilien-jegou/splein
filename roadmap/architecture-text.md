@@ -208,7 +208,10 @@ fixed 2026-12-17**: the "phantom blank line" cleanup was deleting lines the sour
 phantom it was written for does not exist (measured: Parley emits exactly `breaks + 1` visual lines).
 The collapse is gone, `runs.rs::restack_lines` keeps only the geometry, and
 `text/blank_line_tests.rs` pins the table both ways — the counts, and that a blank line costs a line
-of height. Each cites the audit's evidence
+of height. **T07 is fixed 2026-12-17**: the raster scale was `sqrt|det|` (area), which answers 2 for a
+4:1 stretch and rasterizes the axis that needs the texels at half its coverage; it is now the largest
+singular value (`command/text/magnification.rs`), and `command/text_tests.rs` pins the 4:1 case, the
+axis symmetry, shear, and the collapsed-axis case the area measure got wrong in the other direction. Each cites the audit's evidence
 and has not been re-verified against the tree since that audit — the code paths named are the claim.
 
 - [ ] 🐛 [adversarial/T04] **The caret model is reconstructed from visual glyph order** — selection maps visual
@@ -227,12 +230,6 @@ and has not been re-verified against the tree since that audit — the code path
     Phase 4 (the colour representation).
   - Gate: one probe per class (an emoji, a 200 px glyph, a glyph refused by a full atlas) asserting a
     defined outcome — drawn, or refused visibly — rather than an empty cell.
-- [ ] ⚡ [adversarial/T07] **Raster scale is derived from area, not magnification** — the determinant bounds the
-      area a glyph covers, so a thin affine stretch can magnify one axis far past the raster resolution.
-  - Why: a rotated-and-squashed transform samples the mask at a scale the mask never had.
-  - Where: `crates/engines/riode-engine-wgpu/src/glyph/` (scale derivation), `text/` (transform).
-  - Gate: a probe with a 4:1 non-uniform transform asserting the raster scale follows the largest
-    singular value, not the area.
 - [ ] ⚡ [adversarial/T08] **A resident glyph still needs a CPU rasterization** — the GPU-resident check is
       preceded by a CPU bitmap lookup, so residency does not save the CPU work it exists for.
   - Why: this is `architecture-text.md`'s Phase 2 in a different shape — the fast path is conditional

@@ -4,6 +4,9 @@ use super::imports::*;
 
 use super::{Batch, RunSegment};
 
+#[path = "text/magnification.rs"]
+pub(super) mod magnification;
+
 impl Batch {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn emit_text(
@@ -143,7 +146,7 @@ impl Batch {
         // device-scale raster stretched over it is half the resolution it should have. The
         // transform's uniform magnitude is the area-preserving part of the matrix (`sqrt|det|`),
         // which leaves rotation and shear at 1 and a 2x scale at 2.
-        let raster_scale = raster_scale(self.scale, t);
+        let raster_scale = magnification::raster_scale(self.scale, t);
         let q = quantize_raster_scale(raster_scale);
         let sq16 = texel::q16(q);
 
@@ -254,20 +257,6 @@ fn shadow_layer_color(color: &Color, opacity: f32, op: f32) -> [f32; 4] {
     let lin = color.to_linear();
     let a = (lin.a * opacity * op).clamp(0.0, 1.0);
     [lin.r, lin.g, lin.b, a]
-}
-
-/// The placement's uniform scale, clamped so one huge transform cannot ask the atlas for a
-/// billboard-sized raster.
-///
-/// `sqrt|det|` is the area-preserving magnitude: rotation and shear leave it at 1 (they stretch
-/// coverage without needing more of it), a uniform 2x gives 2, and a non-uniform 2x/1x gives
-/// `sqrt 2` — a compromise the raster cannot do better on, since one bitmap serves both axes.
-/// The clamp is a memory bound, not a quality one: above 4x the raster stops growing, so a run
-/// scaled to 10x is stretched from a 4x raster rather than rasterized at 10x.
-pub(super) fn raster_scale(device: f32, t: Transform) -> f32 {
-    let det = (t.a * t.d - t.b * t.c).abs();
-    let uniform = if det.is_finite() { det.sqrt() } else { 1.0 };
-    device * uniform.clamp(0.25, 4.0)
 }
 
 /// Builds the six vertices of one atlas glyph quad, in device space.
