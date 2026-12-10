@@ -28,10 +28,56 @@ because fusion happens *inside* one element's chain.
     instance entry point beside the per-element one), `command/sink.rs` (what `SurfaceDirect` carries).
   - Gate: a probe that compiles N boxes sharing one program and asserts the planned op stream holds
     one `SurfaceDirect` with N instances rather than N ops; plus the existing renderer smoke path still
-    drawing identical pixels for a single-surface scene. The instance lane must be opt-out-able per
-    program so a pass that declares it cannot batch keeps today's behaviour.
-  - Needs: a decision on where per-instance uniforms live (one storage buffer per draw range versus a
-    ring), because it is the difference between a bounded allocation and a per-frame upload.
+    drawing identical pixels for a single-surface scene.
+
+## Decisions that bind
+
+**Instanceability is inferred, not declared.** A `Pass` gains no method for it. The facts the planner
+needs are already on the trait and already structural: the compiled body (`body()`, a `&'static str`,
+so identical text is identical program), the payload size (`param_lanes()`, which is what an instance
+record's parameter block is), `blend_mode()`, `space()`, and `needs()` — and `Needs` is the *whole*
+vocabulary a pass has for sampling, because everything else it reads is numbers. So the predicate is:
+same structural program key, a single-pass chain (no intra-element fusion to undo), `needs() ==
+Needs::NONE` (nothing shared, so nothing per-element needs its own target), and bounds disjoint by the
+run proof the planner already carries.
+
+The two alternatives were rejected on the tree's own grounds rather than on taste:
+
+- `fn instanceable(&self) -> bool` on `Pass` — a second source of truth for something derivable, and a
+  lie an author can tell by mistake, whose failure mode is wrong pixels. This codebase already refuses
+  that shape elsewhere (`disabled()`/`selected()` are folded into the accessibility record rather than
+  declared twice, `revision()` is a door a pass populates only when it has state).
+- `fn instance_layout(&self) -> Option<InstanceLayout>` — the block layout is `param_lanes()` and the
+  lane order `params()` already fixes; a separate value would restate both.
+
+If a shipped pass turns out to defeat the predicate, the fix is a flag on `Needs` — the existing "what
+I read" vocabulary — not a new method. Nothing gets declared speculatively: the trait today has no
+instancing word, and it keeps none until a pass proves it must.
+
+The spelling does not change, and the frame does. Two blocks, identical on purpose:
+
+  ```rust
+  // before — every material surface is one draw, and a pass says only what it paints
+  impl Pass for Tint {
+      fn body(&self) -> &'static str { TINT_WGSL }
+      fn param_lanes(&self) -> usize { 4 }
+      fn params(&self, geo: &Geo, lanes: &mut [f32]) { /* … */ }
+  }
+
+  // after — the same four answers; the planner derives "these N elements are one instanced draw"
+  // from them, so the author writes nothing new and cannot get it wrong
+  impl Pass for Tint {
+      fn body(&self) -> &'static str { TINT_WGSL }
+      fn param_lanes(&self) -> usize { 4 }
+      fn params(&self, geo: &Geo, lanes: &mut [f32]) { /* … */ }
+  }
+  ```
+
+**Instance records ride the existing uniform ring.** One write of the planned batch's records per
+frame, into a slice of the ring `renderer/buffers/uniforms.rs` already owns, rather than a storage
+buffer per draw range. The ring was measured on this tree (2026-12-14: one write per ring beat one
+call per slot 230 µs → 65 µs a frame), and a planned batch is exactly one contiguous write; a per-range
+buffer would add an allocator and a fragmentation question to buy nothing the ring does not already do.
 
 ## p2
 
@@ -64,6 +110,7 @@ because fusion happens *inside* one element's chain.
     `renderer/buffers/`.
   - Gate: a probe asserting a translated replay writes no new vertices and no buffer bytes, plus the
     existing frame comparisons still producing identical pixels.
-  - Needs: the same instance/placement decision the p1 item asks for. If the material lane lands with
-    a per-instance transform, this falls out of it; if not, it is a second mechanism, and the two
-    should not both exist.
+  - Needs: the p1 decision, already taken — an instance record carries the element's placement, so a
+    replay that only translated a chunk becomes a translation carried in instance data rather than in
+    rewritten vertices. If the material lane lands first, this falls out of it; if not, it is a second
+    mechanism and the two should not both exist.
