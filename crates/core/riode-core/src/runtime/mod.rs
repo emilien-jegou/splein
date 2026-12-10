@@ -65,6 +65,7 @@
 
 pub use clock::now_secs;
 pub use component_metrics::{set_component_build_metrics_enabled, ComponentBuildMetric};
+pub use deferred::DeferredNodes;
 pub use diagnostics::{
     renderer_timing_enabled, set_renderer_timing_enabled, CompileDiagnostics, EngineDiagnostics,
     FrameDiagnostics, FrameTimings, GlyphCounters, GpuPassTimes, InvalidationDiagnostics,
@@ -103,11 +104,15 @@ pub(crate) mod callback_budget;
 pub mod clock;
 pub(crate) mod component_metrics;
 pub(crate) mod instances;
+pub mod deferred;
 pub mod diagnostics;
 pub mod engine;
 #[cfg(test)]
 #[path = "engine_teardown_tests.rs"]
 mod engine_teardown_tests;
+#[cfg(test)]
+#[path = "session_isolation_tests.rs"]
+mod session_isolation_tests;
 pub mod frame;
 pub mod frame_profile;
 pub mod frame_trace;

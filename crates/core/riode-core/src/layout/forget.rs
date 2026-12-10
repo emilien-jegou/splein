@@ -8,16 +8,12 @@
 //! Queued rather than applied, for the same reason a content-focus request is: the call site holds a
 //! ref and no arena, and the arena is a frame fact. The frame drains the queue at the head of the
 //! layout pass, while the arena is borrowable and before placement computes a single delta.
-
-use std::cell::RefCell;
+//!
+//! The queue itself belongs to the tree the handle bound to ([`crate::runtime::DeferredNodes`]), not
+//! to the thread: a thread-local queue meant a forget queued by one window was applied to whichever
+//! window drained first, and `NodeId` carries no owner to tell them apart.
 
 use super::imports::*;
-
-thread_local! {
-    /// Handles queued since the last drain. The engine is single-threaded by construction, so one
-    /// thread-local is the whole queue.
-    static PENDING: RefCell<Vec<ElementRef>> = const { RefCell::new(Vec::new()) };
-}
 
 /// Forgets what layout remembers about `handle`'s box: motion in flight lands where the box is now,
 /// and the next move seeds nothing.
@@ -25,20 +21,17 @@ thread_local! {
 /// A handle that is unbound, or whose node has been purged, is dropped — like a focus request,
 /// this is a fact about what is on screen, not a promise to remember.
 pub fn forget(handle: &ElementRef) {
-    PENDING.with(|pending| pending.borrow_mut().push(handle.clone()));
+    handle.queue_forget();
 }
 
 /// Drains the queued forgets against the arena: each named box lands on its slot and is marked so
 /// the next placement reads it as new.
 pub(crate) fn drain(arena: &mut TreeArena) {
-    let requests = PENDING.with(|pending| std::mem::take(&mut *pending.borrow_mut()));
+    let requests = arena.forget_queue().take();
     if requests.is_empty() {
         return;
     }
-    for handle in requests {
-        let Some(node) = handle.node_id() else {
-            continue;
-        };
+    for node in requests {
         if !arena.is_valid(node) {
             continue;
         }

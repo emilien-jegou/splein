@@ -111,6 +111,12 @@ pub struct TreeArena {
     id: u64,
     /// Deferred typed emissions belong to this arena, never to the thread.
     event_queue: crate::event::queue::EventQueue,
+    /// Spans whose nodes died under a live selection, remembered by this tree alone.
+    selection_memory: crate::input::selection_memory::SelectionMemory,
+    /// Boxes a gesture asked layout to read as new, waiting for the next layout pass.
+    forget_queue: crate::runtime::DeferredNodes,
+    /// Fields a handler asked the router to focus, waiting for the end of that dispatch.
+    focus_queue: crate::runtime::DeferredNodes,
 }
 
 impl TreeArena {
@@ -131,11 +137,34 @@ impl TreeArena {
             window: (0.0, 0.0),
             id: next_arena_id(),
             event_queue: crate::event::queue::EventQueue::default(),
+            selection_memory: crate::input::selection_memory::SelectionMemory::new(),
+            forget_queue: crate::runtime::DeferredNodes::new(),
+            focus_queue: crate::runtime::DeferredNodes::new(),
         }
     }
 
     pub(crate) fn event_queue(&self) -> crate::event::queue::EventQueue {
         self.event_queue.clone()
+    }
+
+    /// Boxes queued for a layout forget.
+    pub(crate) fn forget_queue(&self) -> crate::runtime::DeferredNodes {
+        self.forget_queue.clone()
+    }
+
+    /// Fields queued for a content focus.
+    pub(crate) fn focus_queue(&self) -> crate::runtime::DeferredNodes {
+        self.focus_queue.clone()
+    }
+
+    /// The spans this tree remembers for its live selection.
+    pub fn selection_memory(&self) -> &crate::input::selection_memory::SelectionMemory {
+        &self.selection_memory
+    }
+
+    /// The spans this tree remembers, for a caller that files or spends one.
+    pub fn selection_memory_mut(&mut self) -> &mut crate::input::selection_memory::SelectionMemory {
+        &mut self.selection_memory
     }
 
     /// This arena's process-unique identity.
@@ -976,6 +1005,8 @@ impl TreeArena {
 impl Drop for TreeArena {
     fn drop(&mut self) {
         self.event_queue.clear();
+        self.forget_queue.clear();
+        self.focus_queue.clear();
     }
 }
 

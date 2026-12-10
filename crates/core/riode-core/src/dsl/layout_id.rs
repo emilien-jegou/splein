@@ -7,28 +7,45 @@
 // [`FlipHandle::shared_from`](crate::dsl::FlipHandle::shared_from) — the one
 // path, because the arrival is the only move the builtin FLIP cannot diff: a
 // mount has no previous rect of its own to compare against.
+//
+// Owned by the runtime, not by the thread. The two ends are a purge and a post-layout callback:
+// neither has the arena, and both hold the runtime, which is the per-session object they share. As a
+// thread-local, one window's `hero` rect was spent by another window's arrival on the same thread.
 
-use std::cell::RefCell;
 use rustc_hash::FxHashMap;
 
 use super::imports::ResolvedRect;
 
-// One id, one rect at a time. Written by the unmounting holder, read by the
-// mounting holder.
-thread_local! {
-    static REGISTRY: RefCell<FxHashMap<Box<str>, ResolvedRect>> =
-        RefCell::new(FxHashMap::default());
+/// The rects left behind by elements that unmounted, waiting for their successor.
+#[derive(Default)]
+pub struct LayoutIdRegistry {
+    rects: FxHashMap<Box<str>, ResolvedRect>,
 }
 
-/// Records the last absolute rect of a shared element. Called by
-/// `purge_node` while the unmounting node is still readable.
-pub fn record(id: impl Into<Box<str>>, rect: ResolvedRect) {
-    REGISTRY.with(|registry| {
-        registry.borrow_mut().insert(id.into(), rect);
-    });
-}
+impl LayoutIdRegistry {
+    /// An empty registry — nothing has travelled yet.
+    pub fn new() -> Self {
+        Self::default()
+    }
 
-/// Takes the recorded rect for `id`, if a previous holder left one.
-pub fn take(id: &str) -> Option<ResolvedRect> {
-    REGISTRY.with(|registry| registry.borrow_mut().remove(id))
+    /// Records the last absolute rect of a shared element. Called by `purge_node` while the
+    /// unmounting node is still readable.
+    pub fn record(&mut self, id: impl Into<Box<str>>, rect: ResolvedRect) {
+        self.rects.insert(id.into(), rect);
+    }
+
+    /// Takes the recorded rect for `id`, if a previous holder left one.
+    ///
+    /// Removal, not a read: one id is one hand-off, and a rect left behind would fly a later
+    /// holder from a position two mounts ago.
+    pub fn take(&mut self, id: &str) -> Option<ResolvedRect> {
+        self.rects.remove(id)
+    }
+
+    /// Whether any hand-off is waiting to be spent. Test-only, for the leak assertion: an id whose
+    /// successor never arrives must not accumulate.
+    #[cfg(test)]
+    pub fn len(&self) -> usize {
+        self.rects.len()
+    }
 }

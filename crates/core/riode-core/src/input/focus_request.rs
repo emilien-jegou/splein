@@ -1,17 +1,8 @@
 // Responsibility: The deferred content-focus request — a widget handler asks, the pointer router resolves at the end of the dispatch that queued it.
 
-use std::cell::RefCell;
-
 use super::imports::*;
 use super::router::PointerRouter;
 use super::selection;
-
-thread_local! {
-    /// Requests queued since the last drain. The engine is single-threaded by
-    /// construction (the whole reactive graph is `Rc`/`RefCell` and never
-    /// crosses threads), so one thread-local is the whole queue.
-    static PENDING: RefCell<Vec<ElementRef>> = const { RefCell::new(Vec::new()) };
-}
 
 /// Requests content focus for the field `handle` is bound to.
 ///
@@ -26,7 +17,7 @@ thread_local! {
 /// leaf, is dropped — focus is a fact about what is on screen, not a promise
 /// to remember.
 pub fn request_content_focus(handle: &ElementRef) {
-    PENDING.with(|pending| pending.borrow_mut().push(handle.clone()));
+    handle.queue_focus();
 }
 
 /// Drains the queued requests against the arena, reporting whether any
@@ -34,12 +25,9 @@ pub fn request_content_focus(handle: &ElementRef) {
 /// arena is still mutably borrowed and the handlers' signal writes have not
 /// yet drained: a request queued this dispatch resolves this dispatch.
 pub(crate) fn drain(arena: &mut TreeArena, router: &mut PointerRouter) -> bool {
-    let requests = PENDING.with(|pending| std::mem::take(&mut *pending.borrow_mut()));
+    let requests = arena.focus_queue().take();
     let mut handled = false;
-    for handle in requests {
-        let Some(node) = handle.node_id() else {
-            continue;
-        };
+    for node in requests {
         if !arena.is_valid(node) {
             continue;
         }

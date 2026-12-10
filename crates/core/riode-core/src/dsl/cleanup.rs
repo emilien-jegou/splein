@@ -1,6 +1,5 @@
 // Single responsibility: Retained node removal and subscriber disposal helpers.
 
-use crate::input::selection_memory;
 use crate::reactive::ReactiveRuntime;
 use crate::tree::NodeId;
 use crate::tree::SubscriberRouter;
@@ -33,21 +32,23 @@ pub(crate) fn clean_orphaned_children(
 /// Only keyed nodes are filed: an unkeyed node has no identity to come back as, so nothing could
 /// ever be restored onto it. The walk is an explicit stack for the same reason the removal is —
 /// a deep tree must not recurse.
-fn remember_spans(arena: &TreeArena, node: NodeId) {
+fn remember_spans(arena: &mut TreeArena, node: NodeId) {
     let mut stack = vec![node];
     while let Some(current) = stack.pop() {
         if !arena.is_valid(current) {
             continue;
         }
         let current_node = arena.get(current);
-        if let Some(key) = current_node.key.clone() {
-            let span = current_node
+        let filed = match current_node.key.clone() {
+            Some(key) => current_node
                 .kind
                 .primitive()
-                .and_then(|p| p.selected_span(&current_node.state));
-            if let Some(span) = span {
-                selection_memory::remember(key, span);
-            }
+                .and_then(|p| p.selected_span(&current_node.state))
+                .map(|span| (key, span)),
+            None => None,
+        };
+        if let Some((key, span)) = filed {
+            arena.selection_memory_mut().remember(key, span);
         }
         stack.extend(arena.each_child(current));
     }
@@ -75,10 +76,10 @@ pub(crate) fn purge_node(
     {
         let style = &arena.get(node).style;
         if let Some(id) = style.layout_id.clone() {
-            let rt = runtime.borrow();
+            let mut rt = runtime.borrow_mut();
             let rect = rt.snapshot().get(node.packed());
             if let Some(rect) = rect {
-                crate::dsl::layout_id::record(id, rect);
+                rt.record_layout_id(id, rect);
             }
         }
     }

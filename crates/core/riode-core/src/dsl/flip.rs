@@ -231,7 +231,7 @@ impl FlipHandle {
                 // Nothing recorded yet: the old holder has not unmounted, or there was never
                 // one. Keep polling — the first frame after the swap is the one that matters,
                 // and a hand-off that gave up on frame one would have skipped the travel.
-                let Some(rect) = crate::dsl::layout_id::take(&layout_id) else {
+                let Some(rect) = cell.runtime().borrow_mut().take_layout_id(&layout_id) else {
                     return;
                 };
                 let Some(now) = cell.target.position() else {

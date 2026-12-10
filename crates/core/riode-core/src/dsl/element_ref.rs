@@ -47,6 +47,10 @@ pub struct ElementRef {
     listeners: TypedListeners,
     /// The session-owned queue installed when this reference binds to a node.
     event_queue: Rc<RefCell<Option<crate::event::queue::EventQueue>>>,
+    /// The session's deferred node work, installed at the same bind: a box to forget, a field to
+    /// focus. Both are queues the *tree* drains, so the handle only needs somewhere to put the id.
+    forget_queue: Rc<RefCell<Option<crate::runtime::DeferredNodes>>>,
+    focus_queue: Rc<RefCell<Option<crate::runtime::DeferredNodes>>>,
     /// The axes of the element this handle names, deferred until the element binds.
     ///
     /// Geometry and events are pulled from an instance; its *state* was not reachable at all, which
@@ -67,6 +71,8 @@ impl ElementRef {
             runtime,
             listeners: TypedListeners::default(),
             event_queue: Rc::new(RefCell::new(None)),
+            forget_queue: Rc::new(RefCell::new(None)),
+            focus_queue: Rc::new(RefCell::new(None)),
             axes: Axes::deferred(),
         }
     }
@@ -75,9 +81,40 @@ impl ElementRef {
     pub(crate) fn bind(&self, arena: &crate::tree::TreeArena, node: NodeId) {
         self.node.set(Some(node));
         *self.event_queue.borrow_mut() = Some(arena.event_queue());
+        *self.forget_queue.borrow_mut() = Some(arena.forget_queue());
+        *self.focus_queue.borrow_mut() = Some(arena.focus_queue());
         // Asked for once, at bind time, rather than on every read: the publish pass walks a set,
         // so a handle that is bound and rebuilt stays one entry.
         self.runtime.borrow_mut().watch_geometry(node.packed());
+    }
+
+    /// Queues this handle's box for the next layout pass to read as new.
+    ///
+    /// `None` for an unbound handle: layout cannot forget a box that is not on screen, and dropping
+    /// the request is more honest than replaying it against wherever the handle lands later.
+    pub(crate) fn queue_forget(&self) -> bool {
+        let Some(node) = self.node.get() else {
+            return false;
+        };
+        let queue = self.forget_queue.borrow();
+        let Some(queue) = queue.as_ref() else {
+            return false;
+        };
+        queue.push(node);
+        true
+    }
+
+    /// Queues this handle's box for a content focus at the end of the current dispatch.
+    pub(crate) fn queue_focus(&self) -> bool {
+        let Some(node) = self.node.get() else {
+            return false;
+        };
+        let queue = self.focus_queue.borrow();
+        let Some(queue) = queue.as_ref() else {
+            return false;
+        };
+        queue.push(node);
+        true
     }
 
     /// The bound node, if reconciliation has run. Engine-internal: the input

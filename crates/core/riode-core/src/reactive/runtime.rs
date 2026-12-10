@@ -250,6 +250,11 @@ pub struct ReactiveRuntime {
     /// removal) and cleared when the component is purged, so it cannot outlive the instance that
     /// filed it. One entry per live component.
     component_departures: FxHashMap<ScopeIdentity, crate::dsl::presence::Departure>,
+    /// Shared-element hand-offs: the rect an unmounting `layout-id` holder left for its successor.
+    ///
+    /// On the runtime rather than on the tree because the two ends are a purge and a post-layout
+    /// callback, and the runtime is the per-session object both of them hold.
+    layout_ids: crate::dsl::layout_id::LayoutIdRegistry,
     /// Where every element holding a geometry handle ended up this frame.
     ///
     /// The one place the reactive layer touches geometry. It is a plain table rather than a
@@ -376,6 +381,7 @@ impl ReactiveRuntime {
             keyed_hook_states: FxHashMap::default(),
             scope_nodes: FxHashMap::default(),
             component_departures: FxHashMap::default(),
+            layout_ids: crate::dsl::layout_id::LayoutIdRegistry::new(),
             snapshot: GeometrySnapshot::new(),
             watched: FxHashSet::default(),
             post_layout: RefCell::new(PostLayout::new()),
@@ -815,6 +821,20 @@ impl ReactiveRuntime {
         }
         self.scope_nodes.remove(scope);
         true
+    }
+
+    /// Files the rect an unmounting shared element leaves behind for its successor.
+    pub(crate) fn record_layout_id(
+        &mut self,
+        id: impl Into<Box<str>>,
+        rect: crate::foundation::ResolvedRect,
+    ) {
+        self.layout_ids.record(id, rect);
+    }
+
+    /// Spends the rect recorded for `id`, if a previous holder left one.
+    pub(crate) fn take_layout_id(&mut self, id: &str) -> Option<crate::foundation::ResolvedRect> {
+        self.layout_ids.take(id)
     }
 
     /// How many hook scopes still carry retained state.
