@@ -71,6 +71,22 @@ by `tests/workload/report.rs`, so such a scene says so in one line instead of in
   - Where: `crates/engines/riode-engine-wgpu/src/command/batch/plan.rs` (a new mergeable kind),
     `command/batch/plan/run.rs` (`same_kind`/`try_merge`), `renderer/material_runner/surface.rs` (an
     instance entry point beside the per-element one), `command/sink.rs` (what `SurfaceDirect` carries).
+  - **Split into two steps 2026-12-12, after reading the executor.** The counter below is landed, so
+    the item no longer needs measurement; what it needs is a shape. Step 1 is the planner: adjacent
+    surfaces of one paint merge into **one op carrying N placements**, and the executor loops them
+    through the existing `draw_bundle` — pixels identical by construction (the same draws in the same
+    order), the op stream collapsed, and `instance_tests` asserting "one op, four instances" instead of
+    a counterfactual. Step 2 is the drawn-once half: a per-instance record (`@builtin(instance_index)`
+    into a storage buffer), a bind group that indexes it, and the composed-program preamble rewritten —
+    which is an ABI move the A09 digest has to see, and whose gate ("the smoke path still draws
+    identical pixels") needs a device.
+  - **What step 1 touches, found by reading rather than guessing**: `Op::SurfaceDirect`'s shape, and
+    every match on it — `command/batch/plan/{key,bounds,copy,run}.rs`, `command/sink.rs` (the one
+    producer), `cache/ops.rs` (two sites: rewrite and identity), `renderer/scene_pass/mod.rs` (three:
+    write-capture, scissor, and the `surface_direct` dispatch). The material runner needs nothing:
+    `draw_bundle` keeps taking one `BundleDraw`.
+  - Not landed: the session that found this had no room to make a nine-site shape change and verify it.
+    Step 1 is the entry point, and nothing about it is a GPU change.
   - Gate: a probe that compiles N boxes sharing one program and asserts the planned op stream holds
     one `SurfaceDirect` with N instances rather than N ops; plus the existing renderer smoke path still
     drawing identical pixels for a single-surface scene.
