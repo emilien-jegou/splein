@@ -25,7 +25,7 @@ pub mod telemetry;
 pub mod watcher;
 pub mod window;
 
-pub use abi::component_abi_fingerprint;
+pub use abi::component_build_fingerprint;
 pub use builder::blaze::BlazeRunner;
 pub use builder::cargo::CargoRunner;
 pub use builder::BuildRunner;

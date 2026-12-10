@@ -1,6 +1,6 @@
 // Responsibility: Validates ABI compatibility and resolves typed entry points from dynamic libraries.
 
-use super::abi::{component_abi_fingerprint, host_sentinel_address};
+use super::abi::{component_build_fingerprint, host_sentinel_address};
 use super::chrome::HotWindowInfo;
 use super::dylib::DylibReloader;
 use super::window::{ComponentRootFn, ComponentVersionFn, HotTitleFn, HotWindowFn};
@@ -57,7 +57,7 @@ impl LoadedUiContract {
             Err(_) => return Err(ContractError::MissingSentinel),
         }
 
-        let expected_abi = component_abi_fingerprint();
+        let expected_abi = component_build_fingerprint();
         // SAFETY: the symbol was resolved from the freshly loaded library and the
         // contract guarantees this function type for `riode_hot_version`.
         let version_fn: ComponentVersionFn = unsafe {

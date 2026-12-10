@@ -98,16 +98,41 @@ dials are one `RenderOptions` value read once by the host, `riode-engine-wgpu/sr
 
 ## Verification that pretends to be a proof
 
-- [ ] 🧱 [adversarial/A09] **The hot-reload fingerprint is not an ABI check** — the reload path compares a
-      fingerprint (source/version/timestamp material) and then loads the library as if compatibility
-      followed from it, so a change that keeps the fingerprint and moves a type is accepted and the
-      `dlopen` succeeds against an ABI that does not match.
-  - Why: this is a defensive gate that claims more than a gate can — the same failure class as a
-    sentinel that guards one field and is documented as guarding the type.
-  - Where: `crates/core/riode-core/src/runtime/hot_reload/` (the fingerprint and the load), the
-    builder in `crates/toolkit/`.
-  - Gate: either the fingerprint covers the exported symbol set and layout-affecting types (an ABI
-    census, computed and compared, not a hash of source), or the load path refuses a library whose
-    symbol table does not match the expected one. The item is done when the failure it exists for — a
-    reload into a mismatched library — is refused rather than loaded.
-  - Source: `adversarial.md` A09 (the audit's evidence is the fingerprint and load sites). Priority 1. Priority 1.
+- [ ] 🧱 [adversarial/A09] **The code-swap handshake is a build check wearing an ABI check's name**
+      — *narrowed 2026-12-10, and the naming half is fixed.* The function is now
+      `component_build_fingerprint()` and its doc says what it does: it catches a **toolchain**
+      difference, because that is the only skew both images can see.
+  - Why the fingerprint cannot be widened into an ABI check, which is the part worth writing down:
+    both sides compute it from *their own* copy of the same expression (`COMPONENT_PROTO_GEN`,
+    `size_of::<Element>()`, `align_of::<Element>()`, `toolchain_id()`). A layout change moves both
+    numbers by the same amount, so two images that disagree about a field offset agree about the
+    hash. No census of the *same* types escapes this: symmetry is the defect, not the coarseness.
+    Widening it to field offsets would catch exactly the changes that already move size or align,
+    and a checked-in manifest beside the trait would be hand-maintained metadata — the sentinel the
+    audit already filed, in a second costume.
+  - What actually crosses the boundary, and therefore what the fix has to cover:
+    `riode_component_root() -> Element`, and `Element` is `Rc<dyn ElementNode>`. So the **vtable**
+    crosses `dlopen`. A method added to `ElementNode` moves every slot after it, the host calls what
+    it thinks is `key()` and reaches `display()`, and nothing in either image can see that: no size,
+    no align, no hash. That is the failure this item exists for, and it is a *design* fact about the
+    boundary rather than a missing number.
+  - The fix, and why the alternative is rejected: the dylib must expose an explicit, enumerable
+    surface instead of a trait object — a `#[repr(C)]` table of `extern "Rust"` entry points (build,
+    key, present, and the rest of `ElementNode`) plus an opaque handle the host owns, so a stale
+    dylib fails to *resolve* a slot rather than corrupting a call, and the slot count and order are
+    one declaration the compiler can check. The cheap alternative — keep `dyn` and add a manifest of
+    method names — is rejected on the audit's own grounds: it is a hand-maintained claim that a
+    method list is complete, which is a sentinel, not a gate.
+  - What landed on 2026-12-10 is therefore only the honest half: the name and the doc no longer
+    claim ABI coverage, so the lie is gone and the hole is documented where the fix will be written.
+  - Where: `crates/core/riode-core/src/hot_reload/{abi,contract,window}.rs` (the fingerprint, the
+    handshake, the `define_hot_ui!` entry points), `crates/core/riode-core/src/dsl/element.rs`
+    (`ElementNode`, the trait whose vtable crosses).
+  - Gate: a dylib built against a different `ElementNode` is refused at load with a message naming
+    the mismatched slot, pinned by a probe that builds two table versions in-process and loads the
+    stale one. Until that exists, the gate is unmet and this item stays open.
+  - Cost, estimated rather than measured: the table is mechanical, but it changes what
+    `riode_component_root` returns and every method the host calls on an `Element`, so it touches
+    the DSL, the engine and the hot-reload builder together. It is the largest item left in this
+    file.
+  - Source: `adversarial.md` A09. Priority 1.

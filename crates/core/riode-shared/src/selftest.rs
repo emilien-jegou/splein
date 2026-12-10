@@ -1,7 +1,7 @@
 // Responsibility: Headless verification suite for hot-reload components and runtime state preservation.
 
 use riode::hot_reload::{
-    component_abi_fingerprint, ComponentRootFn, ComponentVersionFn, SharedFactory,
+    component_build_fingerprint, ComponentRootFn, ComponentVersionFn, SharedFactory,
 };
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -36,7 +36,7 @@ fn run_selftest(version_fn: usize, root_fn: usize) -> i32 {
 
     let test = || -> Result<(), i32> {
         check(
-            version_fn() == component_abi_fingerprint(),
+            version_fn() == component_build_fingerprint(),
             "protocol handshake agrees",
         )?;
 

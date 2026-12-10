@@ -36,8 +36,21 @@ pub fn toolchain_id() -> &'static str {
         .unwrap_or("unknown-toolchain")
 }
 
-/// Computes the machine-checked ABI fingerprint required for code-swap handshakes.
-pub fn component_abi_fingerprint() -> u64 {
+/// The build fingerprint both images fold into the code-swap handshake.
+///
+/// **What it is: a build-consistency check. What it is not: an ABI check.** Both sides compute this
+/// from their own copy of the same expression, so a change that moves a type without changing
+/// `Element`'s size or alignment — a reordered field, a trait method inserted mid-list — moves
+/// nothing here, and two images that disagree about the layout agree about this number. What it does
+/// catch is the one thing it can see from both sides: a *toolchain* difference, which is why
+/// `build.rs` folds `rustc -vV` into it.
+///
+/// It used to be called `component_abi_fingerprint`, and the name was the defect the audit filed as
+/// A09: a gate documented as guarding the type it does not guard. The real hole is the `dyn
+/// ElementNode` vtable inside [`Element`](crate::dsl::Element), which crosses the `dlopen` boundary
+/// and cannot be fingerprinted from either side — see `roadmap/audit-defensive.md` A09 for the shape
+/// of the fix and why widening this hash cannot be it.
+pub fn component_build_fingerprint() -> u64 {
     let mut h = FNV_OFFSET;
     h = fold_u64(h, COMPONENT_PROTO_GEN);
     h = fold_u64(h, size_of::<Element>() as u64);

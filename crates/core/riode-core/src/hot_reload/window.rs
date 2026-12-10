@@ -21,7 +21,7 @@ macro_rules! define_hot_ui {
     ($root:path) => {
         #[no_mangle]
         pub extern "Rust" fn riode_hot_version() -> u64 {
-            $crate::hot_reload::component_abi_fingerprint()
+            $crate::hot_reload::component_build_fingerprint()
         }
 
         #[no_mangle]
