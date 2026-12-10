@@ -1,6 +1,7 @@
 // Single responsibility: Frame-driven ticker registry letting any owner advance once per frame.
 
 use crate::reactive::id::BuildTag;
+use crate::reactive::scope_identity::ScopeIdentity;
 
 /// A unit of work that runs once per frame while the runtime is ticking.
 ///
@@ -24,10 +25,27 @@ pub trait Ticker: 'static {
     }
 }
 
+/// One registered ticker, with everything that can retire it.
+struct Entry {
+    /// Mount epoch: full-tree replacement retires older ones wholesale.
+    epoch: u64,
+    /// The reload build that registered it, if any — swept when that build settles.
+    build: Option<BuildTag>,
+    /// The mounted scope that owns it, if it named one.
+    ///
+    /// Separate from `build` on purpose. A build tag answers "which reload generation", which is
+    /// only meaningful inside a build window; this answers "which component", which every ticker
+    /// registered from a hook body can name. A repeating timer outliving the component that asked
+    /// for it is the case: the component is gone, the build generation that registered it is still
+    /// the current one, and only the scope says whose clock this is.
+    scope: Option<ScopeIdentity>,
+    ticker: Box<dyn Ticker>,
+}
+
 /// Ordered collection of tickers advanced together each frame.
 #[derive(Default)]
 pub(crate) struct TickerRegistry {
-    entries: Vec<(u64, Option<BuildTag>, Box<dyn Ticker>)>,
+    entries: Vec<Entry>,
 }
 
 impl TickerRegistry {
@@ -39,16 +57,21 @@ impl TickerRegistry {
         let mut index = 0;
         while index < self.entries.len() {
             let keep = if crate::runtime::frame_profile::enabled() {
-                let (epoch, owner, ticker) = &mut self.entries[index];
-                let owner = owner
+                let entry = &mut self.entries[index];
+                let owner = entry
+                    .build
                     .as_ref()
                     .map(|owner| owner.instance.to_string())
                     .unwrap_or_else(|| "unowned".into());
-                let label = format!("ticker:{owner}:{}:epoch={epoch}", ticker.trace_name());
+                let label = format!(
+                    "ticker:{owner}:{}:epoch={}",
+                    entry.ticker.trace_name(),
+                    entry.epoch
+                );
                 let _span = tracing::info_span!("ticker", bench_label = label.as_str()).entered();
-                ticker.advance(dt)
+                entry.ticker.advance(dt)
             } else {
-                self.entries[index].2.advance(dt)
+                self.entries[index].ticker.advance(dt)
             };
             if keep {
                 index += 1;
@@ -60,18 +83,37 @@ impl TickerRegistry {
 
     /// Registers a ticker under the given mount epoch, tagged with its reload build, if any.
     pub(crate) fn push(&mut self, epoch: u64, owner: Option<BuildTag>, ticker: Box<dyn Ticker>) {
+        self.push_scoped(epoch, owner, None, ticker);
+    }
+
+    /// Registers a ticker that names the mounted scope it belongs to.
+    ///
+    /// The scope is what lets an unmount take its clocks with it: see [`Self::retire_scope`].
+    pub(crate) fn push_scoped(
+        &mut self,
+        epoch: u64,
+        build: Option<BuildTag>,
+        scope: Option<ScopeIdentity>,
+        ticker: Box<dyn Ticker>,
+    ) {
         crate::runtime::frame_trace::event(
             "ticker.attach",
             format_args!(
-                "type={} epoch={} owner={:?} active={} total_before={}",
+                "type={} epoch={} owner={:?} scope={:?} active={} total_before={}",
                 ticker.trace_name(),
                 epoch,
-                owner,
+                build,
+                scope,
                 ticker.is_active(),
                 self.entries.len(),
             ),
         );
-        self.entries.push((epoch, owner, ticker));
+        self.entries.push(Entry {
+            epoch,
+            build,
+            scope,
+            ticker,
+        });
     }
 
     /// Drops every ticker from an older mount epoch.
@@ -82,13 +124,27 @@ impl TickerRegistry {
     /// Tickers of the current epoch — including ones registered during the
     /// new tree's first frame — survive.
     pub(crate) fn retire_old(&mut self, epoch: u64) {
-        self.entries.retain(|(e, _, _)| *e == epoch);
+        self.entries.retain(|entry| entry.epoch == epoch);
     }
 
     /// Retains tickers by ownership predicate. Untagged tickers (registered outside any
     /// build window) always pass — callers decide the fate of tagged ones.
     pub(crate) fn retain_owned(&mut self, keep: impl Fn(Option<&BuildTag>) -> bool) {
-        self.entries.retain(|(_, owner, _)| keep(owner.as_ref()));
+        self.entries.retain(|entry| keep(entry.build.as_ref()));
+    }
+
+    /// Drops every ticker owned by `root` or a scope nested inside it, answering how many went.
+    ///
+    /// Called when a scope is disposed, which is the only moment that knows a component is never
+    /// coming back. A ticker that named no scope stays: the registry cannot attribute it, and
+    /// guessing would retire a clock another owner is still driving.
+    pub(crate) fn retire_scope(&mut self, root: &ScopeIdentity) -> usize {
+        let before = self.entries.len();
+        self.entries.retain(|entry| match &entry.scope {
+            Some(scope) => !scope.is_descendant_of(root),
+            None => true,
+        });
+        before - self.entries.len()
     }
 
     /// Settles one reload build: on commit keeps untagged tickers plus this build's own
@@ -96,8 +152,8 @@ impl TickerRegistry {
     /// build's registrations and keeps everything else.
     pub(crate) fn sweep_build(&mut self, gen: u64, commit: bool) {
         let before = self.entries.len();
-        self.entries.retain(|(_, owner, ticker)| {
-            let keep = match owner {
+        self.entries.retain(|entry| {
+            let keep = match &entry.build {
                 None => true,
                 Some(tag) => {
                     if commit {
@@ -112,8 +168,8 @@ impl TickerRegistry {
                     "ticker.sweep_drop",
                     format_args!(
                         "type={} owner={:?} build_gen={} commit={}",
-                        ticker.trace_name(),
-                        owner,
+                        entry.ticker.trace_name(),
+                        entry.build,
                         gen,
                         commit,
                     ),
@@ -143,6 +199,17 @@ impl TickerRegistry {
         self.entries = merged;
     }
 
+    /// Takes every ticker out, for a session that is going away.
+    ///
+    /// Returned rather than dropped: a ticker owns the cell that registered it, and that cell owns an
+    /// element handle, so dropping one can re-enter the runtime.
+    pub(crate) fn take_all(&mut self) -> Vec<Box<dyn Ticker>> {
+        std::mem::take(&mut self.entries)
+            .into_iter()
+            .map(|entry| entry.ticker)
+            .collect()
+    }
+
     /// Whether the registry holds no tickers.
     pub(crate) fn is_empty(&self) -> bool {
         self.entries.is_empty()
@@ -155,6 +222,6 @@ impl TickerRegistry {
 
     /// Whether any registered ticker still wants frames.
     pub(crate) fn has_active(&self) -> bool {
-        self.entries.iter().any(|(_, _, t)| t.is_active())
+        self.entries.iter().any(|entry| entry.ticker.is_active())
     }
 }

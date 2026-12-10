@@ -468,7 +468,7 @@ pub(crate) fn drop_instance_subtree_state(
     runtime: &Rc<RefCell<ReactiveRuntime>>,
     root: &ScopeIdentity,
 ) {
-    let removed = {
+    let (removed, callbacks) = {
         let mut rt = runtime.borrow_mut();
         let doomed: Vec<ScopeIdentity> = rt
             .hook_states
@@ -483,11 +483,19 @@ pub(crate) fn drop_instance_subtree_state(
             }
             rt.keyed_hook_states.remove(&key);
         }
-        taken
+        // The two registries a hook can file into that are *not* hook state, and the reason a
+        // component's death has to reach them: a FLIP cell owns a post-layout callback and a
+        // keepalive ticker, and both outlive the hook table because they are what keeps running.
+        // A repeating timer is the same shape. Retiring them here — rather than leaving the
+        // callback to notice its box is gone — is what makes the disposal total.
+        let callbacks = rt.retire_post_layout(root);
+        rt.retire_tickers(root);
+        (taken, callbacks)
     };
     // Outside the borrow: each dropped cell runs its teardown, and its `Effect` disposes
-    // itself through the runtime.
+    // itself through the runtime. The callbacks are dropped with them and for the same reason.
     drop(removed);
+    drop(callbacks);
 }
 
 /// Publishes elapsed seconds into a signal once per frame.

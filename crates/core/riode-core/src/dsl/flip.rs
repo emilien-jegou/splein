@@ -8,6 +8,7 @@ use crate::anim::track::ScalarTrack;
 use crate::dsl::element_ref::ElementRef;
 use crate::foundation::{ResolvedRect, Transform};
 use crate::reactive::hooks::{current_scope, next_slot, no_scope, recall_value, remember_value};
+use crate::reactive::scope_identity::ScopeIdentity;
 use crate::reactive::ticker::Ticker;
 use crate::reactive::ReactiveRuntime;
 use crate::reactive::{Effect, Readable, Signal};
@@ -62,7 +63,7 @@ pub(crate) fn flip_hook(
     {
         Some(existing) => existing,
         None => {
-            let fresh = Rc::new(FlipCell::new(target, spring));
+            let fresh = Rc::new(FlipCell::new(target, spring, scope.instance.clone()));
             if scope.is_stable() {
                 remember_value(&scope, slot, &fresh);
             }
@@ -108,7 +109,8 @@ pub(crate) fn flip_hook(
     // Without that, a reload commit would sweep it while recalling this same cell,
     // and the offset would freeze mid-flight the moment nothing else drove frames.
     if cell.register_post_layout_once() {
-        cell.runtime().borrow_mut().register_post_layout({
+        let owner = cell.owner.clone();
+        cell.runtime().borrow_mut().register_post_layout_for(&owner, {
             let cell = Rc::clone(&cell);
             move |dt| {
                 if let Some(delta) = cell.sample() {
@@ -144,7 +146,7 @@ pub fn use_layout(target: ElementRef, spring: Spring) -> (Signal<Transform>, Fli
     {
         Some(existing) => existing,
         None => {
-            let fresh = Rc::new(FlipCell::new_layout(target, spring));
+            let fresh = Rc::new(FlipCell::new_layout(target, spring, scope.instance.clone()));
             if scope.is_stable() {
                 remember_value(&scope, slot, &fresh);
             }
@@ -152,7 +154,8 @@ pub fn use_layout(target: ElementRef, spring: Spring) -> (Signal<Transform>, Fli
         }
     };
     if cell.register_post_layout_once() {
-        cell.runtime().borrow_mut().register_post_layout({
+        let owner = cell.owner.clone();
+        cell.runtime().borrow_mut().register_post_layout_for(&owner, {
             let cell = Rc::clone(&cell);
             move |dt| {
                 if let Some(delta) = cell.sample() {
@@ -340,19 +343,26 @@ struct FlipCell {
     /// Build generation the keepalive ticker was last registered under (`None`
     /// for the initial untracked registration outside any window).
     ticker_gen: Cell<Option<u64>>,
+    /// The mounted scope that owns this cell.
+    ///
+    /// Carried because two of the three registrations a cell makes — its keepalive ticker and its
+    /// post-layout sample — outlive the hook table, and a registration the runtime cannot attribute
+    /// is a registration nothing can retire. Re-seeding (a pointer release) re-registers the ticker
+    /// from outside any scope, so the identity has to travel on the cell.
+    owner: ScopeIdentity,
 }
 
 impl FlipCell {
-    fn new(target: ElementRef, spring: Spring) -> Self {
-        Self::build(target, spring, false)
+    fn new(target: ElementRef, spring: Spring, owner: ScopeIdentity) -> Self {
+        Self::build(target, spring, owner, false)
     }
 
     /// The `layout` cell: every rect move animates.
-    fn new_layout(target: ElementRef, spring: Spring) -> Self {
-        Self::build(target, spring, true)
+    fn new_layout(target: ElementRef, spring: Spring, owner: ScopeIdentity) -> Self {
+        Self::build(target, spring, owner, true)
     }
 
-    fn build(target: ElementRef, spring: Spring, any_move: bool) -> Self {
+    fn build(target: ElementRef, spring: Spring, owner: ScopeIdentity, any_move: bool) -> Self {
         Self {
             out: Signal::new(target.runtime(), Transform::IDENTITY),
             x: RefCell::new(ScalarTrack::new(spring, 0.0, 0.0)),
@@ -369,6 +379,7 @@ impl FlipCell {
             registered: Cell::new(false),
             handoff: Cell::new(HANDOFF_IDLE),
             ticker_gen: Cell::new(None),
+            owner,
             any_move: Cell::new(any_move),
         }
     }
@@ -405,7 +416,9 @@ impl FlipCell {
         if !force && this.ticker_gen.get() == gen {
             return;
         }
-        this.out.attach(Box::new(FlipTicker(Rc::clone(this))));
+        this.runtime()
+            .borrow_mut()
+            .register_ticker_for(&this.owner, Box::new(FlipTicker(Rc::clone(this))));
         this.ticker_gen.set(gen);
     }
 
@@ -666,7 +679,12 @@ pub(crate) fn follow_hook(
     {
         Some(existing) => existing,
         None => {
-            let fresh = Rc::new(FollowCell::new(target, want_centre, grab_dy));
+            let fresh = Rc::new(FollowCell::new(
+                target,
+                want_centre,
+                grab_dy,
+                scope.instance.clone(),
+            ));
             if scope.is_stable() {
                 remember_value(&scope, slot, &fresh);
             }
@@ -680,10 +698,13 @@ pub(crate) fn follow_hook(
     // The ticker re-registers per build generation like `FlipCell`'s (a reload commit
     // sweeps the old one); the post-layout callback has no sweep and stays once-ever.
     if cell.register_post_layout_once() {
-        cell.runtime().borrow_mut().register_post_layout({
-            let cell = Rc::clone(&cell);
-            move |_dt| cell.resolve()
-        });
+        let owner = cell.owner.clone();
+        cell.runtime()
+            .borrow_mut()
+            .register_post_layout_for(&owner, {
+                let cell = Rc::clone(&cell);
+                move |_dt| cell.resolve()
+            });
         FollowCell::refresh_ticker(&cell, true);
     } else {
         FollowCell::refresh_ticker(&cell, false);
@@ -730,6 +751,8 @@ struct FollowCell {
     /// Build generation the keepalive ticker was last registered under. See
     /// `FlipCell::ticker_gen`.
     ticker_gen: Cell<Option<u64>>,
+    /// The mounted scope that owns this cell. See [`FlipCell::owner`].
+    owner: ScopeIdentity,
     out: Signal<Transform>,
 }
 
@@ -738,6 +761,7 @@ impl FollowCell {
         target: ElementRef,
         want_centre: impl Readable<Option<f32>> + 'static,
         grab_dy: impl Readable<f32> + 'static,
+        owner: ScopeIdentity,
     ) -> Self {
         Self {
             out: Signal::new(target.runtime(), Transform::IDENTITY),
@@ -747,6 +771,7 @@ impl FollowCell {
             dragging: Cell::new(false),
             registered: Cell::new(false),
             ticker_gen: Cell::new(None),
+            owner,
         }
     }
 
@@ -767,7 +792,9 @@ impl FollowCell {
         if !force && this.ticker_gen.get() == gen {
             return;
         }
-        this.out.attach(Box::new(FollowTicker(Rc::clone(this))));
+        this.runtime()
+            .borrow_mut()
+            .register_ticker_for(&this.owner, Box::new(FollowTicker(Rc::clone(this))));
         this.ticker_gen.set(gen);
     }
 

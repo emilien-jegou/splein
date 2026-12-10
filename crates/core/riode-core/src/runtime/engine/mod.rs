@@ -93,10 +93,18 @@ impl Drop for Engine {
     fn drop(&mut self) {
         let arena = std::mem::take(&mut self.scheduler.arena);
         let router = std::mem::take(&mut self.scheduler.router);
+        // The session's registrations, taken out before the runtime reference goes: a FLIP cell
+        // owns a post-layout callback and a ticker, the callback owns the cell, and the cell owns an
+        // element handle that owns the runtime. That cycle is why dropping the last outside handle
+        // used to reclaim nothing at all — the runtime's own destructor could never run.
+        let runtime = Rc::clone(&self.scheduler.runtime);
         #[cfg(feature = "hot-reload")]
         let reload = std::mem::take(&mut self.hot_reload);
         drop(crate::runtime::panic::boundary("teardown", move || {
             drop((arena, router));
+            let leftovers = std::mem::take(&mut *runtime.borrow_mut()).tear_down();
+            // Outside the borrow: a dropped effect cell disposes itself through this runtime.
+            drop(leftovers);
             // The watcher's thread and the factory's closures are what make teardown
             // worth a boundary at all; a shipped build has neither.
             #[cfg(feature = "hot-reload")]

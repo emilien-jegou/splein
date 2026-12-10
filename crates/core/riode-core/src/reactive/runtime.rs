@@ -311,7 +311,7 @@ pub struct ReactiveRuntime {
 type PostLayoutCallback = Rc<dyn Fn(f32)>;
 struct PostLayout {
     next_id: usize,
-    entries: Vec<(PostLayoutId, PostLayoutCallback)>,
+    entries: Vec<(PostLayoutId, Option<ScopeIdentity>, PostLayoutCallback)>,
 }
 
 impl PostLayout {
@@ -322,17 +322,46 @@ impl PostLayout {
         }
     }
 
-    fn insert(&mut self, work: Rc<dyn Fn(f32)>) -> PostLayoutId {
+    fn insert(
+        &mut self,
+        owner: Option<ScopeIdentity>,
+        work: Rc<dyn Fn(f32)>,
+    ) -> PostLayoutId {
         let id = PostLayoutId(self.next_id);
         self.next_id += 1;
-        self.entries.push((id, work));
+        self.entries.push((id, owner, work));
         id
     }
 
     fn remove(&mut self, id: PostLayoutId) -> bool {
         let before = self.entries.len();
-        self.entries.retain(|(existing, _)| *existing != id);
+        self.entries.retain(|(existing, _, _)| *existing != id);
         self.entries.len() != before
+    }
+
+    /// Takes out every callback owned by `root` or a scope nested inside it.
+    ///
+    /// Returns them rather than dropping them here: a callback owns the cell that registered it,
+    /// and that cell owns an element handle, so dropping one can re-enter the runtime. Its caller
+    /// drops the answer after the borrow is released.
+    fn take_owned_by(&mut self, root: &ScopeIdentity) -> Vec<PostLayoutCallback> {
+        let mut taken = Vec::new();
+        self.entries.retain(|(_, owner, callback)| match owner {
+            Some(owner) if owner.is_descendant_of(root) => {
+                taken.push(Rc::clone(callback));
+                false
+            }
+            _ => true,
+        });
+        taken
+    }
+
+    /// Takes every callback out, for a session that is going away.
+    fn take_all(&mut self) -> Vec<PostLayoutCallback> {
+        std::mem::take(&mut self.entries)
+            .into_iter()
+            .map(|(_, _, callback)| callback)
+            .collect()
     }
 }
 
@@ -447,7 +476,37 @@ impl ReactiveRuntime {
     /// it; a caller that re-registers on every rebuild should not, or the list grows by one per
     /// rebuild.
     pub fn register_post_layout(&self, work: impl Fn(f32) + 'static) -> PostLayoutId {
-        self.post_layout.borrow_mut().insert(Rc::new(work))
+        self.post_layout.borrow_mut().insert(None, Rc::new(work))
+    }
+
+    /// Registers post-layout work that names the mounted scope it belongs to.
+    ///
+    /// The scope is what lets an unmount take the callback with it — which is the difference between
+    /// a FLIP that stops sampling when its row goes and one that samples a dead box every frame for
+    /// the life of the session. A callback registered without a scope is engine-owned and stays; a
+    /// hook that re-registers must not use this and then re-register anyway, since the disposal only
+    /// fires when the scope's last node leaves.
+    pub(crate) fn register_post_layout_for(
+        &self,
+        scope: &ScopeIdentity,
+        work: impl Fn(f32) + 'static,
+    ) -> PostLayoutId {
+        self.post_layout
+            .borrow_mut()
+            .insert(Some(scope.clone()), Rc::new(work))
+    }
+
+    /// Drops every post-layout callback owned by `root` or a scope nested inside it.
+    ///
+    /// Called by scope disposal, outside the runtime borrow: each callback owns the cell that
+    /// registered it, and that cell's teardown reads and writes signals through this runtime.
+    pub(crate) fn retire_post_layout(&mut self, root: &ScopeIdentity) -> Vec<PostLayoutCallback> {
+        self.post_layout.borrow_mut().take_owned_by(root)
+    }
+
+    /// Drops every post-layout callback, for a session that is going away.
+    pub(crate) fn take_post_layout(&mut self) -> Vec<PostLayoutCallback> {
+        self.post_layout.borrow_mut().take_all()
     }
 
     /// Removes a previously registered post-layout callback. Returns whether one was there.
@@ -468,7 +527,7 @@ impl ReactiveRuntime {
             .borrow()
             .entries
             .iter()
-            .map(|(_, cb)| Rc::clone(cb))
+            .map(|(_, _, cb)| Rc::clone(cb))
             .collect()
     }
 
@@ -504,6 +563,23 @@ impl ReactiveRuntime {
         let epoch = self.ticker_epoch;
         let owner = self.current_build_tag();
         self.tickers.push(epoch, owner, ticker);
+    }
+
+    /// Registers a ticker that names the mounted scope it belongs to.
+    ///
+    /// The scope is what lets disposal retire it: a repeating timer registered from a hook body
+    /// keeps ticking after nothing owns it, and the build tag cannot say whose it was because the
+    /// build that registered it is still the current one.
+    pub(crate) fn register_ticker_for(&mut self, scope: &ScopeIdentity, ticker: Box<dyn Ticker>) {
+        let epoch = self.ticker_epoch;
+        let owner = self.current_build_tag();
+        self.tickers
+            .push_scoped(epoch, owner, Some(scope.clone()), ticker);
+    }
+
+    /// Drops every ticker owned by `root` or a scope nested inside it, answering how many went.
+    pub(crate) fn retire_tickers(&mut self, root: &ScopeIdentity) -> usize {
+        self.tickers.retire_scope(root)
     }
 
     /// Whether a build window is currently open.
@@ -835,6 +911,48 @@ impl ReactiveRuntime {
     /// Spends the rect recorded for `id`, if a previous holder left one.
     pub(crate) fn take_layout_id(&mut self, id: &str) -> Option<crate::foundation::ResolvedRect> {
         self.layout_ids.take(id)
+    }
+
+    /// Takes everything a session owns out of the runtime, for a session that is ending.
+    ///
+    /// This is what breaks the graphs a per-unmount disposal cannot reach. A FLIP cell owns a
+    /// post-layout callback, the callback owns the cell, and the cell owns an element handle that
+    /// owns this runtime: a cycle, so dropping the last *outside* handle to the runtime does not run
+    /// its destructor and nothing is reclaimed. Taking the registrations out first is what lets the
+    /// chain unwind.
+    ///
+    /// Returns the values that own other things rather than dropping them: a dropped effect cell
+    /// disposes through this same runtime, so its caller drops the answer after the borrow is
+    /// released.
+    pub(crate) fn tear_down(&mut self) -> Vec<Box<dyn Any>> {
+        let mut bag: Vec<Box<dyn Any>> = Vec::new();
+        for callback in self.take_post_layout() {
+            bag.push(Box::new(callback));
+        }
+        for ticker in self.tickers.take_all() {
+            bag.push(Box::new(ticker));
+        }
+        for states in std::mem::take(&mut self.hook_states).into_values() {
+            for cell in states.into_iter().flatten() {
+                bag.push(Box::new(cell));
+            }
+        }
+        for slots in std::mem::take(&mut self.keyed_hook_states).into_values() {
+            for slot in slots.into_values() {
+                bag.push(Box::new(slot.value));
+            }
+        }
+        let departures: Vec<crate::dsl::presence::Departure> =
+            std::mem::take(&mut self.component_departures)
+                .into_values()
+                .collect();
+        for departure in &departures {
+            self.release_clock(departure);
+        }
+        self.scope_nodes.clear();
+        self.layout_ids = crate::dsl::layout_id::LayoutIdRegistry::new();
+        self.task_slots.clear();
+        bag
     }
 
     /// How many hook scopes still carry retained state.
