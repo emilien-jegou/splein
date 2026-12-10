@@ -18,6 +18,55 @@ pub enum AsyncValue<T> {
     Failed(String),
 }
 
+/// How many frames a job the pool refused may wait for admission.
+///
+/// A bound rather than an unbounded retry: a saturated pool that never drains must end in a named
+/// refusal, not in a job that is still "pending" minutes later and a session that never goes idle.
+const DEFER_FRAMES: u8 = 120;
+
+/// The jobs this session could not hand to the pool yet.
+///
+/// The pool refuses admission when its queue is full or no worker could start; the refusal comes
+/// back here because the alternative — running user work on the UI thread — changes what a program
+/// does under load. A parked job keeps its slot, so `has_pending_tasks` stays true and frames keep
+/// coming; each frame offers it again, and after [`DEFER_FRAMES`] the session gives up on it out
+/// loud rather than silently.
+#[derive(Default)]
+pub(crate) struct DeferredJobs {
+    parked: Vec<(TaskId, pool::Deferred, u8)>,
+}
+
+impl DeferredJobs {
+    /// Parks `job` for `id`. False when the backlog is already at the pool's cap: the session does
+    /// not become a second unbounded queue.
+    fn park(&mut self, id: TaskId, job: pool::Deferred) -> bool {
+        if self.parked.len() >= pool::QUEUE_CAP {
+            return false;
+        }
+        self.parked.push((id, job, DEFER_FRAMES));
+        true
+    }
+
+    fn len(&self) -> usize {
+        self.parked.len()
+    }
+
+    /// Offers every parked job to the pool again, returning the tasks it gave up on.
+    fn retry(&mut self) -> Vec<TaskId> {
+        let mut rejected = Vec::new();
+        let mut still = Vec::with_capacity(self.parked.len());
+        for (id, job, budget) in self.parked.drain(..) {
+            match pool::admit(job) {
+                Ok(()) => {}
+                Err(job) if budget > 1 => still.push((id, job, budget - 1)),
+                Err(_) => rejected.push(id),
+            }
+        }
+        self.parked = still;
+        rejected
+    }
+}
+
 /// Identity of one spawned task.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct TaskId(pub(crate) u64);
@@ -164,7 +213,7 @@ where
     };
 
     let work_control = Arc::clone(&control);
-    pool::submit(Box::new(move || {
+    let job: pool::Job = Box::new(move || {
         if work_control.is_cancelled() {
             return;
         }
@@ -179,7 +228,16 @@ where
         if let Some(wake) = wake {
             wake();
         }
-    }));
+    });
+    // A refusal is the session's to carry, not the caller's to execute: the pool never runs user
+    // work on the submitting thread. Parking keeps the slot, so the app stays awake and the next
+    // frame (or the wake, if the pool drains first) offers it again.
+    if let Err(tagged) = pool::submit(job) {
+        let parked = runtime.borrow_mut().defer_task(id, tagged);
+        if !parked {
+            reject(&mut runtime.borrow_mut(), id, "the deferred queue is full");
+        }
+    }
 
     TaskHandle {
         id,
@@ -203,11 +261,30 @@ where
     spawn_task_with(&runtime, work, apply)
 }
 
+/// Drops a task the session will never run, and says so once per rejection.
+///
+/// Its slot goes with it: the applier can only ever consume a value nobody will send, and leaving
+/// the slot registered would keep `has_pending_tasks` true forever, so the session would never go
+/// idle again — a stuck task turning into a spinning app.
+fn reject(runtime: &mut ReactiveRuntime, id: TaskId, why: &str) {
+    runtime.task_slots.remove(&id);
+    runtime.rejected_tasks = runtime.rejected_tasks.saturating_add(1);
+    tracing::warn!(
+        task = id.0,
+        why,
+        "riode: a task was never admitted to a worker and will not run"
+    );
+}
+
 /// Applies every completed task on the current thread, in completion order.
 ///
 /// The caller must not hold a `ReactiveRuntime` borrow. Returns the number of
 /// results applied.
 pub fn pump_tasks(runtime: &Rc<RefCell<ReactiveRuntime>>) -> usize {
+    let rejected = runtime.borrow_mut().retry_deferred();
+    for id in rejected {
+        reject(&mut runtime.borrow_mut(), id, "no frame could admit it in time");
+    }
     let mut ready = Vec::new();
     let mut waiting = Vec::new();
     for (id, mut slot) in runtime.borrow_mut().take_task_slots() {
@@ -228,6 +305,28 @@ pub fn pump_tasks(runtime: &Rc<RefCell<ReactiveRuntime>>) -> usize {
 }
 
 impl ReactiveRuntime {
+    /// Parks a job the pool refused, returning whether there was room for it.
+    pub(crate) fn defer_task(&mut self, id: TaskId, job: pool::Deferred) -> bool {
+        self.deferred.park(id, job)
+    }
+
+    /// Offers every parked job again, returning the tasks given up on.
+    pub(crate) fn retry_deferred(&mut self) -> Vec<TaskId> {
+        self.deferred.retry()
+    }
+
+    /// Jobs waiting for pool admission. Diagnostics and probes.
+    #[must_use]
+    pub fn deferred_task_count(&self) -> usize {
+        self.deferred.len()
+    }
+
+    /// Tasks the session gave up on because the pool never had room.
+    #[must_use]
+    pub fn rejected_task_count(&self) -> u64 {
+        self.rejected_tasks
+    }
+
     pub(crate) fn alloc_task(&mut self) -> TaskId {
         let id = TaskId(self.next_task_id);
         self.next_task_id += 1;
@@ -246,3 +345,7 @@ impl ReactiveRuntime {
 #[cfg(test)]
 #[path = "task/tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "task/admission_tests.rs"]
+mod admission_tests;

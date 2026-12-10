@@ -149,6 +149,13 @@ starts the new one; unmounting cancels its task. The worker closure must be
 `Send + 'static` and must not access signals or tree state—the result is applied
 on the UI thread when the runtime pumps tasks.
 
+Work never runs on the UI thread, however busy the pool is. A submission the
+worker queue cannot take is parked in the session and offered again next frame,
+so the cost of overload is a frame of latency rather than a frozen handler — a
+blocking read or a job waiting on the UI thread would otherwise deadlock. A pool
+that never has room gives up after a bound and says so once, at warn; the task's
+`AsyncValue` stays `Loading`, which is what "this never ran" looks like.
+
 ## The closure-capture gotcha
 
 `Signal<T>` is `Copy`, so a handler never captures a stale value — the handle

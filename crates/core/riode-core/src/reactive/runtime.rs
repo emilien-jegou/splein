@@ -315,6 +315,10 @@ pub struct ReactiveRuntime {
     /// order they were produced rather than the order they were spawned.
     pub(crate) task_clock: std::sync::Arc<AtomicU64>,
     pub(crate) next_task_id: u64,
+    /// Jobs the pool refused, waiting for a frame that can admit them.
+    pub(crate) deferred: super::task::DeferredJobs,
+    /// Tasks this session gave up on because no frame ever got them a worker.
+    pub(crate) rejected_tasks: u64,
 }
 
 /// Post-layout callbacks, each under a handle so its owner can take it back out.
@@ -435,6 +439,8 @@ impl ReactiveRuntime {
             task_slots: FxHashMap::default(),
             task_clock: std::sync::Arc::new(AtomicU64::new(0)),
             next_task_id: 0,
+            deferred: super::task::DeferredJobs::default(),
+            rejected_tasks: 0,
         }
     }
 

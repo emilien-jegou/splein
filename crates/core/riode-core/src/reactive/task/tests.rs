@@ -9,9 +9,9 @@ use std::sync::mpsc;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use super::pool::{submit as submit_job, FORCE_INLINE, QUEUE_CAP};
+use super::pool::{admit, submit as submit_job, QUEUE_CAP};
 
-/// The forced-inline hook is process-global, so the tests that care which
+/// The forced-refusal hook is process-global, so the tests that care which
 /// thread ran a job take this lock.
 static POOL_MODE: Mutex<()> = Mutex::new(());
 
@@ -96,28 +96,42 @@ fn cancellation_after_completion_is_harmless() {
 /// bound is backpressure, not loss.
 #[test]
 fn a_burst_past_the_queue_cap_runs_every_job() {
+    let _mode = POOL_MODE.lock().unwrap_or_else(|poison| poison.into_inner());
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     let _ambient = ambient_guard(&runtime);
     let ran = Arc::new(AtomicUsize::new(0));
 
-    // Three times the cap, each job holding the queue long enough that the
-    // submitter has to take some of them inline.
+    // Three times the cap, each job holding the queue long enough that some
+    // submissions are refused outright.
+    let mut parked = Vec::new();
     for _ in 0..(QUEUE_CAP * 3) {
         let ran = Arc::clone(&ran);
-        submit_job(Box::new(move || {
+        let job: super::pool::Job = Box::new(move || {
             std::thread::sleep(Duration::from_micros(200));
             ran.fetch_add(1, Ordering::Relaxed);
-        }));
+        });
+        if let Err(job) = submit_job(job) {
+            parked.push(job);
+        }
     }
 
+    // A refused job is the submitter's to re-offer — which is what the session does each frame —
+    // and never one for the submitting thread to run.
     let deadline = Instant::now() + Duration::from_secs(10);
     while Instant::now() < deadline && ran.load(Ordering::Relaxed) < QUEUE_CAP * 3 {
+        let mut still = Vec::new();
+        for job in parked.drain(..) {
+            if let Err(job) = admit(job) {
+                still.push(job);
+            }
+        }
+        parked = still;
         std::thread::sleep(Duration::from_millis(2));
     }
     assert_eq!(
         ran.load(Ordering::Relaxed),
         QUEUE_CAP * 3,
-        "every submitted job runs, whether it was queued or taken inline"
+        "every submitted job runs, whether the pool took it at once or later"
     );
 }
 
@@ -192,41 +206,6 @@ fn results_apply_in_production_order() {
     assert_eq!(*order.borrow(), vec![2, 1]);
 }
 
-/// Submission may run the work on the thread that submitted it, and the result
-/// still reaches its applier on the pumping thread.
-///
-/// The fallback is a documented contract, not an accident: when no worker can
-/// start (or the queue is saturated), running inline is the choice that never
-/// loses a task. A caller that assumes "a worker" is what breaks, so the shape
-/// is pinned here.
-#[test]
-fn the_fallback_runs_the_work_on_the_submitting_thread() {
-    let _mode = POOL_MODE.lock().unwrap_or_else(|poison| poison.into_inner());
-    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
-    let _ambient = ambient_guard(&runtime);
-    let output = Signal::new(Rc::clone(&runtime), 0u32);
-    let submitting = std::thread::current().id();
-
-    FORCE_INLINE.store(true, Ordering::Relaxed);
-    let handle = spawn_task(
-        move || (11u32, std::thread::current().id()),
-        move |(value, worker_thread)| {
-            assert_eq!(
-                worker_thread, submitting,
-                "the fallback runs the job on the thread that submitted it"
-            );
-            output.set(value);
-        },
-    );
-    FORCE_INLINE.store(false, Ordering::Relaxed);
-
-    assert!(!handle.is_cancelled());
-    // The work already ran, but the *result* still waits for the pump: the
-    // fallback changes which thread does the work, never when it is applied.
-    assert_eq!(pump_tasks(&runtime), 1);
-    assert_eq!(output.get(), 11);
-}
-
 /// A finished task must be able to ask for the frame that applies it.
 ///
 /// This is the loading-screen shape: the session is idle — no input, no animation, nothing dirty,
@@ -234,6 +213,7 @@ fn the_fallback_runs_the_work_on_the_submitting_thread() {
 /// slot until something unrelated drives a frame. The wake schedules; it must not apply.
 #[test]
 fn a_completed_task_wakes_an_idle_session() {
+    let _mode = POOL_MODE.lock().unwrap_or_else(|poison| poison.into_inner());
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     let _ambient = ambient_guard(&runtime);
     let wakes = Arc::new(AtomicUsize::new(0));
