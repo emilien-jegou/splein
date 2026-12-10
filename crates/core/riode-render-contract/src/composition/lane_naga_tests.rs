@@ -5,14 +5,7 @@ use super::super::imports::*;
 use riode::foundation::LayerPaint;
 use super::super::naga_tests::card;
 use super::super::test_support;
-use super::super::{compose_group, compose_lane, Fusion, GroupPhase, Lane};
-
-/// The payload stride a batch stages into: the ring's alignment, which is what
-/// `renderer/buffers/uniforms.rs::alloc_uniform_offset` hands out and what the shader pads its
-/// `ParamSlot` out to.
-fn batch_stride(total_uniform_size: usize) -> u32 {
-    u32::try_from(total_uniform_size.max(16).div_ceil(256) * 256).expect("a stride a u32 can hold")
-}
+use super::super::{compose_lane, Fusion, GroupPhase, Lane};
 
 /// The lane R22's draw uses: geometry and payload read out of ring slots by instance index.
 ///
@@ -25,15 +18,12 @@ fn batch_stride(total_uniform_size: usize) -> u32 {
 #[test]
 fn a_batched_surface_card_validates() {
     let paint = card();
-    let single = compose_group(&paint, GroupPhase::Surface, 0, Fusion::Fused);
     let batched = compose_lane(
         &paint,
         GroupPhase::Surface,
         0,
         Fusion::Fused,
-        Lane::Instances {
-            stride: batch_stride(single.total_uniform_size),
-        },
+        Lane::Instances,
     );
     test_support::validate("batched card surface", &batched.wgsl);
     assert!(batched.lane.is_instanced());
@@ -70,7 +60,7 @@ fn a_batched_group_with_no_payload_validates() {
         GroupPhase::Surface,
         0,
         Fusion::Fused,
-        Lane::Instances { stride: 256 },
+        Lane::Instances,
     );
     assert_eq!(batched.total_uniform_size, 0, "this probe assumed no payload");
     test_support::validate("batched empty surface", &batched.wgsl);

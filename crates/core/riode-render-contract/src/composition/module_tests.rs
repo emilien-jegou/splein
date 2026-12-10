@@ -53,7 +53,7 @@ fn the_level_map_scales_by_the_capture_ratio() {
 #[test]
 fn the_surface_quad_declares_its_vertex_count_once() {
     // Both lanes: the corner table is one text, and a second copy of it is what this pins.
-    for lane in [Lane::One, Lane::Instances { stride: 256 }] {
+    for lane in [Lane::One, Lane::Instances] {
         let source = super::surface::surface_vertex(lane);
         assert_quad_declares_its_vertex_count(&source);
     }

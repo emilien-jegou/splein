@@ -92,18 +92,29 @@ pub enum Lane {
     #[default]
     One,
     /// N elements per draw: both blocks are storage arrays of ring slots.
-    Instances {
-        /// Bytes from one instance's payload slot to the next: the ring's alignment, and what the
-        /// shader pads its `ParamSlot` out to.
-        stride: u32,
-    },
+    Instances,
 }
 
 impl Lane {
     /// Whether a module built for this lane reads its blocks out of arrays.
     pub fn is_instanced(self) -> bool {
-        matches!(self, Lane::Instances { .. })
+        matches!(self, Lane::Instances)
     }
+}
+
+/// The ring's slot alignment, and therefore the stride between one instance's payload and the
+/// next.
+///
+/// One definition with two readers, because they have to agree: the composer pads the shader's
+/// `ParamSlot` out to it, and the engine's ring hands out slots one of these apart
+/// (`renderer/buffers/uniforms.rs::alloc_uniform_offset`). A shader padded to a different stride
+/// than the ring allocates reads the neighbouring instance's parameters — which draws, so it is a
+/// wrong picture rather than an error.
+pub const PARAM_SLOT_BYTES: usize = 256;
+
+/// Bytes one instance's payload occupies, for a group whose block is `total_uniform_size` bytes.
+pub fn param_slot_bytes(total_uniform_size: usize) -> usize {
+    total_uniform_size.max(16).div_ceil(PARAM_SLOT_BYTES) * PARAM_SLOT_BYTES
 }
 
 /// What a group starts its colour from.

@@ -90,8 +90,8 @@ pub(super) fn push_uniform_declaration(
             ));
             wgsl.push_str("\nfn param(i: u32) -> vec4<f32> {\n    return uniforms.data[i];\n}\n");
         }
-        super::Lane::Instances { stride } => {
-            wgsl.push_str(&param_slot(lanes, stride));
+        super::Lane::Instances => {
+            wgsl.push_str(&param_slot(lanes, super::param_slot_bytes(total)));
             wgsl.push_str(&format!(
                 "\n@group(1) @binding({binding}) var<storage, read> inst_params: array<ParamSlot>;\n"
             ));
@@ -104,8 +104,8 @@ pub(super) fn push_uniform_declaration(
 
 /// One instance's payload, padded out to the ring's slot stride so an array of these is one array
 /// of instances.
-fn param_slot(lanes: usize, stride: u32) -> String {
-    let pad = (stride as usize / 16).saturating_sub(lanes);
+fn param_slot(lanes: usize, stride: usize) -> String {
+    let pad = (stride / 16).saturating_sub(lanes);
     let padding = if pad == 0 {
         String::new()
     } else {

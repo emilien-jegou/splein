@@ -91,7 +91,7 @@ pub(crate) fn surface_vertex(lane: Lane) -> String {
         Lane::One => format!(
             "\n@group(0) @binding(0) var<uniform> geo: ElementGeo;\n\n{VERTEX_OUTPUT_ONE}\n@vertex\nfn vs_main(@builtin(vertex_index) ix: u32) -> VertexOutput {{{SURFACE_QUAD}    return out;\n}}\n"
         ),
-        Lane::Instances { .. } => format!(
+        Lane::Instances => format!(
             "{}\n{VERTEX_OUTPUT_INSTANCES}\n@vertex\nfn vs_main(@builtin(vertex_index) ix: u32, @builtin(instance_index) instance: u32) -> VertexOutput {{\n    let geo = inst_geo[instance].geometry;{SURFACE_QUAD}    out.instance = instance;\n    return out;\n}}\n",
             instanced_geo()
         ),
@@ -136,7 +136,7 @@ pub(crate) fn surface_prologue(lane: Lane) -> String {
 fn fragment_instance(lane: Lane) -> String {
     match lane {
         Lane::One => String::new(),
-        Lane::Instances { .. } => {
+        Lane::Instances => {
             "    instance = in.instance;\n    geo = inst_geo[instance].geometry;\n".to_owned()
         }
     }
