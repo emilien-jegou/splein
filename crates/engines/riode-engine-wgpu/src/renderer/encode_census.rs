@@ -54,6 +54,13 @@ pub struct EncodeCensus {
     /// they are otherwise. Zero would mean bindless buys nothing on this frame; the number is
     /// what it would buy, in draws.
     pub texture_blocked: u32,
+    /// Draws an instance lane would have merged, and the per-element path did not: material
+    /// surfaces of the same program and payload whose only difference is where they sit.
+    ///
+    /// The third counterfactual, and the one that bounds the ordinary UI case — a page of cards of
+    /// one style. Zero means the frame's surfaces are all distinct programs and the lane would buy
+    /// nothing; the number is what it would buy, in draws.
+    pub instance_blocked: u32,
     /// Draws skipped because the op's own clip excludes all of its geometry.
     ///
     /// Reads beside `draws`: both are draws the op stream asked for, and only one of them was
@@ -114,6 +121,7 @@ impl EncodeCensus {
         self.draws += other.draws;
         self.merged += other.merged;
         self.texture_blocked += other.texture_blocked;
+        self.instance_blocked += other.instance_blocked;
         self.culled += other.culled;
         self.culled_layers += other.culled_layers;
         self.compositions += other.compositions;
@@ -159,6 +167,7 @@ thread_local! {
         draws: 0,
         merged: 0,
         texture_blocked: 0,
+        instance_blocked: 0,
         culled: 0,
         culled_layers: 0,
         compositions: 0,

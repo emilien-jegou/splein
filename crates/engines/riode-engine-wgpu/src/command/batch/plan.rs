@@ -20,7 +20,7 @@ mod run;
 mod run_index;
 use run_index::RunIndex;
 use bounds::op_bounds;
-use key::{op_key, op_key_without_texture};
+use key::{instance_key, op_key, op_key_without_texture};
 use run::{flush_run, RunStats};
 
 /// Result counters for one planning pass.
@@ -32,6 +32,15 @@ pub(crate) struct PlanStats {
     /// Draws that a bindless lane would have merged and the per-draw texture bind did not: two
     /// glyph runs on different atlas pages, or two images, alike in everything else.
     pub texture_blocked: usize,
+    /// Material surfaces that an instance lane would have merged into one draw: the same program
+    /// and payload, disjoint bounds, and a scissor that says nothing their own geometry does not.
+    ///
+    /// The second counterfactual, beside `texture_blocked`, and the measurement R22 was missing:
+    /// the audit called the missing instance lane a capability gap and no number in this tree said
+    /// what it costs. One draw each is what the planner does today, because a surface keys on the
+    /// scissor it derived from its own region — so the count is "draws whose only difference is
+    /// where they sit".
+    pub instance_blocked: usize,
 }
 
 struct Item {
@@ -40,6 +49,9 @@ struct Item {
     /// `key` with the texture dropped: equal here and not above means the texture is the only
     /// thing keeping two draws apart.
     key_without_texture: u64,
+    /// `key` with the placement dropped, for a surface an instance lane could take: equal here
+    /// means placement is the only thing keeping two draws apart.
+    instance: Option<u64>,
     order: usize,
 }
 
@@ -76,6 +88,10 @@ mod page_tests;
 #[cfg(test)]
 #[path = "plan/order_tests.rs"]
 mod order_tests;
+
+#[cfg(test)]
+#[path = "plan/instance_tests.rs"]
+mod instance_tests;
 
 #[cfg(test)]
 #[path = "plan/test_support.rs"]
@@ -125,10 +141,12 @@ impl Batch {
             index.insert(bounds);
             let key = op_key(&op);
             let key_without_texture = op_key_without_texture(&op);
+            let instance = instance_key(&op);
             run.push(Item {
                 op,
                 key,
                 key_without_texture,
+                instance,
                 order,
             });
             order += 1;
@@ -156,6 +174,7 @@ impl Batch {
             draws_after: self.ops.len(),
             merged: stats.merged,
             texture_blocked: stats.texture_blocked,
+            instance_blocked: stats.instance_blocked,
         }
     }
 }

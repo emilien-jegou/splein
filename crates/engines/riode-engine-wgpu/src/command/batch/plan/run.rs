@@ -1,18 +1,21 @@
-// Responsibility: One reorder run's emission, and the draws the texture alone kept apart.
+// Responsibility: One reorder run's emission, and the draws only a missing lane kept apart.
 
 use super::*;
+use rustc_hash::FxHashSet;
 
-/// What one run contributed: draws merged, and draws the texture alone kept apart.
+/// What one run contributed: draws merged, and draws only one missing lane kept apart.
 #[derive(Clone, Copy, Default)]
 pub(super) struct RunStats {
     pub(super) merged: usize,
     pub(super) texture_blocked: usize,
+    pub(super) instance_blocked: usize,
 }
 
 impl RunStats {
     pub(super) fn absorb(&mut self, run: RunStats) {
         self.merged += run.merged;
         self.texture_blocked += run.texture_blocked;
+        self.instance_blocked += run.instance_blocked;
     }
 }
 
@@ -54,8 +57,12 @@ pub(super) fn flush_run(
     run.sort_by_key(|item| (item.key, item.order));
     let mut stats = RunStats::default();
     let mut last: Option<(u64, u64)> = None;
+    // Instance keys already seen in this run: a run's members are pairwise disjoint by
+    // construction, so a repeat is one draw an instance lane would have issued.
+    let mut instanced: FxHashSet<u64> = FxHashSet::default();
     for item in run.drain(..) {
         let copied = copy_op(&item.op, src, out);
+        note_instance(&mut instanced, &item, &mut stats);
         if let Some((last_key, last_key_without_texture)) = last {
             if last_key == item.key
                 && new_ops
@@ -78,4 +85,13 @@ pub(super) fn flush_run(
         new_ops.push(copied);
     }
     stats
+}
+
+/// Counts a surface a rank earlier in the run already claimed: one draw an instance lane would issue.
+fn note_instance(seen: &mut FxHashSet<u64>, item: &Item, stats: &mut RunStats) {
+    if let Some(key) = item.instance {
+        if !seen.insert(key) {
+            stats.instance_blocked += 1;
+        }
+    }
 }

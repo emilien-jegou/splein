@@ -125,12 +125,12 @@ impl WgpuRenderer {
         self.reserve_material_rings();
         self.trace_coverage();
         encode_census::merged(plan.merged);
-        encode_census::texture_blocked(plan.texture_blocked);
+        encode_census::blocked(plan.texture_blocked, plan.instance_blocked);
         riode::runtime::frame_trace::event(
             "raster.plan",
             format_args!(
-                "draws_before={} draws_after={} merged={} texture_blocked={}",
-                plan.draws_before, plan.draws_after, plan.merged, plan.texture_blocked
+                "draws_before={} draws_after={} merged={} texture_blocked={} instance_blocked={}",
+                plan.draws_before, plan.draws_after, plan.merged, plan.texture_blocked, plan.instance_blocked
             ),
         );
         let (upload_bytes, upload_cpu_ns) = self.flush_uploads(measure_renderer_timing);

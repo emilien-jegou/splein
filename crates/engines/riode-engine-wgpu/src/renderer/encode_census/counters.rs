@@ -31,10 +31,18 @@ pub(crate) fn culled_layer() {
     }
 }
 
-/// The plan found `count` draws the texture alone kept apart.
-pub(crate) fn texture_blocked(count: usize) {
+/// The plan found draws that a lane it does not have would have merged: the texture's, and the
+/// instance record's.
+///
+/// One call for both, because they are one question asked of one frame — "what is the planner
+/// leaving on the table, and which lane would take it" — and a frame that reports one without the
+/// other reads as if the other cost nothing.
+pub(crate) fn blocked(texture: usize, instance: usize) {
     if enabled() {
-        update(|census| census.texture_blocked += counts::fitted(count));
+        update(|census| {
+            census.texture_blocked += counts::fitted(texture);
+            census.instance_blocked += counts::fitted(instance);
+        });
     }
 }
 

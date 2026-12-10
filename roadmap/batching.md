@@ -34,6 +34,25 @@ feature that will only add draws.
   - Gate: a probe that compiles N boxes sharing one program and asserts the planned op stream holds
     one `SurfaceDirect` with N instances rather than N ops; plus the existing renderer smoke path still
     drawing identical pixels for a single-surface scene.
+  - **The counter landed 2026-12-10** (`encode_census::instance_blocked`, probed by
+    `command/batch/plan/instance_tests.rs`), and it changed what this item is. The planner could never
+    even *consider* two boxes as one program: `material()` derives a surface's scissor from its own
+    region, so the scissor is part of `op_key` and four boxes of one paint carry four keys. Measured
+    on a planner probe: 4 boxes of one program plan to **4 draws, 0 merged, 3 counted as
+    instance-blocked** — three draws a lane would have issued once. The counter keys on the paint
+    (program + payload) with the placement dropped, and refuses the pairs a single draw cannot hold:
+    a scissor tighter than the box (an ancestor clip), or a pass whose `needs()` is anything but
+    `NONE`. Two paints *built alike* also read zero, because program identity is the shared pass
+    list's address — so the lane's win is bounded by how many surfaces clone one paint, and the
+    census now says that per frame instead of us guessing.
+  - **What the lane actually costs, in this tree:** geo and uniforms both reach the shader as
+    *per-draw dynamic offsets* (`renderer/buffers/uniforms.rs::alloc_geo_offset`,
+    `alloc_uniform_offset`), one 256-byte geo slot and one callee-sized uniform slot per draw. An
+    instance record therefore has to be readable per instance *by the shader*, which means either a
+    vertex-step buffer or a `@builtin(instance_index)` read of a storage buffer — a change to the
+    composed prelude every module is written against, not a change to the planner. So this item is
+    the same session as A12 (the paint ABI) and not a separate one, and the counter above is its
+    acceptance number.
 
 ## Decisions that bind
 

@@ -20,7 +20,7 @@ fn hash_scissor(scissor: &Option<ResolvedRect>, h: &mut FxHasher) {
 /// Sound because the key never outlives the paint it names — a plan is built and executed inside
 /// one frame, against ops that hold these `Arc`s — so no address can be reused while it is in a
 /// key. A persistent (cross-frame) batch cache would need a content id instead.
-fn paint_key(paint: &LayerPaint) -> u64 {
+pub(super) fn paint_key(paint: &LayerPaint) -> u64 {
     let mut h = FxHasher::default();
     let pointers = [
         paint
@@ -112,4 +112,46 @@ pub(super) fn op_key(op: &Op) -> u64 {
         Op::BeginLayer { .. } | Op::EndLayer { .. } => 6u8.hash(&mut h),
     }
     h.finish()
+}
+
+/// Whether a surface paint is one program's single pass that reads nothing but its own uniforms.
+///
+/// This is the whole predicate an instance lane would need, and every fact in it is already on the
+/// trait rather than declared for the lane: the program is [`Pass::body`] (a `&'static str`, so
+/// identical text is identical program), the payload is `param_lanes()`, and `needs()` is the entire
+/// vocabulary a pass has for reading anything but numbers. A pass that samples its content or a
+/// capture needs a target of its own per element, which is what an instance record cannot carry.
+fn instanceable(paint: &LayerPaint) -> bool {
+    paint
+        .surface
+        .as_ref()
+        .is_some_and(|chain| matches!(chain.passes(), [pass] if pass.needs() == riode::foundation::Needs::NONE))
+}
+
+/// The key two material surfaces would group on if the planner had an instance lane: the program
+/// and its payload, and nothing about where the surface sits.
+///
+/// This is [`op_key_without_texture`]'s shape one kind over — a counterfactual, not a plan. What it
+/// drops is `op_key`'s scissor, and that is what makes the counter honest: `material()` derives a
+/// surface's scissor from its own region, so two boxes of the same paint carry *different* scissors
+/// and `op_key` can never place them in one group. Dropping it is only sound when the scissor says
+/// nothing the geometry does not — a scissor that is the region, or none at all. An ancestor clip
+/// tighter than the region is real state one draw cannot hold for two boxes, so it answers `None`.
+pub(super) fn instance_key(op: &Op) -> Option<u64> {
+    let Op::SurfaceDirect {
+        region,
+        paint,
+        scissor,
+        ..
+    } = op
+    else {
+        return None;
+    };
+    if !instanceable(paint) || scissor.is_some_and(|clip| clip != *region) {
+        return None;
+    }
+    let mut h = FxHasher::default();
+    8u8.hash(&mut h);
+    paint_key(paint).hash(&mut h);
+    Some(h.finish())
 }
