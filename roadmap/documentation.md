@@ -665,6 +665,16 @@ Ten page defects came out of the half that had never been compiled:
 
 ## Queued from features
 
+- [ ] **`67Accessibility` — the tree is served, and focus is live.** `accessibility.md` closed
+  (2026-12-10): `.extension(riode::atspi_host())` (feature `a11y`, forwarded by `riode-shared`) serves
+  the declared tree over AT-SPI from a backend thread, and focus is a publication the input router
+  makes (`publish_focus`, projected as `AccessibleNode::focused` and reported as AT-SPI's `focused`
+  state). The page still teaches only the declaration record — it needs *what publishes it*: the one
+  line an app writes, that the tree is re-sampled per frame and re-published only when it differs,
+  that `GetItems` from `/org/a11y/atspi/accessible/root` is the whole served surface (`EXPOSED`), and
+  that focus is projected rather than declared, so a control cannot lie about it. The gate's own
+  honesty note belongs there too: the socket and the drain loop are proven headless, the bus itself
+  only on a desktop that runs one.
 - [ ] **`66Images` — the cut, and `shape` as a value.** `<img squircle=12 />` now cuts the picture's
   own pixels: a leaf's shape stops being paint and becomes the crop of the replaced quad, and the
   page teaches `rounded`/`squircle`/`shape="rounded tl tr br bl"` as the three spellings of it, next
