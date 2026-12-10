@@ -83,9 +83,7 @@ impl ShapeWatch {
     /// the facts it had before the first of them, so a fact set and unset inside the frame agrees with
     /// the baseline again — correctly, because the partition it was built from is still right.
     pub(crate) fn note_touch(&mut self, id: NodeId, node: &LayoutNode) {
-        if !self.touched.contains_key(&id) {
-            self.touched.insert(id, shape_facts(node));
-        }
+        self.touched.entry(id).or_insert_with(|| shape_facts(node));
     }
 
     /// Records that the structure moved: a slot was filled, freed or relinked.

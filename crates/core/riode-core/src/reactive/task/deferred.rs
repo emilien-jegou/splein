@@ -5,7 +5,7 @@
 //! the task slots, it knows which frame will try again, and it is the thing that must not be
 //! left reporting work forever.
 
-use super::pool::{self, Deferred, QUEUE_CAP};
+use super::pool::{self, QUEUE_CAP};
 use super::TaskId;
 
 /// How many frames a job the pool refused may wait for admission.

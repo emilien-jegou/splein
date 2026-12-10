@@ -1,7 +1,6 @@
 // Single responsibility: Reactive signal dependency graph, batches, and notification dispatch.
 
 use crate::foundation::snapshot::GeometrySnapshot;
-use crate::foundation::Key;
 use crate::reactive::id::{BuildTag, SignalId, SubscriberId};
 use crate::reactive::observer::Observer;
 use crate::reactive::scope_identity::ScopeIdentity;
@@ -316,7 +315,7 @@ pub struct ReactiveRuntime {
         FxHashMap<crate::reactive::task::TaskId, Box<dyn crate::reactive::task::TaskSlot>>,
     /// Handed to workers as their completion stamp, so results apply in the
     /// order they were produced rather than the order they were spawned.
-    pub(crate) task_clock: std::sync::Arc<AtomicU64>,
+    pub(crate) task_clock: Arc<AtomicU64>,
     pub(crate) next_task_id: u64,
     /// Jobs the pool refused, waiting for a frame that can admit them.
     pub(crate) deferred: super::task::DeferredJobs,
@@ -551,7 +550,7 @@ impl ReactiveRuntime {
             watched: FxHashSet::default(),
             post_layout: RefCell::new(PostLayout::new()),
             task_slots: FxHashMap::default(),
-            task_clock: std::sync::Arc::new(AtomicU64::new(0)),
+            task_clock: Arc::new(AtomicU64::new(0)),
             next_task_id: 0,
             deferred: super::task::DeferredJobs::default(),
             rejected_tasks: 0,

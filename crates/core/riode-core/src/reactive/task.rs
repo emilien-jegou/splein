@@ -5,7 +5,10 @@ mod deferred;
 #[path = "task/pool.rs"]
 mod pool;
 
-pub(crate) use deferred::{DeferredJobs, DEFER_FRAMES};
+pub(crate) use deferred::DeferredJobs;
+// Only the admission probe reads the window: the frame loop asks the queue, not the constant.
+#[cfg(test)]
+pub(crate) use deferred::DEFER_FRAMES;
 
 use super::ambient;
 use super::runtime::ReactiveRuntime;

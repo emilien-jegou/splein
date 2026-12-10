@@ -53,10 +53,10 @@ macro_rules! impl_flow_prop {
 }
 
 impl_flow_prop!(
-    crate::foundation::Direction,
-    crate::foundation::Distribution,
-    crate::foundation::Alignment,
-    crate::foundation::Gap,
+    Direction,
+    Distribution,
+    Alignment,
+    Gap,
     crate::foundation::FlowWrap,
     crate::foundation::Place,
     crate::foundation::Anchor,
@@ -82,9 +82,9 @@ impl IntoProp<Option<u32>> for u32 {
 
 /// A number where the field takes a constructed value: `gap=8.0` is `Gap::both(8.0)`, the same
 /// conversion `Gap::from` does for the integer spellings.
-impl IntoProp<crate::foundation::Gap> for f32 {
-    fn into_prop(self) -> Prop<crate::foundation::Gap> {
-        Prop::Static(crate::foundation::Gap::both(self))
+impl IntoProp<Gap> for f32 {
+    fn into_prop(self) -> Prop<Gap> {
+        Prop::Static(Gap::both(self))
     }
 }
 

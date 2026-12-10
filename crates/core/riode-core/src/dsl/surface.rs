@@ -12,7 +12,6 @@ use crate::input::{
     Propagation, WheelInfo,
 };
 use crate::reactive::prop::Prop;
-use crate::reactive::Observer;
 use crate::tree::binding::NodeBindings;
 use crate::tree::{DirtyFlags, NodeId};
 use std::rc::Rc;
