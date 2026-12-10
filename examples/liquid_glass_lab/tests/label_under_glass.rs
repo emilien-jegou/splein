@@ -112,6 +112,7 @@ fn label_run() -> GlyphRun {
                     x: i as f32 * advance,
                     y: size,
                     font: 0,
+                    size,
                 })
                 .collect(),
         }],

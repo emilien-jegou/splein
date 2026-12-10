@@ -23,6 +23,7 @@ fn word_line_clustered(content: &str, base: usize, x0: f32, top: f32, height: f3
             glyph_id: c as u32,
             point: riode_core::foundation::Point::new(x, top + height * 0.8),
             advance: 10.0,
+            size: 16.0,
             cluster: byte,
             cache_key: super::super::GlyphKey(byte as u64),
             font_blob: 0,

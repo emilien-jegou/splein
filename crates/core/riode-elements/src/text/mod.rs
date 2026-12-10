@@ -501,6 +501,48 @@ mod run_tests {
         }
     }
 
+    /// A span's *size* survives lowering: a 24 px span inside a 12 px paragraph advances from the
+    /// styled run and rasterizes at 24 px.
+    ///
+    /// The glyph identity already hashed the run's size, but the size itself was dropped on the way
+    /// out — every glyph took its line's base size, so the renderer asked for 12 px coverage of a
+    /// glyph whose advances were shaped at 24. The size is now per glyph, on both sides of the scene
+    /// boundary.
+    #[test]
+    fn a_span_keeps_its_own_raster_size_through_the_scene() {
+        let ctx = TextContext::new();
+        ctx.load_font(include_bytes!("../../assets/inter-var.ttf"));
+        let cfg = TextConfig {
+            content: "plain BIG plain".to_string(),
+            size: 12.0,
+            spans: vec![TextSpan::new(6, 9).size(24.0)],
+            ..TextConfig::default()
+        };
+        let layout = ctx.shape_config(&cfg, Constraints::loose(400.0, f32::INFINITY), false);
+        let in_span = |cluster: usize| (6..9).contains(&cluster);
+
+        let shaped = layout.lines[0].glyphs.as_slice();
+        assert!(
+            shaped.iter().any(|g| in_span(g.cluster) && g.size == 24.0),
+            "the shaped glyph kept its run's size"
+        );
+        assert!(
+            shaped.iter().any(|g| !in_span(g.cluster) && g.size == 12.0),
+            "the surrounding text kept the paragraph's size"
+        );
+
+        // The same answer after projection: what the engine rasterizes from.
+        let projected = layout.run.lines[0].glyphs.as_slice();
+        assert!(
+            projected.iter().any(|g| g.size == 24.0),
+            "the scene dropped the span's size and left the line's"
+        );
+        assert!(
+            projected.iter().any(|g| g.size == 12.0),
+            "the scene flattened every glyph to one size"
+        );
+    }
+
     /// A span's style reaches the shaper: the bytes inside the span shape to
     /// different glyphs than the same text at the base weight (T5.3).
     #[test]

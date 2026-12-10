@@ -70,6 +70,7 @@ fn run(size: f32, lines: usize, glyphs_per_line: usize, phase: f32) -> GlyphRun 
                 x: i as f32 * advance + phase,
                 y: 0.0,
                 font: 0,
+                size,
             })
             .collect(),
     };

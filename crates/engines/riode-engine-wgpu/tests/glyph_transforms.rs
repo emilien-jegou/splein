@@ -62,6 +62,7 @@ fn run() -> GlyphRun {
                     x: i as f32 * SIZE * 0.6,
                     y: 0.0,
                     font: 0,
+                    size: SIZE,
                 })
                 .collect(),
         }],

@@ -121,6 +121,7 @@ mod tests {
                 glyph_id: 0,
                 point: Point::default(),
                 advance,
+                size: 10.0,
                 cluster,
                 cache_key: crate::text::glyph::GlyphKey(0),
                 font_blob: 0,

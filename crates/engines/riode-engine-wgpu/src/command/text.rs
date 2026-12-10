@@ -184,12 +184,13 @@ impl Batch {
                 };
 
                 let phase = qx | (qy << 2);
-                let atlas_key = GlyphRasterizer::atlas_key(font, g.id, line.font_size);
+                // The glyph's own size, not the line's: a line may mix sized runs.
+                let atlas_key = GlyphRasterizer::atlas_key(font, g.id, g.size);
                 let mut rastered: Option<(AtlasEntry, i32, i32)> = None;
                 raster.raster_exact_scaled(
                     font,
                     g.id,
-                    line.font_size,
+                    g.size,
                     qx,
                     qy,
                     raster_scale,

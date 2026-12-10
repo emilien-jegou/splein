@@ -207,6 +207,7 @@ pub(crate) fn extract_lines(engine: &ParleyEngine, x: &Extraction<'_>) -> (Vec<S
                     glyph_id: g.id,
                     point: Point::new(g.x, line_top + g.y),
                     advance: g.advance,
+                    size: run.font_size(),
                     cluster,
                     cache_key: opaque_key,
                     font_blob: blob,
@@ -409,6 +410,7 @@ pub(crate) fn build_glyph_run_if(
                 id: g.glyph_id,
                 x: g.point.x,
                 y: g.point.y,
+                size: g.size,
                 font: font_idx,
             });
         }

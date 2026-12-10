@@ -93,6 +93,12 @@ pub struct GlyphPoint {
     pub y: f32,
     /// Index into [`GlyphRun::fonts`].
     pub font: u16,
+    /// The size this glyph was shaped at, in logical pixels.
+    ///
+    /// Per glyph, not per line: a visual line can mix sizes, and a rasterizer that read
+    /// [`GlyphLine::font_size`] for every glyph would draw a 24 px span's glyphs from 12 px coverage
+    /// while their advances stayed correct.
+    pub size: f32,
 }
 
 /// One laid-out line of glyphs with the metrics a rasterizer needs to place it.

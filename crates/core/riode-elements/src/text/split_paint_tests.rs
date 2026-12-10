@@ -15,6 +15,7 @@ fn one_line(n: usize) -> Arc<TextLayout> {
             glyph_id: 65 + i as u32,
             point: Point::new(i as f32 * 10.0, 12.0),
             advance: 10.0,
+            size: 16.0,
             cluster: i,
             cache_key: super::super::GlyphKey(i as u64),
             font_blob: 0,

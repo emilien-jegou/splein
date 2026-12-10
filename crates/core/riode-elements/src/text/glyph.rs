@@ -12,6 +12,12 @@ pub struct ShapedGlyph {
     pub glyph_id: u32,
     pub point: Point,
     pub advance: f32,
+    /// The size this glyph was shaped at — its *run's* size, which a line does not share.
+    ///
+    /// A visual line is not a font/size run: a 24 px span inside a 12 px paragraph advances and
+    /// places from the styled run but rasterizes at its own size. Carrying it per glyph is what keeps
+    /// that true after the line is projected into the scene.
+    pub size: f32,
     pub cluster: usize,
     pub cache_key: GlyphKey,
     /// Index of the resolved font blob used to render this glyph.
