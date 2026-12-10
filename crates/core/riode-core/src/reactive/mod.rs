@@ -147,6 +147,9 @@ pub use id::{SignalId, SubscriberId};
 pub use observer::Observer;
 pub use prop::{IntoProp, Prop, PropDefault, PropIdentity};
 pub use readable::{Readable, SignalRead};
+pub mod census;
+
+pub use census::ResourceCensus;
 pub use runtime::{run_post_layout, tick, PostLayoutId, ReactiveRuntime};
 pub use signal::Signal;
 pub use task::{

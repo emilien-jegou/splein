@@ -33,18 +33,30 @@ another keeps settling (the shape a set reset breaks first).
 
 What the row below counts is A02 and A10.
 
-- [ ] 🧱 [adversarial/A02] **One owning lifetime for component resources** — teardown is a collection of exceptions: hook
-      cells, tickers, post-layout callbacks, task handles, portals and focus stops each have their own
-      retirement path, and `drop_instance_subtree_state` reaches the ones it knows about.
-  - Why: a resource that is only released because every path remembered it is a leak waiting for the
-    next resource kind. `never-crash.md`'s policy and `audit-defensive.md`'s gates are the shape this
-    wants: one owner, and a type that makes forgetting impossible.
+- [ ] 🧱 [adversarial/A02] **One owning lifetime for component resources** — narrowed 2026-12-10 to the structure it still
+      owes. The acceptance instrument now exists and passes: `ReactiveRuntime::census` is one value
+      covering every registry the runtime retains (`reactive/census.rs`: signals, effects, listeners,
+      computed, the three link tables, hook instances, keyed slots, owned scopes, tickers, post-layout,
+      tasks, departures), and `tests/resource_census_probe.rs` mounts a body that spends a hook cell,
+      a keyed slot, an effect, an interval and a post-layout callback, replaces the root with one that
+      holds nothing, and asserts the *whole* census is back where it was — plus that an idle frame
+      cannot move it (a census that counts something chaotic would pass the first probe and mean
+      nothing) and that a signal the caller holds is not taken. Two of those kinds registered nothing
+      under this construction — `use_effect` and `use_interval` both censused zero — so their release
+      is still only witnessed by their own probes, not by the census; that is the one coverage hole to
+      close first. What the item still owns is the shape: teardown remains hook cells, tickers,
+      post-layout callbacks, task handles, portals and focus stops each with their own retirement path,
+      and `drop_instance_subtree_state` reaching the ones it knows about.
+  - Why it stays open: a resource that is only released because every path remembered it is a leak
+    waiting for the next resource kind — and the census measures today's lucky answer, it does not
+    make the next kind safe. `never-crash.md`'s policy and `audit-defensive.md`'s gates are the shape
+    this wants: one owner, and a type that makes forgetting impossible.
   - Where: `crates/core/riode-core/src/reactive/hooks.rs` (`drop_instance_subtree_state`),
     `runtime/{tickers,post_layout}.rs`, `reactive/task.rs`, `dsl/portal_registry.rs`,
     `crates/ui/riode-input/src/controller.rs`.
-  - Gate: a census probe mounts a subtree that allocates one of each resource kind, unmounts it, and
-    asserts every registry is back to its pre-mount size — without naming the five kinds in the test,
-    so a sixth kind shows up as a failure to add it to the owner rather than as silence.
+  - Gate: met 2026-12-10 by `tests/resource_census_probe.rs` (see above); what the item now needs is
+    the owner, and a probe that drives it by allocating a kind the runtime does not yet have a
+    retirement path for.
   - Source: `adversarial.md` A02 (the audit's evidence is `reactive/hooks.rs`, `runtime/`,
     `dsl/portal_registry.rs`; the item has not been re-verified here since that audit).
 

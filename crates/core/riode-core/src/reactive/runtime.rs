@@ -1,6 +1,7 @@
 // Single responsibility: Reactive signal dependency graph, batches, and notification dispatch.
 
 use crate::foundation::snapshot::GeometrySnapshot;
+use crate::reactive::census::ResourceCensus;
 use crate::reactive::id::{BuildTag, SignalId, SubscriberId};
 use crate::reactive::observer::Observer;
 use crate::reactive::scope_identity::ScopeIdentity;
@@ -364,6 +365,10 @@ impl PostLayout {
         self.next_id += 1;
         self.entries.push((id, owner, work));
         id
+    }
+
+    fn len(&self) -> usize {
+        self.entries.len()
     }
 
     fn remove(&mut self, id: PostLayoutId) -> bool {
@@ -1170,6 +1175,32 @@ impl ReactiveRuntime {
         let mut scopes: FxHashSet<&ScopeIdentity> = self.hook_states.keys().collect();
         scopes.extend(self.keyed_hook_states.keys());
         scopes.len()
+    }
+
+    /// Everything this runtime retains, counted by kind.
+    ///
+    /// The acceptance question "did unmounting release its resources" is not answerable one registry
+    /// at a time: a component that allocates a cell, an effect, a ticker and a task can release three
+    /// of the four and look fine from any single count. This is the whole set, so a probe compares one
+    /// value against the value it took before the subtree mounted — see [`ResourceCensus`].
+    #[must_use]
+    pub fn census(&self) -> ResourceCensus {
+        ResourceCensus {
+            signals: self.values.iter().filter(|slot| slot.value.is_some()).count(),
+            effects: self.effects.len(),
+            listeners: self.listeners.len(),
+            computed: self.computed_recompute.len(),
+            observer_links: self.subscribers.values().map(smallvec::SmallVec::len).sum(),
+            computed_links: self.computed_sources.values().map(|sources| sources.len()).sum(),
+            effect_links: self.effect_sources.values().map(|sources| sources.len()).sum(),
+            hook_instances: self.hook_instance_count(),
+            keyed_hook_slots: self.keyed_hook_states.values().map(FxHashMap::len).sum(),
+            owned_scopes: self.scope_nodes.len(),
+            tickers: self.tickers.len(),
+            post_layout: self.post_layout.borrow().len(),
+            tasks: self.task_slots.len(),
+            departures: self.component_departures.len(),
+        }
     }
 
     /// How many scopes are held by a retained node.
