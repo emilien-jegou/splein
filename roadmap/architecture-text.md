@@ -203,7 +203,12 @@ mid-frame repack refusal landed on this branch, so they are not here). T03 is no
 **refuted 2026-12-17** — the glyph batch key hashes the atlas page and not the colour, and a reorder
 run is a maximal sequence of pairwise-disjoint draws measured over padded vertex bounds, so an
 overlapping run can never join the one being sorted. `plan/order_tests.rs` now pins it with a pair of
-runs whose keys sort against their declaration order and which overlap by eight pixels. Each cites the audit's evidence
+runs whose keys sort against their declaration order and which overlap by eight pixels. **T05 is
+fixed 2026-12-17**: the "phantom blank line" cleanup was deleting lines the source wrote, and the
+phantom it was written for does not exist (measured: Parley emits exactly `breaks + 1` visual lines).
+The collapse is gone, `runs.rs::restack_lines` keeps only the geometry, and
+`text/blank_line_tests.rs` pins the table both ways — the counts, and that a blank line costs a line
+of height. Each cites the audit's evidence
 and has not been re-verified against the tree since that audit — the code paths named are the claim.
 
 - [ ] 🐛 [adversarial/T04] **The caret model is reconstructed from visual glyph order** — selection maps visual
@@ -214,12 +219,6 @@ and has not been re-verified against the tree since that audit — the code path
     leaf), `crates/core/riode-elements/src/text/leaf.rs`.
   - Gate: a selection probe over a ligature and over an RTL run where every caret position is a
     cluster boundary the shaper reported, never an interpolation of glyph x-positions.
-- [ ] 🐛 [adversarial/T05] **Blank-line cleanup is not source-aware** — the "phantom blank line" cleanup drops a
-      trailing newline the source wrote, so a deliberate blank line and an artefact are the same shape.
-  - Why: text that cannot round-trip through editing is text the user cannot trust.
-  - Where: `crates/core/riode-elements/src/text/` (the run/paragraph cleanup), `text/leaf.rs`.
-  - Gate: two runs that differ only by a trailing newline produce different heights, and a round trip
-    through the editable leaf preserves both.
 - [ ] 🧱 [adversarial/T06] **The coverage fallback is not total** — colour glyphs, oversized glyphs and glyphs the
       atlas cannot place are documented as falling back to a coverage mask that cannot represent them.
   - Why: a documented fallback that is not total is a silent blank at exactly the sizes and scripts a

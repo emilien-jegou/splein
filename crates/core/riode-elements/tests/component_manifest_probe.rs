@@ -19,13 +19,15 @@ mod probe {
 
     #[component]
     pub fn Mixer(
-        _volume: f32,
-        #[prop(default = 0.8)] _gain: f32,
+        volume: f32,
+        #[prop(default = 0.8)] gain: f32,
         #[prop(default)] muted: bool,
         #[grammar(paint)] tint: Option<String>,
         children: Vec<riode_core::__contract::Element>,
     ) -> impl IntoElement {
-        let _ = (&tint, &children, muted);
+        // Read so no argument is unused and, more to the point, so their names stay the author's:
+        // this probe's subject is that the manifest lists the spelling the source wrote.
+        let _ = (&volume, &gain, &tint, &children, muted);
         view! { <g /> }
     }
 

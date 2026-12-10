@@ -50,35 +50,24 @@ fn flush_keys(engine: &ParleyEngine, pending: Vec<PendingKey>) {
     }
 }
 
-fn collapse_blank_lines(
-    lines: Vec<ShapedLine>,
-    line_height: f32,
-    text: &str,
-) -> (Vec<ShapedLine>, f32) {
-    let ends_with_break = text.ends_with('\n');
-    let mut kept: Vec<ShapedLine> = Vec::with_capacity(lines.len());
-    let mut kept_off: Vec<f32> = Vec::with_capacity(lines.len());
-    let mut prev_empty = false;
-    for line in lines {
-        let empty = line.glyphs.is_empty();
-        let base_off = line_off(line_height, &line);
-        if empty {
-            if prev_empty {
-                continue;
-            }
-            prev_empty = true;
-        } else {
-            prev_empty = false;
-        }
-        kept_off.push(base_off);
-        kept.push(line);
-    }
-    if !ends_with_break {
-        while kept.last().is_some_and(|l| l.glyphs.is_empty()) {
-            kept.pop();
-            kept_off.pop();
-        }
-    }
+/// Re-stacks the shaped lines onto one uniform line box each.
+///
+/// The line *count* is the shaper's answer and is left alone. Parley emits exactly one visual line
+/// per source line — `breaks + 1` — measured rather than assumed: `"a\n\n"` shapes to three lines,
+/// not two. This used to collapse runs of empty lines "around explicit breaks" instead, which made a
+/// deliberate blank line and a trailing newline the same shape and lost both: two blank lines painted
+/// as one, and a paragraph of three newlines painted as a single line box. That is a source-to-screen
+/// round trip that drops what the source said (T05), so the collapse is gone; only the geometry stays.
+///
+/// The geometry is what the rest of the pipeline needs: selection math is `y / line_height`, so every
+/// line gets `idx * line_height` as its top, its glyphs move with it, and the per-line baseline offset
+/// survives the move.
+fn restack_lines(lines: Vec<ShapedLine>, line_height: f32) -> (Vec<ShapedLine>, f32) {
+    let mut kept: Vec<ShapedLine> = lines;
+    let kept_off: Vec<f32> = kept
+        .iter()
+        .map(|line| line_off(line_height, line))
+        .collect();
     for (idx, (line, off)) in kept.iter_mut().zip(kept_off.iter()).enumerate() {
         let new_top = idx as f32 * line_height;
         let old_top = line.baseline - off;
@@ -230,15 +219,10 @@ pub(crate) fn extract_lines(engine: &ParleyEngine, x: &Extraction<'_>) -> (Vec<S
 
     flush_keys(engine, pending);
 
-    // Collapse phantom blank lines: Parley can emit an empty visual line
-    // around explicit breaks, so one `\n` in the source paints as two line
-    // boxes (a double return). Runs of blanks collapse to one, and a
-    // trailing empty line without a trailing newline is dropped. Wrapped
-    // lines (all non-empty) are untouched. Re-stack on kept index so
-    // selection math (`y / line_height`) stays exact; per-line baseline
-    // offsets are preserved via the `baselines` side table.
-    let (lines, collapsed_width) = collapse_blank_lines(lines, line_height, text);
-    max_line_w = collapsed_width;
+    // Every line the shaper reported is a line the source wrote — none is dropped, and the geometry
+    // is re-stacked so selection math (`y / line_height`) stays exact. See `restack_lines`.
+    let (lines, restacked_width) = restack_lines(lines, line_height);
+    max_line_w = restacked_width;
 
     (lines, max_line_w)
 }
@@ -425,3 +409,7 @@ pub(crate) fn build_glyph_run_if(
         lines: out_lines,
     })
 }
+
+#[cfg(test)]
+#[path = "blank_line_tests.rs"]
+mod blank_line_tests;
