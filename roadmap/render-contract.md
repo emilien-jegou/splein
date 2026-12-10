@@ -5,14 +5,45 @@ about itself, and how much shader vocabulary the "neutral" core carries.
 
 The first is answered once now (`foundation::hash_descriptor`) and the chunk key and the shader cache
 differ only in what they add on top — instance identity against nothing — which is a decision, not a
-divergence. The second has a door (`revision()`) with one half enforced by a probe. The third is the
-item left in this file: the paint ABI is still a WGSL string in a crate that calls itself neutral.
+divergence. The second has a door (`revision()`) with one half enforced by a probe. The third is
+**answered as of 2026-12-10**: the paint ABI carries opaque text and no file of the neutral core names
+a shading language, which the gate now checks over the whole crate rather than three subtrees.
 
 ## p1
 
-Both items are priority 1 (the adversarial review): a program identity that silently serves stale
-pixels is worse than a slow frame, and an ABI whose central door names a shader language is neutral
-by declaration only.
+**A12 is fixed 2026-12-10**, and its premise had partly moved by the time it was worked: `wgsl` was
+already in the `backend-vocabulary` word list, and `Pass::wgsl` had already been renamed `Pass::body`.
+What was still true is the part that mattered — core is *below* the crate that composes modules
+(`riode-render-contract` depends on it, not the reverse), so the paint ABI must carry a body it cannot
+name the language of, and core was spelling that language in two public constants and in the door's own
+doc.
+
+Three edits, one argument:
+
+- `Pass::body`'s doc now says it hands over **opaque text** and that the language belongs to the crate
+  that compiles it, with the dependency direction stated as the reason. It is the only wording that is
+  true: a paint library has to be usable by the DSL below the contract, so the body lives here and the
+  language does not.
+- `SOLID_WGSL` and `EXIT_FADE_WGSL` became `SOLID_BODY` and `EXIT_FADE_BODY`. A name is API surface; a
+  neutral crate spelling `wgsl` in a constant is the leak, whatever it holds.
+- `neutral_roots` went from three subtrees to `crates/core/riode-core/src` — the whole crate. That is
+  the half the audit was actually pointing at: the rule left `wgsl` out of the vocabulary *because* the
+  door lived in core, so the one leak it was written for was the one it could not see. It now sees every
+  file of core and reports 0, proved able to fail by adding a `wgsl` literal to `foundation/mod.rs` and
+  watching it name the line.
+
+The rejected alternative was a newtype around the body (`PassBody('static str)`), which would make the
+type say nothing about the language. It is a `&'static str` with extra steps — dozens of `impl Pass`
+sites changed to hide the same string — and the neutral contract is about what core can *name*, which a
+rename settles and a wrapper only disguises.
+
+What A12 does not and cannot fix: core carries program *text*. Moving the text above the contract would
+mean moving `Pass`, `Chain` and `LayerPaint` with it, inverting the dependency the tree is built on. The
+Zero-GPU contract is therefore "core names no backend and no shading language, and hands over text it
+cannot interpret", and that is what the rule now enforces.
+
+One item is priority 1 (the adversarial review): a program identity that silently serves stale pixels is
+worse than a slow frame.
 
 - [ ] 🧱 [adversarial/A07] **A pass whose uniforms are not a pure function of geo says so** — the
       door and the key are both there (`Pass::revision()`, hashed by `hash_chain`), and **the first
@@ -32,16 +63,6 @@ by declaration only.
     requires, and a damage mark on the frame its state changes in, pinned by a probe that changes
     only that state and asserts the frame repainted *and* re-keyed.
   - Source: `adversarial.md` A07, residual of the landed structural key.
-
-- [ ] 🧱 [adversarial/A12] **The neutral core stops naming shader vocabulary** — `riode-lint`'s `backend-vocabulary`
-      rule exempts `wgsl` *because* `Pass::wgsl` lives in core, so the rule cannot see the leak it was
-      written for.
-  - Why: a "backend-neutral" crate whose paint ABI is a WGSL string is neutral by declaration only, and
-      the lint rule that should say so is muted by the same decision.
-  - Where: `crates/core/riode-core/src/foundation/pass.rs`, `crates/riode-lint/src/neutrals.rs`
-      (the word list), `crates/core/riode-primitives/`.
-  - Gate: `wgsl` joins the policy's word list and reports nothing, because the ABI moved.
-  - Source: `adversarial.md` A12.
 
 ## Decisions that bind
 

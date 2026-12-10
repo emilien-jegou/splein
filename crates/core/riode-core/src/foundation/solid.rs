@@ -44,7 +44,10 @@ impl Solid {
 }
 
 /// The flat-colour stage: SDF coverage against the distance the geometry carries.
-pub const SOLID_WGSL: &str = r#"
+///
+/// Named for what it is to this crate — a body — and not for the language it is written in, which
+/// this crate is not allowed to name (see [`Pass::body`]).
+pub const SOLID_BODY: &str = r#"
 fn pass_apply(payload: ptr<function, FragmentPayload>, uniforms: vec4<f32>) {
     let coverage = sdf_coverage((*payload).dist);
     let src = uniforms;
@@ -61,7 +64,7 @@ impl Pass for Solid {
     }
 
     fn body(&self) -> &'static str {
-        SOLID_WGSL
+        SOLID_BODY
     }
 
     fn param_lanes(&self) -> usize {

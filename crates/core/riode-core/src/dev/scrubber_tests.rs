@@ -163,7 +163,7 @@ fn the_console_draws_with_the_engine_solid_stage() {
     };
     assert_eq!(
         super::super::super::foundation::pass::Pass::body(&solid),
-        super::super::super::foundation::solid::SOLID_WGSL
+        super::super::super::foundation::solid::SOLID_BODY
     );
     assert!(super::super::super::foundation::pass::Pass::body(&solid).contains("sdf_coverage"));
 }

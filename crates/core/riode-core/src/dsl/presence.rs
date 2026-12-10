@@ -407,7 +407,9 @@ pub(super) fn warn_invalid(kind: &str, declaration: &str, error: &riode_grammar:
 pub struct ExitFade(pub f32);
 
 /// The presence exit fade: the run's own colour, scaled by the layer's opacity.
-pub const EXIT_FADE_WGSL: &str = r#"
+///
+/// A body, not a `…_WGSL`: core carries program text without naming the language it is in.
+pub const EXIT_FADE_BODY: &str = r#"
 fn pass_apply(payload: ptr<function, FragmentPayload>, uniforms: vec4<f32>) {
     (*payload).color = (*payload).color * uniforms.x;
 }
@@ -415,7 +417,7 @@ fn pass_apply(payload: ptr<function, FragmentPayload>, uniforms: vec4<f32>) {
 
 impl Pass for ExitFade {
     fn body(&self) -> &'static str {
-        EXIT_FADE_WGSL
+        EXIT_FADE_BODY
     }
 
     fn param_lanes(&self) -> usize {

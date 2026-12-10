@@ -161,12 +161,21 @@ pub trait Pass: 'static {
         None
     }
 
-    /// The WGSL body this pass compiles, in full.
+    /// This pass's program body, in full, as opaque text.
     ///
-    /// One door, and the pass answers it: the source sits in the module that declares the paint
-    /// and its parameter lanes, so a pass cannot name a shader that is not there. The composer
-    /// asks this and nothing else — there is no registry to fall back to, and therefore no name
-    /// that resolves to an empty body by accident.
+    /// **Opaque on purpose, and the word `opaque` is load-bearing.** This crate is below the one
+    /// that composes modules — `riode-render-contract` depends on it, not the other way round — so
+    /// the paint ABI has to carry a body without being able to say what language the body is in.
+    /// The language belongs to the crate that compiles it, and that is the whole of the Zero-GPU
+    /// contract here: core hands over text, the engine decides what a text means. A name or type
+    /// in this crate that spells a shading language is therefore a violation rather than a
+    /// convenience, and `cargo lint`'s `backend-vocabulary` rule now covers every file of this
+    /// crate (`roadmap/render-contract.md` A12).
+    ///
+    /// One door, and the pass answers it: the body sits in the module that declares the paint and
+    /// its parameter lanes, so a pass cannot name a body that is not there. The composer asks this
+    /// and nothing else — there is no registry to fall back to, and therefore no name that resolves
+    /// to an empty body by accident.
     ///
     /// `""` is a pass that contributes no colour at all, which in this tree is exactly the set of
     /// blend modes.

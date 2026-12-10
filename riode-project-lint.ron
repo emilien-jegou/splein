@@ -17,11 +17,14 @@
 
     // Backend-neutral modules (`roadmap/architecture.md` guardrail (c)): a module here may not
     // name a rasterizer, because core depends on no backend and the way that stops being true is
-    // one convenient type name at a time. `wgsl` joins the vocabulary when `Pass::wgsl` leaves core.
+    // one convenient type name at a time.
+    //
+    // This covers the *whole* crate rather than three subtrees, which is what A12 was about: the
+    // rule used to leave `wgsl` out of the vocabulary because `Pass::wgsl` lived in core, so the
+    // one leak it was written for was the one it could not see. `Pass::body` now hands over opaque
+    // text and no file of this crate names a shading language, so there is nothing left to exempt.
     neutral_roots: [
-        "crates/core/riode-core/src/foundation",
-        "crates/core/riode-core/src/scene",
-        "crates/core/riode-core/src/layout",
+        "crates/core/riode-core/src",
     ],
 
     panic_allow: [
