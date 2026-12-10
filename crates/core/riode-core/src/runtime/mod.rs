@@ -85,7 +85,7 @@ pub use semantic_markers::{
 
 mod imports {
     pub(super) use crate::dsl::{cleanup::purge_node, presence_exit::ExitRun};
-    pub(super) use crate::tree::{DirtyFlags, SlotPhase};
+    pub(super) use crate::tree::{DirtyFlags, NodeId, SlotPhase};
     pub(super) use crate::foundation::narrow;
     // What the scroll-timeline step's fixture builds a tree from. Gathered here rather than in the
     // test file because a module states its outside dependencies once, in its `mod.rs`.

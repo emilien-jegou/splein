@@ -158,3 +158,6 @@ mod portal_registry_tests;
 #[cfg(test)]
 #[path = "unmount_disposal_tests.rs"]
 mod unmount_disposal_tests;
+#[cfg(test)]
+#[path = "departure_and_motion_tests.rs"]
+mod departure_and_motion_tests;

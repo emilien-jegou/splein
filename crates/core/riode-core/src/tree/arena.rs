@@ -1007,6 +1007,11 @@ impl Drop for TreeArena {
         self.event_queue.clear();
         self.forget_queue.clear();
         self.focus_queue.clear();
+        // Portal handles are the one registration a session makes outside itself — they live in a
+        // registry shared with every other window on the thread, because a `<portal on=…>` element is
+        // gone by the time the drain needs the handle. Interpreting an id after its arena is gone is
+        // the failure this prevents, so a dying tree releases its own and nobody else's.
+        crate::dsl::portal_ref::forget_arena(self.id);
     }
 }
 

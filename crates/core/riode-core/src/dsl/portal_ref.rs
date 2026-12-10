@@ -231,6 +231,37 @@ thread_local! {
 /// alternating with the reactive drain.
 const UNBOUND_DRAIN_LIMIT: u32 = 120;
 
+/// Releases every handle bound to a tree that is going away.
+///
+/// The registry is a rendezvous, not an owner: it holds handles strongly because a `<portal on=…>`
+/// element is dropped once reconciled, so nothing else keeps them alive between the claim and the
+/// drain. What it is *not* allowed to be is a place where a finished session's handles accumulate —
+/// the drain cannot tell a live anchor from a dead one in an arena nobody will empty again, so the
+/// arena says so itself, on the way out.
+pub(crate) fn forget_arena(arena_id: u64) {
+    REGISTRY.with(|registry| {
+        registry.borrow_mut().retain(|inner| {
+            if inner.arena.get() != Some(arena_id) {
+                return true;
+            }
+            inner.arena.set(None);
+            inner.node.set(None);
+            inner.owner.set(None);
+            inner.content.borrow_mut().clear();
+            inner.dirty.set(false);
+            // Dropped from the registry: it owns no anchor and the session that could have bound one
+            // is gone, so the entry is unreachable state.
+            false
+        });
+    });
+}
+
+/// How many handles the registry holds. Tests and diagnostics only.
+#[cfg(test)]
+pub(crate) fn live_count() -> usize {
+    REGISTRY.with(|registry| registry.borrow().len())
+}
+
 fn register(inner: &Rc<PortalInner>) {
     REGISTRY.with(|registry| registry.borrow_mut().push(Rc::clone(inner)));
 }
@@ -293,12 +324,10 @@ pub(crate) fn drain(
         // A handle bound to a different arena: its ids mean nothing here, and an
         // index plus generation can be re-issued, so reading them would write
         // into an unrelated node. Forget the binding rather than interpret it.
+        // A handle bound to a different arena is not this drain's business — not to write, and not
+        // to *clear* either. Clearing it was a cross-session write: one window's frame released
+        // another window's anchor, and the handle's own teardown then found nothing to mount.
         if inner.arena.get().is_some() && !inner.in_arena(arena) {
-            inner.arena.set(None);
-            inner.node.set(None);
-            inner.owner.set(None);
-            inner.content.borrow_mut().clear();
-            inner.dirty.set(false);
             continue;
         }
         // Teardown: the `<portal>` that claimed this anchor is gone, so the

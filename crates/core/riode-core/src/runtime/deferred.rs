@@ -13,7 +13,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use crate::tree::NodeId;
+use super::imports::*;
 
 /// One deferred queue, shared between the tree that owns it and the handles that write to it.
 #[derive(Clone, Default)]

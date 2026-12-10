@@ -12,16 +12,16 @@
 //! because a collision is the only case that can distinguish "owned" from "thread-local by luck".
 
 use super::Engine;
-use crate::dsl::{Element, GroupDef};
-use crate::foundation::{Key, Sizing, Size};
-use crate::input::selection::ContentSpan;
-use crate::tree::{LayoutNode, NodeKind, TreeArena};
+use super::super::dsl::{Element, GroupDef};
+use super::super::foundation::{Key, Size, Sizing};
+use super::super::input::selection::ContentSpan;
+use super::super::tree::{LayoutNode, NodeId, NodeKind, TreeArena};
 
 /// Two trees whose nodes carry the *same* ids, which is what makes the collision real.
 ///
 /// Returns each tree with its child, because the ids being equal is the point and it is asserted at
 /// the call site rather than assumed.
-fn colliding_arenas() -> (TreeArena, crate::tree::NodeId, TreeArena, crate::tree::NodeId) {
+fn colliding_arenas() -> (TreeArena, NodeId, TreeArena, NodeId) {
     let build = || {
         let mut arena = TreeArena::new();
         let root = arena.insert(LayoutNode::new(NodeKind::Group));
@@ -60,7 +60,7 @@ fn a_deferred_forget_belongs_to_the_tree_that_queued_it() {
     assert_eq!(collided, other, "the arenas collide");
 
     first.forget_queue().push(collided);
-    crate::layout::forget::drain(&mut second);
+    super::super::layout::forget::drain(&mut second);
 
     assert!(
         !second.get(collided).forget_layout,
@@ -119,12 +119,12 @@ fn boxed(
         core: Default::default(),
         width: width.map(|w| Sizing::of(Size::Fixed(w))),
         height: height.map(|h| Sizing::of(Size::Fixed(h))),
-        transform: crate::foundation::Transform::IDENTITY,
+        transform: super::super::foundation::Transform::IDENTITY,
         paint: Default::default(),
         layout: Default::default(),
         padding: Default::default(),
         clip: Default::default(),
-        position: crate::foundation::Position::Flow,
+        position: super::super::foundation::Position::Flow,
         is_overlay: false,
         has_layer: false,
         scrollable: false,
@@ -149,7 +149,7 @@ fn boxed(
         element_ref: None,
         portal_ref: None,
         bindings: Default::default(),
-        child_segments: vec![crate::dsl::ChildSegment::Static(children)],
+        child_segments: vec![super::super::dsl::ChildSegment::Static(children)],
         axes: None,
     };
     Element::new(def)
@@ -200,7 +200,7 @@ fn a_first_session_still_works_after_a_second_one_runs() {
     // must leave the first one's handles working. It must *not* let the second engine write the
     // first's signals — that is the boundary, and `ambient.rs` rejects it by epoch.
     let first_runtime =
-        std::rc::Rc::new(std::cell::RefCell::new(crate::reactive::ReactiveRuntime::new()));
+        std::rc::Rc::new(std::cell::RefCell::new(super::super::reactive::ReactiveRuntime::new()));
     let mut first = Engine::with_runtime(
         std::rc::Rc::clone(&first_runtime),
         window(10.0),

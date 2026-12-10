@@ -106,3 +106,83 @@ fn a_rival_portal_is_refused_without_taking_the_tree_down() {
         "the rival must never mount"
     );
 }
+
+/// Two sessions, one registry: a drain is only ever about its own handles.
+///
+/// The registry is shared because a `<portal on=…>` element is dropped by the time the drain needs
+/// the handle, so it is a rendezvous and not an owner. What it must never be is a place one window's
+/// frame rewrites another window's bindings — which is what it did: a foreign handle used to be
+/// *cleared* on sight, so the second window's first frame released the first window's anchor and its
+/// content stopped mounting.
+#[test]
+#[ntest::timeout(30_000)]
+fn one_sessions_drain_leaves_the_others_portal_bound() {
+    let handle = PortalRef::new();
+    let mut first = engine_with(with_children(
+        group("root", 400.0, 300.0),
+        vec![
+            Element::new(anchored("anchor", handle.clone())),
+            portal(
+                handle.clone(),
+                vec![Element::new(group("portaled", 40.0, 20.0))],
+            ),
+        ],
+    ));
+    assert!(first.rect(Key::from("portaled")).is_some());
+
+    // A second session runs whole frames: its drain must not touch the first one's handle.
+    let mut second = engine_with(with_children(
+        group("root", 400.0, 300.0),
+        vec![Element::new(group("other", 50.0, 50.0))],
+    ));
+    second.advance(1.0 / 60.0);
+    second.frame();
+    assert!(
+        second.rect(Key::from("portaled")).is_none(),
+        "the first window's content did not land in the second"
+    );
+
+    // And the first session still mounts its content: its anchor was never released.
+    handle.mount(group("second_batch", 40.0, 20.0));
+    first.advance(1.0 / 60.0);
+    first.frame();
+    assert!(
+        first.rect(Key::from("second_batch")).is_some(),
+        "a foreign drain released this session's anchor"
+    );
+}
+
+/// A finished session hands its handles back.
+///
+/// The registry holds them strongly and cannot know an arena is gone — an id from a dead arena is
+/// indistinguishable from a live one. Left to the drain, every engine ever dropped would leave its
+/// handles behind for the process's life.
+#[test]
+#[ntest::timeout(30_000)]
+fn a_dropped_session_takes_its_portal_handles_with_it() {
+    use super::portal_ref::live_count;
+
+    let baseline = live_count();
+    let handle = PortalRef::new();
+    assert_eq!(live_count(), baseline + 1, "a handle is filed on creation");
+
+    {
+        let mut engine = engine_with(with_children(
+            group("root", 400.0, 300.0),
+            vec![
+                Element::new(anchored("anchor", handle.clone())),
+                portal(
+                    handle.clone(),
+                    vec![Element::new(group("portaled", 40.0, 20.0))],
+                ),
+            ],
+        ));
+        assert!(engine.rect(Key::from("portaled")).is_some());
+    }
+
+    assert_eq!(
+        live_count(),
+        baseline,
+        "the registry does not outlive the tree that bound the handle"
+    );
+}

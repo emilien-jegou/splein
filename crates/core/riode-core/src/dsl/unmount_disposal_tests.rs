@@ -14,12 +14,15 @@
 
 use super::imports::*;
 use super::{component_scope_named, ChildSegment, GroupDef};
-use crate::reactive::hooks::{use_signal, use_signal_keyed, Cx};
+use super::super::reactive::hooks::{use_signal, use_signal_keyed, Cx};
 use std::cell::RefCell;
 use std::rc::Rc;
 
 /// A plain box, built by hand: this crate has no `view!` macro.
-fn boxed(key: &'static str) -> GroupDef {
+///
+/// Shared with `departure_and_motion_tests`, which builds the same shape: two files' worth of
+/// fixtures would be two chances for one of them to drift from what the crate really builds.
+pub(super) fn boxed(key: &'static str) -> GroupDef {
     let mut def = GroupDef {
         #[cfg(feature = "devtools")]
         props: Vec::new(),
@@ -65,7 +68,7 @@ fn boxed(key: &'static str) -> GroupDef {
     def
 }
 
-fn container(key: &'static str, children: Vec<Element>) -> Element {
+pub(super) fn container(key: &'static str, children: Vec<Element>) -> Element {
     let mut def = boxed(key);
     def.width = Some(Sizing::of(Size::Fixed(200.0)));
     def.height = Some(Sizing::of(Size::Fixed(100.0)));
@@ -88,7 +91,10 @@ fn card(runtime: &Rc<RefCell<ReactiveRuntime>>, parent: &'static str) -> Element
     })
 }
 
-fn mounted(runtime: &Rc<RefCell<ReactiveRuntime>>, children: Vec<Element>) -> Engine {
+pub(super) fn mounted(
+    runtime: &Rc<RefCell<ReactiveRuntime>>,
+    children: Vec<Element>,
+) -> Engine {
     let mut engine = Engine::with_runtime(Rc::clone(runtime), container("root", children), 200, 100);
     engine.advance(1.0 / 60.0);
     engine.frame();
@@ -236,163 +242,5 @@ fn a_keyed_row_releases_its_state_when_it_leaves_the_list() {
         runtime.borrow().hook_instance_count(),
         0,
         "the last row released its state too"
-    );
-}
-
-/// The departure case, which is where "dispose on unmount" can be wrong rather than merely late.
-///
-/// A component that declares `use_exit` keeps painting itself out of the clock it filed, so its
-/// state must survive its *logical* removal: the disposal point is the purge that follows the run,
-/// not the reconcile that decided the removal. Disposing at the decision would leave the leaver
-/// reading a dead signal, which is the one way this mechanism can be visibly wrong — and the reason
-/// the contract is "the outlives-its-removal state is the departure, and nothing else".
-#[test]
-#[ntest::timeout(30_000)]
-fn a_departing_component_keeps_its_state_until_its_run_lands() {
-    fn leaving(runtime: &Rc<RefCell<ReactiveRuntime>>, parent: &'static str) -> Element {
-        let cx = Cx::new(Rc::clone(runtime));
-        cx.enter_keyed(parent, || {
-            component_scope_named("Leaving", "unmount_disposal_tests.rs", &[], || -> Element {
-                let exit = crate::dsl::presence::use_exit(crate::anim::Transition::ease(0.25));
-                // A reader of the clock, so the run has something to advance for.
-                let _painted = exit.progress();
-                let _ordinal = use_signal(0u32);
-                Element::new(boxed("card"))
-            })
-        })
-    }
-
-    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
-    let mut engine = mounted(&runtime, vec![leaving(&runtime, "page")]);
-    assert!(engine.rect(Key::from("card")).is_some(), "the card mounted");
-
-    // The removal is decided here, and the departure is what keeps the card on screen.
-    engine.mount(container("root", Vec::new()));
-    engine.advance(1.0 / 60.0);
-    engine.frame();
-    assert!(
-        engine.rect(Key::from("card")).is_some(),
-        "a declared departure holds the box past its removal"
-    );
-    assert_eq!(
-        runtime.borrow().hook_instance_count(),
-        1,
-        "and its state is still its own while it paints out"
-    );
-
-    // Long enough for the quarter second to land at 60 Hz.
-    for _ in 0..40 {
-        engine.advance(1.0 / 60.0);
-        engine.frame();
-    }
-    assert!(
-        engine.rect(Key::from("card")).is_none(),
-        "the run lands and the box is purged"
-    );
-    assert_eq!(
-        runtime.borrow().hook_instance_count(),
-        0,
-        "the purge that follows the run is where the state goes"
-    );
-    assert_eq!(
-        runtime.borrow().owned_scope_count(),
-        0,
-        "and the scope's owner record goes with it"
-    );
-}
-
-/// The other half of "unmounting releases resources": the registrations a hook makes *outside* hook
-/// memory.
-///
-/// A FLIP cell files two of them — a post-layout sample and a keepalive ticker — and both hold the
-/// cell, which holds an element handle, which holds the runtime. That is a cycle: keeping either one
-/// alive past the component keeps the whole session alive, which is why "the engine can be dropped"
-/// and "the row released its state" are the same question asked twice.
-#[test]
-#[ntest::timeout(30_000)]
-fn a_flip_cells_registrations_leave_with_its_component() {
-    use crate::anim::Spring;
-    use crate::dsl::use_layout;
-
-    fn flipping(runtime: &Rc<RefCell<ReactiveRuntime>>, parent: &'static str) -> Element {
-        let handle = crate::dsl::ElementRef::new(Rc::clone(runtime));
-        let cx = Cx::new(Rc::clone(runtime));
-        cx.enter_keyed(parent, || {
-            component_scope_named("Flipping", "unmount_disposal_tests.rs", &[], || -> Element {
-                let (_transform, _flip) = use_layout(handle.clone(), Spring::snappy());
-                let mut def = boxed("card");
-                def.element_ref = Some(handle.clone());
-                Element::new(def)
-            })
-        })
-    }
-
-    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
-    let callbacks = runtime.borrow().post_layout_count();
-    let tickers = runtime.borrow().ticker_count();
-
-    let mut engine = mounted(&runtime, vec![flipping(&runtime, "page")]);
-    assert!(engine.rect(Key::from("card")).is_some(), "the card mounted");
-    assert!(
-        runtime.borrow().post_layout_count() > callbacks,
-        "the cell registered its sample"
-    );
-    assert!(
-        runtime.borrow().ticker_count() > tickers,
-        "and its keepalive ticker"
-    );
-
-    engine.mount(container("root", Vec::new()));
-    engine.advance(1.0 / 60.0);
-    engine.frame();
-
-    let state = runtime.borrow();
-    assert_eq!(
-        state.post_layout_count(),
-        callbacks,
-        "the sample left with the component, not with the session"
-    );
-    assert_eq!(
-        state.ticker_count(),
-        tickers,
-        "and so did the clock that kept it asking for frames"
-    );
-}
-
-/// The engine's own destructor, proven by reachability rather than by an empty incident list.
-///
-/// The graph is cyclic by construction — cells own handles, handles own the runtime, the runtime owns
-/// the cells — so a session that does not cut its registrations at teardown never reclaims anything.
-/// A `Weak` is the only assertion that can tell "dropped" from "leaked but quiet".
-#[test]
-#[ntest::timeout(30_000)]
-fn a_session_that_used_motion_is_reclaimed_when_its_engine_goes() {
-    use crate::anim::Spring;
-    use crate::dsl::use_layout;
-
-    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
-    let weak = Rc::downgrade(&runtime);
-    {
-        let handle = crate::dsl::ElementRef::new(Rc::clone(&runtime));
-        let cx = Cx::new(Rc::clone(&runtime));
-        let root = cx.enter_keyed("page", || {
-            component_scope_named("Flipping", "unmount_disposal_tests.rs", &[], || -> Element {
-                let (_transform, _flip) = use_layout(handle.clone(), Spring::snappy());
-                let mut def = boxed("card");
-                def.element_ref = Some(handle.clone());
-                Element::new(def)
-            })
-        });
-        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 200, 100);
-        for _ in 0..5 {
-            engine.advance(1.0 / 60.0);
-            engine.frame();
-        }
-    }
-    // The engine is gone; the only handle left is this test's own.
-    drop(runtime);
-    assert!(
-        weak.upgrade().is_none(),
-        "a session with a live FLIP cell must still be reclaimable at teardown"
     );
 }
