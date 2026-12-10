@@ -62,6 +62,7 @@ fn flush_keys(engine: &ParleyEngine, pending: Vec<PendingKey>) {
 /// The geometry is what the rest of the pipeline needs: selection math is `y / line_height`, so every
 /// line gets `idx * line_height` as its top, its glyphs move with it, and the per-line baseline offset
 /// survives the move.
+#[cfg(feature = "text-runtime")]
 fn restack_lines(lines: Vec<ShapedLine>, line_height: f32) -> (Vec<ShapedLine>, f32) {
     let mut kept: Vec<ShapedLine> = lines;
     let kept_off: Vec<f32> = kept
@@ -93,6 +94,7 @@ pub(crate) struct SpanPalette<'a> {
 
 /// What one extraction reads: the Parley layout and the geometry/palette it
 /// is projected with. One struct so the fn takes two arguments.
+#[cfg(feature = "text-runtime")]
 pub(crate) struct Extraction<'a> {
     pub layout: &'a Layout<()>,
     pub text: &'a str,
@@ -101,6 +103,7 @@ pub(crate) struct Extraction<'a> {
     pub palette: &'a SpanPalette<'a>,
 }
 
+#[cfg(feature = "text-runtime")]
 pub(crate) fn extract_lines(engine: &ParleyEngine, x: &Extraction<'_>) -> (Vec<ShapedLine>, f32) {
     let layout = x.layout;
     let text = x.text;
@@ -410,6 +413,9 @@ pub(crate) fn build_glyph_run_if(
     })
 }
 
-#[cfg(test)]
+// The probes shape real text and read the shaper's line breaks, so they are text-runtime tests:
+// under the stub there is no line to break, and asserting about one would be asserting about the
+// stub rather than about the pipeline.
+#[cfg(all(test, feature = "text-runtime"))]
 #[path = "blank_line_tests.rs"]
 mod blank_line_tests;

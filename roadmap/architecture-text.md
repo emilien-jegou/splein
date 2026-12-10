@@ -198,30 +198,6 @@ and differenced per frame. What it settles, in the words the phases below use:
 
 ## p1 — findings from the adversarial text review
 
-- [ ] 🐛 **The `text-runtime` kill-switch does not compile** — `cargo check -p riode-elements
-      --no-default-features` fails with twelve errors in `text/{runs,shape,balance}.rs`, so the stub
-      engine the flag advertises ("content measures empty") has never been built. Everything that
-      depends on it inherits the gap: `cargo build -p riode --no-default-features` is the display-less
-      build the facade documents, and it cannot be produced.
-  - Why: found while closing A18. The re-enabled defaults in `audit.md` were what kept
-    `text-runtime` on for every internal edge, so the stub was *unreachable* rather than merely
-    untested — the ordinary shape of a kill-switch that stops being one. A flag that selects code no
-    build has ever compiled is a claim, not a configuration.
-  - Where: `crates/core/riode-elements/src/text/runs.rs` (eight of the twelve: ungated functions
-    calling `flush_keys`, `blob_for_font`, `line_content_width`, `line_off`, `raster_size_bits`, and
-    naming `Layout`, `PendingKey`, `PositionedLayoutItem`), `text/shape.rs` (`shape_at_width`),
-    `text/balance.rs` (`normalize_line_endings`). `text/engine.rs` already has the
-    `#[cfg(not(feature = "text-runtime"))]` stub block, so the shape to match exists.
-  - Gate: `cargo check -p riode-elements --no-default-features` and
-    `cargo check -p riode --no-default-features` both exit 0, and a text leaf under the stub measures
-    empty and paints nothing rather than panicking. The second command is the acceptance: it is what
-    the facade's README promises.
-  - Cost, measured: twelve errors, all in three files, all of them the same class as the five that
-    were fixed in `riode-core` for A18 (an ungated `use`, or an ungated function whose helpers are
-    gated). It was not attempted on the A18 branch because it is a text-pipeline change and A18's
-    subject is manifests; the two are now separated so neither hides the other.
-  - Source: `audit.md` A18. Priority 1.
-
 Filed from `adversarial.md`'s text review (T03–T09; T01's per-glyph raster size and T02's
 mid-frame repack refusal landed on this branch, so they are not here). T03 is not here either:
 **refuted 2026-12-17** — the glyph batch key hashes the atlas page and not the colour, and a reorder
@@ -279,6 +255,31 @@ _face_here_to_witness_it` fails the day a colour face is added, which is the day
 the audit's evidence
 and has not been re-verified against the tree since that audit — the code paths named are the claim.
 
+**The `text-runtime` kill-switch compiles, and is probed — fixed 2026-12-10.** The flag selects a
+stub engine, and no build had ever compiled it: `cargo check -p riode-elements --no-default-features`
+failed with twelve errors in three files. Twelve turned out to be eleven ungated items of one class —
+`restack_lines`, `Extraction` and `extract_lines` in `text/runs.rs`, plus the three imports that named
+them or their gated neighbours (`text/shape.rs` for `extract_lines`/`Extraction`/`SpanPalette` and
+`normalize_line_endings`, `text/balance.rs` for `shape_at_width`). `text/engine.rs` already carried the
+`#[cfg(not(feature = "text-runtime"))]` block, so the shape to match existed and nothing had to be
+invented.
+
+Two things came with it, and neither is bookkeeping:
+
+- **Four shaping probes were asserting against a build with no shaper.** `text/runs/blank_line_tests.rs`
+  and `text/selection/caret_anchor_tests.rs` read line breaks and cluster anchors out of Parley, so
+  they are `text-runtime` tests now rather than tests of the stub. Under the stub the crate went from
+  4 failures to 0, and its default configuration still runs all 292.
+- **The stub's behaviour is now a probe rather than a sentence.** "Content measures empty" was a
+  comment; `text/stub_tests.rs` holds it: a paragraph shapes to no lines, a default `IntrinsicSize` and
+  a zero-glyph run, a font loads and is retained without pretending to shape, and an empty string
+  answers the same as a paragraph. The failure a stub invites is answering by panicking, and that is
+  what these rule out.
+
+What this closes: `cargo check -p riode-elements --no-default-features` and
+`cargo check -p riode --no-default-features` both exit 0, which is the display-less build the facade's
+README promises — the acceptance criterion `audit.md` A18 needed and could not reach from the manifest
+side.
 - [ ] 🐛 [adversarial/T04] **The caret model is reconstructed from visual glyph order** — narrowed
       2026-12-17 to what is actually left. The model reads the shaper's clusters, so no caret position
       is interpolated from glyph x positions: `caret_x_in_line` returns a glyph's own edge or the

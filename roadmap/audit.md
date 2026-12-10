@@ -84,11 +84,12 @@ Two things the fix turned up, which is why this paragraph is longer than a line:
   `app/config.rs`, three `use` lines and the desktop-only imports in `app/runner/mod.rs`) made
   `cargo check -p riode-core --no-default-features` fail with four unresolved imports. They are now
   cfg-gated, so the display-less engine core exists as a build for the first time.
-- **`cargo build -p riode --no-default-features` still does not build, and the reason is not a manifest.**
+- **`cargo build -p riode --no-default-features` did not build, and the reason was not a manifest.**
   `riode-elements --no-default-features` has twelve compile errors in `text/{runs,shape,balance}.rs`
   — the stub text engine the `text-runtime` flag advertises has never been compiled. That is a text
-  pipeline defect, not a feature-boundary one, so it is filed there
-  (`architecture-text.md`, "the `text-runtime` kill-switch does not compile") and it is the only
-  thing standing between this item's manifest and its advertised build. Worth stating plainly: until
-  A18 the broken stub was *unreachable*, because the re-enabled defaults kept `text-runtime` on, which
-  is exactly the failure mode this item was about.
+  pipeline defect, not a feature-boundary one, so it was filed and fixed there the same day
+  (`architecture-text.md`, "the `text-runtime` kill-switch"): eleven ungated items and three
+  shaping-only probes, after which `cargo check -p riode --no-default-features` exits 0. Worth
+  stating plainly, because it is the whole point of the item: until A18 the broken stub was
+  *unreachable*, since the re-enabled defaults kept `text-runtime` on — the failure mode this item
+  was about, hiding a second one.

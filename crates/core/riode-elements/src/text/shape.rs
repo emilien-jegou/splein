@@ -10,7 +10,9 @@ use crate::text::fonts::FontStyle;
 use crate::text::layout::TextLayout;
 #[cfg(feature = "text-runtime")]
 use crate::text::balance::balance_best_width;
+#[cfg(feature = "text-runtime")]
 use crate::text::normalize::normalize_line_endings;
+#[cfg(feature = "text-runtime")]
 use crate::text::runs::{extract_lines, Extraction, SpanPalette};
 #[cfg(feature = "text-runtime")]
 use parley::{

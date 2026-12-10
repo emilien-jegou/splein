@@ -3,6 +3,7 @@
 
 use super::config::TextShapeParams;
 use super::layout::TextLayout;
+#[cfg(feature = "text-runtime")]
 use super::shape::shape_at_width;
 use super::engine::ParleyEngine;
 use super::wrap::TextWrap;

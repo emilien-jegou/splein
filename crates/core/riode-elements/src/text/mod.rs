@@ -55,6 +55,11 @@ pub mod span_click;
 pub mod syntax;
 pub mod wrap;
 
+// The stub engine's probes, gated to the configuration they describe: a build without a shaper.
+#[cfg(all(test, not(feature = "text-runtime")))]
+#[path = "stub_tests.rs"]
+mod stub_tests;
+
 pub use align::TextAlign;
 pub use axes::{LetterSpacing, Variations};
 pub use cache::ShapedTextCache;

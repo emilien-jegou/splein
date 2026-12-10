@@ -1021,6 +1021,8 @@ mod span_band_tests {
         assert_ne!(a, b, "the colour is part of the span's identity");
     }
 }
-#[cfg(test)]
+// Shaping-dependent, like the other text probes: the stub engine produces no clusters to anchor a
+// caret to, so this module is a `text-runtime` test rather than a test of the stub.
+#[cfg(all(test, feature = "text-runtime"))]
 #[path = "caret_anchor_tests.rs"]
 mod caret_anchor_tests;
