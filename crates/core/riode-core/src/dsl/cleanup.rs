@@ -84,7 +84,13 @@ pub(crate) fn purge_node(
     }
     // A departed component's handle is registered against the scope that built it, and a scope can
     // be reused by a later instance — so the registrations are collected *before* the walk takes the
-    // owners with it, and cleared after.
+    // owners with it, and released after.
+    //
+    // The scopes are read off the nodes themselves (a `#[component]` stamped its body's scope, a
+    // keyed row stamped its own on every element it produced) and released through the runtime's
+    // node count. A scope that still owns a surviving node is *not* disposed here: that is the whole
+    // point of counting, since one row may be several nodes and removing one of them must not drop
+    // state its siblings are still using.
     let mut scopes = Vec::new();
     let mut stack = vec![node];
     while let Some(id) = stack.pop() {
@@ -93,41 +99,31 @@ pub(crate) fn purge_node(
         }
         let children: Vec<NodeId> = arena.each_child(id).collect();
         stack.extend(children);
-        if let Some(scope) = arena
-            .get(id)
-            .component_owner
-            .as_ref()
-            .and_then(|owner| owner.scope.clone())
-        {
+        if let Some(scope) = arena.get(id).owner_scope.clone() {
             scopes.push(scope);
         }
     }
-    let mut instances = Vec::new();
-    arena.remove_with(node, |removed_id, key| {
+    arena.remove_with(node, |removed_id, _key| {
         let orphaned_subs = router.unbind_node(removed_id);
         let mut rt = runtime.borrow_mut();
         rt.unwatch_geometry(removed_id.packed());
         for sub in orphaned_subs {
             rt.dispose_subscriber(sub);
         }
-        if let Some(key) = key {
-            if let Some(instance) = rt.element_hook_instance(&key) {
-                // Unlink now: the pairing describes a live row, and the state it points at is
-                // about to be dropped below.
-                rt.unlink_element_hook_instance(&key);
-                instances.push(instance);
-            }
-        }
     });
-    if !scopes.is_empty() {
+    // Owned, in removal order, so the runtime borrow is taken once per transition rather than held
+    // across the whole walk.
+    let disposed: Vec<_> = {
         let mut rt = runtime.borrow_mut();
-        for scope in scopes {
-            rt.clear_departure(&scope);
-        }
-    }
-    // Outside the arena/runtime borrows: dropping a cell runs its teardown, which may read
+        scopes
+            .into_iter()
+            .filter(|scope| rt.release_scope(scope))
+            .collect()
+    };
+    // Outside the arena and runtime borrows: dropping a cell runs its teardown, which may read
     // or write signals, and disposes its effect through this same runtime.
-    for instance in instances {
-        crate::reactive::hooks::drop_instance_subtree_state(runtime, &instance);
+    for scope in disposed {
+        runtime.borrow_mut().clear_departure(&scope);
+        crate::reactive::hooks::drop_instance_subtree_state(runtime, &scope);
     }
 }

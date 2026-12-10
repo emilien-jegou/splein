@@ -153,6 +153,20 @@ impl Cx {
     /// each time and silently reset its hooks (FLIP included). An unstable parent promises no
     /// recall anyway, so the key alone is the strongest identity available.
     pub fn enter_keyed<R, K: ScopeKey>(&self, key: K, body: impl FnOnce() -> R) -> R {
+        self.enter_keyed_scoped(key, body).1
+    }
+
+    /// [`Cx::enter_keyed`], handing back the scope the row ran in as well as its result.
+    ///
+    /// The caller is the keyed child list, and it needs the identity for one reason: the elements a
+    /// row produced have to name the scope that owns their hooks, or a removal has no way back to
+    /// the state it is removing. Stamping is the list's job because the list is what decides that
+    /// those elements are *one row*.
+    pub(crate) fn enter_keyed_scoped<R, K: ScopeKey>(
+        &self,
+        key: K,
+        body: impl FnOnce() -> R,
+    ) -> (ScopeIdentity, R) {
         // The key is a value, not its text: two keys that print alike are two
         // instances, and a component whose key type changes cannot silently keep
         // the other one's state.
@@ -164,7 +178,8 @@ impl Cx {
                 _ => ScopeIdentity::keyed(key),
             }
         });
-        self.enter_scope(instance, true, body)
+        let value = self.enter_scope(instance.clone(), true, body);
+        (instance, value)
     }
 
     /// Runs `body` as a named component, combining [`Cx::enter_keyed`] stability

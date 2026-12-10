@@ -126,7 +126,7 @@ impl GroupDef {
             arena.note_scroll_timeline();
         }
         if let Some(handle) = &self.element_ref {
-            handle.bind(id);
+            handle.bind(arena, id);
             // The ref addresses the instance: its axes resolve to the store this group installs, so
             // a sibling's condition can read a state this box owns.
             if let Some(axes) = &self.axes {

@@ -45,6 +45,8 @@ pub struct ElementRef {
     /// Created with the handle rather than at bind, so a subscription made before the element exists
     /// (the normal case — a body runs once, before reconciliation) is waiting for it.
     listeners: TypedListeners,
+    /// The session-owned queue installed when this reference binds to a node.
+    event_queue: Rc<RefCell<Option<crate::event::queue::EventQueue>>>,
     /// The axes of the element this handle names, deferred until the element binds.
     ///
     /// Geometry and events are pulled from an instance; its *state* was not reachable at all, which
@@ -64,13 +66,15 @@ impl ElementRef {
             snapshot,
             runtime,
             listeners: TypedListeners::default(),
+            event_queue: Rc::new(RefCell::new(None)),
             axes: Axes::deferred(),
         }
     }
 
     /// Binds this handle to a node. Called by the reconciler, not by client code.
-    pub(crate) fn bind(&self, node: NodeId) {
+    pub(crate) fn bind(&self, arena: &crate::tree::TreeArena, node: NodeId) {
         self.node.set(Some(node));
+        *self.event_queue.borrow_mut() = Some(arena.event_queue());
         // Asked for once, at bind time, rather than on every read: the publish pass walks a set,
         // so a handle that is bound and rebuilt stays one entry.
         self.runtime.borrow_mut().watch_geometry(node.packed());
@@ -206,8 +210,11 @@ impl ElementRef {
         let Some(node) = self.node.get() else {
             return false;
         };
-        crate::event::emit_from(node, event);
-        true
+        let queue = self.event_queue.borrow();
+        let Some(queue) = queue.as_ref() else {
+            return false;
+        };
+        crate::event::emit_from(queue, node, event)
     }
 }
 

@@ -105,7 +105,7 @@ export function rehypeCodePanel() {
 
           return element(
             "div",
-            { className: `${PANEL_CLASS} my-5`.split(/\s+/) },
+            { className: `${PANEL_CLASS} my-5`.split(/\s+/), dataCommentText: true },
             [element("pre", { className: PRE_CLASS.split(/\s+/) }, lines)]
           );
         }

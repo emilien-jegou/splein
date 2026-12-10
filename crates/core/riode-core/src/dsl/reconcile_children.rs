@@ -151,7 +151,7 @@ fn self_departure(
     arena: &TreeArena,
     id: NodeId,
 ) -> Option<crate::dsl::presence::Departure> {
-    let scope = arena.get(id).component_owner.as_ref()?.scope.clone()?;
+    let scope = arena.get(id).owner_scope.clone()?;
     runtime.borrow().component_departure(&scope)
 }
 

@@ -155,3 +155,6 @@ mod portal_events_tests;
 #[cfg(test)]
 #[path = "portal_registry_tests.rs"]
 mod portal_registry_tests;
+#[cfg(test)]
+#[path = "unmount_disposal_tests.rs"]
+mod unmount_disposal_tests;

@@ -472,7 +472,7 @@ impl ElementNode for SurfaceElement {
             }
         }
         if let Some(element_ref) = &p.element_ref {
-            element_ref.bind(id);
+            element_ref.bind(arena, id);
             // The ref addresses this instance's interface: the same store the body publishes into,
             // so a read from beside the tag is a read of the component's own state.
             if let Some(axes) = &p.axes {

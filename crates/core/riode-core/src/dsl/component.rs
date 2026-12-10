@@ -144,12 +144,15 @@ impl ElementNode for NamedComponentBoundary {
             type_name: self.path,
             instance: self.instance.clone(),
             manifest: self.manifest,
-            scope: self.scope.clone(),
         };
         let _component_reconcile_span =
             crate::runtime::frame_profile::component_work_span(Some(&owner), "reconcile");
         let id = self.inner.reconcile(ctx, existing);
         ctx.node_mut(id).component_owner = Some(owner);
+        // The scope the body ran in is the one thing a removal needs and the tree cannot derive:
+        // it files the component's hook state, its effects and its `use_exit` departure. Stamped
+        // through the ctx verb so the runtime's node count moves with it.
+        ctx.set_owner_scope(id, self.scope.clone());
         id
     }
 }

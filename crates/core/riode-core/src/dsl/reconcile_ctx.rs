@@ -144,4 +144,35 @@ impl<'a> ReconcileCtx<'a> {
     pub(crate) fn node_mut(&mut self, id: NodeId) -> &mut LayoutNode {
         self.arena.get_mut(id)
     }
+
+    /// Records the hook scope the node's body ran in, or clears it.
+    ///
+    /// The only writer of [`LayoutNode::owner_scope`], and it keeps the runtime's node count in
+    /// step: a scope's state is dropped exactly when its last retained node stops naming it, which
+    /// is what makes "unmounting releases its resources" a rule rather than a hope. Re-stamping the
+    /// same scope — a component reconciling in place, the common case — is a no-op, because
+    /// otherwise every rebuild would release and re-retain the live state it is trying to keep.
+    ///
+    /// Disposal runs here rather than at the call site so every element kind gets it: the runtime
+    /// borrow is released first, because dropping a hook cell runs its teardown, which reads and
+    /// writes signals through this same runtime.
+    pub(crate) fn set_owner_scope(
+        &mut self,
+        id: NodeId,
+        scope: Option<crate::reactive::scope_identity::ScopeIdentity>,
+    ) {
+        let previous = self.arena.get(id).owner_scope.clone();
+        if previous == scope {
+            return;
+        }
+        let released = previous.filter(|old| self.runtime.borrow_mut().release_scope(old));
+        self.arena.get_mut(id).owner_scope = scope.clone();
+        if let Some(scope) = &scope {
+            self.runtime.borrow_mut().retain_scope(scope);
+        }
+        if let Some(scope) = released {
+            self.runtime.borrow_mut().clear_departure(&scope);
+            crate::reactive::hooks::drop_instance_subtree_state(self.runtime, &scope);
+        }
+    }
 }

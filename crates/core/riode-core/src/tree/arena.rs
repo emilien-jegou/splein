@@ -109,6 +109,8 @@ pub struct TreeArena {
     /// "this id belongs to the arena in front of me" from "this id happens to
     /// carry the same index and generation in a different arena".
     id: u64,
+    /// Deferred typed emissions belong to this arena, never to the thread.
+    event_queue: crate::event::queue::EventQueue,
 }
 
 impl TreeArena {
@@ -128,7 +130,12 @@ impl TreeArena {
             resize_window: 0,
             window: (0.0, 0.0),
             id: next_arena_id(),
+            event_queue: crate::event::queue::EventQueue::default(),
         }
+    }
+
+    pub(crate) fn event_queue(&self) -> crate::event::queue::EventQueue {
+        self.event_queue.clone()
     }
 
     /// This arena's process-unique identity.
@@ -963,6 +970,12 @@ impl TreeArena {
         }
         let tx = self.node_absolute_transform(id);
         self.get(id).compute_layout_bounds(&tx)
+    }
+}
+
+impl Drop for TreeArena {
+    fn drop(&mut self) {
+        self.event_queue.clear();
     }
 }
 

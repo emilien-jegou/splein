@@ -88,7 +88,7 @@ pub fn Page() -> impl IntoElement {
                                 w=280.0
                                 h=200.0
                                 rounded=26.0
-                                glassen=(100.0, 12.0, 1.0, 1.0)>
+                                glassen=(50.0, 1.8, 1.0, 1.0)>
                                 <CardText title="GLASSEN" note="elastic orb, 7-tap spectrum, ring shadow" />
                             </col>
                         </row>

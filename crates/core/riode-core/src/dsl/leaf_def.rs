@@ -180,7 +180,7 @@ impl ElementNode for LeafDef {
         // handle learns its id, and its listener table becomes the node's typed channel. Skipping
         // the second half is what made a `<text ref=r>` subscribe into a void.
         if let Some(handle) = &self.props.element_ref {
-            handle.bind(id);
+            handle.bind(arena, id);
             arena.get_mut(id).state.input.typed = handle.listeners().clone();
         }
         id

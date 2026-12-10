@@ -13,7 +13,7 @@ fn a_gliding_box() -> (TreeArena, ElementRef) {
     arena.get_mut(id).resolved_rect = ResolvedRect::new(40.0, 0.0, 20.0, 20.0);
     arena.seed_motion(id, -20.0, 0.0);
     let handle = ElementRef::new(Rc::new(RefCell::new(ReactiveRuntime::new())));
-    handle.bind(id);
+    handle.bind(&arena, id);
     (arena, handle)
 }
 

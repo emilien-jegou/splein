@@ -1,7 +1,7 @@
 // Responsibility: Child segment representation, flat segment concatenation, and collection iterators.
 
 use super::element::Element;
-use super::super::reactive::scope_identity::{KeyId, ScopeKey};
+use super::super::reactive::scope_identity::{KeyId, ScopeIdentity, ScopeKey};
 use std::rc::Rc;
 
 /// The key a row has when the list is keyed by position.
@@ -38,21 +38,15 @@ impl ChildSegment {
                     // type travels with the value, so two keys that read alike
                     // are still two rows.
                     let identity = KeyId::new(key_fn(&item));
-                    let segments = match crate::reactive::Cx::current() {
-                        Some(cx) => cx.enter_keyed(identity.clone(), || row(i, item)),
-                        None => row(i, item),
+                    let (scope, produced) = match crate::reactive::Cx::current() {
+                        Some(cx) => {
+                            let (scope, produced) =
+                                cx.enter_keyed_scoped(identity.clone(), || row(i, item));
+                            (Some(scope), produced)
+                        }
+                        None => (None, row(i, item)),
                     };
-                    flatten_segments(&segments)
-                        .into_iter()
-                        .enumerate()
-                        .map(|(child_index, child)| {
-                            let child_key = child
-                                .key()
-                                .map(|key| key.as_str().to_string())
-                                .unwrap_or_else(|| child_index.to_string());
-                            child.with_key(format!("{identity}:child:{child_key}"))
-                        })
-                        .collect::<Vec<_>>()
+                    row_children(produced, scope.as_ref(), Some(&identity))
                 })
                 .collect()
         }))
@@ -65,17 +59,59 @@ impl ChildSegment {
         F: Fn(usize, S) -> Vec<ChildSegment> + 'static,
     {
         Self::Dynamic(Rc::new(move || {
-            let segments: Vec<ChildSegment> = items
+            items
                 .into_items()
                 .enumerate()
-                .flat_map(|(i, s)| match crate::reactive::Cx::current() {
-                    Some(cx) => cx.enter_keyed(IndexKey(i), || row(i, s)),
-                    None => row(i, s),
+                .flat_map(|(i, s)| {
+                    let (scope, produced) = match crate::reactive::Cx::current() {
+                        Some(cx) => {
+                            let (scope, produced) = cx.enter_keyed_scoped(IndexKey(i), || row(i, s));
+                            (Some(scope), produced)
+                        }
+                        None => (None, row(i, s)),
+                    };
+                    row_children(produced, scope.as_ref(), None)
                 })
-                .collect();
-            flatten_segments(&segments)
+                .collect()
         }))
     }
+}
+
+/// Flattens one row into the elements it contributed, naming the scope that owns them.
+///
+/// Two things happen here and they happen late, on purpose: they are properties of *the row*, not
+/// of any element the row's author wrote.
+///
+/// - **The child key is namespaced** under the row's item identity, so two rows of one list cannot
+///   land on one element key.
+/// - **The row's hook scope is stamped on every element it produced**, so a removal can find the
+///   state the row filed. The list is the only place that knows these elements are one row, which
+///   is why the stamp cannot live in the elements themselves.
+fn row_children(
+    produced: Vec<ChildSegment>,
+    scope: Option<&ScopeIdentity>,
+    identity: Option<&KeyId>,
+) -> Vec<Element> {
+    flatten_segments(&produced)
+        .into_iter()
+        .enumerate()
+        .map(|(child_index, child)| {
+            let child = match identity {
+                Some(identity) => {
+                    let child_key = child
+                        .key()
+                        .map(|key| key.as_str().to_string())
+                        .unwrap_or_else(|| child_index.to_string());
+                    child.with_key(format!("{identity}:child:{child_key}"))
+                }
+                None => child,
+            };
+            match scope {
+                Some(scope) => child.with_owner_scope(scope.clone()),
+                None => child,
+            }
+        })
+        .collect()
 }
 
 pub fn flatten_segments(segments: &[ChildSegment]) -> Vec<Element> {

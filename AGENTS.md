@@ -1,5 +1,7 @@
 read '.agents/' folder, you need to follow the coding-styles.md guidelines
 
+Before building or changing UI, read `DESIGN.md`.
+
 Never take screenshots and never perform visual confirmation of the UI. The user is in charge of visual verification.
 
 Planned work lives in `roadmap/`: one file per feature, named for the feature, and `roadmap/status.md` is the ledger of what each file still owes. Never create a catch-all `roadmap.md`. Landed work leaves the roadmap — it is documented in `documentation/` and recorded in the git log. Read `.agents/roadmap-process.md` before adding, editing or closing a roadmap file.

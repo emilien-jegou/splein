@@ -26,10 +26,12 @@
 !AGENTS.md
 !.agents
 !.agents/**/*
+!DESIGN.md
 
 # The roadmap: one file per feature, plus the status ledger.
 !roadmap/
 !roadmap/**/*
+!comment-plan.md
 
 !.githooks
 !.githooks/**/*

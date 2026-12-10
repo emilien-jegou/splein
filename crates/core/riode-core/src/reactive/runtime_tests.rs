@@ -11,6 +11,31 @@ use super::batch::batch;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+struct ReentrantDrop(Rc<RefCell<ReactiveRuntime>>);
+
+impl Drop for ReentrantDrop {
+    fn drop(&mut self) {
+        assert!(
+            self.0.try_borrow_mut().is_ok(),
+            "hook teardown must run after releasing the runtime borrow"
+        );
+    }
+}
+
+#[test]
+fn clearing_hook_state_drops_cells_after_releasing_runtime_borrow() {
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    let scope = super::scope_identity::ScopeIdentity::named("mounted");
+    runtime.borrow_mut().hook_states.insert(
+        scope,
+        vec![Some(Rc::new(ReentrantDrop(Rc::clone(&runtime))))],
+    );
+
+    let retired = runtime.borrow_mut().clear_hook_state();
+    assert_eq!(retired.len(), 1);
+    drop(retired);
+}
+
 #[test]
 fn purged_geometry_watch_can_be_removed() {
     let mut runtime = ReactiveRuntime::new();

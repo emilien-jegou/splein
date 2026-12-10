@@ -95,7 +95,10 @@ impl Engine {
     /// [`Self::switch_root`].
     pub fn prepare_switch(&mut self) {
         self.scheduler.runtime.borrow_mut().advance_ticker_epoch();
-        self.scheduler.runtime.borrow_mut().clear_hook_state();
+        let retired_hook_state = self.scheduler.runtime.borrow_mut().clear_hook_state();
+        // Hook cells may own Effects whose Drop re-enters this runtime to dispose its subscriber.
+        // Release the borrow before dropping those cells.
+        drop(retired_hook_state);
         // Opens the build window the boot builds under; `switch_root` closes it. The boot
         // runs component bodies (registering tickers) between the two calls, so the window
         // must span all three — opening here and closing there is the pairing. A stray open

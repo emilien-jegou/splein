@@ -233,15 +233,16 @@ pub struct ReactiveRuntime {
     /// A hook skipped on one build simply leaves its entry untouched, so later hooks
     /// never shift slots when an earlier one is conditional.
     pub(crate) keyed_hook_states: FxHashMap<ScopeIdentity, FxHashMap<&'static str, KeyedSlot>>,
-    /// Bridge from a reconciliation key back to the hook instance its row filed state under.
+    /// How many retained nodes each live hook scope owns.
     ///
-    /// A row's hooks live under the `enter_keyed` scope name (the `key_of` value, e.g. `"b"`),
-    /// but its node is reconciled under whatever key the row set on its own root — often a
-    /// different string (`"row-b"`). Removal is only observable at reconcile time, by node, so
-    /// without this pairing there is no way to go from "that node left the tree" to "that
-    /// instance's hook state must go". Written by `children_labels_keyed`, read and cleared by
-    /// the purge path. One entry per live keyed row.
-    element_hook_instance: FxHashMap<Key, ScopeIdentity>,
+    /// The count is the whole reason this exists rather than a flag: a keyed row may produce several
+    /// top-level elements, and a scope's state may only be dropped when the *last* of them leaves.
+    /// A scope appears here when its first node binds and leaves when its last node is purged; the
+    /// disposal itself is `hooks::drop_instance_subtree_state`.
+    ///
+    /// Nodes are counted, not referenced: the tree writes the scope on the node, and reconciliation
+    /// reports the transition through one verb, so the two halves cannot drift.
+    scope_nodes: FxHashMap<ScopeIdentity, u32>,
     /// The departure each component declared with `use_exit`, by the scope that built it.
     ///
     /// The two sides of one join: a hook runs in a body and has no node, and a removal has a node
@@ -373,7 +374,7 @@ impl ReactiveRuntime {
             motion_handoff: FxHashMap::default(),
             hook_states: FxHashMap::default(),
             keyed_hook_states: FxHashMap::default(),
-            element_hook_instance: FxHashMap::default(),
+            scope_nodes: FxHashMap::default(),
             component_departures: FxHashMap::default(),
             snapshot: GeometrySnapshot::new(),
             watched: FxHashSet::default(),
@@ -727,19 +728,30 @@ impl ReactiveRuntime {
     /// revisited demo would recall stale signals and memoized clocks
     /// (whose tickers just died — a frozen animation). Clearing gives every
     /// visit a genuinely fresh mount.
-    pub(crate) fn clear_hook_state(&mut self) {
+    pub(crate) fn clear_hook_state(&mut self) -> Vec<Rc<dyn Any>> {
         let clocks: Vec<crate::dsl::presence::Departure> =
             self.component_departures.values().cloned().collect();
         self.component_departures.clear();
         for departure in clocks {
             self.release_clock(&departure);
         }
-        self.hook_states.clear();
-        self.keyed_hook_states.clear();
-        self.element_hook_instance.clear();
+        let mut removed = Vec::new();
+        removed.extend(
+            std::mem::take(&mut self.hook_states)
+                .into_values()
+                .flatten()
+                .flatten(),
+        );
+        removed.extend(
+            std::mem::take(&mut self.keyed_hook_states)
+                .into_values()
+                .flat_map(|slots| slots.into_values())
+                .map(|slot| slot.value),
+        );
+        self.scope_nodes.clear();
+        removed
     }
 
-    /// The hook instance a reconciliation key's row filed its state under, if it was linked.
     /// Files (or refreshes) the departure a component declared this build.
     pub(crate) fn register_departure(
         &mut self,
@@ -781,14 +793,48 @@ impl ReactiveRuntime {
         }
     }
 
-    pub(crate) fn element_hook_instance(&self, key: &Key) -> Option<ScopeIdentity> {
-        self.element_hook_instance.get(key).cloned()
+    /// Counts one more retained node against `scope`.
+    ///
+    /// Paired with [`Self::release_scope`] through `ReconcileCtx`'s one owner-scope verb, which is
+    /// the only writer of the node half, so the count cannot be edited from an element.
+    pub(crate) fn retain_scope(&mut self, scope: &ScopeIdentity) {
+        *self.scope_nodes.entry(scope.clone()).or_insert(0) += 1;
     }
 
-    /// Forgets a key's pairing once its row has been purged, so the bridge cannot grow past
-    /// the number of live keyed rows.
-    pub(crate) fn unlink_element_hook_instance(&mut self, key: &Key) {
-        self.element_hook_instance.remove(key);
+    /// Counts one node leaving `scope`, answering whether it was the last.
+    ///
+    /// `true` is the signal to dispose: the scope owns no retained node any more, so nothing can
+    /// recall its hook state and nothing should keep running its effects.
+    pub(crate) fn release_scope(&mut self, scope: &ScopeIdentity) -> bool {
+        let Some(count) = self.scope_nodes.get_mut(scope) else {
+            return false;
+        };
+        *count = count.saturating_sub(1);
+        if *count > 0 {
+            return false;
+        }
+        self.scope_nodes.remove(scope);
+        true
+    }
+
+    /// How many hook scopes still carry retained state.
+    ///
+    /// Diagnostics and tests only: the acceptance question "did unmounting release its resources"
+    /// needs a number to look at, and this is the set every dropped component leaves behind. Counted
+    /// across both tables and by scope, so a component that files one ordinal slot and one call-site
+    /// slot is *one* instance, not two.
+    pub fn hook_instance_count(&self) -> usize {
+        let mut scopes: FxHashSet<&ScopeIdentity> = self.hook_states.keys().collect();
+        scopes.extend(self.keyed_hook_states.keys());
+        scopes.len()
+    }
+
+    /// How many scopes are held by a retained node.
+    ///
+    /// Diagnostics and tests only, and the other half of the same question: an unmounted component
+    /// must leave both this table and [`Self::hook_instance_count`] at their previous size.
+    pub fn owned_scope_count(&self) -> usize {
+        self.scope_nodes.len()
     }
 
     /// Whether any registered ticker still wants frames.

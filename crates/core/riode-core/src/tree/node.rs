@@ -26,13 +26,6 @@ pub struct ComponentOwner {
     pub type_name: &'static str,
     pub instance: Option<Rc<str>>,
     pub manifest: &'static [crate::dsl::component_manifest::ComponentArg],
-    /// The hook scope the body was built in, when it was a named component.
-    ///
-    /// This is how a removal reaches a hook: a body has no node while it runs, so `use_exit` files
-    /// its departure against the scope, and the node the body produced carries the scope back. The
-    /// keyed `element_hook_instance` map answers the same question for a keyed *row*; this answers
-    /// it for a component, keyed or not — the `<Panel />` in an `if` the hook exists for.
-    pub(crate) scope: Option<crate::reactive::scope_identity::ScopeIdentity>,
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -59,6 +52,20 @@ pub struct LayoutNode {
     /// node — a key overwritten from outside merges or steals another subtree's per-key hook state.
     pub(crate) key: Option<Key>,
     pub component_owner: Option<ComponentOwner>,
+    /// The hook scope whose body produced this node — the one owner record a removal consults.
+    ///
+    /// A body has no node while it runs, so everything a hook allocates (signals, effects, cells,
+    /// tasks) is filed in the runtime under the scope the body was entered in. This field is how a
+    /// removal finds that scope again: a body's `use_exit` departure, its `hook_states` entry, its
+    /// `keyed_hook_states` slots — all of it is keyed by this value, and nothing else in the tree
+    /// knows it.
+    ///
+    /// Two element kinds stamp it. A `#[component]` stamps the scope its body ran in. A keyed list
+    /// row stamps the scope `enter_keyed` minted, on every top-level element the row produced, so
+    /// the runtime counts *nodes* against a scope and disposes the scope's state when the last one
+    /// leaves. That count is why a row of four boxes does not lose its state when the first of the
+    /// four is purged.
+    pub(crate) owner_scope: Option<crate::reactive::scope_identity::ScopeIdentity>,
     pub kind: NodeKind,
     pub style: NodeStyle,
     pub resolved_rect: ResolvedRect,
@@ -108,6 +115,7 @@ impl LayoutNode {
         Self {
             key: None,
             component_owner: None,
+            owner_scope: None,
             kind,
             style: NodeStyle::default(),
             resolved_rect: ResolvedRect::ZERO,

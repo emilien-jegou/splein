@@ -2,9 +2,14 @@
 use riode::prelude::*;
 use riode_primitives::props::*;
 
-fn example() -> impl IntoElement {
-    let count = use_signal(0);
+#[component]
+pub fn Pg63_F0_Panel() -> impl IntoElement {
+    // a quarter second, declared here instead of at the call site
+    let exit = use_exit(Transition::ease(0.24));
+
     view! {
-        <g on:click={move |_| count.set(count.get() + 1)}>"count"</g>   // always current
+        <g p=16.0 rounded=12.0 opacity={move || 1.0 - exit.progress().get()}>
+            "closing"
+        </g>
     }
 }

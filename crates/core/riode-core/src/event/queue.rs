@@ -10,12 +10,38 @@ use super::typed::dispatch_erased;
 /// One queued emission: where it starts, what it is, and its type.
 type Pending = (NodeId, Rc<dyn Any>, TypeId);
 
-thread_local! {
-    /// Emissions queued since the last drain.
-    ///
-    /// A `RefCell`, not a channel: the engine is single-threaded by construction — the whole reactive
-    /// graph is `Rc`/`RefCell` and never crosses threads — so one thread-local is the whole queue.
-    static PENDING: RefCell<Vec<Pending>> = const { RefCell::new(Vec::new()) };
+#[derive(Default)]
+struct QueueState {
+    events: Vec<Pending>,
+    closed: bool,
+}
+
+/// Deferred emissions owned by one retained tree/session.
+///
+/// Clones are handles to the same queue, handed to element references when they bind.
+#[derive(Clone, Default)]
+pub(crate) struct EventQueue(Rc<RefCell<QueueState>>);
+
+impl EventQueue {
+    pub(crate) fn emit<T: 'static>(&self, node: NodeId, event: T) -> bool {
+        let mut state = self.0.borrow_mut();
+        if state.closed {
+            return false;
+        }
+        let erased: Rc<dyn Any> = Rc::new(event);
+        state.events.push((node, erased, TypeId::of::<T>()));
+        true
+    }
+
+    fn take(&self) -> Vec<Pending> {
+        std::mem::take(&mut self.0.borrow_mut().events)
+    }
+
+    pub(crate) fn clear(&self) {
+        let mut state = self.0.borrow_mut();
+        state.events.clear();
+        state.closed = true;
+    }
 }
 
 /// Emits `event` from `node`, to be delivered up the chain on the next drain.
@@ -23,13 +49,8 @@ thread_local! {
 /// Queued rather than dispatched on the spot: an emitter is usually inside a handler, and the arena
 /// is mutably borrowed for the length of that dispatch. The frame drains the queue once the arena is
 /// free, so an emit from inside a listener is a real "after this", never a re-entrant walk.
-pub(crate) fn emit_from<T: 'static>(node: NodeId, event: T) {
-    let erased: Rc<dyn Any> = Rc::new(event);
-    PENDING.with(|pending| {
-        pending
-            .borrow_mut()
-            .push((node, erased, TypeId::of::<T>()));
-    });
+pub(crate) fn emit_from<T: 'static>(queue: &EventQueue, node: NodeId, event: T) -> bool {
+    queue.emit(node, event)
 }
 
 /// Drains every queued emission against the arena, reporting whether any reached a listener.
@@ -39,7 +60,7 @@ pub(crate) fn emit_from<T: 'static>(node: NodeId, event: T) {
 /// to decide whether the listeners' writes still have to be drained — not whether a listener claimed
 /// the event, because a claim changes who sees the event, never whether the frame is still busy.
 pub(crate) fn drain(arena: &TreeArena) -> bool {
-    let events = PENDING.with(|pending| std::mem::take(&mut *pending.borrow_mut()));
+    let events = arena.event_queue().take();
     let mut delivered = false;
     for (node, event, ty) in events {
         if !arena.is_valid(node) {

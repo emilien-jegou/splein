@@ -69,7 +69,7 @@ fn document() -> (Rc<RefCell<ReactiveRuntime>>, TreeArena, NodeId, NodeId) {
 fn a_focus_request_descends_to_the_field_and_collapses_the_caret() {
     let (runtime, mut arena, field, run) = document();
     let handle = ElementRef::new(runtime);
-    handle.bind(field);
+    handle.bind(&arena, field);
     request_content_focus(&handle);
 
     let mut router = PointerRouter::new();
@@ -110,7 +110,7 @@ fn an_unbound_request_is_dropped_without_focus() {
 fn an_already_focused_field_does_not_refocus() {
     let (runtime, mut arena, field, run) = document();
     let handle = ElementRef::new(runtime);
-    handle.bind(field);
+    handle.bind(&arena, field);
     let mut router = PointerRouter::new();
     router.set_focus(&mut arena, Some(run));
     let before = arena.get(run).state.core.dirty;
