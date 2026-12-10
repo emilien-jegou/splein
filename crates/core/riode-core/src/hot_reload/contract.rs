@@ -26,7 +26,9 @@ impl fmt::Display for ContractError {
             Self::MissingSentinel => write!(f, "runtime sentinel symbol missing"),
             Self::FingerprintMismatch { host, dylib } => write!(
                 f,
-                "ABI fingerprint mismatch; host={host:#x}, dylib={dylib:#x}"
+                "build fingerprint mismatch; host={host:#x}, dylib={dylib:#x}: the dylib was built \
+                 from a different `riode-core` source tree or toolchain, so its `ElementNode` vtable \
+                 and element layouts need not match this one. Rebuild the dylib."
             ),
             Self::MissingSymbol(sym) => write!(f, "missing required entry point: {sym}"),
         }
