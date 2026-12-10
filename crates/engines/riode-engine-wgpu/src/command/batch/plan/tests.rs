@@ -1,37 +1,7 @@
 // Responsibility: Second-phase batching unit coverage.
 
 use super::*;
-
-
-
-pub(super) fn glyph(pos: [f32; 2]) -> GlyphVertex {
-    GlyphVertex {
-        pos,
-        uv: [0.0, 0.0],
-        color: [1.0; 4],
-    }
-}
-
-fn push_glyph_quad(batch: &mut Batch, x: f32, y: f32, scissor: Option<ResolvedRect>) {
-    let start = batch.glyph_verts.len() as u32;
-    for [dx, dy] in [
-        [0.0, 0.0],
-        [10.0, 0.0],
-        [0.0, 10.0],
-        [10.0, 0.0],
-        [10.0, 10.0],
-        [0.0, 10.0],
-    ] {
-        batch.glyph_verts.push(glyph([x + dx, y + dy]));
-    }
-    batch.ops.push(Op::Glyphs {
-        start,
-        count: 6,
-        scissor,
-        linear: true,
-        page: 0,
-    });
-}
+use super::test_support::*;
 
 #[test]
 fn disjoint_same_key_glyphs_merge_into_one_draw() {
@@ -50,45 +20,6 @@ fn disjoint_same_key_glyphs_merge_into_one_draw() {
         _ => panic!("expected merged glyphs"),
     }
     assert_eq!(batch.glyph_verts.len(), 12);
-}
-
-#[test]
-fn overlapping_draw_breaks_the_reorder_run() {
-    let mut batch = Batch::new();
-    push_glyph_quad(&mut batch, 0.0, 0.0, None);
-    push_glyph_quad(&mut batch, 100.0, 0.0, None);
-    // Overlaps the first quad, so it cannot join the first run.
-    push_glyph_quad(&mut batch, 2.0, 2.0, None);
-    batch.plan();
-    assert_eq!(batch.ops.len(), 2);
-    let counts: Vec<u32> = batch
-        .ops
-        .iter()
-        .filter_map(|op| match op {
-            Op::Glyphs { count, .. } => Some(*count),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(counts, vec![12, 6]);
-}
-
-#[test]
-fn overlapping_materials_keep_painter_order() {
-    let mut batch = Batch::new();
-    let region = ResolvedRect::new(10.0, 10.0, 20.0, 20.0);
-    for _ in 0..2 {
-        batch.ops.push(Op::SurfaceDirect {
-            region,
-            content: region,
-            paint: LayerPaint::default(),
-            scissor: None,
-        });
-    }
-    let stats = batch.plan();
-    assert_eq!(stats.draws_before, 2);
-    assert_eq!(stats.draws_after, 2);
-    assert!(matches!(batch.ops[0], Op::SurfaceDirect { .. }));
-    assert!(matches!(batch.ops[1], Op::SurfaceDirect { .. }));
 }
 
 #[test]
@@ -133,19 +64,6 @@ fn layer_ops_are_barriers_and_vertex_ranges_are_remapped() {
         _ => panic!("expected begin layer"),
     }
     assert_eq!(batch.rect_verts.len(), 2);
-}
-
-#[test]
-fn edge_touching_quads_stay_ordered() {
-    let mut batch = Batch::new();
-    push_glyph_quad(&mut batch, 0.0, 0.0, None);
-    push_glyph_quad(&mut batch, 10.0, 0.0, None);
-    batch.plan();
-    assert_eq!(
-        batch.ops.len(),
-        2,
-        "edge-sharing quads must not be reordered across a shared raster sample"
-    );
 }
 
 #[test]

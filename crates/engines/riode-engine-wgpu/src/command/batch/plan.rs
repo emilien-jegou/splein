@@ -73,6 +73,14 @@ mod tests;
 #[path = "plan/page_tests.rs"]
 mod page_tests;
 
+#[cfg(test)]
+#[path = "plan/order_tests.rs"]
+mod order_tests;
+
+#[cfg(test)]
+#[path = "plan/test_support.rs"]
+pub(crate) mod test_support;
+
 impl Batch {
     /// Second phase: partition draws into runs whose members are pairwise
     /// disjoint, sort each run by pipeline/clip key, and merge compatible

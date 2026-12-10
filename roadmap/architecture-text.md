@@ -199,16 +199,13 @@ and differenced per frame. What it settles, in the words the phases below use:
 ## p1 — findings from the adversarial text review
 
 Filed from `adversarial.md`'s text review (T03–T09; T01's per-glyph raster size and T02's
-mid-frame repack refusal landed on this branch, so they are not here). Each cites the audit's evidence
+mid-frame repack refusal landed on this branch, so they are not here). T03 is not here either:
+**refuted 2026-12-17** — the glyph batch key hashes the atlas page and not the colour, and a reorder
+run is a maximal sequence of pairwise-disjoint draws measured over padded vertex bounds, so an
+overlapping run can never join the one being sorted. `plan/order_tests.rs` now pins it with a pair of
+runs whose keys sort against their declaration order and which overlap by eight pixels. Each cites the audit's evidence
 and has not been re-verified against the tree since that audit — the code paths named are the claim.
 
-- [ ] 🐛 [adversarial/T03] **Distinct-colour grouping reorders overlapping glyphs** — batching by colour groups
-      glyphs the painter order says are interleaved, so two runs that overlap at a subpixel edge can
-      paint in the other order.
-  - Why: painter order is part of the image, and a subpixel difference is visible on a stroke outline.
-  - Where: `crates/engines/riode-engine-wgpu/src/command/sink.rs`, `command/batch.rs`.
-  - Gate: a probe where two differently-coloured runs overlap, asserting the emitted order matches the
-    declaration order; the merge must refuse rather than reorder.
 - [ ] 🐛 [adversarial/T04] **The caret model is reconstructed from visual glyph order** — selection maps visual
       clusters back to logical offsets, so ligatures, bidi runs and combining marks land the caret
       inside a cluster or on the wrong side of a mark.
