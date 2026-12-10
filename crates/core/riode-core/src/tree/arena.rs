@@ -113,6 +113,13 @@ pub struct TreeArena {
     event_queue: crate::event::queue::EventQueue,
     /// Spans whose nodes died under a live selection, remembered by this tree alone.
     selection_memory: crate::input::selection_memory::SelectionMemory,
+    /// Whether the pass that is running must land its moves instead of gliding them.
+    ///
+    /// Set from the session's pending `layout::transaction` window at the top of the layout pass and
+    /// cleared after it. It lives here because the placement code that seeds motion holds the tree
+    /// and nothing else: reaching the runtime from inside `place_child` would thread a session
+    /// parameter through the whole solver to answer one bit.
+    landing: bool,
     /// Boxes a gesture asked layout to read as new, waiting for the next layout pass.
     forget_queue: crate::runtime::DeferredNodes,
     /// Fields a handler asked the router to focus, waiting for the end of that dispatch.
@@ -138,6 +145,7 @@ impl TreeArena {
             id: next_arena_id(),
             event_queue: crate::event::queue::EventQueue::default(),
             selection_memory: crate::input::selection_memory::SelectionMemory::new(),
+            landing: false,
             forget_queue: crate::runtime::DeferredNodes::new(),
             focus_queue: crate::runtime::DeferredNodes::new(),
         }
@@ -145,6 +153,12 @@ impl TreeArena {
 
     pub(crate) fn event_queue(&self) -> crate::event::queue::EventQueue {
         self.event_queue.clone()
+    }
+
+    /// Records whether this pass lands its moves. Set once per pass by the frame, from the session's
+    /// pending transaction window.
+    pub(crate) fn set_landing(&mut self, landing: bool) {
+        self.landing = landing;
     }
 
     /// Boxes queued for a layout forget.
@@ -621,7 +635,7 @@ impl TreeArena {
         // A layout transaction lands its writes: the boxes it moved were moved
         // on purpose, in one step, and gliding them would draw the arrangement
         // the author just ruled out (`crate::layout::transaction`).
-        if crate::layout::transaction::seeds_nothing() {
+        if self.landing {
             return;
         }
         // A viewport resize moves every box at once and is not an arrangement

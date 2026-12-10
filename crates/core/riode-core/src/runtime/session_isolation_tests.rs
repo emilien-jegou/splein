@@ -232,3 +232,36 @@ fn a_first_session_still_works_after_a_second_one_runs() {
         "and its tree still answers for itself"
     );
 }
+
+/// Density is a per-session fact, not the last one written.
+///
+/// An element builder sizes an intrinsic bitmap from `foundation::scale_factor()`, and it runs with
+/// no engine handle in scope — which is why the ratio was published process-wide and why the second
+/// window's density re-sized the first window's bitmaps. The reader now resolves the session that is
+/// building, and the process value is only the fallback for code with no window at all.
+#[test]
+#[ntest::timeout(30_000)]
+fn each_window_sizes_its_assets_at_its_own_density() {
+    use super::super::foundation::scale_factor;
+
+    let mut first = Engine::headless(200, 100);
+    first.mount(window(10.0));
+    first.set_scale_factor(2.0);
+    first.advance(1.0 / 60.0);
+    first.frame();
+
+    let mut second = Engine::headless(200, 100);
+    second.mount(window(10.0));
+    second.set_scale_factor(1.0);
+    second.advance(1.0 / 60.0);
+    second.frame();
+
+    // Building under one engine reads that engine's ratio, whatever the other one did last.
+    assert_eq!(first.guard(scale_factor), 2.0);
+    assert_eq!(second.guard(scale_factor), 1.0);
+
+    // And the first window changing density cannot move the second one's answer.
+    first.set_scale_factor(3.0);
+    assert_eq!(second.guard(scale_factor), 1.0);
+    assert_eq!(first.guard(scale_factor), 3.0);
+}

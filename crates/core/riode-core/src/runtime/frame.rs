@@ -345,6 +345,11 @@ pub fn run_frame_passes(pass: FramePass<'_>) -> (crate::runtime::FrameStats, Fra
     // because a ref is not an arena.
     crate::layout::forget::drain(&mut scheduler.arena);
 
+    // The session decides whether this pass lands or glides; the tree is told once, because the
+    // placement code that seeds motion holds the tree and not the session.
+    let landing = scheduler.runtime.borrow_mut().take_landing();
+    scheduler.arena.set_landing(landing);
+
     let (mut stats, t_react) = {
         let _span = tracing::info_span!("Pass::Layout").entered();
         let t_react = t_react0.elapsed();
@@ -355,7 +360,7 @@ pub fn run_frame_passes(pass: FramePass<'_>) -> (crate::runtime::FrameStats, Fra
     };
     // One layout pass consumes one `layout::transaction` window: the frame after
     // it glides again.
-    crate::layout::transaction::end_layout_pass();
+    scheduler.arena.set_landing(false);
     crate::runtime::frame_trace::event(
         "layout",
         format_args!(

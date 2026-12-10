@@ -79,6 +79,8 @@ mod imports {
     #[cfg(test)]
     pub(super) use crate::reactive::ReactiveRuntime;
     #[cfg(test)]
+    pub(super) use crate::reactive::ambient_guard;
+    #[cfg(test)]
     pub(super) use crate::tree::NodeKind;
 }
 

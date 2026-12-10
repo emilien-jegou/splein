@@ -250,6 +250,13 @@ pub struct ReactiveRuntime {
     /// removal) and cleared when the component is purged, so it cannot outlive the instance that
     /// filed it. One entry per live component.
     component_departures: FxHashMap<ScopeIdentity, crate::dsl::presence::Departure>,
+    /// Open `layout::transaction` windows, by depth, and whether the next layout pass must land.
+    ///
+    /// Session state, not thread state. As a thread-local, engine A's open window was consumed by
+    /// whichever engine laid out first: A's boxes glided when they should have landed, and B's landed
+    /// when they should have glided — one window, two wrong answers.
+    landing_depth: u32,
+    landing_pending: bool,
     /// Shared-element hand-offs: the rect an unmounting `layout-id` holder left for its successor.
     ///
     /// On the runtime rather than on the tree because the two ends are a purge and a post-layout
@@ -411,6 +418,8 @@ impl ReactiveRuntime {
             scope_nodes: FxHashMap::default(),
             component_departures: FxHashMap::default(),
             layout_ids: crate::dsl::layout_id::LayoutIdRegistry::new(),
+            landing_depth: 0,
+            landing_pending: false,
             snapshot: GeometrySnapshot::new(),
             watched: FxHashSet::default(),
             post_layout: RefCell::new(PostLayout::new()),
@@ -897,6 +906,39 @@ impl ReactiveRuntime {
         }
         self.scope_nodes.remove(scope);
         true
+    }
+
+    /// Opens a `layout::transaction` window: the moves it makes land together.
+    pub(crate) fn open_landing_window(&mut self) {
+        self.landing_depth += 1;
+        // Armed on the way *in* as well as on the way out: a layout pass that somehow runs while the
+        // window is open is inside the transaction, and a move seeded there must land too.
+        self.landing_pending = true;
+    }
+
+    /// Closes one window, arming the next pass when the outermost one closes.
+    ///
+    /// Nesting is one window: an inner window closing while an outer is open must not re-enable
+    /// gliding halfway through, which is what the depth counter is for.
+    pub(crate) fn close_landing_window(&mut self) {
+        self.landing_depth = self.landing_depth.saturating_sub(1);
+        if self.landing_depth == 0 {
+            self.landing_pending = true;
+        }
+    }
+
+    /// Takes the pending window for the layout pass that is about to run.
+    ///
+    /// Consumed once: the frame after a transaction glides again. The frame is where this is read
+    /// because it is the one place holding both the session and the tree the pass mutates.
+    pub(crate) fn take_landing(&mut self) -> bool {
+        std::mem::take(&mut self.landing_pending)
+    }
+
+    /// Whether a window is open right now. Tests only.
+    #[cfg(test)]
+    pub(crate) fn landing_window_open(&self) -> bool {
+        self.landing_depth > 0
     }
 
     /// Files the rect an unmounting shared element leaves behind for its successor.

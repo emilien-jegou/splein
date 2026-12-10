@@ -21,20 +21,18 @@
 //! - **Nesting is one window.** The depth counter is what makes an inner window that closes while an
 //!   outer one is still open *not* re-enable gliding halfway through.
 //! - **A panic still closes it.** The window is a `Drop` guard, not a paired `end()`, so a body that
-//!   unwinds cannot leave gliding switched off for the rest of the process.
+//!   unwinds cannot leave gliding switched off.
+//!
+//! The window belongs to the **session**, not to the thread. It used to be thread-local, so two
+//! windows on one thread shared one depth and one pending flag: whether a box landed or glided then
+//! depended on which engine laid out first, and one engine's transaction changed another engine's
+//! frame. It now lives on the reactive runtime, which is the session handle a handler can reach; the
+//! frame is where it is handed to the tree, because the frame holds both.
+//!
+//! A transaction outside any session arms nothing: there is no layout to suppress until an engine
+//! exists, which is exactly when a body that writes signals before the first frame runs.
 
-use std::cell::Cell;
-
-thread_local! {
-    /// Open windows, by depth.
-    static DEPTH: Cell<u32> = const { Cell::new(0) };
-    /// Whether the next layout pass must seed nothing.
-    ///
-    /// Armed when the *outermost* window closes, because the layout pass that consumes these writes
-    /// runs after it — the frame's layout is a later step than the handler that wrote the signals.
-    /// Read once per placed box and cleared once per layout pass.
-    static PENDING: Cell<bool> = const { Cell::new(false) };
-}
+use crate::reactive::ambient;
 
 /// Runs `f` as one layout transaction: the layout changes it makes land at once, and nothing they
 /// moved glides.
@@ -57,44 +55,25 @@ pub fn transaction<R>(f: impl FnOnce() -> R) -> R {
 
 /// One open window. Closes on drop, so a panic closes it too.
 struct Window {
-    _private: (),
+    session: Option<std::rc::Rc<std::cell::RefCell<crate::reactive::ReactiveRuntime>>>,
 }
 
 impl Window {
     fn open() -> Self {
-        DEPTH.with(|depth| depth.set(depth.get() + 1));
-        // Armed on the way *in* as well as on the way out: a layout pass that
-        // somehow runs while the window is open is inside the transaction, and a
-        // move seeded there must land too.
-        PENDING.with(|pending| pending.set(true));
-        Self { _private: () }
+        let session = ambient::current_runtime();
+        if let Some(runtime) = &session {
+            runtime.borrow_mut().open_landing_window();
+        }
+        Self { session }
     }
 }
 
 impl Drop for Window {
     fn drop(&mut self) {
-        let still_open = DEPTH.with(|depth| {
-            let still_open = depth.get().saturating_sub(1);
-            depth.set(still_open);
-            still_open
-        });
-        if still_open == 0 {
-            PENDING.with(|pending| pending.set(true));
+        if let Some(runtime) = self.session.take() {
+            runtime.borrow_mut().close_landing_window();
         }
     }
-}
-
-/// Whether the layout pass that is about to run must land its boxes instead of gliding them.
-pub(crate) fn seeds_nothing() -> bool {
-    PENDING.with(Cell::get)
-}
-
-/// Closes the window for the pass that just ran.
-///
-/// Called by the frame after layout: one pass consumes one window, so the frame after a transaction
-/// glides again.
-pub(crate) fn end_layout_pass() {
-    PENDING.with(|pending| pending.set(false));
 }
 
 #[cfg(test)]
