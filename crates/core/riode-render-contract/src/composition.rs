@@ -32,9 +32,14 @@ pub use self::capture::{accumulated_group, assert_band_limited, capture_group, l
 
 /// The generated quad's vertex count, shared by the shader that indexes its corners and the draw
 /// that issues them. See the declaration for why the two cannot be two numbers.
-pub use self::prelude::SURFACE_VERTICES;
+pub use self::surface::SURFACE_VERTICES;
+/// Bytes one element's geometry occupies in the ring: the stride an instance array's elements are
+/// apart, and the size the engine stages one element into.
+pub use self::surface::GEO_SLOT_BYTES;
 
 mod assembly;
+
+use self::assembly::Header;
 mod capture;
 
 #[path = "composition/partition.rs"]
@@ -56,6 +61,8 @@ mod masks;
 #[path = "composition/prelude.rs"]
 mod prelude;
 
+mod surface;
+
 /// Which phase a group belongs to.
 ///
 /// It decides three things and nothing else: where the payload's colour comes from (the
@@ -69,6 +76,34 @@ pub enum GroupPhase {
     Overlay,
     /// Composition of an isolated layer onto its parent.
     Composite,
+}
+
+/// How many elements one draw stamps, and where the shader finds each one's blocks.
+///
+/// A draw's geometry and payload normally arrive as one dynamic-offset uniform each: one element,
+/// one draw. A batch stamps N elements with one draw, which a dynamic offset cannot express — the
+/// *shader* has to pick, and the only thing that tells it which element it is drawing is
+/// `@builtin(instance_index)`. So the other arm makes both blocks arrays of ring slots and the
+/// shader indexes them. The slots are the ring's own stride, which is why a batch is N consecutive
+/// slots and an array is the whole address.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Lane {
+    /// One element per draw: geometry and payload are dynamic-offset uniforms.
+    #[default]
+    One,
+    /// N elements per draw: both blocks are storage arrays of ring slots.
+    Instances {
+        /// Bytes from one instance's payload slot to the next: the ring's alignment, and what the
+        /// shader pads its `ParamSlot` out to.
+        stride: u32,
+    },
+}
+
+impl Lane {
+    /// Whether a module built for this lane reads its blocks out of arrays.
+    pub fn is_instanced(self) -> bool {
+        matches!(self, Lane::Instances { .. })
+    }
 }
 
 /// What a group starts its colour from.
@@ -109,6 +144,8 @@ pub struct ComposedGroup {
     pub landing: BlendMode,
     /// The space the body is written in, which the wrapper adapts to and from.
     pub space: Space,
+    /// How many elements the module's draw stamps, and how it addresses them.
+    pub lane: Lane,
     /// Every approximation the group's passes declared, deduplicated in declaration order.
     pub approximations: Vec<Approximation>,
 }
@@ -123,12 +160,25 @@ pub struct ComposedGroup {
 /// Panics if `group` is out of range: the runner iterates `0..group_count`, so an out-of-range
 /// index is a scheduler bug rather than user input.
 #[must_use]
-#[allow(clippy::too_many_arguments)] // the group's identity, spelled once: one call site
 pub fn compose_group(
     paint: &LayerPaint,
     phase: GroupPhase,
     group: usize,
     fusion: Fusion,
+) -> ComposedGroup {
+    compose_lane(paint, phase, group, fusion, Lane::One)
+}
+
+/// [`compose_group`] for a draw that stamps a batch: `lane` decides whether the group's geometry
+/// and payload are dynamic-offset uniforms or arrays of ring slots.
+#[must_use]
+#[allow(clippy::too_many_arguments)] // the group's identity, spelled once: one call site
+pub fn compose_lane(
+    paint: &LayerPaint,
+    phase: GroupPhase,
+    group: usize,
+    fusion: Fusion,
+    lane: Lane,
 ) -> ComposedGroup {
     let all = passes_of(paint, phase);
     let bounds = group_bounds(paint, phase, fusion);
@@ -179,9 +229,12 @@ pub fn compose_group(
     let total_uniform_size = assembly::push_module_header(
         &mut wgsl,
         phase,
-        gamma,
-        input,
-        needs_capture,
+        Header {
+            gamma,
+            input,
+            needs_capture,
+            lane,
+        },
         passes,
         &mask_passes,
     );
@@ -195,8 +248,8 @@ pub fn compose_group(
     // The mask runs after the phase's own passes and before the epilogue: it cuts whatever the
     // phase produced, including the gamma round trip's decoded colour.
     if let Some(mask) = mask {
-        let lane = masks::lane_offset(total_uniform_size, mask);
-        masks::push(&mut wgsl, mask, passes.len(), lane);
+        let mask_lane = masks::lane_offset(total_uniform_size, mask);
+        masks::push(&mut wgsl, mask, passes.len(), mask_lane);
     }
 
     match phase {
@@ -222,6 +275,7 @@ pub fn compose_group(
         input,
         landing,
         space,
+        lane,
         approximations,
     }
 }

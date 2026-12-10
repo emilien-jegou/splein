@@ -112,6 +112,26 @@ by `tests/workload/report.rs`, so such a scene says so in one line instead of in
     overlapping pair stays two, a tighter ancestor clip stays out, and a content-reading pass stays
     out. What R22 still owes is the runner: the ring slots exist and are already contiguous per
     instance, but nothing indexes them from WGSL yet.
+  - **The shader half landed 2026-12-10.** `Lane` is the parameter the composition now takes: `One`
+    keeps the geometry and payload as dynamic-offset uniforms, `Instances { stride }` makes both blocks
+    *arrays of ring slots* and lets `@builtin(instance_index)` be the address. The ring is already what
+    makes that cheap — a batch's slots are consecutive and 256-byte aligned, so staging N elements is
+    one contiguous write per block and the array's element stride is the ring's own. Three details the
+    shader had to get right, and the reason this half is worth having on its own: `instance_index` is a
+    *vertex* builtin, so the fragment stage learns its slot through a flat varying instead of a builtin
+    it cannot read; every pass call reads its parameters through `param(i)` rather than
+    `uniforms.data[i]`, so the two lanes reach the payload through one name and no pass body learned
+    about instancing; and `geo` becomes a private variable the two stages fill from their slot, which is
+    what keeps every pass body and every helper written against the single-element module. Gated by
+    `composition/lane_naga_tests.rs`: the batched module for the tree's card paint **parses and
+    validates with naga**, as does one with no payload at all, and the probe pins the storage arrays,
+    the flat varying and the absence of the per-draw uniform block. `compose_group` keeps its signature
+    and answers `Lane::One`, so nothing that draws one element pays for this.
+  - **What is left is the executor half**, and it is the smaller one now: `draw_phase` has to hand the
+    placements to the runner instead of looping them (`renderer/scene_pass/chain.rs`), `draw_surface`
+    has to stage N consecutive geo and uniform slots and issue `pass.draw(0..SURFACE_VERTICES, 0..n)`,
+    and the pipeline cache needs the lane in its key — a batched module is a different module for the
+    same paint, and a cache that cannot tell them apart hands a draw the wrong layout.
   - **What the lane actually costs, in this tree:** geo and uniforms both reach the shader as
     *per-draw dynamic offsets* (`renderer/buffers/uniforms.rs::alloc_geo_offset`,
     `alloc_uniform_offset`), one 256-byte geo slot and one callee-sized uniform slot per draw. An

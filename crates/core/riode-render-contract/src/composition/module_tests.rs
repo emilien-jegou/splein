@@ -1,6 +1,6 @@
 // Responsibility: Pins the values the generated module constants are derived from.
 
-use super::{ELEMENT_GEO_LANES, SURFACE_VERTICES};
+use super::{ELEMENT_GEO_LANES, Lane, SURFACE_VERTICES};
 
 /// The emitted block carries the host's derived sigma.
 ///
@@ -52,7 +52,15 @@ fn the_level_map_scales_by_the_capture_ratio() {
 /// garbage instead of failing.
 #[test]
 fn the_surface_quad_declares_its_vertex_count_once() {
-    let source = super::prelude::SURFACE_VERTEX;
+    // Both lanes: the corner table is one text, and a second copy of it is what this pins.
+    for lane in [Lane::One, Lane::Instances { stride: 256 }] {
+        let source = super::surface::surface_vertex(lane);
+        assert_quad_declares_its_vertex_count(&source);
+    }
+}
+
+/// The shader half of the vertex count, for one lane's module.
+fn assert_quad_declares_its_vertex_count(source: &str) {
     let declared = source
         .split("array<vec2<f32>, ")
         .nth(1)
@@ -107,7 +115,7 @@ fn every_capture_read_honours_the_declared_boundary() {
     );
 
     for (name, block) in [
-        ("SURFACE_BACKDROP", super::prelude::SURFACE_BACKDROP),
+        ("SURFACE_BACKDROP", super::surface::SURFACE_BACKDROP),
         ("COMPOSITE_PROLOGUE", super::prelude::COMPOSITE_PROLOGUE),
     ] {
         assert!(

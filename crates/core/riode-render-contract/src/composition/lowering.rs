@@ -67,15 +67,51 @@ pub(super) fn push_indexed_declarations(
     total
 }
 
-/// Emits the uniform block declaration for the group, at the phase's binding.
-pub(super) fn push_uniform_declaration(wgsl: &mut String, binding: u32, total: usize) {
+/// Emits the uniform block declaration for the group, at the phase's binding, and the accessor
+/// every pass call reads its parameters through.
+///
+/// `param(i)` rather than `uniforms.data[i]` at each call site: the two lanes reach the payload
+/// differently — a dynamic-offset uniform, or one ring slot per instance of an array — and this is
+/// the one place that knows which, so no emitted call has to.
+pub(super) fn push_uniform_declaration(
+    wgsl: &mut String,
+    binding: u32,
+    total: usize,
+    lane: super::Lane,
+) {
     if total == 0 {
         return;
     }
-    wgsl.push_str(&format!(
-        "\nstruct GroupUniforms {{\n    data: array<vec4<f32>, {}>,\n}};\n@group(1) @binding({binding}) var<uniform> uniforms: GroupUniforms;\n",
-        total / 16
-    ));
+    let lanes = total / 16;
+    match lane {
+        super::Lane::One => {
+            wgsl.push_str(&format!(
+                "\nstruct GroupUniforms {{\n    data: array<vec4<f32>, {lanes}>,\n}};\n@group(1) @binding({binding}) var<uniform> uniforms: GroupUniforms;\n"
+            ));
+            wgsl.push_str("\nfn param(i: u32) -> vec4<f32> {\n    return uniforms.data[i];\n}\n");
+        }
+        super::Lane::Instances { stride } => {
+            wgsl.push_str(&param_slot(lanes, stride));
+            wgsl.push_str(&format!(
+                "\n@group(1) @binding({binding}) var<storage, read> inst_params: array<ParamSlot>;\n"
+            ));
+            wgsl.push_str(
+                "\nfn param(i: u32) -> vec4<f32> {\n    return inst_params[instance].data[i];\n}\n",
+            );
+        }
+    }
+}
+
+/// One instance's payload, padded out to the ring's slot stride so an array of these is one array
+/// of instances.
+fn param_slot(lanes: usize, stride: u32) -> String {
+    let pad = (stride as usize / 16).saturating_sub(lanes);
+    let padding = if pad == 0 {
+        String::new()
+    } else {
+        format!("    // The slot stride, not the payload's size: an array element is {stride} bytes.\n    pad: array<vec4<f32>, {pad}>,\n")
+    };
+    format!("\nstruct ParamSlot {{\n    data: array<vec4<f32>, {lanes}>,\n{padding}}};\n")
 }
 
 /// Emits one call per pass, each against the payload, with the pass's blend applied against
@@ -130,29 +166,29 @@ pub(super) fn call_with(idx: usize, src: &str, size: usize, offset: usize, paylo
     }
     if let Some(name) = uniform_struct(src) {
         let args = (0..aligned(size) / 16)
-            .map(|slot| format!("uniforms.data[{}]", offset + slot))
+            .map(|slot| format!("param({})", offset + slot))
             .collect::<Vec<_>>()
             .join(", ");
         return format!("let u_{idx} = {name}_{idx}({args});\n    pass_{idx}_apply({payload}, u_{idx});");
     }
     if src.contains("uniforms: ShadowUniforms") {
         let layers = (0..12)
-            .map(|i| format!("uniforms.data[{}]", offset + 3 + i))
+            .map(|i| format!("param({})", offset + 3 + i))
             .collect::<Vec<_>>()
             .join(", ");
         return format!(
-            "pass_{idx}_apply({payload}, ShadowUniforms(uniforms.data[{offset}], uniforms.data[{}], uniforms.data[{}], array<vec4<f32>, 12>({layers})));",
+            "pass_{idx}_apply({payload}, ShadowUniforms(param({offset}), param({}), param({}), array<vec4<f32>, 12>({layers})));",
             offset + 1,
             offset + 2
         );
     }
     if src.contains("uniforms: StrokeUniforms") {
         return format!(
-            "pass_{idx}_apply({payload}, StrokeUniforms(uniforms.data[{offset}], uniforms.data[{}].x));",
+            "pass_{idx}_apply({payload}, StrokeUniforms(param({offset}), param({}).x));",
             offset + 1
         );
     }
-    format!("pass_{idx}_apply({payload}, uniforms.data[{offset}]);")
+    format!("pass_{idx}_apply({payload}, param({offset}));")
 }
 
 /// Non-separable blend of one pass onto what the previous passes wrote.

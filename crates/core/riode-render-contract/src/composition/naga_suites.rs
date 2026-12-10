@@ -5,6 +5,9 @@
 //! because they share one thing — a `super::super` path back to the composer — and because
 //! `composition.rs` has a line budget that six two-line declarations eat a quarter of.
 
+#[path = "lane_naga_tests.rs"]
+mod lane;
+
 #[path = "mask_naga_tests.rs"]
 mod mask;
 

@@ -2,28 +2,43 @@
 // the prologue its passes are called from.
 
 use super::*;
+use super::surface;
+
+/// What a phase's header is made of: the declaration-shaping facts, grouped so a new one is a field
+/// rather than a seventh argument.
+pub(super) struct Header {
+    /// Whether the group is written in gamma space, which wraps its body in the transfer pair.
+    pub gamma: bool,
+    pub input: GroupInput,
+    pub needs_capture: bool,
+    /// How many elements the draw stamps, and how the shader addresses them.
+    pub lane: Lane,
+}
 
 /// The declarations every composed module opens with.
 ///
 /// One place decides which prelude blocks a phase gets, because two of them are conditional,
 /// and a binding declared without its reader -- or a reader declared without its binding -- is a
 /// pipeline-layout error at the first draw rather than anything the type system sees.
-#[allow(clippy::too_many_arguments)] // what a phase's header is made of, in one place
 pub(super) fn push_module_header(
     wgsl: &mut String,
     phase: GroupPhase,
-    gamma: bool,
-    input: GroupInput,
-    needs_capture: bool,
+    header: Header,
     passes: &[&dyn Pass],
     mask: &[&dyn Pass],
 ) -> usize {
+    let Header {
+        gamma,
+        input,
+        needs_capture,
+        lane,
+    } = header;
     wgsl.push_str(prelude::PAYLOAD);
     wgsl.push_str(edge_coverage::COVERAGE);
     wgsl.push_str(&prelude::lod_block());
     match phase {
         GroupPhase::Composite => wgsl.push_str(prelude::COMPOSITE_HEADER),
-        GroupPhase::Surface | GroupPhase::Overlay => wgsl.push_str(prelude::SURFACE_VERTEX),
+        GroupPhase::Surface | GroupPhase::Overlay => wgsl.push_str(&surface::surface_vertex(lane)),
     }
     if gamma {
         wgsl.push_str(prelude::SPACE_ADAPT);
@@ -35,7 +50,7 @@ pub(super) fn push_module_header(
         GroupPhase::Composite => 3,
         GroupPhase::Surface | GroupPhase::Overlay => 0,
     };
-    lowering::push_uniform_declaration(wgsl, uniform_binding, total_uniform_size);
+    lowering::push_uniform_declaration(wgsl, uniform_binding, total_uniform_size, lane);
     // The surface and overlay phases take the capture in the group after their uniforms: the
     // material path's geo and uniform groups are cached, and a capture is per-layer. The
     // composite phase already has it in group 1.
@@ -62,9 +77,9 @@ pub(super) fn push_module_header(
     match phase {
         GroupPhase::Composite => wgsl.push_str(prelude::COMPOSITE_PROLOGUE),
         GroupPhase::Surface | GroupPhase::Overlay => {
-            wgsl.push_str(prelude::SURFACE_PROLOGUE);
+            wgsl.push_str(&surface::surface_prologue(lane));
             if needs_capture {
-                wgsl.push_str(prelude::SURFACE_BACKDROP);
+                wgsl.push_str(surface::SURFACE_BACKDROP);
             }
         }
     }

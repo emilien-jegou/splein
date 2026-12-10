@@ -106,54 +106,6 @@ fn boundary_covers(uv_in: vec2<f32>) -> f32 {
 "#;
 
 
-/// Vertices in the generated quad: two triangles, and the length of the corner array the vertex
-/// shader indexes with `vertex_index`.
-///
-/// Declared here and drawn by the engine (`renderer/material_runner/surface.rs`), because the two
-/// are one fact: a draw that asks for fewer vertices than the array holds leaves corners unpainted
-/// and one that asks for more reads past it, and WGSL answers an out-of-bounds index with garbage
-/// rather than an error. There is no topology *declaration* anywhere in the tree — every surface
-/// draw is this quad — so this constant is the whole of it.
-///
-/// `u32` because that is the width both ends speak: `pass.draw(0..n, ..)` takes it, and the shader's
-/// `@builtin(vertex_index)` is a `u32`. An `usize` here would be a cast at every call site.
-pub const SURFACE_VERTICES: u32 = 6;
-
-/// Surface and overlay phases: a generated quad over the element box, geometry only.
-pub(crate) const SURFACE_VERTEX: &str = r#"
-@group(0) @binding(0) var<uniform> geo: ElementGeo;
-
-struct VertexOutput {
-    @builtin(position) position: vec4<f32>,
-    @location(0) uv: vec2<f32>,
-}
-
-@vertex
-fn vs_main(@builtin(vertex_index) ix: u32) -> VertexOutput {
-    var uvs = array<vec2<f32>, 6>(
-        vec2<f32>(0.0, 0.0),
-        vec2<f32>(1.0, 0.0),
-        vec2<f32>(0.0, 1.0),
-        vec2<f32>(1.0, 0.0),
-        vec2<f32>(1.0, 1.0),
-        vec2<f32>(0.0, 1.0)
-    );
-    let u = uvs[ix];
-    let px = geo.x + u.x * geo.width - geo.origin_x;
-    let py = geo.y + u.y * geo.height - geo.origin_y;
-
-    var out: VertexOutput;
-    out.position = vec4<f32>(
-        (px / geo.surface_w) * 2.0 - 1.0,
-        1.0 - (py / geo.surface_h) * 2.0,
-        0.0,
-        1.0
-    );
-    out.uv = u;
-    return out;
-}
-"#;
-
 /// Surface and overlay phases, when the group samples the parent capture.
 ///
 /// The two bindings carry the names the composite phase uses, in a group of their own: the
@@ -213,41 +165,6 @@ fn vs_main(in: Vin) -> Vout {
 }
 "#;
 
-/// Surface fragment prologue: the SDF the shape chain resolved against the element box.
-pub(crate) const SURFACE_PROLOGUE: &str = r#"
-@fragment
-fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
-    var payload: FragmentPayload;
-    payload.color = vec4<f32>(0.0);
-    // The element's own box, in the frame `in.uv` spans: `xy` is the box's corner inside the quad.
-    // `geo.width/height` is the quad — the box *grown* by every outward-painting pass the paint
-    // declares — so a pass that measured the quad would paint that whole band itself and no
-    // shadow, stroke or halo underneath it would ever be visible.
-    let box_local = vec4<f32>(
-        geo.content_x,
-        geo.content_y,
-        max(geo.content_width, 1.0),
-        max(geo.content_height, 1.0),
-    );
-    // Element-local, then device-absolute: an SDF is written against the element, a capture
-    // against the surface, and neither has to know which phase it is running in.
-    payload.local = in.uv * vec2<f32>(geo.width, geo.height) - box_local.xy;
-    payload.pos = element_box().xy + payload.local;
-    payload.uv = payload.local / box_local.zw;
-    payload.normal = vec3<f32>(0.0, 0.0, 1.0);
-
-    let half_dim = box_local.zw * 0.5;
-    let p = payload.local - half_dim;
-    let d = abs(p) - half_dim;
-    payload.dist = length(max(d, vec2<f32>(0.0))) + min(max(d.x, d.y), 0.0);
-"#;
-
-/// A group that begins from the group before it, sampled as a texture.
-///
-/// The previous group's output is a target of this phase's own size, in its own texel space:
-/// `geo.origin_x/y` is the device origin of that target, so the difference is the texel. The
-/// assignment overrides `payload.color` after the prologue: every phase's base is already
-/// written (transparent, or the layer's content), and this replaces it.
 pub(crate) fn accumulated(group: u32) -> String {
     format!(
         "\n@group({group}) @binding(0) var accumulated_tex: texture_2d<f32>;\n\
@@ -317,17 +234,6 @@ pub(crate) const ACCUMULATED_COLOR: &str = r#"
         (payload.pos - vec2<f32>(geo.origin_x, geo.origin_y)) / accumulated_size,
         0.0,
     );
-"#;
-
-/// Surface and overlay prologues that sample the parent capture: one sharp tap at this
-/// fragment, the same `payload.backdrop` a composite pass gets.
-///
-/// The surface phase has no `content_tex`, so the element's own box is the only place a
-/// fragment can be: `payload.pos` is already device-absolute, so it addresses the capture
-/// directly. A pass that wants a blurred level asks the sampler for it (`blur_lod`); this
-/// field is one sample, never a filter.
-pub(crate) const SURFACE_BACKDROP: &str = r#"
-    payload.backdrop = sample_backdrop(capture_uv(payload.pos), 0.0);
 "#;
 
 /// Composite fragment prologue: the layer's content becomes the payload's colour, and the
