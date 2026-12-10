@@ -54,9 +54,25 @@ What the row below counts is A02 and A10.
   - Where: `crates/core/riode-core/src/reactive/hooks.rs` (`drop_instance_subtree_state`),
     `runtime/{tickers,post_layout}.rs`, `reactive/task.rs`, `dsl/portal_registry.rs`,
     `crates/ui/riode-input/src/controller.rs`.
-  - Gate: met 2026-12-10 by `tests/resource_census_probe.rs` (see above); what the item now needs is
-    the owner, and a probe that drives it by allocating a kind the runtime does not yet have a
-    retirement path for.
+  - **The two kinds that censused zero are a lifecycle finding, not a hole in the probe** (measured
+    2026-12-10). A body that calls `use_effect` and `use_interval`, built in a build window and then
+    handed to a fresh `Engine`, censuses `effects: 0, tickers: 0` — before the first frame, after it,
+    and after a rebuild driven by a signal the body reads (`hook_instances: 1` throughout, so the scope
+    and its hook state are there). The same body built under `Cx::enter_keyed` and *never* handed to an
+    engine censuses `effects: 1, tickers: 1`, and a write to its dependency re-runs the effect. So the
+    registrations exist and the build window does not drop them (`end_build_window(true)` leaves both
+    counts intact); what drops them is `mount` taking the tree: the engine opens its own build window,
+    and the first commit sweeps every effect, listener and ticker tagged with the *previous* generation
+    as a stale twin. Right for a rebuild — an aborted build's registrations must die — wrong for the
+    adoption of a tree that is being mounted for the first time, where nothing superseded anything.
+    That is the owner failing in the direction the item predicted: not a leak left behind, but resources
+    released because no path owned them at the moment of adoption. Two candidate shapes: `switch_root`
+    adopts the open window's generation instead of starting a new one, or a registration made outside
+    any committed window belongs to its *scope* (`register_ticker_for`'s `push_scoped` already carries
+    the field) and is retired with the scope rather than by generation.
+  - Gate: met 2026-12-10 by `tests/resource_census_probe.rs` (see above), for every kind the adopted
+    tree keeps; the two above are what the probe measures as zero until the adoption path stops
+    sweeping them.
   - Source: `adversarial.md` A02 (the audit's evidence is `reactive/hooks.rs`, `runtime/`,
     `dsl/portal_registry.rs`; the item has not been re-verified here since that audit).
 
