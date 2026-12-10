@@ -12,8 +12,6 @@ pub use crate::dsl::{
 };
 pub use crate::dsl::presence::{use_exit, use_exit_block, use_leaving, Exit, ExitCompletion};
 // The channel a `<Provider grant={…}>` carries is declared with
-// `initContext!()`: the call site names the macro, so the prelude does too.
-pub use crate::initContext;
 pub use crate::dsl::prop::clamp;
 pub use crate::dsl::{use_motion_config, use_observer, MotionConfig, MOTION_CONFIG};
 pub use crate::event::EventStream;
@@ -36,8 +34,8 @@ pub use crate::reactive::{
     use_effect_post_layout, use_frame_clock, use_interval, use_interval_toggle,
     use_service, use_signal, use_signal_keyed, use_timeout, use_window_size, AmbientGuard,
     AsyncValue,
-    Computed, Context, Ctx,
-    Cx, Effect, IntoProp, PostLayoutId, Prop, PropDefault, Provided, Signal, SignalRead,
+    Computed, Ctx, Data,
+    Cx, Effect, IntoProp, PostLayoutId, Prop, PropDefault, Signal, SignalRead,
     TaskHandle,
 };
 pub use crate::runtime::{Engine, FrameDiagnostics, FrameReport};

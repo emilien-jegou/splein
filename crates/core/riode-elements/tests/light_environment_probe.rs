@@ -17,6 +17,7 @@ use std::rc::Rc;
 use riode_core::dsl::Element;
 use riode_core::dsl::IntoElement;
 use riode_core::foundation::{Chain, Geo, LayerPaint};
+use riode_core::reactive::context::Data;
 use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;
 use riode_core::scene::{chunk_base, lower_chunk, PlacedMaterial, SceneSink};
@@ -78,7 +79,7 @@ fn surfaces_of(declared: Option<LightEnvironment>) -> Vec<f32> {
                 .col()
                 .child(
                     group()
-                        .provider(LIGHT.provide(cx.signal(env)))
+                        .provider(Data::live(cx.signal(env)))
                         .child(card()),
                 )
                 .into_element(),

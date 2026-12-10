@@ -134,7 +134,7 @@ pub use ambient::{guard as ambient_guard, AmbientGuard};
 pub use animated::{Animated, AnimatedExt};
 pub use batch::batch;
 pub use computed::Computed;
-pub use context::{Context, Ctx, Provided};
+pub use context::{Ctx, CtxId, Data};
 pub use context_scope::in_scope;
 pub use service::use_service;
 pub use effect::Effect;

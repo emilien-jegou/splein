@@ -51,7 +51,7 @@ mod imports {
     };
     pub(super) use crate::reactive::{
         Readable, ReactiveRuntime, Signal,
-        context::{Ctx, Context},
+        context::{Ctx, Data},
         hooks::{current_scope, next_slot, no_scope, recall_value, remember_value},
     };
     #[cfg(test)]

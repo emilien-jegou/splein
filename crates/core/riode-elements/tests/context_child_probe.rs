@@ -14,15 +14,14 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use riode_core::dsl::{Element, IntoElement};
-use riode_core::initContext;
-use riode_core::reactive::context::Context;
+use riode_core::reactive::context::{Ctx, Data};
 use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_core::runtime::incident::incidents;
 use riode_core::runtime::Engine;
 use riode_elements::group::group;
 use riode_elements_macros::view;
 
-static TITLE: Context<String> = initContext!();
+const TITLE: Ctx<String> = Ctx::new();
 
 /// Mounts `build` under a fresh engine at 200×100 and runs one frame.
 fn mounted(build: impl FnOnce(&Cx) -> Element) -> Engine {
@@ -40,7 +39,7 @@ fn mounted(build: impl FnOnce(&Cx) -> Element) -> Engine {
 #[test]
 fn a_context_read_splices_as_a_run() {
     let engine = mounted(|cx: &Cx| {
-        let grant = TITLE.provide(cx.signal("from the provider".to_string()));
+        let grant = Data::live(cx.signal("from the provider".to_string()));
         IntoElement::into_element(
             // The read is the child, written where any other child value goes.
             group().provider(grant).child(TITLE.get_or_else(|| "unprovided".into())),

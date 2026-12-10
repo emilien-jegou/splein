@@ -28,14 +28,14 @@ pub fn component<C: Component>(comp: C) -> Element {
 
 #[component]
 pub fn Provider(
-    grant: crate::reactive::context::Provided,
+    data: crate::reactive::context::Data,
     children: Vec<Element>,
 ) -> impl IntoElement {
-    Element::new(ProviderElement { grant, children })
+    Element::new(ProviderElement { data, children })
 }
 
 struct ProviderElement {
-    grant: crate::reactive::context::Provided,
+    data: crate::reactive::context::Data,
     children: Vec<Element>,
 }
 
@@ -48,7 +48,7 @@ impl ElementNode for ProviderElement {
     }
     fn reconcile(&self, ctx: &mut ReconcileCtx<'_>, existing: Option<NodeId>) -> NodeId {
         let id = existing.unwrap_or_else(|| ctx.insert(LayoutNode::default()));
-        let provided = vec![(self.grant.id(), self.grant.reader())];
+        let provided = vec![(self.data.id(), self.data.reader())];
         ctx.node_mut(id).state.core.provided = Some(provided);
         let _descent = crate::reactive::context_scope::enter_descent(
             ctx.arena().get(id).state.core.provided.as_ref().unwrap(),
@@ -59,7 +59,7 @@ impl ElementNode for ProviderElement {
 }
 
 /// Builds a subtree under a live scope: the grants are provided **while** `body` runs, so a
-/// component inside it reads them at construction time (`Context::get_now`, `use_service`) instead
+/// component inside it reads them at construction time (`Ctx::get_now`, `use_service`) instead
 /// of binding a marker into a prop and waiting for a node evaluation.
 ///
 /// This is the counterpart to [`Provider`], and the difference is *when* the value is live. A
@@ -70,13 +70,13 @@ impl ElementNode for ProviderElement {
 ///
 /// ```ignore
 /// view! {
-///     { scoped(&[Input.provide(controller)], || view! { <Editor/> }) }
+///     { scoped(&[Data::held(controller)], || view! { <Editor/> }) }
 /// }
 /// ```
 ///
 /// The scope is lexical and panic-safe: it closes when `body` returns or unwinds, so a grant cannot
 /// outlive the subtree it was opened for.
-pub fn scoped<T: IntoElement>(grants: &[crate::reactive::context::Provided], body: impl FnOnce() -> T) -> Element {
+pub fn scoped<T: IntoElement>(grants: &[crate::reactive::context::Data], body: impl FnOnce() -> T) -> Element {
     crate::reactive::context_scope::in_scope(grants, || body().into_element())
 }
 

@@ -2,11 +2,14 @@
 use riode::prelude::*;
 use riode_primitives::props::*;
 
-fn example() -> impl IntoElement {
+#[component]
+pub fn Pg10_F9_Panel() -> impl IntoElement {
+    let exit = use_exit(Transition::ease(0.24));
+    let fade = move || 1.0 - exit.progress().get();
+
     view! {
-        <col gap=6>
-            <g> "a row that glides when the list reflows" </g>
-            <g layout-motion="none"> "this one must jump" </g>
-        </col>
+        <g p=16.0 rounded=12.0 opacity={fade}>
+            "closing"
+        </g>
     }
 }

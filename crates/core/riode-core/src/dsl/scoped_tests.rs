@@ -8,7 +8,7 @@ use super::core_props::CoreProps;
 use super::element::{Element, ElementNode};
 use super::reconcile_ctx::ReconcileCtx;
 use super::super::foundation::Key;
-use super::super::reactive::context::Context;
+use super::super::reactive::context::{Ctx, Data};
 use super::super::reactive::{ReactiveRuntime, Signal};
 use super::super::tree::{LayoutNode, NodeId};
 
@@ -35,8 +35,8 @@ impl ElementNode for Bare {
 fn scoped_makes_a_grant_live_while_the_body_builds() {
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     let _ambient = super::super::reactive::ambient_guard(&runtime);
-    let context = Context::<String>::with_id("scoped_tests::theme");
-    let grant = context.provide(Signal::new(Rc::clone(&runtime), "dark".to_string()));
+    let context = Ctx::<String>::new();
+    let grant = Data::live(Signal::new(Rc::clone(&runtime), "dark".to_string()));
 
     let seen = Rc::new(RefCell::new(String::new()));
     let read = Rc::clone(&seen);
@@ -55,8 +55,8 @@ fn scoped_makes_a_grant_live_while_the_body_builds() {
 fn the_scope_closes_with_the_body() {
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     let _ambient = super::super::reactive::ambient_guard(&runtime);
-    let context = Context::<String>::with_id("scoped_tests::closed");
-    let grant = context.provide(Signal::new(Rc::clone(&runtime), "dark".to_string()));
+    let context = Ctx::<String>::new();
+    let grant = Data::live(Signal::new(Rc::clone(&runtime), "dark".to_string()));
 
     let _ = scoped(&[grant], || {
         let _ = context.get_now();

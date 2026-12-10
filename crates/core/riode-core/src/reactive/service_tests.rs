@@ -3,7 +3,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use super::super::context::{Context, Provided};
+use super::super::context::{Ctx, Data};
 use super::super::context_scope::in_scope;
 use super::super::hooks::{current_scope, drop_instance_subtree_state};
 use super::use_service;
@@ -18,10 +18,10 @@ fn runtime() -> Rc<RefCell<ReactiveRuntime>> {
 /// error, not a value.
 fn grant_over<T: Clone + 'static>(
     runtime: &Rc<RefCell<ReactiveRuntime>>,
-    context: &Context<T>,
+    _channel: &Ctx<T>,
     value: T,
-) -> Provided {
-    context.provide(Signal::new(Rc::clone(runtime), value))
+) -> Data {
+    Data::live(Signal::new(Rc::clone(runtime), value))
 }
 
 /// The whole point: a body reads the ancestor value while it builds, with no prop, no marker and no
@@ -30,7 +30,7 @@ fn grant_over<T: Clone + 'static>(
 fn a_scope_hands_a_body_the_value_while_it_builds() {
     let runtime = runtime();
     let _ambient = super::super::ambient_guard(&runtime);
-    let context = Context::<String>::with_id("service_tests::label");
+    let context = Ctx::<String>::new();
     let grant = grant_over(&runtime, &context, "dark".to_string());
 
     assert_eq!(in_scope(&[grant], || context.get_now()), "dark");
@@ -46,12 +46,12 @@ fn a_scope_hands_a_body_the_value_while_it_builds() {
 /// forgot the scope.
 #[test]
 fn reading_outside_a_scope_says_so() {
-    let context = Context::<String>::with_id("service_tests::missing");
+    let context = Ctx::<String>::new();
     let _ = context;
-    let outside = std::panic::catch_unwind(|| context.get_now());
+    let outside = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| context.get_now()));
     let message = panic_message(outside);
     assert!(
-        message.contains("no scope provides context"),
+        message.contains("nothing provides"),
         "the panic names the missing scope: {message}"
     );
 }
@@ -61,7 +61,7 @@ fn reading_outside_a_scope_says_so() {
 fn a_nested_scope_shadows_the_one_above() {
     let runtime = runtime();
     let _ambient = super::super::ambient_guard(&runtime);
-    let context = Context::<String>::with_id("service_tests::shadow");
+    let context = Ctx::<String>::new();
     let outer = grant_over(&runtime, &context, "dark".to_string());
     let inner = grant_over(&runtime, &context, "light".to_string());
 
@@ -81,7 +81,7 @@ fn a_nested_scope_shadows_the_one_above() {
 fn a_scope_closes_when_its_body_unwinds() {
     let runtime = runtime();
     let _ambient = super::super::ambient_guard(&runtime);
-    let context = Context::<String>::with_id("service_tests::unwind");
+    let context = Ctx::<String>::new();
     let grant = grant_over(&runtime, &context, "dark".to_string());
 
     let unwound = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -89,7 +89,7 @@ fn a_scope_closes_when_its_body_unwinds() {
     }));
     assert!(unwound.is_err(), "the panic propagated");
 
-    let after = std::panic::catch_unwind(|| context.get_now());
+    let after = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| context.get_now()));
     panic_message(after);
 }
 
@@ -100,14 +100,14 @@ fn a_scope_closes_when_its_body_unwinds() {
 fn a_service_is_captured_at_mount_and_survives_a_rebuild() {
     let runtime = runtime();
     let _ambient = super::super::ambient_guard(&runtime);
-    let context = Context::<Service>::with_id("service_tests::handle");
+    let context = Ctx::<Service>::new();
     let cx = Cx::new(Rc::clone(&runtime));
     let drops = Rc::new(Cell::new(0));
     let grant = grant_over(&runtime, &context, Service::new(&drops));
 
-    let mounted = in_scope(&[grant], || cx.enter_keyed("panel", || use_service(&context)));
+    let mounted = in_scope(&[grant], || cx.enter_keyed("panel", || use_service::<Service>()));
     // The rebuild: no scope is open this time, and the same handle comes back.
-    let rebuilt = cx.enter_keyed("panel", || use_service(&context));
+    let rebuilt = cx.enter_keyed("panel", || use_service::<Service>());
 
     assert!(
         Rc::ptr_eq(&mounted.identity, &rebuilt.identity),
@@ -121,14 +121,14 @@ fn a_service_is_captured_at_mount_and_survives_a_rebuild() {
 fn a_service_is_released_with_its_component() {
     let runtime = runtime();
     let _ambient = super::super::ambient_guard(&runtime);
-    let context = Context::<Service>::with_id("service_tests::released");
+    let context = Ctx::<Service>::new();
     let cx = Cx::new(Rc::clone(&runtime));
     let drops = Rc::new(Cell::new(0));
     let grant = grant_over(&runtime, &context, Service::new(&drops));
 
     let instance = in_scope(&[grant], || {
         cx.enter_keyed("panel", || {
-            let _held = use_service(&context);
+            let _held = use_service::<Service>();
             current_scope()
                 .expect("inside a component")
                 .instance
@@ -152,7 +152,7 @@ fn a_service_is_released_with_its_component() {
 fn a_nested_component_reads_an_ancestor_service_and_releases_it() {
     let runtime = runtime();
     let _ambient = super::super::ambient_guard(&runtime);
-    let context = Context::<Service>::with_id("service_tests::nested");
+    let context = Ctx::<Service>::new();
     let cx = Cx::new(Rc::clone(&runtime));
     let drops = Rc::new(Cell::new(0));
     let grant = grant_over(&runtime, &context, Service::new(&drops));
@@ -161,7 +161,7 @@ fn a_nested_component_reads_an_ancestor_service_and_releases_it() {
         cx.enter_keyed("outer", || {
             let outer = current_scope().expect("outer body").instance.clone();
             let (inner, seen) = cx.enter_keyed("inner", || {
-                let held = use_service(&context);
+                let held = use_service::<Service>();
                 let identity = current_scope().expect("inner body").instance.clone();
                 (identity, held.identity.get())
             });

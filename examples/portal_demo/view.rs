@@ -20,7 +20,7 @@ const DANGER: u32 = 0xB3261E;
 
 /// The toast channel: declared once at module scope, provided once by the
 /// shell, consumed anywhere under it. The call site is the identity.
-static TOASTS: Context<PortalRef> = initContext!();
+const TOASTS: Ctx<PortalRef> = Ctx::new();
 
 /// The page.
 ///
@@ -37,7 +37,7 @@ pub fn Page() -> impl IntoElement {
     let channel = use_signal(toasts.clone());
 
     view! {
-        <Provider grant={TOASTS.provide(channel)}>
+        <Provider data={Data::live(channel)}>
             <col w="fill" h="fill" fill=PAGE p=24 gap=16>
                 <text fs=20 fw=700 color=INK>"Content that lives somewhere else."</text>
                 <text fs=13 color=BODY>
@@ -48,7 +48,7 @@ pub fn Page() -> impl IntoElement {
                     <TooltipCard tip={tip.clone()} />
                     <MenuCard menu={menu.clone()} />
                 </row>
-                <DangerCard modal={modal.clone()} toasts={TOASTS.get()} />
+                <DangerCard modal={modal.clone()} toasts={TOASTS.clone()} />
 
                 // The anchors. Empty, absolutely placed, and outside every
                 // card's clip: this is the whole reason the layers escape.

@@ -3,13 +3,14 @@ use riode::prelude::*;
 use riode_primitives::props::*;
 
 #[component]
-pub fn Pg10_F10_Panel() -> impl IntoElement {
-    let exit = use_exit(Transition::ease(0.24));
-    let fade = move || 1.0 - exit.progress().get();
+pub fn Pg10_F10_Sliding(distance: f32) -> impl IntoElement {
+    let exit = use_exit(std::time::Duration::from_millis(240));
+    let pose = move || {
+        let p = exit.progress().get();
+        (Transform::from_translation(0.0, distance * p), 1.0 - p)
+    };
 
     view! {
-        <g p=16.0 rounded=12.0 opacity={fade}>
-            "closing"
-        </g>
+        <g transform={move || pose().0} opacity={move || pose().1}>"bye"</g>
     }
 }

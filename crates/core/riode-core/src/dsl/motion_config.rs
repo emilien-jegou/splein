@@ -1,12 +1,12 @@
 // Responsibility: MotionConfig — motion defaults and test mode as one Provider grant.
 //
-// The context an app provides once (`MOTION.provide(MotionConfig::new()…)`);
+// The channel an app provides once (`<Provider data={Data::held(MotionConfig::new(…))}>`);
 // components that declare no transition of their own resolve the ambient one.
 // Reduced motion composes with the engine's `use_reduced_motion`; test mode
 // (`skip_animations`) is engine-global and lives in `anim::config` — a
 // context value cannot reach it, because test setup runs before any view.
 
-use super::imports::{Ctx, Context, Transition};
+use super::imports::{Ctx, Transition};
 
 /// The motion defaults a subtree resolves against.
 #[derive(Clone)]
@@ -46,8 +46,8 @@ impl MotionConfig {
     }
 }
 
-/// The context a `Provider` grants the config with.
-pub static MOTION_CONFIG: Context<MotionConfig> = Context::with_id("riode:motion:config");
+/// The channel a `Provider` grants the config on.
+pub const MOTION_CONFIG: Ctx<MotionConfig> = Ctx::new();
 
 /// The ambient motion config, resolved like any other context marker: bind it
 /// into props, or read the resolved value where a node is known.
@@ -57,5 +57,5 @@ pub static MOTION_CONFIG: Context<MotionConfig> = Context::with_id("riode:motion
 /// <g transition={cfg.transition.unwrap_or_default()} />
 /// ```
 pub fn use_motion_config() -> Ctx<MotionConfig> {
-    MOTION_CONFIG.get()
+    MOTION_CONFIG.clone()
 }

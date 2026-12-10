@@ -63,10 +63,10 @@ fn a_shadow_direction_is_declarable_from_the_facade() {
     let env = LightEnvironment::from_angles(120.0, 30.0);
     let (x, y) = env.offset_for(8.0);
     assert!(x < 0.0 && y > 0.0, "a light from upper-left casts down-right: ({x}, {y})");
-    // The declaration site: `group().provider(LIGHT.provide(cx.signal(env)))`.
+    // The declaration site: `group().provider(Data::live(cx.signal(env)))`.
     let runtime = std::rc::Rc::new(std::cell::RefCell::new(riode::reactive::ReactiveRuntime::new()));
     let declared = Signal::new(std::rc::Rc::clone(&runtime), env);
-    let _grant = LIGHT.provide(declared);
+    let _grant = Data::live(declared);
 }
 
 #[test]
@@ -105,10 +105,10 @@ fn the_declared_light_compiles_as_the_page_spells_it() {
         let env = use_signal(LightEnvironment::from_angles(135.0, 55.0));
         let lamp = use_signal(LightEnvironment::from_angles(45.0, 20.0));
         view! {
-            <Provider grant={LIGHT.provide(env)}>
+            <Provider data={Data::live(env)}>
                 <col gap=16>
                     <g rounded=16 w=220 h=120 fill="#FFFFFF" shadow={Shadow::elevation(8.0)} />
-                    <Provider grant={LIGHT.provide(lamp)}>
+                    <Provider data={Data::live(lamp)}>
                         <g rounded=16 w=220 h=120 fill="#E8E8F0" shadow={Shadow::elevation(16.0)} />
                     </Provider>
                 </col>

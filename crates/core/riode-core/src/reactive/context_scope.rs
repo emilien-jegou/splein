@@ -14,11 +14,11 @@
 // handle a body must hold and later release — where a marker cannot help: a marker is resolved by a
 // later node evaluation, and the body has already returned by then.
 
-use std::any::Any;
+use std::any::{Any, type_name};
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use super::context::{current_frame, Context, CtxId, Provided, ProviderValue};
+use super::context::{current_frame, Ctx, CtxId, Data, ProviderValue};
 
 // The lexical scope chain for the construction in progress: entries pushed as a scope opens over a
 // subtree that is being built, popped when it closes. One stack, innermost wins, so a nested scope
@@ -32,7 +32,7 @@ thread_local! {
 /// Panic-safe by construction: the guard restores the stack length on drop, so a body that unwinds
 /// cannot strand a grant for the next subtree. A stranded grant would be a value outliving its
 /// provider, which is the one failure a scope exists to prevent.
-pub fn in_scope<T>(grants: &[Provided], body: impl FnOnce() -> T) -> T {
+pub fn in_scope<T>(grants: &[Data], body: impl FnOnce() -> T) -> T {
     let entries: Vec<(CtxId, ProviderValue)> = grants
         .iter()
         .map(|grant| (grant.id(), grant.reader()))
@@ -76,43 +76,15 @@ pub(crate) fn provided_in_descent(id: CtxId) -> Option<ProviderValue> {
     })
 }
 
-impl<T: 'static> Context<T> {
-    /// Reads this context **now**, while the tree is still being built.
+impl<T: 'static> Ctx<T> {
+    /// Reads this channel **now**, while the tree is still being built: the nearest enclosing
+    /// construction scope, else the providers of the node being evaluated (a rebuild runs outside
+    /// the scope that mounted it, but its retained ancestors are still there).
     ///
-    /// The construction-time twin of [`Context::get`]: `get` answers a lazy marker, which a node
-    /// evaluation resolves later; this answers the value itself, from the nearest enclosing
-    /// [`in_scope`] (or, during a reconcile rebuild, from the node being evaluated).
-    ///
-    /// Panics when no scope is open around this component — which is the honest answer, because
-    /// nothing provides the value yet: wrap the subtree in `scoped`/`in_scope`, or bind a marker
-    /// into a prop with `get()`. A service handle that must be *held* during the body needs this
-    /// door; a value that must *follow* a signal wants the marker.
-    pub fn get_now(&self) -> T
-    where
-        T: Clone,
-    {
-        self.try_now().unwrap_or_else(|| {
-            panic!(
-                "riode: no scope provides context `{}` where this component is built — wrap the \
-                 subtree in `scoped`/`in_scope`, or bind a marker into a prop with `get()`",
-                self.ctx_id()
-            )
-        })
-    }
-
-    /// [`Context::get_now`] with a fallback for an unprovided context: no panic, the default is the
-    /// answer. A provided value always wins, so a default can never mask a real one.
-    pub fn get_now_or(&self, default: T) -> T
-    where
-        T: Clone,
-    {
-        self.try_now().unwrap_or(default)
-    }
-
-    /// The nearest provided value, innermost first: the open construction scope, then the node under
-    /// evaluation (a rebuild runs outside the scope that mounted it, but its retained ancestors are
-    /// still there).
-    fn try_now(&self) -> Option<T>
+    /// `None` when nothing provides it. This is the door a declaration uses, because absence is a
+    /// rendering answer rather than an incident: the caller decides whether that is an empty element
+    /// and one log line (a required `#[context]`) or simply `None` (an `Option` payload).
+    pub fn now(&self) -> Option<T>
     where
         T: Clone,
     {
@@ -122,6 +94,34 @@ impl<T: 'static> Context<T> {
         let (_, providers) = current_frame()?;
         let (_, reader) = providers.into_iter().find(|(id, _)| *id == self.ctx_id())?;
         Some(reread(reader()))
+    }
+
+    /// The value, or a panic naming the payload type — the construction-time twin of a marker's
+    /// resolution: a marker is resolved by a later node evaluation, this answers now.
+    ///
+    /// Honest for a hand-written scope, which is a claim that the value is there. A component whose
+    /// absence should be survivable declares `#[context]` (required: an empty element and one console
+    /// line) or takes the payload as an `Option`.
+    pub fn get_now(&self) -> T
+    where
+        T: Clone,
+    {
+        self.now().unwrap_or_else(|| {
+            panic!(
+                "riode: nothing provides `{}` where this subtree is built — open a scope with \
+                 `scoped`/`in_scope`, or declare the value with `#[context]`",
+                type_name::<T>()
+            )
+        })
+    }
+
+    /// [`Ctx::get_now`] with a fallback for an unprovided channel: no panic, the default is the
+    /// answer. A provided value always wins, so a default can never mask a real one.
+    pub fn get_now_or(&self, default: T) -> T
+    where
+        T: Clone,
+    {
+        self.now().unwrap_or(default)
     }
 }
 

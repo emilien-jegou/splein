@@ -11,28 +11,28 @@
 // is what releases it: the hook state of a component is dropped when the component unmounts, so
 // dropping the slot drops the service with it.
 
-use super::context::Context;
+use super::context::Ctx;
 use super::hooks::{current_scope, no_scope, next_slot, recall_value, remember_value};
 
-/// Reads `ctx` from the nearest enclosing scope ([`scoped`](crate::dsl::component::scoped) or
-/// [`in_scope`](crate::reactive::context_scope::in_scope)) and keeps the value for this component's
-/// lifetime.
+/// Reads the channel for `T` from the nearest enclosing scope ([`scoped`](crate::dsl::component::scoped)
+/// or [`in_scope`](crate::reactive::context_scope::in_scope)) and keeps the value for this
+/// component's lifetime.
 ///
 /// The value is read when the component first mounts and recalled from the hook slot afterwards, so
 /// a rebuild sees the same service instead of re-resolving a scope that is no longer open. A value
-/// that must *follow* a signal is a marker (`Context::get`), not a service: a service is an identity,
+/// that must *follow* a signal is a marker (`Ctx::new` bound into a prop), not a service: a service is an identity,
 /// and an identity that changes under a running component is a bug rather than a feature.
 ///
 /// # Panics
 ///
-/// When nothing provides `ctx` where the component is built. See [`Context::get_now`].
-pub fn use_service<T: Clone + 'static>(ctx: &Context<T>) -> T {
+/// When nothing provides `T` where the component is built. See [`Ctx::get_now`].
+pub fn use_service<T: Clone + 'static>() -> T {
     let scope = current_scope().unwrap_or_else(|| no_scope());
     let slot = next_slot(&scope);
     if let Some(filed) = recall_value::<T>(&scope, slot) {
         return filed;
     }
-    let value = ctx.get_now();
+    let value = Ctx::<T>::new().get_now();
     remember_value(&scope, slot, &value);
     value
 }

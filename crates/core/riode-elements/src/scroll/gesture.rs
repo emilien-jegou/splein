@@ -16,7 +16,7 @@ use riode_core::foundation::Size;
 use riode_core::input::{
     ClickInfo, DragInfo, HoverInfo, KeyEvent, PointerEvent, WheelInfo,
 };
-use riode_core::reactive::context::Provided;
+use riode_core::reactive::context::Data;
 use riode_core::reactive::Signal;
 use std::cell::Cell;
 use std::rc::Rc;
@@ -39,7 +39,7 @@ pub(crate) fn scroll_viewport_group(
     snap: ScrollSnap,
     snap_offset: f32,
     children: Vec<Element>,
-    grant: Option<Provided>,
+    grant: Option<Data>,
     scrollbar: Scrollbar,
 ) -> Element {
     let axis = ScrollAxis::from(axes);

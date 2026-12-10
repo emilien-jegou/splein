@@ -8,18 +8,12 @@ use riode_core::dsl::element_ref::ElementRef;
 use riode_core::foundation::ResolvedRect;
 use riode_core::reactive::hooks::use_effect_post_layout;
 use riode_core::reactive::prop::Prop;
-use riode_core::reactive::{use_signal, Context, Provided, Signal};
+use riode_core::reactive::{use_signal, Ctx, Data, Signal};
 use std::rc::Rc;
 
-/// The context identity a viewport publishes under. One per crate, so every `<scroll>` provides the
-/// same channel and a consumer reads the nearest enclosing one.
-pub const SCROLL_AREA: &str = "riode::scroll::area";
-
-/// The context handle for [`SCROLL_AREA`]. Built per use rather than held in a `static`: the identity
-/// is the string, and a `static` would demand `ScrollArea: Sync` to hold its type marker.
-fn area_context() -> Context<ScrollArea> {
-    Context::with_id(SCROLL_AREA)
-}
+/// The context identity a viewport publishes under: the payload type, so every `<scroll>` provides
+/// the same channel and a consumer reads the nearest enclosing one.
+pub const SCROLL_AREA: Ctx<ScrollArea> = Ctx::new();
 
 /// What a [`super::ScrollView`] publishes to everything inside it.
 ///
@@ -90,7 +84,7 @@ impl ScrollArea {
 /// during node evaluation, where a provider is reachable. A component body has no node, so there is
 /// deliberately no body-readable form — the marker is the whole API.
 pub fn scroll_area() -> Prop<ScrollArea> {
-    Prop::Context(area_context().get())
+    Prop::Context(SCROLL_AREA.clone())
 }
 
 /// Installs the publisher for one viewport and returns the area plus the grant that carries it.
@@ -102,7 +96,7 @@ pub(crate) fn install_scroll_area(
     handle: &ScrollHandle,
     viewport: &ElementRef,
     axes: ScrollAxes,
-) -> (ScrollArea, Provided) {
+) -> (ScrollArea, Data) {
     let viewport_sig = use_signal(ResolvedRect::ZERO);
     let visible_sig = use_signal(ResolvedRect::ZERO);
     let offset_sig = use_signal(ScrollOffsets::default());
@@ -149,6 +143,6 @@ pub(crate) fn install_scroll_area(
             Rc::new(move |at: ScrollOffsets| handle.scroll_to_xy(at.x, at.y))
         },
     };
-    let grant = area_context().provide(use_signal(area.clone()));
+    let grant = Data::live(use_signal(area.clone()));
     (area, grant)
 }

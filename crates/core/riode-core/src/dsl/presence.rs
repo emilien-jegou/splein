@@ -8,7 +8,7 @@
 // defers the purge.
 
 use super::imports::{Chain, Ctx, Ease, Geo, Key, Mode, Pass, Signal, Transition};
-use super::imports::Context;
+use super::imports::Data;
 use super::core_props::{CoreProps, HasCoreProps};
 use super::element::{Element, ElementNode};
 use super::reconcile_ctx::ReconcileCtx;
@@ -75,10 +75,11 @@ impl ElementNode for PresenceWrapped {
         // node re-resolves during the same rebuild; on exit nothing rebuilds,
         // so the last ones stay exactly what the leaver's bindings captured.
         let leaving = Signal::new(runtime.clone(), false);
-        let leave_grant = LEAVING.provide(leaving);
-        let data_grant = self.data.as_ref().map(|data| {
-            PRESENCE_DATA.provide(Signal::new(runtime.clone(), data.clone()))
-        });
+        let leave_grant = Data::live(leaving);
+        let data_grant = self
+            .data
+            .as_ref()
+            .map(|data| Data::live(Signal::new(runtime.clone(), data.clone())));
         let mut entries = vec![(leave_grant.id(), leave_grant.reader())];
         if let Some(grant) = &data_grant {
             entries.push((grant.id(), grant.reader()));
@@ -106,9 +107,9 @@ pub fn with_presence_data(inner: Element, mode: PresenceMode, data: PresenceData
     Element::new(PresenceWrapped { inner, mode, data: Some(data) })
 }
 
-/// The context a presence container provides to its leavers: `true` from the
-/// frame the engine starts the exit run.
-pub static LEAVING: Context<bool> = Context::with_id("riode:presence:leaving");
+/// The channel a presence container provides to its leavers: `true` from the frame the engine starts
+/// the exit run. Keyed by `bool`, so `Ctx::<bool>::new()` names it and a leaver's task holds it.
+pub const LEAVING: Ctx<bool> = Ctx::new();
 
 /// The remover-supplied data a presence container carries, downcast by the
 /// consumer's type parameter.
@@ -122,7 +123,9 @@ pub struct PresenceData(pub Rc<dyn Any>);
 // the UI thread (see the type docs: the reactive graph never crosses a thread
 // boundary), so the `Sync` marker is never exercised across threads.
 unsafe impl Sync for PresenceData {}
-pub static PRESENCE_DATA: Context<PresenceData> = Context::with_id("riode:presence:data");
+
+/// The channel a presence container carries its remover-supplied data on.
+pub const PRESENCE_DATA: Ctx<PresenceData> = Ctx::new();
 
 /// Whether this subtree is leaving: `true` from the frame the exit run
 /// starts, until the node is purged.
@@ -136,7 +139,7 @@ pub static PRESENCE_DATA: Context<PresenceData> = Context::with_id("riode:presen
 /// <g opacity={leaving.map(|l| if l { 0.0 } else { 1.0 })} />
 /// ```
 pub fn use_leaving() -> Ctx<bool> {
-    LEAVING.get()
+    LEAVING.clone()
 }
 
 /// How long a departure lasts, when a component declares it with `use_exit`.
@@ -284,6 +287,7 @@ fn departure(completion: ExitCompletion, blocks: bool) -> Exit {
 /// `T`. `None` when the remover supplied none (or a different type).
 pub fn use_presence_data<T: 'static>() -> Ctx<Option<Rc<T>>> {
     PRESENCE_DATA
+        .clone()
         .get_or(PresenceData(Rc::new(())))
         .map(|data| data.0.downcast::<T>().ok())
 }

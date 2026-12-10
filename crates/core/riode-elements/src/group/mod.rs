@@ -162,7 +162,7 @@ pub struct GroupElement {
     pub hit_test: HitTest,
     pub child_segments: Vec<ChildSegment>,
     /// The context grant this box publishes to everything inside it, if any.
-    provider: Option<riode_core::reactive::context::Provided>,
+    provider: Option<riode_core::reactive::context::Data>,
     /// The typography this element's own text runs are built from, or `None` while it has
     /// none. `text:` attributes fill it; a raw text child spends it on one run.
     pub text: Option<crate::text::TextElement>,
@@ -298,7 +298,7 @@ impl GroupElement {
     /// A viewport uses it to hand its subtree the `ScrollArea`, which is why the grant rides the box
     /// instead of a `Provider` wrapper: a wrapper node would re-parent an absolutely positioned child
     /// and a `w={Percent(1.0)}` content group would resolve against nothing.
-    pub fn provider(mut self, grant: riode_core::reactive::context::Provided) -> Self {
+    pub fn provider(mut self, grant: riode_core::reactive::context::Data) -> Self {
         self.provider = Some(grant);
         self
     }

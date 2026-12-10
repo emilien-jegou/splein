@@ -9,7 +9,7 @@ use crate::dsl::reconcile_ctx::ReconcileCtx;
 use crate::foundation::*;
 use crate::input::handlers::NodeHandlers;
 use crate::input::{HandlerSet, HitTest};
-use crate::reactive::context::{CtxId, Provided, ProviderValue};
+use crate::reactive::context::{CtxId, Data, ProviderValue};
 use crate::reactive::Observer;
 use crate::tree::binding::{DynamicBindings, GroupLayoutTarget, NodeBindings};
 use crate::tree::{DirtyFlags, LayoutNode, NodeId, NodeKind, TreeArena};
@@ -24,7 +24,7 @@ pub struct GroupDef {
     pub core: CoreProps,
     /// Contexts this box publishes to its subtree. Empty for almost every group; a viewport fills
     /// it so the content it scrolled can read where it is looking without being handed a handle.
-    pub providers: Vec<Provided>,
+    pub providers: Vec<Data>,
     pub width: Option<Sizing>,
     pub height: Option<Sizing>,
     pub transform: Transform,

@@ -2,8 +2,7 @@
 //
 // Shader-side notion: lives here now, `riode` no longer carries lighting.
 
-use riode::initContext;
-use riode::reactive::context::Context;
+use riode::reactive::context::Ctx;
 
 /// The declared light every elevation shadow in a subtree resolves against.
 ///
@@ -12,13 +11,15 @@ use riode::reactive::context::Context;
 ///
 /// ```ignore
 /// let env = cx.signal(LightEnvironment::from_angles(120.0, 30.0));
-/// group().provider(LIGHT.provide(env)).child(card_with_elevation_shadow)
+/// group().provider(Data::live(env)).child(card_with_elevation_shadow)
 /// ```
 ///
 /// The read happens where the framework already resolves a context prop — during the node's own
 /// evaluation — so a nearer declaration wins and a changing one re-resolves the shadows under it.
 /// With nothing declared, [`LightEnvironment::DEFAULT`] answers and no shadow pays for the channel.
-pub static LIGHT: Context<LightEnvironment> = initContext!();
+/// The channel is the payload type, so nothing has to be declared: `Ctx::<LightEnvironment>::new()`
+/// is the read, and `Data::live(...)` over a `Signal<LightEnvironment>` is the way it is established.
+pub const LIGHT: Ctx<LightEnvironment> = Ctx::new();
 
 /// Lighting direction shared by elevation-based shadows.
 ///

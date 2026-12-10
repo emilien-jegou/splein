@@ -242,6 +242,7 @@ impl riode::reactive::prop::IntoProp<Shadow> for Shadow {
         if self.resolves_through_light() {
             return riode::reactive::prop::Prop::Context(
                 LIGHT
+                    .clone()
                     .get_or(LightEnvironment::DEFAULT)
                     .map(move |declared| self.clone().with_light(declared)),
             );

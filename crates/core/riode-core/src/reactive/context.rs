@@ -1,30 +1,34 @@
 // Single responsibility: scoped context values (provide/use) for the component tree.
 //
-// A context is a named value channel from a provider subtree to the consumers
-// inside it — the answer to prop drilling, and specifically to values that
-// cannot be threaded as arguments (list rows, which builders hand only
-// `(index, item)`; deeply nested chrome).
+// A context is a value channel from a provider subtree to the consumers inside it — the answer to
+// prop drilling, and specifically to values that cannot be threaded as arguments (list rows, which
+// builders hand only `(index, item)`; deeply nested chrome).
+//
+// **A channel is its payload type.** `Ctx<InputController>` names the channel for `InputController`,
+// worked out from the type itself, so there is nothing to declare and nothing to keep in step: no
+// static, no `initContext!`, no identity that moves when a line is inserted. Two channels over one
+// payload type cannot coexist; a payload that needs two channels is a newtype (`struct Title(String)`).
+// That is the trade, and it is why the error text names the payload type rather than a position.
 //
 // Why markers: component children are built EAGERLY — `<Provider><Card/></Provider>` runs `Card()`
-// before `Provider()` runs — so when a consumer builds, no provider installed by an ancestor's
-// *element* is live. Resolution for the common case is therefore tree-structural (ancestor walk at
-// evaluation) rather than scope-structural, and values flow through `Signal`s, so every read
+// before the provider's element exists — so when a consumer builds, no provider installed by an
+// ancestor's *element* is live. Resolution for the common case is therefore tree-structural (ancestor
+// walk at evaluation) rather than scope-structural, and values flow through `Signal`s, so every read
 // subscribes through the existing observer paths with no new invalidation machinery.
 //
 // Markers are the right answer for a *value* that must follow a signal: bind one into a prop and the
 // node evaluation resolves it, subscribing like any other binding. They are the wrong answer for a
 // *service*, which a body must hold while it builds and release when it unmounts — a marker is
-// resolved later, and the body has already returned. That case has a scope of its own:
-// [`context_scope::in_scope`](crate::reactive::context_scope::in_scope) (or the DSL's `scoped`)
-// keeps the grants live while a subtree is constructed, `Context::get_now` reads them there, and
-// `use_service` retains the value for the component's lifetime. So construction order is no longer
-// a restriction a component author has to reason about: read a value with a marker, read a service
-// with a scope.
+// resolved later, and the body has already returned. That case has two doors: a scope opened around
+// the subtree ([`context_scope::in_scope`](crate::reactive::context_scope::in_scope), or the DSL's
+// `scoped`), or a component that declares `#[context]`, whose body runs once the component is
+// mounted beneath its provider. So construction order is not a restriction an author has to reason
+// about: read a value with a marker, read a service with a scope or a declaration.
 //
 // The rule for markers stands: they resolve during node evaluation (props, text, pose), where a node
 // is known. Transform them with `.map()`; bind them into props; read resolved signals in handlers.
 
-use std::any::Any;
+use std::any::{type_name, Any, TypeId};
 use std::cell::RefCell;
 use std::marker::PhantomData;
 use std::rc::Rc;
@@ -33,133 +37,49 @@ use crate::reactive::context_scope::provided_in_descent;
 use crate::reactive::signal::Signal;
 use crate::tree::{NodeId, TreeArena};
 
-/// Identity of one context object: the `file!():line!():column!()` of its
-/// `initContext!()` call site. Unique per call, stable per process. Two
-/// handles over the same value type coexist — identity is the object, not
-/// the type.
+/// Identity of one context channel: the payload type it carries.
+///
+/// The payload type *is* the identity, so a channel is nameable without a declaration:
+/// [`Ctx::<T>::new`] derives it. Diagnostics name the type through
+/// [`type_name`](std::any::type_name), which is why no name is stored here — a `TypeId` is `Copy`,
+/// hashable and comparable, and it is the only part that has to travel.
+pub type CtxId = TypeId;
+
 /// One context stack frame: the node that opened it and its active providers.
 type ContextFrame = (NodeId, Vec<(CtxId, ProviderValue)>);
 
-pub type CtxId = &'static str;
-
-/// Declares a context object. Call once per context, at module scope:
+/// A value established by a provider, type-erased so one `<Provider>` serves every channel.
 ///
-/// ```ignore
-/// static Theme: Context<Theme> = initContext!();
-/// ```
-///
-/// A macro (not a function) so the identity is const-compatible with zero
-/// runtime cost and no `LazyLock` boilerplate: the call-site position names
-/// the context.
-#[macro_export]
-macro_rules! initContext {
-    () => {
-        $crate::reactive::context::Context::with_id(::std::concat!(
-            ::std::file!(),
-            ":",
-            ::std::line!(),
-            ":",
-            ::std::column!()
-        ))
-    };
-}
-
-/// A declared context channel over values of type `T`.
-///
-/// The marker is `PhantomData<fn() -> T>`, not `PhantomData<T>`: a channel is
-/// declared in a `static`, and a handle is an identity, not a value. A payload
-/// type that is not `Sync` — a [`PortalRef`](crate::dsl::PortalRef), which is
-/// an `Rc` inside — must not make the channel itself unusable from a `static`.
-#[derive(Clone, Copy, Debug)]
-pub struct Context<T> {
+/// Three kinds, and the difference is *when* a consumer sees a change: [`Data::held`] answers the
+/// same value every read, [`Data::live`] re-reads a signal at each evaluation, and a channel that was
+/// never established is simply absent. A consumer that captures its value once (a `#[context]` body,
+/// `use_service`) sees each kind once; a consumer bound into a prop re-resolves, so `live` follows.
+#[derive(Clone)]
+pub struct Data {
     id: CtxId,
-    _marker: PhantomData<fn() -> T>,
+    reader: ProviderValue,
 }
 
-impl<T> Context<T> {
-    /// Builds a handle for a static identity. Prefer `initContext!()`.
-    pub const fn with_id(id: CtxId) -> Self {
+impl Data {
+    /// A channel over a value: reads answer it as-is. A service — an input controller, a focus
+    /// scope — is a `Signal` whose handle never changes, so this is its natural shape.
+    pub fn held<T: Clone + 'static>(value: T) -> Self {
         Self {
-            id,
-            _marker: PhantomData,
-        }
-    }
-
-    /// Reads this context where it is provided, nearest enclosing provider
-    /// wins. Returns a lazy marker (see module docs): bind it into props or
-    /// transform it with `.map()` — never readable eagerly, because a
-    /// component body has no node yet.
-    ///
-    /// Missing provider panics at evaluation with the context identity; the
-    /// reconciler catches per flagged node into a placeholder plus a console
-    /// error, so one unprovided consumer cannot abort the frame.
-    pub fn get(&self) -> Ctx<T>
-    where
-        T: 'static,
-    {
-        Ctx {
-            id: self.id,
-            ops: Vec::new(),
-            fallback: None,
-            _marker: PhantomData,
-        }
-    }
-
-    /// Reads with an eager fallback value when unprovided. The fallback
-    /// replaces the whole chain (missing behaves exactly as if the value
-    /// were the default) and never panics.
-    pub fn get_or(&self, default: T) -> Ctx<T>
-    where
-        T: Clone + 'static,
-    {
-        Ctx {
-            id: self.id,
-            ops: Vec::new(),
-            fallback: Some(Rc::new(move || {
-                let v: T = default.clone();
+            id: CtxId::of::<T>(),
+            reader: Rc::new(move || {
+                let v: T = value.clone();
                 let b: Box<dyn Any> = Box::new(v);
                 b
-            })),
-            _marker: PhantomData,
+            }),
         }
     }
 
-    /// Reads with a lazily computed fallback, evaluated at most... eagerly at
-    /// setup: the closure runs once when `get_or_else` is called (component
-    /// build is rare; per-eval laziness would re-run it every frame).
-    pub fn get_or_else(&self, default: impl Fn() -> T + 'static) -> Ctx<T>
-    where
-        T: 'static,
-    {
-        Ctx {
-            id: self.id,
-            ops: Vec::new(),
-            fallback: Some(Rc::new(move || {
-                let v: T = default();
-                let b: Box<dyn Any> = Box::new(v);
-                b
-            })),
-            _marker: PhantomData,
-        }
-    }
-
-    /// This channel's identity: what a scope entry is filed under.
-    pub(crate) fn ctx_id(&self) -> CtxId {
-        self.id
-    }
-
-    /// Bundles this context with a value for a `Provider`: the only way to
-    /// establish a value, so handle and signal types can never mismatch —
-    /// a `Signal<Theme>` cannot be provided under a `Context<Border>`.
-    /// Erased at construction (generics known there), so providers stay
-    /// concrete over heterogeneous grants.
-    pub fn provide(&self, value: Signal<T>) -> Provided
-    where
-        T: Clone + 'static,
-    {
-        let signal = value;
-        Provided {
-            id: self.id,
+    /// A channel over a signal: every read follows it, and a consumer bound into a prop subscribes
+    /// like any other signal read. This is what a theme, a viewport or any value that changes under
+    /// a running subtree wants.
+    pub fn live<T: Clone + 'static>(signal: Signal<T>) -> Self {
+        Self {
+            id: CtxId::of::<T>(),
             reader: Rc::new(move || {
                 let v: T = signal.get();
                 let b: Box<dyn Any> = Box::new(v);
@@ -167,18 +87,7 @@ impl<T> Context<T> {
             }),
         }
     }
-}
 
-/// A context/value bundle: the single argument a `Provider` takes.
-/// Constructible only through [`Context::provide`]; erased so one
-/// `Provider` component serves every context.
-#[derive(Clone)]
-pub struct Provided {
-    id: CtxId,
-    reader: ProviderValue,
-}
-
-impl Provided {
     pub(crate) fn id(&self) -> CtxId {
         self.id
     }
@@ -207,6 +116,11 @@ pub type CtxFallback = Rc<dyn Fn() -> Box<dyn Any>>;
 /// effects, `derived!`) is meaningless — there is no node — so no such API
 /// exists, on purpose. Transform markers; bind them; read resolved signals
 /// in handlers.
+///
+/// The marker is also the *name* of a channel (`Ctx::<Theme>::new()`), because the identity is the
+/// payload type and needs no declaration. `PhantomData<fn() -> T>` rather than `PhantomData<T>`: a
+/// payload that is not `Sync` — a [`PortalRef`](crate::dsl::PortalRef), which is an `Rc` inside —
+/// must not make the channel handle unusable.
 #[derive(Clone)]
 pub struct Ctx<T> {
     id: CtxId,
@@ -215,10 +129,56 @@ pub struct Ctx<T> {
     /// over it exactly like a resolved value ("missing behaves as if the
     /// value were the default"), so ordering of `map` vs `get_or` never matters.
     fallback: Option<CtxFallback>,
-    _marker: PhantomData<T>,
+    _marker: PhantomData<fn() -> T>,
 }
 
 impl<T: 'static> Ctx<T> {
+    /// The channel that carries `T`.
+    pub const fn new() -> Self {
+        Self {
+            id: CtxId::of::<T>(),
+            ops: Vec::new(),
+            fallback: None,
+            _marker: PhantomData,
+        }
+    }
+
+    /// Transform resolves with a fallback value when unprovided. The fallback
+    /// replaces the whole chain (missing behaves exactly as if the value
+    /// were the default) and never panics.
+    pub fn get_or(self, default: T) -> Self
+    where
+        T: Clone,
+    {
+        Self {
+            fallback: Some(Rc::new(move || {
+                let v: T = default.clone();
+                let b: Box<dyn Any> = Box::new(v);
+                b
+            })),
+            ..self
+        }
+    }
+
+    /// Transform with a lazily computed fallback, evaluated at most... eagerly at
+    /// setup: the closure runs once when `get_or_else` is called (component
+    /// build is rare; per-eval laziness would re-run it every frame).
+    pub fn get_or_else(self, default: impl Fn() -> T + 'static) -> Self {
+        Self {
+            fallback: Some(Rc::new(move || {
+                let v: T = default();
+                let b: Box<dyn Any> = Box::new(v);
+                b
+            })),
+            ..self
+        }
+    }
+
+    /// This channel's identity: what a scope entry is filed under.
+    pub(crate) fn ctx_id(&self) -> CtxId {
+        self.id
+    }
+
     /// Transforms the resolved value. Pure value function: runs at each
     /// evaluation under the ambient observer, so signal reads inside `f`
     /// subscribe like any other binding. Composes arbitrarily; the chain is
@@ -270,8 +230,8 @@ impl<T: 'static> Ctx<T> {
         }
         panic!(
             "riode: no provider for context `{}` above the reading node; \
-             wrap the subtree in a Provider with a grant from provide(), or use get_or",
-            self.id
+             wrap the subtree in a Provider, or use get_or",
+            type_name::<T>()
         );
     }
 
@@ -283,6 +243,12 @@ impl<T: 'static> Ctx<T> {
     {
         let marker = self.clone();
         Rc::new(move || marker.resolve())
+    }
+}
+
+impl<T: 'static> Default for Ctx<T> {
+    fn default() -> Self {
+        Self::new()
     }
 }
 

@@ -2,9 +2,11 @@
 use riode::prelude::*;
 use riode_primitives::props::*;
 
-fn example() {
-    let _ = {
-    // Once, in setup: every box in the app glides when layout moves it.
-    riode::anim::config::set_layout_motion(true);
-    };
+fn example() -> impl IntoElement {
+    view! {
+        <row gap=6 layout-motion="animate">
+            <g> "a row that glides when the list reflows" </g>
+            <g layout-motion="none"> "this one must jump" </g>
+        </row>
+    }
 }

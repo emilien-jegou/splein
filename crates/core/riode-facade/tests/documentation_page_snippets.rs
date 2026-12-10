@@ -211,9 +211,6 @@ mod snippet_10transitions_f9 {
 mod snippet_10transitions_f10 {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/10transitions.f10.rs"));
 }
-mod snippet_10transitions_f11 {
-    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/10transitions.f11.rs"));
-}
 mod snippet_11transform {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/11transform.rs"));
 }

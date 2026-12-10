@@ -11,7 +11,7 @@ mod snippets {
     const DANGER: u32 = 0xB3261E;
     const SURFACE: u32 = 0xFFFFFF;
 
-    static TOASTS: Context<PortalRef> = initContext!();
+    const TOASTS: Ctx<PortalRef> = Ctx::new();
 
     #[component]
     pub fn Toolbar() -> impl IntoElement {
@@ -80,10 +80,10 @@ mod snippets {
         let channel = use_signal(anchor.clone());
 
         view! {
-            <Provider grant={TOASTS.provide(channel)}>
+            <Provider data={Data::live(channel)}>
                 <col w="fill" h="fill">
                     <SettingsPage />
-                    <ToastHost toasts={TOASTS.get()} />
+                    <ToastHost toasts={TOASTS.clone()} />
                 </col>
             </Provider>
         }
@@ -108,7 +108,7 @@ mod snippets {
 
     #[component]
     pub fn SettingsPage() -> impl IntoElement {
-        let toasts = TOASTS.get();
+        let toasts = TOASTS.clone();
         view! {
             <DangerZone toasts={toasts} />
         }

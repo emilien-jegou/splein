@@ -1,12 +1,12 @@
 // Responsibility: Regression tests for context resolution across retained tree evaluation.
 
-use super::{Context, ProviderValue, enter_node};
+use super::{Ctx, ProviderValue, enter_node};
 use super::super::imports::{LayoutNode, TreeArena};
 use std::rc::Rc;
 
 #[test]
 fn evaluation_uses_a_provider_snapshot_without_borrowing_the_arena() {
-    let context = Context::<u32>::with_id("context_tests::value");
+    let context = Ctx::<u32>::new();
     let mut arena = TreeArena::new();
     let provider = arena.insert(LayoutNode::default());
     let consumer = arena.insert(LayoutNode::default());
@@ -20,5 +20,5 @@ fn evaluation_uses_a_provider_snapshot_without_borrowing_the_arena() {
     let _evaluation = enter_node(consumer, &arena);
     // This mutation used to alias the live shared reference recovered by Ctx::resolve.
     arena.get_mut(provider).state.core.provided = None;
-    assert_eq!(context.get().resolve(), 17);
+    assert_eq!(context.resolve(), 17);
 }
