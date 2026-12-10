@@ -52,9 +52,9 @@ pub fn LinearScrollWorkload(handle: ScrollHandle, row_count: usize) -> impl Into
     view! {
         <ScrollView w="fill" h="fill" handle=handle>
             <col w=1200.0 h={row_count as f32 * SCROLL_VIEW_ROW_HEIGHT}>
-                <for index in 0..row_count>
+                for index in 0..row_count {
                     <LinearScrollRow index=index />
-                </for>
+                }
             </col>
         </ScrollView>
     }

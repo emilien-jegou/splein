@@ -1,7 +1,7 @@
 // Responsibility: Proof that a paint bundle's two reaches — how far it paints and how far it samples
 // — are answered from the same set of phases, so neither can silently drop a slot.
 
-use crate::foundation::{Chain, Geo, LayerPaint, Outsets, Pass, Reach, ShapeContainer};
+use super::{Chain, Geo, LayerPaint, Outsets, Pass, Reach, ShapeContainer};
 
 const GEO: Geo = Geo {
     size: [100.0, 80.0],

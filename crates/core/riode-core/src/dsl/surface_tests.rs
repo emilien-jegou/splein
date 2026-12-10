@@ -12,8 +12,8 @@
 //! will read.
 
 use super::surface::SurfaceProps;
-use crate::input::handler::Handler;
-use crate::input::{ClickInfo, KeyEvent, Propagation};
+use super::super::input::handler::Handler;
+use super::super::input::{ClickInfo, KeyEvent, Propagation};
 
 /// A handler that returns nothing bubbles; what the slot stores says so.
 #[test]

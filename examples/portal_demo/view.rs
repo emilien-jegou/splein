@@ -94,13 +94,13 @@ fn TipTrigger(tip: PortalRef) -> impl IntoElement {
             on:pointer-leave={move |_: &HoverInfo| hovered.set(false)}
         >
             <text fs=12 color="#FFFFFF">"hover me"</text>
-            <if hovered.get()>
+            if hovered.get() {
                 <portal on={tip.clone()}>
                     <col w=210.0 h=34.0 place="center" fill=ACCENT rounded=6>
                         <text fs=12 color="#FFFFFF">"declared here, painted there"</text>
                     </col>
                 </portal>
-            </if>
+            }
         </row>
     }
 }
@@ -126,7 +126,7 @@ fn MenuCard(menu: PortalRef) -> impl IntoElement {
             >
                 <text fs=13 color=INK>"{value}"</text>
             </row>
-            <if open.get()>
+            if open.get() {
                 <portal on={menu.clone()}>
                     <col w=200.0 gap=2>
                         <MenuItem label="First option" value=value open=open />
@@ -134,7 +134,7 @@ fn MenuCard(menu: PortalRef) -> impl IntoElement {
                         <MenuItem label="Third option" value=value open=open />
                     </col>
                 </portal>
-            </if>
+            }
         </col>
     }
 }
@@ -201,7 +201,7 @@ fn DangerCard(modal: PortalRef, toasts: Prop<PortalRef>) -> impl IntoElement {
                     <text fs=13 color="#FFFFFF">"open a modal"</text>
                 </row>
             </row>
-            <if confirming.get()>
+            if confirming.get() {
                 <portal on={modal.clone()}>
                     <g w="fill" h="fill" fill={Color::rgba(0.04, 0.04, 0.05, 0.45)} hit-test="opaque" on:click={move |_| confirming.set(false)}>
                         <col
@@ -232,7 +232,7 @@ fn DangerCard(modal: PortalRef, toasts: Prop<PortalRef>) -> impl IntoElement {
                         </col>
                     </g>
                 </portal>
-            </if>
+            }
         </col>
     }
 }

@@ -32,7 +32,7 @@
 //! A transaction outside any session arms nothing: there is no layout to suppress until an engine
 //! exists, which is exactly when a body that writes signals before the first frame runs.
 
-use crate::reactive::ambient;
+use super::super::reactive::ambient;
 
 /// Runs `f` as one layout transaction: the layout changes it makes land at once, and nothing they
 /// moved glides.

@@ -9,7 +9,7 @@ mod component_boundary_tests {
         ambient_guard, default_registry, incidents, serial, Cx, Engine, IncidentKind,
         ReactiveRuntime,
     };
-    use crate::runtime::incident::with_run;
+    use super::super::super::runtime::incident::with_run;
     use std::rc::Rc;
 
     /// A run id no engine in this binary claims, so a test reads *its own* incidents.

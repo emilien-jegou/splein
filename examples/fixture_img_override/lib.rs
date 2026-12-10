@@ -66,6 +66,7 @@ impl Primitive for FitImage {
             ResolvedRect::new(x, y, w, h),
             self.image.clone(),
             riode::foundation::Color::WHITE,
+            None,
         );
     }
 

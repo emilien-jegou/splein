@@ -9,7 +9,7 @@ use super::ambient_guard;
 use super::batch::batch;
 use super::tick;
 use super::runtime::ReactiveRuntime;
-use crate::reactive::ticker::Ticker;
+use super::ticker::Ticker;
 use std::cell::RefCell;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::rc::Rc;
@@ -85,7 +85,7 @@ fn a_panicking_ticker_leaves_the_other_registrations_intact() {
 /// its result would arrive to nobody, and the session would report pending work forever.
 #[test]
 fn a_panicking_applier_does_not_lose_an_unfinished_task() {
-    use crate::reactive::task::{pump_tasks, spawn_task_with};
+    use super::task::{pump_tasks, spawn_task_with};
 
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     let _ambient = ambient_guard(&runtime);

@@ -49,6 +49,10 @@
         "crates/core/riode-core/src/reactive/runtime.rs",
         "crates/core/riode-core/src/reactive/ambient.rs",
         "crates/core/riode-core/src/reactive/context.rs",
+        // The same contract, one module over: a scope read outside any scope names the
+        // missing provider and stops, because a silent default would leave a service
+        // absent for a component's whole life instead of at the line that forgot it.
+        "crates/core/riode-core/src/reactive/context_scope.rs",
         "crates/core/riode-core/src/reactive/hooks.rs",
 
         // Builder misuse that happens before any tree exists to damage.

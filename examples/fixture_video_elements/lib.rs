@@ -72,6 +72,7 @@ pub mod video {
                 ResolvedRect::new(x, y, w, h),
                 self.frame.clone(),
                 riode::foundation::Color::WHITE,
+                None,
             );
         }
 

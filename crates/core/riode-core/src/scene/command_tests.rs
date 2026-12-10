@@ -1,7 +1,7 @@
 // Responsibility: Probes for paint-chain cache identity — an equivalent chain must reuse, and a changed value must not.
 
 use super::*;
-use crate::foundation::{Chain, Geo, LayerPaint, Pass};
+use super::super::super::foundation::{Chain, Geo, LayerPaint, Pass};
 use std::cell::Cell;
 use std::rc::Rc;
 

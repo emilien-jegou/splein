@@ -47,7 +47,7 @@ pub fn RemountLine() -> impl IntoElement {
     };
     view! {
         <col w="fill" h=20.0>
-            <for row in rows key=_>
+            for row in rows key=_ {
                 <text
                     fs=14
                     lh=20.0
@@ -57,7 +57,7 @@ pub fn RemountLine() -> impl IntoElement {
                     selection-fill={selection_ink()}
                     caret-fill={caret_ink()}
                 >{row}</text>
-            </for>
+            }
         </col>
     }
 }

@@ -253,7 +253,7 @@ fn a_completed_task_wakes_an_idle_session() {
 /// is a reason to keep the engine awake, not something only the event loop knows about.
 #[test]
 fn pending_work_keeps_the_engine_awake() {
-    use crate::runtime::Engine;
+    use super::super::super::runtime::Engine;
 
     let mut engine = Engine::headless(200, 100);
     assert!(!engine.has_active_motion(), "a fresh engine is idle");

@@ -3,8 +3,8 @@
 
 use riode::foundation::{Geo, Pass};
 
-use crate::primitives::glass::baseline::SPLAY_SPAN;
-use crate::primitives::glass::Glass;
+use super::baseline::SPLAY_SPAN;
+use super::Glass;
 
 const GEO: Geo = Geo {
     size: [200.0, 120.0],

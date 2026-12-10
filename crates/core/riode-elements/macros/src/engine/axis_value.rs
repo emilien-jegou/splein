@@ -28,8 +28,8 @@
 
 use proc_macro2::{Delimiter, Group, Ident, Span, TokenStream, TokenTree};
 
-use crate::engine::flow_util;
-use crate::engine::generic::{is_component_tag, is_group_tag};
+use super::flow_util;
+use super::generic::{is_component_tag, is_group_tag};
 
 /// The marker the value scan looks for, and the function the substitution calls.
 pub(crate) const LIVE_MARKER: &str = "__riode_axis_live";

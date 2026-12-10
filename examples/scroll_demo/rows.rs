@@ -171,7 +171,7 @@ pub fn TwoAxisRow(label: &'static str, handle: ScrollHandle) -> GroupElement {
 pub fn WideContent() -> impl IntoElement {
     view! {
         <col w={WIDE_COLS as f32 * WIDE_CELL_W} cols="14" gap=0>
-            <for i in 0..(WIDE_COLS * WIDE_ROWS)>
+            for i in 0..(WIDE_COLS * WIDE_ROWS) {
                 <col
                     w=WIDE_CELL_W
                     h=WIDE_CELL_H
@@ -180,7 +180,7 @@ pub fn WideContent() -> impl IntoElement {
                 >
                     <text fs=11 color=BODY>{format!("{}·{}", i / WIDE_COLS, i % WIDE_COLS)}</text>
                 </col>
-            </for>
+            }
         </col>
     }
 }
@@ -228,7 +228,7 @@ pub fn VRow(index: usize) -> impl IntoElement {
 pub fn ScrollContent(axis: &'static str) -> impl IntoElement {
     view! {
         <col w=1200.0 h={SCROLL_VIEW_ROW_COUNT as f32 * SCROLL_VIEW_ROW_HEIGHT}>
-            <for i in 0..SCROLL_VIEW_ROW_COUNT>
+            for i in 0..SCROLL_VIEW_ROW_COUNT {
                 <g
                     w=1200.0
                     h=SCROLL_VIEW_ROW_HEIGHT
@@ -238,7 +238,7 @@ pub fn ScrollContent(axis: &'static str) -> impl IntoElement {
                         {format!("{axis} · row {i:02} — pack my box with five dozen liquor jugs")}
                     </text>
                 </g>
-            </for>
+            }
         </col>
     }
 }

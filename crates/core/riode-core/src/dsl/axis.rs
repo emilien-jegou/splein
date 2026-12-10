@@ -5,7 +5,7 @@ use std::cell::{Cell, RefCell};
 use std::marker::PhantomData;
 use std::rc::{Rc, Weak};
 
-use crate::tree::NodeId;
+use super::super::tree::NodeId;
 
 /// How the runtime resolves an axis once something writes it.
 ///
@@ -590,7 +590,7 @@ impl<T: Clone + 'static> Axis<T> {
     /// accessor's `T` is the field's type, so `@hovered={2}` on a `bool` axis is a type error at the
     /// call site rather than a write nothing reads.
     pub fn set(&self, source: impl crate::reactive::prop::IntoProp<T>) {
-        use crate::reactive::prop::Prop;
+        use super::super::reactive::prop::Prop;
         match source.into_prop() {
             Prop::Static(value) => self.handle.write(self.name, value),
             Prop::Dynamic(read) => self.handle.publish(self.name, move || read()),

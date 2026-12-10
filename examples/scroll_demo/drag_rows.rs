@@ -46,9 +46,9 @@ pub fn DragScrollRow(label: &'static str) -> GroupElement {
                     thumb_fill={thumb_ink()}
                 >
                     <col w="fill">
-                        <for i in 0..LINES>
+                        for i in 0..LINES {
                             <DragLine index=i />
-                        </for>
+                        }
                     </col>
                 </ScrollView>
             </g>

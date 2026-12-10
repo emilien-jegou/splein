@@ -47,9 +47,9 @@ fn RevealSlot(index: usize, handle: ScrollHandle, input: Rc<InputController>) ->
 fn RevealContent(handle: ScrollHandle, input: Rc<InputController>) -> impl IntoElement {
     view! {
         <col w="fill" h={SCROLL_VIEW_ROW_COUNT as f32 * SCROLL_VIEW_ROW_HEIGHT}>
-            <for i in 0..SCROLL_VIEW_ROW_COUNT>
+            for i in 0..SCROLL_VIEW_ROW_COUNT {
                 <RevealSlot index=i handle={handle.clone()} input={input.clone()} />
-            </for>
+            }
         </col>
     }
 }

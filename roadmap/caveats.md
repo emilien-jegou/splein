@@ -229,3 +229,25 @@ true".
   - Where: `crates/core/riode-elements/src/vector.rs`, `crates/core/riode-core/src/tree/kind.rs`
     (`Primitive::ink_reach`), `crates/core/riode-core/src/foundation/path/mod.rs`.
   - Gate: a `<vec w={2 × path}>` with a stroke, damaged partially, compared to a full redraw.
+
+- [ ] 🧱 **Twenty files are baselined as over the 250-line budget** — `cargo lint` now exits 0 on
+      this branch, and the honest part of that is here rather than in the baseline file: nineteen
+      modules and one generated test file were already past the budget and had no baseline entry, so
+      the gate was red for reasons nobody had recorded. Seven are within a handful of lines of the
+      limit (`app/runner/pointer.rs` +3, `dsl/reconcile_children.rs` +2, `riode-elements/src/vector.rs`
+      +10, `scene_pass/layer_ops/end.rs` +12, `macros/src/props_bundle.rs` +13, `dsl/presence.rs` +14,
+      `riode-elements/tests/component_axes_probe.rs` +1) and are the first splits; the rest need a real
+      seam (`dsl/axis.rs` +200, `scroll/motion_tests.rs` +157, `liquid_glass_lab`'s two probes).
+  - Why: the baseline is the ratchet that keeps a *new* violation from landing. Putting twenty
+    existing ones in it restores the ratchet's meaning; leaving them unreported does not.
+  - Where: `scripts/riode-project-lint-baseline.txt` (the twenty `file-length` rows added, six stale
+    rows removed), and each file above.
+  - Gate: the twentieth entry is deleted, in the same commit as its split. `cargo lint` reports
+    "baseline entries now clean" for each one as it goes.
+- [ ] 🧱 **`documentation_page_snippets.rs` is generated, and the budget does not apply to it** — the
+      doc gate writes one module per page (89 today), so the file grows with the page count and its
+      length says nothing about hand-written structure. It is baselined for that reason; the generator
+      splitting its own output into a module per page is the alternative, if the file ever gets
+      expensive to compile.
+  - Where: `scripts/doc-snippets.py`, `crates/core/riode-facade/tests/documentation_page_snippets.rs`.
+  - Gate: either the split lands, or the baseline entry stays and this line says why.

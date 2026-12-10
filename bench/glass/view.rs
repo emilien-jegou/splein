@@ -117,6 +117,12 @@ pub fn Page() -> impl IntoElement {
 
     let plan = slots();
 
+    // The shorthand is a macro, so it cannot expand inside a `for` body's braces: one card's
+    // value is built once and cloned per item, which is also what the run records.
+    let card_glass = riode_primitives::glass_shorthand!(
+        backend: Baseline, angle: -45, sheen: 0.8, refraction: 60,
+        depth: 48, dispersion: 60, frost: 20, splay: 40
+    );
     view! {
         <g w="fill" h="fill" fill=BG>
             // The backdrop: three large discs crossing the window on different periods. They are
@@ -132,18 +138,17 @@ pub fn Page() -> impl IntoElement {
                y={sweep(200.0, 0.9, 2.8).map(|dy| 440.0 + dy)}
                w=ORB h=ORB rounded={ORB / 2.0} fill={0xC93FA0} />
 
-            <for (_index, slot) in plan key={.title.clone()}>
+            for (_index, slot) in plan key={.title.clone()} {
                 // An absolute child is placed by its *margin* against the parent's box
                 // (`resolve_absolute_child`), not by `x`/`y`: those are a pose translate, meant for
                 // animation. Twelve cards given only `x`/`y` all resolve to the origin.
                 <col absolute ml={slot.x} mt={slot.y} w={slot.w} h={slot.h}
-                   glass={{ backend: Baseline, angle: -45, sheen: 0.8, refraction: 60,
-                            depth: 48, dispersion: 60, frost: 20, splay: 40 }}
+                   glass={card_glass.clone()}
                    p=14.0 gap=4.0>
                     <text fs=13.0 fw=700 color=INK>{slot.title}</text>
                     <text fs=10.0 color=INK>{slot.subtitle}</text>
                 </col>
-            </for>
+            }
         </g>
     }
 }

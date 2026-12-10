@@ -4,7 +4,7 @@
 use super::imports::*;
 use super::*;
 
-use crate::foundation::{Chain, Geo, LayerPaint, Pass, Reach};
+use super::super::foundation::{Chain, Geo, LayerPaint, Pass, Reach};
 
 /// A leaf whose ink reaches `reach` past its box, which is all a bound needs to know.
 struct Inked(f32);

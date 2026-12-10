@@ -12,7 +12,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use crate::reactive::{
+use super::{
     ambient_guard, Effect, Prop, ReactiveRuntime, Signal,
 };
 
