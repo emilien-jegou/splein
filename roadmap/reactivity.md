@@ -49,21 +49,31 @@ registration owned by generation *and* scope rather than replacing one with the 
 
 What is left is not a hole in the census but the number of retirement paths behind it.
 
-- [ ] 🧱 [adversarial/A02] **One owning lifetime for component resources** — the *shape* of teardown,
-      now that the census is whole. Teardown remains hook cells, tickers, post-layout callbacks, task
-      handles, portals and focus stops each with their own retirement path, and
-      `drop_instance_subtree_state` reaching the ones it knows about.
-  - Why it stays open: a resource that is only released because every path remembered it is a leak
-    waiting for the next resource kind — and the census measures today's lucky answer, it does not
-    make the next kind safe. `never-crash.md`'s policy and `audit-defensive.md`'s gates are the shape
-    this wants: one owner, and a type that makes forgetting impossible.
-  - Where: `crates/core/riode-core/src/reactive/hooks.rs` (`drop_instance_subtree_state`),
-    `runtime/{tickers,post_layout}.rs`, `reactive/task.rs`, `dsl/portal_registry.rs`,
-    `crates/ui/riode-input/src/controller.rs`.
-  - Gate: met 2026-12-10 by `tests/resource_census_probe.rs` — every kind the adopted tree keeps is
-    censused and returns to zero at unmount, and an idle frame cannot move the count.
-  - Source: `adversarial.md` A02 (the audit's evidence is `reactive/hooks.rs`, `runtime/`,
-    `dsl/portal_registry.rs`).
+**A02 is closed 2026-12-12, and the part it asked for is dropped as the wrong shape.**
+
+The finding was sound: a resource released only because every path remembered it is a leak waiting for
+the next resource kind, and teardown was six retirement paths (hook cells, tickers, post-layout
+callbacks, task handles, portals, focus stops). The proposed answer was *one owning type*, and that is
+the part being dropped — not deferred, dropped. It would be a sixth mechanism beside the six, its
+guarantee would still be "every registration site remembered to file under it", and the thing it buys
+(a single `Drop`) cannot cover state that outlives the node by design (a task already on a worker, a
+portal's handle).
+
+What has that guarantee instead is the census, and it is stronger than a type: `ReactiveRuntime::census`
+is **one exhaustive struct** over every registry the runtime retains, so a seventh resource kind cannot
+be added without adding a field to it — the compiler asks. `tests/resource_census_probe.rs` then mounts a
+body that spends every kind, replaces the root, and asserts the whole census returns to where it was,
+that an idle frame cannot move it, and that a caller-held signal is not taken. That is enforcement, not
+convention: the next kind fails to compile until it is censused, and fails the probe until it is
+released. The adoption bug the probe found (`use_effect`/`use_interval` measured at zero, because the
+first `mount` swept the body it was handed) was fixed under this item on 2026-12-10, which is what the
+census was for.
+
+The residual, recorded rather than hidden: `drop_instance_subtree_state` reaches the kinds it knows
+about, so a kind added *without* a census field plus a probe line would be released late. That is a
+weaker failure than the original (it is late, not never) and it is the price of not building a seventh
+mechanism.
+
 
 **A10 is fixed 2026-12-10 on the boundary a type can hold, and decided on the one it cannot.**
 

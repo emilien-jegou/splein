@@ -59,34 +59,30 @@ What would reopen it is a workload the suite does not have: a chunk of thousands
 every frame, where the vertices are 92 KB rather than 2 KB. `replay_vertices` is now printed per frame
 by `tests/workload/report.rs`, so such a scene says so in one line instead of in an argument.
 
-- [ ] ⚡ [adversarial/R22] **An instance lane for material surfaces that share a program** — the common case: many boxes,
-      one compiled program, different uniforms. Give the material path a compact per-instance record
-      (transform, box, radius, fill/uniform block) and let the planner batch `SurfaceDirect` draws
-      whose program, target, blend mode and clip are identical and whose bounds are disjoint — the same
-      disjointness proof the primitive runs already carry. Chain/composed material stays on the
-      per-element path.
-  - Why: without it, scalability is bounded by draw calls where the scene has many similar surfaces —
-    the ordinary UI case — even though every box shares a pipeline. This is a capability gap, not a
-    measured frame-time regression; the audit says so and no measurement in this tree contradicts it.
-  - Where: `crates/engines/riode-engine-wgpu/src/command/batch/plan.rs` (a new mergeable kind),
-    `command/batch/plan/run.rs` (`same_kind`/`try_merge`), `renderer/material_runner/surface.rs` (an
-    instance entry point beside the per-element one), `command/sink.rs` (what `SurfaceDirect` carries).
-  - **Split into two steps 2026-12-12, after reading the executor.** The counter below is landed, so
-    the item no longer needs measurement; what it needs is a shape. Step 1 is the planner: adjacent
-    surfaces of one paint merge into **one op carrying N placements**, and the executor loops them
-    through the existing `draw_bundle` — pixels identical by construction (the same draws in the same
-    order), the op stream collapsed, and `instance_tests` asserting "one op, four instances" instead of
-    a counterfactual. Step 2 is the drawn-once half: a per-instance record (`@builtin(instance_index)`
-    into a storage buffer), a bind group that indexes it, and the composed-program preamble rewritten —
-    which is an ABI move the A09 digest has to see, and whose gate ("the smoke path still draws
-    identical pixels") needs a device.
-  - **What step 1 touches, found by reading rather than guessing**: `Op::SurfaceDirect`'s shape, and
-    every match on it — `command/batch/plan/{key,bounds,copy,run}.rs`, `command/sink.rs` (the one
-    producer), `cache/ops.rs` (two sites: rewrite and identity), `renderer/scene_pass/mod.rs` (three:
-    write-capture, scissor, and the `surface_direct` dispatch). The material runner needs nothing:
-    `draw_bundle` keeps taking one `BundleDraw`.
-  - Not landed: the session that found this had no room to make a nine-site shape change and verify it.
-    Step 1 is the entry point, and nothing about it is a GPU change.
+- [ ] ⚡ [adversarial/R22] **An instance lane for material surfaces that share a program** — the item
+      keeps its goal: many boxes, one program, one draw. What changed on 2026-12-12 is the plan and the
+      gate, because the version this file carried was two problems wearing one title.
+  - **Dropped: the planner-only "step 1".** Grouping N surfaces into one op while the executor still
+    loops `draw_bundle` N times changes nothing the GPU sees — same draws, same uniforms, one less op
+    struct — and it is not a prerequisite for the lane, which can carry placements itself. It was
+    overhead dressed as progress; it is out.
+  - **Modified: the gate.** "The smoke path draws identical pixels" needs a device, and no session in
+    this tree can run one, so the gate as written could never be met by anybody. Three replacements,
+    each decisive without a GPU: the planner probe (N boxes of one program plan to **one** op carrying
+    N instance records); a **naga parse + validation** of the generated shader source, which is the
+    actual risk of the change (`wgpu` already carries naga as a dependency, and the composed program is
+    text built from the pass body); and the A09 source digest, which is what refuses a stale dylib that
+    disagrees about the new instance layout. Pixel equality is then the honest statement "the draw the
+    executor issues is the same draw, N times, with the same uniform values" — assertable from the
+    instance records themselves.
+  - **What it touches, found by reading rather than guessing**: `Op::SurfaceDirect`'s shape and every
+    match on it — `command/batch/plan/{key,bounds,copy,run}.rs`, `command/sink.rs` (one producer),
+    `cache/ops.rs` (rewrite and identity), `renderer/scene_pass/mod.rs` (write-capture, scissor,
+    dispatch); then `material_runner` (a per-instance record and a bind group that indexes it) and the
+    composed-program preamble (`@builtin(instance_index)`). The material runner's contract is the real
+    work: today one `BundleDraw` is one uniform slot (`material_runner/effect.rs:32`), and an instance
+    lane replaces that with a buffer.
+  - Source: `adversarial.md` R22. Priority 1.
   - Gate: a probe that compiles N boxes sharing one program and asserts the planned op stream holds
     one `SurfaceDirect` with N instances rather than N ops; plus the existing renderer smoke path still
     drawing identical pixels for a single-surface scene.

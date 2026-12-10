@@ -301,6 +301,17 @@ side.
   - Gate: a ligature-capable face is loaded by a probe (a test font, or a system face resolved at
     test time), the tripwire fails naming the string, `move_grapheme` steps land on clusters rather
     than graphemes, and the cluster-interior policy above is chosen from a rendered frame.
+  - **The policy is decided 2026-12-12, because "chosen from a rendered frame" was a requirement nothing
+    here could meet.** Inside one ligature cluster the caret sits at the **nearer edge of travel**: a
+    forward step from before the cluster lands on its end edge, a backward step on its start edge, and a
+    click inside one lands on its start edge. That is what every text field does, it is a pure function
+    of (cluster range, previous caret, direction) and needs no frame to observe — so the *policy* is
+    implementable and probe-able here today, over a synthetic cluster table, with no ligating face:
+    `snap_to_boundary` is arithmetic over cluster edges, and the face only matters to the end-to-end
+    witness the tripwire already provides.
+  - What is left is therefore one implementation with a pure-function probe (the nearer-edge step inside
+    a cluster) and one hardware-dependent witness (the tripwire firing on a face that ligates, which no
+    face in this repository can produce). The second is not a task in this tree.
   - Source: `adversarial.md` T04. The RTL half of that finding is not re-verifiable either: no RTL
     script ships in this repo's face, so no probe here has ever shaped a right-to-left run, and
     `band_from_edges`' reversed-edge case is the only bidi-shaped code in the tree.

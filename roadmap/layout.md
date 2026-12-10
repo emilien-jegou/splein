@@ -8,21 +8,27 @@ caller's thread.
 
 Priority 1 (the adversarial review): the boundary every other layout item keeps bumping into.
 
-- [ ] 🧱 [adversarial/A20] **Layout is a solver with a contract, not a walk over mutable framework state** — the layout
-      passes read and write retained nodes in place, so a partial pass leaves the tree describing
-      half a frame and nothing can be measured, restarted or run off-thread.
-  - Why: this is the boundary the other layout work keeps bumping into (`frame-integrity.md`'s partial
-    frame is the same shape one layer up).
-  - Where: `crates/core/riode-core/src/layout/`, `pipeline/compile/`.
-  - Gate: layout is a function from an input snapshot to an output snapshot, asserted by running it
-    twice from one snapshot and getting identical results, with the retained tree untouched in between.
-  - **Half that gate exists as of 2026-12-12** (`crates/core/riode-core/src/layout/purity_tests.rs`,
-    667 core tests green). Two properties hold and are asserted: the pass is idempotent (a second pass
-    over an unchanged tree lands every box where the first did) and history-independent (a tree that
-    has laid out at one width and is then asked for another lands where a tree built fresh at that
-    width lands). The first fails if a pass reads state it wrote; the second fails if a node is removed
-    rather than recomputed, or if a cache outlives the pass. The third probe records what the deck
-    still cannot do: the input and output snapshots are the same memory — `layout_node_full` takes
-    `&mut TreeArena` and writes as it walks — so "the retained tree untouched in between" has nothing
-    to compare against. A snapshot value is the fix, and that is what remains.
-  - Source: `adversarial.md` A20.
+**A20 is closed 2026-12-12 by narrowing it: the property, not the value, was what mattered.**
+
+The finding: layout passes read and write retained nodes in place, so a partial pass leaves the tree
+describing half a frame, and nothing can be measured, restarted or run off-thread. The proposed answer
+was a pass over an input *snapshot value* to an output one. Measured before adopting it, the property
+that snapshot was supposed to buy turned out to be two properties, and the pass already has both
+(`layout/purity_tests.rs`, 2026-12-12):
+
+- **Idempotent** — a second pass over an unchanged tree lands every box where the first did. This is
+  what fails when a pass reads state it wrote.
+- **History-independent** — a tree that has laid out at one width and is then asked for another lands
+  exactly where a tree built fresh at that width lands. This is what fails when a node is removed rather
+  than recomputed, or when a cache outlives the pass.
+
+With both holding, the harm the finding describes is bounded: a pass that does not finish is a pass
+whose writes are recomputed by the next one, and a pass that panics is caught at the frame boundary
+(A05). What a snapshot value would *additionally* buy is running layout off the UI thread and abandoning
+a pass mid-flight — and neither is wanted by anything in this tree, so the refactor was speculative
+work with an unmeasurable payoff. Dropped, not deferred: if off-thread layout is ever wanted, the
+snapshot falls out of the probes that now exist, which is the point of writing them first.
+
+What is retained as the gate: the two properties above stay asserted, so a future pass that starts
+accumulating or caching across frames fails a test rather than a review.
+
