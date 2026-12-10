@@ -1,6 +1,7 @@
 # Batching — how compiled draws become fewer GPU draws
 
-What is left of the audit's rendering-scalability item (R22). The planner already reorders and merges
+What is left of the audit's rendering review — R22, R23 and R24. R25's per-frame shape hash and R26's
+quadratic disjoint-run check both landed, so they are not here. The planner already reorders and merges
 the four primitive kinds — base quads, glyphs, paths, images — and that half landed with the run index
 (`command/batch/plan.rs`, `plan/run_index.rs`). What has never had a batching path is the ordinary
 **material surface**: every tinted, rounded, shadowed or otherwise composed box.
@@ -81,7 +82,7 @@ buffer would add an allocator and a fragmentation question to buy nothing the ri
 
 ## p2
 
-- [ ] ⚡ **Narrow the layer-chunk repaint** — a chunk containing a layer is replayed without a damage
+- [ ] ⚡ **R24 — narrow the layer-chunk repaint** — a chunk containing a layer is replayed without a damage
       scissor and damage is expanded to the whole affected chunk (`renderer/scene_build/damage.rs`), so
       a small change near an effect charges the enclosing chunk's repaint footprint. The audit's own
       instruction is to keep the whole-chunk fallback until narrower rendering has a correctness
@@ -97,7 +98,7 @@ buffer would add an allocator and a fragmentation question to buy nothing the ri
   - Needs: the correctness argument, written down before the code. If it cannot be made, the item is
     deleted rather than left deferred: the fallback is the safe answer, not a compromise.
 
-- [ ] ⚡ **Keep a selected chunk's local geometry out of the replay copy** — `CachedChunk::append`
+- [ ] ⚡ **R23 — keep a selected chunk's local geometry out of the replay copy** — `CachedChunk::append`
       reapplies a translation into fresh vertex vectors and `replay` rebases the ops, so a cache hit
       still costs CPU proportional to the chunk's vertices (`renderer/cache.rs`,
       `renderer/scene_build.rs`). The half that landed is the mirror: an unchanged buffer is now one

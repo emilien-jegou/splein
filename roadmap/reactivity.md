@@ -41,3 +41,13 @@ actually copies, and when a read stops being a dependency.
   - Gate: an effect that flips a branch stops subscribing to the branch it left — asserted by counting
     re-runs across a write to the abandoned dependency, with the existing cycle tests still green.
   - Source: `adversarial.md` A15.
+
+- [ ] 🧱 **Deferred events carry an engine, not a thread** — a deferred delivery is identified by the
+      thread that queued it, so an event deferred on a runtime that is not the one draining it is
+      delivered to whichever engine reaches the queue first.
+  - Why: the failure is cross-session delivery — the one thing an event boundary exists to prevent.
+  - Where: `crates/core/riode-core/src/event/` (the deferred queue), `runtime/frame.rs` (the pump),
+    `reactive/ambient.rs` (the engine handle it could carry).
+  - Gate: a deferred event queued under one engine is never observed by another, proven with two
+    engines on different threads and a probe that asserts each queue drains only its own.
+  - Source: `adversarial.md` A01.
