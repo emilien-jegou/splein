@@ -1,7 +1,7 @@
 # Batching — how compiled draws become fewer GPU draws
 
-What is left of the audit's rendering review — R22, R23 and R24. R25's per-frame shape hash and R26's
-quadratic disjoint-run check both landed, so they are not here. The planner already reorders and merges
+What is left of the audit's rendering review — R22 and R23. R24's layer-chunk repaint, R25's
+per-frame shape hash and R26's quadratic disjoint-run check all landed, so they are not here. The planner already reorders and merges
 the four primitive kinds — base quads, glyphs, paths, images — and that half landed with the run index
 (`command/batch/plan.rs`, `plan/run_index.rs`). What has never had a batching path is the ordinary
 **material surface**: every tinted, rounded, shadowed or otherwise composed box.
@@ -15,9 +15,26 @@ because fusion happens *inside* one element's chain.
 
 ## p1
 
-All three are priority 1. The instance lane is the capability the audit called P1 for scalability;
-the other two are the same class of cost one layer down, and neither is worth deferring behind a
-feature that will only add draws.
+**R24 is fixed 2026-12-10.** A chunk holding a layer used to be repainted whole, unclipped, whatever
+that layer read, and its damage widened to the chunk's bounds. It is now clipped when every layer in
+it is *fragment-local* (`renderer/scene_build/damage.rs::reads_beyond_its_output`): no pass needs its
+own content or a capture, no pass samples at a distance, and the layer is not materialised at another
+resolution. A chunk holding a layer that reads beyond its output keeps the whole-chunk fallback and
+the widening, and that half is a *decision with an argument* rather than a deferral — see
+"Decisions that bind" below.
+
+The saving is not a pixel difference (both arms are correct, which is why the differential probe
+asserts agreement rather than a win); it is that the frame stops touching what the damage does not
+reach. `tests/repaint_layers.rs` now measures it: a narrow damage rect on a two-card chunk culls the
+card that cannot reach it, and the frame still matches a full redraw pixel for pixel. The first
+draft of the predicate inferred "reads only its own fragment" from "declares no sampling inset", and
+`tests/layer_body_complete.rs` — an existing probe — caught it on the first run: a pass can read its
+content eight pixels away and declare nothing. The predicate reads `Needs` instead of a declared
+distance, because `Needs` is a fact a pass cannot express by omission.
+
+Both are priority 1: the instance lane is the capability the audit called P1 for scalability, and
+R23 is the same class of cost one layer down — neither is worth deferring behind a feature that will
+only add draws.
 
 - [ ] ⚡ [adversarial/R22] **An instance lane for material surfaces that share a program** — the common case: many boxes,
       one compiled program, different uniforms. Give the material path a compact per-instance record
@@ -55,6 +72,26 @@ feature that will only add draws.
     acceptance number.
 
 ## Decisions that bind
+
+**A layer may be clipped only if it is fragment-local.** Written before the code, then corrected by
+the code's first test run. A clipped repaint has to answer three questions for every fragment the
+composite writes: it writes the same fragments (true by construction — same clip as a full redraw);
+each sampled texel holds what a full redraw would have put there (true iff the composite never
+samples outside the clip); and the frame's erase covers every fragment the replay blends into (true
+iff the repainted set is inside `damage`, which is what the scissor gives and the whole-chunk arm
+buys with its expansion). Only the second question depends on the paint, and it fails four ways: a
+content read (`Needs::content`), a capture read (`reads_backdrop`), a declared inward reach, or a
+resolution other than the frame's (whose reconstruction tap reads neighbouring texels with no pass
+declaring anything). All four are read off the bundle (`LayerPaint::reads_content`,
+`reads_backdrop`, `sampling_insets`, `declares_resolution`).
+
+The rejected alternative was the obvious one: widen the repaint to the layer's box, or to the box
+grown by its declared sampling reach, and clip that. It is exactly what an earlier attempt did, and
+it broke every demo, because the box being repainted is not the box being *read* — a kernel taps
+past it, and the band that reads across the new edge gets a partial intermediate. Nothing in this
+item narrows a read; it only narrows a read that never left. A *reading* effect therefore keeps the
+whole-chunk fallback and the damage widening for good, and that is the answer rather than a
+compromise: an effect's cost per change is whole-chunk because its read is.
 
 **Instanceability is inferred, not declared.** A `Pass` gains no method for it. The facts the planner
 needs are already on the trait and already structural: the compiled body (`body()`, a `&'static str`,
@@ -103,22 +140,6 @@ buffer per draw range. The ring was measured on this tree (2026-12-14: one write
 call per slot 230 µs → 65 µs a frame), and a planned batch is exactly one contiguous write; a per-range
 buffer would add an allocator and a fragmentation question to buy nothing the ring does not already do.
 
-
-- [ ] ⚡ [adversarial/R24] **Narrow the layer-chunk repaint** — a chunk containing a layer is replayed without a damage
-      scissor and damage is expanded to the whole affected chunk (`renderer/scene_build/damage.rs`), so
-      a small change near an effect charges the enclosing chunk's repaint footprint. The audit's own
-      instruction is to keep the whole-chunk fallback until narrower rendering has a correctness
-      proof, so this item is the proof first: name the sampled inputs and the output rect per effect,
-      and let damage intersect the output rect instead of the chunk.
-  - Why: an effect (shadow, blur, material field) makes everything around it expensive to change, in a
-    frame budget where the effect itself is a fixed cost.
-  - Where: `renderer/scene_build/damage.rs` (scissor per chunk), `renderer/graph/plan.rs` (effect
-    inputs/outputs), `pipeline/compile/hierarchy.rs` (why `after_children` can force a layer).
-  - Gate: a probe asserting that a damage rect inside one effect's output does not select a sibling
-    chunk, plus a differential frame test — the narrowed pass and the whole-chunk fallback must agree
-    pixel for pixel on the same scene.
-  - Needs: the correctness argument, written down before the code. If it cannot be made, the item is
-    deleted rather than left deferred: the fallback is the safe answer, not a compromise.
 
 - [ ] ⚡ [adversarial/R23] **Keep a selected chunk's local geometry out of the replay copy** — `CachedChunk::append`
       reapplies a translation into fresh vertex vectors and `replay` rebases the ops, so a cache hit

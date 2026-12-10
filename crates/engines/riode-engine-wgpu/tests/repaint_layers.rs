@@ -172,19 +172,24 @@ fn two_cards() -> Scene {
     scene
 }
 
-/// The repaint unit is the chunk, and a chunk holding a layer repaints whole.
+/// A repainted chunk executes every layer that can touch the region it repaints.
 ///
 /// It used to be the layer: the chunk was the *selection* unit, replayed once per damage clip, and
 /// a layer whose paint box missed that clip was skipped outright so it did not pay its clear, its
 /// capture and its composite for a composite that could not land a sample.
 ///
-/// A layer's body does not write the frame. It writes a content target that is cleared whole and
-/// handed to the composite, and the composite reads that target at a *distance* from the fragment
-/// it writes. So a layer skipped because the clip missed its box is not a saving — the clip is
-/// slicing the intermediate the composite reads (see `layer_body_complete.rs`), and a layer
-/// skipped inside a chunk whose whole box was erased is a hole. Selection is whole-chunk for a
-/// layer-bearing chunk, which makes the per-layer skip unreachable: the probe pins that the frame
-/// it produces is still the full frame, pixel for pixel.
+/// That was wrong while the repaint was unclipped, and it is right while it is clipped. A layer's
+/// body writes a content target that is cleared whole and handed to the composite, and the
+/// composite reads that target at a *distance* from the fragment it writes — so clipping a body and
+/// culling a layer are different operations. A cull says "this layer paints nothing inside the
+/// region being repainted", which is exact once the region is a scissor: the clip is not slicing an
+/// intermediate the composite reads, it is the boundary of what the frame writes at all (see
+/// `layer_body_complete.rs` for the case where it *would* slice one).
+///
+/// So the pin is two-sided: a frame that repaints the whole box culls nothing, a frame with a narrow
+/// damage rect culls the layers that cannot reach it — and both produce the full frame, pixel for
+/// pixel. That second half is R24's saving, measured where the saving has to be proved rather than
+/// claimed.
 #[test]
 fn a_repainted_chunk_executes_every_layer_in_it() {
     riode_engine_wgpu::set_encode_census_enabled(true);
@@ -201,10 +206,10 @@ fn a_repainted_chunk_executes_every_layer_in_it() {
     one.push(ResolvedRect::new(10.0, 10.0, 60.0, 40.0));
     let partial = paint(&mut renderer, &mut readback, &scene, &one);
     let culled = renderer.last_encode_census().expect("census").culled_layers;
-    assert_eq!(
-        culled, 0,
-        "a layer in a repainted chunk was skipped: the chunk's erase covers its box, so a skip \
-         leaves a hole rather than saving work"
+    assert!(
+        culled > 0,
+        "a narrow damage rect repainted both cards of a two-card chunk: the repaint is still \
+         bounded by the chunk rather than by the damage"
     );
     let differing = reference
         .as_chunks::<4>().0.iter()

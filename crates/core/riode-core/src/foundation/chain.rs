@@ -88,6 +88,22 @@ impl Chain {
             .fold(0.0, f32::max)
     }
 
+    /// Whether any pass reads the layer's own content texture, or closes itself into a group that
+    /// has to be materialised before it runs.
+    ///
+    /// The sibling of [`Self::reads_backdrop`], and the more dangerous one: a content read lands
+    /// *inside* the element's own box, so the pixel it can get wrong is a pixel inside the damage
+    /// rather than a band around it. It is stated here through `Needs::content` rather than through
+    /// [`Pass::reach`], because a reach is a distance an author can forget to declare and this is
+    /// the fact the reader is built on — `tests/layer_body_complete.rs` is the probe for a pass
+    /// that read at a distance and declared nothing.
+    pub fn reads_content(&self) -> bool {
+        self.passes.iter().any(|pass| {
+            let needs = pass.needs();
+            needs.content || needs.isolate
+        })
+    }
+
     /// Whether any pass reads the parent capture.
     pub fn reads_backdrop(&self) -> bool {
         self.passes.iter().any(|pass| {

@@ -4,7 +4,7 @@ use std::time::Instant;
 
 use super::super::imports::*;
 use super::super::WgpuRenderer;
-use super::damage::{holds_a_layer, repaint_clips, trace_chunk, ChunkTrace};
+use super::damage::{reads_beyond_its_output, repaint_clips, trace_chunk, ChunkTrace};
 use super::replay_cached_chunk;
 
 /// Frame-level rasterization intent.
@@ -81,7 +81,7 @@ impl WgpuRenderer {
                     chunk.inherited_clips.iter().map(|c| c.rect).collect::<Vec<_>>(),
                     repaint.rects(),
                     clips,
-                    holds_a_layer(chunk),
+                    reads_beyond_its_output(chunk),
                 ),
             );
             coverage.record_chunk(chunk, &clips);
@@ -176,8 +176,9 @@ impl WgpuRenderer {
         // no-clip case. Asking here rather than only on the clipped path is what keeps a
         // damage-only frame a *replay*: the clip-free arm used to re-emit the chunk from scratch
         // on every frame that selected it, re-walking its commands and re-rasterizing its glyphs.
-        // A layer-bearing chunk takes that arm unconditionally (see `holds_a_layer`), so without
-        // this the most expensive chunks in a scene were also the ones re-lowered most often.
+        // A chunk whose layers read beyond their own output takes that arm (see
+        // `reads_beyond_its_output`), so without this the most expensive chunks in a scene were
+        // also the ones re-lowered most often.
         if self.chunks.get(key, self.atlas.generation(), self.reference).is_some() {
             for clip in device_clips {
                 self.replay_cached(key, translation, clip);

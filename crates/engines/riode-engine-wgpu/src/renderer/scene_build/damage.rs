@@ -68,26 +68,69 @@ pub(crate) fn dependencies(chunk: &riode::scene::SceneChunk) -> Vec<Dependency> 
     found
 }
 
-/// Whether this chunk holds a layer at all, and so can only be repainted as a whole.
+/// Whether any layer in `chunk` reads a texel it does not write, or reconstructs from a grid it is
+/// not on. The chunks that may be repainted under a damage scissor are exactly the other ones.
 ///
-/// A layer's body does not write the frame: it writes a **content target**, which the engine clears
-/// to transparent over the whole extent and hands to the composite. The composite is the reader,
-/// and it reads `content_tex` — at the fragment it writes, but also at a distance from it whenever
-/// the paint displaces its sample (a lens, a rim band, a frost kernel, a displaced shadow). Clipping
-/// the body to the damage sliver therefore hands the composite a *partial* intermediate, and the
-/// band of it that reads across the clip's edge reads transparent where a full redraw had content.
+/// **The correctness argument, and why it is three conditions rather than one.** A layer's body
+/// does not write the frame: it writes a **content target**, cleared to transparent over the whole
+/// extent and handed to the composite. So a clipped repaint has to answer, for every fragment the
+/// composite writes:
 ///
-/// Which puts the correctness of a partial frame on a number a paint has to remember to state
-/// (`sampling_insets`). That is the wrong side of the seam: the declaration exists so damage can
-/// *find* the layers a change elsewhere can reach, which is what `read_region` still uses it for.
-/// Whether an intermediate may be written in part is not a thing a pass gets to decide, so the
-/// answer here is structural — a chunk that opens a layer is repainted whole — and a paint that
-/// declares nothing is no longer a paint that gets cropped.
-pub(crate) fn holds_a_layer(chunk: &riode::scene::SceneChunk) -> bool {
-    chunk
-        .commands
-        .iter()
-        .any(|command| matches!(command, SceneCommand::BeginLayer { .. }))
+/// 1. *Write completeness* — the composite writes the same set of fragments a full redraw would.
+///    True by construction: the composite runs under the same clip the body ran under, which is
+///    `chunk ∩ damage`, and a full redraw's clip is `chunk ∩ everything`.
+/// 2. *Read validity* — for each of those fragments, the texel the composite samples holds what a
+///    full redraw would have put there. Inside the clip the body painted it this frame. Outside the
+///    clip it holds the previous frame's content (the target is recycled, not cleared per repaint),
+///    so condition 2 is exactly "the composite never samples outside the clip".
+/// 3. *Erase parity* — the base quads that erase the frame before the replay cover every fragment
+///    the replay blends into. With a scissor the repainted set is `chunk ∩ damage`, and the erase is
+///    `damage`, so the containment is immediate; the whole-chunk arm needs the damage *expansion*
+///    in [`expand_unclipped_rebuilds`] precisely because its repainted set is larger than `damage`.
+///
+/// Condition 2 fails four ways, and every one of them is decidable from the bundle:
+///
+/// - **A content read.** The composite samples the layer's own content texture. Stated by
+///   `Needs::content`, and *not* by `Pass::reach`: a pass can read its content eight pixels away
+///   and declare no reach at all, which is exactly what `tests/layer_body_complete.rs` was written
+///   for. So the question is `LayerPaint::reads_content`, and a declared inset is a second, weaker
+///   signal beside it rather than the answer.
+/// - **A capture read.** `reads_backdrop` samples the *parent* target, whose contents outside the
+///   damage are last frame's by definition. No scissor can make that read valid, because the
+///   invalidity is in the parent, not in this chunk's intermediate.
+/// - **An inward reach with no `content` need.** A pass can sample at a distance without reading
+///   the content texture (nothing in the tree does today), so `sampling_insets` stays in the
+///   predicate even though `reads_content` subsumes it for every shipped paint.
+/// - **A resolution other than the frame's.** A `scaled-node` layer's composite reconstructs its
+///   content with a bilinear tap *at the ratio*, so it reads the neighbouring texels of the content
+///   grid even though no pass declared anything. At a clip edge those neighbours are stale, which is
+///   a half-texel seam along the damage rather than a band — smaller, and just as wrong.
+///
+/// The first draft of this predicate had three of these four: it inferred "reads only its own
+/// fragment" from "declares no inset", and `an_undeclared_content_reader_still_gets_its_whole_box`
+/// failed on the first test run. That is the shape of the whole item — the declaration a renderer
+/// leans on to narrow a repaint is the one an author forgets, so the predicate reads the *facts* a
+/// pass cannot express by omission (`Needs`) rather than the numbers it can.
+///
+/// So the chunky rule is refined, not removed: a chunk holding a layer that states none of the four
+/// is repainted under a scissor like any other chunk, and a chunk holding one that states any of
+/// them is repainted whole. What the earlier attempt got wrong was narrowing *with* a dependency
+/// present — widening to each layer's box or to its sampling footprint still hands the composite a
+/// partial intermediate. Nothing here narrows a read; it only narrows a read that never left.
+pub(crate) fn reads_beyond_its_output(chunk: &riode::scene::SceneChunk) -> bool {
+    chunk.commands.iter().any(|command| match command {
+        SceneCommand::BeginLayer { rect, paint, .. } => {
+            // The box, not the coverage quad: a reach is a distance from the element's edge. A mask
+            // that samples is folded into `sampling_insets`, and one that reads the capture into
+            // `reads_backdrop`, so neither needs a door of its own here.
+            let geo = Geo::new(rect.width, rect.height, [0.0; 4], 0.0);
+            paint.reads_content()
+                || paint.reads_backdrop()
+                || paint.declares_resolution()
+                || paint.sampling_insets(&geo) != Outsets::ZERO
+        }
+        _ => false,
+    })
 }
 
 /// Every texel whose change can alter `chunk`'s output: its bounds, widened by each layer's
@@ -147,7 +190,7 @@ fn paint_box(extent: &ResolvedRect) -> ResolvedRect {
 /// removes nothing has reached the fixpoint, so this cannot spin on rounding.
 pub(crate) fn expand_unclipped_rebuilds(scene: &Scene, damage: &mut DamageRegion) {
     let mut pending: Vec<usize> = (0..scene.len())
-        .filter(|&index| holds_a_layer(&scene[index]))
+        .filter(|&index| reads_beyond_its_output(&scene[index]))
         .collect();
     while !pending.is_empty() {
         let before = pending.len();
@@ -185,7 +228,7 @@ pub(super) fn repaint_clips(
     repaint: &DamageRegion,
     clear: bool,
 ) -> Vec<Option<ResolvedRect>> {
-    if clear || holds_a_layer(chunk) {
+    if clear || reads_beyond_its_output(chunk) {
         return vec![None];
     }
     repaint
@@ -235,3 +278,7 @@ pub(super) fn trace_chunk(index: usize, chunk: &riode::scene::SceneChunk, trace:
         ),
     );
 }
+
+#[cfg(test)]
+#[path = "damage_tests.rs"]
+mod tests;

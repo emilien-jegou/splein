@@ -206,6 +206,25 @@ impl LayerPaint {
         shape || mask || self.chains().any(Chain::reads_backdrop)
     }
 
+    /// Whether anything in this bundle reads the layer's own content, or the content of a group it
+    /// closes off.
+    ///
+    /// A layer is an *intermediate*: its body writes a content target and the composite reads it, so
+    /// a reader that asks for content at a distance from the fragment it writes needs that
+    /// intermediate populated beyond the fragment. This is the question a renderer has to ask before
+    /// it bounds a layer's body by a damage scissor, and it is answered by the passes' `needs` rather
+    /// than by their declared reach, which is a distance and can be forgotten.
+    pub fn reads_content(&self) -> bool {
+        let shape = self.shape.as_ref().is_some_and(|shape| {
+            shape.passes().iter().any(|stage| {
+                let needs = stage.needs();
+                needs.content || needs.isolate
+            })
+        });
+        let mask = self.mask.as_ref().is_some_and(|mask| mask.needs().content);
+        shape || mask || self.chains().any(Chain::reads_content)
+    }
+
     /// Whether the bundle's own semantics demand offscreen isolation.
     ///
     /// Presence alone is not isolation. A plain chain — shapes, fills, premultiplied
