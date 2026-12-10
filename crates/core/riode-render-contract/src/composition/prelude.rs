@@ -106,6 +106,19 @@ fn boundary_covers(uv_in: vec2<f32>) -> f32 {
 "#;
 
 
+/// Vertices in the generated quad: two triangles, and the length of the corner array the vertex
+/// shader indexes with `vertex_index`.
+///
+/// Declared here and drawn by the engine (`renderer/material_runner/surface.rs`), because the two
+/// are one fact: a draw that asks for fewer vertices than the array holds leaves corners unpainted
+/// and one that asks for more reads past it, and WGSL answers an out-of-bounds index with garbage
+/// rather than an error. There is no topology *declaration* anywhere in the tree — every surface
+/// draw is this quad — so this constant is the whole of it.
+///
+/// `u32` because that is the width both ends speak: `pass.draw(0..n, ..)` takes it, and the shader's
+/// `@builtin(vertex_index)` is a `u32`. An `usize` here would be a cast at every call site.
+pub const SURFACE_VERTICES: u32 = 6;
+
 /// Surface and overlay phases: a generated quad over the element box, geometry only.
 pub(crate) const SURFACE_VERTEX: &str = r#"
 @group(0) @binding(0) var<uniform> geo: ElementGeo;

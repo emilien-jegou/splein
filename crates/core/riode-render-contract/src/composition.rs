@@ -30,6 +30,10 @@ pub use self::capture::CAPTURE_SIGMA;
 pub use self::capture::TAP_SPACING as CAPTURE_TAP_SPACING;
 pub use self::capture::{accumulated_group, assert_band_limited, capture_group, level_sigma_in_texels};
 
+/// The generated quad's vertex count, shared by the shader that indexes its corners and the draw
+/// that issues them. See the declaration for why the two cannot be two numbers.
+pub use self::prelude::SURFACE_VERTICES;
+
 mod assembly;
 mod capture;
 

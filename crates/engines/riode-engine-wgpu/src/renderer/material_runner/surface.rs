@@ -197,6 +197,8 @@ impl<'a> MaterialRunner<'a> {
         }
 
         encode_census::draw();
-        pass.draw(0..6, 0..1);
+        // The quad's vertex count, not a literal: the vertex shader indexes a corner array of the
+        // same length, and an out-of-bounds `vertex_index` is garbage rather than an error.
+        pass.draw(0..SURFACE_VERTICES, 0..1);
     }
 }

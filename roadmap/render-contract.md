@@ -1,15 +1,18 @@
 # render-contract.md — program identity, the paint ABI, and the boundary around them
 
-Three questions that have four answers today: what makes two paint programs the same program, what a
-pass is allowed to declare about itself, and how much shader vocabulary the "neutral" core carries.
-The structural chunk key and the shader cache are the two places that answer the first, and they do not
-share a definition.
+Three questions: what makes two paint programs the same program, what a pass is allowed to declare
+about itself, and how much shader vocabulary the "neutral" core carries.
+
+The first is answered once now (`foundation::hash_descriptor`) and the chunk key and the shader cache
+differ only in what they add on top — instance identity against nothing — which is a decision, not a
+divergence. The second has a door (`revision()`) with one half enforced by a probe. The third is the
+item left in this file: the paint ABI is still a WGSL string in a crate that calls itself neutral.
 
 ## p1
 
-Every item here is priority 1 (the adversarial review): a program identity that silently serves stale
-pixels is worse than a slow frame, and the four entries below are the answers 'the same program'
-currently has.
+Both items are priority 1 (the adversarial review): a program identity that silently serves stale
+pixels is worse than a slow frame, and an ABI whose central door names a shader language is neutral
+by declaration only.
 
 - [ ] 🧱 [adversarial/A07] **A pass whose uniforms are not a pure function of geo says so** — the
       door and the key are both there (`Pass::revision()`, hashed by `hash_chain`), and **the first
@@ -30,29 +33,6 @@ currently has.
     only that state and asserts the frame repainted *and* re-keyed.
   - Source: `adversarial.md` A07, residual of the landed structural key.
 
-- [ ] 🧱 [adversarial/A08] **One definition of a program, shared by the shader cache and the chunk key** —
-      closed on the definition, open on the *granularity*, which was never the same question. Both
-      sites now ask `foundation::hash_descriptor`: the body, the lane count that sizes the uniform
-      block, what the pass reads, how it blends, and **the space it is written in**. That last fact
-      is the one the two hand-written enumerations disagreed on, and the disagreement was live:
-      `compose_group` emits gamma wrapping from `pass.space()`, so two paints differing only there
-      shared one compiled module and the second drew through the first's space. The chunk key adds
-      instance identity (address, `revision`) and the module cache does not — that split is correct
-      and is now stated in the function's doc rather than implied by two copies.
-  - Why the split stays: the chunk key answers "is this the same paint content", the module cache
-    answers "is this the same generated code". Widening either to the other's question reintroduces
-    the class of bug this closed.
-  - Where: `crates/core/riode-core/src/foundation/pass.rs` (`hash_descriptor`),
-    `crates/core/riode-core/src/scene/command/hash.rs` (adds address + `revision`),
-    `crates/engines/riode-engine-wgpu/src/material_pipeline.rs` (`hash_pass` delegates),
-    `crates/core/riode-core/src/foundation/pass_tests.rs` (every declared fact moves the digest, and
-    five facts stay five), `material_pipeline.rs`'s tests (`a_declared_space_reaches_the_signature`).
-  - Gate: **met for the divergence** — the two keys cannot enumerate different facts, and a fact that
-    reaches codegen has one home. What would reopen it: a declared fact read by the composer that
-    `hash_descriptor` does not cover, which is what `every_declared_code_fact_moves_the_digest` is
-    there to make visible.
-  - Source: `adversarial.md` A08.
-
 - [ ] 🧱 [adversarial/A12] **The neutral core stops naming shader vocabulary** — `riode-lint`'s `backend-vocabulary`
       rule exempts `wgsl` *because* `Pass::wgsl` lives in core, so the rule cannot see the leak it was
       written for.
@@ -63,16 +43,6 @@ currently has.
   - Gate: `wgsl` joins the policy's word list and reports nothing, because the ABI moved.
   - Source: `adversarial.md` A12.
 
-- [ ] 🔬 [adversarial/A13] **`GeoFn` cannot claim a topology its geometry does not have** — a `GeoFn` decides the shader's
-      vertex topology while the geometry it is handed decides the actual vertices, and nothing compares
-      the two.
-  - Why: a mismatch is a malformed draw whose symptom is a wrong shape, not an error.
-  - Where: `crates/core/riode-core/src/foundation/geo.rs` (or wherever `GeoFn` lands),
-    `renderer/material_runner/surface.rs`.
-  - Gate: the topology a `GeoFn` declares is checked against the vertex count it produced, at debug
-    time and in the devtools report.
-  - Source: `adversarial.md` A13 (research item: the check's shape is not settled).
-
 ## Decisions that bind
 
 **A pass's identity is structural, and the door for the rest is `revision()`.** The chunk key hashes
@@ -80,3 +50,19 @@ body, lane count, needs, blend and space (`scene/command.rs::hash_chain`); a pas
 pure function of the geo it reads needs nothing else, and a pass with real state owns a revision and
 folds that state into it. There is no per-pass "identity" value to keep in step — the same reason
 `Pass` gains no instancing word (`batching.md`).
+
+**Two keys, two questions, one definition of a program (A08).** The chunk key answers *is this the
+same paint content* and hashes instance identity (allocation address, `revision`) on top; the engine's
+material cache answers *is this the same generated code* and hashes nothing but the declared facts.
+Both ask `foundation::hash_descriptor` for those facts — body, lane count, needs, blend, space — so
+the two can no longer enumerate different ones, which is how `space` came to be in the composer and
+in neither key. Widening either key to the other's question is what reopens the class of bug the
+shared function closed.
+
+**The surface quad's vertex count is one number (A13).** There is no topology declaration anywhere in
+the tree: every surface and overlay draw is a generated quad, `pass.draw(0..SURFACE_VERTICES, 0..1)`
+in `renderer/material_runner/surface.rs`, over the corner array the vertex shader indexes with
+`vertex_index`. The constant is published by `riode-render-contract` beside the WGSL it describes, and
+`module_tests.rs` asserts the shader's half, because an out-of-bounds `vertex_index` is garbage rather
+than an error. A pass cannot claim a topology, so the mismatch A13 predicted has no way to be
+expressed.

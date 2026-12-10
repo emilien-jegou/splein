@@ -1,6 +1,6 @@
 // Responsibility: Pins the values the generated module constants are derived from.
 
-use super::ELEMENT_GEO_LANES;
+use super::{ELEMENT_GEO_LANES, SURFACE_VERTICES};
 
 /// The emitted block carries the host's derived sigma.
 ///
@@ -40,6 +40,30 @@ fn the_level_map_scales_by_the_capture_ratio() {
         "blur_lod must convert a device-px radius into capture texels through \
          `geo.capture_ratio`; a chain built on a resolved capture otherwise lands \
          log2(ratio) levels away from the one the pass asked for"
+    );
+}
+
+/// The quad's vertex count is one fact in two places: the shader's corner array, and the draw the
+/// engine issues over it.
+///
+/// This is the shader's half. The engine's half is `pass.draw(0..SURFACE_VERTICES, ..)`, which is
+/// why the number is a published constant rather than two literals — a mismatch is a malformed
+/// draw whose symptom is a wrong shape, and WGSL answers an out-of-bounds `vertex_index` with
+/// garbage instead of failing.
+#[test]
+fn the_surface_quad_declares_its_vertex_count_once() {
+    let source = super::prelude::SURFACE_VERTEX;
+    let declared = source
+        .split("array<vec2<f32>, ")
+        .nth(1)
+        .map(|rest| rest.trim_start().chars().take_while(char::is_ascii_digit).collect())
+        .and_then(|count: String| count.parse::<u32>().ok())
+        .expect("the corner array declares its length");
+    assert_eq!(declared, SURFACE_VERTICES);
+    let corners = source.matches("vec2<f32>(").count() as u32;
+    assert_eq!(
+        corners, SURFACE_VERTICES,
+        "the array's length and the corners it lists are the same count"
     );
 }
 
