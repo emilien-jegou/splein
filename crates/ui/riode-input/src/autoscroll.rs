@@ -78,6 +78,44 @@ fn area(view: ResolvedRect) -> f32 {
     view.width * view.height
 }
 
+/// The edge-autoscroll half of a reorder list's frame loop.
+///
+/// Built once with the scrollers the list sits in, then ticked: the handles are the stable part, and
+/// the frame is the varying one, which is why they are not one long argument list.
+pub struct ReorderAutoscroll {
+    handles: Vec<ScrollHandle>,
+}
+
+impl ReorderAutoscroll {
+    /// Watches `handles` — every scroll viewport the reorder list sits in, innermost first is not
+    /// required: [`drag_autoscroll`] picks the smallest one that can still move.
+    pub fn new(handles: Vec<ScrollHandle>) -> Self {
+        Self { handles }
+    }
+
+    /// One frame of a reorder drag: crawl the viewport, then re-read what the drag asks for.
+    ///
+    /// The crawl half is [`drag_autoscroll`]. The second half is the part that makes it a *reorder*:
+    /// a move commits when the held row's pointer asks for a different slot, and the answer is
+    /// measured against the rows' live boxes. While the container crawls under a stationary pointer
+    /// the rows move and the pointer does not, so no sample ever asks again — the list scrolls and
+    /// the held row stays in the slot it grabbed, which is the bug this exists to prevent. Asking
+    /// with the same window position is what lets the measurement see the content that moved.
+    ///
+    /// Returns whether the container is still crawling, so a caller knows to keep ticking.
+    pub fn frame(&self, state: &ReorderState, pointer: Point, dt: f32) -> bool {
+        if !drag_autoscroll(&self.handles, pointer, dt) {
+            return false;
+        }
+        // Nothing held means the drag ended between frames; the crawl stops with it on the next
+        // call, because `drag_autoscroll` only moves a live gesture's scroller.
+        if let Some(held) = state.held.get() {
+            state.drag(&held, pointer.y);
+        }
+        true
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -114,43 +152,5 @@ mod tests {
         for dt in [0.0, -1.0, f32::NAN, f32::INFINITY] {
             assert!(!drag_autoscroll(&[], Point::new(10.0, 10.0), dt), "dt {dt}");
         }
-    }
-}
-
-/// The edge-autoscroll half of a reorder list's frame loop.
-///
-/// Built once with the scrollers the list sits in, then ticked: the handles are the stable part, and
-/// the frame is the varying one, which is why they are not one long argument list.
-pub struct ReorderAutoscroll {
-    handles: Vec<ScrollHandle>,
-}
-
-impl ReorderAutoscroll {
-    /// Watches `handles` — every scroll viewport the reorder list sits in, innermost first is not
-    /// required: [`drag_autoscroll`] picks the smallest one that can still move.
-    pub fn new(handles: Vec<ScrollHandle>) -> Self {
-        Self { handles }
-    }
-
-    /// One frame of a reorder drag: crawl the viewport, then re-read what the drag asks for.
-    ///
-    /// The crawl half is [`drag_autoscroll`]. The second half is the part that makes it a *reorder*:
-    /// a move commits when the held row's pointer asks for a different slot, and the answer is
-    /// measured against the rows' live boxes. While the container crawls under a stationary pointer
-    /// the rows move and the pointer does not, so no sample ever asks again — the list scrolls and
-    /// the held row stays in the slot it grabbed, which is the bug this exists to prevent. Asking
-    /// with the same window position is what lets the measurement see the content that moved.
-    ///
-    /// Returns whether the container is still crawling, so a caller knows to keep ticking.
-    pub fn frame(&self, state: &ReorderState, pointer: Point, dt: f32) -> bool {
-        if !drag_autoscroll(&self.handles, pointer, dt) {
-            return false;
-        }
-        // Nothing held means the drag ended between frames; the crawl stops with it on the next
-        // call, because `drag_autoscroll` only moves a live gesture's scroller.
-        if let Some(held) = state.held.get() {
-            state.drag(&held, pointer.y);
-        }
-        true
     }
 }

@@ -148,6 +148,27 @@ pub(crate) fn verts_ink_bounds(verts: &[GlyphVertex]) -> ResolvedRect {
     ResolvedRect::new(x0, y0, x1 - x0, y1 - y0)
 }
 
+/// The kernel's vec4 row count (`PARAMS_LEN` weights, 16-byte stride).
+pub(crate) const PARAMS_ROWS: usize = PARAMS_LEN.div_ceil(4);
+
+/// The uniform block `text_shadow.wgsl` mirrors. Field order is the layout.
+#[repr(C)]
+#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+pub(crate) struct FilterParams {
+    pub ortho: [f32; 4],
+    pub tint: [f32; 4],
+    pub dir: [f32; 2],
+    /// Keeps the kernel array at a 16-aligned offset (uniform layout).
+    pub _pad: [u32; 2],
+    /// Row-major vec4s: a uniform array's element stride is 16.
+    pub weights: [[f32; 4]; PARAMS_ROWS],
+    pub half_width: u32,
+    pub mode: u32,
+    pub premult: u32,
+    /// Trailing pad: the uniform struct's size rounds to its 16 alignment.
+    pub _pad_end: u32,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -255,25 +276,4 @@ mod tests {
         let b = verts_ink_bounds(&[v(5.0, 7.0), v(1.0, 9.0), v(3.0, 2.0)]);
         assert_eq!((b.x, b.y, b.width, b.height), (1.0, 2.0, 4.0, 7.0));
     }
-}
-
-/// The kernel's vec4 row count (`PARAMS_LEN` weights, 16-byte stride).
-pub(crate) const PARAMS_ROWS: usize = PARAMS_LEN.div_ceil(4);
-
-/// The uniform block `text_shadow.wgsl` mirrors. Field order is the layout.
-#[repr(C)]
-#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
-pub(crate) struct FilterParams {
-    pub ortho: [f32; 4],
-    pub tint: [f32; 4],
-    pub dir: [f32; 2],
-    /// Keeps the kernel array at a 16-aligned offset (uniform layout).
-    pub _pad: [u32; 2],
-    /// Row-major vec4s: a uniform array's element stride is 16.
-    pub weights: [[f32; 4]; PARAMS_ROWS],
-    pub half_width: u32,
-    pub mode: u32,
-    pub premult: u32,
-    /// Trailing pad: the uniform struct's size rounds to its 16 alignment.
-    pub _pad_end: u32,
 }
