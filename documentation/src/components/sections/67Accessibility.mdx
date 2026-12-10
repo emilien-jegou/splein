@@ -21,14 +21,15 @@ pub fn Page() -> impl IntoElement {
 `
 
 <SectionShell
-  description="role, label and tab-index: what a box declares to assistive technology, what the retained tree records, and what the bridge can publish today."
+  description="role, label, tab-index and the control's own state: what a box declares to assistive technology, what the retained tree records, and what the bridge can publish today."
   code={code}
 >
 
-## Three declarations, one record
+## Four declarations, one record
 
-A box declares what it *is*, what it is *called*, and where it sits in the tab order. All three ride one
-plain-data record in the retained tree — a declaration, not a behaviour:
+A box declares what it *is*, what it is *called*, where it sits in the tab order, and how the control
+currently stands — checked, expanded, disabled, holding a value. All four ride one plain-data record in
+the retained tree — a declaration, not a behaviour:
 
 ```rust
 // norun: a shape of the markup, not a program
@@ -40,6 +41,7 @@ plain-data record in the retained tree — a declaration, not a behaviour:
 | `role` | a role word, or `Role::…` | the semantic role assistive technology reads |
 | `label` | any string, verbatim | the accessible name, announced instead of the content |
 | `tab-index` | an `i32` — `0` natural order, positive earlier, negative **removes** it | the tab position |
+| `.checked(..)`, `.expanded(..)`, `.value(..)`, `.control_state(..)` | builder calls, not attributes yet | the interaction state a client asks about |
 
 The role vocabulary is deliberately small: only what the DSL can honour. `button`, `text-input`,
 `checkbox`, `radio`, `link`, `image`, `static-text`, `toggle` — the snake and kebab spellings both parse,
@@ -47,19 +49,40 @@ and `role={Role::TextInput}` is the value form when the role comes from data. An
 is a compile error naming the eight, not a silent fallback to "generic", because a role the engine
 cannot honour is worse than no role at all.
 
+## The state is the control's, not a copy of it
+
+`disabled` and `selected` are not separate a11y declarations. They are latched on the element —
+`disabled(true)` blocks hits and refuses focus, `selected(true)` latches the `@selected` axis — and
+`into_def` folds them into the record. A box cannot be one thing to the pointer and another to a screen
+reader, and an author cannot forget the second declaration, because there is not one.
+
+Selection is folded one way: a selected box reports `selected`, an unselected box reports nothing unless
+it declared its own state. `selected: Some(false)` on every box would announce "not selected" for
+buttons, images and containers that have no such state at all.
+
+The states a box does not otherwise hold — checked, expanded, a value — are declared on the builder:
+`checked(true)`, `expanded(false)`, `value("42")`, or the whole `ControlState` at once with
+`control_state(..)` for a control whose state comes from data. `disabled()` and `selected()` are
+deliberately absent from that list: two setters for one fact is how the two drift apart.
+
 ## What the tree holds
 
-The record is `riode_core::a11y::Accessibility` — `{ role, label, tab_index }`, every field optional, and
-a box that declares nothing is not exposed at all (`is_empty()` is the common case).
+The record is `riode_core::a11y::Accessibility` — `{ role, label, tab_index, state }`, every field
+optional, and a box that declares nothing is not exposed at all (`is_empty()` is the common case).
 
-Sampling it is a depth-first walk from a root: `riode_a11y::sample_tree(arena, root)` answers an
+Sampling it is a depth-first walk from a root — the root **itself** first, then its children, so a
+dialog's own semantics reach the client: `riode_a11y::sample_tree(arena, root)` answers an
 `AccessibilityTree` of `AccessibleNode`s, each with the declared fields, its **absolute layout rect**
 (what a screen reader highlights) and its children in document order. A container that declares nothing
 stays out of the projection but still threads its children through, so a labelled button inside
 unlabelled boxes is still reachable.
 
+Membership is the predicate the paint walk, the hit chain and the focus walk share: a node that
+`contributes_paint()` — visible, and holding a slot — is announced, and one that does not is not. A
+control the pointer cannot reach is not a control a screen reader should offer.
+
 ```rust
-use riode::a11y::Role;
+use riode::a11y::{ControlState, Role};
 use riode::foundation::ResolvedRect;
 use riode::tree::NodeId;
 
@@ -69,6 +92,7 @@ pub struct AccessibleNode {
     pub role: Option<Role>,
     pub label: Option<String>,
     pub tab_index: Option<i32>,
+    pub state: ControlState,
     pub rect: ResolvedRect,
     pub children: Vec<AccessibleNode>,
 }
@@ -77,8 +101,13 @@ pub struct AccessibleNode {
 ## What reaches a screen reader
 
 `riode_a11y::to_atspi(tree)` maps that snapshot onto the AT-SPI shape: one object per node, path
-`/io/riode/node/<index>`, its role as the platform spells it (`"push button"`, `"check box"`, …), its
-name, its tab index, and its children's paths. The mapping is pure and complete.
+`/io/riode/w<window>/node/<index>_<generation>`, its role as the platform spells it (`"push button"`,
+`"check box"`, …), its name, its tab index, its state names (`disabled`, `checked`, `selected`,
+`expanded`, `has value`), and its children's paths. The mapping is pure and complete.
+
+The window in that path is the arena's own id, and the generation is the node's: two windows are two
+object trees, and a node id reused after a removal is a new object rather than a stale one whose name
+changed under the client.
 
 What is **not** wired yet is the publishing. `riode_a11y`'s `atspi` feature has `AtspiSocket::register`
 (one `GetItems` walk from `/org/a11y/atspi/accessible/root`, plus the registry announcement) and
@@ -93,9 +122,12 @@ Two consequences worth stating plainly:
   A client that assumes the full `Accessible` interface finds no `GetRelations`, no `GetInterfaces`, no
   `Parent` property, so there is no labelled-by and no member-of. That is a staged bridge rather than a
   lying one, and a page or a tool that promises more is wrong.
-- **`disabled` and `selected` are interaction state, not accessibility.** They drive hit testing and the
-  `@disabled` / `@selected` axes; neither is part of the declared record, so no client hears "unavailable"
-  or "checked" from them today.
+- **Focus is not projected.** Live focus belongs to `riode-input`'s controller, which core does not
+  depend on, so `ControlState` carries no `focused` field and a client hears no "focused" today. The
+  state names a control reports are the record's; focus would have to be published by the same
+  controller that routes keys, and that door is not built.
+- **There is one record, and it is read, not enforced.** Nothing in this tree publishes it at runtime
+  yet (see above), so the states are as true as the app that declares them.
 
 ## In React terms
 

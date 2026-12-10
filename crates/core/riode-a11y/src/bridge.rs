@@ -15,6 +15,11 @@ pub struct AtspiNode {
     pub name: String,
     /// The declared tab position, or `None`.
     pub tab_index: Option<i32>,
+    /// The interaction state names this object reports, in the protocol's spelling.
+    ///
+    /// Spelled the way AT-SPI states spell them (`"checked"`, `"disabled"`, `"expanded"`), because
+    /// that is what a client asks for; an empty list is a control with nothing to report.
+    pub states: Vec<&'static str>,
     /// Child object paths, in document order.
     pub children: Vec<String>,
 }
@@ -38,30 +43,66 @@ pub struct AtspiTree {
 pub fn to_atspi(tree: &AccessibilityTree) -> AtspiTree {
     let mut objects = Vec::new();
     for root in &tree.roots {
-        map_node(root, &mut objects);
+        map_node(tree.window, root, &mut objects);
     }
     AtspiTree { objects }
 }
 
 /// Maps one node and its subtree, appending objects depth-first.
-fn map_node(node: &AccessibleNode, objects: &mut Vec<AtspiNode>) {
-    let path = object_path(node.id);
-    let children = node.children.iter().map(|c| object_path(c.id)).collect();
+fn map_node(window: u64, node: &AccessibleNode, objects: &mut Vec<AtspiNode>) {
+    let path = object_path(window, node.id);
+    let children = node
+        .children
+        .iter()
+        .map(|c| object_path(window, c.id))
+        .collect();
     objects.push(AtspiNode {
         path: path.clone(),
         role_name: node.role_name().unwrap_or("").to_string(),
         name: node.label.clone().unwrap_or_default(),
         tab_index: node.tab_index,
+        states: state_names(&node.state),
         children,
     });
     for child in &node.children {
-        map_node(child, objects);
+        map_node(window, child, objects);
     }
 }
 
+/// The protocol's names for the states this control reports.
+fn state_names(state: &riode_core::a11y::ControlState) -> Vec<&'static str> {
+    let mut names = Vec::new();
+    if state.disabled {
+        names.push("disabled");
+    }
+    match state.checked {
+        Some(true) => names.push("checked"),
+        Some(false) => names.push("unchecked"),
+        None => {}
+    }
+    match state.selected {
+        Some(true) => names.push("selected"),
+        Some(false) => names.push("unselected"),
+        None => {}
+    }
+    match state.expanded {
+        Some(true) => names.push("expanded"),
+        Some(false) => names.push("collapsed"),
+        None => {}
+    }
+    if state.value.is_some() {
+        names.push("has value");
+    }
+    names
+}
+
 /// The AT-SPI object path one retained node registers under.
-fn object_path(id: riode_core::tree::NodeId) -> String {
-    format!("/io/riode/node/{}", id.index)
+///
+/// Window, index *and* generation: an index alone is reused the moment a node is removed, so a
+/// client that kept a path would address whatever took the dead node's slot. The generation is what
+/// makes a remount a new object rather than the old one coming back.
+fn object_path(window: u64, id: riode_core::tree::NodeId) -> String {
+    format!("/io/riode/w{window}/node/{}_{}", id.index, id.generation)
 }
 
 #[cfg(test)]
@@ -78,6 +119,7 @@ mod tests {
             role: Some(Role::Button),
             label: Some("Close".into()),
             tab_index: None,
+            state: riode_core::a11y::ControlState::default(),
             rect: riode_core::foundation::ResolvedRect::new(0.0, 0.0, 16.0, 16.0),
             children: Vec::new(),
         };
@@ -86,10 +128,12 @@ mod tests {
             role: None,
             label: None,
             tab_index: None,
+            state: riode_core::a11y::ControlState::default(),
             rect: riode_core::foundation::ResolvedRect::ZERO,
             children,
         };
         AccessibilityTree {
+            window: 4,
             roots: vec![container(1, vec![button(2)])],
         }
     }
@@ -98,9 +142,9 @@ mod tests {
     fn the_mapping_flattens_depth_first_with_atspi_names() {
         let atspi = to_atspi(&sample_tree_with_button());
         assert_eq!(atspi.objects.len(), 2);
-        assert_eq!(atspi.objects[0].path, "/io/riode/node/1");
+        assert_eq!(atspi.objects[0].path, "/io/riode/w4/node/1_1");
         assert!(atspi.objects[0].role_name.is_empty());
-        assert_eq!(atspi.objects[0].children, vec!["/io/riode/node/2"]);
+        assert_eq!(atspi.objects[0].children, vec!["/io/riode/w4/node/2_1"]);
         assert_eq!(atspi.objects[1].role_name, "push button");
         assert_eq!(atspi.objects[1].name, "Close");
     }

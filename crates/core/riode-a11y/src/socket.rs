@@ -174,6 +174,7 @@ mod tests {
                     role_name: String::new(),
                     name: String::new(),
                     tab_index: None,
+                    states: Vec::new(),
                     children: vec!["/io/riode/node/2".into()],
                 },
                 AtspiNode {
@@ -181,6 +182,7 @@ mod tests {
                     role_name: "push button".into(),
                     name: "Close".into(),
                     tab_index: Some(0),
+                    states: vec!["disabled"],
                     children: Vec::new(),
                 },
             ],

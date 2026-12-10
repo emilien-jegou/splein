@@ -739,6 +739,28 @@ impl GroupElement {
         self
     }
 
+    /// The declaration the def carries: what the author declared, plus the interaction state this box
+    /// already holds.
+    ///
+    /// `disabled` and `selected` are latched on the element itself — they block hits, refuse focus and
+    /// latch the axis bits — so the record is folded from them here rather than trusted to a second
+    /// declaration. A control announced as available while refusing clicks is the failure this
+    /// prevents, and it is unconditional: the box cannot be one thing to the pointer and another to a
+    /// screen reader.
+    ///
+    /// Selection is one-way on purpose. A selected box says `selected`; an unselected one says nothing
+    /// unless it declared its own state, because `selected: Some(false)` on every box would announce
+    /// "not selected" for buttons, images and containers that have no such state at all. Whether a
+    /// group is one-of-many is the owner's knowledge, not the box's.
+    fn settled_accessibility(&self) -> riode_core::a11y::Accessibility {
+        let mut a11y = self.accessibility.clone();
+        a11y.state.disabled |= self.disabled;
+        if self.selected {
+            a11y.state.selected = Some(true);
+        }
+        a11y
+    }
+
     pub fn is_overlay(mut self, on: impl IntoProp<bool>) -> Self {
         let base = std::mem::take(&mut self.is_overlay);
         self.is_overlay = self.arm_or(Some(base), false, on);
@@ -1063,6 +1085,9 @@ impl GroupElement {
         let has_dyn_kids = self.has_dynamic_segments();
         let visuals = self.resolve_visuals();
         let (static_paint, dyn_paint) = self.resolve_paint();
+        // Read before the def consumes the builder: the record is folded from fields the struct
+        // literal takes next.
+        let accessibility = self.settled_accessibility();
         let aux = self.resolve_aux();
         let placement = self
             .placement
@@ -1119,7 +1144,7 @@ impl GroupElement {
             padding: self.padding.evaluate(),
             clip: scroll.1,
             cursor: self.cursor,
-            accessibility: self.accessibility,
+            accessibility,
             position: placement.position,
             is_overlay: self.is_overlay.evaluate(),
             reserve: self.reserve,

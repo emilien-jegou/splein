@@ -2,7 +2,7 @@
 use riode::prelude::*;
 use riode_primitives::props::*;
 
-use riode::a11y::Role;
+use riode::a11y::{ControlState, Role};
 use riode::foundation::ResolvedRect;
 use riode::tree::NodeId;
 
@@ -12,6 +12,7 @@ pub struct Pg67_F1_AccessibleNode {
     pub role: Option<Role>,
     pub label: Option<String>,
     pub tab_index: Option<i32>,
+    pub state: ControlState,
     pub rect: ResolvedRect,
     pub children: Vec<Pg67_F1_AccessibleNode>,
 }

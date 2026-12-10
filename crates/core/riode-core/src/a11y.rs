@@ -48,6 +48,37 @@ impl std::fmt::Display for Role {
     }
 }
 
+/// The interaction state a semantic control reports, as assistive technology needs it.
+///
+/// This is the half the record was missing: a role and a label describe *what a control is*, and a
+/// screen reader that cannot ask whether the box is checked, disabled or holding a value is reading
+/// a caption rather than operating a control. The fields are options where "not applicable" is a
+/// real answer — a button is not unchecked, it has no checked state at all.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ControlState {
+    /// Disabled controls are announced but cannot be operated.
+    pub disabled: bool,
+    /// Checked / unchecked, for a checkbox or toggle.
+    pub checked: Option<bool>,
+    /// Selected, for a list row or a tab.
+    pub selected: Option<bool>,
+    /// Expanded, for a disclosure or a menu button.
+    pub expanded: Option<bool>,
+    /// The control's value as text: what a slider or a text input holds.
+    pub value: Option<String>,
+}
+
+impl ControlState {
+    /// Whether this state says nothing a reader would ask about.
+    pub fn is_empty(&self) -> bool {
+        !self.disabled
+            && self.checked.is_none()
+            && self.selected.is_none()
+            && self.expanded.is_none()
+            && self.value.is_none()
+    }
+}
+
 /// The accessibility declaration a box carries into the retained tree.
 ///
 /// Plain data: the tree is the record, the platform bridge is the reader.
@@ -61,11 +92,20 @@ pub struct Accessibility {
     pub label: Option<String>,
     /// The position in the tab order, or `None` to follow tree order.
     pub tab_index: Option<i32>,
+    /// The interaction state the control reports: disabled, checked, value, and the rest.
+    ///
+    /// Declared by the same control that routes Enter and Space, not maintained beside it: a
+    /// checkbox that projects `checked` from anywhere else is a second source of truth, and the two
+    /// disagree the first time one of them is missed.
+    pub state: ControlState,
 }
 
 impl Accessibility {
     /// Whether this declaration exposes nothing at all: the common case.
     pub fn is_empty(&self) -> bool {
-        self.role.is_none() && self.label.is_none() && self.tab_index.is_none()
+        self.role.is_none()
+            && self.label.is_none()
+            && self.tab_index.is_none()
+            && self.state.is_empty()
     }
 }
