@@ -4,7 +4,7 @@
 
 mod snippets {
     use riode::prelude::*;
-    use riode_primitives::props::fill;
+    
 
     const INK: u32 = 0x1F1F1F;
     const MUTED: u32 = 0x606060;
@@ -147,7 +147,7 @@ mod snippets {
     }
 
     // The imperative half: content produced by code with no render site.
-    pub fn boot_notifier(toasts: &PortalRef) {
+    pub(crate) fn boot_notifier(toasts: &PortalRef) {
         toasts.mount(view! { "started" });
         toasts.unmount();
         toasts.replace(Vec::new());

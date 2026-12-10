@@ -159,7 +159,8 @@ fn the_on_input_relay_forwards_verbatim_and_tracks_emptiness() {
 
 #[test]
 fn both_components_declare_the_focused_axis() {
-    for name in ["focused"] {
+    {
+        let name = "focused";
         assert!(declares(<super::super::Input as HasAxes>::AXES, name));
         assert!(declares(
             <super::super::TextArea as HasAxes>::AXES,

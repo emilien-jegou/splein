@@ -65,7 +65,7 @@ fn a_shadow_direction_is_declarable_from_the_facade() {
     assert!(x < 0.0 && y > 0.0, "a light from upper-left casts down-right: ({x}, {y})");
     // The declaration site: `group().provider(LIGHT.provide(cx.signal(env)))`.
     let runtime = std::rc::Rc::new(std::cell::RefCell::new(riode::reactive::ReactiveRuntime::new()));
-    let declared = riode::reactive::Signal::new(std::rc::Rc::clone(&runtime), env);
+    let declared = Signal::new(std::rc::Rc::clone(&runtime), env);
     let _grant = LIGHT.provide(declared);
 }
 
@@ -78,8 +78,8 @@ fn a_live_paint_has_a_name() {
     let runtime = std::rc::Rc::new(std::cell::RefCell::new(
         riode::reactive::ReactiveRuntime::new(),
     ));
-    let accent = riode::reactive::Signal::new(std::rc::Rc::clone(&runtime), Color::WHITE);
-    let theme = accent.map(|color| Paint::solid(color));
+    let accent = Signal::new(std::rc::Rc::clone(&runtime), Color::WHITE);
+    let theme = accent.map(Paint::solid);
     let _ = paint_slot(theme);
     let _ = accent;
 }

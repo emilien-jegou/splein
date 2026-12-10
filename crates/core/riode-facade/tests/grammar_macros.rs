@@ -120,7 +120,7 @@ fn the_box_spacing_grammar_lowers_every_arity() {
 /// nothing else in the DSL chains functions.
 #[test]
 fn the_filter_macro_is_the_from_str_twin() {
-    type Matrix = riode::__primitives::primitives::effects::ColorMatrix;
+    type Matrix = ColorMatrix;
     let words = "grayscale, saturate 0.5, hue-rotate 90deg";
     assert_eq!(
         filter!("grayscale, saturate 0.5, hue-rotate 90deg"),
@@ -274,8 +274,8 @@ fn every_paint_prop_reads_the_same_colour_words() {
     let outlined: (f32, Color, f32) = outline!("2 white");
     assert_eq!(outlined, (2.0, Color::WHITE, 0.0));
 
-    let shadowed: riode::__primitives::primitives::Shadow = shadow!("0 2 4 white");
-    let same_shadow: riode::__primitives::primitives::Shadow = shadow!("0 2 4 #ffffff");
+    let shadowed: Shadow = shadow!("0 2 4 white");
+    let same_shadow: Shadow = shadow!("0 2 4 #ffffff");
     assert_eq!(shadowed, same_shadow, "the word and the hex name one colour");
 
     // The case-insensitive spelling, because a stylesheet-trained author writes
@@ -285,7 +285,7 @@ fn every_paint_prop_reads_the_same_colour_words() {
 
     // Both props have a run-time twin now, and it reads the same grammar the
     // attribute does: the tuple the macro returns is the value that built it.
-    let stroke: riode::__primitives::primitives::Stroke =
+    let stroke: Stroke =
         "1 #FFFFFF14".parse().expect("the grammar's own answer");
     assert_eq!((stroke.width, stroke.color), (1.0, Color::rgba8(0xFF, 0xFF, 0xFF, 0x14)));
     let outline: riode::__primitives::primitives::OutsetStroke =
@@ -335,7 +335,7 @@ fn the_shadow_grammar_refuses_what_its_twin_refuses() {
         "0 8 wide",
     ] {
         assert!(
-            riode::__primitives::primitives::Shadow::from_str(input).is_err(),
+            Shadow::from_str(input).is_err(),
             "the twin accepted `{input}`"
         );
     }

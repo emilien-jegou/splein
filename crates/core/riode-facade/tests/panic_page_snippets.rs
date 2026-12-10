@@ -6,7 +6,7 @@ mod snippets {
     use riode::prelude::*;
     use riode::runtime::incident::Incident;
     use riode::runtime::panic::{boundary, install_surface, PanicSurface};
-    use riode_primitives::props::fill;
+    
     use std::sync::Arc;
 
     /// "Write your own when the surface should match the app."
@@ -30,13 +30,13 @@ mod snippets {
     }
 
     /// The two startup lines the page documents: the debug box, then your own surface over it.
-    pub fn boot() {
+    pub(crate) fn boot() {
         riode::dev::install_error_box();
         install_surface(Arc::new(Labelled));
     }
 
     /// "Boundaries are public because an app has entry points the framework cannot see."
-    pub fn own_boundary(handle: impl FnOnce()) {
+    pub(crate) fn own_boundary(handle: impl FnOnce()) {
         match boundary("ws-message", handle) {
             Ok(()) => {}
             Err(incident) => eprintln!("{}", incident.headline()),
