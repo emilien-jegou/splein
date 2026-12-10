@@ -114,6 +114,12 @@ buffer would add an allocator and a fragmentation question to buy nothing the ri
     `renderer/buffers/`.
   - Gate: a probe asserting a translated replay writes no new vertices and no buffer bytes, plus the
     existing frame comparisons still producing identical pixels.
+  - Baseline measured 2026-12-10 (`tests/chunk_translation_scale.rs`, temporary print, since removed):
+    a translated replay of a one-box chunk emits 6 rect vertices and uploads 144 B, against 6 vertices
+    and 128 B for an idle full-damage frame of the same chunk. So a cache hit still re-emits its
+    geometry into a fresh batch — the premise holds — but a one-box chunk cannot show the cost
+    *scaling*, which is the part that matters for the scroll case. The first step for this item is a
+    many-box chunk in the same probe, so the number it drives to zero is proportional rather than six.
   - Needs: the p1 decision, already taken — an instance record carries the element's placement, so a
     replay that only translated a chunk becomes a translation carried in instance data rather than in
     rewritten vertices. If the material lane lands first, this falls out of it; if not, it is a second
