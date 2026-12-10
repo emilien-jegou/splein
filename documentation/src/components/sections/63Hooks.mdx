@@ -61,7 +61,7 @@ not (right for a one-off).
 | `use_mutation().run(work)` | a `Mutation<I, O>` you trigger with its handle | `use_mutation().run(save)` | `useMutation` |
 | context | a value read against the nearest `<Provider grant={…}>` | `Context<T>` / `initContext!()` / `cx.get()` | `createContext` + `useContext` |
 | a viewport question | how far through the viewport a box is, and whether it crossed a threshold | `r.viewport_progress()` / `r.in_view(0.3)` | an `IntersectionObserver` |
-| the FLIP follower alone | a `Signal<Transform>` plus a `FlipHandle` | `use_layout(r.clone(), Spring::snappy())` — the ref by value, it is `Clone` | the escape hatch: layout motion is builtin (`layout-motion="none"` opts out) |
+| the FLIP follower alone | a `Signal<Transform>` plus a `FlipHandle` | `use_layout(r.clone(), Spring::snappy())` — the ref by value, it is `Clone` | the escape hatch: layout motion is declared on the container (`layout-motion="animate"`, inherited) |
 
 There is no `use_computed` in `riode::prelude`: derive with `.map()` when a
 value is reused, or build a one-off prop with `Prop::dynamic(move || …)`. The

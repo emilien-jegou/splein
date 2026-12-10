@@ -236,7 +236,7 @@ exactly the kind of asymmetry a reference exists to state rather than leave to a
 | `enter` | a phase — `"opacity 0 y 20"`, `"scale 0.94"` | Transitions |
 | `exit` | a phase, same vocabulary, plus `ease <secs> [curve]` and `stagger <secs>` | Transitions |
 | `from` + `timeline` | a scroll-driven pair: a phase pose (`from="opacity 0 y 24"`) and the band that drives it (`timeline="view entry 0% cover 40%"`). One without the other is a compile error | Scroll |
-| `layout-motion` | `"none"` opts one box out of the builtin FLIP | Transitions |
+| `layout-motion` | `"animate"` declares that a container's subtree glides when layout moves it; `"none"` breaks one box out | Transitions |
 
 There is no `_when` twin to learn, and no `x_when=` to write: the arm **is** the
 conditional form. Every gated name lowers through one door — `prop_when` on the

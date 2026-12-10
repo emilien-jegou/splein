@@ -10,7 +10,10 @@ use super::{drain, forget};
 fn a_gliding_box() -> (TreeArena, ElementRef) {
     let mut arena = TreeArena::new();
     let id = arena.insert(LayoutNode::new(NodeKind::Group));
-    arena.get_mut(id).resolved_rect = ResolvedRect::new(40.0, 0.0, 20.0, 20.0);
+    let node = arena.get_mut(id);
+    node.resolved_rect = ResolvedRect::new(40.0, 0.0, 20.0, 20.0);
+    // The box has to be one that would glide, or there is nothing for a forget to land.
+    node.style.layout_motion = true;
     arena.seed_motion(id, -20.0, 0.0);
     let handle = ElementRef::new(Rc::new(RefCell::new(ReactiveRuntime::new())));
     handle.bind(&arena, id);

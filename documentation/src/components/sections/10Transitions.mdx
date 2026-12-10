@@ -174,27 +174,27 @@ grammar cannot decide on its own.
 <g transition="spring:snappy" exit="opacity 0 ease 0.15" /> // a timed leave
 ```
 
-## Layout motion: a box that moved glides into place
+## Layout motion: a moved box glides when its container says so
 
 A prop change animates the box's *own* values. A **relayout** is a different
 event: a sibling's width grew, a row collapsed, the list reordered, and every box
 below the change was given a new slot. Turning that into an animation is FLIP —
 measure where the box came from, draw it there, and spring it to where layout put
-it — and the engine does it for you:
-
-```rust
-// Once, in setup: every box in the app glides when layout moves it.
-riode::anim::config::set_layout_motion(true);
-```
+it — and the engine does it for you, once the arrangement says it travels:
 
 ```rust
 view! {
-    <col gap=6>
+    <row gap=6 layout-motion="animate">
         <g> "a row that glides when the list reflows" </g>
         <g layout-motion="none"> "this one must jump" </g>
-    </col>
+    </row>
 }
 ```
+
+The declaration goes on the container that owns the arrangement and is inherited
+by everything under it, so a card does not have to know whether its list wanted
+motion. Nothing is declared and nothing glides: a layout pass measuring a box is a
+measurement first, and a motion is something an author asked for.
 
 The engine already knows both ends of the move — it is the same pair of rects the
 damage pass compares — so there is no ref, no hook and no transform binding at the
@@ -210,8 +210,9 @@ What it deliberately does **not** do:
   so motion settles instantly for the duration of the resize.
 - **A scroll is not a move.** Scrolling translates content through a viewport;
   the boxes did not change slots, and they do not animate.
-- **A box that must jump says so.** `layout-motion="none"` is the opt-out: a
-  resize grip under the pointer, a scrubber mid-drag, a row being dragged.
+- **A box that must jump inside an animating container says so.**
+  `layout-motion="none"` breaks one box out: a resize grip under the pointer, a
+  scrubber mid-drag, a row being dragged.
 - The spring is the engine-wide one (`riode::anim::config::set_layout_spring`,
   snappy by default), not the container's `transition=`.
 
@@ -224,8 +225,11 @@ Each claim above is pinned by a test rather than by an eye:
 `pipeline/layout_motion_tests.rs` asserts the exact-zero landing at 1× **and at
 1.25×** (the fractional case is where a "close enough" threshold leaves a
 residue), the still-box placement performing no addition, the retirement that
-stops the frame being requested, the resize landing everything, and seeding being
-off by default — which is what keeps a build without the builtin byte-identical.
+stops the frame being requested, and the resize landing everything.
+`dsl/layout_motion_policy_tests.rs` pins the policy: a container that declares
+`animate` makes its whole subtree glide (a grandchild that never named it
+included), a box that says `none` breaks out of such a subtree, and a tree that
+declares nothing anywhere still jumps.
 What nobody has looked at yet is the feel: whether the snappy default reads as a
 glide or a slide at your frame rate, on your window, with your list.
 

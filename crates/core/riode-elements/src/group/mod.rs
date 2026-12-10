@@ -921,17 +921,19 @@ impl GroupElement {
         self.layout_id = Some(id.into());
         self
     }
-    /// Whether a relayout of this box glides into place.
+    /// Whether a relayout of this box glides into place — declared here, inherited below.
     ///
-    /// The builtin needs no attribute: with layout motion enabled
-    /// ([`riode_core::anim::config::set_layout_motion`]), a box whose slot
-    /// moved is drawn where it was and springs home. `layout-motion="none"` is
-    /// the opt-out — the only thing that has to be *stated*, because a box that
-    /// must jump (a resize grip, a scrolled row, a scrubber mid-drag) cannot be
-    /// told from its geometry.
+    /// `layout-motion="animate"` on a container says *this arrangement animates*: a box in it whose
+    /// slot moved is drawn where it was and springs home, and every descendant inherits the answer,
+    /// so a card does not have to know whether its list wanted motion. `"none"` breaks one box out
+    /// of such a subtree — a resize grip, a scrolled row, a scrubber mid-drag — and is stated
+    /// because geometry cannot tell those from a reorder.
     ///
-    /// Debug builds panic on an unknown word; release falls back to the
-    /// default, the same contract every other grammar in a prop follows.
+    /// Nothing is declared and nothing is inherited, nothing glides: a layout pass measuring a box
+    /// is a measurement before it is a motion.
+    ///
+    /// Debug builds panic on an unknown word; release falls back to the inherited answer, the same
+    /// contract every other grammar in a prop follows.
     pub fn layout_motion(mut self, mode: impl Into<String>) -> Self {
         self.layout_motion = Some(riode_core::tree::style::parse_layout_motion(&mode.into()));
         self

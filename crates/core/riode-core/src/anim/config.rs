@@ -1,4 +1,4 @@
-// Single responsibility: The engine-wide motion configuration — test mode flag.
+// Single responsibility: The engine-wide motion configuration — test mode and the layout spring.
 //
 // Test mode is read by the thread that mounts (the follower cells and phase runs adopt
 // their transition there), so that thread is its scope — not the process. The flag used
@@ -7,19 +7,15 @@
 // mid-run and silently skips its animation. `instant` remains the scoped form for a body;
 // this is the form for "everything this thread mounts from here on".
 //
-// Layout FLIP is here for the same reason (see `roadmap/animation-triggers.md`):
-// whether a moved box glides is a *frame-pass* fact, read by the layout pass
-// that measures the move. `MotionConfig` is a `Ctx` — a value a prop binds and
-// the reactive layer reads later — so it cannot decide at build time what a
-// layout pass does this frame. The engine-wide switch is the honest home until
-// the policy has a readable form.
+// Layout FLIP is *not* here (see `roadmap/animation-triggers.md`): whether a moved box glides is a
+// frame-pass fact, read by the layout pass that measures the move, and its policy is declared where
+// the arrangement is — `layout-motion="animate"` on the container, inherited by its subtree. It used
+// to be a process-global switch beside this one, which put the policy in the mechanism and left a
+// box able only to *opt out* of a motion it never asked for.
 
 use std::cell::Cell;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::spring::Spring;
-
-static LAYOUT_MOTION: AtomicBool = AtomicBool::new(false);
 
 thread_local! {
     /// Whether this thread's animations land instantly. Thread-local because the reader is
@@ -38,25 +34,6 @@ pub fn skip_animations() -> bool {
 /// does not cross threads.
 pub fn set_skip_animations(skip: bool) {
     SKIP_ANIMATIONS.with(|flag| flag.set(skip));
-}
-
-/// Whether a box whose layout moved it glides into its new slot instead of
-/// jumping there: the builtin FLIP.
-///
-/// Off by default, because turning it on changes how *every* box in the app
-/// moves. The layout pass measures the move and seeds the offset; this flag is
-/// the one engine-wide answer to "should that measurement animate". A single
-/// box opts back out with `layout="none"`, and test mode
-/// ([`skip_animations`]) suppresses it outright so a test's boxes land where
-/// layout put them.
-pub fn layout_motion() -> bool {
-    LAYOUT_MOTION.load(Ordering::Relaxed) && !skip_animations()
-}
-
-/// Turns layout FLIP on or off engine-wide. Set it in setup, before the
-/// runtime that must adopt it is created.
-pub fn set_layout_motion(on: bool) {
-    LAYOUT_MOTION.store(on, Ordering::Relaxed);
 }
 
 thread_local! {

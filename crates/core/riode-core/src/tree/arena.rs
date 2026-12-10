@@ -642,19 +642,14 @@ impl TreeArena {
         if dx == 0.0 && dy == 0.0 {
             return;
         }
-        if !crate::anim::config::layout_motion() {
-            return;
-        }
         self.seed_motion(id, dx, dy);
     }
 
-    /// Seeding without the engine-wide flag: the transaction window, the
-    /// resize window, the box's own policy, and the write itself.
+    /// The seeding rule itself: the transaction window, the resize window, the
+    /// box's own policy, and the write.
     ///
-    /// Split from [`Self::seed_layout_offset`] so a test can hold the
-    /// engine-wide flag still and prove what the transaction window does — the
-    /// flag is a process global, and a test that toggled it would race every
-    /// other test in the binary.
+    /// Split from [`Self::seed_layout_offset`] so a caller can prove what one
+    /// of those refusals does without arranging a whole layout pass around it.
     pub(crate) fn seed_motion(&mut self, id: NodeId, dx: f32, dy: f32) {
         // A layout transaction lands its writes: the boxes it moved were moved
         // on purpose, in one step, and gliding them would draw the arrangement

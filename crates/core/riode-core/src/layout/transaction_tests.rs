@@ -31,11 +31,14 @@ fn end_pass(arena: &mut TreeArena) {
     arena.set_landing(false);
 }
 
-/// A box a placement could move.
+/// A box a placement could move, in a container that declares motion: what these probes are about is
+/// a window refusing a glide, so the boxes have to be gliding boxes to begin with.
 fn arena_with_one_box() -> (TreeArena, NodeId) {
     let mut arena = TreeArena::new();
     let id = arena.insert(LayoutNode::new(NodeKind::Group));
-    arena.get_mut(id).resolved_rect = ResolvedRect::new(10.0, 0.0, 20.0, 20.0);
+    let node = arena.get_mut(id);
+    node.resolved_rect = ResolvedRect::new(10.0, 0.0, 20.0, 20.0);
+    node.style.layout_motion = true;
     (arena, id)
 }
 
@@ -86,6 +89,7 @@ fn nesting_is_one_window() {
     let (runtime, _ambient) = session();
     let (mut arena, id) = arena_with_one_box();
     let inner_box = arena.insert(LayoutNode::new(NodeKind::Group));
+    arena.get_mut(inner_box).style.layout_motion = true;
 
     let mut seen = Vec::new();
     transaction(|| {

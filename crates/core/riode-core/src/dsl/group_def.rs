@@ -147,7 +147,7 @@ impl GroupDef {
     /// Takes `&self`: elements are shared behind `Element`, the arena owns
     /// the state, and a by-value take here forced a full deep clone of the
     /// definition (bindings, segments, handlers) on EVERY re-render.
-    fn apply_style(&self, node: &mut LayoutNode) {
+    fn apply_style(&self, node: &mut LayoutNode, inherited_motion: bool) {
         node.state.core.presence = self.presence;
         node.style.visible = self.visible;
         node.state.core.declared_transform = self.transform;
@@ -170,9 +170,10 @@ impl GroupDef {
         node.style.exit = self.exit.clone();
         node.style.enter = self.enter.clone();
         node.style.layout_id = self.layout_id.clone();
-        if let Some(motion) = self.layout_motion {
-            node.style.layout_motion = motion;
-        }
+        // Motion is the container's declaration and the subtree's inheritance: a box that says
+        // nothing glides exactly when the container it is being reconciled into does, and one that
+        // says nothing at all anywhere jumps.
+        node.style.layout_motion = self.layout_motion.unwrap_or(inherited_motion);
         node.style.paint = self.paint.clone();
         #[cfg(feature = "devtools")]
         {
@@ -261,6 +262,10 @@ impl GroupDef {
 
         let bindings = NodeBindings::from_store(self.bindings.clone());
         let handlers = NodeHandlers::from_store(self.handlers.clone());
+        // The answer this box inherits, read before its own style is written: the container that is
+        // reconciling it opened the scope (`enter_layout_motion`), because the tree's `parent` link
+        // is set after a child list reconciles, not before.
+        let inherited_motion = crate::tree::style::inherited_layout_motion();
         let node = arena.get_mut(id);
         node.state.core.bindings = bindings;
         node.state.input.handlers = handlers;
@@ -288,7 +293,7 @@ impl GroupDef {
         node.state.leaf_state = None;
         node.kind = NodeKind::Group;
 
-        self.apply_style(node);
+        self.apply_style(node, inherited_motion);
 
         self.attach_declarations(arena, id);
 
@@ -371,6 +376,11 @@ impl GroupDef {
             flatten_segments(&self.child_segments)
         };
         let _descent = (!provided.is_empty()).then(|| crate::reactive::context_scope::enter_descent(&provided));
+        // The layout-motion answer travels the same way a grant does, and for the same reason: the
+        // subtree is constructed and reconciled from here, so "inside this container" is a fact only
+        // this call site knows.
+        let motion = arena.get(id).style.layout_motion;
+        let _motion = crate::tree::style::enter_layout_motion(motion);
         reconcile_children(runtime, arena, router, id, children);
         id
     }

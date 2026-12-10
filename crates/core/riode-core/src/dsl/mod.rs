@@ -91,6 +91,9 @@ pub mod flip;
 #[cfg(test)]
 #[path = "flip_layout_tests.rs"]
 mod flip_layout_tests;
+#[cfg(test)]
+#[path = "layout_motion_policy_tests.rs"]
+mod layout_motion_policy_tests;
 
 #[path = "flip_scale_tests.rs"]
 mod flip_scale_tests;

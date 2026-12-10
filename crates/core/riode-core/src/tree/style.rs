@@ -4,6 +4,7 @@ use crate::foundation::{
     Anchor, ClipAxes, Flex, LayerPaint, LayoutConfig, Margin, Padding, Position, Size, ZIndex,
 };
 use crate::input::{CursorIcon, HitTest};
+use std::cell::Cell;
 
 /// Declared styling specification and layout constraints on a tree node.
 #[derive(Clone, Debug, PartialEq)]
@@ -77,12 +78,17 @@ pub struct NodeStyle {
     /// absolute rect is recorded under this id, so the next holder of the id
     /// can spring from where it sat.
     pub layout_id: Option<String>,
-    /// Whether a relayout of this box glides into place (`layout="none"` opts
-    /// out, and is the only way to name it: the builtin needs no attribute).
+    /// Whether a relayout of this box glides into place.
     ///
-    /// Read by the layout pass at the moment it overwrites the box, not by a
-    /// later pass: the move is only knowable there, and a box that opts out
-    /// must be told before the delta is turned into an offset.
+    /// **Declared by the container that owns the arrangement, inherited by its subtree**:
+    /// `layout-motion="animate"` on a row says that this list's reorders travel, and every box
+    /// under it follows; `"none"` inside such a subtree breaks one box out. Off unless declared,
+    /// because a layout pass measuring a box is a *measurement*, and a measurement that is also an
+    /// animation is a motion the author never asked for.
+    ///
+    /// Read by the layout pass at the moment it overwrites the box, not by a later pass: the move
+    /// is only knowable there, and a box that must jump has to know before the delta becomes an
+    /// offset.
     pub layout_motion: bool,
     /// The exit declaration presence honours when this node is removed.
     /// `None` — the default — purges the node immediately.
@@ -136,7 +142,7 @@ impl Default for NodeStyle {
             hit_test: HitTest::Auto,
             cursor: None,
             layout_id: None,
-            layout_motion: true,
+            layout_motion: false,
             enter: None,
             exit: None,
             scroll_timeline: None,
@@ -162,17 +168,54 @@ impl NodeStyle {
     }
 }
 
+/// The `layout-motion` a container hands down to its children while they reconcile.
+///
+/// A style that inherits cannot read it off the tree: `reconcile_children` re-parents a child list
+/// *after* reconciling it, so a child's `parent` is still its previous one — or nothing — at the
+/// moment its style is written. The container therefore hands its answer down the way a provider
+/// hands its grants down, in a scope opened around the reconcile of its subtree
+/// ([`enter_layout_motion`]), and a box inherits by reading it.
+///
+/// Not a process-wide switch: this is lexical, restored on drop, and exists only for the length of
+/// one container's child reconcile — which is why it can carry a per-container policy where the old
+/// global `set_layout_motion` could only carry one for the whole app.
+pub fn inherited_layout_motion() -> bool {
+    INHERITED_MOTION.with(Cell::get)
+}
+
+/// Opens the scope a container's children are reconciled under. Restores the previous answer on
+/// drop, so nested containers compose.
+pub fn enter_layout_motion(layout_motion: bool) -> LayoutMotionScope {
+    let prev = INHERITED_MOTION.with(|cell| cell.replace(layout_motion));
+    LayoutMotionScope { prev }
+}
+
+/// The guard [`enter_layout_motion`] returns; dropping it restores the outer answer.
+pub struct LayoutMotionScope {
+    prev: bool,
+}
+
+impl Drop for LayoutMotionScope {
+    fn drop(&mut self) {
+        INHERITED_MOTION.with(|cell| cell.set(self.prev));
+    }
+}
+
+thread_local! {
+    /// See [`inherited_layout_motion`]: thread-local because reconciliation runs on the thread that
+    /// mounts, and one thread's container is not another's ancestor.
+    static INHERITED_MOTION: Cell<bool> = const { Cell::new(false) };
+}
+
 /// Parses the `layout-motion=` vocabulary.
 ///
-/// Two words, and the interesting one is the default: a box glides unless it
-/// says otherwise, so `"animate"` exists only to say out loud what an absent
-/// attribute already means — worth having on a box inside a subtree that opted
-/// out, and worth having for a reader who did not know the builtin was there.
-///
-/// `"none"` (and its two synonyms a gesture author is likely to reach for)
-/// makes the box jump: a resize grip, a scrolled row, a scrubber mid-drag. The
-/// engine cannot tell those from a reorder by geometry alone, which is why this
-/// is the one thing about layout motion that must be stated.
+/// Two words, and the default is neither: a box glides when its container *declares* it, and
+/// inherits that answer down the subtree. `"animate"` is the declaration — put it on the container
+/// that owns the arrangement (a list, a grid) and every box under it follows, because the container
+/// is the thing that knows a reorder happened. `"none"` (and its two synonyms a gesture author is
+/// likely to reach for) breaks one box out of an animating subtree: a resize grip, a scrolled row, a
+/// scrubber mid-drag. The engine cannot tell those from a reorder by geometry alone, which is why the
+/// one thing that cannot be inferred is the thing that is stated.
 ///
 /// An unknown word **panics in debug builds** and falls back to the default in
 /// release, the contract every authoring grammar in a prop follows

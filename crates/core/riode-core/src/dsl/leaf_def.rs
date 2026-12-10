@@ -239,6 +239,9 @@ fn apply_leaf_style(arena: &mut TreeArena, id: NodeId, props: &LeafProps, extra:
     node_mut.style.visible = props.visible;
     node_mut.style.clip = props.clip.into();
     node_mut.style.paint = props.paint.clone();
+    // A leaf declares nothing about motion, so it inherits: a run of text inside an animating list
+    // travels with the box that holds it instead of jumping out of it on every reorder.
+    node_mut.style.layout_motion = crate::tree::style::inherited_layout_motion();
     props.core.apply_to_node(node_mut);
     // A `clamp(...)` bound is the more specific statement of the two, so it lands last: `w=clamp(..)`
     // and `w=.. min_w=.. max_w=..` reach the same node.
