@@ -114,12 +114,15 @@ buffer would add an allocator and a fragmentation question to buy nothing the ri
     `renderer/buffers/`.
   - Gate: a probe asserting a translated replay writes no new vertices and no buffer bytes, plus the
     existing frame comparisons still producing identical pixels.
-  - Baseline measured 2026-12-10 (`tests/chunk_translation_scale.rs`, temporary print, since removed):
-    a translated replay of a one-box chunk emits 6 rect vertices and uploads 144 B, against 6 vertices
-    and 128 B for an idle full-damage frame of the same chunk. So a cache hit still re-emits its
-    geometry into a fresh batch — the premise holds — but a one-box chunk cannot show the cost
-    *scaling*, which is the part that matters for the scroll case. The first step for this item is a
-    many-box chunk in the same probe, so the number it drives to zero is proportional rather than six.
+  - Baseline measured 2026-12-10 (`tests/chunk_translation_scale.rs`, temporary prints, since removed).
+    A translated replay of a one-box chunk: 6 rect vertices, 144 B uploaded, 2 ops. The same chunk
+    idle, under full damage: 6 vertices, 128 B, 2 ops. **And with 64 boxes: 6 rect vertices, 144 B
+    uploaded — but 65 ops.** That last number is the finding: the surface path is not rect vertices,
+    so the counters this renderer publishes (`rect_vertices`, `uploaded_bytes`) do not see a chunk's
+    surface geometry at all, and the cost R23 is about — re-emitting a chunk's ops and their vertices
+    on every replay — has *no instrument*. It has to be measured the way the glyph stack was: a
+    counter for what a replay re-emits, before any of the placement work is worth starting. The scene
+    helper now takes a box count (`scene_with`), so that measurement is one line away.
   - Needs: the p1 decision, already taken — an instance record carries the element's placement, so a
     replay that only translated a chunk becomes a translation carried in instance data rather than in
     rewritten vertices. If the material lane lands first, this falls out of it; if not, it is a second

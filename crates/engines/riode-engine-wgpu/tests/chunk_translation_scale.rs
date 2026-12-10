@@ -30,21 +30,28 @@ fn at(x: f32) -> ResolvedRect {
     ResolvedRect::new(x, BOX.1, BOX.2, BOX.3)
 }
 
-/// One chunk, placed at `x`, holding a single solid box drawn in the chunk's own space.
-fn scene(x: f32) -> Scene {
+/// One chunk, placed at `x`, holding `boxes` solid boxes drawn in the chunk's own space.
+fn scene_with(x: f32, boxes: usize) -> Scene {
     let mut scene = Scene::new();
     let mut chunk = scene.new_chunk(at(x), Point::new(x, BOX.1));
-    chunk.push(SceneCommand::DrawSurface {
-        rect: ResolvedRect::new(0.0, 0.0, BOX.2, BOX.3),
-        extent: ResolvedRect::new(0.0, 0.0, BOX.2, BOX.3),
-        paint: LayerPaint {
-            surface: Some(Fill::solid(0xFFFFFF).into()),
-            ..LayerPaint::default()
-        },
-    });
+    for i in 0..boxes {
+        chunk.push(SceneCommand::DrawSurface {
+            rect: ResolvedRect::new(i as f32 * 3.0, 0.0, BOX.2, BOX.3),
+            extent: ResolvedRect::new(i as f32 * 3.0, 0.0, BOX.2, BOX.3),
+            paint: LayerPaint {
+                surface: Some(Fill::solid(0xFFFFFF).into()),
+                ..LayerPaint::default()
+            },
+        });
+    }
     chunk.fresh = false;
     scene.push_chunk(chunk);
     scene
+}
+
+/// The one-box scene every pixel probe uses.
+fn scene(x: f32) -> Scene {
+    scene_with(x, 1)
 }
 
 /// The two boxes the move touched: the only pixels damage can claim changed.
