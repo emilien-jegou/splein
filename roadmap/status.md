@@ -186,6 +186,33 @@ What is left, in this order and for these reasons:
     the ten: the other two (`[!]` streams/shortcuts/focus, `[!]` resources/toasts/inspector) lost most
     of their content to core and now name only what is missing.
 
+**The adversarial review's open items entered the ladder on 2026-12-16**, below `presence.md` and
+above nothing that was already ranked — every one of them was inside a file that ranked lower. The
+audit's own P1 set is mostly discharged by the hardening work and this branch (A03, A04, A05's runtime
+half, A06, A14, A16's record and projection, A07's structural key, A11's construction-time scope), so
+what is left is the tail, and it ranks where its domain already sits:
+
+10. `render-contract.md` — the three answers to "is this the same program" that are not the chunk key:
+    a pass whose uniforms move must declare it (`revision()` has no caller yet — A07's residual, and
+    the only one of the four that can silently serve stale pixels), the shader cache's second
+    definition of a program (A08), `wgsl` still in core, which mutes the lint rule written to catch it
+    (A12), and a `GeoFn` topology nothing compares to its geometry (A13). Ranked here rather than
+    higher because every case needs a pass or a body that does something the shipped ones do not.
+11. `accessibility.md` — publishing the tree at run time, and focus in the record (A16's two remaining
+    halves). Ranked below `render-contract` on blast radius, not on importance: an inaccessible app is
+    unusable for the people it matters to, and the publishing half is a wiring job against an API that
+    already exists.
+12. `reactivity.md` — one owning lifetime for component resources (A02, p1), then copy signals that
+    carry their engine (A10) and dependency sets that stop accumulating (A15). The p1 item is the one
+    with a leak behind it; the two p2 items are unbounded-work and delayed-failure shapes.
+13. `layout.md` — layout as a function from a snapshot to a snapshot (A20). Last of the review's files
+    because it is the largest and nothing else in the queue is blocked on it.
+
+Four items from the same review were filed on rungs that already exist, and do not move anything:
+A17's memory budgets on `architecture.md` (4), A21's layout-motion default on `animation.md`, A18's
+feature-boundary item on `audit.md` (1) and A09's ABI proof on `audit-defensive.md` (3). A21 is the
+only one of them marked `[PENDING]`-shaped — it is a product default, and the item says so.
+
 Five of the files above — `audit-defensive.md`, `architecture.md`, `architecture-text.md`, `dsl.md`,
 `toolkit-system.md` — went through a reverify pass *(owner's call, 2026-12-07)* before they were
 ranked: each was written between 2026-11-23 and 2026-12-02, so every item was re-read against the
@@ -208,10 +235,10 @@ opens that dependency. It sits at 249 of its 250 plan lines, so the next item it
 
 | File | Feature | Created | Open | `[?]` | `[!]` | Status |
 | :--- | :--- | :--- | --: | --: | --: | :--- |
-| `accessibility.md` | the accessible tree, its state, and what publishes it | 2026-12-16 | 2 | 0 | 0 | open — the projection and the record landed (state folded from the control, root sampling, window-scoped object paths); what is left is publishing it at run time and projecting focus from the controller that routes it |
-| `reactivity.md` | ownership and lifetime in the reactive and component layers | 2026-12-16 | 3 | 0 | 0 | open — one owning lifetime for component resources (p1), then copy signals carrying their engine and dependency sets that stop accumulating (p2) |
-| `render-contract.md` | program identity, the paint ABI, and the boundary around them | 2026-12-16 | 4 | 0 | 0 | open — the structural chunk key landed, so what remains is the other answers to the same question: a pass that must declare its state (`revision()` has no caller), the shader cache's second definition of a program, `wgsl` still in core, and `GeoFn` topology |
-| `layout.md` | the solver contract | 2026-12-16 | 1 | 0 | 0 | open — layout is still a walk over retained state rather than a snapshot-to-snapshot function |
+| `accessibility.md` | the accessible tree, its state, and what publishes it | 2026-12-16 | 2 | 0 | 0 | open — priority 11; the projection and the record landed (state folded from the control, root sampling, window-scoped object paths); what is left is publishing it at run time and projecting focus from the controller that routes it |
+| `reactivity.md` | ownership and lifetime in the reactive and component layers | 2026-12-16 | 3 | 0 | 0 | open — priority 12; one owning lifetime for component resources (p1), then copy signals carrying their engine and dependency sets that stop accumulating (p2) |
+| `render-contract.md` | program identity, the paint ABI, and the boundary around them | 2026-12-16 | 4 | 0 | 0 | open — priority 10; the structural chunk key landed, so what remains is the other answers to the same question: a pass that must declare its state (`revision()` has no caller), the shader cache's second definition of a program, `wgsl` still in core, and `GeoFn` topology |
+| `layout.md` | the solver contract | 2026-12-16 | 1 | 0 | 0 | open — priority 13; layout is still a walk over retained state rather than a snapshot-to-snapshot function |
 | `batching.md` | how compiled draws become fewer GPU draws | 2026-12-16 | 3 | 0 | 0 | open — the material-surface instance lane (p1), then the layer-chunk repaint proof and the cached-chunk replay copy (p2). The planner's primitive batching landed with the run index, and the audit's R25 shape epoch landed in `tree/shape_watch.rs`; what remains is the composed-material path the audit called P1 and the two cache-side costs it lists after it. Both decisions it was waiting on are recorded in the file: instanceability is *inferred* from `body`/`param_lanes`/`needs` with no new `Pass` method, and instance records ride the existing uniform ring |
 | `comment-plan.md` | local, text-anchored comments across documentation pages | 2026-12-16 | 6 | 0 | 0 | open — priority 6; selection, IndexedDB autosave, resilient/orphan anchors, accessible highlights, cross-page panel, safe Markdown, and touch/accessibility behavior |
 | `clunky.md` | the DSL and external API as a reader meets it | 2026-12-16 | 0 | 0 | 0 | **closed 2026-12-16 — priority 0, ahead of the ladder** (owner's call): every item was something an app author hits while writing a view. The last one landed: a run's *shape-time* attributes (`fs`, `fw`, `lh`, `ls`, `align`, `wrap`, `overflow`, `decoration`, `max_lines`, `variations`, `features`, `family`, `split`, `mask`, `max_chars`, the four booleans) are deferred entries on `TextConfig` like the ink was, so `fs={sig}` and `text:fs="{grammar}"` are one lane and the builder has no second copy of any typography value — `resolved_config()` is how a test asks. The missing piece was not a second setter but a *dirt answer*: `Primitive::update_paint_bindings` returns `LeafDirt` (`None`/`Paint`/`Shape`), the text leaf decides by comparing `TextShapeParams::of` before and after (`shape_identity` drops the tint and the box, which move no glyph), and the scheduler turns `Shape` into `MEASURE | LAYOUT | PAINT` — so a colour never re-measures a paragraph and a size never paints into the old box (`leaf.rs::a_size_binding_reshapes_where_a_colour_binding_only_repaints`). An arm on a run's typography is `if @hovered { text:fs=30 }` on the container, through `GroupElement::text_prop_when` — the `<text>` namespace's only arm, because a run declares no axes (`a_conditional_run_size_lands_on_the_container_template`). Two earlier p1 holes had already landed the same day: a component-tag arm reaching the box's values (`w`/`h`, `m`/`mx`/…, `x`/`y`/`z`) and `absolute`. Three items left the file by being decided rather than fixed, each recorded in **Decisions that bind**: the tag casing, a component's dispatch macro being crate-root scope, and a stored handler being forwarded by calling it — that last one has since been *built* rather than decided: `Handler<T>` and `Callback<T>` now implement `Fn(&T) -> Propagation`, so `on:click={on.click}` is a value and the forward needs no call (`documentation.md`, "The handler slot"). p2 and p3 are empty; what would re-open the file is the `<text blend=>` defect filed in `caveats.md`. |
