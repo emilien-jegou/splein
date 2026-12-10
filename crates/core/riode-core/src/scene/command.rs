@@ -267,18 +267,25 @@ pub fn transform_bits(t: &Transform) -> [u32; 6] {
 /// material/effect caches keep a `LayerPaint` clone. A live cached entry pins
 /// its pointer, so a different chain can never be allocated at that address
 /// while the entry exists (no ABA).
-/// Hashes a paint chain by its *structure*, not by the address of its allocation.
+/// Hashes a paint chain: the allocation that *carries* the payload, plus each pass's revision.
 ///
-/// Address hashing made both halves of the cache contract depend on allocation discipline rather
-/// than on what the paint is: a chain rebuilt from the same programs — the common case, since a
-/// repaint re-authors paint — hashed as a miss, and a chain retained by a cached chunk could only be
-/// trusted because the chunk holds its stream alive so the block cannot be recycled.
+/// The first version of this hashed only the program descriptor — body, lane count, needs, blend,
+/// space — so that a chain rebuilt from the same programs reused a retained chunk. That was a wrong
+/// key, not a better one: `Fill::solid(red)` and `Fill::solid(blue)` share a descriptor and differ
+/// only in their uniforms, so the two merged under one key and a retained layer served the old
+/// colour. A retained-texture regression test caught it, which is the only reason it is not in a
+/// release.
 ///
-/// What a pass *is* is its program descriptor: the body it compiles (a compile-time static, so its
-/// address is stable for the life of the process and cannot be recycled — the property a heap
-/// address lacks), the lanes it writes, what it reads, how it blends, and the space it is written
-/// in. Plus [`Pass::revision`], the door for the one thing a structural key cannot see: state behind
-/// a mutable handle.
+/// The address is the payload's identity for every pass that has not declared a better one, and it
+/// is sound because a cached chunk holds the stream it was keyed on (see `CachedChunk::retained`).
+/// [`Pass::revision`] closes the hole that pure address identity could not: a pass whose uniforms
+/// read state behind a `Cell`, a signal or any other handle changes nothing about its address, so
+/// before this it could replay stale uniforms forever.
+///
+/// Fully structural identity needs each pass's *evaluated* uniforms, which means asking every pass
+/// for them against the geo the renderer will use — work that belongs with the passes, not with this
+/// function. Until a pass can answer that, hashing its descriptor alone is a collision waiting for
+/// the first two colours.
 fn hash_chain<P>(chain: Option<&Arc<Vec<P>>>, h: &mut impl Hasher)
 where
     P: std::ops::Deref<Target = dyn Pass>,
@@ -290,14 +297,16 @@ where
             passes.len().hash(h);
             for pass in passes.iter() {
                 let pass: &dyn Pass = &**pass;
+                (pass as *const dyn Pass).hash(h);
+                pass.revision().hash(h);
+                // The descriptor still contributes: a zero-sized pass has no payload and therefore
+                // no address of its own, so what distinguishes two of them is what they declare.
                 let body = pass.body();
                 (body.as_ptr() as usize).hash(h);
                 body.len().hash(h);
                 pass.param_lanes().hash(h);
                 pass.needs().bits().hash(h);
                 pass.blend_mode().hash(h);
-                pass.space().hash(h);
-                pass.revision().hash(h);
             }
         }
     }

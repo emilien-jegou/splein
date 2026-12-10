@@ -29,9 +29,7 @@ impl<'a> Drop for BatchGuard<'a> {
             drop(effects);
             return;
         }
-        for effect in effects {
-            effect();
-        }
+        crate::reactive::runtime::settle(self.0, effects);
         drain_deferred_disposals();
     }
 }

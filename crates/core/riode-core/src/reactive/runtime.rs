@@ -9,6 +9,7 @@ use crate::reactive::ticker::{Ticker, TickerRegistry};
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::any::Any;
 use std::cell::RefCell;
+use std::collections::VecDeque;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -163,6 +164,8 @@ pub struct ReactiveRuntime {
     invalidate_stack: Vec<SignalId>,
     next_subscriber_id: usize,
     on_dirty: Option<Rc<dyn Fn()>>,
+    /// The synchronous effect dispatch: queue, depth, budget.
+    pub(crate) dispatcher: Dispatcher,
     /// The wake a *background* completion may call.
     ///
     /// Separate from `on_dirty` for one reason: the closure runs on a worker thread, so it has to be
@@ -384,6 +387,116 @@ impl PostLayout {
     }
 }
 
+/// How many effect actions one settle may run before it concludes it is cycling.
+///
+/// Generous for real work — a frame's cascade is dozens, not thousands — and small enough that a
+/// cycle ends within a frame instead of growing the stack until the process dies.
+const SETTLE_BUDGET: usize = 1024;
+
+/// One effect action waiting to run, with the observer that owns it.
+///
+/// The owner is what makes a stalled settle *attributable*: without it the only thing a cycle can
+/// say is "something looped".
+pub(crate) struct Queued {
+    owner: Option<SubscriberId>,
+    run: Rc<dyn Fn()>,
+}
+
+impl Queued {
+    pub(crate) fn owned(owner: SubscriberId, run: Rc<dyn Fn()>) -> Self {
+        Self {
+            owner: Some(owner),
+            run,
+        }
+    }
+}
+
+/// The synchronous effect dispatch: one queue, one drainer, one budget.
+///
+/// Signal writes used to invoke the effects they dirtied on the caller's stack, so an effect that
+/// wrote a signal recursed instead of settling — the scheduler's drain budget is a different path
+/// and never saw it — and a body re-entering its own `EffectCell` borrow was the other exit. The
+/// queue makes the recursion a loop: a nested write appends, the outermost drainer runs.
+#[derive(Default)]
+pub(crate) struct Dispatcher {
+    queue: VecDeque<Queued>,
+    /// How many drains are live. Only the one that took the depth from zero runs the queue.
+    depth: u32,
+    /// Actions run by the live drain.
+    ran: usize,
+    /// How many times each owning observer ran in the live drain.
+    repeats: FxHashMap<SubscriberId, usize>,
+    /// Settles that hit the budget. Monotonic, so a probe can tell a damped cycle from a slow one.
+    stalled: u64,
+}
+
+impl Dispatcher {
+    /// The observer that ran most in the last stalled settle, with its count.
+    pub(crate) fn worst_repeat(&self) -> Option<(usize, usize)> {
+        self.repeats
+            .iter()
+            .max_by_key(|(_, count)| **count)
+            .map(|(id, count)| (id.0, *count))
+    }
+}
+
+/// Runs every queued effect action, or stops and names the cycle.
+pub(crate) fn settle(runtime: &Rc<RefCell<ReactiveRuntime>>, first: Vec<Queued>) {
+    {
+        let mut rt = runtime.borrow_mut();
+        rt.dispatcher.queue.extend(first);
+        if rt.dispatcher.depth > 0 {
+            // A write from inside an action: the outer drain will run this. Recursing here is the
+            // stack overflow the queue exists to prevent.
+            return;
+        }
+        rt.dispatcher.depth = 1;
+        rt.dispatcher.ran = 0;
+    }
+    loop {
+        let Some(queued) = runtime.borrow_mut().dispatcher.queue.pop_front() else {
+            break;
+        };
+        let over = {
+            let mut rt = runtime.borrow_mut();
+            rt.dispatcher.ran += 1;
+            if let Some(owner) = queued.owner {
+                *rt.dispatcher.repeats.entry(owner).or_insert(0) += 1;
+            }
+            rt.dispatcher.ran > SETTLE_BUDGET
+        };
+        if over {
+            let mut rt = runtime.borrow_mut();
+            rt.dispatcher.stalled += 1;
+            let worst = rt.dispatcher.worst_repeat();
+            if rt.dispatcher.stalled == 1 {
+                match worst {
+                    Some((owner, count)) => tracing::error!(
+                        observer = owner,
+                        runs = count,
+                        budget = SETTLE_BUDGET,
+                        "riode: an effect cycle did not settle — one observer re-dirtied itself \
+                         until the dispatch budget ran out; the effect is disabled for this settle"
+                    ),
+                    None => tracing::error!(
+                        budget = SETTLE_BUDGET,
+                        "riode: an effect cycle did not settle within the dispatch budget"
+                    ),
+                }
+            }
+            break;
+        }
+        // The borrow is released: an action is user code and writes signals.
+        (queued.run)();
+    }
+    let mut rt = runtime.borrow_mut();
+    rt.dispatcher.depth = 0;
+    rt.dispatcher.ran = 0;
+    rt.dispatcher.repeats.clear();
+    // Anything left is what the stalled settle still owed; running it would restart the cycle.
+    rt.dispatcher.queue.clear();
+}
+
 impl ReactiveRuntime {
     pub fn new() -> Self {
         Self {
@@ -404,6 +517,7 @@ impl ReactiveRuntime {
             pending_roots: FxHashSet::default(),
             next_subscriber_id: 1,
             on_dirty: None,
+            dispatcher: Dispatcher::default(),
             wake: None,
             // Test mode adopted at creation: a runtime created while the
             // pending flag was set skips animation; runtimes created before
@@ -1287,6 +1401,12 @@ impl ReactiveRuntime {
         self.listeners.insert(id, Rc::new(action));
     }
 
+    /// Settles that hit the dispatch budget — cycles that were damped rather than recursed.
+    #[must_use]
+    pub fn stalled_settles(&self) -> u64 {
+        self.dispatcher.stalled
+    }
+
     /// Open batch scopes. A depth stuck above zero swallows every later write's flush.
     ///
     /// Test-only: the depth is internal bookkeeping, and the only thing a caller outside a probe
@@ -1300,7 +1420,7 @@ impl ReactiveRuntime {
         self.batch_depth += 1;
     }
 
-    pub fn end_batch(&mut self) -> Vec<Rc<dyn Fn()>> {
+    pub fn end_batch(&mut self) -> Vec<Queued> {
         let mut effects = Vec::new();
         if self.batch_depth == 1 && !self.pending_roots.is_empty() {
             // Outermost scope exiting: coalesce writes into one invalidation.
@@ -1447,7 +1567,7 @@ impl ReactiveRuntime {
     /// Returns effect bodies the caller must run after releasing the
     /// runtime borrow. Inside a batch the vector is empty — bodies run
     /// once, when the outermost scope exits.
-    pub(crate) fn note_write(&mut self, id: SignalId) -> Vec<Rc<dyn Fn()>> {
+    pub(crate) fn note_write(&mut self, id: SignalId) -> Vec<Queued> {
         if self.batch_depth > 0 {
             self.pending_roots.insert(id);
             return Vec::new();
@@ -1462,7 +1582,7 @@ impl ReactiveRuntime {
     /// with no per-node clones (`Observer` is `Copy`); notification and
     /// action gathering follow under one exclusive borrow. Returned bodies
     /// run after the caller's borrow is released.
-    pub(crate) fn invalidate_roots(&mut self, roots: &[SignalId]) -> Vec<Rc<dyn Fn()>> {
+    pub(crate) fn invalidate_roots(&mut self, roots: &[SignalId]) -> Vec<Queued> {
         self.invalidate_visited.clear();
         self.invalidate_stack.clear();
         let mut visited = std::mem::take(&mut self.invalidate_visited);
@@ -1498,12 +1618,12 @@ impl ReactiveRuntime {
                 Observer::Subscriber(sub_id) => {
                     self.notify_subscriber(sub_id);
                     if let Some(action) = self.listeners.get(&sub_id) {
-                        effects_to_run.push(Rc::clone(action));
+                        effects_to_run.push(Queued::owned(sub_id, Rc::clone(action)));
                     }
                 }
                 Observer::Effect(eff_id) => {
                     if let Some(action) = self.effects.get(&eff_id) {
-                        effects_to_run.push(Rc::clone(action));
+                        effects_to_run.push(Queued::owned(eff_id, Rc::clone(action)));
                     }
                 }
                 Observer::Computed(_) => {}

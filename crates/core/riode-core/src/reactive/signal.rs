@@ -186,9 +186,7 @@ impl<T: Clone + 'static> Signal<T> {
             *rt.slot_mut(self.id) = Box::new(new_value);
             rt.note_write(self.id)
         };
-        for effect_action in effects {
-            effect_action();
-        }
+        crate::reactive::runtime::settle(runtime, effects);
     }
 
     /// Modifies the signal in-place using a mutating closure.
@@ -207,9 +205,7 @@ impl<T: Clone + 'static> Signal<T> {
             f(val);
             rt.note_write(self.id)
         };
-        for effect_action in effects {
-            effect_action();
-        }
+        crate::reactive::runtime::settle(&runtime, effects);
     }
 
     /// Returns the unique signal identifier.

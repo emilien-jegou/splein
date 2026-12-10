@@ -151,3 +151,6 @@ pub use velocity::VelocityExt;
 
 #[cfg(test)]
 mod panic_coherence_tests;
+
+#[cfg(test)]
+mod cycle_tests;

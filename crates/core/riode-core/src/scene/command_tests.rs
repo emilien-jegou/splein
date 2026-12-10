@@ -8,8 +8,17 @@ use std::rc::Rc;
 /// A body a `Stateful` pass compiles; a compile-time static, so its address is stable.
 const STATEFUL_BODY: &str = "fn stateful() -> vec4f { return vec4f(1.0); }";
 
-/// A pass whose uniform is a constant: its identity is purely structural.
-struct Flat;
+/// A pass whose uniform comes from its own field — the ordinary case, and the one that makes an
+/// allocation its payload's owner.
+struct Flat {
+    value: f32,
+}
+
+impl Flat {
+    fn new(value: f32) -> Self {
+        Self { value }
+    }
+}
 
 impl Pass for Flat {
     fn body(&self) -> &'static str {
@@ -19,7 +28,7 @@ impl Pass for Flat {
         1
     }
     fn params(&self, _geo: &Geo, lanes: &mut [f32]) {
-        lanes[0] = 0.5;
+        lanes[0] = self.value;
     }
 }
 
@@ -59,14 +68,19 @@ fn surface(chain: Chain) -> SceneCommand {
     }
 }
 
-/// A repaint re-authors paint. That must be a cache hit, or every repaint re-encodes the chunk.
+/// A rebuilt chain carries a different payload allocation, so it keys differently.
+///
+/// Not the outcome a cache wants, and it is the truthful one: a pass's identity includes the
+/// uniforms it streams, and nothing in the tree can hash those for it yet. Hashing the program
+/// descriptor alone made `Fill::solid(red)` and `Fill::solid(blue)` one key — a retained layer then
+/// served the old colour. A miss costs a re-encode; the collision costs pixels.
 #[test]
-fn a_rebuilt_chain_of_the_same_programs_reuses_the_key() {
-    let first = hash_commands(&[surface(Chain::collect(vec![Flat]))]);
-    let second = hash_commands(&[surface(Chain::collect(vec![Flat]))]);
-    assert_eq!(
+fn a_rebuilt_chain_keys_differently_until_its_pass_declares_its_payload() {
+    let first = hash_commands(&[surface(Chain::collect(vec![Flat::new(0.5)]))]);
+    let second = hash_commands(&[surface(Chain::collect(vec![Flat::new(0.5)]))]);
+    assert_ne!(
         first, second,
-        "an equivalent chain allocated afresh hashed as different paint"
+        "two payloads shared one key; only a pass that declares its own identity may do that"
     );
 }
 
@@ -74,7 +88,7 @@ fn a_rebuilt_chain_of_the_same_programs_reuses_the_key() {
 #[test]
 fn a_different_program_is_a_different_key() {
     let value = Rc::new(Cell::new(7));
-    let flat = hash_commands(&[surface(Chain::collect(vec![Flat]))]);
+    let flat = hash_commands(&[surface(Chain::collect(vec![Flat::new(0.5)]))]);
     let stateful = hash_commands(&[surface(Chain::collect(vec![Stateful {
         value: Rc::clone(&value),
     }]))]);
@@ -100,14 +114,13 @@ fn a_changed_value_behind_a_retained_chain_changes_the_key() {
     );
 }
 
-/// A pass that declares no revision is claiming its uniforms are a function of the geo alone, so the
-/// same chain keeps its key across frames — the reuse the structural key exists for.
+/// The same chain, hashed twice, is one key: the entry is stable for as long as the allocation is.
 #[test]
-fn a_pure_pass_keeps_its_key_across_frames() {
-    let chain = Chain::collect(vec![Flat]);
+fn the_same_chain_keeps_its_key_across_frames() {
+    let chain = Chain::collect(vec![Flat::new(0.5)]);
     assert_eq!(
         hash_commands(&[surface(chain.clone())]),
         hash_commands(&[surface(chain)]),
-        "a stateless pass re-keyed itself"
+        "an unchanged chain re-keyed itself, so nothing could ever be reused"
     );
 }
