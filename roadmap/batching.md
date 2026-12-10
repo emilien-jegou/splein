@@ -50,3 +50,20 @@ because fusion happens *inside* one element's chain.
     pixel for pixel on the same scene.
   - Needs: the correctness argument, written down before the code. If it cannot be made, the item is
     deleted rather than left deferred: the fallback is the safe answer, not a compromise.
+
+- [ ] ⚡ **Keep a selected chunk's local geometry out of the replay copy** — `CachedChunk::append`
+      reapplies a translation into fresh vertex vectors and `replay` rebases the ops, so a cache hit
+      still costs CPU proportional to the chunk's vertices (`renderer/cache.rs`,
+      `renderer/scene_build.rs`). The half that landed is the mirror: an unchanged buffer is now one
+      diff and no copy (`buffers/dirty.rs::nothing_to_write`). What remains is placement as draw data
+      — a stable vertex range plus a per-chunk transform — with the current full rebuild kept as the
+      reference path.
+  - Why: a high chunk-cache hit rate is not evidence of a cheap frame while every hit re-copies its
+    vertices. This is the scroll/animate case, which is most frames.
+  - Where: `crates/engines/riode-engine-wgpu/src/cache.rs`, `renderer/scene_build.rs`,
+    `renderer/buffers/`.
+  - Gate: a probe asserting a translated replay writes no new vertices and no buffer bytes, plus the
+    existing frame comparisons still producing identical pixels.
+  - Needs: the same instance/placement decision the p1 item asks for. If the material lane lands with
+    a per-instance transform, this falls out of it; if not, it is a second mechanism, and the two
+    should not both exist.
