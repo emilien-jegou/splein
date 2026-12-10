@@ -98,7 +98,7 @@ dials are one `RenderOptions` value read once by the host, `riode-engine-wgpu/sr
 
 ## Verification that pretends to be a proof
 
-- [ ] 🧱 **A09 — the hot-reload fingerprint is not an ABI check** — the reload path compares a
+- [ ] 🧱 [adversarial/A09] **The hot-reload fingerprint is not an ABI check** — the reload path compares a
       fingerprint (source/version/timestamp material) and then loads the library as if compatibility
       followed from it, so a change that keeps the fingerprint and moves a type is accepted and the
       `dlopen` succeeds against an ABI that does not match.
@@ -110,4 +110,4 @@ dials are one `RenderOptions` value read once by the host, `riode-engine-wgpu/sr
     census, computed and compared, not a hash of source), or the load path refuses a library whose
     symbol table does not match the expected one. The item is done when the failure it exists for — a
     reload into a mismatched library — is refused rather than loaded.
-  - Source: `adversarial.md` A09 (the audit's evidence is the fingerprint and load sites).
+  - Source: `adversarial.md` A09 (the audit's evidence is the fingerprint and load sites). Priority 1. Priority 1.

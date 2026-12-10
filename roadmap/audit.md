@@ -67,7 +67,7 @@ closed 2026-12-10: the device chain (`device`, `queue`, `persistent`, `persisten
 
 ## Feature boundaries the manifest defeats
 
-- [ ] 🧱 **A18 — opt-out features are re-enabled by dependency defaults** — the facade's `no-default-features`
+- [ ] 🧱 [adversarial/A18] **Opt-out features are re-enabled by dependency defaults** — the facade's `no-default-features`
       request is forwarded to its dependencies without `default-features = false`, so an internal edge
       brings back the defaults the caller turned off, and the advertised minimal build is not minimal.
   - Why: the same pattern this file is about — an invariant carried by a convention (every edge must
@@ -76,4 +76,4 @@ closed 2026-12-10: the device chain (`device`, `queue`, `persistent`, `persisten
     `scripts/` for the probe.
   - Gate: `cargo tree -e features -p riode --no-default-features` shows no default feature re-entering
     through an internal edge; a script asserts it so a new edge cannot quietly add one.
-  - Source: `adversarial.md` A18.
+  - Source: `adversarial.md` A18. Priority 1.

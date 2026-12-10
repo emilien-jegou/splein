@@ -5,7 +5,10 @@ What is left is the half a screen reader actually needs: a live client, and focu
 
 ## p1
 
-- [ ] 🧱 **Publish the tree at run time** — `riode_a11y` has `AtspiSocket::register` and
+Both items are priority 1 (the adversarial review): the record and the projection landed, so what is
+left is the half a client can attach to.
+
+- [ ] 🧱 [adversarial/A16] **Publish the tree at run time** — `riode_a11y` has `AtspiSocket::register` and
       `AccessibilityExtension` (tree, generation, `on_change`), and **no crate in the workspace depends
       on it**, so a box's declaration is recorded and read by nothing. Wire the socket on a backend
       thread and re-publish from `on_change`.
@@ -19,7 +22,7 @@ What is left is the half a screen reader actually needs: a live client, and focu
     client's assumption true.
   - Source: `adversarial.md` A16, second half.
 
-- [ ] 🧱 **Project focus from the controller that routes it** — `ControlState` deliberately has no
+- [ ] 🧱 [adversarial/A16] **Project focus from the controller that routes it** — `ControlState` deliberately has no
       `focused` field: live focus belongs to `riode-input`'s controller and core cannot depend on it.
       The state names a control reports are the record's; focus is a fact the *input* layer owns.
   - Why: a client that cannot ask "which control has focus" narrates a caption rather than a live

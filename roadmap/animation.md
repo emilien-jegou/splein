@@ -189,9 +189,9 @@ are relative to `crates/core/riode-core/src/` unless they start with `crates/`, 
 - A modal is a route, not a second animation stack; layout transitions belong to presence, not the
   router.
 
-## p2
+## Priority 1 — the adversarial review
 
-- [ ] 🧭 **Layout motion is opt-out in the layout, not a builtin in the mechanism** — a box whose slot
+- [ ] 🧭 [adversarial/A21] **Layout motion is opt-out in the layout, not a builtin in the mechanism** — a box whose slot
       moves glides by default (`layout_motion`), so layout facts produce unsolicited animation: a
       measurement that should be a measurement is also a motion the author never declared.
   - Why: an author who wants a jump must remember `layout_motion=false`, and a component cannot know

@@ -6,7 +6,9 @@ caller's thread.
 
 ## p1
 
-- [ ] 🧱 **Layout is a solver with a contract, not a walk over mutable framework state** — the layout
+Priority 1 (the adversarial review): the boundary every other layout item keeps bumping into.
+
+- [ ] 🧱 [adversarial/A20] **Layout is a solver with a contract, not a walk over mutable framework state** — the layout
       passes read and write retained nodes in place, so a partial pass leaves the tree describing
       half a frame and nothing can be measured, restarted or run off-thread.
   - Why: this is the boundary the other layout work keeps bumping into (`frame-integrity.md`'s partial

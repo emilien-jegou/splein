@@ -196,20 +196,20 @@ and differenced per frame. What it settles, in the words the phases below use:
 - Human review is the visual gate (per `AGENTS.md`): no harness or capture output counts as proof, no tests lock in unvalidated visual behavior.
 - Upstream sources are pinned: Skia `325a247dc329ad7d632ce0c162cf0b0e6d713969`, Flutter engine `ae5c3603d013477d37ae301993fc0967d4ad7ed2` (which pins its own Skia at `f784f78a5669962a23243ff67997239a64ce8c99`). Do not substitute branch-head source, and copy no implementation code without reviewing that file's license.
 
-## Findings from the adversarial text review
+## p1 — findings from the adversarial text review
 
 Filed from `adversarial.md`'s text review (T03–T09; T01's per-glyph raster size and T02's
 mid-frame repack refusal landed on this branch, so they are not here). Each cites the audit's evidence
 and has not been re-verified against the tree since that audit — the code paths named are the claim.
 
-- [ ] 🐛 **T03 — distinct-colour grouping reorders overlapping glyphs** — batching by colour groups
+- [ ] 🐛 [adversarial/T03] **Distinct-colour grouping reorders overlapping glyphs** — batching by colour groups
       glyphs the painter order says are interleaved, so two runs that overlap at a subpixel edge can
       paint in the other order.
   - Why: painter order is part of the image, and a subpixel difference is visible on a stroke outline.
   - Where: `crates/engines/riode-engine-wgpu/src/command/sink.rs`, `command/batch.rs`.
   - Gate: a probe where two differently-coloured runs overlap, asserting the emitted order matches the
     declaration order; the merge must refuse rather than reorder.
-- [ ] 🐛 **T04 — the caret model is reconstructed from visual glyph order** — selection maps visual
+- [ ] 🐛 [adversarial/T04] **The caret model is reconstructed from visual glyph order** — selection maps visual
       clusters back to logical offsets, so ligatures, bidi runs and combining marks land the caret
       inside a cluster or on the wrong side of a mark.
   - Why: a caret that sits in a place the text cannot be split at makes typing destroy the run.
@@ -217,13 +217,13 @@ and has not been re-verified against the tree since that audit — the code path
     leaf), `crates/core/riode-elements/src/text/leaf.rs`.
   - Gate: a selection probe over a ligature and over an RTL run where every caret position is a
     cluster boundary the shaper reported, never an interpolation of glyph x-positions.
-- [ ] 🐛 **T05 — blank-line cleanup is not source-aware** — the "phantom blank line" cleanup drops a
+- [ ] 🐛 [adversarial/T05] **Blank-line cleanup is not source-aware** — the "phantom blank line" cleanup drops a
       trailing newline the source wrote, so a deliberate blank line and an artefact are the same shape.
   - Why: text that cannot round-trip through editing is text the user cannot trust.
   - Where: `crates/core/riode-elements/src/text/` (the run/paragraph cleanup), `text/leaf.rs`.
   - Gate: two runs that differ only by a trailing newline produce different heights, and a round trip
     through the editable leaf preserves both.
-- [ ] 🧱 **T06 — the coverage fallback is not total** — colour glyphs, oversized glyphs and glyphs the
+- [ ] 🧱 [adversarial/T06] **The coverage fallback is not total** — colour glyphs, oversized glyphs and glyphs the
       atlas cannot place are documented as falling back to a coverage mask that cannot represent them.
   - Why: a documented fallback that is not total is a silent blank at exactly the sizes and scripts a
     user notices.
@@ -231,20 +231,20 @@ and has not been re-verified against the tree since that audit — the code path
     Phase 4 (the colour representation).
   - Gate: one probe per class (an emoji, a 200 px glyph, a glyph refused by a full atlas) asserting a
     defined outcome — drawn, or refused visibly — rather than an empty cell.
-- [ ] ⚡ **T07 — raster scale is derived from area, not magnification** — the determinant bounds the
+- [ ] ⚡ [adversarial/T07] **Raster scale is derived from area, not magnification** — the determinant bounds the
       area a glyph covers, so a thin affine stretch can magnify one axis far past the raster resolution.
   - Why: a rotated-and-squashed transform samples the mask at a scale the mask never had.
   - Where: `crates/engines/riode-engine-wgpu/src/glyph/` (scale derivation), `text/` (transform).
   - Gate: a probe with a 4:1 non-uniform transform asserting the raster scale follows the largest
     singular value, not the area.
-- [ ] ⚡ **T08 — a resident glyph still needs a CPU rasterization** — the GPU-resident check is
+- [ ] ⚡ [adversarial/T08] **A resident glyph still needs a CPU rasterization** — the GPU-resident check is
       preceded by a CPU bitmap lookup, so residency does not save the CPU work it exists for.
   - Why: this is `architecture-text.md`'s Phase 2 in a different shape — the fast path is conditional
     on the slow one having run.
   - Where: `crates/engines/riode-engine-wgpu/src/glyph/{glyph_cache.rs,atlas.rs,raster.rs}`.
   - Gate: a probe that clears the CPU bitmap cache and asserts a second frame draws a resident glyph
     with zero rasterizations.
-- [ ] 🧱 **T09 — the shape-cache budget does not count what it retains** — the 8 MiB budget measures
+- [ ] 🧱 [adversarial/T09] **The shape-cache budget does not count what it retains** — the 8 MiB budget measures
       shaped output, not the retained render representations hanging off it, so the cache holds more
       than it says.
   - Why: a budget that omits half of what it owns is the same shape as counting objects instead of
@@ -253,7 +253,7 @@ and has not been re-verified against the tree since that audit — the code path
     retains).
   - Gate: the cache reports the bytes it actually holds, and a probe fills it past the budget and sees
     it evict.
-- [ ] 🐛 **T19/A19 — a mutated font does not invalidate the shaped-layout cache** — the font database is
+- [ ] 🐛 [adversarial/A19] **A mutated font does not invalidate the shaped-layout cache** — the font database is
       reachable as mutable while the shaped layout keyed on it is cached as if it were immutable, so a
       font change (a variable-axis write, a re-registered face) leaves stale shaping.
   - Why: stale shaping is stale text — wrong widths and wrong breaks, from a mutation somewhere else.

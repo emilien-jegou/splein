@@ -308,7 +308,7 @@ A layer composited from a *replayed* chunk is not banked for the next frame's er
 - Needs: the monotone validity set above — same ledger, seen across frames, and the two err in opposite
   directions (extra misses there, a hole here).
 
-## [ ] 🐛 **A compile that fails half-way leaves the scene half-built**
+## [ ] 🐛 [adversarial/A05] **A compile that fails half-way leaves the scene half-built**
 
 `compile_scene_instrumented` clears the scene and fills it in place, so a panic inside a node's
 compile (a `GeoFn`, a pass's `params`, a chunk lowering) unwinds with the scene holding the chunks of
@@ -323,4 +323,4 @@ pass); nothing restores the scene.
 - Gate: a scene whose third node panics is left exactly as it was before the frame — same chunks, same
   damage, same retention — proven by compiling the same tree twice, panicking on the second, and
   comparing the scene to the first frame's.
-- Source: `adversarial.md` A05; the runtime half landed, this is the scene half.
+- Source: `adversarial.md` A05; the runtime half landed, this is the scene half. Priority 1. Priority 1.

@@ -15,7 +15,11 @@ because fusion happens *inside* one element's chain.
 
 ## p1
 
-- [ ] ⚡ **An instance lane for material surfaces that share a program** — the common case: many boxes,
+All three are priority 1. The instance lane is the capability the audit called P1 for scalability;
+the other two are the same class of cost one layer down, and neither is worth deferring behind a
+feature that will only add draws.
+
+- [ ] ⚡ [adversarial/R22] **An instance lane for material surfaces that share a program** — the common case: many boxes,
       one compiled program, different uniforms. Give the material path a compact per-instance record
       (transform, box, radius, fill/uniform block) and let the planner batch `SurfaceDirect` draws
       whose program, target, blend mode and clip are identical and whose bounds are disjoint — the same
@@ -80,9 +84,8 @@ buffer per draw range. The ring was measured on this tree (2026-12-14: one write
 call per slot 230 µs → 65 µs a frame), and a planned batch is exactly one contiguous write; a per-range
 buffer would add an allocator and a fragmentation question to buy nothing the ring does not already do.
 
-## p2
 
-- [ ] ⚡ **R24 — narrow the layer-chunk repaint** — a chunk containing a layer is replayed without a damage
+- [ ] ⚡ [adversarial/R24] **Narrow the layer-chunk repaint** — a chunk containing a layer is replayed without a damage
       scissor and damage is expanded to the whole affected chunk (`renderer/scene_build/damage.rs`), so
       a small change near an effect charges the enclosing chunk's repaint footprint. The audit's own
       instruction is to keep the whole-chunk fallback until narrower rendering has a correctness
@@ -98,7 +101,7 @@ buffer would add an allocator and a fragmentation question to buy nothing the ri
   - Needs: the correctness argument, written down before the code. If it cannot be made, the item is
     deleted rather than left deferred: the fallback is the safe answer, not a compromise.
 
-- [ ] ⚡ **R23 — keep a selected chunk's local geometry out of the replay copy** — `CachedChunk::append`
+- [ ] ⚡ [adversarial/R23] **Keep a selected chunk's local geometry out of the replay copy** — `CachedChunk::append`
       reapplies a translation into fresh vertex vectors and `replay` rebases the ops, so a cache hit
       still costs CPU proportional to the chunk's vertices (`renderer/cache.rs`,
       `renderer/scene_build.rs`). The half that landed is the mirror: an unchanged buffer is now one

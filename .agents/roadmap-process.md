@@ -56,6 +56,13 @@ gate names the page. Deleting the queue item is what makes the page's promise "d
   - Needs: a dependency or decision, only when real.
 ```
 
+An item that comes from an investigation document also names it, as a bracketed id right after the
+emoji tag: `- [ ] 🧱 [adversarial/A07] **…**`. The bracket is a cross-reference, not a second
+category — the emoji still says what kind of work it is. It exists so the two directions stay
+greppable: from the finding to the work that answers it (`grep -rn '\[adversarial/A07\]' roadmap/`),
+and from the item back to the argument behind it. A finding that landed leaves with its commit; the
+bracket is what a reader who opens the investigation document can use to find out that it did.
+
 `<tag>` is the item's one emoji tag — the category of work it is, not its subject. The eight tags
 and the rule for choosing one are in `roadmap/status.md` under *Tags*; read them before adding an
 item, because a mis-tagged item is filed where nobody looking for that kind of work will find it.

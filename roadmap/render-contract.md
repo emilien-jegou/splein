@@ -7,7 +7,11 @@ share a definition.
 
 ## p1
 
-- [ ] 🧱 **A pass whose uniforms are not a pure function of geo says so** — `Pass::revision()` is the
+Every item here is priority 1 (the adversarial review): a program identity that silently serves stale
+pixels is worse than a slow frame, and the four entries below are the answers 'the same program'
+currently has.
+
+- [ ] 🧱 [adversarial/A07] **A pass whose uniforms are not a pure function of geo says so** — `Pass::revision()` is the
       door (a counter that re-keys the retained chunk and forces re-encoding), the chunk cache already
       hashes it, and **no shipped pass overrides it**. The structural paint key is therefore complete
       for the passes that exist and blind to the first one that keeps state.
@@ -21,7 +25,7 @@ share a definition.
     green, which is the half that already works.
   - Source: `adversarial.md` A07, residual of the landed structural key.
 
-- [ ] 🧱 **One definition of a program, shared by the shader cache and the chunk key** — the shader
+- [ ] 🧱 [adversarial/A08] **One definition of a program, shared by the shader cache and the chunk key** — the shader
       cache keys compilation by its own tuple while the chunk key hashes the pass structurally, so two
       answers to "is this the same program" exist and can disagree.
   - Why: a disagreement is either a redundant compile or a cache hit for a program that changed —
@@ -32,7 +36,7 @@ share a definition.
     returned, plus one where they disagree today and the shared key makes the chunk miss.
   - Source: `adversarial.md` A08 (not re-verified here; the audit's evidence is the two key sites).
 
-- [ ] 🧱 **The neutral core stops naming shader vocabulary** — `riode-lint`'s `backend-vocabulary`
+- [ ] 🧱 [adversarial/A12] **The neutral core stops naming shader vocabulary** — `riode-lint`'s `backend-vocabulary`
       rule exempts `wgsl` *because* `Pass::wgsl` lives in core, so the rule cannot see the leak it was
       written for.
   - Why: a "backend-neutral" crate whose paint ABI is a WGSL string is neutral by declaration only, and
@@ -42,7 +46,7 @@ share a definition.
   - Gate: `wgsl` joins the policy's word list and reports nothing, because the ABI moved.
   - Source: `adversarial.md` A12.
 
-- [ ] 🔬 **`GeoFn` cannot claim a topology its geometry does not have** — a `GeoFn` decides the shader's
+- [ ] 🔬 [adversarial/A13] **`GeoFn` cannot claim a topology its geometry does not have** — a `GeoFn` decides the shader's
       vertex topology while the geometry it is handed decides the actual vertices, and nothing compares
       the two.
   - Why: a mismatch is a malformed draw whose symptom is a wrong shape, not an error.

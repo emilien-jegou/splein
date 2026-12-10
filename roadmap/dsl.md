@@ -69,7 +69,7 @@ diagnostics; `view!` lowering emits the property's macro path and knows nothing 
 
 ## Construction order as a spelling
 
-- [ ] 🧭 **A service read in a body needs `scoped`, not just `<Provider>`** — a scope can be opened
+- [ ] 🧭 [adversarial/A11] **A service read in a body needs `scoped`, not just `<Provider>`** — a scope can be opened
       around a subtree (`scoped`/`in_scope`, `Context::get_now`, `use_service`), but `<Provider>` alone
       still establishes its value *after* its children have been built, so a component body cannot read
       an ancestor's service from the provider element itself.
@@ -84,7 +84,7 @@ diagnostics; `view!` lowering emits the property's macro path and knows nothing 
   - Needs: a `view!` change — children of a provider tag become deferred construction — so it is a
     listed item rather than a repair, and it only pays off if the deferral is what the macro already
     does for control flow.
-  - Source: `adversarial.md` A11, residual recorded when the scope landed.
+  - Source: `adversarial.md` A11, residual recorded when the scope landed. Priority 1. Priority 1.
 
 The spelling does not change, the *order* does:
 

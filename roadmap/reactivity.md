@@ -5,7 +5,10 @@ actually copies, and when a read stops being a dependency.
 
 ## p1
 
-- [ ] 🧱 **One owning lifetime for component resources** — teardown is a collection of exceptions: hook
+Every item here is priority 1: each one is a wrong answer or an unbounded cost that a user meets
+before any feature work matters.
+
+- [ ] 🧱 [adversarial/A02] **One owning lifetime for component resources** — teardown is a collection of exceptions: hook
       cells, tickers, post-layout callbacks, task handles, portals and focus stops each have their own
       retirement path, and `drop_instance_subtree_state` reaches the ones it knows about.
   - Why: a resource that is only released because every path remembered it is a leak waiting for the
@@ -20,9 +23,8 @@ actually copies, and when a read stops being a dependency.
   - Source: `adversarial.md` A02 (the audit's evidence is `reactive/hooks.rs`, `runtime/`,
     `dsl/portal_registry.rs`; the item has not been re-verified here since that audit).
 
-## p2
 
-- [ ] 🧱 **Copy signals carry their engine** — a copy `Signal` is a value plus an ambient runtime
+- [ ] 🧱 [adversarial/A10] **Copy signals carry their engine** — a copy `Signal` is a value plus an ambient runtime
       lookup, so using one from another thread or another runtime fails at the call site rather than at
       the type.
   - Why: the failure mode is a panic or a silently wrong runtime, and both are far from the mistake.
@@ -32,7 +34,7 @@ actually copies, and when a read stops being a dependency.
     working after its runtime handle is dropped only if its own `Rc` survives.
   - Source: `adversarial.md` A10.
 
-- [ ] ⚡ **Dependencies stop accumulating** — a dynamic dependency set only grows: a read taken on one
+- [ ] ⚡ [adversarial/A15] **Dependencies stop accumulating** — a dynamic dependency set only grows: a read taken on one
       branch stays subscribed after the branch stops reading it, so an unrelated write re-runs the
       effect.
   - Why: an effect that re-runs on a signal it no longer reads is the difference between a scheduler
@@ -42,7 +44,7 @@ actually copies, and when a read stops being a dependency.
     re-runs across a write to the abandoned dependency, with the existing cycle tests still green.
   - Source: `adversarial.md` A15.
 
-- [ ] 🧱 **Deferred events carry an engine, not a thread** — a deferred delivery is identified by the
+- [ ] 🧱 [adversarial/A01] **Deferred events carry an engine, not a thread** — a deferred delivery is identified by the
       thread that queued it, so an event deferred on a runtime that is not the one draining it is
       delivered to whichever engine reaches the queue first.
   - Why: the failure is cross-session delivery — the one thing an event boundary exists to prevent.
