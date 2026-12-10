@@ -309,9 +309,16 @@ side.
     implementable and probe-able here today, over a synthetic cluster table, with no ligating face:
     `snap_to_boundary` is arithmetic over cluster edges, and the face only matters to the end-to-end
     witness the tripwire already provides.
-  - What is left is therefore one implementation with a pure-function probe (the nearer-edge step inside
-    a cluster) and one hardware-dependent witness (the tripwire firing on a face that ligates, which no
-    face in this repository can produce). The second is not a task in this tree.
+  - **The policy landed 2026-12-12** as `selection::cluster_step` — pure over the shaper's edge list, so
+    it says exactly what the caret does inside a cluster and nothing about how a run is shaped.
+    `tests/cluster_step_probe.rs` pins it over the table a ligating face reports for `"office"` (edges
+    `0,1,3,6,6`, where `ffi` is one cluster): stepping from an edge lands on the neighbour, stepping
+    from inside leaves by the end going forward and by the start going backward, a non-ligating face
+    steps one grapheme as before, and an empty table answers instead of panicking.
+  - What is left is the call site: `move_grapheme` still walks grapheme boundaries derived from the
+    string, so the step has to be routed through `cluster_step` with the shaped line's clusters where a
+    run is known, and the tripwire (`caret_anchor_tests.rs`) is the witness that fires only on a face
+    that ligates — which no face in this repository has.
   - Source: `adversarial.md` T04. The RTL half of that finding is not re-verifiable either: no RTL
     script ships in this repo's face, so no probe here has ever shaped a right-to-left run, and
     `band_from_edges`' reversed-edge case is the only bidi-shaped code in the tree.
