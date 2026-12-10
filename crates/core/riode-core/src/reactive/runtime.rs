@@ -812,10 +812,19 @@ impl ReactiveRuntime {
         let Some(gen) = self.build_tag.take() else {
             return;
         };
-        self.tickers.sweep_build(gen, commit);
-        // Collect first: disposal mutates the maps being matched on. Commit drops older
-        // tagged registrations (superseded twins); abort drops exactly this build's.
-        let drop_tagged = |tag: &BuildTag| commit != (tag.gen == gen);
+        // What this window re-registered, by instance: the only thing an older generation can be
+        // superseded *by*. An older registration whose instance did not build here belongs to a tree
+        // that is still standing — including the tree being adopted by a first mount, whose bodies
+        // were built before the engine opened its own window. Dropping those (the old rule: commit
+        // keeps this generation only) released the effect and the ticker of a component that had just
+        // been mounted, which is why `use_effect` and `use_interval` censused zero.
+        let keep_older = self.instances_adopted_by(gen);
+        self.tickers.sweep_build(gen, commit, &keep_older);
+        // Collect first: disposal mutates the maps being matched on.
+        let drop_tagged = |tag: &BuildTag| match commit {
+            true => tag.gen != gen && !keep_older.contains(tag.instance.as_str()),
+            false => tag.gen == gen,
+        };
         let stale_effects: Vec<SubscriberId> = self
             .effect_owners
             .iter()
@@ -961,6 +970,43 @@ impl ReactiveRuntime {
     fn filed_by_live_instance(&self, tag: &BuildTag) -> bool {
         self.hook_states.contains_key(&tag.instance)
             || self.keyed_hook_states.contains_key(&tag.instance)
+    }
+
+    /// The instances whose older-generation registrations this window has to leave alone.
+    ///
+    /// A registration from an older generation survives a commit when its owner is still standing and
+    /// did not build again here. That is the *adoption* case: a first mount takes a tree whose bodies
+    /// were built before the engine opened its own build window, so their generation precedes the
+    /// commit — and judging by generation alone released the effect and the ticker of a component the
+    /// mount had just installed, which is why `use_effect` never subscribed and `use_interval` never
+    /// ticked.
+    ///
+    /// The two other cases are settlement: the owner rebuilt here (its twin supersedes what it left),
+    /// or the owner is gone (nothing can recall its registrations, so nothing will retire them later).
+    fn instances_adopted_by(&self, gen: u64) -> FxHashSet<Box<str>> {
+        let mut older: FxHashSet<Box<str>> = FxHashSet::default();
+        let mut fresh: FxHashSet<Box<str>> = FxHashSet::default();
+        let mut note = |tag: &BuildTag| {
+            let instance: Box<str> = tag.instance.to_string().into();
+            match tag.gen == gen {
+                true => {
+                    fresh.insert(instance);
+                }
+                false => {
+                    older.insert(instance);
+                }
+            }
+        };
+        self.effect_owners.values().for_each(&mut note);
+        self.listener_owners.values().for_each(&mut note);
+        self.signal_owners.values().for_each(&mut note);
+        self.tickers.owners().for_each(&mut note);
+        older.retain(|instance| {
+            let live = |id: &ScopeIdentity| id.as_str() == &**instance;
+            !fresh.contains(instance)
+                && (self.hook_states.keys().any(live) || self.keyed_hook_states.keys().any(live))
+        });
+        older
     }
 
     /// Tags an effect registration with the current reload build, if any.

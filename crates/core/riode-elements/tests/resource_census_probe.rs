@@ -116,6 +116,17 @@ fn unmounting_a_subtree_returns_the_whole_census_to_what_it_was() {
         mounted.signals > before.signals,
         "the body's hook signals were not allocated: {mounted:?}"
     );
+    // The two kinds that read zero for a while: a body built before the engine opened its own build
+    // window is *adopted* by the mount, and the sweep used to release everything from the older
+    // generation — so `use_effect` never subscribed and `use_interval` never ticked.
+    assert!(
+        mounted.effects > before.effects,
+        "the body's effect was released by the mount instead of adopted: {mounted:?}"
+    );
+    assert!(
+        mounted.tickers > before.tickers,
+        "the body's interval was released by the mount instead of adopted: {mounted:?}"
+    );
     assert!(
         mounted.total() > before.total(),
         "the subtree allocated nothing to census: {mounted:?}"

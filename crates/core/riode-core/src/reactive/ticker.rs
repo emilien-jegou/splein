@@ -2,6 +2,7 @@
 
 use crate::reactive::id::BuildTag;
 use crate::reactive::scope_identity::ScopeIdentity;
+use rustc_hash::FxHashSet;
 
 /// A unit of work that runs once per frame while the runtime is ticking.
 ///
@@ -147,17 +148,23 @@ impl TickerRegistry {
         before - self.entries.len()
     }
 
-    /// Settles one reload build: on commit keeps untagged tickers plus this build's own
-    /// (older tagged ones belong to superseded builds); on abort drops exactly this
-    /// build's registrations and keeps everything else.
-    pub(crate) fn sweep_build(&mut self, gen: u64, commit: bool) {
+    /// Every registered ticker's build tag, for the sweep that has to know what this window rebuilt.
+    pub(crate) fn owners(&self) -> impl Iterator<Item = &BuildTag> {
+        self.entries.iter().filter_map(|entry| entry.build.as_ref())
+    }
+
+    /// Settles one reload build: on commit keeps untagged tickers, this build's own, and older ones
+    /// whose instance did not build again in this window — a clock belonging to a tree that is still
+    /// standing, which is what a first mount adopts. On abort it drops exactly this build's
+    /// registrations and keeps everything else.
+    pub(crate) fn sweep_build(&mut self, gen: u64, commit: bool, keep_older: &FxHashSet<Box<str>>) {
         let before = self.entries.len();
         self.entries.retain(|entry| {
             let keep = match &entry.build {
                 None => true,
                 Some(tag) => {
                     if commit {
-                        tag.gen == gen
+                        tag.gen == gen || keep_older.contains(tag.instance.as_str())
                     } else {
                         tag.gen != gen
                     }
