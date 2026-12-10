@@ -32,6 +32,20 @@ pub(crate) fn changed_spans(previous: &[u8], bytes: &[u8]) -> Vec<(usize, usize)
     spans
 }
 
+/// Whether this write is a no-op in both directions: nothing for the GPU, and nothing for the
+/// mirror either.
+///
+/// The two conditions are separate facts and both are needed. Every block matches, so there is
+/// nothing to upload. And the mirror has the same length, so what `write_dirty` would copy back
+/// into it is the bytes it already holds — a full memcpy per unchanged buffer per frame, which is
+/// what an idle frame used to pay for every vertex buffer it re-staged.
+///
+/// Length is not a formality: `changed_spans` iterates over the *new* bytes, so a mirror longer than
+/// them reports no spans while still holding a stale tail. That case must fall through to the copy.
+fn nothing_to_write(uploaded: &[u8], bytes: &[u8]) -> bool {
+    uploaded.len() == bytes.len() && changed_spans(uploaded, bytes).is_empty()
+}
+
 /// Writes the spans of `bytes` the buffer does not already hold, and updates the mirror of what it
 /// holds now. Returns the number of bytes actually written.
 ///
@@ -44,6 +58,11 @@ pub(crate) fn write_dirty(
     bytes: &[u8],
     force_full: bool,
 ) -> usize {
+    if !force_full && nothing_to_write(uploaded, bytes) {
+        // Not one byte differs, so the mirror already *is* the new bytes: returning here is what
+        // turns an unchanged buffer from "diff + memcpy" into "diff".
+        return 0;
+    }
     let written = if force_full || uploaded.is_empty() {
         queue.write_buffer(buffer, 0, bytes);
         bytes.len()
@@ -85,7 +104,7 @@ pub(crate) fn write_prefix(
 
 #[cfg(test)]
 mod tests {
-    use super::changed_spans;
+    use super::{changed_spans, nothing_to_write};
 
     #[test]
     fn identical_bytes_are_no_spans_at_all() {
@@ -135,5 +154,38 @@ mod tests {
         let previous = vec![0u8; 128];
         let bytes = vec![0u8; 32];
         assert!(changed_spans(&previous, &bytes).is_empty());
+    }
+
+    /// The skip an idle frame takes: same bytes, so nothing is uploaded *and* nothing is copied into
+    /// the mirror.
+    #[test]
+    fn identical_bytes_are_nothing_to_write() {
+        let bytes: Vec<u8> = (0..1024).map(|i| i as u8).collect();
+        assert!(
+            nothing_to_write(&bytes, &bytes),
+            "an unchanged buffer costs one diff and no copy"
+        );
+    }
+
+    /// The case the length check exists for: `changed_spans` over a shorter `bytes` finds nothing to
+    /// change, but the mirror still holds a tail the buffer does not, so the copy has to happen.
+    #[test]
+    fn a_shorter_write_still_refreshes_the_mirror() {
+        let previous = vec![7u8; 128];
+        let bytes = vec![7u8; 32];
+        assert!(changed_spans(&previous, &bytes).is_empty());
+        assert!(
+            !nothing_to_write(&previous, &bytes),
+            "a stale tail is not a no-op"
+        );
+    }
+
+    /// One changed block is enough to fall through to the diff-and-copy path.
+    #[test]
+    fn one_changed_block_is_something_to_write() {
+        let bytes = vec![0u8; 128];
+        let mut next = bytes.clone();
+        next[64] = 1;
+        assert!(!nothing_to_write(&bytes, &next));
     }
 }
