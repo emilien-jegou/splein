@@ -203,11 +203,12 @@ that carry their engine; dependency sets that stop accumulating; deferred events
 rather than a thread), `layout.md` (layout as a snapshot-to-snapshot solver) and `batching.md` (the
 material instance lane; the layer-chunk repaint proof; the cached-chunk replay copy).
 
-Seven files carry review items beside their own queue, and the review items are priority 1 inside them:
-`architecture.md` (A17's memory budgets), `architecture-text.md` (T03–T09 and A19), `frame-integrity.md`
-(A05's scene half), `dsl.md` (A11's residual), `animation.md` (A21's default), `audit.md` (A18) and
-`audit-defensive.md` (A09). Those files keep the ladder position their own work earned; nothing in the
-numbers below says anything about the review's items.
+Five files still carry a review item beside their own queue, and the review item is priority 1 inside
+them: `architecture-text.md` (T04), `reactivity.md` (A02's shape), `layout.md` (A20), `batching.md`
+(R22) and `dsl.md` (A11). The rest of the review's items have landed, been narrowed to something
+smaller, or been deferred with a reason, and each file's intro records which. Those five keep the
+ladder position their own work earned; nothing in the numbers below says anything about the review's
+items.
 
 What the review no longer owes, and therefore what is not on this ladder at all: A03, A04, A05's
 runtime half, A06, A07's structural key, A11's construction-time scope, A14, A16's record and

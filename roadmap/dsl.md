@@ -69,22 +69,59 @@ diagnostics; `view!` lowering emits the property's macro path and knows nothing 
 
 ## Construction order as a spelling
 
-- [ ] 🧭 [adversarial/A11] **A service read in a body needs `scoped`, not just `<Provider>`** — a scope can be opened
-      around a subtree (`scoped`/`in_scope`, `Context::get_now`, `use_service`), but `<Provider>` alone
-      still establishes its value *after* its children have been built, so a component body cannot read
-      an ancestor's service from the provider element itself.
-  - Why: an author has to know *when the tree exists* to know which abstraction composes. The landed
-    scope made that answerable; the item is making it unnecessary.
-  - Where: `crates/core/riode-core/src/dsl/component.rs` (`Provider`, `scoped`),
-    `crates/core/riode-core/src/reactive/context_scope.rs`, and the `view!` lowering that builds a
-    tag's children (`crates/core/riode-elements/macros/src/engine/children.rs`).
-  - Gate: `<Provider grant={…}><Card/></Provider>` builds `Card` with the grant live, proven by a
-    component that calls `use_service` with no `scoped` anywhere in the view, and every existing
-    children-bearing component still building as it does today.
-  - Needs: a `view!` change — children of a provider tag become deferred construction — so it is a
-    listed item rather than a repair, and it only pays off if the deferral is what the macro already
-    does for control flow.
-  - Source: `adversarial.md` A11, residual recorded when the scope landed. Priority 1. Priority 1.
+- [ ] 🧭 [adversarial/A11] **A component cannot declare the context it needs** — the agreed direction is
+      **component-side**, not provider-side: `#[component] fn MyComponent(#[context] theme: Theme)`, whose
+      body is invoked once the component is mounted beneath its provider and receives the *value*, so the
+      body can branch on it and build descendants from it with ordinary Rust. Recorded in
+      `adversarial-verification.md:116–157` ("P1 — Component composition"). This file had drifted to
+      "children of a provider tag become deferred construction", which is a weaker shape, changes the
+      *provider's* spelling, and is not what was agreed — the provider keeps working as it does today.
+  - What the annotation means: the requirement belongs to the component's generated interface, but the
+    value is **not** a caller-supplied prop — the provider supplies it. A missing provider is diagnosed at
+    the component boundary (the placeholder plus console error `reconcile` already gives a missing
+    context), never a panic from inside the body.
+  - Why `view!` has to change: a tag lowers to a builder chain whose `build()` runs the body while the
+    children are being constructed, so the body runs before any provider above it exists. Deferral means
+    the lowering retains a **thunk** and the body runs at reconcile, where the ancestor chain is live —
+    the same moment `ProviderElement::reconcile` already reconciles children under `enter_descent`.
+  - The question the agreed direction leaves open — **how `#[context] theme: Theme` names its identity.**
+    A `Context<T>` identity is a `static` (`static THEME: Context<Theme> = initContext!()`), and nothing
+    maps a value type back to it. Three answers: spell the identity (`#[context(THEME)] theme: Theme`),
+    require a local `impl FromContext for Theme { const CTX: &'static Context<Theme>; }` generated where
+    the static is declared, or make the annotation name the static and take the parameter type from it.
+    Recommended: `#[context(THEME)]` — one redundant word, no new registry, and a parameter type that
+    disagrees with the identity is a type error at the read, not a runtime surprise.
+  - Still to settle, as the doc asks: whether the deferred body is built once or rebuilt when the grant
+    changes; how its hooks, effects and tickers get the mounted lifetime they have today; and what
+    disposes them when it is removed.
+  - Where: `crates/core/riode-core/src/reactive/{context,context_scope,service}.rs`,
+    `crates/core/riode-core/src/dsl/component.rs`, `crates/core/riode-elements/macros/src/engine/`
+    (`ast.rs`, `children.rs`, `component_arms.rs`), and the deferred-invocation element itself on
+    `crates/core/riode-core/src/dsl/element.rs`.
+  - Gate: `<Provider grant={THEME.provide(theme)}><MyComponent/></Provider>` where `MyComponent` declares
+    `#[context] theme: Theme` and branches on `theme.is_dark` with no `scoped` and no marker anywhere in
+    the view; every existing children-bearing component builds as today; and a `#[context]` component with
+    no provider above it renders its placeholder and logs instead of panicking.
+  - Source: `adversarial.md` A11, residual recorded when the scope landed;
+    `adversarial-verification.md` P1 — Component composition.
+
+The component's interface changes, the provider's does not:
+
+  ```rust
+  // before — the dependency is invisible in the signature; the body can only hold a marker
+  #[component]
+  fn Editor() -> impl IntoElement {
+      let input = INPUT.get();               // Ctx<InputController>, not InputController
+      view! { <g on:pointer_down={ move |e| input.map(|i| i.focus(e.id())) }>"type here"</g> }
+  }
+
+  // after — the requirement is declared, the body gets the value, and the provider is untouched
+  #[component]
+  fn Editor(#[context] input: InputController) -> impl IntoElement {
+      let seat = input.focus_seat();         // the value, by value
+      view! { if seat.is_caret() { <Caret/> } else { <Selection/> } }
+  }
+  ```
 
 The spelling does not change, the *order* does:
 
