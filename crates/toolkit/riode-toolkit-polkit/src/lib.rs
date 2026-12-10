@@ -153,7 +153,9 @@ fn run_agent(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use riode_core::reactive::ReactiveRuntime;
     use riode_core::reactive::ambient_guard;
+    use std::cell::RefCell;
 
     #[test]
     fn availability_events_are_applied_on_the_reactive_thread() {

@@ -1,4 +1,17 @@
 //! Tests for the polkit flow head: request surface, retry, cancellation.
+//!
+//! **Build the helper first.** `AuthFlow::begin` starts a real PAM conversation, so every test here
+//! forks `riode-pam-helper` and reads the answered events off the conversation — there is no
+//! in-process stub, and the auth crate's `use_stub_script` is `pub(crate)` to it. `cargo test
+//! --workspace` builds the bin; `cargo test -p riode-toolkit-polkit` alone does not, because cargo
+//! builds the bins of the packages under test and this is not one of them. Without it `start`
+//! reports `StartFailed` synchronously, so the flow completes with "Authentication error" *inside*
+//! `handle(Begin(…))` and the first `!flow.is_completed()` here fails for a reason that has nothing
+//! to do with the flow. Build it with:
+//!
+//! ```text
+//! cargo build -p riode-toolkit-auth --bin riode-pam-helper
+//! ```
 
 use super::MAX_ATTEMPTS;
 use crate::types::{AuthRequest, PolkitEvent, PolkitIdentity};
