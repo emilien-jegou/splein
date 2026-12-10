@@ -4,9 +4,10 @@
 // it holds no focus opinion, it only asks a registry for a rect and asks the stop's scrollers to
 // move. That also makes it testable with no focus bookkeeping at all.
 
+use crate::control::ControlKey;
 use crate::tab_order::Registry;
 use riode_core::dsl::element_ref::ElementRef;
-use riode_core::foundation::{Key, ResolvedRect};
+use riode_core::foundation::ResolvedRect;
 use riode_elements::scroll::ScrollHandle;
 use std::cell::{Cell, RefCell};
 
@@ -26,7 +27,7 @@ pub(crate) const REVEAL_DEPTH: u8 = 8;
 /// registries carry the chain instead of searching for it geometrically.
 #[derive(Clone)]
 enum Target {
-    Stop(Key),
+    Stop(ControlKey),
     Element {
         node: ElementRef,
         scrollers: Vec<ScrollHandle>,
@@ -61,7 +62,7 @@ impl RevealQueue {
     }
 
     /// Asks for a stop to be revealed, restarting the budget.
-    pub(crate) fn request(&self, key: Key) {
+    pub(crate) fn request(&self, key: ControlKey) {
         *self.pending.borrow_mut() = Some(Pending {
             target: Target::Stop(key),
             budget: REVEAL_DEPTH,
@@ -106,7 +107,7 @@ impl RevealQueue {
         };
         let (rect, scrollers) = match &pending.target {
             Target::Stop(key) => {
-                let Some(entry) = order.entry(key) else {
+                let Some(entry) = order.entry(*key) else {
                     self.cancel();
                     return;
                 };
@@ -133,9 +134,9 @@ impl RevealQueue {
     /// The stop awaiting a reveal. Test-only: nothing in the crate reads it, but a test that wants
     /// to assert "the request survived this frame" has no other way in.
     #[cfg(test)]
-    pub(crate) fn pending_key(&self) -> Option<Key> {
+    pub(crate) fn pending_key(&self) -> Option<ControlKey> {
         match self.pending.borrow().as_ref().map(|pending| &pending.target) {
-            Some(Target::Stop(key)) => Some(key.clone()),
+            Some(Target::Stop(key)) => Some(*key),
             _ => None,
         }
     }
@@ -163,9 +164,9 @@ mod tests {
         ElementRef::new(Rc::new(RefCell::new(ReactiveRuntime::new())))
     }
 
-    fn entry(name: &'static str) -> Entry {
+    fn entry(key: ControlKey) -> Entry {
         Entry {
-            key: Key::from(name),
+            key,
             index: TabIndex::Auto,
             node: unbound(),
             enabled: None,
@@ -179,9 +180,10 @@ mod tests {
     #[test]
     fn a_request_is_recorded_and_a_missing_stop_clears_it() {
         let queue = RevealQueue::default();
+        let chip = ControlKey::mint();
         assert_eq!(queue.pending_key(), None);
-        queue.request(Key::from("chip"));
-        assert_eq!(queue.pending_key(), Some(Key::from("chip")));
+        queue.request(chip);
+        assert_eq!(queue.pending_key(), Some(chip));
         // A registry that never heard of the stop cannot be measured, so the request dies rather
         // than scrolling against a guess.
         queue.resolve(&Registry::default());
@@ -191,9 +193,10 @@ mod tests {
     #[test]
     fn a_stop_with_no_published_rect_clears_the_request() {
         let order = Registry::default();
-        order.register(entry("chip"));
+        let chip = ControlKey::mint();
+        order.register(entry(chip));
         let queue = RevealQueue::default();
-        queue.request(Key::from("chip"));
+        queue.request(chip);
         queue.resolve(&order);
         assert_eq!(queue.pending_key(), None, "no rect means no reveal, not a blind one");
     }
@@ -211,7 +214,7 @@ mod tests {
     #[test]
     fn cancelling_forgets_the_request_without_consulting_anything() {
         let queue = RevealQueue::default();
-        queue.request(Key::from("chip"));
+        queue.request(ControlKey::mint());
         queue.cancel();
         assert_eq!(queue.pending_key(), None);
     }

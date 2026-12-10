@@ -16,6 +16,7 @@ mod imports {
     pub(super) use riode_core::input::keyboard::KeyEvent;
 }
 
+use crate::control::ControlKey;
 use crate::defaults;
 use crate::focus::{Entry, FocusMode};
 use crate::key_dispatch::KeyDispatcher;
@@ -27,7 +28,6 @@ use crate::tab_order::Registry;
 use riode_core::dsl::element_ref::ElementRef;
 use riode_elements::scroll::ScrollHandle;
 use crate::theme::FocusTheme;
-use riode_core::foundation::Key;
 use riode_core::input::keyboard::{KeyCode, KeyEvent};
 use riode_core::reactive::hooks::{use_effect_post_layout, use_signal_keyed};
 use riode_core::reactive::{use_signal, Signal};
@@ -47,7 +47,7 @@ pub(crate) const AUTOFOCUS_FRAMES: u8 = 2;
 pub struct InputController {
     pub(crate) order: Registry,
     /// Crate-visible so the scope and reveal modules can consult it without a getter round-trip.
-    pub(crate) focused: Signal<Option<Key>>,
+    pub(crate) focused: Signal<Option<ControlKey>>,
     mode: Signal<FocusMode>,
     revision: Signal<u64>,
     /// The stop still waiting to be scrolled into view.
@@ -74,7 +74,7 @@ pub fn use_input() -> Rc<InputController> {
     let cell = use_signal_keyed::<Option<Rc<InputController>>>(CONTROLLER_KEY, None);
     // Allocated unconditionally: a hook that only runs on the first build would shift every
     // later hook's ordinal slot on the second.
-    let focused = use_signal::<Option<Key>>(None);
+    let focused = use_signal::<Option<ControlKey>>(None);
     let mode = use_signal(FocusMode::Pointer);
     let revision = use_signal(0u64);
     let theme = use_signal(FocusTheme::default());
@@ -110,14 +110,17 @@ pub fn use_input() -> Rc<InputController> {
 }
 
 impl InputController {
-    /// The key of the control that owns focus, if any.
-    pub fn focused(&self) -> Option<Key> {
+    /// The identity of the control that owns focus, if any.
+    pub fn focused(&self) -> Option<ControlKey> {
         self.focused.get()
     }
 
-    /// Whether the control with this key owns focus.
-    pub fn is_focused(&self, key: &Key) -> bool {
-        self.focused.get().as_ref() == Some(key)
+    /// Whether this control owns focus.
+    ///
+    /// Identity, not a name: two controls declared `name="save"` are two controls, and focusing one
+    /// leaves the other's ring down.
+    pub fn is_focused(&self, key: ControlKey) -> bool {
+        self.focused.get() == Some(key)
     }
 
     /// Which modality last moved focus.
@@ -141,12 +144,15 @@ impl InputController {
         self.len() == 0
     }
 
-    /// Moves focus to a registered stop. Returns false when the key is not a live stop.
-    pub fn focus(&self, key: &Key) -> bool {
+    /// Moves focus to a registered stop. Returns false when the control is not a live stop.
+    ///
+    /// A key is minted, never spelled, so this cannot reach a control by the name it was declared
+    /// under: a caller focuses the handle it holds ([`ControlRef::focus`]).
+    pub fn focus(&self, key: ControlKey) -> bool {
         if !self.order.contains(key) {
             return false;
         }
-        self.commit(Some(key.clone()), None);
+        self.commit(Some(key), None);
         true
     }
 
@@ -172,7 +178,7 @@ impl InputController {
     /// From outside the group the cursor's stop takes focus; from inside it, focus moves one stop and
     /// the cursor follows. Returns whether focus moved, so a caller can decline the key when the
     /// group had nowhere to go.
-    pub fn focus_roving(&self, roving: &Roving, keys: &[Key], forward: bool) -> bool {
+    pub fn focus_roving(&self, roving: &Roving, keys: &[ControlKey], forward: bool) -> bool {
         if keys.is_empty() {
             return false;
         }
@@ -193,7 +199,7 @@ impl InputController {
             None => roving.active(),
         };
         let nominal = roving.set(index);
-        keys.get(nominal).map(|key| self.focus(key)).unwrap_or(false)
+        keys.get(nominal).map(|key| self.focus(*key)).unwrap_or(false)
     }
 
     /// Runs the focused control's activation (Enter, Space).
@@ -201,7 +207,7 @@ impl InputController {
         let Some(key) = self.focused.get() else {
             return false;
         };
-        let Some(entry) = self.order.entry(&key) else {
+        let Some(entry) = self.order.entry(key) else {
             return false;
         };
         let Some(on_activate) = entry.on_activate.as_ref() else {
@@ -221,7 +227,7 @@ impl InputController {
     }
 
     /// Removes a stop, keeping its position for a rebuild that re-registers it.
-    pub(crate) fn unregister(&self, key: &Key) {
+    pub(crate) fn unregister(&self, key: ControlKey) {
         self.order.unregister(key);
     }
 
@@ -310,7 +316,7 @@ impl InputController {
         let trap = self.scopes.borrow().trap_scope();
         let next = {
             let current = self.focused.get();
-            self.order.step(current.as_ref(), forward, |entry| {
+            self.order.step(current, forward, |entry| {
                 entry.is_reachable() && trap.is_none_or(|scope| entry.scope == Some(scope))
             })
         };
@@ -321,9 +327,9 @@ impl InputController {
         true
     }
 
-    fn commit(&self, next: Option<Key>, mode: Option<FocusMode>) {
+    fn commit(&self, next: Option<ControlKey>, mode: Option<FocusMode>) {
         let changed = self.focused.get() != next;
-        self.focused.set_if_changed(next.clone());
+        self.focused.set_if_changed(next);
         self.set_mode(mode);
         if !changed {
             return;
@@ -335,6 +341,9 @@ impl InputController {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
 
 /// Whether this key means the keyboard is driving, even when no binding claims it.
 fn signals_keyboard(key: &KeyEvent) -> bool {

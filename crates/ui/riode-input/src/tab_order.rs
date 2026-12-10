@@ -1,12 +1,13 @@
 // Responsibility: The ordered tab-stop registry and the walk that steps through it.
 //
-// Order is mount order. Registration is an upsert keyed by `Key`, and an unregistered stop leaves
-// a tombstone behind rather than closing its slot — a rebuild re-registers the same control, and
-// it must land where it was, not at the end. That is the whole reason this is a slot vector and
-// not a `HashMap`.
+// Order is mount order. Registration is an upsert keyed by the control's minted
+// [`ControlKey`] — never by the name it was declared under, so two copies of one component are two
+// stops — and an unregistered stop leaves a tombstone behind rather than closing its slot: a
+// rebuild re-registers the same control, and it must land where it was, not at the end. That is the
+// whole reason this is a slot vector and not a `HashMap`.
 
+use crate::control::ControlKey;
 use crate::focus::{Entry, TabIndex};
-use riode_core::foundation::Key;
 use std::cell::RefCell;
 
 /// Where a stop sits in Tab's walk: the whole sort key, as one type.
@@ -64,7 +65,7 @@ impl Rank {
 /// that unregisters then re-registers (which is what an effect teardown plus build does) puts the
 /// control back where it was.
 struct Slot {
-    key: Key,
+    key: ControlKey,
     entry: Option<Entry>,
 }
 
@@ -83,15 +84,15 @@ impl Registry {
             return;
         }
         slots.push(Slot {
-            key: entry.key.clone(),
+            key: entry.key,
             entry: Some(entry),
         });
     }
 
     /// Removes a stop, leaving its tombstone in place.
-    pub(crate) fn unregister(&self, key: &Key) {
+    pub(crate) fn unregister(&self, key: ControlKey) {
         let mut slots = self.slots.borrow_mut();
-        if let Some(slot) = slots.iter_mut().find(|slot| slot.key == *key) {
+        if let Some(slot) = slots.iter_mut().find(|slot| slot.key == key) {
             slot.entry = None;
         }
     }
@@ -132,7 +133,7 @@ impl Registry {
     /// last, which is what Tab out of nowhere should do.
     pub(crate) fn step(
         &self,
-        from: Option<&Key>,
+        from: Option<ControlKey>,
         forward: bool,
         reachable: impl Fn(&Entry) -> bool,
     ) -> Option<Entry> {
@@ -140,7 +141,7 @@ impl Registry {
         if stops.is_empty() {
             return None;
         }
-        let current = from.and_then(|key| stops.iter().position(|entry| entry.key == *key));
+        let current = from.and_then(|key| stops.iter().position(|entry| entry.key == key));
         let next = match (current, forward) {
             (Some(index), true) => stops[(index + 1) % stops.len()].clone(),
             (Some(index), false) => stops[(index + stops.len() - 1) % stops.len()].clone(),
@@ -161,20 +162,20 @@ impl Registry {
     }
 
     /// The live entry for a key, if it is registered.
-    pub(crate) fn entry(&self, key: &Key) -> Option<Entry> {
+    pub(crate) fn entry(&self, key: ControlKey) -> Option<Entry> {
         self.slots
             .borrow()
             .iter()
-            .find(|slot| slot.key == *key)
+            .find(|slot| slot.key == key)
             .and_then(|slot| slot.entry.clone())
     }
 
     /// Whether a key is currently registered.
-    pub(crate) fn contains(&self, key: &Key) -> bool {
+    pub(crate) fn contains(&self, key: ControlKey) -> bool {
         self.slots
             .borrow()
             .iter()
-            .any(|slot| slot.key == *key && slot.entry.is_some())
+            .any(|slot| slot.key == key && slot.entry.is_some())
     }
 
     /// Live stop count, for diagnostics.
@@ -196,9 +197,9 @@ mod tests {
         ElementRef::new(Rc::new(RefCell::new(ReactiveRuntime::new())))
     }
 
-    fn entry(name: &'static str, index: TabIndex, order: Option<i32>) -> Entry {
+    fn entry(key: ControlKey, index: TabIndex, order: Option<i32>) -> Entry {
         Entry {
-            key: Key::from(name),
+            key,
             index,
             node: unbound(),
             enabled: None,
@@ -209,27 +210,39 @@ mod tests {
         }
     }
 
-    fn names(entries: &[Entry]) -> Vec<String> {
-        entries.iter().map(|entry| entry.key.as_str().to_string()).collect()
+    /// Three stops in mount order, returning the identities the walk should visit.
+    fn three() -> (Registry, [ControlKey; 3]) {
+        let registry = Registry::default();
+        let keys = [ControlKey::mint(), ControlKey::mint(), ControlKey::mint()];
+        for key in keys {
+            registry.register(entry(key, TabIndex::Auto, None));
+        }
+        (registry, keys)
+    }
+
+    fn walk(registry: &Registry) -> Vec<ControlKey> {
+        registry
+            .walk_order(|_| true)
+            .into_iter()
+            .map(|entry| entry.key)
+            .collect()
     }
 
     #[test]
     fn mount_order_is_the_default_walk() {
-        let registry = Registry::default();
-        for name in ["a", "b", "c"] {
-            registry.register(entry(name, TabIndex::Auto, None));
-        }
-        assert_eq!(names(&registry.walk_order(|_| true)), ["a", "b", "c"]);
+        let (registry, keys) = three();
+        assert_eq!(walk(&registry), keys);
     }
 
     #[test]
     fn positive_indices_are_hoisted_then_followed_by_mount_order() {
         let registry = Registry::default();
-        registry.register(entry("a", TabIndex::Auto, None));
-        registry.register(entry("b", TabIndex::Value(2), None));
-        registry.register(entry("c", TabIndex::Value(1), None));
-        registry.register(entry("d", TabIndex::Auto, None));
-        assert_eq!(names(&registry.walk_order(|_| true)), ["c", "b", "a", "d"]);
+        let (a, b, c, d) = (ControlKey::mint(), ControlKey::mint(), ControlKey::mint(), ControlKey::mint());
+        registry.register(entry(a, TabIndex::Auto, None));
+        registry.register(entry(b, TabIndex::Value(2), None));
+        registry.register(entry(c, TabIndex::Value(1), None));
+        registry.register(entry(d, TabIndex::Auto, None));
+        assert_eq!(walk(&registry), [c, b, a, d]);
     }
 
     /// The tier is a lane of its own, not a number the value tier could collide with: a positive
@@ -238,9 +251,10 @@ mod tests {
     #[test]
     fn the_document_tier_never_outranks_a_hoisted_value() {
         let registry = Registry::default();
-        registry.register(entry("auto", TabIndex::Auto, Some(-9)));
-        registry.register(entry("hoisted", TabIndex::Value(0), Some(9)));
-        assert_eq!(names(&registry.walk_order(|_| true)), ["hoisted", "auto"]);
+        let (auto, hoisted) = (ControlKey::mint(), ControlKey::mint());
+        registry.register(entry(auto, TabIndex::Auto, Some(-9)));
+        registry.register(entry(hoisted, TabIndex::Value(0), Some(9)));
+        assert_eq!(walk(&registry), [hoisted, auto]);
     }
 
     /// The declared order corrects a container whose mount order is not its visual order, inside
@@ -248,50 +262,66 @@ mod tests {
     #[test]
     fn the_declared_order_sorts_inside_its_own_tier() {
         let registry = Registry::default();
-        registry.register(entry("a", TabIndex::Auto, Some(2)));
-        registry.register(entry("b", TabIndex::Auto, None));
-        registry.register(entry("c", TabIndex::Auto, Some(1)));
-        assert_eq!(names(&registry.walk_order(|_| true)), ["b", "c", "a"]);
+        let (a, b, c) = (ControlKey::mint(), ControlKey::mint(), ControlKey::mint());
+        registry.register(entry(a, TabIndex::Auto, Some(2)));
+        registry.register(entry(b, TabIndex::Auto, None));
+        registry.register(entry(c, TabIndex::Auto, Some(1)));
+        assert_eq!(walk(&registry), [b, c, a]);
     }
 
     #[test]
     fn programmatic_stops_are_skipped_and_unreachable_ones_filtered() {
         let registry = Registry::default();
-        registry.register(entry("a", TabIndex::Auto, None));
-        registry.register(entry("menu", TabIndex::Programmatic, None));
-        registry.register(entry("b", TabIndex::Auto, None));
-        let only_a = registry.walk_order(|entry| entry.key.as_str() != "b");
-        assert_eq!(names(&only_a), ["a"]);
+        let (a, menu, b) = (ControlKey::mint(), ControlKey::mint(), ControlKey::mint());
+        registry.register(entry(a, TabIndex::Auto, None));
+        registry.register(entry(menu, TabIndex::Programmatic, None));
+        registry.register(entry(b, TabIndex::Auto, None));
+        let only_a = registry.walk_order(|entry| entry.key != b);
+        assert_eq!(only_a.len(), 1);
+        assert_eq!(only_a[0].key, a);
     }
 
     #[test]
     fn stepping_wraps_and_starts_at_both_ends() {
-        let registry = Registry::default();
-        for name in ["a", "b", "c"] {
-            registry.register(entry(name, TabIndex::Auto, None));
-        }
-        let key = |name| Key::from(name);
-        assert_eq!(registry.step(None, true, |_| true).unwrap().key, key("a"));
-        assert_eq!(registry.step(None, false, |_| true).unwrap().key, key("c"));
-        assert_eq!(registry.step(Some(&key("c")), true, |_| true).unwrap().key, key("a"));
-        assert_eq!(registry.step(Some(&key("a")), false, |_| true).unwrap().key, key("c"));
+        let (registry, [a, b, c]) = three();
+        let step = |from, forward| registry.step(from, forward, |_| true).map(|entry| entry.key);
+        assert_eq!(step(None, true), Some(a));
+        assert_eq!(step(None, false), Some(c));
+        assert_eq!(step(Some(c), true), Some(a));
+        assert_eq!(step(Some(a), false), Some(c));
+        assert_eq!(step(Some(b), true), Some(c));
     }
 
     #[test]
     fn a_rebuild_keeps_its_place_through_its_tombstone() {
-        let registry = Registry::default();
-        for name in ["a", "b", "c"] {
-            registry.register(entry(name, TabIndex::Auto, None));
-        }
+        let (registry, [a, b, c]) = three();
         // An effect teardown followed by a rebuild's registration is exactly this pair.
-        registry.unregister(&Key::from("a"));
-        registry.register(entry("a", TabIndex::Auto, None));
-        assert_eq!(names(&registry.walk_order(|_| true)), ["a", "b", "c"]);
+        registry.unregister(a);
+        registry.register(entry(a, TabIndex::Auto, None));
+        assert_eq!(walk(&registry), [a, b, c]);
     }
 
     #[test]
     fn an_emptied_registry_steps_nowhere() {
         let registry = Registry::default();
         assert!(registry.step(None, true, |_| true).is_none());
+    }
+
+    /// The defect identity is minted to fix: two copies of one component under the same declared
+    /// name are two slots, and releasing one leaves the other where it was.
+    #[test]
+    fn two_controls_of_the_same_name_are_two_stops() {
+        let registry = Registry::default();
+        let first = entry(ControlKey::mint(), TabIndex::Auto, None);
+        let second = entry(ControlKey::mint(), TabIndex::Auto, None);
+        let (first_key, second_key) = (first.key, second.key);
+        registry.register(first);
+        registry.register(second);
+        assert_eq!(registry.len(), 2, "one label, two slots");
+        assert_eq!(walk(&registry), [first_key, second_key]);
+        registry.unregister(second_key);
+        assert_eq!(walk(&registry), [first_key], "the survivor kept its place");
+        assert!(registry.contains(first_key));
+        assert!(!registry.contains(second_key));
     }
 }

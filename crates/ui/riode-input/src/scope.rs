@@ -4,10 +4,10 @@
 // the controller means a *stale* scope cannot outlive the thing it modelled — popping is one call,
 // and resolution reads the stack on every event rather than caching a membership.
 
+use crate::control::ControlKey;
 use crate::controller::{InputController, AUTOFOCUS_FRAMES};
 use crate::focus::Entry;
 use crate::keymap::ScopeId;
-use riode_core::foundation::Key;
 
 /// What a scope does to focus while it is on the stack.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -49,7 +49,7 @@ pub struct ScopeEntry {
     pub id: ScopeId,
     pub policy: ScopePolicy,
     /// Who owned focus when the scope was pushed. Only meaningful with [`ScopePolicy::restore`].
-    pub restore_to: Option<Key>,
+    pub restore_to: Option<ControlKey>,
 }
 
 /// The scope stack, outermost first.
@@ -71,7 +71,7 @@ impl ScopeStack {
     ///
     /// Returns whether the scope was actually pushed — a rebuild re-pushes, and the caller must not
     /// treat that as "autofocus again".
-    pub fn push(&mut self, id: ScopeId, policy: ScopePolicy, focus: Option<Key>) -> bool {
+    pub fn push(&mut self, id: ScopeId, policy: ScopePolicy, focus: Option<ControlKey>) -> bool {
         if self.entries.iter().any(|entry| entry.id == id) {
             return false;
         }
@@ -179,12 +179,12 @@ impl InputController {
         let focus_still_inside = match self.focused.get() {
             Some(key) => self
                 .order
-                .entry(&key)
+                .entry(key)
                 .is_some_and(|focused| focused.scope == Some(scope)),
             None => true,
         };
         if focus_still_inside {
-            self.focus(&restore_to);
+            self.focus(restore_to);
         }
     }
 
@@ -208,7 +208,7 @@ impl InputController {
 
     /// The live entry that owns focus, if any.
     fn focused_entry(&self) -> Option<Entry> {
-        self.order.entry(&self.focused.get()?)
+        self.order.entry(self.focused.get()?)
     }
 
     /// Lands a scope's autofocus once its children have registered.
@@ -221,7 +221,7 @@ impl InputController {
         };
         if self.scopes.borrow().contains(scope) && !self.focus_within(scope) {
             if let Some(first) = self.order.first_in(scope) {
-                self.focus(&first.key);
+                self.focus(first.key);
                 self.pending_autofocus.set(None);
                 return;
             }

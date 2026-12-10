@@ -1,12 +1,12 @@
 // Responsibility: The client-side tab-stop record: how a control joins the tab order and which control owns focus.
 //
-// None of this reaches the engine. A tab stop is a client fact — a `Key`, a policy, and an
+// None of this reaches the engine. A tab stop is a client fact — a `ControlKey`, a policy, and an
 // `ElementRef` for geometry — and focus is a signal, so the same code runs in a headless test
 // as in a window.
 
+use crate::control::ControlKey;
 use crate::keymap::ScopeId;
 use riode_core::dsl::ElementRef;
-use riode_core::foundation::Key;
 use riode_elements::scroll::ScrollHandle;
 use std::rc::Rc;
 
@@ -46,7 +46,9 @@ pub enum FocusMode {
 /// subscription.
 #[derive(Clone)]
 pub(crate) struct Entry {
-    pub(crate) key: Key,
+    /// The control's minted identity. Not its name: a name is a label, and two controls may share
+    /// one ([`ControlKey`]).
+    pub(crate) key: ControlKey,
     pub(crate) index: TabIndex,
     pub(crate) node: ElementRef,
     /// Reactive skip: a control that reports `false` stays registered but out of the walk, so a

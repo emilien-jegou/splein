@@ -51,8 +51,9 @@ let on_activate = Rc::new(move || save()) as Rc<dyn Fn()>;
 </Focusable>
 ```
 
-Its props: `input` (the controller, threaded explicitly), `name` (a stable
-`&'static str` identity — two stops sharing a name share a slot), `tab_index`,
+Its props: `input` (the controller, threaded explicitly), `name` (a diagnostic
+`&'static str` label — it is not identity, so two stops may share one), `control`
+(the handle that *is* its identity; omit it and the wrapper mints one), `tab_index`,
 `on_activate` (an `Rc<dyn Fn()>`, not a bare closure), `scrollers` (scroll views
 wrapping the control, nearest first, so Tab reveals it), `ring_radius` so the
 ring follows a rounded box, and `scope` — declared rather than inherited,
@@ -111,13 +112,28 @@ const DIALOG: ScopeId = 1;
 
 A stop joins a scope by **declaring** it (`scope=DIALOG`), never by
 inheriting it — a riode component body builds before its parent, so there is no
-ambient scope to read. `Roving` + `input.focus_roving(&roving, &keys, forward)` is
+ambient scope to read. `Roving` + `input.focus_roving(&roving, &keys, forward)` (where `keys` are the
+children's `ControlKey`s) is
 the third shape: one tab stop for a whole list (a toolbar, a segmented control),
 arrows moving within it.
 
-The one that bites: **moving focus from code is a controller call** —
-`input.focus(&Key::from("save"))`, `focus_next()`, `focus_prev()` — not a prop
-you set, and `name` must be a `&'static str`, not a runtime string.
+The one that bites: **moving focus from code is a call on the handle you declared**,
+not a prop you set and not a lookup by name. Mint the handle in the body that owns
+the control and pass it in:
+
+```rust
+// norun: a shape of the markup, not a program
+let save = use_control("save");
+// … a press somewhere else, or an effect:
+save.focus(&input);
+save.is_focused(&input);
+<Focusable input=input.clone() name="save" control=save on_activate=on_activate>…</Focusable>
+```
+
+Identity is minted per mounted instance and recalled across rebuilds, which is why
+two copies of one widget — a toolbar reused twice, a dialog opened over its own
+sibling — are two stops instead of fighting over one slot. `focus_next()` and
+`focus_prev()` still walk, and `input.focused()` names whichever control owns focus.
 The input crate (`riode-input`) exposes one controller and one
 keymap, both ambient per runtime:
 

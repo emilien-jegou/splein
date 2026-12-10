@@ -2,15 +2,17 @@
 
 use super::*;
 
-fn key(name: &str) -> Key {
-    Key::from(name)
+/// A minted control identity — a name is no longer one.
+fn control() -> ControlKey {
+    ControlKey::mint()
 }
 
 #[test]
 fn pushing_twice_is_a_no_op_so_a_rebuild_does_not_double_a_scope() {
     let mut stack = ScopeStack::new();
-    assert!(stack.push(1, ScopePolicy::modal(), Some(key("a"))));
-    assert!(!stack.push(1, ScopePolicy::modal(), Some(key("a"))));
+    let a = control();
+    assert!(stack.push(1, ScopePolicy::modal(), Some(a)));
+    assert!(!stack.push(1, ScopePolicy::modal(), Some(a)));
     assert_eq!(stack.len(), 1);
     assert_eq!(stack.ids(), [1]);
 }
@@ -47,9 +49,10 @@ fn an_opaque_scope_above_blocks_a_press_below_it() {
 #[test]
 fn a_restoring_scope_remembers_who_had_focus() {
     let mut stack = ScopeStack::new();
-    stack.push(1, ScopePolicy::modal(), Some(key("save")));
+    let save = control();
+    stack.push(1, ScopePolicy::modal(), Some(save));
     let popped = stack.pop(1).expect("the scope was on the stack");
-    assert_eq!(popped.restore_to, Some(key("save")));
+    assert_eq!(popped.restore_to, Some(save));
     assert!(!stack.contains(1));
     // Popping what is not there is not an error, it is "nothing to restore".
     assert!(stack.pop(1).is_none());
@@ -58,7 +61,7 @@ fn a_restoring_scope_remembers_who_had_focus() {
 #[test]
 fn a_passive_scope_records_no_restore_target() {
     let mut stack = ScopeStack::new();
-    stack.push(1, ScopePolicy::passive(), Some(key("save")));
+    stack.push(1, ScopePolicy::passive(), Some(control()));
     assert_eq!(
         stack.pop(1).expect("pushed").restore_to,
         None,

@@ -1,5 +1,6 @@
 // Responsibility: The Focusable wrapper — binds a control's geometry, registers it as a tab stop, and routes press and activation to the controller.
 
+use crate::control::{use_control, ControlRef};
 use crate::controller::InputController;
 use crate::focus::{Entry, FocusMode, TabIndex};
 use crate::keymap::ScopeId;
@@ -7,7 +8,6 @@ use crate::ring::ring_material;
 use riode_elements_macros::view;
 use riode_core::dsl::flip::use_ref;
 use riode_core::dsl::{Element, IntoElement};
-use riode_core::foundation::Key;
 use riode_core::input::event::PointerEvent;
 use riode_core::reactive::hooks::use_effect;
 use riode_core::reactive::prop::Prop;
@@ -24,12 +24,20 @@ use std::rc::Rc;
 ///
 /// Keys are not handled here: the controller's root handler owns Tab/Shift+Tab/Enter/Space, and
 /// every other key bubbles past this wrapper untouched.
+///
+/// Identity is minted, not named: two `Focusable`s declared `name="save"` are two tab stops, so a
+/// reusable component never has to invent a unique string. A caller that wants to move focus itself
+/// keeps the handle it declared — `let save = use_control("save")` — and passes it here.
 #[component]
 #[allow(clippy::too_many_arguments)] // Generated prop constructor: one parameter per attribute, named by the DSL.
 pub fn Focusable(
     input: Rc<InputController>,
-    // Stable identity of this control; two stops sharing a name share a slot.
+    // A diagnostic label: it reads in a log line or a test, and nothing compares it. Identity is
+    // the `control` handle below, minted once per instance.
     name: &'static str,
+    // The handle the caller holds, if it wants to move focus or read it. Omitted = this wrapper
+    // mints its own, which still gives the control an identity of its own.
+    control: Option<ControlRef>,
     #[prop(default = TabIndex::Auto)] tab_index: TabIndex,
     // What Enter and Space do while this control owns focus (omitted = nothing).
     on_activate: Option<Rc<dyn Fn()>>,
@@ -51,13 +59,17 @@ pub fn Focusable(
     children: Vec<Element>,
 ) -> impl IntoElement {
     let node = use_ref();
-    let key = Key::from(name);
+    // Minted unconditionally: a hook that ran only when the caller passed no handle would shift
+    // every later hook's ordinal slot. A supplied handle simply outranks the mint.
+    let minted = use_control(name);
+    let control = control.unwrap_or(minted);
+    let key = control.key();
     // Registration pairs with teardown, so a rebuild unregisters then re-registers into the same
     // slot: `Registry` keeps tombstones for exactly this, and mount order survives.
     {
         let input = Rc::clone(&input);
         let entry = Entry {
-            key: key.clone(),
+            key,
             index: tab_index,
             node: node.clone(),
             enabled,
@@ -69,15 +81,13 @@ pub fn Focusable(
         use_effect(move || {
             input.register(entry.clone());
             let input = Rc::clone(&input);
-            let unregister_key = entry.key.clone();
-            move || input.unregister(&unregister_key)
+            let unregister_key = entry.key;
+            move || input.unregister(unregister_key)
         });
     }
     let press_input = Rc::clone(&input);
-    let press_key = key.clone();
     let press_scope = scope;
     let ring_input = Rc::clone(&input);
-    let ring_key = key.clone();
     view! {
         <g
             bind-ref=node
@@ -88,7 +98,7 @@ pub fn Focusable(
                 // An opaque scope above this control owns the press: the page must not react to a
                 // click that landed behind an overlay it already treats as opaque.
                 if !press_input.press_blocked_from(press_scope) {
-                    press_input.focus(&press_key);
+                    press_input.focus(key);
                 }
             }}
         >{children}</g>
@@ -96,7 +106,7 @@ pub fn Focusable(
     .after_children(Prop::dynamic(move || {
         ring_material(
             &ring_input.theme(),
-            ring_input.is_focused(&ring_key),
+            ring_input.is_focused(key),
             ring_input.mode(),
             ring_input.window_active(),
             ring_radius,
