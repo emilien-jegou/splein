@@ -25,11 +25,13 @@ use self::imports::*;
 
 #[path = "cache/translate.rs"]
 mod translate;
+use crate::glyph::atlas::AtlasSlot;
 use crate::image::ImageGpu;
 use crate::pipeline::{GlyphVertex, ImageVertex, RectVertex};
 
-/// Cap on retained chunks; eviction drops the least-recently-used frame.
-const MAX_CHUNKS: usize = 512;
+#[path = "cache/weight.rs"]
+mod weight;
+use weight::{MAX_CHUNK_BYTES, MIN_CHUNKS};
 
 fn rect_key<H: Hasher>(r: &ResolvedRect, h: &mut H) {
     r.x.to_bits().hash(h);
@@ -137,7 +139,7 @@ pub(crate) struct CachedChunk {
     pub has_glyphs: bool,
     /// Atlas slots referenced by this chunk, touched on replay so copied text
     /// stays hot in the glyph atlas LRU.
-    pub atlas_slots: Vec<crate::glyph::atlas::AtlasSlot>,
+    pub atlas_slots: Vec<AtlasSlot>,
     /// Base translation when the entry stores translation-independent verts.
     translation: Option<Point>,
     /// The command stream the key was computed from.
@@ -167,7 +169,7 @@ impl CachedChunk {
         image_binds: Vec<Arc<ImageGpu>>,
         ops: Vec<Op>,
         atlas_gen: u64,
-        atlas_slots: Vec<crate::glyph::atlas::AtlasSlot>,
+        atlas_slots: Vec<AtlasSlot>,
         translation: Option<Point>,
         retained: Arc<Vec<SceneCommand>>,
     ) -> Self {
@@ -253,6 +255,9 @@ pub(crate) struct ChunkVerts<'a> {
 #[derive(Default)]
 pub(crate) struct ChunkCache {
     map: FxHashMap<u64, CachedChunk>,
+    /// Sum of [`CachedChunk::retained_bytes`] over `map`, kept as entries come and go rather than
+    /// recomputed: eviction reads it on every insert.
+    retained: usize,
     frame: u64,
     pub hits: u64,
     pub misses: u64,
@@ -284,17 +289,24 @@ impl ChunkCache {
 
     pub(crate) fn insert(&mut self, key: u64, mut chunk: CachedChunk) {
         chunk.last_frame = self.frame;
-        self.map.insert(key, chunk);
+        let chunk_retained = chunk.retained_bytes();
+        if let Some(replaced) = self.map.insert(key, chunk) {
+            self.retained = self.retained.saturating_sub(replaced.retained_bytes());
+        }
         self.misses += 1;
-        if self.map.len() > MAX_CHUNKS {
-            // Evict the stalest frame; a linear scan only runs on overflow.
-            if let Some(victim) = self
+        self.retained += chunk_retained;
+        // Evict by bytes, oldest frame first, and stop at the floor whatever the sizes are.
+        while self.retained > MAX_CHUNK_BYTES && self.map.len() > MIN_CHUNKS {
+            let Some(victim) = self
                 .map
                 .iter()
                 .min_by_key(|(_, c)| c.last_frame)
                 .map(|(k, _)| *k)
-            {
-                self.map.remove(&victim);
+            else {
+                break;
+            };
+            if let Some(gone) = self.map.remove(&victim) {
+                self.retained = self.retained.saturating_sub(gone.retained_bytes());
             }
         }
     }
@@ -303,6 +315,19 @@ impl ChunkCache {
     /// are stale at the new size). Atlas and glyph state are unaffected.
     pub(crate) fn clear(&mut self) {
         self.map.clear();
+        self.retained = 0;
+    }
+
+    /// Entries retained, for the probes that compare a count-based cap against the byte budget.
+    #[cfg(test)]
+    pub(crate) fn len(&self) -> usize {
+        self.map.len()
+    }
+
+    /// Bytes of chunk geometry retained right now: the number the budget bounds and the report
+    /// prints. Counted by the cache itself so a probe can assert it without walking the map.
+    pub(crate) fn retained_bytes(&self) -> usize {
+        self.retained
     }
 }
 
