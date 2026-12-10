@@ -6,6 +6,7 @@ use super::blend::BlendMode;
 use super::color::Color;
 use super::geo::Geo;
 use super::outsets::Outsets;
+use std::hash::{Hash, Hasher};
 
 /// What a pass may read beyond its own inputs.
 ///
@@ -289,6 +290,29 @@ impl<P: Pass> Pass for BlendedPass<P> {
     }
 }
 
+/// Hashes every declared fact that decides which shader a pass compiles into.
+///
+/// This is the one definition of "the same program" in the tree, and it is here because there used
+/// to be two: the chunk key (`scene::command::hash_chain`) and the engine's material cache
+/// (`composition_signature`) each enumerated the declared facts by hand, and an enumeration in two
+/// places drifts — the fact one of them forgot is a cache hit for a program that changed, which is
+/// wrong pixels rather than a slow frame. `space` is the fact that had already drifted: the
+/// composer emits gamma wrapping from it (`gamma = space == Space::Gamma` in
+/// `compose_group`), and neither key hashed it, so two paints differing only in a pass's declared
+/// space shared one compiled module.
+///
+/// What belongs here is *code*, not values: the body, the lane count that sizes its uniform block,
+/// what it reads, how it blends, and the space it is written in. What does not: `revision` (an
+/// instance's state, not its program — the chunk key adds it), `reach` and `backdrop_sigma` (values
+/// that size a capture, not a module), and `approximations` (a declaration the trace prints).
+pub fn hash_descriptor<H: Hasher>(pass: &dyn Pass, h: &mut H) {
+    pass.body().hash(h);
+    pass.param_lanes().hash(h);
+    pass.needs().bits().hash(h);
+    (pass.blend_mode() as u8).hash(h);
+    (pass.space() as u8).hash(h);
+}
+
 /// `.blend(BlendMode::…)` on any pass.
 pub trait PassExt: Pass + Sized {
     fn blend(self, mode: BlendMode) -> BlendedPass<Self> {
@@ -297,3 +321,7 @@ pub trait PassExt: Pass + Sized {
 }
 
 impl<P: Pass> PassExt for P {}
+
+#[cfg(test)]
+#[path = "pass_tests.rs"]
+mod pass_tests;

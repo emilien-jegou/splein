@@ -30,16 +30,28 @@ currently has.
     only that state and asserts the frame repainted *and* re-keyed.
   - Source: `adversarial.md` A07, residual of the landed structural key.
 
-- [ ] 🧱 [adversarial/A08] **One definition of a program, shared by the shader cache and the chunk key** — the shader
-      cache keys compilation by its own tuple while the chunk key hashes the pass structurally, so two
-      answers to "is this the same program" exist and can disagree.
-  - Why: a disagreement is either a redundant compile or a cache hit for a program that changed —
-    the second is wrong pixels on the frame a body is edited.
-  - Where: `crates/engines/riode-engine-wgpu/src/material_pipeline.rs` (the cache),
-    `crates/core/riode-core/src/scene/command.rs::hash_chain`, `foundation/pass.rs`.
-  - Gate: a probe that compiles two chains the two keys call equal and asserts the same pipeline is
-    returned, plus one where they disagree today and the shared key makes the chunk miss.
-  - Source: `adversarial.md` A08 (not re-verified here; the audit's evidence is the two key sites).
+- [ ] 🧱 [adversarial/A08] **One definition of a program, shared by the shader cache and the chunk key** —
+      closed on the definition, open on the *granularity*, which was never the same question. Both
+      sites now ask `foundation::hash_descriptor`: the body, the lane count that sizes the uniform
+      block, what the pass reads, how it blends, and **the space it is written in**. That last fact
+      is the one the two hand-written enumerations disagreed on, and the disagreement was live:
+      `compose_group` emits gamma wrapping from `pass.space()`, so two paints differing only there
+      shared one compiled module and the second drew through the first's space. The chunk key adds
+      instance identity (address, `revision`) and the module cache does not — that split is correct
+      and is now stated in the function's doc rather than implied by two copies.
+  - Why the split stays: the chunk key answers "is this the same paint content", the module cache
+    answers "is this the same generated code". Widening either to the other's question reintroduces
+    the class of bug this closed.
+  - Where: `crates/core/riode-core/src/foundation/pass.rs` (`hash_descriptor`),
+    `crates/core/riode-core/src/scene/command/hash.rs` (adds address + `revision`),
+    `crates/engines/riode-engine-wgpu/src/material_pipeline.rs` (`hash_pass` delegates),
+    `crates/core/riode-core/src/foundation/pass_tests.rs` (every declared fact moves the digest, and
+    five facts stay five), `material_pipeline.rs`'s tests (`a_declared_space_reaches_the_signature`).
+  - Gate: **met for the divergence** — the two keys cannot enumerate different facts, and a fact that
+    reaches codegen has one home. What would reopen it: a declared fact read by the composer that
+    `hash_descriptor` does not cover, which is what `every_declared_code_fact_moves_the_digest` is
+    there to make visible.
+  - Source: `adversarial.md` A08.
 
 - [ ] 🧱 [adversarial/A12] **The neutral core stops naming shader vocabulary** — `riode-lint`'s `backend-vocabulary`
       rule exempts `wgsl` *because* `Pass::wgsl` lives in core, so the rule cannot see the leak it was

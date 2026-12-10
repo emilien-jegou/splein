@@ -34,11 +34,15 @@ use bind_groups::BindGroupCache;
 use compiled::{Compiled, PipelineKey};
 use prewarm::Prewarm;
 
+/// Which shader a pass compiles into: the same definition the chunk key hashes.
+///
+/// Not a local enumeration — `riode::foundation::hash_descriptor` is the one place that says what a
+/// pass declares, because two enumerations drift and the fact one of them forgot is a cache hit for
+/// a program that changed. `space` had already drifted that way: `compose_group` emits the gamma
+/// wrapping from it, and this function did not hash it, so two paints differing only in a pass's
+/// declared space shared a module.
 fn hash_pass(pass: &dyn riode::foundation::Pass, hasher: &mut rustc_hash::FxHasher) {
-    pass.param_lanes().hash(hasher);
-    (pass.blend_mode() as u8).hash(hasher);
-    pass.needs().bits().hash(hasher);
-    pass.body().hash(hasher);
+    riode::foundation::hash_descriptor(pass, hasher);
 }
 
 fn hash_passes<'a, I>(passes: I, hasher: &mut rustc_hash::FxHasher)
@@ -301,6 +305,37 @@ mod tests {
         assert!(
             Arc::ptr_eq(&shader_a, &shader_b),
             "same stage code must reuse the composed shader"
+        );
+    }
+
+    /// A stage's declared space is emitted into the module as gamma wrapping, so it is part of the
+    /// signature — or two paints differing only there would share one module.
+    ///
+    /// This is the fact the two hand-written enumerations disagreed on: the chunk key hashed body,
+    /// lanes, needs and blend, and so did this one, and `compose_group` reads a fifth (`space`) when
+    /// it decides whether to wrap the module. Both now ask `foundation::hash_descriptor`.
+    #[test]
+    fn a_declared_space_reaches_the_signature() {
+        struct Gamma(&'static str);
+        impl Pass for Gamma {
+            fn body(&self) -> &'static str {
+                self.0
+            }
+            fn param_lanes(&self) -> usize {
+                0
+            }
+            fn params(&self, _geo: &Geo, _buffer: &mut [f32]) {}
+            fn space(&self) -> riode::foundation::Space {
+                riode::foundation::Space::Gamma
+            }
+        }
+        let linear = paint("%same%");
+        let mut gamma = paint("%same%");
+        gamma.surface = Some(Chain::collect([Gamma("%same%")]));
+        assert_ne!(
+            composition_signature(&linear, GroupPhase::Surface, 0, Fusion::Fused),
+            composition_signature(&gamma, GroupPhase::Surface, 0, Fusion::Fused),
+            "a module wrapped in gamma reused the linear one"
         );
     }
 

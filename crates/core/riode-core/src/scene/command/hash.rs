@@ -87,13 +87,10 @@ where
                 (pass as *const dyn Pass).hash(h);
                 pass.revision().hash(h);
                 // The descriptor still contributes: a zero-sized pass has no payload and therefore
-                // no address of its own, so what distinguishes two of them is what they declare.
-                let body = pass.body();
-                (body.as_ptr() as usize).hash(h);
-                body.len().hash(h);
-                pass.param_lanes().hash(h);
-                pass.needs().bits().hash(h);
-                pass.blend_mode().hash(h);
+                // no address of its own, so what distinguishes two of them is what they declare —
+                // and *what* that is lives in one place (`foundation::hash_descriptor`), shared with
+                // the engine's module cache so the two cannot enumerate different facts.
+                hash_descriptor(pass, h);
             }
         }
     }

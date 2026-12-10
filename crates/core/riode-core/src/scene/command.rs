@@ -8,7 +8,7 @@ use self::hash::{
 pub use self::hash::transform_bits;
 
 use crate::foundation::{
-    ClipAxes, Color, ImageCut, LayerPaint, Pass, Point, ResolvedRect, Transform,
+    ClipAxes, Color, ImageCut, LayerPaint, Pass, Point, ResolvedRect, Transform, hash_descriptor,
 };
 use crate::scene::glyph::GlyphRun;
 use crate::scene::image::ImageSource;
