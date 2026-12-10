@@ -51,12 +51,14 @@ true".
 
 ## p1 — wrong today
 
-- [ ] 🧱 **Twenty-seven Clippy warnings are ratcheted rather than fixed** — `cargo lint` exits 0 on
+- [ ] 🧱 **Twenty-six Clippy warnings are ratcheted rather than fixed** — `cargo lint` exits 0 on
       this branch (2026-12-17), and every warning it counts is now one of three structural classes
-      rather than a defect: thirteen functions over the 100-line `too_many_lines` threshold, five
+      rather than a defect: twelve functions over the 100-line `too_many_lines` threshold, five
       calls with more than five arguments, and the one function that is flagged for both
       `too_many_lines` (171) and `cognitive_complexity` (29/25). The mechanical half of the debt — 100
-      of the 129 warnings, unused imports and closures and borrowed paths — is gone.
+      of the 129 warnings, unused imports and closures and borrowed paths — is gone, and so is the
+      first structural one: `scene::command::hash_commands` (104 lines) is under the threshold again,
+      because the paint bundle it hashes is now stated once in `scene/command/hash.rs`.
   - Why it is ratcheted and not split: these are the lowering and reconciliation paths
     (`surface.rs`'s and `group_def.rs`'s `reconcile`, `element_expr`, `scan_attributes`,
     `apply_attributes`, `attr_dispatch`, `encode_scene`, `begin_layer`, `end`), which is the code the
@@ -64,7 +66,7 @@ true".
     buys a lower warning count and a merge conflict. The threshold itself is not in doubt: the nine
     under ~115 lines are one seam each, and the two 171/139-line ones are the ones that need a real
     phase boundary rather than an extraction.
-  - Where: `scripts/riode-project-lint-clippy-baseline.json` (27 across 3 lints),
+  - Where: `scripts/riode-project-lint-clippy-baseline.json` (26 across 3 lints),
     `crates/core/riode-core/src/dsl/{surface,group_def}.rs` (+`scene/command.rs` 104,
     `macros/src/lib.rs` 104), `crates/core/riode-elements/macros/src/engine/{ast,generic}.rs`
     (133/129/115/115 and `predicate`'s six arguments), `crates/core/riode-core/macros/src/engine/props.rs`
