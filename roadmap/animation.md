@@ -191,16 +191,17 @@ are relative to `crates/core/riode-core/src/` unless they start with `crates/`, 
 
 ## Priority 1 — the adversarial review
 
-- [ ] 🧭 [adversarial/A21] **Layout motion is opt-out in the layout, not a builtin in the mechanism** — a box whose slot
-      moves glides by default (`layout_motion`), so layout facts produce unsolicited animation: a
-      measurement that should be a measurement is also a motion the author never declared.
-  - Why: an author who wants a jump must remember `layout_motion=false`, and a component cannot know
-    whether its parent's motion policy wanted a glide. The default is a policy wearing a mechanism's
-    clothes.
-  - Where: `crates/core/riode-core/src/pipeline/layout_motion.rs`, `dsl/group_def.rs`
-    (`layout_motion`), `documentation/src/components/sections/`.
-  - Gate: decide the default (declared per container versus inherited), then assert the chosen one in a
-    probe over a moved slot, and state it on the page that teaches FLIP.
-  - Needs: an owner decision — this is a product default, not a repair. Recorded here so it is a
-    decision rather than a surprise.
-  - Source: `adversarial.md` A21.
+**A21 is fixed 2026-12-10, by making the default the declared one.** Layout motion used to be a
+process-global switch (`anim::config::set_layout_motion`) with a per-box opt-*out*: once it was on,
+every box glided and the only statement an author could make was `layout-motion="none"`. That is two
+wrong things — a policy in the mechanism, and a default nobody chose. Now `Style::layout_motion` is
+false unless declared, a container's `layout-motion="animate"` is inherited by its whole subtree
+(leaves included), and `"none"` breaks one box out. The inheritance travels in a scope opened around
+the container's child reconcile (`tree::style::{enter,inherited}_layout_motion`) because
+`reconcile_children` re-parents a child list after reconciling it, so the tree cannot answer
+"which container am I in" at the moment a style is written. `set_layout_motion` is gone.
+`dsl/layout_motion_policy_tests.rs` pins the policy (inheritance two levels deep, the opt-out, the
+undeclared tree still jumping, one container's declaration not reaching a sibling);
+`10Transitions.mdx` teaches the declaration instead of the switch. Nothing in `examples/` used the
+switch, so no demo changed behaviour — the builtin was already off everywhere.
+
