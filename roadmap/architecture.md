@@ -204,6 +204,16 @@ second backend. Domain-isolation findings keep their IDs in `audit.md`; defensiv
   - Where: `crates/engines/riode-engine-wgpu/src/{image.rs,glyph/raster.rs,command/batch.rs}`, `crates/core/riode-core/src/pipeline/compile/`.
   - Gate, when un-deferred: no cache key contains a raw address; the type exists and every key uses it.
 
+- [ ] 🧱 **Retention limits are memory budgets, not object counts** — the atlas, the chunk cache and the
+      layer pool each bound a count of things; bytes are what the device runs out of.
+  - Why: ten thousand tiny chunks and one 4K layer are the same number to a count and nothing like the
+    same number to a GPU.
+  - Where: `crates/engines/riode-engine-wgpu/src/{glyph/atlas.rs,cache.rs,layers/}`, plus the report
+    that prints them (`runtime/telemetry.rs`, `gpu_memory_report`).
+  - Gate: each pool reports and bounds bytes; a probe fills one with large objects and one with small
+    ones and asserts the budget, not the count, is what stops it.
+  - Source: `adversarial.md` A17.
+
 ## Module tree and function structure
 
 - [!] 🧱 **Close core's module tree — dropped (owner's call, 2026-12-07).** `riode-core/src/lib.rs` keeps its `pub mod` root (16 today; `riode-elements` 13, `riode-primitives` 4).

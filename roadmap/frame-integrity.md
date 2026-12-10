@@ -307,3 +307,20 @@ A layer composited from a *replayed* chunk is not banked for the next frame's er
   and after, not an argument.
 - Needs: the monotone validity set above — same ledger, seen across frames, and the two err in opposite
   directions (extra misses there, a hole here).
+
+## [ ] 🐛 **A compile that fails half-way leaves the scene half-built**
+
+`compile_scene_instrumented` clears the scene and fills it in place, so a panic inside a node's
+compile (a `GeoFn`, a pass's `params`, a chunk lowering) unwinds with the scene holding the chunks of
+the nodes that had already compiled and none of the rest. The frame's damage and retention state were
+already advanced. `Ticking`/`BatchGuard` restore the *runtime's* bookkeeping (landed in the runtime
+pass); nothing restores the scene.
+
+- Why: catching a panic without a coherent frame is the audit's A05 exactly — the containment is real,
+  the recovery is not.
+- Where: `pipeline/compile/mod.rs` (the clear-and-fill), `pipeline/compile/context.rs`,
+  `scene/scene.rs`.
+- Gate: a scene whose third node panics is left exactly as it was before the frame — same chunks, same
+  damage, same retention — proven by compiling the same tree twice, panicking on the second, and
+  comparing the scene to the first frame's.
+- Source: `adversarial.md` A05; the runtime half landed, this is the scene half.

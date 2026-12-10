@@ -66,3 +66,36 @@ diagnostics; `view!` lowering emits the property's macro path and knows nothing 
 - No inheritance, no cascade, no style file, no second styling macro.
 - The dead `material`/`overlay`/`effect` keys are unreachable by schema, so removing them is
   cleanup, not a break.
+
+## Construction order as a spelling
+
+- [ ] 🧭 **A service read in a body needs `scoped`, not just `<Provider>`** — a scope can be opened
+      around a subtree (`scoped`/`in_scope`, `Context::get_now`, `use_service`), but `<Provider>` alone
+      still establishes its value *after* its children have been built, so a component body cannot read
+      an ancestor's service from the provider element itself.
+  - Why: an author has to know *when the tree exists* to know which abstraction composes. The landed
+    scope made that answerable; the item is making it unnecessary.
+  - Where: `crates/core/riode-core/src/dsl/component.rs` (`Provider`, `scoped`),
+    `crates/core/riode-core/src/reactive/context_scope.rs`, and the `view!` lowering that builds a
+    tag's children (`crates/core/riode-elements/macros/src/engine/children.rs`).
+  - Gate: `<Provider grant={…}><Card/></Provider>` builds `Card` with the grant live, proven by a
+    component that calls `use_service` with no `scoped` anywhere in the view, and every existing
+    children-bearing component still building as it does today.
+  - Needs: a `view!` change — children of a provider tag become deferred construction — so it is a
+    listed item rather than a repair, and it only pays off if the deferral is what the macro already
+    does for control flow.
+  - Source: `adversarial.md` A11, residual recorded when the scope landed.
+
+The spelling does not change, the *order* does:
+
+  ```rust
+  // before — the body cannot see the grant; a marker in a prop is the only way to reach it
+  <Provider grant={INPUT.provide(controller)}>
+      <Editor/>   // Editor() runs first, so use_service(&INPUT) panics
+  </Provider>
+
+  // after — the same two lines, children constructed once the grant is live
+  <Provider grant={INPUT.provide(controller)}>
+      <Editor/>   // Editor() runs under the grant
+  </Provider>
+  ```

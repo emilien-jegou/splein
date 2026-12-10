@@ -188,3 +188,19 @@ are relative to `crates/core/riode-core/src/` unless they start with `crates/`, 
   signals — the idiom is marker → map → bind.
 - A modal is a route, not a second animation stack; layout transitions belong to presence, not the
   router.
+
+## p2
+
+- [ ] 🧭 **Layout motion is opt-out in the layout, not a builtin in the mechanism** — a box whose slot
+      moves glides by default (`layout_motion`), so layout facts produce unsolicited animation: a
+      measurement that should be a measurement is also a motion the author never declared.
+  - Why: an author who wants a jump must remember `layout_motion=false`, and a component cannot know
+    whether its parent's motion policy wanted a glide. The default is a policy wearing a mechanism's
+    clothes.
+  - Where: `crates/core/riode-core/src/pipeline/layout_motion.rs`, `dsl/group_def.rs`
+    (`layout_motion`), `documentation/src/components/sections/`.
+  - Gate: decide the default (declared per container versus inherited), then assert the chosen one in a
+    probe over a moved slot, and state it on the page that teaches FLIP.
+  - Needs: an owner decision — this is a product default, not a repair. Recorded here so it is a
+    decision rather than a surprise.
+  - Source: `adversarial.md` A21.

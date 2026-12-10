@@ -64,3 +64,16 @@ closed 2026-12-10: the device chain (`device`, `queue`, `persistent`, `persisten
   - Deferred 2026-12-10, reason: splitting `Availability` alone would be cosmetic. The head a view holds is also the event sink — `use_power` returns one `Power`, and the bridge closure calls `power.handle(&PowerEvent::Gone)`, which sets availability just as directly as `set_available`. So the door the item names is one of two, and the second is the head's public API.
   - The real seam is therefore the head's construction: `let (head, sink) = Power::new(…)`, the `Bridge`/`BridgeSender` shape one level up, with `handle`/`set_*` on the sink. That changes what an app author writes for every toolkit hook (~30 heads, all their callers and tests), so it is the owner's call on shape and timing rather than a sweep to run here.
   - This is one decision, not several: it is also the remaining half of M13 (`Network::manager()/objects()` exist because a test has to feed the head events), and it is why `Availability`'s setters cannot be closed alone.
+
+## Feature boundaries the manifest defeats
+
+- [ ] 🧱 **A18 — opt-out features are re-enabled by dependency defaults** — the facade's `no-default-features`
+      request is forwarded to its dependencies without `default-features = false`, so an internal edge
+      brings back the defaults the caller turned off, and the advertised minimal build is not minimal.
+  - Why: the same pattern this file is about — an invariant carried by a convention (every edge must
+    forward the opt-out) instead of by the manifest, where a feature-resolution gate can assert it.
+  - Where: `crates/core/riode-facade/Cargo.toml` and every intra-workspace edge it names;
+    `scripts/` for the probe.
+  - Gate: `cargo tree -e features -p riode --no-default-features` shows no default feature re-entering
+    through an internal edge; a script asserts it so a new edge cannot quietly add one.
+  - Source: `adversarial.md` A18.

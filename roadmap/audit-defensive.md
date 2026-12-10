@@ -95,3 +95,19 @@ dials are one `RenderOptions` value read once by the host, `riode-engine-wgpu/sr
   those can only degrade. Then the PAM `Secret` newtype; then the arena `SlotPhase` state machine,
   which is the largest and pairs with H1/H2.
 - Media/pixel-math has no exception left to make: `render/swizzle.rs` is deleted, and `render/` is now `BackendError` plus `damage_tiles`, whose module doc argues tile planning is a frame question that outlives any one rasterizer.
+
+## Verification that pretends to be a proof
+
+- [ ] 🧱 **A09 — the hot-reload fingerprint is not an ABI check** — the reload path compares a
+      fingerprint (source/version/timestamp material) and then loads the library as if compatibility
+      followed from it, so a change that keeps the fingerprint and moves a type is accepted and the
+      `dlopen` succeeds against an ABI that does not match.
+  - Why: this is a defensive gate that claims more than a gate can — the same failure class as a
+    sentinel that guards one field and is documented as guarding the type.
+  - Where: `crates/core/riode-core/src/runtime/hot_reload/` (the fingerprint and the load), the
+    builder in `crates/toolkit/`.
+  - Gate: either the fingerprint covers the exported symbol set and layout-affecting types (an ABI
+    census, computed and compared, not a hash of source), or the load path refuses a library whose
+    symbol table does not match the expected one. The item is done when the failure it exists for — a
+    reload into a mismatched library — is refused rather than loaded.
+  - Source: `adversarial.md` A09 (the audit's evidence is the fingerprint and load sites).
