@@ -82,6 +82,11 @@ pub struct TreeArena {
     /// Frame stamp for `LayoutNode::abs_tx` caching [STAGE1 #15].
     /// See `bump_tx_frame` for the invalidation discipline.
     pub(crate) tx_frame: u64,
+    /// What the mutation doors reported since the partition last asked: the tree's *shape* epoch.
+    ///
+    /// Separate from `tx_frame` on purpose — that one is bumped by every geometry mark, so it moves
+    /// on any animated frame and would tell the partition nothing. See `tree/shape_watch.rs`.
+    shape: crate::tree::shape_watch::ShapeWatch,
     /// Set when compile observed unfinished content glide; gates the idle
     /// settle walk so idle frames do not scan the whole arena.
     has_unsettled_content: bool,
@@ -138,6 +143,7 @@ impl TreeArena {
             keys: KeyRegistry::new(),
             dirty_outbox: SmallVec::new(),
             tx_frame: 1,
+            shape: crate::tree::shape_watch::ShapeWatch::default(),
             has_unsettled_content: false,
             has_scroll_timeline: false,
             resize_window: 0,
@@ -340,6 +346,7 @@ impl TreeArena {
 
     /// Inserts a layout node and returns its generational identifier.
     pub fn insert(&mut self, node: LayoutNode) -> NodeId {
+        self.shape.note_structural();
         // A node may arrive mid-run (a leaver revived under the same id by a re-reconcile), so the
         // phase it enters in is the phase it counts under from here on.
         let arriving = SlotPhase::of_live(&node);
@@ -382,6 +389,7 @@ impl TreeArena {
         if !self.is_valid(id) {
             return;
         }
+        self.shape.note_structural();
         // Capture the surviving parent up front: the loop below kills slots
         // (and their generations), so re-deriving it afterwards is unsound.
         let live_parent = self.slots[id.index as usize]
@@ -554,6 +562,8 @@ impl TreeArena {
     #[inline(always)]
     pub(crate) fn get_mut(&mut self, id: NodeId) -> &mut LayoutNode {
         assert!(self.is_valid(id), "Mutating dangling NodeId");
+        let node = &self.slots[id.index as usize].node;
+        self.shape.note_touch(id, node);
         &mut self.slots[id.index as usize].node
     }
 
@@ -571,6 +581,8 @@ impl TreeArena {
         if !self.is_valid(id) {
             return false;
         }
+        let node = &self.slots[id.index as usize].node;
+        self.shape.note_touch(id, node);
         edit(&mut self.slots[id.index as usize].node.style);
         true
     }
@@ -588,6 +600,18 @@ impl TreeArena {
     pub fn mark_dirty(&mut self, node_id: NodeId, flags: DirtyFlags) {
         self.bump_tx_frame();
         mark_node_dirty(self, node_id, flags);
+    }
+
+    /// The tree's shape epoch: how many times the structure or a shape-bearing style fact has moved.
+    ///
+    /// Folds in what the doors reported since the last call, so the cost is one comparison per
+    /// *written* node rather than a walk over the whole tree. A caller that caches structural work
+    /// against this number rebuilds only on a frame that earned it.
+    pub(crate) fn shape_epoch(&mut self) -> u64 {
+        let mut shape = std::mem::take(&mut self.shape);
+        let epoch = shape.epoch(self);
+        self.shape = shape;
+        epoch
     }
 
     /// Advances the absolute-transform cache epoch, invalidating every cached
@@ -832,6 +856,7 @@ impl TreeArena {
     /// Attaches child nodes to a parent container.
     pub fn set_children(&mut self, parent: NodeId, new_children: Vec<NodeId>) {
         assert!(self.is_valid(parent));
+        self.shape.note_structural();
         let mut first: Option<NodeId> = None;
         let mut prev: Option<NodeId> = None;
         for &child in &new_children {

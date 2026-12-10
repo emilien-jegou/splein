@@ -98,6 +98,7 @@ pub mod node;
 pub mod pose;
 pub mod registry;
 pub mod router;
+pub mod shape_watch;
 pub mod slot_phase;
 pub mod state;
 pub mod style;

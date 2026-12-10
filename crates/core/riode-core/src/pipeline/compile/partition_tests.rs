@@ -133,7 +133,7 @@ fn walked(arena: &TreeArena, root: NodeId) -> (StackingContext, Vec<ResolvedRect
 /// The retained partition's answer for one frame.
 fn placed(
     partition: &mut Partition,
-    arena: &TreeArena,
+    arena: &mut TreeArena,
     root: NodeId,
 ) -> (StackingContext, Vec<ResolvedRect>, usize) {
     let mut ctx = StackingContext::new(root, 0, Point::ZERO);
@@ -156,7 +156,7 @@ fn placed(
     (ctx, bounds, count)
 }
 
-fn assert_agrees(arena: &TreeArena, root: NodeId, partition: &mut Partition, frame: &str) {
+fn assert_agrees(arena: &mut TreeArena, root: NodeId, partition: &mut Partition, frame: &str) {
     let (expected, expected_bounds, expected_count) = walked(arena, root);
     let (actual, actual_bounds, actual_count) = placed(partition, arena, root);
     assert!(
@@ -175,9 +175,9 @@ fn the_retained_partition_matches_the_walk() {
         let mut dice = Dice(seed.wrapping_mul(2_654_435_761).wrapping_add(7));
         let (mut arena, root) = random_tree(&mut dice, 60);
         let mut partition = Partition::default();
-        assert_agrees(&arena, root, &mut partition, "fresh");
+        assert_agrees(&mut arena, root, &mut partition, "fresh");
         // A second frame with no change: the cached path, and the one every idle frame takes.
-        assert_agrees(&arena, root, &mut partition, "unchanged");
+        assert_agrees(&mut arena, root, &mut partition, "unchanged");
 
         // Geometry only: the partition stays cached and must still place correctly.
         let ids: Vec<NodeId> = arena.each_child(root).collect();
@@ -186,17 +186,17 @@ fn the_retained_partition_matches_the_walk() {
             node_rect.x += 3.0;
             arena.get_mut(*id).resolved_rect = node_rect;
         }
-        assert_agrees(&arena, root, &mut partition, "moved");
+        assert_agrees(&mut arena, root, &mut partition, "moved");
 
         // Style: a z-index change rebuilds the partition, and changes the paint layer.
         if let Some(id) = ids.first() {
             arena.edit_style(*id, |style| style.z_index = ZIndex::new(-2));
-            assert_agrees(&arena, root, &mut partition, "z changed");
+            assert_agrees(&mut arena, root, &mut partition, "z changed");
         }
         // Style: a clip makes a plain node a chunk root.
         if let Some(id) = ids.last() {
             arena.edit_style(*id, |style| style.clip = crate::foundation::ClipAxes::BOTH);
-            assert_agrees(&arena, root, &mut partition, "clipped");
+            assert_agrees(&mut arena, root, &mut partition, "clipped");
         }
 
         // Structure: a new isolated child joins the tree, and one leaves it.
@@ -207,7 +207,7 @@ fn the_retained_partition_matches_the_walk() {
         let mut children: Vec<NodeId> = arena.each_child(root).collect();
         children.push(extra_id);
         arena.set_children(root, children.clone());
-        assert_agrees(&arena, root, &mut partition, "inserted");
+        assert_agrees(&mut arena, root, &mut partition, "inserted");
 
         if let Some(id) = children.iter().rev().nth(1).copied() {
             let kept: Vec<NodeId> = arena
@@ -216,7 +216,7 @@ fn the_retained_partition_matches_the_walk() {
                 .collect();
             arena.remove_with(id, |_, _| {});
             arena.set_children(root, kept);
-            assert_agrees(&arena, root, &mut partition, "removed");
+            assert_agrees(&mut arena, root, &mut partition, "removed");
         }
     }
 }

@@ -1,8 +1,6 @@
 // Responsibility: The retained stacking partition — which nodes are chunk roots, cached across frames
 // and placed each frame.
 
-use std::hash::{Hash, Hasher};
-
 use smallvec::SmallVec;
 
 use super::imports::*;
@@ -29,7 +27,12 @@ use super::stacking::{clips_imposed_by, StackFrame, StackingContext, StackWalk};
 /// walk per node.
 #[derive(Default)]
 pub(crate) struct Partition {
+    /// The shape signature this partition was built from, kept so a debug build can still prove the
+    /// epoch right. Release builds never read it.
     signature: Option<u64>,
+    /// The shape epoch this partition was built against: the tree's own count of structural and
+    /// shape-bearing style changes, so a frame that changed nothing rebuilds nothing.
+    epoch: Option<u64>,
     roots: Vec<Root>,
 }
 
@@ -48,13 +51,28 @@ struct Root {
 
 impl Partition {
     /// Brings the partition up to date with `arena` and returns it.
-    pub(crate) fn resolve(&mut self, arena: &TreeArena, root: NodeId) {
-        let signature = shape_signature(arena, root);
-        if self.signature != Some(signature) {
-            self.roots.clear();
-            collect(arena, root, None, &mut SmallVec::new(), &mut self.roots);
-            self.signature = Some(signature);
+    ///
+    /// The question is "did the shape move", and the arena answers it from an epoch folded out of its
+    /// own mutation doors — one comparison per *written* node, rather than a hash over every node in
+    /// the tree. What keeps the epoch honest is the doors themselves (`tree/shape_watch.rs`), and
+    /// what keeps *them* honest is the cross-check below: in a debug build the conservative signature
+    /// is still computed and compared against the one the epoch let us skip.
+    pub(crate) fn resolve(&mut self, arena: &mut TreeArena, root: NodeId) {
+        let epoch = arena.shape_epoch();
+        if self.epoch == Some(epoch) {
+            #[cfg(debug_assertions)]
+            debug_assert_eq!(
+                self.signature,
+                Some(crate::tree::shape_watch::shape_signature(arena, root)),
+                "the shape epoch did not move for a change the partition depends on — a mutation \
+                 door is missing from `tree/shape_watch.rs`"
+            );
+            return;
         }
+        self.roots.clear();
+        collect(arena, root, None, &mut SmallVec::new(), &mut self.roots);
+        self.signature = Some(crate::tree::shape_watch::shape_signature(arena, root));
+        self.epoch = Some(epoch);
     }
 
     /// Places the partition for one frame: origins, bounds and inherited clips.
@@ -198,36 +216,6 @@ fn assemble(
 /// The translation a node's box contributes before its own transform.
 fn place_of(node: &LayoutNode) -> Transform {
     Transform::from_translation(node.resolved_rect.x, node.resolved_rect.y)
-}
-
-/// What the partition is a function of: the shape of the tree, and the style fields the chunk-root
-/// decision and the paint layer read. Rects and transforms are absent on purpose — those are
-/// [`Partition::place`]'s work, not the structure's.
-fn shape_signature(arena: &TreeArena, root: NodeId) -> u64 {
-    let mut hasher = rustc_hash::FxHasher::default();
-    root.packed().hash(&mut hasher);
-    hash_shape(arena, root, &mut hasher);
-    hasher.finish()
-}
-
-fn hash_shape(arena: &TreeArena, parent: NodeId, hasher: &mut rustc_hash::FxHasher) {
-    let mut children = 0u32;
-    for child in arena.each_child(parent) {
-        children += 1;
-        let style = &arena.get(child).style;
-        // Two words per node: its identity, then the four bits and the level that decide whether it
-        // opens a chunk and which layer it lands in. The trailing child count per parent is what
-        // makes nesting part of the signature without a depth counter.
-        hasher.write_u64(child.packed());
-        let mut facts = u64::from(style.z_index.level().cast_unsigned());
-        facts |= u64::from(style.is_overlay) << 32;
-        facts |= u64::from(style.isolate_children) << 33;
-        facts |= u64::from(style.clip.any()) << 34;
-        facts |= u64::from(style.position.is_absolute()) << 35;
-        hasher.write_u64(facts);
-        hash_shape(arena, child, hasher);
-    }
-    hasher.write_u32(children);
 }
 
 #[cfg(test)]
