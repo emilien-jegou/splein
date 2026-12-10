@@ -191,8 +191,22 @@ impl AppConfig {
 
         let ((pw, ph), (lw, lh), scale) = Self::logical_size(&window);
         let engine = self.boot_engine(root_fn, (lw, lh), scale);
-        engine.runtime().borrow_mut().set_on_dirty(move || {
-            _ = proxy.send_event(());
+        engine.runtime().borrow_mut().set_on_dirty({
+            let proxy = proxy.clone();
+            move || {
+                _ = proxy.send_event(());
+            }
+        });
+        // A finished task has queued a result but written no signal, so `on_dirty` cannot fire for
+        // it: applying it needs a frame the completion has to ask for from the worker thread. The
+        // proxy is the ask; the mutex is only what makes it `Sync`, since `send_event` needs `&self`.
+        engine.runtime().borrow_mut().set_wake_handle({
+            let proxy = std::sync::Mutex::new(proxy);
+            move || {
+                if let Ok(proxy) = proxy.lock() {
+                    _ = proxy.send_event(());
+                }
+            }
         });
 
         let phase_started = std::time::Instant::now();

@@ -106,11 +106,18 @@ impl Engine {
         self.scheduler.clock.force(dt);
     }
 
-    /// Whether any animation still wants frames.
+    /// Whether anything still wants frames: animation, a settling presence, moving layout — or a
+    /// task whose result has not arrived yet.
+    ///
+    /// Pending work counts because an idle loop that stopped here would never call `pump_tasks`
+    /// again: a submitted task is a receiver somebody is going to write, and nothing in the tree
+    /// knows about it. With the wake installed it would also be woken, but an application that has
+    /// not installed one must still not sleep through its own work.
     pub fn has_active_motion(&self) -> bool {
         self.scheduler.runtime.borrow().has_active_tickers()
             || self.scheduler.arena.is_settling_presence()
             || self.scheduler.arena.has_layout_motion()
+            || self.scheduler.runtime.borrow().has_pending_tasks()
     }
 
     /// A consistent snapshot of every internal counter, for tests and debug tooling.

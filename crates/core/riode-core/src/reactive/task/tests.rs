@@ -226,3 +226,79 @@ fn the_fallback_runs_the_work_on_the_submitting_thread() {
     assert_eq!(pump_tasks(&runtime), 1);
     assert_eq!(output.get(), 11);
 }
+
+/// A finished task must be able to ask for the frame that applies it.
+///
+/// This is the loading-screen shape: the session is idle — no input, no animation, nothing dirty,
+/// so `pump_tasks` is not called — the worker finishes, and without a wake the result sits in its
+/// slot until something unrelated drives a frame. The wake schedules; it must not apply.
+#[test]
+fn a_completed_task_wakes_an_idle_session() {
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    let _ambient = ambient_guard(&runtime);
+    let wakes = Arc::new(AtomicUsize::new(0));
+    let counter = Arc::clone(&wakes);
+    runtime.borrow_mut().set_wake_handle(move || {
+        counter.fetch_add(1, Ordering::Release);
+    });
+    let output = Signal::new(Rc::clone(&runtime), 0u32);
+
+    let handle = spawn_task(move || 7u32, move |value| output.set(value));
+
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while wakes.load(Ordering::Acquire) == 0 && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert_eq!(
+        wakes.load(Ordering::Acquire),
+        1,
+        "a completed task did not schedule its session"
+    );
+    assert_eq!(
+        output.get(),
+        0,
+        "the wake applied the result instead of scheduling a frame"
+    );
+
+    assert_eq!(pump_tasks(&runtime), 1, "the frame it asked for applied nothing");
+    assert_eq!(output.get(), 7);
+    assert!(
+        !runtime.borrow().has_pending_tasks(),
+        "a spent slot is still registered, so the session never goes idle"
+    );
+    handle.cancel();
+}
+
+/// An application that installed no wake still must not sleep through its own work: a pending task
+/// is a reason to keep the engine awake, not something only the event loop knows about.
+#[test]
+fn pending_work_keeps_the_engine_awake() {
+    use crate::runtime::Engine;
+
+    let mut engine = Engine::headless(200, 100);
+    assert!(!engine.has_active_motion(), "a fresh engine is idle");
+    let runtime = engine.runtime();
+
+    let (release, blocked) = mpsc::channel::<()>();
+    let handle = spawn_task_with(
+        &runtime,
+        move || {
+            blocked.recv().ok();
+            1u32
+        },
+        |_value| {},
+    );
+    assert!(
+        engine.has_active_motion(),
+        "a pending task left the engine reporting itself idle"
+    );
+
+    drop(release);
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while engine.has_active_motion() && Instant::now() < deadline {
+        pump_tasks(&runtime);
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert!(!engine.has_active_motion(), "the task's slot outlived its result");
+    handle.cancel();
+}

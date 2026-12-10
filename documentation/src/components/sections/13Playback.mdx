@@ -19,7 +19,7 @@ pub fn Spinner() -> impl IntoElement {
     });
 
     view! {
-        // the producer, not `.get()`: a plain Transform is a build-time snapshot
+        // the producer, not \`.get()\`: a plain Transform is a build-time snapshot
         <g transform={move || Transform::from_rotation_degrees(angle.get())}>"⟳"</g>
     }
 }`

@@ -11,6 +11,7 @@ use std::any::Any;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 
 /// Source of unique runtime epochs, distinguishing engines thread-safely.
 ///
@@ -162,6 +163,13 @@ pub struct ReactiveRuntime {
     invalidate_stack: Vec<SignalId>,
     next_subscriber_id: usize,
     on_dirty: Option<Rc<dyn Fn()>>,
+    /// The wake a *background* completion may call.
+    ///
+    /// Separate from `on_dirty` for one reason: the closure runs on a worker thread, so it has to be
+    /// `Send + Sync`, and `on_dirty` is an `Rc` of a UI-thread callback. A worker that has just
+    /// queued a result has not written a signal — applying it needs a frame the completion cannot
+    /// otherwise ask for — so this is the one capability that crosses back without touching UI state.
+    wake: Option<Arc<dyn Fn() + Send + Sync>>,
 
     tickers: TickerRegistry,
     /// Mount epoch stamping ticker registrations. Full-tree replacement
@@ -392,6 +400,7 @@ impl ReactiveRuntime {
             pending_roots: FxHashSet::default(),
             next_subscriber_id: 1,
             on_dirty: None,
+            wake: None,
             // Test mode adopted at creation: a runtime created while the
             // pending flag was set skips animation; runtimes created before
             // it never see the flag, so tests cannot race each other.
@@ -565,6 +574,29 @@ impl ReactiveRuntime {
     /// Sets global invalidation callback invoked whenever subscribers become dirty.
     pub fn set_on_dirty<F: Fn() + 'static>(&mut self, hook: F) {
         self.on_dirty = Some(Rc::new(hook));
+    }
+
+    /// Installs the wake a completed task calls from its worker thread.
+    ///
+    /// The application's door: it owns the event loop, so it is the only level that can ask for a
+    /// frame from another thread. `Send + Sync` is the whole contract — the closure may run on any
+    /// worker, it must not touch UI state, and it must schedule the session rather than pump it.
+    pub fn set_wake_handle<F: Fn() + Send + Sync + 'static>(&mut self, wake: F) {
+        self.wake = Some(Arc::new(wake));
+    }
+
+    /// The installed wake, for a task about to hand its result to a worker.
+    pub(crate) fn wake_handle(&self) -> Option<Arc<dyn Fn() + Send + Sync>> {
+        self.wake.clone()
+    }
+
+    /// Whether a spawned task has not produced its result yet.
+    ///
+    /// An idle loop has to treat pending work as a reason to stay awake: a slot is a receiver
+    /// somebody is still going to write, and nothing else in the tree knows about it.
+    #[must_use]
+    pub fn has_pending_tasks(&self) -> bool {
+        !self.task_slots.is_empty()
     }
 
     /// Registers a frame-driven ticker under the current mount epoch.

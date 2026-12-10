@@ -146,6 +146,7 @@ where
 {
     let (tx, rx) = mpsc::channel::<T>();
     let stamp = Arc::new(AtomicU64::new(UNSENT));
+    let wake = runtime.borrow().wake_handle();
     let (id, clock, control) = {
         let mut rt = runtime.borrow_mut();
         let id = rt.alloc_task();
@@ -172,6 +173,12 @@ where
         // value no completed worker can hold.
         stamp.store(clock.fetch_add(1, Ordering::AcqRel) + 1, Ordering::Release);
         drop(tx.send(value));
+        // The frame that would apply this result does not exist yet, and no signal has been
+        // written, so nothing the UI thread watches can ask for one. The wake is the only thing
+        // that crosses back — and it only schedules, it never applies.
+        if let Some(wake) = wake {
+            wake();
+        }
     }));
 
     TaskHandle {
