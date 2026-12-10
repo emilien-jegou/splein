@@ -111,3 +111,60 @@ fn a_job_the_pool_never_admits_is_given_up_on_out_loud() {
     assert_eq!(pump_tasks(&runtime), 0);
     handle.cancel();
 }
+
+/// A long-running job can see its own cancellation and stop where it is safe to.
+///
+/// `cancel` cannot pre-empt user code — nothing can, safely — so the protocol is a flag the work
+/// polls. This is the shape a multi-step download uses: check between chunks, return what you have.
+#[test]
+fn a_running_job_stops_when_it_sees_its_token_cancelled() {
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    let _ambient = ambient_guard(&runtime);
+    let chunks = Arc::new(AtomicUsize::new(0));
+    let stopped = Arc::new(AtomicUsize::new(0));
+
+    let work_chunks = Arc::clone(&chunks);
+    let work_stopped = Arc::clone(&stopped);
+    let handle = spawn_task_cooperative(
+        &runtime,
+        move |token| {
+            for _ in 0..2000 {
+                work_chunks.fetch_add(1, Ordering::Relaxed);
+                if token.is_cancelled() {
+                    work_stopped.fetch_add(1, Ordering::Relaxed);
+                    return 0u32;
+                }
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            2000
+        },
+        |_value| {},
+    );
+
+    // Pumping admits the job if the pool was busy when it was submitted; it also keeps this probe
+    // from depending on what else the shared pool is doing.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while chunks.load(Ordering::Acquire) == 0 && Instant::now() < deadline {
+        pump_tasks(&runtime);
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert!(
+        chunks.load(Ordering::Acquire) > 0,
+        "the job never reached a worker, so there was nothing to cancel"
+    );
+    handle.cancel();
+
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while stopped.load(Ordering::Acquire) == 0 && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert_eq!(
+        stopped.load(Ordering::Acquire),
+        1,
+        "the job never observed its own cancellation"
+    );
+    assert!(
+        chunks.load(Ordering::Acquire) < 2000,
+        "a cancelled job ran every chunk anyway"
+    );
+}

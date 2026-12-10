@@ -142,6 +142,9 @@ pub use prop::{IntoProp, Prop, PropDefault, PropIdentity};
 pub use readable::{Readable, SignalRead};
 pub use runtime::{run_post_layout, tick, PostLayoutId, ReactiveRuntime};
 pub use signal::Signal;
-pub use task::{pump_tasks, spawn_task, spawn_task_with, AsyncValue, TaskHandle, TaskId};
+pub use task::{
+    pump_tasks, spawn_task, spawn_task_cooperative, spawn_task_cooperative_here, spawn_task_with,
+    AsyncValue, TaskHandle, TaskId, TaskToken,
+};
 pub use ticker::Ticker;
 pub use velocity::VelocityExt;

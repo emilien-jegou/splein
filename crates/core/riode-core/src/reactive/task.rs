@@ -1,7 +1,11 @@
 // Responsibility: Off-thread tasks whose results are applied on the UI thread.
 
+#[path = "task/deferred.rs"]
+mod deferred;
 #[path = "task/pool.rs"]
 mod pool;
+
+pub(crate) use deferred::{DeferredJobs, DEFER_FRAMES};
 
 use super::ambient;
 use super::runtime::ReactiveRuntime;
@@ -16,55 +20,6 @@ pub enum AsyncValue<T> {
     Loading,
     Ready(T),
     Failed(String),
-}
-
-/// How many frames a job the pool refused may wait for admission.
-///
-/// A bound rather than an unbounded retry: a saturated pool that never drains must end in a named
-/// refusal, not in a job that is still "pending" minutes later and a session that never goes idle.
-const DEFER_FRAMES: u8 = 120;
-
-/// The jobs this session could not hand to the pool yet.
-///
-/// The pool refuses admission when its queue is full or no worker could start; the refusal comes
-/// back here because the alternative — running user work on the UI thread — changes what a program
-/// does under load. A parked job keeps its slot, so `has_pending_tasks` stays true and frames keep
-/// coming; each frame offers it again, and after [`DEFER_FRAMES`] the session gives up on it out
-/// loud rather than silently.
-#[derive(Default)]
-pub(crate) struct DeferredJobs {
-    parked: Vec<(TaskId, pool::Deferred, u8)>,
-}
-
-impl DeferredJobs {
-    /// Parks `job` for `id`. False when the backlog is already at the pool's cap: the session does
-    /// not become a second unbounded queue.
-    fn park(&mut self, id: TaskId, job: pool::Deferred) -> bool {
-        if self.parked.len() >= pool::QUEUE_CAP {
-            return false;
-        }
-        self.parked.push((id, job, DEFER_FRAMES));
-        true
-    }
-
-    fn len(&self) -> usize {
-        self.parked.len()
-    }
-
-    /// Offers every parked job to the pool again, returning the tasks it gave up on.
-    fn retry(&mut self) -> Vec<TaskId> {
-        let mut rejected = Vec::new();
-        let mut still = Vec::with_capacity(self.parked.len());
-        for (id, job, budget) in self.parked.drain(..) {
-            match pool::admit(job) {
-                Ok(()) => {}
-                Err(job) if budget > 1 => still.push((id, job, budget - 1)),
-                Err(_) => rejected.push(id),
-            }
-        }
-        self.parked = still;
-        rejected
-    }
 }
 
 /// Identity of one spawned task.
@@ -138,6 +93,26 @@ pub(crate) struct TaskControl {
     cancelled: AtomicBool,
 }
 
+/// A running task's view of its own cancellation.
+///
+/// The explicit half of the protocol: cancelling a task that has *not* started prevents it, but a
+/// task already inside `work` cannot be interrupted from outside — pre-empting user code is not
+/// something a thread can do safely. So the closure is given the flag and decides where it is safe
+/// to stop, which is the only cooperative form that does not lie about what happened.
+///
+/// Cheap to clone and to poll: an atomic load, safe to check in a loop.
+#[derive(Clone)]
+pub struct TaskToken {
+    control: Arc<TaskControl>,
+}
+
+impl TaskToken {
+    #[must_use]
+    pub fn is_cancelled(&self) -> bool {
+        self.control.is_cancelled()
+    }
+}
+
 impl TaskControl {
     fn new() -> Self {
         Self {
@@ -193,6 +168,24 @@ where
     F: FnOnce() -> T + Send + 'static,
     A: FnOnce(T) + 'static,
 {
+    spawn_task_cooperative(runtime, move |_token| work(), apply)
+}
+
+/// [`spawn_task_with`] for work that wants to stop early when it is cancelled.
+///
+/// The token is the only way cancellation reaches a running job: `TaskHandle::cancel` sets the flag,
+/// and a job that checks it can return whatever "I stopped" means to its applier. A job that never
+/// checks it simply runs to completion, which is the behaviour every existing caller already has.
+pub fn spawn_task_cooperative<T, F, A>(
+    runtime: &Rc<RefCell<ReactiveRuntime>>,
+    work: F,
+    apply: A,
+) -> TaskHandle
+where
+    T: Send + 'static,
+    F: FnOnce(TaskToken) -> T + Send + 'static,
+    A: FnOnce(T) + 'static,
+{
     let (tx, rx) = mpsc::channel::<T>();
     let stamp = Arc::new(AtomicU64::new(UNSENT));
     let wake = runtime.borrow().wake_handle();
@@ -217,7 +210,10 @@ where
         if work_control.is_cancelled() {
             return;
         }
-        let value = work();
+        let token = TaskToken {
+            control: Arc::clone(&work_control),
+        };
+        let value = work(token);
         // Stamped before the send and counted from one, so `UNSENT` stays a
         // value no completed worker can hold.
         stamp.store(clock.fetch_add(1, Ordering::AcqRel) + 1, Ordering::Release);
@@ -256,9 +252,22 @@ where
     F: FnOnce() -> T + Send + 'static,
     A: FnOnce(T) + 'static,
 {
-    let runtime = ambient::current_runtime()
-        .expect("spawn_task requires an ambient runtime; run inside an engine frame or guard");
-    spawn_task_with(&runtime, work, apply)
+    spawn_task_with(&ambient_runtime(), work, apply)
+}
+
+/// [`spawn_task_cooperative`] against the ambient runtime.
+pub fn spawn_task_cooperative_here<T, F, A>(work: F, apply: A) -> TaskHandle
+where
+    T: Send + 'static,
+    F: FnOnce(TaskToken) -> T + Send + 'static,
+    A: FnOnce(T) + 'static,
+{
+    spawn_task_cooperative(&ambient_runtime(), work, apply)
+}
+
+fn ambient_runtime() -> Rc<RefCell<ReactiveRuntime>> {
+    ambient::current_runtime()
+        .expect("spawn_task requires an ambient runtime; run inside an engine frame or guard")
 }
 
 /// Drops a task the session will never run, and says so once per rejection.
