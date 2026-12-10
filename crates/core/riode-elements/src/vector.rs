@@ -276,7 +276,7 @@ mod vector_tests {
     use super::*;
     use riode_core::foundation::{Constraints, Point};
     use riode_core::scene::SceneChunk;
-    use riode_core::tree::NodeState;
+    
     use riode_elements_macros::view;
 
     #[test]
@@ -345,7 +345,7 @@ mod vector_tests {
         );
         // The builder path, where the leaf's own contract is assertable:
         // a box-less vec sizes to its path's bounds.
-        let def = vec::build()
+        let def = build()
             .d("M 0 0 L 100 0 L 100 50 Z")
             .fill(0xFF3366)
             .into_leaf();

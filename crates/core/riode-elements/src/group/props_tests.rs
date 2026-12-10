@@ -123,7 +123,7 @@ fn filter_literals_lower_into_a_composite_chain_in_order() {
     let cx = Cx::new(Rc::clone(&runtime));
 
     let def = cx.enter_keyed("filter_grammar", || {
-        use riode_primitives::props::filter;
+        
         view! {
             <g filter="grayscale, saturate 0.5, hue-rotate 90deg" />
         }
@@ -148,7 +148,7 @@ fn a_filter_prop_lands_in_the_composite_chain() {
 
     let def = cx.enter_keyed("filter_prop", || {
         use riode_primitives::primitives::effects::ColorMatrix;
-        use riode_primitives::props::filter;
+        
         view! { <g filter={ColorMatrix::saturate(0.5)} /> }.into_def()
     });
 

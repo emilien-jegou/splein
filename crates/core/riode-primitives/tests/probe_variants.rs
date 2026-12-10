@@ -2,9 +2,6 @@
 use riode_elements_macros::view;
 // Marker types the lowered generics name: `prop::<fill>` needs `fill` in
 // scope, and the shadow grammar's ctor references the `shadow` marker.
-use riode_primitives::fill::fill;
-use riode_primitives::props::outline;
-use riode_primitives::props::shadow;
 
 #[test]
 fn bare_hex_lowers_to_the_colour_ctor() {

@@ -9,7 +9,6 @@
 
 use riode_core::dsl::IntoElement;
 use riode_core::dsl::element::Element;
-use riode_core::foundation::{Size, Sizing};
 use riode_core::reactive::prop::Prop;
 use riode_core::reactive::{Cx, ReactiveRuntime, use_signal};
 use riode_core::runtime::Engine;

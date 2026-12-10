@@ -8,7 +8,6 @@
 //! (`fill` in surface, `shadow` in underlay, `outline` after children).
 
 use riode_elements_macros::view;
-use riode_primitives::props::{fill, outline, shadow};
 
 #[test]
 fn fill_takes_a_linear_gradient_literal() {

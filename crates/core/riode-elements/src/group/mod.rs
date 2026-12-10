@@ -970,7 +970,7 @@ impl GroupElement {
     pub fn flow_wrap(mut self, w: impl IntoProp<FlowWrap>) -> Self {
         let base = self.layout.flow_wrap;
         let current = self.flow.flow_wrap.take();
-        self.flow.flow_wrap = crate::group::flow_overrides::flow_field(&self.condition(), current, base, w);
+        self.flow.flow_wrap = flow_overrides::flow_field(&self.condition(), current, base, w);
         self
     }
     pub fn layout_presence<P: IntoProp<LayoutPresence>>(mut self, p: P) -> Self {
@@ -1340,7 +1340,8 @@ impl GroupElement {
                     clip_parts.fold(clip_base),
                     overscroll_base.evaluate(),
                 );
-                let mut current = DynamicGroupLayout {
+                
+                DynamicGroupLayout {
                     padding: padding.evaluate(),
                     margin: margin.evaluate(),
                     layout: flow.fold(flow_base),
@@ -1353,8 +1354,7 @@ impl GroupElement {
                     isolate_children: isolate_children.evaluate(),
                     is_overlay: is_overlay.evaluate(),
                     ..base.clone()
-                };
-                current
+                }
             }) as Rc<dyn Fn() -> DynamicGroupLayout>
         });
         AuxBindings {

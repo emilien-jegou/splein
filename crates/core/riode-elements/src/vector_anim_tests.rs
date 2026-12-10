@@ -64,7 +64,7 @@ fn a_signal_progress_evaluates_at_build_time() {
     // same read against a bare runtime yields the current value.
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     let progress = Signal::new(Rc::clone(&runtime), 0.25);
-    let revealed = element().reveal(progress.clone());
+    let revealed = element().reveal(progress);
     assert_eq!(revealed.stroke.expect("stroke").pattern()[0], 25.0);
     progress.set(0.75);
     let revealed = element().reveal(progress);

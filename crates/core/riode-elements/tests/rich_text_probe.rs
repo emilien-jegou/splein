@@ -25,7 +25,7 @@ use riode_elements_macros::view;
 #[derive(Default)]
 struct GlyphProbe {
     commands: usize,
-    colours: Vec<riode_core::foundation::Color>,
+    colours: Vec<Color>,
     glyphs: usize,
 }
 
@@ -44,7 +44,7 @@ impl SceneSink for GlyphProbe {
 }
 
 fn compiled(paragraph: Element) -> GlyphProbe {
-    riode_elements::text::load_font(riode_elements::text::DEFAULT_FONT);
+    load_font(DEFAULT_FONT);
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     runtime.borrow_mut().begin_build_window();
     let cx = Cx::new(Rc::clone(&runtime));
@@ -96,7 +96,7 @@ fn a_plain_paragraph_paints_one_command() {
     let probe = compiled(
         build()
             .fs(14.0)
-            .color(riode_core::foundation::Color::from(0xE4E4E7))
+            .color(Color::from(0xE4E4E7))
             .append("just one style")
             .into_element(),
     );
@@ -108,16 +108,16 @@ fn the_builder_path_splits_two_colours_the_same_way() {
     let probe = compiled(
         build()
             .fs(14.0)
-            .color(riode_core::foundation::Color::from(0xE4E4E7))
+            .color(Color::from(0xE4E4E7))
             .append("By continuing you agree to the ")
-            .append_span("Terms", riode_elements::text::config::TextSpan::default().weight(600))
+            .append_span("Terms", TextSpan::default().weight(600))
             .append(" and the ")
-            .append_span("Privacy Policy", riode_elements::text::config::TextSpan::default().color(riode_core::foundation::Color::from(0x6366F1)))
+            .append_span("Privacy Policy", TextSpan::default().color(Color::from(0x6366F1)))
             .append(".")
             .into_element(),
     );
     assert_eq!(probe.commands, 2, "builder path: {}", probe.commands);
-    assert_eq!(probe.glyphs > 0, true, "the run carries glyphs");
+    assert!(probe.glyphs > 0, "the run carries glyphs");
 }
 
 // ── Interactive spans (T5.3, on:click) ─────────────────────────────────────

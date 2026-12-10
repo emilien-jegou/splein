@@ -20,8 +20,6 @@ use riode_core::dsl::IntoElement;
 use riode_core::reactive::{Cx, ReactiveRuntime, Signal};
 use riode_core::runtime::Engine;
 use riode_elements_macros::view;
-use riode_macros::component;
-use riode_primitives::props::fill;
 
 /// The compile claim: `else if`, an `else`, multiple siblings per body, and a body inside another
 /// control chain. Nesting matters because each body re-enters the expansion with its own control
@@ -186,7 +184,7 @@ fn keyed_rows(rows: Vec<u32>) -> Vec<String> {
         cx.enter_keyed("root", || {
             view! {
                 <col w=240.0 h=120.0>
-                    for row in items.get() key={|row: &u32| *row} {
+                    for _row in items.get() key={|row: &u32| *row} {
                         <text>"row"</text>
                     }
                 </col>

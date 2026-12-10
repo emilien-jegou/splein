@@ -1,7 +1,7 @@
 // Responsibility: Inherent fluent typography and layout modifier methods on TextElement.
 
 use super::{CaretTheme, SplitGranularity, TextElement};
-use riode_core::foundation::{BlendMode, Color, Chain};
+use riode_core::foundation::{Color, Chain};
 use riode_core::reactive::prop::IntoProp;
 use riode_core::scene::glyph_shadow::GlyphShadow;
 
@@ -86,13 +86,13 @@ impl TextElement {
     }
 
     /// Fill material painted behind selected glyph ranges (needs `selectable`).
-    pub fn selection_fill(mut self, fill: impl IntoProp<Chain>) -> Self {
+    pub fn selection_fill(self, fill: impl IntoProp<Chain>) -> Self {
         self.prop::<super::props::text_selection_fill>(fill)
     }
 
     /// Material painted as the caret while this run owns the content selection
     /// and its span is collapsed (needs `selectable`).
-    pub fn caret_fill(mut self, fill: impl IntoProp<Chain>) -> Self {
+    pub fn caret_fill(self, fill: impl IntoProp<Chain>) -> Self {
         self.prop::<super::props::text_caret_fill>(fill)
     }
 

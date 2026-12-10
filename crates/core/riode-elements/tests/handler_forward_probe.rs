@@ -25,7 +25,7 @@ mod probe {
     /// The record a component takes whole: one member per event it forwards.
     #[derive(Props)]
     #[props(default_namespace = "on")]
-    pub struct Listener {
+    pub(crate) struct Listener {
         pub pointer_down: riode_core::input::Callback<PointerEvent>,
     }
 

@@ -16,7 +16,7 @@ use riode_core::foundation::Color;
 use riode_core::reactive::{ambient_guard, Cx, ReactiveRuntime, Signal};
 use riode_elements_macros::view;
 use riode_primitives::fill::{fill, Paint};
-use riode_primitives::props::{mask, outline, shadow, shape, stroke};
+use riode_primitives::props::{mask, outline, shape, stroke};
 
 /// The DSL claim, as a function that has to compile: the attribute takes a producer, and the marker
 /// is resolved by name from the same table a literal goes through.

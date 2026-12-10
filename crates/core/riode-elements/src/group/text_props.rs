@@ -4,7 +4,7 @@ use super::imports::*;
 use super::GroupElement;
 use riode_core::dsl::element::{Element, IntoElement};
 use riode_core::dsl::ChildSegment;
-use riode_core::dsl::prop::{IntoProp, Prop, Px};
+use riode_core::dsl::prop::{IntoProp, Prop};
 use riode_core::foundation::{BlendMode, Chain, Color};
 use riode_core::scene::glyph_shadow::GlyphShadow;
 
@@ -24,7 +24,7 @@ impl GroupElement {
     ///
     /// The same entry `text:fs=30` writes, under the gate — so a container's run re-shapes when the
     /// bit flips, and going off restates the base value rather than freezing the last arm.
-    pub fn text_prop_when<P: crate::text::TextViewProp>(
+    pub fn text_prop_when<P: text::TextViewProp>(
         self,
         condition: impl Fn() -> bool + 'static,
         value: impl IntoProp<P::Args>,

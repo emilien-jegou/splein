@@ -54,8 +54,8 @@ mod blocked {
     }
 }
 
-use blocked::{Gate, GateProps};
-use panel::{Panel, PanelProps};
+use blocked::GateProps;
+use panel::PanelProps;
 
 /// The page: a box the full size of the window, whose children are the signal's answer.
 fn box_def(key: Option<&str>, children: Vec<ChildSegment>) -> GroupDef {

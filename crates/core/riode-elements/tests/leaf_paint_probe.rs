@@ -79,7 +79,7 @@ fn the_tag_spelling_is_the_same_value() {
     use riode_elements_macros::view;
 
     let element = view! { <vec rounded=8 d="M 0 0 L 10 0" /> };
-    let _: riode_core::dsl::Element = element.into_element();
+    let _: Element = element.into_element();
 }
 
 /// A prop the leaf builder owns keeps its own setter: `clip` is a field, not a stage.

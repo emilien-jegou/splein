@@ -4,7 +4,6 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use riode_core::a11y::{ControlState, Role};
-use riode_core::dsl::element::IntoElement;
 use riode_core::dsl::group_def::GroupDef;
 use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_elements_macros::view;

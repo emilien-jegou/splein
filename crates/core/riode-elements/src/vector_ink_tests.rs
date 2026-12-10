@@ -35,11 +35,11 @@ fn a_filled_path_reaches_nothing() {
     let adapter = LeafAdapter::new(
         VectorShape,
         VectorConfig {
-            path: std::sync::Arc::new(
-                riode_core::foundation::path::PathData::parse("M 0 0 L 100 0 L 100 50 Z")
+            path: Arc::new(
+                PathData::parse("M 0 0 L 100 0 L 100 50 Z")
                     .expect("path"),
             ),
-            fill: riode_core::foundation::Color::BLACK,
+            fill: Color::BLACK,
             stroke: None,
         },
     );
@@ -51,13 +51,13 @@ fn a_filled_path_reaches_nothing() {
 
 fn config_with_stroke(width: f32) -> VectorConfig {
     VectorConfig {
-        path: std::sync::Arc::new(
-            riode_core::foundation::path::PathData::parse("M 0 0 L 100 0 L 100 50 Z").expect("path"),
+        path: Arc::new(
+            PathData::parse("M 0 0 L 100 0 L 100 50 Z").expect("path"),
         ),
-        fill: riode_core::foundation::Color::BLACK,
-        stroke: Some(riode_core::foundation::path::PathStroke::new(
+        fill: Color::BLACK,
+        stroke: Some(PathStroke::new(
             width,
-            riode_core::foundation::Color::WHITE,
+            Color::WHITE,
         )),
     }
 }

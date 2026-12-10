@@ -25,7 +25,7 @@ pub(crate) struct ClipParts {
 
 impl ClipParts {
     /// Records one statement, composing the arm when a condition is in force.
-    pub fn push(&mut self, axis: ClipAxis, gate: &Option<Rc<dyn Fn() -> bool>>, value: bool) {
+    pub(crate) fn push(&mut self, axis: ClipAxis, gate: &Option<Rc<dyn Fn() -> bool>>, value: bool) {
         let stated = match gate.clone() {
             None => Prop::Static(Some(value)),
             Some(condition) => Prop::dynamic(move || condition().then_some(value)),
@@ -34,7 +34,7 @@ impl ClipParts {
     }
 
     /// The base with every statement applied, later ones winning on the axes they name.
-    pub fn fold(&self, mut axes: ClipAxes) -> ClipAxes {
+    pub(crate) fn fold(&self, mut axes: ClipAxes) -> ClipAxes {
         for (axis, part) in &self.parts {
             let Some(on) = part.evaluate() else { continue };
             axes = match axis {
@@ -47,7 +47,7 @@ impl ClipParts {
     }
 
     /// Whether any statement can move without the calling body running again.
-    pub fn is_live(&self) -> bool {
+    pub(crate) fn is_live(&self) -> bool {
         self.parts.iter().any(|(_, part)| part.is_dynamic())
     }
 }

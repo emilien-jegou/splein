@@ -31,7 +31,7 @@ impl PlacementOverrides {
     /// An anchor forces `absolute`: a box placed by its anchor and left in the flow would be both, and
     /// the layout would have to pick. The rule lives here rather than in each setter so an arm and a
     /// plain write cannot disagree about it.
-    pub fn resolve(
+    pub(crate) fn resolve(
         &self,
         position: Position,
         anchor: Option<Anchor>,
@@ -57,7 +57,7 @@ impl PlacementOverrides {
     }
 
     /// Whether any field can move without the calling body running again.
-    pub fn is_live(&self) -> bool {
+    pub(crate) fn is_live(&self) -> bool {
         self.position.as_ref().is_some_and(Prop::is_dynamic)
             || self.anchor.as_ref().is_some_and(Prop::is_dynamic)
             || self.aspect_ratio.as_ref().is_some_and(Prop::is_dynamic)

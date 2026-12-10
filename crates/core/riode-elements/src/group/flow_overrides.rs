@@ -32,7 +32,7 @@ impl FlowOverrides {
     ///
     /// Called once at build (the static path) and once per layout drain (the snapshot), so a static
     /// write costs the same one fold it always did and a live one is re-folded.
-    pub fn fold(&self, mut layout: LayoutConfig) -> LayoutConfig {
+    pub(crate) fn fold(&self, mut layout: LayoutConfig) -> LayoutConfig {
         if let Some(prop) = &self.direction {
             layout.direction = prop.evaluate();
         }
@@ -58,7 +58,7 @@ impl FlowOverrides {
     }
 
     /// Whether any field can move without the calling body running again.
-    pub fn is_live(&self) -> bool {
+    pub(crate) fn is_live(&self) -> bool {
         [
             self.direction.as_ref().is_some_and(Prop::is_dynamic),
             self.distribution.as_ref().is_some_and(Prop::is_dynamic),

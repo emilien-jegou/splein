@@ -19,8 +19,8 @@ mod probe {
 
     #[component]
     pub fn Mixer(
-        volume: f32,
-        #[prop(default = 0.8)] gain: f32,
+        _volume: f32,
+        #[prop(default = 0.8)] _gain: f32,
         #[prop(default)] muted: bool,
         #[grammar(paint)] tint: Option<String>,
         children: Vec<riode_core::__contract::Element>,
@@ -29,7 +29,7 @@ mod probe {
         view! { <g /> }
     }
 
-    pub fn manifest() -> &'static [ComponentArg] {
+    pub(crate) fn manifest() -> &'static [ComponentArg] {
         MixerProps::MANIFEST
     }
 }

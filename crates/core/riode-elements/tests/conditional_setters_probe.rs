@@ -21,7 +21,6 @@ use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;
 use riode_core::scene::command::SceneCommand;
 use riode_elements::group::{group, GroupElement};
-use riode_elements::scroll::ScrollAxis;
 
 fn always() -> bool {
     true

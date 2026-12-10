@@ -614,7 +614,7 @@ mod named_prop_tests {
         let runtime = Rc::new(std::cell::RefCell::new(ReactiveRuntime::default()));
         let _ambient = ambient_guard(&runtime);
         let tint = Signal::new(Rc::clone(&runtime), Color::BLACK);
-        let read = tint.clone();
+        let read = tint;
         let leaf = text("live ink").color(move || read.get()).into_leaf();
         assert!(leaf.paint_dynamic, "a producer opens the paint binding");
 

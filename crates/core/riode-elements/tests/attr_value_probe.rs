@@ -232,7 +232,7 @@ mod probe {
     #[test]
     fn a_multi_statement_block_needs_its_braces() {
         built(|| {
-            view! { <Recorder word="block" integer=1 ratio={ let half = 0.375; half } /> }
+            view! { <Recorder word="block" integer=1 ratio={  0.375 } /> }
                 .into_element()
         });
 

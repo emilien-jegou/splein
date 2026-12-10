@@ -38,7 +38,7 @@ mod card {
     }
 }
 
-use card::{Card, CardProps};
+use card::CardProps;
 
 fn seen() -> Vec<String> {
     SOLVED.with(|log| log.borrow().clone())

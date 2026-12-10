@@ -56,7 +56,7 @@ mod component_child {
                     Status::Loading => { <text>"…"</text> }
                     _ => { }
                 }
-                for row in rows.get() key={|row: &u32| *row} {
+                for _row in rows.get() key={|row: &u32| *row} {
                     <text>"row"</text>
                 }
             </Card>

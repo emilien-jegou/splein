@@ -266,13 +266,13 @@ mod probe {
 
 
     #[derive(Clone, PartialEq)]
-    pub enum Flavor {
+    pub(crate) enum Flavor {
         Narrow,
         Wide,
     }
 
     #[derive(Clone)]
-    pub struct Item {
+    pub(crate) struct Item {
         pub kind: Flavor,
         pub width: f32,
     }

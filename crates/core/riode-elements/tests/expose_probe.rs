@@ -110,7 +110,7 @@ mod probe {
         let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
         runtime.borrow_mut().begin_build_window();
         let cx = Cx::new(Rc::clone(&runtime));
-        let handle = <MeterAxes as riode_core::dsl::axis::AxesGroup>::handle(&MeterAxes::default());
+        let handle = <MeterAxes as AxesGroup>::handle(&MeterAxes::default());
         let minted = handle.clone();
         let root: Element = cx.enter_keyed("meter", || MeterProps::props().axes(minted).build());
         let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 400, 400);
@@ -145,7 +145,7 @@ mod probe {
         let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
         runtime.borrow_mut().begin_build_window();
         let cx = Cx::new(Rc::clone(&runtime));
-        let handle = <PanelAxes as riode_core::dsl::axis::AxesGroup>::handle(&PanelAxes::default());
+        let handle = <PanelAxes as AxesGroup>::handle(&PanelAxes::default());
         let minted = handle.clone();
         let root: Element =
             cx.enter_keyed("panel", || PanelProps::props().axes(minted).build());

@@ -24,7 +24,6 @@ use riode_core::scene::{chunk_base, PlacedClip, PlacedGlyphs, PlacedImage, Place
 use riode_elements_macros::view;
 // The grammar markers a group prop resolves in the caller's scope, exactly as an app's file
 // would: `view!` emits `shadow::__prop!(…)` and `fill::__prop!(…)` for the paint shorthands.
-use riode_primitives::props::{fill, shadow};
 
 /// Counts the material stamps the compiled scene draws.
 struct MaterialProbe {
@@ -83,7 +82,7 @@ macro_rules! body {
 /// box declares a `hovered` axis — the bit `Engine::pin_axis` and the router both write.
 fn measured(build: impl FnOnce(&Cx) -> riode_core::dsl::Element) -> (usize, bool) {
     let engine = mounted(build);
-    let declared = engine.with_arena(|arena, root| hovered_declared(arena, root));
+    let declared = engine.with_arena(hovered_declared);
     (compiled_materials(&engine), declared)
 }
 

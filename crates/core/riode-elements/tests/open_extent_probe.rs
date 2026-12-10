@@ -10,7 +10,7 @@ use riode_core::reactive::{Cx, ReactiveRuntime, Signal};
 use riode_core::runtime::Engine;
 use riode_elements::scroll::{open_extent, scroll_area, ExtentAxis, ScrollTrack, ScrollViewProps};
 use riode_elements::ScrollView_attr;
-use probe::{Feed, FeedProps};
+use probe::FeedProps;
 use riode_elements_macros::view;
 use riode_macros::component;
 
@@ -37,7 +37,7 @@ mod probe {
     #[component]
     pub fn Feed() -> impl IntoElement {
         let offset = use_signal(0.0f32);
-        OFFSET.with(|slot| *slot.borrow_mut() = Some(offset.clone()));
+        OFFSET.with(|slot| *slot.borrow_mut() = Some(offset));
         let height = open_extent(
             scroll_area(),
             ScrollTrack::uniform(ROW_H),
@@ -81,7 +81,7 @@ fn an_open_axis_states_an_extent_that_only_grows() {
     let cx = Cx::new(Rc::clone(&runtime));
     let root = cx.enter_keyed("root", || view! { <Feed /> }.into_element());
     let offset = OFFSET
-        .with(|slot| slot.borrow().clone())
+        .with(|slot| *slot.borrow())
         .expect("the probe's component ran and kept its offset");
     let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 600, 400);
     runtime.borrow_mut().end_build_window(true);
