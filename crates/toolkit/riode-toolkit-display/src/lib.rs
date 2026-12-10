@@ -11,10 +11,8 @@ pub use sysfs::{read_backlight, read_backlights, read_led, read_leds, Backlight,
 #[cfg(feature = "ddc")]
 pub use ddc::{ddc_monitors, set_ddc_brightness, DdcMonitor};
 
-use riode_core::reactive::ReactiveRuntime;
 use riode_toolkit_common::Bridge;
 use riode_toolkit_common::use_runtime;
-use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::thread;

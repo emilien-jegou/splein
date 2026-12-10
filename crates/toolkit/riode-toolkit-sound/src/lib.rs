@@ -10,9 +10,7 @@ pub use head::{Sound, SoundEvent};
 pub use peaks::{Observation, PeakSample, Peaks};
 pub use types::{NodeKind, SoundNode, VolumeProps};
 
-use riode_core::reactive::ReactiveRuntime;
 use riode_toolkit_common::{use_runtime, Availability, Bridge};
-use std::cell::RefCell;
 use std::rc::Rc;
 use std::thread;
 use std::time::Duration;

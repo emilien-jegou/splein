@@ -15,11 +15,8 @@ mod imports {
     };
     pub(super) use crate::renderer::layers::{
         FilterSlotSpec, LayerPool, LayerSlot, LayerTarget, MipBindings, OpenLayer,
-        RetainComposite, RetainedKey,
+        RetainComposite, RetainedKey, retained_extent,
     };
-    /// Only the slot/target agreement test reads it; an always-on re-export is a warning.
-    #[cfg(test)]
-    pub(super) use crate::renderer::layers::retained_extent;
     pub(super) use crate::renderer::material_runner::{
         Capture, CaptureRect, MaterialRunner, SurfaceDraw,
     };

@@ -229,13 +229,13 @@ pub(crate) fn element_expr(el: &Element, flow: &FlowTables) -> syn::Result<Token
     // through the body to the router.
     let (axis_conditions, cond_exposed, axis_assertions) = component_axis_arms(el, &tag);
     let reads_an_axis = el.attributes().iter().any(|a| match a {
-        rstml::node::NodeAttribute::Attribute(attr) => {
+        NodeAttribute::Attribute(attr) => {
             crate::engine::generic::value_reads_axis(attr)
         }
-        rstml::node::NodeAttribute::Conditional(cond) => cond
+        NodeAttribute::Conditional(cond) => cond
             .attributes
             .iter()
-            .any(|nested| matches!(nested, rstml::node::NodeAttribute::Attribute(attr) if crate::engine::generic::value_reads_axis(attr))),
+            .any(|nested| matches!(nested, NodeAttribute::Attribute(attr) if crate::engine::generic::value_reads_axis(attr))),
         _ => false,
     });
     let has_axis_work = !axis_conditions.is_empty() || !overrides.is_empty() || reads_an_axis;

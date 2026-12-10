@@ -227,7 +227,7 @@ fn parse_stage_list(content: ParseStream<'_>) -> syn::Result<Grammar> {
     content.parse::<Token![,]>()?;
     // `solid = <path>`: the stage a colour string names, so one slot can be written as a list, a
     // producer, or a colour.
-    let keyword = Ident::parse_any(&content)?;
+    let keyword = Ident::parse_any(content)?;
     if keyword != "solid" {
         return Err(syn::Error::new(
             keyword.span(),

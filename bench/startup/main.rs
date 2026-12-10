@@ -55,6 +55,6 @@ fn main() {
     config
         .hot_reload(false)
         .extension(extension)
-        .run(|| view::Page());
+        .run(view::Page);
     handle.finish();
 }

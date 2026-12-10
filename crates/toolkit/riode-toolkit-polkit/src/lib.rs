@@ -9,9 +9,7 @@ pub use types::{AuthRequest, PolkitEvent, PolkitIdentity};
 
 use agent::authentication_response;
 use parking_lot::Mutex;
-use riode_core::reactive::ReactiveRuntime;
 use riode_toolkit_common::{use_runtime, Subscription, Availability, Bridge, BridgeSender};
-use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::mpsc;
 use std::sync::Arc;

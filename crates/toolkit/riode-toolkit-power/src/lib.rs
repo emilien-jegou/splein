@@ -69,5 +69,4 @@ pub fn use_power() -> Power {
     }
 }
 
-use riode_core::reactive::ReactiveRuntime;
 use riode_toolkit_common::use_runtime;

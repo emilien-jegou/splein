@@ -16,10 +16,8 @@ pub use menu_wire::parse_layout;
 pub use types::{TrayCategory, TrayPixmap, TrayStatus, TrayToolTip};
 pub use watcher::{serve_fallback_watcher, WatcherState};
 
-use riode_core::reactive::ReactiveRuntime;
 use riode_toolkit_common::{use_runtime, Bridge, BridgeSender, Subscription};
 use riode_toolkit_dbus::{BusKind, DBusConnection};
-use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::OnceLock;
 

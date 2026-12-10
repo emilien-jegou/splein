@@ -6,9 +6,7 @@ mod proc;
 pub use head::{net_rates, mem_usage_fraction, Monitor, MonitorEvent, NetRate};
 pub use proc::{parse_loadavg, parse_net_dev, CpuSample, MemSample, NetSample};
 
-use riode_core::reactive::ReactiveRuntime;
 use riode_toolkit_common::{use_runtime, Bridge, BridgeSender, Cancel};
-use std::cell::RefCell;
 use std::rc::Rc;
 use std::thread;
 use std::time::Duration;

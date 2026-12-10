@@ -6,10 +6,8 @@ mod quantize;
 pub use head::{quantize_file, ColorEvent, ColorQuantizer};
 pub use quantize::{median_cut, rescale, Rgb};
 
-use riode_core::reactive::ReactiveRuntime;
 use riode_toolkit_common::Bridge;
 use riode_toolkit_common::use_runtime;
-use std::cell::RefCell;
 use std::rc::Rc;
 
 /// A fresh quantizer head, live: `set_source` decodes and median-cuts on a

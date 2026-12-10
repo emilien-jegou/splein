@@ -10,11 +10,9 @@ pub use power::{power, InhibitRequest, Inhibitor, PowerAction};
 pub use session::{LoginSession, MANAGER_INTERFACE, MANAGER_PATH, SESSION_INTERFACE};
 pub use types::{InhibitMode, InhibitWhat, SessionState};
 
-use riode_core::reactive::ReactiveRuntime;
 use riode_toolkit_common::Bridge;
 use riode_toolkit_common::use_runtime;
 use riode_toolkit_dbus::{BusKind, DBusConnection};
-use std::cell::RefCell;
 use std::rc::Rc;
 
 /// The logind head, live over the system bus. With no logind (containers,

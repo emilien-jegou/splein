@@ -16,5 +16,5 @@ fn main() {
         .extension(fps::Fps::new())
         .extension(stats::Stats::new())
         .hot_reload(true)
-        .run(|| shadow_lab::Page());
+        .run(shadow_lab::Page);
 }

@@ -9,9 +9,7 @@ pub use player::MprisPlayer;
 pub use players::{MediaPlayers, MPRIS_PREFIX};
 pub use types::{LoopStatus, PlaybackStatus, TrackMeta};
 
-use riode_core::reactive::ReactiveRuntime;
 use riode_toolkit_common::use_runtime;
-use std::cell::RefCell;
 use std::rc::Rc;
 
 /// Every MPRIS player on the session bus as reactive state. With no session

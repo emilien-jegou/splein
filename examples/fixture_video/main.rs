@@ -13,5 +13,5 @@ fn main() {
         .backend_factory(riode_engine_wgpu::create_backend)
         .parse_cli()
         .extension(fps::Fps::new())
-        .run(|| fixture_video::Page());
+        .run(fixture_video::Page);
 }

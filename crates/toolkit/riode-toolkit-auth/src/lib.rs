@@ -24,10 +24,7 @@ pub use wire::{PamEvent, PamMessage, PamResponse, PamResult};
 #[doc(hidden)]
 pub use helper::run_helper;
 
-use riode_core::reactive::ReactiveRuntime;
 use riode_toolkit_common::use_runtime;
-use std::cell::RefCell;
-use std::rc::Rc;
 use std::time::Duration;
 
 /// How long greetd waits for a reply per exchange.

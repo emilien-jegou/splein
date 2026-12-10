@@ -68,6 +68,6 @@ fn main() {
     config
         .fps_limit(pacing_hz)
         .extension(extension)
-        .run(|| view::Page());
+        .run(view::Page);
     handle.finish();
 }

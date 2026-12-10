@@ -322,7 +322,7 @@ fn lower_conditional_attributes(
                     // The marker lives in `text::props`, resolved absolutely for the same reason the
                     // static path resolves it that way: the author writes the name, not the import.
                     let elements = riode_macro_support::runtime_paths::elements_path();
-                    let condition_closure = condition_closure(&condition);
+                    let condition_closure = condition_closure(condition);
                     lowered.push(quote! {
                         .prop_when::<#elements::text::props::#prop>(#condition_closure, #value)
                     });
@@ -331,7 +331,7 @@ fn lower_conditional_attributes(
                 if is_group_tag(target) {
                     if let Some(property) = riode_macro_support::schema::conditional_group_property(&key)
                     {
-                        let condition_closure = condition_closure(&condition);
+                        let condition_closure = condition_closure(condition);
                         let method = format_ident!("{}", property.setter);
                         // The setter composes the arm itself, so the arm *is* the plain assignment
                         // taken under a gate: one door, and no `_when` twin to drift.
@@ -343,7 +343,7 @@ fn lower_conditional_attributes(
                         continue;
                     }
                 }
-                let condition_closure = condition_closure(&condition);
+                let condition_closure = condition_closure(condition);
                 lowered.push(quote! { .prop_when::<#marker>(#condition_closure, #value) });
             }
             NodeAttribute::Conditional(conditional) => {

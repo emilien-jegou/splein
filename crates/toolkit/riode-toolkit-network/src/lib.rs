@@ -73,7 +73,6 @@ pub fn use_network() -> Network {
     }
 }
 
-use riode_core::reactive::ReactiveRuntime;
 use riode_toolkit_common::use_runtime;
 
 #[cfg(test)]

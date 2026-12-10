@@ -11,9 +11,7 @@ pub use trash::{Trash, TrashEntry};
 pub use trash_path::TrashId;
 pub use types::{Appearance, ColorScheme, XdgEvent};
 
-use riode_core::reactive::ReactiveRuntime;
 use riode_toolkit_common::{use_runtime, Bridge, Subscription};
-use std::cell::RefCell;
 use std::rc::Rc;
 
 /// A fresh portal-settings head, live over the session bus. Without the

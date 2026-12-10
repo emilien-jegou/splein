@@ -18,5 +18,5 @@ fn main() {
         .extension(fps::Fps::new())
         .extension(stats::Stats::new())
         .hot_reload(true)
-        .run(|| demo_effects::Page());
+        .run(demo_effects::Page);
 }

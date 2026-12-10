@@ -16,10 +16,7 @@ pub use server::NotificationServer;
 pub use types::{ServerCapabilities, ServerEvent};
 pub use types::{CloseReason, NotificationAction, RawImage, Urgency};
 
-use riode_core::reactive::ReactiveRuntime;
 use riode_toolkit_common::use_runtime;
-use std::cell::RefCell;
-use std::rc::Rc;
 
 /// Registers this process as the notification daemon. Capabilities must be
 /// set before any client connects (spec rule) — see

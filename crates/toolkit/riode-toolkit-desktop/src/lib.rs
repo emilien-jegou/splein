@@ -8,9 +8,7 @@ pub use entry::{expand_exec, parse, AppEntry, DesktopAction};
 pub use head::{scan, xdg_data_dirs, DesktopEntries, DesktopEvent};
 pub use icons::IconTheme;
 
-use riode_core::reactive::ReactiveRuntime;
 use riode_toolkit_common::{use_runtime, Subscription, Bridge};
-use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -107,12 +105,12 @@ pub fn use_desktop_entries_at(
 /// icons.path("firefox");             // Option<PathBuf> for <img>
 /// ```
 pub fn use_icon_theme(name: &str) -> IconTheme {
-    let runtime = use_runtime();
+    let _runtime = use_runtime();
     IconTheme::load_over(&xdg_icon_dirs(), name)
 }
 
 /// [`use_icon_theme`] with an explicit icons root (tests).
 pub fn use_icon_theme_at(icons_root: PathBuf, name: &str) -> IconTheme {
-    let runtime = use_runtime();
+    let _runtime = use_runtime();
     IconTheme::load(&icons_root, name)
 }
