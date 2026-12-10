@@ -71,6 +71,11 @@ export default function CommentsPanel({
           </p>
         )}
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-4">
+          {comments.length === 0 && !loadError && (
+            <p className="rounded-xl border border-[#28282A] bg-[#131314] p-4 text-sm text-[#878684]">
+              No comments yet. Select text or hover a section to leave one.
+            </p>
+          )}
           <AnimatePresence initial={false}>
             {comments.map((comment) => {
               const isCurrent = comment.page === pathname;

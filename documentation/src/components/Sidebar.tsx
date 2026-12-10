@@ -7,7 +7,7 @@
 // come from the component. What is ours is the content — the wordmark, the
 // search pill, the group/topic registry and the footer rows.
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { typeClass } from "@/lib/type-scale";
 import {
@@ -23,6 +23,7 @@ import {
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
 import CommandPalette from "./CommandPalette";
+import RiodeLogo from "./RiodeLogo";
 import { SECTIONS, TOPICS } from "../sections";
 import {
   BookOpen02Icon,
@@ -57,12 +58,44 @@ const closedGroups = new Set<string>();
 export default function Sidebar({ pathname }: { pathname: string }) {
   const [closed, setClosed] = useState<Set<string>>(() => new Set());
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [filter, setFilter] = useState("");
+  const filterRef = useRef<HTMLInputElement>(null);
+
+  const filteredTopics = useMemo(() => {
+    const query = filter.trim().toLocaleLowerCase();
+    return TOPICS.map((group) => ({
+      ...group,
+      topics: group.topics.filter(({ slug, section }) =>
+        !query || `${SECTIONS[section]?.title ?? section} ${group.group} ${slug}`
+          .toLocaleLowerCase()
+          .includes(query)
+      ),
+    })).filter(({ topics }) => topics.length > 0);
+  }, [filter]);
 
   // Adopt what the last page left collapsed only after hydration: the
   // prerendered markup always ships every group open, so reading the module
   // set during the first render would contradict it.
   useEffect(() => {
     if (closedGroups.size > 0) setClosed(new Set(closedGroups));
+  }, []);
+
+  useEffect(() => {
+    const openSearch = () => setPaletteOpen(true);
+    window.addEventListener("riode:open-search", openSearch);
+    return () => window.removeEventListener("riode:open-search", openSearch);
+  }, []);
+
+  useEffect(() => {
+    const focusFilter = (event: KeyboardEvent) => {
+      if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey) return;
+      const target = event.target;
+      if (target instanceof HTMLElement && (target.isContentEditable || /INPUT|TEXTAREA|SELECT/.test(target.tagName))) return;
+      event.preventDefault();
+      filterRef.current?.focus();
+    };
+    window.addEventListener("keydown", focusFilter);
+    return () => window.removeEventListener("keydown", focusFilter);
   }, []);
 
   const setGroupOpen = (group: string, open: boolean) => {
@@ -74,25 +107,23 @@ export default function Sidebar({ pathname }: { pathname: string }) {
   return (
     <SidebarRoot side="left" variant="sidebar" bordered={false} className="h-full">
       <SidebarHeader className="gap-3 pt-3.5 pr-2 pl-3.5">
-        <a
-          href="/"
-          className="w-fit rounded-lg px-1.5 py-0.5 text-[16px] leading-[160%] font-semibold tracking-[-0.176px] text-[#EBEAE6] transition-colors duration-100 hover:bg-hover"
-        >
-          riode
+        <a href="/" className="flex w-fit items-center gap-1.5 rounded-lg px-1.5 py-0.5 text-[20px] leading-[110%] font-bold text-white transition-colors duration-100 hover:bg-hover">
+          <RiodeLogo />
         </a>
-        <button
-          type="button"
-          onClick={() => setPaletteOpen(true)}
-          className="flex h-[34px] w-full items-center gap-2 rounded-[999px] bg-hover pr-2 pl-2.5 text-center transition-colors duration-100 hover:[box-shadow:#333335_0px_0px_0px_1px_inset]"
-        >
+        <label className="flex h-[34px] w-full items-center gap-2 rounded-xl bg-hover pr-2 pl-2.5 text-center">
           <Search01Icon size={16} className="shrink-0 text-[#878684]" />
-          <span className={cn("min-w-0 grow basis-[0%] text-left text-[#878684]", typeClass("body"))}>
-            Search
-          </span>
+          <input
+            ref={filterRef}
+            aria-label="Filter navigation"
+            value={filter}
+            onChange={(event) => setFilter(event.target.value)}
+            placeholder="Filter"
+            className={cn("min-w-0 grow bg-transparent text-left text-[#878684] outline-none placeholder:text-[#878684]", typeClass("body"))}
+          />
           <span className="rounded-md px-1.5 py-px [box-shadow:#333335_0px_0px_0px_1px_inset]">
-            <span className={cn("text-center font-mono text-[#878684]", typeClass("micro"))}>Ctrl K</span>
+            <span className={cn("text-center font-mono text-[#878684]", typeClass("micro"))}>/</span>
           </span>
-        </button>
+        </label>
       </SidebarHeader>
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
       {/* No boundary hairlines and no top fade: the rail's only chrome at the
@@ -104,16 +135,16 @@ export default function Sidebar({ pathname }: { pathname: string }) {
         className="pr-2 pl-3.5"
         viewportClassName="[--scroll-fade-size:28px]"
       >
-        {TOPICS.map(({ group, topics }) => {
+        {filteredTopics.map(({ group, topics }) => {
           const Icon = GROUP_ICONS[group] ?? NotebookIcon;
-          const open = !closed.has(group);
+          const open = filter.trim().length > 0 || !closed.has(group);
           return (
             <SidebarGroup
               key={group}
               collapsible
               open={open}
               onOpenChange={(next) => setGroupOpen(group, next)}
-              className="mb-2.5 p-0"
+              className="mb-2 p-0"
             >
               <SidebarGroupLabel>
                 <Icon size={16} className="shrink-0" />
@@ -126,6 +157,8 @@ export default function Sidebar({ pathname }: { pathname: string }) {
                     return (
                       <SidebarMenuItem key={slug}>
                         <SidebarMenuButton
+                          size="sm"
+                          className="h-8 text-sm"
                           isActive={pathname === href}
                           render={<a href={href} aria-current={pathname === href ? "page" : undefined} />}
                         >

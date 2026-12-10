@@ -3,8 +3,6 @@
 // Responsibility: Renders the documentation comment entry points and dialog surfaces.
 
 import { useEffect } from "react";
-import { Message01Icon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import { AnimatePresence } from "motion/react";
 import { highlightQuote, unwrapHighlights } from "@/lib/comment-highlights";
 import type { DocComment } from "@/lib/comment-store";
@@ -23,9 +21,14 @@ export default function Comments({ pathname }: { pathname: string }) {
   const hovered = useCommentableHover(editor.draft !== null || selection !== null);
 
   useEffect(() => {
-    if (!panel.isOpen || interaction.comments.length > 0) return;
-    panel.close();
-  }, [interaction.comments.length, panel.close, panel.isOpen]);
+    const openFromTopBar = (event: Event) => {
+      const opener = (event as CustomEvent<HTMLElement>).detail;
+      if (opener) editor.rememberOpener(opener);
+      panel.open(true);
+    };
+    window.addEventListener("riode:open-comments", openFromTopBar);
+    return () => window.removeEventListener("riode:open-comments", openFromTopBar);
+  }, [editor, panel.open]);
 
   useEffect(() => {
     if (!panel.isOpen) return;
@@ -140,20 +143,9 @@ export default function Comments({ pathname }: { pathname: string }) {
         )}
 
       {interaction.comments.length > 0 && (
-        <button
-          type="button"
-          aria-label={`Open comments, ${interaction.comments.length} total`}
-          className="fixed bottom-5 right-5 z-40 grid size-9 min-w-9 place-items-center rounded-full border border-border bg-card/80 text-foreground shadow-2xl backdrop-blur-xl"
-          onClick={(event) => {
-            editor.rememberOpener(event.currentTarget);
-            panel.open(true);
-          }}
-        >
-          <HugeiconsIcon icon={Message01Icon} size={18} strokeWidth={1.6} />
-          <span className="absolute -right-1 -top-1 grid min-w-5 h-5 place-items-center rounded-full border border-background bg-foreground px-1 text-[11px] text-background">
-            {interaction.comments.length}
-          </span>
-        </button>
+        <span className="pointer-events-none fixed right-[18px] top-[14px] z-30 grid h-4 min-w-4 place-items-center rounded-full border border-[#101011] bg-[#EBEAE6] px-1 text-[10px] text-[#101011]">
+          {interaction.comments.length}
+        </span>
       )}
 
       <AnimatePresence>

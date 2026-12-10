@@ -69,7 +69,7 @@ export default function AppShell({
             width="268px"
             defaultOpen
             persist={false}
-            peek="hover"
+            peek="none"
             className="h-full min-h-0 pt-1.5 pr-3.5 pb-3.5"
           >
             <SidebarOpenSync />

@@ -1,0 +1,33 @@
+/* Responsibility: Defines the two per-element peak-curve utilities used by the on-page appendix. */
+
+/* Tick: a sharp triangular peak. `--n` is the global tick index; width drops
+   one step per tick away from the peak and bottoms out at the mode's floor.
+   Only the nearest tick takes the bright ink; the rest stay dim. */
+@utility tick {
+  display: block;
+  height: 1px;
+  --d: abs(var(--n) - var(--peak));
+  --on: max(0, 1 - abs(round(var(--n) - var(--peak))));
+  --adjacent: max(0, 1 - abs(abs(round(var(--n) - var(--peak))) - 1));
+  width: round(calc(var(--col) * max(var(--min), 1 - 0.25 * var(--d))), 1px);
+  background: color-mix(in srgb, #fff calc(var(--on) * 100%), color-mix(in srgb, #7f7f7f calc(var(--adjacent) * 100%), #585858));
+}
+
+/* Label: only the group whose first tick is nearest the peak is bright and
+   semibold; every other label stays on the muted 550 step. */
+@utility label-curve {
+  --on: max(0, 1 - abs(round(var(--n) - var(--peak))));
+  color: color-mix(in srgb, #ededed calc(var(--on) * 100%), #7f7f7f);
+  font-weight: calc(550 + 50 * var(--on));
+  font-variation-settings: "wght" calc(550 + 50 * var(--on));
+}
+
+/* The appendix sits at the reading surface's leading edge: beside the
+   expanded sidebar, then at the workspace edge when that sidebar is closed. */
+[data-slot="sidebar-wrapper"]:has([data-slot="sidebar"][data-state="expanded"]) [data-appendix] {
+  left: var(--sidebar-width);
+}
+
+[data-slot="sidebar-wrapper"]:has([data-slot="sidebar"][data-state="collapsed"]) [data-appendix] {
+  left: 0;
+}
