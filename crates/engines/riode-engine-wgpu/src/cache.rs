@@ -9,7 +9,7 @@
 
 #[allow(unused_imports)]
 mod imports {
-    pub(super) use crate::command::Op;
+    pub(super) use crate::command::{Op, Placement, Placements};
     pub(super) use crate::image::ImageGpu;
     pub(super) use crate::pipeline::{GlyphVertex, ImageVertex, RectVertex};
     pub(super) use riode::foundation::{Point, ResolvedRect};

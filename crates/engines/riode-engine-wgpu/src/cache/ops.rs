@@ -114,11 +114,13 @@ impl ChunkCache {
                 content,
                 paint,
                 scissor,
+                instances,
             } => Op::SurfaceDirect {
                 region,
                 content,
                 paint,
                 scissor,
+                instances,
             },
             Op::Chain {
                 region,
@@ -210,11 +212,13 @@ impl ChunkCache {
                 content,
                 paint,
                 scissor,
+                instances,
             } => Op::SurfaceDirect {
                 region,
                 content,
                 paint,
                 scissor,
+                instances,
             },
             Op::Chain {
                 region,

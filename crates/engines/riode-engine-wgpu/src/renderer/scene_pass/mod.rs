@@ -1,7 +1,7 @@
 // Responsibility: Executes ordered scene operations through WGPU render passes.
 
 mod imports {
-    pub(super) use crate::command::{Batch, LayerKey, Op};
+    pub(super) use crate::command::{Batch, LayerKey, Op, Placement};
     pub(super) use crate::renderer::encode_census;
     pub(super) use crate::renderer::gpu_time::GpuPhase;
     pub(super) use crate::context::WgpuContext;
@@ -176,6 +176,8 @@ struct SurfaceOp<'a> {
     content: &'a ResolvedRect,
     paint: &'a LayerPaint,
     scissor: Option<ResolvedRect>,
+    /// The boxes the planner folded into this op; empty on the ordinary single-stamp path.
+    rest: &'a [Placement],
 }
 
 struct DrawState<'a> {
@@ -329,6 +331,9 @@ impl<'a> ScenePassExecutor<'a> {
                     content,
                     paint,
                     scissor: Some(*region),
+                    // A layer's own bundle is one stamp: the lane is the planner's, and a layer
+                    // is a barrier it never groups across.
+                    rest: &[],
                 },
             );
         }
@@ -973,6 +978,7 @@ impl<'a> ScenePassExecutor<'a> {
             content,
             paint,
             scissor,
+            rest,
         } = op;
         self.draw_bundle(
             state,
@@ -983,6 +989,7 @@ impl<'a> ScenePassExecutor<'a> {
                 content,
                 paint,
                 scissor,
+                rest,
             },
         );
     }
@@ -1248,7 +1255,17 @@ impl<'a> ScenePassExecutor<'a> {
             return;
         }
         match op {
-            Op::SurfaceDirect { region, .. } | Op::Chain { region, .. } => {
+            Op::SurfaceDirect {
+                region, instances, ..
+            } => {
+                // Every box the stamp draws writes, not just the op's own: a capture has to
+                // outlive what reads it, and a batch is several writes in one op.
+                self.capture.note_write(*region);
+                for placement in instances.iter().flat_map(|list| list.iter()) {
+                    self.capture.note_write(placement.region);
+                }
+            }
+            Op::Chain { region, .. } => {
                 let rect = *region;
                 self.capture.note_write(rect);
             }
@@ -1409,6 +1426,7 @@ impl<'a> ScenePassExecutor<'a> {
                 content,
                 paint,
                 scissor,
+                instances,
             } => self.surface_direct(
                 state,
                 enc_ptr,
@@ -1417,6 +1435,7 @@ impl<'a> ScenePassExecutor<'a> {
                     content,
                     paint,
                     scissor: *scissor,
+                    rest: instances.as_deref().unwrap_or_default(),
                 },
                 runner,
             ),

@@ -121,7 +121,14 @@ pub(crate) fn capture_plan(ops: &[Op], scale: f32, sw: u32, sh: u32) -> CaptureP
             _ if depth == 0 => {
                 // A draw outside any layer paints the same target the capture reads.
                 writes.push(match op {
-                    Op::SurfaceDirect { region, .. } | Op::Chain { region, .. } => *region,
+                    // A planned batch is several boxes in one op, and the capture has to cover
+                    // every one of them: the op's own box is only the first.
+                    Op::SurfaceDirect {
+                        region, instances, ..
+                    } => instances.iter().flat_map(|list| list.iter()).fold(*region, |acc, placement| {
+                        union(&acc, &placement.region)
+                    }),
+                    Op::Chain { region, .. } => *region,
                     _ => surface,
                 });
             }

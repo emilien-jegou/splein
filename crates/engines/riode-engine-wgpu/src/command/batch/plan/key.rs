@@ -128,18 +128,22 @@ fn instanceable(paint: &LayerPaint) -> bool {
         .is_some_and(|chain| matches!(chain.passes(), [pass] if pass.needs() == riode::foundation::Needs::NONE))
 }
 
-/// The key two material surfaces would group on if the planner had an instance lane: the program
-/// and its payload, and nothing about where the surface sits.
+/// The lane key of a material surface, and where it sits, when the planner could put it in a
+/// batch: the program and its payload, and nothing about where the surface is.
 ///
-/// This is [`op_key_without_texture`]'s shape one kind over — a counterfactual, not a plan. What it
-/// drops is `op_key`'s scissor, and that is what makes the counter honest: `material()` derives a
-/// surface's scissor from its own region, so two boxes of the same paint carry *different* scissors
-/// and `op_key` can never place them in one group. Dropping it is only sound when the scissor says
-/// nothing the geometry does not — a scissor that is the region, or none at all. An ancestor clip
-/// tighter than the region is real state one draw cannot hold for two boxes, so it answers `None`.
-pub(super) fn instance_key(op: &Op) -> Option<u64> {
+/// This is [`op_key_without_texture`]'s shape one kind over. What it drops is `op_key`'s scissor,
+/// and that is what makes the grouping possible: `material()` derives a surface's scissor from its
+/// own region, so two boxes of the same paint carry *different* scissors and `op_key` can never
+/// place them in one group. Dropping it is only sound when the scissor says nothing the geometry
+/// does not — a scissor that is the region, or none at all. An ancestor clip tighter than the
+/// region is real state one draw cannot hold for two boxes, so it answers `None`.
+///
+/// The placement comes back with the key because they are read off the same op and mean nothing
+/// apart: a key with no box to draw is not a batch member.
+pub(super) fn instance_lane(op: &Op) -> Option<(u64, Placement)> {
     let Op::SurfaceDirect {
         region,
+        content,
         paint,
         scissor,
         ..
@@ -153,5 +157,11 @@ pub(super) fn instance_key(op: &Op) -> Option<u64> {
     let mut h = FxHasher::default();
     8u8.hash(&mut h);
     paint_key(paint).hash(&mut h);
-    Some(h.finish())
+    Some((
+        h.finish(),
+        Placement {
+            region: *region,
+            content: *content,
+        },
+    ))
 }

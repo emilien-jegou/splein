@@ -38,6 +38,46 @@ mod text;
 pub(crate) use batch::{Batch, RunSegment};
 pub(crate) use sink::ChunkResources;
 
+/// Where one instance of a stamp sits: the box the draw must cover, and the node's own box
+/// inside it.
+///
+/// The two rectangles a `SurfaceDirect` op has always carried, named as a pair because a stamp is
+/// exactly the pair and nothing else: its programme and its payload are the paint, so an instance
+/// lane is a list of these under one paint.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Placement {
+    /// The box the stamp must cover (the paint outsets).
+    pub(crate) region: ResolvedRect,
+    /// The node's own box: the shape geometry resolved against it.
+    pub(crate) content: ResolvedRect,
+}
+
+/// The placements one stamp draws beyond its own box, when the planner grouped several surfaces of
+/// one programme into it.
+///
+/// `None` on the ordinary path — a surface that is its own draw, which is every surface when
+/// nothing shares a paint — so grouping costs the frame nothing when it does not happen.
+pub(crate) type Placements = std::sync::Arc<[Placement]>;
+
+impl Op {
+    /// Every placement this op draws, its own box first.
+    ///
+    /// One iterator for the two shapes a surface op has: the ordinary single stamp, and a planned
+    /// batch. A reader that asks "where does this draw land" gets both the same way, so none of them
+    /// can be written against one shape and silently skip the other.
+    pub(crate) fn placements<'a>(
+        region: &'a ResolvedRect,
+        content: &'a ResolvedRect,
+        rest: Option<&'a [Placement]>,
+    ) -> impl Iterator<Item = Placement> + 'a {
+        std::iter::once(Placement {
+            region: *region,
+            content: *content,
+        })
+        .chain(rest.unwrap_or_default().iter().copied())
+    }
+}
+
 /// One draw op over the base, glyph, image, or layer-composite vertex buffers.
 #[derive(Clone)]
 pub(crate) enum Op {
@@ -63,6 +103,9 @@ pub(crate) enum Op {
         content: ResolvedRect,
         paint: LayerPaint,
         scissor: Option<ResolvedRect>,
+        /// The other boxes one draw stamps: the planner's instance lane, empty until the planner
+        /// groups (`.plan/run.rs`). See [`Op::placements`].
+        instances: Option<Placements>,
     },
     /// One tessellated vector path: CPU ear-clip fill plus stroke ribbon,
     /// already transformed to device px, drawn with the alpha-blended rect

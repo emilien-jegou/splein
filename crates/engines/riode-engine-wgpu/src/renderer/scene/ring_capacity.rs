@@ -34,8 +34,18 @@ impl WgpuRenderer {
         };
         for op in &self.batch.ops {
             match op {
-                crate::command::Op::SurfaceDirect { paint, .. } => {
-                    budget(paint, riode_render_contract::GroupPhase::Surface, &mut slots, &mut bytes);
+                crate::command::Op::SurfaceDirect {
+                    region,
+                    content,
+                    instances,
+                    paint,
+                    ..
+                } => {
+                    // Every box a stamp draws stages its own geo and uniform slots: a planned
+                    // batch is one op and N draws' worth of ring, not one.
+                    for _ in crate::command::Op::placements(region, content, instances.as_deref()) {
+                        budget(paint, riode_render_contract::GroupPhase::Surface, &mut slots, &mut bytes);
+                    }
                 }
                 crate::command::Op::Chain { paint, .. } => {
                     budget(paint, riode_render_contract::GroupPhase::Overlay, &mut slots, &mut bytes);

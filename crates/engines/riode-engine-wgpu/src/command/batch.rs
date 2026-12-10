@@ -4,7 +4,7 @@ use rustc_hash::FxHashMap;
 
 use super::imports::*;
 
-use super::{LayerStackEntry, Op};
+use super::{LayerStackEntry, Op, Placement};
 
 #[path = "batch/plan.rs"]
 mod plan;

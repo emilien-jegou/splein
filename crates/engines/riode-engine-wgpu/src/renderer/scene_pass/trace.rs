@@ -124,6 +124,7 @@ pub(super) fn trace_op(index: usize, op: &Op, trace: RasterTrace<'_>) {
             content,
             paint,
             scissor,
+            ..
         } => trace_stamped(
             index,
             "surface",

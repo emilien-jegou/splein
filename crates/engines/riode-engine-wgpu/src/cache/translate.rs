@@ -10,6 +10,20 @@ fn shift_opt(rect: &Option<ResolvedRect>, dx: f32, dy: f32) -> Option<ResolvedRe
     rect.map(|r| shift_rect(r, dx, dy))
 }
 
+/// A planned batch under a translation: every box of a cached chunk moves with it, not just the
+/// op's own.
+fn shift_placements(instances: Option<Placements>, t: Point) -> Option<Placements> {
+    instances.map(|placements| {
+        placements
+            .iter()
+            .map(|placement| Placement {
+                region: shift_rect(placement.region, t.x, t.y),
+                content: shift_rect(placement.content, t.x, t.y),
+            })
+            .collect()
+    })
+}
+
 pub(super) fn translate_op(op: Op, translation: Option<Point>) -> Op {
     let Some(t) = translation else {
         return op;
@@ -90,11 +104,13 @@ pub(super) fn translate_op(op: Op, translation: Option<Point>) -> Op {
             content,
             paint,
             scissor,
+            instances,
         } => Op::SurfaceDirect {
             region: shift_rect(region, t.x, t.y),
             content: shift_rect(content, t.x, t.y),
             scissor: shift_opt(&scissor, t.x, t.y),
             paint,
+            instances: shift_placements(instances, t),
         },
         Op::Chain {
             region,

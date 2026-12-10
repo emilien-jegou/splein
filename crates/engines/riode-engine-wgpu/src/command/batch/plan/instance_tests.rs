@@ -1,4 +1,4 @@
-// Responsibility: Pins the counterfactual an instance lane would act on.
+// Responsibility: Pins what the planner batches into one op's placement list, and what it refuses.
 
 use super::*;
 
@@ -61,11 +61,26 @@ fn push_surface(batch: &mut Batch, x: f32, paint: &LayerPaint) {
         content: region,
         paint: paint.clone(),
         scissor: Some(region),
+        instances: None,
     });
 }
 
+/// The placements one planned batch carries, or a panic naming what was found instead.
+fn batch_placements(op: &Op) -> Vec<Placement> {
+    let Op::SurfaceDirect {
+        region,
+        content,
+        instances,
+        ..
+    } = op
+    else {
+        panic!("a planned batch was not a surface op");
+    };
+    Op::placements(region, content, instances.as_deref()).collect()
+}
+
 #[test]
-fn boxes_of_one_program_are_still_one_draw_each() {
+fn boxes_of_one_program_plan_to_one_op_carrying_every_box() {
     let mut batch = Batch::new();
     let paint = solid();
     for x in [10.0f32, 50.0, 90.0, 130.0] {
@@ -74,14 +89,39 @@ fn boxes_of_one_program_are_still_one_draw_each() {
     let stats = batch.plan();
     assert_eq!(stats.draws_before, 4);
     assert_eq!(
-        stats.draws_after, 4,
-        "four boxes of one program became one draw, so the lane exists and this probe is stale"
+        stats.draws_after, 1,
+        "four boxes of one program planned to more than one op"
     );
-    assert_eq!(stats.merged, 0, "surfaces are not a kind the planner merges");
+    assert_eq!(
+        stats.merged, 0,
+        "surfaces are not a kind the vertex-range merge takes; the lane is what grouped these"
+    );
     assert_eq!(
         stats.instance_blocked, 3,
-        "four boxes of one program were not counted as what an instance lane would merge"
+        "four boxes of one program were not counted as what the lane folded together"
     );
+    let mut boxes = batch_placements(&batch.ops[0])
+        .iter()
+        .map(|placement| placement.region.x)
+        .collect::<Vec<_>>();
+    assert_eq!(boxes.len(), 4, "the op does not carry all four boxes");
+    // The batch's order is the run's key order and says nothing: the run proof says its members
+    // are pairwise disjoint, so the draw cannot tell one order from another.
+    boxes.sort_by(f32::total_cmp);
+    assert_eq!(boxes, vec![10.0, 50.0, 90.0, 130.0], "a box went missing");
+}
+
+#[test]
+fn a_box_that_overlaps_another_is_not_in_its_batch() {
+    // The run proof, not the key, is what makes a batch sound: two boxes of one program that
+    // overlap are ordered draws, and one op cannot hold both without changing the picture.
+    let mut batch = Batch::new();
+    let paint = solid();
+    push_surface(&mut batch, 10.0, &paint);
+    push_surface(&mut batch, 20.0, &paint);
+    let stats = batch.plan();
+    assert_eq!(stats.draws_after, 2, "overlapping boxes were grouped into one op");
+    assert_eq!(stats.instance_blocked, 0);
 }
 
 #[test]
@@ -96,6 +136,7 @@ fn a_tighter_ancestor_clip_is_not_an_instance_record() {
             paint: paint.clone(),
             // Tighter than the box: real state one draw cannot hold for two of them.
             scissor: Some(ResolvedRect::new(x, 10.0, 10.0, 20.0)),
+            instances: None,
         });
     }
     let stats = batch.plan();

@@ -97,6 +97,21 @@ by `tests/workload/report.rs`, so such a scene says so in one line instead of in
     `NONE`. Two paints *built alike* also read zero, because program identity is the shared pass
     list's address — so the lane's win is bounded by how many surfaces clone one paint, and the
     census now says that per frame instead of us guessing.
+  - **The op shape landed 2026-12-10**, and it is the half the dropped step was not. A
+    `SurfaceDirect` op now *is* a placement plus, when the planner grouped, the placements it carries
+    (`command::Placement`, `Op::placements`): one iterator over "my box, then the batch" so no reader
+    can be written against one shape and silently skip the other. The planner fills it in `flush_run`,
+    where the run proof already is: a member whose `instance_lane` key was claimed earlier in the same
+    run is folded into that op instead of being emitted, and the op's own scissor is dropped to `None`
+    because `instance_lane` only admits a scissor that was its own box or nothing — a no-op for one box
+    and a clip on every other member's for the rest. The bounds, the capture write, the ring budget and
+    a translated replay all read the batch, so a grouped chunk replays every box where the translation
+    says instead of one. `draw_bundle` loops `Op::placements` in the runner, so **the GPU still sees
+    one draw per box**: this is the op the lane consumes, not the lane. Probed by
+    `plan/instance_tests.rs`: four boxes of one program plan to **one op carrying four**, an
+    overlapping pair stays two, a tighter ancestor clip stays out, and a content-reading pass stays
+    out. What R22 still owes is the runner: the ring slots exist and are already contiguous per
+    instance, but nothing indexes them from WGSL yet.
   - **What the lane actually costs, in this tree:** geo and uniforms both reach the shader as
     *per-draw dynamic offsets* (`renderer/buffers/uniforms.rs::alloc_geo_offset`,
     `alloc_uniform_offset`), one 256-byte geo slot and one callee-sized uniform slot per draw. An

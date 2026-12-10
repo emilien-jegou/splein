@@ -46,56 +46,65 @@ impl<'a> ScenePassExecutor<'a> {
             content,
             paint,
             scissor,
+            rest,
         } = draw;
+        // The underlay's paint is the node's shape over the underlay chain, once for the whole
+        // bundle: every box of a planned batch stamps the same programme, so it is one value.
+        let underlay_paint = paint.underlay.as_ref().map(|underlay| LayerPaint {
+            shape: paint.shape.clone(),
+            surface: Some(underlay.clone()),
+            ..LayerPaint::default()
+        });
         let dpr = self.scale.max(f32::EPSILON);
-        let stage_geo = paint.resolve_shape_geo(Geo::new(
-            content.width / dpr,
-            content.height / dpr,
-            [0.0; 4],
-            0.0,
-        ));
-        if let Some(underlay) = paint.underlay.as_ref() {
-            let underlay_paint = LayerPaint {
-                shape: paint.shape.clone(),
-                surface: Some(underlay.clone()),
-                ..LayerPaint::default()
-            };
+        for placement in Op::placements(region, content, Some(rest)) {
+            let stage_geo = paint.resolve_shape_geo(Geo::new(
+                placement.content.width / dpr,
+                placement.content.height / dpr,
+                [0.0; 4],
+                0.0,
+            ));
+            if let Some(underlay_paint) = underlay_paint.as_ref() {
+                self.draw_phase(
+                    state,
+                    enc_ptr,
+                    runner,
+                    PhaseDraw {
+                        region: &placement.region,
+                        content: Some(&placement.content),
+                        paint: underlay_paint,
+                        phase: riode_render_contract::GroupPhase::Surface,
+                        scissor,
+                        stage_geo: Some(stage_geo),
+                    },
+                );
+            }
             self.draw_phase(
                 state,
                 enc_ptr,
                 runner,
                 PhaseDraw {
-                    region,
-                    content: Some(content),
-                    paint: &underlay_paint,
+                    region: &placement.region,
+                    content: Some(&placement.content),
+                    paint,
                     phase: riode_render_contract::GroupPhase::Surface,
                     scissor,
-                    stage_geo: Some(stage_geo),
+                    stage_geo: None,
                 },
             );
         }
-        self.draw_phase(
-            state,
-            enc_ptr,
-            runner,
-            PhaseDraw {
-                region,
-                content: Some(content),
-                paint,
-                phase: riode_render_contract::GroupPhase::Surface,
-                scissor,
-                stage_geo: None,
-            },
-        );
     }
 }
 
 /// A node's paint, ready to be drawn as its underlay and surface phases.
+///
+/// The boxes are the op's own; `rest` is what the planner folded into it, drawn one after the
+/// other today. [`Op::placements`] is the only reader that has to know there are two cases.
 pub(super) struct BundleDraw<'a> {
     pub region: &'a ResolvedRect,
     pub content: &'a ResolvedRect,
     pub paint: &'a LayerPaint,
     pub scissor: Option<ResolvedRect>,
+    pub rest: &'a [Placement],
 }
 
 impl<'a> ScenePassExecutor<'a> {

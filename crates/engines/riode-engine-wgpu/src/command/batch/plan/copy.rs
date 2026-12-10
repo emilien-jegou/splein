@@ -136,11 +136,13 @@ Op::BeginLayer {
             content,
             paint,
             scissor,
+            instances,
         } => Op::SurfaceDirect {
             region: *region,
             content: *content,
             paint: paint.clone(),
             scissor: *scissor,
+            instances: instances.clone(),
         },
         Op::Chain {
             region,

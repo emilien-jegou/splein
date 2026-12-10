@@ -41,6 +41,22 @@ pub(crate) struct VertexSlices<'a> {
     pub image: &'a [ImageVertex],
 }
 
+/// The smallest rect holding both. Empty counts as nothing to hold, so a degenerate member cannot
+/// drag the box to the origin.
+fn union(a: ResolvedRect, b: ResolvedRect) -> ResolvedRect {
+    if a.is_empty() {
+        return b;
+    }
+    if b.is_empty() {
+        return a;
+    }
+    let x1 = (a.x + a.width).max(b.x + b.width);
+    let y1 = (a.y + a.height).max(b.y + b.height);
+    let x0 = a.x.min(b.x);
+    let y0 = a.y.min(b.y);
+    ResolvedRect::new(x0, y0, x1 - x0, y1 - y0)
+}
+
 pub(super) fn op_bounds(op: &Op, verts: &VertexSlices) -> ResolvedRect {
     padded(raw_bounds(op, verts))
 }
@@ -61,8 +77,14 @@ fn raw_bounds(op: &Op, verts: &VertexSlices) -> ResolvedRect {
             vert_bounds(verts.image[range(*start, *count)].iter().map(|v| v.pos))
         }
         // `region` is the coverage box (the paint outsets): it already
-        // contains `content`, the shape geometry box.
-        Op::SurfaceDirect { region, .. } => *region,
+        // contains `content`, the shape geometry box. A planned batch covers
+        // the union of its instances, which is what an order proof reads: the
+        // op either misses a rect or does not, whatever it stamps inside.
+        Op::SurfaceDirect {
+            region, instances, ..
+        } => instances.iter().flat_map(|list| list.iter()).fold(*region, |acc, placement| {
+            union(acc, placement.region)
+        }),
         Op::Chain { region, .. } => *region,
         Op::EndLayer { start, count, .. } => {
             vert_bounds(verts.rect[range(*start, *count)].iter().map(|v| v.pos))

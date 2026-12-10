@@ -1,7 +1,7 @@
 // Responsibility: One reorder run's emission, and the draws only a missing lane kept apart.
 
 use super::*;
-use rustc_hash::FxHashSet;
+use rustc_hash::FxHashMap;
 
 /// What one run contributed: draws merged, and draws only one missing lane kept apart.
 #[derive(Clone, Copy, Default)]
@@ -57,12 +57,26 @@ pub(super) fn flush_run(
     run.sort_by_key(|item| (item.key, item.order));
     let mut stats = RunStats::default();
     let mut last: Option<(u64, u64)> = None;
-    // Instance keys already seen in this run: a run's members are pairwise disjoint by
-    // construction, so a repeat is one draw an instance lane would have issued.
-    let mut instanced: FxHashSet<u64> = FxHashSet::default();
+    // The instance batches being built, by the key that claims them: the op that took the first
+    // box, and the placements it draws. A run's members are pairwise disjoint by construction, so
+    // a second box of one programme is the same draw as the first and belongs in its list.
+    let mut batched: FxHashMap<u64, (usize, Vec<Placement>)> = FxHashMap::default();
     for item in run.drain(..) {
+        // A box a rank earlier in this run already claimed: the same programme, disjoint from
+        // what claimed it, so one draw carries both — and the executor needs the lane for that.
+        if let Some((key, placement)) = item.instance {
+            if let Some((_, placements)) = batched.get_mut(&key) {
+                placements.push(placement);
+                stats.instance_blocked += 1;
+                continue;
+            }
+        }
         let copied = copy_op(&item.op, src, out);
-        note_instance(&mut instanced, &item, &mut stats);
+        if let Some((key, _)) = item.instance {
+            // The first member is the op itself: its own box is `region`/`content`, so only the
+            // boxes that follow it are stored.
+            batched.insert(key, (new_ops.len(), Vec::new()));
+        }
         if let Some((last_key, last_key_without_texture)) = last {
             if last_key == item.key
                 && new_ops
@@ -84,14 +98,23 @@ pub(super) fn flush_run(
         last = Some((item.key, item.key_without_texture));
         new_ops.push(copied);
     }
-    stats
-}
-
-/// Counts a surface a rank earlier in the run already claimed: one draw an instance lane would issue.
-fn note_instance(seen: &mut FxHashSet<u64>, item: &Item, stats: &mut RunStats) {
-    if let Some(key) = item.instance {
-        if !seen.insert(key) {
-            stats.instance_blocked += 1;
+    // The lists land on the ops they belong to, one allocation each and only for an op that
+    // actually grouped: an op with one placement keeps `None`, which is the whole ordinary path.
+    for (_, (at, mut placements)) in batched {
+        if placements.is_empty() {
+            continue;
+        }
+        if let Some(Op::SurfaceDirect {
+            instances, scissor, ..
+        }) = new_ops.get_mut(at)
+        {
+            // The op's own scissor was its own box or nothing, which is what `instance_lane`
+            // requires — a no-op clip for one box and a clip on every other member's for the
+            // rest. The batch draws unclipped, and the run proof is what makes that equivalent.
+            *scissor = None;
+            placements.shrink_to_fit();
+            *instances = Some(placements.into());
         }
     }
+    stats
 }

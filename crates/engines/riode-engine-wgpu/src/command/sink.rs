@@ -252,6 +252,9 @@ impl SceneSink for WgpuSink<'_> {
             content,
             paint: m.paint.clone(),
             scissor,
+            // One box per emitted op: the lane is the planner's to fill, and it can only do so
+            // against a run it has already proved disjoint.
+            instances: None,
         });
     }
 

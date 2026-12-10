@@ -75,6 +75,7 @@ fn overlapping_materials_keep_painter_order() {
             content: region,
             paint: LayerPaint::default(),
             scissor: None,
+            instances: None,
         });
     }
     let stats = batch.plan();

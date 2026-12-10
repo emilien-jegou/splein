@@ -20,7 +20,7 @@ mod run;
 mod run_index;
 use run_index::RunIndex;
 use bounds::op_bounds;
-use key::{instance_key, op_key, op_key_without_texture};
+use key::{instance_lane, op_key, op_key_without_texture};
 use run::{flush_run, RunStats};
 
 /// Result counters for one planning pass.
@@ -32,14 +32,14 @@ pub(crate) struct PlanStats {
     /// Draws that a bindless lane would have merged and the per-draw texture bind did not: two
     /// glyph runs on different atlas pages, or two images, alike in everything else.
     pub texture_blocked: usize,
-    /// Material surfaces that an instance lane would have merged into one draw: the same program
-    /// and payload, disjoint bounds, and a scissor that says nothing their own geometry does not.
+    /// Material surfaces the planner folded into another surface's op: the same program and
+    /// payload, disjoint bounds, and a scissor that says nothing their own geometry does not.
     ///
     /// The second counterfactual, beside `texture_blocked`, and the measurement R22 was missing:
     /// the audit called the missing instance lane a capability gap and no number in this tree said
-    /// what it costs. One draw each is what the planner does today, because a surface keys on the
-    /// scissor it derived from its own region — so the count is "draws whose only difference is
-    /// where they sit".
+    /// what it costs. One draw each is what the sink emits, because a surface keys on the scissor
+    /// it derived from its own region — so the count is "boxes whose only difference is where they
+    /// sit". The op that absorbed them carries them, and this is how many it carries.
     pub instance_blocked: usize,
 }
 
@@ -49,9 +49,9 @@ struct Item {
     /// `key` with the texture dropped: equal here and not above means the texture is the only
     /// thing keeping two draws apart.
     key_without_texture: u64,
-    /// `key` with the placement dropped, for a surface an instance lane could take: equal here
-    /// means placement is the only thing keeping two draws apart.
-    instance: Option<u64>,
+    /// The lane key of a surface the planner could batch, and where this member sits: equal keys
+    /// in one run mean placement is the only thing keeping two draws apart.
+    instance: Option<(u64, Placement)>,
     order: usize,
 }
 
@@ -141,7 +141,7 @@ impl Batch {
             index.insert(bounds);
             let key = op_key(&op);
             let key_without_texture = op_key_without_texture(&op);
-            let instance = instance_key(&op);
+            let instance = instance_lane(&op);
             run.push(Item {
                 op,
                 key,
