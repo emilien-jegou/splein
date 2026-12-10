@@ -751,7 +751,11 @@ impl TreeArena {
     pub fn bind_key(&mut self, key: Option<Key>, node: NodeId) {
         self.get_mut(node).key = key.clone();
         match key {
-            Some(key) => self.keys.bind(key, node),
+            // A refused binding is still the node's own key — reconciliation diffs siblings by it —
+            // but the index keeps the first claimant, so a lookup cannot silently re-point.
+            Some(key) => {
+                self.keys.bind(key, node);
+            }
             None => self.keys.unbind(node),
         }
     }

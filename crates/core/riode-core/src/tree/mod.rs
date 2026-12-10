@@ -121,3 +121,6 @@ pub use style::NodeStyle;
 #[cfg(test)]
 #[path = "node_bounds_tests.rs"]
 mod node_bounds_tests;
+#[cfg(test)]
+#[path = "key_registry_tests.rs"]
+mod key_registry_tests;
