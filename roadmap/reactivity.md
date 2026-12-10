@@ -33,20 +33,26 @@ another keeps settling (the shape a set reset breaks first).
 
 What the row below counts is A02 and A10.
 
-- [ ] 🧱 [adversarial/A02] **One owning lifetime for component resources** — narrowed 2026-12-10 to the structure it still
-      owes. The acceptance instrument now exists and passes: `ReactiveRuntime::census` is one value
-      covering every registry the runtime retains (`reactive/census.rs`: signals, effects, listeners,
-      computed, the three link tables, hook instances, keyed slots, owned scopes, tickers, post-layout,
-      tasks, departures), and `tests/resource_census_probe.rs` mounts a body that spends a hook cell,
-      a keyed slot, an effect, an interval and a post-layout callback, replaces the root with one that
-      holds nothing, and asserts the *whole* census is back where it was — plus that an idle frame
-      cannot move it (a census that counts something chaotic would pass the first probe and mean
-      nothing) and that a signal the caller holds is not taken. Two of those kinds registered nothing
-      under this construction — `use_effect` and `use_interval` both censused zero — so their release
-      is still only witnessed by their own probes, not by the census; that is the one coverage hole to
-      close first. What the item still owns is the shape: teardown remains hook cells, tickers,
-      post-layout callbacks, task handles, portals and focus stops each with their own retirement path,
-      and `drop_instance_subtree_state` reaching the ones it knows about.
+**A02's adoption hole is fixed 2026-12-10; what the item still owns is the shape.** The census
+measured `use_effect` and `use_interval` at zero for a tree built in one build window and then handed
+to a fresh `Engine`, and the cause was the commit, not the probe: `mount` opened a window of its own,
+found no build for those instances, and swept every effect and ticker tagged with the *previous*
+generation as a stale twin — so a mounted subtree rendered and every effect it installed was dead on
+arrival. The commit now asks which older-generation instances are still owned by a live registration
+(`hook_states` or `keyed_hook_states`) and did not rebuild in this window, and keeps their tickers
+(`ReactiveRuntime::instances_adopted_by`, `TickerRegistry::sweep_build`); superseded and dead owners
+are still swept, and the panic path is untouched — a window that unwinds still drops exactly what it
+registered. `tests/resource_census_probe.rs` now asserts the body's effect and ticker survive the
+mount, and zeroing the adoption set makes both assertions fail (`effects: 0, tickers: 0`), which is
+the finding as it was written. Adoption was the right shape of the two candidates: it keeps a
+registration owned by generation *and* scope rather than replacing one with the other.
+
+What is left is not a hole in the census but the number of retirement paths behind it.
+
+- [ ] 🧱 [adversarial/A02] **One owning lifetime for component resources** — the *shape* of teardown,
+      now that the census is whole. Teardown remains hook cells, tickers, post-layout callbacks, task
+      handles, portals and focus stops each with their own retirement path, and
+      `drop_instance_subtree_state` reaching the ones it knows about.
   - Why it stays open: a resource that is only released because every path remembered it is a leak
     waiting for the next resource kind — and the census measures today's lucky answer, it does not
     make the next kind safe. `never-crash.md`'s policy and `audit-defensive.md`'s gates are the shape
@@ -54,27 +60,10 @@ What the row below counts is A02 and A10.
   - Where: `crates/core/riode-core/src/reactive/hooks.rs` (`drop_instance_subtree_state`),
     `runtime/{tickers,post_layout}.rs`, `reactive/task.rs`, `dsl/portal_registry.rs`,
     `crates/ui/riode-input/src/controller.rs`.
-  - **The two kinds that censused zero are a lifecycle finding, not a hole in the probe** (measured
-    2026-12-10). A body that calls `use_effect` and `use_interval`, built in a build window and then
-    handed to a fresh `Engine`, censuses `effects: 0, tickers: 0` — before the first frame, after it,
-    and after a rebuild driven by a signal the body reads (`hook_instances: 1` throughout, so the scope
-    and its hook state are there). The same body built under `Cx::enter_keyed` and *never* handed to an
-    engine censuses `effects: 1, tickers: 1`, and a write to its dependency re-runs the effect. So the
-    registrations exist and the build window does not drop them (`end_build_window(true)` leaves both
-    counts intact); what drops them is `mount` taking the tree: the engine opens its own build window,
-    and the first commit sweeps every effect, listener and ticker tagged with the *previous* generation
-    as a stale twin. Right for a rebuild — an aborted build's registrations must die — wrong for the
-    adoption of a tree that is being mounted for the first time, where nothing superseded anything.
-    That is the owner failing in the direction the item predicted: not a leak left behind, but resources
-    released because no path owned them at the moment of adoption. Two candidate shapes: `switch_root`
-    adopts the open window's generation instead of starting a new one, or a registration made outside
-    any committed window belongs to its *scope* (`register_ticker_for`'s `push_scoped` already carries
-    the field) and is retired with the scope rather than by generation.
-  - Gate: met 2026-12-10 by `tests/resource_census_probe.rs` (see above), for every kind the adopted
-    tree keeps; the two above are what the probe measures as zero until the adoption path stops
-    sweeping them.
+  - Gate: met 2026-12-10 by `tests/resource_census_probe.rs` — every kind the adopted tree keeps is
+    censused and returns to zero at unmount, and an idle frame cannot move the count.
   - Source: `adversarial.md` A02 (the audit's evidence is `reactive/hooks.rs`, `runtime/`,
-    `dsl/portal_registry.rs`; the item has not been re-verified here since that audit).
+    `dsl/portal_registry.rs`).
 
 **A10 is fixed 2026-12-10 on the boundary a type can hold, and decided on the one it cannot.**
 
