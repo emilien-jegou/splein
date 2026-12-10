@@ -370,7 +370,7 @@ impl GroupDef {
         } else {
             flatten_segments(&self.child_segments)
         };
-        let _descent = (!provided.is_empty()).then(|| crate::reactive::context::enter_descent(&provided));
+        let _descent = (!provided.is_empty()).then(|| crate::reactive::context_scope::enter_descent(&provided));
         reconcile_children(runtime, arena, router, id, children);
         id
     }

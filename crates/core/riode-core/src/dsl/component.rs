@@ -50,12 +50,34 @@ impl ElementNode for ProviderElement {
         let id = existing.unwrap_or_else(|| ctx.insert(LayoutNode::default()));
         let provided = vec![(self.grant.id(), self.grant.reader())];
         ctx.node_mut(id).state.core.provided = Some(provided);
-        let _descent = crate::reactive::context::enter_descent(
+        let _descent = crate::reactive::context_scope::enter_descent(
             ctx.arena().get(id).state.core.provided.as_ref().unwrap(),
         );
         ctx.reconcile_children(id, self.children.clone());
         id
     }
+}
+
+/// Builds a subtree under a live scope: the grants are provided **while** `body` runs, so a
+/// component inside it reads them at construction time (`Context::get_now`, `use_service`) instead
+/// of binding a marker into a prop and waiting for a node evaluation.
+///
+/// This is the counterpart to [`Provider`], and the difference is *when* the value is live. A
+/// `Provider` is an element: it establishes its grant at reconcile, after its children have been
+/// built, which is why a plain prop read of a marker is the eager path's answer. `scoped` opens the
+/// grant before the children are constructed, so a body can hold a service — an input controller, a
+/// focus scope — for its whole life:
+///
+/// ```ignore
+/// view! {
+///     { scoped(&[Input.provide(controller)], || view! { <Editor/> }) }
+/// }
+/// ```
+///
+/// The scope is lexical and panic-safe: it closes when `body` returns or unwinds, so a grant cannot
+/// outlive the subtree it was opened for.
+pub fn scoped<T: IntoElement>(grants: &[crate::reactive::context::Provided], body: impl FnOnce() -> T) -> Element {
+    crate::reactive::context_scope::in_scope(grants, || body().into_element())
 }
 
 pub fn component_scope<T: IntoElement>(body: impl FnOnce() -> T) -> Element {

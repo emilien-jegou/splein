@@ -7,7 +7,7 @@ pub use crate::app::{App, AppConfig, AppExtension, FpsLimit, OverlayCaps, Overla
 pub use crate::computed;
 pub use crate::dsl::{
     ApplyGroupProp, Component, Element, FlipHandle, GroupViewProp, IntoElement,
-    LeafBuilder, LeafProps, PortalRef, Provider, ProviderProps, use_layout, use_portal,
+    LeafBuilder, LeafProps, PortalRef, Provider, ProviderProps, scoped, use_layout, use_portal,
     use_ref, portal,
 };
 pub use crate::dsl::presence::{use_exit, use_exit_block, use_leaving, Exit, ExitCompletion};
@@ -34,7 +34,8 @@ pub use crate::input::{
 pub use crate::reactive::{
     ambient_guard, batch, pump_tasks, spawn_task, use_async, use_clipboard, use_effect,
     use_effect_post_layout, use_frame_clock, use_interval, use_interval_toggle,
-    use_signal, use_signal_keyed, use_timeout, use_window_size, AmbientGuard, AsyncValue,
+    use_service, use_signal, use_signal_keyed, use_timeout, use_window_size, AmbientGuard,
+    AsyncValue,
     Computed, Context, Ctx,
     Cx, Effect, IntoProp, PostLayoutId, Prop, PropDefault, Provided, Signal, SignalRead,
     TaskHandle,

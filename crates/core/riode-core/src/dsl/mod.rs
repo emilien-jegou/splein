@@ -4,7 +4,8 @@ pub use axis::{Axis, AxisKind, AxisSpec, Axes, AxesAccess, HasAxes};
 pub use children::{flatten_segments, ChildSegment};
 pub use children_list::{index_keyed_list, keyed_list};
 pub use component::{
-    component_scope, component_scope_named, panic_message, Component, Provider, ProviderProps,
+    component_scope, component_scope_named, panic_message, scoped, Component, Provider,
+    ProviderProps,
 };
 pub use core_props::{CoreElement, CoreProps, HasCoreProps};
 pub use diff::ChildOp;
@@ -165,3 +166,6 @@ mod departure_and_motion_tests;
 #[cfg(test)]
 #[path = "keyed_list_identity_tests.rs"]
 mod keyed_list_identity_tests;
+#[cfg(test)]
+#[path = "scoped_tests.rs"]
+mod scoped_tests;

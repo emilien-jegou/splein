@@ -85,7 +85,7 @@ impl ElementNode for PresenceWrapped {
         }
         // The descent covers the inner reconcile: the subtree's context
         // resolution walks the ambient chain while it builds.
-        let _descent = crate::reactive::context::enter_descent(&entries);
+        let _descent = crate::reactive::context_scope::enter_descent(&entries);
         let id = self.inner.reconcile(ctx, existing);
         let node = ctx.node_mut(id);
         node.state.core.leave_signal = Some(leaving);

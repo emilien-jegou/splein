@@ -75,8 +75,58 @@ it is bound into. That is why the read lives in a prop and not in the body:
 | `fill={marker}` | where resolution happens: during node evaluation, with the ancestor chain live |
 
 Reading a marker in a component body, an effect or a `derived!` is meaningless —
-there is no node yet — so the API offers no eager read at all. The panic message
-says exactly that if you try to force it.
+there is no node yet — so `get()` offers no value there at all. The panic message
+says exactly that if you try to force it. A *service* — something a body has to
+hold while it builds, like an input controller or a focus scope — is the case
+that needs a value rather than a marker, and it has its own door: see
+[a service, not a value](#a-service-not-a-value) below.
+
+## A service, not a value
+
+Children are built eagerly, so `<Provider>` establishes its value *after* the
+children have run: a plain provider can only ever feed a marker. A service needs
+the other order — the grant live while the subtree is constructed — so the
+scope is opened around the subtree instead of inside it:
+
+```rust
+// norun: continues the `Theme` provider above
+#[component]
+fn Editor() -> impl IntoElement {
+    // Read while this body builds, kept for the component's lifetime, and
+    // released when it unmounts. No prop, no marker, no dummy read to force it.
+    let controller = use_service(&INPUT);
+    view! { <g w=240 h=32 on:pointer_down={…}>"type here"</g> }
+}
+
+#[component]
+fn Page() -> impl IntoElement {
+    let controller = use_signal(InputController::new());
+    view! {
+        // The scope is live only while the body builds: lexical, panic-safe,
+        // and closed before the next sibling is constructed.
+        { scoped(&[INPUT.provide(controller)], || view! { <Editor/> }) }
+    }
+}
+```
+
+| You write | What happens |
+| :--- | :--- |
+| `scoped(&[grant], \|\| view!{ … })` | opens the grants for exactly the subtree being constructed |
+| `in_scope(&[grant], \|\| …)` | the same scope without an `Element`: for a builder that is not a view |
+| `CONTEXT.get_now()` | reads the value here, now; panics when nothing scopes it |
+| `CONTEXT.get_now_or(default)` | the same read with a fallback |
+| `use_service(&CONTEXT)` | reads at mount, keeps the value in the component's hook slot, releases it on unmount |
+
+Two rules make this a service channel rather than a second context system. The
+value is captured **once**, at mount: a rebuild runs from the scheduler, outside
+the scope that mounted the component, so `use_service` serves the captured handle
+instead of re-resolving a scope that is no longer open. And a value that must
+*follow* a signal is a marker, not a service — an identity that changes under a
+running component is a bug, not a feature.
+
+What is still true: `<Provider>` alone does not scope construction. A body that
+reads a service without a `scoped` around it panics at the line that forgot,
+which is the loud version of the same mistake.
 
 ## In React terms
 

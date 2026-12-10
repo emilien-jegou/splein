@@ -5,23 +5,31 @@
 // cannot be threaded as arguments (list rows, which builders hand only
 // `(index, item)`; deeply nested chrome).
 //
-// Why markers and not scope lookup: component children are built EAGERLY —
-// `<Provider><Card/></Provider>` runs `Card()` before `Provider()` runs — so
-// no provider scope is ever live when a consumer builds. Resolution is
-// therefore tree-structural (ancestor walk at evaluation) rather than
-// scope-structural. Values flow through `Signal`s, so every read subscribes
-// through the existing observer paths with no new invalidation machinery.
+// Why markers: component children are built EAGERLY — `<Provider><Card/></Provider>` runs `Card()`
+// before `Provider()` runs — so when a consumer builds, no provider installed by an ancestor's
+// *element* is live. Resolution for the common case is therefore tree-structural (ancestor walk at
+// evaluation) rather than scope-structural, and values flow through `Signal`s, so every read
+// subscribes through the existing observer paths with no new invalidation machinery.
 //
-// The one rule: context resolves during node evaluation (props, text, pose),
-// where a node is known. Component bodies, effects, and `derived!` have no
-// node — `get()` there yields a lazy marker, never a value. Transform markers
-// with `.map()`; bind them into props; read resolved signals in handlers.
+// Markers are the right answer for a *value* that must follow a signal: bind one into a prop and the
+// node evaluation resolves it, subscribing like any other binding. They are the wrong answer for a
+// *service*, which a body must hold while it builds and release when it unmounts — a marker is
+// resolved later, and the body has already returned. That case has a scope of its own:
+// [`context_scope::in_scope`](crate::reactive::context_scope::in_scope) (or the DSL's `scoped`)
+// keeps the grants live while a subtree is constructed, `Context::get_now` reads them there, and
+// `use_service` retains the value for the component's lifetime. So construction order is no longer
+// a restriction a component author has to reason about: read a value with a marker, read a service
+// with a scope.
+//
+// The rule for markers stands: they resolve during node evaluation (props, text, pose), where a node
+// is known. Transform them with `.map()`; bind them into props; read resolved signals in handlers.
 
 use std::any::Any;
 use std::cell::RefCell;
 use std::marker::PhantomData;
 use std::rc::Rc;
 
+use crate::reactive::context_scope::provided_in_descent;
 use crate::reactive::signal::Signal;
 use crate::tree::{NodeId, TreeArena};
 
@@ -135,6 +143,11 @@ impl<T> Context<T> {
         }
     }
 
+    /// This channel's identity: what a scope entry is filed under.
+    pub(crate) fn ctx_id(&self) -> CtxId {
+        self.id
+    }
+
     /// Bundles this context with a value for a `Provider`: the only way to
     /// establish a value, so handle and signal types can never mismatch —
     /// a `Signal<Theme>` cannot be provided under a `Context<Border>`.
@@ -239,7 +252,7 @@ impl<T: 'static> Ctx<T> {
     where
         T: Clone,
     {
-        let (_node, providers) = current().expect(
+        let (_node, providers) = current_frame().expect(
             "riode: context read outside node evaluation — bind markers into props \
              (or transform them with `.map()`); component bodies and effects have no node",
         );
@@ -284,50 +297,6 @@ fn apply_ops<T: 'static>(mut boxed: Box<dyn Any>, ops: &[CtxOp]) -> T {
         .expect("riode: context op-chain output mismatch (unreachable by construction)")
 }
 
-// Lexical provider chain for the reconcile descent in progress: entries
-// pushed as provided-carrying nodes reconcile their children, popped after.
-// scan. Covers mount, where retained links don't exist yet.
-thread_local! {
-    static DESCENT: RefCell<Vec<(CtxId, ProviderValue)>> = const { RefCell::new(Vec::new()) };
-}
-
-/// Pushes entries for a descent region; pops exactly that many on drop.
-/// Panic-safe by construction (Drop restores the length, so a missing-provider
-/// unwind can't strand entries for the next subtree).
-pub(crate) struct DescentGuard {
-    depth: usize,
-}
-
-/// Enters a provider descent region for the duration of one node's children
-/// reconciliation. Empty providers push nothing and cost one branch.
-pub(crate) fn enter_descent(entries: &[(CtxId, ProviderValue)]) -> DescentGuard {
-    let depth = DESCENT.with(|d| {
-        let mut stack = d.borrow_mut();
-        let depth = stack.len();
-        stack.extend(entries.iter().map(|(id, v)| (*id, Rc::clone(v))));
-        depth
-    });
-    DescentGuard { depth }
-}
-
-impl Drop for DescentGuard {
-    fn drop(&mut self) {
-        DESCENT.with(|d| d.borrow_mut().truncate(self.depth));
-    }
-}
-
-/// Innermost descent entry for a context, if the current reconcile descent
-/// passes through one of its providers.
-fn provided_in_descent(id: CtxId) -> Option<ProviderValue> {
-    DESCENT.with(|d| {
-        d.borrow()
-            .iter()
-            .rev()
-            .find(|(key, _)| *key == id)
-            .map(|(_, v)| Rc::clone(v))
-    })
-}
-
 // The node currently under evaluation, plus a snapshot of its nearest providers.
 thread_local! {
     /// Set by RAII guards at reconcile (per node), scheduler rebuilds, and
@@ -356,7 +325,7 @@ impl Drop for CurrentGuard {
     }
 }
 
-fn current() -> Option<(NodeId, Vec<(CtxId, ProviderValue)>)> {
+pub(crate) fn current_frame() -> Option<(NodeId, Vec<(CtxId, ProviderValue)>)> {
     CURRENT.with(|current| current.borrow().clone())
 }
 

@@ -79,6 +79,7 @@ pub mod animated;
 pub mod batch;
 pub mod computed;
 pub mod context;
+pub mod context_scope;
 pub mod effect;
 pub mod fmt;
 pub mod hooks;
@@ -87,6 +88,7 @@ pub mod observer;
 pub mod prop;
 pub mod readable;
 pub mod runtime;
+pub mod service;
 pub(crate) mod scope_identity;
 pub mod signal;
 pub mod task;
@@ -130,6 +132,8 @@ pub use animated::{Animated, AnimatedExt};
 pub use batch::batch;
 pub use computed::Computed;
 pub use context::{Context, Ctx, Provided};
+pub use context_scope::in_scope;
+pub use service::use_service;
 pub use effect::Effect;
 pub use hooks::{
     use_async, use_clipboard, use_effect, use_effect_post_layout, use_frame_clock, use_interval,
