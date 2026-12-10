@@ -51,18 +51,29 @@ true".
 
 ## p1 — wrong today
 
-- [ ] 🧱 **`cargo lint` has not run on this branch** — every commit this session used `--no-verify` on
-  the owner's instruction ("we will fix lint after all tasks are complete"), so module boundaries, the
-  250-code-line budget, responsibility headers and Clippy regressions on ~2000 changed lines are
-  unmeasured. The tree already carries 70 `unnecessary qualification` warnings, two of which this
-  session fixed in passing.
-  - Why: the lint gate is the only thing that notices a module growing past its budget, and by the
-    rule's own counting (blank and comment lines excluded) four files this branch edited are over 250
-    code lines: `group/mod.rs` 1216, `reactive/prop.rs` 406, `runtime/scheduler.rs` 479,
-    `dsl/surface.rs` 330, and `dsl/axis.rs` 300. Whether they are baselined is exactly the question
-    nobody has asked since the gate stopped running.
-  - Where: `docs/riode-lint.md` (R2), `.agents/skills/riode-lint.md`.
-  - Gate: `cargo lint` exits 0 on the branch, and the two warnings this session introduced are gone.
+- [ ] 🧱 **Twenty-seven Clippy warnings are ratcheted rather than fixed** — `cargo lint` exits 0 on
+      this branch (2026-12-17), and every warning it counts is now one of three structural classes
+      rather than a defect: thirteen functions over the 100-line `too_many_lines` threshold, five
+      calls with more than five arguments, and the one function that is flagged for both
+      `too_many_lines` (171) and `cognitive_complexity` (29/25). The mechanical half of the debt — 100
+      of the 129 warnings, unused imports and closures and borrowed paths — is gone.
+  - Why it is ratcheted and not split: these are the lowering and reconciliation paths
+    (`surface.rs`'s and `group_def.rs`'s `reconcile`, `element_expr`, `scan_attributes`,
+    `apply_attributes`, `attr_dispatch`, `encode_scene`, `begin_layer`, `end`), which is the code the
+    DSL work is actively rewriting — splitting a function that a queued DSL item is about to restructure
+    buys a lower warning count and a merge conflict. The threshold itself is not in doubt: the nine
+    under ~115 lines are one seam each, and the two 171/139-line ones are the ones that need a real
+    phase boundary rather than an extraction.
+  - Where: `scripts/riode-project-lint-clippy-baseline.json` (27 across 3 lints),
+    `crates/core/riode-core/src/dsl/{surface,group_def}.rs` (+`scene/command.rs` 104,
+    `macros/src/lib.rs` 104), `crates/core/riode-elements/macros/src/engine/{ast,generic}.rs`
+    (133/129/115/115 and `predicate`'s six arguments), `crates/core/riode-core/macros/src/engine/props.rs`
+    (139), `crates/engines/riode-engine-wgpu/src/renderer/{scene/encode.rs 120,
+    scene_pass/mod.rs 101, scene_pass/layer_ops/end.rs 114}` (+`command/draw.rs`,
+    `renderer/layers/retained.rs`, `riode-render-contract/src/composition/geo_frame.rs`'s eight
+    arguments), `examples/liquid_glass/view.rs` 103.
+  - Gate: the baseline returns to zero, one row at a time, each in the commit that splits its function;
+    `cargo lint` reports "clippy warnings: 0 (baseline 0)" when the last one lands.
 
 ## p2 — the shape is knowingly unfinished
 

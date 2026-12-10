@@ -246,8 +246,14 @@ pub struct Axes {
     /// The reconciler's slot, for a handle minted before the instance it names exists — a
     /// `ref`'s axes, or an element that binds its store late. `None` for a handle that owns its
     /// store outright, which is every handle a declaration mints.
-    deferred: Option<Rc<RefCell<Option<Rc<RefCell<AxesState>>>>>>,
+    deferred: Option<DeferredStore>,
 }
+
+/// Two indirections because a deferred handle answers two questions separately: whether it has
+/// been bound yet (the outer `Option`) and, once it has, which store it reads (the inner `Rc`).
+/// Spelled once, because a nested type is a shape to reason about and this one appears in a
+/// signature wherever a deferred handle is threaded through.
+type DeferredStore = Rc<RefCell<Option<Rc<RefCell<AxesState>>>>>;
 
 impl std::fmt::Debug for Axes {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -530,6 +536,12 @@ impl Axes {
 
     /// Every declared name with the boolean it holds, for a tool that renders a variant switcher.
     pub fn snapshot(&self) -> Vec<(&'static str, bool)> {
+        // Collected on purpose: `has` reads name by name through its own borrow, so the names have
+        // to be out of the store's `RefCell` before the first read asks for it again.
+        #[expect(
+            clippy::needless_collect,
+            reason = "the collect ends the borrow that `has` would otherwise re-take"
+        )]
         let names: Vec<&'static str> = self
             .store()
             .borrow()

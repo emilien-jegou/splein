@@ -117,8 +117,12 @@ impl ElementRef {
         true
     }
 
-    /// The bound node, if reconciliation has run. Engine-internal: the input
-    /// focus-request drain resolves queued handles through this.
+    /// The bound node, if reconciliation has run.
+    ///
+    /// Test-only: the focus-request queue is written by `queue_focus` and drained by the pointer
+    /// router, both of which already hold the node; the only callers left are the probes asking
+    /// whether a handle bound (a leaf ref, and a forgotten subtree).
+    #[cfg(test)]
     pub(crate) fn node_id(&self) -> Option<NodeId> {
         self.node.get()
     }

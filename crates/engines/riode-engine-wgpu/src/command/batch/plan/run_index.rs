@@ -98,7 +98,7 @@ impl RunIndex {
 
     /// Files one draw. Call only after [`RunIndex::overlaps`] answered `false` for the same bounds.
     pub(super) fn insert(&mut self, bounds: ResolvedRect) {
-        let index = self.bounds.len() as u32;
+        let index = counts::fitted(self.bounds.len());
         self.bounds.push(bounds);
         let Some(range) = cells_of(bounds) else {
             self.big.push(index);
@@ -164,7 +164,14 @@ fn cells_of(bounds: ResolvedRect) -> Option<CellRange> {
     let (x1, y1) = (bounds.right().max(bounds.x), bounds.bottom().max(bounds.y));
     // Clamped rather than rejected: a coordinate beyond any real framebuffer is still a coordinate,
     // and refusing it would only cost the index its narrowing.
-    let to_cell = |value: f32| (value / TILE).floor().clamp(-1.0e7, 1.0e7) as i32;
+    let to_cell = |value: f32| {
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "clamped to ±1e7 one line up, which an i32 holds with room, so the cast is a floor"
+        )]
+        let cell = (value / TILE).floor().clamp(-1.0e7, 1.0e7) as i32;
+        cell
+    };
     let range = CellRange {
         min_x: to_cell(x0),
         min_y: to_cell(y0),

@@ -36,7 +36,6 @@ pub(crate) struct PlanStats {
 
 struct Item {
     op: Op,
-    bounds: ResolvedRect,
     key: u64,
     /// `key` with the texture dropped: equal here and not above means the texture is the only
     /// thing keeping two draws apart.
@@ -120,7 +119,6 @@ impl Batch {
             let key_without_texture = op_key_without_texture(&op);
             run.push(Item {
                 op,
-                bounds,
                 key,
                 key_without_texture,
                 order,

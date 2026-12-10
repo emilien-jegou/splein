@@ -293,11 +293,6 @@ pub(crate) fn handler_ctor(kind: &HandlerKind) -> TokenStream2 {
     }
 }
 
-/// The event type of a handler member, when the field stores a handler.
-pub(crate) fn handler_argument(inner: &syn::Type) -> Option<syn::Type> {
-    handler_member(inner).map(|(_, event)| event)
-}
-
 /// The `Prop<…>` argument of a `Prop`-typed inner, when the field is one —
 /// a `#[set]` field's stored form, whose setter bound is `IntoProp<Arg>`.
 pub(crate) fn prop_argument(inner: &syn::Type) -> Option<syn::Type> {

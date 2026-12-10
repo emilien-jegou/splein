@@ -1296,28 +1296,6 @@ impl GroupElement {
         let group_layout = live_layout.then(|| {
             let (position_base, anchor_base, ratio_base) =
                 (self.position, self.anchor, self.aspect_ratio);
-            let scroll = settled_scroll(
-                self.scrollable.as_ref().and_then(|p| p.evaluate()),
-                self.scroll,
-                self.clip_parts.fold(self.clip),
-                self.overscroll.evaluate(),
-            );
-            let placement = self
-                .placement
-                .resolve(position_base, anchor_base, ratio_base);
-            let base = DynamicGroupLayout {
-                margin: self.margin.evaluate(),
-                padding: self.padding.evaluate(),
-                layout: self.flow.fold(self.layout),
-                clip: scroll.1,
-                position: placement.position,
-                anchor: placement.anchor,
-                aspect_ratio: placement.aspect_ratio,
-                scrollable: scroll.0,
-                overscroll: scroll.2,
-                isolate_children: self.isolate_children.evaluate(),
-                is_overlay: self.is_overlay.evaluate(),
-            };
             let flow = self.flow.clone();
             let flow_base = self.layout;
             let scrollable = self.scrollable.clone();
@@ -1353,7 +1331,6 @@ impl GroupElement {
                     overscroll: scroll.2,
                     isolate_children: isolate_children.evaluate(),
                     is_overlay: is_overlay.evaluate(),
-                    ..base.clone()
                 }
             }) as Rc<dyn Fn() -> DynamicGroupLayout>
         });

@@ -1415,11 +1415,17 @@ impl ReactiveRuntime {
         self.batch_depth
     }
 
-    pub fn begin_batch(&mut self) {
+    /// Opens a batch scope. `reactive::batch` is the crate's only caller: it owns the guard that
+    /// closes the scope, and a depth opened without it swallows every later write's flush.
+    pub(crate) fn begin_batch(&mut self) {
         self.batch_depth += 1;
     }
 
-    pub fn end_batch(&mut self) -> Vec<Queued> {
+    /// Closes a batch scope, answering the effects the outermost one released.
+    ///
+    /// The effects are [`Queued`] — engine plumbing, not a public handle — which is why this is
+    /// crate-visible rather than `pub`: `reactive::batch` drains them via `settle`.
+    pub(crate) fn end_batch(&mut self) -> Vec<Queued> {
         let mut effects = Vec::new();
         if self.batch_depth == 1 && !self.pending_roots.is_empty() {
             // Outermost scope exiting: coalesce writes into one invalidation.
