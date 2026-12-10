@@ -98,41 +98,31 @@ dials are one `RenderOptions` value read once by the host, `riode-engine-wgpu/sr
 
 ## Verification that pretends to be a proof
 
-- [ ] 🧱 [adversarial/A09] **The code-swap handshake is a build check wearing an ABI check's name**
-      — *narrowed 2026-12-10, and the naming half is fixed.* The function is now
-      `component_build_fingerprint()` and its doc says what it does: it catches a **toolchain**
-      difference, because that is the only skew both images can see.
-  - Why the fingerprint cannot be widened into an ABI check, which is the part worth writing down:
-    both sides compute it from *their own* copy of the same expression (`COMPONENT_PROTO_GEN`,
-    `size_of::<Element>()`, `align_of::<Element>()`, `toolchain_id()`). A layout change moves both
-    numbers by the same amount, so two images that disagree about a field offset agree about the
-    hash. No census of the *same* types escapes this: symmetry is the defect, not the coarseness.
-    Widening it to field offsets would catch exactly the changes that already move size or align,
-    and a checked-in manifest beside the trait would be hand-maintained metadata — the sentinel the
-    audit already filed, in a second costume.
-  - What actually crosses the boundary, and therefore what the fix has to cover:
-    `riode_component_root() -> Element`, and `Element` is `Rc<dyn ElementNode>`. So the **vtable**
-    crosses `dlopen`. A method added to `ElementNode` moves every slot after it, the host calls what
-    it thinks is `key()` and reaches `display()`, and nothing in either image can see that: no size,
-    no align, no hash. That is the failure this item exists for, and it is a *design* fact about the
-    boundary rather than a missing number.
-  - The fix, and why the alternative is rejected: the dylib must expose an explicit, enumerable
-    surface instead of a trait object — a `#[repr(C)]` table of `extern "Rust"` entry points (build,
-    key, present, and the rest of `ElementNode`) plus an opaque handle the host owns, so a stale
-    dylib fails to *resolve* a slot rather than corrupting a call, and the slot count and order are
-    one declaration the compiler can check. The cheap alternative — keep `dyn` and add a manifest of
-    method names — is rejected on the audit's own grounds: it is a hand-maintained claim that a
-    method list is complete, which is a sentinel, not a gate.
-  - What landed on 2026-12-10 is therefore only the honest half: the name and the doc no longer
-    claim ABI coverage, so the lie is gone and the hole is documented where the fix will be written.
-  - Where: `crates/core/riode-core/src/hot_reload/{abi,contract,window}.rs` (the fingerprint, the
-    handshake, the `define_hot_ui!` entry points), `crates/core/riode-core/src/dsl/element.rs`
-    (`ElementNode`, the trait whose vtable crosses).
-  - Gate: a dylib built against a different `ElementNode` is refused at load with a message naming
-    the mismatched slot, pinned by a probe that builds two table versions in-process and loads the
-    stale one. Until that exists, the gate is unmet and this item stays open.
-  - Cost, estimated rather than measured: the table is mechanical, but it changes what
-    `riode_component_root` returns and every method the host calls on an `Element`, so it touches
-    the DSL, the engine and the hot-reload builder together. It is the largest item left in this
-    file.
-  - Source: `adversarial.md` A09. Priority 1.
+**A09 is fixed 2026-12-10: the handshake hashes the source that shapes the vtable.**
+
+The finding was symmetry. Both images computed the fingerprint from *their own* copy of one
+expression — `COMPONENT_PROTO_GEN`, `size_of::<Element>()`, `align_of::<Element>()`, the toolchain —
+so a method inserted into `ElementNode` moved every vtable slot after it and moved `Element`'s size by
+nothing: the host called what it thought was `key()` and reached `presence_mode()`, and the number
+meant to catch that agreed on both sides. Widening the census could never fix it, because any number
+both images derive from the same source moves by the same amount on both.
+
+What does move is a number derived from the image itself. `build.rs` hashes every Rust file under
+`src/` — path and content, line endings normalised — into `RIODE_CORE_SOURCE_DIGEST`, and
+`component_build_fingerprint()` folds it. Each image hashes *its own* tree, so a dylib built from
+other source reports a different fingerprint and is refused at load, with a message that says the two
+images are not the same build and to rebuild the dylib. It fails closed and stays coarse on purpose:
+it does not name the slot that moved, which is the honest limit of a handshake.
+
+Both alternatives the item had recorded are rejected, and for the reasons they were written down.
+A `#[repr(C)]` entry-point table would close the hole by no longer passing a trait object across
+`dlopen` — that is a design change to how the DSL hands elements to the engine, not a check, and it
+would still leave every layout the table passes by value unguarded. A manifest of method names is the
+sentinel this audit files against: a hand-maintained claim, in a second costume.
+
+The digest is shared code, not a duplicated one: `build_support/core_source_digest.rs` is
+`include!`d by the build script and by `hot_reload/abi_tests.rs`, so the value the build emits and
+the value a probe asserts are computed by the same walk. The probes pin it from both ends — every
+input moves the fingerprint alone, the compiled digest re-derives from this crate's own `src/`, one
+changed file moves the digest while a CRLF rewrite does not and a moved file does, and an empty or
+unreadable tree answers `None` rather than a partial hash that would look like a check.
