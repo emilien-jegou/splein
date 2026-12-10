@@ -11,18 +11,23 @@ Every item here is priority 1 (the adversarial review): a program identity that 
 pixels is worse than a slow frame, and the four entries below are the answers 'the same program'
 currently has.
 
-- [ ] 🧱 [adversarial/A07] **A pass whose uniforms are not a pure function of geo says so** — `Pass::revision()` is the
-      door (a counter that re-keys the retained chunk and forces re-encoding), the chunk cache already
-      hashes it, and **no shipped pass overrides it**. The structural paint key is therefore complete
-      for the passes that exist and blind to the first one that keeps state.
-  - Why: this is the residual of the representation-boundary pass. A pass that reads a `Cell` or a
-    signal is invisible to a structural key, so a retained chunk replays its old uniforms over a
-    changed value — stale colour under a correct hash.
-  - Where: `crates/core/riode-core/src/foundation/pass.rs` (the door), the passes in
-    `crates/core/riode-primitives/src/`, and `scene/command.rs::hash_chain`.
-  - Gate: a pass with real state overrides `revision()`, a probe changes only that state, and the
-    chain key changes with it; the existing `unchanged_layer_content_reuses_retained_texture` stays
-    green, which is the half that already works.
+- [ ] 🧱 [adversarial/A07] **A pass whose uniforms are not a pure function of geo says so** — the
+      door and the key are both there (`Pass::revision()`, hashed by `hash_chain`), and **the first
+      half is now enforced instead of reviewed**: `pass_identity_probe.rs` scans `crates/core` and
+      `crates/engines` for an `impl Pass for` whose struct holds interior state (`Cell`, `RefCell`,
+      `Signal`, `Mutex`, `RwLock`, `Atomic`, `OnceCell`, `OnceLock`) and fails when that impl does
+      not override `revision`. What is left is the *second* duty in the trait's doc, which no
+      detector can see: returning a new revision re-keys the cache, it does not schedule damage, so a
+      pass whose output changes without the tree changing has to mark the damage itself or the frame
+      that would re-play the stale uniforms never paints.
+  - Why: the residual is a pass that re-keys correctly and still shows the old pixels, because
+    nothing repainted. It needs the first shipped stateful pass to have a damage path to hang off;
+    until one exists, the duty is unexercised and the probe only holds the declaration half.
+  - Where: `crates/core/riode-core/src/foundation/pass.rs` (`revision`'s doc, the damage duty),
+    `crates/core/riode-facade/tests/pass_identity_probe.rs` (the declaration half, landed).
+  - Gate: the first pass with real state lands with both halves — the `revision` the probe now
+    requires, and a damage mark on the frame its state changes in, pinned by a probe that changes
+    only that state and asserts the frame repainted *and* re-keyed.
   - Source: `adversarial.md` A07, residual of the landed structural key.
 
 - [ ] 🧱 [adversarial/A08] **One definition of a program, shared by the shader cache and the chunk key** — the shader
