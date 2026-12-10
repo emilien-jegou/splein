@@ -45,7 +45,8 @@ cannot interpret", and that is what the rule now enforces.
 One item is priority 1 (the adversarial review): a program identity that silently serves stale pixels is
 worse than a slow frame.
 
-- [ ] 🧱 [adversarial/A07] **A pass whose uniforms are not a pure function of geo says so** — the
+- [!] 🧱 [adversarial/A07] **A pass whose uniforms are not a pure function of geo says so** — *deferred
+      2026-12-10: the declaration half is enforced and the damage duty has no pass to be exercised on.* The
       door and the key are both there (`Pass::revision()`, hashed by `hash_chain`), and **the first
       half is now enforced instead of reviewed**: `pass_identity_probe.rs` scans `crates/core` and
       `crates/engines` for an `impl Pass for` whose struct holds interior state (`Cell`, `RefCell`,
@@ -62,6 +63,11 @@ worse than a slow frame.
   - Gate: the first pass with real state lands with both halves — the `revision` the probe now
     requires, and a damage mark on the frame its state changes in, pinned by a probe that changes
     only that state and asserts the frame repainted *and* re-keyed.
+  - Deferred because the gate needs the first shipped stateful pass, and there is none: every pass in the
+    tree today is a pure function of the geo it reads, so the duty is *unexercisable* rather than
+    unexercised. Kept rather than closed: the first pass that holds state (`Cell`, `Signal`, an atlas
+    cursor) must land with both halves, and the probe already fails the build if it does not declare its
+    `revision`. Re-open with that pass, not before.
   - Source: `adversarial.md` A07, residual of the landed structural key.
 
 ## Decisions that bind
