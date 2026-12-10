@@ -69,88 +69,41 @@ diagnostics; `view!` lowering emits the property's macro path and knows nothing 
 
 ## Construction order as a spelling
 
-- [ ] 🧭 [adversarial/A11] **A component cannot declare the context it needs** — the agreed direction is
-      **component-side**, not provider-side: `#[component] fn MyComponent(#[context] theme: Theme)`, whose
-      body is invoked once the component is mounted beneath its provider and receives the *value*, so the
-      body can branch on it and build descendants from it with ordinary Rust. Recorded in
-      `adversarial-verification.md:116–157` ("P1 — Component composition"). This file had drifted to
-      "children of a provider tag become deferred construction", which is a weaker shape, changes the
-      *provider's* spelling, and is not what was agreed — the provider keeps working as it does today.
-  - What the annotation means: the requirement belongs to the component's generated interface, but the
-    value is **not** a caller-supplied prop — the provider supplies it. A missing provider is diagnosed at
-    the component boundary (the placeholder plus console error `reconcile` already gives a missing
-    context), never a panic from inside the body.
-  - Why `view!` has to change: a tag lowers to a builder chain whose `build()` runs the body while the
-    children are being constructed, so the body runs before any provider above it exists. Deferral means
-    the lowering retains a **thunk** and the body runs at reconcile, where the ancestor chain is live —
-    the same moment `ProviderElement::reconcile` already reconciles children under `enter_descent`.
-  - **Step 1 landed 2026-12-10 (`6157c314`): the channel is its payload type.** `CtxId` is
-    `std::any::TypeId`, `Ctx::<T>::new()` is a `const fn`, and `Context<T>` (the declaration),
-    `initContext!`, `Context::with_id`, `Context::get` and the six `static`s are gone — one name,
-    `Ctx<T>`, is both the channel and the marker bound into a prop. `Provided` is `Data` with the two
-    establishings spelled out (`Data::live(signal)` for a value that follows writes, `Data::held(value)`
-    for a service), `Provider` takes `data=`, `use_service::<T>()` names its channel by type, and
-    `Ctx::now()` is the non-panicking read the declaration below will use. `riode-core` (664),
-    `riode-elements`, `riode` including the documentation gate: green; `cargo lint` exit 0 at 26/26.
+**A11 is fixed 2026-12-12: a component declares the context it needs.**
 
-  - **Settled 2026-12-10: the key is the type.** `Ctx<T>` keys on `TypeId::of::<T>()` in a `const fn`,
-    so there is no static, no `initContext!`, and no `file!():line:col` identity — a `Context<T>`,
-    `Provided` and `get_now` all collapse into `Ctx<T>` (the marker, for props, where `.map()`
-    composition is the point) and `<Provider>` (the way a value is established). The annotation needs
-    no wrapper in that position because the parameter type *is* the declaration:
-    `#[context] input: InputController`. The cost, accepted: one channel per payload type, so two
-    channels over the same type need a newtype (`struct Title(String)`). Nothing in the tree declares
-    two channels over one payload today, so it costs nothing now.
-  - **`Option` is a modifier, not part of the key.** `#[context] input: Option<InputController>` strips
-    to `TypeId::of::<InputController>()`, so a required and an optional reader address the same channel
-    and one `<Provider>` satisfies both.
-  - **Absence is a rendering answer, never a panic.** Required and absent: the component contributes an
-    empty element and writes one console line naming `std::any::type_name::<T>()`. It does not panic,
-    and it does not become the panic placeholder — that surface stays reserved for a body that
-    actually panicked, so the two are distinguishable in a frame. Optional and absent: `None`, silent.
-    This replaces `get_now`'s panic for this spelling.
-  - Resolution is per reconcile, so absence is not sticky: a provider that appears above on a later
-    frame is found on the next reconcile (unlike `use_service`, which captures once). The docs have to
-    say so, because it is the one behavioural difference an author can trip on.
-  - **`Provider` stays monomorphic**, which is why this does not need generic components (none exist in
-    the tree, and `#[component]` skips `build_tokens` whenever `generics.params` is non-empty). Every
-    generated prop setter is already `impl Into<FieldType>`, so `data={InputController::new(vp)}` lowers
-    at the call site with no macro change. What is left to choose is `held` (a value, captured at
-    mount) versus `live` (a `Signal`, re-read at each evaluation) — they cannot both be a blanket
-    `From<T> for Data` (`Signal<T>` is a `T`), so the recommendation is two free constructors, one word
-    each, with the reactivity of a channel visible where it is provided.
-  - Still to settle, as the doc asks: how a deferred body's hooks, effects and tickers get the mounted
-    lifetime they have today, and what disposes them when it is removed. Whether the body rebuilds when
-    the channel changes now follows from the channel's kind rather than being a separate rule — a
-    `live` channel is read at each reconcile like any other read, a `held` one does not change.
-  - Where: `crates/core/riode-core/src/reactive/{context,context_scope,service}.rs`,
-    `crates/core/riode-core/src/dsl/component.rs`, `crates/core/riode-elements/macros/src/engine/`
-    (`ast.rs`, `children.rs`, `component_arms.rs`), and the deferred-invocation element itself on
-    `crates/core/riode-core/src/dsl/element.rs`.
-  - Gate: `<Provider grant={THEME.provide(theme)}><MyComponent/></Provider>` where `MyComponent` declares
-    `#[context] theme: Theme` and branches on `theme.is_dark` with no `scoped` and no marker anywhere in
-    the view; every existing children-bearing component builds as today; and a `#[context]` component with
-    no provider above it renders its placeholder and logs instead of panicking.
-  - Source: `adversarial.md` A11, residual recorded when the scope landed;
-    `adversarial-verification.md` P1 — Component composition.
+A tag is a builder chain: `.build()` runs the body while the children are still being constructed, so
+a body naming a context used to run before any provider above it existed. It now runs at reconcile,
+holding the *value*:
 
-The component's interface changes, the provider's does not:
+```rust
+#[component]
+fn Editor(#[context] input: InputController) -> impl IntoElement {
+    let seat = input.focus_seat();
+    view! { if seat.is_caret() { <Caret/> } else { <Selection/> } }
+}
+```
 
-  ```rust
-  // before — the dependency is invisible in the signature; the body can only hold a marker
-  #[component]
-  fn Editor() -> impl IntoElement {
-      let input = INPUT.get();               // Ctx<InputController>, not InputController
-      view! { <g on:pointer_down={ move |e| input.map(|i| i.focus(e.id())) }>"type here"</g> }
-  }
+Three decisions carry it. **The channel is its payload type** (`6157c314`): `CtxId` is
+`TypeId`, `Ctx::<T>::new()` is a `const fn`, and `Context<T>`, `initContext!` and the `static`s are
+gone — one name, `Ctx<T>`, is both the channel and the marker a prop binds. **Absence is a rendering
+answer**: a required channel nothing provides renders nothing for that subtree, files one incident and
+writes one console line naming the type; `#[context] x: Option<T>` strips to the same key, is `None`,
+and says nothing. Neither panics, and neither becomes the panic placeholder, which stays reserved for
+a body that unwound. **The provider is untouched**: `<Provider data={Data::held(controller)}>` still
+works for an element-tree grant, `Data::live(signal)` for one that follows writes, and `view!` needed
+no change — a tag lowers to the same `.build()`.
 
-  // after — the requirement is declared, the body gets the value, and the provider is untouched
-  #[component]
-  fn Editor(#[context] input: InputController) -> impl IntoElement {
-      let seat = input.focus_seat();         // the value, by value
-      view! { if seat.is_caret() { <Caret/> } else { <Selection/> } }
-  }
-  ```
+The deferral is one element, `dsl/contextual.rs`: `build()` hands the tree a thunk, and
+`ContextualElement` settles it once at the first reconcile, carrying in the `Cx` of the body that
+built the tag so the component scope, the hooks filed under it and the panic boundary behave exactly
+as they do for a body that runs inside its parent. `context_declaration_probe` pins the four claims
+through a recorder the payload carries.
+
+What is deliberately left: `scoped`/`in_scope`/`use_service` survive as the hand-written door for a
+subtree built in a loop or a builder that is not a view, and `#[context]` plus a custom scope is a
+compile error, because both answer "when does the value exist". The documentation section that teaches
+the old spelling still has to be rewritten (`documentation/src/components/sections/25Context.mdx`);
+the pages that used `Context<T>` compile again through `Ctx<T>`, but they do not yet teach `#[context]`.
 
 The spelling does not change, the *order* does:
 
