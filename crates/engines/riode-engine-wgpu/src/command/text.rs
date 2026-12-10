@@ -10,6 +10,14 @@ pub(super) mod magnification;
 #[path = "text/residency.rs"]
 pub(super) mod residency;
 
+#[cfg(test)]
+#[path = "text/probe_support.rs"]
+pub(super) mod probe_support;
+
+#[cfg(test)]
+#[path = "text/fallback_tests.rs"]
+mod fallback_tests;
+
 use self::residency::{glyph_entry, GlyphRequest};
 
 impl Batch {

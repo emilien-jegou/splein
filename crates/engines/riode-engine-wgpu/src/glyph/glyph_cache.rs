@@ -162,14 +162,17 @@ impl GlyphBitmapCache {
 
     /// Stores a freshly rasterized phase bitmap, evicting least-recently-used
     /// entries while over the cap.
-    pub(crate) fn store(&self, key: GlyphKey, phase: u8, bitmap: CachedBitmap) {
+    ///
+    /// Returns the bitmap back when it is larger than the cap, because a cache that cannot hold it
+    /// still did not consume it: an entry over `max_bytes` bypasses the cache rather than evicting
+    /// the working set for one glyph, and the caller has to draw from the coverage it just produced.
+    /// Dropping it there was how a memory-bounded target drew nothing at all (T06).
+    pub(crate) fn store(&self, key: GlyphKey, phase: u8, bitmap: CachedBitmap) -> Option<CachedBitmap> {
         let id = (key, phase);
         let mut inner = self.inner.lock();
         let bytes = bitmap.bytes();
-        // Oversized single entries (huge display type) bypass the cache
-        // rather than evicting the working set for one glyph.
         if bytes > self.budget.max_bytes {
-            return;
+            return Some(bitmap);
         }
         inner.clock += 1;
         let clock = inner.clock;
@@ -187,6 +190,7 @@ impl GlyphBitmapCache {
             inner.evictions += 1;
             inner.window_evictions += 1;
         }
+        None
     }
 
     /// Runs the adaptive controller once per window of lookups.
@@ -284,54 +288,5 @@ impl GlyphBitmapCache {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn bitmap(w: u32, h: u32) -> CachedBitmap {
-        CachedBitmap::new(0, 0, w, h, vec![128u8; (w * h) as usize])
-    }
-
-    #[test]
-    fn store_and_hit() {
-        let cache = GlyphBitmapCache::new();
-        assert!(cache.get(&GlyphKey(1), 0).is_none());
-        cache.note_miss();
-        cache.store(GlyphKey(1), 0, bitmap(4, 4));
-        let hit = cache.get(&GlyphKey(1), 0).expect("must hit");
-        assert_eq!(hit.data.len(), 16);
-        // Phases are distinct entries: same glyph, other phase misses.
-        assert!(cache.get(&GlyphKey(1), 1).is_none());
-        let stats = cache.stats();
-        assert_eq!((stats.0, stats.1), (1, 1));
-    }
-
-    #[test]
-    fn fixed_budget_evicts_lru() {
-        // Entries cost data + struct overhead (~56 B for 4x4); size the cap
-        // so two fit but three force exactly one eviction.
-        let cache = GlyphBitmapCache::with_budget(GlyphCacheBudget {
-            min_bytes: 176,
-            max_bytes: 176,
-        });
-        cache.store(GlyphKey(1), 0, bitmap(4, 4));
-        cache.store(GlyphKey(2), 0, bitmap(4, 4));
-        // Advance the clock on key 1 so key 2 is the victim.
-        cache.get(&GlyphKey(1), 0);
-        cache.store(GlyphKey(3), 0, bitmap(8, 8));
-        assert!(cache.get(&GlyphKey(1), 0).is_some());
-        assert!(cache.get(&GlyphKey(3), 0).is_some());
-        let stats = cache.stats();
-        assert!(stats.3 <= 176, "must respect the cap");
-        assert!(stats.4 >= 1);
-    }
-
-    #[test]
-    fn oversized_entry_bypasses_cache() {
-        let cache = GlyphBitmapCache::with_budget(GlyphCacheBudget {
-            min_bytes: 64,
-            max_bytes: 128,
-        });
-        cache.store(GlyphKey(9), 0, bitmap(64, 64));
-        assert_eq!(cache.stats().2, 0);
-    }
-}
+#[path = "glyph_cache_tests.rs"]
+mod tests;

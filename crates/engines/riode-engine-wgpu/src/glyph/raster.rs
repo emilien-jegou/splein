@@ -300,13 +300,7 @@ impl GlyphRasterizer {
         let phase = phase & 0x1F;
         let (px, py) = (phase & 3, (phase >> 2) & (GLYPH_QUANTA_Y - 1));
         if let Some(cached) = self.bitmaps.get(&cache_key, phase) {
-            return f(Some(GlyphBitmap {
-                left: cached.left,
-                top: cached.top,
-                width: cached.width,
-                height: cached.height,
-                data: &cached.data,
-            }));
+            return f(Some(Self::bitmap_of(&cached)));
         }
 
         let rendered = self.render_swash(
@@ -334,42 +328,27 @@ impl GlyphRasterizer {
         // outlines/bitmaps carry RGBA payloads the compositor cannot consume,
         // empty glyphs carry no ink) is cached as an empty entry so the hot
         // space key never pays for a repeated failed render.
-        let (bitmap, fallback) = match &image {
-            img if img.content == swash::scale::image::Content::Mask => (
-                CachedBitmap::new(
-                    img.placement.left,
-                    img.placement.top,
-                    img.placement.width,
-                    img.placement.height,
-                    img.data.clone(),
-                ),
-                true,
+        let bitmap = match &image {
+            img if img.content == swash::scale::image::Content::Mask => CachedBitmap::new(
+                img.placement.left,
+                img.placement.top,
+                img.placement.width,
+                img.placement.height,
+                img.data.clone(),
             ),
-            _ => (CachedBitmap::new(0, 0, 0, 0, Vec::new()), false),
+            _ => CachedBitmap::new(0, 0, 0, 0, Vec::new()),
         };
-        self.bitmaps.store(cache_key, phase, bitmap);
-        // Borrow back out of the cache so hit and miss paths hand the closure
-        // identically-owned data. Oversized entries bypass the cache: fall
-        // back to the freshly rendered image itself.
-        match self.bitmaps.get(&cache_key, phase) {
-            Some(cached) => f(Some(GlyphBitmap {
-                left: cached.left,
-                top: cached.top,
-                width: cached.width,
-                height: cached.height,
-                data: &cached.data,
-            })),
-            None if fallback => f(Some(GlyphBitmap {
-                left: image.placement.left,
-                top: image.placement.top,
-                width: image.placement.width,
-                height: image.placement.height,
-                data: &image.data,
-            })),
-            None => {
-                self.bitmaps.note_miss();
-                f(None)
-            }
+        // A bitmap the cap cannot hold comes back here: it is still this glyph's coverage, so it is
+        // drawn from directly instead of being re-read out of a cache that refused it (T06).
+        match self.bitmaps.store(cache_key, phase, bitmap) {
+            Some(oversized) => f(Some(Self::bitmap_of(&oversized))),
+            None => match self.bitmaps.get(&cache_key, phase) {
+                Some(cached) => f(Some(Self::bitmap_of(&cached))),
+                None => {
+                    self.bitmaps.note_miss();
+                    f(None)
+                }
+            },
         }
     }
 
@@ -420,13 +399,7 @@ impl GlyphRasterizer {
         f: impl FnOnce(Option<GlyphBitmap<'_>>) -> R,
     ) -> R {
         if let Some(cached) = self.bitmaps.get(&cache_key, 0) {
-            return f(Some(GlyphBitmap {
-                left: cached.left,
-                top: cached.top,
-                width: cached.width,
-                height: cached.height,
-                data: &cached.data,
-            }));
+            return f(Some(Self::bitmap_of(&cached)));
         }
         // Exact-phase fallback for non-analytic glyphs: the legacy phase
         // packs X quarters (low 2 bits) and Y bins above them, so the
@@ -482,13 +455,7 @@ impl GlyphRasterizer {
             self.bitmaps
                 .store(cache_key, 0, CachedBitmap::new(0, 0, 0, 0, Vec::new()));
             return match self.bitmaps.get(&cache_key, 0) {
-                Some(cached) => f(Some(GlyphBitmap {
-                    left: cached.left,
-                    top: cached.top,
-                    width: cached.width,
-                    height: cached.height,
-                    data: &cached.data,
-                })),
+                Some(cached) => f(Some(Self::bitmap_of(&cached))),
                 None => {
                     self.bitmaps.note_miss();
                     f(None)
@@ -498,23 +465,27 @@ impl GlyphRasterizer {
         // Grid space is y-down with `top` = floor(min-y) (usually
         // negative); placement convention stores `-top` so backends keep
         // their `dev_y - top` formulas unchanged.
-        self.bitmaps.store(
-            cache_key,
-            0,
-            CachedBitmap::new(acc.left, -acc.top, acc.width, acc.height, acc.data),
-        );
-        match self.bitmaps.get(&cache_key, 0) {
-            Some(cached) => f(Some(GlyphBitmap {
-                left: cached.left,
-                top: cached.top,
-                width: cached.width,
-                height: cached.height,
-                data: &cached.data,
-            })),
-            None => {
-                self.bitmaps.note_miss();
-                f(None)
-            }
+        let bitmap = CachedBitmap::new(acc.left, -acc.top, acc.width, acc.height, acc.data);
+        match self.bitmaps.store(cache_key, 0, bitmap) {
+            Some(oversized) => f(Some(Self::bitmap_of(&oversized))),
+            None => match self.bitmaps.get(&cache_key, 0) {
+                Some(cached) => f(Some(Self::bitmap_of(&cached))),
+                None => {
+                    self.bitmaps.note_miss();
+                    f(None)
+                }
+            },
+        }
+    }
+
+    /// A cached entry as the borrow the caller's closure reads.
+    fn bitmap_of(cached: &CachedBitmap) -> GlyphBitmap<'_> {
+        GlyphBitmap {
+            left: cached.left,
+            top: cached.top,
+            width: cached.width,
+            height: cached.height,
+            data: &cached.data,
         }
     }
 

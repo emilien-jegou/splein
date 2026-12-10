@@ -240,7 +240,19 @@ already shaped left the old (or empty) layout cached under a key that still look
 drops the two caches keyed by the same names (family resolution, per-family `opsz` range) on every
 register. `text/font_mutation_tests.rs` witnesses it in output, not identity: a name shaped before its
 face exists shapes an empty run, and the run must gain glyphs when the face arrives — it does not,
-before the fix. Each cites the audit's evidence
+before the fix. **T06 is narrowed 2026-12-10 to the class it can still fail on.** Two of its three
+classes are closed. *Oversized* was a real hole, and not the one the finding guessed: the analytic
+path stored the coverage and then read it back out of the bitmap cache, and an entry over the cache's
+cap is never retained — so the read-back missed and the glyph was dropped, which blanked *every*
+glyph on a target that pins the budget small (`GlyphRasterizer::with_budget`). `store` now hands back
+what it cannot hold, and both raster paths draw from it. *Atlas-refused* was already defined and
+counted; `command/text_tests.rs` now pins it at the emit level (no vertices, and the refusal counter
+moving by exactly the run's glyph count) so it cannot regress into a silent blank. What remains is
+*colour glyphs*, which is deferred rather than open: no representation exists to fall back to (the
+page is R8, the payload RGBA), Phase 4 is the mode that would add one, and no face in this repository
+maps an emoji — the probe that would cover it cannot be written here, and `the_colour_class_has_no
+_face_here_to_witness_it` fails the day a colour face is added, which is the day it can be. Each cites
+the audit's evidence
 and has not been re-verified against the tree since that audit — the code paths named are the claim.
 
 - [ ] 🐛 [adversarial/T04] **The caret model is reconstructed from visual glyph order** — narrowed
@@ -267,11 +279,13 @@ and has not been re-verified against the tree since that audit — the code path
   - Source: `adversarial.md` T04. The RTL half of that finding is not re-verifiable either: no RTL
     script ships in this repo's face, so no probe here has ever shaped a right-to-left run, and
     `band_from_edges`' reversed-edge case is the only bidi-shaped code in the tree.
-- [ ] 🧱 [adversarial/T06] **The coverage fallback is not total** — colour glyphs, oversized glyphs and glyphs the
-      atlas cannot place are documented as falling back to a coverage mask that cannot represent them.
-  - Why: a documented fallback that is not total is a silent blank at exactly the sizes and scripts a
-    user notices.
-  - Where: `crates/engines/riode-engine-wgpu/src/glyph/` (raster, atlas), `architecture-text.md`'s
-    Phase 4 (the colour representation).
-  - Gate: one probe per class (an emoji, a 200 px glyph, a glyph refused by a full atlas) asserting a
-    defined outcome — drawn, or refused visibly — rather than an empty cell.
+- [!] 🧱 [adversarial/T06] **The coverage fallback has no colour representation** — narrowed 2026-12-10 to the
+      one class that is still undefined: a colour glyph (an emoji, a colour table's layers) reaches the
+      rasterizer with an RGBA payload the R8 coverage page cannot hold, and is dropped.
+  - Why it is deferred and not open: the fix is a mode, not a repair — Phase 4 in this file is that
+    mode, and it is design-first because nothing exists to measure against. Nothing in the tree can
+    witness it either: the shipped face maps no emoji, so no probe here can drive the path.
+  - What closes it: Phase 4's colour representation, whose key will hang off `FontRef`; the probe is
+    `the_colour_class_has_no_face_here_to_witness_it` in `command/text_tests.rs`, which fails the day a
+    colour face is added to the repository and says so.
+  - Source: `adversarial.md` T06. Its other two classes closed 2026-12-10 — see this section's intro.
