@@ -17,11 +17,11 @@ impl WgpuRenderer {
         let bind_start = self.batch.image_binds.len();
         let op_start = self.batch.ops.len();
         let atlas_start = self.batch.atlas_slots.len();
-        // A repack can happen mid-emission (`insert` when the atlas shelf is
-        // full) and moves every live cell, invalidating UVs already baked into
-        // this chunk's vertices. The chunk is still drawn this frame (nothing
-        // can rewrite it), but it must not be retained under the post-repack
-        // generation: replaying it later would serve dead UVs forever.
+        // A repack moves every live cell, and it happens between frames only — `insert` refuses a
+        // glyph rather than relocating a page this frame is still baking into. The generation is
+        // still read either side of emission: it is the assertion that the stream just built was
+        // baked against the layout the cache will replay it with, and a chunk retained under a
+        // superseded generation would serve dead UVs forever.
         let atlas_gen = self.atlas.generation();
         self.batch.emit_chunk(
             &riode::scene::chunk_base(chunk),

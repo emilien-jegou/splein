@@ -18,9 +18,16 @@ const MAX_PAGES: usize = 4;
 
 /// Shelf-packed coverage atlas split across lazily allocated pages.
 ///
-/// A page fills up, then a new page is appended; only when every page is full
-/// does the newest page repack. Existing pages keep their UVs, so multi-page
-/// growth does not disturb cached glyph geometry.
+/// A page fills up, then a new page is appended. Appending never moves a cell, so multi-page growth
+/// does not disturb UVs already baked this frame.
+///
+/// Repacking *does* move cells — every surviving one — and that is the reason it happens between
+/// frames and never during one. Vertices baked earlier in a frame cannot be rewritten, so a repack
+/// triggered by a later glyph would leave those UVs addressing whatever moved into their place. The
+/// protocol is therefore: a glyph that finds every page full is refused for this frame and *owes* the
+/// next one a repack; the next frame repacks before it bakes any UV, bumps the generation (so no
+/// chunk replays against the old layout) and re-emits. One frame without that glyph is the bounded
+/// fallback; dead UVs on every frame after it are not.
 pub(crate) struct GlyphAtlas {
     /// The renderer this atlas books its pages into.
     meter: std::sync::Arc<crate::report::GpuMeter>,
@@ -37,8 +44,17 @@ pub(crate) struct GlyphAtlas {
     hits: u64,
     /// Coverage bitmaps written into a page.
     inserts: u64,
-    /// Times every page was full and the newest one was repacked.
+    /// Times the newest page was repacked, always between frames.
     repacks: u64,
+    /// Glyphs refused residency because every page was full while a frame was baking UVs. Counted
+    /// rather than dropped silently; the frame they were refused on simply lacks them.
+    refused: u64,
+    /// A repack is owed to the next frame: a glyph was refused this frame.
+    needs_repack: bool,
+    /// A repack ran and freed nothing, so the working set genuinely does not fit in `MAX_PAGES`
+    /// pages. Frames stop scheduling repacks that cannot help, and the refusal is reported once
+    /// instead of once per frame.
+    saturated: bool,
     /// Coverage bytes queued for this frame's flush.
     upload_bytes: u64,
 }
@@ -63,6 +79,9 @@ impl GlyphAtlas {
             hits: 0,
             inserts: 0,
             repacks: 0,
+            refused: 0,
+            needs_repack: false,
+            saturated: false,
             upload_bytes: 0,
         };
         atlas.push_page(device);
@@ -108,9 +127,53 @@ impl GlyphAtlas {
         }
     }
 
-    /// Advances the LRU clock. Call once per frame.
-    pub(crate) fn next_frame(&mut self) {
+    /// Advances the LRU clock, and pays any repack the last frame owed.
+    ///
+    /// Call once per frame, before anything emits: the repack moves cells, so it has to land before
+    /// the first UV of the frame is baked, not after.
+    pub(crate) fn next_frame(&mut self, queue: &wgpu::Queue) {
         self.frame += 1;
+        if self.needs_repack {
+            self.needs_repack = false;
+            self.repack_newest(queue);
+        }
+    }
+
+    /// Repacks the newest page and invalidates every replay against the old layout.
+    ///
+    /// A repack that reclaims nothing means the live set does not fit: relocating the same cells
+    /// again would cost a generation bump and a full re-emit per frame for no space, so the atlas
+    /// reports saturation once and stops scheduling them.
+    fn repack_newest(&mut self, queue: &wgpu::Queue) {
+        let index = self.pages.len().saturating_sub(1);
+        let Some(page) = self.pages.get_mut(index) else {
+            return;
+        };
+        let dropped = page.repack(queue, self.frame);
+        let reclaimed = !dropped.is_empty();
+        for slot in dropped {
+            self.by_key.remove(&slot);
+        }
+        self.gen += 1;
+        self.repacks += 1;
+        if !reclaimed && !self.saturated {
+            self.saturated = true;
+            tracing::warn!(
+                pages = self.pages.len(),
+                keys = self.by_key.len(),
+                "glyph atlas is saturated: the visible glyph set does not fit its pages, so a \
+                 glyph that finds them full is refused until its neighbours go stale"
+            );
+        }
+    }
+
+    /// Glyphs refused residency because every page was full while a frame was baking UVs.
+    ///
+    /// Not in the frame report: it is a correctness counter, read by the probes that force the
+    /// atlas full, and the saturation warning is the operator-facing half.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) fn refused(&self) -> u64 {
+        self.refused
     }
 
     /// Refreshes a slot's LRU clock without re-reading it. Used when a cached
@@ -182,14 +245,13 @@ impl GlyphAtlas {
                 self.pages.len() - 1
             }
             None => {
-                // Every page is full: recycle the newest one.
-                let index = self.pages.len() - 1;
-                for dropped in self.pages[index].repack(queue, self.frame) {
-                    self.by_key.remove(&dropped);
-                }
-                self.gen += 1;
-                self.repacks += 1;
-                index
+                // Every page is full. A repack here would move cells whose UVs are already baked
+                // into vertices this frame emitted, and nothing can rewrite those — so the repack
+                // is owed to the next frame, which pays it before baking anything, and this glyph
+                // is refused now. See the type's contract.
+                self.refused += 1;
+                self.needs_repack = !self.saturated;
+                return None;
             }
         };
         let entry = self.pages[index].insert(queue, slot, w, h, data, self.frame)?;
@@ -216,99 +278,5 @@ impl GlyphAtlas {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::sync::Arc;
-
-    fn layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
-        device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("test-glyph-layout"),
-            entries: &[
-                wgpu::BindGroupLayoutEntry {
-                    visibility: wgpu::ShaderStages::FRAGMENT,
-                    binding: 0,
-                    ty: wgpu::BindingType::Texture {
-                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                        view_dimension: wgpu::TextureViewDimension::D2,
-                        multisampled: false,
-                    },
-                    count: None,
-                },
-                wgpu::BindGroupLayoutEntry {
-                    visibility: wgpu::ShaderStages::FRAGMENT,
-                    binding: 1,
-                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
-                    count: None,
-                },
-            ],
-        })
-    }
-
-    #[test]
-    fn full_page_allocates_a_second_page_without_moving_page_zero() {
-        pollster::block_on(async {
-            let gpu = crate::context::WgpuContext::init_headless(64, 64)
-                .await
-                .expect("headless WGPU context");
-            let linear = Arc::new(
-                gpu.device
-                    .create_sampler(&wgpu::SamplerDescriptor::default()),
-            );
-            let nearest = Arc::new(
-                gpu.device
-                    .create_sampler(&wgpu::SamplerDescriptor::default()),
-            );
-            let mut atlas =
-                GlyphAtlas::new(
-                    &gpu.device,
-                    Arc::new(layout(&gpu.device)),
-                    linear,
-                    nearest,
-                    Arc::clone(gpu.meter()),
-                );
-            assert_eq!(atlas.pages.len(), 1);
-
-            // 2040² + gutters nearly fills a 2048² page.
-            let big = vec![255u8; 2040 * 2040];
-            let first = atlas
-                .insert(
-                    &gpu.device,
-                    &gpu.queue,
-                    GlyphKey(1),
-                    0,
-                    16,
-                    2040,
-                    2040,
-                    &big,
-                )
-                .expect("first page has room");
-            assert_eq!(first.page, 0);
-
-            let small = vec![255u8; 100 * 100];
-            let second = atlas
-                .insert(
-                    &gpu.device,
-                    &gpu.queue,
-                    GlyphKey(2),
-                    0,
-                    16,
-                    100,
-                    100,
-                    &small,
-                )
-                .expect("second page has room");
-            assert_eq!(second.page, 1);
-            assert_eq!(atlas.pages.len(), 2);
-
-            // The first glyph keeps its page and UVs; the new page did not
-            // repack or relocate it.
-            let again = atlas.get(GlyphKey(1), 0, 16).expect("still present");
-            assert_eq!(again.page, 0);
-            assert_eq!((again.u0, again.v0), (first.u0, first.v0));
-
-            atlas.next_frame();
-            atlas.touch((1, 2, 0, 16));
-            atlas.flush(&gpu.queue);
-        });
-    }
-}
+#[path = "atlas_tests.rs"]
+mod tests;

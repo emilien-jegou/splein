@@ -92,7 +92,9 @@ impl WgpuRenderer {
         let stale = std::mem::take(&mut self.layers.stale_root_layers);
         self.buffers
             .reset_material_cursors(self.gpu.target.0, self.gpu.target.1);
-        self.atlas.next_frame();
+        // Before anything emits: a repack owed by the last frame moves every surviving cell,
+        // so it has to land before this frame bakes its first UV.
+        self.atlas.next_frame(&self.gpu.queue);
         self.layers.next_frame();
         self.chunks.next_frame();
         self.images.next_frame();
