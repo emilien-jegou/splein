@@ -142,11 +142,14 @@ pub(crate) struct CachedChunk {
     translation: Option<Point>,
     /// The command stream the key was computed from.
     ///
-    /// `hash_commands` names shared payloads — paint chains, glyph runs, image bytes — by the
-    /// address of their allocation, because equal content cannot be re-derived cheaply. A key that
-    /// names an address therefore has to keep it unrecyclable: otherwise a later paint allocated
-    /// into the freed block hashes into this key and replays this entry's verts over different
-    /// pixels. The entry holds the stream, one refcount bump, and lets go with it.
+    /// `hash_commands` names shared payloads by the address of their allocation where equal content
+    /// cannot be re-derived cheaply — a `GlyphRun`, an image's bytes. A key that names an address
+    /// therefore has to keep it unrecyclable: otherwise a later payload allocated into the freed
+    /// block hashes into this key and replays this entry's verts over different pixels. The entry
+    /// holds the stream, one refcount bump, and lets go with it.
+    ///
+    /// Paint chains are no longer why this exists: they hash by their passes' program descriptors
+    /// (see `hash_chain`), which are statics and cannot be recycled.
     ///
     /// Never read: the field is the ownership, not a value.
     #[allow(dead_code)]

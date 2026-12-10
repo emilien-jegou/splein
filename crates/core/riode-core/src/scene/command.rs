@@ -1,6 +1,8 @@
 // Single responsibility: Backend-agnostic display list drawing commands.
 
-use crate::foundation::{ClipAxes, Color, ImageCut, LayerPaint, Point, ResolvedRect, Transform};
+use crate::foundation::{
+    ClipAxes, Color, ImageCut, LayerPaint, Pass, Point, ResolvedRect, Transform,
+};
 use crate::scene::glyph::GlyphRun;
 use crate::scene::image::ImageSource;
 use std::hash::{Hash, Hasher};
@@ -265,12 +267,38 @@ pub fn transform_bits(t: &Transform) -> [u32; 6] {
 /// material/effect caches keep a `LayerPaint` clone. A live cached entry pins
 /// its pointer, so a different chain can never be allocated at that address
 /// while the entry exists (no ABA).
-fn hash_chain<T>(chain: Option<&Arc<Vec<T>>>, h: &mut impl Hasher) {
+/// Hashes a paint chain by its *structure*, not by the address of its allocation.
+///
+/// Address hashing made both halves of the cache contract depend on allocation discipline rather
+/// than on what the paint is: a chain rebuilt from the same programs — the common case, since a
+/// repaint re-authors paint — hashed as a miss, and a chain retained by a cached chunk could only be
+/// trusted because the chunk holds its stream alive so the block cannot be recycled.
+///
+/// What a pass *is* is its program descriptor: the body it compiles (a compile-time static, so its
+/// address is stable for the life of the process and cannot be recycled — the property a heap
+/// address lacks), the lanes it writes, what it reads, how it blends, and the space it is written
+/// in. Plus [`Pass::revision`], the door for the one thing a structural key cannot see: state behind
+/// a mutable handle.
+fn hash_chain<P>(chain: Option<&Arc<Vec<P>>>, h: &mut impl Hasher)
+where
+    P: std::ops::Deref<Target = dyn Pass>,
+{
     match chain {
         None => 0u8.hash(h),
-        Some(c) => {
+        Some(passes) => {
             1u8.hash(h);
-            Arc::as_ptr(c).hash(h);
+            passes.len().hash(h);
+            for pass in passes.iter() {
+                let pass: &dyn Pass = &**pass;
+                let body = pass.body();
+                (body.as_ptr() as usize).hash(h);
+                body.len().hash(h);
+                pass.param_lanes().hash(h);
+                pass.needs().bits().hash(h);
+                pass.blend_mode().hash(h);
+                pass.space().hash(h);
+                pass.revision().hash(h);
+            }
         }
     }
 }
@@ -299,3 +327,7 @@ fn image_bits(img: &ImageSource) -> [usize; 3] {
         img.height as usize,
     ]
 }
+
+#[cfg(test)]
+#[path = "command_tests.rs"]
+mod command_tests;

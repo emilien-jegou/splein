@@ -107,7 +107,7 @@ impl Reach {
 
 /// The colour space a pass body is written in. The engine adapts at the boundary, so no
 /// shader carries its own sRGB encode/decode pair.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Space {
     /// Linear light. The default, and the space intermediates are stored in.
     #[default]
@@ -215,6 +215,24 @@ pub trait Pass: 'static {
     }
     /// Shape-driven geometry resolution, applied before any uniform is written.
     fn resolve_geo(&self, _geo: &mut Geo) {}
+
+    /// A counter that must change whenever this pass could answer differently for the same geo.
+    ///
+    /// The chunk cache keys paint by *structural* identity — body, lane count, needs, blend, space —
+    /// so that a chain rebuilt from the same programs reuses a retained chunk instead of missing. The
+    /// price of that is this door: a pass whose `params` reads state behind a `Cell`, a signal or any
+    /// other mutable handle is invisible to a structural key, and a retained chunk would replay its
+    /// old uniforms over a changed value. A pass with real state owns a revision and folds that state
+    /// into it; the default is the honest answer for a pass whose uniforms are a pure function of the
+    /// geo its author reads.
+    ///
+    /// Two duties come with the number. Returning a new value re-keys the cache, so the chunk
+    /// re-encodes; it does not schedule damage. A pass whose output changes without the tree
+    /// changing must mark the damage itself, or the frame that would have re-played the stale
+    /// uniforms never paints at all.
+    fn revision(&self) -> u64 {
+        0
+    }
 }
 
 /// A blend mode is a pass with no body: it contributes nothing to the colour and everything
