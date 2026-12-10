@@ -346,6 +346,9 @@ mod snippet_25context {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/25context.rs"));
 }
 
+mod snippet_25context_f3 {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/25context.f3.rs"));
+}
 mod snippet_26hittest {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/26hittest.rs"));
 }

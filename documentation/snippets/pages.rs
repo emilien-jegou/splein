@@ -25,7 +25,7 @@
     (include_str!("../src/components/sections/22SelectableText.mdx"), "22SelectableText.mdx", 14275367780379721460, 2016856260254578988),
     (include_str!("../src/components/sections/23VectorGraphic.mdx"), "23VectorGraphic.mdx", 8066897422370439175, 2079981252495666887),
     (include_str!("../src/components/sections/24Overlay.mdx"), "24Overlay.mdx", 3170992753442920602, 2191769734790172569),
-    (include_str!("../src/components/sections/25Context.mdx"), "25Context.mdx", 8184524839036400307, 4300669419974566710),
+    (include_str!("../src/components/sections/25Context.mdx"), "25Context.mdx", 8184524839036400307, 6469228688362020025),
     (include_str!("../src/components/sections/26HitTest.mdx"), "26HitTest.mdx", 2061674953267834206, 9604819248047880590),
     (include_str!("../src/components/sections/27LightEnvironment.mdx"), "27LightEnvironment.mdx", 7260962614606432724, 11090011694608127771),
     (include_str!("../src/components/sections/28AppExtension.mdx"), "28AppExtension.mdx", 6902243075596254493, 3225242853954599090),
