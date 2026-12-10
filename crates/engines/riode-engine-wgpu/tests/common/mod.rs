@@ -72,7 +72,7 @@ pub fn paint(
     renderer
         .render_scene_offscreen(scene, Color::hex(BASE), damage)
         .expect("render");
-    readback.readback_rgba8(&renderer.gpu()).expect("readback")
+    readback.readback_rgba8(renderer.gpu()).expect("readback")
 }
 
 pub fn pixel(pixels: &[u8], x: usize, y: usize) -> [u8; 4] {

@@ -84,7 +84,7 @@ fn backdrop_layer_region_target_keeps_content_origin() {
                 &full_damage(),
             )
             .expect("render");
-        let pixels = readback.readback_rgba8(&renderer.gpu()).expect("readback");
+        let pixels = readback.readback_rgba8(renderer.gpu()).expect("readback");
 
         let inside = pixel(&pixels, 120, 76);
         assert!(

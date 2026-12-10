@@ -179,36 +179,6 @@ pub(crate) fn shadow_bounds(index: usize) -> ResolvedRect {
     shadow_extent(card(index), &shadow_paint())
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn shadow_chunk_and_layer_extent_follow_the_primitive_reach() {
-        let rect = ResolvedRect::new(100.0, 80.0, 160.0, 100.0);
-        let paint = shadow_paint();
-        let geo = Geo::new(rect.width, rect.height, [0.0; 4], 0.0);
-        let expected = paint.outsets(&geo).grow(&rect);
-
-        assert_eq!(shadow_extent(rect, &paint), expected);
-        let commands = shadow_card(1, rect);
-        let Some(SceneCommand::BeginLayer { extent, .. }) = commands.first() else {
-            panic!("a shadow card opens with its layer, got {commands:?}");
-        };
-        assert_eq!(*extent, expected);
-        assert_ne!(expected.x, rect.x);
-        assert_ne!(expected.width, rect.width);
-
-        let chunk_rect = card(0);
-        let chunk_paint = shadow_paint();
-        let chunk_geo = Geo::new(chunk_rect.width, chunk_rect.height, [0.0; 4], 0.0);
-        assert_eq!(
-            shadow_bounds(0),
-            chunk_paint.outsets(&chunk_geo).grow(&chunk_rect)
-        );
-    }
-}
-
 pub(crate) fn shadow_id(index: usize) -> u64 {
     1 + index as u64
 }
@@ -306,5 +276,35 @@ impl Totals {
     pub(crate) fn gpu_mean(&self, slot: usize) -> Option<f64> {
         let frames = self.gpu_frames[slot];
         (frames > 0).then(|| self.gpu[slot] as f64 / frames as f64)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shadow_chunk_and_layer_extent_follow_the_primitive_reach() {
+        let rect = ResolvedRect::new(100.0, 80.0, 160.0, 100.0);
+        let paint = shadow_paint();
+        let geo = Geo::new(rect.width, rect.height, [0.0; 4], 0.0);
+        let expected = paint.outsets(&geo).grow(&rect);
+
+        assert_eq!(shadow_extent(rect, &paint), expected);
+        let commands = shadow_card(1, rect);
+        let Some(SceneCommand::BeginLayer { extent, .. }) = commands.first() else {
+            panic!("a shadow card opens with its layer, got {commands:?}");
+        };
+        assert_eq!(*extent, expected);
+        assert_ne!(expected.x, rect.x);
+        assert_ne!(expected.width, rect.width);
+
+        let chunk_rect = card(0);
+        let chunk_paint = shadow_paint();
+        let chunk_geo = Geo::new(chunk_rect.width, chunk_rect.height, [0.0; 4], 0.0);
+        assert_eq!(
+            shadow_bounds(0),
+            chunk_paint.outsets(&chunk_geo).grow(&chunk_rect)
+        );
     }
 }

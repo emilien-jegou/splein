@@ -68,7 +68,7 @@ fn unchanged_layer_content_reuses_retained_texture() {
         renderer
             .render_scene_offscreen(&first, Color::hex(0x000000), &full_damage())
             .expect("first render");
-        let pixels = readback.readback_rgba8(&renderer.gpu()).expect("readback");
+        let pixels = readback.readback_rgba8(renderer.gpu()).expect("readback");
         assert_eq!(pixel(&pixels, 60, 40), [255, 0, 0, 255]);
 
         // New commands (blue) under the *same* revision. Clear the chunk
@@ -82,7 +82,7 @@ fn unchanged_layer_content_reuses_retained_texture() {
                 &full_damage(),
             )
             .expect("cached render");
-        let pixels = readback.readback_rgba8(&renderer.gpu()).expect("readback");
+        let pixels = readback.readback_rgba8(renderer.gpu()).expect("readback");
         assert_eq!(
             pixel(&pixels, 60, 40),
             [255, 0, 0, 255],
@@ -98,7 +98,7 @@ fn unchanged_layer_content_reuses_retained_texture() {
                 &full_damage(),
             )
             .expect("changed render");
-        let pixels = readback.readback_rgba8(&renderer.gpu()).expect("readback");
+        let pixels = readback.readback_rgba8(renderer.gpu()).expect("readback");
         assert_eq!(pixel(&pixels, 60, 40), [0, 0, 255, 255]);
     });
 }

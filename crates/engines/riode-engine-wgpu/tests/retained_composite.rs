@@ -103,7 +103,7 @@ impl Harness {
             .expect("render");
         let pixels = self
             .readback
-            .readback_rgba8(&self.renderer.gpu())
+            .readback_rgba8(self.renderer.gpu())
             .expect("readback");
         let census = self.renderer.last_encode_census().expect("census");
         (pixels, Census::of(&census))

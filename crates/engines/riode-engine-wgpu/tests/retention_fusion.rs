@@ -128,7 +128,7 @@ fn frames(mut renderer: WgpuRenderer, mut readback: ReadbackBuffer, split: bool)
         renderer
             .render_scene_offscreen(&scene, riode::foundation::Color::hex(0x101010), damage)
             .expect("render");
-        let pixels = readback.readback_rgba8(&renderer.gpu()).expect("readback");
+        let pixels = readback.readback_rgba8(renderer.gpu()).expect("readback");
         let census = renderer.last_encode_census().expect("census");
         (
             pixels,

@@ -33,7 +33,7 @@ const ROW_BG_A: u32 = 0xEDEFF3;
 const ROW_BG_B: u32 = 0xE2E5EC;
 
 fn bg_for(row: usize) -> Color {
-    Color::hex(if row % 2 == 0 { ROW_BG_A } else { ROW_BG_B })
+    Color::hex(if row.is_multiple_of(2) { ROW_BG_A } else { ROW_BG_B })
 }
 
 /// Builds the scene for one frame at scroll offset `s`, mirroring the
@@ -226,7 +226,7 @@ fn virtual_raster_rows_vanish() {
         renderer
             .render_scene_offscreen(&scene, base, &full)
             .expect("render");
-        let _ = readback.readback_rgba8(&renderer.gpu()).expect("readback");
+        let _ = readback.readback_rgba8(renderer.gpu()).expect("readback");
 
         // Wheel cadence from the measured wheel probe: +80px per frame; the
         // window rebuilds on laid frames (~every 3rd), the others walk the
@@ -274,7 +274,7 @@ fn virtual_raster_rows_vanish() {
             renderer
                 .render_scene_offscreen(&scene, base, &cull)
                 .expect("render");
-            let pixels = readback.readback_rgba8(&renderer.gpu()).expect("readback");
+            let pixels = readback.readback_rgba8(renderer.gpu()).expect("readback");
 
             let mut line = format!(
                 "step={step:>2} off={s:>6.0} laid={laid} chunks={}",

@@ -144,7 +144,7 @@ fn a_repaint_issues_only_the_draws_its_clip_can_reach() {
             .render_scene_offscreen_counted(&scene, Color::hex(0x000000), &full_damage())
             .expect("full frame");
         let reference = readback
-            .readback_rgba8(&renderer.gpu())
+            .readback_rgba8(renderer.gpu())
             .expect("readback");
 
         // Same scene, second frame, one image damaged: the chunk is cached, so it replays under
@@ -153,7 +153,7 @@ fn a_repaint_issues_only_the_draws_its_clip_can_reach() {
             .render_scene_offscreen_counted(&scene, Color::hex(0x000000), &damage)
             .expect("partial frame");
         let repainted = readback
-            .readback_rgba8(&renderer.gpu())
+            .readback_rgba8(renderer.gpu())
             .expect("readback");
 
         let whole_draws = whole.draw_calls.unwrap_or_default();
@@ -192,7 +192,7 @@ fn a_repaint_issues_only_the_draws_its_clip_can_reach() {
 /// How many pixels two RGBA8 frames disagree on.
 fn count_differing(first: &[u8], second: &[u8]) -> usize {
     first
-        .chunks_exact(4)
+        .as_chunks::<4>().0.iter()
         .zip(second.chunks_exact(4))
         .filter(|(a, b)| a != b)
         .count()

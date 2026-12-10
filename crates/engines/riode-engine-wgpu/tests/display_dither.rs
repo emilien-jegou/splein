@@ -85,7 +85,7 @@ fn a_flat_patch_between_two_codes_is_written_as_both_of_them() {
         renderer
             .render_scene_offscreen(&scene_with_half_grey(), Color::hex(0x000000), &full_damage())
             .expect("render");
-        let pixels = readback.readback_rgba8(&renderer.gpu()).expect("readback");
+        let pixels = readback.readback_rgba8(renderer.gpu()).expect("readback");
 
         // A flat interior patch, away from the layer's edges.
         let mut codes: Vec<u8> = Vec::new();
@@ -132,7 +132,7 @@ fn a_flat_patch_between_two_codes_is_written_as_both_of_them() {
         renderer
             .render_scene_offscreen(&scene_with_half_grey(), Color::hex(0x000000), &full_damage())
             .expect("render again");
-        let again = readback.readback_rgba8(&renderer.gpu()).expect("readback");
+        let again = readback.readback_rgba8(renderer.gpu()).expect("readback");
         assert_eq!(first, again, "an unchanged frame must dither identically");
     });
 }

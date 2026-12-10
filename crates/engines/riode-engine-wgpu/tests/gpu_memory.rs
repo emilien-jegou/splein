@@ -43,7 +43,7 @@ fn renderer_report_matches_wgpu_registry_counts() {
         eprintln!("no usable GPU adapter; skipping");
         return;
     };
-    let instance = Arc::clone(&gpu.instance());
+    let instance = Arc::clone(gpu.instance());
 
     // Counting starts once the context exists: report counts allocations
     // made from here on, so renderer differences are exactly what it counts.

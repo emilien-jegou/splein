@@ -19,7 +19,7 @@
 mod common;
 
 use common::{renderer_at_with, WIDTH, HEIGHT};
-use riode::foundation::{Chain, Color, LayerPaint, Point, ResolvedRect};
+use riode::foundation::{Color, LayerPaint, Point, ResolvedRect};
 use riode::render::DamageRegion;
 use riode::runtime::RendererCounters;
 use riode::scene::command::SceneCommand;
@@ -195,8 +195,8 @@ fn a_translating_drag_replays_its_chunk() {
     ];
     for (name, paints) in cases {
         let paints = &paints;
-        let replayed = drag(&mut reuse, &paints);
-        let rerendered = drag(&mut reference, &paints);
+        let replayed = drag(&mut reuse, paints);
+        let rerendered = drag(&mut reference, paints);
         report(name, "reuse", &replayed);
         report(name, "reference", &rerendered);
 

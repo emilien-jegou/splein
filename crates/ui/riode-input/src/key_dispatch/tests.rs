@@ -163,7 +163,7 @@ fn a_prefix_that_times_out_costs_one_press() {
     bind_on(&mut keymap, "Primary+K Primary+C", "compile", sequence);
     bind_on(&mut keymap, "Primary+C", "copy", plain_handler);
     let clock = std::rc::Rc::new(crate::clock::ManualClock::new());
-    let as_clock: std::rc::Rc<dyn crate::clock::Clock> = std::rc::Rc::clone(&clock) as _;
+    let as_clock: std::rc::Rc<dyn Clock> = std::rc::Rc::clone(&clock) as _;
     let dispatcher = KeyDispatcher::with_clock(as_clock);
     dispatcher.dispatch(&keymap, &press(KeyCode::Char('k')), &[]);
     clock.advance(DEFAULT_SEQUENCE_TIMEOUT_MS + 1.0);
@@ -187,7 +187,7 @@ fn a_prefix_expires_without_a_single_frame() {
     bind_on(&mut keymap, "Primary+K Primary+C", "compile", sequence);
     bind_on(&mut keymap, "Primary+C", "copy", plain_handler);
     let clock = std::rc::Rc::new(crate::clock::ManualClock::new());
-    let as_clock: std::rc::Rc<dyn crate::clock::Clock> = std::rc::Rc::clone(&clock) as _;
+    let as_clock: std::rc::Rc<dyn Clock> = std::rc::Rc::clone(&clock) as _;
     let dispatcher = KeyDispatcher::with_clock(as_clock);
     dispatcher.dispatch(&keymap, &press(KeyCode::Char('k')), &[]);
     clock.advance(DEFAULT_SEQUENCE_TIMEOUT_MS + 1.0);

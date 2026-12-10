@@ -928,7 +928,7 @@ mod tests {
         let b = rasterize_layer(&pts, &verbs, 0.0, 0.0, 1.0);
         assert_eq!((b.width, b.height), (3, 3));
         // Center pixel is the hole.
-        assert_eq!(b.data[1 * 3 + 1], 0);
+        assert_eq!(b.data[3 + 1], 0);
         // Corners are solid.
         assert_eq!(b.data[0], 255);
         assert_eq!(b.data[2 * 3 + 2], 255);

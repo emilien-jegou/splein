@@ -153,7 +153,7 @@ fn region_layer_keeps_content_at_its_device_origin() {
                 &full_damage(),
             )
             .expect("render");
-        let pixels = readback.readback_rgba8(&renderer.gpu()).expect("readback");
+        let pixels = readback.readback_rgba8(renderer.gpu()).expect("readback");
 
         // Inside the layer: the red image must land at the layer's absolute
         // position, not at the region-local origin or a surface-normalized one.
@@ -196,7 +196,7 @@ fn region_layer_rebases_material_geometry() {
                 &full_damage(),
             )
             .expect("render");
-        let pixels = readback.readback_rgba8(&renderer.gpu()).expect("readback");
+        let pixels = readback.readback_rgba8(renderer.gpu()).expect("readback");
 
         let inside = pixel(&pixels, 100, 70);
         assert!(
@@ -227,7 +227,7 @@ fn region_effect_layer_rebases_composite_sampling() {
                 &full_damage(),
             )
             .expect("render");
-        let pixels = readback.readback_rgba8(&renderer.gpu()).expect("readback");
+        let pixels = readback.readback_rgba8(renderer.gpu()).expect("readback");
 
         let inside = pixel(&pixels, 100, 70);
         assert!(
@@ -263,7 +263,7 @@ fn nested_effect_layer_inside_region_parent_keeps_its_origin() {
                 &full_damage(),
             )
             .expect("render");
-        let pixels = readback.readback_rgba8(&renderer.gpu()).expect("readback");
+        let pixels = readback.readback_rgba8(renderer.gpu()).expect("readback");
 
         let inside = pixel(&pixels, 120, 76);
         assert!(

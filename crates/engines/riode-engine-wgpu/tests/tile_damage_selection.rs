@@ -65,7 +65,7 @@ fn damage_tiles_select_only_intersecting_chunks() {
             .render_scene_offscreen(&scene_with(0xFF0000, 0x00FF00), Color::hex(0x000000), &full)
             .expect("first render");
         let pixels = readback
-            .readback_rgba8(&renderer.gpu())
+            .readback_rgba8(renderer.gpu())
             .expect("first readback");
         assert_eq!(pixel(&pixels, 32, 32), [255, 0, 0, 255]);
         assert_eq!(pixel(&pixels, 160, 32), [0, 255, 0, 255]);
@@ -82,7 +82,7 @@ fn damage_tiles_select_only_intersecting_chunks() {
             )
             .expect("second render");
         let pixels = readback
-            .readback_rgba8(&renderer.gpu())
+            .readback_rgba8(renderer.gpu())
             .expect("second readback");
         assert_eq!(pixel(&pixels, 32, 32), [0, 0, 255, 255]);
         assert_eq!(pixel(&pixels, 160, 32), [0, 255, 0, 255]);
@@ -93,7 +93,7 @@ fn damage_tiles_select_only_intersecting_chunks() {
             .render_scene_offscreen(&scene_with(0x0000FF, 0xFFFF00), Color::hex(0x000000), &full)
             .expect("third render");
         let pixels = readback
-            .readback_rgba8(&renderer.gpu())
+            .readback_rgba8(renderer.gpu())
             .expect("third readback");
         assert_eq!(pixel(&pixels, 160, 32), [255, 255, 0, 255]);
     });

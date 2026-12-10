@@ -60,7 +60,7 @@ fn one_chunk_repaints_each_damage_scissor_without_union_bleed() {
         renderer
             .render_scene_offscreen(&scene_solid(0x0000FF), Color::hex(0x000000), &scissors)
             .expect("scissored render");
-        let pixels = readback.readback_rgba8(&renderer.gpu()).expect("readback");
+        let pixels = readback.readback_rgba8(renderer.gpu()).expect("readback");
 
         assert_eq!(pixel(&pixels, 16, 16), [0, 0, 255, 255], "first scissor");
         assert_eq!(pixel(&pixels, 80, 16), [0, 0, 255, 255], "second scissor");
@@ -74,7 +74,7 @@ fn one_chunk_repaints_each_damage_scissor_without_union_bleed() {
         renderer
             .render_scene_offscreen(&scene_solid(0x0000FF), Color::hex(0x000000), &full)
             .expect("full render");
-        let pixels = readback.readback_rgba8(&renderer.gpu()).expect("readback");
+        let pixels = readback.readback_rgba8(renderer.gpu()).expect("readback");
         assert_eq!(pixel(&pixels, 48, 16), [0, 0, 255, 255]);
     });
 }

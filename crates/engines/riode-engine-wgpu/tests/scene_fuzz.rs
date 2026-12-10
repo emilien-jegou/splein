@@ -79,5 +79,5 @@ fn render(renderer: &mut WgpuRenderer, scene: &Scene, readback: &mut ReadbackBuf
         .expect("render");
     // A second full-surface readback pass on the same renderer state: the
     // damage path may take shortcuts, the pixels must not differ per pass.
-    readback.readback_rgba8(&renderer.gpu()).expect("readback")
+    readback.readback_rgba8(renderer.gpu()).expect("readback")
 }

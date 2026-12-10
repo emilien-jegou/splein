@@ -68,7 +68,7 @@ fn a_moved_chunk_replays_where_a_fresh_bake_draws() {
         "the second frame did not replay a retained chunk, so this probe is not testing the \
          translation at all"
     );
-    let partial = readback.readback_rgba8(&renderer.gpu()).expect("readback");
+    let partial = readback.readback_rgba8(renderer.gpu()).expect("readback");
 
     let (mut reference, mut reference_readback) = fresh();
     reference.set_scale(SCALE);

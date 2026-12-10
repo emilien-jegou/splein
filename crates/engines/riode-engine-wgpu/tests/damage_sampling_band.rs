@@ -95,7 +95,7 @@ fn a_change_in_the_band_a_layer_samples_repaints_the_layer() {
     paint(&mut renderer, &mut readback, &scene(DOT.0), &full_damage());
 
     // The card mirrors its band, so the dot is what the card's own right-hand columns show.
-    let mirrored = pixel(&readback.readback_rgba8(&renderer.gpu()).expect("readback"), 200, 90);
+    let mirrored = pixel(&readback.readback_rgba8(renderer.gpu()).expect("readback"), 200, 90);
     assert!(
         mirrored[0] > 200 && mirrored[1] < 60,
         "the card at (200, 90) shows {mirrored:?}, not the dot it mirrors: the fixture is not \

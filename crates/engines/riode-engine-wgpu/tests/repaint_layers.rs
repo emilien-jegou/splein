@@ -207,7 +207,7 @@ fn a_repainted_chunk_executes_every_layer_in_it() {
          leaves a hole rather than saving work"
     );
     let differing = reference
-        .chunks_exact(4)
+        .as_chunks::<4>().0.iter()
         .zip(partial.chunks_exact(4))
         .filter(|(a, b)| a != b)
         .count();

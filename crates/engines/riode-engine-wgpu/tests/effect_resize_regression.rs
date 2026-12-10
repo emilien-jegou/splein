@@ -69,7 +69,7 @@ fn cached_effect_binding_uses_resized_viewport_uniform() {
             )
             .expect("initial render");
         let _ = readback
-            .readback_rgba8(&renderer.gpu())
+            .readback_rgba8(renderer.gpu())
             .expect("initial readback");
 
         renderer.resize(WIDTH, RESIZED_HEIGHT);
@@ -81,7 +81,7 @@ fn cached_effect_binding_uses_resized_viewport_uniform() {
             )
             .expect("resized render");
         let pixels = readback
-            .readback_rgba8(&renderer.gpu())
+            .readback_rgba8(renderer.gpu())
             .expect("resized readback");
 
         // This point lies inside the effect quad at the new viewport size.

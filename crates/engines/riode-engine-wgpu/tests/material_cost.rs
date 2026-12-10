@@ -12,7 +12,7 @@
 
 use std::time::Instant;
 
-use riode::foundation::{Chain, Color, LayerPaint};
+use riode::foundation::{Chain, LayerPaint};
 use riode::render::DamageRegion;
 use riode::foundation::ResolvedRect;
 use riode::scene::scene::Scene;
@@ -22,7 +22,7 @@ use riode_render_contract::{compose_group, Fusion, GroupPhase};
 
 mod common;
 
-use common::{full_damage, paint_counted, renderer_at, renderer_with};
+use common::{paint_counted, renderer_at, renderer_with};
 
 const WIDTH: u32 = 256;
 const HEIGHT: u32 = 192;

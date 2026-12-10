@@ -117,7 +117,7 @@ impl<'a> ScenePassExecutor<'a> {
             paint: paint.clone(),
             invalidation: paint.invalidation(),
             scale_q16: texel::q16(crate::glyph::quantize_raster_scale(scale)),
-            extent: super::super::super::layers::retained_extent(region),
+            extent: retained_extent(region),
             capture: Self::backdrop_rect(paint, region, content, scale),
             // The target the composite lands on is the layer's own rect.
             region: *region,

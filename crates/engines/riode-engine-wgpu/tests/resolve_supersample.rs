@@ -88,7 +88,7 @@ fn render(scale: f32) -> Vec<u8> {
         renderer
             .render_scene_offscreen(&striped(scale), Color::hex(0x000000), &full_damage(scale))
             .expect("render");
-        readback.readback_rgba8(&renderer.gpu()).expect("readback")
+        readback.readback_rgba8(renderer.gpu()).expect("readback")
     })
 }
 
@@ -111,7 +111,7 @@ fn expected_fraction(x: usize, ratio: f64) -> f64 {
     let mut covered = 0.0;
     let mut stripe = 0usize;
     while (stripe as f64) < hi {
-        if stripe % 2 == 0 {
+        if stripe.is_multiple_of(2) {
             let from = (stripe as f64).max(lo);
             let to = ((stripe + 1) as f64).min(hi);
             covered += (to - from).max(0.0);

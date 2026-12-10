@@ -98,13 +98,13 @@ fn scene(parent_resolution: f32) -> Scene {
 /// The row as painted, at the given parent resolution.
 fn row(parent_resolution: f32) -> Vec<u8> {
     let (mut renderer, mut readback) = renderer();
-    let frame = paint(
+    
+    paint(
         &mut renderer,
         &mut readback,
         &scene(parent_resolution),
         &full_damage(),
-    );
-    frame
+    )
 }
 
 /// The first column of the child where the read returns green rather than blue.
