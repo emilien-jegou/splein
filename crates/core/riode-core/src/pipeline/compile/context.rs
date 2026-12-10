@@ -3,6 +3,7 @@
 use super::imports::*;
 use super::counters::CompileCounters;
 use super::hierarchy::compile_node_hierarchy;
+use super::retention::FrameScratch;
 use super::stacking::StackingContext;
 
 struct ReplayState {
@@ -66,8 +67,7 @@ pub(crate) fn compile_stacking_context(
     scene: &mut Scene,
     damage: &DamageRegion,
     viewport: ResolvedRect,
-    new_commands: &mut usize,
-    cached_chunks: &mut usize,
+    scratch: &mut FrameScratch,
     resize_window: bool,
     counters: &mut CompileCounters,
 ) {
@@ -81,8 +81,7 @@ pub(crate) fn compile_stacking_context(
         scene,
         damage,
         viewport,
-        new_commands,
-        cached_chunks,
+        scratch,
         resize_window,
         counters,
     );
@@ -90,14 +89,14 @@ pub(crate) fn compile_stacking_context(
     match replay {
         Some(replay) => {
             scene.push_chunk(replay);
-            *cached_chunks += 1;
+            scratch.cached_chunks += 1;
         }
         None => compile_fresh_chunk(
             arena,
             ctx,
             scene,
             viewport,
-            new_commands,
+            scratch,
             resize_window,
             counters,
         ),
@@ -109,8 +108,7 @@ pub(crate) fn compile_stacking_context(
         scene,
         damage,
         viewport,
-        new_commands,
-        cached_chunks,
+        scratch,
         resize_window,
         counters,
     );
@@ -127,8 +125,7 @@ fn compile_contexts(
     scene: &mut Scene,
     damage: &DamageRegion,
     viewport: ResolvedRect,
-    new_commands: &mut usize,
-    cached_chunks: &mut usize,
+    scratch: &mut FrameScratch,
     resize_window: bool,
     counters: &mut CompileCounters,
 ) {
@@ -139,8 +136,7 @@ fn compile_contexts(
             scene,
             damage,
             viewport,
-            new_commands,
-            cached_chunks,
+            scratch,
             resize_window,
             counters,
         );
@@ -181,7 +177,7 @@ fn compile_fresh_chunk(
     ctx: &StackingContext,
     scene: &mut Scene,
     viewport: ResolvedRect,
-    new_commands: &mut usize,
+    scratch: &mut FrameScratch,
     resize_window: bool,
     counters: &mut CompileCounters,
 ) {
@@ -222,12 +218,14 @@ fn compile_fresh_chunk(
     chunk.fresh = true;
     // Drawing commands only: chunk framing (push/pop state) is per-chunk overhead,
     // not work, and must not move when a subtree is culled.
-    *new_commands += chunk.commands[cmd_start..]
+    scratch.new_commands += chunk.commands[cmd_start..]
         .iter()
         .filter(|c| c.is_drawing())
         .count();
 
-    arena.get_mut(ctx.node_id).state.scene.retained_chunk = Some(chunk.clone());
+    // Retention is a fact about the frame that owns this chunk, so it publishes with the scene and
+    // not before: the previous value is kept here so an unwind that abandons the frame puts it back.
+    scratch.retention.publish(arena, ctx.node_id, chunk.clone());
     if chunk.bounds.overlaps(&viewport) {
         scene.push_chunk(chunk);
     }

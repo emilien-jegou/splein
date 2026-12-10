@@ -111,11 +111,64 @@ pub(crate) fn compile_scene_instrumented(
         damage,
         view,
     } = request;
+    // The frame is built aside, so a panic anywhere below — a `GeoFn`, a pass's `params`, a chunk's
+    // lowering — costs this frame and nothing else. `Scene::begin_compile` leaves the published list
+    // alone; a `commit` swaps the new one in, and the unwind path abandons it and keeps last frame's
+    // chunks, which is a coherent frame on screen rather than half of one.
+    scene.begin_compile();
+    let mut scratch = retention::FrameScratch::default();
+    // The parts are re-borrowed into the closure, so the unwind path below still has the arena and
+    // the scene it has to put back.
+    let built = crate::runtime::panic::boundary("compile", || {
+        fill_scene(
+            CompileRequest {
+                arena: &mut *arena,
+                partition: &mut *partition,
+                root,
+                scene: &mut *scene,
+                damage,
+                view,
+            },
+            &mut scratch,
+        )
+    });
+    match built {
+        Ok(built) => {
+            scratch.retention.commit();
+            scene.commit_compile();
+            built
+        }
+        Err(_) => {
+            // The incident is filed and narrated by the boundary; this arm decides the aftermath:
+            // the last frame the app could draw stays published, its nodes keep the chunks that
+            // describe it, and the compile reports that it emitted nothing rather than pretending to
+            // have a scene.
+            scratch.retention.revert(arena);
+            scene.abandon_compile();
+            (0, 0, scene.len(), Vec::new(), CompileCounters::default())
+        }
+    }
+}
+
+/// The compile itself: the stacking walk, the chunk emission, and the instrumentation.
+fn fill_scene(
+    request: CompileRequest<'_>,
+    scratch: &mut retention::FrameScratch,
+) -> (usize, usize, usize, Vec<ResolvedRect>, CompileCounters) {
+    let CompileRequest {
+        arena,
+        partition,
+        root,
+        scene,
+        damage,
+        view,
+    } = request;
     let CompileView {
         viewport,
         resize_window,
     } = view;
-    scene.clear();
+    // The overlay pass and `clear` used to live here; both are the frame's *close* now
+    // (`Scene::commit_compile`), because until the frame lands there is nothing to clear.
     arena.clear_unsettled_content();
     let root_z = arena.get(root).style.z_index.level();
     let mut root_stack = StackingContext::new(root, root_z, Point::ZERO);
@@ -141,7 +194,6 @@ pub(crate) fn compile_scene_instrumented(
             bounds: &mut context_bounds,
         },
     );
-    let (mut new_commands, mut cached_chunks) = (0, 0);
 
     compile_stacking_context(
         arena,
@@ -149,8 +201,7 @@ pub(crate) fn compile_scene_instrumented(
         scene,
         damage,
         viewport,
-        &mut new_commands,
-        &mut cached_chunks,
+        scratch,
         resize_window,
         &mut counters,
     );
@@ -160,8 +211,8 @@ pub(crate) fn compile_scene_instrumented(
     tracing::debug!(
         "riode: compile fresh_chunks={} cached={} commands={} layers={} mat_draws={} damage_rects={} shifts={}",
         scene.iter().filter(|c| c.fresh).count(),
-        cached_chunks,
-        new_commands,
+        scratch.cached_chunks,
+        scratch.new_commands,
         counters.layers_opened,
         counters.surface_draws,
         damage.rects().len(),
@@ -182,13 +233,20 @@ pub(crate) fn compile_scene_instrumented(
     }
     (
         stacking_contexts,
-        new_commands,
-        cached_chunks,
+        scratch.new_commands,
+        scratch.cached_chunks,
         context_bounds,
         counters,
     )
 }
 
+#[path = "retention.rs"]
+mod retention;
+
 #[cfg(test)]
 #[path = "fixed_tests.rs"]
 mod fixed_tests;
+
+#[cfg(test)]
+#[path = "scene_transaction_tests.rs"]
+mod scene_transaction_tests;
