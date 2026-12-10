@@ -5,10 +5,10 @@ use crate::reactive::computed::Computed;
 use crate::reactive::id::SignalId;
 use crate::reactive::readable::Readable;
 use crate::reactive::runtime::ReactiveRuntime;
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::rc::Rc;
 
-type SignalMarker<T> = (fn() -> T, Cell<()>);
+type SignalMarker<T> = (fn() -> T, *const ());
 
 /// Reactive variable handle enabling tracked reads and notifications on write.
 ///
@@ -24,19 +24,53 @@ type SignalMarker<T> = (fn() -> T, Cell<()>);
 /// and any epoch mismatch panics naming both engines rather than guessing. One
 /// thread has one ambient engine; a handle under a different one is an error,
 /// not a second meaning.
+///
+/// # A handle cannot leave its thread
+///
+/// `Copy` is what makes a handle usable in every closure a view builds; it is not
+/// permission to move one to another thread. The ambient engine is a thread-local, so
+/// there is nothing to resolve against there — and that is a fact about the type, not a
+/// runtime detection:
+///
+/// ```compile_fail,E0277
+/// fn send_to_a_worker<T: Send>(value: T) {
+///     std::thread::spawn(move || drop(value));
+/// }
+///
+/// fn misuse(handle: riode_core::reactive::Signal<u32>) {
+///     send_to_a_worker(handle);
+/// }
+/// ```
+///
+/// Nor by reference, since sharing one needs `Sync`:
+///
+/// ```compile_fail,E0277
+/// fn share<T: Sync>(value: &T) {
+///     std::thread::scope(|scope| {
+///         scope.spawn(move || drop(value));
+///     });
+/// }
+///
+/// fn misuse(handle: &riode_core::reactive::Signal<u32>) {
+///     share(handle);
+/// }
+/// ```
+///
+/// What the type cannot say is *which* engine — a handle carries its runtime's epoch and
+/// checks it at resolution, panicking with both epochs named. Spelling that in the type
+/// would cost the handle its `Copy`, and with it every closure a view builds.
 pub struct Signal<T: 'static> {
     id: SignalId,
     epoch: u64,
     // `fn() -> T` is `Copy` for every `T` (function pointers always are) and
     // keeps the handle covariant in `T`, so this stays `Copy` for `String`,
-    // `Vec`, and friends. `Cell<()>` contributes `!Sync` (a `Copy` type that
-    // still refuses to sit in a `static`), narrowing cross-thread misuse to a
-    // move-then-use that the ambient resolution panics on deterministically:
-    // thread-locals are per-thread, so another thread finds no ambient runtime.
-    // Full `!Send` is unrepresentable alongside `Copy` (no such std marker
-    // exists, and `derive(Copy)` would demand `T: Copy` anyway); the runtime
-    // panic is the backstop, and `reactive::ambient_tests` pins every arm of it:
-    // foreign engine, dropped engine, nested regions, and no runtime at all.
+    // `Vec`, and friends. `*const ()` is the std marker that is neither `Send`
+    // nor `Sync`, so the handle is `!Send` and `!Sync` while staying `Copy` —
+    // the two are independent, and a `Copy` handle that can be *moved* to
+    // another thread is a handle whose ambient engine is not there. It used to
+    // be `Cell<()>`, which is `Send` but not `Sync`: a move across threads
+    // compiled and failed later, at the read, which is exactly the distance
+    // from the mistake that a type should close.
     //
     // `Clone`/`Copy` are implemented by hand: `derive` would add a `T: Copy`
     // bound the fields do not need, silently un-`Copy`ing `Signal<String>`.

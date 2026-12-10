@@ -107,3 +107,27 @@ fn a_handle_read_with_no_runtime_at_all_names_the_remedy() {
         "the panic tells the caller how to make one ambient"
     );
 }
+
+/// The other half of "a handle does not keep its engine alive": it does not have to, as long as
+/// somebody else's `Rc` does.
+///
+/// A handle is an id plus an epoch — `Copy`, no ownership. So the question "does this handle still
+/// work" is really "does the engine still exist", and the answer is the same whether the surviving
+/// `Rc` is the one the caller kept or another they handed out. The panic path above is the arm where
+/// nothing survives; this is the arm where something does, and it must not panic for the wrong
+/// reason.
+#[test]
+fn a_handle_keeps_working_while_any_rc_to_its_engine_survives() {
+    let engine = runtime();
+    let _keeper = Rc::clone(&engine);
+    let signal = Signal::new(Rc::clone(&engine), 41u32);
+
+    // The handle the signal was created with goes away; the engine does not.
+    drop(engine);
+    assert_eq!(signal.get(), 41, "a Copy handle needs no Rc of its own to resolve");
+
+    // And it is still the same graph, not a copy: a write through the handle lands in the slot the
+    // surviving `Rc` owns.
+    signal.set(42);
+    assert_eq!(signal.get(), 42);
+}

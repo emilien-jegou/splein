@@ -48,13 +48,47 @@ What the row below counts is A02 and A10.
   - Source: `adversarial.md` A02 (the audit's evidence is `reactive/hooks.rs`, `runtime/`,
     `dsl/portal_registry.rs`; the item has not been re-verified here since that audit).
 
+**A10 is fixed 2026-12-10 on the boundary a type can hold, and decided on the one it cannot.**
 
-- [ ] 🧱 [adversarial/A10] **Copy signals carry their engine** — a copy `Signal` is a value plus an ambient runtime
-      lookup, so using one from another thread or another runtime fails at the call site rather than at
-      the type.
-  - Why: the failure mode is a panic or a silently wrong runtime, and both are far from the mistake.
-  - Where: `crates/core/riode-core/src/reactive/signal.rs`, `ambient.rs`, and every `Copy` derive on a
-    handle that crosses a boundary (`reactive/task.rs`, `runtime/telemetry.rs`).
-  - Gate: a `compile_fail` case per boundary the audit names, plus one probe that a signal keeps
-    working after its runtime handle is dropped only if its own `Rc` survives.
-  - Source: `adversarial.md` A10.
+The thread boundary is now the type's: a `Copy` handle used to be `Send`, because the marker it
+carried was `Cell<()>` — `Send` but not `Sync` — so moving one into a `thread::spawn` closure
+compiled and failed later, at the read, where the ambient engine is simply not there. The marker is
+now `*const ()`, which is neither, and `Copy` does not imply `Send`: the handle stays copyable into
+every closure a view builds and cannot leave its thread. Two `compile_fail,E0277` doctests on
+`Signal` pin it — one for a move, one for a shared reference — and the first one *compiled* before
+this change, which is what makes it a fence rather than a comment. `cargo check --workspace
+--all-targets` shows nothing in the tree moved a handle across a thread, so nothing had to be traded
+away for it.
+
+The engine boundary is decided, not fixed, and the decision is recorded under "Decisions that bind"
+below.
+
+## Decisions that bind
+
+**A handle names its engine by epoch, and resolution panics.** A `Signal` is an id plus the epoch of
+the runtime that minted it, and every read resolves through `reactive::ambient` — the driven region's
+stack top, else the last runtime created or guarded on the thread — and panics naming *both* epochs
+when they disagree (`ambient_tests.rs` pins every arm: foreign engine, dropped engine, nested regions,
+no runtime at all).
+
+It could be a type instead, and the before/after is short:
+
+```rust
+// today: Copy, engine checked at resolution
+pub struct Signal<T: 'static> { id: SignalId, epoch: u64, _marker: PhantomData<(fn() -> T, *const ())> }
+
+// spelled in the type: no Copy, a lifetime in every position that names a signal
+pub struct Signal<'e, T: 'static> { id: SignalId, engine: &'e Runtime }
+```
+
+The second is not a local change. `Signal<T>` sits in props, hook returns, `view!` attribute
+positions, handler captures and every `move ||` closure a component body produces; a lifetime there
+means `'static` closures can no longer capture a handle by value, so each one clones an `Rc` handle
+instead of copying a value — which is what the whole `Copy` design exists to avoid, and it is why the
+DSL reads as it does. The runtime check is not a fallback for a missing type: it is a *loud,
+deterministic* one, it names both engines and the remedy, and the value it protects is that a handle
+means exactly one graph.
+
+What would reopen it: a second `Copy` handle kind that can reach another engine without a resolution
+(the `task` handles were the candidate and hold `Rc`s), or a build where a foreign-engine read becomes
+reachable through a path that does not go through `resolve`.
