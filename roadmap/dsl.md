@@ -84,6 +84,15 @@ diagnostics; `view!` lowering emits the property's macro path and knows nothing 
     children are being constructed, so the body runs before any provider above it exists. Deferral means
     the lowering retains a **thunk** and the body runs at reconcile, where the ancestor chain is live —
     the same moment `ProviderElement::reconcile` already reconciles children under `enter_descent`.
+  - **Step 1 landed 2026-12-10 (`6157c314`): the channel is its payload type.** `CtxId` is
+    `std::any::TypeId`, `Ctx::<T>::new()` is a `const fn`, and `Context<T>` (the declaration),
+    `initContext!`, `Context::with_id`, `Context::get` and the six `static`s are gone — one name,
+    `Ctx<T>`, is both the channel and the marker bound into a prop. `Provided` is `Data` with the two
+    establishings spelled out (`Data::live(signal)` for a value that follows writes, `Data::held(value)`
+    for a service), `Provider` takes `data=`, `use_service::<T>()` names its channel by type, and
+    `Ctx::now()` is the non-panicking read the declaration below will use. `riode-core` (664),
+    `riode-elements`, `riode` including the documentation gate: green; `cargo lint` exit 0 at 26/26.
+
   - **Settled 2026-12-10: the key is the type.** `Ctx<T>` keys on `TypeId::of::<T>()` in a `const fn`,
     so there is no static, no `initContext!`, and no `file!():line:col` identity — a `Context<T>`,
     `Provided` and `get_now` all collapse into `Ctx<T>` (the marker, for props, where `.map()`
