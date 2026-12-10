@@ -107,3 +107,7 @@ pub(crate) use report::LayoutResult;
 // two verbs, not for its machinery.
 pub use forget::forget;
 pub use transaction::transaction;
+
+#[cfg(test)]
+#[path = "purity_tests.rs"]
+mod purity_tests;
