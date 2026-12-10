@@ -25,6 +25,8 @@ fn hello_text(active: Signal<bool>) -> impl IntoElement {
                         fill=0x0000FF
                         items="center"
                         justify="center"
+                        role="button"
+                        label="Say hello"
                     >
                         <text
                             selectable=true

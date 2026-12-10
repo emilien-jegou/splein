@@ -20,6 +20,9 @@ default = ["hot-reload"]
 # Off, the crate is the shared image alone — the backend and the re-exports, no devkit.
 hot-reload = ["riode/hot-reload"]
 tracy = ["riode/tracy"]
+# The accessibility bridge's platform half (`riode::atspi_host()`), forwarded so a host image
+# that serves its tree over AT-SPI says so here. Off: the image opens no session bus.
+a11y = ["riode/a11y"]
 
 [dependencies]
 riode = { path = "../riode-facade", version = "0.2.0" }

@@ -25,6 +25,10 @@ text-runtime = ["riode-elements/text-runtime", "riode-input/text-runtime"]
 # The applied-prop provenance the inspector reads. Off by default: it is dev-tool data no frame
 # reads, and an app that never opens the inspector should not pay for the bookkeeping.
 devtools = ["riode-elements/devtools"]
+# The accessibility bridge's platform half, forwarded: `riode::atspi_host()` exists only when
+# this is on, and it is off because it opens a session bus. An app that wants a screen reader
+# to find it says so, and pays for `zbus` once.
+a11y = ["dep:riode-a11y", "riode-a11y/atspi"]
 
 [dependencies]
 riode-core = { path = "../riode-core", version = "0.2.0", default-features = false }
@@ -33,6 +37,7 @@ riode-elements-macros = { path = "../riode-elements/macros", version = "0.2.0" }
 # The value grammars (`transition!`, `filter!`, `text_shadow!`, `drag!`) and the marker derive.
 riode-prop-macros = { path = "../riode-elements/prop-macros", version = "0.2.0" }
 riode-input = { path = "../../ui/riode-input", version = "0.2.0", default-features = false }
+riode-a11y = { path = "../riode-a11y", version = "0.1.0", default-features = false, optional = true }
 riode-primitives = { path = "../riode-primitives", version = "0.2.0" }
 riode-image-assets = { path = "../riode-image-assets", version = "0.2.0" }
 

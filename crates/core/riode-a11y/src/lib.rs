@@ -3,6 +3,8 @@
 pub mod bridge;
 pub mod extension;
 #[cfg(feature = "atspi")]
+pub mod host;
+#[cfg(feature = "atspi")]
 pub mod socket;
 pub mod tree;
 
@@ -14,6 +16,8 @@ mod tree_tests;
 mod socket_tests;
 
 pub use extension::AccessibilityExtension;
+#[cfg(feature = "atspi")]
+pub use host::{atspi_host, AtspiHost, Inbox};
 #[cfg(feature = "atspi")]
 pub use socket::{AtspiSocket, Item};
 pub use tree::{AccessibleNode, AccessibilityTree, sample_tree};

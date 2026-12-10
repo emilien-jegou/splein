@@ -82,6 +82,12 @@ pub use riode_elements::{DragAxis, DragSpec, DragValue};
 // The client-side input layer: focus, tab order, key routing. A plugin over the engine, not
 // part of it — re-exported here so a demo reaches it through the one name it already uses.
 pub use riode_input;
+/// The accessibility bridge's platform half: [`atspi_host`], the extension that serves the tree an
+/// app declares to AT-SPI clients, and the [`AtspiHost`] under it. Present only with the `a11y`
+/// feature, so a build that cannot open a session bus has no path to compile; `riode::a11y` (core's
+/// record vocabulary) stays the declaration surface either way.
+#[cfg(feature = "a11y")]
+pub use riode_a11y::{atspi_host, AtspiHost};
 pub use riode_elements_macros::bake_src;
 /// `#[derive(Props)]` — a component's own attribute record, one field per attribute.
 ///

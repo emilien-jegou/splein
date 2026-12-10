@@ -11,7 +11,10 @@ default = ["atspi"]
 atspi = ["dep:zbus", "dep:zvariant", "dep:serde"]
 
 [dependencies]
-riode-core = { path = "../riode-core", version = "0.2.0" }
+# Takes core's defaults off for the same reason every edge in the facade's subtree does: this
+# crate is now one of them (`riode/a11y`), and an edge that leaves them on would hand back the
+# desktop and hot-reload features a `--no-default-features` build asked to drop.
+riode-core = { path = "../riode-core", version = "0.2.0", default-features = false }
 parking_lot = { workspace = true }
 tracing = { workspace = true }
 zbus = { version = "5", features = ["p2p"], optional = true }

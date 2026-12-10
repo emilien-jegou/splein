@@ -67,15 +67,17 @@ impl AccessibilityExtension {
     pub fn generation(&self) -> u64 {
         self.generation
     }
-}
 
-impl AppExtension for AccessibilityExtension {
-    fn on_update(&mut self, engine: &mut Engine) -> bool {
-        let Some(next) = sample_from_engine(engine) else {
-            return false;
-        };
+    /// Folds a sampled snapshot in: a tree that differs from the last one advances the generation
+    /// and notifies the subscriber once, and an identical one does neither.
+    ///
+    /// The whole of [`AppExtension::on_update`] below the sampling, split out because sampling needs
+    /// a mounted engine while the comparison needs nothing — a probe can drive this directly, and
+    /// the rule it pins (one notification per *changed* snapshot, none for an unchanged one) is the
+    /// rule a client's diffing depends on.
+    pub fn absorb(&mut self, next: AccessibilityTree) {
         if next == self.tree {
-            return false;
+            return;
         }
         self.generation += 1;
         self.tree = next;
@@ -85,6 +87,14 @@ impl AppExtension for AccessibilityExtension {
                 tree: &self.tree,
             };
             on_change(&change);
+        }
+    }
+}
+
+impl AppExtension for AccessibilityExtension {
+    fn on_update(&mut self, engine: &mut Engine) -> bool {
+        if let Some(next) = sample_from_engine(engine) {
+            self.absorb(next);
         }
         false
     }
@@ -101,3 +111,7 @@ fn sample_from_engine(engine: &Engine) -> Option<AccessibilityTree> {
         Some(sample_tree(arena, root))
     })
 }
+
+#[cfg(test)]
+#[path = "extension_tests.rs"]
+mod tests;
