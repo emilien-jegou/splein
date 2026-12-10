@@ -308,19 +308,15 @@ A layer composited from a *replayed* chunk is not banked for the next frame's er
 - Needs: the monotone validity set above — same ledger, seen across frames, and the two err in opposite
   directions (extra misses there, a hole here).
 
-## [ ] 🐛 [adversarial/A05] **A compile that fails half-way leaves the scene half-built**
-
-`compile_scene_instrumented` clears the scene and fills it in place, so a panic inside a node's
-compile (a `GeoFn`, a pass's `params`, a chunk lowering) unwinds with the scene holding the chunks of
-the nodes that had already compiled and none of the rest. The frame's damage and retention state were
-already advanced. `Ticking`/`BatchGuard` restore the *runtime's* bookkeeping (landed in the runtime
-pass); nothing restores the scene.
-
-- Why: catching a panic without a coherent frame is the audit's A05 exactly — the containment is real,
-  the recovery is not.
-- Where: `pipeline/compile/mod.rs` (the clear-and-fill), `pipeline/compile/context.rs`,
-  `scene/scene.rs`.
-- Gate: a scene whose third node panics is left exactly as it was before the frame — same chunks, same
-  damage, same retention — proven by compiling the same tree twice, panicking on the second, and
-  comparing the scene to the first frame's.
-- Source: `adversarial.md` A05; the runtime half landed, this is the scene half. Priority 1. Priority 1.
+**A05 is fixed 2026-12-10.** The compile is a transaction, so the containment the runtime pass gave the
+frame now has a recovery: `Scene::begin_compile` builds the frame in a second, reused list and leaves
+the published one readable, `commit_compile` swaps it in at the end, and `abandon_compile` drops it —
+and `compile_scene_instrumented` runs the fill inside `panic::boundary("compile", …)`, so an unwind
+files the incident as any other boundary does and the frame reports emitting nothing. Node retention
+became a *published* fact with it (`compile/retention.rs`): the previous `retained_chunk` is kept per
+write and put back on an unwind, which matters because `resolve_replay` reads exactly that field and
+would otherwise replay the chunk of the frame that failed. Two probes compile the same tree twice,
+panic on the second, and compare — the scene's chunks, bounds and command counts, and the root's
+retained chunk (that one fails when the revert is removed; the scene one fails under the old
+clear-and-fill). What is *not* restored is the arena's dirty flags and settled-content marks: the
+frame's work is redone by the next compile, which is the cheaper half of the same guarantee.
