@@ -182,14 +182,33 @@ impl GlyphRasterizer {
     /// Keeps `font`'s backing bytes alive for the lifetime of this rasterizer,
     /// so pointer-based cache keys can never be reused by another font.
     fn retain_font(&self, font: &FontRef) {
-        let bytes = Arc::as_ptr(&font.data.bytes) as usize;
-        let mut fonts = self.retained_fonts.lock();
-        if !fonts
-            .iter()
-            .any(|retained| Arc::as_ptr(&retained.bytes) as usize == bytes)
-        {
-            fonts.push(Arc::clone(&font.data));
+        self.retain_fonts(std::slice::from_ref(font));
+    }
+
+    /// Keeps every face a run references alive, under one lock.
+    ///
+    /// Both keys the glyph stack derives bake the allocation identity of the font's bytes, and the
+    /// atlas outlives the run that filled it: a glyph served straight from a resident slot never
+    /// reaches the rasterizer, so the emit path retains the whole run's faces up front rather than
+    /// depending on a rasterization happening to have retained them.
+    pub(crate) fn retain_fonts(&self, fonts: &[FontRef]) {
+        let mut retained = self.retained_fonts.lock();
+        for font in fonts {
+            let bytes = Arc::as_ptr(&font.data.bytes) as usize;
+            if !retained
+                .iter()
+                .any(|held| Arc::as_ptr(&held.bytes) as usize == bytes)
+            {
+                retained.push(Arc::clone(&font.data));
+            }
         }
+    }
+
+    /// Empties the CPU bitmap cache, keeping the atlas — the state a probe needs to ask whether a
+    /// resident glyph is drawn without the bitmap it was rasterized from.
+    #[cfg(test)]
+    pub(crate) fn clear_bitmap_cache(&self) {
+        self.bitmaps.clear();
     }
 
     /// The atlas slot base for a glyph: (font identity, glyph id, size

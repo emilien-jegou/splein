@@ -29,7 +29,18 @@ pub(super) fn gutter(w: u32, h: u32, data: &[u8]) -> Vec<u8> {
     padded
 }
 
-pub(super) fn entry_for(page: u16, x: u32, y: u32, w: u32, h: u32) -> AtlasEntry {
+/// Where a cell sits: its page, the top-left corner of its guttered cell, and its bitmap size.
+pub(crate) struct CellRect {
+    pub page: u16,
+    pub x: u32,
+    pub y: u32,
+    pub w: u32,
+    pub h: u32,
+}
+
+/// The entry for a cell at `rect`, whose bitmap sits at `bearings` under the pen.
+pub(super) fn entry_for(rect: CellRect, bearings: (i32, i32)) -> AtlasEntry {
+    let CellRect { page, x, y, w, h } = rect;
     let s = ATLAS_SIZE as f32;
     let (ix0, iy0) = (x + GUTTER, y + GUTTER);
     AtlasEntry {
@@ -40,5 +51,7 @@ pub(super) fn entry_for(page: u16, x: u32, y: u32, w: u32, h: u32) -> AtlasEntry
         w,
         h,
         page,
+        left: bearings.0,
+        top: bearings.1,
     }
 }

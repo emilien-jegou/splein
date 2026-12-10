@@ -7,6 +7,11 @@ use super::{Batch, RunSegment};
 #[path = "text/magnification.rs"]
 pub(super) mod magnification;
 
+#[path = "text/residency.rs"]
+pub(super) mod residency;
+
+use self::residency::{glyph_entry, GlyphRequest};
+
 impl Batch {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn emit_text(
@@ -164,6 +169,10 @@ impl Batch {
         // page change flushes before the next glyph's vertices are appended.
         let mut segment: Option<(usize, u16)> = None;
         let mut segments: Vec<RunSegment> = Vec::new();
+        // Glyph keys bake the allocation identity of the font's bytes, and a glyph served from a
+        // resident slot never passes through the rasterizer — so the run's faces are retained here,
+        // once, rather than depending on a rasterization to have kept them.
+        raster.retain_fonts(&run.fonts);
         for line in run.lines.iter() {
             for g in line.glyphs.iter() {
                 let font = match run.fonts.get(g.font as usize) {
@@ -189,33 +198,19 @@ impl Batch {
                 let phase = qx | (qy << 2);
                 // The glyph's own size, not the line's: a line may mix sized runs.
                 let atlas_key = GlyphRasterizer::atlas_key(font, g.id, g.size);
-                let mut rastered: Option<(AtlasEntry, i32, i32)> = None;
-                raster.raster_exact_scaled(
-                    font,
-                    g.id,
-                    g.size,
-                    qx,
-                    qy,
+                // Resident first: the atlas slot carries everything the quad needs, so a glyph it
+                // already holds never enters the rasterizer (see `residency`).
+                let request = GlyphRequest {
+                    key: atlas_key,
+                    phase,
+                    scale_q16: sq16,
+                    quanta: (qx, qy),
                     raster_scale,
-                    &mut |bmp: Option<crate::glyph::GlyphBitmap>| {
-                        let Some(out) = bmp.and_then(|b| {
-                            if b.width == 0 || b.height == 0 {
-                                return None;
-                            }
-                            let entry = atlas.get(atlas_key, phase, sq16).or_else(|| {
-                                atlas.insert_from_coverage(
-                                    device, queue, atlas_key, phase, sq16, b.width, b.height,
-                                    b.data,
-                                )
-                            })?;
-                            Some((entry, b.left, b.top))
-                        }) else {
-                            return;
-                        };
-                        rastered = Some(out);
-                    },
-                );
-                let Some((e, bl, bt)) = rastered else {
+                    font,
+                    glyph_id: g.id,
+                    size: g.size,
+                };
+                let Some(e) = glyph_entry(raster, atlas, device, queue, &request) else {
                     continue;
                 };
                 self.atlas_slots.push((e.page, atlas_key.0, phase, sq16));
@@ -234,7 +229,7 @@ impl Batch {
                 if segment.is_none() {
                     segment = Some((vert_start, e.page));
                 }
-                for (pos, uv) in glyph_quad(e, bl, bt, (pen_x, pen_y), (fx, fy), self.scale, q, t) {
+                for (pos, uv) in glyph_quad(e, (pen_x, pen_y), (fx, fy), self.scale, q, t) {
                     self.glyph_verts.push(GlyphVertex { pos, uv, color: c });
                 }
             }
@@ -260,11 +255,12 @@ fn shadow_layer_color(color: &Color, opacity: f32, op: f32) -> [f32; 4] {
 }
 
 /// Builds the six vertices of one atlas glyph quad, in device space.
+///
+/// The cell's placement bearings (`entry.left`/`top`) come with the slot, so this same function
+/// places a quad whether the coverage was rasterized this frame or has been resident for hundreds.
 #[allow(clippy::too_many_arguments)]
 fn glyph_quad(
     entry: AtlasEntry,
-    left: i32,
-    top: i32,
     pen: (f32, f32),
     frac: (f32, f32),
     device: f32,
@@ -272,6 +268,7 @@ fn glyph_quad(
     t: Transform,
 ) -> [([f32; 2], [f32; 2]); 6] {
     let (pen_x, pen_y) = pen;
+    let (left, top) = (entry.left, entry.top);
     // The bitmap's pixels are *raster* px (`entry.w` of them per logical px of glyph), while the
     // subpixel residual the phase did not absorb is a *device* px offset. Converting the residual
     // into raster px before subtracting is what keeps the two from being mixed when the placement's

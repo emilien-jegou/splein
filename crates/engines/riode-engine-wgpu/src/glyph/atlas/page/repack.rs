@@ -7,17 +7,26 @@ impl AtlasPage {
     /// one whole-page upload. Returns the slot keys that were dropped.
     pub(crate) fn repack(&mut self, queue: &wgpu::Queue, frame: u64) -> Vec<(u64, u8, u16)> {
         self.flush(queue);
-        type LiveCell = ((u64, u8, u16), Vec<u8>, u32, u32);
+        type LiveCell = ((u64, u8, u16), Vec<u8>, (i32, i32, u32, u32));
         let live: Vec<LiveCell> = self
             .map
             .iter()
             .filter(|(_, cell)| frame.saturating_sub(cell.last_used) < STALE_FRAMES)
-            .map(|(slot, cell)| (*slot, cell.data.clone(), cell.entry.w, cell.entry.h))
+            .map(|(slot, cell)| {
+                // Bearings move with the cell: they describe where the bitmap sits relative to the
+                // pen, which a repack changes the atlas position of and not the glyph's.
+                let entry = cell.entry;
+                (
+                    *slot,
+                    cell.data.clone(),
+                    (entry.left, entry.top, entry.w, entry.h),
+                )
+            })
             .collect();
         let mut dropped: Vec<(u64, u8, u16)> = self
             .map
             .keys()
-            .filter(|slot| !live.iter().any(|(key, _, _, _)| key == *slot))
+            .filter(|slot| !live.iter().any(|(key, _, _)| key == *slot))
             .copied()
             .collect();
         dropped.sort_unstable();
@@ -32,7 +41,7 @@ impl AtlasPage {
         self.staging.clear();
         self.staging.resize((ATLAS_SIZE * ATLAS_SIZE) as usize, 0);
 
-        for (slot, data, w, h) in live {
+        for (slot, data, (left, top, w, h)) in live {
             let Some((x, y, cursor)) = self.probe(w, h) else {
                 dropped.push(slot);
                 continue;
@@ -49,7 +58,16 @@ impl AtlasPage {
             self.map.insert(
                 slot,
                 Cell {
-                    entry: entry_for(self.index, x, y, w, h),
+                    entry: entry_for(
+                        CellRect {
+                            page: self.index,
+                            x,
+                            y,
+                            w,
+                            h,
+                        },
+                        (left, top),
+                    ),
                     data,
                     last_used: frame,
                 },

@@ -27,6 +27,18 @@ fn layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
     })
 }
 
+/// A coverage request with zero bearings: these probes are about page placement, not about where
+/// the bitmap sits under a pen.
+fn coverage<'a>(w: u32, h: u32, data: &'a [u8]) -> Coverage<'a> {
+    Coverage {
+        w,
+        h,
+        left: 0,
+        top: 0,
+        data,
+    }
+}
+
 #[test]
 fn full_page_allocates_a_second_page_without_moving_page_zero() {
     pollster::block_on(async {
@@ -57,12 +69,8 @@ fn full_page_allocates_a_second_page_without_moving_page_zero() {
             .insert(
                 &gpu.device,
                 &gpu.queue,
-                GlyphKey(1),
-                0,
-                16,
-                2040,
-                2040,
-                &big,
+                SlotKey::new(GlyphKey(1), 0, 16),
+                &coverage(2040, 2040, &big),
             )
             .expect("first page has room");
         assert_eq!(first.page, 0);
@@ -72,12 +80,8 @@ fn full_page_allocates_a_second_page_without_moving_page_zero() {
             .insert(
                 &gpu.device,
                 &gpu.queue,
-                GlyphKey(2),
-                0,
-                16,
-                100,
-                100,
-                &small,
+                SlotKey::new(GlyphKey(2), 0, 16),
+                &coverage(100, 100, &small),
             )
             .expect("second page has room");
         assert_eq!(second.page, 1);
@@ -85,7 +89,7 @@ fn full_page_allocates_a_second_page_without_moving_page_zero() {
 
         // The first glyph keeps its page and UVs; the new page did not
         // repack or relocate it.
-        let again = atlas.get(GlyphKey(1), 0, 16).expect("still present");
+        let again = atlas.get(SlotKey::new(GlyphKey(1), 0, 16)).expect("still present");
         assert_eq!(again.page, 0);
         assert_eq!((again.u0, again.v0), (first.u0, first.v0));
 
@@ -121,7 +125,12 @@ fn a_full_atlas_refuses_a_glyph_instead_of_moving_the_ones_already_baked() {
         let mut baked = Vec::new();
         for i in 0..MAX_PAGES as u64 {
             let entry = atlas
-                .insert(&gpu.device, &gpu.queue, GlyphKey(100 + i), 0, 16, 2040, 2040, &big)
+                .insert(
+                    &gpu.device,
+                    &gpu.queue,
+                    SlotKey::new(GlyphKey(100 + i), 0, 16),
+                    &coverage(2040, 2040, &big),
+                )
                 .expect("a page still has room");
             baked.push(entry);
         }
@@ -129,10 +138,14 @@ fn a_full_atlas_refuses_a_glyph_instead_of_moving_the_ones_already_baked() {
         let generation = atlas.generation();
 
         let small = vec![255u8; 100 * 100];
+        let refused = atlas.insert(
+            &gpu.device,
+            &gpu.queue,
+            SlotKey::new(GlyphKey(7), 0, 16),
+            &coverage(100, 100, &small),
+        );
         assert!(
-            atlas
-                .insert(&gpu.device, &gpu.queue, GlyphKey(7), 0, 16, 100, 100, &small)
-                .is_none(),
+            refused.is_none(),
             "a full atlas refuses the glyph rather than relocating a page in use"
         );
         assert_eq!(
@@ -143,7 +156,7 @@ fn a_full_atlas_refuses_a_glyph_instead_of_moving_the_ones_already_baked() {
         assert_eq!(atlas.refused(), 1, "the refusal is counted, not silent");
         for (i, entry) in baked.iter().enumerate() {
             let again = atlas
-                .get(GlyphKey(100 + i as u64), 0, 16)
+                .get(SlotKey::new(GlyphKey(100 + i as u64), 0, 16))
                 .expect("still resident");
             assert_eq!(
                 (again.page, again.u0, again.v0),
@@ -165,7 +178,12 @@ fn a_full_atlas_refuses_a_glyph_instead_of_moving_the_ones_already_baked() {
         let saturated = atlas.generation();
         assert!(
             atlas
-                .insert(&gpu.device, &gpu.queue, GlyphKey(8), 0, 16, 100, 100, &small)
+                .insert(
+                    &gpu.device,
+                    &gpu.queue,
+                    SlotKey::new(GlyphKey(8), 0, 16),
+                    &coverage(100, 100, &small),
+                )
                 .is_none()
         );
         atlas.next_frame(&gpu.queue);
@@ -179,7 +197,12 @@ fn a_full_atlas_refuses_a_glyph_instead_of_moving_the_ones_already_baked() {
         // A bitmap larger than an empty page never fits: refused, counted, and no page churn.
         assert!(
             atlas
-                .insert(&gpu.device, &gpu.queue, GlyphKey(9), 0, 16, 4096, 4096, &small)
+                .insert(
+                    &gpu.device,
+                    &gpu.queue,
+                    SlotKey::new(GlyphKey(9), 0, 16),
+                    &coverage(4096, 4096, &small),
+                )
                 .is_none(),
             "an oversized bitmap has no residency, and no growth will give it one"
         );

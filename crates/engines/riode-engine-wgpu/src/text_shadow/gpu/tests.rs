@@ -6,7 +6,7 @@ use std::sync::Arc;
 use super::ShadowPipelines;
 use super::super::super::command::RunSegment;
 use super::super::super::context::WgpuContext;
-use super::super::super::glyph::atlas::GlyphAtlas;
+use super::super::super::glyph::atlas::{Coverage, GlyphAtlas, SlotKey};
 use super::super::super::glyph::raster::GlyphKey;
 use super::super::super::pipeline::GlyphVertex;
 use super::super::cache::TextShadowStage;
@@ -89,7 +89,18 @@ fn atlas_with_square(
     let side = 24u32;
     let cell = vec![255u8; (side * side) as usize];
     let entry = atlas
-        .insert_from_coverage(&gpu.device, &gpu.queue, GlyphKey(7), 0, 16, side, side, &cell)
+        .insert(
+            &gpu.device,
+            &gpu.queue,
+            SlotKey::new(GlyphKey(7), 0, 16),
+            &Coverage {
+                w: side,
+                h: side,
+                left: 0,
+                top: 0,
+                data: &cell,
+            },
+        )
         .expect("atlas insert");
     atlas.flush(&gpu.queue);
     let page_px = 2048.0f32;

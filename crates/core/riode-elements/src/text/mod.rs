@@ -436,6 +436,10 @@ fn landed(paint: &LayerPaint, mode: riode_core::foundation::BlendMode) -> LayerP
 mod interpolation_tests;
 
 #[cfg(all(test, feature = "text-runtime"))]
+#[path = "font_mutation_tests.rs"]
+mod font_mutation_tests;
+
+#[cfg(all(test, feature = "text-runtime"))]
 mod run_tests {
     use super::*;
     use riode_core::foundation::Constraints;

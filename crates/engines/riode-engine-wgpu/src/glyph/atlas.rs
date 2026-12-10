@@ -8,10 +8,37 @@ use rustc_hash::FxHashMap;
 #[path = "atlas/page.rs"]
 pub(crate) mod page;
 
-pub(crate) use page::AtlasEntry;
+pub(crate) use page::{AtlasEntry, Coverage};
 
 /// Slots are `(page, glyph key, subpixel phase, quantized scale)`.
 pub(crate) type AtlasSlot = (u16, u64, u8, u16);
+
+/// Identity of one slot, without the page it landed on.
+///
+/// One value rather than three arguments: every lookup and every insert addresses a slot by all
+/// three or by none, and the pair `(phase, scale)` is exactly what separates two entries that share a
+/// glyph.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct SlotKey {
+    glyph: GlyphKey,
+    phase: u8,
+    scale: u16,
+}
+
+impl SlotKey {
+    pub(crate) fn new(glyph: GlyphKey, phase: u8, scale_q16: u16) -> Self {
+        Self {
+            glyph,
+            phase,
+            scale: scale_q16,
+        }
+    }
+
+    /// The key the pages store cells under.
+    fn page_slot(self) -> (u64, u8, u16) {
+        (self.glyph.0, self.phase, self.scale)
+    }
+}
 
 /// Upper bound on retained pages. Each page is a 2048² R8 texture (4 MB).
 const MAX_PAGES: usize = 4;
@@ -186,10 +213,9 @@ impl GlyphAtlas {
         page.touch((slot.1, slot.2, slot.3), self.frame);
     }
 
-    pub(crate) fn get(&mut self, key: GlyphKey, phase: u8, scale_q16: u16) -> Option<AtlasEntry> {
-        let page = *self.by_key.get(&(key.0, phase, scale_q16))?;
-        let slot = (key.0, phase, scale_q16);
-        let entry = self.pages.get_mut(page as usize)?.get(slot, self.frame)?;
+    pub(crate) fn get(&mut self, slot: SlotKey) -> Option<AtlasEntry> {
+        let page = *self.by_key.get(&slot.page_slot())?;
+        let entry = self.pages.get_mut(page as usize)?.get(slot.page_slot(), self.frame)?;
         self.hits += 1;
         Some(entry)
     }
@@ -219,25 +245,20 @@ impl GlyphAtlas {
     }
 
     /// Inserts a coverage bitmap, queueing it for the frame's flush.
-    #[allow(clippy::too_many_arguments)]
     pub(crate) fn insert(
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
-        key: GlyphKey,
-        phase: u8,
-        scale_q16: u16,
-        w: u32,
-        h: u32,
-        data: &[u8],
+        slot: SlotKey,
+        coverage: &Coverage<'_>,
     ) -> Option<AtlasEntry> {
+        let (w, h) = (coverage.w, coverage.h);
         if w == 0 || h == 0 {
             return None;
         }
-        if let Some(e) = self.get(key, phase, scale_q16) {
+        if let Some(e) = self.get(slot) {
             return Some(e);
         }
-        let slot = (key.0, phase, scale_q16);
         let index = match self.pages.iter().rposition(|page| page.fits(w, h)) {
             Some(index) => index,
             None if self.pages.len() < MAX_PAGES => {
@@ -254,26 +275,11 @@ impl GlyphAtlas {
                 return None;
             }
         };
-        let entry = self.pages[index].insert(queue, slot, w, h, data, self.frame)?;
+        let entry = self.pages[index].insert(queue, slot.page_slot(), coverage, self.frame)?;
         self.inserts += 1;
         self.upload_bytes += u64::from(w) * u64::from(h);
-        self.by_key.insert(slot, counts::small(index));
+        self.by_key.insert(slot.page_slot(), counts::small(index));
         Some(entry)
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn insert_from_coverage(
-        &mut self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        key: GlyphKey,
-        phase: u8,
-        scale_q16: u16,
-        w: u32,
-        h: u32,
-        coverage: &[u8],
-    ) -> Option<AtlasEntry> {
-        self.insert(device, queue, key, phase, scale_q16, w, h, coverage)
     }
 }
 

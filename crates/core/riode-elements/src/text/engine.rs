@@ -176,12 +176,15 @@ impl ParleyEngine {
                 self.declared_families
                     .lock()
                     .insert(declared.to_string(), canonical.clone());
-                // Resolution is cached per style key; a name declared after some family already
-                // failed to resolve must be able to reach the cache. Bootstrap declares faces
-                // before any view builds, so this is a miss once, not a per-frame cost.
-                self.resolved_styles.lock().clear();
             }
         }
+        // Everything the engine derived from its faces is keyed by *family name*, and a load is
+        // how a name's face changes — a hot-reloaded file, a second face registered under a spelling
+        // already in use, a font that arrives after the first view built. Resolution and the
+        // per-family `opsz` range both describe the family as it was before this call, so both are
+        // dropped here rather than spoiling one lookup each (A19). Bootstrap loads before any view
+        // builds, so this clearing costs a miss once, not a per-frame cost.
+        self.forget_resolved_families();
         let mut map = self.blob_families.lock();
         while map.len() <= blob_index {
             map.push(Vec::new());
@@ -266,6 +269,17 @@ impl ParleyEngine {
             .family_names()
             .map(|name| name.to_string())
             .next()
+    }
+
+    /// Drops everything derived from the faces the collection held.
+    ///
+    /// Family resolution and the `opsz` range are both keyed by the family *name* the caller writes,
+    /// which a font load does not change — so they survive a reload as a stale answer about a face
+    /// that is no longer there. The shaped-layout cache is the same question one layer up and is
+    /// dropped by its owner (`TextContext`), because it caches across the whole shaping path.
+    pub(crate) fn forget_resolved_families(&self) {
+        self.resolved_styles.lock().clear();
+        self.opsz_ranges.lock().clear();
     }
 
     /// The resolved family's `opsz` (optical size) axis range, cached per

@@ -271,6 +271,16 @@ impl GlyphBitmapCache {
         let i = self.inner.lock();
         (i.hits, i.misses, i.entries.len(), i.bytes, i.evictions)
     }
+
+    /// Drops every bitmap, keeping the counters: models the eviction the cap would eventually
+    /// perform, which is the state a resident glyph must survive without being rasterized again.
+    #[cfg(test)]
+    pub(crate) fn clear(&self) {
+        let mut inner = self.inner.lock();
+        inner.entries.clear();
+        inner.recency.clear();
+        inner.bytes = 0;
+    }
 }
 
 #[cfg(test)]

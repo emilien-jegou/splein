@@ -3,10 +3,12 @@
 use crate::text::align::TextAlign;
 use crate::text::config::TextShapeParams;
 use crate::text::fonts::{FontId, FontStyle};
+use crate::text::glyph::{ShapedGlyph, ShapedLine};
 use crate::text::layout::TextLayout;
 use crate::text::overflow::TextOverflow;
 use crate::text::wrap::TextWrap;
 use parking_lot::Mutex;
+use riode_core::scene::glyph::{FontRef, GlyphLine, GlyphPoint, GlyphRun};
 use rustc_hash::FxHashMap;
 use std::sync::Arc;
 
@@ -18,13 +20,35 @@ const MAX_CACHE_ENTRIES: usize = 2048;
 /// are deterministic, so pixels never change, only cache-hit rate.
 const MAX_CACHE_BYTES: usize = 8 << 20;
 
-/// Rough retained size of one entry: content key + glyph vec + line boxes.
-/// `ShapedGlyph` ≈ 40 B, `ShapedLine` ≈ 48 B + glyphs; over-counting slightly
-/// is safe (earlier eviction, identical pixels).
+/// What one cached layout actually keeps alive.
+///
+/// It is measured, not estimated: the layout's own boxes, the shaped lines, **and the render-side
+/// glyph runs the entry holds handles to** — the run built at shape time and one per painted
+/// colour. Those runs are half of what an entry owns (their glyph points outnumber the shaped ones
+/// and carry their own font handles), so a budget that counted only the shaped output held
+/// materially more than it said, which is the whole failure mode a byte budget exists to prevent.
+///
+/// The font *blobs* are deliberately not counted. `FontRef::data` is an `Arc<FontData>` owned by the
+/// font loader and shared by every run that uses the face; charging a 300 KB font to whichever
+/// layout happened to store first would double-count it and evict that run for a cost no eviction
+/// recovers. Only the per-run `FontRef` handles are counted here.
 fn entry_bytes(text_len: usize, layout: &TextLayout) -> usize {
-    let mut bytes = text_len + 128;
+    let mut bytes = text_len + size_of::<TextLayout>();
     for line in &layout.lines {
-        bytes += 48 + line.glyphs.len() * 40;
+        bytes += size_of::<ShapedLine>() + line.glyphs.len() * size_of::<ShapedGlyph>();
+    }
+    bytes += run_bytes(&layout.run);
+    for (_, run) in &layout.runs_by_color {
+        bytes += size_of::<Arc<GlyphRun>>() + run_bytes(run);
+    }
+    bytes
+}
+
+/// Bytes one retained glyph run keeps alive, excluding the shared font blobs (see [`entry_bytes`]).
+fn run_bytes(run: &GlyphRun) -> usize {
+    let mut bytes = size_of::<GlyphRun>() + run.fonts.len() * size_of::<FontRef>();
+    for line in &run.lines {
+        bytes += size_of::<GlyphLine>() + line.glyphs.len() * size_of::<GlyphPoint>();
     }
     bytes
 }
@@ -176,16 +200,92 @@ struct Inner {
     clock: u64,
 }
 
+/// What the shaped-layout cache holds, measured the way its budget is.
+///
+/// `bytes` counts every entry's retained representation (see `entry_bytes`), so a caller comparing
+/// the two is asking the question the eviction asks — anything else compares a budget against a
+/// number that never had to agree with it.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub struct TextCacheFootprint {
+    /// Entries currently held.
+    pub entries: usize,
+    /// Bytes they retain.
+    pub bytes: usize,
+    /// Bytes at which `store` evicts.
+    pub budget_bytes: usize,
+}
+
+/// Caps for the shaped-layout cache: a count for a flood of tiny entries, bytes for a few huge ones.
+///
+/// Two numbers because they catch different shapes of trouble and neither implies the other; either
+/// one evicting costs a re-shape and nothing else.
+#[derive(Copy, Clone, Debug)]
+pub struct TextCacheBudget {
+    pub entries: usize,
+    pub bytes: usize,
+}
+
+impl Default for TextCacheBudget {
+    fn default() -> Self {
+        Self {
+            entries: MAX_CACHE_ENTRIES,
+            bytes: MAX_CACHE_BYTES,
+        }
+    }
+}
+
 /// Retained thread-safe layout cache keyed by style, width, and content.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct ShapedTextCache {
     inner: Arc<Mutex<Inner>>,
+    budget: TextCacheBudget,
+}
+
+impl Default for ShapedTextCache {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl ShapedTextCache {
     /// Constructs a clean text shaping cache.
     pub fn new() -> Self {
-        Self::default()
+        Self::with_budget(TextCacheBudget::default())
+    }
+
+    /// Constructs a clean cache under an explicit budget: a pinned one for a probe, a smaller one
+    /// for an embedded target.
+    pub fn with_budget(budget: TextCacheBudget) -> Self {
+        Self {
+            inner: Arc::new(Mutex::new(Inner::default())),
+            budget: TextCacheBudget {
+                entries: budget.entries.max(1),
+                bytes: budget.bytes.max(1),
+            },
+        }
+    }
+
+    /// Drops every retained layout.
+    ///
+    /// The identity of an entry is the style it was shaped under — family, size, weight, axis
+    /// settings — and nothing in it names the *face* those settings resolved to. A font that arrives
+    /// after its name has been shaped therefore leaves the old face's layout cached under a key that
+    /// still looks correct (A19), so the database's owner drops the cache when it changes.
+    pub fn clear(&self) {
+        let mut inner = self.inner.lock();
+        inner.styles.clear();
+        inner.entries = 0;
+        inner.bytes = 0;
+    }
+
+    /// Entries and bytes currently retained, against the budget that bounds them.
+    pub fn footprint(&self) -> TextCacheFootprint {
+        let inner = self.inner.lock();
+        TextCacheFootprint {
+            entries: inner.entries,
+            bytes: inner.bytes,
+            budget_bytes: self.budget.bytes,
+        }
     }
 
     /// Looks up a pre-computed layout, marking it most-recently-used.
@@ -267,13 +367,6 @@ impl ShapedTextCache {
     pub fn store(&self, params: &TextShapeParams, layout: Arc<TextLayout>) {
         let key = StyleKey::from_params(params);
         let mut inner = self.inner.lock();
-        while inner.entries >= MAX_CACHE_ENTRIES || inner.bytes >= MAX_CACHE_BYTES {
-            let before = inner.entries;
-            inner.evict_lru();
-            if inner.entries == before {
-                break;
-            }
-        }
         inner.clock += 1;
         let used = inner.clock;
         let bytes = entry_bytes(params.text.len(), &layout);
@@ -292,6 +385,16 @@ impl ShapedTextCache {
             }
             Some(old) => {
                 inner.bytes = inner.bytes.saturating_sub(old.bytes) + bytes;
+            }
+        }
+        // The budget is enforced after the insert, so it is a bound on what the cache holds rather
+        // than a check one entry can overshoot: a store that lands on a full cache evicts instead of
+        // leaving the cache over the number it reports.
+        while inner.entries > self.budget.entries || inner.bytes > self.budget.bytes {
+            let before = (inner.entries, inner.bytes);
+            inner.evict_lru();
+            if (inner.entries, inner.bytes) == before {
+                break;
             }
         }
     }
@@ -338,147 +441,5 @@ impl Inner {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::text::fonts::FontStyle;
-    use riode_core::foundation::{Constraints, IntrinsicSize, Px};
-
-    fn params_for(text: &str, max_width: f32) -> TextShapeParams<'_> {
-        TextShapeParams {
-            text,
-            font: None,
-            family: None,
-            style: FontStyle::Normal,
-            size: 16.0,
-            line_height: 20.0,
-            letter_spacing: 0.0,
-            align: TextAlign::Start,
-            wrap: TextWrap::Wrap,
-            overflow: TextOverflow::Clip,
-            max_lines: None,
-            weight: 400,
-            variations: &[],
-            color: Default::default(),
-            spans: &[],
-            features: None,
-            constraints: Constraints::loose(max_width, f32::INFINITY),
-        }
-    }
-
-    fn dummy_layout() -> Arc<TextLayout> {
-        Arc::new(TextLayout::new(
-            Vec::new(),
-            IntrinsicSize::of(Px::from(10.0), Px::from(20.0)),
-        ))
-    }
-
-    /// Nearby widths reuse within tolerance during resize drags, miss
-    /// outside it, and never match across styles or content.
-    #[test]
-    fn nearby_width_reuse() {
-        let cache = ShapedTextCache::new();
-        let stored = dummy_layout();
-        cache.store(&params_for("hello", 400.0), Arc::clone(&stored));
-
-        // 400.4px = 6.4 quanta away: within ±8.
-        let near = cache
-            .get_nearby(&params_for("hello", 400.4), 8)
-            .expect("nearby width must hit");
-        assert!(Arc::ptr_eq(&near, &stored));
-        // Exact lookup still misses (cache stays exact, not polluted).
-        assert!(cache.get(&params_for("hello", 400.4)).is_none());
-        // 401.0px = 16 quanta: outside tolerance.
-        assert!(cache.get_nearby(&params_for("hello", 401.0), 8).is_none());
-        // Different content or style never fuzzy-matches.
-        assert!(cache.get_nearby(&params_for("other", 400.4), 8).is_none());
-        let mut wide = params_for("hello", 400.4);
-        wide.size = 20.0;
-        assert!(cache.get_nearby(&wide, 8).is_none());
-    }
-
-    /// Fractional width jitter within 1/16px must hit the same entry:
-    /// this is what keeps animated/resizing text off the cold-shape path.
-    #[test]
-    fn fractional_widths_share_one_cache_entry() {
-        let cache = ShapedTextCache::new();
-        let stored = dummy_layout();
-        cache.store(&params_for("hello", 400.0), Arc::clone(&stored));
-
-        for width in [400.0, 400.01, 400.03, 399.98, 400.02] {
-            let hit = cache
-                .get(&params_for("hello", width))
-                .expect("jittered width must hit");
-            assert!(
-                Arc::ptr_eq(&hit, &stored),
-                "width {width} must reuse the 400.0 entry"
-            );
-        }
-    }
-
-    /// Widths beyond the quantum and different strings must still miss.
-    #[test]
-    fn distant_widths_and_strings_miss() {
-        let cache = ShapedTextCache::new();
-        cache.store(&params_for("hello", 400.0), dummy_layout());
-
-        assert!(cache.get(&params_for("hello", 500.0)).is_none());
-        assert!(cache.get(&params_for("other", 400.0)).is_none());
-    }
-
-    /// Non-finite and signed-zero widths collapse instead of keying apart.
-    #[test]
-    fn degenerate_widths_share_one_bucket() {
-        assert_eq!(quantize_bits(f32::INFINITY), quantize_bits(f32::NAN));
-        assert_eq!(quantize_bits(0.0), quantize_bits(-0.0));
-    }
-
-    /// A run that cannot break has the same layout at every width, so a box that animates its width
-    /// must not re-shape the text inside it.
-    ///
-    /// This is the shape of the drag cliff: a card's width animates, every `fill` descendant's
-    /// available width changes, and a width-keyed cache misses wholesale — one Parley shape per run
-    /// per width bucket per frame, for a layout that cannot differ. Keying a no-break, start-aligned
-    /// run without its width is what makes the animation path a cache hit.
-    #[test]
-    fn a_run_that_cannot_break_is_one_entry_across_widths() {
-        let cache = ShapedTextCache::new();
-        let stored = dummy_layout();
-        let mut wide = params_for("hello", 400.0);
-        wide.wrap = TextWrap::NoWrap;
-        cache.store(&wide, Arc::clone(&stored));
-
-        for width in [40.0, 120.0, 399.0, 4_000.0] {
-            let mut narrow = params_for("hello", width);
-            narrow.wrap = TextWrap::NoWrap;
-            let hit = cache
-                .get(&narrow)
-                .unwrap_or_else(|| panic!("a no-break run at {width}px must hit the 400px entry"));
-            assert!(Arc::ptr_eq(&hit, &stored), "width {width}");
-        }
-    }
-
-    /// The two exceptions stay keyed on their width, because their layout really does depend on it.
-    #[test]
-    fn alignment_and_wrapping_still_key_on_the_width() {
-        let cache = ShapedTextCache::new();
-        cache.store(&params_for("hello", 400.0), dummy_layout());
-
-        // Wrapping: the width decides where the breaks are.
-        assert!(cache.get(&params_for("hello", 300.0)).is_none());
-
-        // Centred, end and justified runs place their lines across the box, so a narrower box is a
-        // different layout even when the run cannot break.
-        for align in [TextAlign::Center, TextAlign::End, TextAlign::Justify] {
-            let mut wide = params_for("hello", 400.0);
-            wide.wrap = TextWrap::NoWrap;
-            wide.align = align;
-            let mut narrow = params_for("hello", 300.0);
-            narrow.wrap = TextWrap::NoWrap;
-            narrow.align = align;
-            assert!(
-                StyleKey::from_params(&wide) != StyleKey::from_params(&narrow),
-                "{align:?} places lines across the box, so width is part of its layout"
-            );
-        }
-    }
-}
+#[path = "cache_tests.rs"]
+mod tests;

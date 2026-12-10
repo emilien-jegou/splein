@@ -7,7 +7,7 @@ pub(crate) mod shelf;
 
 #[path = "page/repack.rs"]
 mod repack;
-use shelf::{entry_for, gutter, ATLAS_SIZE, GUTTER, STALE_FRAMES};
+use shelf::{entry_for, gutter, CellRect, ATLAS_SIZE, GUTTER, STALE_FRAMES};
 
 /// UV rect in a page (0..1), inset to the inner bitmap (gutter excluded).
 #[derive(Copy, Clone)]
@@ -20,6 +20,26 @@ pub(crate) struct AtlasEntry {
     pub h: u32,
     /// Owning atlas page.
     pub page: u16,
+    /// Placement bearings of the cell's bitmap, in raster px: the horizontal offset of its left
+    /// edge from the pen, and the vertical offset of its top edge above the baseline.
+    ///
+    /// Carried on the slot so a caller that finds coverage already resident can build the glyph
+    /// quad from the entry alone — without them, residency only saves the upload and the bitmap
+    /// cache lookup still has to run to recover where the bitmap sits.
+    pub left: i32,
+    pub top: i32,
+}
+
+/// A coverage bitmap offered to the atlas: its size, the bearings the quad needs, and the bytes.
+///
+/// One request rather than five positional arguments, because the bearings and the bitmap are the
+/// same fact about one glyph and a caller that passed a size without them could not place it.
+pub(crate) struct Coverage<'a> {
+    pub w: u32,
+    pub h: u32,
+    pub left: i32,
+    pub top: i32,
+    pub data: &'a [u8],
 }
 
 struct Cell {
@@ -226,19 +246,32 @@ impl AtlasPage {
     }
 
     /// Inserts a coverage bitmap, queueing it for the frame's flush.
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn insert(
         &mut self,
         _queue: &wgpu::Queue,
         slot: (u64, u8, u16),
-        w: u32,
-        h: u32,
-        data: &[u8],
+        coverage: &Coverage<'_>,
         frame: u64,
     ) -> Option<AtlasEntry> {
+        let Coverage {
+            w,
+            h,
+            left,
+            top,
+            data,
+        } = *coverage;
         let (x, y, cursor) = self.probe(w, h)?;
         self.cursor = cursor;
-        let entry = entry_for(self.index, x, y, w, h);
+        let entry = entry_for(
+            CellRect {
+                page: self.index,
+                x,
+                y,
+                w,
+                h,
+            },
+            (left, top),
+        );
         self.pending.push(PendingUpload {
             x,
             y,

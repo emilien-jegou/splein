@@ -60,6 +60,11 @@ impl TextContext {
             index
         };
         self.engine.load_font_blob_as(blob, index, name);
+        // A shaped layout's key names the style it was shaped under, not the face those settings
+        // resolved to, so a face that arrives after its name has been shaped would be served the old
+        // one's layout. Loading is how the database changes, so loading is where the derived layouts
+        // go; a re-shape is the only cost, and it is what a font change has to pay to be visible.
+        self.cache.clear();
     }
 
     /// Loads a font file from disk into the database.

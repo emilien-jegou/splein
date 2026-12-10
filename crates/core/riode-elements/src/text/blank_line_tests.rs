@@ -1,7 +1,6 @@
 // Responsibility: Pins that a source's blank lines survive shaping — the line count is the source's,
 // not a cleanup's.
 
-use super::*;
 
 /// The lines one paragraph shapes to: the count, and how tall the paragraph claims to be.
 fn shape(content: &str) -> (usize, f32) {

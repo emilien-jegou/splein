@@ -1,9 +1,9 @@
 mod imports {
     pub(super) use crate::clip::ClipStack;
     pub(super) use crate::counts;
-    pub(super) use crate::glyph::atlas::{AtlasEntry, GlyphAtlas};
-    pub(super) use crate::glyph::raster::GlyphRasterizer;
-    pub(super) use crate::glyph::{quantize_raster_scale, quantize_y};
+    pub(super) use crate::glyph::atlas::{AtlasEntry, Coverage, GlyphAtlas, SlotKey};
+    pub(super) use crate::glyph::raster::{GlyphKey, GlyphRasterizer};
+    pub(super) use crate::glyph::{quantize_raster_scale, quantize_y, GlyphBitmap};
     pub(super) use crate::image::ImageGpu;
     pub(super) use crate::pipeline::{GlyphVertex, ImageVertex, RectVertex};
     pub(super) use crate::texel::{self, Rounding};
@@ -17,6 +17,7 @@ mod imports {
         PlacedPath, SceneSink,
     };
     pub(super) use riode::scene::glyph_shadow::GlyphShadow;
+    pub(super) use riode::scene::glyph::FontRef;
 }
 
 use self::imports::*;

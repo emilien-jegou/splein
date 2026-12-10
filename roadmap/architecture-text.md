@@ -211,7 +211,36 @@ The collapse is gone, `runs.rs::restack_lines` keeps only the geometry, and
 of height. **T07 is fixed 2026-12-17**: the raster scale was `sqrt|det|` (area), which answers 2 for a
 4:1 stretch and rasterizes the axis that needs the texels at half its coverage; it is now the largest
 singular value (`command/text/magnification.rs`), and `command/text_tests.rs` pins the 4:1 case, the
-axis symmetry, shear, and the collapsed-axis case the area measure got wrong in the other direction. Each cites the audit's evidence
+axis symmetry, shear, and the collapsed-axis case the area measure got wrong in the other direction.
+**T08 is fixed 2026-12-10**: the emit path asked the rasterizer first and the atlas second, so a glyph
+the atlas already held still cost a bitmap-cache lookup under a lock and — once the 4–64 MiB bitmap
+cache had evicted it, a smaller bound than the atlas — a full outline extraction and coverage
+integration, to rediscover a placement the atlas had kept all along. The placement bearings now ride
+on the slot (`AtlasEntry::left`/`top`, carried through every repack), so
+`command/text/residency.rs::glyph_entry` tests residency first and a resident glyph goes from slot to
+quad in one lookup, no lock, no pixel work; `command/text_tests.rs` builds the state the cap itself
+produces (every slot resident, every bitmap gone) and asserts the second frame draws the same
+vertices with zero bitmap hits, zero bitmap entries and zero `GlyphRaster` calls, which the old order
+fails with eight hits. The run's faces are now retained once per pass at the emit site, because the
+atlas key bakes the font's allocation identity and a resident glyph never reaches the rasterizer to
+retain it. **T09 is fixed 2026-12-10**: the 8 MiB budget measured a hand-guessed "shaped output"
+(`text_len + 128 + 40 B per shaped glyph`) and never looked at what an entry actually retains — the
+projected `Arc<GlyphRun>` and one per painted colour, whose glyph points *outnumber* the shaped ones.
+That arithmetic reported 133 B for an entry holding 10 000 B of glyph points. `entry_bytes` is now
+`size_of`-measured over the layout, its shaped lines and every retained run (the font blobs are
+excluded on purpose: shared with the loader, so charging them would double-count and evict on a cost
+no eviction recovers); `ShapedTextCache::footprint()` reports those bytes against the budget that
+bounds them, `TextCacheBudget` makes the bound a value, and the budget is now enforced *after* the
+insert so it is a bound rather than a check one entry can overshoot. `text/cache_tests.rs` pins both
+halves — the 10 000 B entry, and a cache that evicts when filled past 64 KiB where the old numbers
+evicted nothing at all. **A19 is fixed 2026-12-10**: the database is mutable and the cache keyed on
+the style — family name, size, weight, axis settings — so a face registered under a name that had
+already shaped left the old (or empty) layout cached under a key that still looked right.
+`TextContext::load_font*` now drops the shaped cache, and `ParleyEngine::forget_resolved_families`
+drops the two caches keyed by the same names (family resolution, per-family `opsz` range) on every
+register. `text/font_mutation_tests.rs` witnesses it in output, not identity: a name shaped before its
+face exists shapes an empty run, and the run must gain glyphs when the face arrives — it does not,
+before the fix. Each cites the audit's evidence
 and has not been re-verified against the tree since that audit — the code paths named are the claim.
 
 - [ ] 🐛 [adversarial/T04] **The caret model is reconstructed from visual glyph order** — narrowed
@@ -246,27 +275,3 @@ and has not been re-verified against the tree since that audit — the code path
     Phase 4 (the colour representation).
   - Gate: one probe per class (an emoji, a 200 px glyph, a glyph refused by a full atlas) asserting a
     defined outcome — drawn, or refused visibly — rather than an empty cell.
-- [ ] ⚡ [adversarial/T08] **A resident glyph still needs a CPU rasterization** — the GPU-resident check is
-      preceded by a CPU bitmap lookup, so residency does not save the CPU work it exists for.
-  - Why: this is `architecture-text.md`'s Phase 2 in a different shape — the fast path is conditional
-    on the slow one having run.
-  - Where: `crates/engines/riode-engine-wgpu/src/glyph/{glyph_cache.rs,atlas.rs,raster.rs}`.
-  - Gate: a probe that clears the CPU bitmap cache and asserts a second frame draws a resident glyph
-    with zero rasterizations.
-- [ ] 🧱 [adversarial/T09] **The shape-cache budget does not count what it retains** — the 8 MiB budget measures
-      shaped output, not the retained render representations hanging off it, so the cache holds more
-      than it says.
-  - Why: a budget that omits half of what it owns is the same shape as counting objects instead of
-    bytes (`architecture.md`, A17).
-  - Where: `crates/core/riode-elements/src/text/` (the shape cache), `crates/engines/` (what it
-    retains).
-  - Gate: the cache reports the bytes it actually holds, and a probe fills it past the budget and sees
-    it evict.
-- [ ] 🐛 [adversarial/A19] **A mutated font does not invalidate the shaped-layout cache** — the font database is
-      reachable as mutable while the shaped layout keyed on it is cached as if it were immutable, so a
-      font change (a variable-axis write, a re-registered face) leaves stale shaping.
-  - Why: stale shaping is stale text — wrong widths and wrong breaks, from a mutation somewhere else.
-  - Where: `crates/core/riode-elements/src/text/` (the shape cache and its key),
-    `crates/engines/riode-engine-wgpu/src/text/` (the database).
-  - Gate: mutate a font after shaping, and assert the next frame reshapes — a probe over a variable
-    axis value is the cheapest witness.

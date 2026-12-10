@@ -1,7 +1,7 @@
 // Responsibility: Pins the counterfactual a bindless lane would act on.
 
 use super::*;
-use super::test_support::{glyph, push_glyph_quad_on_page};
+use super::test_support::push_glyph_quad_on_page;
 
 #[test]
 fn a_page_change_is_counted_as_a_draw_a_lane_would_merge() {

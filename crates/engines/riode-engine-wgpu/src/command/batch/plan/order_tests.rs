@@ -7,7 +7,7 @@ use super::test_support::*;
 #[test]
 fn overlapping_runs_keep_painter_order_whatever_the_key_says() {
     let key_of = |page: u16| {
-        super::key::op_key(&Op::Glyphs {
+        op_key(&Op::Glyphs {
             start: 0,
             count: 6,
             scissor: None,
