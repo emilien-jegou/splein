@@ -161,3 +161,6 @@ mod unmount_disposal_tests;
 #[cfg(test)]
 #[path = "departure_and_motion_tests.rs"]
 mod departure_and_motion_tests;
+#[cfg(test)]
+#[path = "keyed_list_identity_tests.rs"]
+mod keyed_list_identity_tests;

@@ -356,6 +356,11 @@ impl GroupDef {
                     .borrow_mut()
                     .push_observer(Observer::Subscriber(sub));
             }
+            // The container names itself as the list its children belong to, for the length of the
+            // flatten: a keyed row's identity is `(this container, its key)`, so two lists of the
+            // same item ids are two owners instead of one, and this list rebuilt is still the same
+            // owner because the node outlives the rebuild.
+            let _list_owner = crate::reactive::hooks::enter_list_owner(id.packed());
             let built = crate::reactive::Cx::new(Rc::clone(runtime))
                 .enter(|| flatten_segments(&self.child_segments));
             if any_sub.is_some() {

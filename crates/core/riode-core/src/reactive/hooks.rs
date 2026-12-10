@@ -27,6 +27,40 @@ thread_local! {
     /// state. Nothing can look state up by such an identity later, which is the point:
     /// preserving state across a rebuild requires a declared identity.
     static ANON_SEQ: Cell<usize> = const { Cell::new(0) };
+
+    /// The container whose child list is being flattened, while it is being flattened.
+    ///
+    /// A list's rows are built at reconcile time, long after the body that asked for them, and the
+    /// scope stack there is an anonymous one — which is why a row's scope used to be the item key
+    /// alone, with nothing saying which list the key belonged to. This is that missing half: the
+    /// container sets it around the flatten that builds its children, so a row is identified by
+    /// `(the list it is in, its key)` rather than by a key the caller had to make globally unique.
+    static LIST_OWNER: RefCell<Option<ScopeIdentity>> = const { RefCell::new(None) };
+}
+
+/// Names the container whose children are being flattened, until it is dropped.
+///
+/// Restores the previous owner rather than clearing it: a list inside a row of another list is a
+/// container flattening its own children, and the outer one resumes when the inner one is done.
+pub(crate) struct ListOwnerScope {
+    previous: Option<ScopeIdentity>,
+}
+
+impl Drop for ListOwnerScope {
+    fn drop(&mut self) {
+        let previous = self.previous.take();
+        LIST_OWNER.with(|owner| *owner.borrow_mut() = previous);
+    }
+}
+
+/// Installs `owner` as the list whose children are being built.
+pub(crate) fn enter_list_owner(owner: u64) -> ListOwnerScope {
+    let previous = LIST_OWNER.with(|current| {
+        current
+            .borrow_mut()
+            .replace(ScopeIdentity::list(owner))
+    });
+    ListOwnerScope { previous }
 }
 
 fn next_anonymous() -> usize {
@@ -174,8 +208,14 @@ impl Cx {
         let instance = CURRENT.with(|stack| {
             let stack = stack.borrow();
             match stack.last() {
-                Some(parent) if parent.stable => parent.instance.with_key(key),
-                _ => ScopeIdentity::keyed(key),
+                Some(parent) if parent.stable => parent.instance.with_key(key.clone()),
+                // Outside a stable body — the normal case for a list, whose rows are built when its
+                // container flattens them. The container's identity is what makes the key unique,
+                // and it is a retained node, so the same list rebuilding is the same owner.
+                _ => match LIST_OWNER.with(|owner| owner.borrow().clone()) {
+                    Some(list) => list.with_key(key),
+                    None => ScopeIdentity::keyed(key),
+                },
             }
         });
         let value = self.enter_scope(instance.clone(), true, body);

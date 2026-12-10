@@ -119,6 +119,12 @@ enum Segment {
     Named(Rc<str>),
     /// A keyed list identity: the key itself, never its rendering.
     Keyed(KeyId),
+    /// The container a keyed list belongs to, by packed node identity.
+    ///
+    /// A segment of its own rather than a `Keyed` one, because it answers a different question: a
+    /// key is unique within a list, and the list is what makes it unique at all. Nothing a caller
+    /// can write collides with it — the value is a retained node, not a name.
+    List(u64),
     /// Position among stable siblings.
     Position(usize),
     /// A scope that cannot be recalled across builds.
@@ -139,6 +145,15 @@ impl ScopeIdentity {
     /// Identity for a keyed list item at the root of a build (no stable parent).
     pub(crate) fn keyed(key: KeyId) -> Self {
         Self::from_segments(vec![Segment::Keyed(key)])
+    }
+
+    /// Identity for the list a container's children build.
+    ///
+    /// The owner of a keyed row, in the only sense that survives a rebuild: the retained node whose
+    /// child list the row belongs to. Two lists of the same ids are two containers, so they are two
+    /// owners; the same list rebuilt is the same node, so its rows keep their state.
+    pub(crate) fn list(owner: u64) -> Self {
+        Self::from_segments(vec![Segment::List(owner)])
     }
 
     /// Identity for a keyed child of a stable scope.
@@ -225,6 +240,9 @@ fn render(segments: &[Segment]) -> String {
             Segment::Keyed(key) => {
                 out.push_str("key=");
                 write_escaped(&mut out, &key.rendered());
+            }
+            Segment::List(owner) => {
+                write!(out, "list={owner}").expect("writing to a String");
             }
             Segment::Position(position) => write!(out, "{position}").expect("writing to a String"),
             Segment::Anonymous(sequence) => {
