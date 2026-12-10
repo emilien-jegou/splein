@@ -84,16 +84,36 @@ diagnostics; `view!` lowering emits the property's macro path and knows nothing 
     children are being constructed, so the body runs before any provider above it exists. Deferral means
     the lowering retains a **thunk** and the body runs at reconcile, where the ancestor chain is live —
     the same moment `ProviderElement::reconcile` already reconciles children under `enter_descent`.
-  - The question the agreed direction leaves open — **how `#[context] theme: Theme` names its identity.**
-    A `Context<T>` identity is a `static` (`static THEME: Context<Theme> = initContext!()`), and nothing
-    maps a value type back to it. Three answers: spell the identity (`#[context(THEME)] theme: Theme`),
-    require a local `impl FromContext for Theme { const CTX: &'static Context<Theme>; }` generated where
-    the static is declared, or make the annotation name the static and take the parameter type from it.
-    Recommended: `#[context(THEME)]` — one redundant word, no new registry, and a parameter type that
-    disagrees with the identity is a type error at the read, not a runtime surprise.
-  - Still to settle, as the doc asks: whether the deferred body is built once or rebuilt when the grant
-    changes; how its hooks, effects and tickers get the mounted lifetime they have today; and what
-    disposes them when it is removed.
+  - **Settled 2026-12-10: the key is the type.** `Ctx<T>` keys on `TypeId::of::<T>()` in a `const fn`,
+    so there is no static, no `initContext!`, and no `file!():line:col` identity — a `Context<T>`,
+    `Provided` and `get_now` all collapse into `Ctx<T>` (the marker, for props, where `.map()`
+    composition is the point) and `<Provider>` (the way a value is established). The annotation needs
+    no wrapper in that position because the parameter type *is* the declaration:
+    `#[context] input: InputController`. The cost, accepted: one channel per payload type, so two
+    channels over the same type need a newtype (`struct Title(String)`). Nothing in the tree declares
+    two channels over one payload today, so it costs nothing now.
+  - **`Option` is a modifier, not part of the key.** `#[context] input: Option<InputController>` strips
+    to `TypeId::of::<InputController>()`, so a required and an optional reader address the same channel
+    and one `<Provider>` satisfies both.
+  - **Absence is a rendering answer, never a panic.** Required and absent: the component contributes an
+    empty element and writes one console line naming `std::any::type_name::<T>()`. It does not panic,
+    and it does not become the panic placeholder — that surface stays reserved for a body that
+    actually panicked, so the two are distinguishable in a frame. Optional and absent: `None`, silent.
+    This replaces `get_now`'s panic for this spelling.
+  - Resolution is per reconcile, so absence is not sticky: a provider that appears above on a later
+    frame is found on the next reconcile (unlike `use_service`, which captures once). The docs have to
+    say so, because it is the one behavioural difference an author can trip on.
+  - **`Provider` stays monomorphic**, which is why this does not need generic components (none exist in
+    the tree, and `#[component]` skips `build_tokens` whenever `generics.params` is non-empty). Every
+    generated prop setter is already `impl Into<FieldType>`, so `data={InputController::new(vp)}` lowers
+    at the call site with no macro change. What is left to choose is `held` (a value, captured at
+    mount) versus `live` (a `Signal`, re-read at each evaluation) — they cannot both be a blanket
+    `From<T> for Data` (`Signal<T>` is a `T`), so the recommendation is two free constructors, one word
+    each, with the reactivity of a channel visible where it is provided.
+  - Still to settle, as the doc asks: how a deferred body's hooks, effects and tickers get the mounted
+    lifetime they have today, and what disposes them when it is removed. Whether the body rebuilds when
+    the channel changes now follows from the channel's kind rather than being a separate rule — a
+    `live` channel is read at each reconcile like any other read, a `held` one does not change.
   - Where: `crates/core/riode-core/src/reactive/{context,context_scope,service}.rs`,
     `crates/core/riode-core/src/dsl/component.rs`, `crates/core/riode-elements/macros/src/engine/`
     (`ast.rs`, `children.rs`, `component_arms.rs`), and the deferred-invocation element itself on
