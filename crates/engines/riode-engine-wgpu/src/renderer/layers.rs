@@ -235,13 +235,10 @@ impl LayerPool {
         }
         let (_, retained_bytes) = self.retained_bytes();
         report.allocated_bytes = report.allocated_bytes.saturating_add(retained_bytes);
-        for entry in self.cached.values() {
-            report.allocated_bytes = report.allocated_bytes.saturating_add(texture_bytes(
-                entry.slot.width,
-                entry.slot.height,
-                crate::formats::INTERMEDIATE,
-            ));
-        }
+        // The cached layer content, summed by the same function its budget reads — the ceiling and
+        // the report cannot disagree about what a cached layer weighs.
+        let (_, cached_bytes) = self.cached_bytes();
+        report.allocated_bytes = report.allocated_bytes.saturating_add(cached_bytes);
         report
     }
 }
