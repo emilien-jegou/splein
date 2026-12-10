@@ -1287,6 +1287,15 @@ impl ReactiveRuntime {
         self.listeners.insert(id, Rc::new(action));
     }
 
+    /// Open batch scopes. A depth stuck above zero swallows every later write's flush.
+    ///
+    /// Test-only: the depth is internal bookkeeping, and the only thing a caller outside a probe
+    /// could do with it is compensate for a bug.
+    #[cfg(test)]
+    pub(crate) fn open_batch_scopes(&self) -> usize {
+        self.batch_depth
+    }
+
     pub fn begin_batch(&mut self) {
         self.batch_depth += 1;
     }
@@ -1551,12 +1560,41 @@ pub fn run_post_layout(runtime: &Rc<RefCell<ReactiveRuntime>>, dt: f32) {
 /// signals and write them here, so animation, clocks, and timers need no knowledge of
 /// the frame loop, and the frame loop needs no knowledge of them.
 pub fn tick(runtime: &Rc<RefCell<ReactiveRuntime>>, dt: f32) {
-    let mut tickers = runtime.borrow_mut().take_tickers();
+    let tickers = runtime.borrow_mut().take_tickers();
     if !tickers.is_empty() {
-        crate::runtime::callback_budget::measure("ticker", || tickers.tick(dt));
-        runtime.borrow_mut().restore_tickers(tickers);
+        // The registry is out of the runtime while it ticks, so putting it back is a guard, not a
+        // statement after the call: a panicking ticker used to unwind through the restore and take
+        // every *other* registration with it, and the next frame cannot repaint a ticker it no
+        // longer has. The guard restores first and lets the panic continue afterwards.
+        let mut ticking = Ticking { runtime, tickers };
+        crate::runtime::callback_budget::measure("ticker", || ticking.tick(dt));
     }
     runtime.borrow_mut().frame_seconds += dt.max(0.0);
+}
+
+/// The ticker registry, held outside the runtime for the length of one tick.
+struct Ticking<'a> {
+    runtime: &'a Rc<RefCell<ReactiveRuntime>>,
+    tickers: TickerRegistry,
+}
+
+impl Ticking<'_> {
+    fn tick(&mut self, dt: f32) {
+        self.tickers.tick(dt);
+    }
+}
+
+impl Drop for Ticking<'_> {
+    /// Restores the registry, whatever happened inside the tick.
+    ///
+    /// `try_borrow_mut` rather than `borrow_mut`: this runs during an unwind, and a panic here would
+    /// abort the process instead of letting the original panic through.
+    fn drop(&mut self) {
+        let tickers = std::mem::take(&mut self.tickers);
+        if let Ok(mut runtime) = self.runtime.try_borrow_mut() {
+            runtime.restore_tickers(tickers);
+        }
+    }
 }
 
 impl ReactiveRuntime {

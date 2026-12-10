@@ -305,11 +305,15 @@ pub fn pump_tasks(runtime: &Rc<RefCell<ReactiveRuntime>>) -> usize {
     }
     let applied = ready.len();
     ready.sort_by_key(|(stamp, _)| *stamp);
+    // Restored *before* any applier runs. An applier is user code and may panic; unwinding out of
+    // one used to skip this restore, so an unrelated unfinished task lost its receiver and its
+    // applier — its result would arrive to nobody, forever. The waiting slots are independent of
+    // the ready ones, so there is no reason for them to wait on user work at all.
+    runtime.borrow_mut().restore_task_slots(waiting);
     // Appliers run with the borrow released: a `Signal::set` borrows again.
     for (_, apply) in ready {
         apply();
     }
-    runtime.borrow_mut().restore_task_slots(waiting);
     applied
 }
 

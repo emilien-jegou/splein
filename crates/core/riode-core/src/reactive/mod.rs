@@ -148,3 +148,6 @@ pub use task::{
 };
 pub use ticker::Ticker;
 pub use velocity::VelocityExt;
+
+#[cfg(test)]
+mod panic_coherence_tests;
