@@ -48,6 +48,10 @@ fn report_header(arm: &str, totals: &Totals) {
     count("uploaded bytes / frame", totals.mean(totals.uploaded_bytes));
     fixed("chunk cache hits / frame", totals.mean(totals.chunk_hits));
     fixed("chunk cache misses / frame", totals.mean(totals.chunk_misses));
+    // What the hits cost: a replay re-emits the chunk's ops and copies its vertices, so the pair
+    // says whether a frame that hit the cache did any work at all (R23).
+    count("replayed ops / frame", totals.mean(totals.replay_ops));
+    count("replayed vertices / frame", totals.mean(totals.replay_vertices));
 }
 
 /// The pass/draw census: II.8's two denominators side by side, plus what the

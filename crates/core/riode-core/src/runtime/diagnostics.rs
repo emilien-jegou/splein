@@ -63,6 +63,15 @@ pub struct RendererCounters {
     /// separate from `scene_ops`, which counts the calls the *scene* asked for — the whole point
     /// of batching is that the two differ.
     pub draw_calls: Option<u64>,
+    /// Ops a retained chunk re-emitted into the frame, and the vertices copied with them.
+    ///
+    /// A chunk-cache hit is not a free frame: a replay copies the chunk's vertices into the live
+    /// buffers (applying its translation on the way) and rebases every op it holds. `chunk_cache_hits`
+    /// counts the frames that pay this; these two count the work. Read beside `scene_ops` and
+    /// `rect_vertices`, which describe what the frame ended with — a frame whose replay numbers equal
+    /// them was re-emitted entirely from cache, and that is the cost R23 is about.
+    pub replayed_ops: Option<u64>,
+    pub replayed_vertices: Option<u64>,
     /// Draws the planner absorbed into another draw this frame.
     ///
     /// Reported beside `draw_calls` because the pair is the measurement: what the batching did

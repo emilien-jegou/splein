@@ -24,6 +24,16 @@ pub(crate) fn merged(count: usize) {
     }
 }
 
+/// A retained chunk re-emitted `ops` ops carrying `vertices` vertices into the live batch.
+pub(crate) fn replay(ops: usize, vertices: usize) {
+    if enabled() {
+        update(|census| {
+            census.replay_ops += counts::fitted(ops);
+            census.replay_vertices += counts::fitted(vertices);
+        });
+    }
+}
+
 /// A whole layer was skipped: its box misses the clip it would have painted under.
 pub(crate) fn culled_layer() {
     if enabled() {

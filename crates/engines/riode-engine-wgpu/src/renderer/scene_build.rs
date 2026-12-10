@@ -37,6 +37,18 @@ fn replay_cached_chunk(
     for image in &cached.image_binds {
         images.touch(image.key);
     }
+    // What this replay is about to copy, counted where the copying happens: R23's question is not
+    // how many frames hit the cache but how much each hit re-emits.
+    let _ = (
+        cached.ops.len(),
+        cached.rects.len() + cached.glyphs.len() + cached.paths.len() + cached.images.len(),
+    );
+    // What this replay is about to copy, counted where the copying happens: R23's question is not
+    // how many frames hit the cache but how much each hit re-emits.
+    encode_census::replay(
+        cached.ops.len(),
+        cached.rects.len() + cached.glyphs.len() + cached.paths.len() + cached.images.len(),
+    );
     cached.append(
         &mut ChunkVerts {
             rects: &mut batch.rect_verts,

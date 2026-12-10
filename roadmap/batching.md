@@ -1,7 +1,8 @@
 # Batching — how compiled draws become fewer GPU draws
 
-What is left of the audit's rendering review — R22 and R23. R24's layer-chunk repaint, R25's
-per-frame shape hash and R26's quadratic disjoint-run check all landed, so they are not here. The planner already reorders and merges
+What is left of the audit's rendering review is R22. R23's cached-chunk replay was **refuted by
+measurement 2026-12-10**, and R24's layer-chunk repaint, R25's per-frame shape hash and R26's
+quadratic disjoint-run check all landed, so they are not here. The planner already reorders and merges
 the four primitive kinds — base quads, glyphs, paths, images — and that half landed with the run index
 (`command/batch/plan.rs`, `plan/run_index.rs`). What has never had a batching path is the ordinary
 **material surface**: every tinted, rounded, shadowed or otherwise composed box.
@@ -32,9 +33,31 @@ draft of the predicate inferred "reads only its own fragment" from "declares no 
 content eight pixels away and declare nothing. The predicate reads `Needs` instead of a declared
 distance, because `Needs` is a fact a pass cannot express by omission.
 
-Both are priority 1: the instance lane is the capability the audit called P1 for scalability, and
-R23 is the same class of cost one layer down — neither is worth deferring behind a feature that will
-only add draws.
+What is left is priority 1: the instance lane is the capability the audit called P1 for scalability,
+and it is the last rendering item the review opened. R23 was the same class of cost one layer down,
+and measuring it is what showed there was nothing there (below).
+
+**R23 is refuted 2026-12-10**, and the counter is what refuted it. The item claimed that a high
+chunk-cache hit rate is not evidence of a cheap frame while every hit re-copies its vertices, and that
+the copy is the scroll/animate case's cost. `replay_ops`/`replay_vertices` now count what a replay
+actually re-emits, and the answer is that the copy is small to absent:
+
+| case | replayed ops | replayed vertices | uploaded |
+| :-- | --: | --: | --: |
+| 64 material surfaces in one moved chunk | 64 | **0** | 144 B (unchanged) |
+| 64 triangles in one moved chunk | 1 | 192 | 4 736 B |
+| the baseline workload, per frame | 21 | **56** | — |
+
+Two facts make the item empty. A **material surface carries no vertices at all** — it is stamped from
+per-element uniforms, so a replay re-emits its op and copies nothing, and the surface-heavy chunk is
+the one that dominates op count. And on the tree's own workload a frame that hit the cache 12 times
+re-emitted 56 vertices: under 2 KB of memcpy, in a frame measured in milliseconds. Everything the item
+proposed (a stable vertex range plus a per-chunk transform) would drive that to zero, which is why it
+was worth asking; the number says there is nothing on the other side of the work.
+
+What would reopen it is a workload the suite does not have: a chunk of thousands of glyphs scrolled
+every frame, where the vertices are 92 KB rather than 2 KB. `replay_vertices` is now printed per frame
+by `tests/workload/report.rs`, so such a scene says so in one line instead of in an argument.
 
 - [ ] ⚡ [adversarial/R22] **An instance lane for material surfaces that share a program** — the common case: many boxes,
       one compiled program, different uniforms. Give the material path a compact per-instance record
@@ -139,31 +162,3 @@ frame, into a slice of the ring `renderer/buffers/uniforms.rs` already owns, rat
 buffer per draw range. The ring was measured on this tree (2026-12-14: one write per ring beat one
 call per slot 230 µs → 65 µs a frame), and a planned batch is exactly one contiguous write; a per-range
 buffer would add an allocator and a fragmentation question to buy nothing the ring does not already do.
-
-
-- [ ] ⚡ [adversarial/R23] **Keep a selected chunk's local geometry out of the replay copy** — `CachedChunk::append`
-      reapplies a translation into fresh vertex vectors and `replay` rebases the ops, so a cache hit
-      still costs CPU proportional to the chunk's vertices (`renderer/cache.rs`,
-      `renderer/scene_build.rs`). The half that landed is the mirror: an unchanged buffer is now one
-      diff and no copy (`buffers/dirty.rs::nothing_to_write`). What remains is placement as draw data
-      — a stable vertex range plus a per-chunk transform — with the current full rebuild kept as the
-      reference path.
-  - Why: a high chunk-cache hit rate is not evidence of a cheap frame while every hit re-copies its
-    vertices. This is the scroll/animate case, which is most frames.
-  - Where: `crates/engines/riode-engine-wgpu/src/cache.rs`, `renderer/scene_build.rs`,
-    `renderer/buffers/`.
-  - Gate: a probe asserting a translated replay writes no new vertices and no buffer bytes, plus the
-    existing frame comparisons still producing identical pixels.
-  - Baseline measured 2026-12-10 (`tests/chunk_translation_scale.rs`, temporary prints, since removed).
-    A translated replay of a one-box chunk: 6 rect vertices, 144 B uploaded, 2 ops. The same chunk
-    idle, under full damage: 6 vertices, 128 B, 2 ops. **And with 64 boxes: 6 rect vertices, 144 B
-    uploaded — but 65 ops.** That last number is the finding: the surface path is not rect vertices,
-    so the counters this renderer publishes (`rect_vertices`, `uploaded_bytes`) do not see a chunk's
-    surface geometry at all, and the cost R23 is about — re-emitting a chunk's ops and their vertices
-    on every replay — has *no instrument*. It has to be measured the way the glyph stack was: a
-    counter for what a replay re-emits, before any of the placement work is worth starting. The scene
-    helper now takes a box count (`scene_with`), so that measurement is one line away.
-  - Needs: the p1 decision, already taken — an instance record carries the element's placement, so a
-    replay that only translated a chunk becomes a translation carried in instance data rather than in
-    rewritten vertices. If the material lane lands first, this falls out of it; if not, it is a second
-    mechanism and the two should not both exist.

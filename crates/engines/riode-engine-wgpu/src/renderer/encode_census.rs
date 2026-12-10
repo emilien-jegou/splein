@@ -61,6 +61,21 @@ pub struct EncodeCensus {
     /// one style. Zero means the frame's surfaces are all distinct programs and the lane would buy
     /// nothing; the number is what it would buy, in draws.
     pub instance_blocked: u32,
+    /// Ops a retained chunk re-emitted this frame, and the vertices copied to make them.
+    ///
+    /// The instrument R23 was missing. A chunk-cache hit is not a free frame: `CachedChunk::append`
+    /// copies the chunk's vertices into the live buffers, applying the translation as it goes, and
+    /// `replay_cached_chunk` rebuilds every op with rebased ranges. So a scrolling frame that hits
+    /// the cache every frame still costs CPU proportional to what the chunk holds — and until this
+    /// pair there was no number for "what a replay re-emits", only `chunk_cache_hits`, which counts
+    /// the frames that pay it rather than the work they pay.
+    ///
+    /// Read against `scene_ops` and `rect_vertices`: those count what the frame ended with, and
+    /// these count how much of it arrived through a replay. A frame whose two are equal did no
+    /// re-emission at all (everything was emitted fresh); a frame where `replayed_ops` equals
+    /// `scene_ops` was entirely replayed.
+    pub replay_ops: u32,
+    pub replay_vertices: u32,
     /// Draws skipped because the op's own clip excludes all of its geometry.
     ///
     /// Reads beside `draws`: both are draws the op stream asked for, and only one of them was
@@ -122,6 +137,8 @@ impl EncodeCensus {
         self.merged += other.merged;
         self.texture_blocked += other.texture_blocked;
         self.instance_blocked += other.instance_blocked;
+        self.replay_ops += other.replay_ops;
+        self.replay_vertices += other.replay_vertices;
         self.culled += other.culled;
         self.culled_layers += other.culled_layers;
         self.compositions += other.compositions;
@@ -168,6 +185,8 @@ thread_local! {
         merged: 0,
         texture_blocked: 0,
         instance_blocked: 0,
+        replay_ops: 0,
+        replay_vertices: 0,
         culled: 0,
         culled_layers: 0,
         compositions: 0,

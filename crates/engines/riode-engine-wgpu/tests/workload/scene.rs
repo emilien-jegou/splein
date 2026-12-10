@@ -214,6 +214,10 @@ pub(crate) struct Totals {
     pub(crate) chunk_misses: u64,
     pub(crate) scene_ops: u64,
     pub(crate) rect_vertices: u64,
+    /// What chunk replays re-emitted: ops and vertices. Read beside `chunk_hits`, which counts the
+    /// frames that paid for a replay; these count the work each one did (R23).
+    pub(crate) replay_ops: u64,
+    pub(crate) replay_vertices: u64,
     /// GPU time per pass kind, summed over the frames a timestamp read-back described, and how many
     /// frames each kind was actually measured in. The two travel together because a `None` phase
     /// means "no such pass ran", which is not the same as zero.
@@ -265,6 +269,8 @@ impl Totals {
         self.chunk_misses += counters.chunk_cache_misses.unwrap_or(0);
         self.scene_ops += counters.scene_ops.unwrap_or(0);
         self.rect_vertices += counters.rect_vertices.unwrap_or(0);
+        self.replay_ops += counters.replayed_ops.unwrap_or(0);
+        self.replay_vertices += counters.replayed_vertices.unwrap_or(0);
     }
 
     pub(crate) fn mean(&self, total: u64) -> f64 {

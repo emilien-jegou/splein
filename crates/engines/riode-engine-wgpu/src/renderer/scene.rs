@@ -179,19 +179,38 @@ impl WgpuRenderer {
                 self.last_encode.map_or(0, |census| census.capture_joins),
             ),
         );
-        Ok(Some(riode::runtime::RendererCounters {
+        Ok(Some(self.frame_counters(FrameCosts {
             scene_build_ns,
             upload_cpu_ns,
             encode_submit_cpu_ns,
-            uploaded_bytes: Some(upload_bytes as u64),
-            chunk_cache_hits: Some(self.chunks.hits - cache_hits_before),
-            chunk_cache_misses: Some(self.chunks.misses - cache_misses_before),
-            draw_calls: self.last_encode.map(|census| u64::from(census.draws)),
-            merged_draws: self.last_encode.map(|census| u64::from(census.merged)),
-            culled_draws: self.last_encode.map(|census| u64::from(census.culled)),
-            passes: self.last_encode.map(|census| u64::from(census.passes)),
-            compositions: self.last_encode.map(|census| u64::from(census.compositions)),
-            compose_cpu_ns: self.last_encode.map(|census| census.compose_ns),
+            upload_bytes,
+            chunk_hits: self.chunks.hits - cache_hits_before,
+            chunk_misses: self.chunks.misses - cache_misses_before,
+        })))
+    }
+
+    /// The counters a finished frame reports, from what it cost and what it left behind.
+    ///
+    /// One struct of costs in, one `RendererCounters` out: the frame builder is a sequence of phases
+    /// and this is the accounting after them, so keeping the two apart is what stops a new counter
+    /// from being a new line in a hundred-line function.
+    fn frame_counters(&mut self, costs: FrameCosts) -> riode::runtime::RendererCounters {
+        let census = self.last_encode;
+        riode::runtime::RendererCounters {
+            scene_build_ns: costs.scene_build_ns,
+            upload_cpu_ns: costs.upload_cpu_ns,
+            encode_submit_cpu_ns: costs.encode_submit_cpu_ns,
+            uploaded_bytes: Some(costs.upload_bytes as u64),
+            chunk_cache_hits: Some(costs.chunk_hits),
+            chunk_cache_misses: Some(costs.chunk_misses),
+            draw_calls: census.map(|census| u64::from(census.draws)),
+            merged_draws: census.map(|census| u64::from(census.merged)),
+            culled_draws: census.map(|census| u64::from(census.culled)),
+            replayed_ops: census.map(|census| u64::from(census.replay_ops)),
+            replayed_vertices: census.map(|census| u64::from(census.replay_vertices)),
+            passes: census.map(|census| u64::from(census.passes)),
+            compositions: census.map(|census| u64::from(census.compositions)),
+            compose_cpu_ns: census.map(|census| census.compose_ns),
             scene_ops: Some(self.batch.ops.len() as u64),
             rect_vertices: Some(self.batch.rect_verts.len() as u64),
             glyph_vertices: Some(self.batch.glyph_verts.len() as u64),
@@ -203,7 +222,7 @@ impl WgpuRenderer {
             gpu_ns: self.gpu.timing.last().map(|(_, times)| times),
             gpu_ns_frame: self.gpu.timing.last().map(|(frame, _)| frame),
             glyph: Some(self.glyph_frame()),
-        }))
+        }
     }
 
     /// Decides clear vs damage, resets per-frame caches, and emits base quads.
@@ -225,3 +244,13 @@ impl WgpuRenderer {
 #[cfg(test)]
 #[path = "scene/tests.rs"]
 mod tests;
+
+/// What one frame cost, gathered by the frame builder and reported by [`WgpuRenderer::frame_counters`].
+struct FrameCosts {
+    scene_build_ns: Option<u64>,
+    upload_cpu_ns: Option<u64>,
+    encode_submit_cpu_ns: Option<u64>,
+    upload_bytes: usize,
+    chunk_hits: u64,
+    chunk_misses: u64,
+}
