@@ -7,7 +7,7 @@ description = "Blocking HTTP client and connectivity hooks for riode"
 license = "OSL-3.0"
 
 [dependencies]
-riode-core = { path = "../../core/riode-core", version = "0.2.0" }
+riode-core = { path = "../../core/riode-core", version = "0.2.0", default-features = false }
 riode-toolkit-common = { path = "../riode-toolkit-common", version = "0.1.0" }
 serde = { workspace = true }
 serde_json = { workspace = true }

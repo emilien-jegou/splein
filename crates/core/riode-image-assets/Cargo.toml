@@ -11,7 +11,7 @@ image = { workspace = true }
 maio = { path = "../../maio/maio", version = "0.1.0" }
 maio-compiler = { path = "../../maio/maio-compiler", version = "0.1.0" }
 maio-core = { path = "../../maio/maio-core", version = "0.1.0" }
-riode-core = { path = "../riode-core", version = "0.2.0" }
+riode-core = { path = "../riode-core", version = "0.2.0", default-features = false }
 riode-elements-tasks = { path = "../riode-elements/tasks", version = "0.2.0" }
 riode-toolkit-common = { path = "../../toolkit/riode-toolkit-common", version = "0.1.0" }
 riode-toolkit-net = { path = "../../toolkit/riode-toolkit-net", version = "0.1.0" }

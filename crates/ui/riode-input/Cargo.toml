@@ -8,12 +8,19 @@ license = "OSL-3.0"
 readme = "README.md"
 
 [dependencies]
-riode-core = { path = "../../core/riode-core", version = "0.2.0" }
-riode-elements = { path = "../../core/riode-elements", version = "0.2.0" }
+riode-core = { path = "../../core/riode-core", version = "0.2.0", default-features = false }
+riode-elements = { path = "../../core/riode-elements", version = "0.2.0", default-features = false }
 riode-elements-macros = { path = "../../core/riode-elements/macros", version = "0.2.0" }
 riode-macros = { path = "../../core/riode-core/macros", version = "0.2.0" }
 riode-primitives = { path = "../../core/riode-primitives", version = "0.2.0" }
 tracing = { workspace = true }
+
+[features]
+# This crate builds widgets, which measure text, so it asks for shaping explicitly instead of
+# inheriting it from `riode-elements`' default — the same opt-in the facade spells out. Without the
+# forward, `default-features = false` on the edge above would silently build the stub engine.
+default = ["text-runtime"]
+text-runtime = ["riode-elements/text-runtime"]
 
 [lints]
 workspace = true

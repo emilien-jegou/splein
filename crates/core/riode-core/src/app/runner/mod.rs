@@ -52,8 +52,11 @@ use frame_flow::drive_frame;
 use pacing::{compute_jit_wake, compute_target_interval};
 #[cfg(feature = "desktop")]
 use cursor::sync_cursor_icon;
-use text_input::sync_text_input;
+#[cfg(feature = "desktop")]
 use pointer::PointerBridge;
+#[cfg(feature = "desktop")]
+use text_input::sync_text_input;
+#[cfg(feature = "desktop")]
 use window_input::{handle_window_input, LoopInputs};
 /// The platform cursor for one engine icon.
 ///

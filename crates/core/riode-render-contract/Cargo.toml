@@ -8,7 +8,7 @@ license = "OSL-3.0"
 readme = "README.md"
 
 [dependencies]
-riode = { package = "riode-core", path = "../riode-core", version = "0.2.0" }
+riode = { package = "riode-core", path = "../riode-core", version = "0.2.0", default-features = false }
 
 [dev-dependencies]
 # A composed group is WGSL, and a module that parses is the only evidence that its bindings,

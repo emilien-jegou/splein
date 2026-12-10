@@ -87,6 +87,10 @@ fn riode_preset() -> Config {
             dependency: dependency.into(),
         })
         .collect(),
+        // The facade is where the tree promises `--no-default-features`, so its subtree is where
+        // that promise is checked: one internal edge that leaves `default-features` on re-enables
+        // for the whole build what the caller turned off. See `roadmap/audit.md` A18.
+        feature_opt_out_roots: vec!["crates/core/riode-facade/Cargo.toml".into()],
         // Empty here: the panic allow-list is policy, so it lives in the RON file
         // next to the reason for each entry.
         panic_allow: Vec::new(),

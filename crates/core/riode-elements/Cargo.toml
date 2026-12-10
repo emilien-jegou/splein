@@ -8,7 +8,7 @@ license = "OSL-3.0"
 readme = "README.md"
 
 [dependencies]
-riode-core = { path = "../riode-core", version = "0.2.0" }
+riode-core = { path = "../riode-core", version = "0.2.0", default-features = false }
 riode-grammar = { path = "../riode-grammar", version = "0.2.0" }
 riode-macros = { path = "../riode-core/macros", version = "0.2.0" }
 riode-elements-macros = { path = "macros", version = "0.2.0" }

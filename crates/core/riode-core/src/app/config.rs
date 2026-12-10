@@ -1,7 +1,9 @@
 // Responsibility: Declarative configuration builder for application windowing, backends, and live hot-reloading.
 
 use super::extension::AppExtension;
-use super::runner::{BackendFactory, FpsLimit};
+#[cfg(feature = "desktop")]
+use super::runner::BackendFactory;
+use super::runner::FpsLimit;
 use crate::foundation::Color;
 #[cfg(feature = "hot-reload")]
 use crate::hot_reload::builder::BuildRunner;

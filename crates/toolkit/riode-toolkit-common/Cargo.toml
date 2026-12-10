@@ -7,7 +7,7 @@ description = "Shared plumbing for riode toolkit hooks: reactive bridge, availab
 license = "OSL-3.0"
 
 [dependencies]
-riode-core = { path = "../../core/riode-core", version = "0.2.0" }
+riode-core = { path = "../../core/riode-core", version = "0.2.0", default-features = false }
 parking_lot = { workspace = true }
 tracing = { workspace = true }
 thiserror = { workspace = true }

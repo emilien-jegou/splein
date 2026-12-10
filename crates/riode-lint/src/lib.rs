@@ -7,6 +7,7 @@ mod baseline;
 mod bodies;
 mod calls;
 mod dependency;
+mod manifest_features;
 mod elements;
 pub mod cli;
 mod clippy;

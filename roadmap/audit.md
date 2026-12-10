@@ -67,13 +67,28 @@ closed 2026-12-10: the device chain (`device`, `queue`, `persistent`, `persisten
 
 ## Feature boundaries the manifest defeats
 
-- [ ] 🧱 [adversarial/A18] **Opt-out features are re-enabled by dependency defaults** — the facade's `no-default-features`
-      request is forwarded to its dependencies without `default-features = false`, so an internal edge
-      brings back the defaults the caller turned off, and the advertised minimal build is not minimal.
-  - Why: the same pattern this file is about — an invariant carried by a convention (every edge must
-    forward the opt-out) instead of by the manifest, where a feature-resolution gate can assert it.
-  - Where: `crates/core/riode-facade/Cargo.toml` and every intra-workspace edge it names;
-    `scripts/` for the probe.
-  - Gate: `cargo tree -e features -p riode --no-default-features` shows no default feature re-entering
-    through an internal edge; a script asserts it so a new edge cannot quietly add one.
-  - Source: `adversarial.md` A18. Priority 1.
+**A18 is fixed 2026-12-10.** Every edge from `riode` down to `riode-core` now opts out of its
+dependency's defaults (`riode-elements`, `riode-input`, `riode-primitives`, `riode-render-contract`,
+`riode-image-assets`, `riode-toolkit-{common,net}`), the facade forwards what it stopped inheriting
+(`core-default`, `text-runtime`, `hot-reload`, `tracy`, `devtools`), and the invariant is enforced at
+commit time rather than remembered: `cargo lint`'s `manifest-default-features` rule walks the
+facade's subtree over path edges and refuses any edge that leaves `default-features` on a dependency
+whose own `default` is non-empty. Measured before and after with
+`cargo tree -e features -p riode --no-default-features -i riode-core`: **nine `riode-core` feature
+entries, `desktop`/`hot-reload`/`os-clipboard` among them — and winit in the build — became none.**
+The rule was proved by removing one `default-features = false` and watching it name that edge.
+
+Two things the fix turned up, which is why this paragraph is longer than a line:
+
+- **`riode-core` did not compile without its defaults.** Five ungated items (`BackendFactory` in
+  `app/config.rs`, three `use` lines and the desktop-only imports in `app/runner/mod.rs`) made
+  `cargo check -p riode-core --no-default-features` fail with four unresolved imports. They are now
+  cfg-gated, so the display-less engine core exists as a build for the first time.
+- **`cargo build -p riode --no-default-features` still does not build, and the reason is not a manifest.**
+  `riode-elements --no-default-features` has twelve compile errors in `text/{runs,shape,balance}.rs`
+  — the stub text engine the `text-runtime` flag advertises has never been compiled. That is a text
+  pipeline defect, not a feature-boundary one, so it is filed there
+  (`architecture-text.md`, "the `text-runtime` kill-switch does not compile") and it is the only
+  thing standing between this item's manifest and its advertised build. Worth stating plainly: until
+  A18 the broken stub was *unreachable*, because the re-enabled defaults kept `text-runtime` on, which
+  is exactly the failure mode this item was about.

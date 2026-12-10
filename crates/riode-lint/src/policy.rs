@@ -119,6 +119,7 @@ fn print_counts(label: &str, violations: &Violations) {
 fn collect(root: &Path, config: &Config) -> Violations {
     let mut violations = Violations::new();
     violations.extend(crate::dependency::inspect(root, config));
+    violations.extend(crate::manifest_features::inspect(root, config));
     violations.extend(crate::guards::inspect(root, config));
     violations.extend(crate::panics::inspect(root, config));
     violations.extend(crate::neutrals::inspect(root, config));

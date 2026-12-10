@@ -25,6 +25,17 @@ pub struct Config {
     pub clippy_baseline: String,
     #[serde(default)]
     pub forbidden_manifest_dependencies: Vec<ForbiddenManifestDependency>,
+    /// Manifests whose dependency subtree must opt out of every dependency's defaults.
+    ///
+    /// A facade that promises `--no-default-features` means it. Feature unification is a union, so
+    /// one internal edge that forgets `default-features = false` re-enables for the whole build what
+    /// the caller turned off, and the manifest advertises a minimal build that is not minimal. This
+    /// lists the manifests the promise is made in; the rule walks their subtrees over path edges and
+    /// refuses a new one that forgets. See `roadmap/audit.md` A18.
+    ///
+    /// A dependency whose own `default` is empty is not an offence: nothing comes back through it.
+    #[serde(default)]
+    pub feature_opt_out_roots: Vec<String>,
     /// Paths (or directory prefixes) allowed to contain panic macros.
     ///
     /// This is the repository's panic policy as configuration: a file appears
@@ -86,6 +97,7 @@ impl Default for Config {
             baseline: baseline(),
             clippy_baseline: clippy_baseline(),
             forbidden_manifest_dependencies: Vec::new(),
+            feature_opt_out_roots: Vec::new(),
             panic_allow: Vec::new(),
             panic_skip: Vec::new(),
             practice_deny: Vec::new(),
