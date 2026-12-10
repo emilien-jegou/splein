@@ -1,6 +1,6 @@
 // Responsibility: Proofs of the accessible-tree model: sampling, pass-through, propagation.
 
-use riode_core::a11y::{Accessibility, ControlState, Role};
+use riode_core::a11y::{publish_focus, Accessibility, ControlState, Role};
 use riode_core::tree::{LayoutNode, TreeArena};
 
 use super::sample_tree;
@@ -171,4 +171,43 @@ fn a_controls_state_reaches_the_snapshot() {
     assert!(flat[0].disabled);
     assert_eq!(flat[0].checked, Some(true));
     assert_eq!(flat[0].value.as_deref(), Some("on"));
+}
+
+/// Focus is projected from the publisher, not declared by the control: the sampler asks the router
+/// what holds focus rather than reading a field a control could set and then never clear.
+#[test]
+fn focus_is_projected_from_the_publisher_not_declared() {
+    let (arena, root) = arena_with(|arena, root| {
+        let first = child(arena, root);
+        arena.edit_style(first, |style| style.accessibility.label = Some("First".into()));
+        let second = arena.insert(LayoutNode::default());
+        arena.set_children(root, vec![first, second]);
+        arena.edit_style(second, |style| style.accessibility.label = Some("Second".into()));
+    });
+    let (first, second) = (arena.children(root)[0], arena.children(root)[1]);
+
+    let focused_labels = |tree: &super::AccessibilityTree| {
+        let mut labels = Vec::new();
+        tree.visit(|node| {
+            if node.focused {
+                labels.push(node.label.clone().unwrap_or_default());
+            }
+        });
+        labels
+    };
+
+    assert!(focused_labels(&sample_tree(&arena, root)).is_empty(), "nothing published, nothing focused");
+
+    publish_focus(Some(first));
+    assert_eq!(focused_labels(&sample_tree(&arena, root)), vec!["First".to_owned()]);
+
+    publish_focus(Some(second));
+    assert_eq!(
+        focused_labels(&sample_tree(&arena, root)),
+        vec!["Second".to_owned()],
+        "the previous node stayed focused after the router moved on"
+    );
+
+    publish_focus(None);
+    assert!(focused_labels(&sample_tree(&arena, root)).is_empty(), "an unmounted focused node was still announced");
 }

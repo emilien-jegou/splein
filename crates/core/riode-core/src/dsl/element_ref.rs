@@ -117,16 +117,6 @@ impl ElementRef {
         true
     }
 
-    /// The bound node, if reconciliation has run.
-    ///
-    /// Test-only: the focus-request queue is written by `queue_focus` and drained by the pointer
-    /// router, both of which already hold the node; the only callers left are the probes asking
-    /// whether a handle bound (a leaf ref, and a forgotten subtree).
-    #[cfg(test)]
-    pub(crate) fn node_id(&self) -> Option<NodeId> {
-        self.node.get()
-    }
-
     /// The runtime this handle reads from.
     pub fn runtime(&self) -> Rc<RefCell<ReactiveRuntime>> {
         Rc::clone(&self.runtime)
@@ -154,6 +144,16 @@ impl ElementRef {
     /// client code.
     pub(crate) fn bind_axes(&self, axes: &Axes) {
         self.axes.bind_to(axes);
+    }
+
+    /// The node this handle is bound to, once reconciliation has run.
+    ///
+    /// The identity, not a rect: a caller that has to name the node in another vocabulary — the focus
+    /// router publishing into the accessibility record, devtools naming a box — needs exactly this,
+    /// and reading it off the rect table would be guessing which node a rect belongs to.
+    #[must_use]
+    pub fn node_id(&self) -> Option<NodeId> {
+        self.node.get()
     }
 
     /// Whether the handle has been bound to a live element yet.

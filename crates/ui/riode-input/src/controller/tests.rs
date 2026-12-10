@@ -117,3 +117,25 @@ fn a_returning_control_is_a_new_instance() {
     assert!(!first.focus(&input), "and it is not a live stop");
     assert!(remounted.focus(&input), "the new instance is reachable");
 }
+
+/// Focus is published into the accessibility record from this router, and the join is the stop's
+/// bound node: a control that is registered but not yet reconciled names no node, so nothing is
+/// published. The failure this pins is the tempting `unwrap_or_default()`, which would announce the
+/// zero node as focused while nothing on screen is.
+#[test]
+fn a_stop_without_a_reconciled_node_publishes_no_focus() {
+    let (input, first, second, _ambient) = twins();
+    assert!(first.focus(&input));
+
+    assert_eq!(input.focused(), Some(first.key()));
+    assert!(
+        riode_core::a11y::published_focus().is_none(),
+        "an unreconciled stop published a node the tree does not have"
+    );
+
+    assert!(second.focus(&input));
+    assert!(
+        riode_core::a11y::published_focus().is_none(),
+        "the previous stop's node outlived the move"
+    );
+}

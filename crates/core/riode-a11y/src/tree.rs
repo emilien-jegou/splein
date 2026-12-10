@@ -18,6 +18,13 @@ pub struct AccessibleNode {
     pub tab_index: Option<i32>,
     /// The interaction state the control reports: disabled, checked, selected, expanded, value.
     pub state: ControlState,
+    /// Whether this is the node the input layer currently has focus on.
+    ///
+    /// Projected at sample time from the published focus, never declared: a control does not know it
+    /// has focus, and a declared field would go stale the first time a Tab was handled (see
+    /// `riode_core::a11y::publish_focus`). Exactly one node in a tree reports it, or none when
+    /// nothing is focused.
+    pub focused: bool,
     /// The box's absolute layout rect: what a screen reader highlights.
     pub rect: ResolvedRect,
     /// The accessible descendants, in document order.
@@ -110,6 +117,7 @@ fn sample_node(arena: &TreeArena, id: NodeId) -> Option<AccessibleNode> {
                 label: None,
                 tab_index: None,
                 state: ControlState::default(),
+                focused: riode_core::a11y::is_focused(id),
                 rect,
                 children,
             }),
@@ -128,6 +136,7 @@ fn sample_node(arena: &TreeArena, id: NodeId) -> Option<AccessibleNode> {
         label,
         tab_index,
         state,
+        focused: riode_core::a11y::is_focused(id),
         rect,
         children,
     })

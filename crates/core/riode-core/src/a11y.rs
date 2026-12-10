@@ -1,4 +1,6 @@
-// Responsibility: The accessibility vocabulary — semantic roles and the declared accessible record.
+// Responsibility: The accessibility vocabulary — semantic roles, the declared record, and live focus.
+
+use crate::tree::NodeId;
 
 /// The semantic role a box declares to assistive technology.
 ///
@@ -108,4 +110,41 @@ impl Accessibility {
             && self.tab_index.is_none()
             && self.state.is_empty()
     }
+}
+
+// ── Live focus: published, not declared ────────────────────────────────────
+
+thread_local! {
+    /// The node the input layer has focus on, in this thread's tree.
+    ///
+    /// A `Cell` of one optional id and nothing else, because it is a *publication* and not a store:
+    /// focus is a fact the input layer owns (it is the thing that routes Tab, and core cannot depend
+    /// on it), so the writer is whoever routes it and the readers are the accessibility sampler and
+    /// anything else that needs to say "this is the one the user is in".
+    ///
+    /// Not a field on [`Accessibility`]: every other member of the record is *declared* by the
+    /// control, and a declared focus would be a second source of truth that goes stale the first time
+    /// a Tab is handled. Not a field on [`ControlState`] either — that struct's doc says the same
+    /// thing from the other side.
+    static FOCUSED_NODE: std::cell::Cell<Option<NodeId>> = const { std::cell::Cell::new(None) };
+}
+
+/// Publishes which node holds focus, or `None` when nothing does.
+///
+/// Called by the focus router on every change, including when a focused control unmounts: a stale id
+/// here would have the tree announce a node that no longer exists.
+pub fn publish_focus(node: Option<NodeId>) {
+    FOCUSED_NODE.with(|cell| cell.set(node));
+}
+
+/// The node the router last published as focused, if any.
+#[must_use]
+pub fn published_focus() -> Option<NodeId> {
+    FOCUSED_NODE.with(std::cell::Cell::get)
+}
+
+/// Whether `node` is the one the router published as focused.
+#[must_use]
+pub fn is_focused(node: NodeId) -> bool {
+    published_focus() == Some(node)
 }

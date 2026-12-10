@@ -61,7 +61,7 @@ fn map_node(window: u64, node: &AccessibleNode, objects: &mut Vec<AtspiNode>) {
         role_name: node.role_name().unwrap_or("").to_string(),
         name: node.label.clone().unwrap_or_default(),
         tab_index: node.tab_index,
-        states: state_names(&node.state),
+        states: state_names(node),
         children,
     });
     for child in &node.children {
@@ -70,7 +70,12 @@ fn map_node(window: u64, node: &AccessibleNode, objects: &mut Vec<AtspiNode>) {
 }
 
 /// The protocol's names for the states this control reports.
-fn state_names(state: &riode_core::a11y::ControlState) -> Vec<&'static str> {
+///
+/// `focused` comes from the node rather than from its `ControlState`, and that asymmetry is the
+/// point: every other name here is a fact the control declares about itself, and focus is the one
+/// fact it cannot know (the router owns it).
+fn state_names(node: &AccessibleNode) -> Vec<&'static str> {
+    let state = &node.state;
     let mut names = Vec::new();
     if state.disabled {
         names.push("disabled");
@@ -89,6 +94,9 @@ fn state_names(state: &riode_core::a11y::ControlState) -> Vec<&'static str> {
         Some(true) => names.push("expanded"),
         Some(false) => names.push("collapsed"),
         None => {}
+    }
+    if node.focused {
+        names.push("focused");
     }
     if state.value.is_some() {
         names.push("has value");
@@ -119,6 +127,7 @@ mod tests {
             role: Some(Role::Button),
             label: Some("Close".into()),
             tab_index: None,
+            focused: false,
             state: riode_core::a11y::ControlState::default(),
             rect: riode_core::foundation::ResolvedRect::new(0.0, 0.0, 16.0, 16.0),
             children: Vec::new(),
@@ -128,6 +137,7 @@ mod tests {
             role: None,
             label: None,
             tab_index: None,
+            focused: false,
             state: riode_core::a11y::ControlState::default(),
             rect: riode_core::foundation::ResolvedRect::ZERO,
             children,

@@ -335,6 +335,16 @@ impl InputController {
             return;
         }
         self.revision.set(self.revision.get().wrapping_add(1));
+        // Publish into the accessibility record, which is the one place focus can be read from
+        // outside this crate: a node cannot declare that it has focus (it does not know), so the
+        // router that moves focus is the only thing that can say so. `next` is a `ControlKey`, and
+        // the tree is indexed by `NodeId`, so the stop's bound element is the join — a stop that is
+        // registered but not yet reconciled names no node and publishes `None`, which is the truth:
+        // nothing on screen is focused yet.
+        riode_core::a11y::publish_focus(
+            next.and_then(|key| self.order.entry(key))
+                .and_then(|entry| entry.node.node_id()),
+        );
         // A focus move asks for a reveal; the next post-layout pass does the measuring.
         if let Some(key) = next {
             self.reveal.request(key);
