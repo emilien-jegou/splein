@@ -517,3 +517,32 @@ fn a_band_displaces_the_content_by_about_a_third_of_the_box() {
         1.0 - 1.0 / (1.0 + RUBBER_C)
     );
 }
+
+/// A coast is the fling's own integral at AppKit's momentum rate (0.998 per ms, τ ≈ 500 ms), so the
+/// same speed lands five times as far — and lands *softer*: what a lifted finger feels is the tail,
+/// not the first frame.
+#[test]
+fn a_coast_travels_five_times_a_throw() {
+    let mut throw = at(V, 100_000.0);
+    throw.fling(1000.0);
+    let mut coast = at(V, 100_000.0);
+    coast.coast(1000.0);
+    assert_eq!(coast.lambda, LAMBDA_COAST);
+    assert_eq!(coast.regime, Regime::Drive);
+    let (mut thrown, mut coasted) = (0, 0);
+    while throw.step(1.0 / 60.0, 100_000.0, V) {
+        thrown += 1;
+        assert!(thrown < 600, "a throw did not stop");
+    }
+    while coast.step(1.0 / 60.0, 100_000.0, V) {
+        coasted += 1;
+        assert!(coasted < 600, "a coast did not stop");
+    }
+    // v₀/λ either way: 100 px thrown, 500 px coasted.
+    assert!((throw.x - 100.0).abs() < 0.1, "a throw landed at {}", throw.x);
+    assert!((coast.x - 500.0).abs() < 0.5, "a coast landed at {}", coast.x);
+    assert!(
+        coasted > thrown * 3,
+        "a coast took {coasted} frames against a throw's {thrown}"
+    );
+}

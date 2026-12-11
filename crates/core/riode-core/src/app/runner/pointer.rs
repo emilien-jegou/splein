@@ -353,6 +353,26 @@ const SPEED_LAMBDA: f32 = 20.0;
 /// Ceiling on a measured speed, in px/s. Past this the number is a driver artefact, and a coast
 /// invented from it would be a scroll nobody asked for.
 const SPEED_CAP: f32 = 8_000.0;
+/// Speed below which a precise delta is passed through untouched, in px/s. There the hand is tracking
+/// the content and the content sits under it — the whole point of a precise delta.
+const GAIN_FLOOR: f32 = 700.0;
+/// Speed at which a precise delta carries the full gain, in px/s. Past it the hand is throwing the
+/// content rather than tracking it.
+const GAIN_CEIL: f32 = 2_400.0;
+/// Full gain on a precise delta, and deliberately small: a fast flick is already fast, the coast is
+/// what carries it, and anything larger makes the slow half of the ramp feel like slip.
+const GAIN_MAX: f32 = 1.2;
+
+/// Gain on a precise delta at a measured speed, in `[1, GAIN_MAX]`.
+///
+/// Exactly 1 up to [`GAIN_FLOOR`], so a slow scroll is bit-for-bit what the finger did. Between the
+/// two speeds it is a smoothstep rather than a straight line: value *and* slope are continuous at
+/// both ends, so there is no kink to feel as the hand crosses either. Linear would put a step in the
+/// rate of travel — a small one, and the kind a hand notices on a trackpad.
+fn precise_gain(speed: f32) -> f32 {
+    let t = ((speed.abs() - GAIN_FLOOR) / (GAIN_CEIL - GAIN_FLOOR)).clamp(0.0, 1.0);
+    1.0 + (GAIN_MAX - 1.0) * t * t * (3.0 - 2.0 * t)
+}
 
 impl PointerBridge {
     /// What a lifted precise gesture coasts at, in the sign of `delta_*`, measured over the events
@@ -367,7 +387,10 @@ impl PointerBridge {
         let (x, y) = std::mem::replace(&mut self.precise_speed, (0.0, 0.0));
         self.last_precise = None;
         let moving = x.hypot(y) > 0.0;
-        moving.then(|| Point::new(x, y))
+        // The coast leaves at the speed the *deltas* carried, which is the measured speed after the
+        // gain — the content never moved at the raw one.
+        let gain = precise_gain(x.hypot(y));
+        moving.then(|| Point::new(x * gain, y * gain))
     }
 
     /// One wheel event's delta, in the engine's logical px.
@@ -418,7 +441,8 @@ impl PointerBridge {
                 self.last_notch = None;
                 let (dx, dy) = (narrow::factor(pos.x / scale), narrow::factor(pos.y / scale));
                 self.track_speed(dx, dy, gap);
-                (dx, dy)
+                let gain = precise_gain(self.precise_speed.0.hypot(self.precise_speed.1));
+                (dx * gain, dy * gain)
             }
         }
     }

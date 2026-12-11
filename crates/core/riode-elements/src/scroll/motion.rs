@@ -18,6 +18,10 @@ pub const LAMBDA_KEYS: f32 = 12.0;
 pub const LAMBDA_ACCEL: f32 = 8.0;
 /// A thrown fling, left to itself.
 pub const LAMBDA_FLING: f32 = 10.0;
+/// A lifted finger's coast: τ = 500 ms, which is AppKit's own momentum (`decelerationRate` 0.998 per
+/// millisecond). Five times longer than a throw's, because a trackpad flick is not a thrown drag — it
+/// is a hand letting go of something already moving, and the content keeps going for half a second.
+pub const LAMBDA_COAST: f32 = 2.0;
 /// A deliberate stop: settled in under 100 ms, the budget a released drag gets.
 pub const LAMBDA_BRAKE: f32 = 30.0;
 
@@ -274,9 +278,20 @@ impl ScrollMotion {
 
     /// Steers a speed with nothing to aim at: a released fling.
     pub fn fling(&mut self, v0: f32) {
+        self.throw(v0, LAMBDA_FLING);
+    }
+
+    /// The same speed rule at a lifted finger's rate: the coast Apple's momentum describes.
+    pub fn coast(&mut self, v0: f32) {
+        self.throw(v0, LAMBDA_COAST);
+    }
+
+    /// A speed with nothing to aim at, decaying at `lambda`. One rule, two rates: a throw and a coast
+    /// are the same motion let go of at different strengths.
+    fn throw(&mut self, v0: f32, lambda: f32) {
         self.v = v0;
         self.v_target = 0.0;
-        self.lambda = LAMBDA_FLING;
+        self.lambda = lambda;
         self.regime = self.glide(Regime::Drive);
     }
 

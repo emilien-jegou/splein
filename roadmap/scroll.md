@@ -102,6 +102,18 @@ tree.
   nothing coasts: a finger that stopped before letting go ended at rest. An axis pulled past its
   bound springs instead of coasting — the band has something to return and a coast would send it
   further out.
+- A coast is **not** a throw. `ScrollMotion::coast` is the same speed rule as `fling` at
+  `LAMBDA_COAST` (2.0, τ = 500 ms), which is AppKit's own momentum (`decelerationRate` 0.998 per
+  ms) and lands five times as far from the same speed as a drag's thrown fling does. A thrown drag
+  is something let go of deliberately; a trackpad flick is a hand letting go of something already
+  moving, and half a second of travel is what a flick is worth.
+- A precise delta gains **up to `GAIN_MAX` (1.2) with speed**, and only with speed. Below
+  `GAIN_FLOOR` (700 px/s) it is passed through untouched — bit-for-bit the finger's distance, which
+  is what the slow case established as correct. It reaches `GAIN_MAX` at `GAIN_CEIL` (2400 px/s),
+  through a smoothstep so value *and* slope are continuous at both ends: no rate step for a hand to
+  feel as it crosses either. The curve lives in `runner/pointer.rs` beside the wheel's, not in the
+  viewport, because it is a property of the input device and the viewport is handed a delta with no
+  clock. The coast leaves at the gained speed — the content never moved at the raw one.
 - Virtualisation gets no primitive. The up channel is measurement (`clamp.rs::resolve` derives
   `max` from `content.rect()`, so a box that states its extent hands the viewport its `max` with
   no wiring) and the down channel is `Context<T>` plus `Prop::Context`; the concept is "the

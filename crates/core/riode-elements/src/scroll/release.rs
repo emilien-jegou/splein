@@ -35,7 +35,7 @@ pub(super) fn end(bindings: &ScrollBindings, wheel: &WheelInfo) -> Propagation {
             let cap = motion.gesture_cap();
             let speed = speed.clamp(-cap, cap);
             if speed.abs() >= COAST_FLOOR {
-                motion.fling(speed);
+                motion.coast(speed);
                 claimed = true;
             }
         }
