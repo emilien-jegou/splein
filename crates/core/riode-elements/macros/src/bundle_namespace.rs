@@ -22,6 +22,16 @@ use quote::quote;
 /// the derive refuses anything that would not be one rather than emitting an arm that can never
 /// match.
 pub(crate) fn namespace_ident(namespace: &str) -> syn::Result<syn::Ident> {
+    // `_` is reserved in the DSL, so a declaration cannot state it even though an identifier can.
+    if let Some(kebab) = riode_grammar::spelling::kebab_spelling(namespace) {
+        return Err(syn::Error::new(
+            proc_macro2::Span::call_site(),
+            format!(
+                "`default_ns = \"{namespace}\"` — `_` is reserved in an attribute name: a namespace is \
+                 one kebab word, so write `{kebab}`"
+            ),
+        ));
+    }
     syn::parse_str::<syn::Ident>(namespace).map_err(|_| {
         syn::Error::new(
             proc_macro2::Span::call_site(),

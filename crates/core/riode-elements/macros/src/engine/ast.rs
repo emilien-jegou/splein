@@ -359,7 +359,7 @@ pub(crate) fn element_expr(el: &Element, flow: &FlowTables) -> syn::Result<Token
                 if key.starts_with('@') {
                     continue;
                 }
-                if let Some(kebab) = riode_macro_support::schema::kebab_spelling(&key) {
+                if let Some(kebab) = riode_grammar::spelling::kebab_spelling(&key) {
                     return Err(syn::Error::new_spanned(
                         &attr.key,
                         format!(

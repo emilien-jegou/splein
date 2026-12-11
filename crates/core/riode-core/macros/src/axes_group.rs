@@ -144,7 +144,7 @@ pub(crate) fn expand_axes_group(input: DeriveInput, runtime: &TokenStream2) -> s
             return Err(syn::Error::new_spanned(ident, format!("axis `{key}` is declared twice")));
         }
         seen.push(key.clone());
-        let name = ident.to_string().replace('_', "-");
+        let name = riode_grammar::spelling::kebab(&ident.to_string());
         specs.push(match declared_default(field)? {
             Some(expr) => defaulted_spec(&name, ty, &expr, runtime),
             None => spec_for(&name, runtime),

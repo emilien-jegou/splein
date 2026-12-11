@@ -46,7 +46,7 @@ pub(crate) fn expand(expose: Expose, runtime: &TokenStream2) -> TokenStream2 {
     let publishes = expose.pairs.iter().map(|(name, source)| {
         // Kebab, the same spelling the declaration uses, so `expose!(is_open = …)` publishes
         // `@is-open` exactly like `#[axes] struct … { is_open: bool }` declares it.
-        let axis = name.to_string().replace('_', "-");
+        let axis = riode_grammar::spelling::kebab(&name.to_string());
         quote! {
             __riode_axes.publish(#axis, {
                 let source = #source;

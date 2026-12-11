@@ -45,6 +45,7 @@ pub mod place;
 pub mod phases;
 pub mod shadow;
 pub mod sizing;
+pub mod spelling;
 pub mod stroke;
 pub mod text;
 pub mod timeline;

@@ -70,7 +70,7 @@ pub fn list(token: &str) -> Vec<&str> {
 /// leniency in the kit — a vocabulary that needs more aliases spells them
 /// explicitly in its own table.
 pub fn normalize(word: &str) -> String {
-    word.trim().to_lowercase().replace('_', "-")
+    crate::spelling::kebab(&word.trim().to_lowercase())
 }
 
 #[cfg(test)]

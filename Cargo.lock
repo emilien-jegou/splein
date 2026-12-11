@@ -4416,6 +4416,7 @@ dependencies = [
  "proc-macro-crate",
  "proc-macro2",
  "quote",
+ "riode-grammar",
  "syn 2.0.119",
 ]
 

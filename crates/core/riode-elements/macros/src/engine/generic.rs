@@ -89,7 +89,7 @@ pub(crate) fn is_builtin_element(tag: &str) -> bool {
 /// spelling one character away; the lenient one is what a generator and a Rust-minded author
 /// produce, so the rule has to be the compiler's rather than a reviewer's.
 fn reject_separator(name: &str, span: impl quote::ToTokens) -> syn::Result<()> {
-    let Some(kebab) = riode_macro_support::schema::kebab_spelling(name) else {
+    let Some(kebab) = riode_grammar::spelling::kebab_spelling(name) else {
         return Ok(());
     };
     Err(syn::Error::new_spanned(

@@ -223,6 +223,14 @@ fn prop_attributes(attrs: &[syn::Attribute]) -> syn::Result<PropAttributes> {
 /// The member is the prop's own name with the namespace and its underscore stripped, which is
 /// deterministic because the namespace is written; `name = "…"` states it when the two differ.
 fn member_claim(ns: &str, name: Option<String>, arg: &syn::Ident) -> syn::Result<MemberClaim> {
+    // `_` is reserved: a namespace and a member are declared kebab, so a declaration that states one
+    // is refused where it is written rather than producing an arm no call site could spell.
+    if let Some(kebab) = riode_grammar::spelling::kebab_spelling(ns) {
+        return Err(syn::Error::new(
+            proc_macro2::Span::call_site(),
+            format!("`ns = \"{ns}\"` — `_` is reserved in an attribute name: a namespace is one kebab word, so write `{kebab}`"),
+        ));
+    }
     let namespace = syn::parse_str::<syn::Ident>(ns).map_err(|_| {
         syn::Error::new(
             proc_macro2::Span::call_site(),
@@ -249,6 +257,15 @@ fn member_claim(ns: &str, name: Option<String>, arg: &syn::Ident) -> syn::Result
             stripped.to_string()
         }
     };
+    if let Some(kebab) = riode_grammar::spelling::kebab_spelling(&member_lit) {
+        return Err(syn::Error::new_spanned(
+            arg,
+            format!(
+                "`{member_lit}` is not a member name: `_` is reserved, and a member is one kebab \
+                 word — write `name = \"{kebab}\"`"
+            ),
+        ));
+    }
     let member = syn::parse_str::<syn::Ident>(&member_lit.replace('-', "_")).map_err(|_| {
         syn::Error::new_spanned(
             arg,
@@ -960,7 +977,7 @@ fn attr_dispatch(
             });
             // The flat name is the prop's Rust name, not a second attribute: naming it says which
             // member it is, instead of leaving the author to read a bundle error.
-            let f_lit = f.to_string().replace('_', "-");
+            let f_lit = riode_grammar::spelling::kebab(&f.to_string());
             arms.push(quote! {
                 (#f = $v:expr, syntax = $syntax:path, core = $core:ident) => {
                     ::core::compile_error!(::core::concat!(
@@ -1049,15 +1066,18 @@ fn attr_dispatch(
         if gate != Gate::None {
             continue;
         }
+        // A message that names a slot names it the way a view writes it: an attribute is kebab, and
+        // a refusal that prints the Rust setter teaches the spelling it just refused.
+        let spelled = riode_grammar::spelling::kebab(setter);
         let message = if setter == "bind_ref" {
             format!(
-                "view!: `if @axis {{ bind_ref=… }}` on a `{name_str}` tag: a ref binds a *handle* to \
+                "view!: `if @axis {{ {spelled}=… }}` on a `{name_str}` tag: a ref binds a *handle* to \
                  the box, and a handle is an identity rather than a value — it is written \
                  unconditionally"
             )
         } else {
             format!(
-                "view!: `if @axis {{ {setter}=… }}` on a `{name_str}` tag: `{setter}` is not a value \
+                "view!: `if @axis {{ {spelled}=… }}` on a `{name_str}` tag: `{spelled}` is not a value \
                  the component's box can hold while a condition holds. Take a prop the component can \
                  see, and write the condition where the box is"
             )
@@ -1171,8 +1191,10 @@ fn arms_the_body_owns(tag: &str) -> Vec<TokenStream2> {
         .iter()
         .map(|(name, what)| {
             let ident = format_ident!("{name}");
+            // The arm's pattern is the Rust name; what the author reads is the attribute spelling.
+            let spelled = riode_grammar::spelling::kebab(name);
             let message = format!(
-                "view!: `if @axis {{ {name}=… }}` on a `{tag}` tag: `{name}` is {what}, and inner \
+                "view!: `if @axis {{ {spelled}=… }}` on a `{tag}` tag: `{spelled}` is {what}, and inner \
                  geometry is the box the body writes — a call site states the surface it owns \
                  (`w`, `h`, `m`*, `x`, `y`, `z`, `absolute`), a declared prop, a painted slot, or an \
                  `on:` event. Write the condition where the box is written"

@@ -36,7 +36,7 @@ fn not_a_spelling(key: &str) -> Option<String> {
     if !key.contains('_') {
         return None;
     }
-    let kebab = key.replace('_', "-");
+    let kebab = riode_grammar::spelling::kebab(key);
     Some(match riode_grammar::namespace::split(key) {
         Some(_) => format!(
             "view!: `{key}` is not a member spelling: a namespace member is kebab — write `{kebab}`"
