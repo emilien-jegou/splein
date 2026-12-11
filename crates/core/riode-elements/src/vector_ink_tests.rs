@@ -2,14 +2,14 @@
 // the only fact that keeps a chunk's cull rect and a damage rect around the ink it really draws.
 
 use super::*;
-use riode_core::tree::{LeafAdapter, NodeState, NodeStyle, Primitive};
+use riode_core::tree::{PrimitiveAdapter, NodeState, NodeStyle, Primitive};
 
 /// A 4 px stroke is a 2 px ribbon either side of the path, and a mitre at the SVG limit of 4 reaches
 /// twice the half-width further. So the ribbon's bound is `4 × (width / 2)`, and the path may sit on
 /// the box edge: anything less leaves the outer band outside every rect the node is measured by.
 #[test]
 fn a_stroked_path_reports_the_mitre_bound() {
-    let adapter = LeafAdapter::new(VectorShape, config_with_stroke(4.0));
+    let adapter = PrimitiveAdapter::new(VectorShape, config_with_stroke(4.0));
     let reach = adapter.ink_reach(&NodeStyle::default(), &NodeState::default());
     assert!(
         (reach - 8.0).abs() < 0.01,
@@ -24,7 +24,7 @@ fn a_dashed_stroke_reaches_the_same() {
     let mut config = config_with_stroke(6.0);
     config.stroke.as_mut().expect("stroke").dash = [4.0, 2.0, 0.0, 0.0];
     config.stroke.as_mut().expect("stroke").dash_len = 2;
-    let adapter = LeafAdapter::new(VectorShape, config);
+    let adapter = PrimitiveAdapter::new(VectorShape, config);
     let reach = adapter.ink_reach(&NodeStyle::default(), &NodeState::default());
     assert!((reach - 12.0).abs() < 0.01, "reach was {reach}");
 }
@@ -32,7 +32,7 @@ fn a_dashed_stroke_reaches_the_same() {
 /// A fill-only path paints inside its box, so it reaches nothing past it.
 #[test]
 fn a_filled_path_reaches_nothing() {
-    let adapter = LeafAdapter::new(
+    let adapter = PrimitiveAdapter::new(
         VectorShape,
         VectorConfig {
             path: Arc::new(

@@ -5,7 +5,7 @@
 // registration: plain name resolution at the call site.
 
 use riode::dsl::core_props::{CoreElement, CoreProps, HasCoreProps};
-use riode::dsl::{Element, IntoElement, LeafBuilder, LeafDef, LeafProps};
+use riode::dsl::{Element, IntoElement, PrimitiveBuilder, PrimitiveDef, PrimitiveProps};
 use riode::foundation::{IntrinsicSize, Px, ResolvedRect};
 use riode::prelude::Primitive;
 use riode::scene::image::ImageSource;
@@ -85,12 +85,12 @@ impl Primitive for FitImage {
 
 #[derive(Clone)]
 pub struct ImgElement {
-    props: LeafProps,
+    props: PrimitiveProps,
     image: Option<ImageSource>,
 }
 
-impl LeafBuilder for ImgElement {
-    fn leaf(&mut self) -> &mut LeafProps {
+impl PrimitiveBuilder for ImgElement {
+    fn leaf(&mut self) -> &mut PrimitiveProps {
         &mut self.props
     }
 }
@@ -115,8 +115,8 @@ impl ImgElement {
         self
     }
 
-    pub fn into_leaf(self) -> LeafDef {
-        let mut def = LeafDef::new(FitImage {
+    pub fn into_leaf(self) -> PrimitiveDef {
+        let mut def = PrimitiveDef::new(FitImage {
             image: self.image.unwrap_or_else(ImageSource::empty),
         });
         def.props = self.props;
@@ -134,7 +134,7 @@ impl IntoElement for ImgElement {
 pub mod img {
     pub fn build() -> super::ImgElement {
         super::ImgElement {
-            props: super::LeafProps::default(),
+            props: super::PrimitiveProps::default(),
             image: None,
         }
     }

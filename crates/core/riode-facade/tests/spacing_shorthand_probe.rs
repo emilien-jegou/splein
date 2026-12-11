@@ -15,11 +15,11 @@
 //! decision, and the decision is that a one-axis name cannot take a four-sided value without
 //! ambiguity.
 
-use riode::dsl::{GroupDef, GroupElement};
+use riode::dsl::{ContainerDef, GroupElement};
 use riode::foundation::{Direction, Gap, Margin, Padding, Px};
 use riode::prelude::*;
 
-fn setter(with: impl FnOnce(GroupElement) -> GroupElement) -> GroupDef {
+fn setter(with: impl FnOnce(GroupElement) -> GroupElement) -> ContainerDef {
     with(group::build()).into_def()
 }
 

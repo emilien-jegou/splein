@@ -15,7 +15,7 @@ thread_local! {
 }
 
 use riode_core::anim::Transition;
-use riode_core::dsl::{ChildSegment, Element, GroupDef, IntoElement};
+use riode_core::dsl::{ChildSegment, Element, ContainerDef, IntoElement};
 use riode_core::foundation::{Key, Position, Size, Sizing, Transform};
 use riode_core::reactive::Signal;
 use riode_core::runtime::Engine;
@@ -58,8 +58,8 @@ use blocked::GateProps;
 use panel::PanelProps;
 
 /// The page: a box the full size of the window, whose children are the signal's answer.
-fn box_def(key: Option<&str>, children: Vec<ChildSegment>) -> GroupDef {
-    GroupDef {
+fn box_def(key: Option<&str>, children: Vec<ChildSegment>) -> ContainerDef {
+    ContainerDef {
         #[cfg(feature = "devtools")]
         props: Vec::new(),
         key: key.map(Key::from),

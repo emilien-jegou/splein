@@ -11,7 +11,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use riode_core::dsl::element::Element;
-use riode_core::dsl::{IntoElement, LeafBuilder as _};
+use riode_core::dsl::{IntoElement, PrimitiveBuilder as _};
 use riode_core::foundation::path::PathStroke;
 use riode_core::foundation::Color;
 use riode_core::reactive::{use_signal, Cx, ReactiveRuntime, Signal};

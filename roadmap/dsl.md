@@ -47,8 +47,8 @@ diagnostics; `view!` lowering emits the property's macro path and knows nothing 
   `surface`/`underlay`/`after_children`/`composite` stay as aliases and builder paths, untaught
   on `<g>`.
 - There is no `rounded=`/`shape=` on a leaf: `riode-elements` cannot depend on
-  `riode-primitives`, so a leaf reaches paint through `LeafProps.clip` / `LeafProps.paint`
-  plus `LeafBuilder::mask`/`paint`.
+  `riode-primitives`, so a leaf reaches paint through `PrimitiveProps.clip` /
+  `PrimitiveProps.paint` plus `PrimitiveBuilder::mask`/`paint`.
 - A shorthand is a compile-time grammar, never a runtime `FromStr`; a value that is computed,
   bounded or live is a Rust function returning the prop (hence `w=clamp(…)`, and no `calc()`).
   The one exception is `transition=`, whose string is the *data-driven* form parsed at runtime

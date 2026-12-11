@@ -11,7 +11,7 @@ use std::rc::Rc;
 
 use riode_core::dsl::element::Element;
 use riode_core::dsl::element_ref::ElementRef;
-use riode_core::dsl::leaf::LeafBuilder;
+use riode_core::dsl::primitive::PrimitiveBuilder;
 use riode_core::dsl::IntoElement;
 use riode_core::foundation::{ImageFit, Size};
 use riode_core::reactive::{Cx, ReactiveRuntime};

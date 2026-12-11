@@ -12,7 +12,7 @@
 //! because a collision is the only case that can distinguish "owned" from "thread-local by luck".
 
 use super::Engine;
-use super::super::dsl::{Element, GroupDef};
+use super::super::dsl::{Element, ContainerDef};
 use super::super::foundation::{Key, Size, Sizing};
 use super::super::input::selection::ContentSpan;
 use super::super::tree::{LayoutNode, NodeId, NodeKind, TreeArena};
@@ -111,7 +111,7 @@ fn boxed(
     height: Option<f32>,
     children: Vec<Element>,
 ) -> Element {
-    let def = GroupDef {
+    let def = ContainerDef {
         #[cfg(feature = "devtools")]
         props: Vec::new(),
         key: Some(Key::from(key)),

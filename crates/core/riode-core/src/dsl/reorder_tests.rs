@@ -6,14 +6,14 @@ mod reorder_tests {
     use super::super::reorder::{ReorderMove, ReorderState};
     use super::super::flip::use_ref;
     use super::super::imports::*;
-    use super::super::{ChildSegment, Element, GroupDef};
+    use super::super::{ChildSegment, Element, ContainerDef};
     use std::cell::RefCell;
     use std::rc::Rc;
 
     const LABELS: [&str; 3] = ["a", "b", "c"];
 
     fn list_element(state: &Rc<ReorderState>, rows: Vec<Element>) -> Element {
-        Element::new(GroupDef {
+        Element::new(ContainerDef {
             #[cfg(feature = "devtools")]
             props: Vec::new(),
             key: Some(Key::from("list")),
@@ -61,7 +61,7 @@ mod reorder_tests {
     }
 
     fn row_element(label: &'static str) -> Element {
-        Element::new(GroupDef {
+        Element::new(ContainerDef {
             #[cfg(feature = "devtools")]
             props: Vec::new(),
             key: Some(Key::from(label)),

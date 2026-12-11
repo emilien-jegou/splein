@@ -4,13 +4,13 @@ use riode::foundation::{Color, Constraints, IntrinsicSize, Point};
 use riode::text::config::TextConfig;
 use riode::text::context::TextContext;
 use riode::tree::binding::NodeBindings;
-use riode::tree::{LeafPaint, LeafShape, MeasureCtx, NodeState, NodeStyle};
+use riode::tree::{PaintCall, PrimitiveShape, MeasureCtx, NodeState, NodeStyle};
 
 pub(super) struct HelloShape {
     pub shaping: TextContext,
 }
 
-impl LeafShape for HelloShape {
+impl PrimitiveShape for HelloShape {
     type Config = TextConfig;
 
     fn measure(
@@ -25,7 +25,7 @@ impl LeafShape for HelloShape {
             .total_size
     }
 
-    fn paint(&self, config: &Self::Config, input: LeafPaint<'_, '_, '_, '_>) {
+    fn paint(&self, config: &Self::Config, input: PaintCall<'_, '_, '_, '_>) {
         let bounds = input.bounds;
         let constraints = Constraints {
             min_width: 0.0,

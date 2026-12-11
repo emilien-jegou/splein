@@ -4,14 +4,14 @@ use crate::foundation::{
     ClipAxes,
     Anchor, LayerPaint, LayoutConfig, LayoutPresence, Margin, Padding, Position, Sizing, Transform,
 };
-use crate::tree::kind::LeafDirt;
+use crate::tree::kind::PrimitiveDirt;
 use crate::tree::style::NodeStyle;
 use std::any::Any;
 use std::rc::Rc;
 
 /// Erased leaf-config callback: downcasts the leaf config, re-applies the leaf's own bindings and
 /// reports how far the change reaches.
-pub type PrimitivePaint = Rc<dyn Fn(&mut dyn Any) -> LeafDirt>;
+pub type PrimitivePaint = Rc<dyn Fn(&mut dyn Any) -> PrimitiveDirt>;
 
 #[derive(Default, Clone)]
 pub struct DynamicBindings {
@@ -46,7 +46,7 @@ pub struct DynamicBindings {
 /// The group-layout fields, stated once for the three shapes they have to take.
 ///
 /// A snapshot ([`DynamicGroupLayout`]), the borrowed writable view of a style
-/// ([`GroupLayoutTarget`]), and the comparison-and-copy between them are three projections of one
+/// ([`ContainerLayoutTarget`]), and the comparison-and-copy between them are three projections of one
 /// list. Written out by hand they drift: a field added to the snapshot and forgotten in the writer is
 /// a prop that works on mount and freezes on change, which is exactly what the two drains (reconcile's
 /// first evaluation and the scheduler's MEASURE arm) used to risk. Here the field is added once and
@@ -62,11 +62,11 @@ macro_rules! group_layout_fields {
         }
 
         /// The style fields a group-layout binding may rewrite, borrowed from one style.
-        pub struct GroupLayoutTarget<'a> {
+        pub struct ContainerLayoutTarget<'a> {
             $(pub $field: &'a mut $ty,)*
         }
 
-        impl<'a> GroupLayoutTarget<'a> {
+        impl<'a> ContainerLayoutTarget<'a> {
             /// Borrows every writable field from one style.
             pub fn of(style: &'a mut NodeStyle) -> Self {
                 Self { $($field: &mut style.$field,)* }
@@ -206,7 +206,7 @@ impl NodeBindings {
         changed
     }
 
-    pub fn update_group_layout(&self, target: &mut GroupLayoutTarget<'_>) -> bool {
+    pub fn update_group_layout(&self, target: &mut ContainerLayoutTarget<'_>) -> bool {
         let Some(bindings) = self.inner.as_deref() else {
             return false;
         };
@@ -315,10 +315,10 @@ impl NodeBindings {
     }
 
     /// Updates leaf-owned state without teaching core the concrete leaf type.
-    pub fn update_primitive_paint(&self, primitive: &mut dyn Any) -> LeafDirt {
+    pub fn update_primitive_paint(&self, primitive: &mut dyn Any) -> PrimitiveDirt {
         let b = match &self.inner {
             Some(b) => b,
-            None => return LeafDirt::None,
+            None => return PrimitiveDirt::None,
         };
         b.primitive_paint
             .as_ref()

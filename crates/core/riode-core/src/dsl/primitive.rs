@@ -19,7 +19,7 @@ pub struct LivePaintWrite {
 
 /// The outer layout properties every leaf element shares.
 #[derive(Clone)]
-pub struct LeafProps {
+pub struct PrimitiveProps {
     pub key: Option<Key>,
     pub core: CoreProps,
     pub width: Option<Sizing>,
@@ -60,7 +60,7 @@ pub struct LeafProps {
     pub live_paint: Vec<LivePaintWrite>,
 }
 
-impl Default for LeafProps {
+impl Default for PrimitiveProps {
     /// Written out rather than derived, because `visible` defaults to `true`: a derived `Default`
     /// would make every leaf in the tree invisible, which is the exact shape of a regression that
     /// only a scene probe catches.
@@ -88,7 +88,7 @@ impl Default for LeafProps {
     }
 }
 
-impl LeafProps {
+impl PrimitiveProps {
     /// The rule a live paint prop installs, when there is one: the bundle restated from the value
     /// the caller wrote, plus every write whose value is read.
     ///
@@ -121,14 +121,14 @@ impl LeafProps {
     }
 }
 
-impl HasCoreProps for LeafProps {
+impl HasCoreProps for PrimitiveProps {
     #[inline(always)]
     fn core_props(&self) -> &CoreProps {
         &self.core
     }
 }
 
-impl CoreElement for LeafProps {
+impl CoreElement for PrimitiveProps {
     #[inline(always)]
     fn core_props_mut(&mut self) -> &mut CoreProps {
         &mut self.core
@@ -136,8 +136,8 @@ impl CoreElement for LeafProps {
 }
 
 /// Fluent leaf property setters shared by leaf element builders.
-pub trait LeafBuilder: CoreElement + Sized {
-    fn leaf(&mut self) -> &mut LeafProps;
+pub trait PrimitiveBuilder: CoreElement + Sized {
+    fn leaf(&mut self) -> &mut PrimitiveProps;
 
     fn key<K: Into<Key>>(mut self, k: K) -> Self {
         self.leaf().key = Some(k.into());
@@ -253,7 +253,7 @@ pub trait LeafBuilder: CoreElement + Sized {
     /// The prop is live in the same sense `<g rounded={r}>` is: a value lands on the bundle now, and
     /// a producer, a signal or a provider read is kept and restated on the paint drain. The bundle is
     /// the leaf's *node style*, so the rule is the one every box already has — no per-leaf plumbing.
-    fn prop<P: crate::dsl::GroupViewProp>(mut self, args: impl IntoProp<P::Args>) -> Self
+    fn prop<P: crate::dsl::PaintSlot>(mut self, args: impl IntoProp<P::Args>) -> Self
     where
         P::Args: Clone,
     {

@@ -5,7 +5,7 @@ use crate::dsl::core_props::{CoreElement, CoreProps, HasCoreProps};
 use crate::dsl::reconcile_ctx::ReconcileCtx;
 use crate::dsl::element::IntoElement;
 use crate::dsl::element::{Element, ElementNode};
-use crate::dsl::leaf::{LeafBuilder, LeafProps};
+use crate::dsl::primitive::{PrimitiveBuilder, PrimitiveProps};
 use crate::foundation::{Size, Sizing, Transform, ZIndex};
 use crate::reactive::Observer;
 use crate::tree::binding::{DynamicBindings, NodeBindings};
@@ -16,8 +16,8 @@ use crate::tree::{
 use std::rc::Rc;
 
 #[derive(Clone)]
-pub struct LeafDef {
-    pub props: LeafProps,
+pub struct PrimitiveDef {
+    pub props: PrimitiveProps,
     pub primitive: Rc<dyn Primitive>,
     pub bindings: DynamicBindings,
     /// Whether a leaf-owned binding must be evaluated in the paint domain.
@@ -25,10 +25,10 @@ pub struct LeafDef {
     pub dynamic: bool,
 }
 
-impl LeafDef {
+impl PrimitiveDef {
     pub fn new<P: Primitive + 'static>(primitive: P) -> Self {
         Self {
-            props: LeafProps::default(),
+            props: PrimitiveProps::default(),
             primitive: Rc::new(primitive),
             bindings: DynamicBindings::default(),
             paint_dynamic: false,
@@ -38,7 +38,7 @@ impl LeafDef {
 
     pub fn from_rc(primitive: Rc<dyn Primitive>) -> Self {
         Self {
-            props: LeafProps::default(),
+            props: PrimitiveProps::default(),
             primitive,
             bindings: DynamicBindings::default(),
             paint_dynamic: false,
@@ -47,27 +47,27 @@ impl LeafDef {
     }
 }
 
-impl HasCoreProps for LeafDef {
+impl HasCoreProps for PrimitiveDef {
     #[inline(always)]
     fn core_props(&self) -> &CoreProps {
         &self.props.core
     }
 }
 
-impl CoreElement for LeafDef {
+impl CoreElement for PrimitiveDef {
     #[inline(always)]
     fn core_props_mut(&mut self) -> &mut CoreProps {
         &mut self.props.core
     }
 }
 
-impl LeafBuilder for LeafDef {
-    fn leaf(&mut self) -> &mut LeafProps {
+impl PrimitiveBuilder for PrimitiveDef {
+    fn leaf(&mut self) -> &mut PrimitiveProps {
         &mut self.props
     }
 }
 
-impl ElementNode for LeafDef {
+impl ElementNode for PrimitiveDef {
     fn key(&self) -> Option<crate::foundation::Key> {
         self.props.key.clone()
     }
@@ -187,13 +187,13 @@ impl ElementNode for LeafDef {
     }
 }
 
-impl IntoElement for LeafDef {
+impl IntoElement for PrimitiveDef {
     fn into_element(self) -> Element {
         Element::new(self)
     }
 }
 
-fn apply_leaf_style(arena: &mut TreeArena, id: NodeId, props: &LeafProps, extra: DirtyFlags) {
+fn apply_leaf_style(arena: &mut TreeArena, id: NodeId, props: &PrimitiveProps, extra: DirtyFlags) {
     // `x`/`y` on a leaf are a translate. The builders wrote these fields and nothing read them, so
     // an `<svg x=8 y=4>` sat at the origin: the same failure mode as a prop that changes nothing.
     let transform = Transform::from_translation(props.x.unwrap_or(0.0), props.y.unwrap_or(0.0));

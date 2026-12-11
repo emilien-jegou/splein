@@ -5,7 +5,7 @@ mod portal_events_tests {
     use super::super::imports::*;
     use super::super::portal::portal;
     use super::super::portal_ref::PortalRef;
-    use super::super::{ChildSegment, Element, GroupDef, IntoElement};
+    use super::super::{ChildSegment, Element, ContainerDef, IntoElement};
     use std::cell::RefCell;
     use std::rc::Rc;
 
@@ -13,8 +13,8 @@ mod portal_events_tests {
     /// and the absence of the site that declared the content.
     type Log = Rc<RefCell<Vec<&'static str>>>;
 
-    fn group(key: &'static str, w: f32, h: f32) -> GroupDef {
-        GroupDef {
+    fn group(key: &'static str, w: f32, h: f32) -> ContainerDef {
+        ContainerDef {
             #[cfg(feature = "devtools")]
             props: Vec::new(),
             key: Some(Key::from(key)),
@@ -58,7 +58,7 @@ mod portal_events_tests {
     }
 
     /// A group that records its own clicks under `who` and keeps bubbling.
-    fn clicking(mut def: GroupDef, log: &Log, who: &'static str) -> GroupDef {
+    fn clicking(mut def: ContainerDef, log: &Log, who: &'static str) -> ContainerDef {
         let log = Rc::clone(log);
         def.handlers = HandlerSet {
             click: Handler::new(move |_: &ClickInfo| {
@@ -69,18 +69,18 @@ mod portal_events_tests {
         def
     }
 
-    fn with_children(mut def: GroupDef, children: Vec<Element>) -> GroupDef {
+    fn with_children(mut def: ContainerDef, children: Vec<Element>) -> ContainerDef {
         def.child_segments = vec![ChildSegment::Static(children)];
         def
     }
 
-    fn anchored(key: &'static str, portal: PortalRef) -> GroupDef {
+    fn anchored(key: &'static str, portal: PortalRef) -> ContainerDef {
         let mut anchor = group(key, 100.0, 100.0);
         anchor.portal_ref = Some(portal);
         anchor
     }
 
-    fn engine_with(mut root: GroupDef) -> Engine {
+    fn engine_with(mut root: ContainerDef) -> Engine {
         let mut engine = Engine::headless(400, 300);
         engine.mount(Element::new(root));
         engine.advance(1.0 / 60.0);

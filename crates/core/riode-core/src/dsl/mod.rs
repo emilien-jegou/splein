@@ -13,9 +13,9 @@ pub use diff::ChildOp;
 pub use element::{Element, ElementNode, IntoElement};
 pub use element_ref::ElementRef;
 pub use flip::{use_layout, use_ref, FlipHandle};
-pub use group_def::GroupDef;
-pub use leaf::{LeafBuilder, LeafProps};
-pub use leaf_def::LeafDef;
+pub use container_def::ContainerDef;
+pub use primitive::{PrimitiveBuilder, PrimitiveProps};
+pub use primitive_def::PrimitiveDef;
 pub use motion_config::{use_motion_config, MotionConfig, MOTION_CONFIG};
 pub use observer::{use_observer, ObserverBuilder, ObserverHandle};
 pub use portal::portal;
@@ -109,9 +109,9 @@ mod variant_tests;
 
 #[path = "reorder_tests.rs"]
 mod reorder_tests;
-pub mod group_def;
-pub mod leaf;
-pub mod leaf_def;
+pub mod container_def;
+pub mod primitive;
+pub mod primitive_def;
 pub mod layout_id;
 pub mod motion_config;
 pub mod observer;
@@ -140,7 +140,7 @@ pub mod view_prop;
 pub use painted_arms::{apply_arms, PaintArm};
 #[cfg(feature = "devtools")]
 pub use view_prop::AppliedProp;
-pub use view_prop::{ApplyGroupProp, GroupViewProp};
+pub use view_prop::{ApplyGroupProp, PaintSlot};
 mod axis_tests;
 #[cfg(test)]
 mod component_boundary_tests;

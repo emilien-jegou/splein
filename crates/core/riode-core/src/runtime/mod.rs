@@ -94,7 +94,7 @@ mod imports {
     #[cfg(test)]
     pub(super) use crate::dsl::presence::ExitTargets;
     #[cfg(test)]
-    pub(super) use crate::dsl::{ChildSegment, Element, GroupDef, ScrollTimeline};
+    pub(super) use crate::dsl::{ChildSegment, Element, ContainerDef, ScrollTimeline};
     #[cfg(test)]
     pub(super) use crate::foundation::{Key, Position, Sizing, Size, Transform};
 }

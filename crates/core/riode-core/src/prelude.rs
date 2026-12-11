@@ -6,8 +6,8 @@ pub use crate::anim::{
 pub use crate::app::{App, AppConfig, AppExtension, FpsLimit, OverlayCaps, OverlayPainter};
 pub use crate::computed;
 pub use crate::dsl::{
-    ApplyGroupProp, Component, Element, FlipHandle, GroupViewProp, IntoElement,
-    LeafBuilder, LeafProps, PortalRef, Provider, ProviderProps, scoped, use_layout, use_portal,
+    ApplyGroupProp, Component, Element, FlipHandle, PaintSlot, IntoElement,
+    PrimitiveBuilder, PrimitiveProps, PortalRef, Provider, ProviderProps, scoped, use_layout, use_portal,
     use_ref, portal,
 };
 pub use crate::dsl::presence::{use_exit, use_exit_block, use_leaving, Exit, ExitCompletion};
@@ -39,7 +39,7 @@ pub use crate::reactive::{
     TaskHandle,
 };
 pub use crate::runtime::{Engine, FrameDiagnostics, FrameReport};
-pub use crate::tree::{LeafAdapter, LeafShape, Primitive};
+pub use crate::tree::{PrimitiveAdapter, PrimitiveShape, Primitive};
 pub use crate::use_signal;
 pub use riode_macros::{axes, component, expose};
 pub use riode_macros::use_format;

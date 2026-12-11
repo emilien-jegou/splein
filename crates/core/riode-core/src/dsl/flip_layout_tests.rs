@@ -4,7 +4,7 @@
 mod flip_layout_tests {
     use super::super::imports::Spring;
     use super::super::flip::{use_layout, use_ref};
-    use super::super::{ChildSegment, Element, GroupDef};
+    use super::super::{ChildSegment, Element, ContainerDef};
     use super::super::imports::{Key, Position, Sizing, Size, Transform};
     use super::super::imports::Cx;
     use super::super::imports::{Engine, FrameReport};
@@ -28,7 +28,7 @@ mod flip_layout_tests {
                 let (transform, _handle) = use_layout(target.clone(), Spring::snappy());
                 transform.watch(move |t| seen.set(*t));
                 // The move: a spacer above the row grows, so layout pushes the row down.
-                let spacer = Element::new(GroupDef {
+                let spacer = Element::new(ContainerDef {
                     #[cfg(feature = "devtools")]
                     props: Vec::new(),
                     key: Some(Key::from("spacer")),
@@ -69,7 +69,7 @@ mod flip_layout_tests {
                     child_segments: Vec::new(),
                     axes: None,
                 });
-                vec![spacer, Element::new(GroupDef {
+                vec![spacer, Element::new(ContainerDef {
                     #[cfg(feature = "devtools")]
                     props: Vec::new(),
                     key: Some(Key::from("row")),
@@ -116,7 +116,7 @@ mod flip_layout_tests {
             children: Some(segments.clone()),
             ..Default::default()
         };
-        let root = Element::new(GroupDef {
+        let root = Element::new(ContainerDef {
             #[cfg(feature = "devtools")]
             props: Vec::new(),
             key: None,

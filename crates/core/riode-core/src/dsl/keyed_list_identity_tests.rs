@@ -16,7 +16,7 @@ use super::imports::*;
 use super::super::reactive::hooks::{use_signal, Cx};
 use super::super::reactive::Signal;
 use super::unmount_disposal_tests::boxed;
-use super::{ChildSegment, Element, GroupDef};
+use super::{ChildSegment, Element, ContainerDef};
 use std::cell::RefCell;
 use std::rc::Rc;
 

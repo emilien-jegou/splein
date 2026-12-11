@@ -10,8 +10,8 @@ use inputs::{current_name, DynamicBirthDate};
 #[doc(hidden)]
 pub use inputs::{BirthDateValue, HelloName};
 pub use inputs::{IntoBirthDate, IntoHelloName};
-use riode::dsl::leaf::LeafProps;
-use riode::dsl::leaf_def::LeafDef;
+use riode::dsl::primitive::PrimitiveProps;
+use riode::dsl::primitive_def::PrimitiveDef;
 use riode::prelude::*;
 use riode::tree::binding::DynamicBindings;
 use std::rc::Rc;
@@ -26,7 +26,7 @@ fn greeting(name: &str, birth_date: Option<BirthDateSpec>) -> String {
 #[derive(Clone, LeafElement)]
 #[leaf_element(core = riode)]
 pub struct Element {
-    props: LeafProps,
+    props: PrimitiveProps,
     #[prop(default = HelloName::Static("World".to_owned()))]
     name: HelloName,
     #[prop(default = BirthDateSpec::Age(0), const_parser = parse_birth_date)]
@@ -54,13 +54,13 @@ impl Element {
         self
     }
 
-    pub fn into_leaf(self) -> LeafDef {
+    pub fn into_leaf(self) -> PrimitiveDef {
         let initial_birth_date = match &self.birth_date_dynamic {
             Some(value) => value(),
             None => Some(self.birth_date),
         };
         let config = shape::default_config(greeting(&current_name(&self.name), initial_birth_date));
-        let mut leaf = LeafDef::new(LeafAdapter::new(
+        let mut leaf = PrimitiveDef::new(PrimitiveAdapter::new(
             shape::HelloShape {
                 shaping: text::context::TextContext::new(),
             },

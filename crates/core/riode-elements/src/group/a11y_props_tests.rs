@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use riode_core::a11y::{ControlState, Role};
-use riode_core::dsl::group_def::GroupDef;
+use riode_core::dsl::container_def::ContainerDef;
 use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_elements_macros::view;
 
@@ -119,7 +119,7 @@ fn a_whole_declared_state_reaches_the_def() {
 /// declaration it is about.
 fn built(
     declare: impl FnOnce(crate::group::GroupElement) -> crate::group::GroupElement,
-) -> GroupDef {
+) -> ContainerDef {
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     let _ambient = riode_core::reactive::ambient_guard(&runtime);
     let cx = Cx::new(Rc::clone(&runtime));

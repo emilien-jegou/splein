@@ -144,7 +144,7 @@ pub(crate) fn expand(input: DeriveInput) -> syn::Result<proc_macro2::TokenStream
         #[allow(non_camel_case_types)]
         #visibility struct #marker;
 
-        impl ::riode::dsl::GroupViewProp for #marker {
+        impl ::riode::dsl::PaintSlot for #marker {
             const NAME: &'static str = stringify!(#marker);
             const ORDER: u32 = #order;
             const EXCLUSIVE: Option<&'static str> = #exclusive;

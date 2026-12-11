@@ -8,7 +8,7 @@ use super::super::imports::{Engine, Position, Transform};
 /// A row that enters with the given declaration, keyed by its index so the
 /// test can read it back.
 fn entering_row(index: usize, declaration: &ExitDeclaration) -> Element {
-    Element::new(crate::dsl::GroupDef {
+    Element::new(crate::dsl::ContainerDef {
         #[cfg(feature = "devtools")]
         props: Vec::new(),
         key: Some(Key::from(format!("row{index}"))),
@@ -72,7 +72,7 @@ fn the_element_site_stagger_is_one_offset_per_child_index() {
         children: Some(segments.clone()),
         ..Default::default()
     };
-    let root = Element::new(crate::dsl::GroupDef {
+    let root = Element::new(crate::dsl::ContainerDef {
         #[cfg(feature = "devtools")]
         props: Vec::new(),
         key: None,

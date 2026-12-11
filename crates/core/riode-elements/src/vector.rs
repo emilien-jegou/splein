@@ -14,7 +14,7 @@
 use std::rc::Rc;
 use std::sync::Arc;
 
-use riode_core::dsl::leaf::LeafProps;
+use riode_core::dsl::primitive::PrimitiveProps;
 use riode_core::foundation::path::{PathData, PathStroke};
 use riode_core::foundation::{Color, Constraints, IntrinsicSize, Px, ResolvedRect};
 use riode_core::reactive::prop::{IntoProp, Prop};
@@ -22,7 +22,7 @@ use riode_core::scene::command::SceneCommand;
 use riode_core::scene::context::PaintContext;
 use riode_core::tree::binding::{DynamicBindings, PrimitivePaint};
 use riode_core::tree::{
-    LeafAdapter, LeafDirt, LeafPaint, LeafShape, MeasureCtx, NodeBindings, NodeState, NodeStyle,
+    PrimitiveAdapter, PrimitiveDirt, PaintCall, PrimitiveShape, MeasureCtx, NodeBindings, NodeState, NodeStyle,
 };
 use riode_elements_macros::LeafElement;
 
@@ -57,7 +57,7 @@ impl VectorConfig {
 /// carries no selection or sidecar state.
 pub struct VectorShape;
 
-impl LeafShape for VectorShape {
+impl PrimitiveShape for VectorShape {
     type Config = VectorConfig;
 
     fn measure(
@@ -70,7 +70,7 @@ impl LeafShape for VectorShape {
         config.measure(ctx.constraints)
     }
 
-    fn paint(&self, config: &Self::Config, input: LeafPaint<'_, '_, '_, '_>) {
+    fn paint(&self, config: &Self::Config, input: PaintCall<'_, '_, '_, '_>) {
         config.paint(input.ctx, input.bounds);
     }
 
@@ -87,7 +87,7 @@ impl LeafShape for VectorShape {
     /// The binding is the leaf's own (`VectorElement::into_leaf` installs one only when a write is
     /// live), so a static `vec` pays nothing here — `update_primitive_paint` returns `None` for a
     /// store with no binding.
-    fn update_paint_bindings(&self, config: &mut Self::Config, bindings: &NodeBindings) -> LeafDirt {
+    fn update_paint_bindings(&self, config: &mut Self::Config, bindings: &NodeBindings) -> PrimitiveDirt {
         bindings.update_primitive_paint(config)
     }
 }
@@ -106,7 +106,7 @@ struct VectorWrite {
 #[derive(Clone, LeafElement)]
 #[leaf_element(core = riode_core)]
 pub struct VectorElement {
-    pub props: LeafProps,
+    pub props: PrimitiveProps,
     #[prop(default = None)]
     pub path: Option<Arc<PathData>>,
     #[prop(default = Color::TRANSPARENT)]
@@ -188,7 +188,7 @@ impl VectorElement {
         self
     }
 
-    pub fn into_leaf(mut self) -> riode_core::dsl::leaf_def::LeafDef {
+    pub fn into_leaf(mut self) -> riode_core::dsl::primitive_def::PrimitiveDef {
         // A path's own bounds are the intrinsic size, exactly like an
         // image's pixel size — a `vec` with no box sizes to its drawing.
         if (self.props.width.is_none() || self.props.height.is_none()) && self.path.is_some() {
@@ -211,7 +211,7 @@ impl VectorElement {
             }
         }
         let config = self.config();
-        let mut def = riode_core::dsl::leaf_def::LeafDef::new(LeafAdapter::new(
+        let mut def = riode_core::dsl::primitive_def::PrimitiveDef::new(PrimitiveAdapter::new(
             VectorShape,
             config.clone(),
         ));
@@ -225,7 +225,7 @@ impl VectorElement {
             let base = config;
             let binding: PrimitivePaint = Rc::new(move |primitive: &mut dyn std::any::Any| {
                 let Some(config) = primitive.downcast_mut::<VectorConfig>() else {
-                    return LeafDirt::None;
+                    return PrimitiveDirt::None;
                 };
                 let before = config.clone();
                 *config = base.clone();
@@ -233,9 +233,9 @@ impl VectorElement {
                     (write.apply)(config);
                 }
                 if config.fill != before.fill || config.stroke != before.stroke {
-                    LeafDirt::Paint
+                    PrimitiveDirt::Paint
                 } else {
-                    LeafDirt::None
+                    PrimitiveDirt::None
                 }
             });
             def.bindings = DynamicBindings {
@@ -331,7 +331,7 @@ mod vector_tests {
 
     #[test]
     fn the_vec_tag_lowers_through_the_view_macro() {
-        use riode_core::dsl::{ElementNode as _, IntoElement as _, LeafBuilder as _};
+        use riode_core::dsl::{ElementNode as _, IntoElement as _, PrimitiveBuilder as _};
         use crate::vector as vec;
         // The builtin-tag lowering: `vec::build()` plus attribute setters.
         let el = view! {

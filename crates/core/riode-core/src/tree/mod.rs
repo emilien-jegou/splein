@@ -13,7 +13,7 @@
 //! scheduler's react pass, selection/content capabilities → input and
 //! selection, `reconcile` → structural diffing (return a [`LeafChange`] with the dirty
 //! flags a content change re-opens), `as_any` → same-type reconciliation. A
-//! third-party element implements it, wraps itself in [`LeafDef`], and reaches every
+//! third-party element implements it, wraps itself in [`PrimitiveDef`], and reaches every
 //! pass with zero engine or macro changes; the element builders live aboveders
 //! live in `riode-elements` on exactly the same terms.
 //!
@@ -93,7 +93,7 @@ pub mod flags;
 pub mod id;
 pub mod invalidation;
 pub mod kind;
-pub mod leaf_adapter;
+pub mod primitive_adapter;
 pub mod node;
 pub mod pose;
 pub mod registry;
@@ -109,8 +109,8 @@ pub use cache::LayoutCache;
 pub use flags::DirtyFlags;
 pub use id::NodeId;
 pub use invalidation::mark_node_dirty;
-pub use kind::{EditOutcome, LeafChange, LeafDirt, MeasureCtx, NodeKind, Primitive};
-pub use leaf_adapter::{LeafAdapter, LeafPaint, LeafRefit, LeafShape};
+pub use kind::{EditOutcome, LeafChange, PrimitiveDirt, MeasureCtx, NodeKind, Primitive};
+pub use primitive_adapter::{PrimitiveAdapter, PaintCall, PrimitiveRefit, PrimitiveShape};
 pub use node::{LayoutNode, PaintLayer};
 pub use registry::KeyRegistry;
 pub use router::{SubscriberCounts, SubscriberRouter};

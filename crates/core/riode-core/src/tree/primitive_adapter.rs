@@ -3,13 +3,13 @@
 use crate::foundation::{Direction, IntrinsicSize, ResolvedRect};
 use crate::scene::context::PaintContext;
 use crate::tree::binding::NodeBindings;
-use crate::tree::kind::{LeafChange, LeafDirt, MeasureCtx, Primitive};
+use crate::tree::kind::{LeafChange, PrimitiveDirt, MeasureCtx, Primitive};
 use crate::tree::{DirtyFlags, NodeState, NodeStyle};
 use std::any::Any;
 use std::cell::RefCell;
 
 /// Paint-phase inputs shared by every leaf shape.
-pub struct LeafPaint<'a, 'b, 'c, 'd> {
+pub struct PaintCall<'a, 'b, 'c, 'd> {
     pub style: &'a NodeStyle,
     pub state: &'b mut NodeState,
     pub ctx: &'c mut PaintContext<'d>,
@@ -17,7 +17,7 @@ pub struct LeafPaint<'a, 'b, 'c, 'd> {
 }
 
 /// Width-refit inputs for leaves whose content reflows.
-pub struct LeafRefit<'a> {
+pub struct PrimitiveRefit<'a> {
     pub style: &'a NodeStyle,
     pub state: &'a mut NodeState,
     pub width: f32,
@@ -25,7 +25,7 @@ pub struct LeafRefit<'a> {
 }
 
 /// User-facing rendering behavior separated from the leaf's retained config.
-pub trait LeafShape: 'static {
+pub trait PrimitiveShape: 'static {
     type Config: Clone + PartialEq + 'static;
 
     fn measure(
@@ -36,7 +36,7 @@ pub trait LeafShape: 'static {
         ctx: &MeasureCtx,
     ) -> IntrinsicSize;
 
-    fn paint(&self, config: &Self::Config, input: LeafPaint<'_, '_, '_, '_>);
+    fn paint(&self, config: &Self::Config, input: PaintCall<'_, '_, '_, '_>);
 
     fn min_content(&self, config: &Self::Config, style: &NodeStyle, axis: Direction) -> f32 {
         let size = self.measure(
@@ -56,7 +56,7 @@ pub trait LeafShape: 'static {
         }
     }
 
-    fn refit_to_width(&self, _config: &Self::Config, _input: LeafRefit<'_>) {}
+    fn refit_to_width(&self, _config: &Self::Config, _input: PrimitiveRefit<'_>) {}
 
     /// How far past its box this leaf paints ink, in logical px.
     ///
@@ -78,8 +78,8 @@ pub trait LeafShape: 'static {
         &self,
         _config: &mut Self::Config,
         _bindings: &NodeBindings,
-    ) -> LeafDirt {
-        LeafDirt::None
+    ) -> PrimitiveDirt {
+        PrimitiveDirt::None
     }
 
     fn reconcile(&self, old: &Self::Config, new: &Self::Config) -> LeafChange {
@@ -94,13 +94,13 @@ pub trait LeafShape: 'static {
     }
 }
 
-/// Concrete engine primitive generated around a `LeafShape` and its config.
-pub struct LeafAdapter<S: LeafShape> {
+/// Concrete engine primitive generated around a `PrimitiveShape` and its config.
+pub struct PrimitiveAdapter<S: PrimitiveShape> {
     shape: S,
     config: RefCell<S::Config>,
 }
 
-impl<S: LeafShape> LeafAdapter<S> {
+impl<S: PrimitiveShape> PrimitiveAdapter<S> {
     pub fn new(shape: S, config: S::Config) -> Self {
         Self {
             shape,
@@ -109,7 +109,7 @@ impl<S: LeafShape> LeafAdapter<S> {
     }
 }
 
-impl<S: LeafShape> Primitive for LeafAdapter<S> {
+impl<S: PrimitiveShape> Primitive for PrimitiveAdapter<S> {
     fn measure(&self, style: &NodeStyle, state: &mut NodeState, ctx: &MeasureCtx) -> IntrinsicSize {
         self.shape.measure(&self.config.borrow(), style, state, ctx)
     }
@@ -127,7 +127,7 @@ impl<S: LeafShape> Primitive for LeafAdapter<S> {
     ) {
         self.shape.refit_to_width(
             &self.config.borrow(),
-            LeafRefit {
+            PrimitiveRefit {
                 style,
                 state,
                 width,
@@ -145,7 +145,7 @@ impl<S: LeafShape> Primitive for LeafAdapter<S> {
     ) {
         self.shape.paint(
             &self.config.borrow(),
-            LeafPaint {
+            PaintCall {
                 style,
                 state,
                 ctx,
@@ -164,7 +164,7 @@ impl<S: LeafShape> Primitive for LeafAdapter<S> {
             .update_bindings(&mut self.config.borrow_mut(), bindings)
     }
 
-    fn update_paint_bindings(&self, bindings: &NodeBindings) -> LeafDirt {
+    fn update_paint_bindings(&self, bindings: &NodeBindings) -> PrimitiveDirt {
         self.shape
             .update_paint_bindings(&mut self.config.borrow_mut(), bindings)
     }

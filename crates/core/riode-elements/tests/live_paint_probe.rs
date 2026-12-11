@@ -1,7 +1,7 @@
 // Responsibility: A paint attribute may be a live closure — the marker channel's dynamic leg, which
 // the grammar-hole work depends on and which nothing pinned.
 
-//! `fill={move || Paint::from(tint.get())}` reaches `GroupViewProp::Args` through `IntoProp`,
+//! `fill={move || Paint::from(tint.get())}` reaches `PaintSlot::Args` through `IntoProp`,
 //! which already carries an `Fn() -> T` impl. Two things are worth pinning. First, that the attribute
 //! lowering accepts a closure at all — `view!` resolves the marker by name and the value has to
 //! satisfy the prop's own bound, which is a compile-time claim. Second, that the entry it produces

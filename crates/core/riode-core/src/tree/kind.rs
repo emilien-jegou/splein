@@ -41,25 +41,25 @@ pub struct LeafChange {
 /// rather than the engine guessing from the attribute name, because only the leaf knows which of
 /// its inputs it reads at shaping time.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum LeafDirt {
+pub enum PrimitiveDirt {
     #[default]
     None,
     Paint,
     Shape,
 }
 
-impl LeafDirt {
+impl PrimitiveDirt {
     /// Whether the leaf moved at all.
     pub fn changed(self) -> bool {
-        self != LeafDirt::None
+        self != PrimitiveDirt::None
     }
 
     /// The node flags the frame has to redo.
     pub fn flags(self) -> DirtyFlags {
         match self {
-            LeafDirt::None => DirtyFlags::NONE,
-            LeafDirt::Paint => DirtyFlags::PAINT,
-            LeafDirt::Shape => DirtyFlags::MEASURE | DirtyFlags::LAYOUT | DirtyFlags::PAINT,
+            PrimitiveDirt::None => DirtyFlags::NONE,
+            PrimitiveDirt::Paint => DirtyFlags::PAINT,
+            PrimitiveDirt::Shape => DirtyFlags::MEASURE | DirtyFlags::LAYOUT | DirtyFlags::PAINT,
         }
     }
 }
@@ -158,9 +158,9 @@ pub trait Primitive {
     /// Paint phase: update leaf-owned values from reactive bindings. A leaf reports whether what
     /// moved is paint or shape: drawing re-shaped glyphs into the old measured box is exactly what
     /// this return value exists to prevent.
-    fn update_paint_bindings(&self, bindings: &NodeBindings) -> LeafDirt {
+    fn update_paint_bindings(&self, bindings: &NodeBindings) -> PrimitiveDirt {
         let _ = bindings;
-        LeafDirt::None
+        PrimitiveDirt::None
     }
 
     /// Input phase: whether this leaf hosts interactive content selection.

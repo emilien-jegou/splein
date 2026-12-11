@@ -8,7 +8,7 @@ use riode_core::reactive::{ReactiveRuntime, Signal};
 use std::cell::RefCell;
 use std::rc::Rc;
 
-fn viewport(keybinds: bool) -> riode_core::dsl::group_def::GroupDef {
+fn viewport(keybinds: bool) -> riode_core::dsl::container_def::ContainerDef {
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     let channel = |direction| ScrollAxisChannel {
         direction,

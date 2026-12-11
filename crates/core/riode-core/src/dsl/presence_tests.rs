@@ -125,8 +125,8 @@ fn group_def(
     key: Option<&str>,
     exit: Option<ExitDeclaration>,
     child_segments: Vec<ChildSegment>,
-) -> crate::dsl::GroupDef {
-    crate::dsl::GroupDef {
+) -> crate::dsl::ContainerDef {
+    crate::dsl::ContainerDef {
         #[cfg(feature = "devtools")]
         props: Vec::new(),
         key: key.map(Key::from),
@@ -196,7 +196,7 @@ fn leaver_engine() -> (Engine, Signal<bool>) {
         children: Some(segments.clone()),
         ..Default::default()
     };
-    let root = Element::new(crate::dsl::GroupDef {
+    let root = Element::new(crate::dsl::ContainerDef {
         #[cfg(feature = "devtools")]
         props: Vec::new(),
         key: None,
@@ -326,7 +326,7 @@ fn a_departure_is_inherited_and_the_purge_waits_for_the_subtree() {
             vec![]
         }
     }))];
-    let root = Element::new(crate::dsl::GroupDef {
+    let root = Element::new(crate::dsl::ContainerDef {
         bindings: crate::tree::binding::DynamicBindings {
             children: Some(segments.clone()),
             ..Default::default()

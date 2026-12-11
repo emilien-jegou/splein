@@ -5,7 +5,7 @@ use std::rc::Rc;
 use riode_core::dsl::axis::Axes;
 use riode_core::dsl::element::IntoElement;
 use riode_core::dsl::flip::use_ref;
-use riode_core::dsl::LeafBuilder;
+use riode_core::dsl::PrimitiveBuilder;
 use riode_core::foundation::{Chain, Color, Solid, Sizing};
 use riode_core::input::request_content_focus;
 use riode_core::reactive::prop::Prop;

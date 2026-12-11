@@ -9,9 +9,9 @@ use crate::foundation::{Constraints, Key, Point};
 use crate::layout::{layout_node_full, LayoutResult};
 use crate::reactive::{Observer, ReactiveRuntime, SubscriberId};
 use crate::runtime::boundary::{collect_layout_boundaries, prune_nested_boundaries};
-use crate::tree::binding::GroupLayoutTarget;
+use crate::tree::binding::ContainerLayoutTarget;
 use crate::tree::TreeArena;
-use crate::tree::{DirtyFlags, LeafDirt, NodeId, SubscriberRouter};
+use crate::tree::{DirtyFlags, PrimitiveDirt, NodeId, SubscriberRouter};
 
 /// Execution summary of reactive updates and layout recalculations.
 /// Reactive segments produced by a rebuild plus the note mark to close.
@@ -374,7 +374,7 @@ impl FrameScheduler {
                 let n = self.arena.get_mut(node);
                 let layout_changed = bindings.update_layout(&mut n.style);
                 let group_layout_changed =
-                    bindings.update_group_layout(&mut GroupLayoutTarget::of(&mut n.style));
+                    bindings.update_group_layout(&mut ContainerLayoutTarget::of(&mut n.style));
                 let content_changed = match n.kind.primitive() {
                     Some(p) => p.update_bindings(&bindings),
                     None => false,
@@ -443,7 +443,7 @@ impl FrameScheduler {
                         .map(|primitive| primitive.update_paint_bindings(&bindings))
                         .unwrap_or_default()
                 } else {
-                    LeafDirt::None
+                    PrimitiveDirt::None
                 };
                 // Stacking rides the paint path: it reorders paint without touching layout.
                 let z_changed = bindings.update_z(&mut n.style.z_index);

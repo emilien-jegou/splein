@@ -229,7 +229,7 @@ fn prop_name_check(prop: &syn::Ident, marker: &TokenStream2) -> TokenStream2 {
             }
             assert!(
                 same_name(
-                    <#marker as ::riode::dsl::GroupViewProp>::NAME,
+                    <#marker as ::riode::dsl::PaintSlot>::NAME,
                     stringify!(#prop)
                 ),
                 "view!: prop marker NAME must match its tag name"
@@ -608,8 +608,8 @@ fn exclusivity_checks(prop_types: &[syn::Ident]) -> Vec<TokenStream2> {
                         true
                     }
                     match (
-                        <#lhs as ::riode::dsl::GroupViewProp>::EXCLUSIVE,
-                        <#rhs as ::riode::dsl::GroupViewProp>::EXCLUSIVE,
+                        <#lhs as ::riode::dsl::PaintSlot>::EXCLUSIVE,
+                        <#rhs as ::riode::dsl::PaintSlot>::EXCLUSIVE,
                     ) {
                         (Some(a), Some(b)) => assert!(
                             !same_group(a, b),
@@ -731,9 +731,9 @@ fn apply_attributes(
             // `rounded=12` on an image and on a box are the same letter. A leaf tag would otherwise
             // ask its own grammar module (`img::rounded!`), which does not exist.
             let value = lower_prop_value("g", &key, attr)?;
-            // Through the trait, absolutely: `prop` is a `LeafBuilder` method, so the emission names
+            // Through the trait, absolutely: `prop` is a `PrimitiveBuilder` method, so the emission names
             // the trait rather than relying on the author having imported it.
-            out = quote! { ::riode::dsl::LeafBuilder::prop::<#marker>(#out, #value) };
+            out = quote! { ::riode::dsl::PrimitiveBuilder::prop::<#marker>(#out, #value) };
             continue;
         }
         let method = format_ident!("{}", method_name);

@@ -108,7 +108,7 @@ pub(crate) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
         .iter()
         .find(|field| field.ident.as_ref().is_some_and(|ident| ident == "props"))
         .ok_or_else(|| {
-            syn::Error::new_spanned(name, "LeafElement requires a `props: LeafProps` field")
+            syn::Error::new_spanned(name, "LeafElement requires a `props: PrimitiveProps` field")
         })?;
     let props_ident = props.ident.as_ref().expect("named field");
 
@@ -140,8 +140,8 @@ pub(crate) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
             }
         }
 
-        impl #core_path::dsl::leaf::LeafBuilder for #name {
-            fn leaf(&mut self) -> &mut #core_path::dsl::leaf::LeafProps {
+        impl #core_path::dsl::primitive::PrimitiveBuilder for #name {
+            fn leaf(&mut self) -> &mut #core_path::dsl::primitive::PrimitiveProps {
                 &mut self.#props_ident
             }
         }

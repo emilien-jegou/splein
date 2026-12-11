@@ -1322,7 +1322,7 @@ pub(crate) enum AxisTarget {
 ///
 /// `INTERACTION` is a *fact* — "this node's interaction state changed" — and not a domain. The
 /// domains are resolved by the reader: every binding on the node registered a subscriber carrying
-/// the flags it would invalidate (`measure_sub`, `paint_sub`, `scroll_sub` in `group_def`), and the
+/// the flags it would invalidate (`measure_sub`, `paint_sub`, `scroll_sub` in `container_def`), and the
 /// scheduler re-runs those subscribers when it sees the mark. Marking `PAINT` here instead is how
 /// `if @hovered { w=320 }` came to compile and never move the box.
 ///

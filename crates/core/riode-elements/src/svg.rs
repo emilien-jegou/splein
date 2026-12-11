@@ -10,7 +10,7 @@ use riode_core::foundation::{Color, ImageFit};
 /// `<svg>` lowers to `svg::build()`; `src=` fills it through `.src(...)`.
 pub fn build() -> ImageElement {
     ImageElement {
-        props: riode_core::dsl::leaf::LeafProps::default(),
+        props: riode_core::dsl::primitive::PrimitiveProps::default(),
         source: None,
         fit: ImageFit::Contain,
         tint: Color::WHITE,

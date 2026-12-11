@@ -8,12 +8,12 @@ use super::super::reactive::{ambient_guard, ReactiveRuntime};
 use super::super::tree::router::SubscriberRouter;
 use super::super::tree::{LayoutNode, NodeId, TreeArena};
 use super::element::Element;
-use super::group_def::GroupDef;
+use super::container_def::ContainerDef;
 use super::reconcile_ctx::ReconcileCtx;
 
 /// One box. `None` for motion means "whatever my container says", which is the rule under test.
 fn box_(key: Option<&str>, motion: Option<bool>, children: Vec<Element>) -> Element {
-    Element::new(GroupDef {
+    Element::new(ContainerDef {
         #[cfg(feature = "devtools")]
         props: Vec::new(),
         key: key.map(Key::from),

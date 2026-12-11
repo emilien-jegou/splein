@@ -13,7 +13,7 @@
 //! about state.
 
 use super::imports::*;
-use super::{component_scope_named, ChildSegment, GroupDef};
+use super::{component_scope_named, ChildSegment, ContainerDef};
 use super::super::reactive::hooks::{use_signal, use_signal_keyed, Cx};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -22,8 +22,8 @@ use std::rc::Rc;
 ///
 /// Shared with `departure_and_motion_tests`, which builds the same shape: two files' worth of
 /// fixtures would be two chances for one of them to drift from what the crate really builds.
-pub(super) fn boxed(key: &'static str) -> GroupDef {
-    let mut def = GroupDef {
+pub(super) fn boxed(key: &'static str) -> ContainerDef {
+    let mut def = ContainerDef {
         #[cfg(feature = "devtools")]
         props: Vec::new(),
         key: Some(Key::from(key)),

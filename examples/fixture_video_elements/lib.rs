@@ -13,7 +13,7 @@
 
 pub mod video {
     use riode::dsl::core_props::{CoreElement, CoreProps, HasCoreProps};
-    use riode::dsl::{Element, IntoElement, LeafBuilder, LeafDef, LeafProps};
+    use riode::dsl::{Element, IntoElement, PrimitiveBuilder, PrimitiveDef, PrimitiveProps};
     use riode::foundation::{IntrinsicSize, Px, ResolvedRect};
     use riode::prelude::Primitive;
     use riode::scene::image::ImageSource;
@@ -89,16 +89,16 @@ pub mod video {
         }
     }
 
-    /// The declarative builder for `<video>`: the same [`LeafProps`] block every
+    /// The declarative builder for `<video>`: the same [`PrimitiveProps`] block every
     /// leaf carries, plus the frame source.
     #[derive(Clone)]
     pub struct VideoElement {
-        props: LeafProps,
+        props: PrimitiveProps,
         frame: Option<ImageSource>,
     }
 
-    impl LeafBuilder for VideoElement {
-        fn leaf(&mut self) -> &mut LeafProps {
+    impl PrimitiveBuilder for VideoElement {
+        fn leaf(&mut self) -> &mut PrimitiveProps {
             &mut self.props
         }
     }
@@ -124,8 +124,8 @@ pub mod video {
 
         /// Lowers the builder into the erased leaf shape every element shares —
         /// the same path the built-ins take. No engine involvement.
-        pub fn into_leaf(self) -> LeafDef {
-            let mut def = LeafDef::new(VideoFrame {
+        pub fn into_leaf(self) -> PrimitiveDef {
+            let mut def = PrimitiveDef::new(VideoFrame {
                 frame: self.frame.unwrap_or_else(ImageSource::empty),
             });
             def.props = self.props;
@@ -140,10 +140,10 @@ pub mod video {
     }
 
     /// The tag namespace: `<video>` lowers to `video::build()` and fills itself
-    /// through setters (`.src(...)`, plus every [`LeafBuilder`] property).
+    /// through setters (`.src(...)`, plus every [`PrimitiveBuilder`] property).
     pub fn build() -> VideoElement {
         VideoElement {
-            props: LeafProps::default(),
+            props: PrimitiveProps::default(),
             frame: None,
         }
     }

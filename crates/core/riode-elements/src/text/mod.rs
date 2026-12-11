@@ -11,12 +11,12 @@ mod setters;
 
 use std::sync::{Arc, OnceLock};
 
-use riode_core::dsl::leaf::LeafProps;
+use riode_core::dsl::primitive::PrimitiveProps;
 use riode_core::foundation::LayerPaint;
 
 use riode_core::reactive::prop::{IntoProp, Prop};
 use riode_core::tree::binding::{DynamicBindings, PrimitivePaint};
-use riode_core::tree::kind::LeafDirt;
+use riode_core::tree::kind::PrimitiveDirt;
 use std::rc::Rc;
 
 use crate::text::config::TextSpan;
@@ -162,7 +162,7 @@ struct TextPropEntry {
 #[derive(Clone, LeafElement)]
 #[leaf_element(core = riode_core, build = false)]
 pub struct TextElement {
-    pub props: LeafProps,
+    pub props: PrimitiveProps,
     pub content: Prop<String>,
     /// An explicit face index, when the caller resolved one instead of naming a family.
     pub font_id: Option<FontId>,
@@ -176,7 +176,7 @@ pub struct TextElement {
 
 pub fn text<P: IntoText>(content: P) -> TextElement {
     TextElement {
-        props: LeafProps::default(),
+        props: PrimitiveProps::default(),
         content: content.into_text(),
         font_id: None,
         spans: Vec::new(),
@@ -348,7 +348,7 @@ impl TextElement {
         config
     }
 
-    pub fn into_leaf(self) -> riode_core::dsl::leaf_def::LeafDef {
+    pub fn into_leaf(self) -> riode_core::dsl::primitive_def::PrimitiveDef {
         let dynamic = self.content.is_dynamic();
         let mut config = self.base_config();
         let paint_dynamic = self.text_prop_entries.iter().any(|entry| entry.dynamic);
@@ -364,7 +364,7 @@ impl TextElement {
             let base = self.base_config();
             Some(Rc::new(move |primitive: &mut dyn std::any::Any| {
                 let Some(config) = primitive.downcast_mut::<TextConfig>() else {
-                    return LeafDirt::None;
+                    return PrimitiveDirt::None;
                 };
                 let before = config.clone();
                 // Every value an entry owns is restated from scratch each drain, so an arm that
@@ -408,7 +408,7 @@ impl TextElement {
                 landed(&unblended, config.blend)
             }) as Rc<dyn Fn() -> LayerPaint>)
         };
-        riode_core::dsl::leaf_def::LeafDef {
+        riode_core::dsl::primitive_def::PrimitiveDef {
             props,
             primitive: Rc::new(TextLeaf::new(config)),
             bindings: DynamicBindings {

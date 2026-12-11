@@ -754,7 +754,7 @@ pub(crate) fn expand_props(
             /// the record can hold, and the wrapper is the one thing every component tag carries.
             /// That is also what stops the arm being accepted and dropped: no body cooperation is
             /// asked for, so none can be forgotten.
-            pub fn __painted_arm<P: #runtime::dsl::GroupViewProp>(
+            pub fn __painted_arm<P: #runtime::dsl::PaintSlot>(
                 mut self,
                 condition: impl Fn() -> bool + 'static,
                 args: impl #runtime::reactive::prop::IntoProp<P::Args>,

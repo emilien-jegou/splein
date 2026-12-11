@@ -1,9 +1,9 @@
 // Responsibility: The paint-marker passthrough bundle a component spreads onto its box —
-// named GroupViewProp values applied in marker order; a duplicate is a debug panic and a
+// named PaintSlot values applied in marker order; a duplicate is a debug panic and a
 // release last-wins.
 
 use riode_core::reactive::prop::IntoProp;
-use riode_core::dsl::GroupViewProp;
+use riode_core::dsl::PaintSlot;
 use std::rc::Rc;
 
 use super::GroupElement;
@@ -43,7 +43,7 @@ impl GroupMarkerProps {
     /// the later value in the earlier slot with a log — the same no-crash
     /// contract as the foundation literals. Keeping the slot means the
     /// application order stays the one the caller wrote.
-    pub fn prop<M: GroupViewProp>(self, args: impl IntoProp<M::Args>) -> Self
+    pub fn prop<M: PaintSlot>(self, args: impl IntoProp<M::Args>) -> Self
     where
         M::Args: Clone,
     {

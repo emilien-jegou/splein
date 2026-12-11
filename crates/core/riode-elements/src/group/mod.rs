@@ -23,8 +23,8 @@ use riode_core::dsl::axis::{AxisSpec, HasAxes};
 use riode_core::dsl::core_props::CoreProps;
 use riode_core::dsl::element::{Element, IntoElement};
 use riode_core::dsl::element_ref::ElementRef;
-use riode_core::dsl::group_def::GroupDef;
-use riode_core::dsl::{apply_arms, GroupViewProp, PaintArm};
+use riode_core::dsl::container_def::ContainerDef;
+use riode_core::dsl::{apply_arms, PaintSlot, PaintArm};
 use riode_core::foundation::*;
 use riode_core::input::{HandlerSet, HitTest};
 use riode_core::reactive::prop::{IntoProp, Prop};
@@ -630,19 +630,19 @@ impl GroupElement {
     /// Properties are applied in `(ORDER, NAME)` order, independently of the
     /// order of calls in the view source. The marker type is resolved by Rust,
     /// so the macro does not need a registry of imported props.
-    pub fn prop<P: GroupViewProp>(self, args: impl IntoProp<P::Args>) -> Self {
+    pub fn prop<P: PaintSlot>(self, args: impl IntoProp<P::Args>) -> Self {
         self.prop_with::<P>(args.into_prop())
     }
 
     /// Adds a reactive named property. The argument producer is evaluated
     /// under the group's paint subscriber when the runtime refreshes paint.
-    pub fn prop_dynamic<P: GroupViewProp>(self, args: Prop<P::Args>) -> Self {
+    pub fn prop_dynamic<P: PaintSlot>(self, args: Prop<P::Args>) -> Self {
         self.prop_with::<P>(args)
     }
 
     /// Adds a named prop whose assignment is active while `condition` holds.
     /// Later active assignments to the same prop replace earlier ones.
-    pub fn prop_when<P: GroupViewProp>(
+    pub fn prop_when<P: PaintSlot>(
         self,
         condition: impl Fn() -> bool + 'static,
         args: impl IntoProp<P::Args>,
@@ -650,11 +650,11 @@ impl GroupElement {
         self.prop_with_condition::<P>(args.into_prop(), Some(Rc::new(condition)))
     }
 
-    fn prop_with<P: GroupViewProp>(self, args: Prop<P::Args>) -> Self {
+    fn prop_with<P: PaintSlot>(self, args: Prop<P::Args>) -> Self {
         self.prop_with_condition::<P>(args, None)
     }
 
-    fn prop_with_condition<P: GroupViewProp>(
+    fn prop_with_condition<P: PaintSlot>(
         mut self,
         args: Prop<P::Args>,
         active: Option<Rc<dyn Fn() -> bool>>,
@@ -1048,7 +1048,7 @@ impl GroupElement {
 
     // A prop mapper, not logic: every line is one field handed to the def.
     #[allow(clippy::too_many_lines)]
-    pub fn into_def(mut self) -> GroupDef {
+    pub fn into_def(mut self) -> ContainerDef {
         // A stated axis makes this box a viewport: it clips, keeps the preload band, gets a
         // rubber band, and its content flows along the same axis. One word, four facts — which
         // is why the word belongs to `<scroll>` and not to a content box.
@@ -1125,7 +1125,7 @@ impl GroupElement {
                 None
             },
         };
-        GroupDef {
+        ContainerDef {
             #[cfg(feature = "devtools")]
             props,
             key: self.key,
@@ -1292,7 +1292,7 @@ impl GroupElement {
             || self.scrollable.as_ref().is_some_and(Prop::is_dynamic)
             || self.clip_parts.is_live();
         // A viewport states its clip, its axis and its band through `settled_scroll`, and all three
-        // land on `GroupDef` — so *being* one is not a reason to open the drain. What is, is a piece
+        // land on `ContainerDef` — so *being* one is not a reason to open the drain. What is, is a piece
         // of it that moves, and each of those is a `Prop` asked above.
         let group_layout = live_layout.then(|| {
             let (position_base, anchor_base, ratio_base) =
@@ -1395,7 +1395,7 @@ mod conditional_prop_tests {
     #[allow(non_camel_case_types)]
     struct base_shape;
 
-    impl GroupViewProp for base_shape {
+    impl PaintSlot for base_shape {
         const NAME: &'static str = "base_shape";
         const ORDER: u32 = 10;
         const EXCLUSIVE: Option<&'static str> = Some("shape");
@@ -1410,7 +1410,7 @@ mod conditional_prop_tests {
     #[allow(non_camel_case_types)]
     struct alternate_shape;
 
-    impl GroupViewProp for alternate_shape {
+    impl PaintSlot for alternate_shape {
         const NAME: &'static str = "alternate_shape";
         const ORDER: u32 = 10;
         const EXCLUSIVE: Option<&'static str> = Some("shape");
@@ -1425,7 +1425,7 @@ mod conditional_prop_tests {
     #[allow(non_camel_case_types)]
     struct first_order;
 
-    impl GroupViewProp for first_order {
+    impl PaintSlot for first_order {
         const NAME: &'static str = "first_order";
         const ORDER: u32 = 10;
         type Args = BlendMode;
@@ -1439,7 +1439,7 @@ mod conditional_prop_tests {
     #[allow(non_camel_case_types)]
     struct later_order;
 
-    impl GroupViewProp for later_order {
+    impl PaintSlot for later_order {
         const NAME: &'static str = "later_order";
         const ORDER: u32 = 20;
         type Args = BlendMode;

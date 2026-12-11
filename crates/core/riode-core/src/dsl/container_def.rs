@@ -11,7 +11,7 @@ use crate::input::handlers::NodeHandlers;
 use crate::input::{HandlerSet, HitTest};
 use crate::reactive::context::{CtxId, Data, ProviderValue};
 use crate::reactive::Observer;
-use crate::tree::binding::{DynamicBindings, GroupLayoutTarget, NodeBindings};
+use crate::tree::binding::{DynamicBindings, ContainerLayoutTarget, NodeBindings};
 use crate::tree::{DirtyFlags, LayoutNode, NodeId, NodeKind, TreeArena};
 #[cfg(test)]
 use crate::tree::SubscriberRouter;
@@ -19,7 +19,7 @@ use std::rc::Rc;
 
 /// The erased container element: layout constraints, paint chain, and child segments.
 #[derive(Clone)]
-pub struct GroupDef {
+pub struct ContainerDef {
     pub key: Option<Key>,
     pub core: CoreProps,
     /// Contexts this box publishes to its subtree. Empty for almost every group; a viewport fills
@@ -94,21 +94,21 @@ pub struct GroupDef {
     pub props: Vec<crate::dsl::AppliedProp>,
 }
 
-impl HasCoreProps for GroupDef {
+impl HasCoreProps for ContainerDef {
     #[inline(always)]
     fn core_props(&self) -> &CoreProps {
         &self.core
     }
 }
 
-impl CoreElement for GroupDef {
+impl CoreElement for ContainerDef {
     #[inline(always)]
     fn core_props_mut(&mut self) -> &mut CoreProps {
         &mut self.core
     }
 }
 
-impl GroupDef {
+impl ContainerDef {
     /// Everything the arena has to be told about this group once its id exists: the element and
     /// portal handles it attaches, and the fact that its motion is driven by its own scrolling.
     ///
@@ -222,7 +222,7 @@ impl GroupDef {
         // observer pushed; the elements refactor dropped both halves and
         // every group-attached dynamic prop (scroll offsets, transforms,
         // dynamic paint) froze at its initial value forever. Restored to the
-        // leaf's own dance (`leaf_def.rs`) + the scheduler's drain contract.
+        // leaf's own dance (`primitive_def.rs`) + the scheduler's drain contract.
         let store = &self.bindings;
         // Domain split (mirrors the pre-refactor `reconcile_group.rs`):
         // - MEASURE|LAYOUT: width/height/presence — anything that resizes or
@@ -319,7 +319,7 @@ impl GroupDef {
             }
             let b = n.state.core.bindings.clone();
             let _ = b.update_layout(&mut n.style);
-            let _ = b.update_group_layout(&mut GroupLayoutTarget::of(&mut n.style));
+            let _ = b.update_group_layout(&mut ContainerLayoutTarget::of(&mut n.style));
             let _ = b.update_presence(&mut n.state.core.presence);
             if m_sub.is_some() {
                 runtime.borrow_mut().pop_observer();
@@ -386,7 +386,7 @@ impl GroupDef {
     }
 }
 
-impl GroupDef {
+impl ContainerDef {
     /// Publishes this box's contexts to its subtree — the viewport's `ScrollArea`.
     ///
     /// The same three moves `ProviderElement` makes, on the node that already exists, so publishing
@@ -409,7 +409,7 @@ impl GroupDef {
     }
 }
 
-impl ElementNode for GroupDef {
+impl ElementNode for ContainerDef {
     #[inline(always)]
     fn key(&self) -> Option<Key> {
         self.key.clone()
@@ -423,7 +423,7 @@ impl ElementNode for GroupDef {
     }
 }
 
-impl IntoElement for GroupDef {
+impl IntoElement for ContainerDef {
     #[inline(always)]
     fn into_element(self) -> Element {
         Element::new(self)
@@ -451,7 +451,7 @@ mod tests {
         let mut router = SubscriberRouter::new();
 
         // Build the def through the DSL the app uses: an element whose
-        // reconcile is the one under test. `GroupDef` is core's element
+        // reconcile is the one under test. `ContainerDef` is core's element
         // node; construct one directly (core has no `group()` shorthand —
         // that lives in elements above).
         let offset = Signal::new(Rc::clone(&runtime), 4.0f32);
@@ -460,7 +460,7 @@ mod tests {
                 let offset = offset;
                 move || offset.get()
             }));
-            GroupDef {
+            ContainerDef {
                 #[cfg(feature = "devtools")]
                 props: Vec::new(),
                 key: None,
@@ -553,7 +553,7 @@ mod tests {
                 };
                 tri * 120.0
             }));
-            Element::new(GroupDef {
+            Element::new(ContainerDef {
                 #[cfg(feature = "devtools")]
                 props: Vec::new(),
                 key: Some(Key::from("mover")),
@@ -631,7 +631,7 @@ mod tests {
                 };
                 Transform::from_translation(0.0, tri * 120.0)
             }));
-            Element::new(GroupDef {
+            Element::new(ContainerDef {
                 #[cfg(feature = "devtools")]
                 props: Vec::new(),
                 key: Some(Key::from("mover")),

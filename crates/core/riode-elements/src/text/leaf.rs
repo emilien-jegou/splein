@@ -27,7 +27,7 @@ use riode_core::scene::context::PaintContext;
 use riode_core::scene::SceneCommand;
 use riode_core::tree::binding::NodeBindings;
 use riode_core::tree::flags::DirtyFlags;
-use riode_core::tree::kind::{EditOutcome, LeafChange, LeafDirt, MeasureCtx, Primitive};
+use riode_core::tree::kind::{EditOutcome, LeafChange, PrimitiveDirt, MeasureCtx, Primitive};
 use riode_core::tree::state::NodeState;
 use riode_core::tree::style::NodeStyle;
 use std::cell::RefCell;
@@ -514,7 +514,7 @@ mod named_prop_tests {
     };
     use riode_core::foundation::Color;
     use riode_core::tree::binding::NodeBindings;
-    use riode_core::tree::kind::LeafDirt;
+    use riode_core::tree::kind::PrimitiveDirt;
     use std::cell::Cell;
     use std::rc::Rc;
 
@@ -531,12 +531,12 @@ mod named_prop_tests {
         let bindings = NodeBindings::from_store(size.bindings.clone());
         assert_eq!(
             size.primitive.update_paint_bindings(&bindings),
-            LeafDirt::Shape,
+            PrimitiveDirt::Shape,
             "a new size re-shapes the run"
         );
         assert_eq!(
             size.primitive.update_paint_bindings(&bindings),
-            LeafDirt::None,
+            PrimitiveDirt::None,
             "an unchanged size settles"
         );
 
@@ -546,7 +546,7 @@ mod named_prop_tests {
         let bindings = NodeBindings::from_store(ink.bindings.clone());
         assert_eq!(
             ink.primitive.update_paint_bindings(&bindings),
-            LeafDirt::Paint,
+            PrimitiveDirt::Paint,
             "a new colour keeps the glyphs where they are"
         );
     }
@@ -568,20 +568,20 @@ mod named_prop_tests {
 
         assert_eq!(
             leaf.primitive.update_paint_bindings(&bindings),
-            LeafDirt::None,
+            PrimitiveDirt::None,
             "an arm that is off states the base size back"
         );
         active.set(true);
         assert_eq!(
             leaf.primitive.update_paint_bindings(&bindings),
-            LeafDirt::Shape,
+            PrimitiveDirt::Shape,
             "an arm that goes on re-shapes"
         );
         assert_eq!(text_leaf.config.borrow().size, 30.0);
         active.set(false);
         assert_eq!(
             leaf.primitive.update_paint_bindings(&bindings),
-            LeafDirt::Shape,
+            PrimitiveDirt::Shape,
             "and withdraws to the base size, again re-shaping"
         );
         assert_eq!(text_leaf.config.borrow().size, 14.0);
@@ -936,7 +936,7 @@ impl Primitive for TextLeaf {
         bindings.update_content(&mut config.content)
     }
 
-    fn update_paint_bindings(&self, bindings: &NodeBindings) -> LeafDirt {
+    fn update_paint_bindings(&self, bindings: &NodeBindings) -> PrimitiveDirt {
         let mut config = self.config.borrow_mut();
         bindings.update_primitive_paint(&mut *config)
     }

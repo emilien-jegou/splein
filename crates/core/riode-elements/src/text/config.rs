@@ -10,7 +10,7 @@ use crate::text::wrap::TextWrap;
 use riode_core::foundation::{BlendMode, Chain, Color, Constraints};
 use riode_core::input::ClickInfo;
 use riode_core::scene::glyph_shadow::GlyphShadow;
-use riode_core::tree::kind::LeafDirt;
+use riode_core::tree::kind::PrimitiveDirt;
 
 use std::rc::Rc;
 
@@ -406,15 +406,15 @@ impl TextConfig {
     /// moves a glyph, so no attribute list here can fall out of step with the shaper. A colour that
     /// re-measured a paragraph, or a size that only re-painted the old glyphs, is the bug this
     /// cannot express.
-    pub fn dirt_since(&self, before: &TextConfig) -> LeafDirt {
+    pub fn dirt_since(&self, before: &TextConfig) -> PrimitiveDirt {
         if self == before {
-            LeafDirt::None
+            PrimitiveDirt::None
         } else if TextShapeParams::of(before, Constraints::UNCONSTRAINED).shape_identity()
             != TextShapeParams::of(self, Constraints::UNCONSTRAINED).shape_identity()
         {
-            LeafDirt::Shape
+            PrimitiveDirt::Shape
         } else {
-            LeafDirt::Paint
+            PrimitiveDirt::Paint
         }
     }
 

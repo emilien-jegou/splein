@@ -48,7 +48,7 @@ fn mount(handle: &ElementRef) -> (Rc<RefCell<ReactiveRuntime>>, TreeArena, NodeI
     runtime.borrow_mut().begin_build_window();
     let mut arena = TreeArena::default();
     let mut router = SubscriberRouter::new();
-    let leaf = LeafDef::new(Stub).bind_ref(handle.clone()).into_element();
+    let leaf = PrimitiveDef::new(Stub).bind_ref(handle.clone()).into_element();
     let id = {
         let mut ctx = ReconcileCtx::new(&runtime, &mut arena, &mut router);
         leaf.reconcile(&mut ctx, None)
@@ -87,7 +87,7 @@ fn an_unbound_leaf_has_no_typed_channel() {
     runtime.borrow_mut().begin_build_window();
     let mut arena = TreeArena::default();
     let mut router = SubscriberRouter::new();
-    let leaf = LeafDef::new(Stub).into_element();
+    let leaf = PrimitiveDef::new(Stub).into_element();
     let id = {
         let mut ctx = ReconcileCtx::new(&runtime, &mut arena, &mut router);
         leaf.reconcile(&mut ctx, None)

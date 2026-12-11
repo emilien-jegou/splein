@@ -7,11 +7,11 @@ mod flip_scale_tests {
     use super::super::imports::{
         Cx, Engine, FrameReport, Key, Position, Sizing, Size, Spring, Transform,
     };
-    use super::super::{ChildSegment, Element, ElementRef, GroupDef};
+    use super::super::{ChildSegment, Element, ElementRef, ContainerDef};
     use std::rc::Rc;
 
     fn row(key: &'static str, w: f32, h: f32, target: Option<ElementRef>) -> Element {
-        Element::new(GroupDef {
+        Element::new(ContainerDef {
             #[cfg(feature = "devtools")]
             props: Vec::new(),
             key: Some(Key::from(key)),
@@ -59,7 +59,7 @@ mod flip_scale_tests {
         children: Some(segments.clone()),
         ..Default::default()
     };
-        Element::new(GroupDef {
+        Element::new(ContainerDef {
             #[cfg(feature = "devtools")]
             props: Vec::new(),
             key: None,

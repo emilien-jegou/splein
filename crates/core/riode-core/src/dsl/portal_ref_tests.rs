@@ -4,13 +4,13 @@
 mod portal_ref_tests {
     use super::super::portal::portal;
     use super::super::portal_ref::PortalRef;
-    use super::super::{ChildSegment, Element, GroupDef};
+    use super::super::{ChildSegment, Element, ContainerDef};
     use super::super::imports::{Engine, FrameReport};
     use super::super::imports::{Key, Position, Sizing, Size, Transform};
     use std::rc::Rc;
 
-    fn group(key: &'static str, w: f32, h: f32) -> GroupDef {
-        GroupDef {
+    fn group(key: &'static str, w: f32, h: f32) -> ContainerDef {
+        ContainerDef {
             #[cfg(feature = "devtools")]
             props: Vec::new(),
             key: Some(Key::from(key)),
@@ -53,13 +53,13 @@ mod portal_ref_tests {
         }
     }
 
-    fn with_children(def: GroupDef, children: Vec<Element>) -> Element {
+    fn with_children(def: ContainerDef, children: Vec<Element>) -> Element {
         let mut def = def;
         def.child_segments = vec![ChildSegment::Static(children)];
         Element::new(def)
     }
 
-    fn anchored(key: &'static str, portal: PortalRef) -> GroupDef {
+    fn anchored(key: &'static str, portal: PortalRef) -> ContainerDef {
         let mut anchor = group(key, 100.0, 100.0);
         anchor.portal_ref = Some(portal);
         anchor

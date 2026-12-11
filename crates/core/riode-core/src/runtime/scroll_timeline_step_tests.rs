@@ -2,15 +2,15 @@
 // asks for — and that a box that has not moved asks for nothing.
 
 use super::super::imports::{
-    crossing, ChildSegment, Element, ExitTargets, GroupDef, Key, Position, ScrollTimeline, Size,
+    crossing, ChildSegment, Element, ExitTargets, ContainerDef, Key, Position, ScrollTimeline, Size,
     Sizing, TimelineRange, Transform,
 };
 use super::super::{Engine, FrameReport};
 
 const VIEWPORT_H: f32 = 300.0;
 
-fn boxed(key: &str, width: f32, height: f32, timeline: Option<ScrollTimeline>) -> GroupDef {
-    GroupDef {
+fn boxed(key: &str, width: f32, height: f32, timeline: Option<ScrollTimeline>) -> ContainerDef {
+    ContainerDef {
         #[cfg(feature = "devtools")]
         props: Vec::new(),
         key: Some(Key::from(key)),

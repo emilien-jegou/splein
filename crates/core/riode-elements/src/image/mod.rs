@@ -69,16 +69,16 @@ macro_rules! __riode_img_margin_prop {
 pub use riode_elements_tasks::{ImageTask, IMAGE_KIND};
 
 use crate::config::ImageConfig;
-use riode_core::dsl::leaf::LeafProps;
+use riode_core::dsl::primitive::PrimitiveProps;
 use riode_core::foundation::{Color, ImageFit};
 use riode_core::scene::image::ImageSource;
-use riode_core::tree::LeafAdapter;
+use riode_core::tree::PrimitiveAdapter;
 use riode_elements_macros::LeafElement;
 
 #[derive(Clone, LeafElement)]
 #[leaf_element(core = riode_core)]
 pub struct ImageElement {
-    pub props: LeafProps,
+    pub props: PrimitiveProps,
     #[prop(default = None)]
     pub source: Option<ImageSource>,
     #[prop(default = ImageFit::Cover)]
@@ -91,9 +91,9 @@ pub struct ImageElement {
 
 pub fn image(source: ImageSource) -> ImageElement {
     ImageElement {
-        props: LeafProps {
+        props: PrimitiveProps {
             aspect_ratio: source.aspect_ratio(),
-            ..LeafProps::default()
+            ..PrimitiveProps::default()
         },
         source: Some(source),
         fit: ImageFit::Cover,
@@ -126,7 +126,7 @@ impl ImageElement {
         self
     }
 
-    pub fn into_leaf(mut self) -> riode_core::dsl::leaf_def::LeafDef {
+    pub fn into_leaf(mut self) -> riode_core::dsl::primitive_def::PrimitiveDef {
         if let Some(source) = &self.source {
             if self.props.width.is_none() && self.props.height.is_none() {
                 // Bitmap pixels are *device* px: on a 2× display a 3000 px photo is
@@ -144,7 +144,7 @@ impl ImageElement {
             fit: self.fit,
             tint: self.tint,
         };
-        let mut def = riode_core::dsl::leaf_def::LeafDef::new(LeafAdapter::new(
+        let mut def = riode_core::dsl::primitive_def::PrimitiveDef::new(PrimitiveAdapter::new(
             crate::config::ImageShape,
             config,
         ));

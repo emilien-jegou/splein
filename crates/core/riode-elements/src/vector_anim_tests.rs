@@ -2,7 +2,7 @@
 
 use crate::vector as vec;
 use crate::vec::{VectorElement, VectorConfig};
-use riode_core::dsl::LeafBuilder as _;
+use riode_core::dsl::PrimitiveBuilder as _;
 use riode_core::foundation::Color;
 use riode_core::reactive::{ReactiveRuntime, Signal};
 use std::cell::RefCell;

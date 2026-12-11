@@ -10,15 +10,15 @@
 //! <img src="./avatar.png" w=64 h=64 mask={…} />  // a mask, and the layer it runs on
 //! ```
 //!
-//! Two mechanisms, one per half. `clip` is a field (`LeafProps::clip`) and `LeafBuilder::clip` writes
-//! it; every *named paint prop* rides `LeafBuilder::prop`, which builds the prop's own value and
-//! applies it to `LeafProps::paint` — the same marker and the same `apply_group`, so a leaf and a box
+//! Two mechanisms, one per half. `clip` is a field (`PrimitiveProps::clip`) and `PrimitiveBuilder::clip` writes
+//! it; every *named paint prop* rides `PrimitiveBuilder::prop`, which builds the prop's own value and
+//! applies it to `PrimitiveProps::paint` — the same marker and the same `apply_group`, so a leaf and a box
 //! cannot disagree about what `rounded` means.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use riode_core::dsl::{Element, IntoElement, LeafBuilder};
+use riode_core::dsl::{Element, IntoElement, PrimitiveBuilder};
 use riode_core::foundation::Mask;
 use riode_core::reactive::{use_signal, Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;

@@ -14,7 +14,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use riode_core::dsl::element::Element;
-use riode_core::dsl::{IntoElement, LeafBuilder};
+use riode_core::dsl::{IntoElement, PrimitiveBuilder};
 use riode_core::foundation::{ImageCut, ImageFit, ResolvedRect, Size};
 use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;

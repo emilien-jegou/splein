@@ -5,7 +5,7 @@ use riode_core::foundation::{
 };
 use riode_core::scene::context::PaintContext;
 use riode_core::scene::image::ImageSource;
-use riode_core::tree::{LeafPaint, LeafShape, MeasureCtx, NodeState, NodeStyle};
+use riode_core::tree::{PaintCall, PrimitiveShape, MeasureCtx, NodeState, NodeStyle};
 
 /// Declarative image leaf data: source pixels and object-fit policy.
 #[derive(Clone, Debug, PartialEq)]
@@ -91,7 +91,7 @@ impl ImageConfig {
 
 pub struct ImageShape;
 
-impl LeafShape for ImageShape {
+impl PrimitiveShape for ImageShape {
     type Config = ImageConfig;
 
     fn measure(
@@ -108,7 +108,7 @@ impl LeafShape for ImageShape {
         config.min_content(axis)
     }
 
-    fn paint(&self, config: &Self::Config, input: LeafPaint<'_, '_, '_, '_>) {
+    fn paint(&self, config: &Self::Config, input: PaintCall<'_, '_, '_, '_>) {
         config.paint(input.style, input.ctx, input.bounds);
     }
 }

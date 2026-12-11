@@ -15,17 +15,17 @@
 
 use super::imports::{IntoProp, LayerPaint};
 use super::prop::Prop;
-use super::view_prop::GroupViewProp;
+use super::view_prop::PaintSlot;
 use std::rc::Rc;
 
 /// One painted arm: the slot's identity, the condition, and the write.
 #[derive(Clone)]
 pub struct PaintArm {
-    /// Relative position in the composed paint (`GroupViewProp::ORDER`).
+    /// Relative position in the composed paint (`PaintSlot::ORDER`).
     pub order: u32,
-    /// Stable prop identity (`GroupViewProp::NAME`).
+    /// Stable prop identity (`PaintSlot::NAME`).
     pub name: &'static str,
-    /// Mutually-exclusive family (`GroupViewProp::EXCLUSIVE`).
+    /// Mutually-exclusive family (`PaintSlot::EXCLUSIVE`).
     pub exclusive: Option<&'static str>,
     /// The condition, re-evaluated on every paint refresh.
     pub active: Rc<dyn Fn() -> bool>,
@@ -40,7 +40,7 @@ impl PaintArm {
     /// dynamic or context value re-builds on every application, under the paint refresh that
     /// evaluates it. That is the same rule a `<g fill={sig}>` follows, so an arm and a plain
     /// attribute cannot differ in liveness.
-    pub fn of<P: GroupViewProp>(
+    pub fn of<P: PaintSlot>(
         active: impl Fn() -> bool + 'static,
         args: impl IntoProp<P::Args>,
     ) -> Self {

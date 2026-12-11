@@ -56,7 +56,7 @@ fn none_clips_without_being_a_viewport() {
     assert_eq!(def.layout.direction, Direction::Horizontal, "`<g>`'s own flow");
 }
 
-/// The band has a static path like the margin: `GroupDef` carries the settled value, so a viewport that
+/// The band has a static path like the margin: `ContainerDef` carries the settled value, so a viewport that
 /// states one does not have to open the layout drain to get it. A band that *moves* still does — the
 /// value is a `Prop`, and a dynamic one is what the drain exists for.
 #[test]

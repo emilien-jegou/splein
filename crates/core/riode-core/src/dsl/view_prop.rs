@@ -62,7 +62,7 @@ macro_rules! impl_shape_group_prop {
 /// This is the initial group-target contract. Leaf targets and non-paint
 /// operations require separate capabilities rather than an implicit blanket
 /// implementation.
-pub trait GroupViewProp: 'static {
+pub trait PaintSlot: 'static {
     /// Stable source-level identity used for duplicate checks and diagnostics.
     const NAME: &'static str;
     /// Relative position in the group's composed paint.

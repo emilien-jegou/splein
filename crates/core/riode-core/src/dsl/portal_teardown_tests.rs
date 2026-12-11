@@ -3,11 +3,11 @@
 use super::imports::*;
 use super::portal::portal;
 use super::portal_ref::PortalRef;
-use super::{ChildSegment, Element, ExitDeclaration, GroupDef};
+use super::{ChildSegment, Element, ExitDeclaration, ContainerDef};
 use std::rc::Rc;
 
-pub(super) fn group(key: &'static str, w: f32, h: f32) -> GroupDef {
-    GroupDef {
+pub(super) fn group(key: &'static str, w: f32, h: f32) -> ContainerDef {
+    ContainerDef {
         #[cfg(feature = "devtools")]
         props: Vec::new(),
         key: Some(Key::from(key)),
@@ -50,13 +50,13 @@ pub(super) fn group(key: &'static str, w: f32, h: f32) -> GroupDef {
     }
 }
 
-pub(super) fn with_children(def: GroupDef, children: Vec<Element>) -> Element {
+pub(super) fn with_children(def: ContainerDef, children: Vec<Element>) -> Element {
     let mut def = def;
     def.child_segments = vec![ChildSegment::Static(children)];
     Element::new(def)
 }
 
-pub(super) fn anchored(key: &'static str, portal: PortalRef) -> GroupDef {
+pub(super) fn anchored(key: &'static str, portal: PortalRef) -> ContainerDef {
     let mut anchor = group(key, 100.0, 100.0);
     anchor.portal_ref = Some(portal);
     anchor

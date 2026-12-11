@@ -7,7 +7,7 @@ file-length	crates/core/riode-core/src/app/runner/pointer.rs
 file-length	crates/core/riode-core/src/dev/console.rs
 file-length	crates/core/riode-core/src/dsl/axis.rs
 file-length	crates/core/riode-core/src/dsl/flip.rs
-file-length	crates/core/riode-core/src/dsl/group_def.rs
+file-length	crates/core/riode-core/src/dsl/container_def.rs
 file-length	crates/core/riode-core/src/dsl/presence.rs
 file-length	crates/core/riode-core/src/dsl/presence_tests.rs
 file-length	crates/core/riode-core/src/dsl/prop.rs
@@ -70,9 +70,9 @@ internal-path	crates/core/riode-core/src/app/extension.rs
 internal-path	crates/core/riode-core/src/dsl/children_list.rs
 internal-path	crates/core/riode-core/src/dsl/component.rs
 internal-path	crates/core/riode-core/src/dsl/element.rs
-internal-path	crates/core/riode-core/src/dsl/group_def.rs
-internal-path	crates/core/riode-core/src/dsl/leaf.rs
-internal-path	crates/core/riode-core/src/dsl/leaf_def.rs
+internal-path	crates/core/riode-core/src/dsl/container_def.rs
+internal-path	crates/core/riode-core/src/dsl/primitive.rs
+internal-path	crates/core/riode-core/src/dsl/primitive_def.rs
 internal-path	crates/core/riode-core/src/dsl/reconcile_children.rs
 internal-path	crates/core/riode-core/src/dsl/reconciler.rs
 internal-path	crates/core/riode-core/src/dsl/surface.rs
@@ -160,7 +160,7 @@ module-import	crates/core/riode-core/src/tree/arena.rs
 module-import	crates/core/riode-core/src/tree/binding.rs
 module-import	crates/core/riode-core/src/tree/cache.rs
 module-import	crates/core/riode-core/src/tree/kind.rs
-module-import	crates/core/riode-core/src/tree/leaf_adapter.rs
+module-import	crates/core/riode-core/src/tree/primitive_adapter.rs
 module-import	crates/core/riode-core/src/tree/node.rs
 module-import	crates/core/riode-core/src/tree/pose.rs
 module-import	crates/core/riode-core/src/tree/registry.rs

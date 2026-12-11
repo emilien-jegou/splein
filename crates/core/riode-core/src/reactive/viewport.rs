@@ -93,7 +93,7 @@ mod viewport_tests {
                 let progress = viewport_progress_hook(&box_ref_for_hook);
                 let box_ref = box_ref_for_hook.clone();
                 progress.watch(move |v| read_mirror.set(*v));
-                vec![Element::new(crate::dsl::GroupDef {
+                vec![Element::new(crate::dsl::ContainerDef {
                 #[cfg(feature = "devtools")]
                 props: Vec::new(),
                 key: Some(Key::from("box")),
@@ -140,7 +140,7 @@ mod viewport_tests {
             children: Some(segments.clone()),
             ..Default::default()
         };
-        let root = Element::new(crate::dsl::GroupDef {
+        let root = Element::new(crate::dsl::ContainerDef {
             #[cfg(feature = "devtools")]
             props: Vec::new(),
             key: None,
