@@ -67,8 +67,9 @@ deliberately absent from that list: two setters for one fact is how the two drif
 
 ## What the tree holds
 
-The record is `riode_core::a11y::Accessibility` — `{ role, label, tab_index, state }`, every field
-optional, and a box that declares nothing is not exposed at all (`is_empty()` is the common case).
+The record is `riode_core::a11y::Accessibility` — every field optional, and a box that declares
+nothing is not exposed at all (`is_empty()` is the common case). Its Rust shape is the fence below;
+the spellings this page teaches are the ones a tag writes (`tab-index`, `role`, `label`).
 
 Sampling it is a depth-first walk from a root — the root **itself** first, then its children, so a
 dialog's own semantics reach the client: `riode_a11y::sample_tree(arena, root)` answers an
