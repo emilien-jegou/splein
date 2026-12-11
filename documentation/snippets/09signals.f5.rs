@@ -1,6 +1,6 @@
 // 09Signals.mdx, fence 5 — compiled by `scripts/doc-snippets.py`.
 use riode::prelude::*;
-use riode_primitives::props::*;
+use riode::paint::props::*;
 
 fn Pg09_F5_bump(by: i32, count: Signal<i32>) {
     count.update(|n| *n += by);

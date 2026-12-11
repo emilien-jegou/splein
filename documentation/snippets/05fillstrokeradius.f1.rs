@@ -1,6 +1,6 @@
 // 05FillStrokeRadius.mdx, fence 1 — compiled by `scripts/doc-snippets.py`.
 use riode::prelude::*;
-use riode_primitives::props::*;
+use riode::paint::props::*;
 
 use riode::paint::props::{fill, stroke};   // the markers a primitive-owned attribute names
 use riode::paint::Shape;

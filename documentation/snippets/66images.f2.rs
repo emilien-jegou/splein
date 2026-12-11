@@ -1,6 +1,6 @@
 // 66Images.mdx, fence 2 — compiled by `scripts/doc-snippets.py`.
 use riode::prelude::*;
-use riode_primitives::props::*;
+use riode::paint::props::*;
 
 use riode::image::fetch_image;
 

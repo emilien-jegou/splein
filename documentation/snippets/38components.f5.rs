@@ -1,6 +1,6 @@
 // 38Components.mdx, fence 5 — compiled by `scripts/doc-snippets.py`.
 use riode::prelude::*;
-use riode_primitives::props::*;
+use riode::paint::props::*;
 
 #[component]
 pub fn Pg38_F5_Panel(props: riode::GroupPositionProps) -> impl IntoElement {

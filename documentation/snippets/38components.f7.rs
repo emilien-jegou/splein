@@ -1,6 +1,6 @@
 // 38Components.mdx, fence 7 — compiled by `scripts/doc-snippets.py`.
 use riode::prelude::*;
-use riode_primitives::props::*;
+use riode::paint::props::*;
 
 #[component]
 fn Pg38_F7_Card(label: Prop<String>) -> impl IntoElement {   // live: read where it is consumed

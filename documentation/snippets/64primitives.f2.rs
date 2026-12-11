@@ -1,6 +1,6 @@
 // 64Primitives.mdx, fence 2 — compiled by `scripts/doc-snippets.py`.
 use riode::prelude::*;
-use riode_primitives::props::*;
+use riode::paint::props::*;
 
 use riode::paint::props::{fill, shadow, stroke};   // the markers these attributes name
 use riode::paint::Shape;

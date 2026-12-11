@@ -1,6 +1,6 @@
 // 66Images.mdx, fence 6 — compiled by `scripts/doc-snippets.py`.
 use riode::prelude::*;
-use riode_primitives::props::*;
+use riode::paint::props::*;
 
 #[component]
 pub fn Pg66_F6_Avatar(radius: Signal<f32>) -> impl IntoElement {

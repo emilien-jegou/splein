@@ -1,6 +1,6 @@
 // 38Components.mdx, fence 0 — compiled by `scripts/doc-snippets.py`.
 use riode::prelude::*;
-use riode_primitives::props::*;
+use riode::paint::props::*;
 
 #[component]
 pub fn Pg38_F0_Button(label: &'static str, on_press: riode::input::Handler<ClickInfo>) -> impl IntoElement {

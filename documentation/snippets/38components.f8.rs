@@ -1,6 +1,6 @@
 // 38Components.mdx, fence 8 — compiled by `scripts/doc-snippets.py`.
 use riode::prelude::*;
-use riode_primitives::props::*;
+use riode::paint::props::*;
 
 use riode::input::{Callback, ClickInfo, PointerEvent};
 use riode::Props;   // the `#[props(...)]` record derive

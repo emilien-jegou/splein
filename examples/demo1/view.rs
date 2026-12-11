@@ -184,7 +184,7 @@ fn ForwardingProbe(
     #[axe(group)] axes: ForwardingProbeAxes,
     tone: Color,
     alternate: Option<Color>,
-    paint: riode::GroupMarkerProps,
+    paint: GroupMarkerProps,
 ) -> impl IntoElement {
     let _ = alternate;
     view! { <g @=axes fill={tone} {..paint} /> }

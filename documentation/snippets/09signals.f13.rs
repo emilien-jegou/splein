@@ -1,6 +1,6 @@
 // 09Signals.mdx, fence 13 — compiled by `scripts/doc-snippets.py`.
 use riode::prelude::*;
-use riode_primitives::props::*;
+use riode::paint::props::*;
 
 #[component]
 pub fn Pg09_F13_Trap() -> impl IntoElement {

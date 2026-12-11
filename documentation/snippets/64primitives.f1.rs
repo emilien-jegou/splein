@@ -1,6 +1,6 @@
 // 64Primitives.mdx, fence 1 — compiled by `scripts/doc-snippets.py`.
 use riode::prelude::*;
-use riode_primitives::props::*;
+use riode::paint::props::*;
 
 #[component]
 pub fn Pg64_F1_StageOrder() -> impl IntoElement {

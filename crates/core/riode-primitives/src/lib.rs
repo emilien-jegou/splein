@@ -39,6 +39,9 @@ pub mod __private {
 pub mod foundation;
 pub mod primitives;
 pub mod props;
+// The one import a peer crate writes: the tags, their values and their builders. `riode::prelude`
+// is this plus the engine's; `roadmap/crate.md` C9 keeps the three rungs' preludes additive.
+pub mod prelude;
 
 pub mod config;
 // The tag families, one feature each, named for the tag (`roadmap/crate.md`, C9). Off, the tag is

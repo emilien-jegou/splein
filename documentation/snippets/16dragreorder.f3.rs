@@ -1,6 +1,6 @@
 // 16DragReorder.mdx, fence 3 — compiled by `scripts/doc-snippets.py`.
 use riode::prelude::*;
-use riode_primitives::props::*;
+use riode::paint::props::*;
 
 fn example() -> impl IntoElement {
     let drag = drag!("x snap=0,110,220").bind();

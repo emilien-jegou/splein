@@ -1,6 +1,6 @@
 // 64Primitives.mdx, fence 3 — compiled by `scripts/doc-snippets.py`.
 use riode::prelude::*;
-use riode_primitives::props::*;
+use riode::paint::props::*;
 
 use riode::GroupMarkerProps;   // the paint-marker bundle: what a box can be handed whole
 

@@ -1,6 +1,6 @@
 // 09Signals.mdx, fence 8 — compiled by `scripts/doc-snippets.py`.
 use riode::prelude::*;
-use riode_primitives::props::*;
+use riode::paint::props::*;
 
 #[component]
 pub fn Pg09_F8_Combined() -> impl IntoElement {

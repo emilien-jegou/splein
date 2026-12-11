@@ -1,6 +1,6 @@
 // 08Scroll.mdx, fence 7 — compiled by `scripts/doc-snippets.py`.
 use riode::prelude::*;
-use riode_primitives::props::*;
+use riode::paint::props::*;
 
 fn example() -> impl IntoElement {
     let r = use_ref();

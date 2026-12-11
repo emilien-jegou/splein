@@ -1,6 +1,6 @@
 // 32ElementRef.mdx, fence 1 — compiled by `scripts/doc-snippets.py`.
 use riode::prelude::*;
-use riode_primitives::props::*;
+use riode::paint::props::*;
 
 #[axes]
 pub struct Pg32_F1_FieldAxes {

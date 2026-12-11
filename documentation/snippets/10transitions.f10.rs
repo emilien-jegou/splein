@@ -1,6 +1,6 @@
 // 10Transitions.mdx, fence 10 — compiled by `scripts/doc-snippets.py`.
 use riode::prelude::*;
-use riode_primitives::props::*;
+use riode::paint::props::*;
 
 #[component]
 pub fn Pg10_F10_Sliding(distance: f32) -> impl IntoElement {

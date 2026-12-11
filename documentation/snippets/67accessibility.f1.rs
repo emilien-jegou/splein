@@ -1,6 +1,6 @@
 // 67Accessibility.mdx, fence 1 — compiled by `scripts/doc-snippets.py`.
 use riode::prelude::*;
-use riode_primitives::props::*;
+use riode::paint::props::*;
 
 use riode::a11y::{ControlState, Role};
 use riode::foundation::ResolvedRect;

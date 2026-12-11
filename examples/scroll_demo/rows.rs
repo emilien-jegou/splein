@@ -82,7 +82,7 @@ pub fn VirtualScrollRow(
 
 #[component]
 pub fn FocusChip(
-    input: Rc<riode::riode_primitives::input::InputController>,
+    input: Rc<InputController>,
     name: &'static str,
     label: &'static str,
     hits: Signal<u32>,
@@ -187,7 +187,7 @@ pub fn WideContent() -> impl IntoElement {
 
 /// Tab-stop strip: Tab/Shift+Tab move focus, Enter/Space activates the focused chip.
 #[component]
-pub fn FocusRow(input: Rc<riode::riode_primitives::input::InputController>) -> impl IntoElement {
+pub fn FocusRow(input: Rc<InputController>) -> impl IntoElement {
     let hits = use_signal(0u32);
     view! {
         <row w="fill" h=132 place="center" gap=16>
