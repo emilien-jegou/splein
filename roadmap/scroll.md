@@ -17,8 +17,9 @@ re-evaluated several times in one frame. The window's states are already readabl
 ## p1 — macOS scrollbar parity
 
 Gaps between what a native scroll view does and what ours does, met by an app author on the day
-they put a viewport in a page. The key table and its opt-out landed 2026-12-10 (`keys`,
-`ScrollBindings::key`), and so did the bar's opacity and thickness (`bar_hovered`, `thumb_w`). Behaviour and appearance are argued from the
+they put a viewport in a page. The key table and its opt-out landed 2026-12-10 — the opt-out is spelled
+`no-keybinds` since the flags pass of 2026-12-17 (`keys=false` is gone), `ScrollBindings::key` is still
+where the table lives — and so did the bar's opacity and thickness (`bar_hovered`, `thumb_w`). Behaviour and appearance are argued from the
 platform's own settings panes and AppKit's scroll views; the numbers are the owner's to confirm on
 screen, which is why each gate names what the test asserts and what nobody has looked at.
 
@@ -33,9 +34,8 @@ screen, which is why each gate names what the test asserts and what nobody has l
     DSL exists to avoid.
   - **Blocker, and the reason this is still open: a component tag has no container surface.** Measured
     on `<ScrollView w="fill" h=120.0 shadow="0 8 24 #00000066" text:color="#FFFFFF" role="button"
-    if @hovered { fill=0xFF0000 }>` (a throwaway probe, 2026-12-18), four refusals:
-    - `` `shadow` is not an attribute of ScrollView `` — a painted slot is a *stage in a
-      `LayerPaint`*, ordered by `(ORDER, NAME)`, so it is not a value a props record can hold.
+    if @hovered { fill=0xFF0000 }>` (a throwaway probe, 2026-12-18), four refusals. One landed — a painted
+    slot now arrives on the component's root node (the painted half, below) — and three remain:
     - `` `text:` is not a namespace `ScrollView` serves `` — the `text:` namespace reaches a node's
       inherited run style through the element's own table, and a component tag serves only the
       namespaces its `#[prop(expand)]` records declare.
@@ -61,7 +61,8 @@ screen, which is why each gate names what the test asserts and what nobody has l
     `text:color` and `role` are the same question with a different target (the root node's run style
     and its accessibility record) and are the two remaining halves.
   - **Landed 2026-12-18 — the painted half** (`38bdb80e`). The table gained
-    `riode_elements_schema::painted` (a `LITERAL` row without `BUILTIN`, which is exactly the set
+    `riode_attribute_schema::painted` (a `LITERAL` row without `BUILTIN`, which is exactly the set —
+    the crate was `riode-elements-schema` then and is `riode-attribute-schema` since `55f2871f`)
     `riode-primitives` owns), `view!` sends an unconditional slot as `painted = <marker>`, and the
     component's dispatch turns it into `PaintArm … (|| true, value)` on the wrapper's root node.
     `<Card shadow="…" />` and `<Card fill=…>` compile and paint; an unknown attribute still reaches
@@ -69,7 +70,16 @@ screen, which is why each gate names what the test asserts and what nobody has l
     `text:` (a run style on the root node, so `SurfaceProps` needs the delivery) and `role` (a node
     fact with no delivery), then `#[axe(group)]` on `ScrollView` for the conditional form, then the
     row flip and the 54-site migration.
-  - Where: `props.rs` (`attr_dispatch`: the delivered-slot arm beside the existing `when` arm),
+  - **`on:scroll` is no longer blocked on the DSL** (2026-12-18). The namespace-claim mechanism landed
+    with the props pass (`props.md`): `#[prop(ns = "on", name = "scroll")] on_scroll` declares one member
+    of a namespace that a record may also expand, and `props_claim_probe.rs` exercises both routes in one
+    tag — `on:click` from the record, `on:scroll` from the claim. What is missing is the annotation:
+    `scroll/view.rs:45` declares a plain `on_scroll: Option<OnScroll>`, so today the spelling is the flat
+    `on-scroll=` and `on:scroll=` is refused. Keep the flat spelling (the descriptor's name is the one
+    thing that survives without a record) and add the claim, so one callback has one attribute and a
+    second spelling that says where it belongs. Land it with the row flip.
+  - Where: `scroll/view.rs` (the `#[prop(ns = "on", name = "scroll")]` annotation, one line),
+    then `props.rs` (`attr_dispatch`: the delivered-slot arm beside the existing `when` arm),
     `dsl/painted_arms.rs` (`PaintArm::of` already takes the condition; an unconditional arm states
     `|| true`), `dsl/surface.rs` (`paint_when` becomes the arms list the wrapper composes, gated or
     not), `scroll/view.rs` (`#[axe(group)]` so the instance publishes `group::AXES`), and then the
