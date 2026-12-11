@@ -13,35 +13,6 @@ fn with(code: KeyCode, alt: bool, meta: bool, shift: bool) -> KeyEvent {
 }
 
 #[test]
-fn keys_false_bubbles_every_code_the_table_knows() {
-    // The point of the prop: a viewport inside a page that is itself a viewport has to be able to say
-    // "not me". Every code the table answers becomes the enclosing box's key.
-    let (mut b, _, _) = bindings(ScrollAxes::BOTH);
-    b.keys = false;
-    for code in [
-        KeyCode::Up,
-        KeyCode::Down,
-        KeyCode::Left,
-        KeyCode::Right,
-        KeyCode::PageUp,
-        KeyCode::PageDown,
-        KeyCode::Char(' '),
-        KeyCode::Home,
-        KeyCode::End,
-    ] {
-        assert_eq!(
-            b.key(&press(code.clone())),
-            Propagation::Bubble,
-            "{code:?} was taken by a viewport that declined the keyboard"
-        );
-    }
-    // Shift+Space and the modified arrows too: declining is not a list of the codes we know.
-    assert_eq!(b.key(&with(KeyCode::Char(' '), false, false, true)), Propagation::Bubble);
-    assert_eq!(b.key(&with(KeyCode::Down, true, false, false)), Propagation::Bubble);
-    assert_eq!(b.key(&with(KeyCode::Down, false, true, false)), Propagation::Bubble);
-}
-
-#[test]
 fn a_platform_arrow_goes_to_the_end_it_names() {
     // ⌘↑/⌘↓ are "to the top" and "to the bottom" in every AppKit scroll view. They used to scroll one
     // line, which also swallowed an app's own ⌘↓ under any viewport on the focus path.

@@ -35,12 +35,6 @@ pub(crate) struct ScrollBindings {
     /// Track-click paging reads the leading channel's thumb, which the clamp publishes.
     pub(super) thumb_pos: Signal<f32>,
     pub(super) thumb_size: Signal<f32>,
-    /// Whether this viewport answers the keyboard (`keys`, default true).
-    ///
-    /// A viewport registers `on:key` unconditionally, so "declining the keyboard" is the handler
-    /// bubbling instead of stopping: the walk continues to whatever encloses this box, which is the
-    /// outer scroll area or the app's own shortcut layer.
-    pub(super) keys: bool,
     /// Whether the viewport builds a thumb track at all (`scrollbar != Hidden`).
     ///
     /// The pager needs it: with no track there is nothing to page toward, and the
@@ -185,12 +179,10 @@ impl ScrollBindings {
     /// An arrow scrolls *its* axis when that axis moves; the page keys, Space and Option+arrow move
     /// the leading channel a viewport; ⌘↑/⌘↓ go to the ends of the channel the arrow names. Every
     /// code the table does not know bubbles, which is what leaves an app's own binding alive under
-    /// a viewport — and `keys=false` makes *every* code bubble, for a viewport that is not the thing
-    /// the keyboard should be driving.
+    /// a viewport. A viewport that declines the keyboard never reaches here: `no-keybinds` leaves the
+    /// handler unregistered (`gesture::scroll_viewport_group`), which is structural rather than a
+    /// check nobody can see.
     pub(super) fn key(&self, key: &KeyEvent) -> Propagation {
-        if !self.keys {
-            return Propagation::Bubble;
-        }
         let lead = self.lead();
         // A page is a fraction of a viewport, so before one is measured there is nothing to page:
         // `None` makes the page keys bubble instead of travelling a fabricated 0.9 × 600 px. Arrows

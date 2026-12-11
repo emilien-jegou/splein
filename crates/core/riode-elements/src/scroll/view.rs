@@ -45,11 +45,11 @@ pub fn ScrollView(
     on_scroll: Option<OnScroll>,
     sticky: Option<Element>,
     scrollbar: Option<ScrollerStyle>,
-    // Whether this viewport answers the keyboard at all. Opt-out, because a viewport that scrolls
-    // by key is what every app already has.
-    keys: Option<bool>,
+    // Opt-outs, spelled as bare flags: `<scroll no-keybinds no-bounce>`. A flag is present or absent,
+    // so the *presence* is the statement and there is no `false` to read wrongly.
+    no_keybinds: Option<bool>,
+    no_bounce: Option<bool>,
     thumb_fill: Option<Chain>,
-    bounce: Option<bool>,
     snap: Option<ScrollSnap>,
     snap_offset: Option<f32>,
     children: Vec<Element>,
@@ -59,8 +59,8 @@ pub fn ScrollView(
     // A viewport that states nothing inherits the app's answer, which is `Automatic` unless the app
     // said otherwise — so the desktop's own setting has somewhere to land.
     let scrollbar = scrollbar.unwrap_or_else(riode_core::foundation::default_scroller_style);
-    let keys = keys.unwrap_or(true);
-    let bounce = bounce.unwrap_or(true);
+    let keybinds = !no_keybinds.unwrap_or(false);
+    let bounce = !no_bounce.unwrap_or(false);
     let snap = snap.unwrap_or(ScrollSnap::None);
     let snap_offset = snap_offset.unwrap_or(0.0);
     // Always taken, so the hook order never depends on whether the app supplied a handle.
@@ -136,7 +136,7 @@ pub fn ScrollView(
         sticky,
         thumbs,
     });
-    scroll_viewport_group(
+    let viewport = scroll_viewport_group(
         w,
         h,
         axes,
@@ -153,10 +153,12 @@ pub fn ScrollView(
         snap,
         snap_offset,
         viewport_children,
-        Some(grant),
         scrollbar,
-        keys,
-    )
+        keybinds,
+    );
+    // The area rides the viewport box itself: everything it contains resolves it, nothing outside
+    // does, and no wrapper node re-parents the absolutely positioned content group.
+    viewport.provider(grant).into_element()
 }
 
 /// One thumb per enabled channel: a page gets the right-hand bar and the bottom one, a strip gets
@@ -197,3 +199,7 @@ fn build_thumbs<'a>(
     }
     thumbs
 }
+
+#[cfg(test)]
+#[path = "view_tests.rs"]
+mod view_tests;

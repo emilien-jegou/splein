@@ -149,8 +149,8 @@ pub const GROUP_PROPERTIES: &[GroupProperty] = &[
     // The two vocabularies a viewport states about itself: which bar it draws, and where a snap
     // settles. Both are `LITERAL` so the word is parsed while compiling, and `VIEWPORT` so a box that
     // does not scroll cannot state them.
-    property!("scrollbar", BUILTIN | LITERAL | VIEWPORT | GATED),
-    property!("snap", BUILTIN | LITERAL | VIEWPORT | GATED),
+    property!("scrollbar", BUILTIN | LITERAL | VIEWPORT),
+    property!("snap", BUILTIN | LITERAL | VIEWPORT),
     property!("shape", LITERAL),
     property!("shadow", LITERAL),
     property!("stroke", LITERAL),

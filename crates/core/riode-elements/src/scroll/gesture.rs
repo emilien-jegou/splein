@@ -8,15 +8,14 @@ use super::bindings::ScrollBindings;
 use super::channel::ScrollAxisChannel;
 use super::clamp::ScrollGesture;
 use super::*;
+use crate::group::GroupElement;
 use crate::view;
 use riode_core::dsl::element::Element;
 use riode_core::dsl::element_ref::ElementRef;
-use riode_core::dsl::IntoElement;
 use riode_core::foundation::Size;
 use riode_core::input::{
     ClickInfo, DragInfo, KeyEvent, WheelInfo,
 };
-use riode_core::reactive::context::Data;
 use riode_core::reactive::Signal;
 use std::rc::Rc;
 
@@ -37,10 +36,9 @@ pub(crate) fn scroll_viewport_group(
     snap: ScrollSnap,
     snap_offset: f32,
     children: Vec<Element>,
-    grant: Option<Data>,
     scrollbar: ScrollerStyle,
-    keys: bool,
-) -> Element {
+    keybinds: bool,
+) -> GroupElement {
     let axis = ScrollAxis::from(axes);
     let bindings = Rc::new(ScrollBindings {
         axes,
@@ -55,7 +53,6 @@ pub(crate) fn scroll_viewport_group(
         thumb_pos,
         thumb_size,
         track: scrollbar.shown(),
-        keys,
     });
     let drag_start = Rc::clone(&bindings);
     let drag_step = Rc::clone(&bindings);
@@ -74,16 +71,25 @@ pub(crate) fn scroll_viewport_group(
             on:drag-step={move |info: &DragInfo| drag_step.drag_step(info)}
             on:drag-end={move |info: &DragInfo| drag_end.drag_end(info)}
             on:wheel={move |info: &WheelInfo| wheel.wheel(info)}
-            on:key={move |info: &KeyEvent| key.key(info)}
             on:click={move |info: &ClickInfo| click.click(info)}
         >
             {children}
         </scroll>
     };
-    // The area rides the viewport box itself: everything it contains resolves it, nothing outside
-    // does, and no wrapper node re-parents the absolutely positioned content group.
-    match grant {
-        Some(grant) => viewport.provider(grant).into_element(),
-        None => viewport.into_element(),
-    }
+    // The keyboard is *registered*, not guarded: a viewport that declines it has no handler for the
+    // walk to reach, so an enclosing view or the app's own binding gets the key with no arm running
+    // at all. `no-keybinds` is the one opt-out that has to be structural rather than a check.
+    let viewport = if keybinds {
+        viewport.on_key(move |info: &KeyEvent| key.key(info))
+    } else {
+        viewport
+    };
+    // The caller wraps the node: the area rides the viewport box itself, so everything it contains
+    // resolves it, nothing outside does, and no wrapper re-parents the absolutely positioned content
+    // group.
+    viewport
 }
+
+#[cfg(test)]
+#[path = "gesture_tests.rs"]
+mod gesture_tests;

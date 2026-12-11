@@ -6,7 +6,7 @@ use riode_core::dsl::element_ref::ElementRef;
 use riode_core::foundation::{Direction, Point};
 use riode_core::input::{DragInfo, KeyCode, KeyEvent, GesturePhase, WheelInfo};
 use riode_core::reactive::{ReactiveRuntime, Signal};
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::rc::Rc;
 
 fn runtime() -> Rc<RefCell<ReactiveRuntime>> {
@@ -43,7 +43,6 @@ fn bindings(axes: ScrollAxes) -> (ScrollBindings, ScrollAxisChannel, ScrollAxisC
         thumb_pos: Signal::new(Rc::clone(&rt), 0.0),
         thumb_size: Signal::new(Rc::clone(&rt), 0.0),
         track: true,
-        keys: true,
     };
     (b, x, y)
 }
