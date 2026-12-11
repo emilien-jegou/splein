@@ -4171,6 +4171,8 @@ dependencies = [
  "riode-inspector",
  "riode-primitives",
  "riode-primitives-macros",
+ "riode-toolkit-common",
+ "riode-toolkit-net",
 ]
 
 [[package]]
@@ -4351,8 +4353,6 @@ dependencies = [
  "riode-primitives-grammar",
  "riode-primitives-image-task",
  "riode-primitives-macros",
- "riode-toolkit-common",
- "riode-toolkit-net",
  "rustc-hash 2.1.3",
  "smallvec",
  "tracing",

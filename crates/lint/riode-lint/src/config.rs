@@ -74,12 +74,21 @@ pub struct Config {
     pub crate_owners: Vec<String>,
     /// The crate ladder, top rung first.
     ///
-    /// An edge may point down this list and never up it: an application reads the vocabulary, the
-    /// vocabulary reads a service toolkit, and core reads only the grammars. A cycle across rungs is
-    /// the failure mode, and it is invisible in a manifest a reader looks at one at a time.
+    /// An edge may point down this list and never up it: a backend reads the vocabulary, the
+    /// vocabulary reads the engine, and the engine reads the grammars. A cycle across rungs is the
+    /// failure mode, and it is invisible in a manifest a reader looks at one at a time.
     #[serde(default)]
     pub ladder: Vec<LadderRung>,
+    /// The workspace's licence: what `license.workspace = true` resolves to. Empty turns the rule
+    /// off, unless a family override below is configured.
+    #[serde(default)]
+    pub crate_license: String,
+    /// Families whose licence is not the workspace's, and which therefore spell it out.
+    #[serde(default)]
+    pub license_overrides: Vec<LicenseOverride>,
     /// Crates a user installs by name, as exact directories (`crates/riode`).
+    ///
+    /// Read by `crate-description` only: every crate is published, so this no longer decides a flag.
     #[serde(default)]
     pub publish_crates: Vec<String>,
     /// Families whose members a user installs by name (`crates/toolkit`).
@@ -126,6 +135,15 @@ pub struct LadderRung {
     pub name: String,
 }
 
+/// A family with its own licence: a path prefix, and the SPDX identifier its crates must state.
+#[derive(Clone, Debug, Deserialize)]
+pub struct LicenseOverride {
+    /// Workspace-relative directory prefix, e.g. `crates/maio`.
+    pub prefix: String,
+    /// The SPDX identifier, e.g. `Apache-2.0`.
+    pub license: String,
+}
+
 /// A grammar crate: where its families live, and what a violation message calls it.
 #[derive(Clone, Debug, Deserialize)]
 pub struct SpellingEditor {
@@ -153,6 +171,8 @@ impl Default for Config {
             neutral_roots: Vec::new(),
             crate_owners: Vec::new(),
             ladder: Vec::new(),
+            crate_license: String::new(),
+            license_overrides: Vec::new(),
             publish_crates: Vec::new(),
             publish_families: Vec::new(),
             paint_family_roots: Vec::new(),

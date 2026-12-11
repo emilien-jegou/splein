@@ -2,7 +2,7 @@
 name = "riode-platform-windows"
 version = "0.2.0"
 edition = "2021"
-publish = false
+publish = true
 description = "Internal — Windows platform backend for the Aurora UI engine"
 license = "OSL-3.0"
 readme = "README.md"

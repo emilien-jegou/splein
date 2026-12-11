@@ -4,7 +4,7 @@ version = "0.2.0"
 edition = "2021"
 publish = true
 description = "Internal — The image task spec shared verbatim by the `<img>` macro that registers an asset and the runtime processor that bakes it"
-license = "OSL-3.0"
+license.workspace = true
 readme = "README.md"
 
 [dependencies]

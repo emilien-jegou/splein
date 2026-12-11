@@ -2,9 +2,9 @@
 name = "riode-grammar-macros"
 version = "0.2.0"
 edition = "2021"
-publish = false
+publish = true
 description = "Internal — The grammar authoring kit: `riode_grammar!` turns one declaration into a build-time dispatch macro and its run-time twin"
-license = "OSL-3.0"
+license.workspace = true
 readme = "README.md"
 
 [lib]

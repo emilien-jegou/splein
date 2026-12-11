@@ -4,7 +4,7 @@ version = "0.2.0"
 edition = "2021"
 publish = true
 description = "Internal — The spelling families the primitive paint vocabulary owns: fill, shadow, stroke, mask, filter, drag"
-license = "OSL-3.0"
+license.workspace = true
 readme = "README.md"
 
 # The kit is `riode-grammar`'s — tokens, numbers, colour, `transition`. A family that the paint

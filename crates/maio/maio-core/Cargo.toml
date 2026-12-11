@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2021"
 publish = true
 description = "maio domain core: content-addressed AssetId, AssetTask models, deterministic BLAKE3 hashing"
-license = "OSL-3.0"
+license = "Apache-2.0"
 readme = "README.md"
 
 [dependencies]

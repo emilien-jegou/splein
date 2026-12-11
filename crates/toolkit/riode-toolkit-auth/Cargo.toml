@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2021"
 publish = true
 description = "Auth toolkit hooks for riode: PAM conversations, greetd sessions"
-license = "OSL-3.0"
+license.workspace = true
 
 [[bin]]
 name = "riode-pam-helper"

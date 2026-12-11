@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2021"
 publish = true
 description = "Sound toolkit hooks for riode: PipeWire nodes, volumes, defaults"
-license = "OSL-3.0"
+license.workspace = true
 
 [features]
 default = ["backend-cli"]

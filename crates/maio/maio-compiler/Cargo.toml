@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2021"
 publish = true
 description = "Generic parallel batch executor for .maiodb tasks with disk-based artifact caching"
-license = "OSL-3.0"
+license = "Apache-2.0"
 
 [dependencies]
 maio-core = { path = "../maio-core", version = "0.1.0" }

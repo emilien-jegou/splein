@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2021"
 publish = true
 description = "The TaskSpec derive: one declaration of a task's journal kind and revision"
-license = "OSL-3.0"
+license = "Apache-2.0"
 readme = "README.md"
 
 [lib]

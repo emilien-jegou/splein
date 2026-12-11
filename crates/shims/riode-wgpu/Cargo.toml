@@ -2,7 +2,7 @@
 name = "riode-engine-wgpu-link"
 version = "0.2.0"
 edition = "2021"
-publish = false
+publish = true
 description = "Internal — (undescribed)"
 license = "OSL-3.0"
 readme = "README.md"

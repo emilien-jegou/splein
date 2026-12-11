@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2021"
 publish = true
 description = "Display toolkit hooks for riode: sysfs backlight and leds, DDC/CI behind a feature"
-license = "OSL-3.0"
+license.workspace = true
 
 [features]
 default = []

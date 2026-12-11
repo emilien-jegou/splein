@@ -1,8 +1,9 @@
 [package]
 name = "riode-bench"
+license.workspace = true
 version = "0.1.0"
 edition = "2021"
-publish = false
+publish = true
 description = "Internal — Benchmark manifest and performance recording tools for Riode"
 
 [lib]

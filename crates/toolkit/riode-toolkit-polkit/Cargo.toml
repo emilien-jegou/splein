@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2021"
 publish = true
 description = "Polkit agent toolkit hooks for riode"
-license = "OSL-3.0"
+license.workspace = true
 
 [dependencies]
 riode-core = { path = "../../core/riode-core", version = "0.2.0" }

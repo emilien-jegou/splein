@@ -1,6 +1,6 @@
 // Responsibility: The Riode workspace's lint policy — every rule the tree is held to, in one place.
 
-use riode_lint::{Config, ForbiddenManifestDependency, LadderRung, SpellingEditor};
+use riode_lint::{Config, ForbiddenManifestDependency, LadderRung, LicenseOverride, SpellingEditor};
 
 /// The Riode workspace policy. The TOML file only carries deliberate overrides.
 pub(crate) fn riode_preset() -> Config {
@@ -48,6 +48,14 @@ pub(crate) fn riode_preset() -> Config {
         feature_opt_out_roots: vec!["crates/riode/Cargo.toml".into()],
         crate_owners: crate_owners(),
         ladder: ladder(),
+        // One licence, stated once in `[workspace.package]` (`Cargo.toml`). `maio` is the exception:
+        // a standalone asset engine for projects that never heard of riode, so it ships under
+        // Apache-2.0 and spells that out — inheriting would quietly give it the workspace's.
+        crate_license: "OSL-3.0".into(),
+        license_overrides: vec![LicenseOverride {
+            prefix: "crates/maio".into(),
+            license: "Apache-2.0".into(),
+        }],
         publish_crates: vec!["crates/riode".into(), "crates/primitives".into()],
         publish_families: publish_families(),
         paint_family_roots: vec!["crates/core/riode-core/src".into()],

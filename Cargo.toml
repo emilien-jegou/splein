@@ -63,6 +63,14 @@ default-members = [
 ]
 
 
+# The licence, stated once. Every member inherits it with `license.workspace = true`, so "what
+# licence is this crate?" has one answer that cannot drift crate by crate. Two kinds of crate cannot
+# inherit and spell it out instead, both checked by the `crate-license` rule: `maio`, which is a
+# standalone Apache-2.0 asset engine for projects that never heard of riode, and the parked platform
+# and shim crates, which are excluded from the workspace and so have nothing to inherit from.
+[workspace.package]
+license = "OSL-3.0"
+
 [workspace.dependencies]
 # CLI & Logging
 clap = { version = "4.5", features = ["derive"] }

@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2021"
 publish = true
 description = "System monitor toolkit hooks for riode: cpu, memory, network, load from /proc"
-license = "OSL-3.0"
+license.workspace = true
 
 [dependencies]
 riode-core = { path = "../../core/riode-core", version = "0.2.0" }

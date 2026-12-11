@@ -1,30 +1,27 @@
-// Responsibility: Enforces that a crate's `publish` flag agrees with the ladder, and that the crates
-// nobody installs say so in their description.
+// Responsibility: Enforces that every crate is published, states its licence, and marks itself
+// internal in its description when nobody is meant to install it.
 
 //! `roadmap/crate.md` opens with the rule the whole ladder hangs on: **two crates are installable**
-//! — `riode` and `riode-primitives` — plus the ones a user names beside them, the backend and the
-//! toolkit family. Everything else exists because cargo requires it: a proc-macro crate cannot be a
-//! module, `wgpu` has to leave the graph with nothing behind it, the inspector is a `cdylib` away
-//! from being the app.
+//! — `riode` and `riode-primitives` — plus the ones a user names beside them, the backend, the
+//! toolkit family, and `maio`, which is a product of its own.
 //!
-//! `publish = false` cannot express that, and the reason is worth stating where the rule is: a
-//! published crate needs its dependencies published, so an installable `riode` makes `riode-core`
-//! publishable whether or not anyone installs it. "Internal" is therefore a claim about *the
-//! description*, not about the flag — and the flag follows the dependency graph, which this rule
-//! computes rather than restates: a crate in a product's path-dependency closure must be
-//! publishable, and a crate outside it must not be.
+//! Every crate in the tree ships, and that is a decision, not an accident of defaults: a published
+//! `riode` needs its dependencies published whether or not anyone installs them, so `publish =
+//! false` cannot say "internal". Three facts say it instead, and each one is checkable:
 //!
-//! So two facts become visible to a reader who never opens this file: the `publish` flag is stated
-//! (absent means "true, probably", which is exactly the ambiguity a manifest should not have), and
-//! an internal crate's description starts with `Internal — ` and then what enables it, which is the
-//! line a developer sees in the manifest and in any registry listing.
+//! - **`publish` is stated and it is `true`.** Absent means "true, probably", which is exactly the
+//!   ambiguity a manifest should not have, and `false` is a claim this tree does not make.
+//! - **The licence is the workspace's** (`OSL-3.0`): inherited with `license.workspace = true`, or
+//!   spelled out by a crate that cannot inherit because it is parked outside the workspace.
+//! - **The description starts with `Internal — `** for every crate nobody is meant to install, and
+//!   then says what enables it. That line is what a developer sees in the manifest and in any
+//!   registry listing, and it is the only surface that can carry "reach me through a product".
 
-use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use crate::baseline::Violations;
 use crate::files;
-use crate::manifest::{self, Package};
+use crate::manifest;
 use crate::Config;
 
 /// The prefix an internal crate's description begins with, before what enables it.
@@ -32,88 +29,82 @@ pub(crate) const INTERNAL_PREFIX: &str = "Internal — ";
 
 pub(crate) fn inspect(root: &Path, config: &Config) -> Violations {
     let mut violations = Violations::new();
-    if config.publish_crates.is_empty() && config.publish_families.is_empty() {
+    if config.publish_crates.is_empty()
+        && config.publish_families.is_empty()
+        && config.crate_license.is_empty()
+        && config.license_overrides.is_empty()
+    {
         return violations;
     }
-    let packages = manifest::packages(root);
-    let products = installable(root, &packages, config);
-    let chain = closure(&packages, &products);
-    for package in packages.values() {
+    for package in manifest::packages(root).values() {
         let path = package.manifest_path(root);
-        let installable = chain.contains(&package.name);
         match package.publish() {
             None => violations.insert((
                 "crate-publish".into(),
                 format!("{path}: state `publish` — absent is not a decision"),
             )),
-            Some(true) if !installable => violations.insert((
-                "crate-publish".into(),
-                format!("{path}: nothing installable depends on it, so `publish = false`"),
-            )),
-            Some(false) if installable => violations.insert((
+            Some(false) => violations.insert((
                 "crate-publish".into(),
                 format!(
-                    "{path}: a published product depends on it, so it is publishable — the \
-                     `{INTERNAL_PREFIX}` description is what keeps it out of sight"
+                    "{path}: every crate here ships — an internal is marked `{INTERNAL_PREFIX}` in \
+                     its description, not `publish = false`"
                 ),
             )),
-            Some(_) => false,
+            Some(true) => false,
         };
-        if !products.contains(&package.name) && !is_internal(package) {
+        let relative = files::relative(root, &package.dir);
+        if let Some(expected) = license_for(&relative, &config.crate_license, config) {
+            if let Err(reason) = package.license(expected, &config.crate_license) {
+                violations.insert(("crate-license".into(), format!("{path}: {reason}")));
+            }
+        }
+        let product = is_product(&relative, config);
+        if !product
+            && !package
+                .description()
+                .is_some_and(|text| text.starts_with(INTERNAL_PREFIX))
+        {
             violations.insert((
                 "crate-description".into(),
-                format!("{path}: description starts with `{INTERNAL_PREFIX}` and then what enables it"),
+                format!(
+                    "{path}: description starts with `{INTERNAL_PREFIX}` and then what enables it"
+                ),
             ));
         }
     }
     violations
 }
 
-/// Whether the description carries the internal prefix.
-fn is_internal(package: &Package) -> bool {
-    package
-        .description()
-        .is_some_and(|text| text.starts_with(INTERNAL_PREFIX))
-}
-
-/// The packages a user installs by name.
-fn installable(root: &Path, packages: &BTreeMap<String, Package>, config: &Config) -> BTreeSet<String> {
-    packages
-        .values()
-        .filter(|package| {
-            let relative = files::relative(root, &package.dir);
-            config.publish_crates.contains(&relative)
-                || config.publish_families.iter().any(|family| {
-                    let family = family.trim_end_matches('/');
-                    relative
-                        .strip_prefix(family)
-                        .is_some_and(|rest| rest.starts_with('/'))
-                })
-        })
-        .map(|package| package.name.clone())
-        .collect()
-}
-
-/// The products, and everything they reach over path dependencies.
+/// The licence a crate must state: its family's, else the workspace's.
 ///
-/// This is what `cargo publish` walks: a package cannot be published unless every dependency it
-/// names by version can be too, so the set of crates that *have* to be publishable is not a policy
-/// choice — it is this walk.
-fn closure(packages: &BTreeMap<String, Package>, products: &BTreeSet<String>) -> BTreeSet<String> {
-    let mut seen = BTreeSet::new();
-    let mut stack: Vec<String> = products.iter().cloned().collect();
-    while let Some(name) = stack.pop() {
-        if !seen.insert(name.clone()) {
-            continue;
-        }
-        let Some(package) = packages.get(&name) else {
-            continue;
-        };
-        for (target, _) in package.path_dependencies() {
-            stack.push(target);
-        }
+/// A family that overrides it must spell the licence out — inheriting would give it the workspace's,
+/// which is the drift this exists to catch.
+pub(crate) fn license_for<'a>(
+    relative: &str,
+    workspace: &'a str,
+    config: &'a Config,
+) -> Option<&'a str> {
+    if let Some(override_) = config.license_overrides.iter().find(|candidate| {
+        let prefix = candidate.prefix.trim_end_matches('/');
+        relative == prefix
+            || relative
+                .strip_prefix(prefix)
+                .is_some_and(|rest| rest.starts_with('/'))
+    }) {
+        return Some(&override_.license);
     }
-    seen
+    (!workspace.is_empty()).then_some(workspace)
+}
+
+/// Whether a crate is one a user may install by name.
+fn is_product(relative: &str, config: &Config) -> bool {
+    config.publish_crates.iter().any(|path| relative == *path)
+        || config.publish_families.iter().any(|family| {
+            let family = family.trim_end_matches('/');
+            relative
+                .strip_prefix(family)
+                .is_some_and(|rest| rest.starts_with('/'))
+        })
 }
 
 #[cfg(test)]

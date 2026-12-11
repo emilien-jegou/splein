@@ -28,7 +28,9 @@ mod vocabulary;
 
 use std::path::Path;
 
-pub use config::{Config, ForbiddenManifestDependency, LadderRung, SpellingEditor};
+pub use config::{
+    Config, ForbiddenManifestDependency, LadderRung, LicenseOverride, SpellingEditor,
+};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Action {

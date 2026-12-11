@@ -35,6 +35,33 @@ impl Package {
             .and_then(Item::as_str)
     }
 
+    /// Whether the package states the licence `expected`.
+    ///
+    /// Two spellings are legal and mean the same thing: `license.workspace = true` inherits the
+    /// workspace's licence, and a literal states it. A package with an inherited licence therefore
+    /// only passes when `expected` *is* the workspace's — a family with its own licence must spell it
+    /// out, because inheriting would quietly give it the wrong one.
+    pub(crate) fn license(&self, expected: &str, inherited: &str) -> Result<(), String> {
+        let Some(license) = self.manifest.get("package").and_then(|package| package.get("license"))
+        else {
+            return Err(format!("no `license` — it is `{expected}`, inherited with `.workspace = true`"));
+        };
+        if let Some(text) = license.as_str() {
+            return if text == expected {
+                Ok(())
+            } else {
+                Err(format!("`{text}` is not `{expected}`"))
+            };
+        }
+        match license.as_table_like().and_then(|table| table.get("workspace")) {
+            Some(_) if expected == inherited => Ok(()),
+            Some(_) => Err(format!(
+                "inherits `{inherited}`, but this crate is `{expected}` — spell it out"
+            )),
+            None => Err(format!("neither `{expected}` nor `license.workspace = true`")),
+        }
+    }
+
     /// Every normal dependency that names a path, as `(package it resolves to, directory)`.
     ///
     /// A registry dependency has no directory, so it is not here: the rules that read this compare

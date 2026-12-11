@@ -138,16 +138,26 @@ pub use riode_primitives as __primitives;
 pub struct App;
 
 mod bundle_props;
+/// The socket half of a remote picture: `fetch_image`, `Fetch` and the transport seam.
+#[cfg(feature = "image-remote")]
+mod image_remote;
 
 /// Application-facing raster-image elements, their asset loader, and the remote door.
 ///
-/// The two halves are the same thing downstream: a baked asset and a fetched picture are both an
+/// The halves are the same thing downstream: a baked asset and a fetched picture are both an
 /// `ImageSource`, so `<img src=…>` does not care which one it was handed. What differs is where the
 /// bytes came from and what bounded them — `load_asset` reads what maio baked, and `fetch_image`
 /// downloads under `ImageLimits` (a transfer cap and two decode caps), because a URL is peer input
 /// and a picture header can claim 40000².
+///
+/// Only the *fetch* is this crate's, and only with the `image-remote` feature: the vocabulary
+/// decodes the bytes it is handed and links no transport, so a peer crate that takes
+/// `riode-primitives` cannot inherit a network. An app that wants network pictures asks for the
+/// feature once and writes the same path either way.
 pub mod image {
     pub use riode_primitives::image::*;
+    #[cfg(feature = "image-remote")]
+    pub use crate::image_remote::{fetch_image, fetch_image_with, Fetch};
 }
 
 pub use image as img;

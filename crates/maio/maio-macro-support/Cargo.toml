@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2021"
 publish = true
 description = "Expansion-time support for maio proc macros: asset resolution, source probing, journal registration"
-license = "OSL-3.0"
+license = "Apache-2.0"
 readme = "README.md"
 
 [dependencies]

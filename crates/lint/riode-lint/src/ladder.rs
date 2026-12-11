@@ -1,11 +1,10 @@
 // Responsibility: Enforces that a dependency edge never points up the crate ladder.
 
-//! `roadmap/crate.md` orders the crates into rungs, and the order is a claim about the code: an
-//! application reads the vocabulary, the vocabulary reads a service toolkit, the toolkit reads the
-//! engine, and the engine reads the grammars. What makes the ladder worth writing down is that it
-//! also forbids the arrow in the other direction — a `riode-core` that reaches for a toolkit crate
-//! is core depending on a consumer of core, and the cycle that follows is discovered by cargo at
-//! the worst possible moment.
+//! `roadmap/crate.md` orders the crates into rungs, and the order is a claim about the code: a
+//! backend reads the vocabulary, the vocabulary reads the engine, and the engine reads the grammars.
+//! What makes the ladder worth writing down is that it also forbids the arrow in the other direction
+//! — a `riode-core` that reaches for a toolkit crate is core depending on a consumer of core, and the
+//! cycle that follows is discovered by cargo at the worst possible moment.
 //!
 //! The rule reads *locations*, not names: every path dependency resolves to a directory, the
 //! directory resolves to a rung, and an edge to a higher rung is the violation. Registry

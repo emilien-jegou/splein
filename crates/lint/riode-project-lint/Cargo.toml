@@ -1,8 +1,9 @@
 [package]
 name = "riode-project-lint"
+license.workspace = true
 version = "0.2.0"
 edition = "2021"
-publish = false
+publish = true
 description = "Internal — Applies riode-lint policy to the Riode workspace"
 
 [dependencies]

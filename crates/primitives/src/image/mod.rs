@@ -76,8 +76,8 @@ mod bake;
 mod load;
 #[cfg(feature = "image")]
 mod pixels;
-#[cfg(feature = "image-remote")]
-mod remote;
+#[cfg(feature = "image")]
+mod decode;
 
 /// Loads a baked image artifact, falling back to the build-time source when the baker has not run.
 #[cfg(feature = "image")]
@@ -85,9 +85,12 @@ pub use load::load_asset;
 /// The Maio processor behind `image:rasterize`: resized, premultiplied RGBA8.
 #[cfg(feature = "image")]
 pub use bake::{register_processors, ImageProcessor};
-/// The remote door: fetch + decode under `ImageLimits`.
-#[cfg(feature = "image-remote")]
-pub use remote::{decode_image, fetch_image, fetch_image_with, Fetch, ImageLimits};
+/// Decoding bytes to the shared source, under `ImageLimits` — the caps a caller with bytes of its
+/// own applies. No socket is opened here: the fetch that produces those bytes is the app crate's
+/// (`riode::image::fetch_image`), because a vocabulary that can reach the network is a vocabulary a
+/// peer crate cannot opt out of.
+#[cfg(feature = "image")]
+pub use decode::{decode_image, ImageLimits};
 
 use crate::config::ImageConfig;
 use riode_core::dsl::primitive::PrimitiveProps;

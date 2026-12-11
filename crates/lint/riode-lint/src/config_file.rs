@@ -5,7 +5,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Deserializer};
 
-use crate::{Config, ForbiddenManifestDependency, LadderRung, SpellingEditor};
+use crate::{Config, ForbiddenManifestDependency, LadderRung, LicenseOverride, SpellingEditor};
 
 /// Optional overrides on top of a base policy. Every key is optional so a
 /// project file can stay tiny.
@@ -40,6 +40,10 @@ struct Patch {
     crate_owners: Option<Vec<String>>,
     #[serde(default, deserialize_with = "some")]
     ladder: Option<Vec<LadderRung>>,
+    #[serde(default, deserialize_with = "some")]
+    crate_license: Option<String>,
+    #[serde(default, deserialize_with = "some")]
+    license_overrides: Option<Vec<LicenseOverride>>,
     #[serde(default, deserialize_with = "some")]
     publish_crates: Option<Vec<String>>,
     #[serde(default, deserialize_with = "some")]
@@ -120,6 +124,12 @@ impl Config {
         }
         if let Some(ladder) = patch.ladder {
             base.ladder = ladder;
+        }
+        if let Some(license) = patch.crate_license {
+            base.crate_license = license;
+        }
+        if let Some(overrides) = patch.license_overrides {
+            base.license_overrides = overrides;
         }
         if let Some(crates) = patch.publish_crates {
             base.publish_crates = crates;

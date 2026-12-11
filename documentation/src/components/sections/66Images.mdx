@@ -198,6 +198,12 @@ transport interrupts its own reads with) are meaningless apart — a cap with no
 slow-drip server is not a bound. `fetch_image_with` also takes the transport, so a caller with its own
 pooling or TLS backend supplies it.
 
+**The socket is the app crate's, not the vocabulary's.** `riode-primitives` decodes the bytes it is
+handed — `decode_image` and the caps above — and links no transport at all, so a peer crate that takes
+the vocabulary to ship its own tags cannot inherit a network by accident. The fetch sits in `riode`
+behind `features = ["image-remote"]`, and everything is spelled the same either way: the feature
+decides whether `riode::image::fetch_image` exists, not where it is written.
+
 ## In React terms
 
 | riode | web |

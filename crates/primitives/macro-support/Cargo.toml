@@ -4,7 +4,7 @@ version = "0.2.0"
 edition = "2021"
 publish = true
 description = "Internal — Token-level utilities the element proc macros share: hole scanning, runtime-path resolution, and the attribute table's answers"
-license = "OSL-3.0"
+license.workspace = true
 
 [dependencies]
 # Token streams and their construction: the same crates both proc-macro halves use, so what crosses

@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2021"
 publish = true
 description = "XDG toolkit hooks for riode: portal settings, trash"
-license = "OSL-3.0"
+license.workspace = true
 
 [dependencies]
 riode-core = { path = "../../core/riode-core", version = "0.2.0" }

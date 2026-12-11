@@ -1,9 +1,10 @@
 [package]
 name = "riode-lint"
+license.workspace = true
 version = "0.2.0"
 edition = "2021"
 description = "Internal — A distributable Rust coding-practice linter (structural policy + Clippy gate)"
-publish = false
+publish = true
 
 [dependencies]
 serde = { workspace = true }

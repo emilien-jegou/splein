@@ -4,7 +4,7 @@ version = "0.2.0"
 edition = "2021"
 publish = true
 description = "Facade for the Aurora UI engine: core runtime, element builders and view! macros under one crate name"
-license = "OSL-3.0"
+license.workspace = true
 readme = "README.md"
 
 [features]
@@ -20,8 +20,11 @@ vec = ["riode-primitives/vec"]
 field = ["riode-primitives/field"]
 scroll = ["riode-primitives/scroll"]
 input = ["riode-primitives/input"]
-# Remote pictures: fetch and decode under `ImageLimits`. The only feature that opens a socket.
-image-remote = ["riode-primitives/image-remote"]
+# Remote pictures: the fetch half of `<img src="https://…">`. The only feature that opens a socket,
+# and it is here rather than in the vocabulary on purpose — `riode-primitives` decodes the bytes it
+# is handed and links no transport, so a peer crate that takes the vocabulary cannot inherit a
+# network. Everything past the fetch (`ImageLimits`, the decode) is still the vocabulary's.
+image-remote = ["image", "dep:riode-toolkit-common", "dep:riode-toolkit-net"]
 # ── the doors an app crate has and a vocabulary cannot ──
 # A window, an event loop, and the terminal escape sequences a real session needs (`winit`,
 # `crossterm`). Off leaves the engine headless, which is what a test harness wants.
@@ -52,6 +55,10 @@ riode-primitives = { path = "../primitives", version = "0.2.0", default-features
 # meaning is that the inspector is a part of the app crate, so an app that turns the feature on
 # reaches it as `riode::inspector::Inspector` and never adds a second dependency.
 riode-inspector = { path = "inspector", version = "0.2.0", default-features = false, optional = true }
+# The remote picture door's transport (`image-remote`). Optional, like everything that opens a
+# socket or a device: a build with no network pictures links neither crate.
+riode-toolkit-common = { path = "../toolkit/riode-toolkit-common", version = "0.1.0", optional = true }
+riode-toolkit-net = { path = "../toolkit/riode-toolkit-net", version = "0.1.0", optional = true }
 
 [lints]
 workspace = true

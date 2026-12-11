@@ -45,7 +45,8 @@ crates/
     inspector/        riode-inspector    internal — the devtools panel
     devkit/           riode-devkit      internal — the hot-reload host image
   primitives/       riode-primitives   public — the vocabulary. features: input, text, scroll,
-                                        image, image-remote, svg, vec, field, devtools
+                                        image, svg, vec, field, devtools. No socket: decoding is
+                                        here, fetching is `riode`'s `image-remote`
     macros/           riode-primitives/macros
     macro-support/    riode-primitives/macro-support   (+ the attribute tables)
     image-task/       riode-primitives/image-task      the spec both halves of the bake share

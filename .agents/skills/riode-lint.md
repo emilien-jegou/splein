@@ -48,9 +48,10 @@ cargo lint --update   # rewrite both baselines; requires explicit user approval
 - `crate-ladder` — a path dependency that points *up* the ladder. Read as locations, not names: the
   edge may go down (`riode → engines → primitives → toolkit → core → grammar`) and never back up,
   and `maio` sits at the bottom so "maio names nothing of riode's" is the same rule.
-- `crate-publish` — a `publish` flag that disagrees with the dependency graph, or no flag at all.
-  A crate in a product's path-dependency closure must be publishable (a published `riode` needs its
-  internals published) and one outside it must not be.
+- `crate-publish` — a missing `publish` flag, or `publish = false`. Every crate in this tree ships:
+  a published `riode` needs its dependencies published, so the flag cannot say "internal".
+- `crate-license` — a licence other than the workspace's `OSL-3.0` (`license.workspace = true`), or a
+  family that inherits when it must spell its own out (`maio` is Apache-2.0).
 - `crate-description` — an internal crate whose description does not start with `Internal — ` and
   then what enables it. That prefix is what keeps a published internal out of sight, since the flag
   cannot say it.

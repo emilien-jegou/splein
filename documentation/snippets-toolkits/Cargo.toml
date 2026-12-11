@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2021"
 publish = false
 description = "The documentation pages the facade cannot compile, checked against the toolkits"
-license = "OSL-3.0"
+license.workspace = true
 
 [dependencies]
 riode = { path = "../../crates/riode" }
