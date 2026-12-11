@@ -1,4 +1,4 @@
-// Responsibility: The namespace arms a bundle's attribute dispatcher carries — `#[props(default_namespace
+// Responsibility: The namespace arms a bundle's attribute dispatcher carries — `#[props(default_ns
 // = "…")]` on the record, and the two doors a namespaced call site comes through.
 
 //! A record declares the namespace it serves (`on`), and its dispatcher answers three shapes:
@@ -25,7 +25,7 @@ pub(crate) fn namespace_ident(namespace: &str) -> syn::Result<syn::Ident> {
     syn::parse_str::<syn::Ident>(namespace).map_err(|_| {
         syn::Error::new(
             proc_macro2::Span::call_site(),
-            format!("`default_namespace = \"{namespace}\"` is not an identifier: a namespace is written before a colon (`on:click`), so it must be one word"),
+            format!("`default_ns = \"{namespace}\"` is not an identifier: a namespace is written before a colon (`on:click`), so it must be one word"),
         )
     })
 }
@@ -38,7 +38,7 @@ pub(crate) fn arms(name: &syn::Ident, namespace: Option<&str>) -> syn::Result<To
             ($ns:ident : $member:ident = $v:expr, syntax = $syntax:path, core = $core:ident) => {
                 ::core::compile_error!(::core::concat!(
                     "`", ::core::stringify!($ns), ":` is a namespace, and `", #name_str,
-                    "` declares none — add #[props(default_namespace = \"...\")] to `", #name_str, "`"
+                    "` declares none — add #[props(default_ns = \"...\")] to `", #name_str, "`"
                 ))
             };
         });

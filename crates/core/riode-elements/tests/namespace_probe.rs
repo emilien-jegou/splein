@@ -4,7 +4,7 @@
 //! A namespace is not the engine's private vocabulary. `on:` happens to be the events a box listens
 //! to, but the rule is general: an attribute name splits at its colon, and the namespace owns the
 //! members it accepts. So a component declares a record
-//! (`#[props(default_namespace = "on")] struct Listener { click, … }`), takes it whole
+//! (`#[props(default_ns = "on")] struct Listener { click, … }`), takes it whole
 //! (`#[expand] on: Listener`), and a caller writes `on:click` against *that component* the same way
 //! it writes it against a box — the member list is resolved inside the component, so nothing at the
 //! call site has to know it.
@@ -32,7 +32,7 @@ mod probe {
 
     /// The events a `Chip` owns: one member per event, the shape the node stores handlers in.
     #[derive(Clone, Props)]
-    #[props(default_namespace = "on")]
+    #[props(default_ns = "on")]
     struct Listener {
         click: Option<Handler<ClickInfo>>,
         pointer_down: Option<Handler<PointerEvent>>,
@@ -160,5 +160,21 @@ mod probe {
         });
 
         assert_eq!(fired.get(), 1, "`onv2:click` reached the record's click member");
+    }
+
+    /// The record publishes what only it knows: which namespace its members belong to, and their
+    /// names in declaration order.
+    ///
+    /// A component's expansion is in another crate and cannot read a record's fields, so the check
+    /// that one member is declared once has to compare two published lists — the arguments' and this
+    /// one. Without the consts, that mistake is only visible as a member that silently does nothing.
+    #[test]
+    fn a_record_publishes_its_namespace_and_its_members() {
+        assert_eq!(Listener::NS, Some("on"));
+        assert_eq!(
+            Listener::MEMBERS,
+            ["click", "pointer_down"],
+            "the field order is the published order"
+        );
     }
 }

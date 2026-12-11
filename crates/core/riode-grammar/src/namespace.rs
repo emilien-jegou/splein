@@ -13,7 +13,7 @@
 //!
 //! What this module deliberately does **not** hold is which namespaces exist. `on` belongs to the
 //! element vocabulary and `text` to the property table, and a component's namespace belongs to its
-//! own `#[props(default_namespace = "…")]` record. This is the rule they share, not their inventory.
+//! own `#[props(default_ns = "…")]` record. This is the rule they share, not their inventory.
 
 /// The colon that separates a namespace from its member.
 pub const SEPARATOR: char = ':';

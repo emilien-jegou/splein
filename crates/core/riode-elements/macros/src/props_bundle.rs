@@ -91,9 +91,9 @@ fn expand_impl(input: DeriveInput) -> syn::Result<TokenStream2> {
         ));
     }
 
-    let namespace = default_namespace(&input)?;
+    let namespace = record_namespace(&input)?;
     let dispatch = dispatch_macro(name, &fields, namespace.as_deref())?;
-    let helpers = helpers(name, vis, &fields, namespace.is_some());
+    let helpers = helpers(name, vis, &fields, namespace.as_deref());
 
     // The helpers are plain code: their paths resolve in THIS crate, so the
     // rewriter maps them (`::riode_elements` → `crate` here, the facade's
@@ -197,22 +197,22 @@ fn dispatch_macro(
     })
 }
 
-/// The namespace a record declares: `#[props(default_namespace = "on")]`.
+/// The namespace a record declares: `#[props(default_ns = "on")]`.
 ///
 /// The declaration is a *default*, not a switch: it says which namespace this record's members
-/// belong to, and it stays inert until an `#[expand]` argument of this type exists. A component
-/// serves the record under that namespace, or under another name with `#[expand(ns = "…")]` — one
-/// type, two names, one member list.
-fn default_namespace(input: &DeriveInput) -> syn::Result<Option<String>> {
+/// belong to, and it stays inert until an `#[prop(expand)]` argument of this type exists. A component
+/// serves the record under that namespace, or under another name with `#[prop(expand, ns = "…")]` —
+/// one type, two names, one member list.
+fn record_namespace(input: &DeriveInput) -> syn::Result<Option<String>> {
     let mut namespace = None;
     for attr in &input.attrs {
         if !attr.path().is_ident("props") {
             continue;
         }
         attr.parse_nested_meta(|meta| {
-            if !meta.path.is_ident("default_namespace") {
+            if !meta.path.is_ident("default_ns") {
                 return Err(meta.error(
-                    "unsupported `#[props(...)]` option; expected `default_namespace = \"…\"`",
+                    "unsupported `#[props(...)]` option; expected `default_ns = \"…\"`",
                 ));
             }
             let value: syn::LitStr = meta.value()?.parse()?;

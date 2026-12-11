@@ -34,7 +34,7 @@ pub fn view(tokens: TokenStream) -> TokenStream {
 /// attribute, `#[grammar(...)]` naming the string form per field. Generates
 /// the bundle's dispatch macro, `gather_into`, and `apply_to`.
 ///
-/// `#[props(default_namespace = "on")]` on the struct adds the namespace the
+/// `#[props(default_ns = "on")]` on the struct adds the namespace the
 /// record serves: a component taking it with `#[expand]` is then called as
 /// `<Chip on:click={…}>`, resolved against that record's own member list.
 #[proc_macro_derive(Props, attributes(grammar, set, props))]

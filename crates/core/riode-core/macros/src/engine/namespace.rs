@@ -2,7 +2,7 @@
 // argument, keyed by the namespace that argument serves.
 
 //! A component takes a record whole (`#[expand] on: Listener`), and the record declares the
-//! namespace its members belong to (`#[props(default_namespace = "on")]`). This module is the
+//! namespace its members belong to (`#[props(default_ns = "on")]`). This module is the
 //! component's half of that: the arm that turns `<Chip on:click={…}>` into a call on the record,
 //! and the arm that refuses a namespace the component does not serve.
 //!

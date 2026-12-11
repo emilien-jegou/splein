@@ -280,7 +280,7 @@ The member is written **kebab** (`on:pointer-down`) and nothing else: `on_click`
 refused by name, and so is `on-click` — the second with a message saying an event is a
 member of the `on` namespace. The namespace is not the engine's private vocabulary: a
 component declares its own record
-with `#[props(default_namespace = "on")]` and takes it with `#[expand] on: Listener`,
+with `#[props(default_ns = "on")]` and takes it with `#[expand] on: Listener`,
 so `<Chip on:click={…}>` resolves against *its* member list. See
 [Components](/docs/components).
 

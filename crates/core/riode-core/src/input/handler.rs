@@ -8,7 +8,7 @@ use super::handlers::Propagation;
 /// One event handler, or the absence of one.
 ///
 /// This is the type a namespace record names its members with when the caller must declare them
-/// (`#[props(default_namespace = "on")] struct Listener { click: Handler<ClickInfo> }`), and the type
+/// (`#[props(default_ns = "on")] struct Listener { click: Handler<ClickInfo> }`), and the type
 /// a node stores them in, deliberately: a record that a component takes whole is the same shape as the
 /// set the router fires, so there is no translation between "what the view declared" and "what the node
 /// holds". A member the caller may leave out is [`Callback`] — the same handler with the absence
@@ -85,7 +85,7 @@ impl<T> Handler<T> {
 ///
 /// ```ignore
 /// #[derive(Props)]
-/// #[props(default_namespace = "on")]
+/// #[props(default_ns = "on")]
 /// struct Listener { click: Callback<ClickInfo> }
 ///
 /// #[component]

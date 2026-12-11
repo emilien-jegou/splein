@@ -237,7 +237,7 @@ use riode::Props;   // the `#[props(...)]` record derive
 
 // one member per event the component accepts
 #[derive(Clone, Props)]
-#[props(default_namespace = "on")]
+#[props(default_ns = "on")]
 pub struct Listener {
     pub click:        Callback<ClickInfo>,        // empty = never declared, and bubbles
     pub pointer_down: Callback<PointerEvent>,
@@ -258,7 +258,7 @@ Four things to know:
 
 - **The argument's name is the namespace it serves.** `#[expand] on: Listener` serves
   the record under `on` because the argument is called `on`; the namespace came from
-  `#[props(default_namespace = "on")]` on the record, and the argument is how the
+  `#[props(default_ns = "on")]` on the record, and the argument is how the
   component reaches it.
 - **The setter takes the closure a view would write**, so the call site spells an event
   exactly as it would on an element — `<Chip on:click={move |_: &ClickInfo| …} />`.

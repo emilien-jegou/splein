@@ -10,8 +10,9 @@ pub(crate) fn helpers(
     name: &syn::Ident,
     vis: &syn::Visibility,
     fields: &[BundleField],
-    namespaced: bool,
+    namespace: Option<&str>,
 ) -> TokenStream2 {
+    let namespaced = namespace.is_some();
     let gathers = fields.iter().map(|f| {
         let (f, optional) = (&f.name, f.optional);
         if optional {
@@ -105,6 +106,18 @@ pub(crate) fn helpers(
             }
         }
     });
+    let ns_lit = match namespace {
+        Some(namespace) => quote! { ::std::option::Option::Some(#namespace) },
+        None => quote! { ::std::option::Option::None },
+    };
+    let member_lits: Vec<String> = fields
+        .iter()
+        .map(|f| f.name.to_string())
+        .collect();
+    let member_lits = member_lits.iter().map(|name| {
+        let lit = syn::LitStr::new(name, proc_macro2::Span::call_site());
+        quote! { #lit }
+    });
     let doc_gather = format!("Copies every `Some` field of this `{name}` into `target` — what a `{{..bundle}}` spread onto a component tag expands to (T6.2).");
     let doc_new = format!("A `{name}` with every field `None`.");
     let defaults = fields.iter().map(|f| {
@@ -153,6 +166,17 @@ pub(crate) fn helpers(
             pub fn new() -> Self {
                 ::core::default::Default::default()
             }
+
+            /// The namespace this record's members belong to, or `None` for a record that answers no
+            /// namespace (a paint bundle).
+            ///
+            /// Published because a component cannot see a record's fields: the expansion that takes
+            /// the record whole is in another crate, and the check that a member is declared once
+            /// needs both lists — this one, and the arguments' own.
+            pub const NS: ::std::option::Option<&'static str> = #ns_lit;
+
+            /// The member names this record answers, in declaration order.
+            pub const MEMBERS: &'static [&'static str] = &[#(#member_lits),*];
         }
     };
     quote! {

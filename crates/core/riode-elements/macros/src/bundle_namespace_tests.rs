@@ -43,7 +43,7 @@ fn a_record_without_a_namespace_says_so() {
     let tokens = generated(None);
 
     assert!(tokens.contains("declares none"), "{tokens}");
-    assert!(tokens.contains("default_namespace"), "{tokens}");
+    assert!(tokens.contains("default_ns"), "{tokens}");
     assert!(!tokens.contains("Listener_attrs !"), "{tokens}");
 }
 

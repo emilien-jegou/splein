@@ -7,7 +7,7 @@ use riode::Props;   // the `#[props(...)]` record derive
 
 // one member per event the component accepts
 #[derive(Clone, Props)]
-#[props(default_namespace = "on")]
+#[props(default_ns = "on")]
 pub struct Pg38_F8_Listener {
     pub click:        Callback<ClickInfo>,        // empty = never declared, and bubbles
     pub pointer_down: Callback<PointerEvent>,

@@ -665,6 +665,18 @@ Ten page defects came out of the half that had never been compiled:
 
 ## Queued from features
 
+- [ ] **`01ViewMacro` / the component pages — how a prop is declared, and how it joins a namespace.**
+  `props.md` settled the spelling 2026-12-18 (the code follows): one `#[prop(...)]` family for what an
+  argument and a bundle field are (`expand`, `ns`, `name`, `grammar`, `set`), a member declared where the
+  prop is (`#[prop(ns = "on", name = "scroll")]` → `on:scroll`) so one callback no longer costs a record,
+  a record declaring `#[props(default_ns = "on")]` and publishing its members, the collision between the
+  two being a compile error, and `_` refused in an attribute name (`thumb-fill`, never `thumb_fill`). No
+  page teaches any of it: the component page shows `#[component]` and plain props, and nothing explains
+  when a record is the right shape and when one annotated prop is. It needs: the five options in one
+  table; the two namespace routes side by side, with the rule that a record forwards a whole vocabulary
+  while an annotated prop adds one member, and that neither can shadow the other because the collision
+  is a compile error; and the spelling rule, one attribute name in kebab, underscored names refused.
+
 - [ ] **`08Scroll` — the overlay's fade, and the thickness that follows the pointer.** `scroll.md`
   landed the appearance rule 2026-12-10: `FADE_DELAY` is 2 s of idle *wherever the pointer is*, only
   a pointer over the bar holds it, and the bar eases from 8 px to 11 px (`LAMBDA_THICK`, τ = 60 ms)
