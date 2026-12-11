@@ -14,6 +14,96 @@ from inside a `Computed` would report *evaluations*, not landings, because a com
 re-evaluated several times in one frame. The window's states are already readable through
 `area.visible` and the segment it builds; a line nobody consumes is not a diagnostic.
 
+## p1 — macOS scrollbar parity
+
+Three gaps between what a native scroll view does and what `<ScrollView>` does, all met by an app
+author on the day they put a viewport in a page. Behaviour and appearance are argued from the
+platform's own settings panes and AppKit's scroll views; the numbers are the owner's to confirm on
+screen, which is why each gate names what the test asserts and what nobody has looked at.
+
+- [ ] 🧱 **The viewport answers the browser's key table, whether or not the app wants it, and keeps
+  the key from the app.** `on:key` is registered unconditionally on the scroll node
+  (`gesture.rs`), and `ScrollBindings::key` returns `Propagation::Stop` for everything it knows —
+  arrows, PageUp/Down, Space, Shift-Space, Home, End. There is no way to decline, and the table is
+  the browser's: Option+arrow and Cmd+Up/Down do nothing, while macOS gives them meaning (Safari and
+  Preview page on Option+arrow; Cmd+Up/Cmd+Down go to the ends; Fn+arrow never reaches a client
+  because the OS delivers PageUp/PageDown).
+  - Why: a list nested in a page cannot decline paging, so an app's own Cmd+Down or Space binding is
+    dead under any viewport on the focus path; and the larger-step keys a person expects from every
+    native scroll view are missing.
+  - Where: `scroll/view.rs` (the prop), `scroll/gesture.rs` (registration), `scroll/bindings.rs::key`
+    (the table).
+  - Gate: probes over `ScrollBindings::key` — `keys=false` bubbles every code it would otherwise
+    take, Option+arrow pages the leading channel, Cmd+Up/Cmd+Down land the ends, and a viewport with
+    no measured extent still bubbles the page keys it cannot honour. The *feel* of a larger step is
+    the owner's eye.
+  - The prop is opt-out, not opt-in: a viewport that scrolls by keyboard is what an author already
+    has, and every app written before today keeps it.
+  ```rust
+  // before — every viewport on the focus path consumes the keys it knows
+  <ScrollView axis="y" h="fill">…</ScrollView>
+
+  // after — the same viewport, declining the keyboard unless it holds focus itself
+  <ScrollView axis="y" h="fill" keys=false>…</ScrollView>
+  ```
+
+- [ ] 🌀 **A click in the track always pages toward the pointer; macOS has two answers, a modifier,
+  and a repeat.** System Settings → Appearance → *Click in the scroll bar to* is either "Jump to the
+  next page" (AppKit's default) or "Jump to the spot that's clicked"; **Option inverts** whichever is
+  chosen for one click; and a **held** click repeats the step until release or until the thumb
+  catches up. Ours pages, ignores every modifier, and does not repeat. A two-axis viewport is worse:
+  `click` reads only the leading channel, so clicking the bottom bar pages *y*.
+  - Why: the track is the one part of the bar a thumb cannot reach, and the only part whose meaning
+    the platform lets a person choose. Reading the wrong axis makes the bottom bar a control that
+    moves something else.
+  - Where: `scroll/bindings.rs::click` (both the preference and the axis), `input/event.rs`
+    (`ClickInfo` carries no modifier), and a hold-repeat schedule in the clamp ticker.
+  - Gate: probes — a spot click lands the offset the pointer named, an option click inverts the
+    configured preference, a held click advances twice as far as a tap, and the edge that was
+    clicked decides the channel of a two-axis viewport.
+  - Needs: a modifier on `ClickInfo` (public input surface — the same shape as `WheelInfo.precise`:
+    the platform knows it and the viewport cannot) and a repeat clock, which `ScrollPump` already
+    owns.
+  ```rust
+  // before — page-toward-the-pointer, always, on the leading channel
+  <ScrollView axis="both" h="fill">…</ScrollView>
+
+  // after — the platform's two settings, and the modifier that inverts either
+  <ScrollView axis="both" h="fill" track_click=TrackClick::Spot>…</ScrollView>
+  ```
+
+- [ ] 🌀 **The bar never thickens, and anything hovering the viewport holds it open.** The opacity
+  target is pinned to full while the *viewport's* own enter/leave says the pointer is inside it, so
+  the bar stays lit while a pointer rests anywhere over the content; the thumb's width is the
+  constant `THUMB_WIDTH`, so hovering the bar itself changes nothing. macOS fades the overlay a
+  couple of seconds after the scroll stops wherever the pointer is, keeps it while the pointer is
+  over the *bar*, and thickens it while there (the hover also widens the area that grabs).
+  - Why: a permanent bar over content is the classic overlay-scrollbar bug — it reads as a permanent
+    ("Always") bar, and the feedback that the bar is grabbable never arrives.
+  - Where: `scroll/clamp.rs` (the opacity target and a width signal), `scroll/thumb.rs` (a bar-strip
+    hover zone rather than the pill's own box), `scroll/mod.rs` (the consts: `THUMB_WIDTH`,
+    `FADE_DELAY`), `scroll/gesture.rs` (stop wiring the viewport's hover to the bar).
+  - Gate: probes over the fade rule at three pointer states — nothing hovered (fades after
+    `FADE_DELAY`), the viewport hovered (still fades), the bar hovered (holds and thickens) — plus
+    the owner's eye for the thickness and the timing.
+  - The width has to animate through the clamp ticker, not be two constants: macOS eases it, and a
+    bar that jumps between two widths reads as a glitch on a 120 Hz display.
+
+## p2 — the shape is wrong, and the fix is larger
+
+- [ ] 🧱 **`Scrollbar::Auto` cannot tell a mouse from a trackpad.** macOS's default setting is
+  *Automatically based on mouse or trackpad*: permanent bars when the last input was a wheel,
+  overlays when it was a trackpad. Ours has one `Auto`, and it always behaves like the trackpad.
+  - Why: a person with a wheel mouse has no way to get the always-visible bar they configured the
+    system for, and an author cannot offer the choice without a second prop that lies.
+  - Where: `scroll/handle.rs` (`Scrollbar`), `runner/pointer.rs` (the only place that knows which
+    device delivered the last event), `scroll/clamp.rs` (the fade rule).
+  - Gate: a probe that a wheel event flips the resolved bar to permanent and a precise delta flips it
+    back, and the owner's eye on the transition.
+  - Needs: a platform preference (the system setting) as well as the last-device fact — the first
+    without the second is a guess about the machine, and the second without the first overrides an
+    explicit "Always".
+
 ## The prerequisite the publication rests on
 
 `<scroll>` publishes on the **viewport node itself**, and that node is a `GroupDef`. It cannot
