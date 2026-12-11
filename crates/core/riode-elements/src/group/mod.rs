@@ -172,7 +172,6 @@ pub struct GroupElement {
 pub mod col;
 pub mod flow_props;
 pub mod row;
-pub mod viewport;
 pub mod text_props;
 
 pub use flow_props::GroupFlowProps;

@@ -1,5 +1,4 @@
 // Responsibility: Handling nested RSX blocks inside attribute positions.
-use std::collections::HashSet;
 
 use super::ast::{element_expr, node_name_string};
 use super::flow::FlowTables;
@@ -20,7 +19,7 @@ pub(crate) fn nested_element_value(body: &TokenStream2) -> TokenStream2 {
     flow.warn();
     let config = rstml::ParserConfig::default()
         .recover_block(true)
-        .raw_text_elements(HashSet::from(["svg"]));
+        .raw_text_elements(riode_macro_support::schema::tags::raw_text_tags().collect());
     let parser = rstml::Parser::new(config);
     let (nodes, errors) = parser.parse_recoverable(rewritten).split_vec();
     let mut out = quote! {};

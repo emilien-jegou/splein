@@ -1,4 +1,4 @@
-// Responsibility: Uniform lowering for every lowercase tag: `tag::build()` plus attribute setters, the axes splat, and child wiring.
+// Responsibility: Uniform lowering for every element tag: its item's `build()` plus attribute setters, the axes splat, and child wiring.
 
 use super::ast::{condition_expression, node_name_string, Element, EngineContext};
 use super::children::children_segments_vec;
@@ -7,6 +7,7 @@ use super::prop_value::lower as lower_prop_value;
 use crate::primitives::attr::{attr_method, attr_method_at, attr_value_tokens, strip_braces};
 use proc_macro2::TokenStream as TokenStream2;
 use quote::{format_ident, quote};
+use riode_macro_support::schema::tags;
 use rstml::node::{KeyedAttributeValue, Node, NodeAttribute};
 use std::collections::HashMap;
 use syn::spanned::Spanned;
@@ -45,40 +46,41 @@ pub(crate) fn is_engine_owned(key: &str) -> bool {
         || riode_macro_support::schema::is_namespaced(key)
 }
 
-/// Whether a tag is one of the container tags: `<g>`, its long spelling, and the two flow
-/// presets. They share one element, one prop table and one lowering — only the main axis
-/// baked into `<col>`/`<row>` differs.
+/// Whether a tag is one of the container tags, per the tag table: `<g>`, its long spelling and the
+/// two flow presets share one element, one prop table and one lowering — only the main axis baked
+/// into `<col>`/`<row>` differs, and the table's `AXIS_PRESET` flag is that difference.
+///
+/// One list, in `schema`: a tag that gained the container surface here and not there would lower its
+/// children as elements but type-check its props as a container.
 pub(crate) fn is_group_tag(tag: &str) -> bool {
-    // One list, in `schema`: a tag that gained the container surface here and not there
-    // would lower its children as elements but type-check its props as a container.
-    riode_macro_support::schema::is_group_tag(tag)
+    tags::group_tag(tag)
 }
 
 fn is_text_named_prop(key: &str) -> bool {
     key.starts_with("text_")
 }
 
-/// Whether a tag is a component: everything the builtin element list does not name.
+/// Whether a tag is a component: everything the element table does not name *as an element*.
 ///
-/// The DSL reads a tag by its spelling, so this is the same rule the lowering uses to decide
-/// between an element builder and a component record — not a second opinion about it.
+/// The DSL reads a tag by the table, not by its spelling, so this is the same rule the lowering uses
+/// to decide between an element builder and a component record — not a second opinion about it — and
+/// a lowercase component is a component like any other.
 pub(crate) fn is_component_tag(tag: &str) -> bool {
-    !is_builtin_element(tag)
+    !tags::element_tag(tag)
 }
 
-/// Whether a tag is one of the four leaves: a node that draws itself and mounts no children.
+/// Whether a tag is one of the leaves: a node that draws itself and mounts no children.
 ///
 /// A leaf shares the paint vocabulary with a box (a layer carries the same bundle), and nothing
 /// else: it has no children to lay out and no surface to hang a material on.
 fn is_leaf_tag(tag: &str) -> bool {
-    matches!(tag, "img" | "image" | "svg" | "vec")
+    tags::leaf_tag(tag)
 }
 
-fn is_builtin_element(tag: &str) -> bool {
-    matches!(
-        tag,
-        "g" | "group" | "col" | "row" | "scroll" | "text" | "img" | "image" | "svg" | "vec" | "portal"
-    )
+/// Whether the tag table ships this tag as an element, so its item is named by the table rather than
+/// by the call site.
+pub(crate) fn is_builtin_element(tag: &str) -> bool {
+    tags::element_tag(tag)
 }
 
 fn reject_longhand(target: &str, name: &str, span: impl quote::ToTokens) -> syn::Result<()> {
@@ -112,12 +114,12 @@ fn reject_flow(
         if conditional {
             return Ok(());
         }
-        if is_group_tag(target) && !matches!(target, "g" | "group") {
+        if is_group_tag(target) && tags::axis_preset_tag(target) {
             format!("view!: `<{target}>` already states its main axis; drop `{name}`")
         } else {
             format!("view!: `{name}` is not an attribute: state the axis with `<col>` or `<row>`")
         }
-    } else if riode_macro_support::schema::flow_property(name) && matches!(target, "g" | "group") {
+    } else if riode_macro_support::schema::flow_property(name) && tags::axisless_group_tag(target) {
         format!(
             "view!: `{name}` states how a container's children flow, so it belongs to \
              `<col>`/`<row>`, not `<{target}>`"
@@ -139,7 +141,7 @@ fn reject_viewport(
     name: &str,
     span: impl quote::ToTokens,
 ) -> syn::Result<()> {
-    if target == "scroll" || !riode_macro_support::schema::viewport_property(name) {
+    if tags::viewport_tag(target) || !riode_macro_support::schema::viewport_property(name) {
         return Ok(());
     }
     Err(syn::Error::new_spanned(
@@ -293,7 +295,7 @@ fn lower_conditional_attributes(
                         ),
                     ));
                 }
-                if target == "text" && !is_text_named_prop(&method) {
+                if tags::text_tag(target) && !is_text_named_prop(&method) {
                     return Err(syn::Error::new_spanned(
                         &attr.key,
                         format!(
@@ -318,7 +320,7 @@ fn lower_conditional_attributes(
                 let condition = parent_condition.as_ref().ok_or_else(|| {
                     syn::Error::new_spanned(attr, "view!: missing conditional predicate")
                 })?;
-                if target == "text" {
+                if tags::text_tag(target) {
                     // The marker lives in `text::props`, resolved absolutely for the same reason the
                     // static path resolves it that way: the author writes the name, not the import.
                     let elements = riode_macro_support::runtime_paths::elements_path();
@@ -498,7 +500,7 @@ fn scan_attributes(tag: &str, el: &Element) -> syn::Result<AttributeScan> {
         // *method*: `text:text_shadow` and `text_text_shadow` are one prop, so the check has to be on
         // the resolved name or the namespaced spelling becomes a setter call that does not exist.
         let is_named_prop = (is_group_tag(tag) && !is_builtin)
-            || (tag == "text" && is_text_named_prop(&method));
+            || (tags::text_tag(tag) && is_text_named_prop(&method));
         // The name the prop is declared under is the resolved method, never the written word:
         // `my-prop=` declares `my_prop`, and `text:color=` and `text_color=` are one prop.
         let prop_name = method.clone();
@@ -632,7 +634,7 @@ fn apply_attributes(
             continue;
         }
         if let NodeAttribute::Conditional(conditional) = a {
-            if !(is_group_tag(tag) || tag == "text") {
+            if !(is_group_tag(tag) || tags::text_tag(tag)) {
                 return Err(syn::Error::new_spanned(
                     conditional,
                     "view!: conditional declarations are unsupported on this element",
@@ -681,7 +683,7 @@ fn apply_attributes(
             out = quote! { #out.prop::<#marker>(#value) };
             continue;
         }
-        if tag == "text" && is_text_named_prop(&method_name) {
+        if tags::text_tag(tag) && is_text_named_prop(&method_name) {
             // The marker is a type, and it lives in `text::props` — resolved absolutely, because a
             // bare `prop::<text_shadow>` made the author import the marker struct to write the
             // attribute at all. `view!` names the type; the author names the value.
@@ -719,7 +721,7 @@ fn apply_attributes(
         let method = format_ident!("{}", method_name);
         let val = attribute_value(tag, tag_ident, attr, scan.src_lit.as_ref())?;
         if matches!(attr.possible_value, KeyedAttributeValue::None)
-            && matches!(key.as_str(), "col" | "row")
+            && tags::axis_preset_tag(&key)
         {
             out = quote! { #out.#method() };
         } else {
@@ -767,7 +769,7 @@ fn attribute_value(
     crate::primitives::attr::refuse_unbraced_struct_literal(key, attr)?;
     if matches!(attr.possible_value, KeyedAttributeValue::None) {
         return Ok(match key {
-            "col" | "row" => quote! {},
+            _ if tags::axis_preset_tag(key) => quote! {},
             _ => quote! { true },
         });
     }
@@ -805,7 +807,7 @@ fn append_children(
     // pixels at expansion time, riding the same `ImageSource` an `<img src>`
     // would (the config makes the body a `RawText`, so tag children never
     // lower here).
-    if tag == "svg" {
+    if tags::bakes_markup_tag(tag) {
         let markup = el
             .children
             .iter()
@@ -822,7 +824,7 @@ fn append_children(
     // T5.3: a <text> with children is one paragraph. The string children
     // concatenate in source order and a <span ...> child contributes its
     // text with a style scoped to exactly the bytes it adds.
-    if tag == "text"
+    if tags::text_tag(tag)
         && el.children.iter().any(|c| {
             matches!(c, Node::Element(e) if node_name_string(e.name()) == "span")
         })
@@ -863,7 +865,7 @@ fn append_children(
     // A portal does not own its children: they are routed through a handle, so
     // they stay segments (control flow included) and are flattened in the
     // authoring scope, where their hooks and signal reads belong.
-    if tag == "portal" {
+    if tags::runtime_tag(tag) {
         let kids = children_segments_vec(&el.children, flow)?;
         return Ok(quote! { #out.child_segments(#kids) });
     }
@@ -897,35 +899,29 @@ fn append_children(
     Ok(quote! { #out.child_segments(#kids) })
 }
 
+/// The Rust item a tag names, from the table: an element's module, resolved absolutely so the caller
+/// imports nothing.
+///
+/// The base crate is a row's own fact — `<portal>` is a runtime element and every other shipped tag
+/// lives with the elements — and an unnamed tag keeps its bare name, which the call site resolves.
+pub(crate) fn tag_item(tag: &str) -> TokenStream2 {
+    let Some(row) = tags::tag(tag) else {
+        let ident = format_ident!("{}", tag);
+        return quote! { #ident };
+    };
+    let item: syn::Path = syn::parse_str(row.item).expect("a tag row's item is a path");
+    if tags::runtime_tag(tag) {
+        let runtime = riode_macro_support::runtime_paths::facade_path();
+        quote! { #runtime::#item }
+    } else {
+        let elements = riode_macro_support::runtime_paths::elements_path();
+        quote! { #elements::#item }
+    }
+}
+
 pub(crate) fn expand(cx: EngineContext) -> syn::Result<TokenStream2> {
     let tag = node_name_string(cx.el.name());
-    // Builtin element modules are reached through the resolved elements path
-    // (`g`, `svg`, `text`, `img`), never the bare tag: the caller may be
-    // inside the elements crate itself, where the tag is not in scope.
-    // Third-party tags keep the bare tag: the call-site import resolves them.
-    let tag_ident: TokenStream2 = if is_builtin_element(&tag) {
-        let elements = riode_macro_support::runtime_paths::elements_path();
-        match tag.as_str() {
-            // The tag is not the module: `img` is the `<image>` tag, and `<scroll>` is the
-            // viewport preset of the group element, which lives with the other presets.
-            "image" => quote! { #elements::img },
-            "scroll" => quote! { #elements::group::viewport },
-            // `<portal>` is a core element, not an elements widget: it routes
-            // children through a handle and owns no props of the element
-            // domain, so it addresses the runtime crate directly.
-            "portal" => {
-                let runtime = riode_macro_support::runtime_paths::facade_path();
-                quote! { #runtime::dsl::portal }
-            }
-            other => {
-                let module = format_ident!("{}", other);
-                quote! { #elements::#module }
-            }
-        }
-    } else {
-        let ident = format_ident!("{}", tag);
-        quote! { #ident }
-    };
+    let tag_ident = tag_item(&tag);
     let scan = scan_attributes(&tag, cx.el)?;
     let declares = |name: &str| {
         cx.el.attributes().iter().any(|attribute| {
@@ -952,14 +948,6 @@ pub(crate) fn expand(cx: EngineContext) -> syn::Result<TokenStream2> {
                  starts from and `timeline=\"view entry 0% cover 40%\"` is the band of scrolling \
                  that drives it; a box with only one of the two never moves."
             ),
-        ));
-    }
-    let states_axis = declares("axis");
-    if tag == "scroll" && !states_axis {
-        return Err(syn::Error::new(
-            cx.el.name().span(),
-            "view!: `<scroll>` needs `axis=` — `\"vertical\"`, `\"horizontal\"`, `\"both\"` or \
-             `\"none\"`. A viewport that cannot say which way it scrolls is the shape this tag removes.",
         ));
     }
     let mut prop_checks: Vec<TokenStream2> = scan

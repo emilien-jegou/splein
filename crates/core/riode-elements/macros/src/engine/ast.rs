@@ -161,6 +161,68 @@ fn retired_flow_tag(tag: &str) -> Option<&'static str> {
     })
 }
 
+fn is_lowercase(tag: &str) -> bool {
+    tag.chars().next().is_some_and(|c| c.is_lowercase())
+}
+
+/// One tag as a Rust name: kebab is snake, the way an attribute name is normalized, and a spelling no
+/// identifier can carry is refused here rather than becoming a `format_ident!` panic.
+fn tag_ident_at(tag: &str, span: proc_macro2::Span) -> syn::Result<syn::Ident> {
+    let word = tag.replace('-', "_");
+    syn::parse_str::<syn::Ident>(&word).map_err(|_| {
+        syn::Error::new(
+            span,
+            format!("view!: `<{tag}>` is not a Rust name, so no component can be spelled with it"),
+        )
+    })
+}
+
+/// The three Rust items a component tag names: the carrier whose `build()` reads its attributes, its
+/// props record, and its attribute dispatch macro.
+///
+/// A tag's own name answers all three (`Slider` → `SliderProps`, `Slider_attr`), and a tag the table
+/// ships answers them from its row — the row names the carrier, and the record beside it and the
+/// dispatch at the crate root follow the same convention, which is the `#[component]` macro's. The
+/// row is addressed absolutely, so a shipped component is importable the way an element is and its
+/// own Rust names stay the ones its module uses.
+fn component_items(tag: &str, span: proc_macro2::Span) -> syn::Result<ComponentItems> {
+    let Some(row) = riode_macro_support::schema::tags::tag(tag) else {
+        let ident = tag_ident_at(tag, span)?;
+        let props = format_ident!("{}Props", ident);
+        let attr = format_ident!("{}_attr", ident);
+        return Ok(ComponentItems {
+            carrier: quote! { #ident },
+            props: quote! { #props },
+            attr: quote! { #attr },
+        });
+    };
+    let elements = riode_macro_support::runtime_paths::elements_path();
+    let carrier: syn::Path = syn::parse_str(row.item).expect("a tag row's item is a path");
+    let mut props = carrier.clone();
+    let (Some(last), Some(props_last)) = (carrier.segments.last(), props.segments.last_mut())
+    else {
+        unreachable!("a path always has a segment")
+    };
+    // The dispatch stays a bare name: a `#[macro_export]` macro of the crate the expansion is
+    // happening in cannot be named by path (`macro-expanded macro_export macros from the current
+    // crate cannot be referred to by absolute paths`), and the caller's scope carries it — the
+    // prelude exports every shipped component's dispatch, so an app imports nothing extra.
+    let attr = format_ident!("{}_attr", last.ident);
+    props_last.ident = format_ident!("{}Props", last.ident);
+    Ok(ComponentItems {
+        carrier: quote! { #elements::#carrier },
+        props: quote! { #elements::#props },
+        attr: quote! { #attr },
+    })
+}
+
+/// The three items one component tag answers with, as paths the lowering can splice.
+struct ComponentItems {
+    carrier: TokenStream2,
+    props: TokenStream2,
+    attr: TokenStream2,
+}
+
 pub(crate) fn element_expr(el: &Element, flow: &FlowTables) -> syn::Result<TokenStream2> {
     let tag = node_name_string(el.name());
     if let Some(bare) = retired_flow_tag(&tag) {
@@ -177,12 +239,21 @@ pub(crate) fn element_expr(el: &Element, flow: &FlowTables) -> syn::Result<Token
     }
     let cx = EngineContext { el, flow };
 
-    if tag.chars().next().is_some_and(|c| c.is_lowercase()) {
+    // The tag table decides for every tag the elements ship: a row that is not a component lowers as
+    // an element, and the row names the item. A tag the table does not name is the caller's, and the
+    // only thing a proc macro can read about it is its spelling — a lowercase tag is an element module
+    // in scope (`hello::build()` and one setter per attribute), a CamelCase one is a component record.
+    // That is a *convention*, stated here once; what a tag *is* is the table's answer, and this is
+    // only where a tag the table knows nothing about gets read.
+    if riode_macro_support::schema::tags::element_tag(&tag) || is_lowercase(&tag) {
         return super::generic::expand(cx);
     }
 
-    let props = format_ident!("{}Props", tag);
-    let tag_ident = format_ident!("{}", tag);
+    let ComponentItems {
+        carrier: tag_ident,
+        props,
+        attr: attr_macro,
+    } = component_items(&tag, el.name().span())?;
     let mut chain = quote! { #props::builder() };
     // A component publishes its axes by declaring them; the splat belongs on the box in its body,
     // where the state lives. Accepting it here would publish a handle onto nothing.
@@ -256,7 +327,6 @@ pub(crate) fn element_expr(el: &Element, flow: &FlowTables) -> syn::Result<Token
     // `#[expand]` bundles. The syntax and runtime bases are resolved HERE,
     // for this crate context; the dispatch body names neither.
     let core = riode_macro_support::runtime_paths::facade_ident();
-    let attr_macro = format_ident!("{}_attr", tag);
     // A call-site arm on a prop the record does not serve rides the surface wrapper onto the
     // component's own root node (`PaintArm`), where the condition re-evaluates on the paint lane.
     // T6.3: string literals in arms parse through the key's grammar — the

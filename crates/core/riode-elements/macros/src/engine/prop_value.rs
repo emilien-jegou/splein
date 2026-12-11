@@ -102,7 +102,7 @@ pub(super) fn lower(target: &str, key: &str, attr: &KeyedAttribute) -> syn::Resu
     refuse_alpha_digit_color(key, attr)?;
     let method = attr_method_at(attr)?;
     crate::primitives::attr::refuse_unbraced_struct_literal(key, attr)?;
-    if riode_macro_support::schema::is_group_tag(target) {
+    if riode_macro_support::schema::tags::group_tag(target) {
         let literal = string_literal(attr);
         // `text:` carries the text element's grammar: `text:color="#fff"` parses through
         // `text::syntax::color`, the same parser `<text color="#fff">` uses. One grammar,
@@ -138,7 +138,7 @@ pub(super) fn lower(target: &str, key: &str, attr: &KeyedAttribute) -> syn::Resu
     // The two colour slots parse their string grammar even when the value is not a literal, and the
     // names here are the *methods*: `selection-fill=` is the spelling, `selection_fill` the row.
     let text_grammar = string_literal(attr) || method == "selection_fill" || method == "caret_fill";
-    if target == "text" && text_grammar {
+    if riode_macro_support::schema::tags::text_tag(target) && text_grammar {
         let elements = elements_path();
         let grammar = riode_macro_support::schema::group_grammar(key).unwrap_or(Grammar::Group);
         return Ok(grammar_call(
@@ -148,7 +148,7 @@ pub(super) fn lower(target: &str, key: &str, attr: &KeyedAttribute) -> syn::Resu
             attr,
         ));
     }
-    if matches!(target, "img" | "image") {
+    if riode_macro_support::schema::tags::image_tag(target) {
         if let Some(syn::Expr::Lit(syn::ExprLit {
             lit: syn::Lit::Str(value),
             ..

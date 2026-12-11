@@ -8,8 +8,7 @@ use super::bindings::ScrollBindings;
 use super::channel::ScrollAxisChannel;
 use super::clamp::ScrollGesture;
 use super::*;
-use crate::group::GroupElement;
-use crate::view;
+use crate::group::{group, GroupElement};
 use riode_core::dsl::element::Element;
 use riode_core::dsl::element_ref::ElementRef;
 use riode_core::foundation::Size;
@@ -60,22 +59,22 @@ pub(crate) fn scroll_viewport_group(
     let wheel = Rc::clone(&bindings);
     let key = Rc::clone(&bindings);
     let click = Rc::clone(&bindings);
-    let viewport = view! {
-        <scroll
-            axis=axis
-            w=width
-            h=height
-            overscroll=overscroll
-            bind-ref=viewport_ref
-            on:drag-start={move |info: &DragInfo| drag_start.drag_start(info)}
-            on:drag-step={move |info: &DragInfo| drag_step.drag_step(info)}
-            on:drag-end={move |info: &DragInfo| drag_end.drag_end(info)}
-            on:wheel={move |info: &WheelInfo| wheel.wheel(info)}
-            on:click={move |info: &ClickInfo| click.click(info)}
-        >
-            {children}
-        </scroll>
-    };
+    // Built with the builder rather than written as `view! { <scroll …> }`: the tag *is* this
+    // component now, so a tag here would be the body calling itself.
+    let mut viewport = group()
+        .scroll(axis)
+        .w(width)
+        .h(height)
+        .overscroll(overscroll)
+        .bind_ref(viewport_ref)
+        .on_drag_start(move |info: &DragInfo| drag_start.drag_start(info))
+        .on_drag_step(move |info: &DragInfo| drag_step.drag_step(info))
+        .on_drag_end(move |info: &DragInfo| drag_end.drag_end(info))
+        .on_wheel(move |info: &WheelInfo| wheel.wheel(info))
+        .on_click(move |info: &ClickInfo| click.click(info));
+    for child in children {
+        viewport = viewport.child(child);
+    }
     // The keyboard is *registered*, not guarded: a viewport that declines it has no handler for the
     // walk to reach, so an enclosing view or the app's own binding gets the key with no arm running
     // at all. `no-keybinds` is the one opt-out that has to be structural rather than a check.

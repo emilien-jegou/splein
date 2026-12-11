@@ -24,7 +24,7 @@ pub(crate) fn component_when_entries(
     has_axes: bool,
     syntax_base: &TokenStream2,
     core: &TokenStream2,
-    attr_macro: &syn::Ident,
+    attr_macro: &TokenStream2,
     fragments: &mut Vec<TokenStream2>,
 ) -> syn::Result<()> {
     let own = condition_expression(cond, exposed)?;

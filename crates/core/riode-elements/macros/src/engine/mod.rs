@@ -1,5 +1,4 @@
 // Responsibility: Host-agnostic RSX compilation engine, token stream tree lowering, and primitive dispatch.
-use std::collections::HashSet;
 
 pub(crate) mod ast;
 pub(crate) mod child_for;
@@ -40,7 +39,7 @@ pub(crate) fn view_expand(tokens: TokenStream2) -> syn::Result<TokenStream2> {
     flow.warn();
     let config = rstml::ParserConfig::default()
         .recover_block(true)
-        .raw_text_elements(HashSet::from(["svg"]));
+        .raw_text_elements(riode_macro_support::schema::tags::raw_text_tags().collect());
     let parser = rstml::Parser::new(config);
     let (nodes, errors) = parser.parse_recoverable(rewritten).split_vec();
     let mut out = quote! {};

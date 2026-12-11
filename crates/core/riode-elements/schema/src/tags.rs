@@ -1,0 +1,182 @@
+// Responsibility: The tag table — which tags the elements ship, what each one lowers to, and which Rust item answers it.
+
+//! Which tags exist, and what each one is.
+//!
+//! The property table's argument, one level up. Before it can lower a single attribute the `view!`
+//! macro has to answer "what is this tag?" — a container, a leaf, the run element, a portal, the
+//! viewport, or a component of the caller's — and that answer is a fact about the *elements*, not
+//! about the macro. It used to be a `matches!` over eleven literals spread across three files, so a
+//! new element was three edits, and a crate that ships a different vocabulary had nowhere to say so.
+//!
+//! Nothing in the lowering names a tag. A row that is not a component lowers as an element — the row
+//! names the item, so `<img>` and `<image>` are one element and `<scroll>` is the viewport preset
+//! without a single literal in three crates.
+//!
+//! A tag the table does not name is the caller's, and there the spelling is all a proc macro has to
+//! go on: a lowercase tag is an element module in scope (`hello::build()` and one setter per
+//! attribute), a CamelCase one is a component record (`Slider` → `SliderProps`, `Slider_attr`). That
+//! is a convention, and it is the one place a tag's case means anything — what a tag *is* is a row.
+//!
+//! One table, two kinds of row. An element row names the module or item inside the elements crate
+//! (`group`, `img`, `scroll::ScrollView`), because an element's lowering is its own `build()`. A
+//! component row is the same shape: `{item}` is the carrier, `{item}`'s last segment plus `Props` is
+//! the record beside it, and `{Item}_attr` is the dispatch at the crate root. The naming convention
+//! is the `#[component]` macro's, so a row only says where to start.
+
+/// Lowers to a `GroupElement` builder: a box, with or without a flow.
+pub const GROUP: u16 = 1;
+/// Draws itself and mounts no children: the paint bundle, no layout of its own.
+pub const LEAF: u16 = 2;
+/// The run element: its own prop module, its own grammars, one paragraph per tag.
+pub const TEXT: u16 = 4;
+/// Its children are raw text rather than RSX, so the parser reads them verbatim.
+pub const RAW_TEXT: u16 = 8;
+/// A raw-text body is markup baked to pixels at expansion time (`<svg>`).
+pub const BAKES_MARKUP: u16 = 16;
+/// Resolved in the runtime crate, not in the elements crate.
+pub const RUNTIME: u16 = 32;
+/// A component record: a props record, a builder, and an `*_attr` dispatch.
+pub const COMPONENT: u16 = 64;
+/// Takes the image vocabulary (`src`, `fit`, `tint`) rather than the run's.
+pub const IMAGE: u16 = 128;
+/// States its main axis by being itself, so `axis`/`col`/`row` are refused on a static write.
+pub const AXIS_PRESET: u16 = 256;
+/// Is a scroll viewport: it states the vocabulary only a viewport has (`axis`, `overscroll`, …).
+pub const VIEWPORT: u16 = 512;
+
+/// One row: what the tag is, and the item that answers it.
+#[derive(Clone, Copy, Debug)]
+pub struct Tag {
+    /// The tag as written, kebab where the tag is kebab.
+    pub name: &'static str,
+    /// The category flags: `GROUP`, `LEAF`, `TEXT`, `RAW_TEXT`, `BAKES_MARKUP`, `RUNTIME`,
+    /// `COMPONENT`, `IMAGE`, `AXIS_PRESET`, `VIEWPORT`.
+    flags: u16,
+    /// The item, relative to its crate's root — `group`, `img`, `scroll::ScrollView`, `dsl::portal`.
+    ///
+    /// The lowering appends `::build()`, so a component's carrier and an element's module are the
+    /// same kind of path here; what differs is only which crate the path starts in.
+    pub item: &'static str,
+}
+
+macro_rules! tag {
+    ($name:literal, $flags:expr, $item:literal) => {
+        Tag {
+            name: $name,
+            flags: $flags,
+            item: $item,
+        }
+    };
+}
+
+/// Every tag the elements ship, in table order.
+///
+/// The four containers share one lowering (`group`, and the two presets that state their axis), and
+/// `<image>`/`<img>` are one element under two spellings — so a row says which item, not which file.
+pub static TAGS: &[Tag] = &[
+    tag!("g", GROUP, "group"),
+    tag!("group", GROUP, "group"),
+    tag!("col", GROUP | AXIS_PRESET, "col"),
+    tag!("row", GROUP | AXIS_PRESET, "row"),
+    tag!("text", TEXT, "text"),
+    tag!("img", LEAF | IMAGE, "img"),
+    tag!("image", LEAF | IMAGE, "img"),
+    tag!("svg", LEAF | IMAGE | RAW_TEXT | BAKES_MARKUP, "svg"),
+    tag!("vec", LEAF, "vec"),
+    tag!("portal", RUNTIME, "dsl::portal"),
+    // `<scroll>` is the viewport *preset* of the group element: the same item, with the axis that
+    // makes it one. It stays an element row until the machinery that answers a wheel, a key and a
+    // thumb drag can ride a tag without giving up the container surface it wears today.
+    tag!("scroll", GROUP | VIEWPORT, "group"),
+];
+
+/// The row a tag names, or `None` for a tag the elements do not ship.
+pub fn tag(name: &str) -> Option<&'static Tag> {
+    TAGS.iter().find(|row| row.name == name)
+}
+
+/// Whether the row carries this flag. One question, so a new flag needs no new lookup.
+fn has(name: &str, flag: u16) -> bool {
+    tag(name).is_some_and(|row| row.flags & flag != 0)
+}
+
+/// Whether the tag lowers to a `GroupElement` builder.
+pub fn group_tag(name: &str) -> bool {
+    has(name, GROUP)
+}
+
+/// Whether the tag is a container that states no main axis: neither by being `<col>`/`<row>` nor by
+/// carrying a viewport's `axis=`.
+///
+/// This is the `<g>`/`<col>` distinction, and the reason it is one question: the flow vocabulary
+/// (`gap`, `justify`, `items`, `place`) belongs to a container that states an axis, so `gap` on `<g>`
+/// is refused, `gap` on `<col>` is the tag's own fact, and `gap` on `<scroll>` is the axis it wrote.
+pub fn axisless_group_tag(name: &str) -> bool {
+    has(name, GROUP) && !has(name, AXIS_PRESET) && !has(name, VIEWPORT)
+}
+
+/// Whether the tag's own spelling already states the main axis (`<col>`, `<row>`).
+pub fn axis_preset_tag(name: &str) -> bool {
+    has(name, AXIS_PRESET)
+}
+
+/// Whether the tag is one of the four leaves.
+pub fn leaf_tag(name: &str) -> bool {
+    has(name, LEAF)
+}
+
+/// Whether the tag is the run element.
+pub fn text_tag(name: &str) -> bool {
+    has(name, TEXT)
+}
+
+/// Whether the tag reads its children as raw text.
+pub fn raw_text_tag(name: &str) -> bool {
+    has(name, RAW_TEXT)
+}
+
+/// Whether the tag's raw-text body is markup baked at expansion time.
+pub fn bakes_markup_tag(name: &str) -> bool {
+    has(name, BAKES_MARKUP)
+}
+
+/// Whether the tag resolves in the runtime crate rather than the elements crate.
+pub fn runtime_tag(name: &str) -> bool {
+    has(name, RUNTIME)
+}
+
+/// Whether the tag is a component record.
+pub fn component_tag(name: &str) -> bool {
+    has(name, COMPONENT)
+}
+
+/// Whether the tag is a scroll viewport, so the viewport vocabulary is its to state.
+pub fn viewport_tag(name: &str) -> bool {
+    has(name, VIEWPORT)
+}
+
+/// Whether the tag takes the image vocabulary.
+pub fn image_tag(name: &str) -> bool {
+    has(name, IMAGE)
+}
+
+/// Whether the tag is one the elements ship as an element (anything but a component).
+pub fn element_tag(name: &str) -> bool {
+    tag(name).is_some_and(|row| row.flags & COMPONENT == 0)
+}
+
+/// Whether the tag states its own extent, so `width`/`height` are longhand for `w`/`h`.
+pub fn sized_tag(name: &str) -> bool {
+    has(name, GROUP | TEXT | LEAF)
+}
+
+/// Every tag whose children are raw text, for a parser that has to be told before it parses.
+pub fn raw_text_tags() -> impl Iterator<Item = &'static str> {
+    TAGS.iter()
+        .filter(|row| row.flags & RAW_TEXT != 0)
+        .map(|row| row.name)
+}
+
+#[cfg(test)]
+#[path = "tags_tests.rs"]
+mod tags_tests;

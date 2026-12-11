@@ -1,5 +1,4 @@
-// Responsibility: The `<g>` property table — every name a container accepts, its category flags and
-// its setter — as the one copy the proc macro and the element crate both read.
+// Responsibility: The element tables — every name a container accepts and every tag the elements ship — as the one copy the proc macro and the element crate both read.
 
 //! Which properties a container has, and what each one is.
 //!
@@ -23,6 +22,7 @@
 
 mod route;
 mod sizes;
+pub mod tags;
 
 pub use route::{group_grammar, text_grammar, Grammar};
 pub use sizes::{size, Size};

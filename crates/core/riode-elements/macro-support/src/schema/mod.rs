@@ -26,15 +26,14 @@ pub fn color_property(name: &str) -> bool {
     )
 }
 
-/// Whether a tag is one of the container tags: `<g>`, its long spelling, and the two flow
-/// presets. Mirrors the engine's predicate; the property table owns its own vocabulary.
-pub fn is_group_tag(target: &str) -> bool {
-    matches!(target, "g" | "group" | "col" | "row" | "scroll")
-}
+// The tag table is the schema's, like the property table beside it: whether a tag is a container, a
+// leaf, the run, the portal or the viewport is a fact about the elements, and the lowering asks it
+// rather than carrying its own list. A tag the table does not name is a component of the caller's.
+pub use riode_elements_schema::tags;
 
 pub fn removed_longhand(target: &str, name: &str) -> Option<&'static str> {
-    let group = is_group_tag(target);
-    let sized = group || matches!(target, "text" | "img" | "image" | "svg");
+    let group = tags::group_tag(target);
+    let sized = tags::sized_tag(target);
     match name {
         "width" if sized => Some("w"),
         "height" if sized => Some("h"),
