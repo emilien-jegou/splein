@@ -48,6 +48,19 @@ fn a_stated_style_resolves_to_itself() {
     }
 }
 
+/// A device change is not a remount: `Automatic` resolves at the question, so the same value answers
+/// the overlay's fade on a trackpad and the permanent bar on a wheel, frame after frame.
+#[test]
+fn automatic_follows_the_device_without_being_remounted() {
+    let style = ScrollerStyle::Automatic;
+    set_scroll_device(ScrollDevice::Trackpad);
+    assert!(style.fades(), "a trackpad gets the overlay, which fades");
+    set_scroll_device(ScrollDevice::Mouse);
+    assert!(!style.fades(), "a wheel gets the bar that stays to be grabbed");
+    assert!(style.shown());
+    set_scroll_device(ScrollDevice::Unknown);
+}
+
 /// The two defaults: a style nobody stated, and a device nobody has scrolled with yet.
 #[test]
 fn the_defaults_are_automatic_and_unknown() {
