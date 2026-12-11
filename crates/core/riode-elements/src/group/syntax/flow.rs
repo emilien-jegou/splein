@@ -216,3 +216,40 @@ bool_props!(
     scrollable => __riode_group_scrollable_prop: "scrollable",
     isolate_children => __riode_group_isolate_children_prop: "isolate_children",
 );
+
+// The bar's style, in the platform's own four words. `automatic` is the device's answer — a wheel
+// gets a permanent bar, a trackpad an overlay — so a page that says nothing still follows the
+// desktop setting the person configured. The aliases are the words the previous enum used
+// (`Visible`, `Auto`), kept here so a reader who learned them lands on the right arm.
+enum_prop!(
+    scrollbar,
+    __riode_group_scrollbar_prop,
+    "scrollbar",
+    "Use `automatic`, `overlay`, `always`, or `hidden`.",
+    {
+        "automatic" => ::riode_elements::scroll::ScrollerStyle::Automatic,
+        "auto" => ::riode_elements::scroll::ScrollerStyle::Automatic,
+        "overlay" => ::riode_elements::scroll::ScrollerStyle::Overlay,
+        "scrolling" => ::riode_elements::scroll::ScrollerStyle::Overlay,
+        "always" => ::riode_elements::scroll::ScrollerStyle::Always,
+        "visible" => ::riode_elements::scroll::ScrollerStyle::Always,
+        "hidden" => ::riode_elements::scroll::ScrollerStyle::Hidden,
+        "never" => ::riode_elements::scroll::ScrollerStyle::Hidden,
+    }
+);
+
+// Where a snapping viewport settles: CSS `scroll-snap-align`'s four words, which is what the type
+// already documents. The literal is checked while compiling — `ScrollSnap::parse` panics in debug on
+// a typo, and a panic is not a diagnostic when the word is right there in the source.
+enum_prop!(
+    snap,
+    __riode_group_snap_prop,
+    "snap",
+    "Use `none`, `start`, `end`, or `center`.",
+    {
+        "none" => ::riode_elements::scroll::ScrollSnap::None,
+        "start" => ::riode_elements::scroll::ScrollSnap::Start,
+        "end" => ::riode_elements::scroll::ScrollSnap::End,
+        "center" => ::riode_elements::scroll::ScrollSnap::Center,
+    }
+);
