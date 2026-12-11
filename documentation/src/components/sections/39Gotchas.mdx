@@ -53,7 +53,7 @@ The three that account for most of the "why is it in a row" reports:
 | `w="50%"` became 0 | the parent had no finite size on that axis — percentages die in unbounded parents |
 | `fill` inside a `fit` parent looks wrong | `fill` claims the room and drags the `fit` parent along |
 | aspect ratio did nothing | height must be `fit`, width must be bounded |
-| `gap_x` spaced vertically | `gap_x` is the *physical* horizontal axis, not the flow axis |
+| `gap-x` spaced vertically | `gap-x` is the *physical* horizontal axis, not the flow axis |
 | `align_h="end"` moved things down | it never existed — `justify` is the **main** axis, `items` the cross axis |
 | child paints outside the rounded card | nothing clips by default — declare `clip` |
 | absolute pinned to the wrong box | absolute anchors to its **direct parent**, always |

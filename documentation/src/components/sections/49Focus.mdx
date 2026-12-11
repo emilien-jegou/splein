@@ -53,9 +53,9 @@ let on_activate = Rc::new(move || save()) as Rc<dyn Fn()>;
 
 Its props: `input` (the controller, threaded explicitly), `name` (a diagnostic
 `&'static str` label — it is not identity, so two stops may share one), `control`
-(the handle that *is* its identity; omit it and the wrapper mints one), `tab_index`,
-`on_activate` (an `Rc<dyn Fn()>`, not a bare closure), `scrollers` (scroll views
-wrapping the control, nearest first, so Tab reveals it), `ring_radius` so the
+(the handle that *is* its identity; omit it and the wrapper mints one), `tab-index`,
+`on-activate` (an `Rc<dyn Fn()>`, not a bare closure), `scrollers` (scroll views
+wrapping the control, nearest first, so Tab reveals it), `ring-radius` so the
 ring follows a rounded box, and `scope` — declared rather than inherited,
 because a component builds before its parent. Two more make the walk order match
 what the user sees:
@@ -190,7 +190,7 @@ text child in another `<text>` element. A clickable/focusable composition is
 still a composition, though: the click handler and `Focusable` supply input
 behavior, not a native button role.
 
-The group API currently accepts explicit `role`, `label`, and `tab_index`
+The group API currently accepts explicit `role`, `label`, and `tab-index`
 declarations. Roles include `button`, `text_input`, `checkbox`, `radio`, `link`,
 `image`, `static_text`, and `toggle`; these are projected into the accessibility
 tree (AT-SPI on Linux). The tree currently includes only explicitly declared

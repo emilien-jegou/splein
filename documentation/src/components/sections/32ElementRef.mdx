@@ -35,7 +35,7 @@ pub fn Page() -> impl IntoElement {
 ```
 
 `use_ref()` hands you an `ElementRef` — a handle created before the element
-exists. `bind_ref` attaches it during reconciliation, once the node id is known;
+exists. `bind-ref` attaches it during reconciliation, once the node id is known;
 the read methods return the frame's published geometry.
 
 | Read | Returns |
@@ -132,13 +132,13 @@ Three things worth knowing before writing one:
 
 | riode | web |
 | :--- | :--- |
-| `use_ref()` + `bind_ref` | `useRef` + `ref` on the element |
+| `use_ref()` + `bind-ref` | `useRef` + `ref` on the element |
 | `rect()` after layout | `getBoundingClientRect()` — but no forced reflow, the frame's geometry is already published |
 
 ## Two ways to write it
 
 The ref is a Rust handle; there is no string spelling. What the tag takes is
-either the `bind_ref` prop or the attribute-position `ref={…}`, which lowers
+either the `bind-ref` prop or the attribute-position `ref={…}`, which lowers
 to the same setter:
 
 ```rust
@@ -244,7 +244,7 @@ whose phase is `Down`. One type covers the whole press-drag-release run, so
 A subscription also makes the node a **target**. A box that has typed listeners
 absorbs the pointer even with no handler slot filled, so
 `ref.subscribe::<ClickInfo>()` fires on any box — a `<g>`, and equally a leaf.
-`ref=` is accepted everywhere `bind_ref` is: `<text ref=r>`, `<img ref=r>`,
+`ref=` is accepted everywhere `bind-ref` is: `<text ref=r>`, `<img ref=r>`,
 `<svg ref=r>` and `<vec ref=r>` bind exactly like `<g ref=r>`, installing
 both the node id and the listener table.
 

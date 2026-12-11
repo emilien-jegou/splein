@@ -147,7 +147,7 @@ attributes written **after** the spread override what the spread carries;
 attributes before it are overridden by it — so a component locks a property by
 writing it after the spread. At the call site, the flat attributes a component
 tag accepts are the ones it can forward to its own box: `w`, `h`, the margins,
-`x`/`y`/`z`, `absolute`, `bind_ref` and the `on:` events. They ride a surface
+`x`/`y`/`z`, `absolute`, `bind-ref` and the `on:` events. They ride a surface
 applied *around* the returned element, after the component's own box, so
 `<Panel w=320 />` beats the `w` the panel wrote. A name outside that set is not a layout attribute of
 the component — and the positional bundle deliberately carries no layout property either.
@@ -179,7 +179,7 @@ and the three destinations are different mechanisms.
   the condition is read, which is why it is not "the else branch wins" — an inert arm cannot override
   anything.
 
-`bind_ref` is the one name that refuses an arm, and it says why:
+`bind-ref` is the one name that refuses an arm, and it says why:
 
 ```
 view!: `if @axis { bind_ref=… }` on a `Panel` tag: a ref binds a *handle* to the box, and a handle is
@@ -187,7 +187,7 @@ an identity rather than a value — it is written unconditionally
 ```
 
 A name the *box* owns is refused, and the refusal says which: `p`, `px`/`py`/`pt`/`pr`/`pb`/`pl`,
-`gap`, `gap_x`/`gap_y`, `anchor`, `aspect_ratio`, `position`. The split is deliberate — the caller owns
+`gap`, `gap-x`/`gap-y`, `anchor`, `aspect-ratio`, `position`. The split is deliberate — the caller owns
 the surface the tag can see (`w`, `h`, the margins, `x`/`y`/`z`, `absolute`), and the component owns
 everything inside its own box, which a call site could not lay out anyway:
 
