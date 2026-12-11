@@ -2,8 +2,7 @@
 
 > `[ ]` open · `[!]` deferred, with the reason · `[?]` unverified · `[PENDING]` awaiting the owner's decision · there is no `[~]` — see `.agents/roadmap-process.md`
 
-`leaks.md` (closed 2026-12-18) fixed what *crosses* the core/elements boundary. This file fixes the
-boundary. The rule:
+`leaks.md` (closed 2026-12-18) fixed what *crosses* a crate boundary; this fixes the boundaries. The rule:
 
 > **Two crates are installable. Every other crate exists because Cargo requires it, is reached
 > through a feature of one of the two, and is documented as internal.**
@@ -24,10 +23,11 @@ the engine without ever naming it.
 | `riode-primitives` | product | the vocabulary: tags, paint stages, input behaviour, field boxes, the image pipeline | a peer takes it without the app layer (`winit`, the runner, the platform) |
 | `riode-core` | internal | the engine: reactive, dsl, layout, scene, routing, app, pipeline, `a11y` | both products depend on it |
 | `riode-core/macros` | internal | `view!` lowering, `#[component]`, `#[context]`, and the surface table | a proc-macro crate cannot be a module |
-| `riode-grammar` | internal | the text grammars: one parser, read by core's `from_str` and the attribute lowering | two owners read it; it names neither one's vocabulary |
+| `riode-grammar` | internal | the text kit, and the grammars for the values core owns (colour, sizing, geometry, spacing, place, grid, transition, timeline) | core's runtime and both products' macros read it |
 | `riode-grammar/macros` | internal | the grammar literals (`transition!("spring:bouncy")`) | proc-macro crate |
 | `riode-primitives/macros` | internal | element arms + prop derives (was `elements/macros` + `prop-macros`) | proc-macro crate |
 | `riode-primitives/macro-support` | internal | the attribute tables, and code two proc-macro crates share | a proc-macro crate exports macros only |
+| `riode-primitives/grammar` | internal | the grammars for the values primitives owns: `paint`, `shadow`, `stroke`, `mask`, `filter`, `drag` | their values are `Paint`/`Shadow`/`Stroke`/`Mask`/`Filter`/`DragSpec`, and a macro crate cannot read the runtime crate they live in |
 | `riode-rsx` | internal | the view-syntax parser (was `rstml`) | a proc-macro crate cannot be a module |
 | `riode-engine-wgpu` | internal | the rasterizer and the chain→WGSL composition | optional dependency: `wgpu` leaves the graph with the feature |
 | `riode-inspector` | internal | the inspector panel (`devtools`) | optional: an app that never opens it pays nothing |
@@ -47,6 +47,7 @@ crates/
                                         image, image-remote, svg, vec, field, devtools
     macros/           riode-primitives/macros
     macro-support/    riode-primitives/macro-support   (+ the attribute tables)
+    grammar/          riode-primitives/grammar          — paint/shadow/stroke/mask/filter/drag
     rsx/              riode-rsx         internal — the view-syntax parser
   core/             riode-core         internal — the engine (was riode-core + riode-a11y)
     macros/           riode-core/macros  (+ the surface table)
@@ -58,9 +59,9 @@ crates/
   bench/ lint/      (unchanged)        tooling
 ```
 
-`crates/core/utils/` holds the one crate that serves *both* owners' machinery and names neither one's
-words — the grammars. It is a rule, not a drawer: anything that names a tag, a paint stage or a
-runtime concept goes to that concept's owner instead.
+`crates/core/utils/` holds a leaf that serves more than one owner's machinery and names no owner's
+words. It is a rule, not a drawer: anything naming a tag, a paint stage or a runtime concept goes to
+that concept's owner.
 
 ## p1 — the surface an app author and a peer author each touch
 
@@ -136,8 +137,16 @@ runtime concept goes to that concept's owner instead.
     folder. Splitting by reader is what removes the last cross-owner concept table.
   - Where: `crates/core/riode-attribute-schema/src/surface.rs` → a module of
     `riode-core/macros/src/engine/`; the rest → `crates/primitives/macro-support/src/table/`.
+  - Same shape, same fix, in `riode-grammar`: its six modules whose *values* live in primitives —
+    `paint` (314 lines), `shadow` (206), `mask` (268), `filter` (140), `stroke` (129), `drag` (200) —
+    move to `crates/primitives/grammar`. The other 2 100 lines stay: `colour` parses `Color`,
+    `sizing` parses `Size`, `geometry` parses `Px`, `transition`/`timeline`/`phases` parse the
+    animation values — all core's — plus the kit (`text`, `error`, `finite`, `spelling`,
+    `namespace`) which names no vocabulary at all. The ladder holds: primitives' grammars depend on
+    core's for the kit, and nothing depends upward.
   - Gate: the crate is gone; `crates/core/macros` names no tag and no element attribute;
-    `cargo test -p riode-core -p riode-primitives` green, including `surface_tests` and the two probes.
+    `cargo test -p riode-core -p riode-primitives` green, including `surface_tests` and the two
+    probes; no module under `crates/core/utils/grammar` names a `Paint`, a `Shadow` or a `DragSpec`.
 
 - [ ] 🧱 **C11 — `riode-image-assets` and `elements/tasks` dissolve into the `<img>` tag.** The four
   parts, and where each belongs:
@@ -170,8 +179,7 @@ runtime concept goes to that concept's owner instead.
   else publishes, its name appears in a macro crate's manifest, and its only reader is the `view!`
   element lowering.
   - Why: a dependency called `rstml` reads as upstream at every `cargo tree` line, and this is not
-    upstream — the fork is where the RSX dialect lives. It sits with its one reader, because nothing
-    else parses RSX.
+    upstream — the fork is where the RSX dialect lives, and it sits with its one reader.
   - Where: `crates/core/rstml/` → `crates/primitives/rsx/`, package `riode-rsx`; the `use rstml::…`
     lines in the element macros.
   - Gate: `grep -rn "rstml" --include=Cargo.toml .` empty; the element macros parse through
@@ -235,8 +243,7 @@ runtime concept goes to that concept's owner instead.
   `crates/maio/` may depend on a `riode-*` crate, and no crate outside `crates/toolkit/` may depend
   on a toolkit crate.
   - Why: C1–C11 are a one-time cleanup; without the rules the twelfth utility crate returns in a
-    month. The third check is the one that keeps `maio` standalone — the property the owner named —
-    instead of trusting the next contributor to remember it.
+    month, and the third check is what keeps `maio` standalone instead of trusting the next author.
   - Where: `crates/riode-lint/src/` (siblings of the module-boundary check).
   - Gate: probes in `riode-project-lint`'s tests: `crates/whatever/foo` is refused with the owner
     list in the message; `publish = true` inside `crates/riode/inspector` is refused; a
@@ -266,18 +273,15 @@ reviewed:
 
 - **Rename churn is the bill, not the code move.** `riode-elements` is named in 46 markdown pages,
   `riode-primitives` in 31, `riode-input` in 25, `riode-shared` in 26 manifests, `riode-facade` in 13
-  pages. Each is a find-and-replace, but the pages that *teach* the architecture are worth rewriting
-  rather than replacing — the ladder is the thing a contributor needs.
+  pages. The pages that *teach* the architecture are worth rewriting rather than replacing.
 - **The lint baseline is path-keyed** (`scripts/riode-project-lint-baseline.txt`), so every move renames
   entries in the same commit or `cargo lint` reports the whole crate as new violations.
-- **`publish` is a chain, not a choice.** `riode` depends on `riode-core`, so a published `riode` needs
-  its internals published whether or not anyone installs them; the descriptions and the `Internal —`
-  prefix are what keep them invisible. Nothing is on crates.io today and no script publishes, so the
-  flag can be flipped freely until the first release — check that before C10 turns it into a failure.
-- **`maio` gains nothing and must not.** It is a standalone asset engine for non-riode projects: the
-  dependency rule points one way (`riode-primitives → maio-core`/`maio-compiler`), and everything
-  riode-shaped about images — the task kind, the spec, the processor, the loader — stays on riode's
-  side. C10 makes that a lint rather than a habit.
+- **`publish` is a chain, not a choice.** A published `riode` needs its internals published whether or
+  not anyone installs them; the descriptions and the `Internal —` prefix are what keep them invisible.
+  No script publishes today, so the flag can be flipped freely until the first release — check that
+  before C10 turns it into a failure.
+- **`maio` gains nothing and must not.** It is a standalone engine for non-riode projects: the edge
+  points one way (`riode-primitives → maio-core`), and everything riode-shaped about images — task
+  kind, spec, processor, loader — stays on riode's side. C10 makes that a lint, not a habit.
 - **`documentation/` compiles its snippets**, so every page that names a crate is a build target: a
-  stale page fails the build rather than lying. That is the good outcome, and it is also why the doc
-  sweep is a real step and not a cosmetic one.
+  stale page fails the build rather than lying. The doc sweep is a real step, not a cosmetic one.
