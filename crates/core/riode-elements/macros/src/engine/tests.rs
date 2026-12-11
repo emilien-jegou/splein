@@ -54,3 +54,31 @@ fn the_control_flow_tags_are_refused_with_the_rust_spelling() {
         );
     }
 }
+
+/// The literal table is keyed by **name**, not by tag.
+///
+/// `<Card axis="y">` used to hand the string over untouched and let the prop's own `From<&str>` parse
+/// it at run time, so a component's vocabulary was whatever happened to implement `From`, and a
+/// wrong word was a log line rather than a compile error. It now lowers through the same
+/// `group::syntax::<name>::__prop!` an element does, which is what lets `<scroll>` become a component
+/// without losing `axis="y"` — and what makes `scrollbar="auto"` one word in one place.
+#[test]
+fn a_component_reads_the_literal_table_by_name() {
+    let rendered = view_expand(TokenStream2::from_str("<Card axis=\"y\" />").unwrap())
+        .unwrap()
+        .to_string()
+        .replace(' ', "");
+    assert!(
+        rendered.contains("group::syntax::axis::__prop!") || rendered.contains("syntax::axis::__prop!"),
+        "a component's `axis=\"y\"` was not parsed by the table: {rendered}"
+    );
+    // A value that is not a literal is still handed over: `axis={live}` is the setter's business.
+    let rendered = view_expand(TokenStream2::from_str("<Card axis={live} />").unwrap())
+        .unwrap()
+        .to_string()
+        .replace(' ', "");
+    assert!(
+        !rendered.contains("syntax::axis::__prop!"),
+        "a non-literal was parsed by the table: {rendered}"
+    );
+}

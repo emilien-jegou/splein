@@ -296,7 +296,7 @@ pub(crate) fn element_expr(el: &Element, flow: &FlowTables) -> syn::Result<Token
                     ));
                 }
                 crate::primitives::attr::refuse_unbraced_struct_literal(&key, attr)?;
-                let val = crate::primitives::attr::attr_value_tokens(attr);
+                let val = value_by_name(&key, attr);
                 let key_tokens = attribute_key(&key, attr)?;
                 chain = quote! { #chain.__attr(#attr_macro!(#key_tokens = #val, syntax = #syntax_base, core = #core)) };
             }
@@ -349,3 +349,47 @@ fn component_axis_write(tag: &str, name: &str, value: &TokenStream2) -> TokenStr
         ).#method().set(#value);
     }
 }
+
+/// A component attribute's value, with the literal table applied by **name**.
+///
+/// The dispatch macro on the other side parses a literal only when the component declared
+/// `#[grammar(...)]` for that argument, and it cannot consult the table at all — `riode-macros` sits
+/// below the schema, which is why the declaration exists. This layer may: the table is a fact about
+/// the *name*, so a name it routes reads the same words on a component as on an element. That is
+/// what lets `<scroll>` become a component without losing `axis="y"`, and what makes a vocabulary
+/// one word in one place instead of one per layer.
+///
+/// What is inherited is the **viewport** vocabulary and nothing else — `axis`, `overscroll`,
+/// `scrollbar`, `snap` — because that is the vocabulary a component that *is* a viewport must keep.
+/// Broader inheritance is a trap the table already demonstrated: `label` is an a11y row, so a
+/// component with a `&'static str` label would have been handed the a11y grammar's `String`. Two
+/// more exclusions are deliberate: a *size* (`w`, `h` — the prop's own type parses it, and the
+/// table's `Sized` grammar answers a `Sizing`) and a namespaced key (`on:` is an event, and its
+/// member list is the namespace's business, not the table's).
+fn value_by_name(key: &str, attr: &rstml::node::KeyedAttribute) -> TokenStream2 {
+    let literal = matches!(
+        crate::primitives::attr::attr_expr(attr),
+        Some(syn::Expr::Lit(syn::ExprLit {
+            lit: syn::Lit::Str(_),
+            ..
+        }))
+    );
+    if !literal || key.contains(':') {
+        return crate::primitives::attr::attr_value_tokens(attr);
+    }
+    let method = crate::primitives::attr::plain_method(key);
+    if !riode_macro_support::schema::viewport_property(&method) {
+        return crate::primitives::attr::attr_value_tokens(attr);
+    }
+    if !matches!(
+        riode_macro_support::schema::group_grammar(&method),
+        Some(riode_macro_support::schema::Grammar::Group)
+    ) {
+        return crate::primitives::attr::attr_value_tokens(attr);
+    }
+    let elements = riode_macro_support::runtime_paths::elements_path();
+    let prop = format_ident!("{}", method);
+    let value = crate::primitives::attr::attr_value_tokens(attr);
+    quote! { #elements::group::syntax::#prop::__prop!(#value) }
+}
+

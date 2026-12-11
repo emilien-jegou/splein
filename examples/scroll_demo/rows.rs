@@ -49,7 +49,7 @@ pub fn ScrollViewRow(label: &'static str, handle: ScrollHandle) -> GroupElement 
                     handle=handle
                     thumb_fill={thumb_ink()}
                 >
-                    <ScrollContent axis="view" />
+                    <ScrollContent kind="view" />
                 </ScrollView>
             </g>
         </row>
@@ -225,7 +225,7 @@ pub fn VRow(index: usize) -> impl IntoElement {
 }
 
 #[component]
-pub fn ScrollContent(axis: &'static str) -> impl IntoElement {
+pub fn ScrollContent(kind: &'static str) -> impl IntoElement {
     view! {
         <col w=1200.0 h={SCROLL_VIEW_ROW_COUNT as f32 * SCROLL_VIEW_ROW_HEIGHT}>
             for i in 0..SCROLL_VIEW_ROW_COUNT {
@@ -235,7 +235,7 @@ pub fn ScrollContent(axis: &'static str) -> impl IntoElement {
                     fill={if i % 2 == 0 { 0xEDEFF3 } else { 0xE2E5EC }}
                 >
                     <text fs=14 color=INK>
-                        {format!("{axis} · row {i:02} — pack my box with five dozen liquor jugs")}
+                        {format!("{kind} · row {i:02} — pack my box with five dozen liquor jugs")}
                     </text>
                 </g>
             }
@@ -249,17 +249,17 @@ pub fn DriftRows(x: Computed<f32>, y: Computed<f32>, xy: Computed<Transform>) ->
         <col w="fill" gap=16>
             <ScrollRow label="X SCROLL">
                 <g absolute scroll-offset-x=x>
-                    <ScrollContent axis="x" />
+                    <ScrollContent kind="x" />
                 </g>
             </ScrollRow>
             <ScrollRow label="Y SCROLL">
                 <g absolute scroll-offset-y=y>
-                    <ScrollContent axis="y" />
+                    <ScrollContent kind="y" />
                 </g>
             </ScrollRow>
             <ScrollRow label="X+Y PAINT">
                 <g absolute transform=xy>
-                    <ScrollContent axis="xy" />
+                    <ScrollContent kind="xy" />
                 </g>
             </ScrollRow>
         </col>
