@@ -676,7 +676,10 @@ Ten page defects came out of the half that had never been compiled:
   component tag (`<Card shadow="…">`) lands on the component's root node. It needs: the five options in one
   table; the two namespace routes side by side, with the rule that a record forwards a whole vocabulary
   while an annotated prop adds one member, and that neither can shadow the other because the collision
-  is a compile error; and the spelling rule, one attribute name in kebab, underscored names refused.
+  is a compile error; and the spelling rule, one attribute name in kebab, underscored names refused —
+  in an attribute, in a `name = "…"`/`default_ns = "…"` declaration, and in the manifest a panel lists
+  (`riode_grammar::spelling::{kebab, kebab_spelling}` is the only translation, so a refusal can no
+  longer print the setter it just refused).
 
 - [ ] **`08Scroll` — the overlay's fade, and the thickness that follows the pointer.** `scroll.md`
   landed the appearance rule 2026-12-10: `FADE_DELAY` is 2 s of idle *wherever the pointer is*, only
