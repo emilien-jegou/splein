@@ -69,7 +69,7 @@ pub fn Page() -> impl IntoElement {
 
     view! {
         <VercelShell
-            eyebrow_label="WEB · 04 — DRAG TO REORDER"
+            eyebrow-label="WEB · 04 — DRAG TO REORDER"
             title="Grab a row, drop it anywhere in the list."
             copy="While held, the row follows the pointer as a compositor transform, so layout never runs. Crossing a row swaps the list once, and every other row springs from where it was to where layout now puts it. All of it is measured, so squashing the window mid-drag stays exact."
         >

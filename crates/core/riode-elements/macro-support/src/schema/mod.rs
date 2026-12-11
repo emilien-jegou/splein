@@ -31,6 +31,22 @@ pub fn color_property(name: &str) -> bool {
 // rather than carrying its own list. A tag the table does not name is a component of the caller's.
 pub use riode_elements_schema::tags;
 
+/// The spelling an attribute should have been written in, when its name carries an underscore.
+///
+/// An attribute name is kebab: `tab-index` names `tab_index` and `pointer-down` names
+/// `pointer_down`. Both separators resolve today, so a view may write the Rust name and get the same
+/// prop — two spellings of one fact, and the lenient one is what a generator or a Rust-minded author
+/// produces. The suggestion is the kebab word, and for a name whose head is a declared namespace it
+/// is the namespaced spelling instead: `on_click` is not `on-click`, it is `on:click`.
+pub fn kebab_spelling(key: &str) -> Option<String> {
+    if let Some((namespace, member)) = key.split_once(':') {
+        return member
+            .contains('_')
+            .then(|| format!("{namespace}:{}", member.replace('_', "-")));
+    }
+    key.contains('_').then(|| key.replace('_', "-"))
+}
+
 pub fn removed_longhand(target: &str, name: &str) -> Option<&'static str> {
     let group = tags::group_tag(target);
     let sized = tags::sized_tag(target);
@@ -65,3 +81,7 @@ pub fn removed_longhand(target: &str, name: &str) -> Option<&'static str> {
         _ => None,
     }
 }
+
+#[cfg(test)]
+#[path = "spelling_tests.rs"]
+mod spelling_tests;

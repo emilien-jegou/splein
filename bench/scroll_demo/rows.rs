@@ -64,7 +64,7 @@ pub fn LinearScrollWorkload(handle: ScrollHandle, row_count: usize) -> impl Into
 pub fn VirtualListWorkload(handle: ScrollHandle, row_count: usize) -> impl IntoElement {
     view! {
         <ScrollView w="fill" h="fill" handle=handle>
-            <WindowedRows row_count=row_count />
+            <WindowedRows row-count=row_count />
         </ScrollView>
     }
 }

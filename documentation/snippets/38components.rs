@@ -25,7 +25,7 @@ pub fn Pg38_Toolbar() -> impl IntoElement {
     let press = riode::input::Handler::new(move |_: &ClickInfo| saved.increment());
     view! {
         <row gap=8 items="center">
-            <Pg38_Button label="Save" on_press=press />
+            <Pg38_Button label="Save" on-press=press />
             <text fs=13>"{saved}"</text>
         </row>
     }

@@ -42,7 +42,7 @@ pub fn Page() -> impl IntoElement {
     let open = use_signal(Some(0usize));
     view! {
         <Shell
-            eyebrow_label="WEB · 02 — ACCORDION"
+            eyebrow-label="WEB · 02 — ACCORDION"
             title="One panel open at a time."
             copy="Each item animates its own height from a spring, and the copy fades on the same clock. Because the height is a real layout value rather than an animated box, every sibling below is laid out at the live height and nothing has to be revealed by a clip."
         >
@@ -128,8 +128,8 @@ fn Item(
             fill=SURFACE
             stroke={(1.0, hairline())}
         >
-            <Header index=index title=title is_open={is_open.clone()} open=open />
-            <PanelBody index=index copy=copy is_open=is_open />
+            <Header index=index title=title is-open={is_open.clone()} open=open />
+            <PanelBody index=index copy=copy is-open=is_open />
         </col>
     }
 }

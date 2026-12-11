@@ -50,7 +50,7 @@ mod probe {
                     w="fill"
                     h={Size::Fixed(VIEW_H)}
                     offset=offset
-                    thumb_fill={Chain::empty()}
+                    thumb-fill={Chain::empty()}
                 >
                     <col key="feed" w="fill" h=height />
                 </ScrollView>

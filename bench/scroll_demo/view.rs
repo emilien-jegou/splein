@@ -42,12 +42,12 @@ pub fn Page() -> impl IntoElement {
 
     let workload = if scrollview_mode {
         view! {
-            <LinearScrollWorkload handle=scrollview row_count=scrollview_rows />
+            <LinearScrollWorkload handle=scrollview row-count=scrollview_rows />
         }
         .into_element()
     } else {
         view! {
-            <VirtualListWorkload handle=virtual_list row_count=virtual_rows />
+            <VirtualListWorkload handle=virtual_list row-count=virtual_rows />
         }
         .into_element()
     };

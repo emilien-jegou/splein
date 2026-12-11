@@ -72,7 +72,7 @@ pub fn RevealRow(
                     w="fill"
                     h="fill"
                     handle={handle.clone()}
-                    thumb_fill={thumb_ink()}
+                    thumb-fill={thumb_ink()}
                 >
                     <RevealContent handle=handle input=input />
                 </ScrollView>

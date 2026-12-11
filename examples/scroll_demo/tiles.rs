@@ -30,7 +30,7 @@ pub fn TileCanvasRow(label: &'static str, handle: ScrollHandle) -> GroupElement 
                     h="fill"
                     axis=ScrollAxes::BOTH
                     handle=handle
-                    thumb_fill={thumb_ink()}
+                    thumb-fill={thumb_ink()}
                 >
                     <TileCanvas
                         rows=TILE_ROWS

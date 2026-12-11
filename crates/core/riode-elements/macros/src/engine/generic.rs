@@ -83,6 +83,23 @@ pub(crate) fn is_builtin_element(tag: &str) -> bool {
     tags::element_tag(tag)
 }
 
+/// Refuses an attribute name written with an underscore.
+///
+/// `clip_x`, `thumb_fill`, `on_click` and `on:pointer_down` all resolve today and all have a taught
+/// spelling one character away; the lenient one is what a generator and a Rust-minded author
+/// produce, so the rule has to be the compiler's rather than a reviewer's.
+fn reject_separator(name: &str, span: impl quote::ToTokens) -> syn::Result<()> {
+    let Some(kebab) = riode_macro_support::schema::kebab_spelling(name) else {
+        return Ok(());
+    };
+    Err(syn::Error::new_spanned(
+        span,
+        format!(
+            "view!: `{name}` is not an attribute — an attribute name is kebab; write `{kebab}`"
+        ),
+    ))
+}
+
 fn reject_longhand(target: &str, name: &str, span: impl quote::ToTokens) -> syn::Result<()> {
     if let Some(short) = riode_macro_support::schema::removed_longhand(target, name) {
         return Err(syn::Error::new_spanned(
@@ -432,6 +449,7 @@ fn scan_attributes(tag: &str, el: &Element) -> syn::Result<AttributeScan> {
         };
         scan.axis_values |= value_reads_axis(attr);
         let key = node_name_string(&attr.key);
+        reject_separator(&key, &attr.key)?;
         reject_longhand(tag, &key, &attr.key)?;
         reject_flow(tag, &key, false, &attr.key)?;
         reject_viewport(tag, &key, &attr.key)?;

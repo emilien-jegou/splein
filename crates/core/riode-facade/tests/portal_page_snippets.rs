@@ -18,7 +18,7 @@ mod snippets {
         let tip_anchor = use_portal();
         view! {
             <col w="fill" gap={4}>
-                <SaveButton label="Save draft" tip_anchor={tip_anchor.clone()} />
+                <SaveButton label="Save draft" tip-anchor={tip_anchor.clone()} />
                 <g ref={tip_anchor} />
             </col>
         }

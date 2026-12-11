@@ -23,7 +23,7 @@ pub fn Toolbar() -> impl IntoElement {
     let press = riode::input::Handler::new(move |_: &ClickInfo| saved.increment());
     view! {
         <row gap=8 items="center">
-            <Button label="Save" on_press=press />
+            <Button label="Save" on-press=press />
             <text fs=13>"{saved}"</text>
         </row>
     }
@@ -59,7 +59,7 @@ Arguments are props; the body is the tree; the call site writes the tag:
 ```rust
 // norun: a fragment: it continues the code above
 let press = riode::input::Handler::new(|_: &ClickInfo| save());
-// <Button label="Save" on_press=press />
+// <Button label="Save" on-press=press />
 ```
 
 ## Children: a component takes them with `children`

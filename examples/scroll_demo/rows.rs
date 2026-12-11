@@ -47,7 +47,7 @@ pub fn ScrollViewRow(label: &'static str, handle: ScrollHandle) -> GroupElement 
                     w="fill"
                     h="fill"
                     handle=handle
-                    thumb_fill={thumb_ink()}
+                    thumb-fill={thumb_ink()}
                 >
                     <ScrollContent kind="view" />
                 </ScrollView>
@@ -68,7 +68,7 @@ pub fn VirtualScrollRow(
                 <Eyebrow label=label />
             </row>
             <g w="fill" h="fill" clip>
-                <ScrollView w="fill" h="fill" handle=handle thumb_fill={thumb_ink()}>
+                <ScrollView w="fill" h="fill" handle=handle thumb-fill={thumb_ink()}>
                     <VirtualList
                         len=logical_rows
                         track={ScrollTrack::uniform(VIRTUAL_ROW_HEIGHT)}
@@ -89,7 +89,7 @@ pub fn FocusChip(
 ) -> impl IntoElement {
     let on_activate = { Rc::new(move || hits.set(hits.get() + 1)) as Rc<dyn Fn()> };
     view! {
-        <Focusable input=input name=name on_activate=on_activate>
+        <Focusable input=input name=name on-activate=on_activate>
             <row w=132 h=44 fill=SURFACE place="center">
                 <text fs=13 color=INK>{label}</text>
             </row>
@@ -112,11 +112,11 @@ pub fn VirtualTableRow(label: &'static str, handle: ScrollHandle, logical_rows: 
                     h="fill"
                     axis=ScrollAxes::BOTH
                     handle=handle
-                    thumb_fill={thumb_ink()}
+                    thumb-fill={thumb_ink()}
                 >
                     <VirtualTable
-                        len_rows=logical_rows
-                        len_cols=WIDE_ROW_COLS
+                        len-rows=logical_rows
+                        len-cols=WIDE_ROW_COLS
                         rows={ScrollTrack::uniform(VIRTUAL_ROW_HEIGHT)}
                         cols={ScrollTrack::uniform(WIDE_ROW_W / WIDE_ROW_COLS as f32)}
                         cell={|r, c| view! { <VTableCell row=r col=c /> }}
@@ -157,7 +157,7 @@ pub fn TwoAxisRow(label: &'static str, handle: ScrollHandle) -> GroupElement {
                     h="fill"
                     axis=ScrollAxes::BOTH
                     handle=handle
-                    thumb_fill={thumb_ink()}
+                    thumb-fill={thumb_ink()}
                 >
                     <WideContent />
                 </ScrollView>

@@ -43,7 +43,7 @@ pub fn DragScrollRow(label: &'static str) -> GroupElement {
                     w="fill"
                     h="fill"
                     handle={handle.clone()}
-                    thumb_fill={thumb_ink()}
+                    thumb-fill={thumb_ink()}
                 >
                     <col w="fill">
                         for i in 0..LINES {

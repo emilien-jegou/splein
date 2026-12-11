@@ -25,7 +25,7 @@ pub fn Dialog(on_close: Rc<dyn Fn()>) -> impl IntoElement {
         // The root owns Tab, Shift+Tab, Enter and Space for the whole tree.
         <g w="fill" h="fill" on:key=input.key_handler()>
             <FocusScope input=input.clone() scope=DIALOG
-                        trap=true restore=true on_dismiss=Rc::clone(&on_close)>
+                        trap=true restore=true on-dismiss=Rc::clone(&on_close)>
                 <Focusable input=input.clone() name="ok" scope=DIALOG on_activate=on_ok>
                     <text fs=13>"OK"</text>   // a component owns no typography: the run states it
                 </Focusable>
@@ -95,7 +95,7 @@ it on unmount, and wraps its children in a plain group so it imposes no layout.
 const DIALOG: ScopeId = 1;
 
 <FocusScope input=input.clone() scope=DIALOG trap restore autofocus
-            on_dismiss=close>
+            on-dismiss=close>
     <Focusable input=input.clone() name="ok" scope=DIALOG>…</Focusable>
     <Focusable input=input.clone() name="cancel" scope=DIALOG>…</Focusable>
 </FocusScope>

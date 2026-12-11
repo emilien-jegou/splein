@@ -95,22 +95,3 @@ answers should be a list of declarations rather than a record that must contain 
       #[prop(ns = "on", name = "scroll")] on_scroll: Option<OnScroll>,
   ) { … }   // error: `on:scroll` is claimed twice
   ```
-
-- [ ] 🧭 **An attribute name is kebab, and an underscore is refused.** `thumb_fill=`, `on_scroll=`,
-  `clip_x=` and `snap_offset=` all compile today and are the snake spelling of a property the pages
-  teach in kebab; `removed_longhand` refuses `width`/`align` but not the separator itself.
-  - Why: two spellings that differ by one character and mean the same thing is a rule nobody can
-    state — and the lenient one is the one a generator or a Rust-minded author produces.
-  - Where: the lowering, where the raw key still exists (`macros/src/engine/ast.rs` for component
-    tags, `generic.rs` for elements), before the key becomes an identifier. Migration: the 9
-    `thumb_fill=` sites in `examples/scroll_demo/` and `tests/open_extent_probe.rs`, plus whatever
-    `cargo lint`'s `prop-separator` rule counts.
-  - Gate: `<g clip_x>` and `<ScrollView thumb_fill>` fail with "write `clip-x`"; every migrated view
-    compiles; `cargo lint` exit 0.
-  ```rust
-  // before — both are accepted, and only one is taught
-  <ScrollView w="fill" h="fill" thumb_fill={ink} on_scroll={cb} />
-
-  // after — one spelling
-  <ScrollView w="fill" h="fill" thumb-fill={ink} on-scroll={cb} />
-  ```

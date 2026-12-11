@@ -82,7 +82,7 @@ pub fn Page() -> impl IntoElement {
     view! {
         <g w="fill" h="fill" on:key={input.key_handler()}>
             <Shell
-                eyebrow_label="SCROLL · THUMB · SELECTION"
+                eyebrow-label="SCROLL · THUMB · SELECTION"
                 title="Scroll channel drift, scrollbar thumb paint, live text selection."
                 copy=copy
             >
@@ -92,9 +92,9 @@ pub fn Page() -> impl IntoElement {
                     <DialogRow input={input.clone()} />
                     <ScrollViewRow label="SCROLLVIEW" handle=sc />
                     <RevealRow label="TAB REVEAL" handle=rsc input={input.clone()} />
-                    <VirtualScrollRow label="VIRTUAL LIST" handle=vsc logical_rows=virtual_rows />
+                    <VirtualScrollRow label="VIRTUAL LIST" handle=vsc logical-rows=virtual_rows />
                     <TwoAxisRow label="BOTH AXES" handle=bsc />
-                    <VirtualTableRow label="VIRTUAL TABLE" handle=tsc logical_rows=virtual_rows />
+                    <VirtualTableRow label="VIRTUAL TABLE" handle=tsc logical-rows=virtual_rows />
                     <TileCanvasRow label="TILE CANVAS" handle=casc />
                     <SelectionRow label="SELECTION" input={input.clone()} />
                     <DragScrollRow label="DRAG SCROLL" />

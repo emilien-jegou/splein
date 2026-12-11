@@ -24,7 +24,7 @@ fn DialogChip(
             input=input
             name=name
             scope=DIALOG
-            on_activate=on_activate
+            on-activate=on_activate
         >
             <row w=120 h=40 fill=SURFACE place="center">
                 <text fs=13 color=INK>{label}</text>
@@ -45,7 +45,7 @@ fn DialogBody(input: Rc<InputController>, hits: Signal<u32>, close: Rc<dyn Fn()>
             restore=true
             autofocus=true
             opaque=true
-            on_dismiss=dismiss
+            on-dismiss=dismiss
         >
             <row w="fill" gap=10 items="center" fill=SURFACE p=10>
                 <DialogChip input={input.clone()} name="dialog-a" label="Inside A" hits={hits.clone()} />
@@ -102,7 +102,7 @@ pub fn DialogRow(input: Rc<InputController>) -> impl IntoElement {
                         input={input.clone()}
                         name="dialog-open"
                         tab-index=TabIndex::Auto
-                        on_activate=on_activate
+                        on-activate=on_activate
                     >
                         <row w=132 h=44 fill=SURFACE place="center">
                             <text fs=13 color=INK>{"Open scope"}</text>

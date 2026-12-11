@@ -60,7 +60,7 @@ fn engine(tag: &'static str) -> (Engine, ElementRef, Rc<RefCell<ReactiveRuntime>
     let root: Element = cx.enter_keyed("root", || {
         view! {
             <col w=100.0 h=60.0>
-                <Listener engine_tag={tag} handles={Rc::clone(&handles)} />
+                <Listener engine-tag={tag} handles={Rc::clone(&handles)} />
             </col>
         }
         .into_element()
