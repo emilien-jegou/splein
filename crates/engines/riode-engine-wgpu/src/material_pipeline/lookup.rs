@@ -15,19 +15,27 @@ use std::sync::Arc;
 
 impl MaterialPipelineCache {
     /// Compiles (or reuses) the module for one fusion group of one phase.
+    ///
+    /// Six names because a group *is* six things: the paint, the phase, which fusion group of it,
+    /// the partition, and now the lane. Bundling four of them into a struct would be a struct with
+    /// four fields where the only producer is the one caller that has them.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn compose(
         &mut self,
         paint: &LayerPaint,
         phase: GroupPhase,
         group: usize,
         fusion: Fusion,
+        lane: riode_render_contract::Lane,
     ) -> (u64, GroupComposition) {
-        let signature = composition_signature(paint, phase, group, fusion);
+        let signature = composition_signature(paint, phase, group, fusion, lane);
         if let Some(cached) = self.compositions.get(&(phase, signature)) {
             return (signature, cached);
         }
         let started = crate::renderer::encode_census::enabled().then(std::time::Instant::now);
-        let composed = Arc::new(riode_render_contract::compose_group(paint, phase, group, fusion));
+        let composed = Arc::new(riode_render_contract::compose_lane(
+            paint, phase, group, fusion, lane,
+        ));
         if let Some(started) = started {
             crate::renderer::encode_census::composition(started.elapsed());
         }
@@ -68,6 +76,7 @@ impl MaterialPipelineCache {
                 spec.material_geo_buf,
                 spec.material_uniform_buf,
                 spec.uniform_size,
+                spec.lane,
                 parts,
             ));
             self.pipelines.insert(slot, entry.clone());
@@ -142,6 +151,7 @@ impl MaterialPipelineCache {
             target_format: spec.target_format,
             needs_capture: spec.needs_capture,
             needs_accumulated: spec.needs_accumulated,
+            lane: spec.lane,
         })
     }
 

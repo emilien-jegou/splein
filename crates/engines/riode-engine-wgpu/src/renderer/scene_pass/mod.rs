@@ -557,6 +557,9 @@ impl<'a> ScenePassExecutor<'a> {
                     phase: riode_render_contract::GroupPhase::Overlay,
                     scissor: Some(*region),
                     stage_geo: None,
+                    // An overlay is the layer's own stamped phase: the planner's batches are
+                    // surfaces, so a chain never carries one.
+                    rest: &[],
                 },
             );
         }
@@ -806,6 +809,8 @@ impl<'a> ScenePassExecutor<'a> {
                 phase: riode_render_contract::GroupPhase::Overlay,
                 scissor: *scissor,
                 stage_geo: None,
+                // A `Chain` op is one overlay stamp: the lane batches surfaces only.
+                rest: &[],
             },
         );
     }

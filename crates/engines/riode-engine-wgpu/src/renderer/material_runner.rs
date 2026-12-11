@@ -7,11 +7,14 @@ mod imports {
         CaptureGroupSpec, EffectGroupSpec, EffectPipelineSpec, MaterialPipelineCache,
         MaterialPipelineSpec,
     };
-    pub(super) use riode_render_contract::{Fusion, GroupPhase, SURFACE_VERTICES};
+    pub(super) use riode_render_contract::{
+        Fusion, GroupPhase, Lane, GEO_SLOT_BYTES, SURFACE_VERTICES,
+    };
     pub(super) use crate::renderer::buffers::{StagingBuffers, UniformSlot};
     pub(super) use crate::renderer::layers::LayerTarget;
     pub(super) use crate::texel::{self, Rounding};
     pub(super) use super::{CaptureRect, MaterialRunner};
+    pub(super) use crate::command::{Op, Placement};
     pub(super) use riode::foundation::{LayerPaint, Point, ResolvedRect};
 }
 
@@ -61,6 +64,9 @@ pub(crate) struct SurfaceDraw<'a> {
     pub content_region: Option<&'a ResolvedRect>,
     pub capture: Option<Capture<'a>>,
     pub phase: GroupPhase,
+    /// The other boxes one draw stamps, when the planner grouped them: empty for the ordinary
+    /// single-element draw. [`Op::placements`] is the one reader that knows both shapes.
+    pub rest: &'a [Placement],
     /// Which fusion group of the phase this is, and where the one before it landed.
     pub group: usize,
     pub accumulated: Option<&'a wgpu::TextureView>,

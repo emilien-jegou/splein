@@ -13,6 +13,16 @@ struct GroupBinding<'a> {
     accumulated: Option<&'a wgpu::TextureView>,
 }
 
+/// Where one group's geometry and payload landed, and how many elements they hold.
+struct Staged {
+    /// The first geo slot's offset: an instanced draw's array base.
+    geo: u32,
+    /// The first payload slot's offset, when the group has a payload at all.
+    uniforms: Option<u32>,
+    /// Elements the draw stamps: 1 for the ordinary path, the batch's length otherwise.
+    count: u32,
+}
+
 impl<'a> MaterialRunner<'a> {
     pub(crate) fn draw_surface(
         &self,
@@ -39,8 +49,16 @@ impl<'a> MaterialRunner<'a> {
         if !has_shape && !has_material {
             return;
         }
+        // The lane is the draw's own: a box on its own stamps one element, a planned batch stamps
+        // all of them, and the module it compiles is the one that addresses whichever it is.
+        let count = u32::try_from(draw.rest.len() + 1).unwrap_or(u32::MAX);
+        let lane = if count > 1 {
+            Lane::Instances
+        } else {
+            Lane::One
+        };
 
-        let (signature, composed) = materials.compose(paint, phase, group, self.fusion);
+        let (signature, composed) = materials.compose(paint, phase, group, self.fusion, lane);
         // Still compiling on the thread: draw nothing for this group. The cache has already marked
         // the frame unpresentable, so these missing pixels are never shown.
         let Some(entry) = materials.get_or_create(MaterialPipelineSpec {
@@ -54,41 +72,96 @@ impl<'a> MaterialRunner<'a> {
             needs_capture: composed.needs_capture,
             needs_accumulated: composed.input == riode_render_contract::GroupInput::Accumulated,
             replace,
+            lane,
         }) else {
             return;
         };
-        let Some(geo) = self.stage_geo(&draw) else {
+        let Some(staged) = self.stage(&draw, &composed, &entry, count) else {
             return;
         };
-        let uniforms = self.stage_uniforms(&draw, &composed, &entry);
         self.bind_and_draw(
             materials,
             pass,
             GroupBinding {
                 entry: &entry,
-                geo,
-                uniforms,
+                geo: staged.geo,
+                uniforms: staged.uniforms,
                 capture,
                 accumulated,
             },
             &composed,
+            &staged,
         );
     }
 
-    /// Stages one group's `ElementGeo`: the box its geometry resolves against, the quad the draw
+    /// Stages one group's elements: a geo slot and a payload slot each, the slots consecutive.
+    ///
+    /// Consecutive is the whole trick. The geometry ring hands out 256-byte slots and the payload
+    /// ring the shader's own padding, so a batch is one reservation per ring and one write per
+    /// element into it — and the shader's array elements are then exactly its slots, addressed
+    /// from the base the bind passes as a dynamic offset.
+    fn stage(
+        &self,
+        draw: &SurfaceDraw<'_>,
+        composed: &riode_render_contract::ComposedGroup,
+        entry: &crate::material_pipeline::MaterialPipelineEntry,
+        count: u32,
+    ) -> Option<Staged> {
+        let instanced = count > 1;
+        let geo = if instanced {
+            self.buffers.alloc_geo_slots(count)?
+        } else {
+            self.buffers.alloc_geo_offset()?
+        };
+        let stride = riode_render_contract::param_slot_bytes(composed.total_uniform_size);
+        let uniforms = match entry.uniform_bind_group {
+            None => None,
+            Some(_) if instanced => Some(
+                self.buffers
+                    .alloc_uniform_slots(composed.total_uniform_size, count)?,
+            ),
+            Some(_) => Some(
+                self.buffers
+                    .alloc_uniform_offset(composed.total_uniform_size.max(16))?,
+            ),
+        };
+        // One slot's width, as the ring counts it: the same number the shader's `GeoSlot` pads to.
+        let slot = u32::try_from(GEO_SLOT_BYTES).ok()?;
+        let content = draw.content_region.unwrap_or(draw.region);
+        for (index, placement) in Op::placements(draw.region, content, Some(draw.rest)).enumerate()
+        {
+            let index = u32::try_from(index).ok()?;
+            let geo_data = self.geo_frame(draw, &placement);
+            self.buffers.stage_geo(
+                geo + index * slot,
+                bytemuck::cast_slice(&geo_data),
+            );
+            if let Some(base) = uniforms {
+                let lanes = self.payload(draw, &placement, composed, instanced);
+                self.buffers.stage_uniform(
+                    base + index * u32::try_from(stride).ok()?,
+                    bytemuck::cast_slice(&lanes),
+                );
+            }
+        }
+        Some(Staged {
+            geo,
+            uniforms,
+            count,
+        })
+    }
+
+    /// One element's `ElementGeo`: the box its geometry resolves against, the quad the draw
     /// covers, and the capture's device rect.
-    fn stage_geo(&self, draw: &SurfaceDraw<'_>) -> Option<u32> {
-        let SurfaceDraw {
-            region,
-            content_region,
-            capture,
-            ..
-        } = *draw;
-        let geo_offset = self.buffers.alloc_geo_offset()?;
-        let node = content_region.copied().unwrap_or(*region);
-        let geo_data = riode_render_contract::ElementGeoFrame::for_paint(
-            *region,
-            node,
+    fn geo_frame(
+        &self,
+        draw: &SurfaceDraw<'_>,
+        placement: &Placement,
+    ) -> [f32; riode_render_contract::ELEMENT_GEO_LANES] {
+        let capture = draw.capture;
+        riode_render_contract::ElementGeoFrame::for_paint(
+            placement.region,
+            placement.content,
             [self.sw as f32, self.sh as f32],
             self.scale,
             [self.origin.x, self.origin.y],
@@ -107,31 +180,37 @@ impl<'a> MaterialRunner<'a> {
             // capture read in a composed module goes through it.
             draw.paint.boundary.id(),
         )
-        .lanes();
-        self.buffers
-            .stage_geo(geo_offset, bytemuck::cast_slice(&geo_data));
-        Some(geo_offset)
+        .lanes()
     }
 
-    /// Streams one group's uniform bytes, and returns the ring slot they went to.
-    fn stage_uniforms(
+    /// One element's payload lanes.
+    ///
+    /// Geometry comes from the content box, never the coverage quad: the quad is grown by the paint
+    /// outsets, and resolving a shape against it would inflate every silhouette by that band. A
+    /// batched element resolves its own box — a geometry shared across a batch would do exactly
+    /// that inflation to every element but the first, which is why the lane's predicate refuses an
+    /// underlay (the only phase that stages one).
+    fn payload(
         &self,
         draw: &SurfaceDraw<'_>,
+        placement: &Placement,
         composed: &riode_render_contract::ComposedGroup,
-        entry: &crate::material_pipeline::MaterialPipelineEntry,
-    ) -> Option<u32> {
-        entry.uniform_bind_group.as_ref()?;
+        instanced: bool,
+    ) -> Vec<f32> {
         let size = composed.total_uniform_size.max(16);
-        let offset = self.buffers.alloc_uniform_offset(size)?;
         let mut lanes = vec![0.0f32; size / 4];
-        // Geometry comes from the content box, never the coverage quad: the quad is grown by
-        // the paint outsets, and resolving a shape against it would inflate every silhouette
-        // by that band.
-        let geo = draw.stage_geo.unwrap_or_else(|| {
-            let dpr = self.scale.max(f32::EPSILON);
-            let content = draw.content_region.copied().unwrap_or(*draw.region);
-            riode::foundation::Geo::new(content.width / dpr, content.height / dpr, [0.0; 4], 0.0)
-        });
+        let geo = draw
+            .stage_geo
+            .filter(|_| !instanced)
+            .unwrap_or_else(|| {
+                let dpr = self.scale.max(f32::EPSILON);
+                riode::foundation::Geo::new(
+                    placement.content.width / dpr,
+                    placement.content.height / dpr,
+                    [0.0; 4],
+                    0.0,
+                )
+            });
         riode_render_contract::write_group_uniforms(
             draw.paint,
             draw.phase,
@@ -140,18 +219,18 @@ impl<'a> MaterialRunner<'a> {
             &mut lanes,
             self.fusion,
         );
-        self.buffers
-            .stage_uniform(offset, bytemuck::cast_slice(&lanes));
-        Some(offset)
+        lanes
     }
 
     /// Binds one group's pipeline, geo, uniforms and per-draw textures, and draws its quad.
+    #[allow(clippy::too_many_arguments)] // the cache, the pass, what to bind, and what it stamps
     fn bind_and_draw(
         &self,
         materials: &MaterialPipelineCache,
         pass: &mut wgpu::RenderPass<'_>,
         binding: GroupBinding<'_>,
         composed: &riode_render_contract::ComposedGroup,
+        staged: &Staged,
     ) {
         let GroupBinding {
             entry,
@@ -161,7 +240,13 @@ impl<'a> MaterialRunner<'a> {
             accumulated,
         } = binding;
         pass.set_pipeline(&entry.pipeline);
-        pass.set_bind_group(0, &entry.geo_bind_group, &[geo]);
+        // Two dynamic offsets for a batch: the uniform shadow of the first slot, and the array's
+        // base for the instance lane. They are the same offset — one ring, two views.
+        if entry.uses_instance_lane() {
+            pass.set_bind_group(0, &entry.geo_bind_group, &[geo, geo]);
+        } else {
+            pass.set_bind_group(0, &entry.geo_bind_group, &[geo]);
+        }
 
         if let Some(u_offset) = uniforms {
             if let Some(ref u_bg) = entry.uniform_bind_group {
@@ -198,7 +283,8 @@ impl<'a> MaterialRunner<'a> {
 
         encode_census::draw();
         // The quad's vertex count, not a literal: the vertex shader indexes a corner array of the
-        // same length, and an out-of-bounds `vertex_index` is garbage rather than an error.
-        pass.draw(0..SURFACE_VERTICES, 0..1);
+        // same length, and an out-of-bounds `vertex_index` is garbage rather than an error. One
+        // draw per element stamped: a batch is N instances of the same quad.
+        pass.draw(0..SURFACE_VERTICES, 0..staged.count);
     }
 }

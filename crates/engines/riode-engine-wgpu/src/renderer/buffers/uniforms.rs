@@ -2,6 +2,14 @@
 
 use super::*;
 
+/// Bytes one geo slot occupies in the ring: the crate's slot size, not a number of its own, because
+/// the shader's `GeoSlot` is padded out to it.
+fn geo_slot_bytes() -> u64 {
+    riode_render_contract::GEO_SLOT_BYTES as u64
+}
+
+use std::cell::Cell;
+
 /// A live dynamic-uniform slot: the 256-byte-aligned offset a bind must pass.
 ///
 /// Not a bare `u32`. `unwrap_or(0)` used to stand in for a slot the ring could not hand out, and
@@ -86,26 +94,58 @@ impl StagingBuffers {
     /// the draw: advancing past capacity previously wrote beyond the buffer,
     /// which is a wgpu validation error and drops the whole frame.
     pub(crate) fn alloc_geo_offset(&self) -> Option<u32> {
-        let offset = self.material_geo_cursor.get();
-        let next = offset.checked_add(256)?;
-        if u64::from(next) > self.material_geo_cap {
-            warn_ring_overflow("geo", self.material_geo_cap);
-            return None;
-        }
-        self.material_geo_cursor.set(next);
-        Some(offset)
+        self.alloc_geo_slots(1)
+    }
+
+    /// Allocates `slots` consecutive geo slots and returns the first one's byte offset.
+    ///
+    /// One reservation, not `slots` of them, because an instanced draw reads its geometry as an
+    /// array of slots (`riode_render_contract::Lane::Instances`): the elements have to be the ones
+    /// that follow each other, and the slot size is the crate's, not a number of its own.
+    pub(crate) fn alloc_geo_slots(&self, slots: u32) -> Option<u32> {
+        self.reserve(
+            &self.material_geo_cursor,
+            self.material_geo_cap,
+            "geo",
+            geo_slot_bytes().checked_mul(u64::from(slots))?,
+        )
     }
 
     /// Allocates an offset into the dynamic Chain uniform buffer (aligned to 256 bytes).
     pub(crate) fn alloc_uniform_offset(&self, size: usize) -> Option<u32> {
-        let aligned = counts::fitted(size).div_ceil(256) * 256;
-        let offset = self.material_uniform_cursor.get();
-        let next = offset.checked_add(aligned)?;
-        if u64::from(next) > self.material_uniform_cap {
-            warn_ring_overflow("uniform", self.material_uniform_cap);
+        self.alloc_uniform_slots(size, 1)
+    }
+
+    /// Allocates `slots` consecutive payload slots for a block of `size` bytes each.
+    ///
+    /// The slot's size is [`riode_render_contract::param_slot_bytes`]'s, which is the padding the
+    /// shader declares: the array's elements and the ring's slots are one number.
+    pub(crate) fn alloc_uniform_slots(&self, size: usize, slots: u32) -> Option<u32> {
+        let slot = riode_render_contract::param_slot_bytes(size) as u64;
+        self.reserve(
+            &self.material_uniform_cursor,
+            self.material_uniform_cap,
+            "uniform",
+            slot.checked_mul(u64::from(slots))?,
+        )
+    }
+
+    /// Moves a ring's cursor past `bytes`, or reports that the ring has no room for them.
+    fn reserve(
+        &self,
+        cursor: &Cell<u32>,
+        cap: u64,
+        ring: &'static str,
+        bytes: u64,
+    ) -> Option<u32> {
+        let offset = cursor.get();
+        let next = u64::from(offset).checked_add(bytes)?;
+        if next > cap {
+            warn_ring_overflow(ring, cap);
             return None;
         }
-        self.material_uniform_cursor.set(next);
+        let next = u32::try_from(next).ok()?;
+        cursor.set(next);
         Some(offset)
     }
 

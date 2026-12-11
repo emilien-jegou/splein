@@ -38,7 +38,7 @@ impl<'a> MaterialRunner<'a> {
     ) {
         let started = encode_census::timer();
         encode_census::material();
-        let (signature, composed) = materials.compose(paint, GroupPhase::Composite, group, self.fusion);
+        let (signature, composed) = materials.compose(paint, GroupPhase::Composite, group, self.fusion, Lane::One);
         // Still compiling on the thread: draw nothing for this group; the frame is not presented.
         let Some(entry) = materials.get_or_create_effect(EffectPipelineSpec {
             device: &self.gpu.device,

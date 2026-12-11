@@ -90,17 +90,20 @@ impl StagingBuffers {
         };
         self.material_geo_cap = grown(self.material_geo_cap, geo_need);
         self.material_uniform_cap = grown(self.material_uniform_cap, uniform_bytes);
+        // Both rings are `STORAGE` as well as `UNIFORM`: an instanced draw reads its slots as
+        // arrays (`riode_render_contract::Lane::Instances`), and the same bytes have to be
+        // bindable the other way. The flag costs nothing when nothing binds them as storage.
         self.material_geo_buf = make_buffer(
             device,
             "riode-wgpu-material-geo-ring",
             self.material_geo_cap,
-            wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
         );
         self.material_uniform_buf = make_buffer(
             device,
             "riode-wgpu-material-uniform-ring",
             self.material_uniform_cap,
-            wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
         );
         *self.material_geo_shadow.get_mut() = vec![0; counts::as_len(self.material_geo_cap)];
         *self.material_uniform_shadow.get_mut() = vec![0; counts::as_len(self.material_uniform_cap)];

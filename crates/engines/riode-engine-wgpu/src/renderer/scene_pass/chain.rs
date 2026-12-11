@@ -27,6 +27,10 @@ pub(super) struct PhaseDraw<'a> {
     pub scissor: Option<ResolvedRect>,
     /// The geometry the group resolves its uniforms against, when it is not the content box.
     pub stage_geo: Option<Geo>,
+    /// The other boxes one draw stamps, when the planner grouped them. A group stages them all
+    /// and issues one draw over them; the runner is what decides that, so the loop it replaces
+    /// does not sit here.
+    pub rest: &'a [Placement],
 }
 
 impl<'a> ScenePassExecutor<'a> {
@@ -56,42 +60,42 @@ impl<'a> ScenePassExecutor<'a> {
             ..LayerPaint::default()
         });
         let dpr = self.scale.max(f32::EPSILON);
-        for placement in Op::placements(region, content, Some(rest)) {
-            let stage_geo = paint.resolve_shape_geo(Geo::new(
-                placement.content.width / dpr,
-                placement.content.height / dpr,
-                [0.0; 4],
-                0.0,
-            ));
-            if let Some(underlay_paint) = underlay_paint.as_ref() {
-                self.draw_phase(
-                    state,
-                    enc_ptr,
-                    runner,
-                    PhaseDraw {
-                        region: &placement.region,
-                        content: Some(&placement.content),
-                        paint: underlay_paint,
-                        phase: riode_render_contract::GroupPhase::Surface,
-                        scissor,
-                        stage_geo: Some(stage_geo),
-                    },
-                );
-            }
+        let stage_geo = paint.resolve_shape_geo(Geo::new(
+            content.width / dpr,
+            content.height / dpr,
+            [0.0; 4],
+            0.0,
+        ));
+        if let Some(underlay_paint) = underlay_paint.as_ref() {
             self.draw_phase(
                 state,
                 enc_ptr,
                 runner,
                 PhaseDraw {
-                    region: &placement.region,
-                    content: Some(&placement.content),
-                    paint,
+                    region,
+                    content: Some(content),
+                    paint: underlay_paint,
                     phase: riode_render_contract::GroupPhase::Surface,
                     scissor,
-                    stage_geo: None,
+                    stage_geo: Some(stage_geo),
+                    rest,
                 },
             );
         }
+        self.draw_phase(
+            state,
+            enc_ptr,
+            runner,
+            PhaseDraw {
+                region,
+                content: Some(content),
+                paint,
+                phase: riode_render_contract::GroupPhase::Surface,
+                scissor,
+                stage_geo: None,
+                rest,
+            },
+        );
     }
 }
 
@@ -234,6 +238,7 @@ impl<'a> ScenePassExecutor<'a> {
                 content_region: draw.content,
                 capture: capture_of(self.layers),
                 phase: draw.phase,
+                rest: draw.rest,
                 group,
                 accumulated,
                 replace,

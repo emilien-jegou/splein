@@ -116,16 +116,21 @@ pub(super) fn op_key(op: &Op) -> u64 {
 
 /// Whether a surface paint is one program's single pass that reads nothing but its own uniforms.
 ///
-/// This is the whole predicate an instance lane would need, and every fact in it is already on the
-/// trait rather than declared for the lane: the program is [`Pass::body`] (a `&'static str`, so
-/// identical text is identical program), the payload is `param_lanes()`, and `needs()` is the entire
-/// vocabulary a pass has for reading anything but numbers. A pass that samples its content or a
-/// capture needs a target of its own per element, which is what an instance record cannot carry.
+/// This is the whole predicate the lane needs, and every fact in it is already on the trait rather
+/// than declared for it: the program is [`Pass::body`] (a `&'static str`, so identical text is
+/// identical program), the payload is `param_lanes()`, and `needs()` is the entire vocabulary a
+/// pass has for reading anything but numbers. A pass that samples its content or a capture needs a
+/// target of its own per element, which is what an array of slots cannot carry.
+///
+/// An underlay is refused for a smaller reason: it is a *second phase*, drawn with its own staged
+/// geometry, and a batch stamps one phase's group. `draw_bundle` resolves that geometry from the
+/// node's box once per bundle, so a batched underlay would hand every element but the first the
+/// wrong one.
 fn instanceable(paint: &LayerPaint) -> bool {
-    paint
-        .surface
-        .as_ref()
-        .is_some_and(|chain| matches!(chain.passes(), [pass] if pass.needs() == riode::foundation::Needs::NONE))
+    paint.underlay.is_none()
+        && paint.surface.as_ref().is_some_and(|chain| {
+            matches!(chain.passes(), [pass] if pass.needs() == riode::foundation::Needs::NONE)
+        })
 }
 
 /// The lane key of a material surface, and where it sits, when the planner could put it in a

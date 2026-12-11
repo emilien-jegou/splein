@@ -28,7 +28,7 @@ impl WgpuRenderer {
         let mut budget = |paint: &riode::foundation::LayerPaint, phase, slots: &mut u64, bytes: &mut u64| {
             *slots += 1;
             for group in 0..riode_render_contract::group_count(paint, phase, fusion) {
-                let (_, composed) = self.materials.compose(paint, phase, group, fusion);
+                let (_, composed) = self.materials.compose(paint, phase, group, fusion, riode_render_contract::Lane::One);
                 *bytes += (composed.total_uniform_size.max(16) as u64).div_ceil(256) * 256;
             }
         };

@@ -1,77 +1,7 @@
 use super::super::compiled::CompiledMaterial;
 use super::super::{MaterialPipelineEntry, MaterialPipelineSpec};
-
-/// Bytes of the dynamic uniform binding holding `ElementGeo`.
-fn element_geo_bytes() -> u64 {
-    crate::material_pipeline::ELEMENT_GEO_BYTES
-}
-
-/// Rounds a uniform struct size the way the generated shader declares it.
-///
-/// The generated shader declares `array<vec4<f32>, total/16>`, so the binding must expose the whole
-/// composed struct, not a fixed 256 bytes (a shadow alone is ~240 B and any second stage overflows
-/// it).
-fn binding_size(uniform_size: usize) -> u64 {
-    uniform_size.max(16).next_multiple_of(16) as u64
-}
-
-fn geo_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
-    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-        label: Some("riode-material-geo-layout"),
-        entries: &[wgpu::BindGroupLayoutEntry {
-            visibility: wgpu::ShaderStages::VERTEX | wgpu::ShaderStages::FRAGMENT,
-            binding: 0,
-            ty: wgpu::BindingType::Buffer {
-                ty: wgpu::BufferBindingType::Uniform,
-                has_dynamic_offset: true,
-                min_binding_size: wgpu::BufferSize::new(element_geo_bytes()),
-            },
-            count: None,
-        }],
-    })
-}
-
-fn uniform_layout(device: &wgpu::Device, uniform_size: u64) -> wgpu::BindGroupLayout {
-    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-        label: Some("riode-material-uniform-layout"),
-        entries: &[wgpu::BindGroupLayoutEntry {
-            visibility: wgpu::ShaderStages::FRAGMENT,
-            binding: 0,
-            ty: wgpu::BindingType::Buffer {
-                ty: wgpu::BufferBindingType::Uniform,
-                has_dynamic_offset: true,
-                min_binding_size: wgpu::BufferSize::new(uniform_size),
-            },
-            count: None,
-        }],
-    })
-}
-
-/// The capture's layout: the same texture and filtering sampler the composite phase binds,
-/// in the group after the uniforms (see `riode_render_contract::capture_group`).
-fn capture_layout(device: &wgpu::Device, label: &str) -> wgpu::BindGroupLayout {
-    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-        label: Some(label),
-        entries: &[
-            wgpu::BindGroupLayoutEntry {
-                visibility: wgpu::ShaderStages::FRAGMENT,
-                binding: 0,
-                ty: wgpu::BindingType::Texture {
-                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                    view_dimension: wgpu::TextureViewDimension::D2,
-                    multisampled: false,
-                },
-                count: None,
-            },
-            wgpu::BindGroupLayoutEntry {
-                visibility: wgpu::ShaderStages::FRAGMENT,
-                binding: 1,
-                ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
-                count: None,
-            },
-        ],
-    })
-}
+use super::layouts::{binding_size, capture_layout, element_geo_bytes, geo_layout, uniform_layout};
+use riode_render_contract::Lane;
 
 fn pipeline(
     build: crate::pipeline::PipelineBuild<'_>,
@@ -128,19 +58,19 @@ pub(crate) fn compile_material(
     target_format: wgpu::TextureFormat,
     needs_capture: bool,
     needs_accumulated: bool,
+    lane: Lane,
     replace: bool,
     cache: Option<&wgpu::PipelineCache>,
 ) -> CompiledMaterial {
     let build = crate::pipeline::PipelineBuild { device, cache };
-    let size = binding_size(uniform_size);
     let has_uniforms = uniform_size > 0;
     let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("riode-material-module"),
         source: wgpu::ShaderSource::Wgsl(wgsl.into()),
     });
 
-    let geo_layout = geo_layout(device);
-    let uniform_layout = has_uniforms.then(|| uniform_layout(device, size));
+    let geo_layout = geo_layout(device, lane);
+    let uniform_layout = has_uniforms.then(|| uniform_layout(device, uniform_size, lane));
     let mut layouts = vec![&geo_layout];
     if let Some(ref layout) = uniform_layout {
         layouts.push(layout);
@@ -169,25 +99,40 @@ pub(crate) fn compile_material(
 }
 
 /// The draw-side half: the ring buffers' bind groups, over the layouts the pipeline was built with.
+#[allow(clippy::too_many_arguments)] // the pipeline's identity and the buffers it pins: one call site
 pub(crate) fn material_entry(
     device: &wgpu::Device,
     geo_buf: &wgpu::Buffer,
     uniform_buf: &wgpu::Buffer,
     uniform_size: usize,
+    lane: Lane,
     parts: CompiledMaterial,
 ) -> MaterialPipelineEntry {
     let size = binding_size(uniform_size);
-    let geo_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-        label: Some("riode-material-geo-bg-cached"),
-        layout: &parts.geo_layout,
-        entries: &[wgpu::BindGroupEntry {
-            binding: 0,
+    let mut geo_entries = vec![wgpu::BindGroupEntry {
+        binding: 0,
+        resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+            buffer: geo_buf,
+            offset: 0,
+            size: wgpu::BufferSize::new(element_geo_bytes()),
+        }),
+    }];
+    if lane.is_instanced() {
+        // Unbounded: a batch's length is not a property of the pipeline — the draw decides it,
+        // and the dynamic offset names where the run starts.
+        geo_entries.push(wgpu::BindGroupEntry {
+            binding: 1,
             resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
                 buffer: geo_buf,
                 offset: 0,
-                size: wgpu::BufferSize::new(element_geo_bytes()),
+                size: None,
             }),
-        }],
+        });
+    }
+    let geo_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("riode-material-geo-bg-cached"),
+        layout: &parts.geo_layout,
+        entries: &geo_entries,
     });
     let uniform_bind_group = parts.uniform_layout.as_ref().map(|layout| {
         device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -198,7 +143,12 @@ pub(crate) fn material_entry(
                 resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
                     buffer: uniform_buf,
                     offset: 0,
-                    size: wgpu::BufferSize::new(size),
+                    // A batch's payload is an array: its length is the draw's, so the binding runs
+                    // to the end of the ring and the dynamic offset names its first slot.
+                    size: match lane {
+                        Lane::One => wgpu::BufferSize::new(size),
+                        Lane::Instances => None,
+                    },
                 }),
             }],
         })
@@ -206,6 +156,7 @@ pub(crate) fn material_entry(
     MaterialPipelineEntry {
         pipeline: parts.pipeline,
         geo_bind_group,
+        lane,
         uniform_bind_group,
         capture_layout: parts.capture_layout,
         accumulated_layout: parts.accumulated_layout,
@@ -223,6 +174,7 @@ pub(crate) fn create_material_pipeline(
         spec.target_format,
         spec.needs_capture,
         spec.needs_accumulated,
+        spec.lane,
         spec.replace,
         cache,
     );
@@ -231,6 +183,7 @@ pub(crate) fn create_material_pipeline(
         spec.material_geo_buf,
         spec.material_uniform_buf,
         spec.uniform_size,
+        spec.lane,
         parts,
     )
 }

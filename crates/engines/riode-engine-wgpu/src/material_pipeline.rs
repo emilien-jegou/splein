@@ -1,7 +1,7 @@
 // Responsibility: Caches compiled WGSL shaders, pipelines, and permanent dynamic uniform bind groups.
 
 use riode::foundation::{BlendMode, Chain, LayerPaint};
-use riode_render_contract::{Fusion, GroupPhase};
+use riode_render_contract::{Fusion, GroupPhase, Lane};
 use rustc_hash::FxHashMap;
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
@@ -83,15 +83,21 @@ fn hash_mask(mask: Option<&riode::foundation::Mask>, hasher: &mut rustc_hash::Fx
 ///
 /// The fusion partition is part of it: group 0 of a two-pass composite chain is the whole chain
 /// when fused and the first pass alone under `OnePerPass`, and the two modules are different
-/// code for the same paint. Leaving it out of the key served one arm's module to the other.
+/// code for the same paint. Leaving it out of the key served one arm's module to the other. The
+/// lane is there for the same reason, one axis over.
 fn composition_signature(
     paint: &LayerPaint,
     phase: GroupPhase,
     group: usize,
     fusion: Fusion,
+    lane: Lane,
 ) -> u64 {
     let mut hasher = rustc_hash::FxHasher::default();
     (phase as u8).hash(&mut hasher);
+    // A batched module is different code for the same passes — arrays of slots instead of one
+    // dynamic-offset block — so the lane is part of what a signature names. Every key in this
+    // file is a signature, which is why nothing else had to learn about it.
+    lane.hash(&mut hasher);
     (fusion == Fusion::OnePerPass).hash(&mut hasher);
     // Every pass of the phase, plus which group this is: two groups of one chain share
     // nothing but their paint, and the group's input and blend are part of its module.
@@ -145,6 +151,9 @@ pub(crate) struct MaterialPipelineSpec<'a> {
     /// group but the last: an intermediate group *is* the accumulation the next one reads, so
     /// blending it onto what it replaces would composite it twice.
     pub replace: bool,
+    /// How many elements the module's draw stamps: a batched module is a different module — and a
+    /// different pipeline, its bind group layouts carry the slots arrays — for the same paint.
+    pub lane: Lane,
 }
 
 /// Inputs for creating or retrieving an effect pipeline.
@@ -167,12 +176,24 @@ pub(crate) struct EffectPipelineSpec<'a> {
 pub(crate) struct MaterialPipelineEntry {
     pub pipeline: wgpu::RenderPipeline,
     pub geo_bind_group: wgpu::BindGroup,
+    /// How many elements this pipeline's module stamps. The draw needs it to know whether the geo
+    /// group takes a second dynamic offset for the slots array, and it is the shader's own
+    /// question answered once, where the pipeline was compiled.
+    pub lane: Lane,
     pub uniform_bind_group: Option<wgpu::BindGroup>,
     /// Present when the group samples the parent capture: the layout its per-layer bind group
     /// is built against, and the group index it takes.
     pub capture_layout: Option<wgpu::BindGroupLayout>,
     /// Present when the group begins from the previous group's output.
     pub accumulated_layout: Option<wgpu::BindGroupLayout>,
+}
+
+impl MaterialPipelineEntry {
+    /// Whether this pipeline's module reads its blocks as arrays of ring slots, so its geo group
+    /// carries the slots array beside the uniform.
+    pub(crate) fn uses_instance_lane(&self) -> bool {
+        self.lane.is_instanced()
+    }
 }
 
 pub(crate) struct EffectPipelineEntry {
@@ -271,81 +292,6 @@ impl MaterialPipelineCache {
     }
 }
 
-
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use riode::foundation::{Geo, Chain, Pass};
-
-    struct TestStage(&'static str, usize);
-
-    impl Pass for TestStage {
-        fn body(&self) -> &'static str {
-            self.0
-        }
-        fn param_lanes(&self) -> usize {
-            self.1
-        }
-        fn params(&self, _geo: &Geo, _buffer: &mut [f32]) {}
-    }
-
-    fn paint(source: &'static str) -> LayerPaint {
-        LayerPaint {
-            surface: Some(Chain::collect([TestStage(source, 0)])),
-            ..LayerPaint::default()
-        }
-    }
-
-    #[test]
-    fn equal_stage_code_shares_one_composition_across_allocations() {
-        let mut cache = MaterialPipelineCache::default();
-        let (sig_a, shader_a) = cache.compose(&paint("%shared%"), GroupPhase::Surface, 0, Fusion::Fused);
-        let (sig_b, shader_b) = cache.compose(&paint("%shared%"), GroupPhase::Surface, 0, Fusion::Fused);
-        assert_eq!(sig_a, sig_b);
-        assert!(
-            Arc::ptr_eq(&shader_a, &shader_b),
-            "same stage code must reuse the composed shader"
-        );
-    }
-
-    /// A stage's declared space is emitted into the module as gamma wrapping, so it is part of the
-    /// signature — or two paints differing only there would share one module.
-    ///
-    /// This is the fact the two hand-written enumerations disagreed on: the chunk key hashed body,
-    /// lanes, needs and blend, and so did this one, and `compose_group` reads a fifth (`space`) when
-    /// it decides whether to wrap the module. Both now ask `foundation::hash_descriptor`.
-    #[test]
-    fn a_declared_space_reaches_the_signature() {
-        struct Gamma(&'static str);
-        impl Pass for Gamma {
-            fn body(&self) -> &'static str {
-                self.0
-            }
-            fn param_lanes(&self) -> usize {
-                0
-            }
-            fn params(&self, _geo: &Geo, _buffer: &mut [f32]) {}
-            fn space(&self) -> riode::foundation::Space {
-                riode::foundation::Space::Gamma
-            }
-        }
-        let linear = paint("%same%");
-        let mut gamma = paint("%same%");
-        gamma.surface = Some(Chain::collect([Gamma("%same%")]));
-        assert_ne!(
-            composition_signature(&linear, GroupPhase::Surface, 0, Fusion::Fused),
-            composition_signature(&gamma, GroupPhase::Surface, 0, Fusion::Fused),
-            "a module wrapped in gamma reused the linear one"
-        );
-    }
-
-    #[test]
-    fn different_stage_code_gets_a_distinct_signature() {
-        let first = paint("%one%");
-        let second = paint("%two%");
-        assert_ne!(
-            composition_signature(&first, GroupPhase::Surface, 0, Fusion::Fused),
-            composition_signature(&second, GroupPhase::Surface, 0, Fusion::Fused)
-        );
-    }
-}
+#[path = "material_pipeline/tests.rs"]
+mod tests;

@@ -21,6 +21,9 @@ pub(super) enum Request {
         target_format: wgpu::TextureFormat,
         needs_capture: bool,
         needs_accumulated: bool,
+        /// How many elements the module's draw stamps: it decides the layouts the pipeline is
+        /// built against, so the compile thread needs it as much as the draw thread does.
+        lane: riode_render_contract::Lane,
     },
     Effect {
         key: PipelineKey,
@@ -137,6 +140,7 @@ fn worker(
                 target_format,
                 needs_capture,
                 needs_accumulated,
+                lane,
             } => Compiled::Material(
                 key,
                 compile_material(
@@ -146,6 +150,7 @@ fn worker(
                     target_format,
                     needs_capture,
                     needs_accumulated,
+                    lane,
                     key.replace,
                     cache,
                 ),
