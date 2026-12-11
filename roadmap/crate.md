@@ -56,10 +56,18 @@ crates/
     grammar/          riode-grammar     internal — the kit + core's spelling families
       macros/         riode-grammar/macros
   engines/          riode-engine-wgpu  internal — the backend (+ compose/, was riode-render-contract)
+  platforms/        riode-platform-*   the five OS integration crates, parked until one is needed
+  shims/            riode-*            the thin re-export crates a platform build names
   toolkit/          (unchanged)        public, one crate per OS service, installed à la carte
   maio/             (unchanged)        the asset pipeline — no riode concept, ever
-  bench/ lint/      (unchanged)        tooling
+  bench/            riode-bench        tooling
+  lint/             riode-lint,        the coding-practice engine and the workspace policy that
+                      riode-project-lint  runs it
 ```
+
+Every owner folder above is one segment under `crates/`, and a member is either the owner folder
+itself (`crates/riode`, `crates/primitives` — the two products own theirs) or something below it.
+C10 makes that a rule, so the twelfth utility folder cannot appear by accident.
 
 Outside `crates/`, and part of the same picture:
 
@@ -116,6 +124,10 @@ Two different questions, and a crate can pass one and fail the other. Both are n
 - **`maio` gains nothing, ever.** It is a standalone asset engine for non-riode projects, and it has
   zero `riode-*` edges today. Everything riode-shaped about images — the task kind, its spec, its
   processor, the loader — is riode's, implemented against maio's `TaskProcessor`. A lint enforces it.
+- **A backend is a dependency choice, not a feature.** `riode` + `riode-engine-wgpu` is how an
+  app says which rasterizer it links. Features are additive, so a `wgpu` row would link a second
+  engine the day a second one exists, and a feature cannot say "exactly one". Same reasoning for
+  `platform-*`: a platform is a crate an app depends on, not a flag the facade forwards.
 - **No `utils/` folder.** Its only candidate was the grammars, and they are core's *peer* (zero
   dependencies, six dependents), not their utility. It appears only if a third neutral base needs it.
 - **`plugins/` holds deliverables, not crates.** `riode-shader-glue` exists to be dlopen'd by
@@ -128,44 +140,3 @@ Two different questions, and a crate can pass one and fail the other. Both are n
   `Liquid-Glass-Design-Spec/` (38). They are inputs, not build inputs — nothing includes them. Each is
   either an archive (join `keep_dont_delete/`) or a documented reference the shader work reads, and only
   the owner can say which.
-
-## p1 — merges and deletions that make the shape true
-
-- [ ] 🧭 **C9 — two installs, and the feature table is the API.** Landed 2026-12-19, both halves:
-  the tag families are declared in `riode-primitives` — the crate that owns the tags — named for the
-  tag, and `riode` repeats those spellings verbatim and adds the four doors only an app crate has.
-  Nothing is renamed on the way up.
-  - **The vocabulary declares:** `default = ["text", "image", "svg", "vec", "field", "scroll",
-    "input"]`, plus `image-remote` and `devtools`. `text` was `text-runtime` until this commit: the
-    capability name sat at the wrong layer, so an app wrote `text` and a peer wrote `text-runtime`
-    for one thing. A feature is named for the tag it ships.
-  - **The app crate mirrors:** `default = ["desktop", "clipboard", "hot-reload", "text", "image",
-    "svg", "vec", "field", "scroll", "input"]` with each family forwarded untouched, plus
-    `desktop`, `clipboard`, `hot-reload`, `tracy`, `devtools`, `a11y`. `core-default` — "core's
-    defaults, whatever they are today" — is gone, so a feature added to core can no longer silently
-    change what an app that asked for nothing gets. `hot-reload` is in the default set against the
-    plan's "opt-in" because the setup page teaches `.hot_reload(true)` as the normal debug
-    configuration; a default that contradicts the first page a reader copies is the table lying.
-  - **`scroll` is a split, not a flag on the tag alone.** `scroll=` on `<g>` has been refused since
-    the viewport became its own tag (`schema/mod.rs`: "`axis=` on `<scroll>`", pinned by
-    `table_tests.rs`). What remained was a *modularity* residue: `group/mod.rs` still lowers
-    `axis=` through `ScrollAxis`, `finalize_scroll` and `DEFAULT_OVERSCROLL`, all of which lived in
-    the viewport module. `scroll/mod.rs` now states the line — `axes` and `axis` are the box half
-    and compile whatever the features say; `channel` turned out to be viewport state wearing an
-    axis's name (it carries the reveal goal and the key motion) and moved below the line with the
-    component, its handle, bars, snap and clamps. `input` asks for `scroll` because it holds
-    `ScrollHandle`s for focus-reveal and autoscroll.
-  - **`svg` asks for `image`**, because an SVG is an image with a vector source and the tag builds
-    the image element. `vec` and `field` are leaves.
-  - Measured 2026-12-19, primitives: `--no-default-features` and each of the seven families alone
-    compile. Facade: `--no-default-features` and each family alone compile; `-p riode` still links
-    `parley`, `winit` and `image`, and `--no-default-features` links none of them.
-    `manifest-default-features` holds.
-  - **What is still not the app crate's:** `wgpu` and `platform-*` are not rows of this table, and
-    should not be. A backend is a *dependency choice* — `riode` + `riode-engine-wgpu` — because
-    features are additive: two engines enabled at once would link both, and a feature cannot say
-    "exactly one". The plan's `wgpu` row was the wrong shape for a swappable seam.
-  - Deferred out of this item: `publish = false` on the ten internal crates is C10's lint rule.
-    `riode-inspector` became the `devtools` feature's payload in C5 — the row carries
-    `dep:riode-inspector`, so `riode::inspector` is the app's one spelling.
-

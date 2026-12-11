@@ -120,10 +120,10 @@ fn every_call_site_macro_is_documented() {
 fn every_named_parser_exists() {
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
     let roots = [
-        ("riode_grammar", manifest.join("../core/riode-grammar/src")),
+        ("riode_grammar", manifest.join("../core/grammar/src")),
         (
             "riode_primitives_grammar",
-            manifest.join("../core/riode-primitives/grammar/src"),
+            manifest.join("../primitives/grammar/src"),
         ),
     ];
     let source = facade_source();

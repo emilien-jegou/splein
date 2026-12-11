@@ -42,12 +42,12 @@ a11y = ["riode-core/a11y"]
 
 [dependencies]
 riode-core = { path = "../core/riode-core", version = "0.2.0", default-features = false }
-riode-primitives-macros = { path = "../core/riode-primitives/macros", version = "0.2.0" }
+riode-primitives-macros = { path = "../primitives/macros", version = "0.2.0" }
 # The value grammars (`transition!`, `filter!`, `text_shadow!`, `drag!`) and the marker derive.
 # `default-features = false`: the vocabulary's own defaults are the two every build of *it* wants,
 # and this crate names the four an app wants above. That indirection is the whole point of C9 — the
 # facade decides, the vocabulary only offers.
-riode-primitives = { path = "../core/riode-primitives", version = "0.2.0", default-features = false }
+riode-primitives = { path = "../primitives", version = "0.2.0", default-features = false }
 # The devtools inspector is `devtools`' payload (`roadmap/crate-migration.md`, C5): the folder's
 # meaning is that the inspector is a part of the app crate, so an app that turns the feature on
 # reaches it as `riode::inspector::Inspector` and never adds a second dependency.

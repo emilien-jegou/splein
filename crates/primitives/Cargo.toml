@@ -9,8 +9,8 @@ readme = "README.md"
 
 [dependencies]
 bon = "3.10.3"
-riode-macros = { path = "../riode-core/macros", version = "0.2.0" }
-riode-primitives-macros = { path = "../riode-primitives/macros", version = "0.2.0" }
+riode-macros = { path = "../core/riode-core/macros", version = "0.2.0" }
+riode-primitives-macros = { path = "macros", version = "0.2.0" }
 riode-primitives-image-task = { path = "image-task", version = "0.2.0" }
 parking_lot = { workspace = true }
 tracing = { workspace = true }
@@ -23,17 +23,17 @@ fontique = { version = "0.11", optional = true }
 # that bakes what it loads. Feature `image`, because a build with no decoded pictures should not
 # link a decoder.
 image = { workspace = true, optional = true }
-maio = { path = "../../maio/maio", version = "0.1.0", optional = true }
-maio-compiler = { path = "../../maio/maio-compiler", version = "0.1.0", optional = true }
-maio-core = { path = "../../maio/maio-core", version = "0.1.0", optional = true }
+maio = { path = "../maio/maio", version = "0.1.0", optional = true }
+maio-compiler = { path = "../maio/maio-compiler", version = "0.1.0", optional = true }
+maio-core = { path = "../maio/maio-core", version = "0.1.0", optional = true }
 # A URL is peer input: the fetch half is its own feature, and it is the only door that needs a
 # socket.
-riode-toolkit-common = { path = "../../toolkit/riode-toolkit-common", version = "0.1.0", optional = true }
-riode-toolkit-net = { path = "../../toolkit/riode-toolkit-net", version = "0.1.0", optional = true }
-riode-core = { path = "../riode-core", version = "0.2.0", default-features = false }
+riode-toolkit-common = { path = "../toolkit/riode-toolkit-common", version = "0.1.0", optional = true }
+riode-toolkit-net = { path = "../toolkit/riode-toolkit-net", version = "0.1.0", optional = true }
+riode-core = { path = "../core/riode-core", version = "0.2.0", default-features = false }
 # The shadow grammar: one parser for `shadow="…"` and for `Shadow::from_str`. It names no type of
 # either consumer, which is what keeps this edge acyclic.
-riode-grammar = { path = "../riode-grammar", version = "0.2.0" }
+riode-grammar = { path = "../core/grammar", version = "0.2.0" }
 riode-primitives-grammar = { path = "grammar", version = "0.2.0" }
 # The property half of the macro surface only: this crate writes paint stages, so it must not
 # compile a view parser, an SVG rasterizer or an image decoder to do it.
@@ -41,7 +41,7 @@ riode-primitives-grammar = { path = "grammar", version = "0.2.0" }
 [dev-dependencies]
 # The probes read the property table and build views; both are the macro side, which this crate
 # depends on for its own expansion already.
-riode-macro-support = { path = "../riode-primitives/macro-support", version = "0.2.0" }
+riode-macro-support = { path = "macro-support", version = "0.2.0" }
 
 [features]
 # One flag per tag family, named for the tag, declared here because this crate owns the tags

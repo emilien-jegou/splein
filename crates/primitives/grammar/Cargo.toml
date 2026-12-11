@@ -11,7 +11,7 @@ readme = "README.md"
 # vocabulary trades in lives here, beside the crate that resolves it at run time, because a family
 # its owner cannot edit is a family that stops growing.
 [dependencies]
-riode-grammar = { path = "../../riode-grammar", version = "0.2.0" }
+riode-grammar = { path = "../../core/grammar", version = "0.2.0" }
 
 [lints]
 workspace = true

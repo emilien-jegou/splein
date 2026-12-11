@@ -10,7 +10,7 @@ questions; using the wrong one is how this project has twice recorded a conclusi
 | Unit | wall-clock ns per frame, per phase | counts: passes, copies, draws, bind groups |
 | Build | `--release`, real window, real compositor | debug, headless, offscreen |
 | Noise | needs repetitions, medians, percentiles | exact: 4 passes is 4 |
-| Home | `crates/riode-bench`, `bench/` | `crates/engines/riode-engine-wgpu/tests/` |
+| Home | `crates/bench/riode-bench`, `bench/` | `crates/engines/riode-engine-wgpu/tests/` |
 
 **Decision rule.** If you are claiming a cost changed, measure it with `riode-bench`. If you are
 claiming a *mechanism* changed ("one chain serves twelve cards", "the copy is gone"), the census
@@ -21,7 +21,7 @@ Neither instrument ever decides whether something *looks* right. Visual verifica
 
 ## 1. What exists
 
-- `crates/riode-bench/` — the CLI, the in-app recorder, a Fjall store of runs, and the reporting
+- `crates/bench/riode-bench/` — the CLI, the in-app recorder, a Fjall store of runs, and the reporting
   and comparison layer. Generic: it knows nothing about any workload.
 - `bench/benchmark.ron` — suite policy: schema version, risk thresholds (`noticeable_pct: 2.0`,
   `critical_pct: 5.0`) and `imports: ["**/defs.ron"]`.
@@ -40,7 +40,7 @@ resolves all three packages to runnable targets.
 
 ## 2. What one frame record carries
 
-`FrameRecord` (`crates/riode-bench/src/recorder.rs`) per frame:
+`FrameRecord` (`crates/bench/riode-bench/src/recorder.rs`) per frame:
 
 - End-to-end and per-phase wall clock: `total_ns`, `reactivity_ns`, `layout_ns`, `spatial_ns`,
   `compile_ns`, `raster_ns`, `present_ns`, and `present_interval_ns`.

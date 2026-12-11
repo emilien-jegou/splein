@@ -300,7 +300,7 @@ forwarding body never branches on `Some`. The stored answer survives either way:
 `Propagation::Stop` inside it still stops the walk. The long way is unchanged and needs no import —
 `on:click={move |info: &ClickInfo| on.click.invoke(info)}`.
 
-`crates/core/riode-primitives/tests/namespace_probe.rs` pins all three: the member
+`crates/primitives/tests/namespace_probe.rs` pins all three: the member
 reaching the component's box, an unnamed member staying empty, and the renamed
 namespace resolving the same members.
 

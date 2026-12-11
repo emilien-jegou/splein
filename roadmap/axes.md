@@ -237,7 +237,7 @@ read the signal it wrote. The per-frame time of that is `riode-bench`'s number o
 is not quoted here: a debug build's microseconds would be a number with no meaning.
 
 - [!] 🔬 **The frame time, on a release build** — deferred, not dropped: the counts above settle
-  *what* is registered, and `crates/riode-bench` settles *what it costs per frame* on a real window.
+  *what* is registered, and `crates/bench/riode-bench` settles *what it costs per frame* on a real window.
   Running it needs the owner's tree and a release build (a `--release` build of the whole graph is
   hours of compilation and would poison the warm debug tree), which is why this is the one number
   still missing beside the counts.

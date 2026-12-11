@@ -36,13 +36,13 @@
         "crates/core/riode-core/src/anim/transition.rs",
         "crates/core/riode-core/src/tree/style.rs",
         "crates/core/riode-core/src/anim/position.rs",
-        "crates/core/riode-primitives/src/text/mod.rs",
-        "crates/core/riode-primitives/src/scroll/snap.rs",
-        "crates/core/riode-primitives/src/group/marker_props.rs",
+        "crates/primitives/src/text/mod.rs",
+        "crates/primitives/src/scroll/snap.rs",
+        "crates/primitives/src/group/marker_props.rs",
 
         // Procedure macros: a panic here is a compile error in the *caller's*
         // build, and a compiler diagnostic by design.
-        "crates/core/riode-primitives/macros/",
+        "crates/primitives/macros/",
 
         // API-contract panics with no representable fallback: a wrong answer
         // would be worse than a loud stop, and the epoch check makes the
@@ -75,6 +75,6 @@
         "crates/toolkit/riode-toolkit-dbus/src/property_collector.rs",
 
         // The benchmark harness: a developer's terminal, not a user's window.
-        "crates/riode-bench/",
+        "crates/bench/riode-bench/",
     ],
 )

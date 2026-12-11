@@ -10,9 +10,9 @@ path = "main.rs"
 
 [dependencies]
 riode = { package = "riode-devkit", path = "../../crates/riode/devkit", version = "0.2.0" }
-riode-primitives = { path = "../../crates/core/riode-primitives" }
+riode-primitives = { path = "../../crates/primitives" }
 riode-engine-wgpu = { path = "../../crates/engines/riode-engine-wgpu", version = "0.2.0" }
-riode-bench = { path = "../../crates/riode-bench" }
+riode-bench = { path = "../../crates/bench/riode-bench" }
 
 [lints]
 workspace = true

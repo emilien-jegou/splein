@@ -21,7 +21,7 @@ riode-core = { path = "../../core/riode-core", version = "0.2.0", default-featur
 # config the text leaf does. `devtools` rides along because the provenance list is built *inside* the
 # vocabulary: turning the feature on in `riode-core` alone leaves the vocabulary compiling without
 # the field it must fill.
-riode-primitives = { path = "../../core/riode-primitives", version = "0.2.0", default-features = false, features = [
+riode-primitives = { path = "../../primitives", version = "0.2.0", default-features = false, features = [
     "devtools",
 ] }
 # Text shaping for the hover label: the same retained shaper the text leaf uses.
@@ -33,7 +33,7 @@ winit = { version = "0.29", default-features = false, features = ["rwh_06", "x11
 # The probe builds its fixture with `view!`, so the consumer test speaks the same spelling an app
 # does rather than assembling an element by hand — `#[component]`/`#[axes]`/`expose!` included,
 # because the axes report is about what a *component* declares.
-riode-primitives-macros = { path = "../../core/riode-primitives/macros", version = "0.2.0" }
+riode-primitives-macros = { path = "../../primitives/macros", version = "0.2.0" }
 riode-macros = { path = "../../core/riode-core/macros", version = "0.2.0" }
 
 [features]

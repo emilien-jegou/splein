@@ -29,7 +29,7 @@ use riode_engine_wgpu::{ReadbackBuffer, WgpuContext, WgpuRenderer};
 const W: u32 = 420;
 const H: u32 = 300;
 
-const FONT: &[u8] = include_bytes!("../../../crates/core/riode-primitives/assets/inter-var.ttf");
+const FONT: &[u8] = include_bytes!("../../../crates/primitives/assets/inter-var.ttf");
 
 /// The label: `LABEL_BOX` square, centred on the pointer, exactly as `view.rs` places it.
 const LABEL_BOX: f32 = 120.0;

@@ -194,7 +194,7 @@ true".
     times"). Every framework component lives in a submodule, so nothing in-tree ever hit it.
   - Why: each edge is a message a user meets and cannot act on, and the page can only teach the one
     shape that works.
-  - Where: `crates/core/riode-grammar/macros/src/render.rs` (the absolute path), the `#[props]`
+  - Where: `crates/core/grammar/macros/src/render.rs` (the absolute path), the `#[props]`
     derive's `bundle_apply.rs` (the marker name), `props_bundle.rs` and the `#[component]` macro (the
     root-module collision).
   - Gate: a grammar declared in the same crate as its consumer resolves, or the page says why not.

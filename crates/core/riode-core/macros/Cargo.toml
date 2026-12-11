@@ -17,7 +17,7 @@ syn = { version = "2", features = ["full"] }
 proc-macro-crate = "3.5.0"
 # The attribute-spelling rule (`tab_index` → `tab-index`): one function, shared with the element
 # macros, in the crate that is deliberately dependency-free so both halves can link it.
-riode-grammar = { path = "../../riode-grammar", version = "0.2.0" }
+riode-grammar = { path = "../../grammar", version = "0.2.0" }
 # The surface classification — which names a component tag may state, and which belong to the box
 # the body writes. One list, in the data crate the element macros read too.
 

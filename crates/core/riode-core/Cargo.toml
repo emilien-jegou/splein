@@ -47,7 +47,7 @@ riode-macros = { path = "./macros", version = "0.2.0" }
 # The text layer of the build-time grammars: the same parser the proc macros
 # run at expansion, so `transition!("…")` and `Transition::from_str("…")`
 # cannot disagree.
-riode-grammar = { path = "../riode-grammar", version = "0.2.0" }
+riode-grammar = { path = "../grammar", version = "0.2.0" }
 
 # Tracing
 parking_lot = { workspace = true }

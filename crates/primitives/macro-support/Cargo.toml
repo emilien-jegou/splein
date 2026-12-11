@@ -17,7 +17,7 @@ proc-macro-crate = "3.5.0"
 # A crate name becomes an ident: the rewrite parses the caller's crate name into a path segment.
 syn = { version = "2", features = ["full"] }
 # The namespace half of an attribute name (`on:pointer-down`) is grammar, not table.
-riode-grammar = { path = "../../riode-grammar", version = "0.2.0" }
+riode-grammar = { path = "../../core/grammar", version = "0.2.0" }
 # The property table lives in its own crate so a call-site macro can ask the same questions.
 
 [lints]

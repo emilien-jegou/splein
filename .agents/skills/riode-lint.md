@@ -45,7 +45,7 @@ cargo lint --update   # rewrite both baselines; requires explicit user approval
   Policy rationale: `roadmap/never-crash.md`.
 - Clippy ratchet — a lint code got noisier than `scripts/riode-project-lint-clippy-baseline.json`.
 - **practices** — a preferred spelling that the code does not use yet. Two
-  families in one table (`crates/riode-lint/src/practices.rs`): a **shorthand**
+  families in one table (`crates/lint/riode-lint/src/practices.rs`): a **shorthand**
   grammar written as a string at a call site (`shorthand-transition`,
   `shorthand-sizing`, …); an **unnamed argument** (`shorthand-arity` at a
   definition, `hook-arity` on a `use_*` loop, `flag-argument` when one call

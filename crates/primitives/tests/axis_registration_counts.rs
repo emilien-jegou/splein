@@ -5,7 +5,7 @@
 // wakes only the nodes that read it. That claim is what makes `if @hovered { fill=… }` affordable on
 // every box, so it is counted here rather than estimated. Counts, not timings: a debug build's
 // microseconds would be a number with no meaning, and the frame budget is measured by
-// `crates/riode-bench` on a release build.
+// `crates/bench/riode-bench` on a release build.
 
 use std::cell::RefCell;
 use std::rc::Rc;

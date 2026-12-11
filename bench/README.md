@@ -11,7 +11,7 @@ capture profiles, and reports beside their target (for example
 `bench/scroll_demo/defs.ron`); `bench/benchmark.ron` imports those definitions
 and holds suite-wide policies. The target package and runnable binary are
 resolved from Cargo metadata, not duplicated in a target registry.
-Generic recording, persistence, and analysis stay in `crates/riode-bench`.
+Generic recording, persistence, and analysis stay in `crates/bench/riode-bench`.
 
 Scroll workload windows request a fixed size and disable user resizing. A
 dedicated resize-ramp scenario is the intentional exception. Recorded surface

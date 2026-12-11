@@ -9,7 +9,7 @@ license = "OSL-3.0"
 [dependencies]
 riode = { path = "../../crates/riode" }
 riode-core = { path = "../../crates/core/riode-core" }
-riode-primitives = { path = "../../crates/core/riode-primitives" }
+riode-primitives = { path = "../../crates/primitives" }
 riode-inspector = { path = "../../crates/riode/inspector" }
 riode-engine-wgpu = { path = "../../crates/engines/riode-engine-wgpu" }
 riode-toolkit-auth = { path = "../../crates/toolkit/riode-toolkit-auth" }

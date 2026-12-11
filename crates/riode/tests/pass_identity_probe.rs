@@ -12,7 +12,7 @@
 //! Written as a detector over the source because the first stateful pass will be added by someone
 //! with no reason to read this file: a review cannot see that a struct grew a `Cell`, and the defect
 //! it causes shows up as pixels, not as a failing test. Every shipped pass is a plain value type
-//! today (`grep -rn "fn revision" crates/core/riode-primitives/src` finds nothing but the default),
+//! today (`grep -rn "fn revision" crates/primitives/src` finds nothing but the default),
 //! so what this pins is the shape the next one has to keep.
 
 use std::fs;

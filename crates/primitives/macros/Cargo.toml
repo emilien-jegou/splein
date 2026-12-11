@@ -14,20 +14,20 @@ proc-macro2 = "1"
 quote = "1"
 syn = { version = "2", features = ["full"] }
 proc-macro-crate = "3.5.0"
-riode-rsx = { path = "../../rsx", version = "0.12.1-riode.2" }
+riode-rsx = { path = "../rsx", version = "0.12.1-riode.2" }
 resvg = "0.42"
 tiny-skia = "0.11"
 image = { version = "0.25", default-features = true }
 
 # Grammar text layer: this crate owns the span, the grammar crates own the grammar.
-riode-grammar = { path = "../../riode-grammar", version = "0.2.0" }
+riode-grammar = { path = "../../core/grammar", version = "0.2.0" }
 riode-primitives-grammar = { path = "../grammar", version = "0.2.0" }
 # Holes, runtime paths and the attribute table's answers.
 riode-macro-support = { path = "../macro-support", version = "0.2.0" }
 
 # Asset engine: registration lives in the support crate so the same resolution, sizing policy and
 # journal append serve every consumer's proc macro.
-maio-macro-support = { path = "../../../maio/maio-macro-support", version = "0.1.0" }
+maio-macro-support = { path = "../../maio/maio-macro-support", version = "0.1.0" }
 riode-primitives-image-task = { path = "../image-task", version = "0.2.0" }
 
 [lints]

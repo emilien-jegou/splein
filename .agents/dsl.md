@@ -150,7 +150,7 @@ before the next brace, because the next brace is how a *block attribute* is
 written; `fill=tone {..paint}` is read as the struct literal `tone { ..paint }`
 and the attribute that was meant to follow disappears into it.
 `refuse_unbraced_struct_literal` refuses the shape at expansion and names
-`x={Foo { a: 1 }}`. `crates/core/riode-primitives/tests/attr_value_probe.rs` is
+`x={Foo { a: 1 }}`. `crates/primitives/tests/attr_value_probe.rs` is
 the inventory: one prop per shape, with its braced twin.
 
 **A colon is a namespace, not a prefix.** `on:pointer-down` is two words: the

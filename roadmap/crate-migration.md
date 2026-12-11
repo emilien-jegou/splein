@@ -10,6 +10,11 @@ untouched; only Rust paths and manifests move.
 ## p1 — the rules that keep it true
 
 - [ ] 🧱 **C10 — the layout, the publish flag, the boundaries and the editors are lint rules.**
+  *The layout half landed first*: `crates/primitives/` is the vocabulary's folder (was
+  `crates/core/riode-primitives/`, which said the product was made of the engine), `crates/core/grammar/`
+  is `riode-grammar`'s directory, and `riode-bench`, `riode-lint` and `riode-project-lint` live in
+  `crates/bench/` and `crates/lint/`. The empty `crates/ui/` is gone. What is left of the item is the
+  five checks themselves.
   `riode-project-lint` gains four checks. **Layout:** every member under `crates/` is
   `crates/<owner>/<crate>` with `<owner>` in `riode`, `primitives`, `core`, `engines`, `toolkit`, `maio`,
   `bench`, `lint`. **Publish:** a crate inside a product's folder or in `core/` declares
@@ -25,7 +30,7 @@ untouched; only Rust paths and manifests move.
   - Why: the first three stop the twelfth utility crate and the first riode edge in maio; the fourth is
     the rule this file was rewritten to discover, and it is the only one that keeps a vocabulary
     extensible by its owner.
-  - Where: `crates/riode-lint/src/`, siblings of the module-boundary check.
+  - Where: `crates/lint/riode-lint/src/`, siblings of the module-boundary check.
   - Gate: probes in `riode-project-lint`'s tests — `crates/whatever/foo` refused with the owner list;
     `publish = true` inside `crates/riode/inspector` refused; a `riode-core` edge from `crates/maio/maio`
     refused; a `paint` module under `crates/core/grammar` refused. The existing tree passes.
