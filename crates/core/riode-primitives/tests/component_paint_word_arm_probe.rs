@@ -15,7 +15,7 @@ use riode_core::dsl::element::Element;
 use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;
 use riode_core::scene::SceneCommand;
-use riode_elements_macros::view;
+use riode_primitives_macros::view;
 use riode_macros::{axes, component};
 // The marker `blur` needs to be in scope — the same import `<g blur=8>` needs, and the same one the
 // absolute path made unnecessary for `fill`. A paint word is named by its author's `use`.

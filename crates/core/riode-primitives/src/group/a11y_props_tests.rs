@@ -6,7 +6,7 @@ use std::rc::Rc;
 use riode_core::a11y::{ControlState, Role};
 use riode_core::dsl::container_def::ContainerDef;
 use riode_core::reactive::{Cx, ReactiveRuntime};
-use riode_elements_macros::view;
+use riode_primitives_macros::view;
 
 #[test]
 fn the_grammar_resolves_role_label_and_tab_index_onto_the_def() {

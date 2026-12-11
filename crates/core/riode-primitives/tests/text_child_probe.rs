@@ -13,7 +13,7 @@ use std::rc::Rc;
 use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;
 use riode_primitives::text::IntoText;
-use riode_elements_macros::view;
+use riode_primitives_macros::view;
 
 fn runtime() -> Rc<RefCell<ReactiveRuntime>> {
     Rc::new(RefCell::new(ReactiveRuntime::new()))

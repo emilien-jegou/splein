@@ -7,7 +7,7 @@
 //! never reaches the runtime. Each grammar lands in its own paint slot
 //! (`fill` in surface, `shadow` in underlay, `outline` after children).
 
-use riode_elements_macros::view;
+use riode_primitives_macros::view;
 
 #[test]
 fn fill_takes_a_linear_gradient_literal() {

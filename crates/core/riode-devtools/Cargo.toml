@@ -29,7 +29,7 @@ winit = { version = "0.29", default-features = false, features = ["rwh_06", "x11
 # The probe builds its fixture with `view!`, so the consumer test speaks the same spelling an app
 # does rather than assembling an element by hand — `#[component]`/`#[axes]`/`expose!` included,
 # because the axes report is about what a *component* declares.
-riode-elements-macros = { path = "../riode-elements/macros", version = "0.2.0" }
+riode-primitives-macros = { path = "../riode-primitives/macros", version = "0.2.0" }
 riode-macros = { path = "../riode-core/macros", version = "0.2.0" }
 
 [features]

@@ -3,7 +3,7 @@
 use super::controller::InputController;
 use super::keymap::ScopeId;
 use super::scope::ScopePolicy;
-use riode_elements_macros::view;
+use riode_primitives_macros::view;
 use riode_core::dsl::{Element, IntoElement};
 use riode_core::reactive::hooks::use_effect;
 use riode_macros::component;

@@ -23,7 +23,7 @@ use riode_core::reactive::{
 };
 use riode_core::runtime::Engine;
 use riode_macros::component;
-use riode_elements_macros::view;
+use riode_primitives_macros::view;
 
 mod probe {
     use super::*;

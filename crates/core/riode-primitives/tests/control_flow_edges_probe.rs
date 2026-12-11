@@ -16,7 +16,7 @@ use riode_core::dsl::element::Element;
 use riode_core::dsl::IntoElement;
 use riode_core::reactive::{Cx, ReactiveRuntime, Signal};
 use riode_core::runtime::Engine;
-use riode_elements_macros::view;
+use riode_primitives_macros::view;
 use riode_macros::component;
 
 /// What a `match` scrutinee can be, so the arms are Rust's patterns.

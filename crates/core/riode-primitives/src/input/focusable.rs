@@ -5,7 +5,7 @@ use super::controller::InputController;
 use super::focus::{Entry, FocusMode, TabIndex};
 use super::keymap::ScopeId;
 use super::ring::ring_material;
-use riode_elements_macros::view;
+use riode_primitives_macros::view;
 use riode_core::dsl::flip::use_ref;
 use riode_core::dsl::{Element, IntoElement};
 use riode_core::input::event::PointerEvent;

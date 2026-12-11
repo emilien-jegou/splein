@@ -8,7 +8,7 @@ use riode_core::dsl::IntoElement;
 use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;
 use riode_primitives::group::group;
-use riode_elements_macros::view;
+use riode_primitives_macros::view;
 use riode_primitives::field::input::InputProps;
 use riode_primitives::field::text_area::TextAreaProps;
 use riode_primitives::{Input_attr, TextArea_attr};

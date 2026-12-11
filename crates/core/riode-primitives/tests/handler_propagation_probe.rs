@@ -13,7 +13,7 @@ use riode_core::dsl::{Element, IntoElement};
 use riode_core::input::{PointerEvent, Propagation};
 use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;
-use riode_elements_macros::view;
+use riode_primitives_macros::view;
 
 mod probe {
     use super::*;

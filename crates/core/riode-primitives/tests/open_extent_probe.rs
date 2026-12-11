@@ -11,7 +11,7 @@ use riode_core::runtime::Engine;
 use riode_primitives::scroll::{open_extent, scroll_area, ExtentAxis, ScrollTrack, ScrollViewProps};
 use riode_primitives::ScrollView_attr;
 use probe::FeedProps;
-use riode_elements_macros::view;
+use riode_primitives_macros::view;
 use riode_macros::component;
 
 /// One feed row, and a viewport showing two of them.

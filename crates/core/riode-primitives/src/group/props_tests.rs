@@ -16,7 +16,7 @@ use super::imports::g as g_mod;
 // Non-builtin group prop markers are resolved in the caller's scope by `view!`
 // (see the paint shorthand in group/syntax): the grammar lives in primitives.
 use super::super::props::{fill, mask, outline, shadow, shape, stroke};
-use riode_elements_macros::view;
+use riode_primitives_macros::view;
 
 #[test]
 fn a_bundle_writes_the_same_fields_the_attributes_write() {

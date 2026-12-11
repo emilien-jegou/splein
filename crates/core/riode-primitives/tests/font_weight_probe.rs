@@ -64,7 +64,7 @@ fn the_two_attributes_read_the_word() {
     use std::rc::Rc;
 
     use riode_core::reactive::{Cx, ReactiveRuntime};
-    use riode_elements_macros::view;
+    use riode_primitives_macros::view;
 
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     runtime.borrow_mut().begin_build_window();
@@ -87,7 +87,7 @@ fn a_span_in_a_paragraph_reads_the_same_word() {
     use std::rc::Rc;
 
     use riode_core::reactive::{Cx, ReactiveRuntime};
-    use riode_elements_macros::view;
+    use riode_primitives_macros::view;
 
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     runtime.borrow_mut().begin_build_window();

@@ -23,7 +23,7 @@ fn an_interpolated_view_compiles_and_the_leaf_tracks_its_holes() {
         let y = Signal::new(Rc::clone(&runtime), 4.0f32);
         // The `view!` compile proof: a holed text child must lower to the
         // interpolation, and the whole view must build.
-        let built = riode_elements_macros::view! {
+        let built = riode_primitives_macros::view! {
             <text>"0 {y} 12"</text>
         };
         let _ = built;

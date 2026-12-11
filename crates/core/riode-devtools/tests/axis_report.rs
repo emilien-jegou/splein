@@ -15,7 +15,7 @@ use riode_core::runtime::Engine;
 use riode_devtools::sample_boxes;
 use riode_core::dsl::IntoElement;
 use riode_macros::{axes, component, expose};
-use riode_elements_macros::view;
+use riode_primitives_macros::view;
 
 /// The fixture lives in a module: `#[component]` exports its dispatch macro at the crate root, and
 /// two of them in one file collide there.

@@ -19,7 +19,7 @@ use riode_core::runtime::Engine;
 use riode_core::scene::{chunk_base, PlacedClip, PlacedGlyphs, PlacedImage, PlacedMaterial, SceneSink};
 use riode_primitives::group::group;
 use riode_primitives::text::build;
-use riode_elements_macros::view;
+use riode_primitives_macros::view;
 
 /// Counts the glyph stamps and the distinct colours the scene paints.
 #[derive(Default)]

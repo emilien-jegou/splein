@@ -20,7 +20,7 @@ use riode_core::scene::{
 use riode_core::scene::glyph_shadow::GlyphShadow;
 use riode_primitives::group::group;
 use riode_primitives::text::build;
-use riode_elements_macros::view;
+use riode_primitives_macros::view;
 
 /// Captures the shadow payload of every glyph stamp the scene paints.
 #[derive(Default)]

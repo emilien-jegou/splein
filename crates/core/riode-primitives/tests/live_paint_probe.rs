@@ -14,7 +14,7 @@ use std::rc::Rc;
 use riode_core::dsl::IntoElement;
 use riode_core::foundation::Color;
 use riode_core::reactive::{ambient_guard, Cx, ReactiveRuntime, Signal};
-use riode_elements_macros::view;
+use riode_primitives_macros::view;
 use riode_primitives::fill::{fill, Paint};
 use riode_primitives::props::{mask, outline, shape, stroke};
 

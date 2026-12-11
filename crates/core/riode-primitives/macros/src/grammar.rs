@@ -31,7 +31,7 @@ pub(crate) fn drag_macro(input: TokenStream2) -> syn::Result<TokenStream2> {
 /// left to right, matching CSS `filter: a b`.
 pub(crate) fn filter_macro(input: TokenStream2) -> syn::Result<TokenStream2> {
     let literal = literal(input, "filter")?;
-    crate::primitives::value_parser::filter_value(&literal)
+    crate::value_parser::filter_value(&literal)
 }
 
 /// `glyph_shadow!("0 2 4 #00000066")` — the glyph run's shadow, as a value.
@@ -41,7 +41,7 @@ pub(crate) fn filter_macro(input: TokenStream2) -> syn::Result<TokenStream2> {
 /// the box stage's payload. `glyph-shadow="none"` is the identity.
 pub(crate) fn glyph_shadow_macro(input: TokenStream2) -> syn::Result<TokenStream2> {
     let literal = literal(input, "glyph_shadow")?;
-    crate::primitives::value_parser::text_shadow_value(&literal)
+    crate::value_parser::text_shadow_value(&literal)
 }
 
 /// The one place a drag literal is parsed: `drag!("…")` renders the `DragSpec`

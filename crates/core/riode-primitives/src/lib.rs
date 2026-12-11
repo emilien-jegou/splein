@@ -33,7 +33,7 @@ pub mod __private {
     #[doc(hidden)]
     pub use crate::__riode_define_color_prop as define_color_prop;
     #[doc(hidden)]
-    pub use riode_prop_macros::parse_prop;
+    pub use riode_primitives_macros::parse_prop;
 }
 
 pub mod foundation;
@@ -62,7 +62,7 @@ pub mod vector_anim;
 mod vector_anim_tests;
 pub mod text;
 
-pub use riode_elements_macros::view;
+pub use riode_primitives_macros::view;
 
 pub use crate::primitives::*;
 pub use drag_spec::DragSpec;

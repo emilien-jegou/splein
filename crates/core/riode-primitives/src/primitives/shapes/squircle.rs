@@ -1,7 +1,7 @@
 use super::imports::*;
 use riode_core::foundation::{Geo, Pass};
 use riode_core::impl_shape_group_prop;
-use riode_prop_macros::ViewProps;
+use riode_primitives_macros::ViewProps;
 
 pub const SQUIRCLE_WGSL: &str = r#"
 fn pass_apply(payload: ptr<function, FragmentPayload>, uniforms: vec4<f32>) {

@@ -25,7 +25,7 @@ use riode_core::scene::{chunk_base, PlacedClip, PlacedGlyphs, PlacedImage, Place
 use riode_primitives::group::{col, group, row};
 use riode_core::scene::glyph_shadow::GlyphShadow;
 use riode_primitives::text::{CaretTheme, SplitGranularity};
-use riode_elements_macros::view;
+use riode_primitives_macros::view;
 
 /// The ink every assertion calls red: opaque, unambiguous, and not the default.
 fn red() -> Color {

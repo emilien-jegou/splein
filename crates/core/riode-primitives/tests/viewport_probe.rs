@@ -8,7 +8,7 @@ use riode_core::dsl::IntoElement;
 use riode_core::foundation::{Direction, Key};
 use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;
-use riode_elements_macros::view;
+use riode_primitives_macros::view;
 
 #[test]
 fn the_axis_states_the_viewport_and_the_flow() {

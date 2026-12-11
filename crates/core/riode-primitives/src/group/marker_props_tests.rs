@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use riode_core::dsl::{Element, IntoElement};
 use riode_core::reactive::{Cx, ReactiveRuntime};
-use riode_elements_macros::{Props, view};
+use riode_primitives_macros::{Props, view};
 use riode_macros::component;
 use super::super::fill::fill;
 use super::super::primitives::fill::Paint;

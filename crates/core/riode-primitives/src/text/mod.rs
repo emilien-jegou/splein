@@ -21,7 +21,7 @@ use std::rc::Rc;
 
 use crate::text::config::TextSpan;
 use crate::text::leaf::TextLeaf;
-use riode_elements_macros::LeafElement;
+use riode_primitives_macros::LeafElement;
 
 // ── Public surface (long-form module map) ────────────────────────────────
 

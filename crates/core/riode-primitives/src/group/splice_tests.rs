@@ -11,7 +11,7 @@
 use super::build;
 use riode_core::dsl::{flatten_segments, Element};
 use riode_core::reactive::{ambient_guard, Cx, ReactiveRuntime, Signal};
-use riode_elements_macros::view;
+use riode_primitives_macros::view;
 use std::cell::RefCell;
 use std::rc::Rc;
 

@@ -1,7 +1,7 @@
 // Responsibility: Turning a grammar literal's `{expr}` holes into a `format!` pattern and arguments.
 
 //! A holed literal is two things at once: fixed text the grammar owns, and expressions the author
-//! owns. The scan is `crate::holes`' — the same scanner `view!`'s text interpolation uses, so `{{`
+//! owns. The scan is `riode_macro_support::holes`' — the same scanner `view!`'s text interpolation uses, so `{{`
 //! and `}}` mean the same thing in a prop as in a text node, and there is one brace grammar in this
 //! crate rather than two. What is added here is the second half: each hole is parsed as a Rust
 //! **expression** at expansion, so a typo in a hole is a build error at the attribute.

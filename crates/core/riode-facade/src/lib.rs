@@ -70,11 +70,11 @@ pub use riode_primitives::{g, group, svg};
 // The call-site grammar macros. Every one of them parses its literal with the
 // same `riode-grammar` parser the matching `view!` attribute uses at startup, so
 // a typo is a build error here rather than a panic in the app.
-pub use riode_prop_macros::{drag, glyph_shadow, transition};
+pub use riode_primitives_macros::{drag, glyph_shadow, transition};
 /// `filter!("saturate 0.5, grayscale")` — a `ColorMatrix`, parsed while compiling.
 ///
 /// Documented in full at [`grammar::filter`].
-pub use riode_prop_macros::filter;
+pub use riode_primitives_macros::filter;
 // The drag spec and the node it binds to: `drag!("…")` builds the value,
 // `.bind()` claims this node's slots for it. The spec is also `FromStr`, for
 // data that only exists at run time.
@@ -89,12 +89,12 @@ pub use riode_primitives::{DragAxis, DragSpec, DragValue};
 /// record vocabulary) stays the declaration surface either way.
 #[cfg(feature = "a11y")]
 pub use riode_a11y::{atspi_host, AtspiHost};
-pub use riode_elements_macros::bake_src;
+pub use riode_primitives_macros::bake_src;
 /// `#[derive(Props)]` — a component's own attribute record, one field per attribute.
 ///
 /// `#[prop(grammar = …)]` on a field names the string form it parses; a single ident is one of
 /// the framework grammars, any path with a `::` is a macro the record's author wrote.
-pub use riode_elements_macros::Props;
+pub use riode_primitives_macros::Props;
 pub mod dev;
 
 pub use crate::bundle_props::GroupPaintProps;
@@ -216,7 +216,7 @@ pub mod grammar {
     /// - Errors: a span error naming the function and the argument it wanted.
     /// - Run-time twin: `ColorMatrix::from_str`.
     /// - Rust equivalent: `ColorMatrix::saturate(0.5).compose(&ColorMatrix::grayscale())`.
-    pub use ::riode_prop_macros::filter;
+    pub use ::riode_primitives_macros::filter;
     /// The `stroke` grammar.
     ///
     /// - Vocabulary: `<width> [<colour>]` — the width takes a `px` suffix, the colour is any colour

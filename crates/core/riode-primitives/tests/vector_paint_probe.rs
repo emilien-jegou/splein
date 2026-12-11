@@ -18,7 +18,7 @@ use riode_core::reactive::{use_signal, Cx, ReactiveRuntime, Signal};
 use riode_core::runtime::Engine;
 use riode_core::scene::SceneCommand;
 use riode_primitives::vector as vec;
-use riode_elements_macros::view;
+use riode_primitives_macros::view;
 
 /// The fill of every path the compiled scene draws, in draw order.
 fn path_fills(engine: &Engine) -> Vec<Color> {

@@ -9,7 +9,7 @@ use riode_core::dsl::element::Element;
 use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_primitives::scroll::{ScrollView, ScrollViewProps};
 use riode_primitives::ScrollView_attr;
-use riode_elements_macros::view;
+use riode_primitives_macros::view;
 
 #[test]
 fn the_viewport_vocabularies_are_words() {

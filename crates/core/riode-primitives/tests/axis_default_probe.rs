@@ -12,7 +12,7 @@ use riode_core::dsl::IntoElement;
 use riode_core::dsl::element::Element;
 use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;
-use riode_elements_macros::view;
+use riode_primitives_macros::view;
 use riode_macros::{axes, component};
 
 mod probe {

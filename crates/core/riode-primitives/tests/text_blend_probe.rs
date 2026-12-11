@@ -21,7 +21,7 @@ use riode_core::foundation::{BlendMode, Chain};
 use riode_core::reactive::{Cx, ReactiveRuntime, Signal};
 use riode_core::runtime::Engine;
 use riode_core::scene::command::SceneCommand;
-use riode_elements_macros::view;
+use riode_primitives_macros::view;
 
 /// The landing blend of every layer in the compiled scene, in paint order.
 fn landing_blends(engine: &Engine) -> Vec<BlendMode> {

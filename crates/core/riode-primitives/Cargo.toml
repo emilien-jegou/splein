@@ -10,7 +10,7 @@ readme = "README.md"
 [dependencies]
 bon = "3.10.3"
 riode-macros = { path = "../riode-core/macros", version = "0.2.0" }
-riode-elements-macros = { path = "../riode-elements/macros", version = "0.2.0" }
+riode-primitives-macros = { path = "../riode-primitives/macros", version = "0.2.0" }
 riode-elements-tasks = { path = "../riode-elements/tasks", version = "0.2.0" }
 parking_lot = { workspace = true }
 tracing = { workspace = true }
@@ -26,7 +26,6 @@ riode-grammar = { path = "../riode-grammar", version = "0.2.0" }
 riode-primitives-grammar = { path = "grammar", version = "0.2.0" }
 # The property half of the macro surface only: this crate writes paint stages, so it must not
 # compile a view parser, an SVG rasterizer or an image decoder to do it.
-riode-prop-macros = { path = "../riode-elements/prop-macros", version = "0.2.0" }
 # The blend library and the capture kernel are the contract's text, not this crate's: a composed
 # group wraps itself in them whatever stages it carries.
 riode-render-contract = { path = "../riode-render-contract", version = "0.2.0" }
@@ -34,7 +33,7 @@ riode-render-contract = { path = "../riode-render-contract", version = "0.2.0" }
 [dev-dependencies]
 # The probes read the property table and build views; both are the macro side, which this crate
 # depends on for its own expansion already.
-riode-macro-support = { path = "../riode-elements/macro-support", version = "0.2.0" }
+riode-macro-support = { path = "../riode-primitives/macro-support", version = "0.2.0" }
 
 [features]
 default = ["text-runtime"]

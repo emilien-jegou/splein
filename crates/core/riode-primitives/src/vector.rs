@@ -24,7 +24,7 @@ use riode_core::tree::binding::{DynamicBindings, PrimitivePaint};
 use riode_core::tree::{
     PrimitiveAdapter, PrimitiveDirt, PaintCall, PrimitiveShape, MeasureCtx, NodeBindings, NodeState, NodeStyle,
 };
-use riode_elements_macros::LeafElement;
+use riode_primitives_macros::LeafElement;
 
 /// Declarative vector leaf data: one parsed path, fill, optional stroke.
 #[derive(Clone, Debug, PartialEq)]
@@ -277,7 +277,7 @@ mod vector_tests {
     use riode_core::foundation::{Constraints, Point};
     use riode_core::scene::SceneChunk;
     
-    use riode_elements_macros::view;
+    use riode_primitives_macros::view;
 
     #[test]
     fn a_leaf_measures_its_path_bounds() {

@@ -22,7 +22,7 @@ use riode_core::foundation::Sizing;
 use riode_core::runtime::Engine;
 use riode_core::tree::NodeId;
 use riode_macros::{axes, component, expose};
-use riode_elements_macros::view;
+use riode_primitives_macros::view;
 
 mod probe {
     use super::*;

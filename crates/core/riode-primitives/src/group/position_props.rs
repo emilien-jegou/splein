@@ -4,7 +4,7 @@
 
 use riode_core::foundation::Sizing;
 use riode_core::reactive::prop::Prop;
-use riode_elements_macros::Props;
+use riode_primitives_macros::Props;
 
 /// A typed bundle of strictly positional `<g>` props (T6.8: the `#[props]`
 /// field form — one field per attribute, the setter route via `#[prop(set)]`).

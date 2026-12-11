@@ -12,7 +12,7 @@
 
 use super::build;
 use riode_core::foundation::Color;
-use riode_elements_macros::view;
+use riode_primitives_macros::view;
 
 /// The template a container's `text:` attributes built.
 fn template(element: crate::group::GroupElement) -> crate::text::TextElement {

@@ -18,7 +18,7 @@ use riode_core::reactive::{Cx, ReactiveRuntime, use_signal};
 use riode_core::runtime::Engine;
 use riode_core::scene::{chunk_base, PlacedClip, PlacedGlyphs, PlacedImage, PlacedMaterial, SceneSink};
 use riode_macros::{axes, component, expose};
-use riode_elements_macros::view;
+use riode_primitives_macros::view;
 
 mod probe {
     use super::*;

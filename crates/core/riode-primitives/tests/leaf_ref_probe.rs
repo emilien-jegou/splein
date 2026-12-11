@@ -14,7 +14,7 @@ use riode_core::input::event::ClickInfo;
 use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;
 use riode_primitives::text::text;
-use riode_elements_macros::view;
+use riode_primitives_macros::view;
 
 /// A 200×100 window whose only child is one text leaf carrying `handle`.
 fn mounted(width: u32, height: u32) -> (Engine, ElementRef) {

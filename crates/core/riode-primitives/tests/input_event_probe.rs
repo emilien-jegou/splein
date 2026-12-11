@@ -19,7 +19,7 @@
 
 use riode_core::dsl::IntoElement;
 use riode_core::input::InputInfo;
-use riode_elements_macros::view;
+use riode_primitives_macros::view;
 
 /// The run's own door.
 #[allow(dead_code)]

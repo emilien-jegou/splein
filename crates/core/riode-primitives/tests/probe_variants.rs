@@ -1,5 +1,5 @@
 // Responsibility: Probe that shape-variant props parse and bind through the facade.
-use riode_elements_macros::view;
+use riode_primitives_macros::view;
 // Marker types the lowered generics name: `prop::<fill>` needs `fill` in
 // scope, and the shadow grammar's ctor references the `shadow` marker.
 

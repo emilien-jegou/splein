@@ -19,7 +19,7 @@ use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_core::runtime::incident::incidents;
 use riode_core::runtime::Engine;
 use riode_primitives::group::group;
-use riode_elements_macros::view;
+use riode_primitives_macros::view;
 
 const TITLE: Ctx<String> = Ctx::new();
 

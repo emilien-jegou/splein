@@ -17,7 +17,7 @@ use riode_primitives::props::{fill, opacity};
 use riode_core::reactive::{Cx, ReactiveRuntime, Signal, use_signal};
 use riode_core::runtime::Engine;
 use riode_core::tree::SubscriberCounts;
-use riode_elements_macros::view;
+use riode_primitives_macros::view;
 
 /// Builds and mounts a view, answering the engine and the counts it ended up with.
 fn mount(build: impl FnOnce() -> riode_core::dsl::Element) -> (Engine, SubscriberCounts) {

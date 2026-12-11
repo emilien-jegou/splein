@@ -19,7 +19,7 @@ use riode_core::dsl::{ChildSegment, Element, ContainerDef, IntoElement};
 use riode_core::foundation::{Key, Position, Size, Sizing, Transform};
 use riode_core::reactive::Signal;
 use riode_core::runtime::Engine;
-use riode_elements_macros::view;
+use riode_primitives_macros::view;
 use riode_macros::component;
 
 mod panel {

@@ -14,7 +14,7 @@ use riode_core::dsl::element::Element;
 use riode_core::reactive::{Cx, ReactiveRuntime, use_signal};
 use riode_core::runtime::incident::{self, IncidentKind};
 use riode_core::runtime::Engine;
-use riode_elements_macros::view;
+use riode_primitives_macros::view;
 use riode_macros::component;
 use riode_core::foundation::{Size, Sizing};
 

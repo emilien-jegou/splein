@@ -15,7 +15,7 @@ use crate::foundation::{LightEnvironment, LIGHT};
 use riode_core::dsl::ApplyGroupProp;
 use riode_core::foundation::{BlendMode, Color, LayerPaint, ShapeContainer};
 use riode_core::impl_chain_group_prop;
-use riode_prop_macros::ViewProps;
+use riode_primitives_macros::ViewProps;
 
 pub use crate::primitives::fill::fill;
 pub use crate::primitives::glass::glass;

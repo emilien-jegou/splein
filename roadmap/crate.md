@@ -174,13 +174,3 @@ Two different questions, and a crate can pass one and fail the other. Both are n
   - Gate: no `riode` edge in any `crates/maio/` manifest; `--features image` links maio-compiler and
     `image`, `--no-default-features --features input` links neither; a probe bakes a task through the
     tag's registration and reads the artifact back.
-
-- [ ] 🧱 **C2 — one macros crate per runtime crate.** `elements/macros` (5 881 lines) and
-  `elements/prop-macros` (3 381) both generate attribute machinery for the same tags; merged they are
-  `primitives/macros`. The rule: **a runtime crate owns one `-macros` companion plus one
-  `macro-support`**, because a proc-macro crate exports macros only.
-  - Why: two copies of "which attribute is this", and `__private` re-exports `parse_prop` *and*
-    `define_blend_prop` to paper over it.
-  - Where: `crates/core/riode-elements/{macros,prop-macros,macro-support}` → `crates/primitives/`.
-  - Gate: one proc-macro dependency in `cargo tree -p riode-primitives`; six proc-macro crates become
-    three plus one `macro-support`.

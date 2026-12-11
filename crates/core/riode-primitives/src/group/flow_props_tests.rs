@@ -3,7 +3,7 @@
 
 use super::{flow_props, row};
 use riode_core::foundation::{Alignment, Direction, Distribution, FlowWrap, Gap, GridCols, Px};
-use riode_elements_macros::view;
+use riode_primitives_macros::view;
 
 /// The bundle's whole job: the words a `<g>` refuses are here, applied in write order.
 #[test]

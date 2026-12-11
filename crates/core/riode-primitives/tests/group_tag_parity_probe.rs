@@ -21,7 +21,7 @@ use riode_core::dsl::IntoElement;
 use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;
 use riode_core::scene::{chunk_base, PlacedClip, PlacedGlyphs, PlacedImage, PlacedMaterial, SceneSink};
-use riode_elements_macros::view;
+use riode_primitives_macros::view;
 // The grammar markers a group prop resolves in the caller's scope, exactly as an app's file
 // would: `view!` emits `shadow::__prop!(…)` and `fill::__prop!(…)` for the paint shorthands.
 

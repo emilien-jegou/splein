@@ -15,7 +15,7 @@ use std::rc::Rc;
 use riode_core::dsl::IntoElement;
 use riode_core::reactive::{Cx, ReactiveRuntime, Signal};
 use riode_core::reactive::prop::Prop;
-use riode_elements_macros::view;
+use riode_primitives_macros::view;
 use riode_macros::component;
 
 thread_local! {

@@ -76,7 +76,7 @@ fn a_vector_takes_the_same_prop() {
 /// The tag spelling, which is what an author writes: the gate this probe exists for.
 #[test]
 fn the_tag_spelling_is_the_same_value() {
-    use riode_elements_macros::view;
+    use riode_primitives_macros::view;
 
     let element = view! { <vec rounded=8 d="M 0 0 L 10 0" /> };
     let _: Element = element.into_element();

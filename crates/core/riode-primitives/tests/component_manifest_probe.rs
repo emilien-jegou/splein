@@ -10,7 +10,7 @@
 //! failure a manifest exists to prevent.
 
 use riode_core::dsl::IntoElement;
-use riode_elements_macros::view;
+use riode_primitives_macros::view;
 use riode_macros::component;
 
 mod probe {

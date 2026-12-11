@@ -17,7 +17,7 @@ use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;
 use riode_core::scene::command::SceneCommand;
 use riode_primitives::vec;
-use riode_elements_macros::view;
+use riode_primitives_macros::view;
 
 fn mounted(build: impl FnOnce() -> Element) -> Engine {
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));

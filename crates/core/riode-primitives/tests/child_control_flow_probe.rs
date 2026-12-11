@@ -19,7 +19,7 @@ use riode_core::dsl::element::Element;
 use riode_core::dsl::IntoElement;
 use riode_core::reactive::{Cx, ReactiveRuntime, Signal};
 use riode_core::runtime::Engine;
-use riode_elements_macros::view;
+use riode_primitives_macros::view;
 
 /// The compile claim: `else if`, an `else`, multiple siblings per body, and a body inside another
 /// control chain. Nesting matters because each body re-enters the expansion with its own control

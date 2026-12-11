@@ -73,7 +73,7 @@ use riode_core::dsl::primitive::PrimitiveProps;
 use riode_core::foundation::{Color, ImageFit};
 use riode_core::scene::image::ImageSource;
 use riode_core::tree::PrimitiveAdapter;
-use riode_elements_macros::LeafElement;
+use riode_primitives_macros::LeafElement;
 
 #[derive(Clone, LeafElement)]
 #[leaf_element(core = riode_core)]

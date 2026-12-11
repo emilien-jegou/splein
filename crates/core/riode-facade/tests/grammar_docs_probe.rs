@@ -29,7 +29,7 @@ const SECTIONS: [&str; 6] = [
 const PUBLISHED: [(&str, &str); 9] = [
     ("fill", "__prop as paint;"),
     ("shadow", "__prop as shadow;"),
-    ("filter", "pub use ::riode_prop_macros::filter;"),
+    ("filter", "pub use ::riode_primitives_macros::filter;"),
     ("stroke", "__prop as stroke;"),
     ("outline", "__prop as outline;"),
     ("shape", "__prop as shape;"),
@@ -104,7 +104,7 @@ fn every_call_site_macro_is_documented() {
         "pub use grammar::mask;",
         "pub use grammar::sizing;",
         "pub use grammar::transform;",
-        "pub use ::riode_prop_macros::filter;",
+        "pub use ::riode_primitives_macros::filter;",
     ] {
         let block = doc_above(&source, needle);
         assert!(!block.is_empty(), "`{needle}` has no doc comment");

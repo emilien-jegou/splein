@@ -17,7 +17,7 @@ use riode_core::foundation::{Anchor, Display, LayoutPresence, Position, Size};
 use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;
 use riode_primitives::group::group;
-use riode_elements_macros::view;
+use riode_primitives_macros::view;
 
 /// Lays out a 200×120 column with a 40-px `first` box and a 20-px marker under
 /// it; returns the marker's y and the first box's rect.
