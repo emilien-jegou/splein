@@ -75,31 +75,7 @@ untouched; only Rust paths and manifests move.
   - Gate: the plugin builds and loads its shim; `grep -rn "riode-shader-glue" --include=Cargo.toml .`
     names no crate but its own; the workspace member list has no `plugins/*` entry.
 
-## p2 — tree hygiene that the design made visible
-
-- [ ] 🧱 **C13 — three shader files are in neither the build nor the tree's account.**
-  `primitives/glass/modular_glass.wgsl` (332 lines) and `primitives/modular_glass.wgsl` are both
-  unreferenced by any `include_str!` and are **not identical** (`46d9b956…` vs `418a1fb5…`) — they have
-  diverged since one was copied; `primitives/effect/effect_abi.wgsl` is likewise referenced by nothing
-  under `crates/`.
-  - Why: shader source that no build reads is a second, silently stale copy of the program — the exact
-    failure `roadmap/glass.md` exists to prevent, one directory over.
-  - Where: `crates/core/riode-primitives/src/primitives/{glass/modular_glass,modular_glass}.wgsl`,
-    `.../effect/effect_abi.wgsl`.
-  - Gate: every `.wgsl` under `crates/` is either reached by an `include_str!` or deleted, checked by a
-    probe in the primitives tests; `cargo test -p riode-primitives` green.
-
-- [ ] 🧱 **C14 — four crates alias core as `riode`.** `riode-primitives`, `riode-render-contract`,
-    `riode-engine-wgpu` and `riode-bench` declare `riode = { package = "riode-core", … }`, so their
-    sources read `use riode::foundation::Chain;` — which is why a dependency grep for "where does
-    primitives touch the product?" returns a false hit on every line, and why a naive graph dump reports
-    cycles that do not exist.
-  - Why: the alias buys one line of typing and costs every reader and every tool a wrong answer.
-  - Where: the four manifests; `riode::` → `riode_core::` in their sources.
-  - Gate: `grep -rn 'package = "riode-core"' --include=Cargo.toml crates/` empty; a graph dump from the
-    manifests reports zero cycles without alias resolution.
-
-## p3 — the rules that keep it true
+## p2 — the rules that keep it true
 
 - [ ] 🧱 **C10 — the layout, the publish flag, the boundaries and the editors are lint rules.**
   `riode-project-lint` gains four checks. **Layout:** every member under `crates/` is
@@ -109,6 +85,11 @@ untouched; only Rust paths and manifests move.
   enables it. **Boundary:** no `crates/maio/` manifest may name a `riode-*` crate, and no crate outside
   `crates/toolkit/` may name a toolkit crate. **Editors:** a spelling family has one editor — the
   modules listed in `primitives/grammar` may not reappear in `crates/core/grammar`, and vice versa.
+  **Paint families:** `crates/core/` may name a *value* (`Color`, `Point`, `Transform`) and the `Pass`
+  trait; it may not name a paint family (`Gradient`, `Glass`, `Radial`, `Shadow`, `Stroke`, `Mask`,
+  `Filter`, `Brush`, `Texture`, `Sampler`) as a type. One collision to settle first:
+  `foundation/path/triangulate.rs` "strokes" a polyline into a ribbon — geometry, not a paint — so that
+  module is renamed (`Ribbon`) rather than the rule weakened.
   - Why: the first three stop the twelfth utility crate and the first riode edge in maio; the fourth is
     the rule this file was rewritten to discover, and it is the only one that keeps a vocabulary
     extensible by its owner.
@@ -122,22 +103,24 @@ untouched; only Rust paths and manifests move.
 Each step is independently landable and ends green, because a rename that also moves code cannot be
 reviewed:
 
-1. **C4** first: deletes a crate and proves the pattern (member removal, baseline update) on the
-   cheapest case, before anything depends on the answer.
-2. **C13 then C14**: both are pure tree hygiene that make the later moves legible — no dead shader, no
-   fake `riode` edges — and neither touches behaviour.
-3. **C3** alone: schema and grammars are leaves, so the move touches manifests and `use` lines.
-4. **C1**, files only: move directories, keep every crate name and `pub use` path alive by re-exporting.
-   No call site changes.
-5. **C2 + C8** on top: collapse the two macro crates now that their tables are one crate's, and rename
-   the parser while its manifest is open.
-6. **C1**, paths: rewrite `riode_elements::` → `riode_primitives::`, then delete the shims from step 4.
+C14 (the four `riode = { package = "riode-core" }` aliases, 599 uses) and C13 (two diverged
+`modular_glass.wgsl` copies, with `shader_reach_probe` as the gate) landed 2026-12-18 and have left this
+file. What remains:
+
+1. **C3**: schema and grammars are leaves, so the move touches manifests and `use` lines.
+2. **C1 + C4**, files only: move the directories — `widgets`' `field/` lands where it belongs, which is
+   why C4 rides this step and not an earlier one: the boxes wrap the editable run that lives in
+   `elements` today, so folding them into `primitives` alone would add a runtime dependency on
+   elements. Keep every crate name and `pub use` path alive by re-exporting. No call site changes.
+3. **C2 + C8** on top: collapse the two macro crates now that their tables are one crate's, rename the
+   parser while its manifest is open, and drop `riode-widgets` from the workspace.
+4. **C1**, paths: rewrite `riode_elements::` → `riode_primitives::`, then delete the shims from step 2.
    This is the commit that changes what an app's `use` line sees.
-7. **C11**: the image pipeline joins the tag, with the bake registration probe that closes the gap.
-8. **C9** features: one commit per product, so a `--no-default-features` failure names the missed edge.
-9. **C5, C6, C7, C12**: moves and renames, one commit each, lint-baseline paths renamed beside them —
+5. **C11**: the image pipeline joins the tag, with the bake registration probe that closes the gap.
+6. **C9** features: one commit per product, so a `--no-default-features` failure names the missed edge.
+7. **C5, C6, C7, C12**: moves and renames, one commit each, lint-baseline paths renamed beside them —
    and C7 only after its one-line prerequisite.
-10. **C10** last, so the rules describe the tree that exists.
+8. **C10** last, so the rules describe the tree that exists.
 
 ## What this costs, honestly
 

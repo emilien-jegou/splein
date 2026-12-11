@@ -45,6 +45,52 @@ cannot interpret", and that is what the rule now enforces.
 One item is priority 1 (the adversarial review): a program identity that silently serves stale pixels is
 worse than a slow frame.
 
+Three more are open, all found while checking whether a new paint can be added without editing core
+(2026-12-18, `crate.md`). The answer for a paint in Rust is **yes** — `LayerPaint` names phases, not
+paints; the composer reads `pass.body()` as text and `pass.params()` as numbers; the engine keys modules
+on `hash_descriptor`; the only paint names in either crate are behind `#[cfg(test)]`. What is left is
+the residue below.
+
+- [ ] 🧱 **The one value in the paint ABI is a tool hook.** `Pass::solid_color() -> Option<Color>` is the
+  only concrete paint *value* the trait names, and it exists for the inspector's fill report
+  (`riode-devtools/src/model.rs:86` is its only reader; `foundation/solid.rs:62` its only implementor).
+  Everything else a pass declares is opaque — body text, lane count, needs, reach, blend.
+  - Why: a paint contract that names a value type is a contract a peer toolkit has to fit, and this one
+    is there for a *tool*, not for the renderer. `Pass` is already `: 'static`, so `fn as_any(&self) ->
+    &dyn Any` lets the inspector downcast and report the paint it actually is — which is more than a
+    flat colour, and removes the last value type from the ABI.
+  - Where: `crates/core/riode-core/src/foundation/{pass,solid}.rs`,
+    `crates/riode-devtools/src/model.rs`.
+  - Gate: `Pass` names no value type; the inspector's fill report still reports a flat fill (and now any
+    paint it can downcast); `cargo test -p riode-devtools -p riode-core` green.
+
+- [ ] 🧱 **A glyph shadow is a pass, not a payload.** `scene/glyph_shadow.rs` (167 lines) makes core the
+  owner of a text effect's anatomy: per layer `dx`/`dy`/`sigma`/`spread`/`opacity` and a colour, carried
+  by `DrawGlyphs`. Its `GlyphShadowLayer::outset()` already answers exactly what `Pass::reach()` asks.
+  - Why: it is the one stage-shaped concept core names. Every other paint reaches the scene as a `Chain`
+    the composer never has to identify; a glyph shadow reaches it as a bespoke struct, so core knows
+    what a falloff is. Ten readers — all in `riode-elements`' text module and `prop-macros` — are
+    already on the right side of the line; only the type's home is wrong.
+  - Where: `crates/core/riode-core/src/scene/glyph_shadow.rs` → `riode-elements`' text module as a pass;
+    the command type in `crates/engine*/src/command/text.rs` follows.
+  - Gate: `scene::glyph_shadow` is gone; a shadowed run composites through the same chain path as any
+    other paint; the shadow's `reach()` equals the old `outset()` (a probe over the same layer). **The
+    rendering change is the developer's eye** — a shadowed run at three sigma, before and after.
+
+- [ ] 🧱 **The shipped paints are enumerated by hand in the composer's own test.**
+  `composition/declaration.rs:92-105` lists `fill`, `stroke`, `shadow`, `glass.baseline`,
+  `glass.verbatim` to assert "a body that encodes to gamma must declare `Approximation::EncodedBody`".
+  The property is right and the enumeration is wrong: a new paint is covered only if its author knows to
+  edit a test in another crate.
+  - Why: this is the single place a new paint is still asked to touch core's half, and it fails silently
+    — the paint ships uncovered rather than failing to build. The list should be discovered from the
+    stage library (a `pub fn ships() -> &[(&'static str, &dyn Pass)]` in `riode-primitives`, read by the
+    test), so adding a paint adds it to every property that holds for all paints.
+  - Where: `crates/core/riode-render-contract/src/composition/declaration.rs`, plus the registry the
+    stage library publishes.
+  - Gate: adding a paint to the registry makes it appear in every all-paints property with no edit to
+    the composer; `cargo test -p riode-render-contract` green (naga suites included).
+
 - [!] 🧱 [adversarial/A07] **A pass whose uniforms are not a pure function of geo says so** — *deferred
       2026-12-10: the declaration half is enforced and the damage duty has no pass to be exercised on.* The
       door and the key are both there (`Pass::revision()`, hashed by `hash_chain`), and **the first
