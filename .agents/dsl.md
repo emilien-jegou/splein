@@ -150,7 +150,7 @@ before the next brace, because the next brace is how a *block attribute* is
 written; `fill=tone {..paint}` is read as the struct literal `tone { ..paint }`
 and the attribute that was meant to follow disappears into it.
 `refuse_unbraced_struct_literal` refuses the shape at expansion and names
-`x={Foo { a: 1 }}`. `crates/core/riode-elements/tests/attr_value_probe.rs` is
+`x={Foo { a: 1 }}`. `crates/core/riode-primitives/tests/attr_value_probe.rs` is
 the inventory: one prop per shape, with its braced twin.
 
 **A colon is a namespace, not a prefix.** `on:pointer-down` is two words: the
@@ -1539,7 +1539,7 @@ the controller from `use_input()`.
 ## 15. Extending the DSL
 
 The tags and stages that ship are not privileged. A new `<video>` or a new paint
-stage is what `riode-elements` and `riode-primitives` do — a third party does the
+stage is what `riode-primitives`' paint modules do — a third party does the
 same thing, and `view!` resolves a tag by **plain name lookup at the call site**, so
 there is no registry to touch.
 
@@ -1660,4 +1660,4 @@ string form for it is the grammar work in `roadmap/dsl.md` §1.
 | :--- | :--- | :--- |
 | changes the box (size, flow, presence, clipping) | `riode-core` | it must reach the solver |
 | paints (colour, stage, blend, mask) | `riode-primitives` | it must only reach the paint chain |
-| a new element | `riode-elements` (or your own crate) | leaves depend on core one-way; core never learns about them |
+| a new element | `riode-primitives` (or your own crate) | leaves depend on core one-way; core never learns about them |

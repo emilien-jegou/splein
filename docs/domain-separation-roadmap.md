@@ -63,7 +63,7 @@ This map is a starting hypothesis, not a decree that every cross-crate reference
 - [x] Inventory public modules, workspace dependencies, and semantic references for every domain in the ownership map. (The refactor's crate merges performed this; the enforced inventory is the lint's `forbidden_manifest_dependencies` list plus each crate's manifest.)
 - [x] For each cross-owner reference, classify it as one of: **contract**, **adapter**, **orchestration**, **duplicated policy**, or **unexplained coupling**. (Done through Phases 1–4 below; the refactor deleted the one unexplained coupling — the property-schema crate.)
 - [x] Record findings with source locations and impact; do not make broad moves based only on keyword matches. (The evidence blocks below are the record.)
-- [ ] Re-verify the ownership map after the refactor: `riode-a11y`, `riode-devtools`, `riode-shared` and `riode-widgets` never entered it; add their rows and confirm the deleted-crate paths are gone from every doc.
+- [ ] Re-verify the ownership map after the refactor: `riode-a11y`, `riode-devtools`, `riode-devkit` and `riode-widgets` never entered it; add their rows and confirm the deleted-crate paths are gone from every doc.
 
 **Exit:** Every domain has a named owner; every substantive cross-boundary use is classified; suspected leaks are separated from expected renderer/input integration.
 

@@ -14,7 +14,7 @@ Five stages, same for both flavors below:
    watcher missed (before startup, during restarts) still converge instead of serving
    stale pixels.
 2. **Rebuild** — `DevLoop` runs one vanilla `cargo build` over the shared image
-   plus the generative UI crate (`-p riode-shared -p riode-hot-gen-ui` with
+   plus the generative UI crate (`-p riode-devkit -p riode-hot-gen-ui` with
    `RIODE_HOT_EXAMPLE=<name>`) in the background; the
    static launcher binary (`riode-cli`) builds separately in the main target.
    The host's boot path runs the same canonical build synchronously *before*
@@ -45,7 +45,7 @@ bus commands, or the `queue_*` API.
 ## Two flavors
 
 - **Component loop** (real `#[component]` bodies re-executed): UI crate links the
-  *single shared runtime image* (`riode-shared`) dynamically and nothing else, so
+  *single shared runtime image* (`riode-devkit`) dynamically and nothing else, so
    hooks resolve against the host's live graph. Entry points: `riode_hot_version`,
    `riode_component_root`. Driven by `ComponentReloadExtension`; hosted by `riode`
    (`hot` command) + `riode-devkit-bin`.
@@ -79,7 +79,7 @@ cargo run -p riode-examples --example motion_press --release
 ```
 
 Every tree-only view is additionally hot-reloadable through the generative UI
-crate (`riode-hot-gen-ui`, single dynamic edge against `riode-shared`):
+crate (`riode-hot-gen-ui`, single dynamic edge against `riode-devkit`):
 each `examples/<name>/main.rs` keeps only its App chrome, the tree lives in
 `examples/<name>/view.rs` alongside `HOT_TITLE`/`HOT_WIDTH`/`HOT_HEIGHT`/`HOT_BG`
 consts (single source — `main.rs` references them too), and
@@ -133,13 +133,13 @@ Headless verification without a window:
 - **One dynamic edge.** Hot-loop crates link exactly one riode-flavored image; extra
   rlib co-deps break linking (observed, not theorized). A driver that embeds its own
   riode copy is refused at activation with a message (sentinel check), never a
-  midpoint panic. Drive via `riode hot` + `libriode_shared.so`. DevLoop appends
+  midpoint panic. Drive via `riode hot` + `libriode_devkit.so`. DevLoop appends
   exactly one flag of its own — a `--sysroot` pin, skipped on split-toolchain
   installations where the pin itself duplicates sysroot crates; keep hand builds
   vanilla otherwise or fingerprints skew across invocations.
 - **One cargo process, one canonical root set.** `scripts/example.sh` and every
    loop-spawned rebuild run `cargo build` over the shared image plus the
-   generative UI crate (`-p riode-shared -p riode-hot-gen-ui` with
+   generative UI crate (`-p riode-devkit -p riode-hot-gen-ui` with
    `RIODE_HOT_EXAMPLE=<name>` set) — the example varies per run via env,
    shared is the constant companion — so the shared image
   and its consumer resolve within a single unit graph. (The static

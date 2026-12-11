@@ -88,7 +88,7 @@ async hosted mode.
 
 ## Phase 4 — Generalize `devkit_run` into a multi-component host (High)
 
-`riode-shared/src/host.rs::devkit_run` already owns the window, renderer, and a
+`riode-devkit/src/host.rs::devkit_run` already owns the window, renderer, and a
 `BuildRunner`. Generalize it into a host that:
 
 - registers N components via the runtime contract (phase 3),

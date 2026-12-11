@@ -12,10 +12,10 @@ use quote::quote;
 /// pointing at `#[component]` with no hint about *why* (`roadmap/audit.md` M2).
 /// A macro that cannot do its job says so, at the item it was asked to expand.
 pub(crate) fn resolve() -> syn::Result<TokenStream> {
-    // `riode-shared` is the package behind a hot-reload app's `riode` dependency
-    // (`riode = { package = "riode-shared", … }`), so the dependency key is what
-    // generated code wants and the package name is what resolves it.
-    for package in ["riode", "riode-core", "riode-shared"] {
+    // `riode-devkit` is the package behind a hot-reload app's `riode` dependency
+    // (`riode = { package = "riode-devkit", … }` — the shared runtime image the dev loop links), so
+    // the dependency key is what generated code wants and the package name is what resolves it.
+    for package in ["riode", "riode-core", "riode-devkit"] {
         if let Ok(found) = crate_name(package) {
             return Ok(match found {
                 FoundCrate::Itself => quote!(crate),
@@ -28,8 +28,8 @@ pub(crate) fn resolve() -> syn::Result<TokenStream> {
     }
     Err(syn::Error::new(
         proc_macro2::Span::call_site(),
-        "#[component] generates paths into the framework, and neither `riode` nor `riode-core` \
-         is a dependency of this crate — add `riode` (the facade) or `riode-core` to its \
-         Cargo.toml",
+        "#[component] generates paths into the framework, and neither `riode`, `riode-core` nor \
+         `riode-devkit` is a dependency of this crate — add `riode` (the app crate) or \
+         `riode-core` to its Cargo.toml",
     ))
 }

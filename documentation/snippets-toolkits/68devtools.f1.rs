@@ -1,6 +1,6 @@
 // 68Devtools.mdx, fence 1 — compiled by `scripts/doc-snippets.py`.
 use riode::prelude::*;
-use riode_primitives::props::*;
+use riode::paint::props::*;
 
 use riode::dsl::{AppliedProp, axis::AxisReport, component_manifest::ComponentArg};
 

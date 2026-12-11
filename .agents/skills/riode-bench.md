@@ -172,7 +172,7 @@ pkill -9 -x glass_bench
 drive gdb through a pty (`script -qc "gdb -nx --args ./target/release/glass_bench" /dev/null`, feeding
 `run`, then `\003`, then `bt`): a parent gdb may always attach. gdb's own stack needs
 `LD_LIBRARY_PATH` minus the harness `_internal` entry; cargo must not be run that way.
-Breakpoints still work in a release build — `nm target/release/libriode_shared.so` has every symbol,
+Breakpoints still work in a release build — `nm target/release/libriode_devkit.so` has every symbol,
 only line info is missing, so an inlined leaf shows up as its nearest enclosing function. A
 `commands … silent … cont … end` block with a counter turns "is it looping" into a measured hit rate,
 and `RIODE_TRACE_FRAME=1` up to the last completed stage names the frame that died.

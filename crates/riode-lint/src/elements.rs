@@ -77,7 +77,7 @@ fn braces_balanced(text: &str) -> bool {
 ///
 /// Sole child, not first child, and that is the rule's whole precision. A
 /// `<text>` with siblings is one run among several, and one parent run cannot
-/// carry three sets of typography — `riode-facade`'s incident panel is a `<col>`
+/// carry three sets of typography — the facade's incident panel is a `<col>`
 /// of three differently styled `<text>` rows, and flagging it would be asking
 /// for a rewrite the shorthand cannot express.
 pub(crate) fn text_child_sites(text: &str) -> Vec<usize> {

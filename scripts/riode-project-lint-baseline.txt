@@ -44,7 +44,7 @@ file-length	crates/core/riode-primitives/src/text/selection.rs
 file-length	crates/core/riode-primitives/src/vector.rs
 file-length	crates/core/riode-primitives/tests/component_axes_probe.rs
 file-length	crates/core/riode-primitives/tests/typed_condition_probe.rs
-file-length	crates/core/riode-facade/tests/documentation_page_snippets.rs
+file-length	crates/riode/tests/documentation_page_snippets.rs
 file-length	crates/core/riode-primitives/src/primitives/shadow/types.rs
 file-length	crates/engines/riode-engine-wgpu/src/context.rs
 file-length	crates/engines/riode-engine-wgpu/src/glyph/analytic.rs

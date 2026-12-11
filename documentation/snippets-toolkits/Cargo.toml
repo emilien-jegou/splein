@@ -7,10 +7,10 @@ description = "The documentation pages the facade cannot compile, checked agains
 license = "OSL-3.0"
 
 [dependencies]
-riode = { path = "../../crates/core/riode-facade" }
+riode = { path = "../../crates/riode" }
 riode-core = { path = "../../crates/core/riode-core" }
 riode-primitives = { path = "../../crates/core/riode-primitives" }
-riode-devtools = { path = "../../crates/core/riode-devtools" }
+riode-inspector = { path = "../../crates/riode/inspector" }
 riode-engine-wgpu = { path = "../../crates/engines/riode-engine-wgpu" }
 riode-toolkit-auth = { path = "../../crates/toolkit/riode-toolkit-auth" }
 tracing = { workspace = true }

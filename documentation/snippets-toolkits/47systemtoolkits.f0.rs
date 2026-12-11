@@ -1,6 +1,6 @@
 // 47SystemToolkits.mdx, fence 0 — compiled by `scripts/doc-snippets.py`.
 use riode::prelude::*;
-use riode_primitives::props::*;
+use riode::paint::props::*;
 
 #[component]
 pub fn Pg47_F0_Page() -> impl IntoElement {

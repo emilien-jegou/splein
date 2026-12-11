@@ -8,7 +8,7 @@ publish = false
 path = "lib.rs"
 
 [dependencies]
-aurora = { package = "riode", path = "../../crates/core/riode-facade" }
+aurora = { package = "riode", path = "../../crates/riode" }
 
 [lints]
 workspace = true

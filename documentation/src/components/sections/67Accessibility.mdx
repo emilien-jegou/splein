@@ -72,7 +72,7 @@ nothing is not exposed at all (`is_empty()` is the common case). Its Rust shape 
 the spellings this page teaches are the ones a tag writes (`tab-index`, `role`, `label`).
 
 Sampling it is a depth-first walk from a root — the root **itself** first, then its children, so a
-dialog's own semantics reach the client: `riode_a11y::sample_tree(arena, root)` answers an
+dialog's own semantics reach the client: `riode::a11y::sample_tree(arena, root)` answers an
 `AccessibilityTree` of `AccessibleNode`s, each with the declared fields, its **absolute layout rect**
 (what a screen reader highlights) and its children in document order. A container that declares nothing
 stays out of the projection but still threads its children through, so a labelled button inside
@@ -101,7 +101,7 @@ pub struct AccessibleNode {
 
 ## What reaches a screen reader
 
-`riode_a11y::to_atspi(tree)` maps that snapshot onto the AT-SPI shape: one object per node, path
+`riode::a11y::bridge::to_atspi(tree)` maps that snapshot onto the AT-SPI shape: one object per node, path
 `/io/riode/w<window>/node/<index>_<generation>`, its role as the platform spells it (`"push button"`,
 `"check box"`, …), its name, its tab index, its state names (`disabled`, `checked`, `selected`,
 `expanded`, `has value`), and its children's paths. The mapping is pure and complete.
@@ -110,7 +110,7 @@ The window in that path is the arena's own id, and the generation is the node's:
 object trees, and a node id reused after a removal is a new object rather than a stale one whose name
 changed under the client.
 
-What is **not** wired yet is the publishing. `riode_a11y`'s `atspi` feature has `AtspiSocket::register`
+What is **not** wired yet is the publishing. `riode`'s `a11y` feature has `riode::a11y::AtspiSocket::register`
 (one `GetItems` walk from `/org/a11y/atspi/accessible/root`, plus the registry announcement) and
 `AccessibilityExtension` (the tree plus a generation counter and an `on_change` hook), and no crate in
 this tree depends on it — so a box's declaration is recorded and read by nothing at runtime today. An

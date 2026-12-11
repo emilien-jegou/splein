@@ -12,7 +12,7 @@ use std::rc::Rc;
 use riode_core::dsl::axis::{AxisKind, AxisSource};
 use riode_core::reactive::{Cx, ReactiveRuntime, use_signal};
 use riode_core::runtime::Engine;
-use riode_devtools::sample_boxes;
+use riode_inspector::sample_boxes;
 use riode_core::dsl::IntoElement;
 use riode_macros::{axes, component, expose};
 use riode_primitives_macros::view;

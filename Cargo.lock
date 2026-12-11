@@ -1104,8 +1104,8 @@ dependencies = [
 name = "demo-effects"
 version = "0.2.0"
 dependencies = [
+ "riode-devkit",
  "riode-engine-wgpu",
- "riode-shared",
 ]
 
 [[package]]
@@ -1113,16 +1113,16 @@ name = "demo1"
 version = "0.2.0"
 dependencies = [
  "pollster",
+ "riode-devkit",
  "riode-engine-wgpu",
- "riode-shared",
 ]
 
 [[package]]
 name = "demo3"
 version = "0.2.0"
 dependencies = [
+ "riode-devkit",
  "riode-engine-wgpu",
- "riode-shared",
  "tracing",
 ]
 
@@ -1428,15 +1428,15 @@ checksum = "5905ec755cc8386d7928353e4d356d2be3e89e81e5ca01fe630a1ca4d08dc175"
 name = "fixture-video-elements"
 version = "0.2.0"
 dependencies = [
- "riode-shared",
+ "riode-devkit",
 ]
 
 [[package]]
 name = "fixture_img_override"
 version = "0.2.0"
 dependencies = [
+ "riode-devkit",
  "riode-engine-wgpu",
- "riode-shared",
 ]
 
 [[package]]
@@ -1444,8 +1444,8 @@ name = "fixture_video"
 version = "0.2.0"
 dependencies = [
  "fixture-video-elements",
+ "riode-devkit",
  "riode-engine-wgpu",
- "riode-shared",
 ]
 
 [[package]]
@@ -1763,9 +1763,9 @@ name = "glass-bench"
 version = "0.1.0"
 dependencies = [
  "riode-bench",
+ "riode-devkit",
  "riode-engine-wgpu",
  "riode-primitives",
- "riode-shared",
 ]
 
 [[package]]
@@ -2345,8 +2345,8 @@ dependencies = [
 name = "images-demo"
 version = "0.2.0"
 dependencies = [
+ "riode-devkit",
  "riode-engine-wgpu",
- "riode-shared",
 ]
 
 [[package]]
@@ -2739,8 +2739,8 @@ name = "liquid-glass-lab"
 version = "0.2.0"
 dependencies = [
  "pollster",
+ "riode-devkit",
  "riode-engine-wgpu",
- "riode-shared",
  "swash",
  "tracing",
 ]
@@ -2749,8 +2749,8 @@ dependencies = [
 name = "liquid_glass"
 version = "0.2.0"
 dependencies = [
+ "riode-devkit",
  "riode-engine-wgpu",
- "riode-shared",
  "tracing",
 ]
 
@@ -2902,8 +2902,8 @@ dependencies = [
 name = "mask_lab"
 version = "0.2.0"
 dependencies = [
+ "riode-devkit",
  "riode-engine-wgpu",
- "riode-shared",
  "tracing",
 ]
 
@@ -3027,8 +3027,8 @@ dependencies = [
 name = "motion_accordion"
 version = "0.2.0"
 dependencies = [
+ "riode-devkit",
  "riode-engine-wgpu",
- "riode-shared",
  "tracing",
 ]
 
@@ -3036,8 +3036,8 @@ dependencies = [
 name = "motion_reorder"
 version = "0.2.0"
 dependencies = [
+ "riode-devkit",
  "riode-engine-wgpu",
- "riode-shared",
  "tracing",
 ]
 
@@ -3737,8 +3737,8 @@ dependencies = [
 name = "portal_demo"
 version = "0.2.0"
 dependencies = [
+ "riode-devkit",
  "riode-engine-wgpu",
- "riode-shared",
  "tracing",
 ]
 
@@ -3795,8 +3795,8 @@ dependencies = [
 name = "primitive-demo"
 version = "0.2.0"
 dependencies = [
+ "riode-devkit",
  "riode-engine-wgpu",
- "riode-shared",
 ]
 
 [[package]]
@@ -4167,22 +4167,10 @@ dependencies = [
 name = "riode"
 version = "0.2.0"
 dependencies = [
- "riode-a11y",
  "riode-core",
+ "riode-inspector",
  "riode-primitives",
  "riode-primitives-macros",
-]
-
-[[package]]
-name = "riode-a11y"
-version = "0.1.0"
-dependencies = [
- "parking_lot",
- "riode-core",
- "serde",
- "tracing",
- "zbus",
- "zvariant",
 ]
 
 [[package]]
@@ -4216,23 +4204,24 @@ dependencies = [
  "riode-grammar",
  "riode-macros",
  "rustc-hash 2.1.3",
+ "serde",
  "smallvec",
  "tracing",
  "tracing-subscriber",
  "tracing-tracy",
  "tracy-client",
  "winit",
+ "zbus",
+ "zvariant",
 ]
 
 [[package]]
-name = "riode-devtools"
+name = "riode-devkit"
 version = "0.2.0"
 dependencies = [
- "riode-core",
- "riode-macros",
+ "riode",
+ "riode-engine-wgpu",
  "riode-primitives",
- "riode-primitives-macros",
- "winit",
 ]
 
 [[package]]
@@ -4241,8 +4230,8 @@ version = "0.1.0"
 dependencies = [
  "riode",
  "riode-core",
- "riode-devtools",
  "riode-engine-wgpu",
+ "riode-inspector",
  "riode-primitives",
  "riode-toolkit-auth",
  "riode-toolkit-common",
@@ -4291,6 +4280,17 @@ dependencies = [
  "quote",
  "riode-grammar",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "riode-inspector"
+version = "0.2.0"
+dependencies = [
+ "riode-core",
+ "riode-macros",
+ "riode-primitives",
+ "riode-primitives-macros",
+ "winit",
 ]
 
 [[package]]
@@ -4420,15 +4420,6 @@ name = "riode-shader-glue"
 version = "0.1.0"
 dependencies = [
  "naga",
-]
-
-[[package]]
-name = "riode-shared"
-version = "0.2.0"
-dependencies = [
- "riode",
- "riode-engine-wgpu",
- "riode-primitives",
 ]
 
 [[package]]
@@ -4886,8 +4877,8 @@ name = "scroll-demo"
 version = "0.2.0"
 dependencies = [
  "pollster",
+ "riode-devkit",
  "riode-engine-wgpu",
- "riode-shared",
 ]
 
 [[package]]
@@ -4895,9 +4886,9 @@ name = "scroll-demo-bench"
 version = "0.1.0"
 dependencies = [
  "riode-bench",
+ "riode-devkit",
  "riode-engine-wgpu",
  "riode-primitives",
- "riode-shared",
 ]
 
 [[package]]
@@ -4993,8 +4984,8 @@ dependencies = [
 name = "shadow_lab"
 version = "0.2.0"
 dependencies = [
+ "riode-devkit",
  "riode-engine-wgpu",
- "riode-shared",
  "tracing",
 ]
 
@@ -5165,8 +5156,8 @@ name = "startup-bench"
 version = "0.1.0"
 dependencies = [
  "riode-bench",
+ "riode-devkit",
  "riode-engine-wgpu",
- "riode-shared",
 ]
 
 [[package]]
@@ -5314,8 +5305,8 @@ dependencies = [
 name = "test-fig-gen"
 version = "0.2.0"
 dependencies = [
+ "riode-devkit",
  "riode-engine-wgpu",
- "riode-shared",
 ]
 
 [[package]]

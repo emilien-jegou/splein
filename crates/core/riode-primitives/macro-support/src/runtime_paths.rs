@@ -25,7 +25,7 @@ impl RuntimePaths {
         resolved_primitives: Option<TokenStream>,
     ) -> Self {
         // The facade may reach us under a dependency whose package name is not
-        // `riode` (e.g. `riode-shared` renamed to `riode`); proc-macro-crate
+        // `riode` (e.g. `riode-devkit` renamed to `riode`); proc-macro-crate
         // cannot see that, so the unresolved fallback is still a valid facade
         // path and the hidden re-exports compose off it either way.
         let runtime = resolved_facade

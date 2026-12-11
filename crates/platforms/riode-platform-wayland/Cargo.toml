@@ -9,11 +9,11 @@ readme = "README.md"
 
 [dependencies]
 # Single shared runtime image (dynamic): every riode type in this crate
-# resolves to libriode_shared.so, the same image the hot UI dylib and any
+# resolves to libriode_devkit.so, the same image the hot UI dylib and any
 # hot-capable host use. Never depend on static `riode` (or engine) crates
 # here — a second copy would diverge every cross-boundary type (Scene,
 # Island, Element).
-riode-shared = { path = "../../core/riode-shared", version = "0.2.0" }
+riode-devkit = { path = "../../riode/devkit", version = "0.2.0" }
 # Pinned, not inherited: this crate is excluded from the workspace (see the root manifest), and an
 # excluded package has no workspace to inherit from. The versions track what winit already resolves
 # for the desktop path, so un-parking adds no new crates to the graph.

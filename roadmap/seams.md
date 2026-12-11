@@ -58,7 +58,7 @@ splices nothing — so `{maybe_label}` with `Option<String>` no longer needs an 
   root manifest, each with its own gitignored lockfile, which is deliberate: they pull protocol
   stacks the demo graph should not. The cost surfaced 2026-12-10 and was paid 2026-12-16: nothing in
   the workspace built them, so `riode-platform-wayland` had drifted nine errors behind
-  `riode-shared` (`LayerPaint` and `ComponentRootFn` had left the prelude, `PointerEvent` grew `id`,
+  `riode-devkit` (`LayerPaint` and `ComponentRootFn` had left the prelude, `PointerEvent` grew `id`,
   and the crate still named `riode_engine_wgpu` types directly instead of the `backend` module the
   H10 seam introduced). All nine were drift, not design: the present path H10 was said to owe was
   already there.

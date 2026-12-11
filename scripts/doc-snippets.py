@@ -8,7 +8,7 @@ compiles against this tree. Nothing checked it, so the site came to teach
 `<g align="center">` after `align` had become `place`, and a shell command
 rendered as Rust on the hot-reload page.
 
-This script writes `crates/core/riode-facade/tests/documentation_page_snippets.rs`:
+This script writes `crates/riode/tests/documentation_page_snippets.rs`:
 one module per page holding that page's example verbatim, plus the FNV-1a hash of
 the text it was generated from. The test beside it re-reads the `.mdx` at run time
 and compares — so editing a page without re-running this script fails the build
@@ -28,7 +28,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SECTIONS = os.path.join(ROOT, "documentation/src/components/sections")
-OUT = os.path.join(ROOT, "crates/core/riode-facade/tests/documentation_page_snippets.rs")
+OUT = os.path.join(ROOT, "crates/riode/tests/documentation_page_snippets.rs")
 SNIPPETS = os.path.join(ROOT, "documentation/snippets")
 TOOLKIT_CRATE = os.path.join(ROOT, "documentation/snippets-toolkits")
 TOOLKIT_OUT = os.path.join(TOOLKIT_CRATE, "tests/toolkit_pages.rs")
@@ -434,7 +434,7 @@ def main():
         module = "snippet_" + slug
         modules.append(
             f"mod {module} {{\n"
-            f'    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/{slug}.rs"));\n'
+            f'    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/{slug}.rs"));\n'
             f"}}\n"
         )
 
@@ -452,7 +452,7 @@ def main():
             modules.append(
                 cfg
                 + f"mod snippet_{slug}_f{index} {{\n"
-                f'    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/{key}.rs"));\n'
+                f'    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../documentation/snippets/{key}.rs"));\n'
                 f"}}"
             )
 
@@ -463,7 +463,7 @@ def main():
             "\n\n/// Every page that carries an example: its source, its name, the hash of its template.\n",
             "const PAGES: &[(&str, &str, u64, u64)] = &include!(concat!(\n"
             '    env!("CARGO_MANIFEST_DIR"),\n'
-            '    "/../../../documentation/snippets/pages.rs"\n'
+            '    "/../../documentation/snippets/pages.rs"\n'
             "));\n",
             TEST,
         ]

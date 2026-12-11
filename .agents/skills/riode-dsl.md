@@ -590,7 +590,7 @@ let current_theme = ThemeKey.expect(); // reads nearest ancestor grant
 ## N. Extension contract: adding a leaf element with zero engine changes
 
 Every leaf is a build-time component. `text`, `img` and `svg` are the components shipped in
-**`riode-elements`** — a leaf-crate that depends on `riode-core` one-way — with no privileges
+**`riode-primitives`** — the crate of built-in tags, which depends on `riode-core` one-way — with no privileges
 the engine or macro can see. A third party adds a new tag (say `video`) by doing exactly what
 the built-ins do:
 

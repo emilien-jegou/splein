@@ -3,7 +3,7 @@
 #
 # Eleven crates are `exclude`d from the root manifest: six platforms, five shims. None is a build
 # input, so `cargo check --workspace` never touches them, and nothing else does either. That is how
-# `riode-platform-wayland` came to sit nine errors behind `riode-shared` for six weeks — every
+# `riode-platform-wayland` came to sit nine errors behind `riode-devkit` for six weeks — every
 # refactor of the shared image drifts them and no gate says so. This is that gate, as one command.
 #
 # What it covers is exactly what a native build can cover: the crates whose dependency graph is

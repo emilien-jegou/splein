@@ -13,7 +13,7 @@ crate-type = ["cdylib", "rlib"]
 path = "lib.rs"
 
 [dependencies]
-riode = { package = "riode-shared", path = "../../crates/core/riode-shared", version = "0.2.0" }
+riode = { package = "riode-devkit", path = "../../crates/riode/devkit", version = "0.2.0" }
 riode-engine-wgpu = { path = "../../crates/engines/riode-engine-wgpu", version = "0.2.0" }
 tracing = "0.1"
 

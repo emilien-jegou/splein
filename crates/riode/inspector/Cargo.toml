@@ -1,5 +1,5 @@
 [package]
-name = "riode-devtools"
+name = "riode-inspector"
 version = "0.2.0"
 edition = "2021"
 publish = true
@@ -7,17 +7,21 @@ description = "Developer tooling for the Aurora UI engine: the box inspector ove
 license = "OSL-3.0"
 
 [lib]
-name = "riode_devtools"
+name = "riode_inspector"
 
 [dependencies]
 # `devtools`: the inspector is the consumer of `Engine::pin_axis`, so the feature that door sits
-# behind is on for this crate by construction and off for everyone else.
-riode-core = { path = "../riode-core", version = "0.2.0", features = ["devtools"] }
+# behind is on for this crate by construction and off for everyone else. `default-features = false`
+# because this crate is inside `crates/riode/`: the facade's `--no-default-features` promise reaches
+# here, and an edge that leaves the defaults on would hand back everything the caller turned off.
+riode-core = { path = "../../core/riode-core", version = "0.2.0", default-features = false, features = [
+    "devtools",
+] }
 # The hover label shapes text through the vocabulary's own shaper, so the inspector reads the same
 # config the text leaf does. `devtools` rides along because the provenance list is built *inside* the
 # vocabulary: turning the feature on in `riode-core` alone leaves the vocabulary compiling without
 # the field it must fill.
-riode-primitives = { path = "../riode-primitives", version = "0.2.0", default-features = false, features = [
+riode-primitives = { path = "../../core/riode-primitives", version = "0.2.0", default-features = false, features = [
     "devtools",
 ] }
 # Text shaping for the hover label: the same retained shaper the text leaf uses.
@@ -29,8 +33,8 @@ winit = { version = "0.29", default-features = false, features = ["rwh_06", "x11
 # The probe builds its fixture with `view!`, so the consumer test speaks the same spelling an app
 # does rather than assembling an element by hand — `#[component]`/`#[axes]`/`expose!` included,
 # because the axes report is about what a *component* declares.
-riode-primitives-macros = { path = "../riode-primitives/macros", version = "0.2.0" }
-riode-macros = { path = "../riode-core/macros", version = "0.2.0" }
+riode-primitives-macros = { path = "../../core/riode-primitives/macros", version = "0.2.0" }
+riode-macros = { path = "../../core/riode-core/macros", version = "0.2.0" }
 
 [features]
 default = ["desktop"]

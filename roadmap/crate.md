@@ -165,6 +165,7 @@ Two different questions, and a crate can pass one and fail the other. Both are n
     should not be. A backend is a *dependency choice* — `riode` + `riode-engine-wgpu` — because
     features are additive: two engines enabled at once would link both, and a feature cannot say
     "exactly one". The plan's `wgpu` row was the wrong shape for a swappable seam.
-  - Deferred out of this item: `publish = false` on the ten internal crates is C10's lint rule, and
-    `riode-devtools` still has to become the `devtools` feature's payload (C5).
+  - Deferred out of this item: `publish = false` on the ten internal crates is C10's lint rule.
+    `riode-inspector` became the `devtools` feature's payload in C5 — the row carries
+    `dep:riode-inspector`, so `riode::inspector` is the app's one spelling.
 

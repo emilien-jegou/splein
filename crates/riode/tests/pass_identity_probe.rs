@@ -35,7 +35,7 @@ const INTERIOR_STATE: [&str; 8] = [
 
 /// The trees a shipped pass can live in.
 fn source_roots() -> Vec<PathBuf> {
-    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     ["crates/core", "crates/engines"]
         .iter()
         .map(|tree| crates.join(tree))

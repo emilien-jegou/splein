@@ -1,4 +1,4 @@
-# riode-shared
+# riode-devkit
 
 Single shared riode runtime image for hot-reload hosts and UI libraries (dylib, dev only)
 

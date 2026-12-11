@@ -1,8 +1,8 @@
 # Riode Architectural Overview & Execution Lifecycle
 
 ## 1. Workspace Topography
-- `crates/core/riode/`: Layout, reactivity runtime, tree arena, scene graph, RSX macros. Strictly 0 lines of WGSL, zero wgpu references.
-- `crates/core/riode-primitives/`: Single source of truth for all mathematical WGSL code, SDF shapes, materials, and shader composition. It depends on `riode-prop-macros` (marker derives and literal grammars) and **not** on `riode-elements-macros` (which carries `view!` and the SVG/image asset macros): a crate that writes a paint stage compiles no view parser and no rasterizer. The pieces both macro halves call — hole scanning, runtime paths, the attribute table's answers — live in `riode-macro-support`, because a proc-macro crate cannot export a function to another one.
+- `crates/core/riode-core/`: Layout, reactivity runtime, tree arena, scene graph, RSX macros. Strictly 0 lines of WGSL, zero wgpu references.
+- `crates/core/riode-primitives/`: Single source of truth for all mathematical WGSL code, SDF shapes, materials, and shader composition. It depends on no view parser for its paint stages (the `view!` arms and the SVG/image asset macros live in `riode-primitives/macros`): a crate that writes a paint stage compiles no view parser and no rasterizer. The pieces both macro halves call — hole scanning, runtime paths, the attribute table's answers — live in `riode-macro-support`, because a proc-macro crate cannot export a function to another one.
 - `crates/engines/riode-engine-wgpu/`: Raw wgpu renderer, texture caches, dynamic uniform streaming, and material/effect pipeline execution.
 
 ## 2. Frame Execution Lifecycle

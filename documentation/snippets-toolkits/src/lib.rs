@@ -3,7 +3,7 @@
 //! The site's opening examples are compiled twice, by two crates, because two sets of
 //! dependencies answer the same question.
 //!
-//! `crates/core/riode-facade/tests/documentation_page_snippets.rs` compiles every page whose
+//! `crates/riode/tests/documentation_page_snippets.rs` compiles every page whose
 //! example stands on `riode` alone — which is most of the site — and hashes the rest, so a page
 //! that stops compiling fails with its own name. The pages that do not stand on `riode` alone
 //! name a toolkit (`riode-toolkit-query`, `riode-toolkit-power`, …) or the devtools inspector,

@@ -118,6 +118,12 @@ pub use riode_primitives::group::GroupMarkerProps;
 // The child-flow passthrough bundle a component spreads onto its own `<col>`/`<row>`.
 pub use riode_primitives::group::GroupFlowProps;
 
+/// The devtools inspector — `devtools`' payload, not a second crate to install: an app turns the
+/// feature on and registers `inspector::Inspector` as an `app` extension. Absent without the
+/// feature, so a shipped build has no overlay path to compile.
+#[cfg(feature = "devtools")]
+pub use riode_inspector as inspector;
+
 /// Hidden runtime-contract re-export used by generated primitive macro paths.
 ///
 /// An app links the facade, not the vocabulary, so generated code that addresses

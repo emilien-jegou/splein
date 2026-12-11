@@ -2,7 +2,7 @@ import SectionShell from "../layout/SectionShell"
 
 export const code = `// my_app/main.rs — the inspector is one extension in the config
 use riode::prelude::*;
-use riode_devtools::Inspector;
+use riode_inspector::Inspector;
 
 #[component]
 fn Page() -> impl IntoElement {
@@ -25,19 +25,19 @@ fn main() {
 
 ## One extension, no engine changes
 
-`riode-devtools` is a separate crate you add to the app; the inspector is an `AppExtension` and the whole
+`riode-inspector` is a crate the facade's `devtools` feature pulls in; the inspector is an `AppExtension` and the whole
 registration is one line in the config:
 
 ```rust
 // norun: an expression, not a program: it is the tail of a `main`
-use riode_devtools::Inspector;
+use riode_inspector::Inspector;
 
 App::config()
     .extension(Inspector::new())   // starts enabled — registering *is* turning it on
     .run(|| Page());
 ```
 
-It samples the retained tree each frame through `riode_devtools::sample_boxes(arena, root, viewport)` —
+It samples the retained tree each frame through `riode_inspector::sample_boxes(arena, root, viewport)` —
 its own walk, not engine telemetry — and draws with the overlay painter. Two consequences: it costs
 nothing when it is not registered, and it cannot disagree with the tree, because the tree is the input.
 

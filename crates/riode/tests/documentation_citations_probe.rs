@@ -28,8 +28,8 @@ use std::path::{Path, PathBuf};
 fn workspace_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .ancestors()
-        .nth(3)
-        .expect("crates/core/riode-facade sits three levels under the root")
+        .nth(2)
+        .expect("crates/riode sits two levels under the root")
         .to_path_buf()
 }
 

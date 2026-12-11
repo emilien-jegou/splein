@@ -736,7 +736,7 @@ Ten page defects came out of the half that had never been compiled:
   a pass instanceable and cannot get it wrong. `encode_census::instance_blocked` is the counter that
   says how many boxes a frame grouped, if a reader wants to measure their own scene.
 - [ ] **`67Accessibility` — the tree is served, and focus is live.** `accessibility.md` closed
-  (2026-12-10): `.extension(riode::atspi_host())` (feature `a11y`, forwarded by `riode-shared`) serves
+  (2026-12-10): `.extension(riode::atspi_host())` (feature `a11y`, forwarded by `riode-devkit`) serves
   the declared tree over AT-SPI from a backend thread, and focus is a publication the input router
   makes (`publish_focus`, projected as `AccessibleNode::focused` and reported as AT-SPI's `focused`
   state). The page still teaches only the declaration record — it needs *what publishes it*: the one

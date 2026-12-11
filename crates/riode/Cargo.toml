@@ -25,7 +25,7 @@ image-remote = ["riode-primitives/image-remote"]
 # ── the doors an app crate has and a vocabulary cannot ──
 # A window, an event loop, and the terminal escape sequences a real session needs (`winit`,
 # `crossterm`). Off leaves the engine headless, which is what a test harness wants.
-desktop = ["riode-core/desktop"]
+desktop = ["riode-core/desktop", "riode-inspector?/desktop"]
 # Ctrl+C selections reach the OS clipboard (`arboard`, one Wayland socket in the build).
 clipboard = ["riode-core/os-clipboard"]
 # The dev loop's code swap: the watcher, the builder, the factory slot and `Engine`'s reload
@@ -35,19 +35,23 @@ clipboard = ["riode-core/os-clipboard"]
 hot-reload = ["riode-core/hot-reload"]
 tracy = ["riode-core/tracy"]
 # The applied-prop provenance the inspector prints, and core's write door onto the router.
-devtools = ["riode-core/devtools", "riode-primitives/devtools"]
+devtools = ["riode-core/devtools", "riode-primitives/devtools", "dep:riode-inspector"]
 # The accessibility bridge's platform half: `riode::atspi_host()` exists only when this is on, and
 # it is off because it opens a session bus. An app that wants a screen reader to find it says so.
 a11y = ["riode-core/a11y"]
 
 [dependencies]
-riode-core = { path = "../riode-core", version = "0.2.0", default-features = false }
-riode-primitives-macros = { path = "../riode-primitives/macros", version = "0.2.0" }
+riode-core = { path = "../core/riode-core", version = "0.2.0", default-features = false }
+riode-primitives-macros = { path = "../core/riode-primitives/macros", version = "0.2.0" }
 # The value grammars (`transition!`, `filter!`, `text_shadow!`, `drag!`) and the marker derive.
 # `default-features = false`: the vocabulary's own defaults are the two every build of *it* wants,
 # and this crate names the four an app wants above. That indirection is the whole point of C9 — the
 # facade decides, the vocabulary only offers.
-riode-primitives = { path = "../riode-primitives", version = "0.2.0", default-features = false }
+riode-primitives = { path = "../core/riode-primitives", version = "0.2.0", default-features = false }
+# The devtools inspector is `devtools`' payload (`roadmap/crate-migration.md`, C5): the folder's
+# meaning is that the inspector is a part of the app crate, so an app that turns the feature on
+# reaches it as `riode::inspector::Inspector` and never adds a second dependency.
+riode-inspector = { path = "inspector", version = "0.2.0", default-features = false, optional = true }
 
 [lints]
 workspace = true

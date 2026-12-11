@@ -1,6 +1,6 @@
 // libs/display.mdx, fence 0 — compiled by `scripts/doc-snippets.py`.
 use riode::prelude::*;
-use riode_primitives::props::*;
+use riode::paint::props::*;
 
 use riode_toolkit_display::{set_brightness, use_display};
 

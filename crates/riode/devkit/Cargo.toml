@@ -1,5 +1,5 @@
 [package]
-name = "riode-shared"
+name = "riode-devkit"
 version = "0.2.0"
 edition = "2021"
 publish = true
@@ -25,8 +25,8 @@ tracy = ["riode/tracy"]
 a11y = ["riode/a11y"]
 
 [dependencies]
-riode = { path = "../riode-facade", version = "0.2.0" }
-riode-primitives = { path = "../riode-primitives", version = "0.2.0", default-features = false }
+riode = { path = "..", version = "0.2.0" }
+riode-primitives = { path = "../../core/riode-primitives", version = "0.2.0", default-features = false }
 riode-engine-wgpu = { path = "../../engines/riode-engine-wgpu", version = "0.2.0" }
 
 [lints]
