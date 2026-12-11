@@ -235,13 +235,13 @@ impl AppExtension for Inspector {
 /// font is reachable (headless or bare builds draw nothing rather than a row
 /// of zero-width glyphs).
 fn shape_text(text: &str) -> Option<(Arc<GlyphRun>, f32, f32)> {
-    let config = riode_elements::text::TextConfig {
+    let config = riode_primitives::text::TextConfig {
         content: text.to_owned(),
         size: report::LABEL_SIZE,
-        ..riode_elements::text::TextConfig::default()
+        ..riode_primitives::text::TextConfig::default()
     };
     let layout =
-        riode_elements::text::shared_text().shape_config(&config, Constraints::UNCONSTRAINED, false);
+        riode_primitives::text::shared_text().shape_config(&config, Constraints::UNCONSTRAINED, false);
     (!layout.total_size.width.is_zero()).then(|| {
         (
             Arc::clone(&layout.run),

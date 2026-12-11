@@ -74,12 +74,11 @@ fn riode_preset() -> Config {
         baseline: "scripts/riode-project-lint-baseline.txt".into(),
         clippy_baseline: "scripts/riode-project-lint-clippy-baseline.json".into(),
         forbidden_manifest_dependencies: [
-            ("crates/core/riode-primitives/Cargo.toml", "riode-elements"),
-            ("crates/core/riode-core/Cargo.toml", "maio-core"),
-            ("crates/core/riode-elements/Cargo.toml", "maio"),
-            ("crates/core/riode-elements/Cargo.toml", "maio-core"),
-            ("crates/core/riode-elements/Cargo.toml", "maio-compiler"),
-            ("crates/core/riode-elements/Cargo.toml", "image"),
+                        ("crates/core/riode-core/Cargo.toml", "maio-core"),
+            ("crates/core/riode-primitives/Cargo.toml", "maio"),
+            ("crates/core/riode-primitives/Cargo.toml", "maio-core"),
+            ("crates/core/riode-primitives/Cargo.toml", "maio-compiler"),
+            ("crates/core/riode-primitives/Cargo.toml", "image"),
         ]
         .into_iter()
         .map(|(manifest, dependency)| ForbiddenManifestDependency {

@@ -156,19 +156,6 @@ Two different questions, and a crate can pass one and fail the other. Both are n
     `--features devtools,a11y` builds both; `cargo build -p riode-primitives --no-default-features
     --features input` excludes parley. `manifest-default-features` holds on every new edge.
 
-- [ ] 🧱 **C1 — the last half: the call sites, and deleting the shim.** The vocabulary is one crate:
-  tags, paint, `input/` and `field/` all live in `riode-primitives`, and `riode-elements`,
-  `riode-input` and `riode-widgets` are gone or reduced to a `pub use` door. What remains is the
-  rename itself — every `riode_elements::` in the tree is now a path through a door, and a door is a
-  name nobody should have to read.
-  - Why: two crate names for one vocabulary is how a reader concludes there are two concepts; the
-    rename is what makes the ladder's table true rather than aspirational.
-  - Where: `riode_elements::` → `riode_primitives::` at every call site (336 uses in the probe
-    suite alone), the `riode-elements` and `riode-input` manifests deleted, their workspace members
-    with them, and `scripts/riode-project-lint-baseline.txt` re-keyed in the same commit.
-  - Gate: `grep -rn "riode_elements\|riode_input" crates/ examples/ bench/` returns nothing; the
-    workspace has no `riode-elements` or `riode-input` member; lint at baseline.
-
 - [ ] 🧱 **C11 — `riode-image-assets` and `elements/tasks` dissolve into the `<img>` tag.**
   `loader.rs` (214 lines, `load_asset`) is called by *generated code* — `::riode::image::load_asset(…)`,
   emitted by `<img src=…>`'s preshape — so the loader is the tag's own lowering calling the tag's own

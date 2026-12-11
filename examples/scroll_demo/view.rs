@@ -8,7 +8,7 @@ use super::rows::*;
 use super::selection::*;
 use super::tiles::*;
 use riode::prelude::*;
-use riode::riode_input::use_input;
+use riode::riode_primitives::input::use_input;
 
 /// Seconds for one full sweep of the page's translation.
 const PERIOD_SECS: f64 = 16.0;

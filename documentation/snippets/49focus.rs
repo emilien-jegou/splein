@@ -4,7 +4,7 @@ use riode_primitives::props::*;
 
 use std::rc::Rc;
 
-use riode::riode_input::*;
+use riode_primitives::input::*;
 
 const Pg49_DIALOG: ScopeId = 1;
 

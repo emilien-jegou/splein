@@ -14,12 +14,12 @@ pub use crate::paint::{
     ColorMatrix, Fill, Gradient, LightEnvironment, MaskBand, MaskBox, MaskEllipse, Paint, Shadow,
     Stroke, LIGHT,
 };
-pub use riode_elements::group::{GroupHandlers, GroupShorthands};
+pub use riode_primitives::group::{GroupHandlers, GroupShorthands};
 // `ScrollView` rides here because a tag needs it; its *props record* rides beside it because the
 // by-hand spelling is the builder — `ScrollViewProps::builder().w(…).children(…).build()` —
 // and the positional `ScrollView(…)` the component macro also generates takes one argument per
 // attribute. The builder is the advertised way to build a viewport without a `view!`.
-pub use riode_elements::scroll::{
+pub use riode_primitives::scroll::{
     default_scroller_style, open_extent, scroll_area, set_default_scroller_style, use_scroll, Coord,
     CoordRange, Edge, ExtentAxis, Grow, OnScroll, Reach, ScrollArea, ScrollAxes, ScrollAxis,
     ScrollDevice, ScrollHandle, ScrollTrack, ScrollView, ScrollViewProps, ScrollViewPropsBuilder,
@@ -30,10 +30,10 @@ pub use riode_elements::scroll::{
 pub use riode_core::Provider_attr;
 pub use riode_primitives::ScrollView_attr;
 pub use riode_primitives::{Focusable_attr, FocusScope_attr};
-pub use riode_elements::text::props::{text_color, TextViewProp};
-pub use riode_elements::{g, group, img, svg, text, vec};
-pub use riode_elements::{group::GroupElement, image::ImageElement, text::TextElement, vector::VectorElement};
-pub use riode_elements::{use_gesture, Drag, DragAxis, DragSpec, DragValue};
+pub use riode_primitives::text::props::{text_color, TextViewProp};
+pub use riode_primitives::{g, group, img, svg, text, vec};
+pub use riode_primitives::{group::GroupElement, image::ImageElement, text::TextElement, vector::VectorElement};
+pub use riode_primitives::{use_gesture, Drag, DragAxis, DragSpec, DragValue};
 // The grammar macros ride the prelude so a demo spells `drag!("…")` without a
 // second import: the literal is parsed while compiling, by the parser the
 // `view!` attribute path also uses.

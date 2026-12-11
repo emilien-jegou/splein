@@ -172,7 +172,7 @@ impl IntoSplice for ChildSegment {
 }
 
 /// A fixed-size array of children, so `child([a, b])` keeps working now that
-/// [`GroupElement::child`](riode_elements::group::GroupElement::child) takes this
+/// [`GroupElement::child`](riode_primitives::group::GroupElement::child) takes this
 /// trait rather than `IntoChildList`.
 impl<T: IntoElement, const N: usize> IntoSplice for [T; N] {
     fn splice_into(self, out: &mut Vec<Element>, _run: Run<'_>) {

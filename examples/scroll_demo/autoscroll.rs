@@ -1,6 +1,6 @@
 // Responsibility: Drag-autoscroll extension — per-frame glue between the engine's drag state and the client's scroll handles.
 
-//! The half of drag autoscroll that needs a window. The policy is in `riode_input::drag_autoscroll`
+//! The half of drag autoscroll that needs a window. The policy is in `riode_primitives::input::drag_autoscroll`
 //! (pure, tested with no layout); what is left here is the frame loop: is a selection drag held, where
 //! is the pointer, how long was the last frame, and which scrollers exist.
 //!
@@ -13,7 +13,7 @@
 //! position, which is what pulls the selection across the content that just arrived.
 
 use riode::prelude::*;
-use riode::riode_input::drag_autoscroll;
+use riode::riode_primitives::input::drag_autoscroll;
 use std::cell::RefCell;
 use std::time::Instant;
 

@@ -9,10 +9,10 @@ macro_rules! line_height_property {
             numeric_unit {
                 $property,
                 "Use a multiplier or a pixel value.",
-                ::riode_elements::text::LineHeight::Multiple,
+                ::riode_primitives::text::LineHeight::Multiple,
                 1.0,
-                "%" => ::riode_elements::text::LineHeight::Multiple, 0.01,
-                "px" => ::riode_elements::text::LineHeight::Absolute, 1.0,
+                "%" => ::riode_primitives::text::LineHeight::Multiple, 0.01,
+                "px" => ::riode_primitives::text::LineHeight::Absolute, 1.0,
             }
         );
     };
@@ -23,14 +23,14 @@ crate::__riode_define_prop_macro!(
     enum {
         "align",
         "Use `start`/`left`, `center`, `end`/`right`, or `justify`.",
-        "start" => ::riode_elements::text::TextAlign::Start,
-        "left" => ::riode_elements::text::TextAlign::Start,
-        "center" => ::riode_elements::text::TextAlign::Center,
-        "middle" => ::riode_elements::text::TextAlign::Center,
-        "end" => ::riode_elements::text::TextAlign::End,
-        "right" => ::riode_elements::text::TextAlign::End,
-        "justify" => ::riode_elements::text::TextAlign::Justify,
-        "justified" => ::riode_elements::text::TextAlign::Justify,
+        "start" => ::riode_primitives::text::TextAlign::Start,
+        "left" => ::riode_primitives::text::TextAlign::Start,
+        "center" => ::riode_primitives::text::TextAlign::Center,
+        "middle" => ::riode_primitives::text::TextAlign::Center,
+        "end" => ::riode_primitives::text::TextAlign::End,
+        "right" => ::riode_primitives::text::TextAlign::End,
+        "justify" => ::riode_primitives::text::TextAlign::Justify,
+        "justified" => ::riode_primitives::text::TextAlign::Justify,
     }
 );
 
@@ -39,13 +39,13 @@ crate::__riode_define_prop_macro!(
     enum {
         "wrap",
         "Use `wrap`, `nowrap`, or `balance`.",
-        "wrap" => ::riode_elements::text::TextWrap::Wrap,
-        "normal" => ::riode_elements::text::TextWrap::Wrap,
-        "prewrap" => ::riode_elements::text::TextWrap::Wrap,
-        "nowrap" => ::riode_elements::text::TextWrap::NoWrap,
-        "no" => ::riode_elements::text::TextWrap::NoWrap,
-        "none" => ::riode_elements::text::TextWrap::NoWrap,
-        "balance" => ::riode_elements::text::TextWrap::Balance,
+        "wrap" => ::riode_primitives::text::TextWrap::Wrap,
+        "normal" => ::riode_primitives::text::TextWrap::Wrap,
+        "prewrap" => ::riode_primitives::text::TextWrap::Wrap,
+        "nowrap" => ::riode_primitives::text::TextWrap::NoWrap,
+        "no" => ::riode_primitives::text::TextWrap::NoWrap,
+        "none" => ::riode_primitives::text::TextWrap::NoWrap,
+        "balance" => ::riode_primitives::text::TextWrap::Balance,
     }
 );
 
@@ -54,8 +54,8 @@ crate::__riode_define_prop_macro!(
     enum {
         "overflow",
         "Use `clip` or `ellipsis`.",
-        "clip" => ::riode_elements::text::TextOverflow::Clip,
-        "ellipsis" => ::riode_elements::text::TextOverflow::Ellipsis,
+        "clip" => ::riode_primitives::text::TextOverflow::Clip,
+        "ellipsis" => ::riode_primitives::text::TextOverflow::Ellipsis,
     }
 );
 
@@ -64,11 +64,11 @@ crate::__riode_define_prop_macro!(
     flags {
         "decoration",
         "Use `none`, `underline`, `line-through`, or `overline`.",
-        ::riode_elements::text::TextDecoration::NONE,
-        "underline" => ::riode_elements::text::TextDecoration::UNDERLINE,
-        "line-through" => ::riode_elements::text::TextDecoration::LINE_THROUGH,
-        "strike" => ::riode_elements::text::TextDecoration::LINE_THROUGH,
-        "overline" => ::riode_elements::text::TextDecoration::OVERLINE,
+        ::riode_primitives::text::TextDecoration::NONE,
+        "underline" => ::riode_primitives::text::TextDecoration::UNDERLINE,
+        "line-through" => ::riode_primitives::text::TextDecoration::LINE_THROUGH,
+        "strike" => ::riode_primitives::text::TextDecoration::LINE_THROUGH,
+        "overline" => ::riode_primitives::text::TextDecoration::OVERLINE,
     }
 );
 
@@ -83,13 +83,13 @@ crate::__riode_define_prop_macro!(
     enum {
         "split",
         "Use `chars`, `words`, or `lines`.",
-        "chars" => ::riode_elements::text::SplitGranularity::Chars,
-        "char" => ::riode_elements::text::SplitGranularity::Chars,
-        "characters" => ::riode_elements::text::SplitGranularity::Chars,
-        "words" => ::riode_elements::text::SplitGranularity::Words,
-        "word" => ::riode_elements::text::SplitGranularity::Words,
-        "lines" => ::riode_elements::text::SplitGranularity::Lines,
-        "line" => ::riode_elements::text::SplitGranularity::Lines,
+        "chars" => ::riode_primitives::text::SplitGranularity::Chars,
+        "char" => ::riode_primitives::text::SplitGranularity::Chars,
+        "characters" => ::riode_primitives::text::SplitGranularity::Chars,
+        "words" => ::riode_primitives::text::SplitGranularity::Words,
+        "word" => ::riode_primitives::text::SplitGranularity::Words,
+        "lines" => ::riode_primitives::text::SplitGranularity::Lines,
+        "line" => ::riode_primitives::text::SplitGranularity::Lines,
     }
 );
 
@@ -98,13 +98,13 @@ crate::__riode_define_prop_macro!(
     enum {
         "mask",
         "Use `chars`, `words`, or `lines`.",
-        "chars" => ::riode_elements::text::SplitGranularity::Chars,
-        "char" => ::riode_elements::text::SplitGranularity::Chars,
-        "characters" => ::riode_elements::text::SplitGranularity::Chars,
-        "words" => ::riode_elements::text::SplitGranularity::Words,
-        "word" => ::riode_elements::text::SplitGranularity::Words,
-        "lines" => ::riode_elements::text::SplitGranularity::Lines,
-        "line" => ::riode_elements::text::SplitGranularity::Lines,
+        "chars" => ::riode_primitives::text::SplitGranularity::Chars,
+        "char" => ::riode_primitives::text::SplitGranularity::Chars,
+        "characters" => ::riode_primitives::text::SplitGranularity::Chars,
+        "words" => ::riode_primitives::text::SplitGranularity::Words,
+        "word" => ::riode_primitives::text::SplitGranularity::Words,
+        "lines" => ::riode_primitives::text::SplitGranularity::Lines,
+        "line" => ::riode_primitives::text::SplitGranularity::Lines,
     }
 );
 
@@ -181,10 +181,10 @@ crate::__riode_define_prop_macro!(
     numeric_unit {
         "ls",
         "Use pixels, or `em` for a gap that scales with the type size.",
-        ::riode_elements::text::LetterSpacing::Px,
+        ::riode_primitives::text::LetterSpacing::Px,
         1.0,
-        "em" => ::riode_elements::text::LetterSpacing::Em, 1.0,
-        "px" => ::riode_elements::text::LetterSpacing::Px, 1.0,
+        "em" => ::riode_primitives::text::LetterSpacing::Em, 1.0,
+        "px" => ::riode_primitives::text::LetterSpacing::Px, 1.0,
     }
 );
 

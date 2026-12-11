@@ -104,22 +104,19 @@ Each step is independently landable and ends green, because a rename that also m
 reviewed:
 
 C14 (the four `riode = { package = "riode-core" }` aliases, 599 uses), C13 (two diverged
-`modular_glass.wgsl` copies, with `shader_reach_probe` as the gate) and C3 (the attribute tables to their
-owners, the six paint grammar families to `riode-primitives/grammar`) landed 2026-12-18 and have left
-this file. What remains:
+`modular_glass.wgsl` copies, with `shader_reach_probe` as the gate), C3 (the attribute tables to their
+owners, the six paint grammar families to `riode-primitives/grammar`) and C1+C4 (one vocabulary crate:
+tags, paint, `input`, `field`; `riode-elements` and `riode-input` are deleted, not shimmed) landed
+2026-12-18 and have left this file. What remains:
 
-1. **C1**, the rename: the files have all moved (tags, paint, `input`, `field`), so what is left is
-   `riode_elements::` → `riode_primitives::` at every call site and deleting the two shims. This is
-   the commit that changes what an app's `use` line sees.
-2. **C2 + C8** on top: collapse the two macro crates now that their tables are one crate's, rename the
-   parser while its manifest is open, and drop `riode-widgets` from the workspace.
-3. **C1**, paths: rewrite `riode_elements::` → `riode_primitives::`, then delete the shims from step 2.
-   This is the commit that changes what an app's `use` line sees.
-4. **C11**: the image pipeline joins the tag, with the bake registration probe that closes the gap.
-5. **C9** features: one commit per product, so a `--no-default-features` failure names the missed edge.
-6. **C5, C6, C7, C12**: moves and renames, one commit each, lint-baseline paths renamed beside them —
+1. **C2 + C8**: collapse the two macro crates now that their tables are one crate's — `elements/macros`
+   and `elements/prop-macros` become `primitives/macros`, `macro-support` moves beside them — and
+   rename the parser `riode-rsx` while its manifest is open.
+2. **C11**: the image pipeline joins the tag, with the bake registration probe that closes the gap.
+3. **C9** features: one commit per product, so a `--no-default-features` failure names the missed edge.
+4. **C5, C6, C7, C12**: moves and renames, one commit each, lint-baseline paths renamed beside them —
    and C7 only after its one-line prerequisite.
-7. **C10** last, so the rules describe the tree that exists.
+5. **C10** last, so the rules describe the tree that exists.
 
 ## What this costs, honestly
 

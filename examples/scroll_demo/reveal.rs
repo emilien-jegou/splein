@@ -3,7 +3,7 @@
 use super::chrome::*;
 use super::rows::{SCROLL_VIEW_ROW_COUNT, SCROLL_VIEW_ROW_HEIGHT};
 use riode::prelude::*;
-use riode::riode_input::{FocusableProps, InputController};
+use riode::riode_primitives::input::{FocusableProps, InputController};
 use std::rc::Rc;
 
 /// One name per revealed row. Static because a tab stop's identity is its name, and a stable name

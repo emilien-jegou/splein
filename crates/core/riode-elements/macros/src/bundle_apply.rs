@@ -136,8 +136,8 @@ pub(crate) fn helpers(
             #[doc = #doc_apply]
             #vis fn apply_to(
                 self,
-                mut builder: ::riode_elements::group::GroupElement,
-            ) -> ::riode_elements::group::GroupElement {
+                mut builder: ::riode_primitives::group::GroupElement,
+            ) -> ::riode_primitives::group::GroupElement {
                 #(#applies)*
                 builder
             }

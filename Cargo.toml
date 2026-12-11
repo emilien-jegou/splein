@@ -7,7 +7,6 @@ members = [
   "crates/core/riode-devtools",
   "crates/core/riode-a11y",
   "crates/core/rstml",
-  "crates/core/riode-elements",
   "crates/core/riode-image-assets",
   "crates/core/riode-elements/macro-support",
   "crates/core/riode-elements/macros",
@@ -18,7 +17,6 @@ members = [
   "crates/core/riode-render-contract",
   "crates/core/riode-core/macros",
   "crates/core/riode-shared",
-  "crates/ui/riode-input",
   "crates/engines/riode-engine-wgpu",
   "crates/toolkit/*",
   "crates/riode-bench",
@@ -65,7 +63,6 @@ default-members = [
   "crates/core/riode-facade",
   "crates/core/riode-core/macros",
   "crates/core/riode-shared",
-  "crates/ui/riode-input",
   "crates/engines/riode-engine-wgpu",
   "crates/riode-bench",
 ]

@@ -42,8 +42,8 @@ file-length	crates/core/riode-primitives/src/text/mod.rs
 file-length	crates/core/riode-primitives/src/text/runs.rs
 file-length	crates/core/riode-primitives/src/text/selection.rs
 file-length	crates/core/riode-primitives/src/vector.rs
-file-length	crates/core/riode-elements/tests/component_axes_probe.rs
-file-length	crates/core/riode-elements/tests/typed_condition_probe.rs
+file-length	crates/core/riode-primitives/tests/component_axes_probe.rs
+file-length	crates/core/riode-primitives/tests/typed_condition_probe.rs
 file-length	crates/core/riode-facade/tests/documentation_page_snippets.rs
 file-length	crates/core/riode-primitives/src/primitives/shadow/types.rs
 file-length	crates/engines/riode-engine-wgpu/src/context.rs
@@ -184,7 +184,7 @@ responsibility	crates/core/riode-core/src/runtime/component_metrics.rs
 responsibility	crates/core/riode-core/src/tree/id.rs
 responsibility	crates/core/riode-primitives/src/scroll/mod.rs
 responsibility	crates/core/riode-primitives/src/text/layout.rs
-responsibility	crates/core/riode-elements/tests/scroll_scene_probe.rs
+responsibility	crates/core/riode-primitives/tests/scroll_scene_probe.rs
 responsibility	crates/core/riode-primitives/src/primitives/blur/mod.rs
 responsibility	crates/core/riode-primitives/src/primitives/shadow/types.rs
 responsibility	crates/core/riode-primitives/src/primitives/shapes/mod.rs

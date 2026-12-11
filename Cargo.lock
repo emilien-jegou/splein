@@ -4170,10 +4170,8 @@ version = "0.2.0"
 dependencies = [
  "riode-a11y",
  "riode-core",
- "riode-elements",
  "riode-elements-macros",
  "riode-image-assets",
- "riode-input",
  "riode-primitives",
  "riode-prop-macros",
 ]
@@ -4234,7 +4232,6 @@ name = "riode-devtools"
 version = "0.2.0"
 dependencies = [
  "riode-core",
- "riode-elements",
  "riode-elements-macros",
  "riode-macros",
  "riode-primitives",
@@ -4263,17 +4260,6 @@ dependencies = [
  "riode-toolkit-store",
  "riode-toolkit-tray",
  "tracing",
-]
-
-[[package]]
-name = "riode-elements"
-version = "0.2.0"
-dependencies = [
- "riode-core",
- "riode-elements-macros",
- "riode-macro-support",
- "riode-macros",
- "riode-primitives",
 ]
 
 [[package]]
@@ -4351,13 +4337,6 @@ dependencies = [
  "riode-toolkit-common",
  "riode-toolkit-net",
  "tracing",
-]
-
-[[package]]
-name = "riode-input"
-version = "0.2.0"
-dependencies = [
- "riode-primitives",
 ]
 
 [[package]]

@@ -113,7 +113,7 @@ stays in the slot it grabbed.
 // norun: a fragment: it continues the code above
 let list = use_ref();
 let state = ReorderState::new(list.clone(), items);
-let autoscroll = riode::riode_input::ReorderAutoscroll::new(vec![viewport_handle]);   // built once, not per frame
+let autoscroll = riode_primitives::input::ReorderAutoscroll::new(vec![viewport_handle]);   // built once, not per frame
 
 // in the drag's frame tick
 autoscroll.frame(&state, pointer_position, dt);

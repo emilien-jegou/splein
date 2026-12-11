@@ -1,7 +1,7 @@
 // Responsibility: The SELECTION card — selectable runs, the editable and single-line fields, and the inline paragraph.
 
 use riode::prelude::*;
-use riode::riode_input::InputController;
+use riode::riode_primitives::input::InputController;
 use std::rc::Rc;
 
 use super::chrome::*;

@@ -65,8 +65,8 @@ pub use riode_core::__contract;
 
 // The one text module at last: `riode::text` IS the elements module (builder
 // + shaping stack + selection math). The engine core holds no text at all.
-pub use riode_elements::text;
-pub use riode_elements::{g, group, svg};
+pub use riode_primitives::text;
+pub use riode_primitives::{g, group, svg};
 // The call-site grammar macros. Every one of them parses its literal with the
 // same `riode-grammar` parser the matching `view!` attribute uses at startup, so
 // a typo is a build error here rather than a panic in the app.
@@ -78,10 +78,11 @@ pub use riode_prop_macros::filter;
 // The drag spec and the node it binds to: `drag!("…")` builds the value,
 // `.bind()` claims this node's slots for it. The spec is also `FromStr`, for
 // data that only exists at run time.
-pub use riode_elements::{DragAxis, DragSpec, DragValue};
-// The client-side input layer: focus, tab order, key routing. A plugin over the engine, not
-// part of it — re-exported here so a demo reaches it through the one name it already uses.
-pub use riode_input;
+pub use riode_primitives::{DragAxis, DragSpec, DragValue};
+// The client-side input layer is `riode_primitives::input` — focus, tab order, key routing — and it
+// is *not* re-exported at `riode::input`: that name is core's event vocabulary (`Handler`,
+// `KeyEvent`, `CursorIcon`), and one name with two meanings is the thing this crate exists to
+// prevent. An app that wants focus handling depends on `riode-primitives` and says so.
 /// The accessibility bridge's platform half: [`atspi_host`], the extension that serves the tree an
 /// app declares to AT-SPI clients, and the [`AtspiHost`] under it. Present only with the `a11y`
 /// feature, so a build that cannot open a session bus has no path to compile; `riode::a11y` (core's
@@ -103,16 +104,20 @@ pub use crate::bundle_props::GroupPaintProps;
 pub mod paint;
 // T5.6: the positional passthrough bundle a component takes and spreads onto
 // its own box.
-pub use riode_elements::group::GroupPositionProps;
+pub use riode_primitives::group::GroupPositionProps;
 // T5.7: the paint-marker passthrough bundle a component takes and spreads onto
 // its own box.
-pub use riode_elements::group::GroupMarkerProps;
+pub use riode_primitives::group::GroupMarkerProps;
 // The child-flow passthrough bundle a component spreads onto its own `<col>`/`<row>`.
-pub use riode_elements::group::GroupFlowProps;
+pub use riode_primitives::group::GroupFlowProps;
 
 /// Hidden runtime-contract re-export used by generated element macro paths.
+///
+/// `riode-elements` is a door onto `riode-primitives` now, so this and `__primitives` name the same
+/// crate. Both stay: a macro body written before the merge spells the first path, and the rewriter
+/// resolves whichever of the two a caller links.
 #[doc(hidden)]
-pub use riode_elements as __elements;
+pub use riode_primitives as __elements;
 
 /// Hidden runtime-contract re-export used by generated primitive macro paths.
 #[doc(hidden)]
@@ -134,7 +139,7 @@ mod bundle_props;
 /// downloads under `ImageLimits` (a transfer cap and two decode caps), because a URL is peer input
 /// and a picture header can claim 40000².
 pub mod image {
-    pub use riode_elements::image::*;
+    pub use riode_primitives::image::*;
     pub use riode_image_assets::{
         decode_image, fetch_image, fetch_image_with, Fetch, ImageLimits, ImageProcessor,
     };
@@ -191,7 +196,7 @@ pub mod grammar {
     /// - Errors: a span error at the literal, naming the prop and the token.
     /// - Run-time twin: `Paint::from_str` (the whole grammar) and `Color::from_str` (a flat colour).
     /// - Rust equivalent: `Paint::Solid(color)`, `Gradient::linear(deg, [(t, color), …])`.
-    pub use riode_elements::group::syntax::fill::__prop as paint;
+    pub use riode_primitives::group::syntax::fill::__prop as paint;
     /// The `shadow` grammar.
     ///
     /// - Vocabulary: `[inset] <x> <y> <blur> [<spread>] [<colour>]`, Material's one-number
@@ -201,7 +206,7 @@ pub mod grammar {
     /// - Errors: a span error naming the prop and the layer.
     /// - Run-time twin: `Shadow::from_str`.
     /// - Rust equivalent: `Shadow::web_like(x, y, blur, spread, color).add_layer(…)`.
-    pub use riode_elements::group::syntax::shadow::__prop as shadow;
+    pub use riode_primitives::group::syntax::shadow::__prop as shadow;
     /// The `filter` grammar.
     ///
     /// - Vocabulary: `saturate n`, `grayscale`, `brightness n`, `contrast n`, `invert n`,
@@ -221,7 +226,7 @@ pub mod grammar {
     /// - Errors: a span error naming the prop, and pointing a third token at `outline`.
     /// - Run-time twin: `Stroke::from_str`.
     /// - Rust equivalent: `Stroke::new(1.0, color)` — the same stage, built by hand.
-    pub use riode_elements::group::syntax::stroke::__prop as stroke;
+    pub use riode_primitives::group::syntax::stroke::__prop as stroke;
     /// The `outline` grammar.
     ///
     /// - Vocabulary: `<width> <colour> [<gap>]` — the colour is required, the gap defaults to `0`
@@ -231,7 +236,7 @@ pub mod grammar {
     /// - Errors: a span error naming the prop and the missing colour.
     /// - Run-time twin: `OutsetStroke::from_str`.
     /// - Rust equivalent: `OutsetStroke::new(2.0, accent, 2.0)`.
-    pub use riode_elements::group::syntax::outline::__prop as outline;
+    pub use riode_primitives::group::syntax::outline::__prop as outline;
     /// The `shape` grammar.
     ///
     /// - Vocabulary: `rect`, `rounded r`, `rounded tl tr br bl`, `squircle r [exponent]`.
@@ -242,7 +247,7 @@ pub mod grammar {
     /// - Run-time twin: `primitives::shapes::Shape::parse`.
     /// - Rust equivalent: `Shape::rounded(r)`, `Shape::corners(tl, tr, br, bl)`,
     ///   `Shape::superellipse(r, e)`.
-    pub use riode_elements::group::syntax::shape::__prop as shape;
+    pub use riode_primitives::group::syntax::shape::__prop as shape;
     /// The `mask` grammar.
     ///
     /// - Vocabulary: terms over `box(r[, feather])`, `ellipse([feather])` and
@@ -253,7 +258,7 @@ pub mod grammar {
     /// - Errors: a span error naming the shape and its arity.
     /// - Run-time twin: `primitives::parse_mask`.
     /// - Rust equivalent: `Mask::new(MaskBox::new(24.0)).subtract(MaskBand::new(45.0, 40.0))`.
-    pub use riode_elements::group::syntax::mask::__prop as mask;
+    pub use riode_primitives::group::syntax::mask::__prop as mask;
     /// The `transform` grammar.
     ///
     /// - Vocabulary: `translate x [y]`, `scale s [sy]`, `rotate deg` — ops applied left to right,
@@ -263,7 +268,7 @@ pub mod grammar {
     /// - Errors: a span error naming the op; `skew` is refused because the matrix has none.
     /// - Run-time twin: `Transform::from_str`.
     /// - Rust equivalent: `Transform::from_scale(1.2, 1.2).multiply(&Transform::from_translation(4.0, 8.0))`.
-    pub use riode_elements::group::syntax::transform::__prop as transform;
+    pub use riode_primitives::group::syntax::transform::__prop as transform;
     /// The `size` grammar — `w` and `h`.
     ///
     /// - Vocabulary: `fill` (`stretch`), `fit`, `fold` (`fill-min`), a pixel value with an optional
@@ -273,7 +278,7 @@ pub mod grammar {
     /// - Errors: a span error naming the prop and the vocabulary.
     /// - Run-time twin: `Size::from_str`.
     /// - Rust equivalent: `Size::Fixed(240.0)`, `Size::Vmin(0.8)`, `Size::fill()`.
-    pub use riode_elements::group::syntax::sizing::__prop as sizing;
+    pub use riode_primitives::group::syntax::sizing::__prop as sizing;
 }
 
 /// The grammar macros at the crate root, where a call site reads them.
@@ -313,7 +318,7 @@ pub use grammar::sizing;
 pub use grammar::transform;
 pub mod dsl {
     pub use riode_core::dsl::*;
-    pub use riode_elements::group::GroupElement;
+    pub use riode_primitives::group::GroupElement;
 }
 
 pub mod prelude;

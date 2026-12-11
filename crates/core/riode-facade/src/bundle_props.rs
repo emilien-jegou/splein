@@ -2,7 +2,7 @@
 
 use riode_core::foundation::{BlendMode, Color, Mask};
 use riode_core::reactive::prop::IntoProp;
-use riode_elements::g::GroupProps;
+use riode_primitives::g::GroupProps;
 use riode_primitives::primitives::fill::Paint;
 use riode_primitives::props::{blend, fill, mask, opacity, rounded, stroke};
 

@@ -11,14 +11,14 @@ enum_prop!(
     "axis",
     "Use `vertical`, `horizontal`, `both`, or `none` (clip without scrolling).",
     {
-        "vertical" => ::riode_elements::scroll::ScrollAxis::Vertical,
-        "y" => ::riode_elements::scroll::ScrollAxis::Vertical,
-        "horizontal" => ::riode_elements::scroll::ScrollAxis::Horizontal,
-        "x" => ::riode_elements::scroll::ScrollAxis::Horizontal,
-        "both" => ::riode_elements::scroll::ScrollAxis::Both,
-        "xy" => ::riode_elements::scroll::ScrollAxis::Both,
-        "none" => ::riode_elements::scroll::ScrollAxis::None,
-        "hidden" => ::riode_elements::scroll::ScrollAxis::None,
+        "vertical" => ::riode_primitives::scroll::ScrollAxis::Vertical,
+        "y" => ::riode_primitives::scroll::ScrollAxis::Vertical,
+        "horizontal" => ::riode_primitives::scroll::ScrollAxis::Horizontal,
+        "x" => ::riode_primitives::scroll::ScrollAxis::Horizontal,
+        "both" => ::riode_primitives::scroll::ScrollAxis::Both,
+        "xy" => ::riode_primitives::scroll::ScrollAxis::Both,
+        "none" => ::riode_primitives::scroll::ScrollAxis::None,
+        "hidden" => ::riode_primitives::scroll::ScrollAxis::None,
     }
 );
 
@@ -227,14 +227,14 @@ enum_prop!(
     "scrollbar",
     "Use `automatic`, `overlay`, `always`, or `hidden`.",
     {
-        "automatic" => ::riode_elements::scroll::ScrollerStyle::Automatic,
-        "auto" => ::riode_elements::scroll::ScrollerStyle::Automatic,
-        "overlay" => ::riode_elements::scroll::ScrollerStyle::Overlay,
-        "scrolling" => ::riode_elements::scroll::ScrollerStyle::Overlay,
-        "always" => ::riode_elements::scroll::ScrollerStyle::Always,
-        "visible" => ::riode_elements::scroll::ScrollerStyle::Always,
-        "hidden" => ::riode_elements::scroll::ScrollerStyle::Hidden,
-        "never" => ::riode_elements::scroll::ScrollerStyle::Hidden,
+        "automatic" => ::riode_primitives::scroll::ScrollerStyle::Automatic,
+        "auto" => ::riode_primitives::scroll::ScrollerStyle::Automatic,
+        "overlay" => ::riode_primitives::scroll::ScrollerStyle::Overlay,
+        "scrolling" => ::riode_primitives::scroll::ScrollerStyle::Overlay,
+        "always" => ::riode_primitives::scroll::ScrollerStyle::Always,
+        "visible" => ::riode_primitives::scroll::ScrollerStyle::Always,
+        "hidden" => ::riode_primitives::scroll::ScrollerStyle::Hidden,
+        "never" => ::riode_primitives::scroll::ScrollerStyle::Hidden,
     }
 );
 
@@ -247,9 +247,9 @@ enum_prop!(
     "snap",
     "Use `none`, `start`, `end`, or `center`.",
     {
-        "none" => ::riode_elements::scroll::ScrollSnap::None,
-        "start" => ::riode_elements::scroll::ScrollSnap::Start,
-        "end" => ::riode_elements::scroll::ScrollSnap::End,
-        "center" => ::riode_elements::scroll::ScrollSnap::Center,
+        "none" => ::riode_primitives::scroll::ScrollSnap::None,
+        "start" => ::riode_primitives::scroll::ScrollSnap::Start,
+        "end" => ::riode_primitives::scroll::ScrollSnap::End,
+        "center" => ::riode_primitives::scroll::ScrollSnap::Center,
     }
 );

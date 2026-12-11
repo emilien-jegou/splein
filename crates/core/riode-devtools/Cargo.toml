@@ -13,10 +13,16 @@ name = "riode_devtools"
 # `devtools`: the inspector is the consumer of `Engine::pin_axis`, so the feature that door sits
 # behind is on for this crate by construction and off for everyone else.
 riode-core = { path = "../riode-core", version = "0.2.0", features = ["devtools"] }
+# The hover label shapes text through the vocabulary's own shaper, so the inspector reads the same
+# config the text leaf does. `devtools` rides along because the provenance list is built *inside* the
+# vocabulary: turning the feature on in `riode-core` alone leaves the vocabulary compiling without
+# the field it must fill.
+riode-primitives = { path = "../riode-primitives", version = "0.2.0", default-features = false, features = [
+    "devtools",
+] }
 # Text shaping for the hover label: the same retained shaper the text leaf uses.
 # `devtools` on both: the provenance the inspector prints is kept by the element, not by this
 # crate, so the feature has to be on where the list is *built*.
-riode-elements = { path = "../riode-elements", version = "0.2.0", features = ["devtools"] }
 winit = { version = "0.29", default-features = false, features = ["rwh_06", "x11", "wayland"], optional = true }
 
 [dev-dependencies]
@@ -25,7 +31,6 @@ winit = { version = "0.29", default-features = false, features = ["rwh_06", "x11
 # because the axes report is about what a *component* declares.
 riode-elements-macros = { path = "../riode-elements/macros", version = "0.2.0" }
 riode-macros = { path = "../riode-core/macros", version = "0.2.0" }
-riode-primitives = { path = "../riode-primitives", version = "0.2.0", default-features = false }
 
 [features]
 default = ["desktop"]
