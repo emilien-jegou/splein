@@ -49,7 +49,7 @@ crates/
     rsx/              riode-rsx         internal — the view-syntax parser
   core/             riode-core         internal — the engine (was riode-core + riode-a11y)
     macros/           riode-core/macros  (+ the surface table)
-    utils/grammar/    riode-grammar     internal — the text grammars
+    grammar/          riode-grammar     internal — the text layer: a kit + one parser per spelling
       macros/         riode-grammar/macros
   engines/          riode-engine-wgpu  internal — the backend (+ compose/, was riode-render-contract)
   toolkit/          (unchanged)        public, one crate per OS service, installed à la carte
@@ -57,9 +57,11 @@ crates/
   bench/ lint/      (unchanged)        tooling
 ```
 
-`crates/core/utils/` holds a leaf that more than one owner's machinery reads and that names none of
-their words — **the test is what a crate names, never what its modules are called.** Anything that
-names a tag, a paint stage or a runtime type goes to that type's owner instead.
+**No `utils/` folder.** Of the two crates the owner called weird, one dissolved and one joined the
+`<img>` tag; the only candidate left is the grammars, and the graph says they are core's *peer*, not
+its utility — zero dependencies, six dependents, read by both products. `crates/core/` means "what both
+products are made of". A third neutral base would get `utils/`: **the test is what a crate names, never
+what its modules are called.**
 
 ## p1 — the surface an app author and a peer author each touch
 
@@ -73,9 +75,8 @@ names a tag, a paint stage or a runtime type goes to that type's owner instead.
   - Why: the only part of this file a framework *user* reads. A feature is also the honest place for
     "the vocabulary, minus what I do not draw": an embedded build drops `text` and `image`, a peer
     with no viewport drops `scroll`, and neither has to know that five crates are involved.
-  - Where: `crates/riode/Cargo.toml`, `crates/primitives/Cargo.toml`, and the forward in every
-    internal manifest. `text-runtime` → `text`; `core-default` disappears (defaults are spelled in
-    the product's `default = […]`).
+  - Where: both products' manifests, and the forward in every internal one. `text-runtime` → `text`;
+    `core-default` disappears (defaults are spelled in the product's `default = […]`).
   - Rule: **a feature exists when it removes a dependency, a platform API, or a tag family.** Never
     for taste — `paint` stays unconditional, because a `<g>` without a fill is not a `<g>`.
   ```toml
@@ -139,9 +140,10 @@ names a tag, a paint stage or a runtime type goes to that type's owner instead.
     *names*, not what its modules are called: it has no dependencies at all, and every module yields
     a `Spec` type declared in that same crate — `paint.rs` states "the grammar does not name either",
     `colour.rs` "names no `Color`". A module called `paint` names a *spelling*, not an owner. So it is
-    one neutral leaf, read by `riode-core`'s runtime (`transition`, `timeline`, `finite`), by
-    `riode-core`'s macros (`spelling`), and by primitives' runtime and macros (the rest) — which is
-    why it can only live below both, in `crates/core/utils/`.
+    one neutral base — no dependencies, six dependents — read by `riode-core`'s runtime
+    (`transition`, `timeline`, `finite`), by
+    `riode-core`'s macros (`spelling`), and by primitives' runtime and macros (the rest), which is why
+    it can only live below both: `crates/core/grammar`.
   - Gate: the crate is gone; `crates/core/macros` names no tag and no element attribute;
     `cargo test -p riode-core -p riode-primitives` green, including `surface_tests` and the two
     probes; `cargo tree -p riode-grammar` shows no dependency, and no module in it names a type from
@@ -271,16 +273,14 @@ reviewed:
 ## What this costs, honestly
 
 - **Rename churn is the bill, not the code move.** `riode-elements` is named in 46 markdown pages,
-  `riode-primitives` in 31, `riode-input` in 25, `riode-shared` in 26 manifests, `riode-facade` in 13
-  pages. The pages that *teach* the architecture are worth rewriting rather than replacing.
-- **The lint baseline is path-keyed** (`scripts/riode-project-lint-baseline.txt`), so every move renames
-  entries in the same commit or `cargo lint` reports the whole crate as new violations.
+  `riode-primitives` in 31, `riode-input` in 25, `riode-shared` in 26 manifests, `riode-facade` in 13.
+  The lint baseline (`scripts/riode-project-lint-baseline.txt`) is path-keyed, so every move renames its
+  entries in the same commit. The pages that *teach* the architecture are worth rewriting.
 - **`publish` is a chain, not a choice.** A published `riode` needs its internals published whether or
   not anyone installs them; the descriptions and the `Internal —` prefix are what keep them invisible.
   No script publishes today, so the flag can be flipped freely until the first release — check that
   before C10 turns it into a failure.
-- **`maio` gains nothing and must not.** It is a standalone engine for non-riode projects: the edge
-  points one way (`riode-primitives → maio-core`), and everything riode-shaped about images — task
-  kind, spec, processor, loader — stays on riode's side. C10 makes that a lint, not a habit.
+- **`maio` gains nothing.** It is a standalone engine for non-riode projects: the edge points one way
+  (`riode-primitives → maio-core`), and C10 makes that a lint rather than a habit.
 - **`documentation/` compiles its snippets**, so every page that names a crate is a build target: a
   stale page fails the build rather than lying. The doc sweep is a real step, not a cosmetic one.
