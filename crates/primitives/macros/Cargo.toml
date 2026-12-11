@@ -3,7 +3,7 @@ name = "riode-primitives-macros"
 version = "0.2.0"
 edition = "2021"
 publish = true
-description = "The vocabulary's proc macros: the RSX lowering, the two derives, the literal grammars and the build-time asset macros"
+description = "Internal — The vocabulary's proc macros: the RSX lowering, the two derives, the literal grammars and the build-time asset macros"
 license = "OSL-3.0"
 
 [lib]

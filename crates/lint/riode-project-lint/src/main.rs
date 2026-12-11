@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use riode_lint::{Config, ForbiddenManifestDependency};
+use riode_lint::{Config, ForbiddenManifestDependency, LadderRung};
 
 fn main() -> ExitCode {
     let Some(root) = project_root() else {
@@ -92,6 +92,58 @@ fn riode_preset() -> Config {
         // that promise is checked: one internal edge that leaves `default-features` on re-enables
         // for the whole build what the caller turned off. See `roadmap/audit.md` A18.
         feature_opt_out_roots: vec!["crates/riode/Cargo.toml".into()],
+        // A rung of the ladder is a folder (`roadmap/crate.md`). Ten owners, and a crate that
+        // belongs to none of them is a crate nobody owns.
+        crate_owners: [
+            "riode",
+            "primitives",
+            "core",
+            "engines",
+            "platforms",
+            "shims",
+            "toolkit",
+            "maio",
+            "bench",
+            "lint",
+        ]
+        .into_iter()
+        .map(str::to_owned)
+        .collect(),
+        // Top rung first: an edge may read downwards and may never point back up. `maio` sits at
+        // the bottom on purpose — it is a standalone asset engine, so every `riode-*` crate is
+        // above it and the one edge that would break that promise is the one rule below refuses.
+        // Same for the two grammar crates: `crates/core/grammar` is a rung below `crates/core`
+        // because the longest prefix wins.
+        ladder: [
+            ("crates/lint", "the lint crates"),
+            ("crates/bench", "riode-bench"),
+            // A shim re-exports a whole platform or backend under one name, so it reads both.
+            ("crates/shims", "a shim crate"),
+            ("crates/platforms", "a platform crate"),
+            ("crates/riode", "riode"),
+            ("crates/engines", "the backend"),
+            ("crates/primitives", "riode-primitives"),
+            ("crates/toolkit", "a toolkit crate"),
+            ("crates/core", "riode-core"),
+            ("crates/core/grammar", "riode-grammar"),
+            ("crates/maio", "maio"),
+        ]
+        .into_iter()
+        .map(|(prefix, name)| LadderRung {
+            prefix: prefix.to_owned(),
+            name: name.to_owned(),
+        })
+        .collect(),
+        // Who a user installs by name, and nothing else (`roadmap/crate.md` rule 1): the two
+        // products, the families an app adds beside them (the backend, the toolkit), and `maio`,
+        // which is a product of its own for projects that never heard of riode. The shims and the
+        // platform crates are not here: they are parked, so "nobody installs this today" is true.
+        publish_crates: vec!["crates/riode".into(), "crates/primitives".into()],
+        publish_families: vec![
+            "crates/engines".into(),
+            "crates/toolkit".into(),
+            "crates/maio".into(),
+        ],
         // Empty here: the panic allow-list is policy, so it lives in the RON file
         // next to the reason for each entry.
         panic_allow: Vec::new(),

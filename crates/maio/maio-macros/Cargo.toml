@@ -2,7 +2,7 @@
 name = "maio-macros"
 version = "0.1.0"
 edition = "2021"
-publish = false
+publish = true
 description = "The TaskSpec derive: one declaration of a task's journal kind and revision"
 license = "OSL-3.0"
 readme = "README.md"

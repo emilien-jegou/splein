@@ -2,7 +2,7 @@
 name = "maio-core"
 version = "0.1.0"
 edition = "2021"
-publish = false
+publish = true
 description = "maio domain core: content-addressed AssetId, AssetTask models, deterministic BLAKE3 hashing"
 license = "OSL-3.0"
 readme = "README.md"

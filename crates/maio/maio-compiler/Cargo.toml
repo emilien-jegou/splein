@@ -2,7 +2,7 @@
 name = "maio-compiler"
 version = "0.1.0"
 edition = "2021"
-publish = false
+publish = true
 description = "Generic parallel batch executor for .maiodb tasks with disk-based artifact caching"
 license = "OSL-3.0"
 

@@ -3,7 +3,7 @@ name = "riode-macros"
 version = "0.2.0"
 edition = "2021"
 publish = true
-description = "Component-scope and typed component-prop macros for the Aurora UI"
+description = "Internal — Component-scope and typed component-prop macros for the Aurora UI"
 license = "OSL-3.0"
 readme = "README.md"
 

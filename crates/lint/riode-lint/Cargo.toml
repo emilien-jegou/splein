@@ -2,7 +2,7 @@
 name = "riode-lint"
 version = "0.2.0"
 edition = "2021"
-description = "A distributable Rust coding-practice linter (structural policy + Clippy gate)"
+description = "Internal — A distributable Rust coding-practice linter (structural policy + Clippy gate)"
 publish = false
 
 [dependencies]

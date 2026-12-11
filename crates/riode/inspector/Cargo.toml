@@ -3,7 +3,7 @@ name = "riode-inspector"
 version = "0.2.0"
 edition = "2021"
 publish = true
-description = "Developer tooling for the Aurora UI engine: the box inspector overlay extension"
+description = "Internal — Developer tooling for the Aurora UI engine: the box inspector overlay extension"
 license = "OSL-3.0"
 
 [lib]

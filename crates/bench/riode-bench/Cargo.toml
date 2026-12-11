@@ -3,7 +3,7 @@ name = "riode-bench"
 version = "0.1.0"
 edition = "2021"
 publish = false
-description = "Benchmark manifest and performance recording tools for Riode"
+description = "Internal — Benchmark manifest and performance recording tools for Riode"
 
 [lib]
 path = "src/lib.rs"

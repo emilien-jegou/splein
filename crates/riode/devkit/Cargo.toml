@@ -2,8 +2,8 @@
 name = "riode-devkit"
 version = "0.2.0"
 edition = "2021"
-publish = true
-description = "Single shared riode runtime image for hot-reload hosts and UI libraries (dylib, dev only)"
+publish = false
+description = "Internal — Single shared riode runtime image for hot-reload hosts and UI libraries (dylib, dev only)"
 license = "OSL-3.0"
 readme = "README.md"
 

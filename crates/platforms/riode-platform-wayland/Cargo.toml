@@ -2,8 +2,8 @@
 name = "riode-platform-wayland"
 version = "0.2.0"
 edition = "2021"
-publish = true
-description = "Wayland layer-shell presentation backend for the Aurora UI engine"
+publish = false
+description = "Internal — Wayland layer-shell presentation backend for the Aurora UI engine"
 license = "OSL-3.0"
 readme = "README.md"
 

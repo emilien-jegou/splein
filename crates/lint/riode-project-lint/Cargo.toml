@@ -3,7 +3,7 @@ name = "riode-project-lint"
 version = "0.2.0"
 edition = "2021"
 publish = false
-description = "Applies riode-lint policy to the Riode workspace"
+description = "Internal — Applies riode-lint policy to the Riode workspace"
 
 [dependencies]
 riode-lint = { path = "../riode-lint", version = "0.2.0" }

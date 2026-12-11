@@ -3,7 +3,7 @@ name = "riode-grammar"
 version = "0.2.0"
 edition = "2021"
 publish = true
-description = "The text layer of the build-time grammars: one parser, two consumers (a proc macro and core)"
+description = "Internal — The text layer of the build-time grammars: one parser, two consumers (a proc macro and core)"
 license = "OSL-3.0"
 readme = "README.md"
 

@@ -2,8 +2,8 @@
 name = "riode-macro-support"
 version = "0.2.0"
 edition = "2021"
-publish = false
-description = "Token-level utilities the element proc macros share: hole scanning, runtime-path resolution, and the attribute table's answers"
+publish = true
+description = "Internal — Token-level utilities the element proc macros share: hole scanning, runtime-path resolution, and the attribute table's answers"
 license = "OSL-3.0"
 
 [dependencies]

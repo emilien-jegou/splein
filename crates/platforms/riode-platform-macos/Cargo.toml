@@ -3,7 +3,7 @@ name = "riode-platform-macos"
 version = "0.2.0"
 edition = "2021"
 publish = false
-description = "macOS platform backend for the Aurora UI engine"
+description = "Internal — macOS platform backend for the Aurora UI engine"
 license = "OSL-3.0"
 readme = "README.md"
 

@@ -12,6 +12,7 @@
 [package]
 edition = "2021"
 name = "riode-rsx"
+publish = true
 version = "0.12.1-riode.2"
 authors = [
     "vldm <me@vldm.cc>",
@@ -27,7 +28,7 @@ autobins = false
 autoexamples = false
 autotests = false
 autobenches = false
-description = "The view syntax parser: a Riode-maintained fork of rstml with native exposed attributes and conditional declarations"
+description = "Internal — The view syntax parser: a Riode-maintained fork of rstml with native exposed attributes and conditional declarations"
 readme = "README.md"
 keywords = [
     "syn",
