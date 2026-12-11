@@ -15,7 +15,7 @@ fn arg(name: &'static str) -> ComponentArg {
 
 /// `is_required` is the question a panel asks before it draws a default, and the three ways to stop
 /// being required are distinct: a stated default, the children slot (supplied by nesting), and an
-/// `#[expand]` record (supplied by the call site's attributes, possibly none of them).
+/// `#[prop(expand)]` record (supplied by the call site's attributes, possibly none of them).
 #[test]
 fn required_means_neither_a_default_nor_an_implicit_source() {
     assert!(arg("volume").is_required(), "no default, nothing implicit");

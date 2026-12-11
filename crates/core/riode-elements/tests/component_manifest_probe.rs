@@ -4,7 +4,7 @@
 //! `MANIFEST` is a rendering of the signature, not a second declaration, so the test is written from
 //! the other side: declare a component with every argument shape the props surface has — a required
 //! scalar, a stated default, `Default::default()`, the children slot, a grammar'd string form, and an
-//! `#[expand]` record — then read the list back and check each entry says what the source says.
+//! `#[prop(expand)]` record — then read the list back and check each entry says what the source says.
 //!
 //! If this drifts, a panel lists the wrong property or the wrong default, which is exactly the
 //! failure a manifest exists to prevent.
@@ -22,7 +22,7 @@ mod probe {
         volume: f32,
         #[prop(default = 0.8)] gain: f32,
         #[prop(default)] muted: bool,
-        #[grammar(paint)] tint: Option<String>,
+        #[prop(grammar = paint)] tint: Option<String>,
         children: Vec<riode_core::__contract::Element>,
     ) -> impl IntoElement {
         // Read so no argument is unused and, more to the point, so their names stay the author's:

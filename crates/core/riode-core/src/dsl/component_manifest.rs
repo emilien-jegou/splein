@@ -19,9 +19,9 @@ pub struct ComponentArg {
     pub default: Option<&'static str>,
     /// Whether this argument is the `children` slot.
     pub children: bool,
-    /// Whether the call site's attributes gather into this argument (`#[expand]`).
+    /// Whether the call site's attributes gather into this argument (`#[prop(expand)]`).
     pub expand: bool,
-    /// The grammar this argument's string form parses (`#[grammar(...)]`), by module path.
+    /// The grammar this argument's string form parses (`#[prop(grammar = …)]`), by module path.
     pub grammar: Option<&'static str>,
 }
 

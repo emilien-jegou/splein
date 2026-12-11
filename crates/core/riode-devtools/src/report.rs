@@ -48,7 +48,7 @@ pub fn props(box_: &InspectedBox) -> String {
 
 /// The component arguments one box's `MANIFEST` publishes: `volume: f32 = 0.8 · muted: bool`.
 ///
-/// The default is the author's own text, and `children` / `#[expand]` are named rather than implied,
+/// The default is the author's own text, and `children` / `#[prop(expand)]` are named rather than implied,
 /// because a panel drawing the list has to know which entry is the child slot. A box that is not a
 /// component's root publishes nothing and reports `manifest none`.
 pub fn manifest(box_: &InspectedBox) -> String {

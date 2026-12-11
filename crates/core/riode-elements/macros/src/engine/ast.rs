@@ -324,7 +324,7 @@ pub(crate) fn element_expr(el: &Element, flow: &FlowTables) -> syn::Result<Token
     // T6.2: every component-tag attribute lowers through the component's
     // `*_attr!` dispatch macro — its arms route to the builder's setters,
     // parse string literals through the declared grammars, and gather
-    // `#[expand]` bundles. The syntax and runtime bases are resolved HERE,
+    // `#[prop(expand)]` bundles. The syntax and runtime bases are resolved HERE,
     // for this crate context; the dispatch body names neither.
     let core = riode_macro_support::runtime_paths::facade_ident();
     // A call-site arm on a prop the record does not serve rides the surface wrapper onto the
@@ -381,7 +381,7 @@ pub(crate) fn element_expr(el: &Element, flow: &FlowTables) -> syn::Result<Token
             }
             NodeAttribute::Block(block) => {
                 // `{..bundle}`: one bundle's `Some` fields gather into the
-                // component's `#[expand]` argument — later attributes win.
+                // component's `#[prop(expand)]` argument — later attributes win.
                 let props = crate::engine::spread::spread_expr(block, "component")?;
                 chain = quote! { #chain.__attr(#attr_macro!(__spread = #props, syntax = #syntax_base, core = #core)) };
             }
@@ -432,7 +432,7 @@ fn component_axis_write(tag: &str, name: &str, value: &TokenStream2) -> TokenStr
 /// A component attribute's value, with the literal table applied by **name**.
 ///
 /// The dispatch macro on the other side parses a literal only when the component declared
-/// `#[grammar(...)]` for that argument, and it cannot consult the table at all — `riode-macros` sits
+/// `#[prop(grammar = …)]` for that argument, and it cannot consult the table at all — `riode-macros` sits
 /// below the schema, which is why the declaration exists. This layer may: the table is a fact about
 /// the *name*, so a name it routes reads the same words on a component as on an element. That is
 /// what lets `<scroll>` become a component without losing `axis="y"`, and what makes a vocabulary

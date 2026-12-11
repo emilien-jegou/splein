@@ -91,7 +91,7 @@ pub use riode_a11y::{atspi_host, AtspiHost};
 pub use riode_elements_macros::bake_src;
 /// `#[derive(Props)]` — a component's own attribute record, one field per attribute.
 ///
-/// `#[grammar(...)]` on a field names the string form it parses; a single ident is one of
+/// `#[prop(grammar = …)]` on a field names the string form it parses; a single ident is one of
 /// the framework grammars, any path with a `::` is a macro the record's author wrote.
 pub use riode_elements_macros::Props;
 pub mod dev;
@@ -159,7 +159,7 @@ impl App {
 }
 
 /// The grammar namespace (T6.3): every build-time literal grammar the
-/// framework ships, under one addressable path. `#[grammar(...)]` on a
+/// framework ships, under one addressable path. `#[prop(grammar = …)]` on a
 /// `#[props]` bundle field or a `#[component]` argument names a module here (or
 /// a full custom macro path); `view!` lowers string literals through them at
 /// macro expansion.

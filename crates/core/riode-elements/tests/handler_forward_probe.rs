@@ -31,7 +31,7 @@ mod probe {
 
     /// Forwards whatever the caller declared, and nothing when it declared nothing.
     #[component]
-    pub fn Chip(#[expand] on: Listener) -> impl IntoElement {
+    pub fn Chip(#[prop(expand)] on: Listener) -> impl IntoElement {
         view! { <g w=180.0 h=80.0 on:pointer-down={on.pointer_down} /> }
     }
 

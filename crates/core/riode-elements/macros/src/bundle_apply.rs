@@ -28,7 +28,7 @@ pub(crate) fn helpers(
     let applies = fields.iter().map(|f| {
         let (f, optional, set) = (&f.name, f.optional, f.set);
         if set {
-            // The `#[set]` route: the element builder's own setter, the
+            // The `#[prop(set)]` route: the element builder's own setter, the
             // field's name spelling the call (T6.8) — a `Prop<…>` value
             // satisfies the setter's `IntoProp` bound as-is.
             if optional {

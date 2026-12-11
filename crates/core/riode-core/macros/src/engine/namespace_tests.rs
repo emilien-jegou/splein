@@ -1,4 +1,4 @@
-// Responsibility: Pins the namespace arms a component's dispatch carries — one per `#[expand]`
+// Responsibility: Pins the namespace arms a component's dispatch carries — one per `#[prop(expand)]`
 // argument, and the refusal that names the namespaces it serves.
 
 use super::{arms, bundle_attrs_ident, Served};
@@ -28,7 +28,7 @@ fn a_served_namespace_forwards_its_member() {
 }
 
 /// A renamed namespace forwards the member with no namespace left: the component resolved it, which
-/// is what `#[expand(ns = "onv2")]` means.
+/// is what `#[prop(expand, ns = "onv2")]` means.
 #[test]
 fn a_renamed_namespace_forwards_a_resolved_member() {
     let tokens = generated(&[listener(true)]);

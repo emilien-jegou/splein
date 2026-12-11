@@ -5,7 +5,7 @@
 //!
 //! - `on : click = …` — the call site wrote the namespace, and the record says whether it is its
 //!   own. This is what a `view!` produces for `<Chip on:click={…}>`.
-//! - `: click = …` — a component serves this record under another name (`#[expand(ns = "onv2")]`),
+//! - `: click = …` — a component serves this record under another name (`#[prop(expand, ns = "onv2")]`),
 //!   so the namespace was resolved upstream. The leading colon is that statement: nothing left to
 //!   check, one member list to match.
 //! - `other : click = …` — a namespace this record does not serve, refused with the one it does.

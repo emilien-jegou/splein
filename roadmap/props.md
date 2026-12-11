@@ -10,37 +10,6 @@ answers should be a list of declarations rather than a record that must contain 
 
 ## p1 — an app author meets this today
 
-- [ ] 🧭 **`#[prop(...)]`: one attribute family for an argument, and for a bundle field.** `#[expand]`,
-  `#[expand(ns = "…")]`, `#[grammar(…)]` and `#[set]` are four brackets answering one question —
-  what is this declaration? — and a reader has to learn which brackets each fact lives in, on two
-  different items (an argument, a record field).
-  - Why: the surface is taught from the pages, so four spellings is four things an author must know
-    before they can declare one prop; and a new option has to invent a bracket instead of extending
-    one.
-  - Where: `riode-core/macros/src/engine/props.rs` (`parse_fields`, `attr_dispatch`),
-    `riode-elements/macros/src/props_bundle.rs` (the derive's field parse). Migration: 41 `#[expand`
-    and 15 `#[grammar(` sites across `crates/`, `examples/`, `documentation/snippets/`.
-  - Gate: no `#[expand`, `#[grammar(` or `#[set]` remains outside this file's snapshots;
-    `namespace_probe.rs`, `marker_props_tests.rs`, `position_props_tests.rs` and the two
-    `#[props(default_ns)]` probes compile unchanged in behaviour; `cargo lint` exit 0.
-  ```rust
-  // before — one question, four brackets, two kinds of item
-  #[derive(Clone, Props)]
-  struct CardPaint { #[grammar(paint)] fill: Option<Paint> }
-  #[derive(Clone, Props)]
-  struct GroupPositionProps { #[set] w: Option<Prop<Sizing>> }
-  #[component]
-  fn Card(#[expand] paint: CardPaint, #[expand(ns = "onv2")] on: Listener) { … }
-
-  // after — one attribute, one option per fact, the same on both
-  #[derive(Clone, Props)]
-  struct CardPaint { #[prop(grammar = paint)] fill: Option<Paint> }
-  #[derive(Clone, Props)]
-  struct GroupPositionProps { #[prop(set)] w: Option<Prop<Sizing>> }
-  #[component]
-  fn Card(#[prop(expand)] paint: CardPaint, #[prop(expand, ns = "onv2")] on: Listener) { … }
-  ```
-
 - [ ] 🧭 **A prop can join a namespace without a record — `#[prop(ns = "on", name = "scroll")]`.**
   A member of a component's namespace is only expressible by a bundle record today, so one callback
   costs a struct with every listener it might ever want, and a component that wants two unrelated

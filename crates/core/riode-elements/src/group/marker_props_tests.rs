@@ -11,16 +11,16 @@ use riode_macros::component;
 use riode_primitives::fill::fill;
 use riode_primitives::primitives::fill::Paint;
 
-/// A bundle in a user crate: one field per attribute, `#[grammar(...)]`
+/// A bundle in a user crate: one field per attribute, `#[prop(grammar = …)]`
 /// naming the string form. `Default` comes from the derive (all `None`).
 #[derive(Clone, Props)]
 pub(crate) struct CardPaint {
-    #[grammar(paint)]
+    #[prop(grammar = paint)]
     pub fill: Option<Paint>,
 }
 
 #[component]
-fn Card(#[expand] paint: CardPaint) -> impl IntoElement {
+fn Card(#[prop(expand)] paint: CardPaint) -> impl IntoElement {
     let applied = paint.clone().apply_to(crate::group::build()).into_def();
     *CAPTURED.lock().unwrap() = Some(applied.paint.surface.is_some());
     view! { <g {..paint} /> }

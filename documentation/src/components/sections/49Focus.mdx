@@ -26,7 +26,7 @@ pub fn Dialog(on_close: Rc<dyn Fn()>) -> impl IntoElement {
         <g w="fill" h="fill" on:key=input.key_handler()>
             <FocusScope input=input.clone() scope=DIALOG
                         trap=true restore=true on-dismiss=Rc::clone(&on_close)>
-                <Focusable input=input.clone() name="ok" scope=DIALOG on_activate=on_ok>
+                <Focusable input=input.clone() name="ok" scope=DIALOG on-activate=on_ok>
                     <text fs=13>"OK"</text>   // a component owns no typography: the run states it
                 </Focusable>
             </FocusScope>
@@ -46,7 +46,7 @@ pub fn Dialog(on_close: Rc<dyn Fn()>) -> impl IntoElement {
 ```rust
 // norun: a fragment: it reads the handler and the controller above
 let on_activate = Rc::new(move || save()) as Rc<dyn Fn()>;
-<Focusable input=input.clone() name="save" on_activate=on_activate>
+<Focusable input=input.clone() name="save" on-activate=on_activate>
     "Save"
 </Focusable>
 ```
@@ -127,7 +127,7 @@ let save = use_control("save");
 // … a press somewhere else, or an effect:
 save.focus(&input);
 save.is_focused(&input);
-<Focusable input=input.clone() name="save" control=save on_activate=on_activate>…</Focusable>
+<Focusable input=input.clone() name="save" control=save on-activate=on_activate>…</Focusable>
 ```
 
 Identity is minted per mounted instance and recalled across rebuilds, which is why

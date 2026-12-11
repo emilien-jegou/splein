@@ -1,7 +1,7 @@
-// Responsibility: The namespaced arms a component's attribute dispatch carries — one per `#[expand]`
+// Responsibility: The namespaced arms a component's attribute dispatch carries — one per `#[prop(expand)]`
 // argument, keyed by the namespace that argument serves.
 
-//! A component takes a record whole (`#[expand] on: Listener`), and the record declares the
+//! A component takes a record whole (`#[prop(expand)] on: Listener`), and the record declares the
 //! namespace its members belong to (`#[props(default_ns = "on")]`). This module is the
 //! component's half of that: the arm that turns `<Chip on:click={…}>` into a call on the record,
 //! and the arm that refuses a namespace the component does not serve.
@@ -11,18 +11,18 @@
 //! - **The member name is not checked here.** The component does not know the record's fields — the
 //!   record does, in its own dispatcher — so the arm forwards the member token and lets the record's
 //!   `compile_error!` name the members it declares. One list, one place.
-//! - **A rename is resolved here.** `#[expand(ns = "onv2")]` serves one record under another name,
+//! - **A rename is resolved here.** `#[prop(expand, ns = "onv2")]` serves one record under another name,
 //!   so the arm forwards the member with *no* namespace (a leading colon), which is the record's
 //!   second door: "the namespace was resolved upstream". The record still says which members exist.
 
 use proc_macro2::TokenStream as TokenStream2;
 use quote::{format_ident, quote};
 
-/// One `#[expand]` argument as the call site sees it.
+/// One `#[prop(expand)]` argument as the call site sees it.
 pub(crate) struct Served {
     /// The namespace this component answers for that argument.
     pub namespace: String,
-    /// The component serves it under another name (`#[expand(ns = "onv2")]`), so a call site's
+    /// The component serves it under another name (`#[prop(expand, ns = "onv2")]`), so a call site's
     /// namespace is already resolved and the record's own declaration is not consulted.
     pub renamed: bool,
     /// The record's type, whose `{Type}_attrs!` dispatcher the arm calls.

@@ -172,7 +172,7 @@ pub mod transform {
 
 crate::__private::define_blend_prop!(blend, __riode_group_blend_prop, "blend");
 
-// The paint grammar under its grammar name: `#[grammar(paint)]` resolves
+// The paint grammar under its grammar name: `#[prop(grammar = paint)]` resolves
 // here, the same macros `fill` exposes (T6.1/T6.3 — the attribute names the
 // grammar, and the grammar name is the module name).
 #[allow(clippy::module_inception, unreachable_pub, unused_imports)]

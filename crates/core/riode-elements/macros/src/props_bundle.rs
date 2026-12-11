@@ -18,11 +18,11 @@ pub(crate) struct BundleField {
     /// The `Option<…>` inner type, or the type itself when not optional.
     pub(crate) inner: syn::Type,
     pub(crate) optional: bool,
-    /// The `#[grammar(...)]` path: a single ident names a framework grammar
+    /// The `#[prop(grammar = …)]` path: a single ident names a framework grammar
     /// module (`paint`, `shadow`, …); a multi-segment path is a custom
     /// grammar macro, addressed as written.
     pub(crate) grammar: Option<syn::Path>,
-    /// The `#[set]` route: apply through the element builder's own setter
+    /// The `#[prop(set)]` route: apply through the element builder's own setter
     /// of the field's name (T6.8), instead of the marker `prop::<Field>`.
     pub(crate) set: bool,
 }
@@ -57,20 +57,37 @@ fn expand_impl(input: DeriveInput) -> syn::Result<TokenStream2> {
         let mut grammar = None;
         let mut set = false;
         for attr in &field.attrs {
-            if attr.path().is_ident("set") {
-                set = true;
-                continue;
-            }
-            if !attr.path().is_ident("grammar") {
-                continue;
-            }
-            if grammar.is_some() {
+            if attr.path().is_ident("set") || attr.path().is_ident("grammar") {
+                let spelling = match attr.path().is_ident("set") {
+                    true => "#[prop(set)]",
+                    false => "#[prop(grammar = …)]",
+                };
                 return Err(syn::Error::new_spanned(
                     attr,
-                    "`#[grammar(...)]` may only be specified once per field",
+                    format!(
+                        "`#[{}]` is retired — a bundle field says what it is in one attribute: \
+                         write `{spelling}`",
+                        if attr.path().is_ident("set") { "set" } else { "grammar(…)" }
+                    ),
                 ));
             }
-            grammar = Some(attr.parse_args_with(syn::Path::parse_mod_style)?);
+            if !attr.path().is_ident("prop") {
+                continue;
+            }
+            attr.parse_nested_meta(|meta| {
+                if meta.path.is_ident("set") {
+                    set = true;
+                    return Ok(());
+                }
+                if meta.path.is_ident("grammar") {
+                    if grammar.is_some() {
+                        return Err(meta.error("`grammar` may be written once per field"));
+                    }
+                    grammar = Some(meta.value()?.parse()?);
+                    return Ok(());
+                }
+                Err(meta.error("unsupported `#[prop(...)]` option on a field; expected `set` or `grammar`"))
+            })?;
         }
         let (optional, inner) = match strip_outer_option(&field.ty) {
             Some(inner) => (true, inner),
@@ -142,7 +159,7 @@ fn dispatch_macro(
                 quote! { __b.#f = #value }
             }
         };
-        // A `#[set]` field stores through `IntoProp` — the conversion the
+        // A `#[prop(set)]` field stores through `IntoProp` — the conversion the
         // element's own setter would run (`w = 280` becomes `Prop::Static`),
         // so the bundle field's `Prop<…>` type is written in one form.
         let store_set = |value: &TokenStream2| -> TokenStream2 {
@@ -180,7 +197,7 @@ fn dispatch_macro(
             ::core::panic!(::core::concat!(
                 "attribute `", ::core::stringify!($key),
                 "` takes no string form on ", #name_str,
-                " — declare it with #[grammar(...)] or pass a typed value"
+                " — declare it with #[prop(grammar = …)] or pass a typed value"
             ))
         };
     });
@@ -224,7 +241,7 @@ fn record_namespace(input: &DeriveInput) -> syn::Result<Option<String>> {
     Ok(namespace)
 }
 
-/// The stored-value expression for an expression-form arm: a `#[set]`
+/// The stored-value expression for an expression-form arm: a `#[prop(set)]`
 /// field converts through `IntoProp` (the setter conversion, so a plain
 /// `w = 280` lands as `Prop::Static`); numbers resolve through a cast
 /// (the body names no workspace path: a dispatch macro's body resolves at
@@ -294,7 +311,7 @@ pub(crate) fn handler_ctor(kind: &HandlerKind) -> TokenStream2 {
 }
 
 /// The `Prop<…>` argument of a `Prop`-typed inner, when the field is one —
-/// a `#[set]` field's stored form, whose setter bound is `IntoProp<Arg>`.
+/// a `#[prop(set)]` field's stored form, whose setter bound is `IntoProp<Arg>`.
 pub(crate) fn prop_argument(inner: &syn::Type) -> Option<syn::Type> {
     let syn::Type::Path(p) = inner else {
         return None;

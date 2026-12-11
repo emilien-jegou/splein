@@ -177,7 +177,7 @@ A `#[component]` writes a props type beside the function (`MixerProps`), and tha
 type carries the signature as static text: `MANIFEST`, a `&'static [ComponentArg]`
 with one entry per argument in declaration order — the name, the type as written,
 the default as written, and three flags for the implicit sources: the `children`
-slot, an `#[expand]` record, and a `#[grammar(…)]` string form.
+slot, an `#[prop(expand)]` record, and a `#[prop(grammar = …)]` string form.
 
 ```rust
 // norun: a shape of the signature, not a program
@@ -186,7 +186,7 @@ pub fn Mixer(
     volume: f32,                            // required: no default to draw
     #[prop(default = 0.8)] gain: f32,
     #[prop(default)] muted: bool,           // the macro writes Default::default()
-    #[grammar(paint)] tint: Option<String>,
+    #[prop(grammar = paint)] tint: Option<String>,
     children: Vec<Element>,
 ) -> impl IntoElement { … }
 

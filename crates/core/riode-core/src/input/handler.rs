@@ -89,7 +89,7 @@ impl<T> Handler<T> {
 /// struct Listener { click: Callback<ClickInfo> }
 ///
 /// #[component]
-/// fn Chip(#[expand] on: Listener, label: &'static str) -> impl IntoElement {
+/// fn Chip(#[prop(expand)] on: Listener, label: &'static str) -> impl IntoElement {
 ///     view! { <g on:click={on.click}>{label}</g> }
 /// }
 ///

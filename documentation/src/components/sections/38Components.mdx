@@ -244,7 +244,7 @@ pub struct Listener {
 }
 
 #[component]
-pub fn Chip(#[expand] on: Listener, label: &'static str) -> impl IntoElement {
+pub fn Chip(#[prop(expand)] on: Listener, label: &'static str) -> impl IntoElement {
     view! {
         // a Callback *is* a closure; empty forwards one that bubbles
         <g w=120 h=40 on:click=on.click>
@@ -256,7 +256,7 @@ pub fn Chip(#[expand] on: Listener, label: &'static str) -> impl IntoElement {
 
 Four things to know:
 
-- **The argument's name is the namespace it serves.** `#[expand] on: Listener` serves
+- **The argument's name is the namespace it serves.** `#[prop(expand)] on: Listener` serves
   the record under `on` because the argument is called `on`; the namespace came from
   `#[props(default_ns = "on")]` on the record, and the argument is how the
   component reaches it.
@@ -265,7 +265,7 @@ Four things to know:
 - **A member nobody listened to costs nothing, and still forwards.** `Callback::default()` is an
   empty handler: it answers `Bubble`, so a component need not wire every event it accepts, nor ask
   whether the caller did.
-- **`#[expand(ns = "onv2")]` serves one record under another name** — a legacy
+- **`#[prop(expand, ns = "onv2")]` serves one record under another name** — a legacy
   spelling is a call site, not a second record kept in step.
 - **`input` is the one member a box does not own.** Every other member reaches a `GroupElement` setter;
   an edit belongs to a text run, so `<text on:input={…}>` reaches `TextElement::on_input` and takes
@@ -279,7 +279,7 @@ so a member — or an argument, or a signal you keep — goes into an `on:` slot
 ```rust
 // norun: continues the `Listener` record above
 #[component]
-pub fn Chip(#[expand] on: Listener, label: &'static str) -> impl IntoElement {
+pub fn Chip(#[prop(expand)] on: Listener, label: &'static str) -> impl IntoElement {
     view! {
         // `on.click` is a Callback<ClickInfo>: forwarding it IS writing the handler
         <g on:click=on.click>
@@ -346,7 +346,7 @@ The argument then names the grammar, and the call site writes a string:
 // norun: continues the `accent` declaration above
 #[component]
 pub fn Card(
-    #[grammar(acme_card::accent)] tint: Option<Accent>,
+    #[prop(grammar = acme_card::accent)] tint: Option<Accent>,
     label: String,
 ) -> impl IntoElement {
     let tinted = tint.is_some();
@@ -367,7 +367,7 @@ Two boundaries decide whether this is the right tool:
   optional tail, `"0 2 4 #00000033"` — needs a parser, and a parser a proc macro can call has to live
   in a library that macro depends on. That is `riode-grammar` plus a renderer, the route the
   framework's own grammars take; a table cannot express one, by design.
-- **The macro must live in a crate the consuming crate can name.** `#[grammar(acme_card::accent)]` is
+- **The macro must live in a crate the consuming crate can name.** `#[prop(grammar = acme_card::accent)]` is
   an absolute path, and a `macro_export` macro of the *calling* crate cannot be reached that way, so
   the grammar crate and the component crate are two crates. Depend on both `riode-grammar-macros` and
   `riode-grammar` in the first: the emitted code names the latter. A `#[props]` record works the same
@@ -546,7 +546,7 @@ edit behavior above are the contract they expose.
 | :--- | :--- |
 | `#[component] fn Card()` | a function component |
 | `children` | `props.children` |
-| `#[expand] on: Listener` | rest props, with a namespace |
+| `#[prop(expand)] on: Listener` | rest props, with a namespace |
 | `#[component] fn Row(id: u32)` | a `key` prop, plus props |
 | a component body running once per mount | a render function, run per state change |
 

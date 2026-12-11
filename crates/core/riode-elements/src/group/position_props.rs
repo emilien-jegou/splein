@@ -7,7 +7,7 @@ use riode_core::reactive::prop::Prop;
 use riode_elements_macros::Props;
 
 /// A typed bundle of strictly positional `<g>` props (T6.8: the `#[props]`
-/// field form — one field per attribute, the setter route via `#[set]`).
+/// field form — one field per attribute, the setter route via `#[prop(set)]`).
 ///
 /// This is the explicit form of the passthrough: a component that wants
 /// callers to reach its box takes `props: GroupPositionProps` and spreads it
@@ -23,30 +23,30 @@ use riode_elements_macros::Props;
 /// `absolute` hold plain values, the same static form the setters take.
 #[derive(Clone, Props)]
 pub struct GroupPositionProps {
-    #[set]
+    #[prop(set)]
     pub w: Option<Prop<Sizing>>,
-    #[set]
+    #[prop(set)]
     pub h: Option<Prop<Sizing>>,
-    #[set]
+    #[prop(set)]
     pub x: Option<Prop<f32>>,
-    #[set]
+    #[prop(set)]
     pub y: Option<Prop<f32>>,
-    #[set]
+    #[prop(set)]
     pub z: Option<Prop<i32>>,
-    #[set]
+    #[prop(set)]
     pub m: Option<f32>,
-    #[set]
+    #[prop(set)]
     pub mx: Option<f32>,
-    #[set]
+    #[prop(set)]
     pub my: Option<f32>,
-    #[set]
+    #[prop(set)]
     pub mt: Option<f32>,
-    #[set]
+    #[prop(set)]
     pub mr: Option<f32>,
-    #[set]
+    #[prop(set)]
     pub mb: Option<f32>,
-    #[set]
+    #[prop(set)]
     pub ml: Option<f32>,
-    #[set]
+    #[prop(set)]
     pub absolute: Option<bool>,
 }

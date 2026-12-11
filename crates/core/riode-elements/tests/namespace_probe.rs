@@ -5,7 +5,7 @@
 //! to, but the rule is general: an attribute name splits at its colon, and the namespace owns the
 //! members it accepts. So a component declares a record
 //! (`#[props(default_ns = "on")] struct Listener { click, … }`), takes it whole
-//! (`#[expand] on: Listener`), and a caller writes `on:click` against *that component* the same way
+//! (`#[prop(expand)] on: Listener`), and a caller writes `on:click` against *that component* the same way
 //! it writes it against a box — the member list is resolved inside the component, so nothing at the
 //! call site has to know it.
 //!
@@ -14,7 +14,7 @@
 //! - the namespace answers its members, and the handler reaches the box the component forwards to;
 //! - a member the record declares but nobody listens to is simply empty, so a component need not
 //!   wire every event it accepts;
-//! - `#[expand(ns = "onv2")]` serves the same record under another name, which is one type and two
+//! - `#[prop(expand, ns = "onv2")]` serves the same record under another name, which is one type and two
 //!   names rather than two records kept in step.
 
 use std::cell::RefCell;
@@ -41,7 +41,7 @@ mod probe {
     /// A pressable surface that owns a namespace: the caller writes `on:click`, `on:pointer-down`,
     /// and the component decides which of them its box listens to.
     #[component]
-    fn Chip(#[expand] on: Listener, label: &'static str) -> impl IntoElement {
+    fn Chip(#[prop(expand)] on: Listener, label: &'static str) -> impl IntoElement {
         let clicks = Rc::clone(&PRESSES.with(|presses| presses.clone()));
         let click = on.click.clone();
         let down = on.pointer_down.clone();
@@ -68,7 +68,7 @@ mod probe {
 
     /// The same record, served under another name: one type, two namespaces, one member list.
     #[component]
-    fn Card(#[expand(ns = "onv2")] on: Listener, label: &'static str) -> impl IntoElement {
+    fn Card(#[prop(expand, ns = "onv2")] on: Listener, label: &'static str) -> impl IntoElement {
         let click = on.click.clone();
         view! {
             <g w=120.0 h=40.0 on:click={move |info: &ClickInfo| {
@@ -145,7 +145,7 @@ mod probe {
         assert_eq!(presses.get(), 1, "and the empty pointer-down member cost nothing");
     }
 
-    /// `#[expand(ns = "onv2")]` serves the record under another name — the same members, resolved
+    /// `#[prop(expand, ns = "onv2")]` serves the record under another name — the same members, resolved
     /// against the same declaration.
     #[test]
     fn a_renamed_namespace_serves_the_same_record() {

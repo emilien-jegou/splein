@@ -12,15 +12,15 @@ struct Field {
     optional: bool,
     default: Option<TokenStream2>,
     is_children: bool,
-    /// T6.2: `#[expand]` — the call site's attributes gather into this
+    /// T6.2: `#[prop(expand)]` — the call site's attributes gather into this
     /// argument's bundle. It is a *record* the component takes whole: flat keys
     /// for the first one, `namespace:member` for each one that serves a
     /// namespace.
     expand: bool,
-    /// `#[expand(ns = "onv2")]` — the namespace this component serves the
+    /// `#[prop(expand, ns = "onv2")]` — the namespace this component serves the
     /// record under, when it is not the record's own declaration.
     expand_ns: Option<String>,
-    /// T6.3: `#[grammar(...)]` — the string form's grammar for this
+    /// T6.3: `#[prop(grammar = …)]` — the string form's grammar for this
     /// argument; a single ident names a framework grammar module.
     grammar: Option<syn::Path>,
     /// The `T` of a `Prop<T>` argument, when that is the argument's type.
@@ -29,30 +29,6 @@ struct Field {
     /// it where it consumes it, so a signal behind it keeps moving instead of freezing at build. Any
     /// other type stays a snapshot by construction, which is what `label: String` means.
     live: Option<Type>,
-}
-
-/// `#[expand]` takes nothing; `#[expand(ns = "onv2")]` serves the record under another name.
-///
-/// The rename is the component's business, not the record's: one `Listener` can be served under
-/// `on` on one component and `onv2` on another, and the record's own declaration stays the default
-/// it says it is.
-fn parse_expand_ns(attr: &syn::Attribute) -> syn::Result<Option<String>> {
-    if matches!(attr.meta, syn::Meta::Path(_)) {
-        return Ok(None);
-    }
-    let mut namespace = None;
-    attr.parse_nested_meta(|meta| {
-        if !meta.path.is_ident("ns") {
-            return Err(meta.error("unsupported `#[expand(...)]` option; expected `ns = \"…\"`"));
-        }
-        let value: syn::LitStr = meta.value()?.parse()?;
-        syn::parse_str::<syn::Ident>(&value.value()).map_err(|_| {
-            meta.error("a namespace is written before a colon (`onv2:click`), so it must be one identifier")
-        })?;
-        namespace = Some(value.value());
-        Ok(())
-    })?;
-    Ok(namespace)
 }
 
 /// The argument names a `#[component]` cannot take, and what claims each one.
@@ -111,41 +87,12 @@ fn parse_fields(input: &ItemFn) -> syn::Result<Vec<Field>> {
             ));
         }
 
-        let mut default = None;
-        let mut expand = false;
-        let mut expand_ns = None;
-        let mut grammar = None;
-        for attr in &pt.attrs {
-            if attr.path().is_ident("expand") {
-                expand = true;
-                expand_ns = parse_expand_ns(attr)?;
-            } else if attr.path().is_ident("grammar") {
-                if grammar.is_some() {
-                    return Err(syn::Error::new_spanned(
-                        attr,
-                        "`#[grammar(...)]` may only be specified once per argument",
-                    ));
-                }
-                grammar = Some(attr.parse_args_with(syn::Path::parse_mod_style)?);
-            } else if attr.path().is_ident("prop") {
-                attr.parse_nested_meta(|meta| {
-                    if meta.path.is_ident("default") {
-                        if meta.input.peek(syn::Token![=]) {
-                            let value = meta.value()?;
-                            let expr: syn::Expr = value.parse()?;
-                            default = Some(quote! { #expr });
-                        } else {
-                            default = Some(quote! { ::std::default::Default::default() });
-                        }
-                        Ok(())
-                    } else {
-                        Err(meta.error(
-                            "unsupported prop attribute; expected `default` or `default = ...`",
-                        ))
-                    }
-                })?;
-            }
-        }
+        let PropAttributes {
+            default,
+            expand,
+            ns: expand_ns,
+            grammar,
+        } = prop_attributes(&pt.attrs)?;
 
         let ty = (*pt.ty).clone();
         let is_children = arg_name == "children";
@@ -173,6 +120,91 @@ fn parse_fields(input: &ItemFn) -> syn::Result<Vec<Field>> {
     }
 
     Ok(fields)
+}
+
+/// The four things an argument's declaration can say, read from `#[prop(...)]`.
+///
+/// One attribute, one place: an argument is a plain prop by default, and `expand`, `ns`, `grammar`
+/// and `default` are the facts that make it something else. The retired spellings — `#[prop(expand)]`,
+/// `#[prop(expand, ns = "…")]` and `#[grammar(…)]` — are refused *by name*, so a view that still writes
+/// one is told the word to use instead of being told nothing.
+fn prop_attributes(attrs: &[syn::Attribute]) -> syn::Result<PropAttributes> {
+    let mut default = None;
+    let mut expand = false;
+    let mut ns = None;
+    let mut grammar = None;
+    for attr in attrs {
+        if attr.path().is_ident("expand") || attr.path().is_ident("grammar") {
+            let spelling = match attr.path().is_ident("expand") {
+                true if !matches!(attr.meta, syn::Meta::Path(_)) => "#[prop(expand, ns = \"…\")]",
+                true => "#[prop(expand)]",
+                false => "#[prop(grammar = …)]",
+            };
+            return Err(syn::Error::new_spanned(
+                attr,
+                format!(
+                    "`#[{}]` is retired — one argument attribute says what a prop is: write `{spelling}`",
+                    if attr.path().is_ident("expand") { "expand" } else { "grammar(…)" }
+                ),
+            ));
+        }
+        if !attr.path().is_ident("prop") {
+            continue;
+        }
+        attr.parse_nested_meta(|meta| {
+            if meta.path.is_ident("default") {
+                if meta.input.peek(syn::Token![=]) {
+                    let value = meta.value()?;
+                    let expr: syn::Expr = value.parse()?;
+                    default = Some(quote! { #expr });
+                } else {
+                    default = Some(quote! { ::std::default::Default::default() });
+                }
+                return Ok(());
+            }
+            if meta.path.is_ident("expand") {
+                expand = true;
+                return Ok(());
+            }
+            if meta.path.is_ident("ns") {
+                let value: syn::LitStr = meta.value()?.parse()?;
+                ns = Some(value.value());
+                return Ok(());
+            }
+            if meta.path.is_ident("grammar") {
+                if grammar.is_some() {
+                    return Err(meta.error("`grammar` may be written once per argument"));
+                }
+                grammar = Some(meta.value()?.parse()?);
+                return Ok(());
+            }
+            Err(meta.error(
+                "unsupported `#[prop(...)]` option; expected `default`, `expand`, `ns` or `grammar`",
+            ))
+        })?;
+    }
+    if ns.is_some() && !expand {
+        return Err(syn::Error::new(
+            proc_macro2::Span::call_site(),
+            "`ns` names the namespace a record is served under, so it belongs with `expand`: \
+             write `#[prop(expand, ns = \"on\")]`",
+        ));
+    }
+    Ok(PropAttributes {
+        default,
+        expand,
+        ns,
+        grammar,
+    })
+}
+
+/// What `#[prop(...)]` said about one argument: the default expression, whether it is a bundle
+/// taken whole, the namespace that bundle is served under, and the grammar its literal parses.
+struct PropAttributes {
+    default: Option<TokenStream2>,
+    expand: bool,
+    ns: Option<String>,
+    grammar: Option<syn::Path>,
 }
 
 /// The axes group a component declares — `#[axe(group)] axes: ButtonAxes`.
@@ -503,7 +535,7 @@ pub(crate) fn expand_props(
     // T5.6: an argument named `props` typed as a positional passthrough bundle
     // (`*PositionProps`) is not a plain field — the builder fills it with
     // positional setters, and the component spreads it onto its own box.
-    // T6.2: `#[expand]` marks a record the component takes whole. The **first** one owns the flat
+    // T6.2: `#[prop(expand)]` marks a record the component takes whole. The **first** one owns the flat
     // surface — `{..bundle}` and a bare `key = value` — because a flat key names no namespace and
     // there is nothing to choose between two owners; every one of them answers its own namespace
     // (`on:click`), which is what lets a component take a paint bundle and an event record in one
@@ -528,13 +560,13 @@ pub(crate) fn expand_props(
     let setters = generate_setters(&fields, runtime, &direct);
     finalize_takes(&mut takes, &direct);
 
-    // T6.2: the `#[expand]` bundle's apply hook — the dispatch macro's
+    // T6.2: the `#[prop(expand)]` bundle's apply hook — the dispatch macro's
     // forwarding arm hands the bundle to the caller-supplied closure. The
     // field's type is public (the author's own declaration), so the closure
     // — compiled at the view's crate — may touch its fields.
     let bundle_method = match (&expand_field, &expand_ty) {
         (Some(field), Some(ty)) => quote! {
-            /// Applies one closure to the `#[expand]` bundle (T6.2).
+            /// Applies one closure to the `#[prop(expand)]` bundle (T6.2).
             pub fn __bundle(mut self, f: impl FnOnce(&mut #ty)) -> Self {
                 f(&mut self.#field);
                 self
@@ -635,7 +667,7 @@ pub(crate) fn expand_props(
             /// Applies one attribute gathered at the call site (T6.2): the
             /// view lowers every component-tag attribute through the
             /// component's `*_attr!` dispatch macro, whose arms route to
-            /// these setters and to the `#[expand]` bundle.
+            /// these setters and to the `#[prop(expand)]` bundle.
             pub fn __attr(self, f: impl FnOnce(Self) -> Self) -> Self {
                 f(self)
             }
@@ -686,7 +718,7 @@ pub(crate) fn expand_props(
 }
 
 /// The wholesale setters for held-direct bundles (T6.2): a caller may pass
-/// a `#[expand]` bundle (or the positional passthrough) as one value
+/// a `#[prop(expand)]` bundle (or the positional passthrough) as one value
 /// instead of flat attributes — the bundle argument is still an ordinary
 /// value slot.
 fn wholesale_setters(
@@ -710,7 +742,7 @@ fn wholesale_setters(
 /// The component's attribute dispatch (T6.2/T6.3): `key = value` routes to
 /// the builder's own setters — no conversion is duplicated — with string
 /// literals parsed through the argument's declared grammar first. `__spread`
-/// forwards a bundle value into the `#[expand]` argument. The terminal arm
+/// forwards a bundle value into the `#[prop(expand)]` argument. The terminal arm
 /// is a named error, never a pass-through. `syntax` (the elements grammar
 /// base) and `core` (the runtime path) are resolved by the calling `view!`,
 /// so this body names no workspace path of its own.
@@ -939,10 +971,10 @@ fn arms_the_body_owns(tag: &str) -> Vec<TokenStream2> {
         .collect()
 }
 
-/// The namespaces this component answers, one per `#[expand]` argument.
+/// The namespaces this component answers, one per `#[prop(expand)]` argument.
 ///
-/// An argument serves its own name (`#[expand] on: Listener` serves `on`) unless the component
-/// renames it (`#[expand(ns = "onv2")]`), and two arguments serving one namespace is refused here:
+/// An argument serves its own name (`#[prop(expand)] on: Listener` serves `on`) unless the component
+/// renames it (`#[prop(expand, ns = "onv2")]`), and two arguments serving one namespace is refused here:
 /// a call site could not say which record it meant, and the dispatch macro would silently pick the
 /// first.
 fn served_namespaces(fields: &[Field]) -> syn::Result<Vec<namespace::Served>> {
@@ -956,7 +988,7 @@ fn served_namespaces(fields: &[Field]) -> syn::Result<Vec<namespace::Served>> {
             return Err(syn::Error::new_spanned(
                 &field.name,
                 format!(
-                    "#[component]: `{namespace}:` is served by two #[expand] arguments — one namespace, one record"
+                    "#[component]: `{namespace}:` is served by two #[prop(expand)] arguments — one namespace, one record"
                 ),
             ));
         }

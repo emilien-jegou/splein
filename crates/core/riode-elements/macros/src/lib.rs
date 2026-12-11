@@ -31,13 +31,13 @@ pub fn view(tokens: TokenStream) -> TokenStream {
 
 /// Derives common leaf-element builder plumbing and const literal parser entry points.
 /// T6.1: a bundle struct owns its attribute surface — one field per
-/// attribute, `#[grammar(...)]` naming the string form per field. Generates
+/// attribute, `#[prop(grammar = …)]` naming the string form per field. Generates
 /// the bundle's dispatch macro, `gather_into`, and `apply_to`.
 ///
 /// `#[props(default_ns = "on")]` on the struct adds the namespace the
-/// record serves: a component taking it with `#[expand]` is then called as
+/// record serves: a component taking it with `#[prop(expand)]` is then called as
 /// `<Chip on:click={…}>`, resolved against that record's own member list.
-#[proc_macro_derive(Props, attributes(grammar, set, props))]
+#[proc_macro_derive(Props, attributes(prop, grammar, set, props))]
 pub fn props_bundle(input: TokenStream) -> TokenStream {
     props_bundle::expand(input)
 }
