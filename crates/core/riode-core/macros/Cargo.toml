@@ -20,7 +20,6 @@ proc-macro-crate = "3.5.0"
 riode-grammar = { path = "../../riode-grammar", version = "0.2.0" }
 # The surface classification — which names a component tag may state, and which belong to the box
 # the body writes. One list, in the data crate the element macros read too.
-riode-attribute-schema = { path = "../../riode-attribute-schema", version = "0.2.0" }
 
 [lints]
 workspace = true

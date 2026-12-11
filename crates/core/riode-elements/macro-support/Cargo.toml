@@ -19,7 +19,6 @@ syn = { version = "2", features = ["full"] }
 # The namespace half of an attribute name (`on:pointer-down`) is grammar, not table.
 riode-grammar = { path = "../../riode-grammar", version = "0.2.0" }
 # The property table lives in its own crate so a call-site macro can ask the same questions.
-riode-attribute-schema = { path = "../../riode-attribute-schema", version = "0.2.0" }
 
 [lints]
 workspace = true

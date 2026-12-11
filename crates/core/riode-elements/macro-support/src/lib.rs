@@ -12,7 +12,7 @@
 //! - [`runtime_paths`] — `::riode` versus `::riode_elements`, resolved from the caller's manifest, and
 //!   the rewrite that every emitted token stream passes through.
 //! - [`schema`] — the attribute table's lookups: is this a builtin, which grammar does this literal
-//!   lower through, what does `on:` mean. The table itself is `riode-attribute-schema`'s.
+//!   lower through, what does `on:` mean — and the tables themselves.
 
 pub mod holes;
 pub mod runtime_paths;

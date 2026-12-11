@@ -2,7 +2,7 @@
 // `view!` macro hands to a grammar is a row, and a row the macro calls literal has a wrapper.
 
 //! The property table and the grammars are two files that have to agree, and neither can see the
-//! other: `riode-attribute-schema` is data and names no macro, and a `__prop!` wrapper is a
+//! other: the schema tables are data and name no macro, and a `__prop!` wrapper is a
 //! `macro_rules!` the table cannot enumerate. So they are joined here, by name, the way a reader
 //! joins them.
 //!
@@ -17,7 +17,7 @@
 //! list is the published surface (`riode::grammar`), so a new call-site macro that skips it is a
 //! different review.
 
-use riode_attribute_schema::{literal, GROUP_PROPERTIES};
+use riode_macro_support::schema::{literal, GROUP_PROPERTIES};
 
 /// The compile-time half of the join: naming each wrapper module here means a wrapper that
 /// disappears fails this probe to build, instead of leaving `GRAMMAR_PROPS` with a dangling row.

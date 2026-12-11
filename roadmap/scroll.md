@@ -61,8 +61,8 @@ screen, which is why each gate names what the test asserts and what nobody has l
     `text:color` and `role` are the same question with a different target (the root node's run style
     and its accessibility record) and are the two remaining halves.
   - **Landed 2026-12-18 — the painted half** (`38bdb80e`). The table gained
-    `riode_attribute_schema::painted` (a `LITERAL` row without `BUILTIN`, which is exactly the set —
-    the crate was `riode-elements-schema` then and is `riode-attribute-schema` since `55f2871f`)
+    `riode_macro_support::schema::painted` (a `LITERAL` row without `BUILTIN`, which is exactly the set
+    — one table, now `riode-elements/macro-support/src/schema/props.rs`)
     `riode-primitives` owns), `view!` sends an unconditional slot as `painted = <marker>`, and the
     component's dispatch turns it into `PaintArm … (|| true, value)` on the wrapper's root node.
     `<Card shadow="…" />` and `<Card fill=…>` compile and paint; an unknown attribute still reaches

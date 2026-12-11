@@ -1,7 +1,7 @@
 // Responsibility: Which grammar macro a string literal lowers through, and how that macro is called.
 
 // The one decision the lowering pass still made by name lookup. The table it consults lives in
-// `lib.rs`; the *answer* lives here, so the macro crate asks a question with a shape instead of
+// `props.rs`; the *answer* lives here, so the macro crate asks a question with a shape instead of
 // re-deriving one from two booleans and a private enum.
 //
 // The shape carries the arity because the two families do not call the same way: a container
@@ -25,14 +25,14 @@ pub enum Grammar {
 /// Two sources, one answer: the table's `LITERAL` flag, and the size vocabulary, which is not a row
 /// because `w`/`h` are spoken by every tag rather than by a container.
 pub fn group_grammar(name: &str) -> Option<Grammar> {
-    if super::literal(name) {
+    if super::props::literal(name) {
         return Some(Grammar::Group);
     }
-    super::size(name).map(|_| Grammar::Sized)
+    super::sizes::size(name).map(|_| Grammar::Sized)
 }
 
 /// The same question for the text element's grammar, reached as `<text color="…">` or
 /// `text:color="…"` on a container.
 pub fn text_grammar(name: &str) -> Option<Grammar> {
-    super::text_literal(name).then_some(Grammar::Text)
+    super::props::text_literal(name).then_some(Grammar::Text)
 }

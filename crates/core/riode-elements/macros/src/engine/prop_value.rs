@@ -11,7 +11,7 @@ use rstml::node::KeyedAttribute;
 ///
 /// The arity is the grammar's, not the call site's: a size prop's macro takes the property's own
 /// name as well, because one macro serves both axes, while every other grammar takes just its
-/// literal. That difference is stated once, in `riode_attribute_schema::Grammar`, so this function
+/// literal. That difference is stated once, in `riode_macro_support::schema::Grammar`, so this function
 /// never has to know which prop it is lowering.
 fn property_call(grammar: Grammar, path: TokenStream2, property: &str, value: TokenStream2) -> TokenStream2 {
     let property = format_ident!("{}", property);

@@ -1169,7 +1169,7 @@ fn arms_the_body_owns(tag: &str) -> Vec<TokenStream2> {
     // The list and the reason each name is on it are the attribute table's: this macro formats a
     // refusal, it does not classify the vocabulary. A name the table moves off this list reaches a
     // call site the same day, instead of staying refused by a copy nobody remembered.
-    riode_attribute_schema::surface::BODY_OWNED
+    super::surface_table::BODY_OWNED
         .iter()
         .map(|(name, what)| {
             let ident = format_ident!("{name}");
@@ -1246,7 +1246,7 @@ enum Gate {
 
 /// The surface's setters: the *bodies* only, because a write is code and code cannot live in the
 /// attribute table. The names are the table's — `surface_tests` asserts this list and
-/// `riode_attribute_schema::surface::SURFACE` are one list both ways — so a slot the vocabulary adds
+/// `super::surface_table::SURFACE` are one list both ways — so a slot the vocabulary adds
 /// or drops fails the build here instead of becoming a setter nobody can write.
 fn geometry_setter_defs(runtime: &TokenStream2) -> Vec<SetterDef> {
     // `Sizing` rather than `Size`, so a surface element takes `w=clamp(280, "fill", 600)` like a
@@ -1832,7 +1832,7 @@ mod surface_tests {
             .map(|(name, _, _, _)| name.to_string())
             .collect();
         generated.sort();
-        let mut classified: Vec<String> = riode_attribute_schema::surface::surface_names()
+        let mut classified: Vec<String> = crate::engine::surface_table::surface_names()
             .map(str::to_string)
             .collect();
         classified.sort();
@@ -1842,6 +1842,28 @@ mod surface_tests {
         );
     }
 
+    /// The two halves of the surface are disjoint, and every row is reachable.
+    ///
+    /// A name in both lists would be generated *and* refused — the arm wins, so the setter would
+    /// exist and be unreachable, which is the failure mode nobody notices. Reachability is the
+    /// second half: a slot the lookup cannot find is a row the match on `SurfaceSlot` never takes.
+    #[test]
+    fn the_surface_and_the_body_owned_names_are_disjoint() {
+        for name in crate::engine::surface_table::surface_names() {
+            assert!(
+                crate::engine::surface_table::body_owned(name).is_none(),
+                "`{name}` is both a surface slot and the body's"
+            );
+        }
+        for (name, slot) in crate::engine::surface_table::SURFACE {
+            assert_eq!(
+                crate::engine::surface_table::surface_slot(name),
+                Some(*slot),
+                "`{name}` is a row the lookup does not find"
+            );
+        }
+    }
+
     /// The body-owned refusals name every name the table gives to the body, and no other.
     #[test]
     fn the_refusals_are_the_tables_body_owned_names() {
@@ -1849,7 +1871,7 @@ mod surface_tests {
         let refusals = arms_the_body_owns("Panel");
         assert_eq!(
             refusals.len(),
-            riode_attribute_schema::surface::body_owned_names().count(),
+            crate::engine::surface_table::body_owned_names().count(),
             "one refusal per name the body owns"
         );
     }

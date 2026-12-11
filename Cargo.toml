@@ -14,7 +14,6 @@ members = [
   "crates/core/riode-elements/macros",
   "crates/core/riode-elements/prop-macros",
   "crates/core/riode-elements/tasks",
-  "crates/core/riode-attribute-schema",
   "crates/core/riode-facade",
   "crates/core/riode-primitives",
   "crates/core/riode-render-contract",

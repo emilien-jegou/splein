@@ -1,33 +1,26 @@
-// Responsibility: The element tables — every name a container accepts and every tag the elements ship — as the one copy the proc macro and the element crate both read.
+// Responsibility: The container's property table — every name a container accepts, and what each one is.
 
 //! Which properties a container has, and what each one is.
 //!
 //! This table is data: a name, three flags, a setter and whether the setter takes a value. It names
-//! no type of either consumer, which is why it can live in its own crate — and it has to, because
-//! the `view!` macro is a proc-macro crate and a proc-macro crate cannot be a dependency of the
-//! runtime crate that would otherwise own its own property table.
+//! no type of either consumer, and it lives with the element macros because it *is* the element
+//! vocabulary — `fill`, `drag`, `tab_index`, `<scroll>`'s `overscroll`. It used to sit in a crate of
+//! its own below both halves, for one reason: the `view!` macro is a proc-macro crate, so a table
+//! the macro and the elements must agree on cannot live in either. That reason is satisfied inside
+//! this crate, which is already the plain-library half the two proc-macro crates share
+//! (`roadmap/crate.md`, C3).
 //!
 //! Two consumers, one table:
 //!
-//! - `riode-elements-macros` reads it to decide whether an attribute is a builtin, whether it takes
-//!   a string literal, whether it may be written conditionally, and what setter it lowers to.
-//! - `riode-elements` and anything else that has to answer the same questions can read it too —
-//!   which is the point. Before this crate existed the table was private to the macro crate, so a
-//!   call-site macro or a third-party prop had no way to ask "does `fill` take a grammar?", and the
-//!   answer had to be copied.
+//! - the element proc-macro crates read it to decide whether an attribute is a builtin, whether it
+//!   takes a string literal, whether it may be written conditionally, and what setter it lowers to;
+//! - `riode-elements` itself asks the same questions through [`super`], so a call-site macro or a
+//!   third-party prop can ask "does `fill` take a grammar?" and get the macro's answer.
 //!
 //! The `text:` rows are flattened (`text_fs`, not `fs` under a namespace) because the container's
 //! own text properties are attributes after the colon, and the namespace resolution is
-//! `riode-grammar::namespace`'s business, not this table's.
+//! [`super::namespace`]'s business, not this table's.
 
-mod route;
-mod sizes;
-pub mod surface;
-pub mod tags;
-
-pub use route::{group_grammar, text_grammar, Grammar};
-pub use surface::{body_owned, surface_slot, SurfaceSlot, BODY_OWNED, SURFACE};
-pub use sizes::{size, Size};
 
 /// The element implements this property itself.
 pub const BUILTIN: u8 = 1;

@@ -1,7 +1,7 @@
 // Responsibility: Proves the element vocabulary's namespaces — one member list per namespace, and
 // the sentence an unknown name is refused with.
 
-use riode_attribute_schema::GROUP_PROPERTIES;
+use super::super::GROUP_PROPERTIES;
 use super::{is_namespaced, resolve, ON_MEMBERS};
 
 /// A namespaced attribute's setter comes from its namespace, and the namespace owns the member.

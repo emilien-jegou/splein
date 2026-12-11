@@ -169,20 +169,17 @@ Two different questions, and a crate can pass one and fail the other. Both are n
   - Gate: no `riode_elements`/`riode_input`/`riode_primitives::primitives` path outside the products'
     own names; the probes under `riode-elements/tests/` pass under `riode-primitives`; lint at baseline.
 
-- [ ] 🧱 **C3 — `riode-attribute-schema` dissolves, and `riode-grammar` splits by editor.** Verified
-  readers: `surface.rs` (`SURFACE` 14 rows, `BODY_OWNED` 13) is read **only** by `riode-core/macros`;
-  `GROUP_PROPERTIES` (~60), `tags.rs`, `route.rs`, `sizes.rs` **only** by the element macros and two
-  probes. Nothing in either runtime reads either half. The grammar's six primitives-owned families are
-  `paint` (314 lines), `mask` (268), `shadow` (206), `drag` (200), `filter` (140), `stroke` (129).
-  - Why: the schema exists for "a proc-macro crate cannot depend on the crate it generates for", a
-    constraint that holds *per side*; and a spelling family that primitives must edit cannot live at a
-    rung primitives only reads.
-  - Where: `attribute-schema/src/surface.rs` → a module of `riode-core/macros/src/engine/`; the rest →
-    `crates/primitives/macro-support/src/table/`; the six grammar families →
-    `crates/primitives/grammar/src/`.
-  - Gate: the crate is gone; `crates/core/grammar` names no `paint`, `shadow`, `stroke`, `mask`,
-    `filter` or `drag` module; `cargo test -p riode-core -p riode-primitives` green including
-    `surface_tests`, the two probes, and each grammar's own tests.
+- [ ] 🧱 **C3 — `riode-grammar` splits by editor.** The attribute tables now sit with their owners
+  (`riode-core/macros/src/engine/surface_table.rs`, `riode-elements/macro-support/src/schema/`); what
+  remains is the grammar's six primitives-owned families: `paint` (314 lines), `mask` (268),
+  `shadow` (206), `drag` (200), `filter` (140), `stroke` (129).
+  - Why: a spelling family that primitives must edit cannot live at a rung primitives only reads —
+    the twelfth utility crate is how a vocabulary stops being extensible by its owner.
+  - Where: `crates/core/grammar/src/{paint,shadow,stroke,mask,filter,drag}.rs` →
+    `crates/primitives/grammar/src/`, package `riode-primitives-grammar`, as a dependent of
+    `riode-grammar` (the kit, `transition`, `colour`, `spelling` stay core-side).
+  - Gate: `crates/core/grammar` names no `paint`, `shadow`, `stroke`, `mask`, `filter` or `drag`
+    module; `cargo test -p riode-core -p riode-primitives` green including each grammar's own tests.
 
 - [ ] 🧱 **C11 — `riode-image-assets` and `elements/tasks` dissolve into the `<img>` tag.**
   `loader.rs` (214 lines, `load_asset`) is called by *generated code* — `::riode::image::load_asset(…)`,

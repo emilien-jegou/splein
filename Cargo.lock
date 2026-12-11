@@ -4191,10 +4191,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "riode-attribute-schema"
-version = "0.2.0"
-
-[[package]]
 name = "riode-bench"
 version = "0.1.0"
 dependencies = [
@@ -4276,11 +4272,11 @@ dependencies = [
  "fontique",
  "parking_lot",
  "parley",
- "riode-attribute-schema",
  "riode-core",
  "riode-elements-macros",
  "riode-elements-tasks",
  "riode-grammar",
+ "riode-macro-support",
  "riode-macros",
  "riode-primitives",
  "riode-prop-macros",
@@ -4300,7 +4296,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "resvg",
- "riode-attribute-schema",
  "riode-elements-tasks",
  "riode-grammar",
  "riode-macro-support",
@@ -4404,7 +4399,6 @@ dependencies = [
  "proc-macro-crate",
  "proc-macro2",
  "quote",
- "riode-attribute-schema",
  "riode-grammar",
  "syn 2.0.119",
 ]
@@ -4416,7 +4410,6 @@ dependencies = [
  "proc-macro-crate",
  "proc-macro2",
  "quote",
- "riode-attribute-schema",
  "riode-grammar",
  "syn 2.0.119",
 ]
