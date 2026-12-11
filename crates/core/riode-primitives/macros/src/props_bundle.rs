@@ -113,7 +113,7 @@ fn expand_impl(input: DeriveInput) -> syn::Result<TokenStream2> {
     let helpers = helpers(name, vis, &fields, namespace.as_deref());
 
     // The helpers are plain code: their paths resolve in THIS crate, so the
-    // rewriter maps them (`::riode_elements` → `crate` here, the facade's
+    // rewriter maps them (`::riode_primitives` → `crate` here, the facade's
     // hidden re-export downstream). The dispatch macro's BODY is deliberately
     // left untouched — it resolves at its use sites.
     let plain = riode_macro_support::runtime_paths::rewrite(quote! { #helpers });

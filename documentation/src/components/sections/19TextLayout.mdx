@@ -79,7 +79,7 @@ without re-shaping the line. Three granularities, each accepting its singular: `
 `text:` prefix alike, so `<col text:split="words">` compiles where it used to be an unspellable
 namespace. The pieces are contiguous by construction (each piece's rect starts where the previous
 one ends), which is what keeps a staged reveal from leaving a seam between two neighbours. The unit
-tests assert exactly that: `riode-elements/src/text/split_tests.rs` builds a three-word run and
+tests assert exactly that: `riode-primitives/src/text/split_tests.rs` builds a three-word run and
 checks the three ranges and their adjoining rects, then does the same for lines and for a clustered
 (shaped) run.
 

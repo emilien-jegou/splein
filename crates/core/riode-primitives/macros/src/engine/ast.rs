@@ -196,7 +196,7 @@ fn component_items(tag: &str, span: proc_macro2::Span) -> syn::Result<ComponentI
             attr: quote! { #attr },
         });
     };
-    let elements = riode_macro_support::runtime_paths::elements_path();
+    let primitives = riode_macro_support::runtime_paths::primitives_path();
     let carrier: syn::Path = syn::parse_str(row.item).expect("a tag row's item is a path");
     let mut props = carrier.clone();
     let (Some(last), Some(props_last)) = (carrier.segments.last(), props.segments.last_mut())
@@ -210,8 +210,8 @@ fn component_items(tag: &str, span: proc_macro2::Span) -> syn::Result<ComponentI
     let attr = format_ident!("{}_attr", last.ident);
     props_last.ident = format_ident!("{}Props", last.ident);
     Ok(ComponentItems {
-        carrier: quote! { #elements::#carrier },
-        props: quote! { #elements::#props },
+        carrier: quote! { #primitives::#carrier },
+        props: quote! { #primitives::#props },
         attr: quote! { #attr },
     })
 }
@@ -331,8 +331,8 @@ pub(crate) fn element_expr(el: &Element, flow: &FlowTables) -> syn::Result<Token
     // component's own root node (`PaintArm`), where the condition re-evaluates on the paint lane.
     // T6.3: string literals in arms parse through the key's grammar — the
     // element syntax base resolved HERE, for this crate context.
-    let elements = riode_macro_support::runtime_paths::elements_path();
-    let syntax_base = quote! { #elements::group::syntax };
+    let primitives = riode_macro_support::runtime_paths::primitives_path();
+    let syntax_base = quote! { #primitives::group::syntax };
     for a in el.attributes() {
         match a {
             NodeAttribute::Conditional(conditional) => {
@@ -484,9 +484,9 @@ fn value_by_name(key: &str, attr: &riode_rsx::node::KeyedAttribute) -> TokenStre
     ) {
         return crate::primitives::attr::attr_value_tokens(attr);
     }
-    let elements = riode_macro_support::runtime_paths::elements_path();
+    let primitives = riode_macro_support::runtime_paths::primitives_path();
     let prop = format_ident!("{}", method);
     let value = crate::primitives::attr::attr_value_tokens(attr);
-    quote! { #elements::group::syntax::#prop::__prop!(#value) }
+    quote! { #primitives::group::syntax::#prop::__prop!(#value) }
 }
 

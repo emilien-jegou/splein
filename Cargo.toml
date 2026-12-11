@@ -9,7 +9,7 @@ members = [
   "crates/core/rsx",
   "crates/core/riode-primitives/macro-support",
   "crates/core/riode-primitives/macros",
-  "crates/core/riode-elements/tasks",
+  "crates/core/riode-primitives/image-task",
   "crates/core/riode-facade",
   "crates/core/riode-primitives",
   "crates/core/riode-render-contract",

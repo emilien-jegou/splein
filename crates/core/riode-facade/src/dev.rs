@@ -64,7 +64,7 @@ fn rows(incident: &Incident) -> (String, String, String) {
 /// (`<col text:fs=12>{row}</col>`) because the shorthand carries one typography per
 /// *container*, and these three rows differ in size, weight and ink. It does take a computed
 /// child — an owned `String`, a signal, or a holed literal all lower to the container's own run
-/// (`riode-elements`' `group::splice_tests` proves it) — so a single-style box is four lines.
+/// (`riode-primitives`' `group::splice_tests` proves it) — so a single-style box is four lines.
 fn build(incident: &Incident) -> Element {
     let (title, message, location) = rows(incident);
     view! {

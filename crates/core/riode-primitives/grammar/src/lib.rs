@@ -11,12 +11,12 @@
 //!
 //! The split rule is the value type's owner, not the syntax's shape: `geometry` and `sizing` parse
 //! into core's `Transform` and `Size`, so they stay in `riode-grammar`; `drag` parses into
-//! `DragSpec`, which is `riode-elements`', and rides here because the family was already the paint
+//! `DragSpec`, which is `riode-primitives`', and rides here because the family was already the paint
 //! group's (`roadmap/crate.md`, C3).
 //!
 //! Two consumers, one parser: a proc-macro crate cannot depend on the runtime crate it generates
 //! for, so a spelling lives in a library both can link. The consumers are `riode-primitives`' own
-//! `FromStr` twins and `riode-elements-macros`' `value_parser`, which renders the same [`Spec`] as
+//! `FromStr` twins and `riode-primitives-macros`' `value_parser`, which renders the same [`Spec`] as
 //! tokens while the caller compiles.
 //!
 //! [`Spec`]: paint::Material

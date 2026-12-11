@@ -1,7 +1,7 @@
 // Responsibility: The engine's own solid-colour pass, and the default selection band built from it.
 
 //! The engine ships **one** material, on purpose. Everything richer — gradients, blur, glass,
-//! outlines — is a stage in `riode-primitives`, and `riode-elements` must not depend on that crate.
+//! outlines — is a stage in `riode-primitives`, and core must not depend on that crate.
 //! But something still has to paint when a selectable run is asked to show a selection and the caller
 //! supplied no material, and "the selection is invisible" is the one failure this project cannot
 //! check by looking. So the fallback material lives here, next to `Chain`, where a leaf can reach it.

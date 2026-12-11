@@ -5,7 +5,7 @@ use quote::quote;
 use syn::{parse::Parser, punctuated::Punctuated, Lit, Token};
 
 use maio_macro_support::{fit_within, read_asset, register_task, resolve_asset};
-use riode_elements_tasks::ImageTask;
+use riode_primitives_image_task::ImageTask;
 
 use super::diagnostic::{input_span, warn};
 use super::track::{track_dependencies, track_intended};

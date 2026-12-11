@@ -6,7 +6,7 @@
 //!
 //! A grammar is written once, here, and has two consumers:
 //!
-//! - `riode-elements-macros` renders a [`Spec`] as tokens during expansion, so
+//! - `riode-primitives-macros` renders a [`Spec`] as tokens during expansion, so
 //!   `transition!("spring:bouncy")` is checked while the caller compiles.
 //! - `riode-core` renders the same [`Spec`] as a value, so
 //!   `Transition::from_str("spring:bouncy")` is the same answer for data that

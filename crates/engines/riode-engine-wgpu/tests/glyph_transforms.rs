@@ -25,7 +25,7 @@ use common::{paint_counted, renderer_at};
 const WIDTH: u32 = 480;
 const HEIGHT: u32 = 240;
 const SIZE: f32 = 16.0;
-const FONT: &[u8] = include_bytes!("../../../core/riode-elements/assets/inter-var.ttf");
+const FONT: &[u8] = include_bytes!("../../../core/riode-primitives/assets/inter-var.ttf");
 
 /// The same run with every pen on an integer boundary: advance 10 px and an integer origin, so a
 /// 2x placement keeps every fraction at zero and *nothing* about the phase changes.

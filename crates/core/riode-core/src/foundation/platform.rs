@@ -52,7 +52,7 @@ pub fn scale_factor() -> f32 {
 /// Records the platform's reduced-motion preference.
 ///
 /// One writer at the process level, read by every layer that glides: the motion
-/// primitives in `riode-elements` and the view helpers in `riode-input`. The two
+/// primitives and the view helpers, both in `riode-primitives`. The two sides
 /// used to keep separate globals, so a preference set through one reached only
 /// half the animations.
 pub fn set_reduced_motion(reduced: bool) {

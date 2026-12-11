@@ -177,7 +177,7 @@ pub struct NodeState {
     /// Opaque state owned by the leaf implementation (see [`LeafStateSlot`]).
     ///
     /// Public on purpose, and the one field of this struct that is: a leaf outside this crate
-    /// (`riode-elements`' text run, an app's own primitive) stores its layout cache here, so the
+    /// (`riode-primitives`' text run, an app's own primitive) stores its layout cache here, so the
     /// slot is the *extension point*. Everything around it — the flags, the bindings, the presence
     /// signals, the paint bounds — is the tree's, and crate-only (`roadmap/audit.md` H3).
     pub leaf_state: LeafStateSlot,

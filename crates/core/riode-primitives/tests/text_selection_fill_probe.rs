@@ -7,7 +7,7 @@
 //! `selection-fill="#3355FF55"` carries its alpha and a typo is a build error rather than an
 //! unpainted run.
 //!
-//! Three spellings, one field (`crates/core/riode-elements/src/text/syntax.rs`):
+//! Three spellings, one field (`crates/core/riode-primitives/src/text/syntax.rs`):
 //!
 //! ```ignore
 //! <text selection-fill="#3355FF55" />              // a colour: one solid stage

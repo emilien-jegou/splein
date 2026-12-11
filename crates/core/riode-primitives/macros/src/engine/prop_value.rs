@@ -2,7 +2,7 @@
 
 use riode_macro_support::schema::Grammar;
 use crate::primitives::attr::{attr_method_at, attr_value_tokens, plain_method};
-use riode_macro_support::runtime_paths::elements_path;
+use riode_macro_support::runtime_paths::primitives_path;
 use proc_macro2::TokenStream as TokenStream2;
 use quote::{format_ident, quote};
 use riode_rsx::node::KeyedAttribute;
@@ -110,10 +110,10 @@ pub(super) fn lower(target: &str, key: &str, attr: &KeyedAttribute) -> syn::Resu
         if let Some(name) = key.strip_prefix("text:") {
             let has_grammar = literal && riode_macro_support::schema::text_grammar(name).is_some();
             if has_grammar {
-                let elements = elements_path();
+                let primitives = primitives_path();
                 return Ok(grammar_call(
                     Grammar::Text,
-                    quote! { #elements::text::syntax },
+                    quote! { #primitives::text::syntax },
                     &plain_method(name),
                     attr,
                 ));
@@ -126,10 +126,10 @@ pub(super) fn lower(target: &str, key: &str, attr: &KeyedAttribute) -> syn::Resu
         let grammar = riode_macro_support::schema::group_grammar(key)
             .or_else(|| riode_macro_support::schema::group_grammar(&method));
         if let Some(grammar) = grammar.filter(|_| literal) {
-            let elements = elements_path();
+            let primitives = primitives_path();
             return Ok(grammar_call(
                 grammar,
-                quote! { #elements::group::syntax },
+                quote! { #primitives::group::syntax },
                 &method,
                 attr,
             ));
@@ -139,11 +139,11 @@ pub(super) fn lower(target: &str, key: &str, attr: &KeyedAttribute) -> syn::Resu
     // names here are the *methods*: `selection-fill=` is the spelling, `selection_fill` the row.
     let text_grammar = string_literal(attr) || method == "selection_fill" || method == "caret_fill";
     if riode_macro_support::schema::tags::text_tag(target) && text_grammar {
-        let elements = elements_path();
+        let primitives = primitives_path();
         let grammar = riode_macro_support::schema::group_grammar(key).unwrap_or(Grammar::Group);
         return Ok(grammar_call(
             grammar,
-            quote! { #elements::text::syntax },
+            quote! { #primitives::text::syntax },
             &method,
             attr,
         ));

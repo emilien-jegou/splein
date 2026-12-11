@@ -7,7 +7,6 @@ use quote::quote;
 #[derive(Clone)]
 struct RuntimePaths {
     facade: TokenStream,
-    elements: TokenStream,
     primitives: TokenStream,
 }
 
@@ -16,7 +15,6 @@ impl RuntimePaths {
         Self::from_packages(
             resolve_package("riode"),
             resolve_package("riode-core"),
-            resolve_package("riode-elements"),
             resolve_package("riode-primitives"),
         )
     }
@@ -24,7 +22,6 @@ impl RuntimePaths {
     fn from_packages(
         resolved_facade: Option<TokenStream>,
         resolved_core: Option<TokenStream>,
-        resolved_elements: Option<TokenStream>,
         resolved_primitives: Option<TokenStream>,
     ) -> Self {
         // The facade may reach us under a dependency whose package name is not
@@ -35,28 +32,16 @@ impl RuntimePaths {
             .clone()
             .or(resolved_core)
             .unwrap_or_else(|| quote!(::riode));
-        // `riode-elements` and `riode-primitives` are one crate now (`roadmap/crate.md`, C1): a
-        // caller links one of the two names — the product, or the shim that re-exports it — and
-        // generated code that spells either path has to land on the crate the caller actually has.
-        // So each falls back to the other before it falls back to the facade's hidden door.
-        let elements = resolved_elements
-            .clone()
-            .or_else(|| resolved_primitives.clone())
-            .unwrap_or_else(|| quote!(#runtime::__elements));
-        let primitives = resolved_primitives
-            .or(resolved_elements)
-            .unwrap_or_else(|| quote!(#runtime::__primitives));
-        Self {
-            facade: runtime,
-            elements,
-            primitives,
-        }
+        // A peer that ships its own tags links the vocabulary directly; an app links the facade,
+        // which is the only one of the two that carries the hidden `__primitives` door. Generated
+        // code keeps addressing `::riode_primitives` either way.
+        let primitives = resolved_primitives.unwrap_or_else(|| quote!(#runtime::__primitives));
+        Self { facade: runtime, primitives }
     }
 
     fn replacement(&self, name: &str) -> Option<&TokenStream> {
         match name {
             "riode" => Some(&self.facade),
-            "riode_elements" => Some(&self.elements),
             "riode_primitives" => Some(&self.primitives),
             _ => None,
         }
@@ -78,9 +63,6 @@ pub fn rewrite(tokens: TokenStream) -> TokenStream {
     rewrite_stream(tokens, &RuntimePaths::resolve())
 }
 
-/// The resolved path to the elements crate: its own name where it is a
-/// dependency, the facade's hidden `__elements` re-export where only the
-/// facade is in scope, or the bare `::riode_elements` fallback.
 /// The resolved path to the runtime crate (the facade where one is in
 /// scope): what generated code may address `dsl`, `reactive` and the
 /// grammar namespace through.
@@ -104,8 +86,8 @@ pub fn facade_ident() -> TokenStream {
     tokens.into_iter().collect()
 }
 
-pub fn elements_path() -> TokenStream {
-    RuntimePaths::resolve().elements
+pub fn primitives_path() -> TokenStream {
+    RuntimePaths::resolve().primitives
 }
 
 fn rewrite_stream(tokens: TokenStream, paths: &RuntimePaths) -> TokenStream {

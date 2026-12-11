@@ -10,7 +10,7 @@
 //!
 //! **Not API.** Nothing here is promised to a hand-written call site, and the module is
 //! `#[doc(hidden)]` for that reason. Every name is emitted by a macro in
-//! `riode-core/macros` or `riode-elements/macros`; a name no expansion emits does not
+//! `riode-core/macros` or `riode-primitives/macros`; a name no expansion emits does not
 //! belong here.
 //!
 //! | Path | Emitted by |

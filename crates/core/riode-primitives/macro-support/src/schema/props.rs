@@ -14,7 +14,7 @@
 //!
 //! - the element proc-macro crates read it to decide whether an attribute is a builtin, whether it
 //!   takes a string literal, whether it may be written conditionally, and what setter it lowers to;
-//! - `riode-elements` itself asks the same questions through [`super`], so a call-site macro or a
+//! - `riode-primitives` itself asks the same questions through [`super`], so a call-site macro or a
 //!   third-party prop can ask "does `fill` take a grammar?" and get the macro's answer.
 //!
 //! The `text:` rows are flattened (`text_fs`, not `fs` under a namespace) because the container's

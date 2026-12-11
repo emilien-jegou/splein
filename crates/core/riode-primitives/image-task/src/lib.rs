@@ -1,6 +1,6 @@
 // Responsibility: The canonical raster-image task spec shared by the registering macro and the baking processor.
 
-//! Task specs shared by the element macros and the runtime processors.
+//! The task spec shared by the `<img>` macro and the runtime processor.
 
 use maio_core::TaskSpec;
 use serde::{Deserialize, Serialize};

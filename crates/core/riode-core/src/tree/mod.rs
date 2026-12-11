@@ -15,7 +15,7 @@
 //! flags a content change re-opens), `as_any` → same-type reconciliation. A
 //! third-party element implements it, wraps itself in [`PrimitiveDef`], and reaches every
 //! pass with zero engine or macro changes; the element builders live aboveders
-//! live in `riode-elements` on exactly the same terms.
+//! live in `riode-primitives` on exactly the same terms.
 //!
 //! # The pieces
 //!

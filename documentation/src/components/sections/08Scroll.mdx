@@ -104,7 +104,7 @@ built from a `ScrollWindow` and a `ScrollTrack` in a few lines.
 | `scrollbar` | the bar's style: `ScrollerStyle::Automatic` (the default — the last input device decides, so a wheel gets a bar that stays to be grabbed and a trackpad an overlay), or `Overlay`, `Always`, `Hidden`. The words `"auto"`, `"overlay"`, `"always"`, `"hidden"` parse to the same four |
 | `thumb-fill`, `overscroll`, `no-bounce`, `sticky` | the thumb's paint (a `Chain`), the preload band, whether the release coasts past the end, and an `Element` pinned over the content |
 | `no-keybinds` | the viewport registers no key bindings, so every key bubbles to the enclosing view — a bare flag, not `no-keybinds=false` |
-| `snap`, `snap-offset` | one word for the whole viewport — `"none"`, `"start"`, `"end"`, `"center"` — plus the offset the snap is measured from (`ScrollSnap` is the type behind it, at `riode::__elements::scroll::ScrollSnap`) |
+| `snap`, `snap-offset` | one word for the whole viewport — `"none"`, `"start"`, `"end"`, `"center"` — plus the offset the snap is measured from (`ScrollSnap` is the type behind it, at `riode_primitives::scroll::ScrollSnap`) |
 | `children` | the content. There is no `len`: virtualisation is not the viewport's business |
 
 ```rust
@@ -132,7 +132,7 @@ through a component to get here.
 
 ## The window is app code
 
-Nothing in `riode-elements` windows anything. The two pieces an app composes are:
+Nothing in `riode-primitives` windows anything. The two pieces an app composes are:
 
 - **`ScrollTrack`** — one axis of geometry: a default size plus sparse overrides, so
   "16 384 columns of 100 px, except three" is a default and three entries. `start(i)`

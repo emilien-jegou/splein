@@ -30,12 +30,13 @@ riode-primitives = { version = "0.2", features = ["input", "image"] }
 | `riode-primitives/grammar` | internal | the spelling families **primitives owns** (paint, shadow, stroke, mask, filter, drag) | their editor is primitives, and its macros cannot read its runtime crate |
 | `riode-primitives/macros` | internal | element arms + prop derives (was `elements/macros` + `prop-macros`) | proc-macro crate |
 | `riode-primitives/macro-support` | internal | the attribute tables, and code two proc-macro crates share | proc-macro crate exports macros only |
+| `riode-primitives/image-task` | internal | the one `ImageTask` spec the `<img>` macro postcards during expansion and the runtime processor bakes | both halves need the struct, and a proc-macro crate cannot depend on the crate it generates for |
 | `riode-rsx` | internal | the view-syntax parser (was `rstml`) | proc-macro crate cannot be a module |
 | `riode-engine-wgpu` | internal | the rasterizer and the chain→WGSL composition | `wgpu` must leave the graph with its feature |
 | `riode-inspector` | internal | the inspector panel (`devtools`) | optional: an app that never opens it pays nothing |
 | `riode-devkit` | internal | the dev loop's host image: watches, builds, swaps a dylib (`hot-reload`) | it is a `cdylib`, built by examples |
 
-Thirteen crates, two installable, where there are twenty-one.
+Fourteen crates, two installable, where there are sixteen.
 
 ```
 crates/
@@ -47,6 +48,7 @@ crates/
                                         image, image-remote, svg, vec, field, devtools
     macros/           riode-primitives/macros
     macro-support/    riode-primitives/macro-support   (+ the attribute tables)
+    image-task/       riode-primitives/image-task      the spec both halves of the bake share
     grammar/          riode-primitives/grammar         — paint, shadow, stroke, mask, filter, drag
     rsx/              riode-rsx         internal — the view-syntax parser
   core/             riode-core         internal — the engine (was riode-core + riode-a11y)
@@ -156,21 +158,19 @@ Two different questions, and a crate can pass one and fail the other. Both are n
     `--features devtools,a11y` builds both; `cargo build -p riode-primitives --no-default-features
     --features input` excludes parley. `manifest-default-features` holds on every new edge.
 
-- [ ] 🧱 **C11 — the bake journal round-trip, and the task spec's home.** The pipeline has dissolved
-  into the tag: `riode-image-assets` is gone, and `load`, `pixels`, `bake` and `remote` are
+- [ ] 🧱 **C11 — the bake journal round-trip.** The pipeline has dissolved into the tag:
+  `riode-image-assets` is gone, and `load`, `pixels`, `bake` and `remote` are
   `riode-primitives/src/image/{load,pixels,bake,remote}.rs` behind features `image` / `image-remote`.
   `register_processors` is the door a bake runner needs, and `tests/image_bake_probe.rs` proves it
-  publishes a working processor. Two things remain:
-  - **`elements/tasks` cannot dissolve**, and the item's original "move it to `image/bake.rs`" was
-    wrong: the macro crate serializes an `ImageTask` *during expansion* (`register_task(&asset,
-    &ImageTask { width, height }, span)` needs the concrete type to postcard it into the journal), so
-    the spec has to be linkable from both the proc-macro crate and the runtime — the same leaf
-    argument that keeps `riode-grammar` at the bottom. What the item owes instead is a home that says
-    so: it should sit at `crates/core/riode-primitives/image-task/` beside its two owners, not under
-    the now-empty `riode-elements/`.
-  - **nothing exercises `compile_and_commit`**: the probe drives the processor directly, so the
-    journal write-and-re-read that a real bake performs is unproven. A fixture workspace plus one
-    registered task would close it.
-  - Gate: `grep -rn "riode-elements/" --include=Cargo.toml .` names only `image-task`; a probe bakes
-    through `compile_and_commit` and reads the artifact back from `target/assets`.
+  publishes a working processor. The task spec kept its leaf argument and got the home that says so:
+  it is `crates/core/riode-primitives/image-task/` (`riode-primitives-image-task`), beside its two
+  owners, because the macro crate serializes an `ImageTask` *during expansion* — `register_task(&asset,
+  &ImageTask { width, height }, span)` needs the concrete type to postcard it into the journal — so it
+  must be linkable from both the proc-macro crate and the runtime. What is left is the half nothing
+  exercises:
+  - **nothing drives `compile_and_commit`**: the probe calls the processor directly, so the journal
+    write-and-re-read that a real bake performs is unproven. A fixture workspace plus one registered
+    task closes it: register, compile, then read the artifact back from `target/assets`.
+  - Gate: `grep -rn "riode-elements/" --include=Cargo.toml .` finds nothing, and a probe bakes
+    through `compile_and_commit` and reads the artifact back.
 

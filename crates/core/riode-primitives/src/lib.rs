@@ -7,10 +7,10 @@
 //!
 //! Two halves live here and always did conceptually: the *tags* (`<g>`, `<col>`, `<scroll>`,
 //! `<text>`, `<img>`, `<svg>`, `<vec>`) with the props a view states on them, and the *paint
-//! stages* and value types those props lower to. They were `riode-elements` and `riode-primitives`
-//! only because a proc-macro crate cannot depend on the crate it generates for — a reason that is
-//! satisfied per side, inside `-macros` and `macro-support`, and never needed two runtime crates
-//! (`roadmap/crate.md`, C1).
+//! stages* and value types those props lower to. They lived in two runtime crates — `riode-elements`
+//! and `riode-primitives` — only because a proc-macro crate cannot depend on the crate it generates
+//! for: a reason satisfied per side, inside `-macros` and `macro-support`, which never needed two
+//! runtime crates (`roadmap/crate.md`, C1).
 //!
 //! What the split cost, visibly: the doubled path `riode_primitives::primitives::fill::Gradient`,
 //! emitted into a *caller's* code by this crate's own macro, and two crates taking each other as a

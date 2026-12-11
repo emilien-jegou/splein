@@ -8,7 +8,7 @@
 //!
 //! [`InputController::set_reduced_motion`](super::InputController::set_reduced_motion) is that
 //! writer. It sets its own reveal queue **and** publishes to the engine, because a motion primitive
-//! in `riode-elements` is built from props, before any controller handle exists — the engine's copy
+//! in `riode-primitives` is built from props, before any controller handle exists — the engine's copy
 //! is the only thing such a value can consult. There is deliberately no free setter: a second way to
 //! write this flag is a second truth. The controller's half stays per-runtime, so two windows and
 //! two tests can disagree about what their own reveals do.

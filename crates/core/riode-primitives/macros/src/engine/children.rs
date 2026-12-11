@@ -33,14 +33,14 @@ pub(crate) fn children_vec(children: &[ViewNode], flow: &FlowTables) -> syn::Res
     }
     // A container that owns no typography of its own lends `text::run`: the child
     // value decides whether that run is ever built.
-    let elements = riode_macro_support::runtime_paths::elements_path();
+    let primitives = riode_macro_support::runtime_paths::primitives_path();
     Ok(quote! {
         {
             let mut __riode_kids: ::std::vec::Vec<::riode::__contract::Element> = ::std::vec::Vec::new();
             #(::riode::__contract::IntoSplice::splice_into(
                 #items,
                 &mut __riode_kids,
-                &mut #elements::text::run,
+                &mut #primitives::text::run,
             );)*
             __riode_kids
         }
@@ -82,9 +82,9 @@ pub(crate) fn child_expr(node: &ViewNode, flow: &FlowTables) -> syn::Result<Toke
             // tracked computed lands in the same `IntoProp<String>` slot a
             // literal would. Hole-free literals stay `&str`.
             let content = super::interpolate::text_child(&t.value_string());
-            let elements = riode_macro_support::runtime_paths::elements_path();
+            let primitives = riode_macro_support::runtime_paths::primitives_path();
             Ok(
-                quote! { ::std::vec![::riode::__contract::IntoElement::into_element(#elements::text::build().child(#content))] },
+                quote! { ::std::vec![::riode::__contract::IntoElement::into_element(#primitives::text::build().child(#content))] },
             )
         }
         Node::Block(b) => {
@@ -97,16 +97,16 @@ pub(crate) fn child_expr(node: &ViewNode, flow: &FlowTables) -> syn::Result<Toke
                 }
                 other => quote! { #other },
             };
-            let elements = riode_macro_support::runtime_paths::elements_path();
+            let primitives = riode_macro_support::runtime_paths::primitives_path();
             Ok(quote! {
-                ::riode::__contract::view_child(#inner, &mut #elements::text::run)
+                ::riode::__contract::view_child(#inner, &mut #primitives::text::run)
             })
         }
         Node::Fragment(f) => {
             let kids = children_vec(&f.children, flow)?;
-            let elements = riode_macro_support::runtime_paths::elements_path();
+            let primitives = riode_macro_support::runtime_paths::primitives_path();
             Ok(quote! {
-                ::riode::__contract::view_child(#kids, &mut #elements::text::run)
+                ::riode::__contract::view_child(#kids, &mut #primitives::text::run)
             })
         }
         _ => Err(syn::Error::new_spanned(

@@ -1,5 +1,5 @@
 // Responsibility: Example-level virtualisation — the components an app writes on top of the published
-// `ScrollArea`, which is exactly what `riode-elements` does not ship.
+// `ScrollArea`, which is exactly what `riode-primitives` does not ship.
 
 #![allow(clippy::too_many_arguments)] // Component props expose the window configuration.
 

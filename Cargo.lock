@@ -4261,15 +4261,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "riode-elements-tasks"
-version = "0.2.0"
-dependencies = [
- "maio-core",
- "maio-macros",
- "serde",
-]
-
-[[package]]
 name = "riode-engine-wgpu"
 version = "0.2.0"
 dependencies = [
@@ -4355,11 +4346,11 @@ dependencies = [
  "parking_lot",
  "parley",
  "riode-core",
- "riode-elements-tasks",
  "riode-grammar",
  "riode-macro-support",
  "riode-macros",
  "riode-primitives-grammar",
+ "riode-primitives-image-task",
  "riode-primitives-macros",
  "riode-render-contract",
  "riode-toolkit-common",
@@ -4378,6 +4369,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "riode-primitives-image-task"
+version = "0.2.0"
+dependencies = [
+ "maio-core",
+ "maio-macros",
+ "serde",
+]
+
+[[package]]
 name = "riode-primitives-macros"
 version = "0.2.0"
 dependencies = [
@@ -4387,10 +4387,10 @@ dependencies = [
  "proc-macro2",
  "quote",
  "resvg",
- "riode-elements-tasks",
  "riode-grammar",
  "riode-macro-support",
  "riode-primitives-grammar",
+ "riode-primitives-image-task",
  "riode-rsx",
  "syn 2.0.119",
  "tiny-skia",

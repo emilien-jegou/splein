@@ -270,7 +270,7 @@ impl InputController {
     ///
     /// Two destinations, and both are necessary. This controller's reveal queue is its own state,
     /// so a second window (or a second test) can disagree about what its reveals do. The engine's
-    /// copy is published because the animation primitives in `riode-elements` are built from props:
+    /// copy is published because the animation primitives in `riode-primitives` are built from props:
     /// at the moment one decides whether to glide, no controller handle exists for it to ask.
     ///
     /// Nothing else writes the flag — there is no free setter — so a preference cannot be set in a

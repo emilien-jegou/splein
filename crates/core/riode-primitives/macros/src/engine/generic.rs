@@ -295,10 +295,10 @@ fn lower_conditional_attributes(
                     let condition = parent_condition.as_ref().ok_or_else(|| {
                         syn::Error::new_spanned(attr, "view!: missing conditional predicate")
                     })?;
-                    let elements = riode_macro_support::runtime_paths::elements_path();
+                    let primitives = riode_macro_support::runtime_paths::primitives_path();
                     let condition_closure = condition_closure(condition);
                     lowered.push(quote! {
-                        .text_prop_when::<#elements::text::props::#prop>(#condition_closure, #value)
+                        .text_prop_when::<#primitives::text::props::#prop>(#condition_closure, #value)
                     });
                     continue;
                 }
@@ -340,10 +340,10 @@ fn lower_conditional_attributes(
                 if tags::text_tag(target) {
                     // The marker lives in `text::props`, resolved absolutely for the same reason the
                     // static path resolves it that way: the author writes the name, not the import.
-                    let elements = riode_macro_support::runtime_paths::elements_path();
+                    let primitives = riode_macro_support::runtime_paths::primitives_path();
                     let condition_closure = condition_closure(condition);
                     lowered.push(quote! {
-                        .prop_when::<#elements::text::props::#prop>(#condition_closure, #value)
+                        .prop_when::<#primitives::text::props::#prop>(#condition_closure, #value)
                     });
                     continue;
                 }
@@ -710,9 +710,9 @@ fn apply_attributes(
             // `<text text_color=>` are one marker, and the first one lowered to `.text_color(…)`
             // — a setter no text builder has — because this asked the spelling it was given.
             let prop = format_ident!("{}", method_name);
-            let elements = riode_macro_support::runtime_paths::elements_path();
+            let primitives = riode_macro_support::runtime_paths::primitives_path();
             let value = lower_prop_value(tag, &key, attr)?;
-            out = quote! { #out.prop::<#elements::text::props::#prop>(#value) };
+            out = quote! { #out.prop::<#primitives::text::props::#prop>(#value) };
             continue;
         }
         // A leaf carries the same paint bundle a box does, so a paint prop is written on it the way
@@ -760,9 +760,9 @@ fn apply_attributes(
             // No group: the handle declares the element's own vocabulary, because a handle that
             // named nothing could not be written at all — the box's `if @hovered` reads it.
             None => {
-                let elements = riode_macro_support::runtime_paths::elements_path();
+                let primitives = riode_macro_support::runtime_paths::primitives_path();
                 quote! {
-                    ::riode::dsl::axis::Axes::declaring(#elements::group::AXES)
+                    ::riode::dsl::axis::Axes::declaring(#primitives::group::AXES)
                 }
             }
         };
@@ -932,8 +932,8 @@ pub(crate) fn tag_item(tag: &str) -> TokenStream2 {
         let runtime = riode_macro_support::runtime_paths::facade_path();
         quote! { #runtime::#item }
     } else {
-        let elements = riode_macro_support::runtime_paths::elements_path();
-        quote! { #elements::#item }
+        let primitives = riode_macro_support::runtime_paths::primitives_path();
+        quote! { #primitives::#item }
     }
 }
 
@@ -1017,7 +1017,7 @@ mod builtin_tests {
 /// below serves both, and the `declares` assertion below is the whole vocabulary check — a name the
 /// tag does not declare fails the build, whichever of the two wrote it.
 fn axis_reading(scan: &AttributeScan) -> (HashMap<String, TokenStream2>, Vec<TokenStream2>) {
-    let elements = riode_macro_support::runtime_paths::elements_path();
+    let primitives = riode_macro_support::runtime_paths::primitives_path();
     let mut exposed = HashMap::new();
     let mut checks = Vec::new();
     let mut declared: Vec<&String> = Vec::new();
@@ -1032,7 +1032,7 @@ fn axis_reading(scan: &AttributeScan) -> (HashMap<String, TokenStream2>, Vec<Tok
         if scan.axes_splat.is_none() {
             checks.push(quote! {
                 const _: () = assert!(
-                    ::riode::dsl::axis::declares(#elements::group::AXES, #name_lit),
+                    ::riode::dsl::axis::declares(#primitives::group::AXES, #name_lit),
                     concat!("view!: this element does not declare `@", #name_lit, "`")
                 );
             });
@@ -1045,7 +1045,7 @@ fn axis_reading(scan: &AttributeScan) -> (HashMap<String, TokenStream2>, Vec<Tok
         let target = match &scan.axes_splat {
             Some(group) => quote! { #group.#method() },
             None => quote! {
-                <#elements::group::AxisGroup as ::riode::dsl::axis::AxesGroup>::with(__axes.clone())
+                <#primitives::group::AxisGroup as ::riode::dsl::axis::AxesGroup>::with(__axes.clone())
                     .#method()
             },
         };
@@ -1060,14 +1060,14 @@ fn axis_reading(scan: &AttributeScan) -> (HashMap<String, TokenStream2>, Vec<Tok
 /// site rather than a write nothing can read; and a signal handed to it is *published*, so the
 /// override can be live. The splat, when there is one, is the interface in scope.
 fn axis_writes(scan: &AttributeScan) -> TokenStream2 {
-    let elements = riode_macro_support::runtime_paths::elements_path();
+    let primitives = riode_macro_support::runtime_paths::primitives_path();
     let mut writes = TokenStream2::new();
     for (name, value) in &scan.axis_overrides {
         let method = format_ident!("{}", name.replace('-', "_"));
         let target = match &scan.axes_splat {
             Some(group) => quote! { #group.#method() },
             None => quote! {
-                <#elements::group::AxisGroup as ::riode::dsl::axis::AxesGroup>::with(__axes.clone())
+                <#primitives::group::AxisGroup as ::riode::dsl::axis::AxesGroup>::with(__axes.clone())
                     .#method()
             },
         };
@@ -1090,10 +1090,10 @@ fn axis_writes(scan: &AttributeScan) -> TokenStream2 {
 /// is an expression whose type the cast settles, so a span and a `<text>` cannot disagree about what
 /// a weight is spelled.
 fn span_scalar(value: &TokenStream2, name: &str, cast: TokenStream2) -> TokenStream2 {
-    let elements = riode_macro_support::runtime_paths::elements_path();
+    let primitives = riode_macro_support::runtime_paths::primitives_path();
     let module = format_ident!("{}", name);
     if syn::parse2::<syn::LitStr>(value.clone()).is_ok() {
-        quote! { #elements::text::syntax::#module::__prop!(#value) }
+        quote! { #primitives::text::syntax::#module::__prop!(#value) }
     } else {
         quote! { #value #cast }
     }
@@ -1103,7 +1103,7 @@ fn span_scalar(value: &TokenStream2, name: &str, cast: TokenStream2) -> TokenStr
 fn append_paragraph(out: TokenStream2, el: &Element) -> syn::Result<TokenStream2> {
     use crate::primitives::attr::attr_value_tokens;
 
-    let elements = riode_macro_support::runtime_paths::elements_path();
+    let primitives = riode_macro_support::runtime_paths::primitives_path();
     // `on:click` is the interactive half of T5.3: the handler rides the span
     // (never the shaping cache key) and fires when a click lands on its bytes.
     const SPAN_ATTRS: &[&str] = &["fw", "fs", "color", "italic", "on:click", "selection"];
@@ -1127,7 +1127,7 @@ fn append_paragraph(out: TokenStream2, el: &Element) -> syn::Result<TokenStream2
                         "view!: a styled paragraph's children are strings and <span> only",
                     ));
                 }
-                let mut style = quote! { #elements::text::config::TextSpan::default() };
+                let mut style = quote! { #primitives::text::config::TextSpan::default() };
                 for attr in span.attributes() {
                     let NodeAttribute::Attribute(attr) = attr else {
                         return Err(syn::Error::new_spanned(
@@ -1154,7 +1154,7 @@ fn append_paragraph(out: TokenStream2, el: &Element) -> syn::Result<TokenStream2
                         }
                         "color" => quote! { #style.color(::riode::foundation::Color::from(#value)) },
                         "italic" => quote! {
-                            #style.style(#elements::text::fonts::FontStyle::Italic)
+                            #style.style(#primitives::text::fonts::FontStyle::Italic)
                         },
                         "on:click" => quote! { #style.on_click(#value) },
                         "selection" => quote! {

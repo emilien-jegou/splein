@@ -11,7 +11,7 @@
 //! needs no sleeping.
 //!
 //! What it is *not* is smoothing. A gain decides how far a notch reaches; how long the content takes
-//! to arrive is `ScrollMotion`'s business (`riode-elements/src/scroll/motion.rs`), and the two are
+//! to arrive is `ScrollMotion`'s business (`riode-primitives/src/scroll/motion.rs`), and the two are
 //! deliberately separate — a wheel can be accelerated without being animated, and animated without
 //! being accelerated.
 

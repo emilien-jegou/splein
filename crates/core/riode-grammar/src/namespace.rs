@@ -6,7 +6,7 @@
 //! namespace owns the list of members it accepts.
 //!
 //! The vocabulary lives here, not in a macro crate, because both consumers need the same rule: the
-//! element path (`riode-elements-macros`) resolves `on:pointer-down` to the setter the element call
+//! element path (`riode-primitives-macros`) resolves `on:pointer-down` to the setter the element call
 //! reaches, and the component path (`riode-macros`) resolves `on:pointer-down` to the member token a
 //! component's own dispatcher matches. Two spellings of "kebab and snake are one name" would be two
 //! authorities, and the whole point of the namespace is that there is one resolution point.

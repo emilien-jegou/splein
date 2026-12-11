@@ -111,15 +111,10 @@ pub use riode_primitives::group::GroupMarkerProps;
 // The child-flow passthrough bundle a component spreads onto its own `<col>`/`<row>`.
 pub use riode_primitives::group::GroupFlowProps;
 
-/// Hidden runtime-contract re-export used by generated element macro paths.
-///
-/// `riode-elements` is a door onto `riode-primitives` now, so this and `__primitives` name the same
-/// crate. Both stay: a macro body written before the merge spells the first path, and the rewriter
-/// resolves whichever of the two a caller links.
-#[doc(hidden)]
-pub use riode_primitives as __elements;
-
 /// Hidden runtime-contract re-export used by generated primitive macro paths.
+///
+/// An app links the facade, not the vocabulary, so generated code that addresses
+/// `::riode_primitives` lands here instead.
 #[doc(hidden)]
 pub use riode_primitives as __primitives;
 
@@ -188,7 +183,7 @@ pub mod grammar {
     ///   <stop>, …)`, or a top-level-comma list of those materials.
     /// - Value: a `Color` for one flat material, a `Gradient` for one gradient, a `Paint::List` for
     ///   a list — all three convert into `Paint`.
-    /// - Parser: `riode_primitives_grammar::paint`, rendered by `riode-elements-macros`' `value_parser::paint`.
+    /// - Parser: `riode_primitives_grammar::paint`, rendered by `riode-primitives-macros`' `value_parser::paint`.
     /// - Errors: a span error at the literal, naming the prop and the token.
     /// - Run-time twin: `Paint::from_str` (the whole grammar) and `Color::from_str` (a flat colour).
     /// - Rust equivalent: `Paint::Solid(color)`, `Gradient::linear(deg, [(t, color), …])`.

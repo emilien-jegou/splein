@@ -16,7 +16,7 @@ use std::sync::{Arc, OnceLock};
 /// incident [`Sink`](super::super::incident::Sink): core asks, something that can
 /// draw answers.
 ///
-/// `riode-elements` (or an application) installs the implementation; a debug build
+/// `riode-primitives` (or an application) installs the implementation; a debug build
 /// installs a visible one and a release build installs none. Returning `None` — the
 /// default — mounts the empty element these sites used before, so nothing changes
 /// until something is installed.

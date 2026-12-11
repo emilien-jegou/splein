@@ -221,9 +221,9 @@ fn substitute_reads(
                         <<#tag_ident as ::riode::dsl::AxesAccess>::Group as ::riode::dsl::axis::AxesGroup>::with(#handle.clone())
                     }
                 } else {
-                    let elements = riode_macro_support::runtime_paths::elements_path();
+                    let primitives = riode_macro_support::runtime_paths::primitives_path();
                     quote::quote! {
-                        <#elements::group::AxisGroup as ::riode::dsl::axis::AxesGroup>::with(#handle.clone())
+                        <#primitives::group::AxisGroup as ::riode::dsl::axis::AxesGroup>::with(#handle.clone())
                     }
                 };
                 let read: TokenStream = quote::quote! { #group.#method().get() };

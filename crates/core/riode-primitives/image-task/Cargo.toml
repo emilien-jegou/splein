@@ -1,9 +1,9 @@
 [package]
-name = "riode-elements-tasks"
+name = "riode-primitives-image-task"
 version = "0.2.0"
 edition = "2021"
 publish = false
-description = "Task specs shared verbatim by the element macros that register assets and the runtime processors that bake them"
+description = "The image task spec shared verbatim by the `<img>` macro that registers an asset and the runtime processor that bakes it"
 license = "OSL-3.0"
 readme = "README.md"
 

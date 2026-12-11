@@ -77,7 +77,7 @@
 //! `macro_rules!` named after the grammar, a `#[doc(hidden)]` bridge so `$crate` resolves in a
 //! downstream crate, and `parse_<name>` for the `&str` door.
 //!
-//! Those framework tables are written with `riode-elements`' internal `enum_prop!`, and they stay
+//! Those framework tables are written with `riode-primitives`' internal `enum_prop!`, and they stay
 //! there: each is generated alongside a `__prop` module and a row in the property schema, which is
 //! a `#[prop]`-derive concern and meaningless outside the element crate. This kit exists for the
 //! other side of that line — a prop whose grammar belongs to the crate that defines it. Wiring one

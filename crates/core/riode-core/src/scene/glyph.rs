@@ -1,7 +1,7 @@
 // Single responsibility: Glyph-run scene data — the render-side IR for shaped content.
 //
 // Pure data, exactly like [`super::image::ImageSource`]: no shaping, no font
-// logic, no rasterization. The leaf implementation (in `riode-elements`) shapes content
+// logic, no rasterization. The leaf implementation (in `riode-primitives`) shapes content
 // into a `GlyphRun` once and hands the scene an `Arc` to it; backends raster
 // from the data directly. Every field is what a rasterizer needs: which font
 // bytes, which glyph, where, at what size.

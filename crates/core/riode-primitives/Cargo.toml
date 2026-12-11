@@ -11,7 +11,7 @@ readme = "README.md"
 bon = "3.10.3"
 riode-macros = { path = "../riode-core/macros", version = "0.2.0" }
 riode-primitives-macros = { path = "../riode-primitives/macros", version = "0.2.0" }
-riode-elements-tasks = { path = "../riode-elements/tasks", version = "0.2.0" }
+riode-primitives-image-task = { path = "image-task", version = "0.2.0" }
 parking_lot = { workspace = true }
 tracing = { workspace = true }
 rustc-hash = "2.1.3"

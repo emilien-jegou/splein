@@ -28,7 +28,7 @@ riode-macro-support = { path = "../macro-support", version = "0.2.0" }
 # Asset engine: registration lives in the support crate so the same resolution, sizing policy and
 # journal append serve every consumer's proc macro.
 maio-macro-support = { path = "../../../maio/maio-macro-support", version = "0.1.0" }
-riode-elements-tasks = { path = "../../riode-elements/tasks", version = "0.2.0" }
+riode-primitives-image-task = { path = "../image-task", version = "0.2.0" }
 
 [lints]
 workspace = true

@@ -11,7 +11,7 @@ use riode_core::scene::glyph::{FontData, FontRef, GlyphLine, GlyphPoint, GlyphRu
 use std::sync::Arc;
 
 /// The variable Inter this project ships, so a probe never depends on a system font.
-pub(crate) const FONT: &[u8] = include_bytes!("../../../../../core/riode-elements/assets/inter-var.ttf");
+pub(crate) const FONT: &[u8] = include_bytes!("../../../../../core/riode-primitives/assets/inter-var.ttf");
 
 /// The face's character map, for the probes that ask what it can draw at all.
 pub(crate) fn charmap() -> swash::Charmap<'static> {

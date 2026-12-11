@@ -35,7 +35,7 @@ const WIDTH: u32 = 900;
 const HEIGHT: u32 = 600;
 
 /// The bundled variable Inter, which is what the elements crate shapes against.
-const FONT: &[u8] = include_bytes!("../../../core/riode-elements/assets/inter-var.ttf");
+const FONT: &[u8] = include_bytes!("../../../core/riode-primitives/assets/inter-var.ttf");
 
 fn font() -> FontRef {
     FontRef::from(std::sync::Arc::new(FontData::new(

@@ -66,7 +66,7 @@ macro_rules! __riode_img_margin_prop {
     };
 }
 
-pub use riode_elements_tasks::{ImageTask, IMAGE_KIND};
+pub use riode_primitives_image_task::{ImageTask, IMAGE_KIND};
 
 // The tag is unconditional; its pipeline is not. A build that never decodes a picture links no
 // decoder, and `load_asset` — the call the macro emits — is the name that says so.

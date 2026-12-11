@@ -3,7 +3,7 @@
 use super::pixels::premultiply_rgba8;
 use image::imageops::FilterType;
 use maio_compiler::{ImageArtifact, ProcessorError, TaskProcessor};
-use riode_elements_tasks::ImageTask;
+use riode_primitives_image_task::ImageTask;
 use maio_core::AssetTask;
 
 /// Compiler task processor for resizing raster images and packing premultiplied RGBA8 pixels.
