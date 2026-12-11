@@ -1,6 +1,46 @@
-// Responsibility: The accessibility vocabulary — semantic roles, the declared record, and live focus.
+// Responsibility: The accessibility vocabulary — semantic roles, the declared record, live focus — and the platform bridge that reads them.
 
-use crate::tree::NodeId;
+//! Everything accessibility, in one module, because it is one job: a box declares a role, a label and
+//! a state; the sampler projects the retained tree into [`AccessibleNode`]s; the platform bridge
+//! publishes them over AT-SPI.
+//!
+//! Two halves, and the line between them is a dependency:
+//!
+//! - **The vocabulary** (`Role`, [`Accessibility`], [`ControlState`], the published focus) is core's,
+//!   because `tree/style.rs` carries the declaration on every box and `tree` is core's. It names no
+//!   platform and links nothing.
+//! - **The bridge** ([`bridge`], [`extension`], [`tree`], and — behind feature `a11y` — [`host`] and
+//!   [`socket`]) reads that vocabulary and speaks AT-SPI over `zbus`. It was `riode-a11y`, a crate
+//!   whose only reason to exist was one optional dependency and one consumer
+//!   (`roadmap/crate-migration.md`, C6): publishing a tree is core's own job, not a sibling's.
+
+mod imports {
+    pub(super) use crate::tree::NodeId;
+}
+
+use imports::NodeId;
+
+pub mod bridge;
+pub mod extension;
+#[cfg(feature = "a11y")]
+pub mod host;
+#[cfg(feature = "a11y")]
+pub mod socket;
+pub mod tree;
+
+#[cfg(test)]
+#[path = "tree_tests.rs"]
+mod tree_tests;
+#[cfg(all(test, feature = "a11y"))]
+#[path = "socket_tests.rs"]
+mod socket_tests;
+
+pub use extension::AccessibilityExtension;
+#[cfg(feature = "a11y")]
+pub use host::{atspi_host, AtspiHost, Inbox};
+#[cfg(feature = "a11y")]
+pub use socket::{AtspiSocket, Item};
+pub use tree::{sample_tree, AccessibleNode, AccessibilityTree};
 
 /// The semantic role a box declares to assistive technology.
 ///

@@ -1,12 +1,12 @@
 // Responsibility: Proofs of the accessible-tree model: sampling, pass-through, propagation.
 
-use riode_core::a11y::{publish_focus, Accessibility, ControlState, Role};
-use riode_core::tree::{LayoutNode, TreeArena};
+use super::{publish_focus, Accessibility, ControlState, Role};
+use super::super::tree::{LayoutNode, TreeArena};
 
 use super::sample_tree;
 
 /// Builds an arena: one root plus the given children, returned as the root id.
-fn arena_with(children: impl FnOnce(&mut TreeArena, riode_core::tree::NodeId)) -> (TreeArena, riode_core::tree::NodeId) {
+fn arena_with(children: impl FnOnce(&mut TreeArena, super::super::tree::NodeId)) -> (TreeArena, super::super::tree::NodeId) {
     let mut arena = TreeArena::new();
     let root = arena.insert(LayoutNode::default());
     children(&mut arena, root);
@@ -14,7 +14,7 @@ fn arena_with(children: impl FnOnce(&mut TreeArena, riode_core::tree::NodeId)) -
 }
 
 /// Inserts one child under `parent` and returns its id.
-fn child(arena: &mut TreeArena, parent: riode_core::tree::NodeId) -> riode_core::tree::NodeId {
+fn child(arena: &mut TreeArena, parent: super::super::tree::NodeId) -> super::super::tree::NodeId {
     let id = arena.insert(LayoutNode::default());
     arena.set_children(parent, vec![id]);
     id

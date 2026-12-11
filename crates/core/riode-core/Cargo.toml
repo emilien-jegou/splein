@@ -25,6 +25,10 @@ hot-reload = ["dep:notify", "dep:libloading"]
 # every release build — a pinned state is not something a user produced, and a runtime switch for
 # it would be one nobody could audit.
 devtools = []
+# The accessibility bridge's platform half (`a11y::host`, `a11y::socket`): the tree published over
+# AT-SPI. Off because it opens a session bus. Was the whole reason `riode-a11y` was a crate
+# (`roadmap/crate-migration.md`, C6).
+a11y = ["dep:zbus", "dep:zvariant", "dep:serde"]
 
 [dependencies]
 winit = { version = "0.29", default-features = false, features = ["rwh_06", "x11", "wayland"], optional = true }
@@ -55,6 +59,12 @@ tracing-tracy = { version = "0.12", features = ["enable"], optional = true }
 # Hot-reload: file watching + dynamic library code-swap (dev loop only).
 notify = { version = "8", optional = true }
 libloading = { version = "0.8", optional = true }
+
+# The accessibility bridge's transport, feature `a11y`: one session-bus connection and the wire
+# types on it. Optional because a display-less build serves no screen reader.
+zbus = { version = "5", features = ["p2p"], optional = true }
+zvariant = { version = "5", optional = true }
+serde = { version = "1", features = ["derive"], optional = true }
 
 [dev-dependencies]
 ntest = "0.9"

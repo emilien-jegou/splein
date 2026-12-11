@@ -1,8 +1,8 @@
 // Responsibility: The accessibility AppExtension: re-sampling the tree per frame and signalling change.
 
-use crate::tree::{AccessibilityTree, sample_tree};
-use riode_core::app::AppExtension;
-use riode_core::runtime::Engine;
+use super::tree::{sample_tree, AccessibilityTree};
+use super::super::app::AppExtension;
+use super::super::runtime::Engine;
 
 /// The change notification the bridge consumes: the new snapshot and the
 /// generation it belongs to.

@@ -95,7 +95,7 @@ pub use riode_primitives::{DragAxis, DragSpec, DragValue};
 /// feature, so a build that cannot open a session bus has no path to compile; `riode::a11y` (core's
 /// record vocabulary) stays the declaration surface either way.
 #[cfg(feature = "a11y")]
-pub use riode_a11y::{atspi_host, AtspiHost};
+pub use riode_core::a11y::{atspi_host, AtspiHost};
 pub use riode_primitives_macros::bake_src;
 /// `#[derive(Props)]` — a component's own attribute record, one field per attribute.
 ///

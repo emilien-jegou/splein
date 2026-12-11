@@ -38,13 +38,12 @@ tracy = ["riode-core/tracy"]
 devtools = ["riode-core/devtools", "riode-primitives/devtools"]
 # The accessibility bridge's platform half: `riode::atspi_host()` exists only when this is on, and
 # it is off because it opens a session bus. An app that wants a screen reader to find it says so.
-a11y = ["dep:riode-a11y", "riode-a11y/atspi"]
+a11y = ["riode-core/a11y"]
 
 [dependencies]
 riode-core = { path = "../riode-core", version = "0.2.0", default-features = false }
 riode-primitives-macros = { path = "../riode-primitives/macros", version = "0.2.0" }
 # The value grammars (`transition!`, `filter!`, `text_shadow!`, `drag!`) and the marker derive.
-riode-a11y = { path = "../riode-a11y", version = "0.1.0", default-features = false, optional = true }
 # `default-features = false`: the vocabulary's own defaults are the two every build of *it* wants,
 # and this crate names the four an app wants above. That indirection is the whole point of C9 — the
 # facade decides, the vocabulary only offers.

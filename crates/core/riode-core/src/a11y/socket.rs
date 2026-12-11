@@ -1,8 +1,8 @@
 // Responsibility: The live AT-SPI socket: registering the tree on the
 // accessibility bus and serving it to AT-SPI clients over `GetItems`.
 
-use crate::bridge::{to_atspi, AtspiTree};
-use crate::tree::AccessibilityTree;
+use super::bridge::{to_atspi, AtspiTree};
+use super::tree::AccessibilityTree;
 use zbus::zvariant::ObjectPath;
 
 /// One `GetItems` record: the object's path, its AT-SPI role name, its
@@ -163,8 +163,8 @@ impl AtspiSocket {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::bridge::AtspiNode;
-    use riode_core::a11y::Role;
+    use super::super::bridge::AtspiNode;
+    use super::super::Role;
 
     fn snapshot() -> AtspiTree {
         AtspiTree {

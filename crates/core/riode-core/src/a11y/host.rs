@@ -6,9 +6,9 @@ use std::thread::JoinHandle;
 
 use parking_lot::{Condvar, Mutex};
 
-use crate::extension::AccessibilityExtension;
-use crate::socket::AtspiSocket;
-use crate::tree::AccessibilityTree;
+use super::extension::AccessibilityExtension;
+use super::socket::AtspiSocket;
+use super::tree::AccessibilityTree;
 
 /// The handoff between the frame and the bus thread: one slot, overwritten.
 ///
@@ -168,6 +168,6 @@ pub fn atspi_host() -> AccessibilityExtension {
     AccessibilityExtension::new().on_change(move |change| host.publish(change.tree))
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "a11y"))]
 #[path = "host_tests.rs"]
 mod tests;

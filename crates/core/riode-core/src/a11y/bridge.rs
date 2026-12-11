@@ -1,6 +1,6 @@
 // Responsibility: The platform bridge skeleton: the AT-SPI shape the tree snapshot publishes as.
 
-use crate::tree::{AccessibleNode, AccessibilityTree};
+use super::tree::{AccessibleNode, AccessibilityTree};
 
 /// One AT-SPI object: the flat record a D-Bus `org.a11y.atspi.Accessible`
 /// registration would carry for one node of the tree.
@@ -109,16 +109,16 @@ fn state_names(node: &AccessibleNode) -> Vec<&'static str> {
 /// Window, index *and* generation: an index alone is reused the moment a node is removed, so a
 /// client that kept a path would address whatever took the dead node's slot. The generation is what
 /// makes a remount a new object rather than the old one coming back.
-fn object_path(window: u64, id: riode_core::tree::NodeId) -> String {
+fn object_path(window: u64, id: super::super::tree::NodeId) -> String {
     format!("/io/riode/w{window}/node/{}_{}", id.index, id.generation)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tree::AccessibleNode;
-    use riode_core::a11y::Role;
-    use riode_core::tree::NodeId;
+    use super::super::tree::AccessibleNode;
+    use super::super::Role;
+    use super::super::super::tree::NodeId;
 
     /// One labelled button under an anonymous container.
     fn sample_tree_with_button() -> AccessibilityTree {
@@ -128,8 +128,8 @@ mod tests {
             label: Some("Close".into()),
             tab_index: None,
             focused: false,
-            state: riode_core::a11y::ControlState::default(),
-            rect: riode_core::foundation::ResolvedRect::new(0.0, 0.0, 16.0, 16.0),
+            state: super::super::ControlState::default(),
+            rect: crate::foundation::ResolvedRect::new(0.0, 0.0, 16.0, 16.0),
             children: Vec::new(),
         };
         let container = |id: u32, children: Vec<AccessibleNode>| AccessibleNode {
@@ -138,8 +138,8 @@ mod tests {
             label: None,
             tab_index: None,
             focused: false,
-            state: riode_core::a11y::ControlState::default(),
-            rect: riode_core::foundation::ResolvedRect::ZERO,
+            state: super::super::ControlState::default(),
+            rect: crate::foundation::ResolvedRect::ZERO,
             children,
         };
         AccessibilityTree {

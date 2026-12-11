@@ -4,10 +4,10 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use super::*;
-use crate::tree::AccessibleNode;
-use riode_core::a11y::ControlState;
-use riode_core::foundation::ResolvedRect;
-use riode_core::tree::NodeId;
+use super::super::tree::AccessibleNode;
+use super::super::ControlState;
+use super::super::super::foundation::ResolvedRect;
+use super::super::super::tree::NodeId;
 
 /// A tree that differs from its siblings only in the label it announces.
 fn tree(label: &str) -> AccessibilityTree {
