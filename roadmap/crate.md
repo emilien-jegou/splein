@@ -156,21 +156,21 @@ Two different questions, and a crate can pass one and fail the other. Both are n
     `--features devtools,a11y` builds both; `cargo build -p riode-primitives --no-default-features
     --features input` excludes parley. `manifest-default-features` holds on every new edge.
 
-- [ ] 🧱 **C11 — `riode-image-assets` and `elements/tasks` dissolve into the `<img>` tag.**
-  `loader.rs` (214 lines, `load_asset`) is called by *generated code* — `::riode::image::load_asset(…)`,
-  emitted by `<img src=…>`'s preshape — so the loader is the tag's own lowering calling the tag's own
-  loader; `pixels.rs` (35) is the byte form; `raster.rs` (49) is the `image:rasterize` processor;
-  `remote.rs` (182) is URL→`ImageSource`.
-  - Why: an element and the loader its own macro emits a call into are one concept, and the crate's only
-    consumer is the facade's re-export list. **`maio` must not gain any of it** — it is a standalone
-    pipeline for non-riode projects, so the task kind, spec and processor are riode's concept against
-    maio's trait.
-  - Where: `image-assets/src/{loader,pixels,raster}.rs` + `elements/tasks/` →
-    `crates/primitives/src/image/{load,pixels,bake}.rs` (feature `image`); `remote.rs` →
-    `image/remote.rs` (feature `image-remote`). `riode::image` keeps its name; it is what the macro emits.
-  - Gap this closes: nothing calls `ProcessorRegistry::register("image:rasterize", …)`, so build-time
-    baking has never run and every `<img>` is baked by the JIT fallback in `load_asset`. The feature
-    exposes the registration for the bake runner and proves it.
-  - Gate: no `riode` edge in any `crates/maio/` manifest; `--features image` links maio-compiler and
-    `image`, `--no-default-features --features input` links neither; a probe bakes a task through the
-    tag's registration and reads the artifact back.
+- [ ] 🧱 **C11 — the bake journal round-trip, and the task spec's home.** The pipeline has dissolved
+  into the tag: `riode-image-assets` is gone, and `load`, `pixels`, `bake` and `remote` are
+  `riode-primitives/src/image/{load,pixels,bake,remote}.rs` behind features `image` / `image-remote`.
+  `register_processors` is the door a bake runner needs, and `tests/image_bake_probe.rs` proves it
+  publishes a working processor. Two things remain:
+  - **`elements/tasks` cannot dissolve**, and the item's original "move it to `image/bake.rs`" was
+    wrong: the macro crate serializes an `ImageTask` *during expansion* (`register_task(&asset,
+    &ImageTask { width, height }, span)` needs the concrete type to postcard it into the journal), so
+    the spec has to be linkable from both the proc-macro crate and the runtime — the same leaf
+    argument that keeps `riode-grammar` at the bottom. What the item owes instead is a home that says
+    so: it should sit at `crates/core/riode-primitives/image-task/` beside its two owners, not under
+    the now-empty `riode-elements/`.
+  - **nothing exercises `compile_and_commit`**: the probe drives the processor directly, so the
+    journal write-and-re-read that a real bake performs is unproven. A fixture workspace plus one
+    registered task would close it.
+  - Gate: `grep -rn "riode-elements/" --include=Cargo.toml .` names only `image-task`; a probe bakes
+    through `compile_and_commit` and reads the artifact back from `target/assets`.
+

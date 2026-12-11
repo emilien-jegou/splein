@@ -7,7 +7,6 @@ members = [
   "crates/core/riode-devtools",
   "crates/core/riode-a11y",
   "crates/core/rsx",
-  "crates/core/riode-image-assets",
   "crates/core/riode-primitives/macro-support",
   "crates/core/riode-primitives/macros",
   "crates/core/riode-elements/tasks",

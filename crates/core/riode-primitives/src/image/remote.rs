@@ -9,7 +9,7 @@ use riode_toolkit_net::transport::{Limits, TcpTransport, Transport};
 use riode_toolkit_net::url::Url;
 use riode_toolkit_net::wire::{Method, WireRequest};
 
-use crate::pixels::premultiply_rgba8;
+use super::pixels::premultiply_rgba8;
 
 /// What one remote picture may cost.
 ///

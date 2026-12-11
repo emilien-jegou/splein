@@ -4,12 +4,10 @@ use parking_lot::Mutex;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-use super::raster::ImageProcessor;
 use super::pixels::premultiply_rgba8;
 use maio_core::AssetId;
 use maio_compiler::{AlphaKind, ArtifactKind};
 use riode_core::scene::image::ImageSource;
-use riode_elements_tasks::IMAGE_KIND;
 
 static IN_FLIGHT: Mutex<Option<HashSet<AssetId>>> = Mutex::new(None);
 
@@ -44,7 +42,7 @@ impl Drop for InFlight {
 }
 
 #[cfg(test)]
-#[path = "loader_tests.rs"]
+#[path = "load_tests.rs"]
 mod tests;
 
 /// Resolves a compiled image artifact, with the development source/JIT fallback.
@@ -170,7 +168,7 @@ fn spawn_jit_bake(asset_id: AssetId, asset_dir: PathBuf, base_dir: PathBuf) {
 
             tracing::info!(id = %asset_id.short_hex(), "background JIT compiling image...");
             let mut registry = maio_compiler::ProcessorRegistry::new();
-            registry.register(IMAGE_KIND, ImageProcessor);
+            super::bake::register_processors(&mut registry);
             let root = db.workspace_root().unwrap_or(&base_dir).to_path_buf();
             let compiler = maio_compiler::Compiler::new(root, asset_dir, registry);
             match maio_compiler::compile_and_commit(&db, &compiler, &[(asset_id, task.clone())]) {

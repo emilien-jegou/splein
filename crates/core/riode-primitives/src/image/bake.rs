@@ -47,3 +47,12 @@ impl TaskProcessor for ImageProcessor {
         })
     }
 }
+
+/// Registers this tag's processors, so a bake runner can compile `<img>` tasks ahead of time.
+///
+/// The registration used to exist only inside [`load_asset`](super::load_asset)'s JIT fallback, which
+/// meant the *build-time* baker had no way to know what an `image:rasterize` task is: every picture
+/// was baked on first paint, in the frame, by a background thread. One door, called from both.
+pub fn register_processors(registry: &mut maio_compiler::ProcessorRegistry) {
+    registry.register(super::IMAGE_KIND, ImageProcessor);
+}

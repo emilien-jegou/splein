@@ -19,6 +19,17 @@ smallvec = "1.16.1"
 unicode-segmentation = "1.12"
 parley = { version = "0.11", default-features = false, features = ["std"], optional = true }
 fontique = { version = "0.11", optional = true }
+# The `<img>` tag's own pipeline: the loader the macro emits a call into, and the Maio processor
+# that bakes what it loads. Feature `image`, because a build with no decoded pictures should not
+# link a decoder.
+image = { workspace = true, optional = true }
+maio = { path = "../../maio/maio", version = "0.1.0", optional = true }
+maio-compiler = { path = "../../maio/maio-compiler", version = "0.1.0", optional = true }
+maio-core = { path = "../../maio/maio-core", version = "0.1.0", optional = true }
+# A URL is peer input: the fetch half is its own feature, and it is the only door that needs a
+# socket.
+riode-toolkit-common = { path = "../../toolkit/riode-toolkit-common", version = "0.1.0", optional = true }
+riode-toolkit-net = { path = "../../toolkit/riode-toolkit-net", version = "0.1.0", optional = true }
 riode-core = { path = "../riode-core", version = "0.2.0", default-features = false }
 # The shadow grammar: one parser for `shadow="…"` and for `Shadow::from_str`. It names no type of
 # either consumer, which is what keeps this edge acyclic.
@@ -36,7 +47,12 @@ riode-render-contract = { path = "../riode-render-contract", version = "0.2.0" }
 riode-macro-support = { path = "../riode-primitives/macro-support", version = "0.2.0" }
 
 [features]
-default = ["text-runtime"]
+default = ["text-runtime", "image"]
+# The `<img>` tag's loader and Maio processor. Off means no decoder, no bake journal read, and
+# `<img>` still renders whatever `ImageSource` it is handed.
+image = ["dep:image", "dep:maio", "dep:maio-compiler", "dep:maio-core"]
+# Remote pictures: fetch + decode under `ImageLimits`. The only feature that opens a socket.
+image-remote = ["image", "dep:riode-toolkit-common", "dep:riode-toolkit-net"]
 # Keeps the applied-prop provenance (`(ORDER, NAME)` per box) that the inspector prints. Off by
 # default: it is dev-tool data no frame reads.
 devtools = ["riode-core/devtools"]

@@ -68,6 +68,27 @@ macro_rules! __riode_img_margin_prop {
 
 pub use riode_elements_tasks::{ImageTask, IMAGE_KIND};
 
+// The tag is unconditional; its pipeline is not. A build that never decodes a picture links no
+// decoder, and `load_asset` — the call the macro emits — is the name that says so.
+#[cfg(feature = "image")]
+mod bake;
+#[cfg(feature = "image")]
+mod load;
+#[cfg(feature = "image")]
+mod pixels;
+#[cfg(feature = "image-remote")]
+mod remote;
+
+/// Loads a baked image artifact, falling back to the build-time source when the baker has not run.
+#[cfg(feature = "image")]
+pub use load::load_asset;
+/// The Maio processor behind `image:rasterize`: resized, premultiplied RGBA8.
+#[cfg(feature = "image")]
+pub use bake::{register_processors, ImageProcessor};
+/// The remote door: fetch + decode under `ImageLimits`.
+#[cfg(feature = "image-remote")]
+pub use remote::{decode_image, fetch_image, fetch_image_with, Fetch, ImageLimits};
+
 use crate::config::ImageConfig;
 use riode_core::dsl::primitive::PrimitiveProps;
 use riode_core::foundation::{Color, ImageFit};

@@ -73,12 +73,14 @@ fn riode_preset() -> Config {
         allow_module_doc: true,
         baseline: "scripts/riode-project-lint-baseline.txt".into(),
         clippy_baseline: "scripts/riode-project-lint-clippy-baseline.json".into(),
+        // The boundary is core's, not the vocabulary's: `riode-primitives` owns the `<img>` tag and
+        // therefore its loader and its Maio processor, while core must never decode a picture or
+        // link the asset pipeline (C11).
         forbidden_manifest_dependencies: [
-                        ("crates/core/riode-core/Cargo.toml", "maio-core"),
-            ("crates/core/riode-primitives/Cargo.toml", "maio"),
-            ("crates/core/riode-primitives/Cargo.toml", "maio-core"),
-            ("crates/core/riode-primitives/Cargo.toml", "maio-compiler"),
-            ("crates/core/riode-primitives/Cargo.toml", "image"),
+            ("crates/core/riode-core/Cargo.toml", "maio"),
+            ("crates/core/riode-core/Cargo.toml", "maio-core"),
+            ("crates/core/riode-core/Cargo.toml", "maio-compiler"),
+            ("crates/core/riode-core/Cargo.toml", "image"),
         ]
         .into_iter()
         .map(|(manifest, dependency)| ForbiddenManifestDependency {

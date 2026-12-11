@@ -35,8 +35,9 @@ riode-core = { path = "../riode-core", version = "0.2.0", default-features = fal
 riode-primitives-macros = { path = "../riode-primitives/macros", version = "0.2.0" }
 # The value grammars (`transition!`, `filter!`, `text_shadow!`, `drag!`) and the marker derive.
 riode-a11y = { path = "../riode-a11y", version = "0.1.0", default-features = false, optional = true }
-riode-primitives = { path = "../riode-primitives", version = "0.2.0", default-features = false }
-riode-image-assets = { path = "../riode-image-assets", version = "0.2.0" }
+riode-primitives = { path = "../riode-primitives", version = "0.2.0", default-features = false, features = [
+    "image",
+] }
 
 [lints]
 workspace = true

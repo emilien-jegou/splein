@@ -140,10 +140,6 @@ mod bundle_props;
 /// and a picture header can claim 40000².
 pub mod image {
     pub use riode_primitives::image::*;
-    pub use riode_image_assets::{
-        decode_image, fetch_image, fetch_image_with, Fetch, ImageLimits, ImageProcessor,
-    };
-    pub use riode_image_assets::load_asset;
 }
 
 pub use image as img;

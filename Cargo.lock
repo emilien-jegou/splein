@@ -4170,7 +4170,6 @@ version = "0.2.0"
 dependencies = [
  "riode-a11y",
  "riode-core",
- "riode-image-assets",
  "riode-primitives",
  "riode-primitives-macros",
 ]
@@ -4305,22 +4304,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "riode-image-assets"
-version = "0.2.0"
-dependencies = [
- "image",
- "maio",
- "maio-compiler",
- "maio-core",
- "parking_lot",
- "riode-core",
- "riode-elements-tasks",
- "riode-toolkit-common",
- "riode-toolkit-net",
- "tracing",
-]
-
-[[package]]
 name = "riode-lint"
 version = "0.2.0"
 dependencies = [
@@ -4365,6 +4348,10 @@ version = "0.2.0"
 dependencies = [
  "bon",
  "fontique",
+ "image",
+ "maio",
+ "maio-compiler",
+ "maio-core",
  "parking_lot",
  "parley",
  "riode-core",
@@ -4375,6 +4362,8 @@ dependencies = [
  "riode-primitives-grammar",
  "riode-primitives-macros",
  "riode-render-contract",
+ "riode-toolkit-common",
+ "riode-toolkit-net",
  "rustc-hash 2.1.3",
  "smallvec",
  "tracing",
