@@ -691,6 +691,18 @@ Ten page defects came out of the half that had never been compiled:
   width plus the inset), and that `Visible` is "Always" — full opacity, no fade, still no layout
   space.
 
+- [ ] **`08Scroll` — the default every viewport inherits, and the device behind it.** The bar's four
+  words moved to the widget 2026-12-18 (`riode_elements::scroll::style`), and with them the app-level
+  default: it is now the free function `set_default_scroller_style(style)` in the prelude, called
+  before the first frame, not a field on `AppConfig`. The prop row on the page states the four words
+  and says `Automatic` is the default, but nothing says an app can set the default once instead of
+  spelling `scrollbar=` on every viewport, nor where the device answer comes from. It needs: one
+  sentence naming the function and its one placement (before the first frame; it is a global, so a
+  viewport that states its own `scrollbar` still wins), and one saying `Automatic` reads the *last
+  scroll's* delta kind — a precise delta is a touch surface, a notched one is a wheel — that the
+  platform writes and no app does, and that on X11 both arrive notched, so the answer there is the
+  overlay. Reader is an app author deciding whether to write the prop per viewport or set it once.
+
 - [ ] **`08Scroll` — the keyboard a viewport answers, and the `keys` opt-out.** `scroll.md` landed the
   platform's key table 2026-12-10: an arrow moves one `SCROLL_LINE` (40 px) on the axis it names,
   Option+arrow pages (the larger step a compact keyboard has no key for), PageUp/Down and Space /

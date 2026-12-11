@@ -20,9 +20,10 @@ pub use riode_elements::group::{GroupHandlers, GroupShorthands};
 // and the positional `ScrollView(…)` the component macro also generates takes one argument per
 // attribute. The builder is the advertised way to build a viewport without a `view!`.
 pub use riode_elements::scroll::{
-    open_extent, scroll_area, use_scroll, Coord, CoordRange, Edge, ExtentAxis, Grow, OnScroll,
-    Reach, ScrollArea, ScrollAxes, ScrollAxis, ScrollHandle, ScrollTrack, ScrollView,
-    ScrollViewProps, ScrollViewPropsBuilder, ScrollWindow, ScrollerStyle, Span, TrackEdit,
+    default_scroller_style, open_extent, scroll_area, set_default_scroller_style, use_scroll, Coord,
+    CoordRange, Edge, ExtentAxis, Grow, OnScroll, Reach, ScrollArea, ScrollAxes, ScrollAxis,
+    ScrollDevice, ScrollHandle, ScrollTrack, ScrollView, ScrollViewProps, ScrollViewPropsBuilder,
+    ScrollWindow, ScrollerStyle, Span, TrackEdit,
 };
 // The component attribute dispatches (T6.2): one `*_attr` macro per
 // component, invoked by every `view!` that instantiates the component.

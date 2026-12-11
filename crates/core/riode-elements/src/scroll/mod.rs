@@ -44,6 +44,7 @@ pub mod motion;
 mod release;
 pub mod report;
 pub mod snap;
+pub mod style;
 pub mod thumb;
 pub mod tracks;
 pub mod view;
@@ -53,6 +54,7 @@ pub use axes::ScrollAxes;
 pub use channel::ScrollAxisChannel;
 pub use axis::{finalize_scroll, AxisSettlement, ScrollAxis};
 pub use handle::{use_scroll, ScrollHandle, ScrollViewport, ScrollerStyle};
+pub use style::{default_scroller_style, set_default_scroller_style, ScrollDevice};
 pub use area::{scroll_area, ScrollArea, SCROLL_AREA};
 pub use tracks::{ScrollTrack, TrackEdit};
 pub use window::{

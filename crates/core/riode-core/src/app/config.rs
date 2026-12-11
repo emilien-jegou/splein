@@ -132,16 +132,6 @@ impl AppConfig {
         self
     }
 
-    /// The scrollbar style every viewport inherits that states none of its own.
-    ///
-    /// The desktop's setting, in the app's voice: `Automatic` (the default) follows the last input
-    /// device, `Always` and `Overlay` pin one answer, `Hidden` removes the bar everywhere. A viewport
-    /// that states its own `scrollbar=` still wins — this is a default, not a policy.
-    pub fn scroller_style(self, style: crate::foundation::ScrollerStyle) -> Self {
-        crate::foundation::set_default_scroller_style(style);
-        self
-    }
-
     #[cfg(feature = "desktop")]
     pub fn backend_factory(mut self, factory: BackendFactory) -> Self {
         self.backend_factory = Some(factory);

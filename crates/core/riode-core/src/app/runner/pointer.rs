@@ -210,10 +210,10 @@ impl PointerBridge {
         // The one place that knows which device scrolled, and the one fact a bar's style turns on:
         // a wheel reports lines, a touch surface reports the finger's own distance. X11 collapses
         // both into a line delta, so it stays `Unknown` there — an overlay, never a permanent bar.
-        crate::foundation::set_scroll_device(if precise {
-            crate::foundation::ScrollDevice::Trackpad
+        crate::foundation::set_last_scroll_delta(if precise {
+            crate::foundation::ScrollDelta::Precise
         } else {
-            crate::foundation::ScrollDevice::Mouse
+            crate::foundation::ScrollDelta::Notched
         });
         let (dx, dy) = self.wheel_px(delta, scale, gap);
         let phase = scroll_phase(phase);

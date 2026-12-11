@@ -5,9 +5,9 @@ use super::axes::ScrollAxes;
 use super::channel::{use_scroll_channel, ScrollAxisChannel};
 use riode_core::dsl::element_ref::ElementRef;
 use riode_core::foundation::{Direction, ResolvedRect};
-/// The bar's style is a platform fact, not an element one: the prop, the default and an app's own
-/// choice are the same enum, so a viewport never translates between two vocabularies.
-pub use riode_core::foundation::ScrollerStyle;
+/// The bar's style is the widget's own vocabulary: the prop, the inherited default and an app's
+/// choice are the same enum, so a viewport never translates between two of them.
+pub use super::style::ScrollerStyle;
 use riode_core::reactive::Signal;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;

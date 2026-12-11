@@ -58,7 +58,7 @@ pub fn ScrollView(
     let overscroll = overscroll.unwrap_or(DEFAULT_OVERSCROLL);
     // A viewport that states nothing inherits the app's answer, which is `Automatic` unless the app
     // said otherwise — so the desktop's own setting has somewhere to land.
-    let scrollbar = scrollbar.unwrap_or_else(riode_core::foundation::default_scroller_style);
+    let scrollbar = scrollbar.unwrap_or_else(default_scroller_style);
     let keybinds = !no_keybinds.unwrap_or(false);
     let bounce = !no_bounce.unwrap_or(false);
     let snap = snap.unwrap_or(ScrollSnap::None);

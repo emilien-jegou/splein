@@ -2,6 +2,7 @@
 // the style is written in.
 
 use super::*;
+use riode_core::foundation::{set_last_scroll_delta, ScrollDelta};
 
 /// A wheel steps, so its bar has to be there to be grabbed; everything continuous — and everything
 /// unknown — is the overlay a gesture-driven interface expects.
@@ -53,19 +54,28 @@ fn a_stated_style_resolves_to_itself() {
 #[test]
 fn automatic_follows_the_device_without_being_remounted() {
     let style = ScrollerStyle::Automatic;
-    set_scroll_device(ScrollDevice::Trackpad);
+    set_last_scroll_delta(ScrollDelta::Precise);
+    assert_eq!(ScrollDevice::last(), ScrollDevice::Trackpad);
     assert!(style.fades(), "a trackpad gets the overlay, which fades");
-    set_scroll_device(ScrollDevice::Mouse);
+    set_last_scroll_delta(ScrollDelta::Notched);
+    assert_eq!(ScrollDevice::last(), ScrollDevice::Mouse);
     assert!(!style.fades(), "a wheel gets the bar that stays to be grabbed");
     assert!(style.shown());
-    set_scroll_device(ScrollDevice::Unknown);
+    set_last_scroll_delta(ScrollDelta::Unknown);
+    assert_eq!(ScrollDevice::last(), ScrollDevice::Unknown);
 }
 
-/// The two defaults: a style nobody stated, and a device nobody has scrolled with yet.
+/// The two defaults: a style nobody stated, and a device nobody has scrolled with yet — plus the app
+/// door, which writes the first one. Kept in one test because both read the same process-wide cell,
+/// and two tests racing on it would only measure the scheduler.
 #[test]
 fn the_defaults_are_automatic_and_unknown() {
     assert_eq!(ScrollerStyle::default(), ScrollerStyle::Automatic);
     assert_eq!(ScrollDevice::default(), ScrollDevice::Unknown);
     // Before the first scroll the app's own default is what a viewport inherits.
+    assert_eq!(default_scroller_style(), ScrollerStyle::Automatic);
+    set_default_scroller_style(ScrollerStyle::Hidden);
+    assert_eq!(default_scroller_style(), ScrollerStyle::Hidden);
+    set_default_scroller_style(ScrollerStyle::Automatic);
     assert_eq!(default_scroller_style(), ScrollerStyle::Automatic);
 }

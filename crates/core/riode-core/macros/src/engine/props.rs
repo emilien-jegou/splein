@@ -1244,6 +1244,10 @@ enum Gate {
     Arm,
 }
 
+/// The surface's setters: the *bodies* only, because a write is code and code cannot live in the
+/// attribute table. The names are the table's — `surface_tests` asserts this list and
+/// `riode_attribute_schema::surface::SURFACE` are one list both ways — so a slot the vocabulary adds
+/// or drops fails the build here instead of becoming a setter nobody can write.
 fn geometry_setter_defs(runtime: &TokenStream2) -> Vec<SetterDef> {
     // `Sizing` rather than `Size`, so a surface element takes `w=clamp(280, "fill", 600)` like a
     // group and a leaf do; `Size` and `f32` still convert into it.
