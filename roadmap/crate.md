@@ -3,8 +3,8 @@
 > `[ ]` open · `[!]` deferred, with the reason · `[?]` unverified · `[PENDING]` awaiting the owner's decision · there is no `[~]` — see `.agents/roadmap-process.md`
 
 This file is the *shape*: the crates, what each holds, and the two tests that decide where a thing
-lives. The moves, renames and lint rules that realise it are in `crate-migration.md`, one item each,
-in the order they must land. `leaks.md` (closed 2026-12-18) fixed what *crosses* a boundary; these two
+lives. The moves, renames and lint rules that realised it are in the git log (`refactor(crate):` and
+`feat(lint):`), one reviewable commit each. `leaks.md` (closed 2026-12-18) fixed what *crosses* a boundary; these two
 files fix the boundaries.
 
 The rule:

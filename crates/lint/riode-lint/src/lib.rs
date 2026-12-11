@@ -24,10 +24,11 @@ mod policy;
 mod practices;
 mod publish;
 mod practices_table;
+mod vocabulary;
 
 use std::path::Path;
 
-pub use config::{Config, ForbiddenManifestDependency, LadderRung};
+pub use config::{Config, ForbiddenManifestDependency, LadderRung, SpellingEditor};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Action {

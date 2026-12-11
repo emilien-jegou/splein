@@ -85,6 +85,19 @@ pub struct Config {
     /// Families whose members a user installs by name (`crates/toolkit`).
     #[serde(default)]
     pub publish_families: Vec<String>,
+    /// The trees where a paint family may not be declared as a type.
+    ///
+    /// Core owns the mechanisms (`Color`, `Pass`, `MaskOp`); the vocabulary owns the families that
+    /// compose them, so a `struct Shadow` in core would make the twelfth family a core commit.
+    /// Empty turns the rule off.
+    #[serde(default)]
+    pub paint_family_roots: Vec<String>,
+    /// The family names refused as declared type names in those roots.
+    #[serde(default)]
+    pub paint_families: Vec<String>,
+    /// The grammar crates that edit spelling families: one family, one editor.
+    #[serde(default)]
+    pub spelling_editors: Vec<SpellingEditor>,
     /// Rule ids that also scan test sources.
     ///
     /// Policy and practice rules skip `tests/`, `*_tests.rs` and `#[cfg(test)]`
@@ -113,6 +126,15 @@ pub struct LadderRung {
     pub name: String,
 }
 
+/// A grammar crate: where its families live, and what a violation message calls it.
+#[derive(Clone, Debug, Deserialize)]
+pub struct SpellingEditor {
+    /// Workspace-relative `src/` directory, e.g. `crates/core/grammar/src`.
+    pub path: String,
+    /// The crate's name, as the message prints it.
+    pub name: String,
+}
+
 impl Default for Config {
     fn default() -> Self {
         Self {
@@ -133,6 +155,9 @@ impl Default for Config {
             ladder: Vec::new(),
             publish_crates: Vec::new(),
             publish_families: Vec::new(),
+            paint_family_roots: Vec::new(),
+            paint_families: Vec::new(),
+            spelling_editors: Vec::new(),
             scan_tests: Vec::new(),
         }
     }

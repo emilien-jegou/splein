@@ -43,6 +43,21 @@ cargo lint --update   # rewrite both baselines; requires explicit user approval
   `riode-project-lint.ron` (`panic_allow`), one line per file with the reason;
   tests, benches, examples, comments and `#[cfg(test)]` modules are out of scope.
   Policy rationale: `roadmap/never-crash.md`.
+- `crate-layout` — a crate outside every owner folder under `crates/`. A rung of the ladder is a
+  folder, and a crate with no owner is the twelfth directory nobody can place.
+- `crate-ladder` — a path dependency that points *up* the ladder. Read as locations, not names: the
+  edge may go down (`riode → engines → primitives → toolkit → core → grammar`) and never back up,
+  and `maio` sits at the bottom so "maio names nothing of riode's" is the same rule.
+- `crate-publish` — a `publish` flag that disagrees with the dependency graph, or no flag at all.
+  A crate in a product's path-dependency closure must be publishable (a published `riode` needs its
+  internals published) and one outside it must not be.
+- `crate-description` — an internal crate whose description does not start with `Internal — ` and
+  then what enables it. That prefix is what keeps a published internal out of sight, since the flag
+  cannot say it.
+- `spelling-editor` — one module name under two grammar editors (a family with two editors drifts).
+- `paint-family` — a paint family declared as a type inside the neutral core. Core owns the
+  mechanisms (`Color`, `Pass`, `MaskOp`); the vocabulary owns shadow, stroke, filter, gradient,
+  glass — a `struct Shadow` in core would make the twelfth family a core commit.
 - Clippy ratchet — a lint code got noisier than `scripts/riode-project-lint-clippy-baseline.json`.
 - **practices** — a preferred spelling that the code does not use yet. Two
   families in one table (`crates/lint/riode-lint/src/practices.rs`): a **shorthand**

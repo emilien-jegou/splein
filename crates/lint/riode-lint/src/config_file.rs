@@ -5,7 +5,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Deserializer};
 
-use crate::{Config, ForbiddenManifestDependency, LadderRung};
+use crate::{Config, ForbiddenManifestDependency, LadderRung, SpellingEditor};
 
 /// Optional overrides on top of a base policy. Every key is optional so a
 /// project file can stay tiny.
@@ -44,6 +44,12 @@ struct Patch {
     publish_crates: Option<Vec<String>>,
     #[serde(default, deserialize_with = "some")]
     publish_families: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "some")]
+    paint_family_roots: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "some")]
+    paint_families: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "some")]
+    spelling_editors: Option<Vec<SpellingEditor>>,
     #[serde(default, deserialize_with = "some")]
     scan_tests: Option<Vec<String>>,
 }
@@ -120,6 +126,15 @@ impl Config {
         }
         if let Some(families) = patch.publish_families {
             base.publish_families = families;
+        }
+        if let Some(roots) = patch.paint_family_roots {
+            base.paint_family_roots = roots;
+        }
+        if let Some(families) = patch.paint_families {
+            base.paint_families = families;
+        }
+        if let Some(editors) = patch.spelling_editors {
+            base.spelling_editors = editors;
         }
         if let Some(rules) = patch.scan_tests {
             base.scan_tests = rules;

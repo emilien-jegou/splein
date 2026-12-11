@@ -122,6 +122,7 @@ fn collect(root: &Path, config: &Config) -> Violations {
     violations.extend(crate::layout::inspect(root, config));
     violations.extend(crate::ladder::inspect(root, config));
     violations.extend(crate::publish::inspect(root, config));
+    violations.extend(crate::vocabulary::inspect(root, config));
     violations.extend(crate::manifest_features::inspect(root, config));
     violations.extend(crate::guards::inspect(root, config));
     violations.extend(crate::panics::inspect(root, config));
