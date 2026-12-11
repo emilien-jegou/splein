@@ -20,6 +20,9 @@ struct Field {
     /// `#[prop(expand, ns = "onv2")]` — the namespace this component serves the
     /// record under, when it is not the record's own declaration.
     expand_ns: Option<String>,
+    /// `#[prop(ns = "on", name = "scroll")]` — one member of a namespace the component answers
+    /// without taking a record for it. The call site spells the prop `on:scroll` and nothing else.
+    claim: Option<MemberClaim>,
     /// T6.3: `#[prop(grammar = …)]` — the string form's grammar for this
     /// argument; a single ident names a framework grammar module.
     grammar: Option<syn::Path>,
@@ -90,9 +93,17 @@ fn parse_fields(input: &ItemFn) -> syn::Result<Vec<Field>> {
         let PropAttributes {
             default,
             expand,
-            ns: expand_ns,
+            ns,
+            name,
             grammar,
         } = prop_attributes(&pt.attrs)?;
+        // A namespace on an `expand` argument renames the record; a namespace on any other argument
+        // claims one of its members.
+        let (expand_ns, claim) = match (&ns, expand) {
+            (Some(namespace), true) => (Some(namespace.clone()), None),
+            (Some(namespace), false) => (None, Some(member_claim(namespace, name, &arg_name)?)),
+            (None, _) => (None, None),
+        };
 
         let ty = (*pt.ty).clone();
         let is_children = arg_name == "children";
@@ -114,6 +125,7 @@ fn parse_fields(input: &ItemFn) -> syn::Result<Vec<Field>> {
             is_children,
             expand,
             expand_ns,
+            claim,
             grammar,
             live,
         });
@@ -132,6 +144,7 @@ fn prop_attributes(attrs: &[syn::Attribute]) -> syn::Result<PropAttributes> {
     let mut default = None;
     let mut expand = false;
     let mut ns = None;
+    let mut name = None;
     let mut grammar = None;
     for attr in attrs {
         if attr.path().is_ident("expand") || attr.path().is_ident("grammar") {
@@ -171,6 +184,11 @@ fn prop_attributes(attrs: &[syn::Attribute]) -> syn::Result<PropAttributes> {
                 ns = Some(value.value());
                 return Ok(());
             }
+            if meta.path.is_ident("name") {
+                let value: syn::LitStr = meta.value()?.parse()?;
+                name = Some(value.value());
+                return Ok(());
+            }
             if meta.path.is_ident("grammar") {
                 if grammar.is_some() {
                     return Err(meta.error("`grammar` may be written once per argument"));
@@ -179,23 +197,83 @@ fn prop_attributes(attrs: &[syn::Attribute]) -> syn::Result<PropAttributes> {
                 return Ok(());
             }
             Err(meta.error(
-                "unsupported `#[prop(...)]` option; expected `default`, `expand`, `ns` or `grammar`",
+                "unsupported `#[prop(...)]` option; expected `default`, `expand`, `ns`, `name` or \
+                 `grammar`",
             ))
         })?;
     }
-    if ns.is_some() && !expand {
+    if name.is_some() && ns.is_none() {
         return Err(syn::Error::new(
             proc_macro2::Span::call_site(),
-            "`ns` names the namespace a record is served under, so it belongs with `expand`: \
-             write `#[prop(expand, ns = \"on\")]`",
+            "`name` names the member of a namespace, so it belongs with `ns`: write \
+             `#[prop(ns = \"on\", name = \"scroll\")]`",
         ));
     }
     Ok(PropAttributes {
         default,
         expand,
         ns,
+        name,
         grammar,
     })
+}
+
+/// The member one prop claims: `#[prop(ns = "on")] on_scroll` is `on:scroll`.
+///
+/// The member is the prop's own name with the namespace and its underscore stripped, which is
+/// deterministic because the namespace is written; `name = "…"` states it when the two differ.
+fn member_claim(ns: &str, name: Option<String>, arg: &syn::Ident) -> syn::Result<MemberClaim> {
+    let namespace = syn::parse_str::<syn::Ident>(ns).map_err(|_| {
+        syn::Error::new(
+            proc_macro2::Span::call_site(),
+            format!(
+                "`ns = \"{ns}\"` is not an identifier: a namespace is written before a colon \
+                 (`on:scroll`), so it must be one word"
+            ),
+        )
+    })?;
+    let member_lit = match name {
+        Some(name) => name,
+        None => {
+            let prefix = format!("{ns}_");
+            let written = arg.to_string();
+            let stripped = written.strip_prefix(&prefix).ok_or_else(|| {
+                syn::Error::new_spanned(
+                    arg,
+                    format!(
+                        "`{written}` does not begin with `{prefix}`, so the member it claims cannot \
+                         be derived — write `#[prop(ns = \"{ns}\", name = \"…\")]`"
+                    ),
+                )
+            })?;
+            stripped.to_string()
+        }
+    };
+    let member = syn::parse_str::<syn::Ident>(&member_lit.replace('-', "_")).map_err(|_| {
+        syn::Error::new_spanned(
+            arg,
+            format!("`{member_lit}` is not a member name: a member is one kebab word (`pointer-down`)"),
+        )
+    })?;
+    Ok(MemberClaim {
+        namespace,
+        member,
+        namespace_lit: ns.to_string(),
+        member_lit,
+    })
+}
+
+/// One member a component answers without a record: `#[prop(ns = "on", name = "scroll")]`.
+///
+/// A record's purpose is "forward the whole vocabulary to my box"; using it for one callback is why
+/// a component with two unrelated callbacks had two records. A claim says the member is this prop,
+/// and the call site spells it `on:scroll` — the flat name is not a second spelling, because two
+/// spellings of one prop is the thing this exists to remove.
+struct MemberClaim {
+    namespace: syn::Ident,
+    member: syn::Ident,
+    namespace_lit: String,
+    member_lit: String,
 }
 
 /// What `#[prop(...)]` said about one argument: the default expression, whether it is a bundle
@@ -204,6 +282,7 @@ struct PropAttributes {
     default: Option<TokenStream2>,
     expand: bool,
     ns: Option<String>,
+    name: Option<String>,
     grammar: Option<syn::Path>,
 }
 
@@ -560,20 +639,7 @@ pub(crate) fn expand_props(
     let setters = generate_setters(&fields, runtime, &direct);
     finalize_takes(&mut takes, &direct);
 
-    // T6.2: the `#[prop(expand)]` bundle's apply hook — the dispatch macro's
-    // forwarding arm hands the bundle to the caller-supplied closure. The
-    // field's type is public (the author's own declaration), so the closure
-    // — compiled at the view's crate — may touch its fields.
-    let bundle_method = match (&expand_field, &expand_ty) {
-        (Some(field), Some(ty)) => quote! {
-            /// Applies one closure to the `#[prop(expand)]` bundle (T6.2).
-            pub fn __bundle(mut self, f: impl FnOnce(&mut #ty)) -> Self {
-                f(&mut self.#field);
-                self
-            }
-        },
-        _ => quote! {},
-    };
+    let bundle_method = bundle_apply_hook(expand_field.as_ref(), expand_ty.as_ref());
 
     let arg_names = fields.iter().map(|f| {
         let n = &f.name;
@@ -582,21 +648,7 @@ pub(crate) fn expand_props(
     let arg_names: Vec<TokenStream2> = arg_names.collect();
     let (axes_init, axes_builder_methods) = axes_support(runtime, group);
     let component_call = component_call(name, &arg_names, group, deferred);
-    // The group the body receives: the call site's minted handle when there is one, the group's own
-    // otherwise (a component built directly in a test still has a handle to splat).
-    let axes_value = match group {
-        Some((ident, ty)) => quote! {
-            let #ident = <#ty as #runtime::dsl::axis::AxesGroup>::with(self.axes.handle.clone());
-        },
-        None => quote! {},
-    };
-    // The instance's interface is handed to the wrapper, which installs it on the tag's own node:
-    // that is what gives `ref={handle}` something to address. A component that declares no group
-    // hands nothing — an empty store on the node would answer `false` to a name nobody declared.
-    let surface_axes = match group {
-        Some(_) => quote! { __surface.axes = ::std::option::Option::Some(self.axes.handle.clone()); },
-        None => quote! {},
-    };
+    let (axes_value, surface_axes) = group_bindings(group, runtime);
 
     // Universal surface setters: every `#[component]` props builder carries a
     // `SurfaceProps`, and `SurfaceProps::apply` routes geometry, spacing, and
@@ -617,6 +669,7 @@ pub(crate) fn expand_props(
         &input.vis,
         runtime,
     );
+    let claim_checks = claim_checks(&fields);
 
     Ok(Some(quote! {
         pub struct #public_props #ty_g #where_c {
@@ -631,6 +684,8 @@ pub(crate) fn expand_props(
             surface: #runtime::dsl::SurfaceProps,
             axes: #runtime::dsl::axis::AxisBits,
         }
+
+        #(#claim_checks)*
 
         impl #impl_g #public_props #ty_g #where_c {
             /// The props value's entry point: the same builder, spelled
@@ -739,6 +794,125 @@ fn wholesale_setters(
         .collect()
 }
 
+/// The `#[prop(expand)]` bundle's apply hook (T6.2): the dispatch macro's forwarding arm hands the
+/// bundle to a caller-supplied closure. The field's type is the author's own declaration, so the
+/// closure — compiled at the view's crate — may touch its fields.
+fn bundle_apply_hook(expand_field: Option<&syn::Ident>, expand_ty: Option<&Type>) -> TokenStream2 {
+    match (expand_field, expand_ty) {
+        (Some(field), Some(ty)) => quote! {
+            /// Applies one closure to the `#[prop(expand)]` bundle (T6.2).
+            pub fn __bundle(mut self, f: impl FnOnce(&mut #ty)) -> Self {
+                f(&mut self.#field);
+                self
+            }
+        },
+        _ => quote! {},
+    }
+}
+
+/// The group the body receives, and the handle the wrapper installs on the tag's own node.
+///
+/// The body's group is the call site's minted handle when there is one, the group's own otherwise (a
+/// component built directly in a test still has a handle to splat). The installed handle is what
+/// gives `ref={handle}` something to address; a component that declares no group hands nothing — an
+/// empty store on the node would answer `false` to a name nobody declared.
+fn group_bindings(
+    group: Option<(&syn::Ident, &Type)>,
+    runtime: &TokenStream2,
+) -> (TokenStream2, TokenStream2) {
+    match group {
+        Some((ident, ty)) => (
+            quote! {
+                let #ident = <#ty as #runtime::dsl::axis::AxesGroup>::with(self.axes.handle.clone());
+            },
+            quote! { __surface.axes = ::std::option::Option::Some(self.axes.handle.clone()); },
+        ),
+        None => (quote! {}, quote! {}),
+    }
+}
+
+/// One assert per record and claimed member: a member is declared once.
+///
+/// The component cannot read a record's fields — the record is another crate's type — so the check
+/// is a `const` over what the record publishes (`NS`, `MEMBERS`) and what the argument claims. It is
+/// emitted here, beside the props record, because this is the only expansion that sees both lists.
+///
+/// A record served under another name (`#[prop(expand, ns = "on2")]`) is compared under that name, so
+/// an override that moves the namespace away from the claim is not a false positive.
+fn claim_checks(fields: &[Field]) -> Vec<TokenStream2> {
+    let records: Vec<(&Type, &Option<String>)> = fields
+        .iter()
+        .filter(|field| field.expand)
+        .map(|field| (&field.ty, &field.expand_ns))
+        .collect();
+    let mut checks = Vec::new();
+    for field in fields.iter().filter(|field| field.claim.is_some()) {
+        let Some(claim) = &field.claim else { continue };
+        let prop = &field.name;
+        for (ty, renamed) in &records {
+            let Type::Path(path) = ty else { continue };
+            // A generic record's consts would need its parameters in scope, which this item does not
+            // have; the check is worth exactly nothing if it cannot be written, and a silent skip is
+            // the honest answer for a component the author already made generic.
+            if path.qself.is_some()
+                || path
+                    .path
+                    .segments
+                    .iter()
+                    .any(|segment| !matches!(segment.arguments, syn::PathArguments::None))
+            {
+                continue;
+            }
+            let namespace = match renamed {
+                Some(namespace) => quote! { ::std::option::Option::Some(#namespace) },
+                None => quote! { <#ty>::NS },
+            };
+            let (ns_lit, member_lit) = (&claim.namespace_lit, &claim.member_lit);
+            checks.push(quote! {
+                const _: () = {
+                    const fn same_word(a: &str, b: &str) -> bool {
+                        let (a, b) = (a.as_bytes(), b.as_bytes());
+                        if a.len() != b.len() {
+                            return false;
+                        }
+                        let mut i = 0;
+                        while i < a.len() {
+                            if a[i] != b[i] {
+                                return false;
+                            }
+                            i += 1;
+                        }
+                        true
+                    }
+                    const fn has_member(list: &[&str], member: &str) -> bool {
+                        let mut i = 0;
+                        while i < list.len() {
+                            if same_word(list[i], member) {
+                                return true;
+                            }
+                            i += 1;
+                        }
+                        false
+                    }
+                    let twice = match #namespace {
+                        ::std::option::Option::Some(ns) => {
+                            same_word(ns, #ns_lit) && has_member(<#ty>::MEMBERS, #member_lit)
+                        }
+                        ::std::option::Option::None => false,
+                    };
+                    assert!(!twice, ::std::concat!(
+                        "`", #ns_lit, ":", #member_lit, "` is claimed twice — `",
+                        ::std::stringify!(#ty), "` declares a `", #member_lit,
+                        "` member and the argument `", ::std::stringify!(#prop),
+                        "` claims the same one; one member, one declaration"
+                    ));
+                };
+            });
+        }
+    }
+    checks
+}
+
 /// The component's attribute dispatch (T6.2/T6.3): `key = value` routes to
 /// the builder's own setters — no conversion is duplicated — with string
 /// literals parsed through the argument's declared grammar first. `__spread`
@@ -765,6 +939,38 @@ fn attr_dispatch(
             continue;
         }
         let f = &field.name;
+        // A claimed member is spelled through its namespace and nowhere else: the flat name is the
+        // prop's Rust name, not a second attribute, so its arms are not emitted at all.
+        if let Some(claim) = &field.claim {
+            let (namespace, member) = (&claim.namespace, &claim.member);
+            let ns_lit = &claim.namespace_lit;
+            let member_lit = &claim.member_lit;
+            arms.push(quote! {
+                (#namespace : #member = $v:expr, syntax = $syntax:path, core = $core:ident) => {
+                    |__b| __b.#f($v)
+                };
+            });
+            arms.push(quote! {
+                (#namespace : #member = $v:expr, when = $c:expr, marker = $marker:ty, syntax = $syntax:path, core = $core:ident) => {
+                    ::core::compile_error!(::core::concat!(
+                        "view!: `", #ns_lit, ":", #member_lit, "` is a callback the component holds, \
+                         not a value an arm can compose — write it unconditionally"
+                    ))
+                };
+            });
+            // The flat name is the prop's Rust name, not a second attribute: naming it says which
+            // member it is, instead of leaving the author to read a bundle error.
+            let f_lit = f.to_string().replace('_', "-");
+            arms.push(quote! {
+                (#f = $v:expr, syntax = $syntax:path, core = $core:ident) => {
+                    ::core::compile_error!(::core::concat!(
+                        "view!: `", #f_lit, "` is not an attribute of ", #name_str,
+                        " — the argument claims the member `", #ns_lit, ":", #member_lit, "`"
+                    ))
+                };
+            });
+            continue;
+        }
         if let (true, Some(grammar)) = (field.optional, &field.grammar) {
             if grammar.segments.len() == 1 {
                 // A framework grammar, resolved through the caller's syntax base.
