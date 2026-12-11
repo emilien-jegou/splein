@@ -93,7 +93,7 @@ impl TextContext {
         // The key_map sweep ages against this per-shape tick: an idle phase
         // with no shape calls freezes the clock (cached layouts keep their
         // keys valid); the next burst sweeps.
-        #[cfg(feature = "text-runtime")]
+        #[cfg(feature = "text")]
         crate::text::engine::tick_key_epoch();
         if let Some(cached) = self.cache.get(&params) {
             return cached;

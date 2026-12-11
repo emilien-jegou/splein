@@ -47,18 +47,34 @@ riode-render-contract = { path = "../riode-render-contract", version = "0.2.0" }
 riode-macro-support = { path = "../riode-primitives/macro-support", version = "0.2.0" }
 
 [features]
-default = ["text-runtime", "image"]
-# The `<img>` tag's loader and Maio processor. Off means no decoder, no bake journal read, and
-# `<img>` still renders whatever `ImageSource` it is handed.
+# One flag per tag family, named for the tag, declared here because this crate owns the tags
+# (`roadmap/crate.md`, C9). Every crate above forwards these spellings without renaming them: an
+# app writes `features = ["text", "image"]` and so does a peer, and the two mean one thing.
+default = ["text", "image", "svg", "vec", "field", "scroll", "input"]
+# `<text>` shapes. Off, the tag is still there and the engine is a stub: content measures empty, and
+# a display-less or embedded build links no shaper.
+text = ["dep:parley", "dep:fontique"]
+# `<img>` bakes: decoder, Maio processor, bake-journal read. Off keeps the tag and the `ImageSource`
+# a caller hands it.
 image = ["dep:image", "dep:maio", "dep:maio-compiler", "dep:maio-core"]
+# `<svg>`: an icon is an image with a vector source, so it builds on the image tag's element.
+svg = ["image"]
+# `<vec>`: paths, and the `vector_anim` group that moves them. No dependency of its own.
+vec = []
+# `<field>`: the text-input box. No dependency of its own.
+field = []
+# `<scroll>`: the viewport component, its handle, bars, snap and clamps. Off, `<g>` still lowers an
+# axis — that is the box model (`scroll/mod.rs`) — and the tag is what disappears. `input` drives
+# the handle, so it asks for this.
+scroll = []
+# The pointer, focus and gesture controller. It holds `ScrollHandle`s for focus-reveal and
+# autoscroll, which is why it cannot be dropped while `scroll` is kept.
+input = ["scroll"]
 # Remote pictures: fetch + decode under `ImageLimits`. The only feature that opens a socket.
 image-remote = ["image", "dep:riode-toolkit-common", "dep:riode-toolkit-net"]
 # Keeps the applied-prop provenance (`(ORDER, NAME)` per box) that the inspector prints. Off by
 # default: it is dev-tool data no frame reads.
 devtools = ["riode-core/devtools"]
-# Runtime text shaping (parley/fontique). Off = stub engine: content measures empty. The kill-switch
-# for display-less or embedded builds.
-text-runtime = ["dep:parley", "dep:fontique"]
 
 [lints]
 workspace = true

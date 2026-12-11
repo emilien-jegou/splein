@@ -1,24 +1,24 @@
 // Single responsibility: Parley shaper construction, font loading, and shaping entry.
 
-#![cfg_attr(not(feature = "text-runtime"), allow(dead_code))]
+#![cfg_attr(not(feature = "text"), allow(dead_code))]
 use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-#[cfg(feature = "text-runtime")]
+#[cfg(feature = "text")]
 use parley::fontique::{Blob, Collection, CollectionOptions};
-#[cfg(feature = "text-runtime")]
+#[cfg(feature = "text")]
 use parley::FontContext;
 use rustc_hash::FxHashMap;
 
-#[cfg(feature = "text-runtime")]
+#[cfg(feature = "text")]
 use crate::text::config::TextShapeParams;
-#[cfg(feature = "text-runtime")]
+#[cfg(feature = "text")]
 use crate::text::glyph::GlyphKey;
 use crate::text::layout::TextLayout;
-#[cfg(feature = "text-runtime")]
+#[cfg(feature = "text")]
 use crate::text::overflow::{truncate_to_lines, TextOverflow};
-#[cfg(feature = "text-runtime")]
+#[cfg(feature = "text")]
 use crate::text::shape::shape_text;
 
 /// Raster identity for one shaped glyph behind an opaque [`GlyphKey`].
@@ -29,7 +29,7 @@ use crate::text::shape::shape_text;
 /// longer than [`KEY_MAP_SWEEP_FRAMES`] frames are dropped (see `runs.rs`).
 /// A reshaped layout re-inserts its keys deterministically, so eviction only
 /// costs one re-insert on the next reshape.
-#[cfg(feature = "text-runtime")]
+#[cfg(feature = "text")]
 #[derive(Clone)]
 pub(crate) struct RasterKey {
     /// Shareable font binary the glyph was shaped from.
@@ -72,7 +72,7 @@ pub(crate) struct ResolvedStyleKey {
 }
 
 /// Production text layout shaper wrapping Parley with zero system font scanning.
-#[cfg(feature = "text-runtime")]
+#[cfg(feature = "text")]
 #[derive(Clone)]
 pub struct ParleyEngine {
     pub(crate) font_ctx: Arc<Mutex<FontContext>>,
@@ -108,13 +108,13 @@ pub struct ParleyEngine {
     opsz_ranges: Arc<Mutex<OpszRangeMap>>,
 }
 
-#[cfg(feature = "text-runtime")]
+#[cfg(feature = "text")]
 type OpszRangeMap = FxHashMap<String, Option<(f32, f32)>>;
 
-#[cfg(feature = "text-runtime")]
+#[cfg(feature = "text")]
 impl ParleyEngine {
     /// Constructs a clean shaper with an empty font database for 0.00ms boot time.
-    #[cfg(feature = "text-runtime")]
+    #[cfg(feature = "text")]
     pub fn new() -> Self {
         let collection = Collection::new(CollectionOptions {
             shared: false,
@@ -317,14 +317,14 @@ impl ParleyEngine {
     }
 }
 
-#[cfg(feature = "text-runtime")]
+#[cfg(feature = "text")]
 impl Default for ParleyEngine {
     fn default() -> Self {
         Self::new()
     }
 }
 
-#[cfg(feature = "text-runtime")]
+#[cfg(feature = "text")]
 impl ParleyEngine {
     /// Shapes against the shared font context (single-shape callers).
     pub fn shape(&self, params: TextShapeParams) -> TextLayout {
@@ -333,7 +333,7 @@ impl ParleyEngine {
     }
 }
 
-#[cfg(feature = "text-runtime")]
+#[cfg(feature = "text")]
 impl ParleyEngine {
     /// Shapes against an explicitly provided font context.
     ///
@@ -354,16 +354,16 @@ impl ParleyEngine {
     }
 }
 
-// ── Stub engine when `text-runtime` is off ──────────────────────────────
+// ── Stub engine when `text` is off ──────────────────────────────
 // Same public shape as the Parley engine (fields, constructors, shaper
 // trait) so layout, caches, and backends compile unchanged. Shaping yields
 // empty layouts; glyph rasterization yields nothing (see context.rs stubs).
 
-#[cfg(not(feature = "text-runtime"))]
+#[cfg(not(feature = "text"))]
 #[derive(Clone, Debug, Default)]
 pub(crate) struct StubFontData;
 
-#[cfg(not(feature = "text-runtime"))]
+#[cfg(not(feature = "text"))]
 #[derive(Clone)]
 pub(crate) struct RasterKey {
     pub font: StubFontData,
@@ -374,7 +374,7 @@ pub(crate) struct RasterKey {
 
 /// Stub shaper: font database accepts loads (indexes retained for
 /// `font_data`) but shaping always yields an empty layout.
-#[cfg(not(feature = "text-runtime"))]
+#[cfg(not(feature = "text"))]
 #[derive(Clone)]
 pub struct ParleyEngine {
     pub(crate) font_ctx: Arc<Mutex<()>>,
@@ -385,7 +385,7 @@ pub struct ParleyEngine {
     pub(crate) font_blobs: Arc<Mutex<Vec<Arc<Vec<u8>>>>>,
 }
 
-#[cfg(not(feature = "text-runtime"))]
+#[cfg(not(feature = "text"))]
 impl ParleyEngine {
     pub fn new() -> Self {
         Self {
@@ -444,14 +444,14 @@ impl ParleyEngine {
     }
 }
 
-#[cfg(not(feature = "text-runtime"))]
+#[cfg(not(feature = "text"))]
 impl Default for ParleyEngine {
     fn default() -> Self {
         Self::new()
     }
 }
 
-#[cfg(not(feature = "text-runtime"))]
+#[cfg(not(feature = "text"))]
 impl ParleyEngine {
     /// Stub shaping: content measures empty (no Parley in this build).
     pub fn shape(&self, _params: crate::text::config::TextShapeParams) -> TextLayout {

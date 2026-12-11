@@ -19,20 +19,28 @@ pub use riode_primitives::group::{GroupHandlers, GroupShorthands};
 // by-hand spelling is the builder — `ScrollViewProps::builder().w(…).children(…).build()` —
 // and the positional `ScrollView(…)` the component macro also generates takes one argument per
 // attribute. The builder is the advertised way to build a viewport without a `view!`.
+pub use riode_primitives::scroll::{ScrollAxes, ScrollAxis};
+#[cfg(feature = "scroll")]
 pub use riode_primitives::scroll::{
     default_scroller_style, open_extent, scroll_area, set_default_scroller_style, use_scroll, Coord,
-    CoordRange, Edge, ExtentAxis, Grow, OnScroll, Reach, ScrollArea, ScrollAxes, ScrollAxis,
-    ScrollDevice, ScrollHandle, ScrollTrack, ScrollView, ScrollViewProps, ScrollViewPropsBuilder,
-    ScrollWindow, ScrollerStyle, Span, TrackEdit,
+    CoordRange, Edge, ExtentAxis, Grow, OnScroll, Reach, ScrollArea, ScrollDevice, ScrollHandle,
+    ScrollTrack, ScrollView, ScrollViewProps, ScrollViewPropsBuilder, ScrollWindow, ScrollerStyle,
+    Span, TrackEdit,
 };
 // The component attribute dispatches (T6.2): one `*_attr` macro per
 // component, invoked by every `view!` that instantiates the component.
 pub use riode_core::Provider_attr;
+#[cfg(feature = "scroll")]
 pub use riode_primitives::ScrollView_attr;
+#[cfg(feature = "input")]
 pub use riode_primitives::{Focusable_attr, FocusScope_attr};
 pub use riode_primitives::text::props::{text_color, TextViewProp};
-pub use riode_primitives::{g, group, img, svg, text, vec};
-pub use riode_primitives::{group::GroupElement, image::ImageElement, text::TextElement, vector::VectorElement};
+pub use riode_primitives::{g, group, img, text};
+#[cfg(feature = "svg")]
+pub use riode_primitives::svg;
+#[cfg(feature = "vec")]
+pub use riode_primitives::{vec, vector::VectorElement};
+pub use riode_primitives::{group::GroupElement, image::ImageElement, text::TextElement};
 pub use riode_primitives::{use_gesture, Drag, DragAxis, DragSpec, DragValue};
 // The grammar macros ride the prelude so a demo spells `drag!("…")` without a
 // second import: the literal is parsed while compiling, by the parser the

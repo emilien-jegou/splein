@@ -66,7 +66,14 @@ pub use riode_core::__contract;
 // The one text module at last: `riode::text` IS the elements module (builder
 // + shaping stack + selection math). The engine core holds no text at all.
 pub use riode_primitives::text;
-pub use riode_primitives::{g, group, svg};
+pub use riode_primitives::{g, group};
+// One door per tag family, gated by the flag that ships it (`roadmap/crate.md`, C9): the name is
+// `riode::svg` when the build has `<svg>` and does not exist when it does not, which is what a
+// caller of an absent tag should see.
+#[cfg(feature = "svg")]
+pub use riode_primitives::svg;
+#[cfg(feature = "vec")]
+pub use riode_primitives::{vec, vector};
 // The call-site grammar macros. Every one of them parses its literal with the
 // same `riode-grammar` parser the matching `view!` attribute uses at startup, so
 // a typo is a build error here rather than a panic in the app.

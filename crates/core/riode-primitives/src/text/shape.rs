@@ -1,6 +1,6 @@
 // Single responsibility: Parley ranged-builder shaping into Aurora text layouts.
 
-#![cfg_attr(not(feature = "text-runtime"), allow(dead_code))]
+#![cfg_attr(not(feature = "text"), allow(dead_code))]
 use std::cell::RefCell;
 
 use crate::text::align::apply_alignment;
@@ -8,13 +8,13 @@ use crate::text::config::TextShapeParams;
 use crate::text::engine::ParleyEngine;
 use crate::text::fonts::FontStyle;
 use crate::text::layout::TextLayout;
-#[cfg(feature = "text-runtime")]
+#[cfg(feature = "text")]
 use crate::text::balance::balance_best_width;
-#[cfg(feature = "text-runtime")]
+#[cfg(feature = "text")]
 use crate::text::normalize::normalize_line_endings;
-#[cfg(feature = "text-runtime")]
+#[cfg(feature = "text")]
 use crate::text::runs::{extract_lines, Extraction, SpanPalette};
-#[cfg(feature = "text-runtime")]
+#[cfg(feature = "text")]
 use parley::{
     FontFamily, FontFeatures, FontStyle as ParleyStyle, FontWeight, Layout, LayoutContext,
     LineHeight, OverflowWrap, StyleProperty, TextWrapMode,
@@ -25,7 +25,7 @@ use riode_core::foundation::{Constraints, IntrinsicSize, Px};
 // granularity. A single global context behind a mutex would serialize every
 // shaping thread; thread-local contexts remove that serial section while the
 // shared font collection stays behind its (shorter-lived) lock.
-#[cfg(feature = "text-runtime")]
+#[cfg(feature = "text")]
 thread_local! {
     static LAYOUT_CTX: RefCell<LayoutContext<()>> = RefCell::new(LayoutContext::new());
 }
@@ -39,7 +39,7 @@ thread_local! {
 /// independently, so Windows `\r\n` input would render a phantom blank line
 /// per break. Cluster offsets are remapped back to the original bytes, since
 /// selection and ellipsis slicing index the caller's text, not the copy.
-#[cfg(feature = "text-runtime")]
+#[cfg(feature = "text")]
 pub(crate) fn shape_text(
     engine: &ParleyEngine,
     fcx: &mut parley::FontContext,
@@ -79,7 +79,7 @@ pub(crate) fn shape_text(
 /// when the resolved family carries an `opsz` axis the layout size drives it,
 /// clamped to the font's declared axis limits. Explicit caller-set `opsz`
 /// always wins; this never varies for identical cache keys.
-#[cfg(feature = "text-runtime")]
+#[cfg(feature = "text")]
 fn variations_for(
     engine: &ParleyEngine,
     fcx: &mut parley::FontContext,
@@ -108,7 +108,7 @@ fn variations_for(
 }
 
 /// One ranged `StyleProperty` push per span override (T5.3).
-#[cfg(feature = "text-runtime")]
+#[cfg(feature = "text")]
 fn push_span_styles(
     builder: &mut parley::RangedBuilder<'_, ()>,
     spans: &[crate::text::config::TextSpan],
@@ -133,7 +133,7 @@ fn push_span_styles(
 }
 
 /// Finite positive wrap width from constraints, or None when unconstrained.
-#[cfg(feature = "text-runtime")]
+#[cfg(feature = "text")]
 fn wrap_width(constraints: Constraints) -> Option<f32> {
     if constraints.max_width.is_finite() && constraints.max_width > 0.0 {
         Some(constraints.max_width)
@@ -143,7 +143,7 @@ fn wrap_width(constraints: Constraints) -> Option<f32> {
 }
 
 /// Sanitizes tracking into a finite interval.
-#[cfg(feature = "text-runtime")]
+#[cfg(feature = "text")]
 fn safe_spacing(spacing: f32) -> f32 {
     if spacing.is_finite() && spacing > 0.0 {
         spacing
@@ -157,7 +157,7 @@ fn safe_spacing(spacing: f32) -> f32 {
 /// Takes the font context by mutable reference: single-shape callers pass the
 /// shared collection under its lock; batch workers pass a thread-local clone.
 /// Either way the layout scratch comes from the calling thread's `LAYOUT_CTX`.
-#[cfg(feature = "text-runtime")]
+#[cfg(feature = "text")]
 pub(crate) fn shape_at_width(
     engine: &ParleyEngine,
     fcx: &mut parley::FontContext,
@@ -282,14 +282,14 @@ pub(crate) fn shape_at_width(
 }
 
 /// Whether any span carries its own colour (T5.3).
-#[cfg(feature = "text-runtime")]
+#[cfg(feature = "text")]
 fn spans_have_color(spans: &[crate::text::config::TextSpan]) -> bool {
     spans.iter().any(|span| span.color.is_some())
 }
 
 
-// ── Stub shaping when `text-runtime` is off: empty layout, no fonts. ──
-#[cfg(not(feature = "text-runtime"))]
+// ── Stub shaping when `text` is off: empty layout, no fonts. ──
+#[cfg(not(feature = "text"))]
 pub(crate) fn shape_text(
     _engine: &crate::text::engine::ParleyEngine,
     _fcx: &mut (),

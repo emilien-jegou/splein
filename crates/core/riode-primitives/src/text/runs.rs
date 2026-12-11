@@ -1,21 +1,21 @@
 // Single responsibility: Converting Parley layout lines into Aurora shaped lines.
 
-#![cfg_attr(not(feature = "text-runtime"), allow(dead_code))]
+#![cfg_attr(not(feature = "text"), allow(dead_code))]
 use crate::text::engine::{
     key_epoch, ParleyEngine, RasterKey, KEY_MAP_SWEEP_FRAMES, KEY_MAP_SWEEP_THRESHOLD,
 };
 use crate::text::glyph::{GlyphKey, ShapedGlyph, ShapedLine};
-#[cfg(feature = "text-runtime")]
+#[cfg(feature = "text")]
 use parley::{Layout, PositionedLayoutItem};
 use riode_core::foundation::Point;
 use rustc_hash::{FxHashMap, FxHashSet, FxHasher};
 use std::hash::{Hash, Hasher};
-#[cfg(feature = "text-runtime")]
-#[cfg(feature = "text-runtime")]
+#[cfg(feature = "text")]
+#[cfg(feature = "text")]
 use std::sync::Arc;
 
 /// Pending raster-key insert, collected lock-free and flushed in one batch.
-#[cfg(feature = "text-runtime")]
+#[cfg(feature = "text")]
 struct PendingKey {
     key: GlyphKey,
     font: parley::FontData,
@@ -26,7 +26,7 @@ struct PendingKey {
 ///
 /// Runs inside a Parley line are merged: selection, decoration, and ellipsis
 /// code all treat a visual line as one glyph sequence keyed by cluster bytes.
-#[cfg(feature = "text-runtime")]
+#[cfg(feature = "text")]
 fn flush_keys(engine: &ParleyEngine, pending: Vec<PendingKey>) {
     if pending.is_empty() {
         return;
@@ -62,7 +62,7 @@ fn flush_keys(engine: &ParleyEngine, pending: Vec<PendingKey>) {
 /// The geometry is what the rest of the pipeline needs: selection math is `y / line_height`, so every
 /// line gets `idx * line_height` as its top, its glyphs move with it, and the per-line baseline offset
 /// survives the move.
-#[cfg(feature = "text-runtime")]
+#[cfg(feature = "text")]
 fn restack_lines(lines: Vec<ShapedLine>, line_height: f32) -> (Vec<ShapedLine>, f32) {
     let mut kept: Vec<ShapedLine> = lines;
     let kept_off: Vec<f32> = kept
@@ -94,7 +94,7 @@ pub(crate) struct SpanPalette<'a> {
 
 /// What one extraction reads: the Parley layout and the geometry/palette it
 /// is projected with. One struct so the fn takes two arguments.
-#[cfg(feature = "text-runtime")]
+#[cfg(feature = "text")]
 pub(crate) struct Extraction<'a> {
     pub layout: &'a Layout<()>,
     pub text: &'a str,
@@ -103,7 +103,7 @@ pub(crate) struct Extraction<'a> {
     pub palette: &'a SpanPalette<'a>,
 }
 
-#[cfg(feature = "text-runtime")]
+#[cfg(feature = "text")]
 pub(crate) fn extract_lines(engine: &ParleyEngine, x: &Extraction<'_>) -> (Vec<ShapedLine>, f32) {
     let layout = x.layout;
     let text = x.text;
@@ -231,7 +231,7 @@ pub(crate) fn extract_lines(engine: &ParleyEngine, x: &Extraction<'_>) -> (Vec<S
 }
 
 /// Offset of `baseline` inside its uniform line box.
-#[cfg(feature = "text-runtime")]
+#[cfg(feature = "text")]
 fn line_off(line_height: f32, line: &ShapedLine) -> f32 {
     let lh = line_height.max(1e-6);
     let off = line.baseline - (line.baseline / lh).floor() * lh;
@@ -249,7 +249,7 @@ fn line_off(line_height: f32, line: &ShapedLine) -> f32 {
 /// size-sensitive so the quantum is finer than the shape cache's 1/16px, but
 /// 1/64px (0.016px) is far below visibility. Glyph advances and positions
 /// keep full precision — only the raster identity is quantized.
-#[cfg(feature = "text-runtime")]
+#[cfg(feature = "text")]
 pub(crate) fn raster_size_bits(size: f32) -> u32 {
     if !size.is_finite() || size <= 0.0 {
         return size.to_bits();
@@ -269,7 +269,7 @@ struct BlobCacheKey {
 /// The registration blob id map answers in O(1); the byte comparison below
 /// only runs when fontique re-wrapped the blob (unknown fonts fall back to
 /// blob zero, mirroring the old single-blob assumption).
-#[cfg(feature = "text-runtime")]
+#[cfg(feature = "text")]
 fn blob_for_font(
     engine: &ParleyEngine,
     cache: &mut FxHashMap<BlobCacheKey, usize>,
@@ -303,7 +303,7 @@ fn blob_for_font(
 
 /// Content width of a line: trailing whitespace advances are trimmed so
 /// centering and wrap-budget checks ignore the break opportunity's space.
-#[cfg(feature = "text-runtime")]
+#[cfg(feature = "text")]
 fn line_content_width(glyphs: &[ShapedGlyph], text: &str) -> f32 {
     let mut width = 0.0f32;
     for g in glyphs {
@@ -328,7 +328,7 @@ fn line_content_width(glyphs: &[ShapedGlyph], text: &str) -> f32 {
 /// Built ONCE at shape time and carried inside the [`TextLayout`]: the `Arc`
 /// allocation identity is what scene-command hashing and the engines' motion
 /// inference key on, so a per-paint rebuild would defeat every cache.
-#[cfg(feature = "text-runtime")]
+#[cfg(feature = "text")]
 pub(crate) fn build_glyph_run(
     engine: &ParleyEngine,
     lines: &[ShapedLine],
@@ -339,7 +339,7 @@ pub(crate) fn build_glyph_run(
 /// The subset of the run one colour paints: the scene command carries a
 /// single colour, so a multi-colour paragraph paints one command per colour,
 /// each with only its glyphs (T5.3).
-#[cfg(feature = "text-runtime")]
+#[cfg(feature = "text")]
 pub(crate) fn build_glyph_run_if(
     engine: &ParleyEngine,
     lines: &[ShapedLine],
@@ -413,9 +413,9 @@ pub(crate) fn build_glyph_run_if(
     })
 }
 
-// The probes shape real text and read the shaper's line breaks, so they are text-runtime tests:
+// The probes shape real text and read the shaper's line breaks, so they are text tests:
 // under the stub there is no line to break, and asserting about one would be asserting about the
 // stub rather than about the pipeline.
-#[cfg(all(test, feature = "text-runtime"))]
+#[cfg(all(test, feature = "text"))]
 #[path = "blank_line_tests.rs"]
 mod blank_line_tests;

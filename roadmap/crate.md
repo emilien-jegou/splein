@@ -131,36 +131,40 @@ Two different questions, and a crate can pass one and fail the other. Both are n
 
 ## p1 — merges and deletions that make the shape true
 
-- [ ] 🧭 **C9 — two installs, and the feature table is the API.** The facade's table landed
-  2026-12-19: `default = ["desktop", "clipboard", "text", "image", "hot-reload"]` and `desktop`,
-  `clipboard`, `text`, `image`, `image-remote`, `devtools`, `hot-reload`, `tracy`, `a11y` forward
-  exactly one thing each, with `riode-primitives` taken `default-features = false`. `hot-reload` is
-  in the default set against the plan's "opt-in", because the setup page teaches
-  `.hot_reload(true)` as the normal debug configuration — a default that contradicted the first
-  page a user reads would be the feature table lying. A shipped app turns the whole set off. `core-default` — the coarse
-  "core's defaults, whatever they are today" door — is gone, so adding a feature to core can no
-  longer silently change what an app that asked for nothing gets. Two words are the facade's, not
-  the vocabulary's: `text` forwards `riode-primitives/text-runtime` (a `<text>` tag always exists;
-  what the flag buys is *shaping*), and `clipboard` forwards `riode-core/os-clipboard`.
-  - **What is not landed, and why.** `wgpu` and `platform-*` are rows of the *app crate's* table, and
-    the app crate is `riode-shared` today — the facade draws no pixels and takes no engine edge.
-    Their rows land with C5 (`crate-migration.md`), when `crates/riode/` owns the backend. Naming
-    them now would be a flag that forwards nothing.
-  - **The vocabulary's per-tag-family features are refused, deliberately.** The plan listed `input`,
-    `scroll`, `svg`, `vec` and `field` as flags; none of them removes a dependency, and the families
-    are not independent — `<svg>` is a modulation of `<img>`, `<scroll>` is driven by the input layer
-    (which reads the scroll bars it owns), and `<field>` is that layer's substrate. Five flags would
-    be 32 combinations nothing tests, and the case the plan was reaching for ("a peer with no
-    viewport") is `riode-core/desktop`, which is a platform API and therefore a real door.
-  - **`cargo tree` says what a build pays for**, and the honest reading needs one distinction: the
-    `image` decoder is still in a `--no-default-features` tree *for the host*, because the macro
-    crate reads a source image's size while `rustc` expands a view. The runtime half a peer links
-    has no decoder, which is what the feature is about.
-  - Rule: **a feature exists when it removes a dependency, a platform API, or a tag family** — never
-    for taste. `paint` stays unconditional: a `<g>` without a fill is not a `<g>`.
-  - Measured 2026-12-19: `-p riode --no-default-features` → no `parley`, no `winit`, no `wgpu`;
-    `--features text` shapes and nothing else; `--features devtools,a11y` builds both (the AT-SPI
-    bridge included); `-p riode-primitives --no-default-features` → no `parley`;
-    `-p riode` (default) → `parley`, `winit`, `image`. `manifest-default-features` holds.
-  - Deferred out of this item: `publish = false` on the ten internal crates is C10's lint rule, not
-    a manifest edit this file owns.
+- [ ] 🧭 **C9 — two installs, and the feature table is the API.** Landed 2026-12-19, both halves:
+  the tag families are declared in `riode-primitives` — the crate that owns the tags — named for the
+  tag, and `riode` repeats those spellings verbatim and adds the four doors only an app crate has.
+  Nothing is renamed on the way up.
+  - **The vocabulary declares:** `default = ["text", "image", "svg", "vec", "field", "scroll",
+    "input"]`, plus `image-remote` and `devtools`. `text` was `text-runtime` until this commit: the
+    capability name sat at the wrong layer, so an app wrote `text` and a peer wrote `text-runtime`
+    for one thing. A feature is named for the tag it ships.
+  - **The app crate mirrors:** `default = ["desktop", "clipboard", "hot-reload", "text", "image",
+    "svg", "vec", "field", "scroll", "input"]` with each family forwarded untouched, plus
+    `desktop`, `clipboard`, `hot-reload`, `tracy`, `devtools`, `a11y`. `core-default` — "core's
+    defaults, whatever they are today" — is gone, so a feature added to core can no longer silently
+    change what an app that asked for nothing gets. `hot-reload` is in the default set against the
+    plan's "opt-in" because the setup page teaches `.hot_reload(true)` as the normal debug
+    configuration; a default that contradicts the first page a reader copies is the table lying.
+  - **`scroll` is a split, not a flag on the tag alone.** `scroll=` on `<g>` has been refused since
+    the viewport became its own tag (`schema/mod.rs`: "`axis=` on `<scroll>`", pinned by
+    `table_tests.rs`). What remained was a *modularity* residue: `group/mod.rs` still lowers
+    `axis=` through `ScrollAxis`, `finalize_scroll` and `DEFAULT_OVERSCROLL`, all of which lived in
+    the viewport module. `scroll/mod.rs` now states the line — `axes` and `axis` are the box half
+    and compile whatever the features say; `channel` turned out to be viewport state wearing an
+    axis's name (it carries the reveal goal and the key motion) and moved below the line with the
+    component, its handle, bars, snap and clamps. `input` asks for `scroll` because it holds
+    `ScrollHandle`s for focus-reveal and autoscroll.
+  - **`svg` asks for `image`**, because an SVG is an image with a vector source and the tag builds
+    the image element. `vec` and `field` are leaves.
+  - Measured 2026-12-19, primitives: `--no-default-features` and each of the seven families alone
+    compile. Facade: `--no-default-features` and each family alone compile; `-p riode` still links
+    `parley`, `winit` and `image`, and `--no-default-features` links none of them.
+    `manifest-default-features` holds.
+  - **What is still not the app crate's:** `wgpu` and `platform-*` are not rows of this table, and
+    should not be. A backend is a *dependency choice* — `riode` + `riode-engine-wgpu` — because
+    features are additive: two engines enabled at once would link both, and a feature cannot say
+    "exactly one". The plan's `wgpu` row was the wrong shape for a swappable seam.
+  - Deferred out of this item: `publish = false` on the ten internal crates is C10's lint rule, and
+    `riode-devtools` still has to become the `devtools` feature's payload (C5).
+

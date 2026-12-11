@@ -56,7 +56,7 @@ pub mod syntax;
 pub mod wrap;
 
 // The stub engine's probes, gated to the configuration they describe: a build without a shaper.
-#[cfg(all(test, not(feature = "text-runtime")))]
+#[cfg(all(test, not(feature = "text")))]
 #[path = "stub_tests.rs"]
 mod stub_tests;
 
@@ -440,11 +440,11 @@ fn landed(paint: &LayerPaint, mode: riode_core::foundation::BlendMode) -> LayerP
 #[path = "interpolation_tests.rs"]
 mod interpolation_tests;
 
-#[cfg(all(test, feature = "text-runtime"))]
+#[cfg(all(test, feature = "text"))]
 #[path = "font_mutation_tests.rs"]
 mod font_mutation_tests;
 
-#[cfg(all(test, feature = "text-runtime"))]
+#[cfg(all(test, feature = "text"))]
 mod run_tests {
     use super::*;
     use riode_core::foundation::Constraints;

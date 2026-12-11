@@ -3,7 +3,7 @@
 
 use super::config::TextShapeParams;
 use super::layout::TextLayout;
-#[cfg(feature = "text-runtime")]
+#[cfg(feature = "text")]
 use super::shape::shape_at_width;
 use super::engine::ParleyEngine;
 use super::wrap::TextWrap;
@@ -17,7 +17,7 @@ use super::wrap::TextWrap;
 /// the caller caches the final balanced layout under the offered width, so
 /// this search runs only on a cache miss. Score is line-length raggedness
 /// (`max − min`); ties prefer the wider width for reflow stability.
-#[cfg(feature = "text-runtime")]
+#[cfg(feature = "text")]
 pub(crate) fn balance_best_width(
     engine: &ParleyEngine,
     fcx: &mut parley::FontContext,
@@ -64,7 +64,7 @@ pub(crate) fn balance_best_width(
 }
 
 /// Spread between the longest and shortest line of a layout.
-#[cfg(feature = "text-runtime")]
+#[cfg(feature = "text")]
 fn line_raggedness(layout: &TextLayout) -> f32 {
     let mut min = f32::INFINITY;
     let mut max = 0.0_f32;

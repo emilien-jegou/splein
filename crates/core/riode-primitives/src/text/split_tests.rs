@@ -99,7 +99,7 @@ fn empty_and_degenerate_inputs_split_to_nothing() {
 /// Real shaping: the boundaries fall on the same byte ranges the synthetic
 /// math predicts, with the shipped Inter face (feature-gated like the
 /// other shaping tests).
-#[cfg(feature = "text-runtime")]
+#[cfg(feature = "text")]
 #[test]
 fn shaped_words_match_the_synthetic_boundaries() {
     let ctx = super::super::TextContext::new();

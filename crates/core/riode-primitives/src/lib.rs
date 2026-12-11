@@ -41,7 +41,13 @@ pub mod primitives;
 pub mod props;
 
 pub mod config;
+// The tag families, one feature each, named for the tag (`roadmap/crate.md`, C9). Off, the tag is
+// gone rather than stubbed: `<field>` is a text-input box, and a build that draws no form has no
+// reason to carry one. `scroll` is the one split — see `scroll/mod.rs`: `<g>`'s axis model is a
+// property of the box and always compiles, the `<scroll>` component is the feature.
+#[cfg(feature = "field")]
 pub mod field;
+#[cfg(feature = "input")]
 pub mod input;
 pub mod drag_spec;
 pub mod drag_value;
@@ -53,11 +59,14 @@ pub mod property_syntax;
 pub mod group;
 pub mod image;
 pub mod scroll;
+#[cfg(feature = "svg")]
 pub mod svg;
+#[cfg(feature = "vec")]
 pub mod vector;
+#[cfg(feature = "vec")]
 #[path = "vector_anim.rs"]
 pub mod vector_anim;
-#[cfg(test)]
+#[cfg(all(test, feature = "vec"))]
 #[path = "vector_anim_tests.rs"]
 mod vector_anim_tests;
 pub mod text;
@@ -72,5 +81,6 @@ pub use group as g;
 pub use __riode_g_props as g_props;
 pub use group::{col, group, row, GroupElement};
 pub use image as img;
+#[cfg(feature = "vec")]
 pub use vector as vec;
 pub use text::text;

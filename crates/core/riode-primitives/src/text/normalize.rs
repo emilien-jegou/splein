@@ -1,13 +1,13 @@
 // Single responsibility: Line-ending normalization for the shaper input.
 
-#[cfg(feature = "text-runtime")]
+#[cfg(feature = "text")]
 /// Normalizes line endings (`\r\n` and lone `\r` become `\n`), returning the
 /// normalized text plus a map from each normalized byte offset (and one past
 /// the end) to the corresponding original byte offset.
 ///
 /// ASCII-only transformation: `\r` and `\n` are single bytes that never appear
 /// inside multibyte sequences, so offsets stay on char boundaries.
-#[cfg(feature = "text-runtime")]
+#[cfg(feature = "text")]
 pub(crate) fn normalize_line_endings(text: &str) -> (String, Vec<usize>) {
     let bytes = text.as_bytes();
     let mut normalized = String::with_capacity(text.len());

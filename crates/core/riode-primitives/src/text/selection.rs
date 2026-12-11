@@ -765,9 +765,9 @@ mod tests {
     }
 }
 
-// Shaping-dependent tests: the stub engine (no `text-runtime`) produces
+// Shaping-dependent tests: the stub engine (no `text`) produces
 // empty layouts, so anything needing real shaping gates on the feature.
-#[cfg(all(test, feature = "text-runtime"))]
+#[cfg(all(test, feature = "text"))]
 mod shaping_tests {
     use super::*;
     use crate::text::TextContext;
@@ -992,7 +992,7 @@ mod shaping_tests {
     }
 }
 
-#[cfg(all(test, feature = "text-runtime"))]
+#[cfg(all(test, feature = "text"))]
 mod span_band_tests {
     use super::shaping_tests::shape;
     use super::*;
@@ -1054,7 +1054,7 @@ mod span_band_tests {
     }
 }
 // Shaping-dependent, like the other text probes: the stub engine produces no clusters to anchor a
-// caret to, so this module is a `text-runtime` test rather than a test of the stub.
-#[cfg(all(test, feature = "text-runtime"))]
+// caret to, so this module is a `text` test rather than a test of the stub.
+#[cfg(all(test, feature = "text"))]
 #[path = "caret_anchor_tests.rs"]
 mod caret_anchor_tests;

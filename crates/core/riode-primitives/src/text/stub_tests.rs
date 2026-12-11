@@ -1,6 +1,6 @@
 // Responsibility: Pins the stub text engine's behaviour — empty, and quiet, never a panic.
 
-//! The `text-runtime` kill-switch selects a different engine, and until 2026-12-10 no build had ever
+//! The `text` kill-switch selects a different engine, and until 2026-12-10 no build had ever
 //! compiled it: the re-enabled dependency defaults in `audit.md` A18 kept the flag on, so the stub
 //! was unreachable rather than merely untested. "Content measures empty" was a comment.
 //!

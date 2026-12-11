@@ -27,49 +27,98 @@ mod imports {
     pub(super) use crate::view;
 }
 
-pub mod area;
+// ── The box half: a `<g>` is a viewport when it states an axis.
+//
+// These compile whatever the feature table says, because they are what a box *is*, not what a tag
+// adds: `group/mod.rs` lowers `axis=` through `ScrollAxis`, `finalize_scroll` and
+// `DEFAULT_OVERSCROLL` on the path every `<g>` takes. `<scroll>` is the tag — `scroll=` on `<g>` is
+// refused at the attribute table (`schema/mod.rs`, "`axis=` on `<scroll>`") — but the axis model
+// behind that tag is the box's.
 pub mod axes;
 pub mod axis;
-pub mod autoscroll;
-pub mod bindings;
-pub mod channel;
-pub mod clamp;
-mod clamp_install;
-mod drag;
-mod frame;
-pub mod gesture;
-pub mod handle;
-pub mod info;
-pub mod motion;
-mod release;
-pub mod report;
-pub mod snap;
-pub mod style;
-pub mod thumb;
-pub mod tracks;
-pub mod view;
-pub mod window;
 
 pub use axes::ScrollAxes;
-pub use channel::ScrollAxisChannel;
 pub use axis::{finalize_scroll, AxisSettlement, ScrollAxis};
-pub use handle::{use_scroll, ScrollHandle, ScrollViewport, ScrollerStyle};
-pub use style::{default_scroller_style, set_default_scroller_style, ScrollDevice};
-pub use area::{scroll_area, ScrollArea, SCROLL_AREA};
-pub use tracks::{ScrollTrack, TrackEdit};
-pub use window::{
-    open_extent, Coord, CoordRange, Edge, ExtentAxis, Grow, Reach, ScrollWindow, Span,
-};
-pub use report::{OnScroll, ScrollOffsets};
-pub use info::{ScrollInfo, ScrollInfoExt};
-pub use motion::{Regime, Release, ScrollMotion};
-pub use snap::{ScrollSnap, SnapGeometry};
-pub use view::{ScrollView, ScrollViewProps, ScrollViewPropsBuilder};
 
 /// How far past its content a viewport may be dragged when it does not bounce.
 pub const DEFAULT_OVERSCROLL: f32 = 512.0;
 /// One wheel line, and one arrow press, in logical px.
 pub const SCROLL_LINE: f32 = 40.0;
+
+// ── The viewport half: the `<scroll>` component and everything it drives.
+//
+// Feature `scroll`. Off, the vocabulary still lays out a scrolling box and still refuses `scroll=`
+// on `<g>`; what it does not ship is the component, its handle, its bars, its snap and its
+// clamps. A peer with no viewport — a list, a table, a form kit — draws none of it.
+#[cfg(feature = "scroll")]
+pub mod area;
+#[cfg(feature = "scroll")]
+pub mod autoscroll;
+#[cfg(feature = "scroll")]
+pub mod bindings;
+// `ScrollAxisChannel` reads like box model and is not: it carries the reveal goal and the key
+// motion, so it is viewport state that happens to be shaped like an axis.
+#[cfg(feature = "scroll")]
+pub mod channel;
+#[cfg(feature = "scroll")]
+pub use channel::ScrollAxisChannel;
+#[cfg(feature = "scroll")]
+pub mod clamp;
+#[cfg(feature = "scroll")]
+mod clamp_install;
+#[cfg(feature = "scroll")]
+mod drag;
+#[cfg(feature = "scroll")]
+mod frame;
+#[cfg(feature = "scroll")]
+pub mod gesture;
+#[cfg(feature = "scroll")]
+pub mod handle;
+#[cfg(feature = "scroll")]
+pub mod info;
+#[cfg(feature = "scroll")]
+pub mod motion;
+#[cfg(feature = "scroll")]
+mod release;
+#[cfg(feature = "scroll")]
+pub mod report;
+#[cfg(feature = "scroll")]
+pub mod snap;
+#[cfg(feature = "scroll")]
+pub mod style;
+#[cfg(feature = "scroll")]
+pub mod thumb;
+#[cfg(feature = "scroll")]
+pub mod tracks;
+#[cfg(feature = "scroll")]
+pub mod view;
+#[cfg(feature = "scroll")]
+pub mod window;
+
+#[cfg(feature = "scroll")]
+pub use handle::{use_scroll, ScrollHandle, ScrollViewport, ScrollerStyle};
+#[cfg(feature = "scroll")]
+pub use style::{default_scroller_style, set_default_scroller_style, ScrollDevice};
+#[cfg(feature = "scroll")]
+pub use area::{scroll_area, ScrollArea, SCROLL_AREA};
+#[cfg(feature = "scroll")]
+pub use tracks::{ScrollTrack, TrackEdit};
+#[cfg(feature = "scroll")]
+pub use window::{
+    open_extent, Coord, CoordRange, Edge, ExtentAxis, Grow, Reach, ScrollWindow, Span,
+};
+#[cfg(feature = "scroll")]
+pub use report::{OnScroll, ScrollOffsets};
+#[cfg(feature = "scroll")]
+pub use info::{ScrollInfo, ScrollInfoExt};
+#[cfg(feature = "scroll")]
+pub use motion::{Regime, Release, ScrollMotion};
+#[cfg(feature = "scroll")]
+pub use snap::{ScrollSnap, SnapGeometry};
+#[cfg(feature = "scroll")]
+pub use view::{ScrollView, ScrollViewProps, ScrollViewPropsBuilder};
+
+#[cfg(feature = "scroll")]
 pub(crate) const THUMB_MIN: f32 = 24.0;
 pub(crate) const THUMB_WIDTH: f32 = 8.0;
 /// The thumb's width while the pointer is over the bar: macOS thickens the overlay once it is
