@@ -1,9 +1,13 @@
-# rstml
+# riode-rsx
 
-This is the Riode-maintained fork of upstream `rstml` 0.12.1. Riode's RSX
-parser requires exposed `@name` attributes and inline conditional attributes
-to be represented in the parser AST rather than rewritten before parsing.
-The fork retains the upstream MIT license; see `LICENSE`.
+The official crate is [`rstml`](https://github.com/rs-tml/rstml) — use that one unless you are building
+Riode. Forked from `rstml` (MIT). This fork is Apache-2.0.
+
+## Why the fork exists
+
+Riode's RSX parser requires exposed `@name` attributes and inline conditional attributes to be
+represented in the parser AST rather than rewritten before parsing — a `view!` that has to strip and
+re-parse its own tokens cannot report an error at the right span. Forked from `rstml` 0.12.1.
 
 [![crates.io page](https://img.shields.io/crates/v/rstml.svg)](https://crates.io/crates/rstml)
 [![docs.rs page](https://docs.rs/rstml/badge.svg)](https://docs.rs/rstml/)

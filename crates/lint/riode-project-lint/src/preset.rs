@@ -48,14 +48,24 @@ pub(crate) fn riode_preset() -> Config {
         feature_opt_out_roots: vec!["crates/riode/Cargo.toml".into()],
         crate_owners: crate_owners(),
         ladder: ladder(),
-        // One licence, stated once in `[workspace.package]` (`Cargo.toml`). `maio` is the exception:
-        // a standalone asset engine for projects that never heard of riode, so it ships under
-        // Apache-2.0 and spells that out — inheriting would quietly give it the workspace's.
+        // One licence, stated once in `[workspace.package]` (`Cargo.toml`). Two families are the
+        // exception but for different reasons, and neither may inherit — inheriting would quietly
+        // give them the workspace's licence:
+        //
+        // - `maio` is a standalone asset engine for projects that never heard of riode.
+        // - `riode-rsx` is a fork of the MIT `rstml`, relicensed Apache-2.0 (`LICENSE-MIT` keeps the
+        //   upstream notice beside it).
         crate_license: "OSL-3.0".into(),
-        license_overrides: vec![LicenseOverride {
-            prefix: "crates/maio".into(),
-            license: "Apache-2.0".into(),
-        }],
+        license_overrides: vec![
+            LicenseOverride {
+                prefix: "crates/maio".into(),
+                license: "Apache-2.0".into(),
+            },
+            LicenseOverride {
+                prefix: "crates/primitives/rsx".into(),
+                license: "Apache-2.0".into(),
+            },
+        ],
         publish_crates: vec!["crates/riode".into(), "crates/primitives".into()],
         publish_families: publish_families(),
         paint_family_roots: vec!["crates/core/riode-core/src".into()],
