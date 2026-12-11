@@ -54,6 +54,8 @@ fn wheel_at(x: f32, y: f32) -> WheelInfo {
         delta_x: 0.0,
         delta_y: -40.0,
         phase: GesturePhase::Moved,
+        precise: false,
+        release: None,
         shift: false,
         alt: false,
         ctrl: false,

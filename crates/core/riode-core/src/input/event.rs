@@ -353,6 +353,21 @@ pub struct WheelInfo {
     pub delta_y: f32,
     /// Where this gesture is in its life. `Moved` for a wheel notch, which has no phases.
     pub phase: GesturePhase,
+    /// What made this delta.
+    ///
+    /// A notched wheel reports lines and has no phases at all; a trackpad reports the finger's own
+    /// distance and reports its phases. The two want to be taken differently — one is a request to
+    /// travel, the other already *is* the travel — so the viewport cannot guess it, and this is the
+    /// word it reads.
+    pub precise: bool,
+    /// How fast the gesture was travelling when it lifted, in window px per second and in the sign
+    /// of `delta_*`, on the `Ended` event only.
+    ///
+    /// `None` for a notched wheel, which has no lift to coast from, and for a gesture that ended at
+    /// rest. This is the inertia macOS delivers as further events and a Wayland client never sees:
+    /// the platform layer measures it so the viewport does not have to guess a speed from a delta
+    /// it was handed without a clock.
+    pub release: Option<Point>,
     /// Whether the platform reported modifiers at the time of the event.
     pub shift: bool,
     pub alt: bool,

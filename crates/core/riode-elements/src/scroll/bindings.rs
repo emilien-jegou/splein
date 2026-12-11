@@ -105,30 +105,14 @@ impl ScrollBindings {
     /// invisible (dropped by the bridge) or a nudge of zero.
     pub(super) fn wheel(&self, wheel: &WheelInfo) -> Propagation {
         if wheel.phase.is_end() {
-            // The fingers lifted. A gesture that pulled this axis into its band is now a *release*,
-            // and a release springs — that is the whole of the rubber band's return trip. Without
-            // this the band is where the content stays, which is what a trackpad scrolled past the
-            // top used to do. A gesture that ended inside the bounds has nothing to return, so it
-            // still belongs to whatever encloses this viewport.
-            let mut banded = false;
-            for channel in self.enabled() {
-                let mut motion = channel.motion.borrow_mut();
-                let was = motion.regime;
-                motion.spring_back();
-                banded |= motion.regime != was;
-                self.publish(channel, &motion);
-            }
-            return if banded {
-                Propagation::Stop
-            } else {
-                Propagation::Bubble
-            };
+            // The fingers lifted: a band springs home, or a coast begins (`release::end`).
+            return release::end(self, wheel);
         }
         let mut moved = false;
         match (self.axes.x, self.axes.y) {
             (true, true) => {
-                moved |= self.pull(&self.x, wheel.delta_x, wheel.phase);
-                moved |= self.pull(&self.y, wheel.delta_y, wheel.phase);
+                moved |= self.pull(&self.x, wheel.delta_x, wheel.phase, wheel.precise);
+                moved |= self.pull(&self.y, wheel.delta_y, wheel.phase, wheel.precise);
             }
             (true, false) => {
                 // A sideways strip answers a plain vertical wheel too: a wheel-only mouse cannot
@@ -138,9 +122,9 @@ impl ScrollBindings {
                 } else {
                     wheel.delta_y
                 };
-                moved |= self.pull(&self.x, delta, wheel.phase);
+                moved |= self.pull(&self.x, delta, wheel.phase, wheel.precise);
             }
-            (false, true) => moved |= self.pull(&self.y, wheel.delta_y, wheel.phase),
+            (false, true) => moved |= self.pull(&self.y, wheel.delta_y, wheel.phase, wheel.precise),
             (false, false) => {}
         }
         if moved {
@@ -162,6 +146,7 @@ impl ScrollBindings {
         channel: &ScrollAxisChannel,
         delta: f32,
         phase: GesturePhase,
+        precise: bool,
     ) -> bool {
         if !delta.is_finite() || delta == 0.0 {
             return false;
@@ -182,7 +167,12 @@ impl ScrollBindings {
             // over from the previous streak cannot swallow this gesture's first notch.
             motion.target = motion.x;
         }
-        motion.pull(-delta, LAMBDA_WHEEL, span);
+        if precise {
+            // The finger's own distance: placed on arrival, the way a drag places it.
+            motion.track(-delta, span);
+        } else {
+            motion.pull(-delta, LAMBDA_WHEEL, span);
+        }
         true
     }
 

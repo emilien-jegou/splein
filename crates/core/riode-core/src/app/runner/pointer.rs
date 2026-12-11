@@ -39,6 +39,11 @@ pub struct PointerBridge {
     wheel: WheelAccel,
     /// When the previous notched (line) wheel event arrived, for that rate.
     last_notch: Option<std::time::Instant>,
+    /// When the previous *precise* delta arrived, for the gesture's speed.
+    last_precise: Option<std::time::Instant>,
+    /// The running speed of a precise gesture, in the platform's delta sign and px/s. This is what a
+    /// lift coasts from.
+    precise_speed: (f32, f32),
 }
 
 impl Default for PointerBridge {
@@ -55,6 +60,8 @@ impl PointerBridge {
             modifiers: Modifiers::default(),
             wheel: WheelAccel::new(),
             last_notch: None,
+            last_precise: None,
+            precise_speed: (0.0, 0.0),
         }
     }
 
@@ -191,17 +198,18 @@ impl PointerBridge {
         // A notched wheel is the only input whose *rate* has to be read, and the clock is the one
         // thing this file has that a conversion function cannot: one reading per event, so the
         // conversion below stays a pure function of the event, the display and the gap.
-        let gap = match delta {
-            MouseScrollDelta::LineDelta(..) => {
-                let now = std::time::Instant::now();
-                self.last_notch
-                    .replace(now)
-                    .map(|previous| now.duration_since(previous).as_secs_f32())
-            }
-            MouseScrollDelta::PixelDelta(..) => None,
+        let now = std::time::Instant::now();
+        let gap_of = |last: &mut Option<std::time::Instant>| {
+            last.replace(now)
+                .map(|previous| now.duration_since(previous).as_secs_f32())
+        };
+        let (gap, precise) = match delta {
+            MouseScrollDelta::LineDelta(..) => (gap_of(&mut self.last_notch), false),
+            MouseScrollDelta::PixelDelta(..) => (gap_of(&mut self.last_precise), true),
         };
         let (dx, dy) = self.wheel_px(delta, scale, gap);
         let phase = scroll_phase(phase);
+        let release = self.lift(precise, phase);
         // A zero-delta event is normally noise, but an ended gesture carries no delta and is the only
         // word the viewport gets that the fingers have lifted. Dropping it here is what made a
         // touchpad streak indistinguishable from a wheel notch.
@@ -214,6 +222,8 @@ impl PointerBridge {
             delta_x: dx,
             delta_y: dy,
             phase,
+            precise,
+            release,
             shift,
             alt,
             ctrl,
@@ -335,7 +345,31 @@ fn to_logical(position: winit::dpi::PhysicalPosition<f64>, scale: f64) -> Point 
     Point::new(narrow::factor(position.x / scale), narrow::factor(position.y / scale))
 }
 
+/// Longest gap a speed is measured over, in seconds. A gesture that pauses is not a slow gesture,
+/// and dividing a delta by a long gap would report a speed it never had.
+const SPEED_GAP: f32 = 0.08;
+/// τ = 50 ms for the running speed: two or three events of a flick are enough to read it.
+const SPEED_LAMBDA: f32 = 20.0;
+/// Ceiling on a measured speed, in px/s. Past this the number is a driver artefact, and a coast
+/// invented from it would be a scroll nobody asked for.
+const SPEED_CAP: f32 = 8_000.0;
+
 impl PointerBridge {
+    /// What a lifted precise gesture coasts at, in the sign of `delta_*`, measured over the events
+    /// it already delivered.
+    ///
+    /// `None` for a wheel — a wheel has no lift, which is why a notched roll ends on silence
+    /// (`ScrollMotion::WHEEL_QUIET`) — and for a finger that stopped before letting go.
+    fn lift(&mut self, precise: bool, phase: GesturePhase) -> Option<Point> {
+        if !precise || !phase.is_end() {
+            return None;
+        }
+        let (x, y) = std::mem::replace(&mut self.precise_speed, (0.0, 0.0));
+        self.last_precise = None;
+        let moving = x.hypot(y) > 0.0;
+        moving.then(|| Point::new(x, y))
+    }
+
     /// One wheel event's delta, in the engine's logical px.
     ///
     /// The two winit deltas arrive in different units and each needs one conversion:
@@ -350,6 +384,27 @@ impl PointerBridge {
     ///   on Linux. A notch is three lines of a 16 px line — 48 px — times the gain of the roll's own
     ///   rate ([`WheelAccel`]), which is macOS's curve. A precise delta is never gained: it already
     ///   *is* the gesture, at the finger's own distance.
+    ///
+    /// Keeps the running speed of a precise gesture, which is what a lift coasts from.
+    ///
+    /// An exponential average of the per-event speed, so one jittery sample cannot become the coast
+    /// a whole gesture ends on. Only gaps short enough to be motion contribute: a pause is not a
+    /// slow gesture, and dividing by it would report a speed that never happened.
+    fn track_speed(&mut self, dx: f32, dy: f32, gap: Option<f32>) {
+        let Some(gap) = gap.filter(|gap| *gap > 0.0 && *gap <= SPEED_GAP) else {
+            return;
+        };
+        if dx == 0.0 && dy == 0.0 {
+            return;
+        }
+        let blend = 1.0 - (-SPEED_LAMBDA * gap).exp();
+        for (speed, delta) in [(&mut self.precise_speed.0, dx), (&mut self.precise_speed.1, dy)] {
+            let instantaneous = delta / gap;
+            *speed += (instantaneous - *speed) * blend;
+            *speed = speed.clamp(-SPEED_CAP, SPEED_CAP);
+        }
+    }
+
     fn wheel_px(&mut self, delta: MouseScrollDelta, scale: f64, gap: Option<f32>) -> (f32, f32) {
         match delta {
             MouseScrollDelta::LineDelta(x, y) => {
@@ -361,10 +416,9 @@ impl PointerBridge {
                 // cannot amplify the first notch after it.
                 self.wheel.reset();
                 self.last_notch = None;
-                (
-                    narrow::factor(pos.x / scale),
-                    narrow::factor(pos.y / scale),
-                )
+                let (dx, dy) = (narrow::factor(pos.x / scale), narrow::factor(pos.y / scale));
+                self.track_speed(dx, dy, gap);
+                (dx, dy)
             }
         }
     }

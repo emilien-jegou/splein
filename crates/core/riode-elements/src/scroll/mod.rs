@@ -41,6 +41,7 @@ pub mod gesture;
 pub mod handle;
 pub mod info;
 pub mod motion;
+mod release;
 pub mod report;
 pub mod snap;
 pub mod thumb;

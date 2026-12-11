@@ -671,7 +671,11 @@ Ten page defects came out of the half that had never been compiled:
   deltas, the phase and the chaining, but a reader who wonders why a slow roll and a flick of the
   same hand travel differently has nothing to read. One sentence per fact: the gain, that it is
   inferred from the rate and never declared, and that a touchpad is exempt because its delta already
-  is the finger's own distance. No new spelling.
+  is the finger's own distance. No new spelling. The trackpad half wants two more sentences
+  (2026-12-10): a precise delta is *placed* — the content sits under the finger, it is not smoothed
+  into a gesture — and the lift coasts from the speed it measured, so a flick travels past the point
+  where the fingers left the glass. Both are `WheelInfo` fields (`precise`, `release`), and a page
+  teaching the deltas is where they belong.
 - [ ] **`50Performance` — boxes of one programme are one draw.** `batching.md` closed (2026-12-10):
   the material-surface instance lane landed, so a batch of same-programme boxes is one
   `pass.draw(0..6, 0..n)` over consecutive ring slots addressed by `@builtin(instance_index)`, and

@@ -223,6 +223,29 @@ impl ScrollMotion {
         self.regime = self.glide(Regime::Smooth);
     }
 
+    /// Moves the offset by one *precise* delta: placed, not amortised.
+    ///
+    /// A notched wheel asks for a place and has to be smoothed into a gesture, which is what
+    /// [`Self::pull`] and `LAMBDA_WHEEL` are for. A trackpad reports the finger's own distance, so
+    /// there is nothing to smooth: the content goes where the hand went, in the frame the event
+    /// arrives — the same thing [`crate::scroll::drag`] does with a drag, because a two-finger
+    /// gesture and a drag are the same input wearing two names. Apple's own scrolling behaves this
+    /// way; the glide a trackpad shows is momentum *after* the lift, which is a fling.
+    ///
+    /// The aim may still leave the bounds, so an overscroll is a band that [`Self::spring_back`]
+    /// returns when the lift arrives.
+    pub fn track(&mut self, dx: f32, span: f32) {
+        if self.regime != Regime::Smooth {
+            self.target = self.x;
+        }
+        let aim = (self.target + dx).clamp(self.x - span, self.x + span);
+        self.x = aim;
+        self.target = aim;
+        self.pulling = true;
+        self.band_idle = 0.0;
+        self.regime = self.glide(Regime::Smooth);
+    }
+
     /// Aims at a position: wheel, keys or a reveal.
     ///
     /// The target is *not* clamped here: a reveal can be asked for before the first layout pass knows

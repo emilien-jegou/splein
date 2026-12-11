@@ -63,6 +63,8 @@ fn wheel(dx: f32, dy: f32) -> WheelInfo {
         delta_x: dx,
         delta_y: dy,
         phase: GesturePhase::Moved,
+        precise: false,
+        release: None,
         shift: false,
         alt: false,
         ctrl: false,
@@ -70,6 +72,8 @@ fn wheel(dx: f32, dy: f32) -> WheelInfo {
     }
 }
 
+/// The same event from a trackpad: a precise delta, which is the finger's own distance.
+/// The lift, carrying the speed the finger was still travelling at.
 fn wheel_with(dx: f32, dy: f32, phase: GesturePhase) -> WheelInfo {
     WheelInfo {
         phase,
@@ -257,3 +261,6 @@ fn a_wheel_at_the_top_passes_through_when_the_viewport_does_not_bounce() {
     assert_eq!(b.wheel(&wheel(0.0, 5.0)), Propagation::Bubble);
     assert_eq!(y.motion.borrow().regime, Regime::Idle);
 }
+
+#[path = "bindings_precise_tests.rs"]
+mod bindings_precise_tests;

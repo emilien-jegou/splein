@@ -58,38 +58,6 @@ and `Tiles` may not come back as a tag, an element, a `_attr` macro or a prelude
 
 ## macOS parity
 
-- [ ] 🌀 **A precise delta is damped like a notch, so the content trails the finger.** Every wheel
-  event becomes an aim `LAMBDA_WHEEL`'s 100 ms short of it — a rate chosen to make a *notched* wheel
-  read as one gesture — and a trackpad uses the same path. A trackpad's deltas already *are* the
-  finger's own distance, so macOS applies them as they arrive: the content sits under the finger.
-  Ours trails it by the time constant, on every two-finger scroll.
-  - Why: the largest remaining difference in feel on the input the platform is mostly used with, and
-    it is not a constant to retune — a notch wants amortising and a finger does not, so no single λ
-    is right for both.
-  - Where: `input/event.rs` (`WheelInfo`), `runner/pointer.rs` (the only place that knows which
-    variant arrived), `scroll/bindings.rs::pull` (the λ it passes), `scroll/motion.rs`
-    (`LAMBDA_WHEEL` and a second, shorter rate).
-  - Gate: a probe over `ScrollMotion` — one precise delta stream lands within a few px of the
-    gesture's own distance in the frame it arrives, while a notched stream is still amortised over
-    its λ.
-  - Needs: a word on `WheelInfo` for "this is already precise". That is public input surface, so it
-    is a decision first: `precise: bool`, or a second event kind.
-
-- [ ] 🌀 **A lifted trackpad does not coast.** macOS keeps sending events after the fingers lift, in
-  its momentum phase; Wayland's protocol has no such event, and a client sees axis events only while
-  the fingers move. So a two-finger flick here stops exactly where the fingers stopped. The fling
-  machinery is already in `ScrollMotion` (`release`, `fling`, `LAMBDA_FLING`) but only a *drag*
-  reaches it — an ended wheel gesture only springs a band back.
-  - Why: a coast is most of what makes a trackpad scroll a long page feel right, and it is the
-    difference between a flick and a drag on a wheel-less machine.
-  - Where: `scroll/bindings.rs::wheel` (the `is_end` arm), which would need the gesture's release
-    velocity; `runner/pointer.rs` already sees both the deltas and their timing.
-  - Gate: a gesture whose last events carry a measurable speed lands strictly further than the same
-    gesture released from rest, and a gesture that ends against a bound still springs instead of
-    flinging.
-  - Needs: a velocity on the ended event, or a second event kind — public input surface, and a
-    decision before an implementation.
-
 - [?] 🧭 **`LINES_TO_PX = 48` is a judgement, not a measurement.** One notch is three lines of a 16 px
   line, which is what a macOS app with a 16 px font scrolls. The number matches the platform's own
   arithmetic only for that line height; a platform layer that reports the app's real line height
@@ -122,6 +90,18 @@ tree.
 
 ## Decisions that bind
 
+- A precise delta is **placed**, a wheel notch is **amortised**. They are different questions: a
+  notch asks for a place (`pull` + `LAMBDA_WHEEL`'s 100 ms), and a finger *is* the distance, so
+  `ScrollMotion::track` sets `x` and `target` on arrival — the same thing `scroll/drag.rs` does for
+  a drag. `WheelInfo.precise` is the word the platform layer says, and `bindings::pull` is the one
+  place that chooses between the two.
+- A coast is measured **in the platform layer, on the lift**. The fling machinery was already in
+  `ScrollMotion`; what was missing was a speed, and only `runner/pointer.rs` sees both the deltas
+  and their timing. `WheelInfo.release` carries px/s on the `Ended` event only — a wheel has no
+  lift, which is why a notched roll still ends on `WHEEL_QUIET`. Below `COAST_FLOOR` (250 px/s)
+  nothing coasts: a finger that stopped before letting go ended at rest. An axis pulled past its
+  bound springs instead of coasting — the band has something to return and a coast would send it
+  further out.
 - Virtualisation gets no primitive. The up channel is measurement (`clamp.rs::resolve` derives
   `max` from `content.rect()`, so a box that states its extent hands the viewport its `max` with
   no wiring) and the down channel is `Context<T>` plus `Prop::Context`; the concept is "the

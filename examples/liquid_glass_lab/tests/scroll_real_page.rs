@@ -206,6 +206,8 @@ fn wheel(aim: Point, delta_y: f32, phase: GesturePhase) -> Input {
         delta_x: 0.0,
         delta_y,
         phase,
+        precise: false,
+        release: None,
         shift: false,
         alt: false,
         ctrl: false,
