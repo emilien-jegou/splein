@@ -23,7 +23,7 @@ riode-engine-wgpu = { path = ".", features = ["probe"] }
 # The concrete paints, for the tests that compose a real chain (a blur to trace, a shadow to
 # bound). The library never names one — it compiles whatever passes it is handed, through
 # `riode-render-contract`.
-riode-primitives = { path = "../../core/riode-primitives", version = "0.2.0" }
+riode-primitives = { path = "../../core/riode-primitives", version = "0.2.0", default-features = false }
 # `tests/foreign_surface.rs` plays a platform backend, which describes its surface with these
 # traits — the seam this crate's surface door is spelled in. Same 0.6 line wgpu resolves, so the
 # traits are one trait.

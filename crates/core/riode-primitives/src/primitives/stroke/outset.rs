@@ -58,7 +58,7 @@ pub struct OutsetStroke {
 impl OutsetStroke {
     pub fn new(width: f32, color: impl Into<Color>, gap: f32) -> Self {
         Self {
-            width: width.into(),
+            width,
             color: color.into(),
             gap: gap.max(0.0),
             radius: 0.0,

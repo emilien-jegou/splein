@@ -156,18 +156,19 @@ Two different questions, and a crate can pass one and fail the other. Both are n
     `--features devtools,a11y` builds both; `cargo build -p riode-primitives --no-default-features
     --features input` excludes parley. `manifest-default-features` holds on every new edge.
 
-- [ ] 🧱 **C1 — `elements`, `primitives`, `input`, `widgets` and the image pipeline are one crate:
-  `riode-primitives`.** `tags/` (g, group, col, row, scroll, text, img, svg, vec), `paint/` (fill,
-  gradient, glass, shadow, blur, stroke, mask, effects, shapes), `input/` (focus, keymap, chord,
-  roving, scope, reveal, autoscroll, theme), `field/`, `image/` (C11).
+- [ ] 🧱 **C1 — the remaining half: `input`, `widgets/field`, and the call sites.** `elements` has merged
+  into `riode-primitives`: the tags (`group`, `text`, `scroll`, `image`, `svg`, `vector`), the assets and
+  the feature switches live there now, and `riode-elements` is a `pub use riode_primitives::*` door.
+  What is left is the other side of the same move — `crates/ui/riode-input/src/*` and
+  `widgets/field` still stand alone, and every caller still says `riode_elements::`.
   - Why: the doubled path `riode_primitives::primitives::fill::Gradient` is emitted into a *caller's*
-    code by elements' own emitter, and each crate takes the other as a dev-dependency only so its tests
-    can spell a tag — mutual dev-dependencies are a crate cut in half.
-  - Where: `crates/core/riode-elements/src/{group,image,scroll,text}`,
-    `crates/core/riode-primitives/`, `crates/ui/riode-input/src/*`,
-    `crates/core/riode-widgets/src/field`.
-  - Gate: no `riode_elements`/`riode_input`/`riode_primitives::primitives` path outside the products'
-    own names; the probes under `riode-elements/tests/` pass under `riode-primitives`; lint at baseline.
+    code by the vocabulary's own emitter, and `riode-primitives` used to take `riode-elements` as a
+    dev-dependency only so its tests could spell a tag — a crate cut in half.
+  - Where: `crates/ui/riode-input/src/*` → `riode-primitives/src/input/` (feature `input`);
+    `crates/core/riode-widgets/src/field` → `riode-primitives/src/field/` (feature `field`);
+    then `riode_elements::` → `riode_primitives::` at every call site, and the shim deleted.
+  - Gate: no `riode_elements`/`riode_input` path in the tree; the shim crate is gone from the workspace;
+    the probes under `riode-elements/tests/` moved and pass against `riode-primitives`; lint at baseline.
 
 - [ ] 🧱 **C11 — `riode-image-assets` and `elements/tasks` dissolve into the `<img>` tag.**
   `loader.rs` (214 lines, `load_asset`) is called by *generated code* — `::riode::image::load_asset(…)`,

@@ -4269,22 +4269,11 @@ dependencies = [
 name = "riode-elements"
 version = "0.2.0"
 dependencies = [
- "fontique",
- "parking_lot",
- "parley",
  "riode-core",
  "riode-elements-macros",
- "riode-elements-tasks",
- "riode-grammar",
  "riode-macro-support",
  "riode-macros",
  "riode-primitives",
- "riode-primitives-grammar",
- "riode-prop-macros",
- "rustc-hash 2.1.3",
- "smallvec",
- "tracing",
- "unicode-segmentation",
 ]
 
 [[package]]
@@ -4420,13 +4409,22 @@ name = "riode-primitives"
 version = "0.2.0"
 dependencies = [
  "bon",
+ "fontique",
+ "parking_lot",
+ "parley",
  "riode-core",
- "riode-elements",
  "riode-elements-macros",
+ "riode-elements-tasks",
  "riode-grammar",
+ "riode-macro-support",
+ "riode-macros",
  "riode-primitives-grammar",
  "riode-prop-macros",
  "riode-render-contract",
+ "rustc-hash 2.1.3",
+ "smallvec",
+ "tracing",
+ "unicode-segmentation",
 ]
 
 [[package]]

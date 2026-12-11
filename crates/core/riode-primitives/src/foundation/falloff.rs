@@ -4,11 +4,12 @@
 ///
 /// Replaces the CSS "stack N shadows" hack with a single curve: the renderer
 /// blurs once, then remaps the blurred coverage through the curve's LUT.
-#[derive(Copy, Clone, Debug, PartialEq)]
+#[derive(Copy, Clone, Debug, Default, PartialEq)]
 pub enum FalloffCurve {
     /// Uniform coverage (legacy box-blur look).
     Linear,
     /// Crisp contact, dissolves outward (the natural default).
+    #[default]
     EaseOut,
     /// Soft contact, tighter far edge.
     EaseIn,
@@ -59,12 +60,6 @@ impl FalloffCurve {
             *v = coverage_byte(self.shape(i as f32 / 255.0));
         }
         out
-    }
-}
-
-impl Default for FalloffCurve {
-    fn default() -> Self {
-        Self::EaseOut
     }
 }
 

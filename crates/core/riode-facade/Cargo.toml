@@ -38,7 +38,7 @@ riode-elements-macros = { path = "../riode-elements/macros", version = "0.2.0" }
 riode-prop-macros = { path = "../riode-elements/prop-macros", version = "0.2.0" }
 riode-input = { path = "../../ui/riode-input", version = "0.2.0", default-features = false }
 riode-a11y = { path = "../riode-a11y", version = "0.1.0", default-features = false, optional = true }
-riode-primitives = { path = "../riode-primitives", version = "0.2.0" }
+riode-primitives = { path = "../riode-primitives", version = "0.2.0", default-features = false }
 riode-image-assets = { path = "../riode-image-assets", version = "0.2.0" }
 
 [lints]

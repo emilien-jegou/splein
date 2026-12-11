@@ -26,7 +26,7 @@ a11y = ["riode/a11y"]
 
 [dependencies]
 riode = { path = "../riode-facade", version = "0.2.0" }
-riode-primitives = { path = "../riode-primitives", version = "0.2.0" }
+riode-primitives = { path = "../riode-primitives", version = "0.2.0", default-features = false }
 riode-engine-wgpu = { path = "../../engines/riode-engine-wgpu", version = "0.2.0" }
 # The paint contract, so a platform backend composing over this image's paints asks *this image*
 # what a paint composes to (`src/lib.rs`, the `contract` module).

@@ -255,7 +255,7 @@ fn fold(
     op: riode_primitives_grammar::mask::Op,
     term: riode_primitives_grammar::mask::Term,
 ) -> riode_core::foundation::Mask {
-    use riode_primitives_grammar::mask::{Op, Term};
+    use riode_primitives_grammar::mask::Term;
     match term {
         Term::Box { radius, feather } => combine(mask, op, boxed_stage(radius, feather)),
         Term::Ellipse { feather } => combine(mask, op, ellipse_stage(feather)),

@@ -108,10 +108,9 @@ C14 (the four `riode = { package = "riode-core" }` aliases, 599 uses), C13 (two 
 owners, the six paint grammar families to `riode-primitives/grammar`) landed 2026-12-18 and have left
 this file. What remains:
 
-1. **C1 + C4**, files only: move the directories — `widgets`' `field/` lands where it belongs, which is
-   why C4 rides this step and not an earlier one: the boxes wrap the editable run that lives in
-   `elements` today, so folding them into `primitives` alone would add a runtime dependency on
-   elements. Keep every crate name and `pub use` path alive by re-exporting. No call site changes.
+1. **C1 + C4**, files only: `elements` has landed inside `riode-primitives` (the shim keeps
+   `riode_elements::` alive); what is left is moving `input` and `widgets`' `field/` in, and dropping
+   the widget crate from the workspace.
 2. **C2 + C8** on top: collapse the two macro crates now that their tables are one crate's, rename the
    parser while its manifest is open, and drop `riode-widgets` from the workspace.
 3. **C1**, paths: rewrite `riode_elements::` → `riode_primitives::`, then delete the shims from step 2.

@@ -1,41 +1,19 @@
-// Responsibility: Exposes element-owned APIs and shared syntax helpers.
+// Responsibility: Keeps the `riode_elements` crate name alive as a re-export of `riode-primitives`,
+// so the merge landed without touching a call site.
 
-pub use riode_elements_macros::view;
+//! The retired name, kept as a door onto [`riode_primitives`].
+//!
+//! `riode-elements` and `riode-primitives` were one vocabulary cut in two by a macro constraint that
+//! did not need a runtime split (`roadmap/crate.md`, C1). The code moved; this crate is what remains,
+//! and it exists so the tree keeps compiling while the call sites move in a separate commit — a
+//! rename that also moves code is a diff nobody can review.
+//!
+//! Everything here is a re-export, and it is a glob on purpose. A named list would have to be kept in
+//! step with `riode-primitives` by hand, and the failure mode is silent: a name the list forgot is a
+//! call site that stops compiling only when someone writes it. The glob also carries the macro
+//! namespace, which is where `#[macro_export]` puts `__riode_text_fw_prop` and the rest.
+//!
+//! Nothing may be *defined* here. A definition would be a second owner for a name `riode-primitives`
+//! already answers, which is the one thing this crate exists not to become.
 
-#[doc(hidden)]
-pub mod __private {
-    pub use crate::__riode_define_blend_prop as define_blend_prop;
-    pub use crate::__riode_define_color_prop as define_color_prop;
-    pub use riode_prop_macros::parse_prop;
-}
-
-pub mod config;
-pub mod drag_spec;
-pub mod drag_value;
-pub mod gesture;
-// Before `group`: the shared prop macros (`enum_prop!`) that group's syntax
-// files spell through must be defined first — macro_rules resolve in
-// declaration order.
-#[doc(hidden)]
-pub mod property_syntax;
-pub mod group;
-pub mod image;
-pub mod scroll;
-pub mod svg;
-pub mod vector;
-#[path = "vector_anim.rs"]
-pub mod vector_anim;
-#[cfg(test)]
-#[path = "vector_anim_tests.rs"]
-mod vector_anim_tests;
-pub mod text;
-
-pub use drag_spec::DragSpec;
-pub use drag_value::{DragAxis, DragValue};
-pub use gesture::{use_gesture, Drag};
-pub use group as g;
-pub use __riode_g_props as g_props;
-pub use group::{col, group, row, GroupElement};
-pub use image as img;
-pub use vector as vec;
-pub use text::text;
+pub use riode_primitives::*;

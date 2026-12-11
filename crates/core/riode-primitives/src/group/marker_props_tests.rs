@@ -8,8 +8,8 @@ use riode_core::dsl::{Element, IntoElement};
 use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_elements_macros::{Props, view};
 use riode_macros::component;
-use riode_primitives::fill::fill;
-use riode_primitives::primitives::fill::Paint;
+use super::super::fill::fill;
+use super::super::primitives::fill::Paint;
 
 /// A bundle in a user crate: one field per attribute, `#[prop(grammar = …)]`
 /// naming the string form. `Default` comes from the derive (all `None`).

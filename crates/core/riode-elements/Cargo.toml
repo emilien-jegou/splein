@@ -3,42 +3,28 @@ name = "riode-elements"
 version = "0.2.0"
 edition = "2021"
 publish = true
-description = "Built-in leaf elements for the Aurora UI engine: text, img, svg — plain components, no engine privileges"
+description = "Retired name: a re-export of `riode-primitives`, kept while call sites move"
 license = "OSL-3.0"
 readme = "README.md"
 
+# A door, not an owner: `riode-primitives` holds the code, this crate holds the old name.
 [dependencies]
-riode-core = { path = "../riode-core", version = "0.2.0", default-features = false }
-riode-grammar = { path = "../riode-grammar", version = "0.2.0" }
-riode-primitives-grammar = { path = "../riode-primitives/grammar", version = "0.2.0" }
-riode-macros = { path = "../riode-core/macros", version = "0.2.0" }
-riode-elements-macros = { path = "macros", version = "0.2.0" }
-# The property literal grammars: this crate's `__prop!` wrappers dispatch into them.
-riode-prop-macros = { path = "prop-macros", version = "0.2.0" }
-riode-elements-tasks = { path = "tasks", version = "0.2.0" }
-parking_lot = { workspace = true }
-tracing = { workspace = true }
-rustc-hash = "2.1.3"
-smallvec = "1.16.1"
-unicode-segmentation = "1.12"
-parley = { version = "0.11", default-features = false, features = ["std"], optional = true }
-fontique = { version = "0.11", optional = true }
+riode-primitives = { path = "../riode-primitives", version = "0.2.0", default-features = false }
 
 [dev-dependencies]
-riode-primitives = { path = "../riode-primitives", version = "0.2.0" }
-# The property table is read by `tests/syntax_table_probe.rs` only: the lib asks the
-# macro crate, and the macro crate owns the dependency, so a lib-level dependency here
-# was one that nothing in the lib could name.
+# The probes are the gate on the merge: they spell every path a caller spells, so they prove the
+# re-export door is the whole door. Each is what those probes write, not what the shim needs.
+riode-core = { path = "../riode-core", version = "0.2.0", default-features = false }
+riode-macros = { path = "../riode-core/macros", version = "0.2.0" }
+riode-elements-macros = { path = "macros", version = "0.2.0" }
 riode-macro-support = { path = "macro-support", version = "0.2.0" }
+riode-primitives = { path = "../riode-primitives", version = "0.2.0", default-features = false }
 
 [features]
 default = ["text-runtime"]
-# Keeps the applied-prop provenance (`(ORDER, NAME)` per box) that the inspector prints. Off by
-# default: it is dev-tool data no frame reads.
-devtools = ["riode-core/devtools"]
-# Runtime text shaping (parley/fontique). Off = stub engine: content
-# measures empty. The kill-switch for display-less or embedded builds.
-text-runtime = ["dep:parley", "dep:fontique"]
+# Forwarded, so an app that says `riode-elements = { features = ["devtools"] }` still gets it.
+devtools = ["riode-primitives/devtools"]
+text-runtime = ["riode-primitives/text-runtime"]
 
 [lints]
 workspace = true

@@ -9,6 +9,16 @@ readme = "README.md"
 
 [dependencies]
 bon = "3.10.3"
+riode-macros = { path = "../riode-core/macros", version = "0.2.0" }
+riode-elements-macros = { path = "../riode-elements/macros", version = "0.2.0" }
+riode-elements-tasks = { path = "../riode-elements/tasks", version = "0.2.0" }
+parking_lot = { workspace = true }
+tracing = { workspace = true }
+rustc-hash = "2.1.3"
+smallvec = "1.16.1"
+unicode-segmentation = "1.12"
+parley = { version = "0.11", default-features = false, features = ["std"], optional = true }
+fontique = { version = "0.11", optional = true }
 riode-core = { path = "../riode-core", version = "0.2.0", default-features = false }
 # The shadow grammar: one parser for `shadow="…"` and for `Shadow::from_str`. It names no type of
 # either consumer, which is what keeps this edge acyclic.
@@ -22,11 +32,18 @@ riode-prop-macros = { path = "../riode-elements/prop-macros", version = "0.2.0" 
 riode-render-contract = { path = "../riode-render-contract", version = "0.2.0" }
 
 [dev-dependencies]
-# Integration probes exercise the downstream elements syntax; the library itself does not depend on it.
-riode-elements = { path = "../riode-elements", version = "0.2.0" }
-# The probes build views to check that a marker paints; the library compiles no view parser at all,
-# which is the point of the prop/view split.
-riode-elements-macros = { path = "../riode-elements/macros", version = "0.2.0" }
+# The probes read the property table and build views; both are the macro side, which this crate
+# depends on for its own expansion already.
+riode-macro-support = { path = "../riode-elements/macro-support", version = "0.2.0" }
+
+[features]
+default = ["text-runtime"]
+# Keeps the applied-prop provenance (`(ORDER, NAME)` per box) that the inspector prints. Off by
+# default: it is dev-tool data no frame reads.
+devtools = ["riode-core/devtools"]
+# Runtime text shaping (parley/fontique). Off = stub engine: content measures empty. The kill-switch
+# for display-less or embedded builds.
+text-runtime = ["dep:parley", "dep:fontique"]
 
 [lints]
 workspace = true

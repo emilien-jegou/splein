@@ -12,7 +12,7 @@ riode-core = { path = "../../core/riode-core", version = "0.2.0", default-featur
 riode-elements = { path = "../../core/riode-elements", version = "0.2.0", default-features = false }
 riode-elements-macros = { path = "../../core/riode-elements/macros", version = "0.2.0" }
 riode-macros = { path = "../../core/riode-core/macros", version = "0.2.0" }
-riode-primitives = { path = "../../core/riode-primitives", version = "0.2.0" }
+riode-primitives = { path = "../../core/riode-primitives", version = "0.2.0", default-features = false }
 tracing = { workspace = true }
 
 [features]

@@ -35,9 +35,16 @@ impl RuntimePaths {
             .clone()
             .or(resolved_core)
             .unwrap_or_else(|| quote!(::riode));
+        // `riode-elements` and `riode-primitives` are one crate now (`roadmap/crate.md`, C1): a
+        // caller links one of the two names — the product, or the shim that re-exports it — and
+        // generated code that spells either path has to land on the crate the caller actually has.
+        // So each falls back to the other before it falls back to the facade's hidden door.
         let elements = resolved_elements
+            .clone()
+            .or_else(|| resolved_primitives.clone())
             .unwrap_or_else(|| quote!(#runtime::__elements));
         let primitives = resolved_primitives
+            .or(resolved_elements)
             .unwrap_or_else(|| quote!(#runtime::__primitives));
         Self {
             facade: runtime,

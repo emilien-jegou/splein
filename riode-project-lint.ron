@@ -37,9 +37,9 @@
         "crates/core/riode-core/src/tree/style.rs",
         "crates/core/riode-core/src/anim/position.rs",
         "crates/ui/riode-input/src/keymap.rs",
-        "crates/core/riode-elements/src/text/mod.rs",
-        "crates/core/riode-elements/src/scroll/snap.rs",
-        "crates/core/riode-elements/src/group/marker_props.rs",
+        "crates/core/riode-primitives/src/text/mod.rs",
+        "crates/core/riode-primitives/src/scroll/snap.rs",
+        "crates/core/riode-primitives/src/group/marker_props.rs",
 
         // Procedure macros: a panic here is a compile error in the *caller's*
         // build, and a compiler diagnostic by design.

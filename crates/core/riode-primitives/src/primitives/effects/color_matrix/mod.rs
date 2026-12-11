@@ -149,7 +149,7 @@ impl ColorMatrix {
     /// read the same maths.
     pub fn apply(&self, rgba: [f32; 4]) -> [f32; 4] {
         let mut out = [0.0; 4];
-        for (row, o) in self.m.chunks_exact(5).zip(out.iter_mut()) {
+        for (row, o) in self.m.as_chunks::<5>().0.iter().zip(out.iter_mut()) {
             *o = rgba[0] * row[0]
                 + rgba[1] * row[1]
                 + rgba[2] * row[2]
@@ -199,7 +199,7 @@ impl Pass for ColorMatrix {
     }
 
     fn params(&self, _geo: &Geo, lanes: &mut [f32]) {
-        for (lane, row) in self.m.chunks_exact(5).enumerate() {
+        for (lane, row) in self.m.as_chunks::<5>().0.iter().enumerate() {
             write_lanes(lanes, lane * 4, &[row[0], row[1], row[2], row[3]]);
         }
         // The offsets lane sits after the four rows: each row's 5th entry.

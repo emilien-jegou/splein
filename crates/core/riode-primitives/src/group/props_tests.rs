@@ -15,7 +15,7 @@ use riode_core::reactive::{Cx, ReactiveRuntime, Signal};
 use super::imports::g as g_mod;
 // Non-builtin group prop markers are resolved in the caller's scope by `view!`
 // (see the paint shorthand in group/syntax): the grammar lives in primitives.
-use riode_primitives::props::{fill, mask, outline, shadow, shape, stroke};
+use super::super::props::{fill, mask, outline, shadow, shape, stroke};
 use riode_elements_macros::view;
 
 #[test]
@@ -147,7 +147,7 @@ fn a_filter_prop_lands_in_the_composite_chain() {
     let cx = Cx::new(Rc::clone(&runtime));
 
     let def = cx.enter_keyed("filter_prop", || {
-        use riode_primitives::primitives::effects::ColorMatrix;
+        use super::super::primitives::effects::ColorMatrix;
         
         view! { <g filter={ColorMatrix::saturate(0.5)} /> }.into_def()
     });

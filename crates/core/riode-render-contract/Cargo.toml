@@ -15,7 +15,7 @@ riode-core = { path = "../riode-core", version = "0.2.0", default-features = fal
 # prologue and calls belong to the same shader.
 naga = { version = "30", default-features = false, features = ["wgsl-in"] }
 # The suites compose real paints through the real composer. The library itself names no stage.
-riode-primitives = { path = "../riode-primitives", version = "0.2.0" }
+riode-primitives = { path = "../riode-primitives", version = "0.2.0", default-features = false }
 
 [lints]
 workspace = true

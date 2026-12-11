@@ -28,7 +28,7 @@ pub use riode_elements::scroll::{
 // The component attribute dispatches (T6.2): one `*_attr` macro per
 // component, invoked by every `view!` that instantiates the component.
 pub use riode_core::Provider_attr;
-pub use riode_elements::ScrollView_attr;
+pub use riode_primitives::ScrollView_attr;
 pub use riode_input::{Focusable_attr, FocusScope_attr};
 pub use riode_elements::text::props::{text_color, TextViewProp};
 pub use riode_elements::{g, group, img, svg, text, vec};

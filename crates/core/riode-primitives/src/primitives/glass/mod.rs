@@ -96,16 +96,6 @@ impl Glass {
         geo.half_min() * (self.depth.clamp(0.0, 100.0) / 100.0)
     }
 
-    /// `own` rescaled so that it lands on `peak_displacement`. Guarded so that a
-    /// zero travel — no refraction, or a degenerate shape — scales by one.
-    fn scale_to_peak(&self, geo: &Geo, own: f32) -> f32 {
-        if own.abs() <= 1e-4 {
-            1.0
-        } else {
-            self.peak_displacement(geo) / own
-        }
-    }
-
     /// The furthest a `splay` can carry a sample sideways, in logical px: the span
     /// times the larger half extent, at full splay.
     fn splay_reach(&self, geo: &Geo) -> f32 {

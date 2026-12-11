@@ -43,7 +43,7 @@ pub struct Stroke {
 impl Stroke {
     pub fn new(width: f32, color: impl Into<Color>) -> Self {
         Self {
-            width: width.into(),
+            width,
             color: color.into(),
         }
     }
