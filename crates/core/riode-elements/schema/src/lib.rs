@@ -249,6 +249,23 @@ pub fn literal(name: &str) -> bool {
     property(name).is_some_and(|property| property.flags & LITERAL != 0)
 }
 
+/// Whether the property is a *painted slot*: a stage in a `LayerPaint`, named by a marker type
+/// rather than implemented by the element.
+///
+/// The row is `LITERAL` without `BUILTIN`, and those are exactly the properties the element crate
+/// does not implement itself — `fill`, `stroke`, `outline`, `shadow`, `mask`, `rounded`, `opacity`,
+/// `filter`, `shape`, `squircle`. Each one's identity is a marker in `riode_primitives::props`, so a
+/// lowerer can address it absolutely and the neutral core never learns the word.
+///
+/// What asks: a *component* tag has no element table of its own, so a painted slot written on it is
+/// delivered to the component's root node as a `PaintArm` instead of being refused as an attribute
+/// its props record does not hold.
+pub fn painted(name: &str) -> bool {
+    property(name).is_some_and(|property| {
+        property.flags & LITERAL != 0 && property.flags & BUILTIN == 0
+    })
+}
+
 /// Whether the property states how a container's children flow.
 ///
 /// The vocabulary belongs to the tags that name an axis: `<col>`/`<row>`. A `<g>` is a content

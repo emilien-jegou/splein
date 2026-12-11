@@ -1103,6 +1103,16 @@ fn attr_dispatch(
             |__b| __b.__painted_arm::<$marker>($c, $v)
         };
     });
+    // The same slot written without a condition: an arm that is always in force, so `fill=` on a
+    // component tag is the delivery `if @hovered { fill=… }` already had — the wrapper's root node,
+    // composed over whatever the body stated. The caller (`view!`) sends this shape only for a name
+    // the property table carries as a painted slot, so an unknown attribute still reaches the
+    // refusal below and still names the tag.
+    arms.push(quote! {
+        ($key:ident = $v:expr, painted = $marker:ty, syntax = $syntax:path, core = $core:ident) => {
+            |__b| __b.__painted_arm::<$marker>(|| true, $v)
+        };
+    });
     arms.push(quote! {
         ($key:tt = $v:tt, syntax = $syntax:path, core = $core:ident) => {
             ::core::compile_error!(::core::concat!(

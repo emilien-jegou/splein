@@ -129,3 +129,20 @@ fn the_size_vocabulary_is_two_names() {
     }
     assert_eq!(size("nonsense"), None);
 }
+
+/// The painted slots: the rows the element crate does not implement, so their identity is a marker
+/// type in `riode-primitives`. A component tag delivers these to its root node instead of refusing
+/// them, and the set is read from the table rather than listed a second time.
+#[test]
+fn the_painted_slots_are_the_literal_rows_the_element_does_not_implement() {
+    for name in ["fill", "stroke", "outline", "shadow", "mask", "rounded", "opacity", "filter", "shape", "squircle"] {
+        assert!(painted(name), "`{name}` is a painted slot");
+        assert!(literal(name), "`{name}` takes a grammar");
+        assert!(!builtin(name), "`{name}` is not implemented by the element");
+    }
+    // Everything the element owns is not a slot, even when it takes a grammar: a size is a value on
+    // the surface, `role` is a node fact, and `text_fs` belongs to the `text:` namespace.
+    for name in ["w", "h", "role", "text_fs", "scrollbar", "transform"] {
+        assert!(!painted(name), "`{name}` is not a painted slot");
+    }
+}

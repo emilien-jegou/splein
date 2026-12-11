@@ -375,9 +375,23 @@ pub(crate) fn element_expr(el: &Element, flow: &FlowTables) -> syn::Result<Token
                     ));
                 }
                 crate::primitives::attr::refuse_unbraced_struct_literal(&key, attr)?;
-                let val = value_by_name(&key, attr);
                 let key_tokens = attribute_key(&key, attr)?;
-                chain = quote! { #chain.__attr(#attr_macro!(#key_tokens = #val, syntax = #syntax_base, core = #core)) };
+                // A painted slot on a component tag has no record to land in: it is a stage in a
+                // `LayerPaint`, ordered by `(ORDER, NAME)`, not a value. It is *delivered* to the
+                // component's root node as an arm that is always in force — the same delivery the
+                // conditional form already uses — so the wrapper is the box that receives it and no
+                // body cooperation can drop it. The word is checked against the property table here,
+                // so a name that is not a slot still reaches the record's own refusal and still names
+                // the tag.
+                if riode_macro_support::schema::painted(&key) {
+                    let prop = format_ident!("{}", crate::primitives::attr::plain_method(&key));
+                    let marker = crate::engine::generic::group_marker(&prop, &key);
+                    let value = crate::engine::prop_value::lower("g", &key, attr)?;
+                    chain = quote! { #chain.__attr(#attr_macro!(#key_tokens = #value, painted = #marker, syntax = #syntax_base, core = #core)) };
+                } else {
+                    let val = value_by_name(&key, attr);
+                    chain = quote! { #chain.__attr(#attr_macro!(#key_tokens = #val, syntax = #syntax_base, core = #core)) };
+                }
             }
             NodeAttribute::Block(block) => {
                 // `{..bundle}`: one bundle's `Some` fields gather into the

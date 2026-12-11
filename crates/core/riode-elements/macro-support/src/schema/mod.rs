@@ -9,7 +9,7 @@ pub mod namespace;
 pub use namespace::{is_namespaced, resolve};
 pub use group::{
     axis_property, conditional_group_property, flow_property, group_builtin, group_grammar,
-    leaf_owned, text_grammar, viewport_property, Grammar,
+    leaf_owned, painted, text_grammar, viewport_property, Grammar,
 };
 
 /// Whether a property's value is a colour, and therefore whether its literal grammar is `color`.

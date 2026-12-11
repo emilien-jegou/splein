@@ -7,7 +7,7 @@
 // which is why the grammar answer is a *shape* — a family and its arity — rather than a token stream.
 pub use riode_elements_schema::{
     axis as axis_property, builtin as table_builtin, declares, flow as flow_property,
-    group_grammar, leaf_owned, names_with_prefix, size, text_grammar,
+    group_grammar, leaf_owned, names_with_prefix, painted, size, text_grammar,
     viewport as viewport_property, Grammar,
 };
 
