@@ -1,6 +1,6 @@
 // Single responsibility: Post-layout scroll settlement, motion publication, and scrollbar thumb animation.
 
-use super::motion::{Regime, ScrollMotion};
+use super::motion::{damp, Regime, ScrollMotion};
 use super::report::ScrollReport;
 use super::*;
 use riode_core::dsl::element_ref::ElementRef;
@@ -66,7 +66,9 @@ impl ScrollPump {
             return false;
         }
         let op = cell.last_op.get();
-        (op > 0.0 && op < THUMB_ALPHA) || cell.idle.get() < FADE_DELAY + FADE_TIME
+        let thickness =
+            (cell.thumb_w.get() - cell.thickness_target()).abs() > 0.01;
+        (op > 0.0 && op < THUMB_ALPHA) || thickness || cell.idle.get() < FADE_DELAY + FADE_TIME
     }
 }
 
@@ -95,11 +97,20 @@ pub(crate) struct ScrollClamp {
     pub thumb_size: Signal<f32>,
     pub thumb_travel: Signal<f32>,
     pub thumb_op: Signal<f32>,
+    /// The thumb's width, eased between [`THUMB_WIDTH`] and [`THUMB_WIDTH_HOVER`]: macOS animates
+    /// the thickness, and a bar that jumped between two widths reads as a glitch at 120 Hz.
+    pub thumb_w: Signal<f32>,
     pub last_max: Cell<f32>,
     pub last_op: Cell<f32>,
     pub reveal: Cell<f32>,
     pub idle: Cell<f32>,
-    pub hovered: Rc<Cell<bool>>,
+    /// Whether the pointer is over the **bar** — not over the viewport.
+    ///
+    /// These are different questions and the bar needs the narrower one: a pointer resting on the
+    /// content must let the overlay fade (that is what "overlay" means), while a pointer on the bar
+    /// keeps it lit and thickens it. Wiring the viewport's own enter/leave here is what made the
+    /// overlay behave like a permanent bar.
+    pub bar_hovered: Rc<Cell<bool>>,
     pub thumbs: bool,
     /// `scrollbar=Scrollbar::Visible`: the thumb keeps its full opacity instead of
     /// fading when the viewport goes idle. The variant used to be indistinguishable
@@ -202,6 +213,15 @@ impl ScrollClamp {
         }
     }
 
+    /// The width the thumb is easing toward.
+    fn thickness_target(&self) -> f32 {
+        if self.bar_hovered.get() {
+            THUMB_WIDTH_HOVER
+        } else {
+            THUMB_WIDTH
+        }
+    }
+
     fn update_thumbs(&self, metrics: ThumbMetrics) {
         let ThumbMetrics {
             view_extent,
@@ -237,7 +257,7 @@ impl ScrollClamp {
 
         let target = if max <= 0.0 {
             0.0
-        } else if self.always_visible || self.hovered.get() {
+        } else if self.always_visible || self.bar_hovered.get() {
             THUMB_ALPHA
         } else {
             let idle = self.idle.get();
@@ -261,6 +281,10 @@ impl ScrollClamp {
         };
         self.thumb_op.set_if_changed(op);
         self.last_op.set(op);
+        // The pointer on the bar thickens it, and only the pointer on the bar does: content hover is
+        // not a reason to grow a control that is not under the pointer.
+        let w = damp(self.thumb_w.get(), self.thickness_target(), LAMBDA_THICK, dt);
+        self.thumb_w.set_if_changed(w);
     }
 }
 

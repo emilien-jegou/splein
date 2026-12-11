@@ -665,6 +665,16 @@ Ten page defects came out of the half that had never been compiled:
 
 ## Queued from features
 
+- [ ] **`08Scroll` — the overlay's fade, and the thickness that follows the pointer.** `scroll.md`
+  landed the appearance rule 2026-12-10: `FADE_DELAY` is 2 s of idle *wherever the pointer is*, only
+  a pointer over the bar holds it, and the bar eases from 8 px to 11 px (`LAMBDA_THICK`, τ = 60 ms)
+  while it does. The page describes `scrollbar` in three words and nothing about any of this. It
+  needs: that `Auto` is an overlay (nothing reflows, the content keeps the full width), that the
+  pointer on the *content* does not keep it (the classic way an overlay starts to look permanent),
+  that hovering the bar thickens it and widens the click band with it (`TRACK_ZONE` is the hovered
+  width plus the inset), and that `Visible` is "Always" — full opacity, no fade, still no layout
+  space.
+
 - [ ] **`08Scroll` — the keyboard a viewport answers, and the `keys` opt-out.** `scroll.md` landed the
   platform's key table 2026-12-10: an arrow moves one `SCROLL_LINE` (40 px) on the axis it names,
   Option+arrow pages (the larger step a compact keyboard has no key for), PageUp/Down and Space /

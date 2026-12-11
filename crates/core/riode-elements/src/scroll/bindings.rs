@@ -10,7 +10,6 @@ use riode_core::dsl::element_ref::ElementRef;
 use riode_core::input::KeyCode;
 use riode_core::input::{ClickInfo, KeyEvent, Propagation, GesturePhase, WheelInfo};
 use riode_core::reactive::Signal;
-use std::cell::Cell;
 use std::rc::Rc;
 
 /// How far ahead of the offset a wheel or a key may buffer its aim, as a fraction of the viewport.
@@ -28,7 +27,6 @@ pub(crate) struct ScrollBindings {
     pub(super) y: ScrollAxisChannel,
     pub(super) bounce: bool,
     pub(super) gesture: Rc<ScrollGesture>,
-    pub(super) hovered: Rc<Cell<bool>>,
     pub(super) key_view: ElementRef,
     /// The content box — where the snap points are read from (T4.5).
     pub(super) content: ElementRef,

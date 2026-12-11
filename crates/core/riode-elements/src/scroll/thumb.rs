@@ -99,6 +99,7 @@ pub(crate) struct ThumbArgs<'a> {
     pub(super) size: &'a Signal<f32>,
     pub(super) travel: &'a Signal<f32>,
     pub(super) op: &'a Signal<f32>,
+    pub(super) w: &'a Signal<f32>,
     pub(super) bounce: bool,
     pub(super) offset: Signal<f32>,
     pub(super) hovered: &'a Rc<Cell<bool>>,
@@ -114,6 +115,7 @@ pub(crate) fn scroll_thumb(args: ThumbArgs<'_>) -> Element {
         size,
         travel,
         op,
+        w,
         bounce,
         offset,
         hovered,
@@ -132,11 +134,13 @@ pub(crate) fn scroll_thumb(args: ThumbArgs<'_>) -> Element {
     let down = Rc::clone(&drag);
     let stepping = Rc::clone(&drag);
     let up = Rc::clone(&drag);
+    let out = Rc::clone(&drag);
     let extent = *size;
     let span = *travel;
     // One typed prop per number, then the arms only choose an order: `f32` reaches both a `Sizing`
     // and a `Prop<f32>` slot, and the two arms cannot be inferred apart as one tuple.
-    let thumb: Prop<Sizing> = THUMB_WIDTH.into_prop();
+    // The eased thickness: 8 px at rest, 11 while the pointer is on the bar.
+    let thumb: Prop<Sizing> = (*w).into_prop();
     let along: Prop<Sizing> = extent.into_prop();
     let inset: Prop<f32> = (-THUMB_INSET).into_prop();
     let along_pos: Prop<f32> = (*pos).into_prop();
@@ -169,6 +173,7 @@ pub(crate) fn scroll_thumb(args: ThumbArgs<'_>) -> Element {
             on:click={move |_| Propagation::Stop}
             on:pointer-enter={move |_: &HoverInfo| enter.hovered.set(true)}
             on:pointer-move={move |_: &PointerEvent| moved.hovered.set(true)}
+            on:pointer-leave={move |_: &HoverInfo| out.hovered.set(false)}
             on:drag-start={move |info: &DragInfo| down.start(info)}
             on:drag-step={move |info: &DragInfo| stepping.step(info)}
             on:drag-end={move |info: &DragInfo| up.end(info)}

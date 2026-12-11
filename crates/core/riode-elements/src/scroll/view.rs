@@ -91,6 +91,9 @@ pub fn ScrollView(
     };
     let gesture: Rc<ScrollGesture> =
         memo_cell!(scope, Rc<ScrollGesture>, Rc::new(ScrollGesture::new()));
+    // Whether the pointer is over a *bar* — the one thing that keeps an overlay visible and makes it
+    // grabbable. The viewport's own hover is deliberately not wired to it: a pointer resting on the
+    // content has to let the overlay fade, or the bar reads as permanently shown.
     let hovered: Rc<Cell<bool>> = memo_cell!(scope, Rc<Cell<bool>>, Rc::new(Cell::new(false)));
 
     install_channel_clamps(
@@ -140,7 +143,6 @@ pub fn ScrollView(
         &handle.x,
         &handle.y,
         &gesture,
-        &hovered,
         &viewport_ref,
         thumb_pos,
         thumb_size,

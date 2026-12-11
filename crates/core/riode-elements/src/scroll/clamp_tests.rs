@@ -21,11 +21,12 @@ fn clamp_on(runtime: &Rc<RefCell<ReactiveRuntime>>) -> ScrollClamp {
         thumb_size: sig(0.0),
         thumb_travel: sig(0.0),
         thumb_op: sig(0.0),
+        thumb_w: sig(THUMB_WIDTH),
         last_max: Cell::new(0.0),
         last_op: Cell::new(0.0),
         reveal: Cell::new(0.0),
         idle: Cell::new(f32::INFINITY),
-        hovered: Rc::new(Cell::new(false)),
+        bar_hovered: Rc::new(Cell::new(false)),
         thumbs: true,
         always_visible: false,
         report: Rc::new(ScrollReport::new(None)),
@@ -76,4 +77,63 @@ fn thumb_size_is_total_on_degenerate_viewports() {
             );
         }
     }
+}
+
+/// The overlay's three pointer states, which is the whole of "who holds the bar open".
+///
+/// A pointer over the *content* is not a reason to keep a scrollbar lit — that is what makes an
+/// overlay read as a permanent bar. Only the bar itself does: it holds the opacity and thickens the
+/// thumb, and the thickening eases rather than jumps.
+#[test]
+fn the_bar_fades_over_content_and_holds_and_thickens_over_the_bar() {
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    let clamp = clamp_on(&runtime);
+    let frame = || ThumbMetrics {
+        view_extent: 400.0,
+        content_extent: 4_000.0,
+        max: 3_600.0,
+        current: 0.0,
+        dt: 1.0 / 60.0,
+    };
+    // A real pump starts from "the scroll just moved" (`idle` is only bumped by `resolve`); the
+    // harness starts at infinity, which is a viewport that has never scrolled.
+    clamp.idle.set(0.0);
+    clamp.update_thumbs(frame());
+    assert!(clamp.thumb_op.get() > 0.0, "the bar never appeared");
+    assert_eq!(clamp.thumb_w.get(), THUMB_WIDTH, "it appeared thick");
+
+    // Idle past the fade, pointer on the content and off the bar: nothing keeps it.
+    clamp.idle.set(FADE_DELAY + FADE_TIME + 1.0);
+    clamp.update_thumbs(frame());
+    assert_eq!(clamp.thumb_op.get(), 0.0, "a faded bar stayed lit");
+
+    // Pointer on the bar: it comes back and thickens, and the thickness is eased, not switched.
+    clamp.bar_hovered.set(true);
+    clamp.update_thumbs(frame());
+    let eased = clamp.thumb_w.get();
+    assert!(
+        eased > THUMB_WIDTH && eased < THUMB_WIDTH_HOVER,
+        "the pointer grew the bar by {eased} px in one frame"
+    );
+    assert!(clamp.thumb_op.get() > 0.0, "a hovered bar stayed faded");
+    // The pump has to stay awake while it eases, or the growth stops mid-way. `last_max` is what
+    // `resolve` stamps each frame; the harness has to say it once, the way a real frame would.
+    clamp.last_max.set(3_600.0);
+    assert!(ScrollPump::live(&clamp), "the pump slept mid-thickening");
+    for _ in 0..60 {
+        clamp.update_thumbs(frame());
+    }
+    assert!((clamp.thumb_w.get() - THUMB_WIDTH_HOVER).abs() < 0.01);
+    assert_eq!(
+        clamp.thumb_op.get(),
+        THUMB_ALPHA,
+        "a held bar stopped short of full"
+    );
+
+    // And back down, to the width it started at.
+    clamp.bar_hovered.set(false);
+    for _ in 0..60 {
+        clamp.update_thumbs(frame());
+    }
+    assert!((clamp.thumb_w.get() - THUMB_WIDTH).abs() < 0.01);
 }

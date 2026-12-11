@@ -4,6 +4,7 @@ use super::axes::ScrollAxes;
 use super::channel::ScrollAxisChannel;
 use super::clamp::ScrollClamp;
 use super::handle::{ScrollHandle, Scrollbar};
+use super::THUMB_WIDTH;
 use super::report::{OnScroll, ScrollReport};
 use super::motion::ScrollMotion;
 use riode_core::dsl::element_ref::ElementRef;
@@ -14,13 +15,14 @@ use riode_core::reactive::{use_signal, Signal};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-/// The four thumb signals one channel publishes: where its bar sits, how long it is, how far it may
-/// travel, and how opaque it is.
+/// The thumb signals one channel publishes: where its bar sits, how long it is, how far it may
+/// travel, how opaque it is, and how thick — the last one eases with the pointer over the bar.
 pub(super) struct ChannelSignals {
     pub(super) thumb_pos: Signal<f32>,
     pub(super) thumb_size: Signal<f32>,
     pub(super) thumb_travel: Signal<f32>,
     pub(super) thumb_op: Signal<f32>,
+    pub(super) thumb_w: Signal<f32>,
 }
 
 impl ChannelSignals {
@@ -34,6 +36,7 @@ impl ChannelSignals {
             thumb_size: use_signal(0.0f32),
             thumb_travel: use_signal(0.0f32),
             thumb_op: use_signal(0.0f32),
+            thumb_w: use_signal(THUMB_WIDTH),
         }
     }
 }
@@ -84,6 +87,7 @@ pub(super) fn install_clamp(scope: &HookScope, args: ClampArgs<'_>) {
         thumb_size: signals.thumb_size,
         thumb_travel: signals.thumb_travel,
         thumb_op: signals.thumb_op,
+        thumb_w: signals.thumb_w,
         idle: Cell::new(f32::INFINITY),
         thumbs: scrollbar != Scrollbar::Hidden,
         always_visible: scrollbar == Scrollbar::Visible,
@@ -93,7 +97,7 @@ pub(super) fn install_clamp(scope: &HookScope, args: ClampArgs<'_>) {
         last_op: Cell::new(0.0),
         reveal: Cell::new(0.0),
         primed: Cell::new(false),
-        hovered: Rc::clone(hovered),
+        bar_hovered: Rc::clone(hovered),
         ticker_generation: Cell::new(None),
     });
     if scope.is_stable() {

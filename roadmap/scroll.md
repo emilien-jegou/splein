@@ -17,8 +17,9 @@ re-evaluated several times in one frame. The window's states are already readabl
 ## p1 — macOS scrollbar parity
 
 Three gaps between what a native scroll view does and what `<ScrollView>` does, all met by an app
-author on the day they put a viewport in a page. The key table and its opt-out landed 2026-12-10
-(`keys`, `ScrollBindings::key`); two are left. Behaviour and appearance are argued from the
+author on the day they put a viewport in a page. One is left: the key table and its opt-out landed
+2026-12-10 (`keys`, `ScrollBindings::key`), and so did the bar's opacity and thickness
+(`bar_hovered`, `thumb_w`). Behaviour and appearance are argued from the
 platform's own settings panes and AppKit's scroll views; the numbers are the owner's to confirm on
 screen, which is why each gate names what the test asserts and what nobody has looked at.
 
@@ -46,23 +47,6 @@ screen, which is why each gate names what the test asserts and what nobody has l
   // after — the platform's two settings, and the modifier that inverts either
   <ScrollView axis="both" h="fill" track_click=TrackClick::Spot>…</ScrollView>
   ```
-
-- [ ] 🌀 **The bar never thickens, and anything hovering the viewport holds it open.** The opacity
-  target is pinned to full while the *viewport's* own enter/leave says the pointer is inside it, so
-  the bar stays lit while a pointer rests anywhere over the content; the thumb's width is the
-  constant `THUMB_WIDTH`, so hovering the bar itself changes nothing. macOS fades the overlay a
-  couple of seconds after the scroll stops wherever the pointer is, keeps it while the pointer is
-  over the *bar*, and thickens it while there (the hover also widens the area that grabs).
-  - Why: a permanent bar over content is the classic overlay-scrollbar bug — it reads as a permanent
-    ("Always") bar, and the feedback that the bar is grabbable never arrives.
-  - Where: `scroll/clamp.rs` (the opacity target and a width signal), `scroll/thumb.rs` (a bar-strip
-    hover zone rather than the pill's own box), `scroll/mod.rs` (the consts: `THUMB_WIDTH`,
-    `FADE_DELAY`), `scroll/gesture.rs` (stop wiring the viewport's hover to the bar).
-  - Gate: probes over the fade rule at three pointer states — nothing hovered (fades after
-    `FADE_DELAY`), the viewport hovered (still fades), the bar hovered (holds and thickens) — plus
-    the owner's eye for the thickness and the timing.
-  - The width has to animate through the clamp ticker, not be two constants: macOS eases it, and a
-    bar that jumps between two widths reads as a glitch on a 120 Hz display.
 
 ## p2 — the shape is wrong, and the fix is larger
 

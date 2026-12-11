@@ -110,6 +110,7 @@ pub(super) fn thumb_args(spec: ThumbSpec<'_>) -> ThumbArgs<'_> {
         size: &signals.thumb_size,
         travel: &signals.thumb_travel,
         op: &signals.thumb_op,
+        w: &signals.thumb_w,
         bounce,
         offset: channel.offset,
         hovered,

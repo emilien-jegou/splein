@@ -70,14 +70,19 @@ pub const DEFAULT_OVERSCROLL: f32 = 512.0;
 pub const SCROLL_LINE: f32 = 40.0;
 pub(crate) const THUMB_MIN: f32 = 24.0;
 pub(crate) const THUMB_WIDTH: f32 = 8.0;
+/// The thumb's width while the pointer is over the bar: macOS thickens the overlay once it is
+/// grabbable, and 8 → 11 pt is that step.
+pub(crate) const THUMB_WIDTH_HOVER: f32 = 11.0;
+/// τ = 60 ms for the thickness — fast enough to read as "grab this", slow enough not to pop.
+pub(crate) const LAMBDA_THICK: f32 = 16.0;
 pub(crate) const THUMB_INSET: f32 = 4.0;
 pub(crate) const THUMB_EDGE: f32 = 6.0;
 pub(crate) const THUMB_ALPHA: f32 = 0.5;
-pub(crate) const FADE_DELAY: f32 = 1.0;
+pub(crate) const FADE_DELAY: f32 = 2.0;
 pub(crate) const FADE_IN: f32 = 0.2;
 pub(crate) const FADE_TIME: f32 = 0.3;
 /// The strip along the track edge that pages on click: exactly the thumb's own
 /// geometry, so the band and the bar cannot drift apart. It used to be a separate
 /// literal 2.5× the thumb, which is how an invisible pager appeared where the eye
 /// saw no track.
-pub(crate) const TRACK_ZONE: f32 = THUMB_INSET + THUMB_WIDTH;
+pub(crate) const TRACK_ZONE: f32 = THUMB_INSET + THUMB_WIDTH_HOVER;

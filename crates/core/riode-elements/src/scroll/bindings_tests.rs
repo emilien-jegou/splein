@@ -36,7 +36,6 @@ fn bindings(axes: ScrollAxes) -> (ScrollBindings, ScrollAxisChannel, ScrollAxisC
         y: y.clone(),
         bounce: false,
         gesture: Rc::new(ScrollGesture::new()),
-        hovered: Rc::new(Cell::new(false)),
         key_view: ElementRef::new(Rc::clone(&rt)),
         content: ElementRef::new(Rc::clone(&rt)),
         snap: ScrollSnap::None,
