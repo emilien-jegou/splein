@@ -10,7 +10,7 @@
 //! - **A block keeps its braces.** `ratio={ let half = 0.375; half }` is several statements; the
 //!   braces are the block, and `strip_braces` only unwraps a block of one expression.
 //! - **A struct literal takes braces, and only braces.** The value parser allows an eager brace
-//!   (`syn`'s `AllowStruct(true)`, which `rstml` inherits), so `point=Point { x: 1.0 }` *parses* —
+//!   (`syn`'s `AllowStruct(true)`, which `riode-rsx` inherits), so `point=Point { x: 1.0 }` *parses* —
 //!   which is exactly the problem: with a bare value, the next brace a reader sees is meant to be a
 //!   block attribute, and `fill=tone {..paint}` is read as the struct literal `tone { ..paint }`
 //!   and swallows the attribute. So the shape is refused at expansion

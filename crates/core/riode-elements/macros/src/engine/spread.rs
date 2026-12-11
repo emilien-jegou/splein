@@ -3,7 +3,7 @@
 use proc_macro2::TokenStream as TokenStream2;
 use proc_macro2::TokenTree;
 use quote::quote;
-use rstml::node::NodeBlock;
+use riode_rsx::node::NodeBlock;
 
 /// Extracts the props expression from an attribute-position block.
 ///

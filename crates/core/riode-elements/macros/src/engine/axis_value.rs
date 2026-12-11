@@ -1,7 +1,7 @@
 // Responsibility: Rewrites `@name` inside an attribute value into the tag's typed axis read.
 
 //! `w={@progress * 300.0}` cannot be parsed as it stands: `@name` is a *name* in this grammar
-//! (`rstml::NodeName::Exposed`), not an expression, so an attribute value that mentions an axis
+//! (`riode_rsx::NodeName::Exposed`), not an expression, so an attribute value that mentions an axis
 //! fails before any lowering runs. This pass runs on the token stream ahead of the parser and
 //! substitutes, per tag and before anything else looks at the value:
 //!

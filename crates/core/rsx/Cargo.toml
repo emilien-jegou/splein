@@ -11,8 +11,8 @@
 
 [package]
 edition = "2021"
-name = "rstml"
-version = "0.12.1-riode.1"
+name = "riode-rsx"
+version = "0.12.1-riode.2"
 authors = [
     "vldm <me@vldm.cc>",
     "stoically <stoically@protonmail.com>",
@@ -27,7 +27,7 @@ autobins = false
 autoexamples = false
 autotests = false
 autobenches = false
-description = "Riode-maintained rstml fork with native exposed attributes and conditional declarations"
+description = "The view syntax parser: a Riode-maintained fork of rstml with native exposed attributes and conditional declarations"
 readme = "README.md"
 keywords = [
     "syn",
@@ -37,10 +37,10 @@ keywords = [
     "macro",
 ]
 license = "MIT"
-repository = "https://github.com/rs-tml/rstml"
+repository = "https://github.com/riode/riode"
 
 [lib]
-name = "rstml"
+name = "riode_rsx"
 path = "src/lib.rs"
 bench = false
 
@@ -92,6 +92,6 @@ rawtext-stable-hack-module = []
 [lints.rust.unexpected_cfgs]
 level = "allow"
 priority = 0
-check-cfg = ["cfg(rstml_signal_nightly)"]
+check-cfg = ["cfg(rsx_signal_nightly)"]
 
 [lints]

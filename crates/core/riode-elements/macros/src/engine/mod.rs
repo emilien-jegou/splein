@@ -26,7 +26,7 @@ pub(crate) use nested::nested_element_value;
 
 use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
-use rstml::node::Node;
+use riode_rsx::node::Node;
 
 pub(crate) fn view_expand(tokens: TokenStream2) -> syn::Result<TokenStream2> {
     let tokens = shorthand::rewrite(tokens)?;
@@ -37,10 +37,10 @@ pub(crate) fn view_expand(tokens: TokenStream2) -> syn::Result<TokenStream2> {
     let mut flow = flow::FlowTables::default();
     let rewritten = flow.extract(tokens);
     flow.warn();
-    let config = rstml::ParserConfig::default()
+    let config = riode_rsx::ParserConfig::default()
         .recover_block(true)
         .raw_text_elements(riode_macro_support::schema::tags::raw_text_tags().collect());
-    let parser = rstml::Parser::new(config);
+    let parser = riode_rsx::Parser::new(config);
     let (nodes, errors) = parser.parse_recoverable(rewritten).split_vec();
     let mut out = quote! {};
     for e in errors {
@@ -78,7 +78,7 @@ pub(crate) fn view_expand(tokens: TokenStream2) -> syn::Result<TokenStream2> {
                 }
                 Node::Block(b) => {
                     let inner = match b {
-                        rstml::node::NodeBlock::ValidBlock(block) => {
+                        riode_rsx::node::NodeBlock::ValidBlock(block) => {
                             crate::primitives::attr::strip_braces(block)
                         }
                         other => quote! { #other },

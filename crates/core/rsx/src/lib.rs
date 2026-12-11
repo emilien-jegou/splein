@@ -10,7 +10,7 @@
 //!
 //! use eyre::bail;
 //! use quote::quote;
-//! use rstml::{
+//! use riode_rsx::{
 //!     node::{Node, NodeAttribute, NodeElement, NodeText},
 //!     parse2,
 //! };
@@ -50,7 +50,7 @@
 //!
 //!   ```rust
 //!   # use quote::quote;
-//!   # use rstml::parse2;
+//!   # use riode_rsx::parse2;
 //!   # parse2(quote! {
 //!   <hello world />
 //!   # }).unwrap();
@@ -61,7 +61,7 @@
 //!
 //!   ```rust
 //!   # use quote::quote;
-//!   # use rstml::parse2;
+//!   # use riode_rsx::parse2;
 //!   # parse2(quote! {
 //!   <div>"String literal"</div>
 //!   # }).unwrap();
@@ -82,7 +82,7 @@
 //! ```rust
 //!
 //!   # use quote::quote;
-//!   # use rstml::parse2;
+//!   # use riode_rsx::parse2;
 //!   # parse2(quote! {
 //!    <div> Some string that is valid rust token stream </div>
 //!   # }).unwrap();
@@ -92,7 +92,7 @@
 //!
 //!   ```rust
 //!   # use quote::quote;
-//!   # use rstml::parse2;
+//!   # use riode_rsx::parse2;
 //!   # parse2(quote! {
 //!   <tag-name some:attribute-key="value" />
 //!   <tag::name attribute::key="value" />
@@ -103,7 +103,7 @@
 //!
 //!   ```rust
 //!   # use quote::quote;
-//!   # use rstml::parse2;
+//!   # use riode_rsx::parse2;
 //!   # parse2(quote! {
 //!   <input type="submit" />
 //!   # }).unwrap();
@@ -113,7 +113,7 @@
 //!
 //!   ```rust
 //!   # use quote::quote;
-//!   # use rstml::parse2;
+//!   # use riode_rsx::parse2;
 //!   # parse2(quote! {
 //!   <!DOCTYPE html>
 //!   <!-- "comment" -->
@@ -125,7 +125,7 @@
 //!
 //!   ```rust
 //!   # use quote::quote;
-//!   # use rstml::parse2;
+//!   # use riode_rsx::parse2;
 //!   # parse2(quote! {
 //!   <{ let block = "in node name position"; } />
 //!   <div>{ let block = "in node position"; }</div>
@@ -139,7 +139,7 @@
 //!
 //!   ```rust
 //!   # use quote::quote;
-//!   # use rstml::parse2;
+//!   # use riode_rsx::parse2;
 //!   # parse2(quote! {
 //!   <div key=some::value() />
 //!   # }).unwrap();
@@ -177,7 +177,7 @@
 //!
 //! ```rust
 //!   # use quote::quote;
-//!   # use rstml::{Parser, ParserConfig};
+//!   # use riode_rsx::{Parser, ParserConfig};
 //!   # Parser::new(ParserConfig::default()).parse_recoverable(quote! {
 //!  <div hello={world.} /> <!-- dot after world is invalid syn expression -->
 //!   <>
@@ -255,7 +255,7 @@ pub fn parse(tokens: proc_macro::TokenStream) -> Result<Vec<Node>> {
 /// [`proc-macro::TokenStream`]: https://doc.rust-lang.org/proc_macro/struct.TokenStream.html
 /// [`Node`]: struct.Node.html
 /// [`ParserConfig`]: struct.ParserConfig.html
-#[deprecated(since = "0.10.2", note = "use rstml::Parser::parse_simple instead")]
+#[deprecated(since = "0.10.2", note = "use riode_rsx::Parser::parse_simple instead")]
 pub fn parse_with_config<C: CustomNode + std::fmt::Debug>(
     tokens: proc_macro::TokenStream,
     config: ParserConfig<C>,
@@ -276,7 +276,7 @@ pub fn parse2(tokens: proc_macro2::TokenStream) -> Result<Vec<Node>> {
 /// [`proc-macro2::TokenStream`]: https://docs.rs/proc-macro2/latest/proc_macro2/struct.TokenStream.html
 /// [`Node`]: struct.Node.html
 /// [`ParserConfig`]: struct.ParserConfig.html
-#[deprecated(since = "0.10.2", note = "use rstml::Parser::parse_simple instead")]
+#[deprecated(since = "0.10.2", note = "use riode_rsx::Parser::parse_simple instead")]
 pub fn parse2_with_config<C: CustomNode + std::fmt::Debug>(
     tokens: proc_macro2::TokenStream,
     config: ParserConfig<C>,

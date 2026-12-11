@@ -8,11 +8,11 @@ use crate::primitives::attr::{attr_method, attr_method_at, attr_value_tokens, st
 use proc_macro2::TokenStream as TokenStream2;
 use quote::{format_ident, quote};
 use riode_macro_support::schema::tags;
-use rstml::node::{KeyedAttributeValue, Node, NodeAttribute};
+use riode_rsx::node::{KeyedAttributeValue, Node, NodeAttribute};
 use std::collections::HashMap;
 use syn::spanned::Spanned;
 
-fn extract_literal_str(attr: &rstml::node::KeyedAttribute) -> Option<String> {
+fn extract_literal_str(attr: &riode_rsx::node::KeyedAttribute) -> Option<String> {
     use crate::primitives::attr::attr_expr;
     match attr_expr(attr) {
         Some(syn::Expr::Lit(syn::ExprLit {
@@ -416,7 +416,7 @@ struct AttributeScan {
 ///
 /// The value pass rewrote the read into a call to `axis::__riode_axis_live`, which is what makes the
 /// prop live; spotting that call is how the scan learns the tag must mint its handle at all.
-pub(crate) fn value_reads_axis(attr: &rstml::node::KeyedAttribute) -> bool {
+pub(crate) fn value_reads_axis(attr: &riode_rsx::node::KeyedAttribute) -> bool {
     attr.value().is_some_and(|value| {
         quote::quote!(#value)
             .to_string()
@@ -555,8 +555,8 @@ fn collect_axis_conditions(tag: &str, el: &Element, out: &mut Vec<String>) {
     if !is_group_tag(tag) {
         return;
     }
-    fn walk(cond: &rstml::node::ConditionalAttribute, out: &mut Vec<String>) {
-        let mut push = |key: &rstml::node::NodeName| {
+    fn walk(cond: &riode_rsx::node::ConditionalAttribute, out: &mut Vec<String>) {
+        let mut push = |key: &riode_rsx::node::NodeName| {
             let name = node_name_string(key);
             let name = match exposed_name(&name) {
                 Some(n) => n,
@@ -779,7 +779,7 @@ fn apply_attributes(
 fn attribute_value(
     tag: &str,
     tag_ident: &TokenStream2,
-    attr: &rstml::node::KeyedAttribute,
+    attr: &riode_rsx::node::KeyedAttribute,
     src_lit: Option<&String>,
 ) -> syn::Result<TokenStream2> {
     let key = node_name_string(&attr.key);
@@ -867,7 +867,7 @@ fn append_children(
                 }
                 Node::Block(b) if !super::children::is_control_child(child) => {
                     let inner = match b {
-                        rstml::node::NodeBlock::ValidBlock(block) => strip_braces(block),
+                        riode_rsx::node::NodeBlock::ValidBlock(block) => strip_braces(block),
                         other => quote! { #other },
                     };
                     chain = quote! { #chain.child(#inner) };
@@ -904,7 +904,7 @@ fn append_children(
                     super::interpolate::text_child(&t.value_string())
                 }
                 Node::Block(b) => match b {
-                    rstml::node::NodeBlock::ValidBlock(blk) => strip_braces(blk),
+                    riode_rsx::node::NodeBlock::ValidBlock(blk) => strip_braces(blk),
                     other => quote! { #other },
                 },
                 _ => unreachable!(),

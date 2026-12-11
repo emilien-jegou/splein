@@ -5,7 +5,7 @@ use super::component_arms::{component_axis_arms, component_when_entries};
 use super::flow::FlowTables;
 use proc_macro2::TokenStream as TokenStream2;
 use quote::{format_ident, quote};
-use rstml::node::{
+use riode_rsx::node::{
     ConditionalAttribute, ConditionalComparison, ConditionalJoin, Infallible, Node, NodeAttribute,
     NodeElement, NodeName,
 };
@@ -117,7 +117,7 @@ pub(crate) fn condition_expression(
 /// arm per namespace it serves, and the member is a token the record's own dispatcher matches. The
 /// member is normalized here (`on:pointer-down` becomes `on : pointer_down`) because the record's arms
 /// are its Rust field names, and this is the one place a call site's spelling becomes one.
-pub(crate) fn attribute_key(key: &str, attr: &rstml::node::KeyedAttribute) -> syn::Result<TokenStream2> {
+pub(crate) fn attribute_key(key: &str, attr: &riode_rsx::node::KeyedAttribute) -> syn::Result<TokenStream2> {
     let span = attr.key.span();
     let Some((namespace, member)) = riode_grammar::namespace::split(key) else {
         // `ref` is a Rust keyword, so it cannot be an identifier — and it is the spelling the ref
@@ -463,7 +463,7 @@ fn component_axis_write(tag: &str, name: &str, value: &TokenStream2) -> TokenStr
 /// more exclusions are deliberate: a *size* (`w`, `h` — the prop's own type parses it, and the
 /// table's `Sized` grammar answers a `Sizing`) and a namespaced key (`on:` is an event, and its
 /// member list is the namespace's business, not the table's).
-fn value_by_name(key: &str, attr: &rstml::node::KeyedAttribute) -> TokenStream2 {
+fn value_by_name(key: &str, attr: &riode_rsx::node::KeyedAttribute) -> TokenStream2 {
     let literal = matches!(
         crate::primitives::attr::attr_expr(attr),
         Some(syn::Expr::Lit(syn::ExprLit {

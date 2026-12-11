@@ -2,7 +2,7 @@
 
 use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
-use rstml::node::{KVAttributeValue, KeyedAttribute, KeyedAttributeValue};
+use riode_rsx::node::{KVAttributeValue, KeyedAttribute, KeyedAttributeValue};
 
 /// The setter a plain attribute name reaches: `bind-ref` → `bind_ref`, `ref` → `bind_ref`.
 pub(crate) fn plain_method(key: &str) -> String {
@@ -160,11 +160,11 @@ pub(crate) fn attr_expr(attr: &KeyedAttribute) -> Option<syn::Expr> {
 mod unbraced_struct_literal_tests {
     use super::refuse_unbraced_struct_literal;
     use quote::quote;
-    use rstml::node::{KeyedAttribute, Node, NodeAttribute};
+    use riode_rsx::node::{KeyedAttribute, Node, NodeAttribute};
 
     /// The value of the first attribute of `<g …>`, as the lowering sees it.
     fn value(source: proc_macro2::TokenStream) -> KeyedAttribute {
-        let (nodes, errors) = rstml::Parser::new(rstml::ParserConfig::default())
+        let (nodes, errors) = riode_rsx::Parser::new(riode_rsx::ParserConfig::default())
             .parse_recoverable(source)
             .split_vec();
         assert!(errors.is_empty(), "{errors:#?}");

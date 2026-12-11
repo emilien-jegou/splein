@@ -4275,7 +4275,7 @@ dependencies = [
  "riode-elements-tasks",
  "riode-grammar",
  "riode-macro-support",
- "rstml",
+ "riode-rsx",
  "syn 2.0.119",
  "tiny-skia",
 ]
@@ -4434,6 +4434,20 @@ dependencies = [
  "naga",
  "riode-core",
  "riode-primitives",
+]
+
+[[package]]
+name = "riode-rsx"
+version = "0.12.1-riode.2"
+dependencies = [
+ "derive-where",
+ "eyre",
+ "proc-macro2",
+ "proc-macro2-diagnostics",
+ "quote",
+ "syn 2.0.119",
+ "syn_derive",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -4776,20 +4790,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9da7f59328b09405b181fee1018925fad50f157afb43c0c0f5c522c256dd5907"
 dependencies = [
  "memchr 2.8.3",
-]
-
-[[package]]
-name = "rstml"
-version = "0.12.1-riode.1"
-dependencies = [
- "derive-where",
- "eyre",
- "proc-macro2",
- "proc-macro2-diagnostics",
- "quote",
- "syn 2.0.119",
- "syn_derive",
- "thiserror 2.0.21",
 ]
 
 [[package]]

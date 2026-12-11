@@ -19,7 +19,7 @@ mod primitives {
 ///
 /// The property half of the macro surface — the literal grammars, `parse_prop!` and the `ViewProps`
 /// marker derive — lives in `riode-prop-macros`, so a crate that only writes paint stages does not
-/// compile a view parser. This crate depends on it and keeps what needs rstml: the tag lowering, the
+/// compile a view parser. This crate depends on it and keeps what needs `riode-rsx`: the tag lowering, the
 /// leaf derive, and the build-time asset macros below.
 #[proc_macro]
 pub fn view(tokens: TokenStream) -> TokenStream {

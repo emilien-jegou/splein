@@ -47,7 +47,7 @@ pub(crate) fn extract(tokens: TokenStream2, out_nodes: &mut Vec<IfNode>) -> Toke
                     continue;
                 }
                 // Not this grammar after all — a word that happens to be `if` in a place this pass
-                // does not own. Leave it to rstml rather than inventing a claim about it.
+                // does not own. Leave it to `riode-rsx` rather than inventing a claim about it.
                 Ok(None) => {}
                 Err(error) => {
                     out.extend(error.to_compile_error());
@@ -224,7 +224,7 @@ mod child_if_tests {
         assert!(text.contains("`else` needs a `{ … }` body"), "{text}");
     }
 
-    /// No body, no chain: the tokens stay as written for rstml to report.
+    /// No body, no chain: the tokens stay as written for `riode-rsx` to report.
     #[test]
     fn a_word_that_is_not_a_chain_is_left_alone() {
         let (lowered, nodes) = extract(quote! { if });

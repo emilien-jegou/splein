@@ -54,17 +54,6 @@ untouched; only Rust paths and manifests move.
     `cargo test -p riode-engine-wgpu` green including the naga suites; no crate is named "contract"
     while its content is WGSL composition.
 
-- [ ] 🧱 **C8 — `rstml` is `riode-rsx`, at `crates/core/rsx/`.** A fork of a crate someone else
-  publishes, in an element macro crate's manifest, with exactly one reader: the `view!` element lowering.
-  - Why: `rstml` reads as upstream at every `cargo tree` line, and this is not upstream — the fork is
-    where the RSX dialect lives. Under `crates/core/` it sits at the rung of the crates that read it,
-    with `utils/` reserved for a base both products read (there is none today).
-  - Where: `crates/core/rstml/` → `crates/core/rsx/`, package `riode-rsx`, `lib.name = riode_rsx`;
-    the `use rstml::…` lines in the element macros. Also fix `repository`/`authors`, which still point
-    upstream.
-  - Gate: `grep -rn "rstml" --include=Cargo.toml .` empty; the element macros parse through
-    `riode_rsx::…`; `cargo test -p riode-primitives` green.
-
 - [ ] 🧱 **C12 — `riode-shader-glue` moves inside the deliverable it serves.**
   `plugins/riode-shader-glue` (287 lines, `naga` only, no riode dependency) exists to be embedded in
   `hyprland-plugin-riode.so` and dlopen'd by `src/ShaderGlue.cpp`; nothing else may depend on it.
@@ -109,9 +98,8 @@ owners, the six paint grammar families to `riode-primitives/grammar`) and C1+C4 
 tags, paint, `input`, `field`; `riode-elements` and `riode-input` are deleted, not shimmed) landed
 2026-12-18 and have left this file. What remains:
 
-1. **C2 + C8**: collapse the two macro crates now that their tables are one crate's — `elements/macros`
-   and `elements/prop-macros` become `primitives/macros`, `macro-support` moves beside them — and
-   rename the parser `riode-rsx` while its manifest is open.
+1. **C2**: collapse the two macro crates now that their tables are one crate's — `elements/macros`
+   and `elements/prop-macros` become `primitives/macros`, `macro-support` moves beside them.
 2. **C11**: the image pipeline joins the tag, with the bake registration probe that closes the gap.
 3. **C9** features: one commit per product, so a `--no-default-features` failure names the missed edge.
 4. **C5, C6, C7, C12**: moves and renames, one commit each, lint-baseline paths renamed beside them —

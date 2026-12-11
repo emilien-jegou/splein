@@ -226,7 +226,7 @@ mod child_for_tests {
         );
     }
 
-    /// A word that is not a loop is left to rstml.
+    /// A word that is not a loop is left to `riode-rsx`.
     #[test]
     fn a_word_that_is_not_a_loop_is_left_alone() {
         let (lowered, nodes) = extract(quote! { for });

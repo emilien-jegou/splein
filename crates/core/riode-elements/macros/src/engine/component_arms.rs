@@ -2,7 +2,7 @@
 
 use proc_macro2::TokenStream as TokenStream2;
 use quote::{format_ident, quote};
-use rstml::node::{ConditionalAttribute, NodeAttribute, NodeName};
+use riode_rsx::node::{ConditionalAttribute, NodeAttribute, NodeName};
 use std::collections::HashMap;
 
 use super::super::primitives::attr::attr_value_tokens;

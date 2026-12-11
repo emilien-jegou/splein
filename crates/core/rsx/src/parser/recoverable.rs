@@ -11,7 +11,7 @@
 //! Example:
 //! ```rust
 //!   # use quote::quote;
-//!   # use rstml::{Parser, ParserConfig};
+//!   # use riode_rsx::{Parser, ParserConfig};
 //!   # Parser::new(ParserConfig::default()).parse_recoverable(quote! {
 //!   <div hello={world.} /> // dot after world is invalid syn::Expr
 //!   <>
@@ -349,7 +349,7 @@ impl<T: ParseRecoverable> Parse for Recoverable<T> {
 /// following:
 /// ```rust
 /// # use syn::parse::ParseStream;
-/// # use rstml::ParsingResult;
+/// # use riode_rsx::ParsingResult;
 /// pub trait ParseRecoverable: Sized {
 ///     fn parse_recoverable(input: ParseStream) -> ParsingResult<Self>;
 /// }

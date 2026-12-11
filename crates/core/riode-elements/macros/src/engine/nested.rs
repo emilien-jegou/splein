@@ -4,7 +4,7 @@ use super::ast::{element_expr, node_name_string};
 use super::flow::FlowTables;
 use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
-use rstml::node::Node;
+use riode_rsx::node::Node;
 
 pub(crate) fn nested_element_value(body: &TokenStream2) -> TokenStream2 {
     let is_rsx = matches!(
@@ -17,10 +17,10 @@ pub(crate) fn nested_element_value(body: &TokenStream2) -> TokenStream2 {
     let mut flow = FlowTables::default();
     let rewritten = flow.extract(body.clone());
     flow.warn();
-    let config = rstml::ParserConfig::default()
+    let config = riode_rsx::ParserConfig::default()
         .recover_block(true)
         .raw_text_elements(riode_macro_support::schema::tags::raw_text_tags().collect());
-    let parser = rstml::Parser::new(config);
+    let parser = riode_rsx::Parser::new(config);
     let (nodes, errors) = parser.parse_recoverable(rewritten).split_vec();
     let mut out = quote! {};
     for e in errors {

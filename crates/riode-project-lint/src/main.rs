@@ -62,7 +62,7 @@ fn riode_preset() -> Config {
             "node_modules".into(),
             "keep_dont_delete".into(),
             "maio".into(),
-            "rstml".into(),
+            "rsx".into(),
             ".git".into(),
         ],
         max_code_lines: 250,

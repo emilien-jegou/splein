@@ -6,7 +6,7 @@ members = [
   "crates/core/riode-grammar/macros",
   "crates/core/riode-devtools",
   "crates/core/riode-a11y",
-  "crates/core/rstml",
+  "crates/core/rsx",
   "crates/core/riode-image-assets",
   "crates/core/riode-elements/macro-support",
   "crates/core/riode-elements/macros",

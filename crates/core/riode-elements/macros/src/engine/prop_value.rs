@@ -5,7 +5,7 @@ use crate::primitives::attr::{attr_method_at, attr_value_tokens, plain_method};
 use riode_macro_support::runtime_paths::elements_path;
 use proc_macro2::TokenStream as TokenStream2;
 use quote::{format_ident, quote};
-use rstml::node::KeyedAttribute;
+use riode_rsx::node::KeyedAttribute;
 
 /// One grammar macro call, in the shape its family takes.
 ///

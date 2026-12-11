@@ -146,7 +146,7 @@ macro_rules! try_visit {
 /// Example:
 /// ```rust
 /// use quote::quote;
-/// use rstml::{
+/// use riode_rsx::{
 ///     node::{Node, NodeText},
 ///     visitor::{Visitor, Walker},
 ///     Infallible,
@@ -170,7 +170,7 @@ macro_rules! try_visit {
 ///         <span></span>"And text after span"
 ///     </div>
 /// };
-/// let mut nodes = rstml::parse2(tokens).unwrap();
+/// let mut nodes = riode_rsx::parse2(tokens).unwrap();
 /// for node in &mut nodes {
 ///     visitor.visit_node(node);
 /// }

@@ -85,10 +85,10 @@ pub(crate) fn expand_attr(raw: &TokenStream2, outer: &FlowTables) -> syn::Result
     let mut flow = FlowTables::default();
     let rewritten = flow.extract(raw.clone());
     flow.warn();
-    let config = rstml::ParserConfig::default()
+    let config = riode_rsx::ParserConfig::default()
         .recover_block(true)
         .raw_text_elements(riode_macro_support::schema::tags::raw_text_tags().collect());
-    let parser = rstml::Parser::new(config);
+    let parser = riode_rsx::Parser::new(config);
     let (nodes, errors) = parser.parse_recoverable(rewritten).split_vec();
     let mut out = quote! {};
     for e in errors {
@@ -106,7 +106,7 @@ pub(crate) fn expand_attr(raw: &TokenStream2, outer: &FlowTables) -> syn::Result
         }
     };
     let body = match single {
-        rstml::node::Node::Element(el) => {
+        riode_rsx::node::Node::Element(el) => {
             let tag = el.name().to_string();
             if ["for", "if", "match", "else", "case"]
                 .iter()

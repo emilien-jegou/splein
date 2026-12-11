@@ -176,7 +176,7 @@ impl<C> ParserConfig<C> {
     /// ```rust
     /// use quote::quote;
     /// use syn::Token;
-    /// use rstml::{parse2_with_config, ParserConfig};
+    /// use riode_rsx::{parse2_with_config, ParserConfig};
     ///
     /// let tokens = quote! {
     ///     <div>{%}</div>
@@ -203,7 +203,7 @@ impl<C> ParserConfig<C> {
     ///
     /// ```rust
     /// use quote::quote;
-    /// use rstml::{
+    /// use riode_rsx::{
     ///     node::{Node, NodeElement},
     ///     Parser, ParserConfig,
     /// };
@@ -244,7 +244,7 @@ impl<C> ParserConfig<C> {
     ///
     ///
     /// This method receive macro pattern as `TokenStream`, uses tokens `%%`
-    /// as marker for input `rstml::parse`.
+    /// as marker for input `riode_rsx::parse`.
     /// Support only one marker in pattern.
     /// Currently, don't check other tokens for equality with pattern.
     ///

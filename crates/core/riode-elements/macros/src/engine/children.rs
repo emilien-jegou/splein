@@ -4,15 +4,15 @@ use super::ast::{element_expr, ViewNode};
 use super::flow::FlowTables;
 use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
-use rstml::node::Node;
+use riode_rsx::node::Node;
 
 pub(crate) fn expand_children_vec(tokens: TokenStream2) -> syn::Result<TokenStream2> {
     let mut flow = FlowTables::default();
     let rewritten = flow.extract(tokens);
-    let config = rstml::ParserConfig::default()
+    let config = riode_rsx::ParserConfig::default()
         .recover_block(true)
         .raw_text_elements(riode_macro_support::schema::tags::raw_text_tags().collect());
-    let parser = rstml::Parser::new(config);
+    let parser = riode_rsx::Parser::new(config);
     let (nodes, errors) = parser.parse_recoverable(rewritten).split_vec();
     let mut error_out = quote! {};
     for e in errors {
@@ -61,7 +61,7 @@ pub(crate) fn children_segments_vec(
 pub(crate) fn child_segment(node: &ViewNode, flow: &FlowTables) -> syn::Result<TokenStream2> {
     if is_control_child(node) {
         let ident_ts: TokenStream2 = match node {
-            Node::Block(rstml::node::NodeBlock::ValidBlock(b)) => quote! { #b },
+            Node::Block(riode_rsx::node::NodeBlock::ValidBlock(b)) => quote! { #b },
             _ => unreachable!(),
         };
         return flow.splice(ident_ts);
@@ -92,7 +92,7 @@ pub(crate) fn child_expr(node: &ViewNode, flow: &FlowTables) -> syn::Result<Toke
             // it: this container owns no typography, and `text::run` is the unstyled
             // answer. A `<col>` is asked instead — see `GroupElement::content`.
             let inner = match b {
-                rstml::node::NodeBlock::ValidBlock(block) => {
+                riode_rsx::node::NodeBlock::ValidBlock(block) => {
                     crate::primitives::attr::strip_braces(block)
                 }
                 other => quote! { #other },
@@ -117,7 +117,7 @@ pub(crate) fn child_expr(node: &ViewNode, flow: &FlowTables) -> syn::Result<Toke
 }
 
 pub(crate) fn is_control_child(node: &ViewNode) -> bool {
-    let Node::Block(rstml::node::NodeBlock::ValidBlock(inner)) = node else {
+    let Node::Block(riode_rsx::node::NodeBlock::ValidBlock(inner)) = node else {
         return false;
     };
     if inner.stmts.len() != 1 {

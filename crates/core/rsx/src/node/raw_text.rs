@@ -180,7 +180,7 @@ impl RawText {
     /// Returns true if we on nightly rust and join_spans available
     pub fn is_source_text_available() -> bool {
         // TODO: Add feature join_spans check.
-        cfg!(rstml_signal_nightly)
+        cfg!(rsx_signal_nightly)
     }
 }
 

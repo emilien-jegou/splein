@@ -1,7 +1,7 @@
 // Single responsibility: shared token scanners for the `view!` control-flow
 // pre-pass (`if`, `for`, `match` between children).
 //
-// Each control chain is extracted at the raw `proc_macro2` level before rstml
+// Each control chain is extracted at the raw `proc_macro2` level before `riode-rsx`
 // parses, replaced by a `{__riode_<kind>_N}` placeholder splice, and expanded
 // back after codegen via [`splice_with`]. The scanners below are grammar-free:
 // opening-tag-end search, depth-0 ident search, brace-strip and splicing.
