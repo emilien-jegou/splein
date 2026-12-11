@@ -37,6 +37,12 @@ pub(crate) struct ScrollBindings {
     /// Track-click paging reads the leading channel's thumb, which the clamp publishes.
     pub(super) thumb_pos: Signal<f32>,
     pub(super) thumb_size: Signal<f32>,
+    /// Whether this viewport answers the keyboard (`keys`, default true).
+    ///
+    /// A viewport registers `on:key` unconditionally, so "declining the keyboard" is the handler
+    /// bubbling instead of stopping: the walk continues to whatever encloses this box, which is the
+    /// outer scroll area or the app's own shortcut layer.
+    pub(super) keys: bool,
     /// Whether the viewport builds a thumb track at all (`scrollbar != Hidden`).
     ///
     /// The pager needs it: with no track there is nothing to page toward, and the
@@ -176,34 +182,57 @@ impl ScrollBindings {
         true
     }
 
-    /// One key press, in Chrome's map: an arrow scrolls *its* axis when that axis moves, and the
-    /// page keys move the leading channel.
+    /// One key press: the platform's table, not a browser's.
+    ///
+    /// An arrow scrolls *its* axis when that axis moves; the page keys, Space and Option+arrow move
+    /// the leading channel a viewport; ⌘↑/⌘↓ go to the ends of the channel the arrow names. Every
+    /// code the table does not know bubbles, which is what leaves an app's own binding alive under
+    /// a viewport — and `keys=false` makes *every* code bubble, for a viewport that is not the thing
+    /// the keyboard should be driving.
     pub(super) fn key(&self, key: &KeyEvent) -> Propagation {
+        if !self.keys {
+            return Propagation::Bubble;
+        }
         let lead = self.lead();
-        // A page is a fraction of a viewport, so before one is measured there is
-        // nothing to page: `None` makes the page keys bubble instead of travelling a
-        // fabricated 0.9 × 600 px. Arrows do not depend on it and still work.
+        // A page is a fraction of a viewport, so before one is measured there is nothing to page:
+        // `None` makes the page keys bubble instead of travelling a fabricated 0.9 × 600 px. Arrows
+        // do not depend on it and still work.
         let page = self
             .extent(lead.is_horizontal())
             .map(|extent| PAGE_FRACTION * extent);
-        let page_up = page.map(|page| self.step(lead, -page)).unwrap_or(false);
-        let page_down = page.map(|page| self.step(lead, page)).unwrap_or(false);
+        let page_by = |sign: f32| page.is_some_and(|page| self.step(lead, sign * page));
+        // The end of a channel, read before the mutable borrow `aim` takes.
+        let end_of = |channel: &ScrollAxisChannel| channel.motion.borrow().max;
         let handled = match (&key.code, self.axes) {
+            // ⌘↑/⌘↓ were a line step, which is neither what macOS does nor what an app that bound
+            // ⌘↓ for itself expects a viewport sitting on the focus path to leave alone.
+            (KeyCode::Up, axes) if key.meta && axes.y => self.aim(&self.y, 0.0),
+            (KeyCode::Down, axes) if key.meta && axes.y => self.aim(&self.y, end_of(&self.y)),
+            (KeyCode::Left, axes) if key.meta && axes.x => self.aim(&self.x, 0.0),
+            (KeyCode::Right, axes) if key.meta && axes.x => self.aim(&self.x, end_of(&self.x)),
+            // Option+arrow is a page in every AppKit scroll view — it is the larger step a compact
+            // keyboard has no key for, and what Safari and Preview answer.
+            (KeyCode::Up, _) if key.alt => page_by(-1.0),
+            (KeyCode::Down, _) if key.alt => page_by(1.0),
+            (KeyCode::Left, _) if key.alt => page_by(-1.0),
+            (KeyCode::Right, _) if key.alt => page_by(1.0),
             (KeyCode::Up, axes) if axes.y => self.step(&self.y, -SCROLL_LINE),
             (KeyCode::Down, axes) if axes.y => self.step(&self.y, SCROLL_LINE),
             (KeyCode::Left, axes) if axes.x => self.step(&self.x, -SCROLL_LINE),
             (KeyCode::Right, axes) if axes.x => self.step(&self.x, SCROLL_LINE),
-            (KeyCode::PageUp, _) => page_up,
-            (KeyCode::PageDown, _) => page_down,
+            (KeyCode::PageUp, _) => page_by(-1.0),
+            (KeyCode::PageDown, _) => page_by(1.0),
+            // Space pages down and Shift+Space back, in a viewing context. A focused text run keeps
+            // its own Space: the run consumes the key before this walk reaches a viewport.
             (KeyCode::Char(' '), _) => {
                 if key.shift {
-                    page_up
+                    page_by(-1.0)
                 } else {
-                    page_down
+                    page_by(1.0)
                 }
             }
             (KeyCode::Home, _) => self.aim(lead, 0.0),
-            (KeyCode::End, _) => self.aim(lead, lead.motion.borrow().max),
+            (KeyCode::End, _) => self.aim(lead, end_of(lead)),
             _ => false,
         };
         if handled {

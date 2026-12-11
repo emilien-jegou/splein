@@ -45,6 +45,9 @@ pub fn ScrollView(
     on_scroll: Option<OnScroll>,
     sticky: Option<Element>,
     scrollbar: Option<Scrollbar>,
+    // Whether this viewport answers the keyboard at all. Opt-out, because a viewport that scrolls
+    // by key is what every app already has.
+    keys: Option<bool>,
     thumb_fill: Option<Chain>,
     bounce: Option<bool>,
     snap: Option<ScrollSnap>,
@@ -54,6 +57,7 @@ pub fn ScrollView(
     let axes = axis.unwrap_or(ScrollAxes::Y);
     let overscroll = overscroll.unwrap_or(DEFAULT_OVERSCROLL);
     let scrollbar = scrollbar.unwrap_or(Scrollbar::Auto);
+    let keys = keys.unwrap_or(true);
     let bounce = bounce.unwrap_or(true);
     let snap = snap.unwrap_or(ScrollSnap::None);
     let snap_offset = snap_offset.unwrap_or(0.0);
@@ -147,6 +151,7 @@ pub fn ScrollView(
         viewport_children,
         Some(grant),
         scrollbar,
+        keys,
     )
 }
 

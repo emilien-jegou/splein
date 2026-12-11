@@ -41,6 +41,7 @@ pub(crate) fn scroll_viewport_group(
     children: Vec<Element>,
     grant: Option<Data>,
     scrollbar: Scrollbar,
+    keys: bool,
 ) -> Element {
     let axis = ScrollAxis::from(axes);
     let bindings = Rc::new(ScrollBindings {
@@ -57,6 +58,7 @@ pub(crate) fn scroll_viewport_group(
         thumb_pos,
         thumb_size,
         track: scrollbar != Scrollbar::Hidden,
+        keys,
     });
     let hover_enter = Rc::clone(&bindings);
     let hover_move = Rc::clone(&bindings);

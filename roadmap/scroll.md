@@ -17,35 +17,10 @@ re-evaluated several times in one frame. The window's states are already readabl
 ## p1 — macOS scrollbar parity
 
 Three gaps between what a native scroll view does and what `<ScrollView>` does, all met by an app
-author on the day they put a viewport in a page. Behaviour and appearance are argued from the
+author on the day they put a viewport in a page. The key table and its opt-out landed 2026-12-10
+(`keys`, `ScrollBindings::key`); two are left. Behaviour and appearance are argued from the
 platform's own settings panes and AppKit's scroll views; the numbers are the owner's to confirm on
 screen, which is why each gate names what the test asserts and what nobody has looked at.
-
-- [ ] 🧱 **The viewport answers the browser's key table, whether or not the app wants it, and keeps
-  the key from the app.** `on:key` is registered unconditionally on the scroll node
-  (`gesture.rs`), and `ScrollBindings::key` returns `Propagation::Stop` for everything it knows —
-  arrows, PageUp/Down, Space, Shift-Space, Home, End. There is no way to decline, and the table is
-  the browser's: Option+arrow and Cmd+Up/Down do nothing, while macOS gives them meaning (Safari and
-  Preview page on Option+arrow; Cmd+Up/Cmd+Down go to the ends; Fn+arrow never reaches a client
-  because the OS delivers PageUp/PageDown).
-  - Why: a list nested in a page cannot decline paging, so an app's own Cmd+Down or Space binding is
-    dead under any viewport on the focus path; and the larger-step keys a person expects from every
-    native scroll view are missing.
-  - Where: `scroll/view.rs` (the prop), `scroll/gesture.rs` (registration), `scroll/bindings.rs::key`
-    (the table).
-  - Gate: probes over `ScrollBindings::key` — `keys=false` bubbles every code it would otherwise
-    take, Option+arrow pages the leading channel, Cmd+Up/Cmd+Down land the ends, and a viewport with
-    no measured extent still bubbles the page keys it cannot honour. The *feel* of a larger step is
-    the owner's eye.
-  - The prop is opt-out, not opt-in: a viewport that scrolls by keyboard is what an author already
-    has, and every app written before today keeps it.
-  ```rust
-  // before — every viewport on the focus path consumes the keys it knows
-  <ScrollView axis="y" h="fill">…</ScrollView>
-
-  // after — the same viewport, declining the keyboard unless it holds focus itself
-  <ScrollView axis="y" h="fill" keys=false>…</ScrollView>
-  ```
 
 - [ ] 🌀 **A click in the track always pages toward the pointer; macOS has two answers, a modifier,
   and a repeat.** System Settings → Appearance → *Click in the scroll bar to* is either "Jump to the

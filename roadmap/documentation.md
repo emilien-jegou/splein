@@ -665,6 +665,16 @@ Ten page defects came out of the half that had never been compiled:
 
 ## Queued from features
 
+- [ ] **`08Scroll` — the keyboard a viewport answers, and the `keys` opt-out.** `scroll.md` landed the
+  platform's key table 2026-12-10: an arrow moves one `SCROLL_LINE` (40 px) on the axis it names,
+  Option+arrow pages (the larger step a compact keyboard has no key for), PageUp/Down and Space /
+  Shift+Space page the leading channel, ⌘↑/⌘↓ go to the ends, and the new `keys=false` prop makes
+  every code bubble to the enclosing view. The page's prop table has no `keys` row and teaches no
+  key at all. It needs: the table (one line), that `keys=false` is opt-out because a viewport that
+  scrolls by key is what an app already has, and that a `keys=false` viewport inside a scrolling
+  page is the way to hand the keys to the page. State that the *distance* of a page needs a measured
+  viewport — the page keys bubble in the first frame rather than travelling a fabricated 0.9 × 600.
+
 - [ ] **`08Scroll` — a notch is worth more when the wheel is spun fast.** `scroll.md` landed the
   curve 2026-12-10 (`runner/wheel_accel.rs`): below 5.5 notches a second one notch is three lines,
   and a flick reaches up to eight times that. The page's *Wheel and touchpad* bullet teaches the

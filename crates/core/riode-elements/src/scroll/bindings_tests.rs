@@ -44,6 +44,7 @@ fn bindings(axes: ScrollAxes) -> (ScrollBindings, ScrollAxisChannel, ScrollAxisC
         thumb_pos: Signal::new(Rc::clone(&rt), 0.0),
         thumb_size: Signal::new(Rc::clone(&rt), 0.0),
         track: true,
+        keys: true,
     };
     (b, x, y)
 }
@@ -264,3 +265,6 @@ fn a_wheel_at_the_top_passes_through_when_the_viewport_does_not_bounce() {
 
 #[path = "bindings_precise_tests.rs"]
 mod bindings_precise_tests;
+
+#[path = "bindings_keys_tests.rs"]
+mod bindings_keys_tests;
