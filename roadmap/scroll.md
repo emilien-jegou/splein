@@ -107,7 +107,7 @@ tree.
   ms) and lands five times as far from the same speed as a drag's thrown fling does. A thrown drag
   is something let go of deliberately; a trackpad flick is a hand letting go of something already
   moving, and half a second of travel is what a flick is worth.
-- A precise delta gains **up to `GAIN_MAX` (1.2) with speed**, and only with speed. Below
+- A precise delta gains **up to `GAIN_MAX` (1.35) with speed**, and only with speed. Below
   `GAIN_FLOOR` (700 px/s) it is passed through untouched — bit-for-bit the finger's distance, which
   is what the slow case established as correct. It reaches `GAIN_MAX` at `GAIN_CEIL` (2400 px/s),
   through a smoothstep so value *and* slope are continuous at both ends: no rate step for a hand to

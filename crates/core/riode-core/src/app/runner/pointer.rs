@@ -361,7 +361,7 @@ const GAIN_FLOOR: f32 = 700.0;
 const GAIN_CEIL: f32 = 2_400.0;
 /// Full gain on a precise delta, and deliberately small: a fast flick is already fast, the coast is
 /// what carries it, and anything larger makes the slow half of the ramp feel like slip.
-const GAIN_MAX: f32 = 1.2;
+const GAIN_MAX: f32 = 1.35;
 
 /// Gain on a precise delta at a measured speed, in `[1, GAIN_MAX]`.
 ///
