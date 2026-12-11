@@ -29,7 +29,7 @@ pub use riode_elements::scroll::{
 // component, invoked by every `view!` that instantiates the component.
 pub use riode_core::Provider_attr;
 pub use riode_primitives::ScrollView_attr;
-pub use riode_input::{Focusable_attr, FocusScope_attr};
+pub use riode_primitives::{Focusable_attr, FocusScope_attr};
 pub use riode_elements::text::props::{text_color, TextViewProp};
 pub use riode_elements::{g, group, img, svg, text, vec};
 pub use riode_elements::{group::GroupElement, image::ImageElement, text::TextElement, vector::VectorElement};

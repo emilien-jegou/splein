@@ -1,10 +1,10 @@
 // Responsibility: The Focusable wrapper — binds a control's geometry, registers it as a tab stop, and routes press and activation to the controller.
 
-use crate::control::{use_control, ControlRef};
-use crate::controller::InputController;
-use crate::focus::{Entry, FocusMode, TabIndex};
-use crate::keymap::ScopeId;
-use crate::ring::ring_material;
+use super::control::{use_control, ControlRef};
+use super::controller::InputController;
+use super::focus::{Entry, FocusMode, TabIndex};
+use super::keymap::ScopeId;
+use super::ring::ring_material;
 use riode_elements_macros::view;
 use riode_core::dsl::flip::use_ref;
 use riode_core::dsl::{Element, IntoElement};
@@ -19,7 +19,7 @@ use std::rc::Rc;
 /// The wrapper owns everything a tab stop needs and nothing the engine owns: an `ElementRef` for
 /// its geometry (bound by `bind_ref`), its position in the walk, and what Enter/Space mean. Focus
 /// itself lives in the [`InputController`], which the app creates once at the root with
-/// [`use_input`](crate::use_input) and passes here — the same explicit threading `ScrollHandle`
+/// [`use_input`](super::use_input) and passes here — the same explicit threading `ScrollHandle`
 /// uses, because a component body cannot read a context eagerly.
 ///
 /// Keys are not handled here: the controller's root handler owns Tab/Shift+Tab/Enter/Space, and
@@ -43,7 +43,7 @@ pub fn Focusable(
     on_activate: Option<Rc<dyn Fn()>>,
     // Scroll views wrapping this control, nearest first: Tab reveals the stop through them.
     #[prop(default = Vec::new())]
-    scrollers: Vec<riode_elements::scroll::ScrollHandle>,
+    scrollers: Vec<super::super::scroll::ScrollHandle>,
     // The control's corner radius, so the ring follows a rounded box instead of squaring it off.
     #[prop(default = 0.0)]
     ring_radius: f32,

@@ -36,7 +36,6 @@
         "crates/core/riode-core/src/anim/transition.rs",
         "crates/core/riode-core/src/tree/style.rs",
         "crates/core/riode-core/src/anim/position.rs",
-        "crates/ui/riode-input/src/keymap.rs",
         "crates/core/riode-primitives/src/text/mod.rs",
         "crates/core/riode-primitives/src/scroll/snap.rs",
         "crates/core/riode-primitives/src/group/marker_props.rs",

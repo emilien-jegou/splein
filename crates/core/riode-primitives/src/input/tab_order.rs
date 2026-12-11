@@ -6,8 +6,8 @@
 // rebuild re-registers the same control, and it must land where it was, not at the end. That is the
 // whole reason this is a slot vector and not a `HashMap`.
 
-use crate::control::ControlKey;
-use crate::focus::{Entry, TabIndex};
+use super::control::ControlKey;
+use super::focus::{Entry, TabIndex};
 use std::cell::RefCell;
 
 /// Where a stop sits in Tab's walk: the whole sort key, as one type.
@@ -155,7 +155,7 @@ impl Registry {
     ///
     /// What autofocus asks for. Walk order rather than mount order, so a scope with positive
     /// `tabindex` values focuses the stop Tab would visit first, not the one built first.
-    pub(crate) fn first_in(&self, scope: crate::keymap::ScopeId) -> Option<Entry> {
+    pub(crate) fn first_in(&self, scope: super::keymap::ScopeId) -> Option<Entry> {
         self.walk_order(|entry| entry.is_reachable() && entry.scope == Some(scope))
             .into_iter()
             .next()

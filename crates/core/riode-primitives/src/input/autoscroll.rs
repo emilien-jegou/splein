@@ -15,8 +15,8 @@
 
 use riode_core::dsl::reorder::ReorderState;
 use riode_core::foundation::{Direction, Point, ResolvedRect};
-use riode_elements::scroll::autoscroll::{can_move, overshoot, velocity};
-use riode_elements::scroll::ScrollHandle;
+use super::super::scroll::autoscroll::{can_move, overshoot, velocity};
+use super::super::scroll::ScrollHandle;
 
 /// Longest frame the crawl will honour.
 ///

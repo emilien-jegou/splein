@@ -108,9 +108,9 @@ C14 (the four `riode = { package = "riode-core" }` aliases, 599 uses), C13 (two 
 owners, the six paint grammar families to `riode-primitives/grammar`) landed 2026-12-18 and have left
 this file. What remains:
 
-1. **C1 + C4**, files only: `elements` has landed inside `riode-primitives` (the shim keeps
-   `riode_elements::` alive); what is left is moving `input` and `widgets`' `field/` in, and dropping
-   the widget crate from the workspace.
+1. **C1**, the rename: the files have all moved (tags, paint, `input`, `field`), so what is left is
+   `riode_elements::` → `riode_primitives::` at every call site and deleting the two shims. This is
+   the commit that changes what an app's `use` line sees.
 2. **C2 + C8** on top: collapse the two macro crates now that their tables are one crate's, rename the
    parser while its manifest is open, and drop `riode-widgets` from the workspace.
 3. **C1**, paths: rewrite `riode_elements::` → `riode_primitives::`, then delete the shims from step 2.

@@ -3,7 +3,7 @@
 
 use std::rc::Rc;
 
-// A child of `controller`, so it reads the parent's fields and needs no `crate::` path at all.
+// A child of `controller`, so it reads the parent's fields and needs no `super::super::` path at all.
 use super::imports::*;
 use super::*;
 

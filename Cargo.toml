@@ -9,7 +9,6 @@ members = [
   "crates/core/rstml",
   "crates/core/riode-elements",
   "crates/core/riode-image-assets",
-  "crates/core/riode-widgets",
   "crates/core/riode-elements/macro-support",
   "crates/core/riode-elements/macros",
   "crates/core/riode-elements/prop-macros",

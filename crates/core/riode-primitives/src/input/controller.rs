@@ -9,25 +9,25 @@ mod keys;
 
 /// The pieces the key surface names but the controller itself does not.
 mod imports {
-    pub(super) use crate::binding_edit::BindingEdit;
-    pub(super) use crate::chord::ChordError;
-    pub(super) use crate::key_dispatch::Outcome;
+    pub(super) use super::super::binding_edit::BindingEdit;
+    pub(super) use super::super::chord::ChordError;
+    pub(super) use super::super::key_dispatch::Outcome;
     pub(super) use riode_core::input::handlers::Propagation;
     pub(super) use riode_core::input::keyboard::KeyEvent;
 }
 
-use crate::control::ControlKey;
-use crate::defaults;
-use crate::focus::{Entry, FocusMode};
-use crate::key_dispatch::KeyDispatcher;
-use crate::keymap::{Keymap, ScopeId};
-use crate::reveal::RevealQueue;
-use crate::roving::Roving;
-use crate::scope::ScopeStack;
-use crate::tab_order::Registry;
+use super::control::ControlKey;
+use super::defaults;
+use super::focus::{Entry, FocusMode};
+use super::key_dispatch::KeyDispatcher;
+use super::keymap::{Keymap, ScopeId};
+use super::reveal::RevealQueue;
+use super::roving::Roving;
+use super::scope::ScopeStack;
+use super::tab_order::Registry;
 use riode_core::dsl::element_ref::ElementRef;
-use riode_elements::scroll::ScrollHandle;
-use crate::theme::FocusTheme;
+use super::super::scroll::ScrollHandle;
+use super::theme::FocusTheme;
 use riode_core::input::keyboard::{KeyCode, KeyEvent};
 use riode_core::reactive::hooks::{use_effect_post_layout, use_signal_keyed};
 use riode_core::reactive::{use_signal, Signal};
@@ -218,7 +218,7 @@ impl InputController {
         true
     }
 
-    /// Registers a stop. Called by the [`Focusable`](crate::Focusable) wrapper.
+    /// Registers a stop. Called by the [`Focusable`](super::Focusable) wrapper.
     ///
     /// Crate-private for now: handing out the entry type would freeze its shape before the
     /// scopes and roving phases settle it. Apps register through the wrapper.
@@ -257,7 +257,7 @@ impl InputController {
     /// One frame of client state: sequence expiry, a deferred autofocus, then any reveal still
     /// settling.
     ///
-    /// No frame delta: the dispatcher reads its own clock (a [`Clock`](crate::Clock)), so a
+    /// No frame delta: the dispatcher reads its own clock (a [`Clock`](super::Clock)), so a
     /// sequence expires at the deadline rather than at whatever the frame loop accumulated.
     pub(crate) fn frame(&self) {
         self.dispatcher.tick();
@@ -282,7 +282,7 @@ impl InputController {
 
     /// Whether this controller's own reveals jump rather than glide.
     ///
-    /// The per-window answer, as opposed to [`prefers_reduced_motion`](crate::prefers_reduced_motion),
+    /// The per-window answer, as opposed to [`prefers_reduced_motion`](super::prefers_reduced_motion),
     /// which is the process-wide value the motion primitives read.
     pub fn prefers_reduced_motion(&self) -> bool {
         self.reveal.reduced_motion()

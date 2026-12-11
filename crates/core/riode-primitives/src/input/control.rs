@@ -9,7 +9,7 @@
 // hook memory (the same mechanism `use_ref` uses for its geometry handle). The declared `name` stays
 // as a diagnostic label — it reads well in a panic, a log line or a test — and nothing compares it.
 
-use crate::controller::InputController;
+use super::controller::InputController;
 use riode_core::reactive::hooks::{current_scope, next_slot, no_scope, recall_value, remember_value};
 use std::sync::atomic::{AtomicU64, Ordering};
 

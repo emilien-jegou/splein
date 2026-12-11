@@ -5,9 +5,9 @@
 // sequence, a deadline, whether text has the keyboard. Keeping that state out of the table is what
 // lets a test install a table and drive presses through it with no runtime at all.
 
-use crate::chord::Chord;
-use crate::clock::{Clock, SystemClock};
-use crate::keymap::{Binding, Keymap, ScopeId};
+use super::chord::Chord;
+use super::clock::{Clock, SystemClock};
+use super::keymap::{Binding, Keymap, ScopeId};
 use riode_core::input::keyboard::KeyEvent;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -31,7 +31,7 @@ pub struct KeyDispatcher {
     /// deadline is one field rather than a countdown beside a flag that could disagree with it.
     expires_at: Cell<Option<f64>>,
     /// Where "now" comes from. The dispatcher does not run a clock of its own any more: a client
-    /// that forgot to tick it used to keep a prefix alive forever (see [`crate::clock`]).
+    /// that forgot to tick it used to keep a prefix alive forever (see [`super::clock`]).
     clock: Rc<dyn Clock>,
     timeout_ms: Cell<f64>,
     suppress_printables: Cell<bool>,
@@ -48,7 +48,7 @@ impl KeyDispatcher {
         Self::with_clock(Rc::new(SystemClock))
     }
 
-    /// A dispatcher reading `clock` — what a test hands a [`ManualClock`](crate::clock::ManualClock)
+    /// A dispatcher reading `clock` — what a test hands a [`ManualClock`](super::clock::ManualClock)
     /// to, so sequence expiry is one `advance` instead of a frame loop.
     pub fn with_clock(clock: Rc<dyn Clock>) -> Self {
         Self {

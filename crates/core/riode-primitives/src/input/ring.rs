@@ -1,9 +1,9 @@
 // Responsibility: The focus ring — the material a focused control paints over itself, and the rule for when it paints at all.
 
-use crate::focus::FocusMode;
-use crate::theme::FocusTheme;
+use super::focus::FocusMode;
+use super::theme::FocusTheme;
 use riode_core::foundation::Chain;
-use riode_primitives::primitives::stroke::{OutsetStroke, Stroke};
+use super::super::primitives::stroke::{OutsetStroke, Stroke};
 
 /// Whether a control in this state shows a ring.
 ///

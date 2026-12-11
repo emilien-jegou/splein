@@ -1,9 +1,9 @@
 // Responsibility: The appearance theme for selected content and the caret — the two materials a selectable run paints from.
 
 use riode_core::foundation::{Chain, Color};
-use riode_primitives::primitives::fill::Fill;
+use super::super::primitives::fill::Fill;
 
-use crate::theme::DEFAULT_ACCENT;
+use super::theme::DEFAULT_ACCENT;
 
 /// How a selection band and a caret paint.
 ///

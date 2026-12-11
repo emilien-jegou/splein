@@ -1,6 +1,6 @@
 // Responsibility: The keymap — one table of chords to actions, with the scope, condition, repeat and capture policy a dispatcher resolves against.
 
-use crate::chord::{parse_sequence, Chord, ChordError};
+use super::chord::{parse_sequence, Chord, ChordError};
 use std::rc::Rc;
 
 /// What a binding does when it wins.

@@ -1,8 +1,8 @@
 // Responsibility: The `FocusScope` component — a subtree that owns a scope id and installs its modality policy while mounted.
 
-use crate::controller::InputController;
-use crate::keymap::ScopeId;
-use crate::scope::ScopePolicy;
+use super::controller::InputController;
+use super::keymap::ScopeId;
+use super::scope::ScopePolicy;
 use riode_elements_macros::view;
 use riode_core::dsl::{Element, IntoElement};
 use riode_core::reactive::hooks::use_effect;
@@ -13,7 +13,7 @@ use std::rc::Rc;
 ///
 /// The component is a *marker*, not a container: it pushes the policy on mount, pops it on unmount,
 /// and wraps its children in a plain group so it imposes no layout of its own. Which stops belong to
-/// the scope is declared on them ([`Focusable`](crate::Focusable)'s `scope` prop), because a riode
+/// the scope is declared on them ([`Focusable`](super::Focusable)'s `scope` prop), because a riode
 /// component body builds before its parent and therefore has no ambient scope to inherit.
 ///
 /// ```ignore

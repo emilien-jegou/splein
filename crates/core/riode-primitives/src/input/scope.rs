@@ -4,10 +4,10 @@
 // the controller means a *stale* scope cannot outlive the thing it modelled — popping is one call,
 // and resolution reads the stack on every event rather than caching a membership.
 
-use crate::control::ControlKey;
-use crate::controller::{InputController, AUTOFOCUS_FRAMES};
-use crate::focus::Entry;
-use crate::keymap::ScopeId;
+use super::control::ControlKey;
+use super::controller::{InputController, AUTOFOCUS_FRAMES};
+use super::focus::Entry;
+use super::keymap::ScopeId;
 
 /// What a scope does to focus while it is on the stack.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -132,7 +132,7 @@ impl ScopeStack {
             .any(|entry| entry.policy.opaque)
     }
 
-    /// The ids, outermost first — the order [`crate::Keymap::candidates`] ranks against.
+    /// The ids, outermost first — the order [`super::Keymap::candidates`] ranks against.
     pub fn ids(&self) -> Vec<ScopeId> {
         self.entries.iter().map(|entry| entry.id).collect()
     }

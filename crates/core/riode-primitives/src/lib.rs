@@ -41,6 +41,8 @@ pub mod primitives;
 pub mod props;
 
 pub mod config;
+pub mod field;
+pub mod input;
 pub mod drag_spec;
 pub mod drag_value;
 pub mod gesture;

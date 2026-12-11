@@ -10,7 +10,7 @@
 //! that forgot to call it.
 //!
 //! This trait is the seam. [`SystemClock`] is what a controller uses; [`ManualClock`] is what a
-//! test hands to [`KeyDispatcher::with_clock`](crate::KeyDispatcher::with_clock) so "the window
+//! test hands to [`KeyDispatcher::with_clock`](super::KeyDispatcher::with_clock) so "the window
 //! elapsed" is one `advance` call and never a sleep.
 
 use std::cell::Cell;

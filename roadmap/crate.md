@@ -156,19 +156,18 @@ Two different questions, and a crate can pass one and fail the other. Both are n
     `--features devtools,a11y` builds both; `cargo build -p riode-primitives --no-default-features
     --features input` excludes parley. `manifest-default-features` holds on every new edge.
 
-- [ ] 🧱 **C1 — the remaining half: `input`, `widgets/field`, and the call sites.** `elements` has merged
-  into `riode-primitives`: the tags (`group`, `text`, `scroll`, `image`, `svg`, `vector`), the assets and
-  the feature switches live there now, and `riode-elements` is a `pub use riode_primitives::*` door.
-  What is left is the other side of the same move — `crates/ui/riode-input/src/*` and
-  `widgets/field` still stand alone, and every caller still says `riode_elements::`.
-  - Why: the doubled path `riode_primitives::primitives::fill::Gradient` is emitted into a *caller's*
-    code by the vocabulary's own emitter, and `riode-primitives` used to take `riode-elements` as a
-    dev-dependency only so its tests could spell a tag — a crate cut in half.
-  - Where: `crates/ui/riode-input/src/*` → `riode-primitives/src/input/` (feature `input`);
-    `crates/core/riode-widgets/src/field` → `riode-primitives/src/field/` (feature `field`);
-    then `riode_elements::` → `riode_primitives::` at every call site, and the shim deleted.
-  - Gate: no `riode_elements`/`riode_input` path in the tree; the shim crate is gone from the workspace;
-    the probes under `riode-elements/tests/` moved and pass against `riode-primitives`; lint at baseline.
+- [ ] 🧱 **C1 — the last half: the call sites, and deleting the shim.** The vocabulary is one crate:
+  tags, paint, `input/` and `field/` all live in `riode-primitives`, and `riode-elements`,
+  `riode-input` and `riode-widgets` are gone or reduced to a `pub use` door. What remains is the
+  rename itself — every `riode_elements::` in the tree is now a path through a door, and a door is a
+  name nobody should have to read.
+  - Why: two crate names for one vocabulary is how a reader concludes there are two concepts; the
+    rename is what makes the ladder's table true rather than aspirational.
+  - Where: `riode_elements::` → `riode_primitives::` at every call site (336 uses in the probe
+    suite alone), the `riode-elements` and `riode-input` manifests deleted, their workspace members
+    with them, and `scripts/riode-project-lint-baseline.txt` re-keyed in the same commit.
+  - Gate: `grep -rn "riode_elements\|riode_input" crates/ examples/ bench/` returns nothing; the
+    workspace has no `riode-elements` or `riode-input` member; lint at baseline.
 
 - [ ] 🧱 **C11 — `riode-image-assets` and `elements/tasks` dissolve into the `<img>` tag.**
   `loader.rs` (214 lines, `load_asset`) is called by *generated code* — `::riode::image::load_asset(…)`,
@@ -188,13 +187,6 @@ Two different questions, and a crate can pass one and fail the other. Both are n
   - Gate: no `riode` edge in any `crates/maio/` manifest; `--features image` links maio-compiler and
     `image`, `--no-default-features --features input` links neither; a probe bakes a task through the
     tag's registration and reads the artifact back.
-
-- [ ] 🧱 **C4 — `riode-widgets` is deleted; the boxes are `primitives/field`.** 556 lines, two
-  components over the editable text run, and no crate in the workspace depends on it.
-  - Why: a crate nobody depends on is indistinguishable from a layer, and folded, the boxes ship or
-    they do not, visibly.
-  - Where: `crates/core/riode-widgets/`.
-  - Gate: no member; `Input`/`TextArea` compile as `riode_primitives::field::*` behind feature `field`.
 
 - [ ] 🧱 **C2 — one macros crate per runtime crate.** `elements/macros` (5 881 lines) and
   `elements/prop-macros` (3 381) both generate attribute machinery for the same tags; merged they are

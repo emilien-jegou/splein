@@ -1,6 +1,6 @@
 // Responsibility: The roving tabindex cursor — the rule that keeps exactly one control in a group in the Tab order.
 
-use crate::focus::TabIndex;
+use super::focus::TabIndex;
 use std::cell::Cell;
 
 /// A roving cursor over a group of `len` stops.

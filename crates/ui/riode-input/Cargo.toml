@@ -3,24 +3,17 @@ name = "riode-input"
 version = "0.2.0"
 edition = "2021"
 publish = true
-description = "Client-side focus, tab order and key routing for Riode: a plugin layer over the engine, not an engine feature"
+description = "Retired name: a re-export of `riode-primitives::input`, kept while call sites move"
 license = "OSL-3.0"
 readme = "README.md"
 
+# A door, not an owner: the layer lives in `riode-primitives::input`.
 [dependencies]
-riode-core = { path = "../../core/riode-core", version = "0.2.0", default-features = false }
-riode-elements = { path = "../../core/riode-elements", version = "0.2.0", default-features = false }
-riode-elements-macros = { path = "../../core/riode-elements/macros", version = "0.2.0" }
-riode-macros = { path = "../../core/riode-core/macros", version = "0.2.0" }
 riode-primitives = { path = "../../core/riode-primitives", version = "0.2.0", default-features = false }
-tracing = { workspace = true }
 
 [features]
-# This crate builds widgets, which measure text, so it asks for shaping explicitly instead of
-# inheriting it from `riode-elements`' default — the same opt-in the facade spells out. Without the
-# forward, `default-features = false` on the edge above would silently build the stub engine.
 default = ["text-runtime"]
-text-runtime = ["riode-elements/text-runtime"]
+text-runtime = ["riode-primitives/text-runtime"]
 
 [lints]
 workspace = true

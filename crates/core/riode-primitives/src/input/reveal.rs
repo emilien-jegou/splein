@@ -4,11 +4,11 @@
 // it holds no focus opinion, it only asks a registry for a rect and asks the stop's scrollers to
 // move. That also makes it testable with no focus bookkeeping at all.
 
-use crate::control::ControlKey;
-use crate::tab_order::Registry;
+use super::control::ControlKey;
+use super::tab_order::Registry;
 use riode_core::dsl::element_ref::ElementRef;
 use riode_core::foundation::ResolvedRect;
-use riode_elements::scroll::ScrollHandle;
+use super::super::scroll::ScrollHandle;
 use std::cell::{Cell, RefCell};
 
 /// Inset applied to a scroller's visible band when revealing a stop, so focus never lands flush
@@ -153,7 +153,7 @@ fn reveal_through(scrollers: &[ScrollHandle], rect: ResolvedRect, smooth: bool) 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::focus::{Entry, TabIndex};
+    use super::super::focus::{Entry, TabIndex};
     use riode_core::dsl::ElementRef;
     use riode_core::reactive::ReactiveRuntime;
     use std::cell::RefCell;

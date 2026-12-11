@@ -4357,12 +4357,7 @@ dependencies = [
 name = "riode-input"
 version = "0.2.0"
 dependencies = [
- "riode-core",
- "riode-elements",
- "riode-elements-macros",
- "riode-macros",
  "riode-primitives",
- "tracing",
 ]
 
 [[package]]
@@ -4775,17 +4770,6 @@ dependencies = [
  "thiserror 2.0.21",
  "tracing",
  "zbus",
-]
-
-[[package]]
-name = "riode-widgets"
-version = "0.2.0"
-dependencies = [
- "riode-core",
- "riode-elements",
- "riode-elements-macros",
- "riode-macros",
- "riode-primitives",
 ]
 
 [[package]]

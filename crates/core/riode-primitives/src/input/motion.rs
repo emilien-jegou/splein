@@ -6,7 +6,7 @@
 //! two used to keep separate globals, so a preference set through one reached half the animations:
 //! reveals jumped while wheel, fling, keys and snap still glided.
 //!
-//! [`InputController::set_reduced_motion`](crate::InputController::set_reduced_motion) is that
+//! [`InputController::set_reduced_motion`](super::InputController::set_reduced_motion) is that
 //! writer. It sets its own reveal queue **and** publishes to the engine, because a motion primitive
 //! in `riode-elements` is built from props, before any controller handle exists — the engine's copy
 //! is the only thing such a value can consult. There is deliberately no free setter: a second way to

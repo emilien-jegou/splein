@@ -4,10 +4,10 @@
 // `ElementRef` for geometry — and focus is a signal, so the same code runs in a headless test
 // as in a window.
 
-use crate::control::ControlKey;
-use crate::keymap::ScopeId;
+use super::control::ControlKey;
+use super::keymap::ScopeId;
 use riode_core::dsl::ElementRef;
-use riode_elements::scroll::ScrollHandle;
+use super::super::scroll::ScrollHandle;
 use std::rc::Rc;
 
 /// How a control joins the tab order.

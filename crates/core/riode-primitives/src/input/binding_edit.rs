@@ -3,7 +3,7 @@
 
 use std::cell::RefCell;
 
-use crate::keymap::{Binding, Keymap, ScopeId};
+use super::keymap::{Binding, Keymap, ScopeId};
 
 /// A binding the controller just made.
 ///

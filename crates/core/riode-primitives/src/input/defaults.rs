@@ -1,6 +1,6 @@
 // Responsibility: The default key table — the bindings a fresh controller answers to before an app adds any.
 
-use crate::controller::InputController;
+use super::controller::InputController;
 use std::rc::Rc;
 
 /// Installs the table every controller starts with.
