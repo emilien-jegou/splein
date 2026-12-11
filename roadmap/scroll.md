@@ -23,35 +23,40 @@ platform's own settings panes and AppKit's scroll views; the numbers are the own
 screen, which is why each gate names what the test asserts and what nobody has looked at.
 
 - [ ] 🧱 **Two public spellings for one box: `<scroll>` the element and `<ScrollView>` the component.**
-  `scroll` is a *builtin element* (`is_builtin_element` in `macros/src/engine/generic.rs`, mirrored
-  by `is_group_tag` in `macro-support/src/schema/mod.rs`), so its tag lowers to a `GroupElement`
-  builder and takes only the viewport vocabulary — `axis`, `overscroll`, `scrollable`. Everything
-  that makes it usable (the handle, the two channel signal sets, the clamp install, the thumbs, the
-  provider grant, `on:wheel`/`on:key`) lives one layer up in the `#[component] ScrollView`, and a
-  tag cannot reach a hook. So the author has two names for one box, one of which cannot do the job.
+  `<scroll>` lowers from a row in the tag table (`GROUP | VIEWPORT`, item `group`), so it takes only
+  the viewport vocabulary — `axis`, `overscroll`, `scrollable`. Everything that makes it usable (the
+  handle, the two channel signal sets, the clamp install, the thumbs, the provider grant,
+  `on:wheel`/`on:key`) lives one layer up in the `#[component] ScrollView`, and a tag cannot reach a
+  hook. So the author has two names for one box, one of which cannot do the job.
   - Why: the tag is the one that reads like a box (`<g>`, `<col>`, `<row>` all do), and it is the
     one that can never answer a wheel. Two names that differ in what they can say is the shape the
     DSL exists to avoid.
-  - Where: delete `"scroll"` from `is_builtin_element` and `is_group_tag`; rename the component to
-    `scroll` so the tag is a component tag; build the node inside it with the builder
-    (`GroupElement::scroll(axis)`) instead of `view! { <scroll …> }`, which would recurse;
-    `scroll/view.rs` keeps the body and hands every piece to the module that owns it.
-  - Gate: `<scroll axis="y" scrollbar=… keys=… snap=… sticky=…>` compiles and answers a wheel, a
-    key and a thumb drag in an example; `grep -rn '<ScrollView' crates/ examples/ documentation/`
-    finds nothing; `cargo lint` exit 0 with the body still inside the 250-code-line budget.
+  - Where: the table row becomes `COMPONENT` with item `scroll::ScrollView`, and nothing else in the
+    lowering changes — the macro already resolves a component row's carrier, its props record and its
+    dispatch from the row (`component_items` in `macros/src/engine/ast.rs`), so the rename is one
+    line of data. `scroll/view.rs` keeps the body and hands every piece to the module that owns it.
+  - **Blocker, and the reason this is still open:** a component's surface is its declared props, and
+    `<scroll>` wears the container surface today — `fill`, `rounded`, `shadow`, `text:color`, a named
+    prop, `if @hovered { … }` — which `group_tag_parity_probe.rs` pins for all five boxes. The
+    tagged component that keeps that surface is the `#[expand]` bundle (§T6.2): `ScrollView` declares
+    `#[expand] paint: GroupProps`, the call site's flat paint keys gather into it, and the body
+    spreads it onto the viewport builder. That mechanism exists and has **no user yet** — its bundle
+    dispatch (`GroupProps_attrs!`) is not written — so the merge is a small feature, not a rename,
+    and it is not something to land at the tail of another change.
+  - Gate: `<scroll axis="y" scrollbar=… no-keybinds=… snap=… sticky=… fill=… shadow=…>` compiles and
+    answers a wheel, a key and a thumb drag in an example; `group_tag_parity_probe` passes with
+    `scroll` in the list; `grep -rn '<ScrollView' crates/ examples/ documentation/` finds nothing;
+    `cargo lint` exit 0 with the body still inside the 250-code-line budget.
   - What stays: every internal module keeps its name and its responsibility — `use_scroll`,
     `ChannelSignals::use_signals`, `install_channel_clamps`, `build_thumbs`,
     `scroll_viewport_group`, `build_viewport`, `thumb`, `clamp`, `bindings`, `release`. The merge is
-    a rename plus one builder call, not a rewrite: the component body is the same 130 lines of
-    assembly, and the reason it is not a mess is that nothing in it computes — it allocates, installs
-    and assembles.
-  - Risk: the schema's `VIEWPORT` flags exist to refuse viewport vocabulary on a box that does not
-    scroll. Once `scroll` is a component, those three rows stop being tag-checked and become plain
-    declared props, so `<g overscroll=…>` must still be refused — by `is_group_tag` no longer
-    naming `scroll`, which is what the flag was for.
+    a row plus one builder call, not a rewrite.
+  - Risk: once `scroll` is a component, the viewport vocabulary stops being tag-checked on it and
+    becomes declared props, so `<g overscroll=…>` must still be refused — by the `VIEWPORT` flag no
+    longer naming `g`, which is what the flag is for.
   ```rust
   // before — the tag that reads like a box cannot scroll, and the component that can is not a box
-  <ScrollView axis="y" h="fill" scrollbar=Scrollbar::Auto>…</ScrollView>
+  <ScrollView axis="y" h="fill" scrollbar=ScrollerStyle::Automatic>…</ScrollView>
 
   // after — one spelling, and it is the box spelling the rest of the DSL already uses
   <scroll axis="y" h="fill" scrollbar=ScrollerStyle::Automatic>…</scroll>
