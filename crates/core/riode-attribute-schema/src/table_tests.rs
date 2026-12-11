@@ -1,6 +1,7 @@
 // Responsibility: The property table's own tests — the categories that make `<g>` a content box, the
 // namespaces it declares, and the rows whose setter differs from their name.
 
+use super::surface::{body_owned, body_owned_names, surface_names, surface_slot, SURFACE};
 use super::*;
 
 #[test]
@@ -144,5 +145,33 @@ fn the_painted_slots_are_the_literal_rows_the_element_does_not_implement() {
     // the surface, `role` is a node fact, and `text_fs` belongs to the `text:` namespace.
     for name in ["w", "h", "role", "text_fs", "scrollbar", "transform"] {
         assert!(!painted(name), "`{name}` is not a painted slot");
+    }
+}
+
+/// The surface classification: the names a component tag may state, and the names it must leave to
+/// the body. They are disjoint — a name in both lists would be generated *and* refused — and every
+/// surface name is one the table knows about, either as a row (`m`, `bind_ref`) or as a size
+/// (`w`, `h`, which the table states in its own size vocabulary).
+#[test]
+fn the_surface_and_the_body_owned_names_do_not_overlap() {
+    for name in surface_names() {
+        assert!(
+            body_owned(name).is_none(),
+            "`{name}` is both a surface slot and the body's"
+        );
+        assert!(
+            declares(name) || size(name).is_some(),
+            "`{name}` is a surface name the table does not know"
+        );
+    }
+    for name in body_owned_names() {
+        assert!(
+            surface_slot(name).is_none(),
+            "`{name}` is both the body's and a surface slot"
+        );
+    }
+    // The three behaviours are all reachable, which is what a generated setter's shape depends on.
+    for (name, slot) in SURFACE {
+        assert_eq!(surface_slot(name), Some(*slot));
     }
 }

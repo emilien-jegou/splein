@@ -7,10 +7,6 @@ use crate::dsl::reconciler::evaluate_prop;
 use crate::foundation::{
     Anchor, Key, LayerPaint, LayoutPresence, Margin, Position, Sizing, Transform, ZIndex,
 };
-use crate::input::{
-    ClickInfo, DragInfo, Handler, HandlerSet, HoverInfo, KeyEvent, NodeHandlers, PointerEvent,
-    Propagation, WheelInfo,
-};
 use crate::reactive::prop::Prop;
 use crate::tree::binding::NodeBindings;
 use crate::tree::{DirtyFlags, NodeId};
@@ -68,7 +64,6 @@ pub struct SurfaceProps {
     /// call site has no box of its own and the wrapper is the one thing every component tag already
     /// carries. Delivering them here is what makes the arm impossible to drop in silence.
     pub paint_when: Vec<crate::dsl::PaintArm>,
-    pub handlers: HandlerSet,
     /// The axes interface this component instance publishes, when the component declares one.
     ///
     /// A component tag has no box of its own, so the interface would otherwise live only on the
@@ -197,40 +192,6 @@ impl SurfaceProps {
         }
     }
 
-    pub fn on_click<R: Into<Propagation> + 'static>(&mut self, f: impl Fn(&ClickInfo) -> R + 'static) {
-        self.handlers.click = Handler::new(f);
-    }
-    pub fn on_pointer_down<R: Into<Propagation> + 'static>(&mut self, f: impl Fn(&PointerEvent) -> R + 'static) {
-        self.handlers.pointer_down = Handler::new(f);
-    }
-    pub fn on_pointer_up<R: Into<Propagation> + 'static>(&mut self, f: impl Fn(&PointerEvent) -> R + 'static) {
-        self.handlers.pointer_up = Handler::new(f);
-    }
-    pub fn on_pointer_move<R: Into<Propagation> + 'static>(&mut self, f: impl Fn(&PointerEvent) -> R + 'static) {
-        self.handlers.pointer_move = Handler::new(f);
-    }
-    pub fn on_pointer_enter<R: Into<Propagation> + 'static>(&mut self, f: impl Fn(&HoverInfo) -> R + 'static) {
-        self.handlers.pointer_enter = Handler::new(f);
-    }
-    pub fn on_pointer_leave<R: Into<Propagation> + 'static>(&mut self, f: impl Fn(&HoverInfo) -> R + 'static) {
-        self.handlers.pointer_leave = Handler::new(f);
-    }
-    pub fn on_drag_start<R: Into<Propagation> + 'static>(&mut self, f: impl Fn(&DragInfo) -> R + 'static) {
-        self.handlers.drag_start = Handler::new(f);
-    }
-    pub fn on_drag_step<R: Into<Propagation> + 'static>(&mut self, f: impl Fn(&DragInfo) -> R + 'static) {
-        self.handlers.drag_step = Handler::new(f);
-    }
-    pub fn on_drag_end<R: Into<Propagation> + 'static>(&mut self, f: impl Fn(&DragInfo) -> R + 'static) {
-        self.handlers.drag_end = Handler::new(f);
-    }
-    pub fn on_wheel<R: Into<Propagation> + 'static>(&mut self, f: impl Fn(&WheelInfo) -> R + 'static) {
-        self.handlers.wheel = Handler::new(f);
-    }
-    pub fn on_key<R: Into<Propagation> + 'static>(&mut self, f: impl Fn(&KeyEvent) -> R + 'static) {
-        self.handlers.key = Handler::new(f);
-    }
-
     /// Wraps the element so the surface properties apply when it reconciles.
     ///
     /// The erased `Element` cannot be mutated after construction, so surface
@@ -262,7 +223,6 @@ impl SurfaceProps {
             && self.anchor.is_none()
             && self.presence.is_none()
             && self.paint_when.is_empty()
-            && self.handlers.is_empty()
             && self.element_ref.is_none()
             && self.portal_ref.is_none()
     }
@@ -453,12 +413,6 @@ impl ElementNode for SurfaceElement {
             node.style.anchor = Some(a);
             node.style.position = Position::Absolute;
         }
-        if !p.handlers.is_empty() {
-            let node = arena.get_mut(id);
-            let mut handlers = node.state.input.handlers.get().cloned().unwrap_or_default();
-            overlay_handlers(&mut handlers, p.handlers.clone());
-            node.state.input.handlers = NodeHandlers::from_store(handlers);
-        }
         // An instance's interface reaches the tree here. A box the body already declared keeps its
         // own store — the group's names and the engine's are one table, and overwriting it would
         // silently retire `hovered` on the very box that owns it.
@@ -564,29 +518,6 @@ fn evaluate_rule<T>(
 fn gated(gate: &SurfaceGate<Sizing>, base: Rc<dyn Fn() -> Sizing>) -> Rc<dyn Fn() -> Sizing> {
     let gate = gate.clone();
     Rc::new(move || gate.resolve().unwrap_or_else(|| base()))
-}
-
-fn overlay_handlers(target: &mut HandlerSet, source: HandlerSet) {
-    macro_rules! overlay {
-        ($($field:ident),+ $(,)?) => {
-            $(if source.$field.is_some() {
-                target.$field = source.$field;
-            })+
-        };
-    }
-    overlay!(
-        click,
-        pointer_down,
-        pointer_up,
-        pointer_move,
-        pointer_enter,
-        pointer_leave,
-        drag_start,
-        drag_step,
-        drag_end,
-        wheel,
-        key,
-    );
 }
 
 fn static_pose(p: &SurfaceProps) -> Option<Transform> {

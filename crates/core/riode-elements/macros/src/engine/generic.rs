@@ -990,7 +990,7 @@ pub(crate) fn expand(cx: EngineContext) -> syn::Result<TokenStream2> {
 #[cfg(test)]
 mod builtin_tests {
     use super::{is_engine_owned, is_group_builtin};
-    use riode_elements_schema::Size;
+    use riode_attribute_schema::Size;
 
     #[test]
     fn builtin_and_custom_properties_remain_distinct() {

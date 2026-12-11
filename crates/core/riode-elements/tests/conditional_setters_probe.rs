@@ -136,7 +136,7 @@ fn the_audit_list_is_as_long_as_the_schema() {
     // the only place every one of their setters is called. `gated()` now asserts that each setter
     // *composes* its arm, so the audit covers behaviour; this covers coverage — a row added without a
     // line here would otherwise leave the new setter untested and silent.
-    let schema = riode_elements_schema::gated_names().count();
+    let schema = riode_attribute_schema::gated_names().count();
     // `w` and `h` answer through `size()`, not through a table row: their setters compose their arm
     // like every other name and are called in the same list.
     assert_eq!(

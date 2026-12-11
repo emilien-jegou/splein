@@ -28,7 +28,7 @@ riode-primitives = { path = "../riode-primitives", version = "0.2.0" }
 # The property table is read by `tests/syntax_table_probe.rs` only: the lib asks the
 # macro crate, and the macro crate owns the dependency, so a lib-level dependency here
 # was one that nothing in the lib could name.
-riode-elements-schema = { path = "schema", version = "0.2.0" }
+riode-attribute-schema = { path = "../riode-attribute-schema", version = "0.2.0" }
 
 [features]
 default = ["text-runtime"]

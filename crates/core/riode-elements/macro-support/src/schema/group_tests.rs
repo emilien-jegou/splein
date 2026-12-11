@@ -1,5 +1,5 @@
 // Responsibility: Verifies the join between the shared property table and the `w`/`h` size props —
-// which is `riode-elements-schema`'s answer now, asked here to prove the join still holds.
+// which is `riode-attribute-schema`'s answer now, asked here to prove the join still holds.
 
 use super::*;
 

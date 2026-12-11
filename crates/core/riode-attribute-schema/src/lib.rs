@@ -22,9 +22,11 @@
 
 mod route;
 mod sizes;
+pub mod surface;
 pub mod tags;
 
 pub use route::{group_grammar, text_grammar, Grammar};
+pub use surface::{body_owned, surface_slot, SurfaceSlot, BODY_OWNED, SURFACE};
 pub use sizes::{size, Size};
 
 /// The element implements this property itself.

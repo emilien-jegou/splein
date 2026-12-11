@@ -1055,10 +1055,7 @@ fn attr_dispatch(
     }
     // The surface table: the arms call the very setters the builder has, so
     // no conversion is written twice.
-    for (setter, _, _, gate) in geometry_setter_defs(runtime)
-        .into_iter()
-        .chain(event_setter_defs(runtime))
-    {
+    for (setter, _, _, gate) in geometry_setter_defs(runtime) {
         let ident = format_ident!("{}", setter);
         arms.push(quote! {
             (#ident = $v:expr, syntax = $syntax:path, core = $core:ident) => { |__b| __b.#ident($v) };
@@ -1169,25 +1166,10 @@ fn attr_dispatch(
 /// declares `p` therefore keeps its unconditional setter (`<Panel p=4>`) and loses only the arm —
 /// which is the shape the refusal describes.
 fn arms_the_body_owns(tag: &str) -> Vec<TokenStream2> {
-    const BODY_OWNED: &[(&str, &str)] = &[
-        ("p", "inner spacing"),
-        ("px", "inner spacing"),
-        ("py", "inner spacing"),
-        ("pt", "inner spacing"),
-        ("pr", "inner spacing"),
-        ("pb", "inner spacing"),
-        ("pl", "inner spacing"),
-        ("gap", "the flow between the box's children"),
-        ("gap_x", "the flow between the box's children"),
-        ("gap_y", "the flow between the box's children"),
-        ("anchor", "where the box's children sit against it"),
-        ("aspect_ratio", "the box's own shape"),
-        (
-            "position",
-            "the box's placement mode, which the tag states as `absolute`",
-        ),
-    ];
-    BODY_OWNED
+    // The list and the reason each name is on it are the attribute table's: this macro formats a
+    // refusal, it does not classify the vocabulary. A name the table moves off this list reaches a
+    // call site the same day, instead of staying refused by a copy nobody remembered.
+    riode_attribute_schema::surface::BODY_OWNED
         .iter()
         .map(|(name, what)| {
             let ident = format_ident!("{name}");
@@ -1369,109 +1351,19 @@ fn geometry_setter_defs(runtime: &TokenStream2) -> Vec<SetterDef> {
     ]
 }
 
-fn event_setter_defs(runtime: &TokenStream2) -> Vec<SetterDef> {
-    // One handler shape for every event: the closure's return type decides whether the event
-    // continues, exactly as the group's setters do. There is no declining twin for one event
-    // (`on_key_handled`) because a second door to one field is a spelling an author has to guess at.
-    let handler = |event: &str| {
-        let event = format_ident!("{event}");
-        // `__R` is the setter's own return-type parameter (see `surface_setters`), so a closure
-        // that returns `()` bubbles and one that returns `Propagation::Stop` stops the walk —
-        // the same one shape the group's `on:` setters take.
-        quote! { impl Fn(&#runtime::__contract::#event) -> __R + 'static }
-    };
-    vec![
-        (
-            "on_click",
-            handler("ClickInfo"),
-            Box::new(|v| quote! { __s.on_click(#v); }),
-            Gate::None,
-        ),
-        (
-            "on_pointer_down",
-            handler("PointerEvent"),
-            Box::new(|v| quote! { __s.on_pointer_down(#v); }),
-            Gate::None,
-        ),
-        (
-            "on_pointer_up",
-            handler("PointerEvent"),
-            Box::new(|v| quote! { __s.on_pointer_up(#v); }),
-            Gate::None,
-        ),
-        (
-            "on_pointer_move",
-            handler("PointerEvent"),
-            Box::new(|v| quote! { __s.on_pointer_move(#v); }),
-            Gate::None,
-        ),
-        (
-            "on_pointer_enter",
-            handler("HoverInfo"),
-            Box::new(|v| quote! { __s.on_pointer_enter(#v); }),
-            Gate::None,
-        ),
-        (
-            "on_pointer_leave",
-            handler("HoverInfo"),
-            Box::new(|v| quote! { __s.on_pointer_leave(#v); }),
-            Gate::None,
-        ),
-        (
-            "on_drag_start",
-            handler("DragInfo"),
-            Box::new(|v| quote! { __s.on_drag_start(#v); }),
-            Gate::None,
-        ),
-        (
-            "on_drag_step",
-            handler("DragInfo"),
-            Box::new(|v| quote! { __s.on_drag_step(#v); }),
-            Gate::None,
-        ),
-        (
-            "on_drag_end",
-            handler("DragInfo"),
-            Box::new(|v| quote! { __s.on_drag_end(#v); }),
-            Gate::None,
-        ),
-        (
-            "on_wheel",
-            handler("WheelInfo"),
-            Box::new(|v| quote! { __s.on_wheel(#v); }),
-            Gate::None,
-        ),
-        (
-            "on_key",
-            handler("KeyEvent"),
-            Box::new(|v| quote! { __s.on_key(#v); }),
-            Gate::None,
-        ),
-    ]
-}
-
 fn surface_setters(skip: &[String], runtime: &TokenStream2) -> Vec<TokenStream2> {
     // T6.8: flat positional attributes on a component tag route to the
-    // SURFACE (`w=280` on `<Card>` is surface, not bundle) — the surface
-    // keeps the full geometry table plus events and refs.
+    // SURFACE (`w=280` on `<Card>` is surface, not bundle) — the surface keeps the geometry table
+    // and the refs. Events are not here: the `on:` namespace is the element layer's, and a
+    // component declares the members it answers with a record (`#[prop(expand)] on: Listener`).
     geometry_setter_defs(runtime)
         .into_iter()
-        .chain(event_setter_defs(runtime))
         .filter(|(name, _, _, _)| !skip.iter().any(|s| s == name))
         .map(|(name, ty, apply, _)| {
             let ident = format_ident!("{}", name);
             let applied = apply(quote! { #ident });
-            // An event's value type is a closure over `__R`, the caller's return type, so the
-            // method declares it; every other setter has no parameter of its own.
-            let generics = if name.starts_with("on_") {
-                quote! {
-                    <__R: ::core::convert::Into<#runtime::__contract::Propagation> + 'static>
-                }
-            } else {
-                quote! {}
-            };
             quote! {
-                pub fn #ident #generics(mut self, #ident: #ty) -> Self {
+                pub fn #ident(mut self, #ident: #ty) -> Self {
                     let __s = &mut self.surface;
                     #applied
                     self
@@ -1917,3 +1809,44 @@ fn component_call(
 #[cfg(test)]
 #[path = "props_tests.rs"]
 mod props_tests;
+
+#[cfg(test)]
+mod surface_tests {
+    use super::*;
+
+    /// The generated surface and the attribute table's classification are one list.
+    ///
+    /// `#[component]` writes one setter per surface name, so a name the table classifies but the
+    /// macro does not know is a setter nobody can write — and a name the macro knows that the table
+    /// does not is a surface the vocabulary no longer states. Both directions are the same failure:
+    /// two classifications, one of them stale. This is the gate that keeps it to one.
+    #[test]
+    fn the_generated_surface_is_the_tables_surface() {
+        let runtime = quote! { ::riode };
+        let mut generated: Vec<String> = geometry_setter_defs(&runtime)
+            .into_iter()
+            .map(|(name, _, _, _)| name.to_string())
+            .collect();
+        generated.sort();
+        let mut classified: Vec<String> = riode_attribute_schema::surface::surface_names()
+            .map(str::to_string)
+            .collect();
+        classified.sort();
+        assert_eq!(
+            generated, classified,
+            "the macro generates exactly the table's surface, and nothing else"
+        );
+    }
+
+    /// The body-owned refusals name every name the table gives to the body, and no other.
+    #[test]
+    fn the_refusals_are_the_tables_body_owned_names() {
+        let runtime = quote! { ::riode };
+        let refusals = arms_the_body_owns("Panel");
+        assert_eq!(
+            refusals.len(),
+            riode_attribute_schema::surface::body_owned_names().count(),
+            "one refusal per name the body owns"
+        );
+    }
+}

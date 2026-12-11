@@ -35,4 +35,4 @@ workspace = true
 [dev-dependencies]
 # Only the lowering tests ask the property table a question about its own vocabulary; the attribute
 # lookups themselves come from `riode-macro-support`.
-riode-elements-schema = { path = "../schema", version = "0.2.0" }
+riode-attribute-schema = { path = "../../riode-attribute-schema", version = "0.2.0" }

@@ -1,4 +1,4 @@
-# riode-elements-schema
+# riode-attribute-schema
 
 The `<g>` property table: one row per attribute a container accepts, with its category flags and
 its setter.
