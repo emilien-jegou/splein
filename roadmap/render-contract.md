@@ -76,7 +76,8 @@ worse than a slow frame.
 body, lane count, needs, blend and space (`scene/command.rs::hash_chain`); a pass whose uniforms are a
 pure function of the geo it reads needs nothing else, and a pass with real state owns a revision and
 folds that state into it. There is no per-pass "identity" value to keep in step — the same reason
-`Pass` gains no instancing word (`batching.md`).
+`Pass` gains no instancing word: the lane derives instanceability from the pass's own answers
+(`composition::Lane`, `command/batch/plan/key.rs::instanceable`), so there is nothing to declare.
 
 **Two keys, two questions, one definition of a program (A08).** The chunk key answers *is this the
 same paint content* and hashes instance identity (allocation address, `revision`) on top; the engine's

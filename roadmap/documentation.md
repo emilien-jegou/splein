@@ -665,6 +665,17 @@ Ten page defects came out of the half that had never been compiled:
 
 ## Queued from features
 
+- [ ] **`50Performance` — boxes of one programme are one draw.** `batching.md` closed (2026-12-10):
+  the material-surface instance lane landed, so a batch of same-programme boxes is one
+  `pass.draw(0..6, 0..n)` over consecutive ring slots addressed by `@builtin(instance_index)`, and
+  the op that planned them carries their placements (`command::Placement`). The page teaches the
+  fusion partition and the reference arm but not this. It needs: that a surface groups only with a
+  surface of the *same* programme — the same five pass lists — so two cards styled separately are
+  two draws whatever they look like; what refuses a group (an overlapping box, a clip tighter than
+  the box, a pass that reads its own content or the capture, an underlay); and that the predicate is
+  inferred from the pass's own answers (`body`, `param_lanes`, `needs`), so an author never declares
+  a pass instanceable and cannot get it wrong. `encode_census::instance_blocked` is the counter that
+  says how many boxes a frame grouped, if a reader wants to measure their own scene.
 - [ ] **`67Accessibility` — the tree is served, and focus is live.** `accessibility.md` closed
   (2026-12-10): `.extension(riode::atspi_host())` (feature `a11y`, forwarded by `riode-shared`) serves
   the declared tree over AT-SPI from a backend thread, and focus is a publication the input router
