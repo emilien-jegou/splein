@@ -58,18 +58,37 @@ and `Tiles` may not come back as a tag, an element, a `_attr` macro or a prelude
 
 ## macOS parity
 
-- [ ] 🌀 **A wheel carries no acceleration.** The deltas are taken linearly: a notch is worth the same
-  whether it arrives from a slow nudge or a fast flick. macOS accelerates — a quick gesture scrolls
-  several times further per notch than a slow one — which is most of why the same content feels
-  slower here on a long page. The whole input is one number today (`wheel_delta`,
-  `app/runner/pointer.rs`), so there is nowhere for a speed-dependent curve to live.
-  - Why it matters: it is the target platform's *feel*, above every constant in `motion.rs`, and no
-    constant can stand in for it: an unaccelerated wheel is too slow when flicked and too fast when
-    nudged, which is exactly the report.
-  - Where: `app/runner/pointer.rs` (`wheel_delta`), which would need the inter-event interval and to
-    own a small state, or `ScrollMotion::pull`, which would need the gesture's own rate.
-  - Gate: two gestures of the same total delta, one delivered in 4 events over 200 ms and one in 16
-    over 800 ms, must not land the same distance.
+- [ ] 🌀 **A precise delta is damped like a notch, so the content trails the finger.** Every wheel
+  event becomes an aim `LAMBDA_WHEEL`'s 100 ms short of it — a rate chosen to make a *notched* wheel
+  read as one gesture — and a trackpad uses the same path. A trackpad's deltas already *are* the
+  finger's own distance, so macOS applies them as they arrive: the content sits under the finger.
+  Ours trails it by the time constant, on every two-finger scroll.
+  - Why: the largest remaining difference in feel on the input the platform is mostly used with, and
+    it is not a constant to retune — a notch wants amortising and a finger does not, so no single λ
+    is right for both.
+  - Where: `input/event.rs` (`WheelInfo`), `runner/pointer.rs` (the only place that knows which
+    variant arrived), `scroll/bindings.rs::pull` (the λ it passes), `scroll/motion.rs`
+    (`LAMBDA_WHEEL` and a second, shorter rate).
+  - Gate: a probe over `ScrollMotion` — one precise delta stream lands within a few px of the
+    gesture's own distance in the frame it arrives, while a notched stream is still amortised over
+    its λ.
+  - Needs: a word on `WheelInfo` for "this is already precise". That is public input surface, so it
+    is a decision first: `precise: bool`, or a second event kind.
+
+- [ ] 🌀 **A lifted trackpad does not coast.** macOS keeps sending events after the fingers lift, in
+  its momentum phase; Wayland's protocol has no such event, and a client sees axis events only while
+  the fingers move. So a two-finger flick here stops exactly where the fingers stopped. The fling
+  machinery is already in `ScrollMotion` (`release`, `fling`, `LAMBDA_FLING`) but only a *drag*
+  reaches it — an ended wheel gesture only springs a band back.
+  - Why: a coast is most of what makes a trackpad scroll a long page feel right, and it is the
+    difference between a flick and a drag on a wheel-less machine.
+  - Where: `scroll/bindings.rs::wheel` (the `is_end` arm), which would need the gesture's release
+    velocity; `runner/pointer.rs` already sees both the deltas and their timing.
+  - Gate: a gesture whose last events carry a measurable speed lands strictly further than the same
+    gesture released from rest, and a gesture that ends against a bound still springs instead of
+    flinging.
+  - Needs: a velocity on the ended event, or a second event kind — public input surface, and a
+    decision before an implementation.
 
 - [?] 🧭 **`LINES_TO_PX = 48` is a judgement, not a measurement.** One notch is three lines of a 16 px
   line, which is what a macOS app with a 16 px font scrolls. The number matches the platform's own
@@ -127,6 +146,13 @@ tree.
   `examples/portal_demo`'s `DangerCard`, where the marker is now resolved in the click handler — the
   router enters the node it dispatches to (`input/router.rs`), which is what makes a handler a legal
   place for the read.
+- A wheel notch's *distance* is the platform layer's business and its *timing* is the motion's.
+  `runner/wheel_accel.rs` is Apple's curve — a notch is worth up to `MAX_GAIN` (8) times itself, and
+  exactly itself below 5.5 notches a second — and it is applied to `LineDelta` only: a precise delta
+  is multiplied by nothing, because it already is the finger's own distance. `wheel_px` divides a
+  precise delta by the display factor, because winit's `PixelDelta` is a `PhysicalPosition` on both
+  backends (macOS and Wayland both build it by scaling a logical value up); treating it as logical
+  made a 2× display scroll twice as far as the finger, which is invisible at 1×.
 - The f32 ceiling is recorded, not fixed: `ScrollAxisChannel.offset`/`max` are `Signal<f32>` while
   `ScrollTrack` is `f64`, so the track table resolves exactly but `max` and the landed offset
   quantise at ~2 px around 3 × 10⁷ px. A million rows at 24 px is 2.4 × 10⁷ px — inside it. Cells

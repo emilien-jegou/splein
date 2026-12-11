@@ -12,6 +12,7 @@ use crate::input::{
     WheelInfo,
 };
 use super::clipboard::{clipboard_chord, ClipboardEdit};
+use super::wheel_accel::WheelAccel;
 use crate::runtime::Engine;
 
 /// Bridges a platform's window events to the engine's pointer vocabulary.
@@ -33,6 +34,11 @@ pub struct PointerBridge {
     /// Whether any button is currently down.
     held: bool,
     modifiers: Modifiers,
+    /// Apple's wheel curve, held across events: it reads the rate of the roll, which no single
+    /// event carries.
+    wheel: WheelAccel,
+    /// When the previous notched (line) wheel event arrived, for that rate.
+    last_notch: Option<std::time::Instant>,
 }
 
 impl Default for PointerBridge {
@@ -47,6 +53,8 @@ impl PointerBridge {
             position: None,
             held: false,
             modifiers: Modifiers::default(),
+            wheel: WheelAccel::new(),
+            last_notch: None,
         }
     }
 
@@ -83,7 +91,7 @@ impl PointerBridge {
                 false
             }
             WindowEvent::MouseWheel { delta, phase, .. } => {
-                self.on_wheel(*delta, *phase, engine)
+                self.on_wheel(*delta, *phase, scale, engine)
             }
             WindowEvent::KeyboardInput { event, .. } => self.on_keyboard(event, engine),
             WindowEvent::Ime(ime) => self.on_ime(ime, engine),
@@ -174,12 +182,25 @@ impl PointerBridge {
         &mut self,
         delta: MouseScrollDelta,
         phase: winit::event::TouchPhase,
+        scale: f64,
         engine: &mut Engine,
     ) -> bool {
         let Some(p) = self.position else {
             return false;
         };
-        let (dx, dy) = wheel_delta(delta);
+        // A notched wheel is the only input whose *rate* has to be read, and the clock is the one
+        // thing this file has that a conversion function cannot: one reading per event, so the
+        // conversion below stays a pure function of the event, the display and the gap.
+        let gap = match delta {
+            MouseScrollDelta::LineDelta(..) => {
+                let now = std::time::Instant::now();
+                self.last_notch
+                    .replace(now)
+                    .map(|previous| now.duration_since(previous).as_secs_f32())
+            }
+            MouseScrollDelta::PixelDelta(..) => None,
+        };
+        let (dx, dy) = self.wheel_px(delta, scale, gap);
         let phase = scroll_phase(phase);
         // A zero-delta event is normally noise, but an ended gesture carries no delta and is the only
         // word the viewport gets that the fingers have lifted. Dropping it here is what made a
@@ -314,20 +335,38 @@ fn to_logical(position: winit::dpi::PhysicalPosition<f64>, scale: f64) -> Point 
     Point::new(narrow::factor(position.x / scale), narrow::factor(position.y / scale))
 }
 
-/// One wheel event's delta, in the engine's logical px.
-///
-/// The two winit deltas arrive in different units and only one of them needs converting:
-///
-/// - `PixelDelta` is already *logical*. winit documents it as a count to be multiplied by the
-///   window's scale factor to reach physical pixels, and the engine lays out in logical ones, so it
-///   passes through untouched. Dividing it by the factor — which is what this did — made a trackpad
-///   on a 2× display scroll at half speed and every other reading of the same gesture look wrong.
-/// - `LineDelta` is lines. A macOS wheel notch is three lines, and three lines of a 16 px line is
-///   48 px, which is the number the platform itself scrolls.
-fn wheel_delta(delta: MouseScrollDelta) -> (f32, f32) {
-    match delta {
-        MouseScrollDelta::LineDelta(x, y) => (x * LINES_TO_PX, y * LINES_TO_PX),
-        MouseScrollDelta::PixelDelta(pos) => (narrow::factor(pos.x), narrow::factor(pos.y)),
+impl PointerBridge {
+    /// One wheel event's delta, in the engine's logical px.
+    ///
+    /// The two winit deltas arrive in different units and each needs one conversion:
+    ///
+    /// - `PixelDelta` is *physical* pixels — the type is `PhysicalPosition`, and both backends build
+    ///   it that way: macOS converts AppKit's points with `to_physical(scale)` and Wayland converts
+    ///   the pointer's logical `axis` value the same way. The engine lays out in logical px (every
+    ///   cursor position is divided by the factor here too), so this divides. Leaving it out is what
+    ///   made a precise trackpad gesture move content `scale`× the distance of the finger — invisible
+    ///   at 1×, which is why it survived.
+    /// - `LineDelta` is notched lines, and notching is the one input no platform accelerates for us
+    ///   on Linux. A notch is three lines of a 16 px line — 48 px — times the gain of the roll's own
+    ///   rate ([`WheelAccel`]), which is macOS's curve. A precise delta is never gained: it already
+    ///   *is* the gesture, at the finger's own distance.
+    fn wheel_px(&mut self, delta: MouseScrollDelta, scale: f64, gap: Option<f32>) -> (f32, f32) {
+        match delta {
+            MouseScrollDelta::LineDelta(x, y) => {
+                let gain = self.wheel.gain(gap);
+                (x * LINES_TO_PX * gain, y * LINES_TO_PX * gain)
+            }
+            MouseScrollDelta::PixelDelta(pos) => {
+                // A trackpad is not a wheel: forget the roll, so a flick of the wheel a minute ago
+                // cannot amplify the first notch after it.
+                self.wheel.reset();
+                self.last_notch = None;
+                (
+                    narrow::factor(pos.x / scale),
+                    narrow::factor(pos.y / scale),
+                )
+            }
+        }
     }
 }
 

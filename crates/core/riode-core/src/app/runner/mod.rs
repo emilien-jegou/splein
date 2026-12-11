@@ -21,6 +21,8 @@ pub mod text_input;
 #[cfg(feature = "desktop")]
 pub mod pointer;
 #[cfg(feature = "desktop")]
+pub mod wheel_accel;
+#[cfg(feature = "desktop")]
 pub mod window_input;
 
 #[cfg(feature = "desktop")]
