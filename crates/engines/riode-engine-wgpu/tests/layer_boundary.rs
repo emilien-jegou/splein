@@ -16,9 +16,9 @@
 mod common;
 
 use common::{full_damage, paint, pixel, renderer, LookRightBoundary, BASE, HEIGHT, WIDTH};
-use riode::foundation::{Boundary, Chain, LayerPaint, Point, ResolvedRect};
-use riode::scene::command::{LayerId, SceneCommand};
-use riode::scene::scene::Scene;
+use riode_core::foundation::{Boundary, Chain, LayerPaint, Point, ResolvedRect};
+use riode_core::scene::command::{LayerId, SceneCommand};
+use riode_core::scene::scene::Scene;
 use riode_primitives::Fill;
 
 /// The reading layer, flush against the surface's right edge: its pass reaches 40 px right, and

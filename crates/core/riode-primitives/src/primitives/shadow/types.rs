@@ -1,6 +1,6 @@
-use riode::foundation::BlendMode;
-use riode::foundation::{Chain, Geo, Outsets, Pass, Reach};
-use riode::reactive::prop::{IntoProp, Prop};
+use riode_core::foundation::BlendMode;
+use riode_core::foundation::{Chain, Geo, Outsets, Pass, Reach};
+use riode_core::reactive::prop::{IntoProp, Prop};
 
 use crate::foundation::uniform::write_lanes;
 use crate::foundation::{Color, FalloffCurve, LightEnvironment};

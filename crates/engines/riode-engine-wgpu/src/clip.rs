@@ -1,6 +1,6 @@
 // Single responsibility: Intersecting scissor-rect clip stack.
 
-use riode::foundation::{Clip, ClipAxes, ResolvedRect};
+use riode_core::foundation::{Clip, ClipAxes, ResolvedRect};
 
 /// Intersecting square-clip stack. Rounded clips are approximated by their
 /// bounding box here; true rounded masking lands with the SDF pipeline.

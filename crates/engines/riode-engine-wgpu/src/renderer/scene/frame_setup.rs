@@ -17,10 +17,10 @@ impl WgpuRenderer {
     /// The frame graph, once a plan exists. Gated on the trace being on: `graph::dump` walks the
     /// whole resource list, which is not something a shipping frame should pay for.
     pub(super) fn trace_plan(&self, plan: &super::super::graph::FramePlan) {
-        if !riode::runtime::frame_trace::enabled() {
+        if !riode_core::runtime::frame_trace::enabled() {
             return;
         }
-        riode::runtime::frame_trace::event(
+        riode_core::runtime::frame_trace::event(
             "plan.graph",
             format_args!("{}", super::super::graph::dump(plan)),
         );
@@ -29,10 +29,10 @@ impl WgpuRenderer {
     /// What the frame's coverage audit found, as one line: the two shares R1 is about, and the first
     /// place a read outran its paint.
     pub(super) fn trace_coverage(&self) {
-        if !riode::runtime::frame_trace::enabled() {
+        if !riode_core::runtime::frame_trace::enabled() {
             return;
         }
-        riode::runtime::frame_trace::event(
+        riode_core::runtime::frame_trace::event(
             "raster.coverage",
             format_args!(
                 "intermediate_uncovered={:.1} frame_uncovered={:.1} first_defect={:?}",
@@ -79,7 +79,7 @@ impl WgpuRenderer {
         } else {
             damage.is_empty() || self.gpu.options().full_clear
         };
-        riode::runtime::frame_trace::event(
+        riode_core::runtime::frame_trace::event(
             "raster.begin",
             format_args!(
                 "clear={clear} scale={:.3} damage={:?} scene_chunks={}",

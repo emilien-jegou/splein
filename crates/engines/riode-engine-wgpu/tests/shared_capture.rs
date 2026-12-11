@@ -14,11 +14,11 @@
 mod common;
 
 use common::{frost, full_damage, look_right, pixel, renderer, HEIGHT, WIDTH};
-use riode::foundation::{Chain, LayerPaint, Point, ResolvedRect};
-use riode::render::DamageRegion;
-use riode::scene::command::{LayerId, SceneCommand};
-use riode::scene::scene::Scene;
-use riode::scene::SceneChunk;
+use riode_core::foundation::{Chain, LayerPaint, Point, ResolvedRect};
+use riode_core::render::DamageRegion;
+use riode_core::scene::command::{LayerId, SceneCommand};
+use riode_core::scene::scene::Scene;
+use riode_core::scene::SceneChunk;
 use riode_engine_wgpu::{set_encode_census_enabled, ReadbackBuffer, WgpuRenderer};
 use riode_primitives::Fill;
 
@@ -49,7 +49,7 @@ fn card_with(id: u64, at: (f32, f32, f32, f32), composite: Chain) -> Vec<SceneCo
             rect: rect((at.0 + 8.0, at.1 + 8.0, 20.0, 10.0)),
             extent: rect((at.0 + 8.0, at.1 + 8.0, 20.0, 10.0)),
             paint: LayerPaint {
-                surface: Some(Fill::solid(riode::foundation::Color::hex(0x203040)).into()),
+                surface: Some(Fill::solid(riode_core::foundation::Color::hex(0x203040)).into()),
                 ..LayerPaint::default()
             },
         },
@@ -73,7 +73,7 @@ fn two_cards(first: (f32, f32, f32, f32), page: u32, composites: (Chain, Chain))
         rect: viewport,
         extent: viewport,
         paint: LayerPaint {
-            surface: Some(Fill::solid(riode::foundation::Color::hex(page)).into()),
+            surface: Some(Fill::solid(riode_core::foundation::Color::hex(page)).into()),
             ..LayerPaint::default()
         },
     });
@@ -110,7 +110,7 @@ fn frame(
     damage: &DamageRegion,
 ) -> (Vec<u8>, Census) {
     renderer
-        .render_scene_offscreen(scene, riode::foundation::Color::hex(0x101010), damage)
+        .render_scene_offscreen(scene, riode_core::foundation::Color::hex(0x101010), damage)
         .expect("render");
     let pixels = readback.readback_rgba8(renderer.gpu()).expect("readback");
     let census = renderer.last_encode_census().expect("census");

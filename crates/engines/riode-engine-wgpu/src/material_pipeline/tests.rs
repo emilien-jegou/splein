@@ -2,7 +2,7 @@
 // to keep apart.
 
 use super::*;
-use riode::foundation::{Chain, Geo, LayerPaint, Pass};
+use riode_core::foundation::{Chain, Geo, LayerPaint, Pass};
 
 struct TestStage(&'static str, usize);
 
@@ -52,8 +52,8 @@ fn a_declared_space_reaches_the_signature() {
             0
         }
         fn params(&self, _geo: &Geo, _buffer: &mut [f32]) {}
-        fn space(&self) -> riode::foundation::Space {
-            riode::foundation::Space::Gamma
+        fn space(&self) -> riode_core::foundation::Space {
+            riode_core::foundation::Space::Gamma
         }
     }
     let linear = paint("%same%");

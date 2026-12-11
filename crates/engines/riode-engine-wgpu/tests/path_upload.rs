@@ -1,9 +1,9 @@
 // Responsibility: The path-vertex upload gate: path geometry reaches the GPU once per frame.
 
-use riode::foundation::{Color, Point, ResolvedRect};
-use riode::render::DamageRegion;
-use riode::scene::command::SceneCommand;
-use riode::scene::scene::Scene;
+use riode_core::foundation::{Color, Point, ResolvedRect};
+use riode_core::render::DamageRegion;
+use riode_core::scene::command::SceneCommand;
+use riode_core::scene::scene::Scene;
 use riode_engine_wgpu::{ReadbackBuffer, WgpuContext, WgpuRenderer};
 use std::sync::Arc;
 
@@ -21,7 +21,7 @@ fn path_scene(triangles: usize) -> Scene {
         chunk.push(SceneCommand::DrawPath {
             rect: ResolvedRect::new(x, y, 30.0, 30.0),
             path: Arc::new(
-                riode::foundation::PathData::parse(&format!(
+                riode_core::foundation::PathData::parse(&format!(
                     "M {} {} L {} {} L {} {} Z",
                     x + 2.0,
                     y + 2.0,

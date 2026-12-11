@@ -92,7 +92,7 @@ impl Presenting {
         scene: &Scene,
         base_color: Color,
         damage: &DamageRegion,
-    ) -> Result<Option<riode::runtime::RendererCounters>, BackendError> {
+    ) -> Result<Option<riode_core::runtime::RendererCounters>, BackendError> {
         let frame = self.acquire()?;
         self.renderer.apply_scroll_shifts(damage.scroll_shifts());
         let view = frame

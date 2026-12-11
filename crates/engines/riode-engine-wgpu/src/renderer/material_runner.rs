@@ -15,7 +15,7 @@ mod imports {
     pub(super) use crate::texel::{self, Rounding};
     pub(super) use super::{CaptureRect, MaterialRunner};
     pub(super) use crate::command::{Op, Placement};
-    pub(super) use riode::foundation::{LayerPaint, Point, ResolvedRect};
+    pub(super) use riode_core::foundation::{LayerPaint, Point, ResolvedRect};
 }
 
 use self::imports::*;
@@ -60,7 +60,7 @@ pub(crate) struct CaptureRect {
 pub(crate) struct SurfaceDraw<'a> {
     pub region: &'a ResolvedRect,
     pub paint: &'a LayerPaint,
-    pub stage_geo: Option<riode::foundation::Geo>,
+    pub stage_geo: Option<riode_core::foundation::Geo>,
     pub content_region: Option<&'a ResolvedRect>,
     pub capture: Option<Capture<'a>>,
     pub phase: GroupPhase,

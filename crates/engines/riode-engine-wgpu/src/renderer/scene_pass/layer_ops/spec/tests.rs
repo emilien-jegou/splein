@@ -65,7 +65,7 @@ fn a_coarse_capture_reaches_the_same_radius_in_fewer_levels() {
 /// under it would change what the chain reads rather than how finely it is stored.
 #[test]
 fn a_resolution_is_honored_only_where_the_composite_can_reconstruct_it() {
-    use riode::foundation::Chain;
+    use riode_core::foundation::Chain;
     use riode_primitives::effects::Opacity;
     let region = ResolvedRect::new(10.0, 20.0, 100.0, 50.0);
     let plain = LayerPaint {
@@ -187,7 +187,7 @@ fn a_retained_slot_is_sized_like_the_target_it_copies() {
 #[derive(Clone, Copy)]
 struct OutwardPainter(f32);
 
-impl riode::foundation::Pass for OutwardPainter {
+impl riode_core::foundation::Pass for OutwardPainter {
     fn body(&self) -> &'static str {
         "fn pass_apply(payload: ptr<function, FragmentPayload>) {}\n"
     }
@@ -195,8 +195,8 @@ impl riode::foundation::Pass for OutwardPainter {
         0
     }
     fn params(&self, _geo: &Geo, _buffer: &mut [f32]) {}
-    fn reach(&self, _geo: &Geo) -> riode::foundation::Reach {
-        riode::foundation::Reach::painting(Outsets::all(self.0))
+    fn reach(&self, _geo: &Geo) -> riode_core::foundation::Reach {
+        riode_core::foundation::Reach::painting(Outsets::all(self.0))
     }
 }
 
@@ -209,7 +209,7 @@ impl riode::foundation::Pass for OutwardPainter {
 /// checked here — one rect, five phases — rather than left to a render that might miss it.
 #[test]
 fn a_capture_has_room_for_every_phase_that_samples_it() {
-    use riode::foundation::Chain;
+    use riode_core::foundation::Chain;
     let region = ResolvedRect::new(40.0, 30.0, 100.0, 60.0);
     let content = region;
     let reach = 18.0;
@@ -246,7 +246,7 @@ fn a_capture_has_room_for_every_phase_that_samples_it() {
         (
             "mask",
             LayerPaint {
-                mask: Some(riode::foundation::Mask::new(SamplingReader(reach))),
+                mask: Some(riode_core::foundation::Mask::new(SamplingReader(reach))),
                 ..LayerPaint::default()
             },
         ),

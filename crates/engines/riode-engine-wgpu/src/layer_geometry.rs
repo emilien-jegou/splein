@@ -1,4 +1,4 @@
-use riode::foundation::{LayerPaint, ResolvedRect};
+use riode_core::foundation::{LayerPaint, ResolvedRect};
 
 /// Effects composite the whole isolated subtree; ordinary layers need only
 /// cover their own paint region.

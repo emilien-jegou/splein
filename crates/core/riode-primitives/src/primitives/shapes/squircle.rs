@@ -1,6 +1,6 @@
 use super::imports::*;
-use riode::foundation::{Geo, Pass};
-use riode::impl_shape_group_prop;
+use riode_core::foundation::{Geo, Pass};
+use riode_core::impl_shape_group_prop;
 use riode_prop_macros::ViewProps;
 
 pub const SQUIRCLE_WGSL: &str = r#"

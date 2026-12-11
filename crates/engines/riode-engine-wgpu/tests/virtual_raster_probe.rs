@@ -12,11 +12,11 @@
 // Purpose: reproduce and localize the user's "rows show for a split second
 // then disappear; most of the time empty" on the real software rasterizer.
 
-use riode::foundation::{Color, Point, ResolvedRect};
-use riode::render::{DamageRegion, ScrollShift};
-use riode::scene::chunk::{InheritedClip, InheritedClips};
-use riode::scene::command::SceneCommand;
-use riode::scene::scene::Scene;
+use riode_core::foundation::{Color, Point, ResolvedRect};
+use riode_core::render::{DamageRegion, ScrollShift};
+use riode_core::scene::chunk::{InheritedClip, InheritedClips};
+use riode_core::scene::command::SceneCommand;
+use riode_core::scene::scene::Scene;
 use riode_engine_wgpu::ReadbackBuffer;
 use riode_engine_wgpu::WgpuContext;
 use riode_engine_wgpu::WgpuRenderer;
@@ -46,7 +46,7 @@ fn build_scene(offset: f32, rows: std::ops::Range<usize>) -> Scene {
     page.push(SceneCommand::DrawSurface {
         rect: ResolvedRect::new(0.0, 0.0, W as f32, H as f32),
         extent: ResolvedRect::new(0.0, 0.0, W as f32, H as f32),
-        paint: riode::foundation::LayerPaint {
+        paint: riode_core::foundation::LayerPaint {
             surface: Some(Fill::solid(PAGE).into()),
             ..Default::default()
         },
@@ -67,7 +67,7 @@ fn build_scene(offset: f32, rows: std::ops::Range<usize>) -> Scene {
         row.push(SceneCommand::DrawSurface {
             rect: ResolvedRect::new(0.0, 0.0, W as f32, ROW_H),
             extent: ResolvedRect::new(0.0, 0.0, W as f32, ROW_H),
-            paint: riode::foundation::LayerPaint {
+            paint: riode_core::foundation::LayerPaint {
                 surface: Some(Fill::solid(bg_for(i)).into()),
                 ..Default::default()
             },

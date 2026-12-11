@@ -15,11 +15,11 @@
 mod common;
 
 use common::{frost, pixel, renderer, HEIGHT, WIDTH};
-use riode::foundation::{LayerPaint, Point, ResolvedRect};
-use riode::render::DamageRegion;
-use riode::scene::command::{LayerId, SceneCommand};
-use riode::scene::scene::Scene;
-use riode::scene::SceneChunk;
+use riode_core::foundation::{LayerPaint, Point, ResolvedRect};
+use riode_core::render::DamageRegion;
+use riode_core::scene::command::{LayerId, SceneCommand};
+use riode_core::scene::scene::Scene;
+use riode_core::scene::SceneChunk;
 use riode_engine_wgpu::{set_encode_census_enabled, WgpuRenderer, ReadbackBuffer};
 use riode_primitives::Fill;
 
@@ -99,7 +99,7 @@ impl Harness {
     /// One frame: the pixels, and the encoder's account of what it cost.
     fn frame(&mut self, scene: &Scene, damage: &DamageRegion) -> (Vec<u8>, Census) {
         self.renderer
-            .render_scene_offscreen(scene, riode::foundation::Color::hex(0x101010), damage)
+            .render_scene_offscreen(scene, riode_core::foundation::Color::hex(0x101010), damage)
             .expect("render");
         let pixels = self
             .readback

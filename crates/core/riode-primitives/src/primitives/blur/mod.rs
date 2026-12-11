@@ -3,7 +3,7 @@ mod imports {
 }
 
 use imports::write_lane;
-use riode::foundation::{Geo, Needs, Pass};
+use riode_core::foundation::{Geo, Needs, Pass};
 
 pub const BLUR_WGSL: &str = include_str!("blur.wgsl");
 

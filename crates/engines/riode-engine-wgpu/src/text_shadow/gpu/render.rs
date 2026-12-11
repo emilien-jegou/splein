@@ -12,8 +12,8 @@ use super::super::super::glyph::atlas::GlyphAtlas;
 use super::super::super::image::ImageGpu;
 use super::super::super::pipeline::GlyphVertex;
 use super::super::geometry::{FilterParams, PARAMS_ROWS, gaussian_weights, sigma_device};
-use riode::foundation::{Color, ResolvedRect};
-use riode::scene::glyph_shadow::GlyphShadowLayer;
+use riode_core::foundation::{Color, ResolvedRect};
+use riode_core::scene::glyph_shadow::GlyphShadowLayer;
 
 /// The filter's fixed resources: device, queue, pipeline and the debug label.
 struct FilterCtx<'a> {

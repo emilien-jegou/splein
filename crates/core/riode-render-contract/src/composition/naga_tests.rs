@@ -3,7 +3,7 @@
 use super::imports::*;
 use super::test_support::{self, compose_all, Probe};
 use super::{compose_group, group_count, GroupPhase};
-use riode::foundation::{BlendMode, Chain, LayerPaint, Pass};
+use riode_core::foundation::{BlendMode, Chain, LayerPaint, Pass};
 use super::super::Fusion;
 
 fn surface_of(passes: Vec<Probe>) -> LayerPaint {
@@ -119,7 +119,7 @@ fn a_linear_group_carries_no_space_adaptation() {
 #[test]
 fn a_shape_only_paint_validates_in_all_three_phases() {
     let paint = LayerPaint {
-        shape: Some(riode::foundation::ShapeContainer::new(Squircle::new(20.0))),
+        shape: Some(riode_core::foundation::ShapeContainer::new(Squircle::new(20.0))),
         ..LayerPaint::default()
     };
     for phase in [

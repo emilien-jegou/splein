@@ -45,13 +45,13 @@ mod imports {
     };
     pub(super) use riode_render_contract::Fusion;
     pub(super) use crate::{PlanCensus, SourceCoverage};
-    pub(super) use riode::foundation::{Color, Geo, Outsets, Point, ResolvedRect};
-    pub(super) use riode::render::DamageRegion;
-    pub(super) use riode::render::BackendError;
-    pub(super) use riode::scene::scene::Scene;
-    pub(super) use riode::scene::chunk_index::TileChunkIndex;
-    pub(super) use riode::scene::tiles::TileMask;
-    pub(super) use riode::scene::SceneCommand;
+    pub(super) use riode_core::foundation::{Color, Geo, Outsets, Point, ResolvedRect};
+    pub(super) use riode_core::render::DamageRegion;
+    pub(super) use riode_core::render::BackendError;
+    pub(super) use riode_core::scene::scene::Scene;
+    pub(super) use riode_core::scene::chunk_index::TileChunkIndex;
+    pub(super) use riode_core::scene::tiles::TileMask;
+    pub(super) use riode_core::scene::SceneCommand;
 }
 
 use self::imports::*;

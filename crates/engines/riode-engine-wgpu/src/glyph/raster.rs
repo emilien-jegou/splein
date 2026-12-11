@@ -21,9 +21,9 @@ use parking_lot::Mutex;
 use rustc_hash::FxHasher;
 use swash::scale::{Render, ScaleContext, Source, StrikeWith};
 
-use riode::scene::glyph::{FontData, FontRef};
+use riode_core::scene::glyph::{FontData, FontRef};
 
-pub(crate) use riode::scene::snap::{quantize_y, GLYPH_QUANTA_Y};
+pub(crate) use riode_core::scene::snap::{quantize_y, GLYPH_QUANTA_Y};
 
 use super::analytic;
 use super::imports::*;
@@ -96,7 +96,7 @@ fn integrate_outline(
     // `Marker::GlyphRaster` is pixel production, not the per-glyph entry: a cache hit costs no
     // raster, and the caller's emit closure is a different cost with its own pass. Bracketing the
     // entry here measured both and could not tell them apart (see `docs/glyph-baseline.md`).
-    let _probe = riode::runtime::semantic_probe(riode::runtime::Marker::GlyphRaster);
+    let _probe = riode_core::runtime::semantic_probe(riode_core::runtime::Marker::GlyphRaster);
     {
         let _span = tracing::info_span!(
             "Raster::GlyphIntegrate",
@@ -165,7 +165,7 @@ impl GlyphRasterizer {
     ///
     /// Raster *time* is not here: `Marker::GlyphRaster` brackets the two functions that produce
     /// pixels (`integrate_outline`, `render_swash`) for the semantic sample, so a second clock would
-    /// be a second answer (`riode::runtime::MarkerSamples::duration_ns`).
+    /// be a second answer (`riode_core::runtime::MarkerSamples::duration_ns`).
     pub(crate) fn stats(&self) -> GlyphStats {
         let (bitmap_hits, bitmap_misses, bitmap_entries, bitmap_bytes, bitmap_evictions) =
             self.bitmaps.stats();
@@ -501,7 +501,7 @@ impl GlyphRasterizer {
         py: u8,
         sources: &[Source],
     ) -> Option<swash::scale::image::Image> {
-        let _probe = riode::runtime::semantic_probe(riode::runtime::Marker::GlyphRaster);
+        let _probe = riode_core::runtime::semantic_probe(riode_core::runtime::Marker::GlyphRaster);
         let mut scaler = self.scaler.lock();
         let sfont = swash::FontRef::from_index(&font.data.bytes, font.data.index as usize)?;
         let mut context = scaler

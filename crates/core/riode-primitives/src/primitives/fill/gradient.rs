@@ -2,8 +2,8 @@
 
 use super::gradient_wgsl::{GRADIENT_WGSL, RADIAL_GRADIENT_WGSL};
 use super::imports::write_lanes;
-use riode::foundation::{Chain, Color, Geo, Pass};
-use riode::reactive::prop::{IntoProp, Prop};
+use riode_core::foundation::{Chain, Color, Geo, Pass};
+use riode_core::reactive::prop::{IntoProp, Prop};
 
 /// How many stops one gradient can carry.
 ///

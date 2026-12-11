@@ -46,7 +46,7 @@ impl TargetTrace<'_> {
         let parent_slot = self.layers.stack.last().map(|layer| layer.slot);
         let parent_size = self.size(parent_slot);
         let target_size = self.size(Some(trace.slot));
-        riode::runtime::frame_trace::event(
+        riode_core::runtime::frame_trace::event(
             "raster.target",
             format_args!(
                 "phase=begin parent={parent_slot:?} parent_size={}x{} layer={} layer_size={}x{} backdrop={} region={:?} content={:?}",
@@ -66,7 +66,7 @@ impl TargetTrace<'_> {
         let parent_slot = self.layers.stack.last().map(|layer| layer.slot);
         let parent_size = self.size(parent_slot);
         let backdrop_size = self.size(Some(trace.slot));
-        riode::runtime::frame_trace::event(
+        riode_core::runtime::frame_trace::event(
             "raster.target",
             format_args!(
                 "phase=backdrop-copy parent={parent_slot:?} backdrop_layer={} parent_size={}x{} backdrop_size={}x{} origin={:?} extent={:?} margin={}",
@@ -104,7 +104,7 @@ impl TargetTrace<'_> {
             .is_some_and(|effect| effect.reads_backdrop());
         let pixels =
             super::pass_state::scissor_rect(trace.scissor, LayerTarget::surface(self.sw, self.sh));
-        riode::runtime::frame_trace::event(
+        riode_core::runtime::frame_trace::event(
             "raster.target",
             format_args!(
                 "phase=composite source_layer={} source_size={}x{} parent={parent_slot:?} parent_size={}x{} backdrop_layer={sampled_backdrop_slot:?} backdrop_size={backdrop_size:?} composite={composite} needs_backdrop={needs_backdrop} scissor={pixels:?} content={:?} vertices={:?}",

@@ -11,8 +11,8 @@ use super::super::super::glyph::raster::GlyphKey;
 use super::super::super::pipeline::GlyphVertex;
 use super::super::cache::TextShadowStage;
 use super::super::cache_key;
-use riode::foundation::{Color, ResolvedRect};
-use riode::scene::glyph_shadow::GlyphShadowLayer;
+use riode_core::foundation::{Color, ResolvedRect};
+use riode_core::scene::glyph_shadow::GlyphShadowLayer;
 
 /// Reads an RGBA8 texture back headlessly (one mip, padded rows).
 fn readback(

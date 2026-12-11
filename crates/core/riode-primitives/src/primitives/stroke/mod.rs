@@ -9,8 +9,8 @@ mod outset;
 pub use outset::{OutsetStroke, OUTSET_STROKE_WGSL};
 
 use imports::{write_lane, write_lanes};
-use riode::foundation::{Chain, Color, Geo, Outsets, Pass, Reach};
-use riode::reactive::prop::{IntoProp, Prop};
+use riode_core::foundation::{Chain, Color, Geo, Outsets, Pass, Reach};
+use riode_core::reactive::prop::{IntoProp, Prop};
 
 pub const STROKE_WGSL: &str = r#"
 struct StrokeUniforms {
@@ -79,7 +79,7 @@ impl From<&str> for Stroke {
     }
 }
 
-riode::impl_from_string_via_str!(Stroke);
+riode_core::impl_from_string_via_str!(Stroke);
 
 /// A grammar colour as the `Color` the stages paint with.
 ///

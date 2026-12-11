@@ -44,7 +44,7 @@ pub(crate) struct Batch {
     /// Content hash of the chunk currently being lowered.
     pub(super) chunk_revision: u64,
     /// Layer id when the chunk is exactly one layer's content.
-    pub(super) chunk_layer_id: Option<riode::scene::command::LayerId>,
+    pub(super) chunk_layer_id: Option<riode_core::scene::command::LayerId>,
     /// How many layers this chunk has opened so far: the ordinal a nested layer is keyed by.
     pub(super) layer_ordinal: u32,
 }
@@ -57,7 +57,7 @@ pub(crate) struct Batch {
 /// phases instead of snapped) for a frame. Same invariant the image cache keeps with `_source`.
 pub(super) struct TextMotion {
     /// Held for its address, never read: see the type's own note.
-    _run: Arc<riode::scene::GlyphRun>,
+    _run: Arc<riode_core::scene::GlyphRun>,
     pub(crate) last_y: f32,
     pub(crate) frame: u64,
     /// The verdict this entry reached on `frame`, kept so every emission of the run in that
@@ -74,7 +74,7 @@ pub(super) struct TextMotion {
 impl TextMotion {
     /// Tracks `run` at `last_y` on `frame`, holding the run for the entry's lifetime.
     pub(crate) fn tracking(
-        run: &Arc<riode::scene::GlyphRun>,
+        run: &Arc<riode_core::scene::GlyphRun>,
         last_y: f32,
         frame: u64,
         moving: bool,
@@ -216,7 +216,7 @@ impl Batch {
         let s = self.scale;
         self.clip.push(
             &ResolvedRect::new(rect.x * s, rect.y * s, rect.width * s, rect.height * s),
-            riode::foundation::ClipAxes::BOTH,
+            riode_core::foundation::ClipAxes::BOTH,
         );
     }
 
@@ -224,7 +224,7 @@ impl Batch {
         &mut self,
         rect: &ResolvedRect,
         t: Transform,
-        axes: riode::foundation::ClipAxes,
+        axes: riode_core::foundation::ClipAxes,
     ) {
         let mut x0 = f32::INFINITY;
         let mut y0 = f32::INFINITY;
@@ -243,7 +243,7 @@ impl Batch {
             y1 = y1.max(p.y);
         }
         self.clip.push(
-            &riode::scene::integerize_damage(&ResolvedRect::new(x0, y0, x1 - x0, y1 - y0)),
+            &riode_core::scene::integerize_damage(&ResolvedRect::new(x0, y0, x1 - x0, y1 - y0)),
             axes,
         );
     }

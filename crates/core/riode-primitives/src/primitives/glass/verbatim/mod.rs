@@ -6,7 +6,7 @@ mod imports {
 }
 
 use imports::write_lanes;
-use riode::foundation::Geo;
+use riode_core::foundation::Geo;
 
 use super::Glass;
 

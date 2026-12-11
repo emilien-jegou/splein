@@ -18,7 +18,7 @@
 mod parse;
 
 use super::imports::*;
-use riode::foundation::{Geo, Pass, Space};
+use riode_core::foundation::{Geo, Pass, Space};
 
 /// One 4x5 colour matrix: four rows of (r, g, b, a) coefficients plus an
 /// offset per row, in row-major order. Row *i* computes output channel *i*

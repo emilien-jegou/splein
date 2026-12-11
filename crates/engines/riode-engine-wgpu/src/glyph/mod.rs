@@ -69,7 +69,7 @@ impl GlyphStats {
     }
 }
 
-impl From<GlyphStats> for riode::runtime::GlyphCounters {
+impl From<GlyphStats> for riode_core::runtime::GlyphCounters {
     fn from(stats: GlyphStats) -> Self {
         Self {
             bitmap_hits: stats.bitmap_hits,

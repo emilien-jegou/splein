@@ -9,10 +9,10 @@
 mod common;
 
 use common::{full_damage, renderer, WIDTH, HEIGHT};
-use riode::foundation::{Color, LayerPaint, Point, ResolvedRect};
-use riode::runtime::GpuPassTimes;
-use riode::scene::command::{LayerId, SceneCommand};
-use riode::scene::scene::Scene;
+use riode_core::foundation::{Color, LayerPaint, Point, ResolvedRect};
+use riode_core::runtime::GpuPassTimes;
+use riode_core::scene::command::{LayerId, SceneCommand};
+use riode_core::scene::scene::Scene;
 use riode_primitives::Fill;
 
 /// Frames rendered before the test gives up waiting for a span to come back. The first frame only

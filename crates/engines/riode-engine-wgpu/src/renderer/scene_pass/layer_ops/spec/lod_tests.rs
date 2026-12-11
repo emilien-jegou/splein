@@ -10,7 +10,7 @@ use super::*;
 /// being checked against its own idea of the number.
 #[test]
 fn the_level_a_read_names_is_the_one_the_chain_is_sized_with() {
-    use riode::foundation::Chain;
+    use riode_core::foundation::Chain;
     use riode_render_contract::GroupPhase;
     // Level 0 is the sharp copy: a radius below one doubling of the kernel reads it.
     assert_eq!(ScenePassExecutor::capture_level(0.0), 0.0);
@@ -78,7 +78,7 @@ fn the_level_a_read_names_is_the_one_the_chain_is_sized_with() {
 /// ceiling of the widest `phase_lod` — the same numbers the plan records.
 #[test]
 fn the_chain_reaches_the_level_an_underlay_read_names() {
-    use riode::foundation::Chain;
+    use riode_core::foundation::Chain;
     use riode_render_contract::GroupPhase;
     let content = ResolvedRect::new(0.0, 0.0, 320.0, 200.0);
     // The only backdrop reader is the underlay. Before the sizing fold took it in, the chain was

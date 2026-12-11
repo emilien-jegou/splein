@@ -1,8 +1,8 @@
 // Single responsibility: First-class Blend primitive for material stages, effect chains, and leaf elements.
 
-use riode::foundation::Chain;
-use riode::foundation::{BlendMode, Geo, Pass};
-use riode::reactive::prop::{IntoProp, Prop};
+use riode_core::foundation::Chain;
+use riode_core::foundation::{BlendMode, Geo, Pass};
+use riode_core::reactive::prop::{IntoProp, Prop};
 // The blend library is the contract's: a composed group wraps its body in it, whatever stages the
 // group carries, so its text belongs with the composer and not with this prop.
 pub use riode_render_contract::blend::{

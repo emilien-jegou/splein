@@ -19,11 +19,11 @@
 mod common;
 
 use common::{renderer_at_with, WIDTH, HEIGHT};
-use riode::foundation::{Color, LayerPaint, Point, ResolvedRect};
-use riode::render::DamageRegion;
-use riode::runtime::RendererCounters;
-use riode::scene::command::SceneCommand;
-use riode::scene::scene::Scene;
+use riode_core::foundation::{Color, LayerPaint, Point, ResolvedRect};
+use riode_core::render::DamageRegion;
+use riode_core::runtime::RendererCounters;
+use riode_core::scene::command::SceneCommand;
+use riode_core::scene::scene::Scene;
 use riode_engine_wgpu::{EncodeCensus, RenderOptions, WgpuRenderer};
 use riode_primitives::Fill;
 
@@ -168,7 +168,7 @@ fn report(subtree: &str, arm: &str, data: &Arm) {
 
 #[test]
 fn a_translating_drag_replays_its_chunk() {
-    riode::runtime::set_renderer_timing_enabled(true);
+    riode_core::runtime::set_renderer_timing_enabled(true);
     riode_engine_wgpu::set_encode_census_enabled(true);
     let mut reuse = renderer_at_with(WIDTH, HEIGHT, RenderOptions::default()).0;
     // Two subtrees, because the answer is not one number: five draws are cheap to recompute and a

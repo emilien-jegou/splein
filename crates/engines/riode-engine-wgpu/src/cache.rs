@@ -12,10 +12,10 @@ mod imports {
     pub(super) use crate::command::{Op, Placement, Placements};
     pub(super) use crate::image::ImageGpu;
     pub(super) use crate::pipeline::{GlyphVertex, ImageVertex, RectVertex};
-    pub(super) use riode::foundation::{Point, ResolvedRect};
-    pub(super) use riode::scene::chunk::{ChunkTag, SceneChunk};
-    pub(super) use riode::scene::chunk_base;
-    pub(super) use riode::scene::command::{hash_commands, transform_bits, SceneCommand};
+    pub(super) use riode_core::foundation::{Point, ResolvedRect};
+    pub(super) use riode_core::scene::chunk::{ChunkTag, SceneChunk};
+    pub(super) use riode_core::scene::chunk_base;
+    pub(super) use riode_core::scene::command::{hash_commands, transform_bits, SceneCommand};
     pub(super) use rustc_hash::FxHashMap;
     pub(super) use std::hash::{Hash, Hasher};
     pub(super) use std::sync::Arc;

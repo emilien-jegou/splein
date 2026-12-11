@@ -7,17 +7,17 @@ mod imports {
     pub(super) use crate::image::ImageGpu;
     pub(super) use crate::pipeline::{GlyphVertex, ImageVertex, RectVertex};
     pub(super) use crate::texel::{self, Rounding};
-    pub(super) use riode::foundation::{Color, ImageCut, LayerPaint, Point, ResolvedRect, Transform};
-    pub(super) use riode::foundation::path::{
+    pub(super) use riode_core::foundation::{Color, ImageCut, LayerPaint, Point, ResolvedRect, Transform};
+    pub(super) use riode_core::foundation::path::{
         fill_triangles, stroke_triangles, stroke_triangles_dashed, FillRule,
     };
-    pub(super) use riode::scene::command::SceneCommand;
-    pub(super) use riode::scene::{
+    pub(super) use riode_core::scene::command::SceneCommand;
+    pub(super) use riode_core::scene::{
         quantize_quarter, PlacedClip, PlacedGlyphs, PlacedImage, PlacedLayer, PlacedMaterial,
         PlacedPath, SceneSink,
     };
-    pub(super) use riode::scene::glyph_shadow::GlyphShadow;
-    pub(super) use riode::scene::glyph::FontRef;
+    pub(super) use riode_core::scene::glyph_shadow::GlyphShadow;
+    pub(super) use riode_core::scene::glyph::FontRef;
 }
 
 use self::imports::*;
@@ -138,7 +138,7 @@ pub(crate) enum Op {
     /// Opens an offscreen layer carrying the node's paint bundle.
     BeginLayer {
         /// Stable layer identity for the retained raster cache.
-        id: riode::scene::command::LayerId,
+        id: riode_core::scene::command::LayerId,
         /// The box the layer target must cover (the paint outsets): target
         /// size, clear quad and composite all read it.
         region: ResolvedRect,
@@ -185,7 +185,7 @@ pub(crate) enum Op {
 /// chunk — is stable for as long as the chunk is, which is the same guarantee the revision makes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct LayerKey {
-    pub(crate) id: riode::scene::command::LayerId,
+    pub(crate) id: riode_core::scene::command::LayerId,
     pub(crate) ordinal: u32,
 }
 

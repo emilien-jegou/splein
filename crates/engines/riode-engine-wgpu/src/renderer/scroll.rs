@@ -13,7 +13,7 @@ struct ScrollCopy {
 }
 
 fn scroll_copy(
-    shift: &riode::render::ScrollShift,
+    shift: &riode_core::render::ScrollShift,
     scale: f32,
     sw: i32,
     sh: i32,
@@ -53,7 +53,7 @@ fn scroll_copy(
         height: end_y - start_y,
         valid,
     };
-    riode::runtime::frame_trace::event(
+    riode_core::runtime::frame_trace::event(
         "raster.scroll_shift",
         format_args!(
             "clip={:?} delta=({}, {}) src=({}, {}) dst=({}, {}) size={}x{} copy_valid={}",
@@ -150,7 +150,7 @@ fn copy_scroll(
 
 impl WgpuRenderer {
     /// Apply retained-pixel scroll moves before rendering exposed damage.
-    pub fn apply_scroll_shifts(&self, shifts: &[riode::render::ScrollShift]) {
+    pub fn apply_scroll_shifts(&self, shifts: &[riode_core::render::ScrollShift]) {
         if shifts.is_empty() || self.clear_next {
             return;
         }

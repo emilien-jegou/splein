@@ -17,11 +17,11 @@ mod common;
 use common::{
     assert_stable, frost, full_damage, pixel, renderer, HEIGHT, WIDTH,
 };
-use riode::foundation::{Chain, LayerPaint, Point, ResolvedRect};
-use riode::render::DamageRegion;
-use riode::scene::command::{LayerId, SceneCommand};
-use riode::scene::scene::Scene;
-use riode::scene::SceneChunk;
+use riode_core::foundation::{Chain, LayerPaint, Point, ResolvedRect};
+use riode_core::render::DamageRegion;
+use riode_core::scene::command::{LayerId, SceneCommand};
+use riode_core::scene::scene::Scene;
+use riode_core::scene::SceneChunk;
 use riode_engine_wgpu::{set_encode_census_enabled, ReadbackBuffer, WgpuRenderer};
 use riode_primitives::Fill;
 
@@ -50,7 +50,7 @@ fn body(at: (f32, f32, f32, f32), color: u32) -> SceneCommand {
         rect: rect(at),
         extent: rect(at),
         paint: LayerPaint {
-            surface: Some(Fill::solid(riode::foundation::Color::hex(color)).into()),
+            surface: Some(Fill::solid(riode_core::foundation::Color::hex(color)).into()),
             ..LayerPaint::default()
         },
     }
@@ -122,7 +122,7 @@ impl Harness {
 
     fn frame(&mut self, scene: &Scene, damage: &DamageRegion) -> (Vec<u8>, Census) {
         self.renderer
-            .render_scene_offscreen(scene, riode::foundation::Color::hex(0x101010), damage)
+            .render_scene_offscreen(scene, riode_core::foundation::Color::hex(0x101010), damage)
             .expect("render");
         let pixels = self
             .readback

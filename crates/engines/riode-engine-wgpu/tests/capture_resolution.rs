@@ -15,9 +15,9 @@
 mod common;
 
 use common::{full_damage, paint, pixel, renderer, BASE, HEIGHT, WIDTH};
-use riode::foundation::{Chain, LayerPaint, Point, ResolvedRect};
-use riode::scene::command::{LayerId, SceneCommand};
-use riode::scene::scene::Scene;
+use riode_core::foundation::{Chain, LayerPaint, Point, ResolvedRect};
+use riode_core::scene::command::{LayerId, SceneCommand};
+use riode_core::scene::scene::Scene;
 use riode_primitives::Fill;
 
 /// The layer's box, and where the backdrop under it changes colour.

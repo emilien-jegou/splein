@@ -7,7 +7,7 @@ use super::super::super::pipeline::glyph_bind_layout;
 use super::super::{
     Batch, Color, Coverage, GlyphAtlas, GlyphKey, GlyphRasterizer, Point, SlotKey, Transform,
 };
-use riode::scene::glyph::{FontData, FontRef, GlyphLine, GlyphPoint, GlyphRun};
+use riode_core::scene::glyph::{FontData, FontRef, GlyphLine, GlyphPoint, GlyphRun};
 use std::sync::Arc;
 
 /// The variable Inter this project ships, so a probe never depends on a system font.

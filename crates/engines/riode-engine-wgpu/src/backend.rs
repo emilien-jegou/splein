@@ -1,10 +1,10 @@
 // Responsibility: Implements Backend trait, presentation timing, damage aggregation, and hardware scroll blits.
 
-use riode::app::runner::backend::{
+use riode_core::app::runner::backend::{
     Backend, BackendStartupInfo, BackendStartupPhase, BackendStartupPhaseTiming, Present,
     PresentOutcome, PresentReport,
 };
-use riode::render::BackendError;
+use riode_core::render::BackendError;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tracing::instrument;
@@ -35,7 +35,7 @@ pub struct WgpuBackend {
     needs_present: bool,
     startup_info: BackendStartupInfo,
     startup_phases: Vec<BackendStartupPhaseTiming>,
-    renderer_counters: riode::runtime::RendererCounters,
+    renderer_counters: riode_core::runtime::RendererCounters,
     last_present_completed: Option<Instant>,
     present_interval: Option<Duration>,
 }
@@ -143,7 +143,7 @@ impl Backend for WgpuBackend {
 
     #[instrument(skip_all, fields(needs_present = %self.needs_present))]
     fn present(&mut self, frame: Present<'_>) -> Result<PresentOutcome, BackendError> {
-        let _frame_trace = riode::runtime::frame_trace::enter(frame.frame_index);
+        let _frame_trace = riode_core::runtime::frame_trace::enter(frame.frame_index);
         self.present_interval = None;
         if !self.renderer.ensure_swapchain() {
             // Window not mapped yet: no surface formats. Try again next frame.
@@ -172,11 +172,11 @@ impl Backend for WgpuBackend {
         {
             // A skipped frame has no renderer work, but live GPU bytes are a
             // process property, not a per-frame one: keep sampling them.
-            self.renderer_counters = riode::runtime::RendererCounters {
+            self.renderer_counters = riode_core::runtime::RendererCounters {
                 gpu_bytes: self.renderer_counters.gpu_bytes,
                 ..Default::default()
             };
-            riode::runtime::frame_trace::event("present.skip", format_args!("no damage"));
+            riode_core::runtime::frame_trace::event("present.skip", format_args!("no damage"));
             return Ok(PresentReport {
                 raster: Duration::ZERO,
                 present: Duration::ZERO,
@@ -184,7 +184,7 @@ impl Backend for WgpuBackend {
             .into());
         }
         let t = Instant::now();
-        riode::runtime::frame_trace::event(
+        riode_core::runtime::frame_trace::event(
             "present.begin",
             format_args!(
                 "damage={:?} shifts={:?} extra_damage={:?} size={}x{}",
@@ -201,14 +201,14 @@ impl Backend for WgpuBackend {
         // left to be rediscovered — the SHM backend (`riode-platform-wayland`) is the one that
         // *can* hand rects onward, one `wl_surface::damage_buffer` per tile, and a reader
         // comparing the two needs to know which half of II.5.5 they are looking at.
-        riode::runtime::frame_trace::event(
+        riode_core::runtime::frame_trace::event(
             "present.whole",
             format_args!(
                 "reason=swapchain-has-no-damage-region tiles=1 culled_by={}",
                 frame.damage.rects().len() + frame.extra_damage.len(),
             ),
         );
-        let mut cull = riode::render::DamageRegion::new();
+        let mut cull = riode_core::render::DamageRegion::new();
         for r in frame.damage.rects().iter().chain(frame.extra_damage.iter()) {
             cull.push(*r);
         }
@@ -225,7 +225,7 @@ impl Backend for WgpuBackend {
             // A pipeline this frame draws is still compiling on the material thread. Nothing was
             // submitted, so the surface keeps the frame the display already shows, and the engine
             // re-owes this one (`Engine::defer_present`).
-            riode::runtime::frame_trace::event(
+            riode_core::runtime::frame_trace::event(
                 "present.deferred",
                 format_args!("reason=material-compiling"),
             );
@@ -238,7 +238,7 @@ impl Backend for WgpuBackend {
             .last_present_completed
             .map(|previous| completed.duration_since(previous));
         self.last_present_completed = Some(completed);
-        riode::runtime::frame_trace::event(
+        riode_core::runtime::frame_trace::event(
             "present.end",
             format_args!("elapsed_ms={:.2}", t.elapsed().as_secs_f64() * 1000.0),
         );
@@ -250,7 +250,7 @@ impl Backend for WgpuBackend {
         .into())
     }
 
-    fn renderer_counters(&self) -> riode::runtime::RendererCounters {
+    fn renderer_counters(&self) -> riode_core::runtime::RendererCounters {
         self.renderer_counters
     }
 

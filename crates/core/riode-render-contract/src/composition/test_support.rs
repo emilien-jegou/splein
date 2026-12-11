@@ -2,7 +2,7 @@
 
 #![cfg(test)]
 
-use riode::foundation::{Approximation, BlendMode, Chain, Geo, LayerPaint, Needs, Pass, Space};
+use riode_core::foundation::{Approximation, BlendMode, Chain, Geo, LayerPaint, Needs, Pass, Space};
 use super::Fusion;
 
 /// A pass whose whole body is its inputs: the scheduler's decisions, without a shader.

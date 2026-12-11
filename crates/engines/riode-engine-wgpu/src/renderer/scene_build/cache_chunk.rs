@@ -6,7 +6,7 @@ use super::super::WgpuRenderer;
 impl WgpuRenderer {
     pub(crate) fn emit_and_cache_chunk(
         &mut self,
-        chunk: &riode::scene::SceneChunk,
+        chunk: &riode_core::scene::SceneChunk,
         key: u64,
         translation: Option<Point>,
     ) -> bool {
@@ -24,7 +24,7 @@ impl WgpuRenderer {
         // superseded generation would serve dead UVs forever.
         let atlas_gen = self.atlas.generation();
         self.batch.emit_chunk(
-            &riode::scene::chunk_base(chunk),
+            &riode_core::scene::chunk_base(chunk),
             // Rotated/skewed placements bake geometry at emit time; only
             // translation-only layers can reuse a retained raster.
             if chunk_translation(chunk).is_some() {

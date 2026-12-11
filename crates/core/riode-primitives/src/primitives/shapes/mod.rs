@@ -12,26 +12,26 @@ pub use squircle::{Squircle, SQUIRCLE_WGSL};
 pub struct Shape;
 
 impl Shape {
-    pub fn rect() -> riode::foundation::ShapeContainer {
-        riode::foundation::ShapeContainer::new(RoundedRect::rect())
+    pub fn rect() -> riode_core::foundation::ShapeContainer {
+        riode_core::foundation::ShapeContainer::new(RoundedRect::rect())
     }
 
-    pub fn rounded(r: f32) -> riode::foundation::ShapeContainer {
-        riode::foundation::ShapeContainer::new(RoundedRect::rounded(r))
+    pub fn rounded(r: f32) -> riode_core::foundation::ShapeContainer {
+        riode_core::foundation::ShapeContainer::new(RoundedRect::rounded(r))
     }
 
-    pub fn corners(tl: f32, tr: f32, br: f32, bl: f32) -> riode::foundation::ShapeContainer {
-        riode::foundation::ShapeContainer::new(RoundedRect::corners(tl, tr, br, bl))
+    pub fn corners(tl: f32, tr: f32, br: f32, bl: f32) -> riode_core::foundation::ShapeContainer {
+        riode_core::foundation::ShapeContainer::new(RoundedRect::corners(tl, tr, br, bl))
     }
 
     /// Standard iOS-style squircle (superellipse corner with exponent $n = 4.0$).
-    pub fn squircle(r: f32) -> riode::foundation::ShapeContainer {
-        riode::foundation::ShapeContainer::new(Squircle::new(r))
+    pub fn squircle(r: f32) -> riode_core::foundation::ShapeContainer {
+        riode_core::foundation::ShapeContainer::new(Squircle::new(r))
     }
 
     /// Squircle with parametric exponent $n$ (2.0 = circle, 4.0 = classic squircle, 5.0+ = flatter sides).
-    pub fn superellipse(r: f32, exponent: f32) -> riode::foundation::ShapeContainer {
-        riode::foundation::ShapeContainer::new(Squircle::with_exponent(r, exponent))
+    pub fn superellipse(r: f32, exponent: f32) -> riode_core::foundation::ShapeContainer {
+        riode_core::foundation::ShapeContainer::new(Squircle::with_exponent(r, exponent))
     }
 
     /// The `shape=` grammar, read as a value — the twin of `shape="…"` and of `shape!`.
@@ -45,7 +45,7 @@ impl Shape {
     /// A malformed shape is a dev failure, never a silent rectangle: it panics in debug and draws
     /// the box unclipped in release. The loud half is the point — a clip that vanished reads as a
     /// layout bug.
-    pub fn parse(input: &str) -> riode::foundation::ShapeContainer {
+    pub fn parse(input: &str) -> riode_core::foundation::ShapeContainer {
         match Self::try_parse(input) {
             Ok(container) => container,
             Err(message) => {
@@ -62,7 +62,7 @@ impl Shape {
     /// says so loudly. This one is for a *live* value: a `{hole}` in `shape="…"` re-reads its text
     /// every time the signal changes, and a value that stops parsing should fall back to the box's
     /// own outline rather than assert in the middle of a frame.
-    pub fn try_parse(input: &str) -> Result<riode::foundation::ShapeContainer, String> {
+    pub fn try_parse(input: &str) -> Result<riode_core::foundation::ShapeContainer, String> {
         Ok(match riode_grammar::geometry::parse_shape(input) {
             Ok(riode_grammar::geometry::Shape::Rect) => Self::rect(),
             Ok(riode_grammar::geometry::Shape::Rounded(radii)) => {
@@ -91,7 +91,7 @@ mod shape_grammar_tests {
     /// file is the shape the attribute would have drawn.
     #[test]
     fn the_twin_agrees_with_the_constructors() {
-        let passes = |container: riode::foundation::ShapeContainer| container.passes.len();
+        let passes = |container: riode_core::foundation::ShapeContainer| container.passes.len();
         assert_eq!(passes(Shape::parse("rounded 8")), passes(Shape::rounded(8.0)));
         assert_eq!(passes(Shape::parse("rounded 8px")), passes(Shape::rounded(8.0)));
         assert_eq!(passes(Shape::parse("squircle 12")), passes(Shape::squircle(12.0)));

@@ -8,7 +8,7 @@ use super::*;
 /// and the planner derives the rest — which is the point of the probes below.
 struct Tint;
 
-impl riode::foundation::Pass for Tint {
+impl riode_core::foundation::Pass for Tint {
     fn body(&self) -> &'static str {
         "fn tint(c: vec4<f32>) -> vec4<f32> { return c * 0.5; }"
     }
@@ -17,7 +17,7 @@ impl riode::foundation::Pass for Tint {
         4
     }
 
-    fn params(&self, _geo: &riode::foundation::Geo, lanes: &mut [f32]) {
+    fn params(&self, _geo: &riode_core::foundation::Geo, lanes: &mut [f32]) {
         lanes.fill(0.5);
     }
 }
@@ -25,7 +25,7 @@ impl riode::foundation::Pass for Tint {
 /// A pass that reads the layer's own content, so no instance record can stand for it.
 struct NeedsContent;
 
-impl riode::foundation::Pass for NeedsContent {
+impl riode_core::foundation::Pass for NeedsContent {
     fn body(&self) -> &'static str {
         "fn read_content(c: vec4<f32>) -> vec4<f32> { return c; }"
     }
@@ -34,16 +34,16 @@ impl riode::foundation::Pass for NeedsContent {
         0
     }
 
-    fn params(&self, _geo: &riode::foundation::Geo, _lanes: &mut [f32]) {}
+    fn params(&self, _geo: &riode_core::foundation::Geo, _lanes: &mut [f32]) {}
 
-    fn needs(&self) -> riode::foundation::Needs {
-        riode::foundation::Needs::CONTENT
+    fn needs(&self) -> riode_core::foundation::Needs {
+        riode_core::foundation::Needs::CONTENT
     }
 }
 
-fn paint_with(pass: Box<dyn riode::foundation::Pass>) -> LayerPaint {
+fn paint_with(pass: Box<dyn riode_core::foundation::Pass>) -> LayerPaint {
     LayerPaint {
-        surface: Some(riode::foundation::Chain::from_boxes(vec![pass])),
+        surface: Some(riode_core::foundation::Chain::from_boxes(vec![pass])),
         ..LayerPaint::default()
     }
 }

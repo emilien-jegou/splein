@@ -20,12 +20,12 @@
 // there is nothing to measure yet), text effects (the shadow stage is a separate target pool), and
 // low-capability GPUs (a headless software adapter is the only device available here).
 
-use riode::foundation::{Color, Point, ResolvedRect};
-use riode::render::DamageRegion;
-use riode::runtime::{Marker, MarkerSamples, RendererCounters};
-use riode::scene::glyph::{FontData, FontRef, GlyphPoint, GlyphLine, GlyphRun};
-use riode::scene::scene::Scene;
-use riode::scene::SceneCommand;
+use riode_core::foundation::{Color, Point, ResolvedRect};
+use riode_core::render::DamageRegion;
+use riode_core::runtime::{Marker, MarkerSamples, RendererCounters};
+use riode_core::scene::glyph::{FontData, FontRef, GlyphPoint, GlyphLine, GlyphRun};
+use riode_core::scene::scene::Scene;
+use riode_core::scene::SceneCommand;
 
 mod common;
 
@@ -149,7 +149,7 @@ fn print(label: &str, counters: &RendererCounters, samples: MarkerSamples) {
 /// `churn` re-shapes the run every frame with a new subpixel phase; otherwise the run is built once,
 /// which is what the compile pass does for unchanged text.
 fn arm(name: &str, size: f32, lines: usize, per_line: usize, churn: bool) {
-    riode::runtime::set_demanded_markers(&[Marker::GlyphRaster]);
+    riode_core::runtime::set_demanded_markers(&[Marker::GlyphRaster]);
     let (mut renderer, _readback) = renderer_at(WIDTH, HEIGHT);
     // A settled arm builds its scene once, which is what the compile pass does for unchanged text:
     // the chunk is replayed, not rebuilt. A churn arm cannot — a new phase is new content.
@@ -169,7 +169,7 @@ fn arm(name: &str, size: f32, lines: usize, per_line: usize, churn: bool) {
         };
         let damage = if frame == 0 { full() } else { sliver() };
         let counters = paint_counted(&mut renderer, scene, &damage);
-        let samples = riode::runtime::take_semantic_marker_samples();
+        let samples = riode_core::runtime::take_semantic_marker_samples();
         if frame == 0 {
             first = Some((counters, samples));
         }

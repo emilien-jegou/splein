@@ -3,18 +3,18 @@
 use super::super::super::context::WgpuContext;
 use super::super::super::ReadbackBuffer;
 use super::super::WgpuRenderer;
-use riode::foundation::{Color, LayerPaint, Point, ResolvedRect};
-use riode::render::DamageRegion;
-use riode::scene::chunk::SceneChunk;
-use riode::scene::command::SceneCommand;
-use riode::scene::scene::Scene;
+use riode_core::foundation::{Color, LayerPaint, Point, ResolvedRect};
+use riode_core::render::DamageRegion;
+use riode_core::scene::chunk::SceneChunk;
+use riode_core::scene::command::SceneCommand;
+use riode_core::scene::scene::Scene;
 
 const W: u32 = 160;
 const H: u32 = 96;
 
 fn scene_with_layer(color: u32, revision: Option<u64>) -> Scene {
     let mut scene = Scene::new();
-    let id = riode::scene::command::LayerId(7);
+    let id = riode_core::scene::command::LayerId(7);
     let rect = ResolvedRect::new(32.0, 16.0, 64.0, 48.0);
     let mut chunk = SceneChunk::with_layer(
         ResolvedRect::new(0.0, 0.0, W as f32, H as f32),

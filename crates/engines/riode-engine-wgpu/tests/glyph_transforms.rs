@@ -11,12 +11,12 @@
 // re-lowers its chunk (the transform is in the chunk key, not the glyph key) and performs **zero**
 // rasterizations, reusing the identity arm's bitmaps.
 
-use riode::foundation::{Color, Point, ResolvedRect, Transform};
-use riode::render::DamageRegion;
-use riode::runtime::{Marker, MarkerSamples, RendererCounters};
-use riode::scene::glyph::{FontData, FontRef, GlyphLine, GlyphPoint, GlyphRun};
-use riode::scene::scene::Scene;
-use riode::scene::SceneCommand;
+use riode_core::foundation::{Color, Point, ResolvedRect, Transform};
+use riode_core::render::DamageRegion;
+use riode_core::runtime::{Marker, MarkerSamples, RendererCounters};
+use riode_core::scene::glyph::{FontData, FontRef, GlyphLine, GlyphPoint, GlyphRun};
+use riode_core::scene::scene::Scene;
+use riode_core::scene::SceneCommand;
 
 mod common;
 
@@ -100,13 +100,13 @@ fn case(name: &str, placement: Transform) {
 }
 
 fn case_with(name: &str, steady: &GlyphRun, placement: Transform) {
-    riode::runtime::set_demanded_markers(&[Marker::GlyphRaster]);
+    riode_core::runtime::set_demanded_markers(&[Marker::GlyphRaster]);
     let (mut renderer, _readback) = renderer_at(WIDTH, HEIGHT);
     paint_counted(&mut renderer, &scene_of(steady, Transform::IDENTITY), &full());
-    let _ = riode::runtime::take_semantic_marker_samples();
+    let _ = riode_core::runtime::take_semantic_marker_samples();
 
     let counters: RendererCounters = paint_counted(&mut renderer, &scene_of(steady, placement), &full());
-    let samples: MarkerSamples = riode::runtime::take_semantic_marker_samples();
+    let samples: MarkerSamples = riode_core::runtime::take_semantic_marker_samples();
     let glyph = counters.glyph.expect("glyph counters");
     println!(
         "{name:<22} raster={} calls {} ns  bitmap={} entries {} B  atlas={} inserts  glyph verts={}  chunk={}h/{}m  a={:.3} b={:.3} c={:.3} d={:.3}",

@@ -4,7 +4,7 @@
 use super::copies::{copy_back, copy_extent, copy_region, required_extent};
 use super::host::host_of;
 use super::*;
-use riode::foundation::{Invalidation, LayerPaint};
+use riode_core::foundation::{Invalidation, LayerPaint};
 
 /// Cap on retained composites, in entries.
 ///
@@ -265,7 +265,7 @@ impl LayerPool {
         if landed.is_none() {
             // Admission proved this copy reaches the region, so one that moved nothing is the two
             // of them disagreeing — a hole, named rather than reported as a landing.
-            riode::runtime::frame_trace::event("raster.retained_miss", format_args!("no extent"));
+            riode_core::runtime::frame_trace::event("raster.retained_miss", format_args!("no extent"));
         }
         Some(landed.is_some())
     }

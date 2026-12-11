@@ -2,9 +2,9 @@
 
 #![allow(dead_code, unreachable_pub)]
 
-use riode::foundation::{Chain, Color, Geo, Needs, Outsets, Pass, Point, Reach, ResolvedRect};
-use riode::render::DamageRegion;
-use riode::scene::scene::Scene;
+use riode_core::foundation::{Chain, Color, Geo, Needs, Outsets, Pass, Point, Reach, ResolvedRect};
+use riode_core::render::DamageRegion;
+use riode_core::scene::scene::Scene;
 use riode_engine_wgpu::{Extent, ReadbackBuffer, RenderOptions, WgpuContext, WgpuRenderer};
 
 pub const WIDTH: u32 = 320;
@@ -24,7 +24,7 @@ pub fn paint_counted(
     renderer: &mut WgpuRenderer,
     scene: &Scene,
     damage: &DamageRegion,
-) -> riode::runtime::RendererCounters {
+) -> riode_core::runtime::RendererCounters {
     renderer
         .render_scene_offscreen_counted(scene, Color::hex(BASE), damage)
         .expect("render")

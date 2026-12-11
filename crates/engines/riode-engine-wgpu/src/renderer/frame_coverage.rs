@@ -66,7 +66,7 @@ impl FrameCoverage {
     /// ever reported that the chunk bounds do not contain.
     pub(crate) fn record_chunk(
         &mut self,
-        chunk: &riode::scene::SceneChunk,
+        chunk: &riode_core::scene::SceneChunk,
         clips: &[Option<ResolvedRect>],
     ) {
         if clips.iter().any(Option::is_none) {

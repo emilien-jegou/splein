@@ -8,7 +8,7 @@ use super::{
     composition_signature, EffectPipelineEntry, EffectPipelineSpec, GroupComposition,
     MaterialPipelineCache, MaterialPipelineEntry, MaterialPipelineSpec,
 };
-use riode::foundation::LayerPaint;
+use riode_core::foundation::LayerPaint;
 use riode_render_contract::{Fusion, GroupPhase};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -41,8 +41,8 @@ impl MaterialPipelineCache {
         }
         // The declaration is a property of the group, so it is announced where the group is
         // born: once per composition, not once per draw.
-        if riode::runtime::frame_trace::enabled() {
-            riode::runtime::frame_trace::event(
+        if riode_core::runtime::frame_trace::enabled() {
+            riode_core::runtime::frame_trace::event(
                 "compose",
                 format_args!(
                     "signature={signature:x} phase={phase:?} group={group} groups={} cached={} {}",

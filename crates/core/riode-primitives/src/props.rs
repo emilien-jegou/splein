@@ -12,9 +12,9 @@ use crate::primitives::Opacity;
 use crate::primitives::Shadow;
 use crate::primitives::Squircle;
 use crate::foundation::{LightEnvironment, LIGHT};
-use riode::dsl::ApplyGroupProp;
-use riode::foundation::{BlendMode, Color, LayerPaint, ShapeContainer};
-use riode::impl_chain_group_prop;
+use riode_core::dsl::ApplyGroupProp;
+use riode_core::foundation::{BlendMode, Color, LayerPaint, ShapeContainer};
+use riode_core::impl_chain_group_prop;
 use riode_prop_macros::ViewProps;
 
 pub use crate::primitives::fill::fill;
@@ -49,11 +49,11 @@ impl_chain_group_prop!(BlendProp, composite);
 /// The value is the mask itself rather than a single stage, because the boolean operators only
 /// mean anything as a combination: `mask={Mask::new(MaskBox::new(24.0)).subtract(MaskBand::new(0.6, 40.0))}`.
 #[derive(Clone, ViewProps)]
-#[prop(name = mask, order = 750, ctor = new, args = riode::foundation::Mask)]
-pub struct MaskProp(riode::foundation::Mask);
+#[prop(name = mask, order = 750, ctor = new, args = riode_core::foundation::Mask)]
+pub struct MaskProp(riode_core::foundation::Mask);
 
 impl MaskProp {
-    pub fn new(value: riode::foundation::Mask) -> Self {
+    pub fn new(value: riode_core::foundation::Mask) -> Self {
         Self(value)
     }
 }
@@ -191,9 +191,9 @@ impl FilterProp {
     }
 }
 
-impl riode::reactive::prop::IntoProp<ColorMatrix> for ColorMatrix {
-    fn into_prop(self) -> riode::reactive::prop::Prop<ColorMatrix> {
-        riode::reactive::prop::Prop::Static(self)
+impl riode_core::reactive::prop::IntoProp<ColorMatrix> for ColorMatrix {
+    fn into_prop(self) -> riode_core::reactive::prop::Prop<ColorMatrix> {
+        riode_core::reactive::prop::Prop::Static(self)
     }
 }
 
@@ -233,21 +233,21 @@ impl ShadowProp {
     }
 }
 
-impl riode::reactive::prop::IntoProp<Shadow> for Shadow {
-    fn into_prop(self) -> riode::reactive::prop::Prop<Shadow> {
+impl riode_core::reactive::prop::IntoProp<Shadow> for Shadow {
+    fn into_prop(self) -> riode_core::reactive::prop::Prop<Shadow> {
         // An elevation offset is a direction, and a direction is declared, not constant: the value
         // therefore resolves where the node's providers are live, and a nearer `LIGHT` wins. A
         // shadow whose layers all name their own offset reads no light, so it stays static and pays
         // nothing for a channel it cannot use.
         if self.resolves_through_light() {
-            return riode::reactive::prop::Prop::Context(
+            return riode_core::reactive::prop::Prop::Context(
                 LIGHT
                     .clone()
                     .get_or(LightEnvironment::DEFAULT)
                     .map(move |declared| self.clone().with_light(declared)),
             );
         }
-        riode::reactive::prop::Prop::Static(self)
+        riode_core::reactive::prop::Prop::Static(self)
     }
 }
 

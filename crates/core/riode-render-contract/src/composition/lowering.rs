@@ -1,6 +1,6 @@
 // Responsibility: Lowers a list of passes into WGSL declarations, calls and uniform bytes.
 
-use riode::foundation::{Geo, Pass};
+use riode_core::foundation::{Geo, Pass};
 
 
 /// The bytes a pass occupies in its group's uniform block, before alignment.

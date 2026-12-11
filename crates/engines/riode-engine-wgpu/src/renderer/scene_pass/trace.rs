@@ -68,7 +68,7 @@ fn trace_after_children(
 ) {
     let target = trace.target();
     let target_size = format!("{}x{}", trace.sw, trace.sh);
-    riode::runtime::frame_trace::event(
+    riode_core::runtime::frame_trace::event(
         "raster.op",
         format_args!(
             "index={index} kind=after_children target={target} target_size={target_size} region={region:?} scissor={scissor:?} {} applied_scissor={:?}",
@@ -79,7 +79,7 @@ fn trace_after_children(
 }
 
 fn trace_base_quads(index: usize, start: u32, count: u32) {
-    riode::runtime::frame_trace::event(
+    riode_core::runtime::frame_trace::event(
         "raster.op",
         format_args!("index={index} kind=base start={start} count={count}"),
     );
@@ -144,7 +144,7 @@ pub(super) fn trace_op(index: usize, op: &Op, trace: RasterTrace<'_>) {
             ..
         } => {
             let bounds = glyph_bounds(*start, *count, trace.glyph_vertices);
-            riode::runtime::frame_trace::event(
+            riode_core::runtime::frame_trace::event(
                 "raster.op",
                 format_args!(
                     "index={index} kind=glyphs target={target} target_size={target_size} start={start} count={count} bounds={bounds:?} scissor={scissor:?} {} applied_scissor={:?}",
@@ -169,7 +169,7 @@ pub(super) fn trace_op(index: usize, op: &Op, trace: RasterTrace<'_>) {
         } => {
             let viewport = ResolvedRect::new(0.0, 0.0, trace.sw as f32, trace.sh as f32);
             let output = crate::layer_geometry::composite_output_bounds(paint, region, &viewport);
-            riode::runtime::frame_trace::event(
+            riode_core::runtime::frame_trace::event(
                 "raster.op",
                 format_args!(
                     "index={index} kind=end-layer source_target={target} source_size={target_size} start={start} count={count} vertices={:?} region={region:?} content={content:?} output={output:?} viewport={} scissor={scissor:?} {} applied_scissor={:?} composite={} surface={}",
@@ -203,7 +203,7 @@ fn trace_vertex_range(index: usize, kind: &str, range: (u32, u32), draw: &DrawTr
     let trace = draw.trace;
     let target = trace.target();
     let target_size = format!("{}x{}", trace.sw, trace.sh);
-    riode::runtime::frame_trace::event(
+    riode_core::runtime::frame_trace::event(
         "raster.op",
         format_args!(
             "index={index} kind={kind} target={target} target_size={target_size} start={start} count={count} bind={} scissor={} applied_scissor={:?}",
@@ -230,7 +230,7 @@ fn trace_stamped(
     let (region, content) = boxes;
     let target = trace.target();
     let target_size = format!("{}x{}", trace.sw, trace.sh);
-    riode::runtime::frame_trace::event(
+    riode_core::runtime::frame_trace::event(
         "raster.op",
         format_args!(
             "index={index} kind={kind} target={target} target_size={target_size} region={region:?} content={content:?} scissor={scissor:?} {} applied_scissor={:?} shape={shape} surface={surface}",
@@ -251,7 +251,7 @@ fn trace_begin_layer(
 ) {
     let target = trace.target();
     let target_size = format!("{}x{}", trace.sw, trace.sh);
-    riode::runtime::frame_trace::event(
+    riode_core::runtime::frame_trace::event(
         "raster.op",
         format_args!(
             "index={index} kind=begin-layer parent_target={target} new_layer={} target_size={target_size} region={region:?} content={content:?} underlay={} surface={}",

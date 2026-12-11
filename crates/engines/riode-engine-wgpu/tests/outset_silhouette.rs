@@ -14,9 +14,9 @@
 mod common;
 
 use common::{full_damage, paint, pixel, renderer, BASE};
-use riode::foundation::{LayerPaint, Outsets, Point, ResolvedRect};
-use riode::scene::command::SceneCommand;
-use riode::scene::scene::Scene;
+use riode_core::foundation::{LayerPaint, Outsets, Point, ResolvedRect};
+use riode_core::scene::command::SceneCommand;
+use riode_core::scene::scene::Scene;
 use riode_primitives::{Fill, OutsetStroke};
 
 /// The node's own box, and the band the paint declares around it.

@@ -57,7 +57,7 @@ impl From<&str> for ColorMatrix {
     }
 }
 
-riode::impl_from_string_via_str!(ColorMatrix);
+riode_core::impl_from_string_via_str!(ColorMatrix);
 
 #[cfg(test)]
 mod tests {

@@ -32,7 +32,7 @@ mod workload_scene;
 mod workload_chunks;
 
 use common::renderer_at;
-use riode::foundation::Color;
+use riode_core::foundation::Color;
 use riode_engine_wgpu::EncodeCensus;
 use workload_scene::{Totals, FRAMES, WARMUP};
 
@@ -40,7 +40,7 @@ use workload_scene::{Totals, FRAMES, WARMUP};
 /// output, and a threshold here would be a guess dressed as a test.
 #[test]
 fn baseline_workload() {
-    riode::runtime::set_renderer_timing_enabled(true);
+    riode_core::runtime::set_renderer_timing_enabled(true);
     // `RIODE_CENSUS=0` runs the same workload with the census off, which is the A/B for what the
     // census itself costs — the `  in ...` lines are attribution, but the counters behind them are
     // incremented on the encode path.

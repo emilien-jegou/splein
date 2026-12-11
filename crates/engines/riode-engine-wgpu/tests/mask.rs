@@ -13,9 +13,9 @@
 mod common;
 
 use common::{full_damage, paint, pixel, renderer, BASE};
-use riode::foundation::{LayerPaint, Mask, Point, ResolvedRect};
-use riode::scene::command::SceneCommand;
-use riode::scene::scene::Scene;
+use riode_core::foundation::{LayerPaint, Mask, Point, ResolvedRect};
+use riode_core::scene::command::SceneCommand;
+use riode_core::scene::scene::Scene;
 use riode_primitives::{Fill, MaskBand, MaskBox, MaskEllipse};
 
 /// A red box on the surface, masked by whatever the caller asks for.
@@ -208,11 +208,11 @@ fn a_mask_cuts_the_composite_not_the_surface_under_it() {
     // The layer's content is red; its composite chain writes green over the whole box, and the
     // mask hangs off that same bundle.
     chunk.push(SceneCommand::BeginLayer {
-        id: riode::scene::command::LayerId(1),
+        id: riode_core::scene::command::LayerId(1),
         rect,
         extent: rect,
         paint: LayerPaint {
-            composite: Some(riode::foundation::Chain::from_boxes(vec![Box::new(
+            composite: Some(riode_core::foundation::Chain::from_boxes(vec![Box::new(
                 Fill::solid(0x00FF00),
             )])),
             mask: Some(Mask::new(MaskEllipse::new())),
@@ -228,7 +228,7 @@ fn a_mask_cuts_the_composite_not_the_surface_under_it() {
         },
     });
     chunk.push(SceneCommand::EndLayer {
-        id: riode::scene::command::LayerId(1),
+        id: riode_core::scene::command::LayerId(1),
     });
     scene.push_chunk(chunk);
     let (mut renderer, mut readback) = renderer();

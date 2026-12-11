@@ -12,10 +12,10 @@
 mod common;
 
 use common::{full_damage, look_right, paint, pixel, renderer as fresh};
-use riode::foundation::{LayerPaint, Point, ResolvedRect};
-use riode::render::DamageRegion;
-use riode::scene::command::{LayerId, SceneCommand};
-use riode::scene::scene::Scene;
+use riode_core::foundation::{LayerPaint, Point, ResolvedRect};
+use riode_core::render::DamageRegion;
+use riode_core::scene::command::{LayerId, SceneCommand};
+use riode_core::scene::scene::Scene;
 use riode_primitives::Fill;
 
 /// The card, in logical px. It mirrors the backdrop 40 px to its right, so it displays the band

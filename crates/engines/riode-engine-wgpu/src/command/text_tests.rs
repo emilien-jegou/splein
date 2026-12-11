@@ -2,7 +2,7 @@
 // the atlas to rasterize the coverage at.
 
 use super::text::magnification::raster_scale;
-use riode::foundation::Transform;
+use riode_core::foundation::Transform;
 
 /// A rotation and a translation move quads without magnifying anything: the singular values of a
 /// rotation are both 1, so neither may ask for more coverage than the device scale.
@@ -76,7 +76,7 @@ fn the_clamp_bounds_what_one_run_can_ask_for() {
 fn a_resident_glyph_is_drawn_without_touching_the_bitmap_cache() {
     use super::text::probe_support::{atlas_for, draw, headless, run};
     use super::GlyphRasterizer;
-    use riode::runtime::{set_demanded_markers, take_semantic_marker_samples, Marker};
+    use riode_core::runtime::{set_demanded_markers, take_semantic_marker_samples, Marker};
     use std::sync::Arc;
 
     pollster::block_on(async {

@@ -195,14 +195,14 @@ impl WgpuRenderer {
         // than one, every node is rendered off the display grid and reconstructed by the
         // present blit. A trace that named the ports' shortcuts and not this one would be
         // reporting half the error in the frame.
-        if riode::runtime::frame_trace::enabled() {
+        if riode_core::runtime::frame_trace::enabled() {
             let approximation = if (self.gpu.render_scale - 1.0).abs() > 1e-6 {
                 "scaled-node"
             } else {
                 "exact"
             };
-            let resolve = riode::foundation::Resample::for_ratio(self.gpu.render_scale);
-            riode::runtime::frame_trace::event(
+            let resolve = riode_core::foundation::Resample::for_ratio(self.gpu.render_scale);
+            riode_core::runtime::frame_trace::event(
                 "scale",
                 format_args!(
                     "density={density} render_scale={} device_scale={} resolve={} taps={} \

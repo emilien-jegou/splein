@@ -67,7 +67,7 @@ pub struct WgpuContext {
     pub(crate) reference: bool,
     /// Size of the persistent target: the window size times `render_scale`.
     pub(crate) target: (u32, u32),
-    pub(crate) startup_phases: Vec<riode::app::runner::backend::BackendStartupPhaseTiming>,
+    pub(crate) startup_phases: Vec<riode_core::app::runner::backend::BackendStartupPhaseTiming>,
     /// True when the window surface was not configured at init because the
     /// adapter exposed no formats yet.
     pub(crate) needs_configure: bool,
@@ -401,7 +401,7 @@ struct SurfaceStartup {
     surface: Surface<'static>,
     config: SurfaceConfiguration,
     needs_configure: bool,
-    phases: Vec<riode::app::runner::backend::BackendStartupPhaseTiming>,
+    phases: Vec<riode_core::app::runner::backend::BackendStartupPhaseTiming>,
 }
 
 /// The four phases a presented context needs, each timed into the startup report: instance and
@@ -415,7 +415,7 @@ async fn surface_startup(
     extent: Extent,
 ) -> Result<SurfaceStartup, String> {
     let (width, height) = (extent.width, extent.height);
-    use riode::app::runner::backend::{
+    use riode_core::app::runner::backend::{
         BackendStartupPhase as Phase, BackendStartupPhaseTiming,
     };
 

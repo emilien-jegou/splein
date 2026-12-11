@@ -5,9 +5,9 @@ use crate::workload_scene::{
     card, card_box, card_id, cards, frost_card, layout, shadow_bounds, shadow_id, shadow_card, solid,
     Layout, HEIGHT, MARKER, MARKER_Y, WIDTH,
 };
-use riode::foundation::{Point, ResolvedRect};
-use riode::scene::scene::Scene;
-use riode::scene::SceneChunk;
+use riode_core::foundation::{Point, ResolvedRect};
+use riode_core::scene::scene::Scene;
+use riode_core::scene::SceneChunk;
 
 /// The workload's chunks, kept from frame to frame.
 ///

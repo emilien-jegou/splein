@@ -14,9 +14,9 @@
 mod common;
 
 use common::{full_damage, paint, pixel, renderer_with, HEIGHT, WIDTH};
-use riode::foundation::{Chain, Geo, LayerPaint, Needs, Pass, Point, ResolvedRect};
-use riode::scene::command::{LayerId, SceneCommand};
-use riode::scene::scene::Scene;
+use riode_core::foundation::{Chain, Geo, LayerPaint, Needs, Pass, Point, ResolvedRect};
+use riode_core::scene::command::{LayerId, SceneCommand};
+use riode_core::scene::scene::Scene;
 use riode_engine_wgpu::RenderOptions;
 use riode_primitives::{Fill};
 use riode_render_contract::{GroupPhase};

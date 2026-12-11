@@ -1,13 +1,13 @@
 // Responsibility: Pins which layer chunks may be repainted under a scissor, and which may not.
 
 use super::*;
-use riode::foundation::{Chain, Geo, LayerPaint, Needs, Outsets, Point, Reach, ResolvedRect};
-use riode::render::DamageRegion;
-use riode::scene::command::{LayerId, SceneCommand};
-use riode::scene::scene::Scene;
+use riode_core::foundation::{Chain, Geo, LayerPaint, Needs, Outsets, Point, Reach, ResolvedRect};
+use riode_core::render::DamageRegion;
+use riode_core::scene::command::{LayerId, SceneCommand};
+use riode_core::scene::scene::Scene;
 
 /// One chunk holding one layer whose paint states `paint` over a 120x80 box.
-fn chunk_with(paint: LayerPaint) -> riode::scene::SceneChunk {
+fn chunk_with(paint: LayerPaint) -> riode_core::scene::SceneChunk {
     let mut scene = Scene::new();
     let box_rect = ResolvedRect::new(80.0, 50.0, 120.0, 80.0);
     let mut chunk = scene.new_chunk(ResolvedRect::new(0.0, 0.0, 320.0, 200.0), Point::ZERO);
@@ -26,7 +26,7 @@ fn chunk_with(paint: LayerPaint) -> riode::scene::SceneChunk {
 /// A pass that reads its content at a distance, so the layer's output depends on texels around it.
 struct Tap;
 
-impl riode::foundation::Pass for Tap {
+impl riode_core::foundation::Pass for Tap {
     fn param_lanes(&self) -> usize {
         0
     }
@@ -45,7 +45,7 @@ impl riode::foundation::Pass for Tap {
 /// on is the one an author forgets, so the predicate has to read `Needs::content` instead.
 struct UndeclaredReader;
 
-impl riode::foundation::Pass for UndeclaredReader {
+impl riode_core::foundation::Pass for UndeclaredReader {
     fn param_lanes(&self) -> usize {
         0
     }
@@ -58,7 +58,7 @@ impl riode::foundation::Pass for UndeclaredReader {
 /// A pass that reads the parent capture: no scissor can make that read valid.
 struct Backdrop;
 
-impl riode::foundation::Pass for Backdrop {
+impl riode_core::foundation::Pass for Backdrop {
     fn param_lanes(&self) -> usize {
         0
     }

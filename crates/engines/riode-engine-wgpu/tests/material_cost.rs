@@ -12,11 +12,11 @@
 
 use std::time::Instant;
 
-use riode::foundation::{Chain, LayerPaint};
-use riode::render::DamageRegion;
-use riode::foundation::ResolvedRect;
-use riode::scene::scene::Scene;
-use riode::scene::SceneCommand;
+use riode_core::foundation::{Chain, LayerPaint};
+use riode_core::render::DamageRegion;
+use riode_core::foundation::ResolvedRect;
+use riode_core::scene::scene::Scene;
+use riode_core::scene::SceneCommand;
 use riode_primitives::{Fill};
 use riode_render_contract::{compose_group, Fusion, GroupPhase};
 
@@ -40,7 +40,7 @@ fn paint(passes: usize) -> LayerPaint {
 fn scene_of(paint: &LayerPaint) -> Scene {
     let mut scene = Scene::new();
     let bounds = ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32);
-    let mut chunk = scene.new_chunk(bounds, riode::foundation::Point::ZERO);
+    let mut chunk = scene.new_chunk(bounds, riode_core::foundation::Point::ZERO);
     chunk.push(SceneCommand::DrawSurface {
         rect: bounds,
         extent: bounds,
@@ -84,7 +84,7 @@ fn what_composing_a_chain_costs() {
 /// composition, hence a different signature) drawn in one frame.
 #[test]
 fn whether_the_hitch_is_per_signature() {
-    riode::runtime::set_renderer_timing_enabled(true);
+    riode_core::runtime::set_renderer_timing_enabled(true);
     riode_engine_wgpu::set_encode_census_enabled(true);
     for signatures in [1usize, 2, 4] {
         let (mut renderer, _readback) = renderer_at(WIDTH, HEIGHT);
@@ -108,7 +108,7 @@ fn whether_the_hitch_is_per_signature() {
 
 /// A scene drawing `count` boxes, each with a chain of `1..=count` passes.
 fn scene_of_many(count: usize) -> Scene {
-    use riode::foundation::{Chain, Point};
+    use riode_core::foundation::{Chain, Point};
     let mut scene = Scene::new();
     for index in 0..count {
         let passes = index + 1;
@@ -126,7 +126,7 @@ fn scene_of_many(count: usize) -> Scene {
 /// Compiling a pipeline: the frame that first uses a material, against the frame that reuses it.
 #[test]
 fn what_compiling_a_pipeline_costs() {
-    riode::runtime::set_renderer_timing_enabled(true);
+    riode_core::runtime::set_renderer_timing_enabled(true);
     riode_engine_wgpu::set_encode_census_enabled(true);
     for passes in [1usize, 3] {
         let paint = paint(passes);
@@ -157,7 +157,7 @@ fn what_compiling_a_pipeline_costs() {
 #[test]
 fn whether_a_seeded_cache_removes_the_compile() {
     use riode_engine_wgpu::{PipelineCache, RenderOptions};
-    riode::runtime::set_renderer_timing_enabled(true);
+    riode_core::runtime::set_renderer_timing_enabled(true);
     riode_engine_wgpu::set_encode_census_enabled(true);
     let dir = std::env::temp_dir().join(format!(
         "riode-material-cost-{}-{}",

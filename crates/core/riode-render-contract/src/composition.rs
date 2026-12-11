@@ -12,7 +12,7 @@ mod imports {
 }
 
 use self::imports::*;
-use riode::foundation::{
+use riode_core::foundation::{
     Approximation, BlendMode, Chain, Geo, LayerPaint, Mask, Pass, Space,
 };
 

@@ -2,7 +2,7 @@
 // pass list each run indexes into.
 
 use super::{Fusion, GroupPhase};
-use riode::foundation::{LayerPaint, Pass, ShapeContainer};
+use riode_core::foundation::{LayerPaint, Pass, ShapeContainer};
 
 /// The fusion partition of a phase: half-open ranges into [`passes_of`].
 ///

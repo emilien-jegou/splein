@@ -14,9 +14,9 @@
 mod common;
 
 use common::{full_damage, paint, pixel, renderer, BASE};
-use riode::foundation::{LayerPaint, Point, ResolvedRect};
-use riode::scene::command::{LayerId, SceneCommand};
-use riode::scene::scene::Scene;
+use riode_core::foundation::{LayerPaint, Point, ResolvedRect};
+use riode_core::scene::command::{LayerId, SceneCommand};
+use riode_core::scene::scene::Scene;
 use riode_primitives::Fill;
 
 /// The layer's box, and the seam its content splits on.

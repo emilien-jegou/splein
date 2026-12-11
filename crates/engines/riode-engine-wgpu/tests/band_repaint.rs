@@ -16,10 +16,10 @@
 mod common;
 
 use common::{paint, renderer as fresh, HEIGHT, WIDTH};
-use riode::foundation::{Point, ResolvedRect};
-use riode::render::DamageRegion;
-use riode::scene::command::SceneCommand;
-use riode::scene::scene::Scene;
+use riode_core::foundation::{Point, ResolvedRect};
+use riode_core::render::DamageRegion;
+use riode_core::scene::command::SceneCommand;
+use riode_core::scene::scene::Scene;
 use riode_primitives::Fill;
 
 /// Rows of the list, in logical px.
@@ -34,7 +34,7 @@ fn solid(rect: ResolvedRect, color: u32) -> SceneCommand {
     SceneCommand::DrawSurface {
         rect,
         extent: rect,
-        paint: riode::foundation::LayerPaint {
+        paint: riode_core::foundation::LayerPaint {
             surface: Some(Fill::solid(color).into()),
             ..Default::default()
         },
@@ -163,17 +163,17 @@ fn card_list(band: f32) -> Scene {
         // selection sees only that part.
         let mut chunk = scene.new_chunk(rect.intersect(&viewport()), Point::ZERO);
         chunk.push(SceneCommand::BeginLayer {
-            id: riode::scene::command::LayerId(row as u64 + 1),
+            id: riode_core::scene::command::LayerId(row as u64 + 1),
             rect,
             extent: rect,
-            paint: riode::foundation::LayerPaint {
+            paint: riode_core::foundation::LayerPaint {
                 composite: Some(riode_primitives::effects::Opacity::new(0.5).into()),
                 ..Default::default()
             },
         });
         chunk.push(solid(rect, 0x303040 + row as u32 * 0x080808));
         chunk.push(SceneCommand::EndLayer {
-            id: riode::scene::command::LayerId(row as u64 + 1),
+            id: riode_core::scene::command::LayerId(row as u64 + 1),
         });
         chunk.fresh = false;
         scene.push_chunk(chunk);

@@ -1,9 +1,9 @@
 // Responsibility: The chunk cache's two identity invariants — what a key says, and what an entry owes it.
 
-use riode::foundation::Point;
-use riode::foundation::ResolvedRect;
-use riode::scene::chunk::ChunkTag;
-use riode::scene::command::SceneCommand;
+use riode_core::foundation::Point;
+use riode_core::foundation::ResolvedRect;
+use riode_core::scene::chunk::ChunkTag;
+use riode_core::scene::command::SceneCommand;
 use std::sync::Arc;
 
 use super::{chunk_key, CachedChunk, ChunkCache, GlyphVertex, SceneChunk};

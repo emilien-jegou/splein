@@ -30,7 +30,7 @@ riode-primitives = { path = "../../core/riode-primitives", version = "0.2.0" }
 raw-window-handle = "0.6"
 
 [dependencies]
-riode = { package = "riode-core", path = "../../core/riode-core", version = "0.2.0" }
+riode-core = { path = "../../core/riode-core", version = "0.2.0" }
 # The paint contract, and only the contract: an engine compiles groups, uniform lanes and capture
 # levels. Which stages exist is the application's business, and a stage library is replaceable
 # because nothing here names one.

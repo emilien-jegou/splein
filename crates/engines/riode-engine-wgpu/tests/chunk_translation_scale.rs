@@ -13,11 +13,11 @@
 mod common;
 
 use common::{full_damage, paint, paint_counted, renderer as fresh};
-use riode::foundation::path::{PathData, Segment};
-use riode::foundation::{LayerPaint, Point, ResolvedRect};
-use riode::render::DamageRegion;
-use riode::scene::command::SceneCommand;
-use riode::scene::scene::Scene;
+use riode_core::foundation::path::{PathData, Segment};
+use riode_core::foundation::{LayerPaint, Point, ResolvedRect};
+use riode_core::render::DamageRegion;
+use riode_core::scene::command::SceneCommand;
+use riode_core::scene::scene::Scene;
 use riode_primitives::Fill;
 
 /// The chunk's box, in logical px, and how far it moves between the two frames.
@@ -117,7 +117,7 @@ fn scene_with_paths(x: f32, paths: usize) -> Scene {
                     Segment::Close,
                 ],
             }),
-            fill: riode::foundation::Color::hex(0xFFFFFF),
+            fill: riode_core::foundation::Color::hex(0xFFFFFF),
             stroke: None,
         });
     }
@@ -191,7 +191,7 @@ fn a_moved_chunk_replay_re_emits_its_ops_and_its_vertices() {
 
 /// Frames `first` in full, then replays it one logical px along under damage that covers only the
 /// move — a cache hit on a chunk that moved, which is the frame R23 is about.
-fn replay_of(first: &Scene, second: &Scene) -> riode::runtime::RendererCounters {
+fn replay_of(first: &Scene, second: &Scene) -> riode_core::runtime::RendererCounters {
     let (mut renderer, mut readback) = fresh();
     let _ = paint(&mut renderer, &mut readback, first, &full_damage());
     let moved = BOX.0 + STEP;

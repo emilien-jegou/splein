@@ -8,8 +8,8 @@ use rustc_hash::FxHasher;
 
 use super::super::pipeline::GlyphVertex;
 use super::texel::{self, Rounding};
-use riode::foundation::{Color, Point, ResolvedRect};
-use riode::scene::glyph_shadow::GlyphShadowLayer;
+use riode_core::foundation::{Color, Point, ResolvedRect};
+use riode_core::scene::glyph_shadow::GlyphShadowLayer;
 
 /// Kernel half-width cap: a Gaussian past 3σ per side is below 8-bit
 /// precision, and 63 taps covers a σ of 21 device px (larger sigmas clamp).
@@ -46,7 +46,7 @@ pub(crate) fn stage_of(layer: &GlyphShadowLayer) -> ShadowStage {
 /// Run identity — the same convention the motion tracker uses: the run's
 /// allocation pointer folded with the pen origin. A moved run is a new
 /// identity; a stationary one keeps its key (and its cached blur).
-pub(crate) fn run_identity(run: &Arc<riode::scene::GlyphRun>, origin: &Point) -> u64 {
+pub(crate) fn run_identity(run: &Arc<riode_core::scene::GlyphRun>, origin: &Point) -> u64 {
     (Arc::as_ptr(run) as u64)
         ^ ((origin.x.to_bits() as u64) << 32)
         ^ (origin.y.to_bits() as u64)
@@ -172,7 +172,7 @@ pub(crate) struct FilterParams {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use riode::scene::glyph_shadow::GlyphShadowLayer;
+    use riode_core::scene::glyph_shadow::GlyphShadowLayer;
 
     fn layer(dx: f32, dy: f32, sigma: f32, spread: f32) -> GlyphShadowLayer {
         GlyphShadowLayer { dx, dy, sigma, spread, opacity: 1.0 }
@@ -240,7 +240,7 @@ mod tests {
     #[test]
     fn a_moved_run_is_a_new_identity_a_stationary_one_keeps_its_key() {
         let origin = Point::new(10.0, 20.0);
-        let run = Arc::new(riode::scene::GlyphRun { fonts: Vec::new(), lines: Vec::new() });
+        let run = Arc::new(riode_core::scene::GlyphRun { fonts: Vec::new(), lines: Vec::new() });
         let a = run_identity(&run, &origin);
         assert_eq!(a, run_identity(&run, &origin), "stationary run: same identity");
         assert_ne!(

@@ -1,6 +1,6 @@
 // Responsibility: Caches compiled WGSL shaders, pipelines, and permanent dynamic uniform bind groups.
 
-use riode::foundation::{BlendMode, Chain, LayerPaint};
+use riode_core::foundation::{BlendMode, Chain, LayerPaint};
 use riode_render_contract::{Fusion, GroupPhase, Lane};
 use rustc_hash::FxHashMap;
 use std::hash::{Hash, Hasher};
@@ -36,18 +36,18 @@ use prewarm::Prewarm;
 
 /// Which shader a pass compiles into: the same definition the chunk key hashes.
 ///
-/// Not a local enumeration — `riode::foundation::hash_descriptor` is the one place that says what a
+/// Not a local enumeration — `riode_core::foundation::hash_descriptor` is the one place that says what a
 /// pass declares, because two enumerations drift and the fact one of them forgot is a cache hit for
 /// a program that changed. `space` had already drifted that way: `compose_group` emits the gamma
 /// wrapping from it, and this function did not hash it, so two paints differing only in a pass's
 /// declared space shared a module.
-fn hash_pass(pass: &dyn riode::foundation::Pass, hasher: &mut rustc_hash::FxHasher) {
-    riode::foundation::hash_descriptor(pass, hasher);
+fn hash_pass(pass: &dyn riode_core::foundation::Pass, hasher: &mut rustc_hash::FxHasher) {
+    riode_core::foundation::hash_descriptor(pass, hasher);
 }
 
 fn hash_passes<'a, I>(passes: I, hasher: &mut rustc_hash::FxHasher)
 where
-    I: Iterator<Item = &'a dyn riode::foundation::Pass>,
+    I: Iterator<Item = &'a dyn riode_core::foundation::Pass>,
 {
     let mut count = 0usize;
     for pass in passes {
@@ -65,7 +65,7 @@ where
 /// masks built from the same stages in a different order. Leaving this out of the key is how five
 /// tiles of one lab drew one tile's cut: the first composition that was built served all five,
 /// while each wrote its own uniforms into it — a mask of the wrong shape, in the wrong phase.
-fn hash_mask(mask: Option<&riode::foundation::Mask>, hasher: &mut rustc_hash::FxHasher) {
+fn hash_mask(mask: Option<&riode_core::foundation::Mask>, hasher: &mut rustc_hash::FxHasher) {
     let Some(mask) = mask.filter(|mask| !mask.is_empty()) else {
         0usize.hash(hasher);
         return;

@@ -6,7 +6,7 @@
 //! `0.0` through `unwrap_or`, which painted a hard edge instead of a blur with no diagnostic at all.
 
 use super::types::Shadow;
-use riode::foundation::Color;
+use riode_core::foundation::Color;
 use std::str::FromStr;
 
 impl FromStr for Shadow {
@@ -61,7 +61,7 @@ impl From<&str> for Shadow {
     }
 }
 
-riode::impl_from_string_via_str!(Shadow);
+riode_core::impl_from_string_via_str!(Shadow);
 
 #[cfg(test)]
 mod tests {

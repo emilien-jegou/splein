@@ -57,7 +57,7 @@ pub(crate) fn capture_window(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use riode::foundation::{Point, ResolvedRect};
+    use riode_core::foundation::{Point, ResolvedRect};
 
     /// A region-sized parent: `device` px of device space, `q` texels each.
     fn parent(x: f32, y: f32, device: (f32, f32), q: f32) -> LayerTarget {

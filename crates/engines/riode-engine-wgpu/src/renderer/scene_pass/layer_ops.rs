@@ -190,7 +190,7 @@ impl<'a> ScenePassExecutor<'a> {
         region: &ResolvedRect,
         content: &ResolvedRect,
     ) {
-        if !riode::runtime::frame_trace::enabled() {
+        if !riode_core::runtime::frame_trace::enabled() {
             return;
         }
         TargetTrace {
@@ -214,7 +214,7 @@ impl<'a> ScenePassExecutor<'a> {
             start,
             count,
         } = range;
-        if !riode::runtime::frame_trace::enabled() {
+        if !riode_core::runtime::frame_trace::enabled() {
             return;
         }
         TargetTrace {

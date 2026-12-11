@@ -61,7 +61,7 @@ impl WgpuRenderer {
         scene: &Scene,
         base_color: Color,
         damage: &DamageRegion,
-    ) -> Result<riode::runtime::RendererCounters, BackendError> {
+    ) -> Result<riode_core::runtime::RendererCounters, BackendError> {
         self.render_scene_offscreen_inner(scene, base_color, damage, None)
             .and_then(|counters| {
                 // An offscreen render never defers (`may_defer` is false without a present view):
@@ -79,9 +79,9 @@ impl WgpuRenderer {
         base_color: Color,
         damage: &DamageRegion,
         present_view: Option<&wgpu::TextureView>,
-    ) -> Result<Option<riode::runtime::RendererCounters>, BackendError> {
+    ) -> Result<Option<riode_core::runtime::RendererCounters>, BackendError> {
         let _raster_batch_probe =
-            riode::runtime::semantic_probe(riode::runtime::Marker::RasterBatch);
+            riode_core::runtime::semantic_probe(riode_core::runtime::Marker::RasterBatch);
         let cache_hits_before = self.chunks.hits;
         let cache_misses_before = self.chunks.misses;
 
@@ -89,7 +89,7 @@ impl WgpuRenderer {
         // the spans it left in flight. The poll inside is non-blocking by construction.
         self.gpu.timing.begin(&self.gpu.device);
         let setup = self.begin_frame(scene, damage, base_color);
-        let measure_renderer_timing = riode::runtime::renderer_timing_enabled();
+        let measure_renderer_timing = riode_core::runtime::renderer_timing_enabled();
         let mut coverage = FrameCoverage::new(ResolvedRect::new(
             0.0,
             0.0,
@@ -126,7 +126,7 @@ impl WgpuRenderer {
         self.trace_coverage();
         encode_census::merged(plan.merged);
         encode_census::blocked(plan.texture_blocked, plan.instance_blocked);
-        riode::runtime::frame_trace::event(
+        riode_core::runtime::frame_trace::event(
             "raster.plan",
             format_args!(
                 "draws_before={} draws_after={} merged={} texture_blocked={} instance_blocked={}",
@@ -162,7 +162,7 @@ impl WgpuRenderer {
         // once the frame that needed it has been encoded. Cheap when nothing was compiled.
         self.gpu.pipeline_cache.flush();
 
-        riode::runtime::frame_trace::event(
+        riode_core::runtime::frame_trace::event(
             "raster.end",
             format_args!(
                 "ops={} rect_vertices={} glyph_vertices={} image_vertices={} upload_bytes={} chunk_cache_hits={} chunk_cache_misses={} retained_chunk_bytes={} captures_copied={} capture_joins={}",
@@ -197,9 +197,9 @@ impl WgpuRenderer {
     /// One struct of costs in, one `RendererCounters` out: the frame builder is a sequence of phases
     /// and this is the accounting after them, so keeping the two apart is what stops a new counter
     /// from being a new line in a hundred-line function.
-    fn frame_counters(&mut self, costs: FrameCosts) -> riode::runtime::RendererCounters {
+    fn frame_counters(&mut self, costs: FrameCosts) -> riode_core::runtime::RendererCounters {
         let census = self.last_encode;
-        riode::runtime::RendererCounters {
+        riode_core::runtime::RendererCounters {
             scene_build_ns: costs.scene_build_ns,
             upload_cpu_ns: costs.upload_cpu_ns,
             encode_submit_cpu_ns: costs.encode_submit_cpu_ns,
@@ -233,7 +233,7 @@ impl WgpuRenderer {
     fn flush_uploads(&mut self, measure: bool) -> (usize, Option<u64>) {
         // Resolve the frame's batched atlas uploads before anything submits:
         // every dirty glyph cell reaches the GPU in one write_texture.
-        let _gpu_upload_probe = riode::runtime::semantic_probe(riode::runtime::Marker::GpuUpload);
+        let _gpu_upload_probe = riode_core::runtime::semantic_probe(riode_core::runtime::Marker::GpuUpload);
         let upload_started = measure.then(std::time::Instant::now);
         self.atlas.flush(&self.gpu.queue);
         let upload_bytes = self.upload_vertex_buffers();

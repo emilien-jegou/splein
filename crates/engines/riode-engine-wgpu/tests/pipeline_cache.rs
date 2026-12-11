@@ -15,8 +15,8 @@ mod common;
 use common::{full_damage, paint, renderer_with};
 use riode_engine_wgpu::{PipelineCache, RenderOptions};
 use std::path::Path;
-use riode::foundation::{LayerPaint, Point, ResolvedRect};
-use riode::scene::scene::Scene;
+use riode_core::foundation::{LayerPaint, Point, ResolvedRect};
+use riode_core::scene::scene::Scene;
 use riode_primitives::Fill;
 
 /// One process's worth of work: open a context, build the renderer (which compiles every base
@@ -31,7 +31,7 @@ fn frame(dir: &Path) -> (Vec<u8>, Option<u64>, Option<std::path::PathBuf>) {
         ResolvedRect::new(0.0, 0.0, common::WIDTH as f32, common::HEIGHT as f32),
         Point::ZERO,
     );
-    chunk.push(riode::scene::command::SceneCommand::DrawSurface {
+    chunk.push(riode_core::scene::command::SceneCommand::DrawSurface {
         rect: ResolvedRect::new(8.0, 8.0, 40.0, 24.0),
         extent: ResolvedRect::new(8.0, 8.0, 40.0, 24.0),
         paint: LayerPaint {

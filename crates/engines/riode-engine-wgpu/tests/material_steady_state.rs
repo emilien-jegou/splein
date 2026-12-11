@@ -9,10 +9,10 @@
 // census is a global: the tests next door are timings, and a counter that adds a branch to every
 // encode is the one thing they must not see.
 
-use riode::foundation::{Chain, LayerPaint, Point, ResolvedRect};
-use riode::render::DamageRegion;
-use riode::scene::scene::Scene;
-use riode::scene::SceneCommand;
+use riode_core::foundation::{Chain, LayerPaint, Point, ResolvedRect};
+use riode_core::render::DamageRegion;
+use riode_core::scene::scene::Scene;
+use riode_core::scene::SceneCommand;
 use riode_primitives::Fill;
 
 mod common;
@@ -48,7 +48,7 @@ fn full_damage() -> DamageRegion {
     damage
 }
 
-fn compositions(counters: riode::runtime::RendererCounters, frame: &str) -> u64 {
+fn compositions(counters: riode_core::runtime::RendererCounters, frame: &str) -> u64 {
     counters
         .compositions
         .unwrap_or_else(|| panic!("{frame}: the backend reported no material compositions"))

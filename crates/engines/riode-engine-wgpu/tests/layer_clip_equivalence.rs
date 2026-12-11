@@ -13,10 +13,10 @@
 mod common;
 
 use common::{full_damage, paint, paint_counted, renderer as fresh};
-use riode::foundation::{Color, LayerPaint, Point, ResolvedRect};
-use riode::render::DamageRegion;
-use riode::scene::command::{LayerId, SceneCommand};
-use riode::scene::scene::Scene;
+use riode_core::foundation::{Color, LayerPaint, Point, ResolvedRect};
+use riode_core::render::DamageRegion;
+use riode_core::scene::command::{LayerId, SceneCommand};
+use riode_core::scene::scene::Scene;
 use riode_primitives::Fill;
 
 /// The isolated layer's box, and the box of the box inside it that changes between the two frames.

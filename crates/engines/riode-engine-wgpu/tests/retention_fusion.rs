@@ -18,11 +18,11 @@
 mod common;
 
 use common::{frost, full_damage, pixel, renderer, HEIGHT, WIDTH};
-use riode::foundation::{Chain, Geo, LayerPaint, Needs, Pass, Point, ResolvedRect};
-use riode::render::DamageRegion;
-use riode::scene::command::{LayerId, SceneCommand};
-use riode::scene::scene::Scene;
-use riode::scene::SceneChunk;
+use riode_core::foundation::{Chain, Geo, LayerPaint, Needs, Pass, Point, ResolvedRect};
+use riode_core::render::DamageRegion;
+use riode_core::scene::command::{LayerId, SceneCommand};
+use riode_core::scene::scene::Scene;
+use riode_core::scene::SceneChunk;
 use riode_engine_wgpu::{set_encode_census_enabled, ReadbackBuffer, WgpuRenderer};
 use riode_primitives::foundation::uniform::write_lane;
 use riode_primitives::Fill;
@@ -81,7 +81,7 @@ fn scene(split: bool) -> Scene {
         rect: viewport,
         extent: viewport,
         paint: LayerPaint {
-            surface: Some(Fill::solid(riode::foundation::Color::hex(0xE0E0E0)).into()),
+            surface: Some(Fill::solid(riode_core::foundation::Color::hex(0xE0E0E0)).into()),
             ..LayerPaint::default()
         },
     });
@@ -107,7 +107,7 @@ fn scene(split: bool) -> Scene {
         rect: rect((CARD.0 + 8.0, CARD.1 + 8.0, 20.0, 10.0)),
         extent: rect((CARD.0 + 8.0, CARD.1 + 8.0, 20.0, 10.0)),
         paint: LayerPaint {
-            surface: Some(Fill::solid(riode::foundation::Color::hex(0x203040)).into()),
+            surface: Some(Fill::solid(riode_core::foundation::Color::hex(0x203040)).into()),
             ..LayerPaint::default()
         },
     });
@@ -126,7 +126,7 @@ fn frames(mut renderer: WgpuRenderer, mut readback: ReadbackBuffer, split: bool)
     let scene = scene(split);
     let mut frame = |damage: &DamageRegion| {
         renderer
-            .render_scene_offscreen(&scene, riode::foundation::Color::hex(0x101010), damage)
+            .render_scene_offscreen(&scene, riode_core::foundation::Color::hex(0x101010), damage)
             .expect("render");
         let pixels = readback.readback_rgba8(renderer.gpu()).expect("readback");
         let census = renderer.last_encode_census().expect("census");

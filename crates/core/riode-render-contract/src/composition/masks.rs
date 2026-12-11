@@ -2,7 +2,7 @@
 
 use super::GroupPhase;
 use super::lowering::{aligned, call_with, pass_bytes};
-use riode::foundation::{Geo, LayerPaint, Mask, MaskOp};
+use riode_core::foundation::{Geo, LayerPaint, Mask, MaskOp};
 
 /// Whether `phase` is the one a mask lands in, for this paint.
 ///

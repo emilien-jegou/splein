@@ -18,10 +18,10 @@
 mod common;
 
 use common::{paint, renderer as fresh, HEIGHT, WIDTH};
-use riode::foundation::{Chain, Geo, LayerPaint, Needs, Pass, Point, ResolvedRect};
-use riode::render::DamageRegion;
-use riode::scene::command::{LayerId, SceneCommand};
-use riode::scene::scene::Scene;
+use riode_core::foundation::{Chain, Geo, LayerPaint, Needs, Pass, Point, ResolvedRect};
+use riode_core::render::DamageRegion;
+use riode_core::scene::command::{LayerId, SceneCommand};
+use riode_core::scene::scene::Scene;
 use riode_primitives::Fill;
 
 /// The card, in logical px.

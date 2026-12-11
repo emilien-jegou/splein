@@ -158,12 +158,12 @@ mod tests {
         let region = ResolvedRect::new(x, 40.0, 120.0, 80.0);
         let content = region;
         let paint = LayerPaint {
-            composite: Some(riode::foundation::Chain::from(SamplingReader(reach))),
+            composite: Some(riode_core::foundation::Chain::from(SamplingReader(reach))),
             ..LayerPaint::default()
         };
         [
             Op::BeginLayer {
-                id: riode::scene::command::LayerId::from_packed(0),
+                id: riode_core::scene::command::LayerId::from_packed(0),
                 region,
                 content,
                 scissor: None,
@@ -190,7 +190,7 @@ mod tests {
     fn own_rect(x: f32, reach: f32, scale: f32) -> ResolvedRect {
         let region = ResolvedRect::new(x, 40.0, 120.0, 80.0);
         let paint = LayerPaint {
-            composite: Some(riode::foundation::Chain::from(SamplingReader(reach))),
+            composite: Some(riode_core::foundation::Chain::from(SamplingReader(reach))),
             ..LayerPaint::default()
         };
         ScenePassExecutor::backdrop_rect(&paint, &region, &region, scale)

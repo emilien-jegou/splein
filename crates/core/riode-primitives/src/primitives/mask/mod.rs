@@ -5,7 +5,7 @@ mod imports {
 }
 
 use imports::write_lanes;
-use riode::foundation::{Approximation, Geo, Pass};
+use riode_core::foundation::{Approximation, Geo, Pass};
 
 /// A rounded-box coverage mask: covers inside its node's box, feathering inward.
 ///
@@ -192,7 +192,7 @@ impl Pass for MaskBand {
 ///
 /// A malformed expression is a dev failure, never a silent no-op mask: it panics in debug and covers
 /// nothing in release. A mask that quietly stopped masking reads as a paint bug.
-pub fn parse_mask(input: &str) -> riode::foundation::Mask {
+pub fn parse_mask(input: &str) -> riode_core::foundation::Mask {
     match try_parse_mask(input) {
         Ok(mask) => mask,
         Err(message) => {
@@ -209,7 +209,7 @@ pub fn parse_mask(input: &str) -> riode::foundation::Mask {
 /// This one is for a *live* value: a `{hole}` in `mask=` re-reads its text whenever the signal
 /// changes, and a value that stops parsing should fall back to a mask that cuts nothing rather than
 /// assert in the middle of a frame.
-pub fn try_parse_mask(input: &str) -> Result<riode::foundation::Mask, String> {
+pub fn try_parse_mask(input: &str) -> Result<riode_core::foundation::Mask, String> {
     let spec = riode_grammar::mask::parse(input).map_err(|error| error.to_string())?;
     // The first term opens the mask; each pair then folds into it, in the grammar's order.
     let mut mask = open(spec.first);
@@ -223,8 +223,8 @@ pub fn try_parse_mask(input: &str) -> Result<riode::foundation::Mask, String> {
 ///
 /// A box feathered across the whole plane is the only honest answer for "a mask this build does not
 /// understand": a mask that quietly stopped masking would read as a paint bug.
-pub fn empty_mask() -> riode::foundation::Mask {
-    riode::foundation::Mask::new(MaskBox::new(0.0).feather(1e9))
+pub fn empty_mask() -> riode_core::foundation::Mask {
+    riode_core::foundation::Mask::new(MaskBox::new(0.0).feather(1e9))
 }
 
 /// A mask that starts from one term.
@@ -232,29 +232,29 @@ pub fn empty_mask() -> riode::foundation::Mask {
 /// One function per shape rather than a closure returning `impl Pass`: the stages are three
 /// different types, and `Mask::new` is generic over the pass, so the choice has to be made where the
 /// concrete type is still known.
-fn open(term: riode_grammar::mask::Term) -> riode::foundation::Mask {
+fn open(term: riode_grammar::mask::Term) -> riode_core::foundation::Mask {
     use riode_grammar::mask::Term;
     match term {
         Term::Box { radius, feather } => {
-            riode::foundation::Mask::new(boxed_stage(radius, feather))
+            riode_core::foundation::Mask::new(boxed_stage(radius, feather))
         }
         Term::Ellipse { feather } => {
-            riode::foundation::Mask::new(ellipse_stage(feather))
+            riode_core::foundation::Mask::new(ellipse_stage(feather))
         }
         Term::Band {
             angle,
             width,
             feather,
-        } => riode::foundation::Mask::new(band_stage(angle, width, feather)),
+        } => riode_core::foundation::Mask::new(band_stage(angle, width, feather)),
     }
 }
 
 /// `mask` with one more term folded into it.
 fn fold(
-    mask: riode::foundation::Mask,
+    mask: riode_core::foundation::Mask,
     op: riode_grammar::mask::Op,
     term: riode_grammar::mask::Term,
-) -> riode::foundation::Mask {
+) -> riode_core::foundation::Mask {
     use riode_grammar::mask::{Op, Term};
     match term {
         Term::Box { radius, feather } => combine(mask, op, boxed_stage(radius, feather)),
@@ -269,10 +269,10 @@ fn fold(
 
 /// The mask a combination word means.
 fn combine(
-    mask: riode::foundation::Mask,
+    mask: riode_core::foundation::Mask,
     op: riode_grammar::mask::Op,
     stage: impl Pass + 'static,
-) -> riode::foundation::Mask {
+) -> riode_core::foundation::Mask {
     use riode_grammar::mask::Op;
     match op {
         Op::Union => mask.union(stage),
@@ -311,12 +311,12 @@ mod mask_grammar_tests {
     #[test]
     fn the_twin_agrees_with_the_constructors() {
         let parsed = parse_mask("box(24) minus band(45, 40)");
-        let built = riode::foundation::Mask::new(MaskBox::new(24.0))
+        let built = riode_core::foundation::Mask::new(MaskBox::new(24.0))
             .subtract(MaskBand::new(45.0, 40.0));
         assert_eq!(parsed.stages().len(), built.stages().len());
 
         let feathered = parse_mask("box(24, 8)");
-        let by_hand = riode::foundation::Mask::new(MaskBox::new(24.0).feather(8.0));
+        let by_hand = riode_core::foundation::Mask::new(MaskBox::new(24.0).feather(8.0));
         assert_eq!(feathered.stages().len(), by_hand.stages().len());
 
         // `ellipse` alone is a whole mask, parentheses optional.

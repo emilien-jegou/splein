@@ -3,10 +3,10 @@
 mod common;
 
 use common::{assert_stable, full_damage, paint, paint_counted, renderer};
-use riode::foundation::{Chain, Color, Geo, LayerPaint, Needs, Pass, Point, ResolvedRect};
-use riode::render::DamageRegion;
-use riode::scene::command::{LayerId, SceneCommand};
-use riode::scene::scene::Scene;
+use riode_core::foundation::{Chain, Color, Geo, LayerPaint, Needs, Pass, Point, ResolvedRect};
+use riode_core::render::DamageRegion;
+use riode_core::scene::command::{LayerId, SceneCommand};
+use riode_core::scene::scene::Scene;
 use riode_primitives::{effects::Opacity, Fill};
 
 fn layer() -> ResolvedRect {

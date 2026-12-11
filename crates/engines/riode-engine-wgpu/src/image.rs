@@ -16,7 +16,7 @@
 // `CachedChunk` (via `Arc<ImageGpu>`) outlive map eviction, so a replay
 // never dangles (re-emission after eviction simply re-uploads).
 
-use riode::scene::image::ImageSource;
+use riode_core::scene::image::ImageSource;
 use rustc_hash::FxHashMap;
 use std::sync::Arc;
 
@@ -107,7 +107,7 @@ impl ImageCache {
             self.used.insert(key, self.clock);
             return Some(hit);
         }
-        let _upload_probe = riode::runtime::semantic_probe(riode::runtime::Marker::GpuUpload);
+        let _upload_probe = riode_core::runtime::semantic_probe(riode_core::runtime::Marker::GpuUpload);
         while self.map.len() >= MAX_CACHED_IMAGES || self.bytes >= MAX_IMAGE_BYTES {
             let before = self.map.len();
             self.evict_oldest();

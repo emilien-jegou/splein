@@ -20,7 +20,7 @@ mod imports {
     pub(super) use crate::renderer::material_runner::{
         Capture, CaptureRect, MaterialRunner, SurfaceDraw,
     };
-    pub(super) use riode::foundation::{Geo, LayerPaint, Outsets, Point, Resample, ResolvedRect};
+    pub(super) use riode_core::foundation::{Geo, LayerPaint, Outsets, Point, Resample, ResolvedRect};
     pub(super) use riode_render_contract::Fusion;
 }
 
@@ -494,7 +494,7 @@ impl<'a> ScenePassExecutor<'a> {
     }
 
     fn trace(&self, state: &DrawState<'a>, index: usize, op: &Op) {
-        if !riode::runtime::frame_trace::enabled() {
+        if !riode_core::runtime::frame_trace::enabled() {
             return;
         }
         trace_op(
@@ -761,7 +761,7 @@ impl<'a> ScenePassExecutor<'a> {
             // skip it instead of taking the frame down. Traced, because an op that
             // reaches here was selected, planned and then not drawn: without the line
             // the trace shows the op and the frame disagrees, and the gap is invisible.
-            riode::runtime::frame_trace::event(
+            riode_core::runtime::frame_trace::event(
                 "raster.skip",
                 format_args!("kind=base-quads reason=no-pass"),
             );
@@ -841,7 +841,7 @@ impl<'a> ScenePassExecutor<'a> {
             // skip it instead of taking the frame down. Traced, because an op that
             // reaches here was selected, planned and then not drawn: without the line
             // the trace shows the op and the frame disagrees, and the gap is invisible.
-            riode::runtime::frame_trace::event(
+            riode_core::runtime::frame_trace::event(
                 "raster.skip",
                 format_args!("kind=glyphs reason=no-pass"),
             );
@@ -893,7 +893,7 @@ impl<'a> ScenePassExecutor<'a> {
             // skip it instead of taking the frame down. Traced, because an op that
             // reaches here was selected, planned and then not drawn: without the line
             // the trace shows the op and the frame disagrees, and the gap is invisible.
-            riode::runtime::frame_trace::event(
+            riode_core::runtime::frame_trace::event(
                 "raster.skip",
                 format_args!("kind=paths reason=no-pass"),
             );
@@ -939,7 +939,7 @@ impl<'a> ScenePassExecutor<'a> {
             // skip it instead of taking the frame down. Traced, because an op that
             // reaches here was selected, planned and then not drawn: without the line
             // the trace shows the op and the frame disagrees, and the gap is invisible.
-            riode::runtime::frame_trace::event(
+            riode_core::runtime::frame_trace::event(
                 "raster.skip",
                 format_args!("kind=images reason=no-pass"),
             );
@@ -1199,7 +1199,7 @@ impl<'a> ScenePassExecutor<'a> {
         for (index, op) in self.batch.ops.iter().enumerate() {
             self.trace(state, index, op);
             if skip > 0 {
-                riode::runtime::frame_trace::event(
+                riode_core::runtime::frame_trace::event(
                     "raster.skip",
                     format_args!("index={index} reason=inside-a-skipped-layer"),
                 );
@@ -1346,7 +1346,7 @@ impl<'a> ScenePassExecutor<'a> {
             encode_census::culled();
             // The op was planned and selected, and its own bounds say it lands outside the clip it
             // would draw under. Traced because the census counts it and the trace did not.
-            riode::runtime::frame_trace::event(
+            riode_core::runtime::frame_trace::event(
                 "raster.skip",
                 format_args!("index={index} reason=cull"),
             );

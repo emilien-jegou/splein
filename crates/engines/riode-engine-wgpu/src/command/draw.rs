@@ -96,7 +96,7 @@ impl Batch {
 
     pub(crate) fn emit_damage_base(
         &mut self,
-        damage: &riode::render::DamageRegion,
+        damage: &riode_core::render::DamageRegion,
         scale: f32,
         base: Color,
     ) {

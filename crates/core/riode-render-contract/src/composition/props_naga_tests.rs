@@ -3,8 +3,8 @@
 use super::super::imports::*;
 use super::super::test_support;
 use super::super::{compose_group, GroupPhase};
-use riode::dsl::ApplyGroupProp;
-use riode::foundation::{Color, LayerPaint};
+use riode_core::dsl::ApplyGroupProp;
+use riode_core::foundation::{Color, LayerPaint};
 use super::super::Fusion;
 
 /// `blur=8` and `outline=2` are the RSX names of two stages that already existed. What they add is a

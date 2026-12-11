@@ -15,7 +15,7 @@ use super::*;
 /// (never by a fraction, never retracting, since the rule is outward).
 #[test]
 fn subpixel_translation_moves_the_capture_by_whole_texels_only() {
-    use riode::foundation::Chain;
+    use riode_core::foundation::Chain;
     use super::super::backdrop::capture_window;
     let paint = LayerPaint {
         composite: Some(Chain::from(SamplingReader(18.0))),

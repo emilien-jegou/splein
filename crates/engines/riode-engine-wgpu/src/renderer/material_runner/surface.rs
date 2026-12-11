@@ -204,7 +204,7 @@ impl<'a> MaterialRunner<'a> {
             .filter(|_| !instanced)
             .unwrap_or_else(|| {
                 let dpr = self.scale.max(f32::EPSILON);
-                riode::foundation::Geo::new(
+                riode_core::foundation::Geo::new(
                     placement.content.width / dpr,
                     placement.content.height / dpr,
                     [0.0; 4],

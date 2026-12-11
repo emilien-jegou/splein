@@ -134,7 +134,7 @@ impl WgpuRenderer {
         if self.materials.take_deferred() {
             // A pipeline this frame draws is still compiling. Nothing below runs and nothing is
             // submitted, so the frame is dropped whole rather than presented half-painted.
-            riode::runtime::frame_trace::event("encode.deferred", format_args!("reason=material"));
+            riode_core::runtime::frame_trace::event("encode.deferred", format_args!("reason=material"));
             return Encoded::Deferred;
         }
         if let Some((start, count)) = self.damage_tint.take() {

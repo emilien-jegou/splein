@@ -25,7 +25,7 @@ impl Batch {
     pub(super) fn emit_text(
         &mut self,
         origin: &Point,
-        run: &Arc<riode::scene::GlyphRun>,
+        run: &Arc<riode_core::scene::GlyphRun>,
         color: Color,
         raster: &GlyphRasterizer,
         atlas: &mut GlyphAtlas,
@@ -51,7 +51,7 @@ impl Batch {
     fn emit_unshadowed_text(
         &mut self,
         origin: &Point,
-        run: &Arc<riode::scene::GlyphRun>,
+        run: &Arc<riode_core::scene::GlyphRun>,
         raster: &GlyphRasterizer,
         atlas: &mut GlyphAtlas,
         device: &wgpu::Device,
@@ -71,7 +71,7 @@ impl Batch {
     fn emit_shadowed_text(
         &mut self,
         origin: &Point,
-        run: &Arc<riode::scene::GlyphRun>,
+        run: &Arc<riode_core::scene::GlyphRun>,
         raster: &GlyphRasterizer,
         atlas: &mut GlyphAtlas,
         device: &wgpu::Device,
@@ -145,7 +145,7 @@ impl Batch {
     fn emit_run_pass(
         &mut self,
         origin: &Point,
-        run: &Arc<riode::scene::GlyphRun>,
+        run: &Arc<riode_core::scene::GlyphRun>,
         raster: &GlyphRasterizer,
         atlas: &mut GlyphAtlas,
         device: &wgpu::Device,

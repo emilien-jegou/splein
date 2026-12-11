@@ -30,7 +30,7 @@ pub(crate) struct Dependency {
 }
 
 /// Every layer in `chunk` whose output reads texels beyond the fragment it writes, in paint order.
-pub(crate) fn dependencies(chunk: &riode::scene::SceneChunk) -> Vec<Dependency> {
+pub(crate) fn dependencies(chunk: &riode_core::scene::SceneChunk) -> Vec<Dependency> {
     let mut found = Vec::new();
     let mut depth = 0usize;
     for command in chunk.commands.iter() {
@@ -117,7 +117,7 @@ pub(crate) fn dependencies(chunk: &riode::scene::SceneChunk) -> Vec<Dependency> 
 /// them is repainted whole. What the earlier attempt got wrong was narrowing *with* a dependency
 /// present — widening to each layer's box or to its sampling footprint still hands the composite a
 /// partial intermediate. Nothing here narrows a read; it only narrows a read that never left.
-pub(crate) fn reads_beyond_its_output(chunk: &riode::scene::SceneChunk) -> bool {
+pub(crate) fn reads_beyond_its_output(chunk: &riode_core::scene::SceneChunk) -> bool {
     chunk.commands.iter().any(|command| match command {
         SceneCommand::BeginLayer { rect, paint, .. } => {
             // The box, not the coverage quad: a reach is a distance from the element's edge. A mask
@@ -140,7 +140,7 @@ pub(crate) fn reads_beyond_its_output(chunk: &riode::scene::SceneChunk) -> bool 
 /// its kernel's width outside its own box, so a change in that band changes what the lens paints
 /// while touching nothing the chunk owns. Testing `bounds` alone is why the band under a card
 /// could go stale while the card was never selected for repaint.
-pub(crate) fn read_region(chunk: &riode::scene::SceneChunk) -> ResolvedRect {
+pub(crate) fn read_region(chunk: &riode_core::scene::SceneChunk) -> ResolvedRect {
     dependencies(chunk)
         .iter()
         .fold(chunk.bounds, |region, dependency| {
@@ -224,7 +224,7 @@ pub(crate) fn expand_unclipped_rebuilds(scene: &Scene, damage: &mut DamageRegion
 /// incompletely populated capture shows up as a torn band across the effect, or as the trail of
 /// whatever moved.
 pub(super) fn repaint_clips(
-    chunk: &riode::scene::SceneChunk,
+    chunk: &riode_core::scene::SceneChunk,
     repaint: &DamageRegion,
     clear: bool,
 ) -> Vec<Option<ResolvedRect>> {
@@ -248,14 +248,14 @@ pub(super) struct ChunkTrace {
     pub(super) hits_stale: bool,
 }
 
-pub(super) fn trace_chunk(index: usize, chunk: &riode::scene::SceneChunk, trace: ChunkTrace) {
+pub(super) fn trace_chunk(index: usize, chunk: &riode_core::scene::SceneChunk, trace: ChunkTrace) {
     let ChunkTrace {
         selected,
         clear,
         hits_damage,
         hits_stale,
     } = trace;
-    if !riode::runtime::frame_trace::enabled() {
+    if !riode_core::runtime::frame_trace::enabled() {
         return;
     }
     let (materials, glyphs, images) = chunk.commands.iter().fold(
@@ -267,7 +267,7 @@ pub(super) fn trace_chunk(index: usize, chunk: &riode::scene::SceneChunk, trace:
             _ => (materials, glyphs, images),
         },
     );
-    riode::runtime::frame_trace::event(
+    riode_core::runtime::frame_trace::event(
         "raster.chunk",
         format_args!(
             "index={index} owner={:?} selected={selected} clear={clear} damage={hits_damage} stale={hits_stale} fresh={} bounds={:?} clips={:?} draws=(mat:{materials},glyph:{glyphs},image:{images})",

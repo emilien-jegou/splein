@@ -47,7 +47,7 @@ impl WgpuRenderer {
 
         for (index, chunk) in scene.iter().enumerate() {
             if !chunk.bounds.overlaps(&viewport) {
-                riode::runtime::frame_trace::event(
+                riode_core::runtime::frame_trace::event(
                     "raster.chunk",
                     format_args!(
                         "index={index} owner={:?} selected=false reason=viewport bounds={:?}",
@@ -73,7 +73,7 @@ impl WgpuRenderer {
                 continue;
             }
             let clips = repaint_clips(chunk, repaint, clear);
-            riode::runtime::frame_trace::event(
+            riode_core::runtime::frame_trace::event(
                 "raster.clip",
                 format_args!(
                     "index={index} bounds={:?} inherited={:?} repaint={:?} clips={:?} distance={}",
@@ -155,7 +155,7 @@ impl WgpuRenderer {
     /// (`clip_op` narrows every op's scissor, layer pairs included). A layer's
     /// region, content and composite bounds are device-space facts about the
     /// box, not about the damage, so a clip-free stream replays under any clip.
-    fn rasterize_one(&mut self, chunk: &riode::scene::SceneChunk, clips: &[Option<ResolvedRect>]) {
+    fn rasterize_one(&mut self, chunk: &riode_core::scene::SceneChunk, clips: &[Option<ResolvedRect>]) {
         if clips.is_empty() {
             return;
         }
@@ -211,7 +211,7 @@ impl WgpuRenderer {
     /// Replays or freshly emits one chunk clipped to one repaint region.
     fn rasterize_one_clip(
         &mut self,
-        chunk: &riode::scene::SceneChunk,
+        chunk: &riode_core::scene::SceneChunk,
         repaint_clip: Option<ResolvedRect>,
     ) {
         self.batch.begin_chunk(chunk.fresh);
@@ -251,7 +251,7 @@ impl WgpuRenderer {
     /// Returns whether the stream was cached.
     fn emit_clip_free_chunk(
         &mut self,
-        chunk: &riode::scene::SceneChunk,
+        chunk: &riode_core::scene::SceneChunk,
         key: u64,
         translation: Option<Point>,
     ) -> bool {

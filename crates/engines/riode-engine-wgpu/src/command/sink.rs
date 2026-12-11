@@ -8,7 +8,7 @@ impl Batch {
         &mut self,
         base: &Transform,
         revision: u64,
-        layer_id: Option<riode::scene::command::LayerId>,
+        layer_id: Option<riode_core::scene::command::LayerId>,
         commands: &[SceneCommand],
         resources: ChunkResources<'_>,
     ) {
@@ -23,7 +23,7 @@ impl Batch {
             device: resources.device,
             images: resources.images,
         };
-        riode::scene::lower_chunk(commands, base, &mut sink);
+        riode_core::scene::lower_chunk(commands, base, &mut sink);
     }
 }
 
@@ -113,7 +113,7 @@ impl SceneSink for WgpuSink<'_> {
             .paint
             .composite
             .as_ref()
-            .is_some_and(|chain| !chain.is_empty() && chain.landing() == riode::foundation::BlendMode::Normal);
+            .is_some_and(|chain| !chain.is_empty() && chain.landing() == riode_core::foundation::BlendMode::Normal);
         let own = self.batch.chunk_layer_id == Some(layer.id);
         let ordinal = self.batch.layer_ordinal;
         self.batch.layer_ordinal += 1;

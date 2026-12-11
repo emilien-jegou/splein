@@ -5,7 +5,7 @@ use super::*;
 /// A key for the probe: the id is the layer, the ordinal fixes which of its layers.
 fn key(id: u64) -> LayerKey {
     LayerKey {
-        id: riode::scene::command::LayerId(id),
+        id: riode_core::scene::command::LayerId(id),
         ordinal: 0,
     }
 }

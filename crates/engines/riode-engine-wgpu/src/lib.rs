@@ -84,10 +84,10 @@ pub struct SourceCoverage {
     pub frame_px: f32,
     /// The first footprint that read past an intermediate, for the trace line and for probes that
     /// want somewhere to look.
-    pub first_defect: Option<riode::foundation::ResolvedRect>,
+    pub first_defect: Option<riode_core::foundation::ResolvedRect>,
 }
 
-use riode::render::BackendError;
+use riode_core::render::BackendError;
 use std::sync::Arc;
 
 /// Constructs a raw wgpu presentation backend for a window.
@@ -95,7 +95,7 @@ pub fn create_backend(
     window: Arc<winit::window::Window>,
     width: u32,
     height: u32,
-) -> Result<Box<dyn riode::app::runner::backend::Backend>, BackendError> {
+) -> Result<Box<dyn riode_core::app::runner::backend::Backend>, BackendError> {
     create_backend_with(window, Extent::new(width, height), RenderOptions::from_env())
 }
 
@@ -109,6 +109,6 @@ pub fn create_backend_with(
     window: Arc<winit::window::Window>,
     extent: Extent,
     options: RenderOptions,
-) -> Result<Box<dyn riode::app::runner::backend::Backend>, BackendError> {
+) -> Result<Box<dyn riode_core::app::runner::backend::Backend>, BackendError> {
     Ok(Box::new(WgpuBackend::with_options(window, extent, options)?))
 }

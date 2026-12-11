@@ -19,11 +19,11 @@
 mod common;
 
 use common::{frost, full_damage, renderer, HEIGHT, WIDTH};
-use riode::foundation::{Color, LayerPaint, Point, ResolvedRect};
-use riode::render::DamageRegion;
-use riode::scene::command::{LayerId, SceneCommand};
-use riode::scene::scene::Scene;
-use riode::scene::SceneChunk;
+use riode_core::foundation::{Color, LayerPaint, Point, ResolvedRect};
+use riode_core::render::DamageRegion;
+use riode_core::scene::command::{LayerId, SceneCommand};
+use riode_core::scene::scene::Scene;
+use riode_core::scene::SceneChunk;
 use riode_engine_wgpu::{set_encode_census_enabled, ReadbackBuffer, WgpuRenderer};
 use riode_primitives::Fill;
 

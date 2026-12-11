@@ -1,9 +1,9 @@
 // Responsibility: Guards two-phase batching painter-order and disjoint-reorder behavior.
 
-use riode::foundation::{Color, LayerPaint, Point, ResolvedRect};
-use riode::render::DamageRegion;
-use riode::scene::command::SceneCommand;
-use riode::scene::scene::Scene;
+use riode_core::foundation::{Color, LayerPaint, Point, ResolvedRect};
+use riode_core::render::DamageRegion;
+use riode_core::scene::command::SceneCommand;
+use riode_core::scene::scene::Scene;
 use riode_engine_wgpu::{ReadbackBuffer, WgpuContext, WgpuRenderer};
 use riode_primitives::Fill;
 

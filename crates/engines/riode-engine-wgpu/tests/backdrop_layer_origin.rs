@@ -1,9 +1,9 @@
 // Responsibility: Guards region-sized targets for backdrop-reading layers.
 
-use riode::foundation::{Chain, Color, Geo, LayerPaint, Needs, Point, ResolvedRect};
-use riode::render::DamageRegion;
-use riode::scene::command::{LayerId, SceneCommand};
-use riode::scene::scene::Scene;
+use riode_core::foundation::{Chain, Color, Geo, LayerPaint, Needs, Point, ResolvedRect};
+use riode_core::render::DamageRegion;
+use riode_core::scene::command::{LayerId, SceneCommand};
+use riode_core::scene::scene::Scene;
 use riode_engine_wgpu::{ReadbackBuffer, WgpuContext, WgpuRenderer};
 use riode_primitives::Fill;
 
@@ -27,7 +27,7 @@ fn pixel(pixels: &[u8], x: usize, y: usize) -> [u8; 4] {
 
 struct BackdropTint;
 
-impl riode::foundation::Pass for BackdropTint {
+impl riode_core::foundation::Pass for BackdropTint {
     fn body(&self) -> &'static str {
         "fn pass_apply(payload: ptr<function, FragmentPayload>) {\n    (*payload).color = vec4<f32>(1.0, 0.0, 1.0, 1.0);\n}\n"
     }

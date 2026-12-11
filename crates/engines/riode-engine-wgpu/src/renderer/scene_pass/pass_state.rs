@@ -48,7 +48,7 @@ pub(super) fn apply_scissor(
     match pixels {
         Some((x, y, w, h)) => {
             pass.set_scissor_rect(x, y, w, h);
-            riode::runtime::frame_trace::event(
+            riode_core::runtime::frame_trace::event(
                 "raster.scissor",
                 format_args!(
                     "target={slot:?} requested={requested:?} viewport=({sw}, {sh}) pixels=({x}, {y}, {w}, {h}) emitted=true effective=({x}, {y}, {w}, {h})",
@@ -57,7 +57,7 @@ pub(super) fn apply_scissor(
             true
         }
         None => {
-            riode::runtime::frame_trace::event(
+            riode_core::runtime::frame_trace::event(
                 "raster.scissor",
                 format_args!(
                     "target={slot:?} requested={requested:?} viewport=({sw}, {sh}) pixels=None emitted=false",
@@ -95,7 +95,7 @@ pub(super) fn apply_scissor_cached(
                 pass.set_scissor_rect(rect.0, rect.1, rect.2, rect.3);
                 *previous = Some(rect);
             }
-            riode::runtime::frame_trace::event(
+            riode_core::runtime::frame_trace::event(
                 "raster.scissor",
                 format_args!(
                     "target={slot:?} requested={requested:?} viewport=({sw}, {sh}) pixels={rect:?} cached_before={:?} emitted={emitted} effective={:?}",
@@ -106,7 +106,7 @@ pub(super) fn apply_scissor_cached(
             true
         }
         None => {
-            riode::runtime::frame_trace::event(
+            riode_core::runtime::frame_trace::event(
                 "raster.scissor",
                 format_args!(
                     "target={slot:?} requested={requested:?} viewport=({sw}, {sh}) pixels=None emitted=false effective={:?}",

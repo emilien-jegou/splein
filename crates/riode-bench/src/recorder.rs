@@ -6,8 +6,8 @@
 
 use crate::store::BenchStore;
 
-use riode::app::AppExtension;
-use riode::runtime::{FrameDiagnostics, Marker};
+use riode_core::app::AppExtension;
+use riode_core::runtime::{FrameDiagnostics, Marker};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
@@ -790,8 +790,8 @@ impl BenchExtension {
             action_sequence: Arc::new(AtomicU64::new(0)),
             milestones: Arc::new(Mutex::new(MilestoneState::default())),
         };
-        riode::runtime::set_renderer_timing_enabled(true);
-        riode::runtime::set_demanded_markers(&demanded_markers);
+        riode_core::runtime::set_renderer_timing_enabled(true);
+        riode_core::runtime::set_demanded_markers(&demanded_markers);
         Ok((
             Self {
                 handle: handle.clone(),
@@ -926,24 +926,24 @@ fn finish_process_cpu_measurement(
 }
 
 impl AppExtension for BenchExtension {
-    fn on_startup_phase(&mut self, phase: riode::app::StartupPhase, elapsed: Duration) {
+    fn on_startup_phase(&mut self, phase: riode_core::app::StartupPhase, elapsed: Duration) {
         let metric = match phase {
-            riode::app::StartupPhase::Logging => "system.startup_logging_ns",
-            riode::app::StartupPhase::Window => "system.startup_window_ns",
-            riode::app::StartupPhase::UiBuild => "system.startup_ui_build_ns",
-            riode::app::StartupPhase::Backend => "system.startup_backend_ns",
-            riode::app::StartupPhase::HotReload => "system.startup_hot_reload_ns",
+            riode_core::app::StartupPhase::Logging => "system.startup_logging_ns",
+            riode_core::app::StartupPhase::Window => "system.startup_window_ns",
+            riode_core::app::StartupPhase::UiBuild => "system.startup_ui_build_ns",
+            riode_core::app::StartupPhase::Backend => "system.startup_backend_ns",
+            riode_core::app::StartupPhase::HotReload => "system.startup_hot_reload_ns",
         };
         if self.demanded_metrics.contains(metric) {
             drop(self.handle.counter(metric, duration_ns(elapsed)));
         }
     }
 
-    fn on_update(&mut self, _engine: &mut riode::runtime::Engine) -> bool {
+    fn on_update(&mut self, _engine: &mut riode_core::runtime::Engine) -> bool {
         self.window.as_ref().is_some_and(|window| !window.stop)
     }
 
-    fn on_window(&mut self, window: &winit::window::Window, _engine: &mut riode::runtime::Engine) {
+    fn on_window(&mut self, window: &winit::window::Window, _engine: &mut riode_core::runtime::Engine) {
         self.observe_window_visibility(window.is_visible());
         if self.startup_frames_seen == 0 {
             if let Some(refresh_millihz) = window
@@ -1006,25 +1006,25 @@ impl AppExtension for BenchExtension {
 
     fn on_backend_startup_phase(
         &mut self,
-        timing: riode::app::runner::backend::BackendStartupPhaseTiming,
+        timing: riode_core::app::runner::backend::BackendStartupPhaseTiming,
     ) {
         let metric = match timing.phase {
-            riode::app::runner::backend::BackendStartupPhase::WgpuInstanceSurface => {
+            riode_core::app::runner::backend::BackendStartupPhase::WgpuInstanceSurface => {
                 "system.startup_wgpu_instance_surface_ns"
             }
-            riode::app::runner::backend::BackendStartupPhase::AdapterSelection => {
+            riode_core::app::runner::backend::BackendStartupPhase::AdapterSelection => {
                 "system.startup_adapter_selection_ns"
             }
-            riode::app::runner::backend::BackendStartupPhase::DeviceRequest => {
+            riode_core::app::runner::backend::BackendStartupPhase::DeviceRequest => {
                 "system.startup_device_request_ns"
             }
-            riode::app::runner::backend::BackendStartupPhase::SurfaceSetup => {
+            riode_core::app::runner::backend::BackendStartupPhase::SurfaceSetup => {
                 "system.startup_surface_setup_ns"
             }
-            riode::app::runner::backend::BackendStartupPhase::RendererPipelines => {
+            riode_core::app::runner::backend::BackendStartupPhase::RendererPipelines => {
                 "system.startup_renderer_pipelines_ns"
             }
-            riode::app::runner::backend::BackendStartupPhase::RendererResources => {
+            riode_core::app::runner::backend::BackendStartupPhase::RendererResources => {
                 "system.startup_renderer_resources_ns"
             }
         };
@@ -1035,10 +1035,10 @@ impl AppExtension for BenchExtension {
         // byte metric is independent of the duration metric being demanded.
         if let Some(bytes) = timing.allocated_bytes {
             let bytes_metric = match timing.phase {
-                riode::app::runner::backend::BackendStartupPhase::RendererPipelines => {
+                riode_core::app::runner::backend::BackendStartupPhase::RendererPipelines => {
                     "system.startup_renderer_pipelines_gpu_bytes"
                 }
-                riode::app::runner::backend::BackendStartupPhase::RendererResources => {
+                riode_core::app::runner::backend::BackendStartupPhase::RendererResources => {
                     "system.startup_renderer_resources_gpu_bytes"
                 }
                 _ => return,
@@ -1049,7 +1049,7 @@ impl AppExtension for BenchExtension {
         }
     }
 
-    fn on_backend_startup(&mut self, info: &riode::app::runner::BackendStartupInfo) {
+    fn on_backend_startup(&mut self, info: &riode_core::app::runner::BackendStartupInfo) {
         drop(
             self.handle
                 .set_metadata("backend_renderer", info.renderer.as_str()),
@@ -1106,7 +1106,7 @@ impl AppExtension for BenchExtension {
         }
         // Always drain, including warmup frames, so warmup marker work cannot
         // leak into the measured interval.
-        let marker_samples = riode::runtime::take_semantic_marker_samples();
+        let marker_samples = riode_core::runtime::take_semantic_marker_samples();
         let demands_process_cpu = self.demands_process_cpu();
         if let Some(window) = &mut self.window {
             window.frames_seen += 1;
@@ -1218,8 +1218,8 @@ impl Drop for BenchExtension {
                     .set_metadata(format!("marker_status.{}", marker.id()), status),
             );
         }
-        riode::runtime::set_renderer_timing_enabled(false);
-        riode::runtime::set_demanded_markers(&[]);
+        riode_core::runtime::set_renderer_timing_enabled(false);
+        riode_core::runtime::set_demanded_markers(&[]);
     }
 }
 
@@ -1353,7 +1353,7 @@ fn action_sample_limit_from_environment() -> std::io::Result<usize> {
 impl BenchExtension {
     fn send_semantic_markers(
         handle: &BenchHandle,
-        samples: riode::runtime::MarkerSamples,
+        samples: riode_core::runtime::MarkerSamples,
         demanded: &[Marker],
     ) {
         for marker in demanded {
@@ -2436,7 +2436,7 @@ mod tests {
         handle.scenario_start("smoke");
         extension.on_frame(&FrameDiagnostics {
             frame_index: 6,
-            timings: riode::runtime::FrameTimings {
+            timings: riode_core::runtime::FrameTimings {
                 present_interval: Some(Duration::from_millis(16)),
                 ..Default::default()
             },
@@ -2452,16 +2452,16 @@ mod tests {
         let diagnostics = FrameDiagnostics {
             frame_index: 7,
             presented: true,
-            timings: riode::runtime::FrameTimings {
+            timings: riode_core::runtime::FrameTimings {
                 present_interval: Some(Duration::from_millis(16)),
                 ..Default::default()
             },
-            renderer: riode::runtime::RendererCounters {
+            renderer: riode_core::runtime::RendererCounters {
                 uploaded_bytes: Some(123),
                 chunk_cache_hits: Some(2),
                 ..Default::default()
             },
-            component_builds: vec![riode::runtime::ComponentBuildMetric {
+            component_builds: vec![riode_core::runtime::ComponentBuildMetric {
                 name: "demo::Widget",
                 calls: 2,
                 total_ns: 900,
@@ -2474,7 +2474,7 @@ mod tests {
         handle.treatment_end("update_strategy").unwrap();
         extension.on_frame(&FrameDiagnostics {
             frame_index: 8,
-            timings: riode::runtime::FrameTimings {
+            timings: riode_core::runtime::FrameTimings {
                 present_interval: Some(Duration::from_millis(16)),
                 ..Default::default()
             },
@@ -2870,7 +2870,7 @@ mod tests {
         let (mut extension, handle) =
             BenchExtension::create_inner(&path, "backend-facts-run", None).unwrap();
         let run_id = handle.run_id().to_owned();
-        extension.on_backend_startup(&riode::app::runner::BackendStartupInfo {
+        extension.on_backend_startup(&riode_core::app::runner::BackendStartupInfo {
             renderer: "wgpu".into(),
             device: Some("test GPU".into()),
             device_driver: Some("test driver 1".into()),

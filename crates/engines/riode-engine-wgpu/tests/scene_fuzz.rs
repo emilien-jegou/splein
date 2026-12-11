@@ -1,11 +1,11 @@
 // Responsibility: The randomized-scene fuzzer: random scenes must render
 // without panics, and the same scene must render to the same pixels.
 
-use riode::foundation::{Color, ResolvedRect};
-use riode::render::DamageRegion;
-use riode::foundation::Point;
-use riode::scene::command::SceneCommand;
-use riode::scene::scene::Scene;
+use riode_core::foundation::{Color, ResolvedRect};
+use riode_core::render::DamageRegion;
+use riode_core::foundation::Point;
+use riode_core::scene::command::SceneCommand;
+use riode_core::scene::scene::Scene;
 use riode_engine_wgpu::{ReadbackBuffer, WgpuContext, WgpuRenderer};
 
 /// A tiny deterministic xorshift: the fuzz corpus must be reproducible, so
@@ -42,9 +42,9 @@ fn random_scene(seed: u64) -> Scene {
         chunk.push(SceneCommand::DrawSurface {
             rect: ResolvedRect::new(x, y, w, h),
             extent: ResolvedRect::new(x, y, w, h),
-            paint: riode::foundation::LayerPaint {
+            paint: riode_core::foundation::LayerPaint {
                 surface: Some(riode_primitives::Fill::solid(color).into()),
-                ..riode::foundation::LayerPaint::default()
+                ..riode_core::foundation::LayerPaint::default()
             },
         });
     }

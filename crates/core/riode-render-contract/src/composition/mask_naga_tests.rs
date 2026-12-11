@@ -4,7 +4,7 @@ use super::super::imports::*;
 use super::super::naga_tests::card;
 use super::super::test_support;
 use super::super::{compose_group, write_group_uniforms, Fusion, GroupPhase};
-use riode::foundation::{Chain, LayerPaint, Mask, Pass};
+use riode_core::foundation::{Chain, LayerPaint, Mask, Pass};
 
 /// A paint cut four ways at once: every operator, and a feather on two stages.
 fn masked(composite: bool) -> LayerPaint {
@@ -58,7 +58,7 @@ fn a_masked_paint_validates_in_the_phase_it_lands_in() {
 /// so the two are checked against the bytes they actually produce.
 #[test]
 fn a_mask_numbers_its_lanes_after_the_passes() {
-    use riode::foundation::Geo;
+    use riode_core::foundation::Geo;
 
     let paint = masked(false);
     let group = compose_group(&paint, GroupPhase::Surface, 0, Fusion::Fused);

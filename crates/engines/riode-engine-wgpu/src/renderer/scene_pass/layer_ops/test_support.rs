@@ -1,6 +1,6 @@
 // Responsibility: Test doubles for a paint that samples past its own box.
 
-use riode::foundation::{Geo, Needs, Outsets, Pass, Reach};
+use riode_core::foundation::{Geo, Needs, Outsets, Pass, Reach};
 
 /// A reader that samples `reach` px past its own box, wherever in the bundle it lives.
 #[derive(Clone, Copy)]

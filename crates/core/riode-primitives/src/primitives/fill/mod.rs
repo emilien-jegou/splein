@@ -11,9 +11,9 @@ mod imports {
 }
 
 use imports::write_lanes;
-use riode::dsl::ApplyGroupProp;
-use riode::foundation::{Color, Geo, LayerPaint, Chain, Pass};
-use riode::reactive::prop::{IntoProp, Prop};
+use riode_core::dsl::ApplyGroupProp;
+use riode_core::foundation::{Color, Geo, LayerPaint, Chain, Pass};
+use riode_core::reactive::prop::{IntoProp, Prop};
 use riode_prop_macros::ViewProps;
 
 pub const FILL_WGSL: &str = r#"
@@ -242,7 +242,7 @@ impl From<&str> for Paint {
     }
 }
 
-riode::impl_from_string_via_str!(Paint);
+riode_core::impl_from_string_via_str!(Paint);
 
 /// One grammar material as the value it paints.
 ///

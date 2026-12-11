@@ -25,7 +25,7 @@ impl WgpuRenderer {
         let mut slots = 0u64;
         let mut bytes = 0u64;
         let fusion = self.fusion();
-        let mut budget = |paint: &riode::foundation::LayerPaint, phase, slots: &mut u64, bytes: &mut u64| {
+        let mut budget = |paint: &riode_core::foundation::LayerPaint, phase, slots: &mut u64, bytes: &mut u64| {
             *slots += 1;
             for group in 0..riode_render_contract::group_count(paint, phase, fusion) {
                 let (_, composed) = self.materials.compose(paint, phase, group, fusion, riode_render_contract::Lane::One);
@@ -54,7 +54,7 @@ impl WgpuRenderer {
                 // underlay's own paint, then the surface phase over the node's.
                 crate::command::Op::BeginLayer { paint, .. } => {
                     if let Some(underlay) = paint.underlay.as_ref() {
-                        let underlay_paint = riode::foundation::LayerPaint {
+                        let underlay_paint = riode_core::foundation::LayerPaint {
                             shape: paint.shape.clone(),
                             surface: Some(underlay.clone()),
                             ..Default::default()

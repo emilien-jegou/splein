@@ -134,7 +134,7 @@ impl<'a> ScenePassExecutor<'a> {
         };
         let (width, height) = window.extent;
         let (dx, dy) = window.destination;
-        if riode::runtime::frame_trace::enabled() {
+        if riode_core::runtime::frame_trace::enabled() {
             TargetTrace {
                 layers: self.layers,
                 persistent: &self.gpu.persistent,

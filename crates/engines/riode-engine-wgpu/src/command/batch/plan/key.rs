@@ -129,7 +129,7 @@ pub(super) fn op_key(op: &Op) -> u64 {
 fn instanceable(paint: &LayerPaint) -> bool {
     paint.underlay.is_none()
         && paint.surface.as_ref().is_some_and(|chain| {
-            matches!(chain.passes(), [pass] if pass.needs() == riode::foundation::Needs::NONE)
+            matches!(chain.passes(), [pass] if pass.needs() == riode_core::foundation::Needs::NONE)
         })
 }
 

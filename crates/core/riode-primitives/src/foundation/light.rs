@@ -2,7 +2,7 @@
 //
 // Shader-side notion: lives here now, `riode` no longer carries lighting.
 
-use riode::reactive::context::Ctx;
+use riode_core::reactive::context::Ctx;
 
 /// The declared light every elevation shadow in a subtree resolves against.
 ///

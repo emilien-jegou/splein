@@ -1,7 +1,7 @@
 // Responsibility: Multiplies a completed subtree's premultiplied color and alpha.
 
 use super::imports::*;
-use riode::foundation::{Pass, Geo};
+use riode_core::foundation::{Pass, Geo};
 
 /// Scales a composited subtree without changing its internal paint.
 #[derive(Clone, Copy, Debug, PartialEq)]

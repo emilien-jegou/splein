@@ -2,7 +2,7 @@
 
 use super::test_support::{composite, surface, Probe};
 use super::{accumulated_group, capture_group, compose_group, group_count, GroupInput, GroupPhase};
-use riode::foundation::{BlendMode, LayerPaint};
+use riode_core::foundation::{BlendMode, LayerPaint};
 use super::Fusion;
 
 #[test]

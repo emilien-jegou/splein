@@ -7,7 +7,7 @@
 pub mod __private {
     /// Reactive property wrapper used by primitive-owned shorthand macros.
     #[doc(hidden)]
-    pub use riode::reactive::prop::Prop;
+    pub use riode_core::reactive::prop::Prop;
 }
 
 pub mod foundation;

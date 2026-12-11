@@ -2,7 +2,7 @@
 // instance index.
 
 use super::super::imports::*;
-use riode::foundation::LayerPaint;
+use riode_core::foundation::LayerPaint;
 use super::super::naga_tests::card;
 use super::super::test_support;
 use super::super::{compose_lane, Fusion, GroupPhase, Lane};

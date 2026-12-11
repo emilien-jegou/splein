@@ -155,9 +155,9 @@ impl<'a> MaterialRunner<'a> {
         let dpr = self.scale.max(f32::EPSILON);
         // The box, never the region: resolving a shape against the quad the paint covers would
         // inflate it by exactly the band its own outward reach declares.
-        let geo = riode::foundation::Geo::new(node.width / dpr, node.height / dpr, [0.0; 4], 0.0);
-        if riode::runtime::frame_trace::enabled() {
-            riode::runtime::frame_trace::event(
+        let geo = riode_core::foundation::Geo::new(node.width / dpr, node.height / dpr, [0.0; 4], 0.0);
+        if riode_core::runtime::frame_trace::enabled() {
+            riode_core::runtime::frame_trace::event(
                 "raster.effect-geometry",
                 format_args!(
                     "region_device={region:?} element_geo_device=({}, {}, {}, {}) viewport_device=({}, {}) dpr={} element_geo_logical=({}, {}) quad_vertices=({start}, {count})",

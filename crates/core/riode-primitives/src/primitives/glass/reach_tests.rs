@@ -1,7 +1,7 @@
 // Responsibility: Proof that the displacement glass writes is the displacement it declares — the
 // sampling reach the engine grows the capture by.
 
-use riode::foundation::{Geo, Pass};
+use riode_core::foundation::{Geo, Pass};
 
 use super::baseline::SPLAY_SPAN;
 use super::Glass;

@@ -1,7 +1,7 @@
 // Responsibility: The `ElementGeo` lanes, built once for every draw and every wire.
 
 use super::ELEMENT_GEO_LANES;
-use riode::foundation::ResolvedRect;
+use riode_core::foundation::ResolvedRect;
 
 /// The geometry lanes a composed module reads, as the engine draws with them.
 ///

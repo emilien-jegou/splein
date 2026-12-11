@@ -61,8 +61,8 @@ impl GpuPhase {
 }
 
 /// The slot order `GpuPhase` uses, so a phase can be summed without a `match` per timestamp.
-fn from_slots(slots: [Option<u64>; 8]) -> riode::runtime::GpuPassTimes {
-    riode::runtime::GpuPassTimes {
+fn from_slots(slots: [Option<u64>; 8]) -> riode_core::runtime::GpuPassTimes {
+    riode_core::runtime::GpuPassTimes {
         scene_ns: slots[0],
         layer_ns: slots[1],
         chain_ns: slots[2],
@@ -102,7 +102,7 @@ pub(crate) struct GpuTiming {
     /// happens while the next frame's passes are already claiming their own.
     in_flight_marks: RefCell<Vec<GpuPhase>>,
     /// The last frame whose timestamps could be read, and its index.
-    last: RefCell<Option<(u64, riode::runtime::GpuPassTimes)>>,
+    last: RefCell<Option<(u64, riode_core::runtime::GpuPassTimes)>>,
     enabled: bool,
 }
 
@@ -162,7 +162,7 @@ impl GpuTiming {
     }
 
     /// The last frame whose spans were read, and theirs.
-    pub(crate) fn last(&self) -> Option<(u64, riode::runtime::GpuPassTimes)> {
+    pub(crate) fn last(&self) -> Option<(u64, riode_core::runtime::GpuPassTimes)> {
         *self.last.borrow()
     }
 
@@ -264,7 +264,7 @@ impl GpuTiming {
     ///
     /// Returns the frame they belong to and the per-phase sums. `None` while the map is still
     /// pending, which is the normal case for the frame right after a busy one.
-    pub(crate) fn collect(&self) -> Option<(u64, riode::runtime::GpuPassTimes)> {
+    pub(crate) fn collect(&self) -> Option<(u64, riode_core::runtime::GpuPassTimes)> {
         let frame = self.in_flight.get()?;
         if !self.enabled {
             return None;

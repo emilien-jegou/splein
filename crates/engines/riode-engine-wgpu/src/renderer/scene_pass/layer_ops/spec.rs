@@ -89,7 +89,7 @@ impl ScenePassExecutor<'_> {
         // ceiling comes from the taps rather than a literal, so widening the loop widens this.
         let ceiling = Resample::MAX_RATIO;
         if declared > ceiling {
-            riode::runtime::frame_trace::event(
+            riode_core::runtime::frame_trace::event(
                 "layer.resolution",
                 format_args!(
                     "region={region:?} declared={declared} honored=false \
@@ -106,7 +106,7 @@ impl ScenePassExecutor<'_> {
             None
         };
         if let Some(reason) = refusal {
-            riode::runtime::frame_trace::event(
+            riode_core::runtime::frame_trace::event(
                 "layer.resolution",
                 format_args!(
                     "region={region:?} declared={declared} honored=false reason={reason}"
@@ -114,7 +114,7 @@ impl ScenePassExecutor<'_> {
             );
             return 1.0;
         }
-        riode::runtime::frame_trace::event(
+        riode_core::runtime::frame_trace::event(
             "layer.resolution",
             format_args!("region={region:?} declared={declared} honored=true filter=bilinear"),
         );
@@ -132,7 +132,7 @@ impl ScenePassExecutor<'_> {
     /// The fold is [`LayerPaint::sampling_insets`] — the same question the damage system asks,
     /// answered once. It used to be `paint.composite` alone, which was a phase special case and
     /// a bug for the other four: a `surface`, `after_children` or `underlay` pass that declares
-    /// [`Needs::backdrop`](riode::foundation::Needs) had no room for its outward taps and read the
+    /// [`Needs::backdrop`](riode_core::foundation::Needs) had no room for its outward taps and read the
     /// snapshot's margin. Reach is not paint, so this grows the capture and never the silhouette.
     ///
     /// The box is then snapped outward to device texels, and that is II.7.1's one rounding rule.

@@ -7,7 +7,7 @@
 //! *shape* of the chain — which pass needs a texture, where a group closes, what a group's landing
 //! blend is — and by nothing about which paints exist. The stages themselves (fill, gradient,
 //! glass, shadow, blur…) live in `riode-primitives`; each of them carries its own body
-//! ([`riode::foundation::Pass::body`]), so this crate never names one.
+//! ([`riode_core::foundation::Pass::body`]), so this crate never names one.
 //!
 //! That is the seam this crate is: an engine depends on the contract, an application depends on
 //! the stage library, and swapping the library out is a dependency change rather than a fork.

@@ -1,5 +1,5 @@
 use super::{GlyphVertex, ImageVertex, Pipelines, RectVertex};
-use riode::foundation::Resample;
+use riode_core::foundation::Resample;
 
 fn ortho_bind_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {

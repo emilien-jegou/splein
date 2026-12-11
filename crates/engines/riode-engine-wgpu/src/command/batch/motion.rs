@@ -13,7 +13,7 @@ impl Batch {
     pub(crate) fn track_text_motion(
         &mut self,
         run_id: u64,
-        run: &Arc<riode::scene::GlyphRun>,
+        run: &Arc<riode_core::scene::GlyphRun>,
         screen_y: f32,
         sharp: bool,
     ) -> bool {

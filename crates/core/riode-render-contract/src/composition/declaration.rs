@@ -1,7 +1,7 @@
 // Responsibility: What a composed group declares: its space, and the approximations it admits to.
 
 use super::ComposedGroup;
-use riode::foundation::{Approximation, Pass, Space};
+use riode_core::foundation::{Approximation, Pass, Space};
 
 impl ComposedGroup {
     /// The group's declarations as one trace field: `space=… approximations=…`.
@@ -50,7 +50,7 @@ mod tests {
     use super::super::imports::*;
     use super::super::test_support::{composite, Probe};
     use super::super::{compose_group, GroupPhase};
-        use riode::foundation::{Approximation, Pass};
+        use riode_core::foundation::{Approximation, Pass};
     use super::super::Fusion;
 
     /// The group's declaration is a fact about the group, and the trace prints it verbatim.

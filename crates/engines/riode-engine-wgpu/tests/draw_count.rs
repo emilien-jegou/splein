@@ -11,11 +11,11 @@
 //! exceed ops, and a scene of one rect is one draw — not a budget: a number that moves when the
 //! batching changes is the point.
 
-use riode::foundation::{Color, LayerPaint, Point, ResolvedRect};
-use riode::render::DamageRegion;
-use riode::scene::command::SceneCommand;
-use riode::scene::image::ImageSource;
-use riode::scene::scene::Scene;
+use riode_core::foundation::{Color, LayerPaint, Point, ResolvedRect};
+use riode_core::render::DamageRegion;
+use riode_core::scene::command::SceneCommand;
+use riode_core::scene::image::ImageSource;
+use riode_core::scene::scene::Scene;
 use riode_engine_wgpu::{ReadbackBuffer, WgpuContext, WgpuRenderer, set_encode_census_enabled};
 use riode_primitives::Fill;
 

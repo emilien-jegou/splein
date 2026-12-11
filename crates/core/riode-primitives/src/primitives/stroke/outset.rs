@@ -1,8 +1,8 @@
 // Single responsibility: A stroke drawn outside the shape with a gap, so the outline floats beside the box instead of straddling its edge.
 
 use super::imports::write_lanes;
-use riode::foundation::{Chain, Color, Geo, Outsets, Pass, Reach};
-use riode::reactive::prop::{IntoProp, Prop};
+use riode_core::foundation::{Chain, Color, Geo, Outsets, Pass, Reach};
+use riode_core::reactive::prop::{IntoProp, Prop};
 
 pub const OUTSET_STROKE_WGSL: &str = r#"// pass-uniforms: OutsetStrokeUniforms
 struct OutsetStrokeUniforms {
@@ -105,7 +105,7 @@ impl From<&str> for OutsetStroke {
     }
 }
 
-riode::impl_from_string_via_str!(OutsetStroke);
+riode_core::impl_from_string_via_str!(OutsetStroke);
 
 #[cfg(test)]
 mod outset_grammar_tests {

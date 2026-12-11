@@ -10,7 +10,7 @@
 //! parent, that the chain agrees it needs the capture at all. The second is what a new port would
 //! break: a shader that reads the backdrop through a helper rather than through `Needs`.
 
-use riode::foundation::{BlendMode, Chain, Color, Invalidation, LayerPaint, Pass};
+use riode_core::foundation::{BlendMode, Chain, Color, Invalidation, LayerPaint, Pass};
 
 use super::blur::Blur;
 use super::effects::opacity::Opacity;

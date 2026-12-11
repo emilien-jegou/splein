@@ -2,7 +2,7 @@
 // keys the one it just built.
 
 use super::*;
-use riode::foundation::LayerPaint;
+use riode_core::foundation::LayerPaint;
 
 /// What a `BeginLayer` needs for the retained-composite decision.
 pub(crate) struct RetainedBegin<'a> {
@@ -37,7 +37,7 @@ impl<'a> ScenePassExecutor<'a> {
         paint
             .composite
             .as_ref()
-            .is_some_and(|chain| !chain.is_empty() && chain.landing() == riode::foundation::BlendMode::Normal)
+            .is_some_and(|chain| !chain.is_empty() && chain.landing() == riode_core::foundation::BlendMode::Normal)
     }
 
     /// Shows this layer's retained composite instead of building it again.

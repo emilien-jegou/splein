@@ -30,7 +30,7 @@ fn layer_ops_are_barriers_and_vertex_ranges_are_remapped() {
         color: [1.0; 4],
     });
     batch.ops.push(Op::BeginLayer {
-        id: riode::scene::command::LayerId(1),
+        id: riode_core::scene::command::LayerId(1),
         region: ResolvedRect::new(0.0, 0.0, 10.0, 10.0),
         content: ResolvedRect::new(0.0, 0.0, 10.0, 10.0),
         scissor: None,

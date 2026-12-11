@@ -16,9 +16,9 @@
 mod common;
 
 use common::{full_damage, paint, pixel, renderer, look_right, WIDTH};
-use riode::foundation::{Chain, LayerPaint, Point, ResolvedRect};
-use riode::scene::command::{LayerId, SceneCommand};
-use riode::scene::scene::Scene;
+use riode_core::foundation::{Chain, LayerPaint, Point, ResolvedRect};
+use riode_core::scene::command::{LayerId, SceneCommand};
+use riode_core::scene::scene::Scene;
 use riode_primitives::Fill;
 
 /// The parent: rect-sized, and the region a resolved target is cut from.
