@@ -31,18 +31,52 @@ screen, which is why each gate names what the test asserts and what nobody has l
   - Why: the tag is the one that reads like a box (`<g>`, `<col>`, `<row>` all do), and it is the
     one that can never answer a wheel. Two names that differ in what they can say is the shape the
     DSL exists to avoid.
-  - Where: the table row becomes `COMPONENT` with item `scroll::ScrollView`, and nothing else in the
-    lowering changes — the macro already resolves a component row's carrier, its props record and its
-    dispatch from the row (`component_items` in `macros/src/engine/ast.rs`), so the rename is one
-    line of data. `scroll/view.rs` keeps the body and hands every piece to the module that owns it.
-  - **Blocker, and the reason this is still open:** a component's surface is its declared props, and
-    `<scroll>` wears the container surface today — `fill`, `rounded`, `shadow`, `text:color`, a named
-    prop, `if @hovered { … }` — which `group_tag_parity_probe.rs` pins for all five boxes. The
-    tagged component that keeps that surface is the `#[expand]` bundle (§T6.2): `ScrollView` declares
-    `#[expand] paint: GroupProps`, the call site's flat paint keys gather into it, and the body
-    spreads it onto the viewport builder. That mechanism exists and has **no user yet** — its bundle
-    dispatch (`GroupProps_attrs!`) is not written — so the merge is a small feature, not a rename,
-    and it is not something to land at the tail of another change.
+  - **Blocker, and the reason this is still open: a component tag has no container surface.** Measured
+    on `<ScrollView w="fill" h=120.0 shadow="0 8 24 #00000066" text:color="#FFFFFF" role="button"
+    if @hovered { fill=0xFF0000 }>` (a throwaway probe, 2026-12-18), four refusals:
+    - `` `shadow` is not an attribute of ScrollView `` — a painted slot is a *stage in a
+      `LayerPaint`*, ordered by `(ORDER, NAME)`, so it is not a value a props record can hold.
+    - `` `text:` is not a namespace `ScrollView` serves `` — the `text:` namespace reaches a node's
+      inherited run style through the element's own table, and a component tag serves only the
+      namespaces its `#[prop(expand)]` records declare.
+    - `` `role` is not an attribute of ScrollView `` — accessibility is a node fact, not a declared
+      prop, and nothing routes a call site's `role` to the component's root node.
+    - `if @hovered { … }` fails on `ScrollViewPropsBuilder` (`no method named `axes``):
+      `SurfaceProps` carries the painted arms already, but the builder has no axes store because the
+      component declares no `#[axe(…)]` group.
+  - **Rejected: `#[prop(expand)] paint: GroupProps`.** The record it needs does not exist and cannot
+    be written where the component lives. `GroupProps` is an op vector (`Vec<Rc<dyn Fn(GroupElement)
+    -> GroupElement>>`) rather than a `#[derive(Props)]` record, so it publishes no `{Type}_attrs!`
+    and no `gather_into`; and the paint vocabulary (`fill`, `rounded`, `shadow`, `blend`, the
+    `LayerPaint` stages) lives in `riode-primitives`, *above* `riode-elements` — `ScrollView`'s crate
+    cannot name a `Chain`, so it cannot declare a field of that type, and a field list written one
+    layer down would state the shader vocabulary the neutral core is required not to name (A12).
+  - **The direction instead: the painted slot is delivered, not declared.** `SurfaceProps` already
+    carries `paint_when` — the arms a call site wrote under a condition — onto the component's *root
+    node*, composed over whatever the body stated; the wrapper is the one box every component tag
+    already has. An unconditional `fill=`/`shadow=` is the same arm with `active = || true`, and the
+    slot's identity is still the caller's marker type (`PaintArm::of::<P: GroupViewProp>`), so core
+    names no vocabulary: `attr_dispatch` gains one arm routing an unmatched `key = value` on a
+    component tag to that delivery, and the terminal refusal stays for a name that is not a marker.
+    `text:color` and `role` are the same question with a different target (the root node's run style
+    and its accessibility record) and are the two remaining halves.
+  - **Landed 2026-12-18 — the painted half** (`38bdb80e`). The table gained
+    `riode_elements_schema::painted` (a `LITERAL` row without `BUILTIN`, which is exactly the set
+    `riode-primitives` owns), `view!` sends an unconditional slot as `painted = <marker>`, and the
+    component's dispatch turns it into `PaintArm … (|| true, value)` on the wrapper's root node.
+    `<Card shadow="…" />` and `<Card fill=…>` compile and paint; an unknown attribute still reaches
+    the record's refusal. Gate: `riode-facade/tests/component_paint_probe.rs`. What that leaves is
+    `text:` (a run style on the root node, so `SurfaceProps` needs the delivery) and `role` (a node
+    fact with no delivery), then `#[axe(group)]` on `ScrollView` for the conditional form, then the
+    row flip and the 54-site migration.
+  - Where: `props.rs` (`attr_dispatch`: the delivered-slot arm beside the existing `when` arm),
+    `dsl/painted_arms.rs` (`PaintArm::of` already takes the condition; an unconditional arm states
+    `|| true`), `dsl/surface.rs` (`paint_when` becomes the arms list the wrapper composes, gated or
+    not), `scroll/view.rs` (`#[axe(group)]` so the instance publishes `group::AXES`), and then the
+    table row — `COMPONENT` with item `scroll::ScrollView`. Nothing else in the lowering changes: the
+    macro already resolves a component row's carrier, its props record and its dispatch from the row
+    (`component_items` in `macros/src/engine/ast.rs`), and `scroll/view.rs` keeps the body and hands
+    every piece to the module that owns it.
   - Gate: `<scroll axis="y" scrollbar=… no-keybinds=… snap=… sticky=… fill=… shadow=…>` compiles and
     answers a wheel, a key and a thumb drag in an example; `group_tag_parity_probe` passes with
     `scroll` in the list; `grep -rn '<ScrollView' crates/ examples/ documentation/` finds nothing;
