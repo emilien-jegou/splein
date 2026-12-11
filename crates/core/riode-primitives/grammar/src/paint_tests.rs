@@ -2,7 +2,7 @@
 // angle table, and the material list that nothing else in the DSL has.
 
 use super::{parse, Material, Stop};
-use crate::colour::{Hex, Named, Spec};
+use riode_grammar::colour::{Hex, Named, Spec};
 
 fn one(input: &str) -> Material {
     let materials = parse(input).expect("a material parses");

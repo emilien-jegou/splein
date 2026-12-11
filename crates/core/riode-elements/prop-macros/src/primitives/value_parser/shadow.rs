@@ -51,7 +51,7 @@ pub(super) fn parse_shadow(
     // One parser, in `riode-grammar`, the same one `Shadow::from_str` calls. The rules the stage
     // imposes on a stack — one colour, a spread on the first layer only — are refused there, so
     // the attribute and the `&str` twin cannot disagree about what a shadow is.
-    let spec = riode_grammar::shadow::parse(&raw).map_err(|error| {
+    let spec = riode_primitives_grammar::shadow::parse(&raw).map_err(|error| {
         syn::Error::new(
             input.span(),
             format!("invalid value for `{}`: `{raw}`: {error}", prop.value()),
@@ -59,15 +59,15 @@ pub(super) fn parse_shadow(
     })?;
     let shadow = base;
     let (inset, layers) = match spec {
-        riode_grammar::shadow::Spec::None => return Ok(quote! { #shadow::elevation(0.0) }),
-        riode_grammar::shadow::Spec::Elevation(elevation) => {
+        riode_primitives_grammar::shadow::Spec::None => return Ok(quote! { #shadow::elevation(0.0) }),
+        riode_primitives_grammar::shadow::Spec::Elevation(elevation) => {
             let elevation = finite_number(elevation, input.span(), prop, input)?;
             return Ok(with_inset(
                 quote! { #shadow::elevation(#elevation) },
                 false,
             ));
         }
-        riode_grammar::shadow::Spec::Layers { inset, layers } => (inset, layers),
+        riode_primitives_grammar::shadow::Spec::Layers { inset, layers } => (inset, layers),
     };
     let mut parsed = Vec::new();
     for (index, layer) in layers.iter().enumerate() {

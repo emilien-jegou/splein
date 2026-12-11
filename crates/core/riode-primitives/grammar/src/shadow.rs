@@ -24,9 +24,9 @@
 //! to disagree with it: the parser on the Rust side split on commas *and* whitespace, so a stack
 //! could not survive both. One parser now.
 
-use super::error::{Error, Result};
-use super::text;
-use super::Finite;
+use riode_grammar::error::{Error, Result};
+use riode_grammar::text;
+use riode_grammar::Finite;
 
 /// One layer of a shadow stack, as written.
 #[derive(Clone, Debug, PartialEq)]
@@ -193,7 +193,7 @@ fn length((offset, token): (usize, &str)) -> Result<f32> {
 /// through to a run-time fallback: the shadow then silently differed from the literal, which is
 /// the failure mode the whole grammar layer exists to remove.
 fn colour_token(offset: usize, token: &str) -> Result<String> {
-    match super::colour::parse(token) {
+    match riode_grammar::colour::parse(token) {
         Ok(_) => Ok(token.to_string()),
         // The colour grammar's sentence already names the token and the vocabulary, so it is
         // carried as-is; re-wrapping it would say "is not a colour" twice.

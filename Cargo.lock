@@ -4279,6 +4279,7 @@ dependencies = [
  "riode-macro-support",
  "riode-macros",
  "riode-primitives",
+ "riode-primitives-grammar",
  "riode-prop-macros",
  "rustc-hash 2.1.3",
  "smallvec",
@@ -4423,8 +4424,16 @@ dependencies = [
  "riode-elements",
  "riode-elements-macros",
  "riode-grammar",
+ "riode-primitives-grammar",
  "riode-prop-macros",
  "riode-render-contract",
+]
+
+[[package]]
+name = "riode-primitives-grammar"
+version = "0.2.0"
+dependencies = [
+ "riode-grammar",
 ]
 
 [[package]]
@@ -4442,6 +4451,7 @@ dependencies = [
  "quote",
  "riode-grammar",
  "riode-macro-support",
+ "riode-primitives-grammar",
  "syn 2.0.119",
 ]
 

@@ -1,0 +1,17 @@
+[package]
+name = "riode-primitives-grammar"
+version = "0.2.0"
+edition = "2021"
+publish = true
+description = "The spelling families the primitive paint vocabulary owns: fill, shadow, stroke, mask, filter, drag"
+license = "OSL-3.0"
+readme = "README.md"
+
+# The kit is `riode-grammar`'s — tokens, numbers, colour, `transition`. A family that the paint
+# vocabulary trades in lives here, beside the crate that resolves it at run time, because a family
+# its owner cannot edit is a family that stops growing.
+[dependencies]
+riode-grammar = { path = "../../riode-grammar", version = "0.2.0" }
+
+[lints]
+workspace = true

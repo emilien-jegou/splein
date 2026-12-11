@@ -23,9 +23,9 @@
 //! result with the ellipse. Each shape's arity is checked once, here, so a renderer never has to ask
 //! how many arguments `band` takes.
 
-use super::error::{Error, Result};
-use super::text;
-use super::Finite;
+use riode_grammar::error::{Error, Result};
+use riode_grammar::text;
+use riode_grammar::Finite;
 
 /// One mask shape, as written.
 #[derive(Copy, Clone, Debug, PartialEq)]

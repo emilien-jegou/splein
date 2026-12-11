@@ -5,7 +5,7 @@
 //!
 //! `filter!("saturate 0.5, brightness 2")` is parsed while the caller compiles; this impl is for the
 //! strings that only exist at run time — a theme file, a config, a value from the network. Both read
-//! `riode_grammar::filter`, so there is one vocabulary and one set of refusals.
+//! `riode_primitives_grammar::filter`, so there is one vocabulary and one set of refusals.
 //!
 //! The list applies left to right, the way CSS means `filter: a b`: `saturate 0.5, brightness 2`
 //! desaturates first and brightens the result, so `brightness` is the outer matrix. Getting this
@@ -13,14 +13,14 @@
 //! one, which is why the order is asserted in a test rather than left to the comment.
 
 use super::ColorMatrix;
-use riode_grammar::filter::Function;
+use riode_primitives_grammar::filter::Function;
 use std::str::FromStr;
 
 impl FromStr for ColorMatrix {
     type Err = String;
 
     fn from_str(s: &str) -> Result<Self, String> {
-        let members = riode_grammar::filter::parse(s).map_err(|error| error.to_string())?;
+        let members = riode_primitives_grammar::filter::parse(s).map_err(|error| error.to_string())?;
         let mut composed: Option<ColorMatrix> = None;
         for function in members {
             let matrix = match function {

@@ -187,7 +187,7 @@ pub mod grammar {
     ///   <stop>, …)`, or a top-level-comma list of those materials.
     /// - Value: a `Color` for one flat material, a `Gradient` for one gradient, a `Paint::List` for
     ///   a list — all three convert into `Paint`.
-    /// - Parser: `riode_grammar::paint`, rendered by `riode-elements-macros`' `value_parser::paint`.
+    /// - Parser: `riode_primitives_grammar::paint`, rendered by `riode-elements-macros`' `value_parser::paint`.
     /// - Errors: a span error at the literal, naming the prop and the token.
     /// - Run-time twin: `Paint::from_str` (the whole grammar) and `Color::from_str` (a flat colour).
     /// - Rust equivalent: `Paint::Solid(color)`, `Gradient::linear(deg, [(t, color), …])`.
@@ -197,7 +197,7 @@ pub mod grammar {
     /// - Vocabulary: `[inset] <x> <y> <blur> [<spread>] [<colour>]`, Material's one-number
     ///   elevation, `none`, or layers separated by top-level commas (lengths only after the first).
     /// - Value: `Shadow`.
-    /// - Parser: `riode_grammar::shadow`, rendered by `value_parser::shadow`.
+    /// - Parser: `riode_primitives_grammar::shadow`, rendered by `value_parser::shadow`.
     /// - Errors: a span error naming the prop and the layer.
     /// - Run-time twin: `Shadow::from_str`.
     /// - Rust equivalent: `Shadow::web_like(x, y, blur, spread, color).add_layer(…)`.
@@ -207,7 +207,7 @@ pub mod grammar {
     /// - Vocabulary: `saturate n`, `grayscale`, `brightness n`, `contrast n`, `invert n`,
     ///   `hue-rotate ndeg`, `none` — comma-chained, applied left to right.
     /// - Value: `ColorMatrix`, one composed matrix per member.
-    /// - Parser: `riode_grammar::filter`, rendered by `value_parser::filter`.
+    /// - Parser: `riode_primitives_grammar::filter`, rendered by `value_parser::filter`.
     /// - Errors: a span error naming the function and the argument it wanted.
     /// - Run-time twin: `ColorMatrix::from_str`.
     /// - Rust equivalent: `ColorMatrix::saturate(0.5).compose(&ColorMatrix::grayscale())`.
@@ -217,7 +217,7 @@ pub mod grammar {
     /// - Vocabulary: `<width> [<colour>]` — the width takes a `px` suffix, the colour is any colour
     ///   spelling, and no colour means black.
     /// - Value: a `(f32, Color)` pair.
-    /// - Parser: `riode_grammar::stroke`, rendered by `value_parser::paint::parse_stroke`.
+    /// - Parser: `riode_primitives_grammar::stroke`, rendered by `value_parser::paint::parse_stroke`.
     /// - Errors: a span error naming the prop, and pointing a third token at `outline`.
     /// - Run-time twin: `Stroke::from_str`.
     /// - Rust equivalent: `Stroke::new(1.0, color)` — the same stage, built by hand.
@@ -227,7 +227,7 @@ pub mod grammar {
     /// - Vocabulary: `<width> <colour> [<gap>]` — the colour is required, the gap defaults to `0`
     ///   so the ring sits on the box's edge.
     /// - Value: a `(f32, Color, f32)` triple.
-    /// - Parser: `riode_grammar::stroke`'s outset half, rendered by `value_parser::paint::parse_outline`.
+    /// - Parser: `riode_primitives_grammar::stroke`'s outset half, rendered by `value_parser::paint::parse_outline`.
     /// - Errors: a span error naming the prop and the missing colour.
     /// - Run-time twin: `OutsetStroke::from_str`.
     /// - Rust equivalent: `OutsetStroke::new(2.0, accent, 2.0)`.
@@ -249,7 +249,7 @@ pub mod grammar {
     ///   `band(angle, width[, feather])`, combined left to right with `plus` (`union`), `and`
     ///   (`intersect`) or `minus` (`subtract`).
     /// - Value: `Mask`.
-    /// - Parser: `riode_grammar::mask`, rendered by `value_parser::mask_expr`.
+    /// - Parser: `riode_primitives_grammar::mask`, rendered by `value_parser::mask_expr`.
     /// - Errors: a span error naming the shape and its arity.
     /// - Run-time twin: `primitives::parse_mask`.
     /// - Rust equivalent: `Mask::new(MaskBox::new(24.0)).subtract(MaskBand::new(45.0, 40.0))`.

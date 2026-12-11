@@ -78,11 +78,11 @@ impl std::str::FromStr for OutsetStroke {
     /// The `outline=` grammar, read as a value — the twin of `outline="2 #6366F1 2"` and of
     /// `outline!`.
     ///
-    /// The parser is `riode_grammar::stroke`'s, the same one the attribute reads: the width, the
+    /// The parser is `riode_primitives_grammar::stroke`'s, the same one the attribute reads: the width, the
     /// required colour and the gap — `0` when it is omitted, so a ring sits on the box's edge unless
     /// the author moves it out.
     fn from_str(s: &str) -> Result<Self, String> {
-        let spec = riode_grammar::stroke::parse_outset(s).map_err(|error| error.to_string())?;
+        let spec = riode_primitives_grammar::stroke::parse_outset(s).map_err(|error| error.to_string())?;
         Ok(OutsetStroke::new(
             spec.width,
             super::colour(spec.colour),

@@ -4,7 +4,7 @@
 use super::scalar::finite_number;
 use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
-use riode_grammar::filter::Function;
+use riode_primitives_grammar::filter::Function;
 use syn::LitStr;
 
 /// `filter="saturate 0.5"` → a `ColorMatrix` expression.
@@ -33,7 +33,7 @@ pub(super) fn parse_filter(prop: &LitStr, input: &LitStr) -> syn::Result<TokenSt
             }))
         });
     }
-    let members = riode_grammar::filter::parse(&raw).map_err(|error| {
+    let members = riode_primitives_grammar::filter::parse(&raw).map_err(|error| {
         syn::Error::new(
             input.span(),
             format!("invalid value for `{}`: `{raw}`: {error}", prop.value()),

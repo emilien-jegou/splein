@@ -24,13 +24,13 @@
 //! What it refuses by name: an ellipse, a `farthest-*` sizing, and a stop past the end. Each is a
 //! shape the stage does not draw yet, and a parser that accepted it would paint something else.
 //!
-//! The colours are [`colour`](super::colour)'s — one vocabulary for `fill`, `stroke`, `shadow` and a
+//! The colours are [`colour`](riode_grammar::colour)'s — one vocabulary for `fill`, `stroke`, `shadow` and a
 //! gradient stop — and the materials are this module's, because a list of materials is a paint
 //! concept and nothing else in the DSL has one.
 
-use super::colour::{self, Spec as Colour};
-use super::error::{Error, Result};
-use super::Finite;
+use riode_grammar::colour::{self, Spec as Colour};
+use riode_grammar::error::{Error, Result};
+use riode_grammar::Finite;
 
 /// One stop: where on the axis, and what colour.
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -188,7 +188,7 @@ fn radial_header(header: &str) -> Option<(f32, (f32, f32))> {
 fn angle(token: &str) -> Option<f32> {
     let token = token.trim();
     if let Some(deg) = token.strip_suffix("deg") {
-        return super::text::number(deg.trim()).map(Finite::get);
+        return riode_grammar::text::number(deg.trim()).map(Finite::get);
     }
     match token {
         "to top" => Some(0.0),
@@ -265,12 +265,12 @@ fn split_stop(segment: &str) -> (Option<f32>, &str) {
 fn fraction(token: &str) -> Option<f32> {
     let token = token.trim();
     if let Some(percent) = token.strip_suffix('%') {
-        return super::text::number(percent.trim())
+        return riode_grammar::text::number(percent.trim())
             .map(Finite::get)
             .map(|value| value / 100.0)
             .filter(|value| (0.0..=1.0).contains(value));
     }
-    super::text::number(token)
+    riode_grammar::text::number(token)
         .map(Finite::get)
         .filter(|value| (0.0..=1.0).contains(value))
 }
@@ -278,7 +278,7 @@ fn fraction(token: &str) -> Option<f32> {
 /// A radius in logical px, `px` optional.
 fn length(token: &str) -> Option<f32> {
     let token = token.trim();
-    super::text::number(token.strip_suffix("px").unwrap_or(token).trim()).map(Finite::get)
+    riode_grammar::text::number(token.strip_suffix("px").unwrap_or(token).trim()).map(Finite::get)
 }
 
 /// Splits on commas that sit outside any parenthesis, so `rgba(…, …, …, …)` stays one segment.

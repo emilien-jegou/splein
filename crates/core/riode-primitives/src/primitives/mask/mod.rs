@@ -210,7 +210,7 @@ pub fn parse_mask(input: &str) -> riode_core::foundation::Mask {
 /// changes, and a value that stops parsing should fall back to a mask that cuts nothing rather than
 /// assert in the middle of a frame.
 pub fn try_parse_mask(input: &str) -> Result<riode_core::foundation::Mask, String> {
-    let spec = riode_grammar::mask::parse(input).map_err(|error| error.to_string())?;
+    let spec = riode_primitives_grammar::mask::parse(input).map_err(|error| error.to_string())?;
     // The first term opens the mask; each pair then folds into it, in the grammar's order.
     let mut mask = open(spec.first);
     for (op, term) in spec.rest {
@@ -232,8 +232,8 @@ pub fn empty_mask() -> riode_core::foundation::Mask {
 /// One function per shape rather than a closure returning `impl Pass`: the stages are three
 /// different types, and `Mask::new` is generic over the pass, so the choice has to be made where the
 /// concrete type is still known.
-fn open(term: riode_grammar::mask::Term) -> riode_core::foundation::Mask {
-    use riode_grammar::mask::Term;
+fn open(term: riode_primitives_grammar::mask::Term) -> riode_core::foundation::Mask {
+    use riode_primitives_grammar::mask::Term;
     match term {
         Term::Box { radius, feather } => {
             riode_core::foundation::Mask::new(boxed_stage(radius, feather))
@@ -252,10 +252,10 @@ fn open(term: riode_grammar::mask::Term) -> riode_core::foundation::Mask {
 /// `mask` with one more term folded into it.
 fn fold(
     mask: riode_core::foundation::Mask,
-    op: riode_grammar::mask::Op,
-    term: riode_grammar::mask::Term,
+    op: riode_primitives_grammar::mask::Op,
+    term: riode_primitives_grammar::mask::Term,
 ) -> riode_core::foundation::Mask {
-    use riode_grammar::mask::{Op, Term};
+    use riode_primitives_grammar::mask::{Op, Term};
     match term {
         Term::Box { radius, feather } => combine(mask, op, boxed_stage(radius, feather)),
         Term::Ellipse { feather } => combine(mask, op, ellipse_stage(feather)),
@@ -270,10 +270,10 @@ fn fold(
 /// The mask a combination word means.
 fn combine(
     mask: riode_core::foundation::Mask,
-    op: riode_grammar::mask::Op,
+    op: riode_primitives_grammar::mask::Op,
     stage: impl Pass + 'static,
 ) -> riode_core::foundation::Mask {
-    use riode_grammar::mask::Op;
+    use riode_primitives_grammar::mask::Op;
     match op {
         Op::Union => mask.union(stage),
         Op::Intersect => mask.intersect(stage),

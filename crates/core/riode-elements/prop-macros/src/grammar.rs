@@ -1,10 +1,12 @@
-// Responsibility: The call-site grammar macros — `transition!`, `drag!` — parsed by the shared
-// grammar crate at expansion and rendered as the expressions a caller would have written by hand.
+// Responsibility: The call-site grammar macros — `transition!`, `drag!` — parsed by the grammar crate
+// their family lives in at expansion, and rendered as the expression a caller would have written by
+// hand.
 
 use proc_macro2::{Literal, Span, TokenStream as TokenStream2};
 use quote::quote;
 use riode_grammar::transition::{self, Ease, Mode, Physics, Preset, Spring};
-use riode_grammar::{drag, Error as GrammarError};
+use riode_grammar::Error as GrammarError;
+use riode_primitives_grammar::drag;
 use syn::LitStr;
 
 /// `transition!("spring:bounce=0.4:duration=0.6")` — a `Transition`, checked

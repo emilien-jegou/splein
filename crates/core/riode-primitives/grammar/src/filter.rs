@@ -25,9 +25,9 @@
 //! a parser that named it could not be linked by the macro crate. Both consumers render the same
 //! list — the attribute during expansion, `ColorMatrix::from_str` at run time.
 
-use super::error::{Error, Result};
-use super::text;
-use super::Finite;
+use riode_grammar::error::{Error, Result};
+use riode_grammar::text;
+use riode_grammar::Finite;
 
 /// One member of a filter list, as written.
 #[derive(Copy, Clone, Debug, PartialEq)]

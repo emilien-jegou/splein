@@ -30,7 +30,7 @@ pub(super) fn parse_mask_expr(prop: &LitStr, input: &LitStr) -> syn::Result<Toke
             }))
         });
     }
-    let spec = riode_grammar::mask::parse(&raw).map_err(|error| {
+    let spec = riode_primitives_grammar::mask::parse(&raw).map_err(|error| {
         syn::Error::new(
             input.span(),
             format!("invalid value for `{}`: `{raw}`: {error}", prop.value()),
@@ -41,9 +41,9 @@ pub(super) fn parse_mask_expr(prop: &LitStr, input: &LitStr) -> syn::Result<Toke
     for (op, term) in spec.rest {
         let term = render_term(prop, input, term)?;
         let method = match op {
-            riode_grammar::mask::Op::Union => quote! { union },
-            riode_grammar::mask::Op::Intersect => quote! { intersect },
-            riode_grammar::mask::Op::Subtract => quote! { subtract },
+            riode_primitives_grammar::mask::Op::Union => quote! { union },
+            riode_primitives_grammar::mask::Op::Intersect => quote! { intersect },
+            riode_primitives_grammar::mask::Op::Subtract => quote! { subtract },
         };
         out = quote! { #out.#method(#term) };
     }
@@ -54,14 +54,14 @@ pub(super) fn parse_mask_expr(prop: &LitStr, input: &LitStr) -> syn::Result<Toke
 fn render_term(
     prop: &LitStr,
     input: &LitStr,
-    term: riode_grammar::mask::Term,
+    term: riode_primitives_grammar::mask::Term,
 ) -> syn::Result<TokenStream2> {
     let boxed = quote! { ::riode_primitives::primitives::MaskBox };
     let ellipse = quote! { ::riode_primitives::primitives::MaskEllipse };
     let band = quote! { ::riode_primitives::primitives::MaskBand };
     let number = |value: f32| finite_number(value, input.span(), prop, input);
     Ok(match term {
-        riode_grammar::mask::Term::Box { radius, feather } => {
+        riode_primitives_grammar::mask::Term::Box { radius, feather } => {
             let r = number(radius)?;
             match feather {
                 Some(feather) => {
@@ -71,14 +71,14 @@ fn render_term(
                 None => quote! { #boxed::new(#r) },
             }
         }
-        riode_grammar::mask::Term::Ellipse { feather } => match feather {
+        riode_primitives_grammar::mask::Term::Ellipse { feather } => match feather {
             Some(feather) => {
                 let f = number(feather)?;
                 quote! { #ellipse::new().feather(#f) }
             }
             None => quote! { #ellipse::new() },
         },
-        riode_grammar::mask::Term::Band {
+        riode_primitives_grammar::mask::Term::Band {
             angle,
             width,
             feather,

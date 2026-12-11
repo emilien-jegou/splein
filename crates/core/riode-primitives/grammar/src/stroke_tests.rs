@@ -2,7 +2,7 @@
 // the `px` and colour-word spellings the two props now share with every other paint prop.
 
 use super::{parse, parse_outset, Spec};
-use crate::colour::{Hex, Named};
+use riode_grammar::colour::{Hex, Named};
 
 /// A parsed spec, for the shorter assertions below.
 fn inset(input: &str) -> Spec {
@@ -19,7 +19,7 @@ fn an_inset_stroke_is_a_width_and_an_optional_colour() {
         inset("1 #FFFFFF14"),
         Spec {
             width: 1.0,
-            colour: crate::colour::Spec::Hex(Hex {
+            colour: riode_grammar::colour::Spec::Hex(Hex {
                 value: 0xFFFFFF14,
                 has_alpha: true,
             }),
@@ -28,7 +28,7 @@ fn an_inset_stroke_is_a_width_and_an_optional_colour() {
     );
     // No colour is black — CSS's initial `border-color`.
     let bare = inset("2");
-    assert_eq!((bare.width, bare.colour), (2.0, crate::colour::Spec::Named(Named::Black)));
+    assert_eq!((bare.width, bare.colour), (2.0, riode_grammar::colour::Spec::Named(Named::Black)));
     // `px`, like every other length in the DSL.
     assert_eq!(inset("1px white").width, 1.0);
 }
@@ -38,11 +38,11 @@ fn an_inset_stroke_is_a_width_and_an_optional_colour() {
 /// refused it.
 #[test]
 fn a_colour_word_means_the_same_in_every_paint_prop() {
-    assert_eq!(inset("1 white").colour, crate::colour::Spec::Named(Named::White));
-    assert_eq!(outset("2 red").colour, crate::colour::Spec::Named(Named::Red));
+    assert_eq!(inset("1 white").colour, riode_grammar::colour::Spec::Named(Named::White));
+    assert_eq!(outset("2 red").colour, riode_grammar::colour::Spec::Named(Named::Red));
     assert_eq!(
         inset("1 #f80").colour,
-        crate::colour::Spec::Hex(Hex {
+        riode_grammar::colour::Spec::Hex(Hex {
             value: 0xFF8800,
             has_alpha: false,
         }),

@@ -20,7 +20,7 @@ pub(super) fn parse_drag_decl(content: ParseStream<'_>) -> syn::Result<Grammar> 
 /// `drag="x snap=0,110,220 elastic=0.15 momentum"` → the `DragSpec` chain the
 /// same words build in Rust.
 ///
-/// The vocabulary is `riode_grammar::drag`, the parser `drag!(…)` calls, so the
+/// The vocabulary is `riode_primitives_grammar::drag`, the parser `drag!(…)` calls, so the
 /// attribute cannot accept a word the macro rejects. Lowering to the spec's own
 /// chain rather than to a `from_str` call is the difference between a typo being
 /// a build error and a typo being a debug-build panic when the box is built.
@@ -30,7 +30,7 @@ pub(super) fn parse_drag_decl(content: ParseStream<'_>) -> syn::Result<Grammar> 
 /// from live data working.
 pub(super) fn parse_drag(prop: &LitStr, input: &LitStr) -> syn::Result<TokenStream2> {
     let raw = input.value();
-    let spec = riode_grammar::drag::parse(&raw).map_err(|error| {
+    let spec = riode_primitives_grammar::drag::parse(&raw).map_err(|error| {
         // A proc-macro span cannot point inside a string literal on stable
         // Rust, so the byte offset travels in the message instead.
         syn::Error::new(

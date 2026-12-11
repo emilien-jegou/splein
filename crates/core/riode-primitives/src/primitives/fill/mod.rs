@@ -218,7 +218,7 @@ impl std::str::FromStr for Paint {
     /// `Paint::List`, which appends its materials to the surface chain in order. A caller that wanted
     /// a gradient should not have to know it is a one-element list.
     fn from_str(s: &str) -> Result<Self, String> {
-        let materials = riode_grammar::paint::parse(s).map_err(|error| error.to_string())?;
+        let materials = riode_primitives_grammar::paint::parse(s).map_err(|error| error.to_string())?;
         let mut built: Vec<Paint> = materials.into_iter().map(paint_of).collect();
         Ok(match built.len() {
             1 => built.remove(0),
@@ -248,8 +248,8 @@ riode_core::impl_from_string_via_str!(Paint);
 ///
 /// The colour comes through [`colour`](crate::primitives::stroke::colour) — the same table `stroke`
 /// and `outline` use — so a word that works in one paint prop works in all of them.
-fn paint_of(material: riode_grammar::paint::Material) -> Paint {
-    use riode_grammar::paint::Material;
+fn paint_of(material: riode_primitives_grammar::paint::Material) -> Paint {
+    use riode_primitives_grammar::paint::Material;
     match material {
         Material::Colour(colour) => Paint::Solid(crate::primitives::stroke::colour(colour)),
         Material::Linear { angle, stops } => Paint::Gradient(Gradient::linear(

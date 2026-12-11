@@ -15,6 +15,7 @@ quote = "1"
 syn = { version = "2", features = ["full"] }
 # Grammar text layer: this crate owns the span, `riode-grammar` owns the grammar.
 riode-grammar = { path = "../../riode-grammar", version = "0.2.0" }
+riode-primitives-grammar = { path = "../../riode-primitives/grammar", version = "0.2.0" }
 # Holes, runtime paths and the attribute table's answers, shared with the view half.
 riode-macro-support = { path = "../macro-support", version = "0.2.0" }
 

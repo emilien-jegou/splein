@@ -86,13 +86,13 @@ impl DragSpec {
 
 /// The drag grammar, as a value: [`FromStr`](std::str::FromStr) is the run-time
 /// twin of `drag!`, and produces exactly the spec the macro would.
-impl From<riode_grammar::drag::Spec> for DragSpec {
-    fn from(spec: riode_grammar::drag::Spec) -> Self {
+impl From<riode_primitives_grammar::drag::Spec> for DragSpec {
+    fn from(spec: riode_primitives_grammar::drag::Spec) -> Self {
         Self {
             transition: spec.transition.map(Transition::from_spec),
             axis: match spec.axis {
-                riode_grammar::drag::Axis::X => DragAxis::X,
-                riode_grammar::drag::Axis::Y => DragAxis::Y,
+                riode_primitives_grammar::drag::Axis::X => DragAxis::X,
+                riode_primitives_grammar::drag::Axis::Y => DragAxis::Y,
             },
             snap: spec.snap,
             bounds: spec.bounds,
@@ -105,12 +105,12 @@ impl From<riode_grammar::drag::Spec> for DragSpec {
 impl std::str::FromStr for DragSpec {
     type Err = riode_grammar::Error;
 
-    /// Parses the drag vocabulary documented on `riode_grammar::drag::parse`.
+    /// Parses the drag vocabulary documented on `riode_primitives_grammar::drag::parse`.
     /// Use this for a spec that only exists at run time — a config file, a
     /// remembered preference. A literal belongs in `drag!`, which fails the
     /// build instead of the boot.
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        riode_grammar::drag::parse(s).map(Self::from)
+        riode_primitives_grammar::drag::parse(s).map(Self::from)
     }
 }
 

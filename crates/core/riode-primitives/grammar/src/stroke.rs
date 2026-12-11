@@ -18,10 +18,10 @@
 //! Two consumers applying their own default is two chances to disagree, and the disagreement would
 //! be invisible until someone wrote `outline="2 #fff"` and got a ring in the wrong place.
 
-use super::colour::{self, Spec as Colour};
-use super::error::{Error, Result};
-use super::text;
-use super::Finite;
+use riode_grammar::colour::{self, Spec as Colour};
+use riode_grammar::error::{Error, Result};
+use riode_grammar::text;
+use riode_grammar::Finite;
 
 /// A stroke or an outset ring, as written.
 #[derive(Copy, Clone, Debug, PartialEq)]

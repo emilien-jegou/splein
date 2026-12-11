@@ -54,10 +54,10 @@ impl std::str::FromStr for Stroke {
 
     /// The `stroke=` grammar, read as a value — the twin of `stroke="1 white"` and of `stroke!`.
     ///
-    /// The parser is `riode_grammar::stroke`'s, the same one the attribute reads, so the width, the
+    /// The parser is `riode_primitives_grammar::stroke`'s, the same one the attribute reads, so the width, the
     /// `px` suffix, the colour words and the black default are one answer for both doors.
     fn from_str(s: &str) -> Result<Self, String> {
-        let spec = riode_grammar::stroke::parse(s).map_err(|error| error.to_string())?;
+        let spec = riode_primitives_grammar::stroke::parse(s).map_err(|error| error.to_string())?;
         Ok(Stroke {
             width: spec.width,
             color: colour(spec.colour),

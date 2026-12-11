@@ -1,7 +1,7 @@
 // Responsibility: Pins the drag grammar's vocabulary, its defaults and the offsets it reports.
 
 use super::*;
-use crate::transition::{Mode, Preset, Spring};
+use riode_grammar::transition::{Mode, Preset, Spring};
 
 #[test]
 fn an_empty_spec_is_the_plain_horizontal_drag() {

@@ -31,7 +31,7 @@ pub(super) fn parse_outline(prop: &LitStr, input: &LitStr) -> syn::Result<TokenS
             }))
         });
     }
-    let spec = riode_grammar::stroke::parse_outset(&raw).map_err(|error| {
+    let spec = riode_primitives_grammar::stroke::parse_outset(&raw).map_err(|error| {
         syn::Error::new(
             input.span(),
             format!("invalid value for `{}`: `{raw}`: {error}", prop.value()),
@@ -67,7 +67,7 @@ pub(super) fn parse_stroke(prop: &LitStr, input: &LitStr) -> syn::Result<TokenSt
             }))
         });
     }
-    let spec = riode_grammar::stroke::parse(&raw).map_err(|error| {
+    let spec = riode_primitives_grammar::stroke::parse(&raw).map_err(|error| {
         syn::Error::new(
             input.span(),
             format!("invalid value for `{}`: `{raw}`: {error}", prop.value()),
@@ -125,7 +125,7 @@ pub(super) fn parse_paint(
             }))
         });
     }
-    let materials = riode_grammar::paint::parse(&raw).map_err(|error| {
+    let materials = riode_primitives_grammar::paint::parse(&raw).map_err(|error| {
         syn::Error::new(
             input.span(),
             format!("invalid value for `{}`: `{raw}`: {error}", syntax.prop.value()),
@@ -138,15 +138,15 @@ pub(super) fn parse_paint(
     let mut rendered: Vec<TokenStream2> = Vec::new();
     for material in &materials {
         let value = match material {
-            riode_grammar::paint::Material::Colour(colour) => {
+            riode_primitives_grammar::paint::Material::Colour(colour) => {
                 super::color::render_spec(&syntax.prop, input, &syntax.hex, &syntax.rgba, *colour)?
             }
-            riode_grammar::paint::Material::Linear { angle, stops } => {
+            riode_primitives_grammar::paint::Material::Linear { angle, stops } => {
                 let angle = finite_number(*angle, input.span(), &syntax.prop, input)?;
                 let stops = render_stops(syntax.prop.clone(), input, stops)?;
                 quote! { #gradient_ctor(#angle, [#(#stops),*]) }
             }
-            riode_grammar::paint::Material::Radial {
+            riode_primitives_grammar::paint::Material::Radial {
                 radius,
                 centre,
                 stops,
@@ -171,7 +171,7 @@ pub(super) fn parse_paint(
 fn render_stops(
     prop: LitStr,
     input: &LitStr,
-    stops: &[riode_grammar::paint::Stop],
+    stops: &[riode_primitives_grammar::paint::Stop],
 ) -> syn::Result<Vec<TokenStream2>> {
     let hex: syn::Path = syn::parse_quote!(::riode::foundation::Color::hex);
     let rgba: syn::Path = syn::parse_quote!(::riode::foundation::Color::rgba);

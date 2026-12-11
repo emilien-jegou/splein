@@ -103,24 +103,24 @@ untouched; only Rust paths and manifests move.
 Each step is independently landable and ends green, because a rename that also moves code cannot be
 reviewed:
 
-C14 (the four `riode = { package = "riode-core" }` aliases, 599 uses) and C13 (two diverged
-`modular_glass.wgsl` copies, with `shader_reach_probe` as the gate) landed 2026-12-18 and have left this
-file. What remains:
+C14 (the four `riode = { package = "riode-core" }` aliases, 599 uses), C13 (two diverged
+`modular_glass.wgsl` copies, with `shader_reach_probe` as the gate) and C3 (the attribute tables to their
+owners, the six paint grammar families to `riode-primitives/grammar`) landed 2026-12-18 and have left
+this file. What remains:
 
-1. **C3**: schema and grammars are leaves, so the move touches manifests and `use` lines.
-2. **C1 + C4**, files only: move the directories — `widgets`' `field/` lands where it belongs, which is
+1. **C1 + C4**, files only: move the directories — `widgets`' `field/` lands where it belongs, which is
    why C4 rides this step and not an earlier one: the boxes wrap the editable run that lives in
    `elements` today, so folding them into `primitives` alone would add a runtime dependency on
    elements. Keep every crate name and `pub use` path alive by re-exporting. No call site changes.
-3. **C2 + C8** on top: collapse the two macro crates now that their tables are one crate's, rename the
+2. **C2 + C8** on top: collapse the two macro crates now that their tables are one crate's, rename the
    parser while its manifest is open, and drop `riode-widgets` from the workspace.
-4. **C1**, paths: rewrite `riode_elements::` → `riode_primitives::`, then delete the shims from step 2.
+3. **C1**, paths: rewrite `riode_elements::` → `riode_primitives::`, then delete the shims from step 2.
    This is the commit that changes what an app's `use` line sees.
-5. **C11**: the image pipeline joins the tag, with the bake registration probe that closes the gap.
-6. **C9** features: one commit per product, so a `--no-default-features` failure names the missed edge.
-7. **C5, C6, C7, C12**: moves and renames, one commit each, lint-baseline paths renamed beside them —
+4. **C11**: the image pipeline joins the tag, with the bake registration probe that closes the gap.
+5. **C9** features: one commit per product, so a `--no-default-features` failure names the missed edge.
+6. **C5, C6, C7, C12**: moves and renames, one commit each, lint-baseline paths renamed beside them —
    and C7 only after its one-line prerequisite.
-8. **C10** last, so the rules describe the tree that exists.
+7. **C10** last, so the rules describe the tree that exists.
 
 ## What this costs, honestly
 

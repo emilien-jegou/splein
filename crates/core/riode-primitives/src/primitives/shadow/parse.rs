@@ -19,13 +19,13 @@ impl FromStr for Shadow {
     /// same string refused it. The stage's two limits — one colour, a spread on the first layer
     /// only — are refused in the grammar, so both paths refuse the same strings for the same reason.
     fn from_str(s: &str) -> Result<Self, String> {
-        let spec = riode_grammar::shadow::parse(s).map_err(|error| error.to_string())?;
+        let spec = riode_primitives_grammar::shadow::parse(s).map_err(|error| error.to_string())?;
         let (inset, layers) = match spec {
-            riode_grammar::shadow::Spec::None => return Ok(Shadow::elevation(0.0)),
-            riode_grammar::shadow::Spec::Elevation(elevation) => {
+            riode_primitives_grammar::shadow::Spec::None => return Ok(Shadow::elevation(0.0)),
+            riode_primitives_grammar::shadow::Spec::Elevation(elevation) => {
                 return Ok(Shadow::elevation(elevation))
             }
-            riode_grammar::shadow::Spec::Layers { inset, layers } => (inset, layers),
+            riode_primitives_grammar::shadow::Spec::Layers { inset, layers } => (inset, layers),
         };
         let mut built: Option<Shadow> = None;
         for layer in &layers {

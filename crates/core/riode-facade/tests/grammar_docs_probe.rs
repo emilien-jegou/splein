@@ -112,35 +112,45 @@ fn every_call_site_macro_is_documented() {
 }
 
 /// The parser path each doc names has to be a real module, or the doc is a promise the tree does not
-/// keep. Cheap check: the module exists in `riode-grammar`'s own source.
+/// keep. Cheap check: the module exists in the source of the crate the doc names.
+///
+/// Two crates own grammars now (`roadmap/crate.md`, C3): the kit in `riode-grammar`, and the paint
+/// families in `riode-primitives/grammar`. The doc says which, so this reads both.
 #[test]
 fn every_named_parser_exists() {
-    let grammar_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../riode-grammar/src");
-    let mut modules: Vec<String> = fs::read_dir(&grammar_root)
-        .unwrap_or_else(|error| panic!("cannot list {}: {error}", grammar_root.display()))
-        .filter_map(|entry| entry.ok())
-        .map(|entry| entry.file_name().to_string_lossy().into_owned())
-        .filter(|name| name.ends_with(".rs") && !name.contains("_tests"))
-        .filter_map(|name| name.strip_suffix(".rs").map(str::to_owned))
-        .collect();
-    modules.sort();
-
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let roots = [
+        ("riode_grammar", manifest.join("../riode-grammar/src")),
+        (
+            "riode_primitives_grammar",
+            manifest.join("../riode-primitives/grammar/src"),
+        ),
+    ];
     let source = facade_source();
     let module = grammar_module(&source);
     for (grammar, needle) in PUBLISHED {
         let block = doc_above(module, needle);
         let parser = block
             .lines()
-            .find_map(|line| line.trim().strip_prefix("- Parser: `riode_grammar::"))
-            .unwrap_or_else(|| panic!("`grammar::{grammar}` names no `riode_grammar::` parser"));
-        let module = parser
-            .split(['`', ':', ','])
-            .next()
-            .unwrap_or_default()
-            .trim();
+            .find_map(|line| {
+                let line = line.trim().strip_prefix("- Parser: `")?;
+                let (krate, rest) = line.split_once("::")?;
+                Some((krate, rest))
+            })
+            .unwrap_or_else(|| panic!("`grammar::{grammar}` names no parser path"));
+        let (krate, rest) = parser;
+        let (root_name, root) = roots
+            .iter()
+            .find(|(name, _)| *name == krate)
+            .unwrap_or_else(|| {
+                panic!("`grammar::{grammar}` names `{krate}`, which owns no grammar crate")
+            });
+        let module = rest.split(['`', ':', ',']).next().unwrap_or_default().trim();
+        let path = root.join(format!("{module}.rs"));
         assert!(
-            modules.iter().any(|name| name == module),
-            "`grammar::{grammar}` names `riode_grammar::{module}`, which is not a module there ({modules:?})"
+            path.is_file(),
+            "`grammar::{grammar}` names `{root_name}::{module}`, which is not a module there ({})",
+            path.display()
         );
     }
 }

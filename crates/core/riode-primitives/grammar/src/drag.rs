@@ -1,10 +1,10 @@
 // Responsibility: The drag grammar — axis, snap points, bounds, elasticity, momentum and the
 // release transition — parsed once into a `Spec` that core and the proc macro both render.
 
-use super::error::{Error, Result};
-use super::text;
-use super::transition;
-use super::Finite;
+use riode_grammar::error::{Error, Result};
+use riode_grammar::text;
+use riode_grammar::transition;
+use riode_grammar::Finite;
 
 /// Which axis a drag reads.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]

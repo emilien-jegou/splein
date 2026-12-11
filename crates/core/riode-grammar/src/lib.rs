@@ -31,22 +31,16 @@
 
 pub mod box_spacing;
 pub mod colour;
-pub mod drag;
 pub mod error;
-pub mod filter;
 pub mod finite;
 pub mod gap;
 pub mod geometry;
 pub mod grid;
-pub mod mask;
 pub mod namespace;
-pub mod paint;
 pub mod place;
 pub mod phases;
-pub mod shadow;
 pub mod sizing;
 pub mod spelling;
-pub mod stroke;
 pub mod text;
 pub mod timeline;
 pub mod transition;
