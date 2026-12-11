@@ -383,8 +383,12 @@ pub(crate) fn element_expr(el: &Element, flow: &FlowTables) -> syn::Result<Token
                 // body cooperation can drop it. The word is checked against the property table here,
                 // so a name that is not a slot still reaches the record's own refusal and still names
                 // the tag.
-                if riode_macro_support::schema::painted(&key) {
-                    let prop = format_ident!("{}", crate::primitives::attr::plain_method(&key));
+                // The table is keyed by the trait's *setter* name, so the question is asked with the
+                // normalized one: `fill` and a future `backdrop-blur` are one row each, and only the
+                // setter is what the row is called.
+                let method = crate::primitives::attr::plain_method(&key);
+                if riode_macro_support::schema::painted(&method) {
+                    let prop = format_ident!("{method}");
                     let marker = crate::engine::generic::group_marker(&prop, &key);
                     let value = crate::engine::prop_value::lower("g", &key, attr)?;
                     chain = quote! { #chain.__attr(#attr_macro!(#key_tokens = #value, painted = #marker, syntax = #syntax_base, core = #core)) };
