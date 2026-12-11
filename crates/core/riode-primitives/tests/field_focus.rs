@@ -9,8 +9,8 @@ use riode_core::foundation::Key;
 use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;
 use riode_elements_macros::view;
-use riode_widgets::input::InputProps;
-use riode_widgets::Input_attr;
+use riode_primitives::field::input::InputProps;
+use riode_primitives::Input_attr;
 
 /// Mounts an empty field with a placeholder and presses the middle of its
 /// box; returns the engine's focus owner after the press.
