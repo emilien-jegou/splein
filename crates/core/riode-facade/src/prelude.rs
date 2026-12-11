@@ -22,7 +22,7 @@ pub use riode_elements::group::{GroupHandlers, GroupShorthands};
 pub use riode_elements::scroll::{
     open_extent, scroll_area, use_scroll, Coord, CoordRange, Edge, ExtentAxis, Grow, OnScroll,
     Reach, ScrollArea, ScrollAxes, ScrollAxis, ScrollHandle, ScrollTrack, ScrollView,
-    ScrollViewProps, ScrollViewPropsBuilder, ScrollWindow, Span, TrackEdit, Scrollbar,
+    ScrollViewProps, ScrollViewPropsBuilder, ScrollWindow, ScrollerStyle, Span, TrackEdit,
 };
 // The component attribute dispatches (T6.2): one `*_attr` macro per
 // component, invoked by every `view!` that instantiates the component.

@@ -62,7 +62,7 @@ impl ScrollPump {
         if shown < 0.0 || shown > cell.last_max.get() {
             return true;
         }
-        if !(cell.thumbs && cell.last_max.get() > 0.0) {
+        if !(cell.style.shown() && cell.last_max.get() > 0.0) {
             return false;
         }
         let op = cell.last_op.get();
@@ -111,11 +111,9 @@ pub(crate) struct ScrollClamp {
     /// keeps it lit and thickens it. Wiring the viewport's own enter/leave here is what made the
     /// overlay behave like a permanent bar.
     pub bar_hovered: Rc<Cell<bool>>,
-    pub thumbs: bool,
-    /// `scrollbar=Scrollbar::Visible`: the thumb keeps its full opacity instead of
-    /// fading when the viewport goes idle. The variant used to be indistinguishable
-    /// from `Auto`, so asking to *force* the bar visible changed nothing.
-    pub always_visible: bool,
+    /// The bar's style, resolved at the moment the decision is made: `Automatic` reads the last
+    /// input device, which can change between two frames.
+    pub style: ScrollerStyle,
     /// The pair reporter, shared with the viewport's other channel.
     pub report: Rc<ScrollReport>,
     pub last_emitted: Cell<f32>,
@@ -202,7 +200,7 @@ impl ScrollClamp {
         } else {
             self.idle.set(self.idle.get() + dt);
         }
-        if self.thumbs {
+        if self.style.shown() {
             self.update_thumbs(ThumbMetrics {
                 view_extent,
                 content_extent,
@@ -257,7 +255,9 @@ impl ScrollClamp {
 
         let target = if max <= 0.0 {
             0.0
-        } else if self.always_visible || self.bar_hovered.get() {
+        } else if !self.style.fades() || self.bar_hovered.get() {
+            // `Always` (or a hidden bar, which draws nothing anyway) keeps full opacity; an overlay
+            // holds while the pointer is on the bar and otherwise fades on `idle`.
             THUMB_ALPHA
         } else {
             let idle = self.idle.get();

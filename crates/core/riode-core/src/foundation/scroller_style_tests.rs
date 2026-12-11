@@ -1,0 +1,58 @@
+// Responsibility: Proof of the one rule that turns a device into a bar style, and of the four words
+// the style is written in.
+
+use super::*;
+
+/// A wheel steps, so its bar has to be there to be grabbed; everything continuous — and everything
+/// unknown — is the overlay a gesture-driven interface expects.
+#[test]
+fn the_device_decides_the_style() {
+    for (device, style) in [
+        (ScrollDevice::Mouse, ScrollerStyle::Always),
+        (ScrollDevice::Trackpad, ScrollerStyle::Overlay),
+        (ScrollDevice::Touch, ScrollerStyle::Overlay),
+        (ScrollDevice::Pen, ScrollerStyle::Overlay),
+        // X11 collapses a wheel and a trackpad into the same notched delta, so the honest answer is
+        // "unknown" — and an overlay never puts a bar over content it was not asked for.
+        (ScrollDevice::Unknown, ScrollerStyle::Overlay),
+    ] {
+        assert_eq!(device.style(), style, "{device:?}");
+    }
+}
+
+/// `Automatic` is a value, not a call: everything else resolves to itself, and the three questions a
+/// viewport asks — drawn, fading, space — come from the resolved answer.
+#[test]
+fn a_stated_style_resolves_to_itself() {
+    for style in [
+        ScrollerStyle::Overlay,
+        ScrollerStyle::Always,
+        ScrollerStyle::Hidden,
+    ] {
+        assert_eq!(style.resolved(), style, "{style:?}");
+    }
+    assert!(ScrollerStyle::Overlay.fades());
+    assert!(ScrollerStyle::Overlay.shown());
+    assert!(!ScrollerStyle::Always.fades());
+    assert!(ScrollerStyle::Always.shown());
+    assert!(!ScrollerStyle::Hidden.shown());
+    // Nothing takes layout space in any style; AppKit's `legacy` bar does, and copying that would
+    // reflow the page when the last device changes.
+    for style in [
+        ScrollerStyle::Automatic,
+        ScrollerStyle::Overlay,
+        ScrollerStyle::Always,
+        ScrollerStyle::Hidden,
+    ] {
+        assert!(!style.reserve_space(), "{style:?}");
+    }
+}
+
+/// The two defaults: a style nobody stated, and a device nobody has scrolled with yet.
+#[test]
+fn the_defaults_are_automatic_and_unknown() {
+    assert_eq!(ScrollerStyle::default(), ScrollerStyle::Automatic);
+    assert_eq!(ScrollDevice::default(), ScrollDevice::Unknown);
+    // Before the first scroll the app's own default is what a viewport inherits.
+    assert_eq!(default_scroller_style(), ScrollerStyle::Automatic);
+}

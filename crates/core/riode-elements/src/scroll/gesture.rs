@@ -38,7 +38,7 @@ pub(crate) fn scroll_viewport_group(
     snap_offset: f32,
     children: Vec<Element>,
     grant: Option<Data>,
-    scrollbar: Scrollbar,
+    scrollbar: ScrollerStyle,
     keys: bool,
 ) -> Element {
     let axis = ScrollAxis::from(axes);
@@ -54,7 +54,7 @@ pub(crate) fn scroll_viewport_group(
         snap_offset,
         thumb_pos,
         thumb_size,
-        track: scrollbar != Scrollbar::Hidden,
+        track: scrollbar.shown(),
         keys,
     });
     let drag_start = Rc::clone(&bindings);

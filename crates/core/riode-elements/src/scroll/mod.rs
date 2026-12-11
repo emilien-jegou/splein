@@ -52,7 +52,7 @@ pub mod window;
 pub use axes::ScrollAxes;
 pub use channel::ScrollAxisChannel;
 pub use axis::{finalize_scroll, AxisSettlement, ScrollAxis};
-pub use handle::{use_scroll, ScrollHandle, ScrollViewport, Scrollbar};
+pub use handle::{use_scroll, ScrollHandle, ScrollViewport, ScrollerStyle};
 pub use area::{scroll_area, ScrollArea, SCROLL_AREA};
 pub use tracks::{ScrollTrack, TrackEdit};
 pub use window::{

@@ -67,7 +67,11 @@ pub use outsets::*;
 pub mod path;
 pub use pass::*;
 pub use display::*;
-pub use platform::{reduced_motion, scale_factor, set_reduced_motion, set_scale_factor};
+pub use platform::{
+    default_scroller_style, reduced_motion, scale_factor, scroll_device, set_default_scroller_style,
+    set_reduced_motion, set_scale_factor, ScrollerStyle, ScrollDevice,
+};
+pub(crate) use platform::set_scroll_device;
 pub use positioning::*;
 pub use presence::*;
 pub use resample::*;

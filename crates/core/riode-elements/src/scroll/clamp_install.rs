@@ -3,7 +3,7 @@
 use super::axes::ScrollAxes;
 use super::channel::ScrollAxisChannel;
 use super::clamp::ScrollClamp;
-use super::handle::{ScrollHandle, Scrollbar};
+use super::handle::{ScrollHandle, ScrollerStyle};
 use super::THUMB_WIDTH;
 use super::report::{OnScroll, ScrollReport};
 use super::motion::ScrollMotion;
@@ -48,7 +48,7 @@ pub(super) struct ClampArgs<'a> {
     pub(super) bounce: bool,
     pub(super) viewport: &'a ElementRef,
     pub(super) content: &'a ElementRef,
-    pub(super) scrollbar: Scrollbar,
+    pub(super) scrollbar: ScrollerStyle,
     pub(super) report: Rc<ScrollReport>,
     pub(super) hovered: &'a Rc<Cell<bool>>,
 }
@@ -89,8 +89,7 @@ pub(super) fn install_clamp(scope: &HookScope, args: ClampArgs<'_>) {
         thumb_op: signals.thumb_op,
         thumb_w: signals.thumb_w,
         idle: Cell::new(f32::INFINITY),
-        thumbs: scrollbar != Scrollbar::Hidden,
-        always_visible: scrollbar == Scrollbar::Visible,
+        style: scrollbar,
         report,
         last_emitted: Cell::new(f32::NAN),
         last_max: Cell::new(0.0),
@@ -118,7 +117,7 @@ pub(super) struct ChannelClamps<'a> {
     pub(super) bounce: bool,
     pub(super) viewport: &'a ElementRef,
     pub(super) content: &'a ElementRef,
-    pub(super) scrollbar: Scrollbar,
+    pub(super) scrollbar: ScrollerStyle,
     pub(super) on_scroll: Option<OnScroll>,
     pub(super) hovered: &'a Rc<Cell<bool>>,
 }

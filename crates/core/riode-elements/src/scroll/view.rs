@@ -6,7 +6,7 @@ use super::clamp::ScrollGesture;
 use super::clamp_install::{install_channel_clamps, ChannelClamps, ChannelSignals};
 use super::frame::{build_viewport, thumb_args, ThumbSpec, ViewportArgs};
 use super::gesture::scroll_viewport_group;
-use super::handle::{use_scroll, ScrollHandle, Scrollbar};
+use super::handle::{use_scroll, ScrollHandle, ScrollerStyle};
 use super::report::OnScroll;
 use super::thumb::ThumbArgs;
 use super::*;
@@ -44,7 +44,7 @@ pub fn ScrollView(
     handle: Option<ScrollHandle>,
     on_scroll: Option<OnScroll>,
     sticky: Option<Element>,
-    scrollbar: Option<Scrollbar>,
+    scrollbar: Option<ScrollerStyle>,
     // Whether this viewport answers the keyboard at all. Opt-out, because a viewport that scrolls
     // by key is what every app already has.
     keys: Option<bool>,
@@ -56,7 +56,9 @@ pub fn ScrollView(
 ) -> impl IntoElement {
     let axes = axis.unwrap_or(ScrollAxes::Y);
     let overscroll = overscroll.unwrap_or(DEFAULT_OVERSCROLL);
-    let scrollbar = scrollbar.unwrap_or(Scrollbar::Auto);
+    // A viewport that states nothing inherits the app's answer, which is `Automatic` unless the app
+    // said otherwise — so the desktop's own setting has somewhere to land.
+    let scrollbar = scrollbar.unwrap_or_else(riode_core::foundation::default_scroller_style);
     let keys = keys.unwrap_or(true);
     let bounce = bounce.unwrap_or(true);
     let snap = snap.unwrap_or(ScrollSnap::None);
@@ -164,12 +166,12 @@ fn build_thumbs<'a>(
     handle: &'a ScrollHandle,
     signals: (&'a ChannelSignals, &'a ChannelSignals),
     cells: (&'a Rc<ScrollGesture>, &'a Rc<Cell<bool>>),
-    look: (Option<Chain>, bool, Scrollbar),
+    look: (Option<Chain>, bool, ScrollerStyle),
 ) -> Vec<ThumbArgs<'a>> {
     let (x_signals, y_signals) = signals;
     let (gesture, hovered) = cells;
     let (thumb_fill, bounce, scrollbar) = look;
-    if scrollbar == Scrollbar::Hidden {
+    if !scrollbar.shown() {
         return Vec::new();
     }
     let mut thumbs = Vec::new();

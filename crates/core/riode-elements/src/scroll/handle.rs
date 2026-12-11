@@ -5,17 +5,12 @@ use super::axes::ScrollAxes;
 use super::channel::{use_scroll_channel, ScrollAxisChannel};
 use riode_core::dsl::element_ref::ElementRef;
 use riode_core::foundation::{Direction, ResolvedRect};
+/// The bar's style is a platform fact, not an element one: the prop, the default and an app's own
+/// choice are the same enum, so a viewport never translates between two vocabularies.
+pub use riode_core::foundation::ScrollerStyle;
 use riode_core::reactive::Signal;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-
-#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
-pub enum Scrollbar {
-    #[default]
-    Auto,
-    Visible,
-    Hidden,
-}
 
 /// Where a scroll view's viewport actually is, published once the view mounts.
 ///
