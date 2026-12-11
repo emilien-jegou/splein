@@ -566,6 +566,7 @@ mod snippet_66images {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/66images.rs"));
 }
 
+#[cfg(feature = "image-remote")]
 mod snippet_66images_f2 {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/66images.f2.rs"));
 }

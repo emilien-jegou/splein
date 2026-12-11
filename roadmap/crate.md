@@ -131,46 +131,36 @@ Two different questions, and a crate can pass one and fail the other. Both are n
 
 ## p1 — merges and deletions that make the shape true
 
-- [ ] 🧭 **C9 — two installs, and the feature table is the API.** `riode` gets the features an app
-  selects (`wgpu`, `text`, `desktop` by default; `devtools`, `a11y`, `image`, `hot-reload`, `tracy`,
-  `platform-*` opt-in) and `riode-primitives` the ones a peer selects by capability (`input`, `text`,
-  `scroll`, `image`, `image-remote`, `svg`, `vec`, `field`, `devtools`). Today the flags are scattered
-  (`text-runtime`, `core-default`, `os-clipboard`) and `riode-primitives` has **no `[features]` section
-  at all**.
-  - Why: the only part of this plan a framework user reads, and the honest place for "the vocabulary,
-    minus what I do not draw" — an embedded build drops `text` and `image`, a peer with no viewport
-    drops `scroll`, and neither learns that five crates are involved.
-  ```toml
-  # before — an app author adds three crates to get an inspector and a screen-reader bridge
-  riode = "0.2"
-  riode-a11y = "0.2"      # then calls riode_a11y::host::… by hand
-  riode-devtools = "0.2"  # which the facade does not even re-export
-  riode-shared = "0.2"    # for the hot-reload image
-
-  # after — one dependency, three words
-  riode = { version = "0.2", features = ["devtools", "a11y", "hot-reload"] }
-  riode-primitives = { version = "0.2", features = ["input", "image"] }
-  ```
+- [ ] 🧭 **C9 — two installs, and the feature table is the API.** The facade's table landed
+  2026-12-19: `default = ["desktop", "clipboard", "text", "image", "hot-reload"]` and `desktop`,
+  `clipboard`, `text`, `image`, `image-remote`, `devtools`, `hot-reload`, `tracy`, `a11y` forward
+  exactly one thing each, with `riode-primitives` taken `default-features = false`. `hot-reload` is
+  in the default set against the plan's "opt-in", because the setup page teaches
+  `.hot_reload(true)` as the normal debug configuration — a default that contradicted the first
+  page a user reads would be the feature table lying. A shipped app turns the whole set off. `core-default` — the coarse
+  "core's defaults, whatever they are today" door — is gone, so adding a feature to core can no
+  longer silently change what an app that asked for nothing gets. Two words are the facade's, not
+  the vocabulary's: `text` forwards `riode-primitives/text-runtime` (a `<text>` tag always exists;
+  what the flag buys is *shaping*), and `clipboard` forwards `riode-core/os-clipboard`.
+  - **What is not landed, and why.** `wgpu` and `platform-*` are rows of the *app crate's* table, and
+    the app crate is `riode-shared` today — the facade draws no pixels and takes no engine edge.
+    Their rows land with C5 (`crate-migration.md`), when `crates/riode/` owns the backend. Naming
+    them now would be a flag that forwards nothing.
+  - **The vocabulary's per-tag-family features are refused, deliberately.** The plan listed `input`,
+    `scroll`, `svg`, `vec` and `field` as flags; none of them removes a dependency, and the families
+    are not independent — `<svg>` is a modulation of `<img>`, `<scroll>` is driven by the input layer
+    (which reads the scroll bars it owns), and `<field>` is that layer's substrate. Five flags would
+    be 32 combinations nothing tests, and the case the plan was reaching for ("a peer with no
+    viewport") is `riode-core/desktop`, which is a platform API and therefore a real door.
+  - **`cargo tree` says what a build pays for**, and the honest reading needs one distinction: the
+    `image` decoder is still in a `--no-default-features` tree *for the host*, because the macro
+    crate reads a source image's size while `rustc` expands a view. The runtime half a peer links
+    has no decoder, which is what the feature is about.
   - Rule: **a feature exists when it removes a dependency, a platform API, or a tag family** — never
     for taste. `paint` stays unconditional: a `<g>` without a fill is not a `<g>`.
-  - Where: both products' manifests and the forward in every internal one.
-  - Gate: `cargo build -p riode --no-default-features` links no `wgpu`, `parley` or `winit`;
-    `--features devtools,a11y` builds both; `cargo build -p riode-primitives --no-default-features
-    --features input` excludes parley. `manifest-default-features` holds on every new edge.
-
-- [ ] 🧱 **C11 — the bake journal round-trip.** The pipeline has dissolved into the tag:
-  `riode-image-assets` is gone, and `load`, `pixels`, `bake` and `remote` are
-  `riode-primitives/src/image/{load,pixels,bake,remote}.rs` behind features `image` / `image-remote`.
-  `register_processors` is the door a bake runner needs, and `tests/image_bake_probe.rs` proves it
-  publishes a working processor. The task spec kept its leaf argument and got the home that says so:
-  it is `crates/core/riode-primitives/image-task/` (`riode-primitives-image-task`), beside its two
-  owners, because the macro crate serializes an `ImageTask` *during expansion* — `register_task(&asset,
-  &ImageTask { width, height }, span)` needs the concrete type to postcard it into the journal — so it
-  must be linkable from both the proc-macro crate and the runtime. What is left is the half nothing
-  exercises:
-  - **nothing drives `compile_and_commit`**: the probe calls the processor directly, so the journal
-    write-and-re-read that a real bake performs is unproven. A fixture workspace plus one registered
-    task closes it: register, compile, then read the artifact back from `target/assets`.
-  - Gate: `grep -rn "riode-elements/" --include=Cargo.toml .` finds nothing, and a probe bakes
-    through `compile_and_commit` and reads the artifact back.
-
+  - Measured 2026-12-19: `-p riode --no-default-features` → no `parley`, no `winit`, no `wgpu`;
+    `--features text` shapes and nothing else; `--features devtools,a11y` builds both (the AT-SPI
+    bridge included); `-p riode-primitives --no-default-features` → no `parley`;
+    `-p riode` (default) → `parley`, `winit`, `image`. `manifest-default-features` holds.
+  - Deferred out of this item: `publish = false` on the ten internal crates is C10's lint rule, not
+    a manifest edit this file owns.

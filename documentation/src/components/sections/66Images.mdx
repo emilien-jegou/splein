@@ -71,7 +71,7 @@ paint alike.
 A picture that changes is a branch that changes — the leaf is rebuilt with a new source, which is
 exactly what a `match` arm does when the async value moves:
 
-```rust
+```rust,feature=image-remote
 use riode::image::fetch_image;
 
 #[component]

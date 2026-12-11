@@ -8,26 +8,34 @@ license = "OSL-3.0"
 readme = "README.md"
 
 [features]
-# Every feature this crate offers is a door onto a dependency, and the *default* is the only one
-# that is allowed to open a door the caller did not ask for. So each dependency is taken with
-# `default-features = false` and each feature below forwards one deliberately — that is what makes
-# `--no-default-features` mean something. See `roadmap/audit.md` A18 and the
-# `manifest-default-features` rule in `cargo lint`, which refuses a new edge that forgets it.
-default = ["core-default", "text-runtime"]
-core-default = ["riode-core/default"]
-tracy = ["riode-core/tracy"]
-# The dev loop's code swap, forwarded. Off means `riode::hot_reload` does not exist and
-# `Engine` carries no reload surface — a shipped app's build says what it cannot do.
+# The feature table *is* the API (`roadmap/crate.md`, C9): every word here either removes a
+# dependency, a platform API, or a tag family, and the default set is what an app that draws a
+# window and a picture needs.
+default = ["desktop", "clipboard", "text", "image", "hot-reload"]
+# A window, an event loop, and the terminal escape sequences a real session needs (`winit`,
+# `crossterm`). Off leaves the engine headless, which is what a test harness wants.
+desktop = ["riode-core/desktop"]
+# Ctrl+C selections reach the OS clipboard (`arboard`, one Wayland socket in the build).
+clipboard = ["riode-core/os-clipboard"]
+# Runtime text shaping (`parley`, `fontique`). Off is the stub engine: content measures empty, and
+# a display-less build links no shaper. The vocabulary calls the same flag `text-runtime`, because
+# `<text>` always exists and *shaping* is what the feature buys.
+text = ["riode-primitives/text-runtime"]
+# The `<img>` pipeline: decoder, bake-journal read, Maio processor. Off keeps the tag and the
+# `ImageSource` a caller hands it, and `<img src="…">` fails at the emitted `load_asset`.
+image = ["riode-primitives/image"]
+# Remote pictures: fetch and decode under `ImageLimits`. The only feature that opens a socket.
+image-remote = ["riode-primitives/image-remote"]
+# The applied-prop provenance the inspector prints, and core's write door onto the router.
+devtools = ["riode-core/devtools", "riode-primitives/devtools"]
+# The dev loop's code swap: the watcher, the builder, the factory slot and `Engine`'s reload
+# accessors. On by default because that is what the documented setup page configures
+# (`.hot_reload(true)`, "default in debug builds"); a shipped app turns the whole default set off
+# and names what it keeps, and then this door is absent rather than inert.
 hot-reload = ["riode-core/hot-reload"]
-# Runtime text shaping (parley/fontique), forwarded to the elements crate that owns the flag. Off
-# leaves the stub engine: content measures empty, which is the display-less build's shape.
-text-runtime = ["riode-primitives/text-runtime"]
-# The applied-prop provenance the inspector reads. Off by default: it is dev-tool data no frame
-# reads, and an app that never opens the inspector should not pay for the bookkeeping.
-devtools = ["riode-primitives/devtools"]
-# The accessibility bridge's platform half, forwarded: `riode::atspi_host()` exists only when
-# this is on, and it is off because it opens a session bus. An app that wants a screen reader
-# to find it says so, and pays for `zbus` once.
+tracy = ["riode-core/tracy"]
+# The accessibility bridge's platform half: `riode::atspi_host()` exists only when this is on, and
+# it is off because it opens a session bus. An app that wants a screen reader to find it says so.
 a11y = ["dep:riode-a11y", "riode-a11y/atspi"]
 
 [dependencies]
@@ -35,9 +43,10 @@ riode-core = { path = "../riode-core", version = "0.2.0", default-features = fal
 riode-primitives-macros = { path = "../riode-primitives/macros", version = "0.2.0" }
 # The value grammars (`transition!`, `filter!`, `text_shadow!`, `drag!`) and the marker derive.
 riode-a11y = { path = "../riode-a11y", version = "0.1.0", default-features = false, optional = true }
-riode-primitives = { path = "../riode-primitives", version = "0.2.0", default-features = false, features = [
-    "image",
-] }
+# `default-features = false`: the vocabulary's own defaults are the two every build of *it* wants,
+# and this crate names the four an app wants above. That indirection is the whole point of C9 — the
+# facade decides, the vocabulary only offers.
+riode-primitives = { path = "../riode-primitives", version = "0.2.0", default-features = false }
 
 [lints]
 workspace = true

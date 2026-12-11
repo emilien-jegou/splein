@@ -99,11 +99,16 @@ tags, paint, `input`, `field`; `riode-elements` and `riode-input` are deleted, n
 `riode-primitives-macros` for the vocabulary, `riode-macro-support` beside it) landed 2026-12-18 and
 have left this file. What remains:
 
-1. **C11**: the image pipeline joins the tag, with the bake registration probe that closes the gap.
-2. **C9** features: one commit per product, so a `--no-default-features` failure names the missed edge.
-3. **C5, C6, C7, C12**: moves and renames, one commit each, lint-baseline paths renamed beside them —
+C11 (the image pipeline joins the tag: one spec leaf at `riode-primitives/image-task/`, and the
+journal round trip `tests/image_bake_journal_probe.rs` drives through `compile_and_commit`) and the
+facade half of C9 (the feature table, measured on all four extremes) landed 2026-12-19 and have left
+this file. What remains:
+
+1. **C9**'s backend rows — `wgpu` and `platform-*` — which are C5's, because they are the app crate's
+   flags and `crates/riode/` does not own the engine yet.
+2. **C5, C6, C7, C12**: moves and renames, one commit each, lint-baseline paths renamed beside them —
    and C7 only after its one-line prerequisite.
-4. **C10** last, so the rules describe the tree that exists.
+3. **C10** last, so the rules describe the tree that exists.
 
 ## What this costs, honestly
 

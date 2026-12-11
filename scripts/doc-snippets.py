@@ -40,7 +40,7 @@ HERO = re.compile(r"export const code = `(.*?)`\n", re.S)
 # marked `rust,norun` is hashed but not compiled, because its fragment is not a program
 # (a bare `<g …/>`, a `let` with no function around it). `\w*` would have swallowed the
 # marker, so the comma is part of the pattern on purpose.
-FENCE = re.compile(r"```([\w,]*)", re.S)
+FENCE = re.compile(r"```([^\s`]*)", re.S)
 
 # A fence that cannot stand alone says so, in its first line: `// norun: <why>`.
 # It is still hashed, so it cannot drift from what the site teaches — it is only the
@@ -124,6 +124,20 @@ def example(page):
     return re.sub(r"^\s*use riode::prelude::\*;\s*$", "", body, flags=re.M)
 
 
+def feature_of(info):
+    """The feature a fence names in its info string, if it needs one.
+
+    A fence marked `rust,feature=image-remote` is how a page documents a capability the façade
+    ships without: it is still hashed like every other fence, and it compiles only where the
+    dependency the page is describing is in the build. Without the marker the gate would either
+    lose the page or force the feature into the default set — the thing the feature table is for.
+    """
+    for token in info.split(",")[1:]:
+        if token.startswith("feature="):
+            return token[len("feature="):].strip()
+    return None
+
+
 def body_fences(page):
     """Every `rust` fence after the hero: (info, text) pairs, in page order.
 
@@ -133,7 +147,7 @@ def body_fences(page):
     with open(page, encoding="utf-8") as f:
         text = f.read()
     out = []
-    for match in re.finditer(r"```([\w,]*)\n(.*?)```", text, re.S):
+    for match in re.finditer(r"```([^\s`]*)\n(.*?)```", text, re.S):
         info, body = match.group(1), match.group(2)
         if info.split(",")[0] != "rust":
             continue
@@ -433,8 +447,11 @@ def main():
                 "",
             ]
             snippets[key] = "\n".join(fence_head + lines) + "\n"
+            gate = feature_of(fences[index][0])
+            cfg = f'#[cfg(feature = "{gate}")]\n' if gate else ""
             modules.append(
-                f"mod snippet_{slug}_f{index} {{\n"
+                cfg
+                + f"mod snippet_{slug}_f{index} {{\n"
                 f'    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../documentation/snippets/{key}.rs"));\n'
                 f"}}"
             )
