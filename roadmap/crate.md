@@ -23,11 +23,10 @@ the engine without ever naming it.
 | `riode-primitives` | product | the vocabulary: tags, paint stages, input behaviour, field boxes, the image pipeline | a peer takes it without the app layer (`winit`, the runner, the platform) |
 | `riode-core` | internal | the engine: reactive, dsl, layout, scene, routing, app, pipeline, `a11y` | both products depend on it |
 | `riode-core/macros` | internal | `view!` lowering, `#[component]`, `#[context]`, and the surface table | a proc-macro crate cannot be a module |
-| `riode-grammar` | internal | the text kit, and the grammars for the values core owns (colour, sizing, geometry, spacing, place, grid, transition, timeline) | core's runtime and both products' macros read it |
+| `riode-grammar` | internal | the text kit plus one parser per spelling family, each yielding a `Spec` that lives in *this* crate; it has no dependencies and names no `Color`, `Size` or `Paint` | both products' runtimes and both products' macros read it, so it must sit below both |
 | `riode-grammar/macros` | internal | the grammar literals (`transition!("spring:bouncy")`) | proc-macro crate |
 | `riode-primitives/macros` | internal | element arms + prop derives (was `elements/macros` + `prop-macros`) | proc-macro crate |
 | `riode-primitives/macro-support` | internal | the attribute tables, and code two proc-macro crates share | a proc-macro crate exports macros only |
-| `riode-primitives/grammar` | internal | the grammars for the values primitives owns: `paint`, `shadow`, `stroke`, `mask`, `filter`, `drag` | their values are `Paint`/`Shadow`/`Stroke`/`Mask`/`Filter`/`DragSpec`, and a macro crate cannot read the runtime crate they live in |
 | `riode-rsx` | internal | the view-syntax parser (was `rstml`) | a proc-macro crate cannot be a module |
 | `riode-engine-wgpu` | internal | the rasterizer and the chain→WGSL composition | optional dependency: `wgpu` leaves the graph with the feature |
 | `riode-inspector` | internal | the inspector panel (`devtools`) | optional: an app that never opens it pays nothing |
@@ -47,7 +46,6 @@ crates/
                                         image, image-remote, svg, vec, field, devtools
     macros/           riode-primitives/macros
     macro-support/    riode-primitives/macro-support   (+ the attribute tables)
-    grammar/          riode-primitives/grammar          — paint/shadow/stroke/mask/filter/drag
     rsx/              riode-rsx         internal — the view-syntax parser
   core/             riode-core         internal — the engine (was riode-core + riode-a11y)
     macros/           riode-core/macros  (+ the surface table)
@@ -59,9 +57,9 @@ crates/
   bench/ lint/      (unchanged)        tooling
 ```
 
-`crates/core/utils/` holds a leaf that serves more than one owner's machinery and names no owner's
-words. It is a rule, not a drawer: anything naming a tag, a paint stage or a runtime concept goes to
-that concept's owner.
+`crates/core/utils/` holds a leaf that more than one owner's machinery reads and that names none of
+their words — **the test is what a crate names, never what its modules are called.** Anything that
+names a tag, a paint stage or a runtime type goes to that type's owner instead.
 
 ## p1 — the surface an app author and a peer author each touch
 
@@ -137,16 +135,17 @@ that concept's owner.
     folder. Splitting by reader is what removes the last cross-owner concept table.
   - Where: `crates/core/riode-attribute-schema/src/surface.rs` → a module of
     `riode-core/macros/src/engine/`; the rest → `crates/primitives/macro-support/src/table/`.
-  - Same shape, same fix, in `riode-grammar`: its six modules whose *values* live in primitives —
-    `paint` (314 lines), `shadow` (206), `mask` (268), `filter` (140), `stroke` (129), `drag` (200) —
-    move to `crates/primitives/grammar`. The other 2 100 lines stay: `colour` parses `Color`,
-    `sizing` parses `Size`, `geometry` parses `Px`, `transition`/`timeline`/`phases` parse the
-    animation values — all core's — plus the kit (`text`, `error`, `finite`, `spelling`,
-    `namespace`) which names no vocabulary at all. The ladder holds: primitives' grammars depend on
-    core's for the kit, and nothing depends upward.
+  - **`riode-grammar` is the counter-example, and it stays whole.** The test is what a crate
+    *names*, not what its modules are called: it has no dependencies at all, and every module yields
+    a `Spec` type declared in that same crate — `paint.rs` states "the grammar does not name either",
+    `colour.rs` "names no `Color`". A module called `paint` names a *spelling*, not an owner. So it is
+    one neutral leaf, read by `riode-core`'s runtime (`transition`, `timeline`, `finite`), by
+    `riode-core`'s macros (`spelling`), and by primitives' runtime and macros (the rest) — which is
+    why it can only live below both, in `crates/core/utils/`.
   - Gate: the crate is gone; `crates/core/macros` names no tag and no element attribute;
     `cargo test -p riode-core -p riode-primitives` green, including `surface_tests` and the two
-    probes; no module under `crates/core/utils/grammar` names a `Paint`, a `Shadow` or a `DragSpec`.
+    probes; `cargo tree -p riode-grammar` shows no dependency, and no module in it names a type from
+    either product.
 
 - [ ] 🧱 **C11 — `riode-image-assets` and `elements/tasks` dissolve into the `<img>` tag.** The four
   parts, and where each belongs:
