@@ -11,7 +11,10 @@
 /// panel could not enumerate, while `@` state already could.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ComponentArg {
-    /// The argument's name, as declared.
+    /// The argument's name as a *call site* writes it: kebab, so `max_lines` is `max-lines`.
+    ///
+    /// A panel lists properties, and a property is an attribute — the Rust spelling of the same word
+    /// is where the value lands, not what an author types.
     pub name: &'static str,
     /// The declared type, as written — `"f32"`, `"Option<String>"`, `"*PositionProps"`.
     pub ty: &'static str,

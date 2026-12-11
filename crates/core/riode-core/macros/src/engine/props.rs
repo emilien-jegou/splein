@@ -1768,7 +1768,10 @@ fn manifest_lines(fields: &[Field], runtime: &TokenStream2) -> Vec<TokenStream2>
     fields
         .iter()
         .map(|f| {
-            let name = f.name.to_string();
+            // The name is what a *panel* lists and an author types: an attribute, so kebab. The type,
+            // the default and the grammar beside it are the source's own text, because those are
+            // read by whoever writes the declaration.
+            let name = riode_grammar::spelling::kebab(&f.name.to_string());
             let ty = token_text(&f.ty.to_token_stream());
             let default = match &f.default {
                 Some(expr) => {

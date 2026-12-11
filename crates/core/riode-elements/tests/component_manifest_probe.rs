@@ -23,11 +23,14 @@ mod probe {
         #[prop(default = 0.8)] gain: f32,
         #[prop(default)] muted: bool,
         #[prop(grammar = paint)] tint: Option<String>,
+        // A name with two words: the manifest states the attribute a call site writes, not the Rust
+        // argument it lands in.
+        #[prop(default)] max_lines: Option<u32>,
         children: Vec<riode_core::__contract::Element>,
     ) -> impl IntoElement {
         // Read so no argument is unused and, more to the point, so their names stay the author's:
         // this probe's subject is that the manifest lists the spelling the source wrote.
-        let _ = (&volume, &gain, &tint, &children, muted);
+        let _ = (&volume, &gain, &tint, &children, muted, &max_lines);
         view! { <g /> }
     }
 
@@ -36,14 +39,14 @@ mod probe {
     }
 }
 
-/// One entry per declared argument, in declaration order, naming the author's own text.
+/// One entry per declared argument, in declaration order, naming the attribute a call site writes.
 #[test]
 fn the_manifest_lists_every_argument_in_order() {
     let names: Vec<&str> = probe::manifest().iter().map(|a| a.name).collect();
     assert_eq!(
         names,
-        ["volume", "gain", "muted", "tint", "children"],
-        "declaration order, every argument once"
+        ["volume", "gain", "muted", "tint", "max-lines", "children"],
+        "declaration order, every argument once, each in the spelling an author types"
     );
     assert_eq!(
         probe::manifest()[0].ty,
@@ -75,7 +78,7 @@ fn the_manifest_carries_the_defaults_as_written() {
 #[test]
 fn the_manifest_names_children_and_the_grammar() {
     let manifest = probe::manifest();
-    assert!(manifest[4].children, "the children slot");
+    assert!(manifest[5].children, "the children slot");
     assert!(!manifest[3].children);
 
     assert_eq!(manifest[3].grammar, Some("paint"), "the grammar's path");
