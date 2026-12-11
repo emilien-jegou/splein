@@ -23,6 +23,7 @@ fn clamp_on(runtime: &Rc<RefCell<ReactiveRuntime>>) -> ScrollClamp {
         thumb_op: sig(0.0),
         thumb_w: sig(THUMB_WIDTH),
         last_max: Cell::new(0.0),
+        last_thumb_w: Cell::new(THUMB_WIDTH),
         last_op: Cell::new(0.0),
         reveal: Cell::new(0.0),
         idle: Cell::new(f32::INFINITY),

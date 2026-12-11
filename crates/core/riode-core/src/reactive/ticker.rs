@@ -16,6 +16,12 @@ pub trait Ticker: 'static {
     fn advance(&mut self, dt: f32) -> bool;
 
     /// Whether this ticker still wants frames.
+    ///
+    /// Asked from inside `has_active_tickers`, which holds the runtime's `RefCell` — so this must
+    /// read only the ticker's own state. A `Signal::get` here borrows the runtime mutably and panics
+    /// (`RefCell already borrowed`, an appendage to the frame that looked like a scroll bug); a value
+    /// the ticker publishes into a signal therefore needs a mirror beside it, a `Cell` or a field,
+    /// for this question.
     fn is_active(&self) -> bool {
         true
     }

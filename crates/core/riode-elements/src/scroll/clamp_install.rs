@@ -93,6 +93,7 @@ pub(super) fn install_clamp(scope: &HookScope, args: ClampArgs<'_>) {
         report,
         last_emitted: Cell::new(f32::NAN),
         last_max: Cell::new(0.0),
+        last_thumb_w: Cell::new(THUMB_WIDTH),
         last_op: Cell::new(0.0),
         reveal: Cell::new(0.0),
         primed: Cell::new(false),

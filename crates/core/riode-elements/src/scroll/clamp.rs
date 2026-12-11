@@ -52,6 +52,8 @@ struct ThumbMetrics {
 }
 
 impl ScrollPump {
+    /// Whether this channel still wants frames — read from the clamp's own fields only, never from a
+    /// signal: the caller holds the runtime's borrow (`Ticker::is_active`).
     fn live(cell: &ScrollClamp) -> bool {
         let motion = cell.motion.borrow();
         if motion.is_active() {
@@ -67,7 +69,7 @@ impl ScrollPump {
         }
         let op = cell.last_op.get();
         let thickness =
-            (cell.thumb_w.get() - cell.thickness_target()).abs() > 0.01;
+            (cell.last_thumb_w.get() - cell.thickness_target()).abs() > 0.01;
         (op > 0.0 && op < THUMB_ALPHA) || thickness || cell.idle.get() < FADE_DELAY + FADE_TIME
     }
 }
@@ -100,6 +102,10 @@ pub(crate) struct ScrollClamp {
     /// The thumb's width, eased between [`THUMB_WIDTH`] and [`THUMB_WIDTH_HOVER`]: macOS animates
     /// the thickness, and a bar that jumped between two widths reads as a glitch at 120 Hz.
     pub thumb_w: Signal<f32>,
+    /// The width the signal last published, so the liveness question can be answered without
+    /// reading a signal: `is_active` is asked under the runtime's own borrow, and a `Signal::get`
+    /// there is a `RefCell already borrowed` panic.
+    pub last_thumb_w: Cell<f32>,
     pub last_max: Cell<f32>,
     pub last_op: Cell<f32>,
     pub reveal: Cell<f32>,
@@ -285,6 +291,7 @@ impl ScrollClamp {
         // not a reason to grow a control that is not under the pointer.
         let w = damp(self.thumb_w.get(), self.thickness_target(), LAMBDA_THICK, dt);
         self.thumb_w.set_if_changed(w);
+        self.last_thumb_w.set(w);
     }
 }
 
