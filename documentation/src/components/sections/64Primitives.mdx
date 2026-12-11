@@ -51,13 +51,13 @@ accepts, which CSS has never been able to do.
 ## The stages are not what a backend links
 
 `riode-primitives` holds the stages — that is what an *application* depends on. Turning a chain into
-modules, uniform blocks, draw counts and the capture levels a backdrop read samples is
-`riode-render-contract`'s job, and it names no stage:
+modules, uniform blocks, draw counts and the capture levels a backdrop read samples is the
+rasterizer's job — `riode_engine_wgpu::compose` — and it names no stage:
 
 ```rust
-// norun: runs in an embedder, which owns `riode-render-contract`
+// norun: runs in an embedder, which owns the engine
 use riode::foundation::{Geo, LayerPaint};
-use riode_render_contract::{compose_group, group_count, write_group_uniforms, ComposedGroup, Fusion, GroupPhase};
+use riode_engine_wgpu::compose::{compose_group, group_count, write_group_uniforms, ComposedGroup, Fusion, GroupPhase};
 
 fn draw(paint: &LayerPaint, geo: &Geo) {
     let groups = group_count(paint, GroupPhase::Surface, Fusion::Fused);

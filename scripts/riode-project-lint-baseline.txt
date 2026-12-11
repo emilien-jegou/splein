@@ -244,4 +244,4 @@ responsibility	examples/shadow_lab/lib.rs
 responsibility	examples/shadow_lab/main.rs
 responsibility	examples/shadow_lab/view.rs
 responsibility	examples/test_fig_gen/view.rs
-responsibility	plugins/riode-shader-glue/src/main.rs
+responsibility	plugins/hyprland-plugin-riode/shader-glue/src/main.rs

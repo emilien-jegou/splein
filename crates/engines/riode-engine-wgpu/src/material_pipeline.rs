@@ -1,13 +1,13 @@
 // Responsibility: Caches compiled WGSL shaders, pipelines, and permanent dynamic uniform bind groups.
 
 use riode_core::foundation::{BlendMode, Chain, LayerPaint};
-use riode_render_contract::{Fusion, GroupPhase, Lane};
+use crate::compose::{Fusion, GroupPhase, Lane};
 use rustc_hash::FxHashMap;
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 use std::sync::Arc;
 
-type GroupComposition = Arc<riode_render_contract::ComposedGroup>;
+type GroupComposition = Arc<crate::compose::ComposedGroup>;
 
 /// Bytes of `ElementGeo` in the composed WGSL.
 ///
@@ -15,7 +15,7 @@ type GroupComposition = Arc<riode_render_contract::ComposedGroup>;
 /// reports the binding as *not available in the pipeline layout* rather than as a size
 /// mismatch — at pipeline build, on the first frame that composes a group. The lane count
 /// comes from the crate that owns the struct, which tests it against the WGSL it emits.
-pub(crate) const ELEMENT_GEO_BYTES: u64 = riode_render_contract::ELEMENT_GEO_LANES as u64 * 4;
+pub(crate) const ELEMENT_GEO_BYTES: u64 = crate::compose::ELEMENT_GEO_LANES as u64 * 4;
 const MAX_COMPOSITIONS: usize = 768;
 
 #[path = "material_pipeline/lru.rs"]

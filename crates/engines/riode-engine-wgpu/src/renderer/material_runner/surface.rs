@@ -70,7 +70,7 @@ impl<'a> MaterialRunner<'a> {
             uniform_size: composed.total_uniform_size,
             target_format: crate::formats::INTERMEDIATE,
             needs_capture: composed.needs_capture,
-            needs_accumulated: composed.input == riode_render_contract::GroupInput::Accumulated,
+            needs_accumulated: composed.input == crate::compose::GroupInput::Accumulated,
             replace,
             lane,
         }) else {
@@ -103,7 +103,7 @@ impl<'a> MaterialRunner<'a> {
     fn stage(
         &self,
         draw: &SurfaceDraw<'_>,
-        composed: &riode_render_contract::ComposedGroup,
+        composed: &crate::compose::ComposedGroup,
         entry: &crate::material_pipeline::MaterialPipelineEntry,
         count: u32,
     ) -> Option<Staged> {
@@ -113,7 +113,7 @@ impl<'a> MaterialRunner<'a> {
         } else {
             self.buffers.alloc_geo_offset()?
         };
-        let stride = riode_render_contract::param_slot_bytes(composed.total_uniform_size);
+        let stride = crate::compose::param_slot_bytes(composed.total_uniform_size);
         let uniforms = match entry.uniform_bind_group {
             None => None,
             Some(_) if instanced => Some(
@@ -157,15 +157,15 @@ impl<'a> MaterialRunner<'a> {
         &self,
         draw: &SurfaceDraw<'_>,
         placement: &Placement,
-    ) -> [f32; riode_render_contract::ELEMENT_GEO_LANES] {
+    ) -> [f32; crate::compose::ELEMENT_GEO_LANES] {
         let capture = draw.capture;
-        riode_render_contract::ElementGeoFrame::for_paint(
+        crate::compose::ElementGeoFrame::for_paint(
             placement.region,
             placement.content,
             [self.sw as f32, self.sh as f32],
             self.scale,
             [self.origin.x, self.origin.y],
-            capture.map_or(riode_render_contract::ElementGeoFrame::NO_CAPTURE, |c| {
+            capture.map_or(crate::compose::ElementGeoFrame::NO_CAPTURE, |c| {
                 [
                     c.rect.origin.x,
                     c.rect.origin.y,
@@ -194,7 +194,7 @@ impl<'a> MaterialRunner<'a> {
         &self,
         draw: &SurfaceDraw<'_>,
         placement: &Placement,
-        composed: &riode_render_contract::ComposedGroup,
+        composed: &crate::compose::ComposedGroup,
         instanced: bool,
     ) -> Vec<f32> {
         let size = composed.total_uniform_size.max(16);
@@ -211,7 +211,7 @@ impl<'a> MaterialRunner<'a> {
                     0.0,
                 )
             });
-        riode_render_contract::write_group_uniforms(
+        crate::compose::write_group_uniforms(
             draw.paint,
             draw.phase,
             draw.group,
@@ -229,7 +229,7 @@ impl<'a> MaterialRunner<'a> {
         materials: &MaterialPipelineCache,
         pass: &mut wgpu::RenderPass<'_>,
         binding: GroupBinding<'_>,
-        composed: &riode_render_contract::ComposedGroup,
+        composed: &crate::compose::ComposedGroup,
         staged: &Staged,
     ) {
         let GroupBinding {
@@ -258,7 +258,7 @@ impl<'a> MaterialRunner<'a> {
         // for one layer's snapshot is never handed to another layer's draw.
         if let Some(layout) = entry.capture_layout.as_ref() {
             let view = capture.map_or(&self.gpu.capture_dummy, |c| c.view);
-            let group = riode_render_contract::capture_group(composed.total_uniform_size);
+            let group = crate::compose::capture_group(composed.total_uniform_size);
             materials.with_capture_bind_group(
                 &self.gpu.device,
                 self.effect_sampler,
@@ -269,7 +269,7 @@ impl<'a> MaterialRunner<'a> {
 
         // And the group whose output this one continues, when it has an input group.
         if let Some((layout, view)) = entry.accumulated_layout.as_ref().zip(accumulated) {
-            let group = riode_render_contract::accumulated_group(
+            let group = crate::compose::accumulated_group(
                 composed.total_uniform_size,
                 composed.needs_capture,
             );

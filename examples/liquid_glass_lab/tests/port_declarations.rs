@@ -22,7 +22,7 @@
 
 use liquid_glass_lab::labs::{LabAndroid, LabGlassen, LabKit, LabMac26, LabMac27, LabScrollEdge};
 use riode::foundation::{Approximation, Chain, Geo, LayerPaint, Pass, Space};
-use riode_render_contract::{group_count, Fusion, GroupPhase};
+use riode_engine_wgpu::compose::{group_count, Fusion, GroupPhase};
 
 /// A card-sized geometry, so a port that fits its reach to the shape reports what it means.
 fn geo() -> Geo {
@@ -132,7 +132,7 @@ fn every_port_declares_the_approximations_its_body_takes() {
         // And the declaration reaches the trace: a group prints what its passes admit to, so a
         // silent shortcut is a *visible* one on the frame line.
         let composed =
-            riode_render_contract::compose_group(&paint(pass), GroupPhase::Composite, 0, Fusion::Fused);
+            riode_engine_wgpu::compose::compose_group(&paint(pass), GroupPhase::Composite, 0, Fusion::Fused);
         assert!(
             composed.declaration().contains("encoded-body") == declared.contains(&Approximation::EncodedBody),
             "{name}: the composed group declares what its passes declared: {}",

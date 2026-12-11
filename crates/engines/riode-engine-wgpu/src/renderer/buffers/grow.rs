@@ -91,7 +91,7 @@ impl StagingBuffers {
         self.material_geo_cap = grown(self.material_geo_cap, geo_need);
         self.material_uniform_cap = grown(self.material_uniform_cap, uniform_bytes);
         // Both rings are `STORAGE` as well as `UNIFORM`: an instanced draw reads its slots as
-        // arrays (`riode_render_contract::Lane::Instances`), and the same bytes have to be
+        // arrays (`crate::compose::Lane::Instances`), and the same bytes have to be
         // bindable the other way. The flag costs nothing when nothing binds them as storage.
         self.material_geo_buf = make_buffer(
             device,

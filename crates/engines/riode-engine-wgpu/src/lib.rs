@@ -2,6 +2,9 @@ mod backend;
 mod cache;
 mod clip;
 mod command;
+// The paint contract: pass groups, their composed WGSL, the capture pyramid. It was
+// `riode-render-contract`, and it is here because everything it emits is WGSL.
+pub mod compose;
 mod context;
 mod counts;
 mod device_limits;

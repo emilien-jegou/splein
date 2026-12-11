@@ -6,9 +6,11 @@
 
 use riode_shader_glue::transpile;
 
+// One level deeper than the workspace's other crates: the glue lives inside the deliverable it
+// serves, so the path back to the vocabulary starts at the plugin, not at `plugins/`.
 const ABI_HEADER: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../crates/core/riode-primitives/src/effect/effect_abi.wgsl"
+    "/../../../crates/core/riode-primitives/src/effect/effect_abi.wgsl"
 ));
 
 fn main() {

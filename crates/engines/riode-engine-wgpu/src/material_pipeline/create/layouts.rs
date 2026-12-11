@@ -1,6 +1,6 @@
 // Responsibility: The bind group layouts a material pipeline is built against, one arm per lane.
 
-use riode_render_contract::Lane;
+use super::super::super::compose::Lane;
 
 /// Bytes of the dynamic uniform binding holding `ElementGeo`.
 pub(super) fn element_geo_bytes() -> u64 {
@@ -60,7 +60,7 @@ pub(super) fn uniform_layout(
         Lane::One => (wgpu::BufferBindingType::Uniform, binding_size(uniform_size)),
         Lane::Instances => (
             wgpu::BufferBindingType::Storage { read_only: true },
-            u64::try_from(riode_render_contract::param_slot_bytes(uniform_size))
+            u64::try_from(super::super::super::compose::param_slot_bytes(uniform_size))
                 .unwrap_or(u64::MAX),
         ),
     };
@@ -80,7 +80,7 @@ pub(super) fn uniform_layout(
 }
 
 /// The capture's layout: the same texture and filtering sampler the composite phase binds,
-/// in the group after the uniforms (see `riode_render_contract::capture_group`).
+/// in the group after the uniforms (see `super::super::super::compose::capture_group`).
 pub(super) fn capture_layout(device: &wgpu::Device, label: &str) -> wgpu::BindGroupLayout {
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some(label),

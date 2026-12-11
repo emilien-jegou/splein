@@ -37,9 +37,6 @@ riode-grammar = { path = "../riode-grammar", version = "0.2.0" }
 riode-primitives-grammar = { path = "grammar", version = "0.2.0" }
 # The property half of the macro surface only: this crate writes paint stages, so it must not
 # compile a view parser, an SVG rasterizer or an image decoder to do it.
-# The blend library and the capture kernel are the contract's text, not this crate's: a composed
-# group wraps itself in them whatever stages it carries.
-riode-render-contract = { path = "../riode-render-contract", version = "0.2.0" }
 
 [dev-dependencies]
 # The probes read the property table and build views; both are the macro side, which this crate

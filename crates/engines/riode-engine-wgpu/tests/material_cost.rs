@@ -18,7 +18,7 @@ use riode_core::foundation::ResolvedRect;
 use riode_core::scene::scene::Scene;
 use riode_core::scene::SceneCommand;
 use riode_primitives::{Fill};
-use riode_render_contract::{compose_group, Fusion, GroupPhase};
+use riode_engine_wgpu::compose::{compose_group, Fusion, GroupPhase};
 
 mod common;
 
@@ -74,7 +74,7 @@ fn what_composing_a_chain_costs() {
         println!(
             "compose: {passes} passes -> {per_call} ns/composition ({} B of WGSL, {} groups)",
             bytes / runs,
-            riode_render_contract::group_count(&paint, GroupPhase::Surface, Fusion::Fused),
+            riode_engine_wgpu::compose::group_count(&paint, GroupPhase::Surface, Fusion::Fused),
         );
     }
 }

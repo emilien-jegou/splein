@@ -291,7 +291,7 @@ fn filter_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
 ///
 /// The downsample reuses `glyph_layout` (one texture + one filtering sampler): the source
 /// level is selected by binding that level's view, so one pipeline serves every level of the
-/// chain. The kernel is [`riode_render_contract::downsample_source`].
+/// chain. The kernel is [`crate::compose::downsample_source`].
 fn snapshot_pipelines(
     device: &wgpu::Device,
     format: wgpu::TextureFormat,
@@ -301,7 +301,7 @@ fn snapshot_pipelines(
     // The kernel is the primitive's, not the engine's: `downsample_source` returns the module the
     // host derived `CAPTURE_SIGMA` from, with the tap spacing already substituted. A literal here
     // would be a second copy that can drift out of step with the value `blur_lod` divides by.
-    let source = riode_render_contract::downsample_source();
+    let source = crate::compose::downsample_source();
     let mip_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("riode-wgpu-mip-downsample"),
         source: wgpu::ShaderSource::Wgsl(source.into()),

@@ -1,7 +1,7 @@
 // Responsibility: Recording one frame as a plan: the resources it needs and the nodes it runs.
 
 use super::*;
-use riode_render_contract::Fusion;
+use super::super::super::compose::Fusion;
 
 /// What one fusion group contributes to the plan.
 #[derive(Clone, Copy, Debug)]
@@ -19,7 +19,7 @@ pub(crate) struct GroupRecord<'a> {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ChainRecord<'a> {
     pub(crate) phase: GroupPhase,
-    /// Pass count per group, from `riode_render_contract::group_pass_counts`.
+    /// Pass count per group, from `super::super::super::compose::group_pass_counts`.
     pub(crate) passes: &'a [u32],
     pub(crate) region: &'a ResolvedRect,
     pub(crate) backdrop: Option<BackdropRead>,
@@ -105,10 +105,10 @@ impl FramePlan {
         region: ResolvedRect,
         backdrop: Option<BackdropRead>,
     ) -> ChainPlan {
-        let groups = u16::try_from(riode_render_contract::group_count(paint, phase, self.fusion))
+        let groups = u16::try_from(super::super::super::compose::group_count(paint, phase, self.fusion))
             .unwrap_or(u16::MAX);
         if self.recording {
-            let passes = riode_render_contract::group_pass_counts(paint, phase, self.fusion);
+            let passes = super::super::super::compose::group_pass_counts(paint, phase, self.fusion);
             self.record_chain(ChainRecord {
                 phase,
                 passes: &passes,

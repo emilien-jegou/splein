@@ -21,20 +21,20 @@ probe = []
 # they see the library's public surface exactly as an embedder does, gated feature and all.
 riode-engine-wgpu = { path = ".", features = ["probe"] }
 # The concrete paints, for the tests that compose a real chain (a blur to trace, a shadow to
-# bound). The library never names one — it compiles whatever passes it is handed, through
-# `riode-render-contract`.
+# bound). The library never names one — it compiles whatever passes it is handed, through its own
+# `compose` module (`roadmap/crate-migration.md`, C7).
 riode-primitives = { path = "../../core/riode-primitives", version = "0.2.0", default-features = false }
 # `tests/foreign_surface.rs` plays a platform backend, which describes its surface with these
 # traits — the seam this crate's surface door is spelled in. Same 0.6 line wgpu resolves, so the
 # traits are one trait.
 raw-window-handle = "0.6"
+# A composed group is WGSL, and a module that parses is the only evidence that its bindings,
+# prologue and calls belong to one shader. This was `riode-render-contract`'s dev-dependency until
+# the composition moved in here (C7).
+naga = { version = "30", default-features = false, features = ["wgsl-in"] }
 
 [dependencies]
 riode-core = { path = "../../core/riode-core", version = "0.2.0" }
-# The paint contract, and only the contract: an engine compiles groups, uniform lanes and capture
-# levels. Which stages exist is the application's business, and a stage library is replaceable
-# because nothing here names one.
-riode-render-contract = { path = "../../core/riode-render-contract", version = "0.2.0" }
 swash = "0.2"
 wgpu = "30"
 pollster = "0.3"

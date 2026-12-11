@@ -19,8 +19,8 @@ use riode_core::scene::command::{LayerId, SceneCommand};
 use riode_core::scene::scene::Scene;
 use riode_engine_wgpu::RenderOptions;
 use riode_primitives::{Fill};
-use riode_render_contract::{GroupPhase};
-use riode_render_contract::Fusion;
+use riode_engine_wgpu::compose::{GroupPhase};
+use riode_engine_wgpu::compose::Fusion;
 
 /// Halves the accumulated colour; the pair below is order-dependent on purpose.
 struct Halve;
@@ -117,10 +117,10 @@ fn render(reference: bool) -> Vec<u8> {
 fn the_reference_arm_and_the_optimized_one_draw_the_same_frame() {
     let optimized = render(false);
     let optimized_groups =
-        riode_render_contract::group_count(&paint_of_card(), GroupPhase::Composite, Fusion::Fused);
+        riode_engine_wgpu::compose::group_count(&paint_of_card(), GroupPhase::Composite, Fusion::Fused);
 
     let reference = render(true);
-    let reference_groups = riode_render_contract::group_count(
+    let reference_groups = riode_engine_wgpu::compose::group_count(
         &paint_of_card(),
         GroupPhase::Composite,
         Fusion::OnePerPass,

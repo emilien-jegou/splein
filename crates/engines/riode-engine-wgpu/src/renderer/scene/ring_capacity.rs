@@ -27,8 +27,8 @@ impl WgpuRenderer {
         let fusion = self.fusion();
         let mut budget = |paint: &riode_core::foundation::LayerPaint, phase, slots: &mut u64, bytes: &mut u64| {
             *slots += 1;
-            for group in 0..riode_render_contract::group_count(paint, phase, fusion) {
-                let (_, composed) = self.materials.compose(paint, phase, group, fusion, riode_render_contract::Lane::One);
+            for group in 0..crate::compose::group_count(paint, phase, fusion) {
+                let (_, composed) = self.materials.compose(paint, phase, group, fusion, crate::compose::Lane::One);
                 *bytes += (composed.total_uniform_size.max(16) as u64).div_ceil(256) * 256;
             }
         };
@@ -44,11 +44,11 @@ impl WgpuRenderer {
                     // Every box a stamp draws stages its own geo and uniform slots: a planned
                     // batch is one op and N draws' worth of ring, not one.
                     for _ in crate::command::Op::placements(region, content, instances.as_deref()) {
-                        budget(paint, riode_render_contract::GroupPhase::Surface, &mut slots, &mut bytes);
+                        budget(paint, crate::compose::GroupPhase::Surface, &mut slots, &mut bytes);
                     }
                 }
                 crate::command::Op::Chain { paint, .. } => {
-                    budget(paint, riode_render_contract::GroupPhase::Overlay, &mut slots, &mut bytes);
+                    budget(paint, crate::compose::GroupPhase::Overlay, &mut slots, &mut bytes);
                 }
                 // A layer's own bundle: the underlay phase as a surface pass over the
                 // underlay's own paint, then the surface phase over the node's.
@@ -61,16 +61,16 @@ impl WgpuRenderer {
                         };
                         budget(
                             &underlay_paint,
-                            riode_render_contract::GroupPhase::Surface,
+                            crate::compose::GroupPhase::Surface,
                             &mut slots,
                             &mut bytes,
                         );
                     }
-                    budget(paint, riode_render_contract::GroupPhase::Surface, &mut slots, &mut bytes);
+                    budget(paint, crate::compose::GroupPhase::Surface, &mut slots, &mut bytes);
                 }
                 // The composite chain, drawn onto the parent when the layer closes.
                 crate::command::Op::EndLayer { paint, .. } => {
-                    budget(paint, riode_render_contract::GroupPhase::Composite, &mut slots, &mut bytes);
+                    budget(paint, crate::compose::GroupPhase::Composite, &mut slots, &mut bytes);
                 }
                 _ => {}
             }

@@ -1,7 +1,7 @@
 // Responsibility: The Gaussian kernel a capture's level chain is built with: its own WGSL and taps.
 
 mod imports {
-    pub(super) use crate::CAPTURE_TAP_SPACING;
+    pub(super) use super::super::CAPTURE_TAP_SPACING;
 }
 
 use self::imports::*;

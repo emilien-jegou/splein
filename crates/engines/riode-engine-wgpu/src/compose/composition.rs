@@ -1,7 +1,7 @@
 // Responsibility: Compiles a group of passes into one WGSL module, for every paint phase.
 
 mod imports {
-    pub(super) use crate::blend::BLEND_LIBRARY_WGSL;
+    pub(super) use super::super::blend::BLEND_LIBRARY_WGSL;
     #[cfg(test)]
     pub(super) use riode_primitives::{
         Fill, Glass, GlassBackend, Gradient, MaskBand, MaskBox, MaskEllipse, OutsetStroke, Shape,

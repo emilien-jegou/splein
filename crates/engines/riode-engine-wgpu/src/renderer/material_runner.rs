@@ -7,7 +7,7 @@ mod imports {
         CaptureGroupSpec, EffectGroupSpec, EffectPipelineSpec, MaterialPipelineCache,
         MaterialPipelineSpec,
     };
-    pub(super) use riode_render_contract::{
+    pub(super) use crate::compose::{
         Fusion, GroupPhase, Lane, GEO_SLOT_BYTES, SURFACE_VERTICES,
     };
     pub(super) use crate::renderer::buffers::{StagingBuffers, UniformSlot};

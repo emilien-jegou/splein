@@ -24,7 +24,7 @@ mod imports {
     pub(super) use crate::texel::{self, Rounding};
     pub(super) use riode_core::foundation::{LayerPaint, ResolvedRect};
     pub(super) use crate::renderer::scene_pass::CAPTURE_CLASS;
-    pub(super) use riode_render_contract::GroupPhase;
+    pub(super) use crate::compose::GroupPhase;
 }
 
 use self::imports::*;

@@ -5,7 +5,7 @@ use super::*;
 /// Bytes one geo slot occupies in the ring: the crate's slot size, not a number of its own, because
 /// the shader's `GeoSlot` is padded out to it.
 fn geo_slot_bytes() -> u64 {
-    riode_render_contract::GEO_SLOT_BYTES as u64
+    crate::compose::GEO_SLOT_BYTES as u64
 }
 
 use std::cell::Cell;
@@ -100,7 +100,7 @@ impl StagingBuffers {
     /// Allocates `slots` consecutive geo slots and returns the first one's byte offset.
     ///
     /// One reservation, not `slots` of them, because an instanced draw reads its geometry as an
-    /// array of slots (`riode_render_contract::Lane::Instances`): the elements have to be the ones
+    /// array of slots (`crate::compose::Lane::Instances`): the elements have to be the ones
     /// that follow each other, and the slot size is the crate's, not a number of its own.
     pub(crate) fn alloc_geo_slots(&self, slots: u32) -> Option<u32> {
         self.reserve(
@@ -118,10 +118,10 @@ impl StagingBuffers {
 
     /// Allocates `slots` consecutive payload slots for a block of `size` bytes each.
     ///
-    /// The slot's size is [`riode_render_contract::param_slot_bytes`]'s, which is the padding the
+    /// The slot's size is [`crate::compose::param_slot_bytes`]'s, which is the padding the
     /// shader declares: the array's elements and the ring's slots are one number.
     pub(crate) fn alloc_uniform_slots(&self, size: usize, slots: u32) -> Option<u32> {
-        let slot = riode_render_contract::param_slot_bytes(size) as u64;
+        let slot = crate::compose::param_slot_bytes(size) as u64;
         self.reserve(
             &self.material_uniform_cursor,
             self.material_uniform_cap,

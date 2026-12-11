@@ -13,7 +13,7 @@ fn the_chain_reaches_the_declared_radius() {
     // Nothing asked for: level 0 only.
     assert_eq!(ScenePassExecutor::backdrop_mips(1024, 760, 0.0), 0);
     assert_eq!(
-        ScenePassExecutor::backdrop_mips(1024, 760, riode_render_contract::CAPTURE_SIGMA),
+        ScenePassExecutor::backdrop_mips(1024, 760, crate::compose::CAPTURE_SIGMA),
         0
     );
     // `frost: 20` at dpr 1 is sigma 7: level 1 + log2(7 / 3.95) = 1.83, so two levels.

@@ -1,7 +1,7 @@
 use super::super::compiled::CompiledMaterial;
 use super::super::{MaterialPipelineEntry, MaterialPipelineSpec};
 use super::layouts::{binding_size, capture_layout, element_geo_bytes, geo_layout, uniform_layout};
-use riode_render_contract::Lane;
+use super::super::super::compose::Lane;
 
 fn pipeline(
     build: crate::pipeline::PipelineBuild<'_>,

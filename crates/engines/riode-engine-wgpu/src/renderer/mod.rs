@@ -43,7 +43,7 @@ mod imports {
     pub(super) use crate::report::{
         chain_levels_bytes, texture_bytes, GpuAllocation, GpuMemoryReport,
     };
-    pub(super) use riode_render_contract::Fusion;
+    pub(super) use crate::compose::Fusion;
     pub(super) use crate::{PlanCensus, SourceCoverage};
     pub(super) use riode_core::foundation::{Color, Geo, Outsets, Point, ResolvedRect};
     pub(super) use riode_core::render::DamageRegion;

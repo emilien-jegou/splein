@@ -23,7 +23,7 @@ pub(super) enum Request {
         needs_accumulated: bool,
         /// How many elements the module's draw stamps: it decides the layouts the pipeline is
         /// built against, so the compile thread needs it as much as the draw thread does.
-        lane: riode_render_contract::Lane,
+        lane: crate::compose::Lane,
     },
     Effect {
         key: PipelineKey,

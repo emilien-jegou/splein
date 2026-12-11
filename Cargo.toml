@@ -12,7 +12,6 @@ members = [
   "crates/core/riode-primitives/image-task",
   "crates/core/riode-facade",
   "crates/core/riode-primitives",
-  "crates/core/riode-render-contract",
   "crates/core/riode-core/macros",
   "crates/core/riode-shared",
   "crates/engines/riode-engine-wgpu",
@@ -21,7 +20,7 @@ members = [
   "crates/riode-lint",
   "crates/riode-project-lint",
   "crates/maio/*",
-  "plugins/riode-shader-glue",
+  "plugins/hyprland-plugin-riode/shader-glue",
   "bench/*",
   "examples/*",
   # The documentation gate's second half: the pages whose example needs a toolkit. A member so it
@@ -54,7 +53,6 @@ exclude = [
 default-members = [
   # The facade re-exports core + macros under the one name demos use.
   "crates/core/riode-primitives",
-  "crates/core/riode-render-contract",
   "crates/core/riode-core",
   "crates/core/riode-grammar",
   "crates/core/riode-grammar/macros",

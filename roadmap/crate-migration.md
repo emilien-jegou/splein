@@ -37,33 +37,6 @@ untouched; only Rust paths and manifests move.
     `--no-default-features` links none of it; `riode::a11y` is the app's door; no module cycle is added
     between the merged halves.
 
-- [ ] 🧱 **C7 — `riode-render-contract` folds into the engine, after a prerequisite.** It compiles a
-  paint chain into WGSL source, layouts and a capture pyramid, and it emits **WGSL** — no CL or CPU
-  backend can consume it, so the "swap the engine" seam has one taker.
-  - **Prerequisite, verified:** `riode-primitives → riode-render-contract` exists for exactly one line,
-    `primitives/blend/mod.rs:8`, re-exporting five WGSL constants of which **only
-    `BLEND_LIBRARY_WGSL` is used anywhere** (inside `composition.rs:237`) — the other four and the whole
-    re-export have no consumer. Fold without deleting that and primitives gains a `wgpu` dependency the
-    moment the contract joins the engine.
-  - Why: the backend-neutral seam is `SceneSink` + the command stream, and that is core's; what is left
-    is the wgpu-flavoured half of the rasterizer. `BlendMode` is already core's (`foundation`), so the
-    blend vocabulary needs nothing from the contract.
-  - Where: delete the dead `pub use` in `primitives/blend/mod.rs`; then
-    `crates/core/riode-render-contract/src/*` → `crates/engines/riode-engine-wgpu/src/compose/`.
-  - Gate: `cargo tree -p riode-primitives --no-default-features` names no engine and no contract;
-    `cargo test -p riode-engine-wgpu` green including the naga suites; no crate is named "contract"
-    while its content is WGSL composition.
-
-- [ ] 🧱 **C12 — `riode-shader-glue` moves inside the deliverable it serves.**
-  `plugins/riode-shader-glue` (287 lines, `naga` only, no riode dependency) exists to be embedded in
-  `hyprland-plugin-riode.so` and dlopen'd by `src/ShaderGlue.cpp`; nothing else may depend on it.
-  - Why: a crate that only one deliverable loads should not sit beside that deliverable as a peer —
-    the folder is the statement that it is internal to the plugin.
-  - Where: `plugins/riode-shader-glue/` → `plugins/hyprland-plugin-riode/shader-glue/`; the
-    workspace member list and the plugin's `Makefile`.
-  - Gate: the plugin builds and loads its shim; `grep -rn "riode-shader-glue" --include=Cargo.toml .`
-    names no crate but its own; the workspace member list has no `plugins/*` entry.
-
 ## p2 — the rules that keep it true
 
 - [ ] 🧱 **C10 — the layout, the publish flag, the boundaries and the editors are lint rules.**
@@ -100,14 +73,15 @@ tags, paint, `input`, `field`; `riode-elements` and `riode-input` are deleted, n
 have left this file. What remains:
 
 C11 (the image pipeline joins the tag: one spec leaf at `riode-primitives/image-task/`, and the
-journal round trip `tests/image_bake_journal_probe.rs` drives through `compile_and_commit`) and the
-facade half of C9 (the feature table, measured on all four extremes) landed 2026-12-19 and have left
-this file. What remains:
+journal round trip `tests/image_bake_journal_probe.rs` drives through `compile_and_commit`), the
+feature tables of C9, and both of the moves that were left — C12 (`riode-shader-glue` lives inside
+`plugins/hyprland-plugin-riode/`) and C7 (`riode-render-contract` is `riode-engine-wgpu::compose`) —
+landed 2026-12-19 and have left this file. What remains:
 
 1. **C9**'s backend rows — `wgpu` and `platform-*` — which are C5's, because they are the app crate's
    flags and `crates/riode/` does not own the engine yet.
-2. **C5, C6, C7, C12**: moves and renames, one commit each, lint-baseline paths renamed beside them —
-   and C7 only after its one-line prerequisite.
+2. **C5 and C6**: the two moves that rename crates rather than files, one commit each, lint-baseline
+   paths renamed beside them.
 3. **C10** last, so the rules describe the tree that exists.
 
 ## What this costs, honestly

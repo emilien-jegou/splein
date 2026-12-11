@@ -80,8 +80,8 @@ documentation/tsconfig.tsbuildinfo
 !plugins/riode-glass/src/**/*.hpp
 !plugins/riode-glass/src/**/*.c
 !plugins/riode-glass/src/**/*.h
-!plugins/riode-shader-glue/
-!plugins/riode-shader-glue/**/*
+!plugins/hyprland-plugin-riode/shader-glue/
+!plugins/hyprland-plugin-riode/shader-glue/**/*
 
 # The WGSL conversions examples/liquid_glass_lab compiles in with include_str!.
 !synthesis/

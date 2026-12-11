@@ -21,7 +21,7 @@ mod imports {
         Capture, CaptureRect, MaterialRunner, SurfaceDraw,
     };
     pub(super) use riode_core::foundation::{Geo, LayerPaint, Outsets, Point, Resample, ResolvedRect};
-    pub(super) use riode_render_contract::Fusion;
+    pub(super) use crate::compose::Fusion;
 }
 
 use self::imports::*;
@@ -554,7 +554,7 @@ impl<'a> ScenePassExecutor<'a> {
                     region,
                     content: Some(content),
                     paint,
-                    phase: riode_render_contract::GroupPhase::Overlay,
+                    phase: crate::compose::GroupPhase::Overlay,
                     scissor: Some(*region),
                     stage_geo: None,
                     // An overlay is the layer's own stamped phase: the planner's batches are
@@ -806,7 +806,7 @@ impl<'a> ScenePassExecutor<'a> {
                 region,
                 content: Some(content),
                 paint,
-                phase: riode_render_contract::GroupPhase::Overlay,
+                phase: crate::compose::GroupPhase::Overlay,
                 scissor: *scissor,
                 stage_geo: None,
                 // A `Chain` op is one overlay stamp: the lane batches surfaces only.

@@ -48,16 +48,16 @@ all: $(TARGET)
 # hyprland-plugin-riode.so, then memfd+dlopen'd with RTLD_NODELETE — the same
 # transport as the item helper, so naga never links this plugin and a
 # plugin manager shipping only hyprland-plugin-riode.so still carries it. Requires
-# a Rust toolchain at build time (workspace member ../riode-shader-glue).
+# a Rust toolchain at build time (workspace member shader-glue/).
 
 SHADER_GLUE_DIR   = src/shader-glue
 SHADER_GLUE_SO    = $(SHADER_GLUE_DIR)/riode-shader-glue.so
-SHADER_GLUE_SOURCES = $(wildcard ../riode-shader-glue/src/*.rs)
+SHADER_GLUE_SOURCES = $(wildcard shader-glue/src/*.rs)
 SHADER_GLUE_BLOB_OBJ = src/ShaderGlueBlob.o
 
-$(SHADER_GLUE_SO): $(SHADER_GLUE_SOURCES) ../riode-shader-glue/Cargo.toml
+$(SHADER_GLUE_SO): $(SHADER_GLUE_SOURCES) shader-glue/Cargo.toml
 	@echo "[cargo] riode-shader-glue"
-	@cargo build --release --manifest-path ../riode-shader-glue/Cargo.toml
+	@cargo build --release --manifest-path shader-glue/Cargo.toml
 	@mkdir -p $(SHADER_GLUE_DIR)
 	@cp ../../target/release/libriode_shader_glue.so $@
 

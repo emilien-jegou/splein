@@ -3,12 +3,10 @@
 use riode_core::foundation::Chain;
 use riode_core::foundation::{BlendMode, Geo, Pass};
 use riode_core::reactive::prop::{IntoProp, Prop};
-// The blend library is the contract's: a composed group wraps its body in it, whatever stages the
-// group carries, so its text belongs with the composer and not with this prop.
-pub use riode_render_contract::blend::{
-    BLEND_DISPATCH_WGSL, BLEND_LIBRARY_WGSL, BLEND_NONSEPARABLE_WGSL, BLEND_SEPARABLE_WGSL,
-    COMPOSITE_BLEND_WGSL,
-};
+// The blend library is the composer's text, and this crate does not re-export it: a composed group
+// wraps its body in it whatever stages the group carries, so nothing here reads it. The re-export
+// existed while `riode-render-contract` was a crate (`roadmap/crate-migration.md`, C7), and it was
+// the one edge that would have given the vocabulary a `wgpu` dependency.
 
 /// First-class Blend primitive. Can be used in `composite=[...]`, a surface phase, or on leaf props.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]

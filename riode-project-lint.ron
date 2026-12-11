@@ -65,7 +65,7 @@
         "crates/core/riode-core/src/app/run.rs",
 
         // Test scaffolding that lives beside the code it builds fixtures for.
-        "crates/core/riode-render-contract/src/composition/test_support.rs",
+        "crates/engines/riode-engine-wgpu/src/compose/composition/test_support.rs",
 
         // Spec helpers: they assert the capture plan they were handed, in a
         // module that only runs under the spec tests.

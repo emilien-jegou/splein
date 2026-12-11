@@ -26,7 +26,7 @@ pub mod backend {
 /// would disagree about a paint neither of them can see. So the contract is reachable here, through
 /// the one image, and a platform crate that needs it says `riode_shared::contract`.
 pub mod contract {
-    pub use riode_render_contract::{
+    pub use riode_engine_wgpu::compose::{
         compose_group, group_count, group_pass_counts, write_group_uniforms, ComposedGroup,
         ElementGeoFrame, Fusion, GroupPhase, ELEMENT_GEO_LANES,
     };

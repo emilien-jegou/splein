@@ -19,7 +19,7 @@ use riode_core::foundation::{Chain, Geo, LayerPaint, Needs, Pass, Point, Resolve
 use riode_core::scene::command::{LayerId, SceneCommand};
 use riode_core::scene::scene::Scene;
 use riode_primitives::{Fill};
-use riode_render_contract::{group_count, Fusion, GroupPhase};
+use riode_engine_wgpu::compose::{group_count, Fusion, GroupPhase};
 
 /// Halves the accumulated colour: `0.5 * in`.
 struct Halve;

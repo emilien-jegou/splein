@@ -168,7 +168,7 @@ fn a_split_chain_draws_the_same_frame_as_a_fused_one() {
 #[test]
 fn the_switch_really_splits_the_chain() {
     use riode::foundation::LayerPaint;
-    use riode_render_contract::{group_count, Fusion, GroupPhase};
+    use riode_engine_wgpu::compose::{group_count, Fusion, GroupPhase};
 
     let paint = LayerPaint {
         composite: Some(Chain::from_boxes(vec![
